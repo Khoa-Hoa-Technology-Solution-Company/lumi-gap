@@ -198,10 +198,10 @@ export const projectSynthesisService = {
     return withWorkspace(projectId, actorId, {}, async context => {
       const plan = await context.tx.researchPlan.findUnique({ where: { projectId: context.project.id } });
       const questions = (Array.isArray(plan?.questions) ? plan.questions : []) as unknown as Array<{ id: string; text: string; sourceGapId?: string; sourceGapVersion?: number; sourceEvidenceRevisionIds?: string[] }>;
-      const gaps = await context.tx.researchGap.findMany({ where: { projectId: context.project.id, id: { in: questions.flatMap(item => item.sourceGapId ? [item.sourceGapId] : []) } }, select: { id: true, title: true, version: true, assessmentStatus: true } });
+      const gaps = await context.tx.researchGap.findMany({ where: { projectId: context.project.id, id: { in: questions.flatMap(item => item.sourceGapId ? [item.sourceGapId] : []) } }, select: { id: true, title: true, version: true, assessmentStatus: true, closureStatus: true } });
       return questions.map(item => { const gap = gaps.find(g => g.id === item.sourceGapId); return { id: item.id, text: item.text, sourceGapId: item.sourceGapId,
         sourceGapVersion: item.sourceGapVersion, sourceGapTitle: gap?.title, evidenceCount: item.sourceEvidenceRevisionIds?.length ?? 0,
-        needsReview: Boolean(item.sourceGapId && (!gap || gap.version !== item.sourceGapVersion || gap.assessmentStatus !== "TEAM_SUPPORTED")) }; });
+        needsReview: Boolean(item.sourceGapId && (!gap || gap.version !== item.sourceGapVersion || gap.assessmentStatus !== "TEAM_SUPPORTED" || gap.closureStatus === "CLOSED")) }; });
     });
   },
 };

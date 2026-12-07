@@ -546,7 +546,7 @@ export function ResearchGapsPage() {
 
       <GapDetailDrawer
         onProjectAction={openProjectAction}
-        gap={selectedGap}
+        gap={selectedGap ? panelGap : null}
         isOpen={isDrawerOpen && !isWide}
         onClose={() => {
           setIsDrawerOpen(false);

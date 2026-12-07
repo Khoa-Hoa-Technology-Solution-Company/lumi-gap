@@ -113,8 +113,8 @@ export function GapDetailContent({
         <div className="flex flex-wrap items-center gap-2">
           {onProjectAction && !gap.projectId && (
             <div className="flex flex-wrap gap-2" data-no-i18n>
-              <Button size="sm" variant="outline" disabled={gap.status !== "active"} onClick={() => onProjectAction(gap, "select")}>{language === "vi" ? "Thêm vào dự án" : "Add to project"}</Button>
-              <Button size="sm" variant="ghost" disabled={gap.status !== "active"} onClick={() => onProjectAction(gap, "create")}>{language === "vi" ? "Tạo dự án từ ý tưởng" : "Create project from idea"}</Button>
+              <Button size="sm" variant="outline" disabled={gap.status !== "active" || gap.closureStatus === "CLOSED"} onClick={() => onProjectAction(gap, "select")}>{language === "vi" ? "Thêm vào dự án" : "Add to project"}</Button>
+              <Button size="sm" variant="ghost" disabled={gap.status !== "active" || gap.closureStatus === "CLOSED"} onClick={() => onProjectAction(gap, "create")}>{language === "vi" ? "Tạo dự án từ ý tưởng" : "Create project from idea"}</Button>
             </div>
           )}
           {onProjectAction && gap.projectId && (
@@ -402,7 +402,7 @@ export function GapDetailContent({
         </Section>
       </div>
 
-      <GapExpertValidationPanel gap={gap} />
+      <GapExpertValidationPanel gap={gap} canRequestReview={gap.projectId ? false : undefined} />
 
       <Section title={t("Next research directions")}>
         <GapDirectionsPanel gapId={gap.id} supportingPapers={gap.supportingPapers} variant="flat" autoFetch />

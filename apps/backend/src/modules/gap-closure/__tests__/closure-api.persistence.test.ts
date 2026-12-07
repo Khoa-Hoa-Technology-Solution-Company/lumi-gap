@@ -12,6 +12,8 @@ import { calibrationService } from "../calibration.service.js";
 import { closureService } from "../closure.service.js";
 import { coverageService } from "../coverage.service.js";
 import { GAP_CLOSURE_JOB } from "../closure.rules.js";
+import { gapScopeHash } from "../closure-scope.js";
+import { projectGapResearchService } from "../../projects/project-gap-research.service.js";
 
 const ABSTRACT = "In a randomized trial, telehealth monitoring reduced 30-day readmissions among adults with heart failure.";
 const QUOTE = "telehealth monitoring reduced 30-day readmissions";
@@ -40,9 +42,10 @@ describe.sequential("Gap Closure Protocol API (PostgreSQL)", () => {
 
   const topic = `closure api ${marker}`;
 
-  async function seedChecked(opts: { labels: Array<{ aiLabel: string; aiQuote?: string; verified?: boolean }> }) {
+  async function seedChecked(opts: { labels: Array<{ aiLabel: string; aiQuote?: string; verified?: boolean }>; question?: string }) {
+    const gap = await prisma.researchGap.findUniqueOrThrow({ where: { id: gapId } });
     const check = await prisma.gapClosureCheck.create({
-      data: { targetKind: "GAP", targetId: gapId, protocolVersion: "gcp-v1", status: "SCREENING", question: "Does telehealth reduce readmissions?", queries: [{ source: "LOCAL", query: "telehealth", executedAt: new Date().toISOString(), resultCount: opts.labels.length }], createdById: ownerId },
+      data: { targetKind: "GAP", targetId: gapId, gapScopeHash: gapScopeHash(gap), protocolVersion: "gcp-v1", status: "SCREENING", question: opts.question ?? gap.suggestedResearchQuestion!, queries: [{ source: "LOCAL", query: "telehealth", executedAt: new Date().toISOString(), resultCount: opts.labels.length }], createdById: ownerId },
     });
     const docs = [];
     for (const [index, label] of opts.labels.entries()) {
@@ -56,12 +59,13 @@ describe.sequential("Gap Closure Protocol API (PostgreSQL)", () => {
   beforeAll(async () => {
     vi.spyOn(auditService, "log").mockResolvedValue(undefined);
     const create = (name: string, extra: Record<string, unknown> = {}) => prisma.user.create({ data: { fullName: `Closure ${name}`, email: `closure-${name}-${marker}@example.test`, credits: 100, ...extra } });
-    const [owner, member, stranger, admin] = await Promise.all([create("owner"), create("member"), create("stranger"), create("admin", { systemRole: "ADMIN" })]);
+    const [owner, member, stranger, admin] = await Promise.all([create("owner", { emailVerifiedAt: new Date() }), create("member"), create("stranger"), create("admin", { systemRole: "ADMIN" })]);
     ownerId = owner.id; memberId = member.id; strangerId = stranger.id; adminId = admin.id;
     userIds.push(ownerId, memberId, strangerId, adminId);
     const project = await prisma.$transaction(async (tx) => {
       const created = await tx.project.create({ data: { title: `Closure ${marker.slice(0, 8)}`, ownerId } });
       await tx.projectMember.create({ data: { projectId: created.id, userId: ownerId, role: "OWNER", status: "ACTIVE" } });
+      await tx.researchPlan.create({ data: { projectId: created.id } });
       return created;
     });
     projectId = project.id;
@@ -106,7 +110,8 @@ describe.sequential("Gap Closure Protocol API (PostgreSQL)", () => {
     const [user, row, gap] = await Promise.all([prisma.user.findUniqueOrThrow({ where: { id: ownerId } }), prisma.gapClosureCheck.findUniqueOrThrow({ where: { id: view.id } }), prisma.researchGap.findUniqueOrThrow({ where: { id: gapId } })]);
     expect(user.credits).toBe(90);
     expect(row.creditTransactionId).toBeTruthy();
-    expect(gap.questionFacets).toEqual({ population: "adults" });
+    expect(gap.questionFacets).toBeNull();
+    expect(row.gapScopeHash).toBe(gapScopeHash(gap));
     await prisma.gapClosureCheck.update({ where: { id: view.id }, data: { status: "FAILED" } });
   });
 
@@ -151,7 +156,7 @@ describe.sequential("Gap Closure Protocol API (PostgreSQL)", () => {
   it("decides CLOSED with a corpus witness and stores COUNTER evidence; a new deciding label reopens the check", async () => {
     const { check, docs } = await seedChecked({ labels: [{ aiLabel: "ANSWERS", aiQuote: QUOTE, verified: true }, { aiLabel: "UNRELATED" }] });
     const decided = await closureService.decide(ownerId, check.id, {});
-    expect(decided).toMatchObject({ status: "DECIDED", decision: "CLOSED", witnessDocumentId: docs[0]!.id, decidedById: ownerId });
+    expect(decided).toMatchObject({ status: "DECIDED", decision: "CLOSED", appliedToGap: true, witnessDocumentId: docs[0]!.id, decidedById: ownerId });
     expect(decided.documents.map((doc) => doc.effectiveLabel)).toEqual(["ANSWERS", "UNRELATED"]);
     const gap = await prisma.researchGap.findUniqueOrThrow({ where: { id: gapId } });
     expect(gap).toMatchObject({ closureStatus: "CLOSED", latestClosureCheckId: check.id });
@@ -159,12 +164,31 @@ describe.sequential("Gap Closure Protocol API (PostgreSQL)", () => {
     expect(evidence).toHaveLength(1);
     expect(evidence[0]).toMatchObject({ paperId, evidenceKind: "COUNTER", addedById: ownerId });
     expect(evidence[0]!.excerpt).toBe(QUOTE);
+    const plan = await prisma.researchPlan.findUniqueOrThrow({ where: { projectId } });
+    await expectAppError(projectGapResearchService.derive(projectId, ownerId, gapId, {
+      clientKey: crypto.randomUUID(), text: "What effect does telehealth have?", expectedPlanVersion: plan.version, expectedVersion: gap.version,
+    }), 409);
+    await expectAppError(closureService.reviewDocument(memberId, check.id, docs[0]!.id, { label: "UNRELATED" }), 403);
 
     await closureService.reviewDocument(ownerId, check.id, docs[0]!.id, { label: "UNRELATED" });
     const reopened = await closureService.getCheck(ownerId, check.id);
     expect(reopened).toMatchObject({ status: "SCREENING", decision: undefined, witnessDocumentId: undefined });
     expect((await prisma.researchGap.findUniqueOrThrow({ where: { id: gapId } })).closureStatus).toBe("NOT_CHECKED");
     expect(await prisma.gapEvidenceRecord.count({ where: { gapId, evidenceType: "CLOSURE_WITNESS" } })).toBe(0);
+  });
+
+  it("preserves the decision as history if the gap scope was revised while the check was running", async () => {
+    const { check } = await seedChecked({ labels: [{ aiLabel: "ANSWERS", aiQuote: QUOTE, verified: true }] });
+    const gap = await prisma.researchGap.findUniqueOrThrow({ where: { id: gapId } });
+    const revised = await projectGapResearchService.revise(projectId, ownerId, gapId, {
+      title: gap.title, description: "A new claim about telehealth in solo practices.", rationale: "Care delivery differs across sites.",
+      scope: "Solo practices", assumptions: "", expectedVersion: gap.version,
+    });
+    const decided = await closureService.decide(ownerId, check.id, {});
+    expect(decided).toMatchObject({ decision: "CLOSED", appliedToGap: false });
+    expect(await prisma.researchGap.findUniqueOrThrow({ where: { id: gapId } })).toMatchObject({
+      version: revised.version, closureStatus: "NOT_CHECKED", latestClosureCheckId: null,
+    });
   });
 
   it("abstains with every reason when coverage and calibration are missing, and certifies openness when they are present", async () => {

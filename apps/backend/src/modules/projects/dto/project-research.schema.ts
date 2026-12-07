@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { databaseIdSchema } from "../../../common/validation/database-id.js";
+import { QuestionFacetsSchema } from "../../gap-closure/dto/closure.schema.js";
 export const importGapCandidateSchema = z.object({ sourceGapId: databaseIdSchema, expectedSourceVersion: z.number().int().positive() }).strict();
 export const researchPageSchema = z.object({ page: z.coerce.number().int().min(1).max(10000).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(20), q: z.string().trim().max(200).default(""), state: z.string().max(32).optional(), itemId: z.string().uuid().optional() }).strict();
 const text = (max = 5000) => z.string().trim().max(max);
@@ -40,7 +41,7 @@ export const voteScreeningSchema = z.object({ phase: z.enum(["TITLE_ABSTRACT", "
 export const resolveScreeningSchema = z.object({ phase: z.enum(["TITLE_ABSTRACT", "FULL_TEXT"]), decision: z.enum(["INCLUDED", "EXCLUDED", "MAYBE"]), reason: text(2000).min(3), expectedUpdatedAt: z.string().datetime() }).strict();
 export const organizePaperSchema = z.object({ tags: z.array(text(80).min(1)).max(12), collectionName: text(120).nullable(), expectedUpdatedAt: z.string().datetime() }).strict();
 export const importPaperSchema = z.object({ title: text(500).min(3), doi: text(300).regex(/^10\.\d{4,9}\/\S+$/i).optional(), publicationYear: z.number().int().min(1500).max(2100).optional(), journalName: text(300).optional(), abstractText: text(20000).optional(), paperLink: text(2000).url().refine(value => /^https?:\/\//i.test(value), "Use an HTTP or HTTPS source URL").optional(), authors: z.array(text(200).min(1)).max(100).default([]), reference: text(1000).default(""), clientKey: z.string().uuid() }).strict();
-export const reviseGapSchema = z.object({ title: text(200).min(3), description: text(10000).min(3), rationale: text(10000).min(3), scope: text(), assumptions: text(), expectedVersion: z.number().int().positive() }).strict();
+export const reviseGapSchema = z.object({ title: text(200).min(3), description: text(10000).min(3), rationale: text(10000).min(3), scope: text(5010), assumptions: text(), suggestedResearchQuestion: text(1000).optional(), questionFacets: QuestionFacetsSchema.optional(), expectedVersion: z.number().int().positive() }).strict();
 export const assessGapSchema = z.object({ status: z.enum(["PROPOSED", "IN_REVIEW", "NEEDS_MORE_EVIDENCE", "TEAM_SUPPORTED", "REJECTED"]), rationale: text().min(3), expectedVersion: z.number().int().positive(), reviewedEvidence: z.array(z.object({ id: z.string().uuid(), version: z.number().int().positive() }).strict()).max(30).optional() }).strict();
 export const linkGapEvidenceSchema = z.object({ evidenceItemId: z.string().uuid(), expectedEvidenceVersion: z.number().int().positive(), expectedVersion: z.number().int().positive(), kind: z.enum(["SUPPORTING", "COUNTER"]), explanation: text().min(3) }).strict();
 export const deriveQuestionSchema = z.object({ text: text(1000).min(3), expectedVersion: z.number().int().positive(), expectedPlanVersion: z.number().int().positive(), clientKey: z.string().uuid() }).strict();

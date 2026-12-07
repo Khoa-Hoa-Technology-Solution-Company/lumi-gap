@@ -48,7 +48,7 @@ export function ResearchGapDiscoverPage() {
         </Panel>
         <section className="min-w-0">
           {selectedId ? (
-            <CorpusWorkspace corpusId={selectedId} />
+            <CorpusWorkspace key={selectedId} corpusId={selectedId} />
           ) : (
             <div className="rounded-xl border border-dashed border-border-strong p-12 text-center text-muted-foreground">{t("Select or create a literature corpus.")}</div>
           )}

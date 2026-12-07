@@ -226,13 +226,15 @@ export interface GapResearchView {
   importedFrom?: import("./gaps.js").ImportedGapSource;
   importSourceChanged?: boolean;
   canOpenImportSource?: boolean;
+  importedPaperIdsInProject?: string[];
   canContribute: boolean;
   canRequestExpertReview?: boolean;
   relatedLiterature?: Array<{ paperId: string; title: string; publicationYear: number | null; suggestedSupport: boolean }>;
   discussions: Array<{ id: string; title: string; body: string; status: string }>;
   guidance: Array<{ id: string; author: string; note: string; gapVersion: number; attribution: string; createdAt: string }>;
   gap: { id: string; analysisId?: string | null; title: string; description: string; rationale: string; scope: string | null; assumptions: string;
-    origin: string; version: number; validationStatus: string; assessmentStatus: GapAssessment; assessmentRationale: string };
+    origin: string; version: number; validationStatus: string; assessmentStatus: GapAssessment; assessmentRationale: string;
+    closureStatus?: import("./gap-closure.js").GapClosureStatus; suggestedResearchQuestion?: string | null; questionFacets?: import("./gap-closure.js").QuestionFacets | null };
   evidence: Array<{ id: string; paperId: string; evidenceKind: string; explanation: string; excerpt: string | null;
     evidenceItemId: string | null; evidenceRevisionId: string | null; sourceTitle: string; reviewed: boolean; sourceChanged: boolean;
     evidenceVersion?: number; reviewState?: EvidenceReviewState; discovery?: boolean; claim?: string; methodology?: string; limitations?: string }>;

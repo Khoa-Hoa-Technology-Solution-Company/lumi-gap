@@ -35,7 +35,8 @@ it("requires an explicit project choice and imports only identity and source ver
   await click("Thêm ứng viên");
   expect(mocks.importGap).toHaveBeenCalledWith("project", { sourceGapId: "global-gap", expectedSourceVersion: 4 });
   expect(mocks.navigate).toHaveBeenCalledWith("/projects/project?tab=gaps&gap=candidate");
-  expect(document.body.textContent).toContain("Chưa xác nhận tính mới");
+  expect(document.body.textContent).toContain("dưới dạng ứng viên");
+  expect(document.body.textContent).toContain("sàng lọc bài");
 });
 it("supports discovery without a project and hides archived or unauthorized destinations", async () => {
   mocks.projects = [{ _id: "archived", title: "Archived", ownerId: "owner", status: "ARCHIVED" }, { _id: "public", title: "Public", ownerId: "other", status: "PLANNING", isPublicSummary: true }];

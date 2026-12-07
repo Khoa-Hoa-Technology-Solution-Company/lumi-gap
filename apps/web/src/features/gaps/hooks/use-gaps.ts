@@ -81,7 +81,7 @@ export function usePatchGapStatus() {
 export function useRequestGapValidation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (gapId: string) => gapsApi.requestValidation(gapId),
+    mutationFn: ({ gapId, expectedVersion }: { gapId: string; expectedVersion: number }) => gapsApi.requestValidation(gapId, expectedVersion),
     onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: ["gaps"] }), queryClient.invalidateQueries({ queryKey: ["project-research"] })]),
   });
 }
@@ -106,8 +106,8 @@ export function useAddGapValidation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ gapId, payload }: { gapId: string; payload: CreateGapValidationRequest }) => gapsApi.addValidation(gapId, payload),
-    onSuccess: (_, { gapId }) => {
-      queryClient.invalidateQueries({ queryKey: ["gaps", gapId, "validations"] });
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["gaps"] });
       queryClient.invalidateQueries({ queryKey: ["gapValidationQueue"] });
       queryClient.invalidateQueries({ queryKey: ["project-research"] });
     },

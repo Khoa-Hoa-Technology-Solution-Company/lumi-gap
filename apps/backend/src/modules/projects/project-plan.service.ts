@@ -2,9 +2,10 @@ import type { PlanQuestion, PlanShareSummary, ResearchPlanContent, ResearchPlanR
 import { AppError } from "../../common/exceptions/app-error.js";
 import { canAccessProjectAsMentor } from "./academic-relationship-access.js";
 import { planContent, recordPlanSnapshot } from "./plan-history.js";
-import { assertWorkspaceLink, expectWorkspaceVersion, jsonSnapshot, withWorkspace, workspaceEvent, workspacePeople, workspacePerson, type WorkspaceContext } from "./workspace-access.js";
+import { assertWorkspaceLink, expectWorkspaceVersion, jsonSnapshot, withWorkspace, workspaceEvent, workspaceId, workspacePeople, workspacePerson, type WorkspaceContext } from "./workspace-access.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { notificationText } from "../notifications/notification-messages.js";
+import { assertGapNotClosed } from "../gap-closure/closure-scope.js";
 
 export async function authorizedPlanRevision(context: WorkspaceContext, revisionId: string) {
   const revision = await context.tx.planRevision.findFirst({ where: { id: revisionId, projectId: context.project.id } });
@@ -27,7 +28,14 @@ export async function validatePlanQuestions(context: WorkspaceContext, before: R
     if (linked.some(Boolean)) throw new AppError(409, "QUESTION_IN_USE", "This question is linked to research work. Keep it in the plan or update its links before removing it.");
   }
   for (const question of questions) {
-    if (question.sourceGapId) await assertWorkspaceLink(context, { kind: "GAP", id: question.sourceGapId });
+    if (question.sourceGapId) {
+      await assertWorkspaceLink(context, { kind: "GAP", id: question.sourceGapId });
+      const prior = before.questions.find(item => item.id === question.id);
+      if (!prior || prior.sourceGapId !== question.sourceGapId || prior.sourceGapVersion !== question.sourceGapVersion || prior.text !== question.text) {
+        const source = await tx.researchGap.findFirstOrThrow({ where: { ...workspaceId(question.sourceGapId), projectId: project.id }, select: { closureStatus: true } });
+        assertGapNotClosed(source);
+      }
+    }
     if (question.sourceGapVersion) {
       const snapshot = await tx.projectWorkspaceRevision.findFirst({ where: { projectId: project.id, entityKind: "GAP", entityId: question.sourceGapId ?? "", version: question.sourceGapVersion } });
       if (!snapshot) throw AppError.badRequest("The question's source gap revision is unavailable");

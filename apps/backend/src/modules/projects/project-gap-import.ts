@@ -3,6 +3,7 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { recordGapPacket } from "./gap-revision.js";
 import { expectWorkspaceVersion, jsonSnapshot, withWorkspace, workspaceEvent, workspaceId } from "./workspace-access.js";
+import { assertGapNotClosed } from "../gap-closure/closure-scope.js";
 
 export function importedGapSource(value: unknown): ImportedGapSource | undefined {
   const source = (value as { importedFrom?: ImportedGapSource } | null)?.importedFrom;
@@ -22,6 +23,7 @@ export async function importGapCandidate(projectId: string, actorId: string, inp
     if (prior) return { gapId: publicDatabaseId(prior), projectId: publicDatabaseId(project), alreadyImported: true, status: prior.status as ImportGapCandidateResult["status"] };
     expectWorkspaceVersion(source.version, input.expectedSourceVersion);
     if (source.projectId || source.userId !== context.actorId || source.status !== "active") throw AppError.conflict("The source opportunity is no longer available for import");
+    assertGapNotClosed(source);
     const analysis = source.analysisId ? await tx.gapAnalysis.findUnique({ where: { id: source.analysisId } }) : null;
     const report = source.sourceReportId ? await tx.report.findUnique({ where: { id: source.sourceReportId } }) : null;
     const corpus = source.corpusId ? await tx.literatureCorpus.findUnique({ where: { id: source.corpusId } }) : null;
@@ -30,7 +32,7 @@ export async function importGapCandidate(projectId: string, actorId: string, inp
         (source.corpusId && (!corpus || corpus.projectId || corpus.ownerId !== context.actorId))) throw AppError.notFound("Personal research opportunity not found");
     const references = await tx.researchGapPaper.findMany({ where: { gapId: source.id }, orderBy: { position: "asc" } });
     const evidence = await tx.gapEvidenceRecord.findMany({ where: { gapId: source.id } });
-    // Only corpus metadata travels. Project extractions, private files, annotations and expert votes do not.
+    // Explicitly linked personal corpus excerpts travel as suggestions, without review status or private records.
     if (evidence.some(row => row.evidenceItemId || row.projectPaperId)) throw AppError.conflict("Review source permissions before importing project evidence");
     const papers = await tx.paper.findMany({ where: { id: { in: [...new Set([...references.map(row => row.paperId), ...evidence.map(row => row.paperId)])] }, dataStatus: "active" }, select: { id: true, title: true, updatedAt: true } });
     const byId = new Map(papers.map(paper => [paper.id, paper]));
@@ -43,7 +45,10 @@ export async function importGapCandidate(projectId: string, actorId: string, inp
       ...(report ? { sourceReportId: report.id } : {}),
       ...(analysis ? { analysis: { id: analysis.id, topic: analysis.topic, yearFrom: analysis.yearFrom, yearTo: analysis.yearTo, evidenceMode: analysis.evidenceMode, promptVersion: analysis.promptVersion, modelVersion: analysis.modelVersion } } : {}),
       paperReferences: references.flatMap(row => { const paper = byId.get(row.paperId); return paper ? [{ paperId: paper.id, title: paper.title, kind: row.kind, position: row.position, updatedAt: paper.updatedAt.toISOString() }] : []; }),
-      evidenceReferences: evidence.filter(row => byId.has(row.paperId)).map(row => ({ id: row.id, paperId: row.paperId, kind: row.evidenceKind, type: row.evidenceType })),
+      evidenceReferences: evidence.map(row => ({
+        id: row.id, paperId: row.paperId, kind: row.evidenceKind, type: row.evidenceType,
+        ...(row.corpusPaperId && row.excerpt ? { excerpt: row.excerpt, explanation: row.explanation } : {}),
+      })),
     };
     const candidate = await tx.researchGap.create({ data: {
       projectId: project.id, userId: context.actorId, topic: source.topic, normalizedTopic: source.normalizedTopic,

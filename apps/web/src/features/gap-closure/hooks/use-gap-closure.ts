@@ -75,6 +75,7 @@ export function useReviewClosureDocument(checkId: string) {
       void queryClient.invalidateQueries({ queryKey: closureKeys.dossier(checkId) });
       void queryClient.invalidateQueries({ queryKey: ["gap-closure", "gap-checks"] });
       void queryClient.invalidateQueries({ queryKey: ["gaps"] });
+      void queryClient.invalidateQueries({ queryKey: ["project-research"] });
     },
   });
 }
@@ -88,7 +89,8 @@ export function useDecideGapClosure(checkId: string) {
       void queryClient.invalidateQueries({ queryKey: closureKeys.dossier(checkId) });
       void queryClient.invalidateQueries({ queryKey: closureKeys.gapChecks(check.targetId) });
       void queryClient.invalidateQueries({ queryKey: ["gaps"] });
-      void queryClient.invalidateQueries({ queryKey: ["gaps", check.targetId, "evidence-records"] });
+      void queryClient.invalidateQueries({ queryKey: ["project-research"] });
+      void queryClient.invalidateQueries({ queryKey: ["gapValidationQueue"] });
     },
   });
 }

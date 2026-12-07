@@ -15,6 +15,8 @@ import {
   EnrichGapCorpusJobParamsSchema,
   GapCandidateSchema,
   GapEvidenceRecordSchema,
+  RevisePersonalGapSchema,
+  RequestGapValidationSchema,
   GapValidationSchema,
   ValidationQueueQuerySchema,
   type ValidationQueueQuery,
@@ -120,8 +122,14 @@ gapsRouter.post("/candidates", validate(GapCandidateSchema), async (req, res) =>
   const data = await gapValidationService.createCandidate(req.user!.sub, req.body);
   res.status(201).json({ success: true, data });
 });
-gapsRouter.post("/:id/request-validation", validate(GapIdParamsSchema, "params"), async (req, res) => {
-  res.json({ success: true, data: await gapValidationService.requestValidation(String(req.params.id), req.user!.sub) });
+gapsRouter.post("/:id/request-validation", validate(GapIdParamsSchema, "params"), validate(RequestGapValidationSchema), async (req, res) => {
+  res.json({ success: true, data: await gapValidationService.requestValidation(String(req.params.id), req.user!.sub, req.body?.expectedVersion) });
+});
+gapsRouter.patch("/:id/candidate", validate(GapIdParamsSchema, "params"), validate(RevisePersonalGapSchema), async (req, res) => {
+  res.json({ success: true, data: await gapValidationService.revisePersonal(String(req.params.id), req.user!.sub, req.body) });
+});
+gapsRouter.get("/:id/evidence-options", validate(GapIdParamsSchema, "params"), async (req, res) => {
+  res.json({ success: true, data: await gapValidationService.evidenceOptions(String(req.params.id), req.user!.sub) });
 });
 gapsRouter.post("/:id/evidence", validate(GapIdParamsSchema, "params"), validate(GapEvidenceRecordSchema), async (req, res) => {
   const data = await gapValidationService.addEvidence(String(req.params.id), req.user!.sub, req.body);

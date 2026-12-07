@@ -38,10 +38,12 @@ import {
   toDocumentView,
 } from "./dossier.js";
 import type { DecideGapClosureDto, ReviewClosureDocumentDto, StartGapClosureCheckDto } from "./dto/closure.schema.js";
+import { clearGapClosure, closureMatchesGap, gapScopeHash, WITNESS_EVIDENCE_TYPE } from "./closure-scope.js";
+import { recordGapPacket } from "../projects/gap-revision.js";
+import { lockProjectAccounts } from "../projects/project-transaction.js";
 
 /** A QUEUED/SEARCHING check younger than this blocks a second one for the same gap (no double charge). */
 const ACTIVE_CHECK_WINDOW_MS = 30 * 60 * 1000;
-export const WITNESS_EVIDENCE_TYPE = "CLOSURE_WITNESS";
 
 const documentOrder = [{ queryIndex: "asc" as const }, { rank: "asc" as const }];
 
@@ -51,14 +53,21 @@ async function loadDocuments(checkId: string) {
 
 async function checkView(checkId: string): Promise<GapClosureCheckView> {
   const [check, documents] = await Promise.all([getPrisma().gapClosureCheck.findUniqueOrThrow({ where: { id: checkId } }), loadDocuments(checkId)]);
-  return toCheckView(check, documents);
+  const gap = check.targetKind === "GAP" && check.status === "DECIDED"
+    ? await getPrisma().researchGap.findUnique({ where: { id: check.targetId }, select: { latestClosureCheckId: true } }) : null;
+  return markAppliedCheck(toCheckView(check, documents), gap);
+}
+
+function markAppliedCheck(view: GapClosureCheckView, gap: { latestClosureCheckId: string | null } | null | undefined): GapClosureCheckView {
+  return gap && view.status === "DECIDED" ? { ...view, appliedToGap: gap.latestClosureCheckId === view.id } : view;
 }
 
 export const closureService = {
   /** POST /gaps/:gapId/checks — create the row, charge credits, enqueue; refund when anything fails. */
   async startCheck(sub: string, gapParam: string, body: StartGapClosureCheckDto): Promise<GapClosureCheckView> {
     const userId = await resolveUserId(sub);
-    const { gap, level } = await loadGapForUser(gapParam, userId);
+    const { gap } = await loadGapForUser(gapParam, userId);
+    if (gap.status !== "active") throw AppError.conflict("Only active gaps can start a closure check");
     const question = (body.question ?? gap.suggestedResearchQuestion ?? "").trim();
     if (!question) throw AppError.badRequest("This gap has no research question: provide `question` in the request");
     if ((body.queries?.length ?? 0) > env.GAP_CLOSURE_MAX_QUERIES) throw AppError.badRequest(`At most ${env.GAP_CLOSURE_MAX_QUERIES} queries are allowed per check`);
@@ -76,11 +85,20 @@ export const closureService = {
     const transaction = await creditService.chargeCreditsChecked({ userId, action: "gap_closure_check", amount: cost, targetKind: "gap_closure_check", targetId: checkId, idempotencyKey: `gap_closure_check:${checkId}` });
     try {
       await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM research_gaps WHERE id = ${gap.id}::uuid FOR UPDATE`;
+        const current = await tx.researchGap.findUniqueOrThrow({ where: { id: gap.id } });
+        if (current.status !== "active" || gapScopeHash(current) !== gapScopeHash(gap)) throw AppError.conflict("The gap changed. Reload before starting the check");
+        const duplicate = await tx.gapClosureCheck.findFirst({
+          where: { targetKind: "GAP", targetId: gap.id, status: { in: ["QUEUED", "SEARCHING"] }, createdAt: { gt: new Date(Date.now() - ACTIVE_CHECK_WINDOW_MS) } },
+          select: { id: true },
+        });
+        if (duplicate) throw AppError.conflict("A closure check is already running for this gap", { checkId: duplicate.id });
         await tx.gapClosureCheck.create({
           data: {
             id: checkId,
             targetKind: "GAP",
             targetId: gap.id,
+            gapScopeHash: gapScopeHash(gap),
             protocolVersion: GAP_CLOSURE_PROTOCOL_VERSION,
             status: "QUEUED",
             question,
@@ -93,8 +111,6 @@ export const closureService = {
             creditCost: transaction ? cost : null,
           },
         });
-        // Only the gap's creator or its project owner edits the gap; a member's facets apply to this check only.
-        if (body.facets && level === "manager") await tx.researchGap.update({ where: { id: gap.id }, data: { questionFacets: body.facets as Prisma.InputJsonObject } });
       });
       try {
         await gapsQueue.add(GAP_CLOSURE_JOB, { checkId, queries: body.queries } satisfies GapClosureJob, { jobId: checkId });
@@ -116,20 +132,20 @@ export const closureService = {
     const userId = await resolveUserId(sub);
     const { gap } = await loadGapForUser(gapParam, userId);
     const rows = await getPrisma().gapClosureCheck.findMany({ where: { targetKind: "GAP", targetId: gap.id }, orderBy: { createdAt: "desc" }, take: 50 });
-    return rows.map((row) => toCheckView(row));
+    return rows.map((row) => markAppliedCheck(toCheckView(row), gap));
   },
 
   /** GET /checks/:checkId */
   async getCheck(sub: string, checkId: string): Promise<GapClosureCheckView> {
     const userId = await resolveUserId(sub);
-    const { check } = await loadCheckForUser(checkId, userId);
-    return toCheckView(check, await loadDocuments(check.id));
+    const { check, gap } = await loadCheckForUser(checkId, userId);
+    return markAppliedCheck(toCheckView(check, await loadDocuments(check.id)), gap);
   },
 
   /** PATCH /checks/:checkId/documents/:docId */
   async reviewDocument(sub: string, checkId: string, docId: string, body: ReviewClosureDocumentDto): Promise<GapClosureDocumentView> {
     const userId = await resolveUserId(sub);
-    const { check } = await loadCheckForUser(checkId, userId);
+    const { check, gap, level } = await loadCheckForUser(checkId, userId);
     if (!isReviewableStatus(check.status)) throw AppError.conflict(`The check is ${check.status}: documents can be reviewed once screening has finished`);
     const prisma = getPrisma();
     const doc = await prisma.gapClosureDocument.findFirst({ where: { id: docId, checkId: check.id } });
@@ -146,8 +162,13 @@ export const closureService = {
     }
     if (doc.secondReviewerId === userId) throw AppError.conflict("You are the second reviewer of this document and cannot also give its deciding label");
 
-    const reopen = reopensDecision(check.status, body.asSecondReviewer);
+    let reopen = false;
     const updated = await prisma.$transaction(async (tx) => {
+      if (gap) await tx.$queryRaw`SELECT id FROM research_gaps WHERE id = ${gap.id}::uuid FOR UPDATE`;
+      const [current] = await tx.$queryRaw<Array<{ status: string }>>`SELECT status FROM gap_closure_checks WHERE id = ${check.id}::uuid FOR UPDATE`;
+      if (!current || !isReviewableStatus(current.status)) throw AppError.conflict("This closure check changed. Reload before reviewing");
+      reopen = reopensDecision(current.status, body.asSecondReviewer);
+      if (reopen && gap && level !== "manager") throw AppError.forbidden("Only the gap creator or project owner can reopen a decided check");
       const row = await tx.gapClosureDocument.update({
         where: { id: doc.id },
         data: {
@@ -159,7 +180,8 @@ export const closureService = {
           limitationStatement: body.label === "PARTIAL" ? (body.limitationStatement ?? doc.limitationStatement) : false,
         },
       });
-      if (reopen) await reopenCheck(tx, check);
+      if (reopen) await reopenCheck(tx, check, userId);
+      else await tx.gapClosureCheck.update({ where: { id: check.id }, data: { updatedAt: new Date() } });
       return row;
     });
     await auditService.log("gap_closure.document.reviewed", { userId: sub, targetTableName: "gap_closure_documents", targetRecordId: doc.id, details: { checkId: check.id, label: body.label, reopened: reopen } });
@@ -208,8 +230,17 @@ export const closureService = {
     const decidedAt = new Date();
 
     await prisma.$transaction(async (tx) => {
-      await tx.gapClosureCheck.update({
-        where: { id: check.id },
+      await lockProjectAccounts(tx, [userId], gap.projectId ?? undefined);
+      await tx.$queryRaw`SELECT id FROM research_gaps WHERE id = ${gap.id}::uuid FOR UPDATE`;
+      const currentGap = await tx.researchGap.findUniqueOrThrow({ where: { id: gap.id } });
+      if (currentGap.projectId) {
+        const project = await tx.project.findUniqueOrThrow({ where: { id: currentGap.projectId } });
+        const member = await tx.projectMember.findUnique({ where: { projectId_userId: { projectId: project.id, userId } } });
+        if (project.deletedAt || project.status === "ARCHIVED") throw AppError.conflict("Archived or deleted projects cannot decide closure checks");
+        if (project.ownerId !== userId && (currentGap.userId !== userId || member?.status !== "ACTIVE")) throw AppError.forbidden("Project write access changed");
+      }
+      const changed = await tx.gapClosureCheck.updateMany({
+        where: { id: check.id, status: check.status, updatedAt: check.updatedAt },
         data: {
           status: "DECIDED",
           judgeKind: result.judgeKind,
@@ -230,7 +261,19 @@ export const closureService = {
           decidedAt,
         },
       });
-      await tx.researchGap.update({ where: { id: gap.id }, data: { closureStatus: result.decision, latestClosureCheckId: check.id } });
+      if (!changed.count) throw AppError.conflict("This check changed. Reload the decision");
+      if (!closureMatchesGap(currentGap, check) || currentGap.status !== "active") return;
+      const currentCheck = currentGap.latestClosureCheckId
+        ? await tx.gapClosureCheck.findUnique({ where: { id: currentGap.latestClosureCheckId }, select: { createdAt: true, status: true } }) : null;
+      if (currentCheck?.status === "DECIDED" && currentCheck.createdAt > check.createdAt) return;
+      if (currentGap.closureStatus === "CLOSED" && currentGap.latestClosureCheckId !== check.id && result.decision !== "CLOSED") return;
+      const revisesEvidence = (result.decision === "CLOSED" || currentGap.closureStatus === "CLOSED")
+        && (currentGap.latestClosureCheckId !== check.id || check.decision !== result.decision || check.witnessDocumentId !== (result.witnessDocumentId ?? null));
+      if (revisesEvidence) await recordGapPacket(tx, gap.id, userId);
+      await tx.researchGap.update({ where: { id: gap.id }, data: {
+        closureStatus: result.decision, latestClosureCheckId: check.id,
+        ...(revisesEvidence ? { version: { increment: 1 }, validationStatus: "CANDIDATE" } : {}),
+      } });
       // The corpus witness is the counter-evidence that closes the question. Evidence of an earlier decision is replaced.
       const witnessPaperId = result.decision === "CLOSED" ? witness?.paperId ?? null : null;
       await tx.gapEvidenceRecord.deleteMany({ where: { gapId: gap.id, evidenceKind: "COUNTER", evidenceType: WITNESS_EVIDENCE_TYPE, ...(witnessPaperId ? { NOT: { paperId: witnessPaperId } } : {}) } });
@@ -243,6 +286,7 @@ export const closureService = {
           update: { excerpt, explanation, addedById: userId },
         });
       }
+      if (revisesEvidence) await recordGapPacket(tx, gap.id, userId);
     });
     await auditService.log("gap_closure.check.decided", { userId: sub, targetTableName: "gap_closure_checks", targetRecordId: check.id, details: { gapId: gap.id, decision: result.decision, reasons: result.reasons, bound: result.bound } });
     return checkView(check.id);
@@ -280,7 +324,7 @@ export const closureService = {
  * A deciding label changed after the decision: the decision no longer reflects the labels. Back to SCREENING with the
  * decision cleared; when this was the gap's latest check the gap is NOT_CHECKED again and its witness evidence is removed.
  */
-async function reopenCheck(tx: Prisma.TransactionClient, check: { id: string; targetKind: string; targetId: string }) {
+async function reopenCheck(tx: Prisma.TransactionClient, check: { id: string; targetKind: string; targetId: string }, actorId: string) {
   await tx.gapClosureCheck.update({
     where: { id: check.id },
     data: {
@@ -303,8 +347,14 @@ async function reopenCheck(tx: Prisma.TransactionClient, check: { id: string; ta
     },
   });
   if (check.targetKind !== "GAP") return;
-  const gap = await tx.researchGap.findUnique({ where: { id: check.targetId }, select: { latestClosureCheckId: true } });
+  const gap = await tx.researchGap.findUnique({ where: { id: check.targetId }, select: { latestClosureCheckId: true, closureStatus: true } });
   if (gap?.latestClosureCheckId !== check.id) return;
-  await tx.researchGap.update({ where: { id: check.targetId }, data: { closureStatus: "NOT_CHECKED" } });
+  const wasClosed = gap.closureStatus === "CLOSED";
+  if (wasClosed) await recordGapPacket(tx, check.targetId, actorId);
+  await tx.researchGap.update({ where: { id: check.targetId }, data: {
+    ...clearGapClosure,
+    ...(wasClosed ? { version: { increment: 1 }, validationStatus: "CANDIDATE" } : {}),
+  } });
   await tx.gapEvidenceRecord.deleteMany({ where: { gapId: check.targetId, evidenceKind: "COUNTER", evidenceType: WITNESS_EVIDENCE_TYPE } });
+  if (wasClosed) await recordGapPacket(tx, check.targetId, actorId);
 }

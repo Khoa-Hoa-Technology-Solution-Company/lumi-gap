@@ -3,10 +3,11 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import { parseDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { auditService } from "../audit/audit.service.js";
-import { isEligibleVerifiedLecturer, policyCapabilities } from "../identity/identity-foundation.rules.js";
+import { isEligibleVerifiedLecturer, policyCapabilities, type CapabilityIdentity } from "../identity/identity-foundation.rules.js";
 import { participantScopeForUser } from "../identity/participant-scope.service.js";
 import { mailboxPolicyForUser } from "../identity/email-ownership.service.js";
 import { logger } from "../../infrastructure/logger.js";
+import type { Prisma } from "../../generated/prisma/client.js";
 
 const POLICY_SOURCE = "SYSTEM_POLICY_V1";
 const ALL_CAPABILITIES: Capability[] = [
@@ -49,7 +50,7 @@ export const capabilityService = {
     const now = new Date();
     const [rows, scope, user, profile, mailbox] = await Promise.all([getPrisma().userCapability.findMany({
       where: { userId: id, status: "ACTIVE", OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
-      select: { capability: true },
+      select: { capability: true, source: true },
     }), participantScopeForUser(id), getPrisma().user.findUnique({ where: { id }, select: { systemRole: true, accountStatus: true, isActive: true, emailVerifiedAt: true } }),
     getPrisma().academicProfile.findUnique({ where: { userId: id }, select: { academicRole: true, roleVerificationStatus: true, positionStatus: true, academicRestrictionCaseId: true } }), mailboxPolicyForUser(id)]);
     if (user?.accountStatus !== "ACTIVE" || !user.isActive || (user.systemRole !== "ADMIN" && !user.emailVerifiedAt)) return [];
@@ -66,12 +67,34 @@ export const capabilityService = {
     const core: Capability[] = user.systemRole === "ADMIN" ? ["MANAGE_SYSTEM"] : ["BASIC_RESEARCH", "CREATE_RESEARCH_PROJECT"];
     // Reconcile policy-guaranteed lecturer capabilities when live verification is valid
     // so a transient post-commit evaluation error cannot permanently desync access.
-    const verifiedLecturerBaseline: Capability[] = lecturer ? ["REVIEW_ARTIFACT", "STRUCTURED_REVIEW", "MENTOR_PROJECT"] : [];
-    return [...new Set([...core, ...verifiedLecturerBaseline, ...rows.map((row) => row.capability).filter((value): value is Capability =>
+    const verifiedLecturerBaseline: Capability[] = lecturer ? ["REVIEW_ARTIFACT", "STRUCTURED_REVIEW", "MENTOR_PROJECT", "GAP_VALIDATION"] : [];
+    const explicit = rows.filter(row => row.capability !== "GAP_VALIDATION" ||
+      (!profile?.academicRestrictionCaseId && (lecturer || user.systemRole === "ADMIN" || row.source !== POLICY_SOURCE)));
+    return [...new Set([...core, ...verifiedLecturerBaseline, ...explicit.map((row) => row.capability).filter((value): value is Capability =>
       ALL_CAPABILITIES.includes(value as Capability)
       && (!["REVIEW_ARTIFACT", "STRUCTURED_REVIEW", "MENTOR_PROJECT", "APPROVE_ACADEMIC_CONTRIBUTION"].includes(value) || lecturer)
       && (value !== "MANAGE_SYSTEM" || user.systemRole === "ADMIN")
       && (value !== "APPROVE_ACADEMIC_CONTRIBUTION" || hostApproval))])];
+  },
+
+  async assertGapValidation(tx: Prisma.TransactionClient, userId: string) {
+    await tx.$queryRaw`SELECT user_id FROM academic_profiles WHERE user_id = ${userId}::uuid FOR SHARE`;
+    const [user, profile, mailbox, grant] = await Promise.all([
+      tx.user.findUniqueOrThrow({ where: { id: userId } }),
+      tx.academicProfile.findUnique({ where: { userId } }),
+      mailboxPolicyForUser(userId, tx),
+      tx.userCapability.findFirst({ where: { userId, capability: "GAP_VALIDATION", status: "ACTIVE", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] } }),
+    ]);
+    const active = user.isActive && user.accountStatus === "ACTIVE" && Boolean(user.emailVerifiedAt);
+    const lecturer = isEligibleVerifiedLecturer({
+      accountActive: active, emailVerified: mailbox.primaryTrusted,
+      academicRole: profile?.academicRole as CapabilityIdentity["academicRole"],
+      academicRoleVerificationStatus: profile?.roleVerificationStatus as CapabilityIdentity["academicRoleVerificationStatus"],
+      academicRestricted: Boolean(profile?.academicRestrictionCaseId), positionVerified: profile?.positionStatus === "VERIFIED",
+    });
+    if (!active || profile?.academicRestrictionCaseId || (!lecturer && !(grant && (user.systemRole === "ADMIN" || grant.source !== POLICY_SOURCE)))) {
+      throw AppError.forbidden("GAP_VALIDATION capability is no longer active");
+    }
   },
 
   /**

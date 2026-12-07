@@ -18,7 +18,7 @@ export async function evidenceItem(context: WorkspaceContext, id: string) {
   if (!row) throw AppError.notFound("Evidence item not found");
   return row;
 }
-export async function discoveryEvidenceIsCurrent(context: WorkspaceContext, row: { paperId: string; sourceSnapshot: unknown }) {
+export async function discoveryEvidenceIsCurrent(context: Pick<WorkspaceContext, "tx">, row: { paperId: string; sourceSnapshot: unknown }) {
   const snapshot = row.sourceSnapshot as Record<string, unknown>;
   await context.tx.$queryRaw`SELECT id FROM papers WHERE id = ${row.paperId}::uuid FOR SHARE`;
   await context.tx.$queryRaw`SELECT id FROM paper_documents WHERE paper_id = ${row.paperId}::uuid FOR SHARE`;

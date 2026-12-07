@@ -6,7 +6,7 @@
  */
 
 /** Statuses in which an expert can still record a validation decision. */
-export const OPEN_FOR_VALIDATION = ["UNDER_VALIDATION", "REFINED"] as const;
+export const OPEN_FOR_VALIDATION = ["UNDER_VALIDATION"] as const;
 
 /** Statuses after the owner requested validation: shared with experts from then on. */
 export const SHARED_WITH_EXPERTS = ["UNDER_VALIDATION", "REFINED", "VALIDATED", "REJECTED"] as const;
@@ -40,7 +40,8 @@ export interface GapValidationDecision {
 }
 
 /** Actions that stop a gap from being validated even when enough experts said VALIDATE. */
-const BLOCKS_VALIDATION = ["CHALLENGE", "REJECT", "REQUEST_EVIDENCE"];
+const REQUESTS_REVISION = ["REFINE_SCOPE", "REQUEST_EVIDENCE"];
+const BLOCKS_VALIDATION = ["CHALLENGE", "REJECT", ...REQUESTS_REVISION];
 
 /**
  * Status of a gap after an expert decision. PURE — no I/O.
@@ -50,12 +51,13 @@ const BLOCKS_VALIDATION = ["CHALLENGE", "REJECT", "REQUEST_EVIDENCE"];
  * REJECTED) needs `quorum` experts to agree; VALIDATED also needs no expert whose latest decision objects.
  */
 export function resolveValidationStatus(decisions: GapValidationDecision[], incomingAction: string, quorum: number): GapValidationOutcome {
-  if (incomingAction === "REFINE_SCOPE") return "REFINED";
+  if (REQUESTS_REVISION.includes(incomingAction)) return "REFINED";
   const latest = new Map<string, GapValidationDecision>();
   [...decisions].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).forEach((decision) => latest.set(decision.reviewerId, decision));
   const current = [...latest.values()];
   const count = (action: string) => current.filter((decision) => decision.action === action).length;
   if (count("REJECT") >= quorum) return "REJECTED";
+  if (current.some((decision) => REQUESTS_REVISION.includes(decision.action))) return "REFINED";
   if (count("VALIDATE") >= quorum && !current.some((decision) => BLOCKS_VALIDATION.includes(decision.action))) return "VALIDATED";
   return "UNDER_VALIDATION";
 }

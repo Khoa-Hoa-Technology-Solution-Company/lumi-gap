@@ -58,6 +58,7 @@ export function GapClosurePanel({ gap }: { gap: ResearchGapItem }) {
   }, [view]);
 
   const canReview = view?.status === "SCREENING" || view?.status === "DECIDED";
+  const secondOnly = view?.status === "DECIDED" && !gap.canManage;
 
   return (
     <div className="space-y-4">
@@ -148,7 +149,7 @@ export function GapClosurePanel({ gap }: { gap: ResearchGapItem }) {
               </h4>
               <ul className="space-y-2.5">
                 {documents.slice(0, visibleDocuments).map((doc) => (
-                  <ClosureDocumentCard key={doc.id} checkId={view.id} doc={doc} facets={view.facets} queries={view.queries} canReview={canReview} />
+                  <ClosureDocumentCard key={doc.id} checkId={view.id} doc={doc} facets={view.facets} queries={view.queries} canReview={canReview} secondOnly={secondOnly} />
                 ))}
               </ul>
               {documents.length > visibleDocuments && (
@@ -187,6 +188,7 @@ function CheckHeader({ check, statusName }: { check: GapClosureCheckView; status
         {check.decision && <ClosureStatusBadge status={check.decision} bound={check.bound} />}
       </div>
       <p className="leading-relaxed text-slate-800 dark:text-slate-100"><strong>{t("Question")}:</strong> {check.question}</p>
+      {check.appliedToGap === false && <p className="text-muted-foreground">{t("This decision is in the check history. The candidate's status follows checks of its saved question and scope.")}</p>}
       {(check.yearFrom || check.yearTo) && (
         <p className="text-slate-500">{t("Year range")}: {check.yearFrom ?? "…"} – {check.yearTo ?? "…"}</p>
       )}

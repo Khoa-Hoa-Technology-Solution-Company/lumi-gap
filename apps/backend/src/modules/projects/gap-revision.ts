@@ -17,7 +17,7 @@ export async function invalidateSourceAssessments(tx: WorkspaceDb, projectId: st
   for (const gap of gaps) {
     await tx.$queryRaw`SELECT id FROM research_gaps WHERE id=${gap.id}::uuid FOR UPDATE`;
     await recordGapPacket(tx, gap.id, actorId);
-    await tx.researchGap.update({ where: { id: gap.id }, data: { version: { increment: 1 }, assessmentStatus: "NEEDS_MORE_EVIDENCE", assessmentRationale: "A linked source or extraction changed; review the current evidence revisions.", validationStatus: "CANDIDATE" } });
+    await tx.researchGap.update({ where: { id: gap.id }, data: { version: { increment: 1 }, assessmentStatus: "NEEDS_MORE_EVIDENCE", assessmentRationale: "A linked source or extraction changed; review the current evidence revisions.", validationStatus: gap.validationStatus === "REFINED" ? "REFINED" : "CANDIDATE" } });
     await recordGapPacket(tx, gap.id, actorId);
     await tx.projectActivity.create({ data: { projectId, actorId, type: "GAP_EVIDENCE_CHANGED", entityKind: "GAP", entityId: gap.id, metadata: source } });
   }

@@ -39,7 +39,7 @@ export interface ImportedGapSource {
   sourceReportId?: string;
   analysis?: { id: string; topic: string; yearFrom: number | null; yearTo: number | null; evidenceMode: string; promptVersion: string; modelVersion: string };
   paperReferences: Array<{ paperId: string; title: string; kind: string; position: number; updatedAt: string }>;
-  evidenceReferences: Array<{ id: string; paperId: string; kind: string; type: string }>;
+  evidenceReferences: Array<{ id: string; paperId: string; kind: string; type: string; excerpt?: string; explanation?: string }>;
 }
 
 export interface ImportGapCandidateRequest { sourceGapId: string; expectedSourceVersion: number }
@@ -314,6 +314,26 @@ export interface CreateGapCandidateRequest {
   questionFacets?: import("./gap-closure.js").QuestionFacets;
   gapConfidence: GapAssessmentLevel;
   researchPriority: GapAssessmentLevel;
+}
+
+export type RevisePersonalGapRequest = Partial<Pick<CreateGapCandidateRequest,
+  "title" | "scope" | "establishedKnowledge" | "observedLimitation" | "missingEvidence" |
+  "significanceExplanation" | "suggestedResearchQuestion" | "questionFacets">> & { expectedVersion: number };
+
+export interface GapCorpusEvidenceOption {
+  paperId: string;
+  paperTitle: string;
+  evidenceType: string;
+  excerpt: string;
+}
+
+export interface LinkGapCorpusEvidenceRequest {
+  paperId: string;
+  evidenceKind: "SUPPORTING" | "COUNTER";
+  evidenceType: string;
+  excerpt: string;
+  explanation: string;
+  expectedVersion: number;
 }
 
 /** One AI-suggested next research direction for a gap (advisory). */

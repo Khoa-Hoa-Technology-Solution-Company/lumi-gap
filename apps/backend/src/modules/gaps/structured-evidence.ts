@@ -1,5 +1,6 @@
 export type StructuredEvidenceType =
   | "FINDING"
+  | "OUTCOME"
   | "LIMITATION"
   | "FUTURE_WORK"
   | "METHOD"
@@ -13,6 +14,7 @@ type CorpusEvidence = Record<string, unknown>;
 
 const FIELD_BY_TYPE: Record<StructuredEvidenceType, string> = {
   FINDING: "findings",
+  OUTCOME: "outcome",
   LIMITATION: "limitations",
   FUTURE_WORK: "futureWork",
   METHOD: "methodology",
@@ -28,7 +30,7 @@ export function structuredEvidenceItems(value: unknown) {
   return (Object.entries(FIELD_BY_TYPE) as Array<[StructuredEvidenceType, string]>)
     .map(([type, field]) => {
       const excerpt = typeof evidence[field] === "string" ? evidence[field].trim() : "";
-      return excerpt ? { evidenceType: type, excerpt, sourceLocation: `CorpusPaper.evidence.${field}` } : undefined;
+      return excerpt.length >= 2 ? { evidenceType: type, excerpt, sourceLocation: `CorpusPaper.evidence.${field}` } : undefined;
     })
     .filter((item): item is { evidenceType: StructuredEvidenceType; excerpt: string; sourceLocation: string } => Boolean(item));
 }

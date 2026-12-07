@@ -14,6 +14,11 @@ import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar
 import { requireCurrentProjectMembership } from "../authorization/project-membership.js";
 import { withWorkspace } from "../projects/workspace-access.js";
 import { recordGapPacket } from "../projects/gap-revision.js";
+import { assertSupportingReviewEvidence } from "./gap-review-evidence.js";
+import type { z } from "zod";
+import type { RevisePersonalGapSchema } from "./dto/gaps.schema.js";
+import { assertGapNotClosed, clearGapClosure, WITNESS_EVIDENCE_TYPE } from "../gap-closure/closure-scope.js";
+import { validationAfterLinkingEvidence } from "./gap-revision-request.js";
 
 type GapCandidateInput = { topic: string; projectId?: string; corpusId?: string; title: string; gapType: string; scope?: string; establishedKnowledge: string; observedLimitation: string; missingEvidence: string; significanceExplanation: string; suggestedResearchQuestion?: string; questionFacets?: QuestionFacets; gapConfidence: "LOW" | "MODERATE" | "HIGH"; researchPriority: "LOW" | "MODERATE" | "HIGH" };
 function whereId(value: string) { const parsed = parseDatabaseId(value); if (!parsed) throw AppError.badRequest("Invalid identifier"); return parsed.kind === "uuid" ? { id: parsed.value } : { legacyMongoId: parsed.value }; }
@@ -34,6 +39,16 @@ async function gapWrite<T>(row: ResearchGap, actorId: string, run: (tx: Prisma.T
   const locked = async (tx: Prisma.TransactionClient) => { await tx.$queryRaw`SELECT id FROM research_gaps WHERE id=${row.id}::uuid FOR UPDATE`; return run(tx); };
   return row.projectId ? withWorkspace(row.projectId, actorId, { write: true }, context => locked(context.tx)) : getPrisma().$transaction(locked);
 }
+
+async function reviewerProjectConflicts(userId: string, tx: Prisma.TransactionClient, projectId?: string) {
+  const [owned, memberships, periods, mentorships] = await Promise.all([
+    tx.project.findMany({ where: { id: projectId, ownerId: userId }, select: { id: true } }),
+    tx.projectMember.findMany({ where: { userId, projectId, status: { in: ["ACTIVE", "REMOVED", "LEFT"] } }, select: { projectId: true } }),
+    tx.projectMembershipPeriod.findMany({ where: { userId, projectId }, select: { projectId: true } }),
+    tx.mentorRelationship.findMany({ where: { mentorUserId: userId, projectId, status: { in: ["ACTIVE", "ENDED"] } }, select: { projectId: true } }),
+  ]);
+  return [...new Set([...owned.map(row => row.id), ...[...memberships, ...periods, ...mentorships].map(row => row.projectId)])];
+}
 /** Who the viewer is relative to a gap: its creator, a member of its project, and/or a verified expert. */
 async function validationViewer(row: { userId: string; projectId: string | null }, viewerId: string): Promise<GapValidationViewer> {
   const [projectMember, viewer, capabilities] = await Promise.all([
@@ -41,9 +56,12 @@ async function validationViewer(row: { userId: string; projectId: string | null 
     getPrisma().user.findUnique({ where: { id: viewerId }, select: { accountStatus: true } }),
     capabilityService.list(viewerId),
   ]);
-  return { isCreator: row.userId === viewerId && (!row.projectId || projectMember), isProjectMember: projectMember, isExpert: viewer?.accountStatus === "ACTIVE" && capabilities.includes("GAP_VALIDATION") };
+  const expert = viewer?.accountStatus === "ACTIVE" && capabilities.includes("GAP_VALIDATION");
+  const conflict = expert && row.projectId && !projectMember
+    ? (await reviewerProjectConflicts(viewerId, getPrisma(), row.projectId)).length > 0 : false;
+  return { isCreator: row.userId === viewerId && (!row.projectId || projectMember), isProjectMember: projectMember, isExpert: expert && !conflict };
 }
-async function assertExpert(userIdInput: string) { const owner = await user(userIdInput); const [profile, capabilities] = await Promise.all([getPrisma().academicProfile.findUnique({ where: { userId: owner.id } }), capabilityService.list(owner.id)]); if (owner.accountStatus !== "ACTIVE" || !capabilities.includes("GAP_VALIDATION")) throw AppError.forbidden("Verified academic identity and GAP_VALIDATION capability are required"); return { owner, profile }; }
+async function assertExpert(userIdInput: string) { const owner = await user(userIdInput); const capabilities = await capabilityService.list(owner.id); if (owner.accountStatus !== "ACTIVE" || !capabilities.includes("GAP_VALIDATION")) throw AppError.forbidden("Verified academic identity and GAP_VALIDATION capability are required"); return owner; }
 
 export const gapValidationService = {
   /**
@@ -51,9 +69,8 @@ export const gapValidationService = {
    * (conflict of interest); never exposes the project itself.
    */
   async listValidationQueue(userIdInput: string, query: { page: number; pageSize: number }): Promise<{ items: GapValidationQueueItem[]; total: number }> {
-    const { owner } = await assertExpert(userIdInput); const prisma = getPrisma();
-    const [owned, memberships] = await Promise.all([prisma.project.findMany({ where: { ownerId: owner.id }, select: { id: true } }), prisma.projectMember.findMany({ where: { userId: owner.id, status: "ACTIVE" }, select: { projectId: true } })]);
-    const ownProjectIds = [...new Set([...owned.map((row) => row.id), ...memberships.map((row) => row.projectId)])];
+    const owner = await assertExpert(userIdInput); const prisma = getPrisma();
+    const ownProjectIds = await reviewerProjectConflicts(owner.id, prisma);
     const where = { validationStatus: { in: [...OPEN_FOR_VALIDATION] }, status: "active", userId: { not: owner.id }, OR: [{ projectId: null }, { projectId: { notIn: ownProjectIds } }] };
     const [rows, total] = await Promise.all([prisma.researchGap.findMany({ where, orderBy: { updatedAt: "asc" }, skip: (query.page - 1) * query.pageSize, take: query.pageSize }), prisma.researchGap.count({ where })]);
     const ids = rows.map((row) => row.id);
@@ -80,40 +97,89 @@ export const gapValidationService = {
     const created = projectId ? await withWorkspace(projectId, owner.id, { write: true }, context => create(context.tx)) : await getPrisma().$transaction(create);
     await auditService.log("research_gap.candidate.created", { userId: userIdInput, targetTableName: "research_gaps", targetRecordId: created.id, details: { gapType: input.gapType, origin: "HUMAN" } }); return present(created);
   },
-  async requestValidation(gapId: string, userIdInput: string) {
+  async requestValidation(gapId: string, userIdInput: string, expectedVersion?: number) {
     const { row, owner } = await ownedGap(gapId, userIdInput);
     const updated = await gapWrite(row, owner.id, async tx => {
+      const current = await tx.researchGap.findUniqueOrThrow({ where: { id: row.id } });
       if (row.projectId) {
         const p = await tx.project.findUniqueOrThrow({ where: { id: row.projectId } });
         if (p.ownerId !== owner.id) throw AppError.forbidden("Only the project owner can share private gap evidence with external experts");
       }
+      if (current.status !== "active" || !["DRAFT", "CANDIDATE"].includes(current.validationStatus)) throw AppError.conflict("Revise the active gap before submitting it for validation again");
+      if (expectedVersion !== undefined && current.version !== expectedVersion) throw AppError.conflict("This gap changed. Reload the packet before sharing it");
+      assertGapNotClosed(current);
+      await assertSupportingReviewEvidence(tx, current);
       await recordGapPacket(tx, row.id, owner.id);
-      const changed = await tx.researchGap.updateMany({ where: { id: row.id, validationStatus: { in: ["DRAFT", "CANDIDATE", "REFINED"] } }, data: { validationStatus: "UNDER_VALIDATION" } });
-      if (!changed.count) throw AppError.conflict("This gap cannot be submitted for validation");
-      return tx.researchGap.findUniqueOrThrow({ where: { id: row.id } });
+      return tx.researchGap.update({ where: { id: row.id }, data: { validationStatus: "UNDER_VALIDATION" } });
     });
     await auditService.log("research_gap.validation.requested", { userId: userIdInput, targetTableName: "research_gaps", targetRecordId: row.id }); return present(updated);
   },
-  async addEvidence(gapId: string, userIdInput: string, input: { paperId: string; evidenceKind: "SUPPORTING" | "COUNTER"; evidenceType: string; excerpt: string; explanation: string }) {
+  async revisePersonal(gapId: string, userIdInput: string, input: z.infer<typeof RevisePersonalGapSchema>) {
+    const { row, owner } = await ownedGap(gapId, userIdInput);
+    if (row.projectId) throw AppError.badRequest("Revise this candidate in its project workspace");
+    const { expectedVersion, questionFacets, ...changes } = input;
+    const revised = await gapWrite(row, owner.id, async tx => {
+      const current = await tx.researchGap.findUniqueOrThrow({ where: { id: row.id } });
+      if (current.status !== "active") throw AppError.conflict("Only active gaps can be revised");
+      if (current.version !== expectedVersion) throw AppError.conflict("This gap changed. Reload before revising it");
+      const textChanged = (Object.keys(changes) as Array<keyof typeof changes>).some(key => changes[key] !== (current[key] ?? ""));
+      const storedFacets = (current.questionFacets ?? {}) as QuestionFacets;
+      const facetsChanged = questionFacets && (["population", "intervention", "comparison", "outcome", "context"] as const)
+        .some(key => (storedFacets[key] ?? "") !== (questionFacets[key] ?? ""));
+      if (!textChanged && !facetsChanged) throw AppError.badRequest("Change the candidate before saving a new revision");
+      const claimChanged = facetsChanged || (["scope", "observedLimitation", "suggestedResearchQuestion"] as const)
+        .some(key => changes[key] !== undefined && changes[key] !== (current[key] ?? ""));
+      if (claimChanged) await tx.gapEvidenceRecord.deleteMany({ where: { gapId: row.id, evidenceType: WITNESS_EVIDENCE_TYPE } });
+      const updated = await tx.researchGap.update({ where: { id: row.id }, data: {
+        ...changes, description: changes.observedLimitation, rationale: changes.significanceExplanation,
+        questionFacets: questionFacets as Prisma.InputJsonObject | undefined,
+        version: { increment: 1 }, validationStatus: !claimChanged && current.validationStatus === "REFINED" ? "REFINED" : "CANDIDATE",
+        ...(claimChanged ? clearGapClosure : {}),
+      } });
+      return present(updated);
+    });
+    await auditService.log("research_gap.candidate.revised", { userId: userIdInput, targetTableName: "research_gaps", targetRecordId: row.id, details: { version: revised.version } });
+    return revised;
+  },
+
+  async evidenceOptions(gapId: string, userIdInput: string) {
+    const { row } = await ownedGap(gapId, userIdInput);
+    if (!row.corpusId || row.projectId) return [];
+    const db = getPrisma();
+    const corpus = await db.literatureCorpus.findFirst({ where: { id: row.corpusId, ownerId: row.userId, projectId: null } });
+    if (!corpus) throw AppError.notFound("Literature corpus not found");
+    const sources = await db.corpusPaper.findMany({ where: { corpusId: row.corpusId, included: true } });
+    const papers = await db.paper.findMany({ where: { id: { in: sources.map(source => source.paperId) }, dataStatus: "active" }, select: { id: true, title: true } });
+    return papers.flatMap(paper => structuredEvidenceItems(sources.find(source => source.paperId === paper.id)?.evidence)
+      .map(item => ({ ...item, paperId: paper.id, paperTitle: paper.title })));
+  },
+
+  async addEvidence(gapId: string, userIdInput: string, input: { paperId: string; evidenceKind: "SUPPORTING" | "COUNTER"; evidenceType: string; excerpt: string; explanation: string; expectedVersion?: number }) {
     const [{ row, owner }, sourcePaper] = await Promise.all([ownedGap(gapId, userIdInput), paper(input.paperId)]);
-    if (!row.projectId) throw AppError.badRequest("Attach this candidate gap to a project before linking evidence: evidence comes from the project's screened literature");
+    if (!row.projectId && !row.corpusId) throw AppError.badRequest("Attach this candidate gap to a project before linking evidence");
     // AI-generated gaps have no corpus of their own; findGapCorpusPaper searches the project's corpora.
     try {
       const evidence = await gapWrite(row, owner.id, async (tx) => {
+        const current = await tx.researchGap.findUniqueOrThrow({ where: { id: row.id } });
+        if (current.status !== "active") throw AppError.conflict("Only active gaps can be revised");
+        if (input.expectedVersion !== undefined && current.version !== input.expectedVersion) throw AppError.conflict("This gap changed. Reload before linking evidence");
+        if (!row.projectId && row.corpusId) await tx.$queryRaw`SELECT id FROM literature_corpora WHERE id=${row.corpusId}::uuid FOR UPDATE`;
+        if (sourcePaper.dataStatus !== "active") throw AppError.badRequest("Evidence paper is no longer available");
         const [projectPaper, corpusPaper] = await Promise.all([
-          tx.projectPaper.findUnique({ where: { projectId_paperId: { projectId: row.projectId!, paperId: sourcePaper.id } } }),
+          row.projectId ? tx.projectPaper.findUnique({ where: { projectId_paperId: { projectId: row.projectId, paperId: sourcePaper.id } } }) : null,
           findGapCorpusPaper(row, sourcePaper.id, tx),
         ]);
-        if (!projectPaper || projectPaper.screeningStatus !== "INCLUDED") throw AppError.badRequest("The paper must be screened as INCLUDED before it can provide gap evidence");
+        if (row.projectId && projectPaper?.screeningStatus !== "INCLUDED") throw AppError.badRequest("The paper must be screened as INCLUDED before it can provide gap evidence");
         const selected = structuredEvidenceItems(corpusPaper?.evidence).find(item => item.evidenceType === input.evidenceType && item.excerpt === input.excerpt.trim());
         if (!corpusPaper?.included || !selected) throw AppError.badRequest("Select a structured extracted evidence item from this paper before linking it to the candidate gap");
         await recordGapPacket(tx, row.id, owner.id);
         const created = await tx.gapEvidenceRecord.create({ data: {
           gapId: row.id, paperId: sourcePaper.id, addedById: owner.id, evidenceKind: input.evidenceKind,
           evidenceType: selected.evidenceType, excerpt: selected.excerpt, sourceLocation: selected.sourceLocation,
-          projectPaperId: projectPaper.id, corpusPaperId: corpusPaper.id, explanation: input.explanation,
+          projectPaperId: projectPaper?.id, corpusPaperId: corpusPaper.id, explanation: input.explanation,
         } });
-        await tx.researchGap.update({ where: { id: row.id }, data: { version: { increment: 1 }, validationStatus: "CANDIDATE", assessmentStatus: "PROPOSED", assessmentRationale: "" } });
+        const validationStatus = await validationAfterLinkingEvidence(tx, current);
+        await tx.researchGap.update({ where: { id: row.id }, data: { version: { increment: 1 }, validationStatus, assessmentStatus: "PROPOSED", assessmentRationale: "" } });
         await recordGapPacket(tx, row.id, owner.id);
         await tx.researchGapPaper.upsert({ where: { gapId_paperId_kind: { gapId: row.id, paperId: sourcePaper.id, kind: input.evidenceKind === "SUPPORTING" ? "supporting" : "counter" } }, create: { gapId: row.id, paperId: sourcePaper.id, kind: input.evidenceKind === "SUPPORTING" ? "supporting" : "counter", position: 0 }, update: {} });
         if (row.projectId) await tx.projectActivity.create({ data: { projectId: row.projectId, actorId: owner.id, type: "EVIDENCE_ADDED", entityKind: "GAP", entityId: publicDatabaseId(row), metadata: { title: row.title, evidenceKind: input.evidenceKind, evidenceType: selected.evidenceType, paperId: publicDatabaseId(sourcePaper) } } });
@@ -124,17 +190,15 @@ export const gapValidationService = {
     } catch (error) { if ((error as { code?: string }).code === "P2002") throw AppError.conflict("This evidence item is already linked with the same evidence relation"); throw error; }
   },
   async getEvidence(gapId: string, userIdInput: string) { const [row, viewer] = await Promise.all([gap(gapId), user(userIdInput)]); if (!canViewGapValidation(await validationViewer(row, viewer.id), row.validationStatus)) throw AppError.notFound("Research gap candidate not found"); const records = await getPrisma().gapEvidenceRecord.findMany({ where: { gapId: row.id }, orderBy: [{ evidenceKind: "asc" }, { createdAt: "asc" }] }); const papers = await getPrisma().paper.findMany({ where: { id: { in: records.map((item) => item.paperId) } }, select: { id: true, legacyMongoId: true, title: true, publicationYear: true, journalName: true, doi: true } }); const byId = new Map(papers.map((item) => [item.id, present(item)])); return records.map((item) => ({ ...present(item), paperId: byId.get(item.paperId) })); },
-  async addValidation(gapId: string, reviewerIdInput: string, input: { action: "VALIDATE" | "CHALLENGE" | "REQUEST_EVIDENCE" | "SUGGEST_EVIDENCE" | "REFINE_SCOPE" | "REJECT"; comment: string; suggestedChanges?: string; expectedVersion?: number }) { const [{ owner: reviewer }, row] = await Promise.all([assertExpert(reviewerIdInput), gap(gapId)]); const conflict = gapValidationConflict(await validationViewer(row, reviewer.id)); if (conflict) throw AppError.conflict(conflict); if (!(OPEN_FOR_VALIDATION as readonly string[]).includes(row.validationStatus)) throw AppError.conflict("This gap is not open for expert validation"); const validation = await getPrisma().$transaction(async (tx) => {
+  async addValidation(gapId: string, reviewerIdInput: string, input: { action: "VALIDATE" | "CHALLENGE" | "REQUEST_EVIDENCE" | "SUGGEST_EVIDENCE" | "REFINE_SCOPE" | "REJECT"; comment: string; suggestedChanges?: string; expectedVersion?: number }) { const [reviewer, row] = await Promise.all([assertExpert(reviewerIdInput), gap(gapId)]); const conflict = gapValidationConflict(await validationViewer(row, reviewer.id)); if (conflict) throw AppError.conflict(conflict); if (!(OPEN_FOR_VALIDATION as readonly string[]).includes(row.validationStatus)) throw AppError.conflict("This gap is not open for expert validation"); const validation = await getPrisma().$transaction(async (tx) => {
       await lockProjectAccounts(tx, [reviewer.id], row.projectId ?? undefined);
       await assertActiveProjectAccount(tx, reviewer.id);
-      const capability = await tx.userCapability.findFirst({ where: { userId: reviewer.id, capability: "GAP_VALIDATION", status: "ACTIVE", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] } });
-      if (!capability) throw AppError.forbidden("GAP_VALIDATION capability is no longer active");
+      await capabilityService.assertGapValidation(tx, reviewer.id);
       if (row.userId === reviewer.id) throw AppError.conflict("You cannot validate your own candidate");
       if (row.projectId) {
         const p = await tx.project.findUniqueOrThrow({ where: { id: row.projectId } });
-        const membership = await tx.projectMember.findUnique({ where: { projectId_userId: { projectId: p.id, userId: reviewer.id } } });
-        if (p.ownerId === reviewer.id || membership?.status === "ACTIVE") throw AppError.conflict("Project members cannot provide external validation");
-        if (p.status === "ARCHIVED") throw AppError.conflict("Archived projects are read-only");
+        if ((await reviewerProjectConflicts(reviewer.id, tx, p.id)).length) throw AppError.conflict("Current and former project participants cannot provide external validation");
+        if (p.deletedAt || p.status === "ARCHIVED") throw AppError.conflict("Archived or deleted projects cannot accept reviews");
       }
       // Serialize experts on this gap so two simultaneous decisions both see each other's vote.
       const [locked] = await tx.$queryRaw<Array<{ status: string }>>`SELECT validation_status AS status FROM research_gaps WHERE id = ${row.id}::uuid FOR UPDATE`;
@@ -142,9 +206,9 @@ export const gapValidationService = {
       const current = await tx.researchGap.findUniqueOrThrow({ where: { id: row.id } });
       if (input.expectedVersion !== undefined && current.version !== input.expectedVersion) throw AppError.conflict("This gap packet changed. Read the latest revision before evaluating it");
       if (current.status !== "active") throw AppError.conflict("This gap candidate is no longer active");
-      if (current.projectId) {
-        const project = await tx.project.findUniqueOrThrow({ where: { id: current.projectId } });
-        if (project.status === "ARCHIVED") throw AppError.conflict("Archived projects are read-only");
+      if (input.action === "VALIDATE") {
+        assertGapNotClosed(current);
+        await assertSupportingReviewEvidence(tx, current);
       }
       const created = await tx.gapValidation.create({ data: { gapId: row.id, gapVersion: current.version, reviewerId: reviewer.id, action: input.action, comment: input.comment, suggestedChanges: input.suggestedChanges } });
       const status = resolveValidationStatus(await tx.gapValidation.findMany({ where: { gapId: row.id, gapVersion: current.version }, select: { reviewerId: true, action: true, createdAt: true } }), input.action, env.GAP_VALIDATION_QUORUM);
