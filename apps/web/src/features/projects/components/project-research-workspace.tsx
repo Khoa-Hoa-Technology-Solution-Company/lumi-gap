@@ -24,19 +24,20 @@ const RESEARCH_VIEWS = [
 type ResearchView = (typeof RESEARCH_VIEWS)[number][0];
 
 /** Three steps of the research workflow; the evidence step groups the views that prepare the evidence. */
-const RESEARCH_STEPS: Array<{ key: string; label: string; hint: string; views: readonly ResearchView[] }> = [
-  { key: "evidence", label: "Bằng chứng", hint: "Trích xuất và kiểm chứng tài liệu", views: ["evidence", "matrix", "limitations", "synthesis"] },
-  { key: "gaps", label: "Tìm khoảng trống", hint: "Phân tích AI và đánh giá ứng viên", views: ["gaps"] },
-  { key: "questions", label: "Câu hỏi nghiên cứu", hint: "Câu hỏi đưa vào kế hoạch", views: ["questions"] },
+const RESEARCH_STEPS: Array<{ key: string; label: string; views: readonly ResearchView[] }> = [
+  { key: "evidence", label: "Evidence", views: ["evidence", "matrix", "limitations", "synthesis"] },
+  { key: "gaps", label: "Tìm khoảng trống", views: ["gaps"] },
+  { key: "questions", label: "Research questions", views: ["questions"] },
 ];
 /** Sub-views of the evidence step. The matrix is a display of the extractions, so it lives under "Trích xuất". */
-const EVIDENCE_SUBVIEWS: Array<{ key: ResearchView; label: string; optional?: boolean; also?: ResearchView[] }> = [
+const EVIDENCE_SUBVIEWS: Array<{ key: ResearchView; label: string; also?: ResearchView[] }> = [
   { key: "evidence", label: "Trích xuất", also: ["matrix"] },
-  { key: "limitations", label: "Hạn chế", optional: true },
-  { key: "synthesis", label: "Tổng hợp", optional: true },
+  { key: "limitations", label: "Limitations" },
+  { key: "synthesis", label: "Tổng hợp" },
 ];
 
 export function ProjectResearchWorkspace({ projectId, readOnly, children }: { projectId: string; readOnly: boolean; children: ReactNode }) {
+  const { t } = useI18n();
   const [params, setParams] = useSearchParams();
   const requestedView = params.get("research");
   const view = RESEARCH_VIEWS.find(([key]) => key === requestedView)?.[0] ?? "gaps";
@@ -52,14 +53,13 @@ export function ProjectResearchWorkspace({ projectId, readOnly, children }: { pr
     setParams(next);
   };
   return <div className="research-workflow project-research-steps" data-no-i18n>
-    <nav className="research-steps-nav research-workspace-nav" aria-label="Các bước nghiên cứu của dự án">
+    <nav className="research-steps-nav research-workspace-nav" aria-label={t("Các bước nghiên cứu của dự án")}>
       <ol>
-        {RESEARCH_STEPS.map((item, index) => {
+        {RESEARCH_STEPS.map(item => {
           const current = item.views.includes(view);
           return <li key={item.key}>
             <button type="button" aria-current={current ? "step" : undefined} onClick={() => { if (!current) void go(item.views[0]!); }}>
-              <span className="research-step-number" aria-hidden="true">{index + 1}</span>
-              <span className="research-step-text"><strong>{item.label}</strong><small>{item.hint}</small></span>
+              {t(item.label)}
             </button>
           </li>;
         })}
@@ -67,11 +67,11 @@ export function ProjectResearchWorkspace({ projectId, readOnly, children }: { pr
     </nav>
     {step.key === "evidence" && <>
       <EvidenceProgress projectId={projectId} />
-      <nav className="research-views research-subviews" aria-label={`${step.label}: chế độ xem`}>
+      <nav className="research-views research-subviews" aria-label={t("Evidence views")}>
         {EVIDENCE_SUBVIEWS.map(item => {
           const current = item.key === view || Boolean(item.also?.includes(view));
           return <button key={item.key} type="button" aria-current={current ? "page" : undefined} onClick={() => { if (!current) void go(item.key); }}>
-            {item.label}{item.optional && <small className="research-subview-optional"> · tùy chọn</small>}
+            {t(item.label)}
           </button>;
         })}
       </nav>

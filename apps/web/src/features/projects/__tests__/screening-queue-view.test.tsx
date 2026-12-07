@@ -13,7 +13,8 @@ vi.mock("sonner", () => ({ toast: { success: api.success, info: api.info, error:
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: any) => select({ user: { id: "viewer" } }) }));
 vi.mock("@/i18n", async () => {
   const { screeningQueueVi } = await import("@/i18n/locales/screening-queue");
-  return { useI18n: () => ({ language: "vi", t: (key: string, values: Record<string, unknown> = {}) => (screeningQueueVi[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values[name] ?? "")) }) };
+  const { vietnameseWorkspaceI18n } = await import("./workspace-ui-locale");
+  return { useI18n: () => vietnameseWorkspaceI18n(screeningQueueVi) };
 });
 let root: Root, container: HTMLDivElement, client: QueryClient;
 const open = vi.fn();
@@ -47,7 +48,7 @@ it.each([[0, 0], [1, 0], [1, 1]])("separates %i occupied slots from %i submitted
   expect(container.textContent).toContain(`Còn ${2 - occupied} suất`);
   expect(container.querySelector('[role="progressbar"]')!.getAttribute('aria-valuenow')).toBe(String(submitted));
 });
-it("shows the saved single-reviewer workflow honestly and offers its owner the existing configuration screen", async () => {
+it("shows the saved single-reviewer workflow honestly without duplicating screening navigation", async () => {
   const item = paper();
   item.round!.settings = { ...item.round!.settings, reviewMode: "SIMPLE", requiredReviewers: 1 };
   item.round!.canSoloAutoClaim = true;
@@ -57,7 +58,7 @@ it("shows the saved single-reviewer workflow honestly and offers its owner the e
   expect(container.textContent).not.toContain("0/2 suất đã nhận");
   expect(container.textContent).toContain("Đánh giá đơn lẻ");
   expect(button("Đánh giá ngay")).toBeDefined();
-  expect(container.querySelector('a[href="/projects/project?tab=papers&view=screening"]')).not.toBeNull();
+  expect(container.querySelector('a[href="/projects/project?tab=papers&view=screening"]')).toBeNull();
   expect(container.textContent).toContain("Nhóm có 2 thành viên đủ điều kiện đánh giá");
   expect(api.claim).not.toHaveBeenCalled();
 });
@@ -122,7 +123,7 @@ it("keeps the global claim-next action available when a search has no matches", 
 });
 it("clamps the page after the final result on a later page disappears", async () => {
   api.board.mockImplementation(async (_id, query) => query.page === 1 ? { ...board(), hasNext: true, total: 13 } : { ...board([]), page: 2, total: 1 });
-  await render(); await act(async () => button("Trang sau").click()); await settle(); await settle();
+  await render(); await act(async () => button("Tiếp").click()); await settle(); await settle();
   expect(api.board).toHaveBeenLastCalledWith("project", expect.objectContaining({ page: 1 }));
 });
 it("hides full/finalized cards and never offers mutation controls in read-only mode", async () => {

@@ -1,4 +1,7 @@
 export const researchChatVi = {
+  "chat.unreadCount": "{{count}} tin nhắn chưa đọc",
+  "chat.openFullView": "Mở toàn màn hình",
+  "chat.teamContext": "Trao đổi nhóm và chia sẻ tài liệu nghiên cứu",
   "chat.share": "Chia sẻ tài liệu nghiên cứu", "chat.findReference": "Tìm trong dự án này…", "chat.noReferences": "Không có tài liệu phù hợp. Bản thảo cần có phiên bản đã lưu.",
   "chat.referenceUnavailable": "Tài liệu không còn khả dụng hoặc bạn chưa có quyền xem.", "chat.openReference": "Mở tài liệu gốc", "chat.sharedReference": "Tài liệu được chia sẻ",
   "chat.search": "Tìm tin nhắn", "chat.noMessages": "Không tìm thấy tin nhắn phù hợp.", "chat.searchError": "Chưa tìm được tin nhắn. Vui lòng thử lại.", "chat.olderResults": "Kết quả cũ hơn", "chat.firstResults": "Kết quả mới nhất",
@@ -8,6 +11,9 @@ export const researchChatVi = {
   "Share paper": "Chia sẻ Paper", "Share task": "Chia sẻ Task", "Share manuscript snapshot": "Chia sẻ bản lưu bản thảo", "Share submitted version": "Chia sẻ phiên bản đã nộp", "Source message": "Tin nhắn nguồn", "Share with team": "Chia sẻ với nhóm",
 } as const;
 export const researchChatEn: Record<keyof typeof researchChatVi, string> = {
+  "chat.unreadCount": "Unread messages: {{count}}",
+  "chat.openFullView": "Open full view",
+  "chat.teamContext": "Team discussion and shared research context",
   "chat.share": "Share research reference", "chat.findReference": "Search this project…", "chat.noReferences": "No matching references. Manuscripts need a saved version.",
   "chat.referenceUnavailable": "This reference is unavailable or you do not have access.", "chat.openReference": "Open original", "chat.sharedReference": "Shared reference",
   "chat.search": "Search messages", "chat.noMessages": "No matching messages.", "chat.searchError": "Could not search messages. Try again.", "chat.olderResults": "Older results", "chat.firstResults": "Newest results",

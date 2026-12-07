@@ -75,10 +75,11 @@ import { settingsRedesignVi } from "./settings-redesign";
 import { trendForecastVi } from "./trend-forecast/vi";
 
 export const vi: Record<keyof typeof en, string> = {
-  ...workflowSourceVi,
   ...mentorRecommendationVi,
   ...registrationVi,
   ...en,
+  // Vietnamese source labels take precedence over their English aliases.
+  ...workflowSourceVi,
   ...trendForecastVi,
   ...mentorWorkspaceUpdatesVi,
   ...authIdentityVi,

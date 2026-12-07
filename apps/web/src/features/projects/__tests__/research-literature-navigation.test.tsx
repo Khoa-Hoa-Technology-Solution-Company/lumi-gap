@@ -17,7 +17,10 @@ const navMocks = vi.hoisted(() => ({
   questions: vi.fn(),
 }));
 
-vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "vi", t: (key: string) => key }) }));
+vi.mock("@/i18n", async () => {
+  const { vietnameseWorkspaceI18n } = await import("./workspace-ui-locale");
+  return { useI18n: vietnameseWorkspaceI18n };
+});
 vi.mock("@/services/confirmation", () => ({ confirmUnsavedChanges: navMocks.confirm }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (s: { user: { id: string } }) => unknown) => select({ user: { id: "actor" } }) }));
 
@@ -148,9 +151,9 @@ it("renders exactly 4 primary tabs and preserves existing views", async () => {
   expect(selectedTabLabels(".papers-subnav-bar")).toEqual(["Hàng đợi chung"]);
   expect(container.textContent).toContain("SCREENING_QUEUE_VIEW");
 
-  await clickTab(".papers-subnav-bar button", "Tôi đã đề xuất");
+  await clickTab(".papers-subnav-bar button", "Đề xuất của tôi");
   expect(selectedTabLabels(".papers-primary-tabs")).toEqual(["Hàng đợi đánh giá"]);
-  expect(selectedTabLabels(".papers-subnav-bar")).toEqual(["Tôi đã đề xuất"]);
+  expect(selectedTabLabels(".papers-subnav-bar")).toEqual(["Đề xuất của tôi"]);
   expect(container.textContent).toContain("MY_PROPOSALS_VIEW");
   expect(container.querySelector('[data-testid="loc"]')?.textContent).toContain("view=my-proposals");
 
@@ -171,7 +174,7 @@ it("renders exactly 4 primary tabs and preserves existing views", async () => {
 });
 
 it.each([
-  ["?tab=papers&view=my-proposals", "Hàng đợi đánh giá", "Tôi đã đề xuất", "MY_PROPOSALS_VIEW"],
+  ["?tab=papers&view=my-proposals", "Hàng đợi đánh giá", "Đề xuất của tôi", "MY_PROPOSALS_VIEW"],
 ])("resolves direct deep link %s accurately on initial load", async (search, expectedPrimary, expectedSecondary, expectedContent) => {
   await renderPath(`/projects/proj-1${search}`);
   if (expectedPrimary) {

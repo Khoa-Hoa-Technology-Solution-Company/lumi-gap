@@ -142,21 +142,22 @@
 }
 
 /* ---- Research workflow: 3-step navigation ---- */
-.research-steps-nav ol { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:0; padding:0; list-style:none; }
-.research-steps-nav li { display:block; }
-.research-steps-nav button { display:flex; align-items:flex-start; gap:10px; width:100%; height:100%; text-align:left; padding:10px 12px; border:1px solid hsl(var(--border)); border-radius:10px; background:hsl(var(--background)); color:hsl(var(--muted-foreground)); transition:border-color 120ms ease, background-color 120ms ease; }
-.research-steps-nav button:hover { border-color:hsl(var(--primary) / .45); color:hsl(var(--foreground)); }
-.research-steps-nav button[aria-current] { border-color:hsl(var(--primary)); background:hsl(var(--primary) / .06); color:hsl(var(--foreground)); }
-.research-step-number { flex:none; display:inline-grid; place-items:center; width:24px; height:24px; border-radius:999px; font-size:.75rem; font-weight:600; background:hsl(var(--muted)); color:hsl(var(--muted-foreground)); }
-.research-steps-nav button[aria-current] .research-step-number { background:hsl(var(--primary)); color:hsl(var(--primary-foreground)); }
-.research-step-text { display:grid; gap:2px; min-width:0; }
-.research-step-text strong { font-size:.875rem; font-weight:600; }
-.research-step-text small { font-size:.75rem; line-height:1.4; color:hsl(var(--muted-foreground)); }
-.research-subviews { justify-self:start; margin-bottom:0; flex-wrap:wrap; }
-@media (max-width: 640px) {
-  .research-steps-nav ol { grid-template-columns:minmax(0,1fr); }
-  .research-step-text small { display:none; }
+.research-steps-nav ol { display:flex; flex-wrap:wrap; gap:4px; margin:0; padding:0; list-style:none; }
+.research-steps-nav button {
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  color: var(--pw-muted, hsl(var(--muted-foreground)));
+  font-size: 13px;
+  font-weight: 500;
 }
+.research-steps-nav button:hover { background:var(--pw-hover, hsl(var(--muted))); }
+.research-steps-nav button[aria-current] {
+  background: var(--pw-selected, hsl(var(--muted)));
+  color: var(--pw-text, hsl(var(--foreground)));
+  font-weight: 600;
+}
+.research-subviews { justify-self:start; margin-bottom:0; flex-wrap:wrap; }
 
 /* ---- Unified gap list ---- */
 .gap-list { max-width:64rem; display:grid; gap:12px; padding-top:.5rem; }

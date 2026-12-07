@@ -8,14 +8,14 @@ import "../project-chat.css";
 import "../quick-chat.css";
 
 export function QuickChatTrigger({ projectId }: { projectId: string }) {
-  const { t, language } = useI18n();
+  const { t } = useI18n();
   const isOpen = useQuickChatStore((s) => s.isOpen && s.activeProjectId === projectId);
   const toggleChat = useQuickChatStore((s) => s.toggleChat);
   const { unreadCount, hasUnread } = useProjectTeamChatUnread(projectId);
 
-  const label = language !== "en" ? "Trò chuyện nhóm" : t("Team Chat");
+  const label = t("Team Chat");
   const unreadLabel = hasUnread
-    ? t("{{count}} tin nhắn chưa đọc", { count: unreadCount > 99 ? "99+" : unreadCount })
+    ? t("chat.unreadCount", { count: unreadCount > 99 ? "99+" : unreadCount })
     : undefined;
 
   return (
@@ -29,7 +29,7 @@ export function QuickChatTrigger({ projectId }: { projectId: string }) {
       onClick={() => toggleChat(projectId)}
     >
       <MessagesSquare className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-      <span>{label}</span>
+      <span className="quick-chat-trigger-label">{label}</span>
       {hasUnread && (
         <span className="quick-chat-unread-badge" aria-hidden="true">
           {unreadCount > 99 ? "99+" : unreadCount}
@@ -47,7 +47,7 @@ export function QuickChatPanel({
   ownerId?: string;
 }) {
   const navigate = useNavigate();
-  const { t, language } = useI18n();
+  const { t } = useI18n();
   const closeChat = useQuickChatStore((s) => s.closeChat);
   const pendingReference = useQuickChatStore((s) => s.pendingReference);
   const clearPendingReference = useQuickChatStore((s) => s.clearPendingReference);
@@ -61,7 +61,7 @@ export function QuickChatPanel({
       className="project-quick-chat-dock"
       role="complementary"
       data-no-i18n
-      aria-label={language !== "en" ? "Trò chuyện nhóm" : t("Team Chat")}
+      aria-label={t("Team Chat")}
     >
       <ProjectTeamChatPanel
         projectId={projectId}

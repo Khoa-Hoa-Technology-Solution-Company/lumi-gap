@@ -2576,6 +2576,22 @@ export const workflowSourceEn = {
 };
 
 export const workflowSourceVi = {
+  "Đã đánh giá": "Đã đánh giá",
+  "Chuyển bài báo": "Chuyển bài báo",
+  "Bài đang mở": "Bài đang mở",
+  "Dùng phím mũi tên Trái / Phải để chuyển bài nhanh": "Dùng phím mũi tên Trái / Phải để chuyển bài nhanh",
+  "Tiến độ bằng chứng": "Tiến độ bằng chứng",
+  "Trích xuất": "Trích xuất",
+  "Bài chưa trích xuất": "Bài chưa trích xuất",
+  "Xem cần kiểm chứng": "Xem cần kiểm chứng",
+  "Hạn chế & tổng hợp": "Hạn chế & tổng hợp",
+  "Hạn chế: cần trích xuất đã kiểm chứng có ghi hạn chế": "Hạn chế: cần trích xuất đã kiểm chứng có ghi hạn chế",
+  "Bước này không bắt buộc để chạy phân tích AI, nhưng nhóm cần trích xuất đã kiểm chứng để ủng hộ một khoảng trống.": "Bước này không bắt buộc để chạy phân tích AI, nhưng nhóm cần trích xuất đã kiểm chứng để ủng hộ một khoảng trống.",
+  "Bộ lọc khác": "Bộ lọc khác",
+  "Cách xem trích xuất": "Cách xem trích xuất",
+  "Các bước nghiên cứu của dự án": "Các bước nghiên cứu của dự án",
+  "Tìm khoảng trống": "Tìm khoảng trống",
+  "Tổng hợp": "Tổng hợp",
   "_DESC": "_DESC",
   "— Chọn vai trò đang tuyển —": "— Chọn vai trò đang tuyển —",
   "— Select an open role —": "— Select an open role —",

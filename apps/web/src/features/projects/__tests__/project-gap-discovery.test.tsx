@@ -35,7 +35,7 @@ async function click(text?: string) { await act(async () => button(text).click()
 it("shows the eligible count and keeps analysis as the primary action in the research workspace", async () => {
   await render(<ProjectResearchWorkspace projectId="p" readOnly={false}><ProjectGapDiscovery projectId="p" defaultTopic="Learning" /></ProjectResearchWorkspace>);
   expect(host.textContent).toContain("3 selected for analysis"); expect(host.querySelectorAll('input[type="checkbox"]')).toHaveLength(3); expect(host.querySelector('[aria-label="Search relevant papers"]')).not.toBeNull(); expect(button().disabled).toBe(false);
-  expect(host.querySelector("nav.research-workspace-nav [aria-current=step] strong")?.textContent).toBe("Tìm khoảng trống");
+  expect(host.querySelector("nav.research-workspace-nav [aria-current=step]")?.textContent).toBe("Tìm khoảng trống");
   expect(host.textContent).not.toContain("New Gap Analysis");
   expect(mocks.library).toHaveBeenCalledWith("p", { state: "INCLUDED", page: 1, pageSize: 50, q: "" });
 });

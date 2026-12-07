@@ -1,3 +1,4 @@
+import { useI18n } from "@/i18n";
 import { ScreeningStatusBadge } from "./screening-status-badge";
 import { ScreeningStatus } from "./screening-common";
 import { useState } from "react";
@@ -39,9 +40,11 @@ export function MyProposalsView({
   onOpenPaper: (paperId: string) => void;
   onAddPaper?: () => void;
 }) {
+  const { t, language } = useI18n();
   const [page, setPage] = useState(1);
   const [filter, setFilter] = useState<ProposalFilter>("ALL");
   const [search, setSearch] = useState("");
+  const filtered = Boolean(search) || filter !== "ALL";
 
   // Edit proposal reason modal
   const [editingPaper, setEditingPaper] = useState<{
@@ -86,15 +89,15 @@ export function MyProposalsView({
         }
       );
       if (ok) {
-        toast.success("Đã cập nhật lý do đề xuất bài báo!");
+        toast.success(t("Proposal reason updated."));
         setEditingPaper(null);
         void boardQuery.refetch();
       } else {
-        toast.error("Không thể lưu lý do đề xuất.");
+        toast.error(t("Could not save the proposal reason."));
         void boardQuery.refetch();
       }
     } catch {
-      toast.error("Không thể lưu lý do đề xuất.");
+      toast.error(t("Could not save the proposal reason."));
     }
   };
 
@@ -104,23 +107,23 @@ export function MyProposalsView({
       <div className="my-proposals-header">
         <div className="my-proposals-header-left">
           <div className="flex items-center gap-2">
-            <h2 className="text-xl font-bold tracking-tight text-foreground">Tôi đã đề xuất</h2>
+            <h2 className="text-xl font-bold tracking-tight text-foreground">{t("Đề xuất của tôi")}</h2>
             {board && (
               <span className="my-proposals-count-badge">
-                {board.total} bài báo đã đóng góp
+                {t("Papers contributed: {{count}}", { count: board.total })}
               </span>
             )}
           </div>
           <p className="text-xs text-muted-foreground mt-1">
-            Theo dõi tất cả bài báo bạn đã đưa vào dự án. Mọi tài liệu đề xuất — kể cả tài liệu được kết luận loại trừ — đều là đóng góp khoa học có giá trị giúp định hình phạm vi nghiên cứu của đề tài.
+            {t("Every proposal counts as a contribution, including papers excluded during screening.")}
           </p>
         </div>
 
-        {onAddPaper && !readOnly && (
+        {onAddPaper && !readOnly && (!board || board.total > 0 || filtered) && (
           <div className="my-proposals-header-right">
             <Button onClick={onAddPaper} className="my-proposals-add-btn">
               <Plus size={14} className="mr-1.5" />
-              Đề xuất bài báo mới
+              {t("Đề xuất bài báo mới")}
             </Button>
           </div>
         )}
@@ -128,7 +131,7 @@ export function MyProposalsView({
 
       {/* Filter Tabs */}
       <div className="my-proposals-filter-bar">
-        <div className="my-proposals-tabs" role="tablist" aria-label="Bộ lọc trạng thái đề xuất">
+        <div className="my-proposals-tabs" role="tablist" aria-label={t("Bộ lọc trạng thái đề xuất")}>
           <button
             type="button"
             role="tab"
@@ -139,7 +142,7 @@ export function MyProposalsView({
               setPage(1);
             }}
           >
-            Tất cả
+            {t("Tất cả")}
           </button>
           <button
             type="button"
@@ -151,7 +154,7 @@ export function MyProposalsView({
               setPage(1);
             }}
           >
-            Chưa được nhận
+            {t("Chưa được nhận")}
           </button>
           <button
             type="button"
@@ -163,7 +166,7 @@ export function MyProposalsView({
               setPage(1);
             }}
           >
-            Đang đánh giá
+            {t("Đang đánh giá")}
           </button>
           <button
             type="button"
@@ -175,7 +178,7 @@ export function MyProposalsView({
               setPage(1);
             }}
           >
-            Qua sàng lọc
+            {t("Qua sàng lọc")}
           </button>
           <button
             type="button"
@@ -187,7 +190,7 @@ export function MyProposalsView({
               setPage(1);
             }}
           >
-            Có bất đồng
+            {t("Có bất đồng")}
           </button>
           <button
             type="button"
@@ -199,7 +202,7 @@ export function MyProposalsView({
               setPage(1);
             }}
           >
-            Đã loại
+            {t("Đã loại")}
           </button>
           <button
             type="button"
@@ -211,14 +214,14 @@ export function MyProposalsView({
               setPage(1);
             }}
           >
-            Cần đọc thêm
+            {t("Cần đọc thêm")}
           </button>
         </div>
 
         <div className="my-proposals-search-wrap">
           <Search size={13} className="my-proposals-search-icon" />
           <Input
-            placeholder="Tìm trong danh sách đã đề xuất…"
+            placeholder={t("Tìm trong danh sách đã đề xuất…")}
             value={search}
             onChange={e => {
               setSearch(e.target.value);
@@ -248,22 +251,22 @@ export function MyProposalsView({
                 <article key={p.paperId} className="my-proposal-card">
                   <header className="my-proposal-card-header">
                     <div className="proposal-meta-left">
-                      <span className="proposal-year">{p.publicationYear || "Chưa rõ năm"}</span>
+                      <span className="proposal-year">{p.publicationYear || t("Chưa rõ năm")}</span>
                       {p.journalName && (
                         <span className="proposal-journal" title={p.journalName}>
                           · {p.journalName}
                         </span>
                       )}
                       {p.fullTextAvailable && (
-                        <span className="proposal-fulltext-chip">Có toàn văn</span>
+                        <span className="proposal-fulltext-chip">{t("Có toàn văn")}</span>
                       )}
                     </div>
 
                     <div className="proposal-status-wrap">
                       {!round && p.legacyProvenance
-                        ? <ScreeningStatusBadge tone="neutral">Phân loại lịch sử, chưa xác nhận theo vòng mới</ScreeningStatusBadge>
+                        ? <ScreeningStatusBadge tone="neutral">{t("Phân loại lịch sử, chưa xác nhận theo vòng mới")}</ScreeningStatusBadge>
                         : round?.legacyNeedsAudit
-                          ? <ScreeningStatusBadge tone="warning">Cần rà soát dữ liệu cũ</ScreeningStatusBadge>
+                          ? <ScreeningStatusBadge tone="warning">{t("Cần rà soát dữ liệu cũ")}</ScreeningStatusBadge>
                           : <ScreeningStatus status={status} round={round} />}
                     </div>
                   </header>
@@ -286,17 +289,17 @@ export function MyProposalsView({
                         <div className="flex items-center gap-1.5 font-medium">
                           <Users size={12} className="text-primary shrink-0" />
                           <span>
-                            Tiến độ đánh giá: {round.assigned ?? 0}/{requiredCount} người nhận · {completedCount}/{requiredCount} phiếu đã gửi
+                            {t("Tiến độ đánh giá:")} {round.assigned ?? 0}/{requiredCount} người nhận · {completedCount}/{requiredCount} phiếu đã gửi
                           </span>
                         </div>
                         {round.proposerExcluded && (
                           <p className="text-[11.5px] text-blue-700 dark:text-blue-300">
-                            Bài bạn đề xuất · Dành cho 2 thành viên khác đánh giá độc lập.
+                            {t("Bài bạn đề xuất · Dành cho 2 thành viên khác đánh giá độc lập.")}
                           </p>
                         )}
                         {round.proposerExceptionGranted && (
                           <p className="text-[11.5px] text-amber-700 dark:text-amber-300">
-                            Đã được cấp ngoại lệ cho phép bạn tham gia đánh giá.
+                            {t("Đã được cấp ngoại lệ cho phép bạn tham gia đánh giá.")}
                           </p>
                         )}
                       </div>
@@ -305,7 +308,7 @@ export function MyProposalsView({
                     {/* Proposal Reason Section */}
                     <div className="proposal-reason-box">
                       <div className="flex items-center justify-between">
-                        <span className="proposal-reason-label">Lý do đề xuất của bạn:</span>
+                        <span className="proposal-reason-label">{t("Lý do đề xuất của bạn:")}</span>
                         {p.canEditProposal && !readOnly && (
                           <button
                             type="button"
@@ -321,12 +324,12 @@ export function MyProposalsView({
                             }}
                           >
                             <Pencil size={11} className="inline mr-1" />
-                            Sửa lý do
+                            {t("Sửa lý do")}
                           </button>
                         )}
                       </div>
                       <p className="proposal-reason-text">
-                        {p.proposalReason || "Chưa ghi lý do đề xuất."}
+                        {p.proposalReason || t("Chưa ghi lý do đề xuất.")}
                       </p>
                     </div>
 
@@ -337,11 +340,11 @@ export function MyProposalsView({
                         <div>
                           <p className="text-xs text-foreground font-medium">
                             {round?.finalDecision?.reason
-                              ? `Lý do loại trừ: ${round.finalDecision.reason}`
-                              : "Bài báo không đáp ứng tiêu chuẩn đưa vào của nghiên cứu này."}
+                              ? t("Exclusion reason: {{reason}}", { reason: round.finalDecision.reason })
+                              : t("Bài báo không đáp ứng tiêu chuẩn đưa vào của nghiên cứu này.")}
                           </p>
                           <p className="text-[11px] text-muted-foreground mt-0.5">
-                            Trong nghiên cứu tổng quan (Systematic Review), việc phát hiện và loại trừ tài liệu không phù hợp tiêu chí là đóng góp quan trọng để làm rõ ranh giới nghiên cứu.
+                            {t("Trong nghiên cứu tổng quan (Systematic Review), việc phát hiện và loại trừ tài liệu không phù hợp tiêu chí là đóng góp quan trọng để làm rõ ranh giới nghiên cứu.")}
                           </p>
                         </div>
                       </div>
@@ -350,16 +353,16 @@ export function MyProposalsView({
 
                   <footer className="my-proposal-card-footer">
                     <div className="proposal-footer-left">
-                      <span className="proposal-time-text" title={`Thời điểm thêm: ${new Date(p.proposedAt).toLocaleString("vi-VN")}`}>
-                        Đề xuất lúc {new Date(p.proposedAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })} ngày {new Date(p.proposedAt).toLocaleDateString("vi-VN")}
+                      <span className="proposal-time-text" title={t("Proposed on {{date}}", { date: new Date(p.proposedAt).toLocaleString(language) })}>
+                        {t("Proposed on {{date}}", { date: new Date(p.proposedAt).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" }) })}
                       </span>
                       <span className="proposal-footer-sep">·</span>
                       <span className="proposal-review-progress">
-                        Tiến độ đánh giá: <strong>{round?.legacyNeedsAudit ? "Cần rà soát dữ liệu cũ"
-                          : round?.settings.reviewMode === "COLLABORATIVE" ? `${completedCount} ý kiến trong quy trình cũ`
-                          : `${completedCount}/${requiredCount} phiếu đã gửi`}</strong>
+                        {t("Tiến độ đánh giá:")} <strong>{round?.legacyNeedsAudit ? t("Cần rà soát dữ liệu cũ")
+                          : round?.settings.reviewMode === "COLLABORATIVE" ? t("Legacy reviews: {{count}}", { count: completedCount })
+                          : t("Votes submitted: {{count}}/{{total}}", { count: completedCount, total: requiredCount })}</strong>
                         {round?.assignments && round.assignments.some(a => !a.completed && a.dueAt && new Date(a.dueAt) > new Date()) && (
-                          <span className="ml-1 text-primary">· Đang có người giữ suất</span>
+                          <span className="ml-1 text-primary">· {t("Review slot claimed")}</span>
                         )}
                       </span>
                     </div>
@@ -371,7 +374,7 @@ export function MyProposalsView({
                         size="sm"
                         onClick={() => onOpenPaper(p.paperId)}
                       >
-                        <span>Chi tiết & Lịch sử</span>
+                        <span>{t("Chi tiết & Lịch sử")}</span>
                         <ArrowRight size={13} className="ml-1" />
                       </Button>
                     </div>
@@ -398,19 +401,19 @@ export function MyProposalsView({
             <BookOpen size={32} className="text-muted-foreground" />
           </div>
           <h3 className="text-sm font-semibold text-foreground mt-2">
-            {search || filter !== "ALL"
-              ? "Không tìm thấy bài báo nào khớp với bộ lọc"
-              : "Bạn chưa đề xuất bài báo nào vào dự án này"}
+            {filtered
+              ? t("Không tìm thấy bài báo nào khớp với bộ lọc")
+              : t("Bạn chưa đề xuất bài báo nào vào dự án này")}
           </h3>
           <p className="text-xs text-muted-foreground mt-1 max-w-md text-center">
-            {search || filter !== "ALL"
-              ? "Thử đổi từ khóa hoặc chọn tab 'Tất cả' để xem toàn bộ đóng góp của bạn."
-              : "Tìm kiếm các nghiên cứu liên quan từ OpenAlex, DOI hoặc tải lên PDF để bắt đầu đóng góp tài liệu cho nhóm."}
+            {filtered
+              ? t("Thử đổi từ khóa hoặc chọn tab 'Tất cả' để xem toàn bộ đóng góp của bạn.")
+              : t("Tìm kiếm các nghiên cứu liên quan từ OpenAlex, DOI hoặc tải lên PDF để bắt đầu đóng góp tài liệu cho nhóm.")}
           </p>
-          {onAddPaper && !readOnly && (
+          {onAddPaper && !readOnly && !filtered && (
             <Button size="sm" onClick={onAddPaper} className="mt-3">
               <Plus size={14} className="mr-1.5" />
-              Đề xuất bài báo đầu tiên
+              {t("Đề xuất bài báo đầu tiên")}
             </Button>
           )}
         </div>
@@ -421,7 +424,7 @@ export function MyProposalsView({
         <Dialog open onOpenChange={open => !open && setEditingPaper(null)}>
           <DialogContent className="sm:max-w-[480px]">
             <DialogHeader>
-              <DialogTitle>Sửa lý do đề xuất bài báo</DialogTitle>
+              <DialogTitle>{t("Sửa lý do đề xuất bài báo")}</DialogTitle>
               <DialogDescription className="line-clamp-2">
                 {editingPaper.title}
               </DialogDescription>
@@ -429,28 +432,28 @@ export function MyProposalsView({
 
             <div className="py-2">
               <label className="text-xs font-medium text-foreground block mb-1.5">
-                Lý do đề xuất bài này cho đề tài (tối thiểu 3 ký tự)
+                {t("Lý do đề xuất bài này cho đề tài (tối thiểu 3 ký tự)")}
               </label>
               <textarea
                 value={editReasonText}
                 onChange={e => setEditReasonText(e.target.value)}
                 rows={4}
                 className="w-full rounded-md border border-input bg-background p-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                placeholder="Giải thích vì sao bài báo này quan trọng đối với câu hỏi nghiên cứu của nhóm…"
+                placeholder={t("Giải thích vì sao bài báo này quan trọng đối với câu hỏi nghiên cứu của nhóm…")}
               />
             </div>
 
-            {!canSaveReason && <p role="status" className="text-sm text-muted-foreground">Lý do đề xuất không còn được phép sửa. Bản nháp vẫn được giữ để bạn sao chép.</p>}
+            {!canSaveReason && <p role="status" className="text-sm text-muted-foreground">{t("Lý do đề xuất không còn được phép sửa. Bản nháp vẫn được giữ để bạn sao chép.")}</p>}
             <ScreeningError error={command.error} />
             <DialogFooter>
               <Button variant="outline" onClick={() => setEditingPaper(null)}>
-                Hủy bỏ
+                {t("Hủy bỏ")}
               </Button>
               <Button
                 onClick={() => void handleSaveReason()}
                 disabled={command.isPending || !canSaveReason || editReasonText.trim().length < 3}
               >
-                Lưu lý do đề xuất
+                {t("Lưu lý do đề xuất")}
               </Button>
             </DialogFooter>
           </DialogContent>

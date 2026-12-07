@@ -25,7 +25,10 @@ vi.mock("../api/project-research.api", () => ({ researchApi: mocks }));
 vi.mock("../api/projects.api", () => ({ projectsApi: { updatePaper: mocks.updatePaper } }));
 vi.mock("@/services/confirmation", () => ({ confirmUnsavedChanges: mocks.confirm }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (value: { user: { id: string } }) => unknown) => select({ user: { id: "actor" } }) }));
-vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "vi", t: (key: string) => key }) }));
+vi.mock("@/i18n", async () => {
+  const { vietnameseWorkspaceI18n } = await import("./workspace-ui-locale");
+  return { useI18n: vietnameseWorkspaceI18n };
+});
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const paper: ResearchSynthesisPaper = {

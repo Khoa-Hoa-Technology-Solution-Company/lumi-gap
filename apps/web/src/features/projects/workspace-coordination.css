@@ -1695,6 +1695,7 @@
   .project-mobile-bar {
     display: flex;
     align-items: center;
+    gap: 6px;
     position: sticky;
     top: var(--app-header-offset, var(--app-header-height, 53px));
     z-index: 25;
@@ -1707,7 +1708,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    width: 100%;
+    flex: 1 1 auto;
     min-width: 0;
     min-height: 38px;
     padding: 6px 10px;
@@ -1721,6 +1722,10 @@
   .project-mobile-bar-trigger:focus-visible {
     outline: 2px solid hsl(var(--ring));
     outline-offset: 2px;
+  }
+
+  .project-browser .project-detail-page:not([data-active-tab="submissions"]) .project-detail-topbar {
+    display: none;
   }
 
   .project-sidebar-scrim {
@@ -1819,16 +1824,6 @@
 
   .project-browser-panel {
     padding: 16px 16px 36px;
-  }
-
-  .project-detail-topbar {
-    flex-wrap: wrap;
-    row-gap: 8px;
-  }
-
-  .project-detail-topbar-left {
-    min-width: 0;
-    flex: 1 1 180px;
   }
 
   .coord-stage {
@@ -2166,6 +2161,15 @@
   flex: 1 1 auto;
 }
 
+.project-detail-topbar .workspace-breadcrumb {
+  min-width: 0;
+}
+
+.project-detail-topbar .workspace-breadcrumb ol {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
 .project-directory-reopen-bar {
   display: flex;
   align-items: center;
@@ -2258,6 +2262,10 @@
   gap: 24px;
   align-items: start;
   min-width: 0;
+}
+
+.pw-overview-stages {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr));
 }
 
 .pw-overview-main,

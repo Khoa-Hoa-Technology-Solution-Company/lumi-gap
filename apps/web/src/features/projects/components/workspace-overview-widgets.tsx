@@ -9,22 +9,10 @@ import { projectSectionHref, stageLabels } from "./workspace-common";
 const orderedStages = Object.keys(stageLabels) as ResearchStage[];
 
 /**
- * Interactive stage selector strip showing the team's current research focus.
+ * Shows the team's current research focus.
  * Does NOT infer completion of earlier stages from array order.
  */
-export function ResearchStagePipeline({
-  stage,
-  canManage,
-  pending,
-  onSelect,
-  hideCurrentBadge = false,
-}: {
-  stage: ResearchStage | null;
-  canManage: boolean;
-  pending: boolean;
-  onSelect: (next: ResearchStage | null) => void;
-  hideCurrentBadge?: boolean;
-}) {
+export function ResearchStagePipeline({ stage }: { stage: ResearchStage | null }) {
   const { t } = useI18n();
 
   return (
@@ -51,21 +39,10 @@ export function ResearchStagePipeline({
           </Tooltip>
         </div>
 
-        {!hideCurrentBadge ? (
-          stage ? (
-            <span className="text-xs font-medium text-foreground bg-muted px-2.5 py-0.5 rounded-md border border-border/70">
-              {t("Current stage: {{stage}}", { stage: t(stageLabels[stage]) })}
-            </span>
-          ) : (
-            <span className="text-xs font-medium text-muted-foreground bg-muted/60 px-2.5 py-0.5 rounded-md">
-              {t("Not set")}
-            </span>
-          )
-        ) : null}
       </div>
 
       <ol
-        className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7 gap-1.5"
+        className="pw-overview-stages grid gap-1.5"
         aria-label={t("Research stage")}
       >
         {orderedStages.map((key, index) => {
@@ -90,31 +67,9 @@ export function ResearchStagePipeline({
           );
 
           return (
-            <li key={key} className="min-w-0">
-              {canManage ? (
-                <button
-                  type="button"
-                  disabled={pending}
-                  title={label}
-                  aria-label={label}
-                  aria-current={isActive ? "step" : undefined}
-                  onClick={() => onSelect(isActive ? null : key)}
-                  className={`${baseClass} w-full hover:border-primary/40 hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-60 cursor-pointer`}
-                >
-                  {indicator}
-                  <span className="leading-snug line-clamp-2 break-words">{label}</span>
-                </button>
-              ) : (
-                <div
-                  title={label}
-                  aria-label={label}
-                  aria-current={isActive ? "step" : undefined}
-                  className={baseClass}
-                >
-                  {indicator}
-                  <span className="leading-snug line-clamp-2 break-words">{label}</span>
-                </div>
-              )}
+            <li key={key} aria-current={isActive ? "step" : undefined} className={`${baseClass} min-w-0`}>
+              {indicator}
+              <span className="min-w-0 leading-snug [overflow-wrap:anywhere]">{label}</span>
             </li>
           );
         })}

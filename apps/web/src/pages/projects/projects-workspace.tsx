@@ -11,9 +11,10 @@ import { projectWorkspaceHref, readLastVisitedProject, writeLastVisitedProject }
 import { ProjectsListPage } from "./projects-list";
 import { ProjectSectionNav, projectSections, resolveProjectTab, type ProjectTab } from "@/features/projects/components/project-section-nav";
 import { canLeaveWorkspace } from "@/features/projects/components/workspace-common";
-import { useMentorProjectEntry } from "@/features/projects/hooks/use-mentor-project-entry";
+import { projectAccessDenied, useMentorProjectEntry } from "@/features/projects/hooks/use-mentor-project-entry";
 import { MentorProjectNav } from "@/features/projects/components/mentor-project-workspace";
 import { useMentoredProjects } from "@/features/projects/hooks/use-mentored-projects";
+import { QuickChatTrigger } from "@/features/projects/components/quick-chat-panel";
 import { AppSingleSidebar, useSidebarCollapse } from "@/components/layout/app-single-sidebar";
 import { cn } from "@/utils/cn";
 import "@/features/projects/project-browser.css";
@@ -37,9 +38,12 @@ export function ProjectsWorkspacePage() {
   const [collapsed, toggleCollapse] = useSidebarCollapse();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
-  const { data: currentProject } = useProject(id);
+  const { data: currentProject, error: projectError } = useProject(id);
+  const visibleProject = projectAccessDenied(projectError) ? undefined : currentProject;
   const activeTab = resolveProjectTab(params.get("tab"));
   const activeSectionLabel = t(projectSections.find(section => section.key === activeTab)?.label ?? "Overview");
+  const showMobileChat = visibleProject && !visibleProject.isPublicSummary && visibleProject.accessRole
+    && activeTab !== "chat" && activeTab !== "submissions";
 
   useEffect(() => {
     setMobileNavOpen(false);
@@ -80,15 +84,16 @@ export function ProjectsWorkspacePage() {
         onClick={() => setMobileNavOpen(open => !open)}
       >
         <PanelLeft className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span className="min-w-0 truncate font-semibold text-foreground">{currentProject?.title ?? t("Projects")}</span>
+        <span className="min-w-0 flex-1 truncate font-semibold text-foreground">{visibleProject?.title ?? t("Projects")}</span>
         {id && (
           <>
             <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" aria-hidden="true" />
-            <span className="truncate text-muted-foreground">{activeSectionLabel}</span>
+            <span className="max-w-[50%] shrink-0 truncate text-muted-foreground">{activeSectionLabel}</span>
           </>
         )}
         <ChevronDown className={cn("ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform", mobileNavOpen && "rotate-180")} aria-hidden="true" />
       </button>
+      {showMobileChat && <QuickChatTrigger projectId={visibleProject._id} />}
     </div>
     {mobileNavOpen ? (
       <div

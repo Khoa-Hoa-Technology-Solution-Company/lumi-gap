@@ -43,6 +43,13 @@ describe("UI i18n dictionaries", () => {
     expect(vi["invited a collaborator"]).toBe("đã mời cộng tác viên");
     expect(vi["screened paper{{title}} as {{status}}"]?.match(/\{\{\w+\}\}/g)).toEqual(["{{title}}", "{{status}}"]);
   });
+  it("keeps Vietnamese project workflow labels when the English dictionary has a legacy alias", async () => {
+    const vi = await loadDictionary("vi");
+    expect(englishDictionary["Việc của tôi"]).toBe("My work");
+    expect(vi["Việc của tôi"]).toBe("Việc của tôi");
+    expect(englishDictionary["Quy trình sàng lọc"]).toBe("Screening workflow");
+    expect(vi["Quy trình sàng lọc"]).toBe("Quy trình sàng lọc");
+  });
   it("translates onboarding, academic profile and cover controls into Vietnamese", async () => {
     const vietnamese = await loadDictionary("vi");
     const untranslated = Object.keys(studentOnboardingStrings).filter((key) => key !== "· DOI:" && vietnamese[key] === key);

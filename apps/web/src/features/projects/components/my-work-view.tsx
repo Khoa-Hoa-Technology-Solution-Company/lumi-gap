@@ -1,3 +1,4 @@
+import { useI18n } from "@/i18n";
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, BookOpen, CheckCircle2, FileText, History, Library, Search } from "lucide-react";
@@ -21,8 +22,8 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
   onOpenEvidence?: (paperId: string, status?: EvidenceIntentStatus) => void;
   onSequenceChange?: (sequence: Array<{ paperId: string; roundId?: string; section?: string }>) => void;
   onSwitchView: (view: string, extraParams?: Record<string, string>) => void;
-  onAddPaper?: () => void;
 }) {
+  const { t, language } = useI18n();
   const summaryQuery = useResearchResource(projectId, ["screening-workspace-summary"], () => screeningApi.workspaceSummary(projectId), true, () => true, 30000);
   const summary = summaryQuery.data;
   const now = useScreeningClock(summary, summaryQuery.refetch);
@@ -42,16 +43,16 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
       });
 
       if (ok && claimed?.paperId && claimed.roundId) {
-        toast.success("Đã nhận bài. Mục tiêu hoàn tất trong 24 giờ; quá hạn vẫn có thể tiếp tục.");
+        toast.success(t("Paper claimed. Aim to finish within 24 hours. You can still review it after the deadline."));
         onOpenPaper(claimed.paperId, { roundId: claimed.roundId, section: "review" });
       } else if (ok) {
-        toast.info("Không có bài báo nào đủ điều kiện trong hàng đợi hiện tại.");
+        toast.info(t("No eligible papers in the current queue."));
       } else {
         await summaryQuery.refetch();
-        toast.error("Chưa thể nhận bài. Hàng đợi đã được cập nhật, bạn hãy thử lại.");
+        toast.error(t("Could not claim the paper. The queue has refreshed. Try again."));
       }
     } catch {
-      toast.error("Không thể nhận bài. Vui lòng thử lại.");
+      toast.error(t("Could not claim the paper. Try again."));
     }
   };
 
@@ -78,13 +79,13 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
     return paper.classification === "NEEDS_CLARIFICATION" || paper.classification === "NEEDS_MORE_INFORMATION" || paper.status === "NEEDS_MORE_INFO" && !paper.caseStatus;
   };
   const todoCategories = [
-    { value: "ALL", label: "Tất cả", match: () => true },
-    { value: "STATEMENT", label: "Gửi quan điểm", match: (t: MyWorkTask) => t.kind === "STATEMENT" },
-    { value: "REVIEW", label: "Chưa gửi phiếu", match: (t: MyWorkTask) => t.kind === "REVIEW" },
-    { value: "CLARIFICATION", label: "Làm rõ đánh giá", match: (t: MyWorkTask) => t.kind === "DISCUSSION" && isClarification(t) },
-    { value: "DISCUSSION", label: "Bất đồng", match: (t: MyWorkTask) => (t.kind === "DISCUSSION" || t.kind === "CONSENSUS") && !isClarification(t) },
-    { value: "INFORMATION", label: "Cần bổ sung tài liệu", match: (t: MyWorkTask) => t.kind === "FULLTEXT" || t.kind === "INFORMATION" },
-    { value: "ADJUDICATION", label: "Nhiệm vụ phân xử", match: (t: MyWorkTask) => t.kind === "ADJUDICATION" || t.kind === "COORDINATION" },
+    { value: "ALL", label: t("Tất cả"), match: () => true },
+    { value: "STATEMENT", label: t("Gửi quan điểm"), match: (t: MyWorkTask) => t.kind === "STATEMENT" },
+    { value: "REVIEW", label: t("Chưa gửi phiếu"), match: (t: MyWorkTask) => t.kind === "REVIEW" },
+    { value: "CLARIFICATION", label: t("Làm rõ đánh giá"), match: (t: MyWorkTask) => t.kind === "DISCUSSION" && isClarification(t) },
+    { value: "DISCUSSION", label: t("Bất đồng"), match: (t: MyWorkTask) => (t.kind === "DISCUSSION" || t.kind === "CONSENSUS") && !isClarification(t) },
+    { value: "INFORMATION", label: t("Cần bổ sung tài liệu"), match: (t: MyWorkTask) => t.kind === "FULLTEXT" || t.kind === "INFORMATION" },
+    { value: "ADJUDICATION", label: t("Nhiệm vụ phân xử"), match: (t: MyWorkTask) => t.kind === "ADJUDICATION" || t.kind === "COORDINATION" },
   ].map(cat => ({
     ...cat,
     count: cat.value === "ALL" ? tasks.length : tasks.filter(cat.match).length,
@@ -99,13 +100,13 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
   const evaluatedSequence = filteredEvaluations.map(([e]) => ({ paperId: e!.paperId, roundId: e!.roundId, section: "history" }));
 
   const tabs = [
-    { value: "TODO", label: "Cần xử lý", count: tasks.length },
-    { value: "REVIEWED", label: completedReviewsLabel, count: evaluations.length },
-    { value: "ACCEPTED", label: "Bài được chấp nhận", count: acceptedPapers.length },
+    { value: "TODO", label: t("Cần xử lý"), count: tasks.length },
+    { value: "REVIEWED", label: t(completedReviewsLabel), count: evaluations.length },
+    { value: "ACCEPTED", label: t("Bài được chấp nhận"), count: acceptedPapers.length },
   ] as const;
 
   return <div className="space-y-5 min-w-0">
-    <div role="tablist" aria-label="Việc của tôi" className="flex gap-3 overflow-x-auto border-b border-border sm:gap-5">
+    <div role="tablist" aria-label={t("Việc của tôi")} className="flex gap-3 overflow-x-auto border-b border-border sm:gap-5">
       {tabs.map(tab => <button key={tab.value} type="button" role="tab" id={`${id}-${tab.value}`} aria-controls={`${id}-panel`} aria-selected={activeTab === tab.value} tabIndex={activeTab === tab.value ? 0 : -1}
         onClick={() => setActiveTab(tab.value)} onKeyDown={e => {
           if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
@@ -127,20 +128,20 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
       {activeTab === "ACCEPTED" ? (
         <div className="min-w-0 space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-semibold text-foreground">Bài được chấp nhận</h3>
-            <span className="text-xs text-muted-foreground tabular-nums">({acceptedPapers.length} tài liệu của nhóm)</span>
+            <h3 className="text-sm font-semibold text-foreground">{t("Bài được chấp nhận")}</h3>
+            <span className="text-xs text-muted-foreground tabular-nums">{t("{{count}} team papers", { count: acceptedPapers.length })}</span>
           </div>
-          <p>Các tài liệu đã được nhóm lựa chọn, có thể sử dụng để phân tích, tổng hợp nghiên cứu và tham khảo khi viết bài.</p>
+          <p>{t("Use these papers for analysis, synthesis, and writing.")}</p>
         </div>
       ) : (
-        <p>{activeTab === "TODO" ? `${tasks.length} việc đang chờ bạn xử lý` : "Chỉ gồm bài bạn đã gửi phiếu và nhóm đã có kết quả cuối cùng."}</p>
+        <p>{activeTab === "TODO" ? t("Tasks awaiting your review: {{count}}", { count: tasks.length }) : t("Chỉ gồm bài bạn đã gửi phiếu và nhóm đã có kết quả cuối cùng.")}</p>
       )}
       <div className="screening-my-work-controls">
-        {activeTab === "REVIEWED" && <select aria-label="Trạng thái kết quả nhóm" value={statusFilter} onChange={e => setStatusFilter(e.target.value as typeof statusFilter)} className="h-9 rounded-md border border-input bg-background px-3 text-sm">
-          <option value="ALL">Tất cả kết quả</option>{Object.entries(evaluationStatusLabels).filter(([value]) => ["INCLUDED", "EXCLUDED", "BACKGROUND"].includes(value)).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        {activeTab === "REVIEWED" && <select aria-label={t("Trạng thái kết quả nhóm")} value={statusFilter} onChange={e => setStatusFilter(e.target.value as typeof statusFilter)} className="h-9 rounded-md border border-input bg-background px-3 text-sm">
+          <option value="ALL">{t("Tất cả kết quả")}</option>{Object.entries(evaluationStatusLabels).filter(([value]) => ["INCLUDED", "EXCLUDED", "BACKGROUND"].includes(value)).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
         </select>}
         <div className="screening-my-work-search"><Search size={15} aria-hidden="true" />
-          <Input aria-label="Tìm bài báo" placeholder="Tìm theo tên bài báo…" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="h-9 pl-9" />
+          <Input aria-label={t("Tìm bài báo")} placeholder={t("Tìm theo tên bài báo…")} value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="h-9 pl-9" />
         </div>
         {activeTab === "ACCEPTED" && (
           <Button
@@ -151,14 +152,14 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
             onClick={() => onSwitchView("library", { status: "INCLUDED" })}
           >
             <Library size={14} aria-hidden="true" />
-            Mở trong Thư viện
+            {t("Open in library")}
           </Button>
         )}
       </div>
     </div>
 
     {activeTab === "TODO" && (taskFilter !== "ALL" || todoCategories.filter(c => c.value !== "ALL" && c.count > 0).length > 1) && (
-      <div className="screening-my-work-filters" role="group" aria-label="Lọc việc cần xử lý">
+      <div className="screening-my-work-filters" role="group" aria-label={t("Lọc việc cần xử lý")}>
         {todoCategories.filter(c => c.value === "ALL" || c.count > 0 || c.value === taskFilter).map(cat => (
           <button key={cat.value} type="button" aria-pressed={taskFilter === cat.value} onClick={() => setTaskFilter(cat.value)}>
             {cat.label}<span>{cat.count}</span>
@@ -168,21 +169,21 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
     )}
 
     <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${activeTab}`} className="min-w-0">
-      {activeTab === "TODO" ? <section aria-label="Cần tôi giải quyết" className="space-y-3">
+      {activeTab === "TODO" ? <section aria-label={t("Cần tôi giải quyết")} className="space-y-3">
         {summary.pendingRescreenProposals && summary.pendingRescreenProposals.length > 0 && (
           <div
             role="status"
-            aria-label="Đề xuất đánh giá lại chờ duyệt"
+            aria-label={t("Pending rescreening proposals")}
             className="rounded-lg border border-amber-500/35 bg-amber-500/[0.06] p-3.5 space-y-2 text-xs"
           >
             <p className="font-semibold text-foreground">
-              {summary.pendingRescreenProposals.length} đề xuất đánh giá lại đang chờ phê duyệt
+              {t("Rescreening proposals awaiting approval: {{count}}", { count: summary.pendingRescreenProposals.length })}
             </p>
             <ul className="space-y-1.5">
               {summary.pendingRescreenProposals.map(proposal => (
                 <li key={proposal.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/70 bg-background/80 px-2.5 py-2">
                   <div className="min-w-0">
-                    <p className="font-medium text-foreground truncate">{proposal.paperTitle || "Bài báo"}</p>
+                    <p className="font-medium text-foreground truncate">{proposal.paperTitle || t("Bài báo")}</p>
                     <p className="text-muted-foreground line-clamp-1">
                       {proposal.proposedByName}: {proposal.reason}
                     </p>
@@ -194,7 +195,7 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
                     className="h-7 shrink-0 text-xs"
                     onClick={() => onOpenPaper(proposal.paperId, { roundId: proposal.roundId, section: "review" })}
                   >
-                    Xem & xử lý
+                    {t("Review proposal")}
                   </Button>
                 </li>
               ))}
@@ -203,34 +204,34 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
         )}
         {summary.expiredClaims && summary.expiredClaims.length > 0 && (
           <div role="status" className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-            {summary.expiredClaims.length} suất đánh giá quá thời gian gia ân ({summary.claimGraceHours ?? 12} giờ) đã được tự động trả về hàng đợi để nhóm tiếp tục xử lý.
+            {t("Review slots returned to the queue after the {{hours}}-hour grace period: {{count}}", { hours: summary.claimGraceHours ?? 12, count: summary.expiredClaims.length })}
           </div>
         )}
         {filteredTasks.map(task => <ScreeningTaskCard key={task.roundId} projectId={projectId} summary={summary} task={task} now={now} readOnly={readOnly}
           onOpen={() => openTask(task)} />)}
         {filteredTasks.length === 0 && <div className="py-10 text-center">
           <FileText size={28} aria-hidden="true" className="mx-auto mb-3 text-muted-foreground" />
-          <h3 className="text-sm font-semibold">{q || taskFilter !== "ALL" ? "Không tìm thấy bài phù hợp" : "Bạn không còn việc cần xử lý"}</h3>
-          <p className="mt-1 text-sm text-muted-foreground">{q || taskFilter !== "ALL" ? "Thử thay đổi bộ lọc hoặc từ khóa tìm kiếm." : `Bài có kết quả cuối cùng sẽ xuất hiện trong mục ${completedReviewsLabel}.`}</p>
+          <h3 className="text-sm font-semibold">{q || taskFilter !== "ALL" ? t("Không tìm thấy bài phù hợp") : t("Bạn không còn việc cần xử lý")}</h3>
+          <p className="mt-1 text-sm text-muted-foreground">{q || taskFilter !== "ALL" ? t("Thử thay đổi bộ lọc hoặc từ khóa tìm kiếm.") : t("Papers with a final result appear under {{section}}.", { section: t(completedReviewsLabel) })}</p>
         </div>}
         {!readOnly && !q && <div className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm">
           <div className="space-y-0.5">
             <p className="text-muted-foreground">
               {summary.claimLimitReached
-                ? `Bạn đang giữ tối đa ${summary.activeTimedClaimCount ?? summary.activeClaimLimit}/${summary.activeClaimLimit} bài trong hàng đợi. Hoàn tất hoặc trả bớt bài để nhận thêm.`
+                ? t("You have reached the review limit ({{count}}/{{limit}}). Finish or release a paper before claiming another.", { count: summary.activeTimedClaimCount ?? summary.activeClaimLimit ?? "—", limit: summary.activeClaimLimit ?? "—" })
                 : summary.eligibleQueueCount > 0
-                  ? `Có ${summary.eligibleQueueCount} bài báo đang chờ người đánh giá.`
-                  : "Hiện chưa có suất đánh giá phù hợp."}
+                  ? t("Papers awaiting a reviewer: {{count}}", { count: summary.eligibleQueueCount })
+                  : t("Hiện chưa có suất đánh giá phù hợp.")}
             </p>
             {typeof summary.activeClaimLimit === "number" && !summary.claimLimitReached && (
               <p className="text-xs text-muted-foreground">
-                Đang giữ {summary.activeTimedClaimCount ?? 0}/{summary.activeClaimLimit} bài từ hàng đợi · Tự trả về hàng đợi sau {summary.claimGraceHours ?? 12} giờ quá hạn.
+                {t("Claimed {{count}}/{{limit}} papers. Overdue papers return to the queue after {{hours}} hours.", { count: summary.activeTimedClaimCount ?? 0, limit: summary.activeClaimLimit, hours: summary.claimGraceHours ?? 12 })}
               </p>
             )}
           </div>
-          {summary.eligibleQueueCount > 0 ? <Button size="sm" variant="outline" onClick={() => void handleClaimNext()} disabled={command.isPending || Boolean(summary.claimLimitReached)}>Nhận bài tiếp theo</Button> : <Button size="sm" variant="outline" onClick={() => onSwitchView("library")}>Mở Thư viện</Button>}
+          {summary.eligibleQueueCount > 0 ? <Button size="sm" variant="outline" onClick={() => void handleClaimNext()} disabled={command.isPending || Boolean(summary.claimLimitReached)}>{t("Nhận bài tiếp theo")}</Button> : <Button size="sm" variant="outline" onClick={() => onSwitchView("library")}>{t("Mở Thư viện")}</Button>}
         </div>}
-      </section> : activeTab === "ACCEPTED" ? <section aria-label="Các bài được chấp nhận" className="space-y-3">
+      </section> : activeTab === "ACCEPTED" ? <section aria-label={t("Các bài được chấp nhận")} className="space-y-3">
         {filteredAccepted.map(item => {
           const own = summary.myEvaluations?.find(e => e.roundId === item.roundId);
           const paper = workPaperFor(summary, {
@@ -246,10 +247,10 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
 
           const primaryCtaLabel =
             evStatus === "COMPLETED"
-              ? "Xem minh chứng"
+              ? t("View evidence")
               : evStatus === "AI_SUGGESTED" || evStatus === "IN_PROGRESS"
-                ? readOnly ? "Xem minh chứng" : "Tiếp tục phân tích"
-                : readOnly ? "Xem minh chứng" : "Phân tích bằng chứng";
+                ? readOnly ? t("View evidence") : t("Continue analysis")
+                : readOnly ? t("View evidence") : t("Analyze evidence");
 
           const openReading = () => {
             onSequenceChange?.(acceptedSequence);
@@ -275,11 +276,11 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
               <>
                 <Button size="sm" variant="ghost" className="text-xs text-muted-foreground" onClick={openHistory}>
                   <History size={13} aria-hidden="true" className="mr-1" />
-                  Lịch sử đánh giá
+                  {t("Review history")}
                 </Button>
                 <Button size="sm" variant="outline" onClick={openReading}>
                   <BookOpen size={13} aria-hidden="true" className="mr-1.5" />
-                  Xem bài báo
+                  {t("Xem bài báo")}
                 </Button>
                 {onOpenEvidence && (
                   <Button
@@ -294,10 +295,10 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
               </>
             }
           >
-            {own ? <EvaluationSummary item={own} paper={paper} /> : item.resolverName && <p className="text-xs text-muted-foreground">Người phân xử: {item.resolverName}</p>}
+            {own ? <EvaluationSummary item={own} paper={paper} /> : item.resolverName && <p className="text-xs text-muted-foreground">{t("Người phân xử:")} {item.resolverName}</p>}
 
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
-              <span>Nhóm chấp nhận ngày {new Date(item.acceptedAt).toLocaleDateString("vi-VN")}</span>
+              <span>{t("Accepted by the team on {{date}}", { date: new Date(item.acceptedAt).toLocaleDateString(language) })}</span>
 
               {ev && (
                 <span
@@ -313,12 +314,12 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
                 >
                   {evStatus === "COMPLETED" && <CheckCircle2 size={12} aria-hidden="true" />}
                   {evStatus === "COMPLETED"
-                    ? `Minh chứng: ${evVerified}/${evCount} đã kiểm chứng`
+                    ? t("Verified evidence: {{verified}}/{{total}}", { verified: evVerified, total: evCount })
                     : evStatus === "AI_SUGGESTED"
-                      ? `Minh chứng: ${evCount} gợi ý AI · Cần kiểm chứng`
+                      ? t("AI suggestions to verify: {{count}}", { count: evCount })
                       : evStatus === "IN_PROGRESS"
-                        ? `Minh chứng: ${evCount} bản nháp / chờ kiểm chứng`
-                        : "Minh chứng: Chưa trích xuất"}
+                        ? t("Evidence drafts to verify: {{count}}", { count: evCount })
+                        : t("No evidence extracted")}
                 </span>
               )}
 
@@ -326,8 +327,8 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
                 <span className="text-muted-foreground">
                   {[
                     usage.gapCount > 0 ? `${usage.gapCount} Research Gap` : null,
-                    usage.synthesisCount > 0 ? `${usage.synthesisCount} tổng hợp` : null,
-                    usage.analysisSetCount > 0 ? `${usage.analysisSetCount} bộ phân tích` : null,
+                    usage.synthesisCount > 0 ? t("Synthesis: {{count}}", { count: usage.synthesisCount }) : null,
+                    usage.analysisSetCount > 0 ? t("Analysis sets: {{count}}", { count: usage.analysisSetCount }) : null,
                   ].filter(Boolean).join(" · ")}
                 </span>
               )}
@@ -338,7 +339,7 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
                   className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
                   title={citedBody.map(m => `${m.title} (\\cite{${m.citationKey}})`).join(", ")}
                 >
-                  Đã trích dẫn trong {citedBodyCount === 1 ? `bản thảo “${citedBody[0].title}”` : `${citedBodyCount} bản thảo`}
+                  {citedBodyCount === 1 ? t("Cited in “{{title}}”", { title: citedBody[0].title }) : t("Manuscripts citing this paper: {{count}}", { count: citedBodyCount })}
                 </Link>
               )}
 
@@ -346,9 +347,9 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
                 <Link
                   to={`/projects/${encodeURIComponent(projectId)}/manuscripts/${encodeURIComponent(bibOnly[0].id)}`}
                   className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground hover:underline"
-                  title="Tài liệu đã có trong tệp .bib nhưng chưa có lệnh trích dẫn trong nội dung .tex"
+                  title={t("This source is in the bibliography but is not cited in the manuscript text.")}
                 >
-                  Trong .bib ({bibOnly[0].title}) · Chưa trích dẫn trong nội dung
+                  {t("In the bibliography for “{{title}}” · No in-text citation", { title: bibOnly[0].title })}
                 </Link>
               )}
             </div>
@@ -356,14 +357,14 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
         })}
         {!filteredAccepted.length && <div className="py-10 text-center">
           <FileText size={28} aria-hidden="true" className="mx-auto mb-3 text-muted-foreground" />
-          <h3 className="text-sm font-semibold">{q ? "Không tìm thấy bài phù hợp" : "Chưa có bài được chấp nhận"}</h3>
-          <p className="mt-1 text-sm text-muted-foreground">{q ? "Thử tìm bằng từ khóa khác." : "Bài sẽ xuất hiện sau khi nhóm hoàn tất sàng lọc và chấp nhận tài liệu theo quy trình hiện hành."}</p>
+          <h3 className="text-sm font-semibold">{q ? t("Không tìm thấy bài phù hợp") : t("Chưa có bài được chấp nhận")}</h3>
+          <p className="mt-1 text-sm text-muted-foreground">{q ? t("Thử tìm bằng từ khóa khác.") : t("Papers appear here when the team finishes screening and accepts them.")}</p>
         </div>}
-      </section> : <section aria-label="Các bài đã đánh giá" className="space-y-3">
+      </section> : <section aria-label={t("Các bài đã đánh giá")} className="space-y-3">
         {filteredEvaluations.map(([item, ...history]) => <EvaluationPaperCard key={item!.paperId} summary={summary} item={item!} onOpen={() => { onSequenceChange?.(evaluatedSequence); onOpenPaper(item!.paperId, { roundId: item!.roundId, section: "history" }); }}>
-          {history.length > 0 && <details className="text-xs"><summary className="cursor-pointer text-muted-foreground">Các vòng đã đánh giá trước ({history.length})</summary><div className="space-y-3 pt-3">{history.map(e => <div key={e.roundId} className="space-y-2"><EvaluationMetadata item={e} /><EvaluationSummary item={e} paper={workPaperFor(summary, e)} /><Button size="sm" variant="link" onClick={() => onOpenPaper(e.paperId, { roundId: e.roundId, section: "history" })}>Xem vòng này</Button></div>)}</div></details>}
+          {history.length > 0 && <details className="text-xs"><summary className="cursor-pointer text-muted-foreground">{t("Earlier review rounds ({{count}})", { count: history.length })}</summary><div className="space-y-3 pt-3">{history.map(e => <div key={e.roundId} className="space-y-2"><EvaluationMetadata item={e} /><EvaluationSummary item={e} paper={workPaperFor(summary, e)} /><Button size="sm" variant="link" onClick={() => onOpenPaper(e.paperId, { roundId: e.roundId, section: "history" })}>{t("Xem vòng này")}</Button></div>)}</div></details>}
         </EvaluationPaperCard>)}
-        {filteredEvaluations.length === 0 && <div className="py-10 text-center"><FileText size={28} aria-hidden="true" className="mx-auto mb-3 text-muted-foreground" /><h3 className="text-sm font-semibold">{evaluations.length ? "Không tìm thấy bài phù hợp" : "Chưa có bài đã đánh giá xong"}</h3><p className="mt-1 text-sm text-muted-foreground">{evaluations.length ? "Thử thay đổi bộ lọc hoặc từ khóa." : "Bài chỉ xuất hiện khi bạn đã gửi phiếu và nhóm có kết quả cuối cùng. Phiếu trước đó vẫn được giữ trong lịch sử bài báo."}</p></div>}
+        {filteredEvaluations.length === 0 && <div className="py-10 text-center"><FileText size={28} aria-hidden="true" className="mx-auto mb-3 text-muted-foreground" /><h3 className="text-sm font-semibold">{evaluations.length ? t("Không tìm thấy bài phù hợp") : t("Chưa có bài đã đánh giá xong")}</h3><p className="mt-1 text-sm text-muted-foreground">{evaluations.length ? t("Thử thay đổi bộ lọc hoặc từ khóa.") : t("Bài chỉ xuất hiện khi bạn đã gửi phiếu và nhóm có kết quả cuối cùng. Phiếu trước đó vẫn được giữ trong lịch sử bài báo.")}</p></div>}
       </section>}
     </div>
     {adjudication && <ScreeningAdjudicationDialog projectId={projectId} roundId={adjudication.roundId} focusSection={adjudication.section} open onClose={() => { setAdjudication(null); void summaryQuery.refetch(); }} />}

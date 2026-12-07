@@ -74,6 +74,7 @@ export function WorkspaceStageSelector({ projectId }: { projectId: string }) {
           {t(project.researchStage ? stageLabels[project.researchStage] : "Not set")}
         </span>
       )}
+      {update.isError && <WorkspaceError error={update.error} retry={() => void overview.refetch()} />}
     </div>
   );
 }
@@ -155,9 +156,6 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
     enabled: Boolean(id && currentUserId && typeof contributionsApi.summary === "function"),
     staleTime: 15_000,
   });
-  const updateStage = useWorkspaceCommand(id, (stage: ResearchStage | null) =>
-    workspaceApi.stage(id, { stage, expectedVersion: overview.data!.project.version }),
-  );
   const [progressDialogOpen, setProgressDialogOpen] = useState(false);
 
   if (overview.isLoading) return <WorkspaceLoading />;
@@ -351,14 +349,7 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
             <ResearchProgressUpdateDialog projectId={id} open={progressDialogOpen} onOpenChange={setProgressDialogOpen} />
           </div>
 
-          <ResearchStagePipeline
-            stage={data.project.researchStage}
-            canManage={data.capabilities.manageProject}
-            pending={updateStage.isPending}
-            onSelect={stage => updateStage.mutate(stage)}
-            hideCurrentBadge
-          />
-          {updateStage.isError ? <WorkspaceError error={updateStage.error} retry={() => void overview.refetch()} /> : null}
+          <ResearchStagePipeline stage={data.project.researchStage} />
         </div>
 
         {/* Container-aware 2-column grid (main flexible + 280–340px secondary column, 24–28px gap) */}
@@ -373,15 +364,6 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
                   <h2 className="font-semibold text-[15px] text-foreground leading-snug">{t("Research direction")}</h2>
                   <span className="text-xs text-muted-foreground hidden sm:inline">· {t("Core focus & framing")}</span>
                 </div>
-                {hasResearchDirectionContent ? (
-                  <Link
-                    to={projectSectionHref(id, "plan")}
-                    className="text-xs font-medium text-muted-foreground hover:text-foreground inline-flex items-center gap-1 shrink-0 transition-colors"
-                  >
-                    {t("Edit plan")}
-                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Link>
-                ) : null}
               </div>
 
               {hasResearchDirectionContent ? (
