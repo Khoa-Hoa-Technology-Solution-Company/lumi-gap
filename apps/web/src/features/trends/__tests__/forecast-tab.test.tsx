@@ -7,10 +7,15 @@ import { MemoryRouter } from "react-router-dom";
 import type { TrendForecastFieldSummary, TrendForecastResearchDirection, TrendForecastResponse, TrendForecastSubfieldStat, TrendForecastTopic } from "@trend/shared-types";
 import { I18nProvider } from "@/i18n";
 import { loadDictionary } from "@/i18n/locales";
+import { researchBriefViStrings } from "@/i18n/locales/research-briefs";
 import { trendForecastVi } from "@/i18n/locales/trend-forecast/vi";
 import { ForecastPanel, ForecastTab, formatForecastProbability, type ForecastPanelProps } from "../components/forecast-tab";
 
-const forecastHooks = vi.hoisted(() => ({ useTrendForecast: vi.fn() }));
+const forecastHooks = vi.hoisted(() => ({ useTrendForecast: vi.fn(), createBrief: vi.fn() }));
+
+vi.mock("@/features/research-briefs/hooks/use-research-briefs", () => ({
+  useCreateResearchBrief: () => ({ mutate: forecastHooks.createBrief }),
+}));
 
 vi.mock("../hooks/use-trends", () => ({
   useTrendForecast: forecastHooks.useTrendForecast,
@@ -223,6 +228,50 @@ describe("ForecastPanel", () => {
   });
 });
 
+describe("research brief entry points", () => {
+  const direction: TrendForecastResearchDirection = {
+    topicId: "T90", topicName: "On-device learning", subfieldName: "Artificial Intelligence", kind: "transfer",
+    signals: [{ signal: "firstHalfShareChangePct", changePct: 31 }],
+    researchQuestion: "Q?", scope: "S", evidenceToSeek: "E", searchQuery: "on-device",
+  };
+  const brief = (onDevelop = vi.fn()) => ({
+    pendingKey: null, onDevelop,
+    labels: { direction: "Phát triển hướng này", topic: "Phát triển", topicAria: (name: string) => `Phát triển ${name}` },
+  });
+  const mount = (node: React.ReactNode) => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => root.render(<MemoryRouter>{node}</MemoryRouter>));
+    return { container, done: () => { act(() => root.unmount()); container.remove(); } };
+  };
+
+  it("develops a direction with its topic and kind", () => {
+    const onDevelop = vi.fn();
+    const { container, done } = mount(<ForecastPanel {...vietnamese} brief={brief(onDevelop)} data={makeForecast([makeTopic()], { researchDirections: [direction] })} />);
+    const button = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Phát triển hướng này")!;
+    act(() => button.click());
+    expect(onDevelop).toHaveBeenCalledWith("T90", "transfer");
+    done();
+  });
+
+  it("develops a ranked topic without a direction kind and not for flagged topics", () => {
+    const onDevelop = vi.fn();
+    const { container, done } = mount(<ForecastPanel {...vietnamese} brief={brief(onDevelop)} data={makeForecast([makeTopic(), makeTopic({ rank: 2, topicId: "F1", topicName: "Odd", flagged: true })])} />);
+    expect(container.querySelector('button[aria-label="Phát triển Odd"]')).toBeNull();
+    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Phát triển Large language models"]')!.click());
+    expect(onDevelop).toHaveBeenCalledWith("T1");
+    expect(container.querySelector('[data-testid="forecast-detail"]')).toBeNull();
+    done();
+  });
+
+  it("shows no develop buttons without brief actions", () => {
+    const { container, done } = mount(<ForecastPanel {...vietnamese} data={makeForecast([makeTopic()], { researchDirections: [direction] })} />);
+    expect(container.textContent).not.toContain("Phát triển hướng này");
+    done();
+  });
+});
+
 it("uses French interface labels while requesting the English forecast", async () => {
   await loadDictionary("fr");
   window.localStorage.setItem("lumigap.uiLanguage", "fr");
@@ -238,7 +287,7 @@ it("uses French interface labels while requesting the English forecast", async (
   const container = document.createElement("div");
   const root = createRoot(container);
   try {
-    await act(async () => root.render(<I18nProvider><ForecastTab /></I18nProvider>));
+    await act(async () => root.render(<MemoryRouter><I18nProvider><ForecastTab /></I18nProvider></MemoryRouter>));
 
     expect(forecastHooks.useTrendForecast).toHaveBeenCalledWith("en");
     expect(container.querySelector('table[aria-label="Tableau des prévisions de tendance"]')).toBeTruthy();
@@ -250,4 +299,90 @@ it("uses French interface labels while requesting the English forecast", async (
     act(() => root.unmount());
     window.localStorage.removeItem("lumigap.uiLanguage");
   }
+});
+
+describe("coverage and opportunity on research directions", () => {
+  const base: TrendForecastResearchDirection = {
+    topicId: "T1", topicName: "Alpha", subfieldName: "Artificial Intelligence", kind: "transfer",
+    signals: [{ signal: "firstHalfShareChangePct", changePct: 31 }],
+    researchQuestion: "Q?", scope: "S", evidenceToSeek: "E", searchQuery: "alpha search",
+  };
+  const cov = (coverage: number | null, over: Record<string, unknown> = {}) => ({
+    kind: "transfer" as const, yearFrom: 2022, yearTo: 2024, topicPapers: 1500, lensPapers: 48, coverage,
+    searchTerms: ["transfer learning"], computedAt: "2026-12-01T00:00:00Z", ...over,
+  });
+  const directions: TrendForecastResearchDirection[] = [
+    { ...base, topicId: "A", topicName: "Covered topic", probability: 0.9, outlook: "likely", opportunity: "rising_covered", coverage: cov(0.08), lensMedianCoverage: 0.041 },
+    { ...base, topicId: "B", topicName: "Low topic", subfieldName: "Networks", probability: 0.6, outlook: "possible", opportunity: "rising_low_coverage", coverage: cov(0.032), lensMedianCoverage: 0.041 },
+    { ...base, topicId: "C", topicName: "Unknown topic", probability: 0.95, outlook: "likely", opportunity: "coverage_unknown", coverage: null },
+  ];
+  const tc = (key: string, values?: Record<string, string | number>) =>
+    ((researchBriefViStrings as Record<string, string>)[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values?.[name] ?? ""));
+  const mount = () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => root.render(<MemoryRouter><ForecastPanel {...vietnamese} tc={tc} data={makeForecast([makeTopic()], { researchDirections: directions })} /></MemoryRouter>));
+    const section = container.querySelector<HTMLElement>("#forecast-research-directions")!;
+    return { container, section, done: () => { act(() => root.unmount()); container.remove(); } };
+  };
+  const listNames = (section: HTMLElement) => Array.from(section.querySelectorAll("ul li button")).map((b) => b.querySelector("span")?.textContent);
+  const click = (section: HTMLElement, label: string) => act(() => Array.from(section.querySelectorAll("button")).find((b) => b.textContent === label)!.click());
+
+  it("renders opportunity badges per direction", () => {
+    const { section, done } = mount();
+    const labels = Array.from(section.querySelectorAll("ul li [data-opportunity]")).map((n) => n.textContent);
+    expect(labels).toContain("Đang lên, ít bài phủ — nên xem trước");
+    expect(labels).toContain("Đang lên, đã nhiều bài");
+    expect(labels).toContain("Chưa có số độ phủ");
+    done();
+  });
+
+  it("sorts look-first by opportunity, relative coverage and probability, then by the other keys", () => {
+    const { section, done } = mount();
+    expect(listNames(section)).toEqual(["Low topic", "Covered topic", "Unknown topic"]);
+    act(() => { const select = section.querySelector<HTMLSelectElement>('select[aria-label="Sắp xếp theo"]')!; select.value = "probability"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(listNames(section)).toEqual(["Unknown topic", "Covered topic", "Low topic"]);
+    act(() => { const select = section.querySelector<HTMLSelectElement>('select[aria-label="Sắp xếp theo"]')!; select.value = "coverage"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(listNames(section)).toEqual(["Low topic", "Covered topic", "Unknown topic"]);
+    done();
+  });
+
+  it("shows both axes with the Vietnamese number format, and the empty-coverage text", () => {
+    const { section, done } = mount();
+    // Detail shows the first sorted direction: Low topic.
+    const axes = section.querySelector('[data-testid="direction-axes"]')!;
+    expect(axes.textContent).toContain("60%");
+    expect(axes.textContent).toContain("Độ phủ 3,2% (48/1.500 bài, 2022–2024)");
+    expect(axes.textContent).toContain("trung vị hướng này 4,1%");
+    expect(axes.textContent).toContain("từ khóa: transfer learning");
+    act(() => Array.from(section.querySelectorAll("ul li button")).find((b) => b.textContent?.includes("Unknown topic"))!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(section.querySelector('[data-axis="coverage"]')?.textContent).toBe("Chưa có số độ phủ");
+    done();
+  });
+
+  it("filters by opportunity label", () => {
+    const { section, done } = mount();
+    act(() => section.querySelector<HTMLButtonElement>('button[data-filter="rising_covered"]')!.click());
+    expect(listNames(section)).toEqual(["Covered topic"]);
+    done();
+  });
+
+  it("only narrows to my area when chosen, by subfield and keyword", () => {
+    const { section, done } = mount();
+    expect(section.querySelector('input[type="search"]')).toBeNull();
+    expect(listNames(section)).toHaveLength(3);
+    click(section, "Theo vùng tôi chọn");
+    const input = section.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    act(() => { setValue.call(input, "covered"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+    expect(listNames(section)).toEqual(["Covered topic"]);
+    act(() => { setValue.call(input, ""); input.dispatchEvent(new Event("input", { bubbles: true })); });
+    const area = section.querySelector<HTMLSelectElement>('select[aria-label="Lĩnh vực con của tôi"]')!;
+    act(() => { area.value = "Networks"; area.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(listNames(section)).toEqual(["Low topic"]);
+    click(section, "Khám phá");
+    expect(listNames(section)).toHaveLength(3);
+    done();
+  });
 });

@@ -5,7 +5,7 @@
  * no OpenAlex or LLM call. See docs/superpowers/specs/2026-12-07-trend-forecast-design.md.
  */
 import type { Prisma } from "../../generated/prisma/client.js";
-import type { TrendForecastExplanation, TrendForecastFieldSummary, TrendForecastLanguage, TrendForecastResponse, TrendForecastSignals, TrendForecastSubfieldStat, TrendForecastTopic, TrendForecastTrackRecord } from "@trend/shared-types";
+import type { TrendForecastExplanation, TrendForecastFieldSummary, TrendForecastLanguage, TrendForecastResearchDirection, TrendForecastResponse, TrendForecastSignals, TrendForecastSubfieldStat, TrendForecastTopic, TrendForecastTrackRecord } from "@trend/shared-types";
 import { env } from "../../config/env.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
@@ -27,6 +27,8 @@ import {
 import { predictLogistic } from "./trend.forecast.js";
 import { IT_SCOPE_VERSION } from "./trend.scope.js";
 import { buildForecastResearchDirections } from "./trend-forecast-research.js";
+import { fetchTopicLensCoverage, lensMedians, opportunityLabel, storedCoverage } from "./trend-forecast-coverage.js";
+import { OpenAlexBudgetError } from "./trend.openalex-client.js";
 import {
   TREND_FORECAST_FIELD_PROMPT_VERSION,
   buildFieldMetrics,
@@ -227,6 +229,9 @@ export const trendForecastService = {
         }),
       ]);
       await pruneOldRuns(run.id).catch((error: unknown) => logger.warn({ error }, "could not prune old trend forecast runs"));
+      // Literature coverage of the research directions (a few dozen OpenAlex requests). The forecast is already
+      // stored, so a failure or an exhausted budget leaves the directions without figures instead of failing the run.
+      await this.fillCoverage(run.id, { now }).catch((error: unknown) => logger.warn({ runId: run.id, error }, "trend forecast coverage failed"));
       return { runId: run.id, topics: rankedRows.length, explained };
     } catch (error) {
       await prisma.trendForecastRun
@@ -237,6 +242,47 @@ export const trendForecastService = {
   },
 
   /** Latest completed run, in the given language; null when none exists yet. */
+  /**
+   * Fills the literature coverage of every research direction of a run (default: the latest completed run), skipping
+   * lenses already computed unless `force`. Stops early, keeping what it wrote, when the OpenAlex budget runs out.
+   */
+  async fillCoverage(runId?: string, options: { force?: boolean; now?: Date } = {}): Promise<{ runId: string | null; directions: number; computed: number; skipped: number; budgetExhausted: boolean }> {
+    const prisma = getPrisma();
+    const run = runId
+      ? await prisma.trendForecastRun.findUnique({ where: { id: runId } })
+      : await prisma.trendForecastRun.findFirst({ where: { status: "completed" }, orderBy: { createdAt: "desc" } });
+    if (!run) return { runId: null, directions: 0, computed: 0, skipped: 0, budgetExhausted: false };
+    const now = options.now ?? new Date();
+    const lastCompleteYear = run.decisionYear - 1;
+    const ranked = await prisma.trendForecastTopic.findMany({ where: { runId: run.id, flagged: false }, orderBy: { rank: "asc" } });
+    const directions = buildForecastResearchDirections(ranked.map((topic) => ({ ...topic, signals: topic.signals as unknown as TrendForecastSignals })), "en");
+    const byTopic = new Map<string, Set<TrendForecastResearchDirection["kind"]>>();
+    for (const direction of directions) byTopic.set(direction.topicId, (byTopic.get(direction.topicId) ?? new Set()).add(direction.kind));
+    let computed = 0;
+    let skipped = 0;
+    for (const [topicId, kinds] of byTopic) {
+      const row = ranked.find((topic) => topic.topicId === topicId);
+      if (!row) continue;
+      const existing = storedCoverage(row.coverage);
+      const missing = [...kinds].filter((kind) => options.force || !existing[kind]);
+      skipped += kinds.size - missing.length;
+      if (!missing.length) continue;
+      try {
+        const figures = await fetchTopicLensCoverage(topicId, missing, lastCompleteYear, now);
+        const merged = { ...existing, ...Object.fromEntries(figures.map((figure) => [figure.kind, figure])) };
+        await prisma.trendForecastTopic.update({ where: { id: row.id }, data: { coverage: merged as unknown as Prisma.InputJsonValue } });
+        computed += figures.length;
+      } catch (error) {
+        if (error instanceof OpenAlexBudgetError) {
+          logger.warn({ runId: run.id, computed }, "trend forecast coverage stopped: OpenAlex budget reserved for sync");
+          return { runId: run.id, directions: directions.length, computed, skipped, budgetExhausted: true };
+        }
+        logger.warn({ runId: run.id, topicId, error }, "trend forecast coverage failed for a topic");
+      }
+    }
+    return { runId: run.id, directions: directions.length, computed, skipped, budgetExhausted: false };
+  },
+
   async latest(language: TrendForecastLanguage, limit: number, includeFlagged = true): Promise<TrendForecastResponse | null> {
     const prisma = getPrisma();
     const run = await prisma.trendForecastRun.findFirst({ where: { status: "completed" }, orderBy: { createdAt: "desc" } });
@@ -283,10 +329,7 @@ export const trendForecastService = {
       },
       subfields: (Array.isArray(run.subfieldStats) ? run.subfieldStats : []) as unknown as TrendForecastSubfieldStat[],
       fieldSummary: ((run.fieldSummary ?? {}) as Partial<Record<TrendForecastLanguage, TrendForecastFieldSummary>>)[language] ?? null,
-      researchDirections: buildForecastResearchDirections(
-        ranked.map((topic) => ({ ...topic, signals: topic.signals as unknown as TrendForecastSignals })),
-        language,
-      ),
+      researchDirections: directionsWithCoverage(ranked, language),
       topics,
       generatedAt: (run.completedAt ?? run.createdAt).toISOString(),
     };
@@ -299,4 +342,25 @@ async function pruneOldRuns(currentRunId: string): Promise<void> {
   const keep = await prisma.trendForecastRun.findMany({ orderBy: { createdAt: "desc" }, take: FORECAST_RUNS_KEPT, select: { id: true } });
   const keepIds = new Set([currentRunId, ...keep.map((item) => item.id)]);
   await prisma.trendForecastRun.deleteMany({ where: { id: { notIn: [...keepIds] }, status: { in: ["completed", "failed"] } } });
+}
+
+type StoredForecastTopic = { topicId: string; topicName: string; subfieldName: string | null; flagged: boolean; probability: number; outlook: string; signals: unknown; coverage: unknown };
+
+/** Research directions of a run with the topic's probability, the lens coverage, the lens median and the two-axis label. */
+export function directionsWithCoverage(ranked: readonly StoredForecastTopic[], language: TrendForecastLanguage): TrendForecastResearchDirection[] {
+  const byTopic = new Map(ranked.map((topic) => [topic.topicId, topic]));
+  const base = buildForecastResearchDirections(ranked.map((topic) => ({ ...topic, signals: topic.signals as unknown as TrendForecastSignals })), language).map((direction) => {
+    const topic = byTopic.get(direction.topicId);
+    return {
+      ...direction,
+      probability: topic?.probability,
+      outlook: topic?.outlook as TrendForecastTopic["outlook"] | undefined,
+      coverage: (topic ? storedCoverage(topic.coverage)[direction.kind] : undefined) ?? null,
+    };
+  });
+  const medians = lensMedians(base);
+  return base.map((direction) => {
+    const lensMedianCoverage = medians.get(direction.kind) ?? null;
+    return { ...direction, lensMedianCoverage, opportunity: opportunityLabel(direction.outlook, direction.coverage, lensMedianCoverage) };
+  });
 }

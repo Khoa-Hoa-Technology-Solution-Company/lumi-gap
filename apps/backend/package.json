@@ -39,6 +39,7 @@
     "eval:gaps": "tsx scripts/gap-eval.ts",
     "eval:trends": "tsx scripts/trends-eval.ts",
     "eval:trends-forecast": "tsx scripts/trends-forecast-eval.ts",
+    "forecast:coverage": "tsx scripts/trends-forecast-coverage.ts",
     "eval:search-tags": "tsx scripts/search-tags-eval.ts",
     "eval:interests": "tsx scripts/interests-eval.ts",
     "personalization:backfill-topics": "tsx scripts/personalization-backfill-topics.ts",

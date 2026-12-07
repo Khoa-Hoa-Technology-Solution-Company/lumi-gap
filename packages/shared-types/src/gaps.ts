@@ -216,6 +216,8 @@ export interface PreviewGapEvidenceRequest {
   topic: string;
   researchQuestion?: string;
   projectId?: string;
+  /** Research brief the analysis is started from (trend → project journey). */
+  briefId?: string;
   yearFrom?: number;
   yearTo?: number;
   selectedPaperIds?: string[];

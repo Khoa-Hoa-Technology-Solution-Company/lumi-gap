@@ -1,0 +1,128 @@
+/**
+ * Literature coverage of forecast research directions (spec 2026-12-07-trend-to-project-journey §4.2).
+ *
+ * For a topic and a lens (field-validation, reproducibility, transfer): how many works whose primary topic it is, over
+ * the last COVERAGE_YEARS complete years, mention the lens keywords in title or abstract. OpenAlex counts on its side
+ * (two group_by requests, 1 credit each, cached 7 days); no work record is downloaded.
+ *
+ * It is a keyword estimate: it misses papers that use other words and counts papers that only mention a term. It says
+ * where to look first, never that a gap exists. Gaps are confirmed by the evidence-grounded Gap Analysis only.
+ */
+import type { LensCoverage, OpportunityLabel, TrendForecastOutlook, TrendForecastResearchKind } from "@trend/shared-types";
+import { openAlexYearCounts } from "./trend.openalex-client.js";
+import { DEFAULT_WORK_TYPES_CLAUSE } from "./trend.openalex-scope.js";
+
+/** Complete years the coverage is measured over (project convention). */
+export const COVERAGE_YEARS = 3;
+
+/**
+ * Keywords per lens, searched in title and abstract with OR. First version; tune them with the coverage eval
+ * (spec §7) and bump COVERAGE_TERMS_VERSION, which is stored with every figure.
+ */
+export const LENS_SEARCH_TERMS: Record<TrendForecastResearchKind, readonly string[]> = {
+  reproducibility: ["replication", "reproducibility", "reproducible", "reproduce", "re-implementation"],
+  transfer: ["cross-dataset", "domain shift", "out-of-distribution", "generalization", "transferability"],
+  "field-validation": ["real-world", "deployment", "in the wild", "field study", "clinical validation"],
+};
+export const COVERAGE_TERMS_VERSION = "lens-terms-v1";
+
+export const LENS_KINDS = Object.keys(LENS_SEARCH_TERMS) as TrendForecastResearchKind[];
+
+/** `title_and_abstract.search` clause: terms joined with OR, multi-word terms quoted. Commas would split the filter, so they are dropped. */
+export function lensSearchClause(kind: TrendForecastResearchKind): string {
+  const terms = LENS_SEARCH_TERMS[kind].map((term) => term.replace(/[,"]/g, " ").trim()).filter(Boolean);
+  return `title_and_abstract.search:${terms.map((term) => (/[\s-]/.test(term) ? `"${term}"` : term)).join(" OR ")}`;
+}
+
+/** The last COVERAGE_YEARS complete years, ending at lastCompleteYear. */
+export function coverageWindow(lastCompleteYear: number): { yearFrom: number; yearTo: number } {
+  return { yearFrom: lastCompleteYear - COVERAGE_YEARS + 1, yearTo: lastCompleteYear };
+}
+
+function sumYears(counts: Map<number, number>, yearFrom: number, yearTo: number): number {
+  let total = 0;
+  for (let year = yearFrom; year <= yearTo; year++) total += counts.get(year) ?? 0;
+  return total;
+}
+
+/** Builds the coverage figure from the two yearly count maps. Pure. */
+export function buildLensCoverage(
+  kind: TrendForecastResearchKind,
+  window: { yearFrom: number; yearTo: number },
+  topicCounts: Map<number, number>,
+  lensCounts: Map<number, number>,
+  computedAt: Date,
+): LensCoverage {
+  const topicPapers = sumYears(topicCounts, window.yearFrom, window.yearTo);
+  // A lens count can never exceed the topic count it is a subset of; clamp so an inconsistent cache cannot report > 100%.
+  const lensPapers = Math.min(sumYears(lensCounts, window.yearFrom, window.yearTo), topicPapers);
+  return {
+    kind,
+    yearFrom: window.yearFrom,
+    yearTo: window.yearTo,
+    topicPapers,
+    lensPapers,
+    coverage: topicPapers > 0 ? lensPapers / topicPapers : null,
+    searchTerms: [...LENS_SEARCH_TERMS[kind]],
+    computedAt: computedAt.toISOString(),
+  };
+}
+
+function topicFilter(topicId: string, window: { yearFrom: number; yearTo: number }): string {
+  return `primary_topic.id:${topicId},publication_year:${window.yearFrom}-${window.yearTo},${DEFAULT_WORK_TYPES_CLAUSE}`;
+}
+
+/** Coverage of the given lenses in one topic. The topic total is one request shared by every lens. Throws on OpenAlex failure or exhausted budget. */
+export async function fetchTopicLensCoverage(topicId: string, kinds: readonly TrendForecastResearchKind[], lastCompleteYear: number, now = new Date()): Promise<LensCoverage[]> {
+  const window = coverageWindow(lastCompleteYear);
+  const base = topicFilter(topicId, window);
+  const topicCounts = await openAlexYearCounts(base);
+  const out: LensCoverage[] = [];
+  for (const kind of kinds) {
+    const lensCounts = await openAlexYearCounts(`${base},${lensSearchClause(kind)}`);
+    out.push(buildLensCoverage(kind, window, topicCounts, lensCounts, now));
+  }
+  return out;
+}
+
+function median(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+}
+
+/** Median coverage per lens over the items that have a figure. Pure. */
+export function lensMedians(items: ReadonlyArray<{ kind: TrendForecastResearchKind; coverage?: LensCoverage | null }>): Map<TrendForecastResearchKind, number | null> {
+  const out = new Map<TrendForecastResearchKind, number | null>();
+  for (const kind of LENS_KINDS) {
+    out.set(kind, median(items.filter((item) => item.kind === kind && item.coverage?.coverage != null).map((item) => item.coverage!.coverage!)));
+  }
+  return out;
+}
+
+/** Momentum counts as rising when the calibrated forecast says likely or possible. */
+export function isRisingOutlook(outlook: TrendForecastOutlook | undefined): boolean {
+  return outlook === "likely" || outlook === "possible";
+}
+
+/**
+ * The two-axis label of a direction. Coverage is "low" when strictly below the lens median, so with one direction per
+ * lens nothing is low (there is nothing to compare with). Pure.
+ */
+export function opportunityLabel(outlook: TrendForecastOutlook | undefined, coverage: LensCoverage | null | undefined, lensMedian: number | null | undefined): OpportunityLabel {
+  if (!isRisingOutlook(outlook)) return "unclear_momentum";
+  if (coverage?.coverage == null || lensMedian == null) return "coverage_unknown";
+  return coverage.coverage < lensMedian ? "rising_low_coverage" : "rising_covered";
+}
+
+/** Reads the stored `{ "<lens>": LensCoverage }` map of a forecast topic row. */
+export function storedCoverage(value: unknown): Partial<Record<TrendForecastResearchKind, LensCoverage>> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out: Partial<Record<TrendForecastResearchKind, LensCoverage>> = {};
+  for (const kind of LENS_KINDS) {
+    const item = (value as Record<string, unknown>)[kind];
+    if (item && typeof item === "object" && typeof (item as LensCoverage).topicPapers === "number") out[kind] = item as LensCoverage;
+  }
+  return out;
+}

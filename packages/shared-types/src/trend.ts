@@ -799,6 +799,30 @@ export type TrendForecastResearchSignal =
   | "neighborShareChangePct"
   | "secondaryAttentionChangePct";
 
+/**
+ * Estimated literature coverage of one lens inside a topic: works whose primary topic it is, over the last complete
+ * years, and how many of them match the lens keywords in title or abstract (OpenAlex, whole database). A keyword
+ * estimate, never evidence of a gap.
+ */
+export interface LensCoverage {
+  kind: TrendForecastResearchKind;
+  yearFrom: number;
+  yearTo: number;
+  topicPapers: number;
+  lensPapers: number;
+  /** lensPapers / topicPapers, 0–1; null when the topic has no papers in the window. */
+  coverage: number | null;
+  /** The OpenAlex title_and_abstract search the lens papers were counted with. */
+  searchTerms: string[];
+  computedAt: ISODateString;
+}
+
+/**
+ * Where a direction stands on the two axes: forecast momentum (outlook likely/possible) and coverage relative to the
+ * median of the same lens across the run's directions. "Where to look first", never a gap verdict.
+ */
+export type OpportunityLabel = "rising_low_coverage" | "rising_covered" | "unclear_momentum" | "coverage_unknown";
+
 /** A question to investigate using literature, selected using contrasts in the forecast signals. */
 export interface TrendForecastResearchDirection {
   topicId: string;
@@ -810,6 +834,14 @@ export interface TrendForecastResearchDirection {
   scope: string;
   evidenceToSeek: string;
   searchQuery: string;
+  /** Calibrated forecast probability of the topic (context for the momentum axis). */
+  probability?: number;
+  outlook?: TrendForecastOutlook;
+  /** Literature coverage of this lens in the topic; null until computed. */
+  coverage?: LensCoverage | null;
+  opportunity?: OpportunityLabel;
+  /** Median coverage of this lens across the run's directions that have one; null when none. */
+  lensMedianCoverage?: number | null;
 }
 
 export interface TrendForecastResponse {

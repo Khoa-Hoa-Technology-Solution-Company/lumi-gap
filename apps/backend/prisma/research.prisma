@@ -116,10 +116,13 @@ model GapAnalysis {
   creditCost          Int?      @map("credit_cost")
   creditAction        String?   @map("credit_action")
   creditRefundedAt    DateTime? @map("credit_refunded_at") @db.Timestamptz(6)
+  /// Research brief the analysis was started from. FK in SQL (ON DELETE SET NULL).
+  briefId             String?   @map("brief_id") @db.Uuid
   createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([userId, createdAt])
+  @@index([briefId])
   @@index([projectId])
   @@index([status, updatedAt])
   @@map("gap_analyses")
@@ -542,4 +545,38 @@ model UserRating {
   @@index([reportId])
   @@index([gapId])
   @@map("user_ratings")
+}
+
+/// Context a user carries from a trend forecast to a research project (spec 2026-12-07-trend-to-project-journey).
+/// FKs to users, trend_forecast_runs, gap_analyses and projects live in SQL. The partial unique index
+/// (one DRAFT per owner, topic and lens) is SQL-only too.
+model ResearchBrief {
+  id               String   @id @default(uuid()) @db.Uuid
+  ownerId          String   @map("owner_id") @db.Uuid
+  /// DRAFT | CONVERTED | ARCHIVED
+  status           String   @default("DRAFT") @db.VarChar(16)
+  /// FORECAST_DIRECTION | FORECAST_TOPIC | TOPIC_TREND
+  sourceKind       String   @map("source_kind") @db.VarChar(24)
+  forecastRunId    String?  @map("forecast_run_id") @db.Uuid
+  topicId          String   @map("topic_id") @db.VarChar(64)
+  topicName        String   @map("topic_name") @db.VarChar(300)
+  subfieldName     String?  @map("subfield_name") @db.VarChar(300)
+  /// field-validation | reproducibility | transfer
+  directionKind    String?  @map("direction_kind") @db.VarChar(24)
+  language         String   @default("vi") @db.VarChar(8)
+  sourceSnapshot   Json     @default("{}") @map("source_snapshot")
+  seedPaperIds     String[] @default([]) @map("seed_paper_ids") @db.Uuid
+  questions        Json     @default("[]")
+  selectedQuestion Json?    @map("selected_question")
+  coverage         Json?
+  gapAnalysisId    String?  @map("gap_analysis_id") @db.Uuid
+  projectId        String?  @map("project_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([ownerId, status, updatedAt(sort: Desc)])
+  @@index([forecastRunId])
+  @@index([gapAnalysisId])
+  @@index([projectId])
+  @@map("research_briefs")
 }

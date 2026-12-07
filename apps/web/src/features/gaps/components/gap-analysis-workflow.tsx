@@ -48,6 +48,8 @@ interface GapAnalysisWorkflowProps {
   projectPapers?: IProjectPaper[];
   defaultTopic?: string;
   defaultResearchQuestion?: string;
+  /** Research brief the analysis belongs to; sent so the brief can link to its gap analysis. */
+  briefId?: string;
   /** Year window carried over from the page that opened this form (e.g. a trend topic). */
   defaultYearFrom?: number;
   defaultYearTo?: number;
@@ -72,6 +74,7 @@ export function GapAnalysisWorkflow({
   projectPapers,
   defaultTopic,
   defaultResearchQuestion,
+  briefId,
   defaultYearFrom,
   defaultYearTo,
 }: GapAnalysisWorkflowProps) {
@@ -254,6 +257,7 @@ export function GapAnalysisWorkflow({
       ...years,
       selectedPaperIds: selectedIds,
       evidenceMode: "selected",
+      ...(briefId ? { briefId } : {}),
     });
   };
 

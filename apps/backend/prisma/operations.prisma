@@ -241,6 +241,8 @@ model TrendForecastTopic {
   papersLastYear Int     @default(0) @map("papers_last_year")
   /// { "<lang>": TrendForecastExplanation }
   explanations   Json    @default("{}")
+  /// { "<lens>": LensCoverage }: literature coverage of the topic's research directions.
+  coverage       Json    @default("{}")
 
   run TrendForecastRun @relation(fields: [runId], references: [id], onDelete: Cascade)
 

@@ -361,7 +361,11 @@ async function hydrate(row: Awaited<ReturnType<typeof resolveProject>>, viewerId
 }
 
 export class ProjectService {
-  async createProject(data: CreateProjectRequest, ownerIdInput: string) {
+  /**
+   * `afterCreate` runs inside the creation transaction, only when a new project row is created (never on an
+   * idempotent replay), so callers such as research briefs can attach papers, plan questions and tasks atomically.
+   */
+  async createProject(data: CreateProjectRequest, ownerIdInput: string, afterCreate?: (tx: Prisma.TransactionClient, project: { id: string }, ownerId: string) => Promise<void>) {
     const owner = await resolveUser(ownerIdInput);
     const keywords = normalizeProjectKeywords(data.keywords);
     const researchAreas = normalizeProjectAreas(data.researchAreas, data.researchField);
@@ -400,6 +404,7 @@ export class ProjectService {
       await tx.researchPlan.create({ data: { projectId: created.id, approach: normalized.approach, problem: normalized.description ?? "", searchStrategy: "", updatedById: owner.id } });
       await tx.projectMember.create({ data: { projectId: created.id, userId: owner.id, role: "OWNER", status: ACTIVE } });
       await tx.projectActivity.create({ data: { projectId: created.id, actorId: owner.id, type: "PROJECT_CREATED", metadata: {} } });
+      if (afterCreate) await afterCreate(tx, created, owner.id);
       return created;
     });
     return hydrate(row, owner.id);

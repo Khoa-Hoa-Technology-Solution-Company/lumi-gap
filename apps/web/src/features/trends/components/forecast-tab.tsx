@@ -1,5 +1,6 @@
 import { Fragment, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Info, Loader2 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
   type TrendForecastLanguage,
@@ -14,7 +15,8 @@ import type { TranslateForecast } from "@/i18n/locales/trend-forecast/en";
 import { useAuthStore } from "@/stores/auth-store";
 import { formatNumber } from "@/utils";
 import { ForecastFieldOverview } from "./forecast-field-overview";
-import { ForecastResearchDirections } from "./forecast-research-directions";
+import { useCreateResearchBrief } from "@/features/research-briefs/hooks/use-research-briefs";
+import { ForecastResearchDirections, briefPendingKey, type CoverageTranslate, type ForecastBriefActions } from "./forecast-research-directions";
 import { TextList } from "./forecast-text-list";
 import { useRefreshTrendForecast, useTrendForecast } from "../hooks/use-trends";
 
@@ -47,6 +49,22 @@ export function ForecastTab() {
   const isAdmin = useAuthStore((state) => state.user?.role === "admin");
   const query = useTrendForecast(lang);
   const refresh = useRefreshTrendForecast();
+  const navigate = useNavigate();
+  const createBrief = useCreateResearchBrief();
+  const [pendingKey, setPendingKey] = useState<string | null>(null);
+  const brief: ForecastBriefActions | undefined = query.data ? {
+    pendingKey,
+    labels: { direction: t("Develop this direction"), topic: t("Develop"), topicAria: (topic) => t("Develop {{topic}}", { topic }) },
+    onDevelop: (topicId, directionKind) => {
+      if (pendingKey !== null || !query.data) return;
+      setPendingKey(briefPendingKey(topicId, directionKind));
+      createBrief.mutate({ forecastRunId: query.data.runId, topicId, ...(directionKind ? { directionKind } : {}), language: lang }, {
+        onSuccess: (created) => navigate(`/research-briefs/${created.id}`),
+        onError: () => toast.error(t("Could not create the research brief. Try again.")),
+        onSettled: () => setPendingKey(null),
+      });
+    },
+  } : undefined;
   const onRefresh = isAdmin
     ? () =>
         refresh.mutate(undefined, {
@@ -58,6 +76,7 @@ export function ForecastTab() {
     <ForecastPanel
       language={language}
       t={t}
+      tc={t}
       data={query.data}
       isLoading={query.isLoading}
       isError={query.isError}
@@ -65,6 +84,7 @@ export function ForecastTab() {
       onRefresh={onRefresh}
       refreshing={refresh.isPending}
       queued={refresh.isSuccess}
+      brief={brief}
     />
   );
 }
@@ -72,6 +92,8 @@ export function ForecastTab() {
 export interface ForecastPanelProps {
   language: UiLanguageCode;
   t: TranslateForecast;
+  /** Translator for the coverage/opportunity strings (global dictionary); English source strings when omitted. */
+  tc?: CoverageTranslate;
   /** undefined while loading; null when no forecast run exists. */
   data?: TrendForecastResponse | null;
   isLoading?: boolean;
@@ -81,10 +103,12 @@ export interface ForecastPanelProps {
   onRefresh?: () => void;
   refreshing?: boolean;
   queued?: boolean;
+  /** Present when research briefs can be created from this forecast. */
+  brief?: ForecastBriefActions;
 }
 
 /** Presentational part of the tab, without the request, so it can be rendered with a given response. */
-export function ForecastPanel({ language, t, data, isLoading, isError, onRetry, onRefresh, refreshing, queued }: ForecastPanelProps) {
+export function ForecastPanel({ language, t, tc, data, isLoading, isError, onRetry, onRefresh, refreshing, queued, brief }: ForecastPanelProps) {
   return (
     <div className="space-y-5" data-testid="forecast-tab" data-no-i18n>
       {onRefresh && (
@@ -111,7 +135,7 @@ export function ForecastPanel({ language, t, data, isLoading, isError, onRetry, 
           <span>{t("forecast.loading")}</span>
         </div>
       ) : data ? (
-        <ForecastContent data={data} t={t} language={language} />
+        <ForecastContent data={data} t={t} tc={tc} language={language} brief={brief} />
       ) : data === null ? (
         <p role="status" className="rounded-xl border border-border bg-surface-2 p-4 text-sm text-foreground-2">{t("forecast.empty")}</p>
       ) : null}
@@ -125,7 +149,7 @@ function formatDate(iso: string, language: UiLanguageCode, timeZone?: string): s
   return date.toLocaleDateString(language, { year: "numeric", month: "short", day: "numeric", timeZone });
 }
 
-function ForecastContent({ data, t, language }: { data: TrendForecastResponse; t: TranslateForecast; language: UiLanguageCode }) {
+function ForecastContent({ data, t, tc, language, brief }: { data: TrendForecastResponse; t: TranslateForecast; tc?: CoverageTranslate; language: UiLanguageCode; brief?: ForecastBriefActions }) {
   const ranked = data.topics.filter((topic) => !topic.flagged);
   const flagged = data.topics.filter((topic) => topic.flagged);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -173,9 +197,11 @@ function ForecastContent({ data, t, language }: { data: TrendForecastResponse; t
         onSubfieldChange={setResearchSubfield}
         contentLanguage={language === "vi" ? "vi" : "en"}
         t={t}
+        tc={tc}
+        brief={brief}
       />
       <TrackRecordCard data={data} t={t} />
-      <RankedTable topics={ranked} t={t} openId={openId} onOpenChange={setOpenId} />
+      <RankedTable topics={ranked} t={t} openId={openId} onOpenChange={setOpenId} brief={brief} />
       {flagged.length > 0 && <FlaggedSection topics={flagged} t={t} />}
     </>
   );
@@ -214,7 +240,7 @@ function TrackRecordCard({ data, t }: { data: TrendForecastResponse; t: Translat
   );
 }
 
-function RankedTable({ topics, t, openId, onOpenChange: setOpenId }: { topics: TrendForecastTopic[]; t: TranslateForecast; openId: string | null; onOpenChange: (id: string | null) => void }) {
+function RankedTable({ topics, t, openId, onOpenChange: setOpenId, brief }: { topics: TrendForecastTopic[]; t: TranslateForecast; openId: string | null; onOpenChange: (id: string | null) => void; brief?: ForecastBriefActions }) {
   return (
     <section className="rounded-xl border border-border bg-card shadow-sm">
       <div className="overflow-x-auto">
@@ -231,6 +257,7 @@ function RankedTable({ topics, t, openId, onOpenChange: setOpenId }: { topics: T
               <th scope="col" className="px-3 py-2 font-medium">{t("forecast.neighbours")}</th>
               <th scope="col" className="px-3 py-2 font-medium">{t("forecast.attention")}</th>
               <th scope="col" className="px-3 py-2 font-medium text-muted-foreground" title={t("forecast.papersHint")}>{t("forecast.papers")}</th>
+              {brief && <th className="w-24 px-3 py-2" aria-hidden="true" />}
             </tr>
           </thead>
           <tbody>
@@ -265,10 +292,25 @@ function RankedTable({ topics, t, openId, onOpenChange: setOpenId }: { topics: T
                     <td className="px-3 py-2 font-mono">{formatSignedPct(topic.signals.neighborShareChangePct)}</td>
                     <td className="px-3 py-2 font-mono">{formatSignedPct(topic.signals.secondaryAttentionChangePct)}</td>
                     <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{formatNumber(topic.signals.papersLastYear)}</td>
+                    {brief && (
+                      <td className="px-3 py-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          aria-label={brief.labels.topicAria(topic.topicName)}
+                          disabled={brief.pendingKey !== null}
+                          onClick={(event) => { event.stopPropagation(); brief.onDevelop(topic.topicId); }}
+                        >
+                          {brief.pendingKey === briefPendingKey(topic.topicId) && <Loader2 className="animate-spin" aria-hidden="true" />}
+                          {brief.labels.topic}
+                        </Button>
+                      </td>
+                    )}
                   </tr>
                   {open && (
                     <tr className="border-b border-border/60 bg-surface-2/50">
-                      <td colSpan={10} className="px-5 py-4">
+                      <td colSpan={brief ? 11 : 10} className="px-5 py-4">
                         <TopicDetail topic={topic} t={t} />
                       </td>
                     </tr>
