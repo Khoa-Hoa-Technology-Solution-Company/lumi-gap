@@ -3,7 +3,7 @@ import { generateJSON, generateText, type GenerateOptions } from "./gemini.clien
 import { aiCacheNamespace, aiModel, personalAiRuntime } from "../user-ai/user-ai.runtime.js";
 import { platformAiRuntime, refreshPlatformAi } from "../user-ai/platform-ai.runtime.js";
 
-export type LlmTask = "rerank" | "extract" | "chat" | "report" | "gap" | "judge" | "compare" | "directions" | "trend" | "summary" | "gap-closure-queries" | "gap-closure-screen" | "gap-refine" | "conference" | "agent" | "agent-memory" | "community-post";
+export type LlmTask = "rerank" | "extract" | "chat" | "report" | "gap" | "judge" | "compare" | "directions" | "trend" | "summary" | "gap-closure-queries" | "gap-closure-screen" | "gap-refine" | "conference" | "agent" | "agent-memory" | "community-post" | "research-brief-questions";
 
 interface CachedGenerateBase<T> {
   task: LlmTask;

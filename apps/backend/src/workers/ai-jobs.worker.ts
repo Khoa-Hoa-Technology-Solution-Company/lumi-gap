@@ -13,6 +13,7 @@ import { withUserAi } from "../modules/user-ai/user-ai.runtime.js";
 import { MANUSCRIPT_AI_JOB, manuscriptAiService } from "../modules/workspaces/manuscript-ai.service.js";
 import { PDF_IMPORT_JOB, manuscriptPdfImport } from "../modules/workspaces/manuscript-pdf-import.js";
 import { AI_PRE_REVIEW_JOB, aiPreReviewJobId, submissionService, type AiPreReviewJob } from "../modules/submissions/submission.service.js";
+import { RESEARCH_BRIEF_QUESTIONS_JOB, researchBriefQuestionsJob } from "../modules/research-briefs/research-brief.service.js";
 import { QUALITY_EVALUATION_JOB, qualityJobs, type QualityEvaluationPayload } from "../modules/quality/quality.jobs.js";
 import { CONTRIBUTION_EVALUATION_JOB, contributionEvaluationService, enqueueEvaluation } from "../modules/projects/contribution-evaluation.service.js";
 import { MANUSCRIPT_WRITING_JOB, manuscriptWritingService, enqueueWritingReport } from "../modules/workspaces/manuscript-writing.service.js";
@@ -140,7 +141,7 @@ async function main() {
   }
   const worker = new Worker(
     QUEUE_NAMES.aiJobs,
-    async (job) => job.name === AGENT_MEMORY_JOB ? processMemoryExtraction(job.data as { userId: string; conversationId: string }) : job.name === MENTOR_TOPICS_JOB ? mentorshipTopicSuggestions.process(job.data) : job.name === SCREENING_AI_JOB ? screeningAiService.process(job.data.id as string) : job.name === MANUSCRIPT_WRITING_JOB ? manuscriptWritingService.process(job.data.runId as string) : job.name === CONTRIBUTION_EVALUATION_JOB ? contributionEvaluationService.process(job.data.runId as string) : job.name === PDF_IMPORT_JOB ? manuscriptPdfImport.process(job.id!) : job.name === MANUSCRIPT_AI_JOB ? manuscriptAiService.process(job.data.runId as string) : job.name === AI_PRE_REVIEW_JOB
+    async (job) => job.name === AGENT_MEMORY_JOB ? processMemoryExtraction(job.data as { userId: string; conversationId: string }) : job.name === MENTOR_TOPICS_JOB ? mentorshipTopicSuggestions.process(job.data) : job.name === RESEARCH_BRIEF_QUESTIONS_JOB ? researchBriefQuestionsJob.process(job.data.briefId as string) : job.name === SCREENING_AI_JOB ? screeningAiService.process(job.data.id as string) : job.name === MANUSCRIPT_WRITING_JOB ? manuscriptWritingService.process(job.data.runId as string) : job.name === CONTRIBUTION_EVALUATION_JOB ? contributionEvaluationService.process(job.data.runId as string) : job.name === PDF_IMPORT_JOB ? manuscriptPdfImport.process(job.id!) : job.name === MANUSCRIPT_AI_JOB ? manuscriptAiService.process(job.data.runId as string) : job.name === AI_PRE_REVIEW_JOB
       ? submissionService.processAiPreReview(job.data as AiPreReviewJob)
       : job.name === QUALITY_EVALUATION_JOB
       ? qualityJobs.process(job.data as QualityEvaluationPayload)

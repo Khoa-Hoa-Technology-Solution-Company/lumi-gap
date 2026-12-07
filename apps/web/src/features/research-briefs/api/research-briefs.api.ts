@@ -3,6 +3,7 @@ import type {
   CreateProjectFromBriefRequest,
   CreateProjectFromBriefResponse,
   CreateResearchBriefRequest,
+  GenerateBriefQuestionsResponse,
   ResearchBrief,
   ResearchBriefStatus,
   ResearchBriefSummary,
@@ -45,6 +46,10 @@ export const researchBriefsApi = {
   },
   async computeCoverage(id: string): Promise<ComputeBriefCoverageResponse> {
     const res = await api.post(API_ROUTES.researchBriefs.coverage(id));
+    return res.data.data;
+  },
+  async generateQuestions(id: string): Promise<GenerateBriefQuestionsResponse> {
+    const res = await api.post(API_ROUTES.researchBriefs.questions(id));
     return res.data.data;
   },
 };

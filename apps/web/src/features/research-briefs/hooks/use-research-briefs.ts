@@ -21,6 +21,20 @@ export function useResearchBrief(id: string | undefined) {
     queryKey: researchBriefKeys.detail(id ?? ""),
     queryFn: () => researchBriefsApi.get(id!),
     enabled: Boolean(id),
+    refetchInterval: (query) => {
+      const status = query.state.data?.questionsStatus;
+      return status === "queued" || status === "running" ? 3000 : false;
+    },
+  });
+}
+
+export function useGenerateBriefQuestions(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => researchBriefsApi.generateQuestions(id),
+    onSuccess: (data) => {
+      queryClient.setQueryData(researchBriefKeys.detail(id), data.brief);
+    },
   });
 }
 

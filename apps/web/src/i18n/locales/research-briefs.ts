@@ -125,6 +125,18 @@ export const researchBriefViStrings = {
   "Coverage budget exhausted": "Hôm nay đã hết lượt truy vấn OpenAlex, thử lại sau.",
   "Coverage openalex unavailable": "Không lấy được số liệu từ OpenAlex lúc này.",
   "Coverage compute failed": "Không tính được độ phủ.",
+  "Brief questions generate": "Gợi ý câu hỏi theo chủ đề (5 credit)",
+  "Brief questions regenerate": "Gợi ý lại (5 credit)",
+  "Brief questions explainer": "AI viết lại câu hỏi mẫu dựa trên các bài khởi đầu và số liệu dự đoán. AI không quyết định có khoảng trống hay không; việc đó thuộc bước Phân tích khoảng trống.",
+  "Brief questions drafting": "Đang soạn câu hỏi từ các bài khởi đầu…",
+  "Brief questions failed generic": "Không soạn được câu hỏi.",
+  "Brief questions refunded": "Không soạn được câu hỏi; credit đã được hoàn.",
+  "Brief questions no seed papers": "Chưa có bài khởi đầu trong kho cho chủ đề này, nên chưa thể gợi ý câu hỏi cụ thể. Hãy thêm bài bằng Tìm bài báo.",
+  "Brief questions request failed": "Không gửi được yêu cầu gợi ý câu hỏi.",
+  "Brief question origin ai": "AI",
+  "Brief question origin template": "Mẫu",
+  "Brief question why now": "Vì sao lúc này",
+  "Brief question linked papers": "Bài khởi đầu liên quan",
 } as const;
 
 export type ResearchBriefStringKey = keyof typeof researchBriefViStrings;
@@ -184,6 +196,18 @@ const englishOverrides: Partial<Record<ResearchBriefStringKey, string>> = {
   "Coverage budget exhausted": "OpenAlex quota for today is used up, try again later.",
   "Coverage openalex unavailable": "Could not reach OpenAlex right now.",
   "Coverage compute failed": "Could not compute coverage.",
+  "Brief questions generate": "Suggest topic-specific questions (5 credits)",
+  "Brief questions regenerate": "Suggest again (5 credits)",
+  "Brief questions explainer": "The AI rewrites the template question using the seed papers and forecast numbers. It does not decide whether a gap exists; that is the Gap Analysis step.",
+  "Brief questions drafting": "Drafting questions from the seed papers…",
+  "Brief questions failed generic": "Could not draft questions.",
+  "Brief questions refunded": "Could not draft questions; your credits were refunded.",
+  "Brief questions no seed papers": "No seed papers in the corpus for this topic yet, so specific questions cannot be suggested. Add papers with Search papers.",
+  "Brief questions request failed": "Could not request question suggestions.",
+  "Brief question origin ai": "AI",
+  "Brief question origin template": "Template",
+  "Brief question why now": "Why now",
+  "Brief question linked papers": "Related seed papers",
 };
 
 export const researchBriefStrings = Object.fromEntries(

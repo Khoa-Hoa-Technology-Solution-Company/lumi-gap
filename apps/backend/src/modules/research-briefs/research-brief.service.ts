@@ -2,8 +2,10 @@ import { randomUUID } from "node:crypto";
 import type {
   ComputeBriefCoverageResponse,
   CreateProjectFromBriefResponse,
+  GenerateBriefQuestionsResponse,
   LensCoverage,
   ResearchBrief,
+  ResearchBriefQuestion,
   ResearchBriefSeedPaper,
   ResearchBriefSelectedQuestion,
   ResearchBriefSourceSnapshot,
@@ -17,13 +19,19 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { logger } from "../../infrastructure/logger.js";
+import { aiJobsQueue } from "../../infrastructure/queue.js";
+import { creditService } from "../credits/credit.service.js";
+import { getAiActionCost } from "../credits/credit-policy.js";
+import { LlmContentError } from "../llm/gemini.client.js";
+import { cachedGenerateJSON } from "../llm/llm.run.js";
+import { aiModel, withUserAi } from "../user-ai/user-ai.runtime.js";
 import { retrieve } from "../retrieval/retriever.js";
 import { projectService } from "../projects/project.service.js";
 import { projectTasksService } from "../projects/project-tasks.service.js";
 import { projectTrendsService } from "../projects/project-trends.service.js";
 import { trendFollowService } from "../trends/trend-follow.service.js";
 import { findUserId } from "../trends/trend.service.js";
-import { buildForecastResearchDirections } from "../trends/trend-forecast-research.js";
+import { buildForecastResearchDirections, forecastResearchTemplates } from "../trends/trend-forecast-research.js";
 import { fetchTopicLensCoverage, LENS_KINDS, storedCoverage } from "../trends/trend-forecast-coverage.js";
 import { OpenAlexBudgetError } from "../trends/trend.openalex-client.js";
 import type { CreateProjectFromBriefBody, CreateResearchBriefBody, ListResearchBriefsQuery, UpdateResearchBriefBody } from "./dto/research-brief.schema.js";
@@ -37,7 +45,19 @@ import {
   toBriefDto,
   toBriefSummary,
   distinctWorks,
+  directionQuestion,
 } from "./research-brief.mapping.js";
+import {
+  RESEARCH_BRIEF_QUESTIONS_PROMPT_VERSION,
+  RESEARCH_BRIEF_QUESTIONS_SYSTEM_PROMPT,
+  buildAllowedBriefNumbers,
+  buildBriefQuestionsPrompt,
+  generateBriefQuestionsWithRetry,
+  requireBriefQuestions,
+  type BriefQuestionTemplate,
+} from "./research-brief.prompt.js";
+
+export const RESEARCH_BRIEF_QUESTIONS_JOB = "research-brief-questions";
 
 const MAX_SEED_PAPERS = 5;
 
@@ -145,6 +165,94 @@ function briefLenses(directionKind: string | null): TrendForecastResearchKind[] 
 function briefCoverage(value: unknown): LensCoverage[] {
   return Array.isArray(value) ? value.filter((item): item is LensCoverage => !!item && typeof item === "object" && typeof (item as LensCoverage).topicPapers === "number") : [];
 }
+
+const QUESTIONS_FAILED_MESSAGE = {
+  vi: "AI chưa tạo được câu hỏi phù hợp. Credit đã được hoàn lại; bạn có thể thử lại hoặc dùng câu hỏi mẫu.",
+  en: "The AI could not produce suitable questions. Your credits were refunded; you can retry or use the template question.",
+} as const;
+
+/** Template questions of the brief as the prompt's input: the direction's, or one per lens for a topic brief. */
+function briefTemplates(row: Pick<BriefRow, "topicName" | "language" | "sourceSnapshot">): BriefQuestionTemplate[] {
+  const direction = (row.sourceSnapshot as Partial<ResearchBriefSourceSnapshot> | null)?.direction;
+  if (direction) return [{ kind: direction.kind, question: direction.researchQuestion, scope: direction.scope, evidenceToSeek: direction.evidenceToSeek }];
+  return forecastResearchTemplates(row.topicName, row.language as TrendForecastLanguage).map((item) => ({ kind: item.kind, question: item.researchQuestion, scope: item.scope, evidenceToSeek: item.evidenceToSeek }));
+}
+
+/** Ends a generation as failed and refunds its credit once: only the update that clears the transaction id refunds. */
+async function failQuestions(row: Pick<BriefRow, "id" | "language" | "questionsCreditTxId">, reason: string): Promise<void> {
+  const txId = row.questionsCreditTxId;
+  const message = QUESTIONS_FAILED_MESSAGE[row.language === "en" ? "en" : "vi"];
+  const claimed = await getPrisma().researchBrief.updateMany({
+    where: { id: row.id, questionsStatus: { in: ["queued", "running"] }, questionsCreditTxId: txId },
+    data: { questionsStatus: "failed", questionsError: message, questionsCreditTxId: null },
+  });
+  if (claimed.count && txId) await creditService.refundCreditsOnce({ transactionId: txId, reason });
+}
+
+async function runQuestionsJob(briefId: string): Promise<void> {
+  const prisma = getPrisma();
+  const claim = await prisma.researchBrief.updateMany({ where: { id: briefId, questionsStatus: "queued" }, data: { questionsStatus: "running" } });
+  if (claim.count === 0) return;
+  const row = await prisma.researchBrief.findUnique({ where: { id: briefId } });
+  if (!row) return;
+  try {
+    const snapshot = (row.sourceSnapshot ?? {}) as unknown as ResearchBriefSourceSnapshot;
+    const language = row.language as TrendForecastLanguage;
+    const directionKind = (row.directionKind as TrendForecastResearchKind | null) ?? null;
+    const paperRows = row.seedPaperIds.length
+      ? await prisma.paper.findMany({ where: { id: { in: row.seedPaperIds } }, select: { id: true, legacyMongoId: true, title: true, publicationYear: true, abstractText: true } })
+      : [];
+    const byId = new Map(paperRows.map((paper) => [paper.id, paper]));
+    const papers = row.seedPaperIds.flatMap((id) => {
+      const paper = byId.get(id);
+      return paper ? [{ id: publicDatabaseId(paper), title: paper.title, publicationYear: paper.publicationYear ?? null, abstractText: paper.abstractText }] : [];
+    }).slice(0, MAX_SEED_PAPERS);
+    if (!papers.length) throw new LlmContentError("No seed papers to ground the questions on");
+
+    const templates = briefTemplates(row);
+    const prompt = buildBriefQuestionsPrompt({ topicName: row.topicName, subfieldName: row.subfieldName, directionKind, templates, snapshot, language, papers });
+    const ctx = { papers, allowedNumbers: buildAllowedBriefNumbers(snapshot), templateQuestions: templates.map((item) => item.question), directionKind };
+
+    await withUserAi(row.ownerId, async () => {
+      let cacheHit = false;
+      const model = aiModel();
+      const raw = await generateBriefQuestionsWithRetry((text, options) => cachedGenerateJSON<unknown>({
+        task: "research-brief-questions",
+        promptVersion: RESEARCH_BRIEF_QUESTIONS_PROMPT_VERSION,
+        keyParts: { topicId: row.topicId, directionKind, decisionYear: snapshot.decisionYear, language, seedPaperIds: row.seedPaperIds },
+        model,
+        bypassCache: options.bypassCache,
+        prompt: text,
+        onCacheHit: () => { cacheHit = true; },
+        validate: (output) => { requireBriefQuestions(output, ctx); return output; },
+        options: { system: RESEARCH_BRIEF_QUESTIONS_SYSTEM_PROMPT, temperature: 0.4, maxOutputTokens: 2048 },
+      }), prompt);
+      const aiQuestions = requireBriefQuestions(raw, ctx);
+      const stored = Array.isArray(row.questions) ? (row.questions as unknown as ResearchBriefQuestion[]) : [];
+      const kept = stored.filter((question) => question.origin !== "ai");
+      const templateQuestions = kept.length ? kept : templates.map((item) => directionQuestion({ kind: item.kind!, researchQuestion: item.question, scope: item.scope, evidenceToSeek: item.evidenceToSeek }));
+      const txId = row.questionsCreditTxId;
+      const done = await prisma.researchBrief.updateMany({
+        where: { id: row.id, questionsStatus: "running" },
+        data: { questions: [...aiQuestions, ...templateQuestions] as unknown as Prisma.InputJsonValue, questionsStatus: "ready", questionsError: null, ...(cacheHit ? { questionsCreditTxId: null } : {}) },
+      });
+      if (done.count && cacheHit && txId) await creditService.refundCreditsOnce({ transactionId: txId, reason: "Brief questions cache hit" });
+      logger.info({ briefId: row.id, questions: aiQuestions.length, cacheHit }, "research brief questions ready");
+    });
+  } catch (err) {
+    logger.warn({ err, briefId }, "research brief questions failed");
+    try {
+      await failQuestions(row, "Brief question generation failed");
+    } catch (failure) {
+      logger.error({ failure, briefId }, "could not mark brief questions failed");
+    }
+  }
+}
+
+export const researchBriefQuestionsJob = {
+  /** Worker entry. Never throws: a failure is stored on the brief and refunded, and BullMQ must not retry it. */
+  process: (briefId: string) => runQuestionsJob(briefId),
+};
 
 export const researchBriefService = {
   /** Creates a brief from a forecast topic, or returns the user's existing DRAFT for the same topic and lens. */
@@ -289,6 +397,46 @@ export const researchBriefService = {
     const coverage = lenses.flatMap((kind) => (byKind.has(kind) ? [byKind.get(kind)!] : []));
     await prisma.researchBrief.update({ where: { id: brief.id }, data: { coverage: coverage as unknown as Prisma.InputJsonValue } });
     return { brief: await present(await ownedBrief(ownerId, id)), unavailableReason };
+  },
+
+  /**
+   * Step 3: queues AI questions for the brief. Charged up front; the worker refunds on a cache hit or a failure.
+   * Nothing is queued or charged when the brief has no seed paper to ground the questions on.
+   */
+  async requestQuestions(userSub: string, id: string): Promise<GenerateBriefQuestionsResponse> {
+    const ownerId = await requireOwner(userSub);
+    const brief = await ownedBrief(ownerId, id);
+    if (brief.status === "CONVERTED") throw AppError.conflict("This brief already became a project and can no longer be edited");
+    if (brief.questionsStatus === "queued" || brief.questionsStatus === "running") throw AppError.conflict("Questions are already being generated for this brief");
+    if (!brief.seedPaperIds.length) return { brief: await present(brief), queued: false, reason: "no_seed_papers", creditCost: 0 };
+
+    const cost = getAiActionCost("generate_brief_questions");
+    const tx = await creditService.chargeCreditsChecked({ userId: ownerId, action: "generate_brief_questions", amount: cost, targetKind: "research_brief", targetId: brief.id, idempotencyKey: `brief_questions:${brief.id}:${randomUUID()}` });
+    const txId = tx?.id as string | undefined;
+    const refund = async (reason: string) => { if (txId) await creditService.refundCreditsOnce({ transactionId: txId, reason }); };
+
+    let claimed;
+    try {
+      claimed = await getPrisma().researchBrief.updateMany({
+        where: { id: brief.id, ownerId, status: { not: "CONVERTED" }, questionsStatus: { notIn: ["queued", "running"] } },
+        data: { questionsStatus: "queued", questionsError: null, questionsCreditTxId: txId ?? null, questionsRequestedAt: new Date() },
+      });
+    } catch (error) {
+      await refund("Could not queue brief questions");
+      throw error;
+    }
+    if (claimed.count === 0) {
+      await refund("Brief questions already queued");
+      throw AppError.conflict("Questions are already being generated for this brief");
+    }
+    try {
+      await aiJobsQueue.add(RESEARCH_BRIEF_QUESTIONS_JOB, { briefId: brief.id }, { jobId: `brief-questions-${brief.id}-${Date.now()}` });
+    } catch (error) {
+      await refund("Could not enqueue brief questions");
+      await getPrisma().researchBrief.updateMany({ where: { id: brief.id, questionsStatus: "queued" }, data: { questionsStatus: "failed", questionsError: "Could not start question generation. Credits were refunded.", questionsCreditTxId: null } });
+      throw error;
+    }
+    return { brief: await present(await ownedBrief(ownerId, id)), queued: true, reason: null, creditCost: cost };
   },
 
   /** Step 5: turns the selected question into a project; the brief is claimed inside the project transaction. */

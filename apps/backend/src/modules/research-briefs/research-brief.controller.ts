@@ -23,6 +23,10 @@ export const researchBriefController = {
   async computeCoverage(req: Request, res: Response) {
     res.json({ success: true, data: await researchBriefService.computeCoverage(actor(req), id(req)) });
   },
+  async requestQuestions(req: Request, res: Response) {
+    const data = await researchBriefService.requestQuestions(actor(req), id(req));
+    res.status(data.queued ? 202 : 200).json({ success: true, data });
+  },
   async createProject(req: Request, res: Response) {
     res.status(201).json({ success: true, data: await researchBriefService.createProject(actor(req), id(req), req.body as CreateProjectFromBriefBody) });
   },

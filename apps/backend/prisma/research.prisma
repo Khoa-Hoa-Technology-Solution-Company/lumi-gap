@@ -569,6 +569,11 @@ model ResearchBrief {
   questions        Json     @default("[]")
   selectedQuestion Json?    @map("selected_question")
   coverage         Json?
+  /// template | queued | running | ready | failed (AI question generation, spec §4.1)
+  questionsStatus      String    @default("template") @map("questions_status") @db.VarChar(16)
+  questionsError       String?   @map("questions_error")
+  questionsCreditTxId  String?   @map("questions_credit_tx_id") @db.Uuid
+  questionsRequestedAt DateTime? @map("questions_requested_at") @db.Timestamptz(6)
   gapAnalysisId    String?  @map("gap_analysis_id") @db.Uuid
   projectId        String?  @map("project_id") @db.Uuid
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
