@@ -386,3 +386,22 @@ describe("coverage and opportunity on research directions", () => {
     done();
   });
 });
+
+describe("tied calibrated probabilities", () => {
+  const tc = (key: string, values?: Record<string, string | number>) =>
+    ((researchBriefViStrings as Record<string, string>)[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values?.[name] ?? ""));
+  const topics = [1, 2, 3, 4].map((rank) => makeTopic({ rank, topicId: `T${rank}`, topicName: `Topic ${rank}`, probability: rank <= 3 ? 0.75 : 0.4, rawProbability: 0.9 - rank / 10 }));
+
+  it("marks tied topics, shows the model score and explains the tie below the table", () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => root.render(<MemoryRouter><ForecastPanel {...vietnamese} tc={tc} data={makeForecast(topics)} /></MemoryRouter>));
+    const markers = Array.from(container.querySelectorAll('[data-testid="forecast-tie-marker"]')).map((n) => n.textContent);
+    expect(markers).toEqual(["cùng mức với 2 chủ đề", "cùng mức với 2 chủ đề", "cùng mức với 2 chủ đề"]);
+    expect(Array.from(container.querySelectorAll('[data-testid="forecast-model-score"]')).map((n) => n.textContent)).toEqual(["0,80", "0,70", "0,60", "0,50"]);
+    expect(container.querySelector('[data-testid="forecast-tie-note"]')?.textContent).toContain("3 chủ đề có cùng xác suất 75%");
+    act(() => root.unmount());
+    container.remove();
+  });
+});

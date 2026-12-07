@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Panel } from "@/components/ui/panel";
 import { useI18n } from "@/i18n";
+import { truncateAtWord } from "../truncate-at-word";
 import { formatForecastProbability } from "@/features/trends/components/forecast-tab";
 import { cn } from "@/utils/cn";
 import { coverageSummary, LENS_KEYS } from "@/features/trends/coverage-format";
@@ -228,7 +229,7 @@ function ProjectForm({ brief }: { brief: ResearchBrief }) {
   const question = brief.selectedQuestion;
   const idempotencyKey = useRef(crypto.randomUUID());
   const sourceLine = t("From the {{year}} trend forecast, topic {{topic}}", { year: brief.source.decisionYear, topic: brief.topicName });
-  const [title, setTitle] = useState((question?.question ?? "").slice(0, 100));
+  const [title, setTitle] = useState(truncateAtWord(question?.question ?? "", 100));
   const [description, setDescription] = useState([question?.question, question?.scope, sourceLine].filter(Boolean).join("\n\n").slice(0, 5000));
   const [field, setField] = useState(brief.subfieldName ?? "");
   const [keywords, setKeywords] = useState(brief.topicName);

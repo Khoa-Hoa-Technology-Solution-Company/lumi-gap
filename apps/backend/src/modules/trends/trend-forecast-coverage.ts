@@ -92,11 +92,15 @@ function median(values: number[]): number | null {
   return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
 }
 
-/** Median coverage per lens over the items that have a figure. Pure. */
+/** A lens median needs at least this many figures; with fewer, one direction would be compared with itself. */
+export const MIN_MEDIAN_FIGURES = 5;
+
+/** Median coverage per lens over the items that have a figure; null for a lens with fewer than MIN_MEDIAN_FIGURES. Pure. */
 export function lensMedians(items: ReadonlyArray<{ kind: TrendForecastResearchKind; coverage?: LensCoverage | null }>): Map<TrendForecastResearchKind, number | null> {
   const out = new Map<TrendForecastResearchKind, number | null>();
   for (const kind of LENS_KINDS) {
-    out.set(kind, median(items.filter((item) => item.kind === kind && item.coverage?.coverage != null).map((item) => item.coverage!.coverage!)));
+    const figures = items.filter((item) => item.kind === kind && item.coverage?.coverage != null).map((item) => item.coverage!.coverage!);
+    out.set(kind, figures.length >= MIN_MEDIAN_FIGURES ? median(figures) : null);
   }
   return out;
 }
@@ -107,12 +111,13 @@ export function isRisingOutlook(outlook: TrendForecastOutlook | undefined): bool
 }
 
 /**
- * The two-axis label of a direction. Coverage is "low" when strictly below the lens median, so with one direction per
- * lens nothing is low (there is nothing to compare with). Pure.
+ * The two-axis label of a direction. Coverage is "low" when strictly below the lens median, so with fewer than
+ * MIN_MEDIAN_FIGURES figures in the lens there is no median and the label is coverage_not_comparable. Pure.
  */
 export function opportunityLabel(outlook: TrendForecastOutlook | undefined, coverage: LensCoverage | null | undefined, lensMedian: number | null | undefined): OpportunityLabel {
   if (!isRisingOutlook(outlook)) return "unclear_momentum";
-  if (coverage?.coverage == null || lensMedian == null) return "coverage_unknown";
+  if (coverage?.coverage == null) return "coverage_unknown";
+  if (lensMedian == null) return "coverage_not_comparable";
   return coverage.coverage < lensMedian ? "rising_low_coverage" : "rising_covered";
 }
 

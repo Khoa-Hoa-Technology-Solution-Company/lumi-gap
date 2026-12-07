@@ -11,15 +11,17 @@ export const englishCoverageTranslate: CoverageTranslate = (key, values) =>
 export const OPPORTUNITY_KEYS: Record<OpportunityLabel, string> = {
   rising_low_coverage: "Coverage opportunity rising low",
   rising_covered: "Coverage opportunity rising covered",
+  coverage_not_comparable: "Coverage opportunity not comparable",
   unclear_momentum: "Coverage opportunity unclear momentum",
   coverage_unknown: "Coverage opportunity unknown",
 };
 
-export const OPPORTUNITY_ORDER: OpportunityLabel[] = ["rising_low_coverage", "rising_covered", "unclear_momentum", "coverage_unknown"];
+export const OPPORTUNITY_ORDER: OpportunityLabel[] = ["rising_low_coverage", "rising_covered", "coverage_not_comparable", "unclear_momentum", "coverage_unknown"];
 
 export const OPPORTUNITY_STYLE: Record<OpportunityLabel, string> = {
   rising_low_coverage: "bg-verdict-rising/15 text-verdict-rising",
   rising_covered: "bg-primary-soft text-primary",
+  coverage_not_comparable: "bg-surface-3 text-foreground-2",
   unclear_momentum: "bg-verdict-saturated/15 text-verdict-saturated",
   coverage_unknown: "bg-surface-3 text-foreground-2",
 };
