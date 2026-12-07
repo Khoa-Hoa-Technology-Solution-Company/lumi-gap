@@ -7,15 +7,15 @@ import { MyWorkView } from "./my-work-view";
 import { ScreeningQueueView } from "./screening-queue-view";
 import { MyProposalsView } from "./my-proposals-view";
 import { ScreeningWorkspace } from "./screening-workspace";
-import { ResearchEvidence } from "./research-evidence";
 import { LiteratureTopicClustersView } from "./literature-topic-clusters";
 import { ReadingPaperModal } from "./reading-paper-modal";
 import { Button } from "@/components/ui/button";
-import { Briefcase, Layers, UserCheck, BookOpen, FolderOpen, FolderKanban, Sliders, ArrowLeft } from "lucide-react";
+import { Briefcase, Layers, UserCheck, BookOpen, FolderOpen, FolderKanban, Sliders } from "lucide-react";
 import {
   buildEvidenceParams,
   buildLiteratureViewParams,
   buildPaperEvidenceIntent,
+  evidenceRedirectParams,
   isProjectResearchAnalysisView,
   resolvePrimaryLiteratureTab,
   type EvidenceIntentStatus,
@@ -71,6 +71,11 @@ export function ResearchLiterature({
   useEffect(() => {
     setActivePaperId(params.get("paper"));
   }, [params]);
+
+  // Extraction has one home: Research Gaps → Evidence. Old links to the Literature evidence view land there.
+  useEffect(() => {
+    if (view === "evidence") setParams(current => evidenceRedirectParams(current), { replace: true });
+  }, [view, setParams]);
 
   const change = async (value: string, extraParams?: Record<string, string>) => {
     if (!(await canLeaveWorkspace())) return;
@@ -258,34 +263,6 @@ export function ResearchLiterature({
         </div>
       )}
 
-      {view === "evidence" && !params.get("extract") && !params.get("paper") && (() => {
-        const fromView = params.get("from");
-        if (fromView && params.has("evidence") && isProjectResearchAnalysisView(fromView)) return null;
-        const returnTarget = fromView && ["my-work", "library", "clusters", "matrix", "limitations", "queue"].includes(fromView) ? fromView : "my-work";
-        const returnLabel =
-          returnTarget === "library"
-            ? "Quay lại Thư viện"
-            : returnTarget === "matrix"
-            ? "Quay lại Ma trận tài liệu"
-            : returnTarget === "limitations"
-            ? "Quay lại Hạn chế"
-            : returnTarget === "clusters"
-            ? "Quay lại Phân tích tài liệu"
-            : returnTarget === "queue"
-            ? "Quay lại Hàng đợi"
-            : "Quay lại Việc của tôi";
-        return (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="mb-4"
-            onClick={() => void change(returnTarget)}
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {returnLabel}
-          </Button>
-        );
-      })()}
 
       {/* Main View Renderer */}
       <div
@@ -332,7 +309,7 @@ export function ResearchLiterature({
         ) : view === "screening" ? (
           <ScreeningWorkspace key={`screening-${projectId}`} projectId={projectId} readOnly={readOnly} />
         ) : view === "evidence" ? (
-          <ResearchEvidence projectId={projectId} readOnly={readOnly} />
+          null
         ) : primaryTab === "analysis" ? (
           <section aria-labelledby="literature-clusters-heading">
             <h2 id="literature-clusters-heading" className="mb-3 text-base font-semibold">Chủ đề và so sánh</h2>

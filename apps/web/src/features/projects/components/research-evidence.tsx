@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ChevronDown, ChevronRight, Plus, Search, ArrowRight, ArrowLeft } from "lucide-react";
+import { ChevronDown, ChevronRight, Plus, Search, ArrowLeft } from "lucide-react";
 import type { ProjectEvidence, ResearchSynthesisPaper } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,7 +31,8 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
   const [status, setStatus] = useState("");
   const [eligibility, setEligibility] = useState("ELIGIBLE");
   const [sourceFilter, setSourceFilter] = useState<"ALL" | "HAS_PDF" | "MISSING_PDF" | "NO_EVIDENCE">("ALL");
-  const [mode, setMode] = useState<"papers" | "questions">("papers");
+  const mode: "papers" | "questions" = !paperParam && params.get("layout") === "questions" ? "questions" : "papers";
+  const [moreFilters, setMoreFilters] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(() => (paperParam ? `papers:${paperParam}` : null));
 
   // Keep URL-driven focus/create state synchronized even when navigating while mounted.
@@ -42,9 +43,22 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
     }
   }, [extractParam]);
 
+  // The progress panel links here with a filter (e.g. "needs verification"); apply it once, then drop it from the URL.
+  const incomingStatus = params.get("evidenceStatus"), incomingFilter = params.get("evidenceFilter");
+  useEffect(() => {
+    if (!incomingStatus && !incomingFilter) return;
+    if (incomingStatus) setStatus(incomingStatus);
+    if (incomingFilter === "NO_EVIDENCE" || incomingFilter === "HAS_PDF" || incomingFilter === "MISSING_PDF") {
+      setSourceFilter(incomingFilter);
+      setMoreFilters(true);
+    }
+    setPage(1);
+    setExpanded(null);
+    setParams(current => { const next = new URLSearchParams(current); next.delete("evidenceStatus"); next.delete("evidenceFilter"); return next; }, { replace: true });
+  }, [incomingStatus, incomingFilter, setParams]);
+
   useEffect(() => {
     if (paperParam) {
-      setMode("papers");
       setPage(1);
       setExpanded(`papers:${paperParam}`);
     }
@@ -91,7 +105,10 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
       return;
     }
     if (["my-work", "library", "clusters", "queue"].includes(fromParam)) {
+      // Extraction lives in Research Gaps; going back returns to the Literature view that opened it.
       const next = new URLSearchParams(params);
+      next.set("tab", "papers");
+      next.delete("research");
       next.set("view", fromParam);
       next.delete("extract");
       next.delete("paper");
@@ -158,6 +175,7 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
         { id: "unlinked", title: "Chưa liên kết Research Question", papers: rows.filter(paper => !paper.questions.length) },
       ].filter(group => group.papers.length);
 
+  const extraFilterCount = [questionId, theme, eligibility !== "ELIGIBLE" ? eligibility : "", sourceFilter !== "ALL" ? sourceFilter : ""].filter(Boolean).length;
   const inReadingWorkspace = Boolean(editor);
   const returnToResearchAnalysis = isProjectResearchAnalysisView(fromParam);
 
@@ -262,36 +280,29 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
             </div>
           )}
 
+          {!paperParam && ["my-work", "library", "clusters", "queue"].includes(fromParam) && (
+            <Button type="button" variant="ghost" size="sm" className="mb-2 h-7 px-2 text-xs" onClick={closeEditor}>
+              <ArrowLeft className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+              {backLabel}
+            </Button>
+          )}
           <div className="evidence-viewbar">
-            <div className="evidence-segment" aria-label="Cách xem tổng hợp">
-              <button
-                type="button"
-                aria-pressed={mode === "papers"}
-                onClick={() =>
-                  void change(() => {
-                    setMode("papers");
-                    setExpanded(paperParam ? `papers:${paperParam}` : null);
-                  })
-                }
-              >
-                Theo bài báo
-              </button>
-              <button
-                type="button"
-                aria-pressed={mode === "questions"}
-                onClick={() =>
-                  void change(() => {
-                    setMode("questions");
-                    setExpanded(null);
-                  })
-                }
-              >
-                Theo Research Question
-              </button>
-            </div>
-            <Link className="research-source-link" to={`/projects/${encodeURIComponent(projectId)}?tab=gaps&research=synthesis`}>
-              Viết tổng hợp liên công trình <ArrowRight className="ml-1 inline h-4 w-4 align-[-3px]" aria-hidden="true" />
-            </Link>
+            <ExtractionLayoutSwitch
+              active={mode}
+              onPick={layout =>
+                void change(() => {
+                  const next = new URLSearchParams(params);
+                  if (layout === "matrix") {
+                    next.set("research", "matrix");
+                    next.delete("layout");
+                  } else if (layout === "questions") next.set("layout", "questions");
+                  else next.delete("layout");
+                  setExpanded(paperParam && layout === "papers" ? `papers:${paperParam}` : null);
+                  setParams(next);
+                })
+              }
+              matrixAvailable={!paperParam}
+            />
           </div>
 
           {!paperParam && (
@@ -320,20 +331,6 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
                   Tìm
                 </Button>
               </div>
-              <select aria-label="Lọc theo Research Question" value={questionId} onChange={event => filter(setQuestion, event.target.value)}>
-                <option value="">Tất cả RQ</option>
-                {workspace.data?.questions.map((question, index) => (
-                  <option key={question.id} value={question.id}>
-                    RQ{index + 1}: {question.text}
-                  </option>
-                ))}
-              </select>
-              <select aria-label="Lọc theo chủ đề" value={theme} onChange={event => filter(setTheme, event.target.value)}>
-                <option value="">Tất cả chủ đề</option>
-                {workspace.data?.themes.map(value => (
-                  <option key={value}>{value}</option>
-                ))}
-              </select>
               <select aria-label="Trạng thái kiểm chứng" value={status} onChange={event => filter(setStatus, event.target.value)}>
                 <option value="">Mọi trạng thái kiểm chứng</option>
                 <option value="DRAFT">AI gợi ý / Bản nháp</option>
@@ -341,20 +338,39 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
                 <option value="VERIFIED">Đã đối chiếu với nguồn</option>
                 <option value="REVISIT">Cần xem xét lại</option>
               </select>
-              <select aria-label="Điều kiện nguồn" value={eligibility} onChange={event => filter(setEligibility, event.target.value)}>
-                <option value="ELIGIBLE">Nguồn đủ điều kiện phân tích</option>
-                <option value="ALL">Tất cả, gồm nguồn cần xem lại</option>
-              </select>
-              <select
-                aria-label="Lọc theo trạng thái toàn văn và trích xuất"
-                value={sourceFilter}
-                onChange={event => setSourceFilter(event.target.value as typeof sourceFilter)}
-              >
-                <option value="ALL">Mọi tình trạng nguồn</option>
-                <option value="HAS_PDF">Có toàn văn / PDF</option>
-                <option value="MISSING_PDF">Thiếu toàn văn / PDF</option>
-                <option value="NO_EVIDENCE">Chưa có minh chứng</option>
-              </select>
+              <Button type="button" variant="ghost" size="sm" aria-expanded={moreFilters} onClick={() => setMoreFilters(value => !value)}>
+                Bộ lọc khác{extraFilterCount ? ` (${extraFilterCount})` : ""}
+              </Button>
+              {moreFilters && <div className="evidence-more-filters">
+                <select aria-label="Lọc theo Research Question" value={questionId} onChange={event => filter(setQuestion, event.target.value)}>
+                  <option value="">Tất cả RQ</option>
+                  {workspace.data?.questions.map((question, index) => (
+                    <option key={question.id} value={question.id}>
+                      RQ{index + 1}: {question.text}
+                    </option>
+                  ))}
+                </select>
+                <select aria-label="Lọc theo chủ đề" value={theme} onChange={event => filter(setTheme, event.target.value)}>
+                  <option value="">Tất cả chủ đề</option>
+                  {workspace.data?.themes.map(value => (
+                    <option key={value}>{value}</option>
+                  ))}
+                </select>
+                <select aria-label="Điều kiện nguồn" value={eligibility} onChange={event => filter(setEligibility, event.target.value)}>
+                  <option value="ELIGIBLE">Nguồn đủ điều kiện phân tích</option>
+                  <option value="ALL">Tất cả, gồm nguồn cần xem lại</option>
+                </select>
+                <select
+                  aria-label="Lọc theo trạng thái toàn văn và trích xuất"
+                  value={sourceFilter}
+                  onChange={event => setSourceFilter(event.target.value as typeof sourceFilter)}
+                >
+                  <option value="ALL">Mọi tình trạng nguồn</option>
+                  <option value="HAS_PDF">Có toàn văn / PDF</option>
+                  <option value="MISSING_PDF">Thiếu toàn văn / PDF</option>
+                  <option value="NO_EVIDENCE">Chưa có minh chứng</option>
+                </select>
+              </div>}
             </form>
           )}
 
@@ -371,7 +387,7 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
             <WorkspaceError error={workspace.error} retry={() => void workspace.refetch()} />
           ) : !rows.length ? (
             <div className="research-empty">
-              <h3>{paperParam ? "Không tìm thấy bài báo trong phạm vi hiện tại" : query || questionId || theme || status ? "Không có bài báo khớp bộ lọc" : "Bắt đầu từ một bài báo đã được chọn"}</h3>
+              <h3>{paperParam ? "Không tìm thấy bài báo trong phạm vi hiện tại" : query || questionId || theme || status || sourceFilter !== "ALL" ? "Không có bài báo khớp bộ lọc" : "Bắt đầu từ một bài báo đã được chọn"}</h3>
               <p>
                 {paperParam
                   ? "Bài báo có thể đã bị gỡ khỏi dự án hoặc chưa có bản trích xuất nào."
@@ -634,6 +650,32 @@ function PaperExtractions({
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** One switch for how extractions are shown: a row per paper, grouped by research question, or the comparison matrix. */
+export function ExtractionLayoutSwitch({
+  active,
+  onPick,
+  matrixAvailable = true,
+}: {
+  active: "papers" | "questions" | "matrix";
+  onPick: (layout: "papers" | "questions" | "matrix") => void;
+  matrixAvailable?: boolean;
+}) {
+  const options: Array<["papers" | "questions" | "matrix", string]> = [
+    ["papers", "Theo bài báo"],
+    ["questions", "Theo Research Question"],
+    ...(matrixAvailable ? [["matrix", "Ma trận so sánh"] as ["matrix", string]] : []),
+  ];
+  return (
+    <div className="evidence-segment" role="group" aria-label="Cách xem trích xuất">
+      {options.map(([key, label]) => (
+        <button key={key} type="button" aria-pressed={active === key} onClick={() => { if (active !== key) onPick(key); }}>
+          {label}
+        </button>
+      ))}
     </div>
   );
 }

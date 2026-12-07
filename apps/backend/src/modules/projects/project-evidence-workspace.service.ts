@@ -5,6 +5,7 @@ import { withWorkspace } from "./workspace-access.js";
 import { evidenceEligibility } from "./evidence-eligibility.js";
 import { evidenceCaptureKind, evidenceScope, evidenceStatus, extractionQuestions, evidenceSourceChanged } from "./evidence-presentation.js";
 import { evaluatePaperFullTextStatus } from "./screening-fulltext.js";
+import { summarizeEvidenceProgress } from "./evidence-progress.js";
 
 /** Pagination is by project paper. Detailed comparison fields are limited to the clusters view. */
 export const projectEvidenceWorkspaceService = {
@@ -106,7 +107,9 @@ export const projectEvidenceWorkspaceService = {
           },
         };
       }) : page;
-      return { items: pageItems, questions: questions.map(({ id, text }) => ({ id, text })), themes, total, page: query.page, pageSize: query.pageSize, hasNext: query.page * query.pageSize < total };
+      // Progress of the evidence step over every eligible project paper, whatever the filters and page.
+      const summary = summarizeEvidenceProgress(links.map(link => ({ eligible: Boolean(paperById.get(link.paperId) && eligibility.get(link.paperId)?.eligible), entries: byPaper.get(link.paperId) ?? [] })));
+      return { items: pageItems, questions: questions.map(({ id, text }) => ({ id, text })), themes, total, page: query.page, pageSize: query.pageSize, hasNext: query.page * query.pageSize < total, summary };
     });
   },
 };

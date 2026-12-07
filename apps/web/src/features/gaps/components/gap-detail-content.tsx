@@ -30,7 +30,7 @@ import { useI18n } from "@/i18n";
 import { formatNumber } from "@/utils/format";
 import { GapDirectionsPanel } from "./gap-directions";
 import { GapScopeNote, GapSignalNote } from "./gap-evidence-summary";
-import { GapExpertValidationPanel } from "./gap-expert-validation";
+import { GapExpertValidationPanel, PersonalGapRevision } from "./gap-expert-validation";
 import { GapNextStep } from "./gap-next-step";
 import { GapOrigin } from "./gap-origin";
 import { GapRefinementNote } from "./gap-refinement-note";
@@ -402,7 +402,7 @@ export function GapDetailContent({
         </Section>
       </div>
 
-      <GapExpertValidationPanel gap={gap} canRequestReview={gap.projectId ? false : undefined} />
+      <PersonalGapRevision gap={gap} />
 
       <Section title={t("Next research directions")}>
         <GapDirectionsPanel gapId={gap.id} supportingPapers={gap.supportingPapers} variant="flat" autoFetch />
@@ -413,6 +413,8 @@ export function GapDetailContent({
           <AiEvaluation targetKind="gap" targetId={gap.id} variant="flat" />
         </Section>
       </div>
+
+      <GapExpertValidationPanel gap={gap} canRequestReview={gap.projectId ? false : undefined} />
     </div>
   );
 }

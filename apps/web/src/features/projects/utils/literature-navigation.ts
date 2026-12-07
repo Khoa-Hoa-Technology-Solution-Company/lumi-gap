@@ -64,7 +64,10 @@ export interface EvidenceNavigationOptions {
   createForPaperId?: string;
   /** Return destination view (e.g. "my-work", "library", "clusters", "matrix"). */
   from?: string;
-  /** Target workspace surface: "papers" (default, ?tab=papers&view=evidence) or "gaps" (?tab=gaps&research=evidence). */
+  /**
+   * Target workspace surface. Extraction lives in Research Gaps → Evidence (?tab=gaps&research=evidence, default);
+   * "papers" builds the legacy ?tab=papers&view=evidence address, which the Literature tab redirects.
+   */
   surface?: "papers" | "gaps";
 }
 
@@ -89,14 +92,14 @@ export function buildEvidenceParams(
   next.delete("extract");
   next.delete("from");
   next.delete("status");
-  if (options.surface === "gaps") {
-    next.set("tab", "gaps");
-    next.set("research", "evidence");
-    next.delete("view");
-  } else {
+  if (options.surface === "papers") {
     next.set("tab", "papers");
     next.set("view", "evidence");
     next.delete("research");
+  } else {
+    next.set("tab", "gaps");
+    next.set("research", "evidence");
+    next.delete("view");
   }
   if (options.evidenceId) {
     next.set("evidence", options.evidenceId);
@@ -139,10 +142,19 @@ export function buildPaperEvidenceIntent(
   status: EvidenceIntentStatus | undefined,
   readOnly: boolean,
   from?: string,
-  surface: "papers" | "gaps" = "papers",
+  surface: "papers" | "gaps" = "gaps",
 ): EvidenceNavigationOptions {
   if (!readOnly && status !== "COMPLETED") {
     return { createForPaperId: paperId, from, surface };
   }
   return { paperId, from, surface };
+}
+
+/** Legacy Literature evidence address (?tab=papers&view=evidence) rewritten to Research Gaps → Evidence, keeping focus params. */
+export function evidenceRedirectParams(current: URLSearchParams): URLSearchParams {
+  const next = new URLSearchParams(current);
+  next.set("tab", "gaps");
+  next.set("research", "evidence");
+  next.delete("view");
+  return next;
 }

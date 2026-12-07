@@ -56,35 +56,41 @@ export function ResearchGapDrawer({ gap: initialGap, projectId, open, onClose, o
           <FilePenLine size={15} aria-hidden="true" />{t("Draft research proposal")}
         </Button>}
       </div>
-      {gap.analysisMode === "DRAFT" && <p className="screening-notice mt-4">Kết quả sơ bộ từ bộ bài nháp. Cần kiểm chứng nguồn và quyết định chọn bài trước khi sử dụng.</p>}
-      {packet.data?.importedFrom && <section className="mt-5 space-y-2 border-y py-4 text-sm leading-6" aria-label={language === "vi" ? "Nguồn ý tưởng" : "Opportunity provenance"}>
-        <h3 className="font-semibold">{language === "vi" ? "Ý tưởng từ khám phá nghiên cứu" : "Imported research opportunity"}</h3>
-        <p>{packet.data.importedFrom.title !== gap.title ? `${packet.data.importedFrom.title} · ` : ""}{packet.data.importedFrom.topic} · v{packet.data.importedFrom.version}</p>
-        <p className="text-muted-foreground">{language === "vi" ? "Nguồn được giữ tại thời điểm nhập. Nhóm cần chọn tài liệu, rà soát và liên kết trích xuất trong dự án; gợi ý này chưa xác nhận tính mới." : "The original context is frozen at import. Screen papers, review and link project extractions; this suggestion does not establish novelty."}</p>
-        {packet.data.importSourceChanged && <p role="status" className="text-amber-700 dark:text-amber-400">{language === "vi" ? "Gap gốc hoặc tài liệu tham chiếu đã thay đổi. Kiểm tra lại nguồn trước khi sử dụng; bản nhập không tự ghi đè." : "The original opportunity or referenced papers changed. Recheck sources before use; the imported snapshot is not overwritten."}</p>}
-        {packet.data.canOpenImportSource && <Link className="text-primary underline" to={`/research-gaps?gap=${encodeURIComponent(packet.data.importedFrom.gapId)}`}>{language === "vi" ? "Xem ý tưởng gốc" : "View original opportunity"}</Link>}
-        {imported && imported.paperReferences.length > 0 && <ul className="divide-y divide-border">
-          {Array.from(new Map(imported.paperReferences.map(ref => [ref.paperId, ref])).values()).map(ref => {
-            const inProject = packet.data?.importedPaperIdsInProject?.includes(ref.paperId);
-            return <li key={ref.paperId} className="space-y-2 py-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Link className="min-w-0 break-words text-primary underline" to={`/papers/${encodeURIComponent(ref.paperId)}`}>{ref.title}</Link>
-                {inProject ? <Link className="shrink-0 text-xs text-primary underline" to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=library&source=${encodeURIComponent(ref.paperId)}`}>{t("View in project literature")}</Link>
-                  : packet.data?.canContribute && <Button size="sm" variant="outline" disabled={addPaper.isPending} onClick={() => void addSource(ref.paperId)}>{t("Add for screening")}</Button>}
-              </div>
-              {imported.evidenceReferences.filter(item => item.paperId === ref.paperId && item.excerpt).map(item => <div key={item.id} className="space-y-1 border-l-2 pl-3 text-xs">
-                <p className="font-medium">{t(item.kind === "SUPPORTING" ? "Suggested supporting evidence" : "Suggested counterevidence")}</p>
-                <blockquote className="break-words text-muted-foreground">{item.excerpt}</blockquote>
-                <p className="break-words">{item.explanation}</p>
-              </div>)}
-            </li>;
-          })}
-        </ul>}
-        <Link className="inline-block text-primary underline" to={`/projects/${encodeURIComponent(projectId)}?tab=papers`}>{language === "vi" ? "Rà soát tài liệu trong dự án" : "Review project literature"}</Link>
-      </section>}
-      <div className="mt-6 space-y-4 text-sm leading-7"><div><h3 className="font-semibold">{t("Gap claim")}</h3><p className="whitespace-pre-wrap">{gap.description}</p></div><div><h3 className="font-semibold">{t("Why the gap might exist")}</h3><p className="whitespace-pre-wrap text-muted-foreground">{gap.rationale}</p></div></div>
-      <div className="mt-6"><ResearchGapEvaluation key={gap.id} projectId={projectId} gapId={gap.id} /></div>
-      {packet.isSuccess && <details className="mt-6 border-t pt-4" onToggle={event => {
+      <ResearchGapEvaluation
+        key={gap.id}
+        projectId={projectId}
+        gapId={gap.id}
+        layout="tabs"
+        intro={<>
+        {gap.analysisMode === "DRAFT" && <p className="screening-notice mt-4">Kết quả sơ bộ từ bộ bài nháp. Cần kiểm chứng nguồn và quyết định chọn bài trước khi sử dụng.</p>}
+        {packet.data?.importedFrom && <section className="mt-5 space-y-2 border-y py-4 text-sm leading-6" aria-label={language === "vi" ? "Nguồn ý tưởng" : "Opportunity provenance"}>
+          <h3 className="font-semibold">{language === "vi" ? "Ý tưởng từ khám phá nghiên cứu" : "Imported research opportunity"}</h3>
+          <p>{packet.data.importedFrom.title !== gap.title ? `${packet.data.importedFrom.title} · ` : ""}{packet.data.importedFrom.topic} · v{packet.data.importedFrom.version}</p>
+          <p className="text-muted-foreground">{language === "vi" ? "Nguồn được giữ tại thời điểm nhập. Nhóm cần chọn tài liệu, rà soát và liên kết trích xuất trong dự án; gợi ý này chưa xác nhận tính mới." : "The original context is frozen at import. Screen papers, review and link project extractions; this suggestion does not establish novelty."}</p>
+          {packet.data.importSourceChanged && <p role="status" className="text-amber-700 dark:text-amber-400">{language === "vi" ? "Gap gốc hoặc tài liệu tham chiếu đã thay đổi. Kiểm tra lại nguồn trước khi sử dụng; bản nhập không tự ghi đè." : "The original opportunity or referenced papers changed. Recheck sources before use; the imported snapshot is not overwritten."}</p>}
+          {packet.data.canOpenImportSource && <Link className="text-primary underline" to={`/research-gaps?gap=${encodeURIComponent(packet.data.importedFrom.gapId)}`}>{language === "vi" ? "Xem ý tưởng gốc" : "View original opportunity"}</Link>}
+          {imported && imported.paperReferences.length > 0 && <ul className="divide-y divide-border">
+            {Array.from(new Map(imported.paperReferences.map(ref => [ref.paperId, ref])).values()).map(ref => {
+              const inProject = packet.data?.importedPaperIdsInProject?.includes(ref.paperId);
+              return <li key={ref.paperId} className="space-y-2 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Link className="min-w-0 break-words text-primary underline" to={`/papers/${encodeURIComponent(ref.paperId)}`}>{ref.title}</Link>
+                  {inProject ? <Link className="shrink-0 text-xs text-primary underline" to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=library&source=${encodeURIComponent(ref.paperId)}`}>{t("View in project literature")}</Link>
+                    : packet.data?.canContribute && <Button size="sm" variant="outline" disabled={addPaper.isPending} onClick={() => void addSource(ref.paperId)}>{t("Add for screening")}</Button>}
+                </div>
+                {imported.evidenceReferences.filter(item => item.paperId === ref.paperId && item.excerpt).map(item => <div key={item.id} className="space-y-1 border-l-2 pl-3 text-xs">
+                  <p className="font-medium">{t(item.kind === "SUPPORTING" ? "Suggested supporting evidence" : "Suggested counterevidence")}</p>
+                  <blockquote className="break-words text-muted-foreground">{item.excerpt}</blockquote>
+                  <p className="break-words">{item.explanation}</p>
+                </div>)}
+              </li>;
+            })}
+          </ul>}
+          <Link className="inline-block text-primary underline" to={`/projects/${encodeURIComponent(projectId)}?tab=papers`}>{language === "vi" ? "Rà soát tài liệu trong dự án" : "Review project literature"}</Link>
+        </section>}
+        <div className="mt-2 space-y-4 text-sm leading-7"><div><h3 className="font-semibold">{t("Gap claim")}</h3><p className="whitespace-pre-wrap">{gap.description}</p></div><div><h3 className="font-semibold">{t("Why the gap might exist")}</h3><p className="whitespace-pre-wrap text-muted-foreground">{gap.rationale}</p></div></div>
+        </>}
+        closure={packet.isSuccess ? <details className="research-step-details" onToggle={event => {
         if (event.currentTarget.open) setClosureOpened(true);
       }}>
         <summary className="cursor-pointer text-sm font-medium">{t("Closure check")}</summary>
@@ -93,9 +99,12 @@ export function ResearchGapDrawer({ gap: initialGap, projectId, open, onClose, o
             <GapClosurePanel gap={gap} projectId={projectId} readOnly={!canContribute} />
           </Suspense>
         </div>}
-      </details>}
-      <ResearchAttribution projectId={projectId} kind="GAP" resourceId={gap.id} />
-      <details className="mt-6"><summary className="cursor-pointer text-sm font-medium">{t("External expert opinions")}</summary><p className="my-3 text-sm leading-6 text-muted-foreground">{t("Expert opinions apply to the reviewed revision. They are optional and do not establish scientific proof.")}</p><GapExpertValidationPanel gap={gap} canRequestReview={Boolean(packet.data?.canRequestExpertReview)} /></details>
+      </details> : null}
+        history={<>
+          <ResearchAttribution projectId={projectId} kind="GAP" resourceId={gap.id} />
+          <div className="mt-6"><GapExpertValidationPanel gap={gap} canRequestReview={Boolean(packet.data?.canRequestExpertReview)} /></div>
+        </>}
+      />
     </Dialog.Content>
   </Dialog.Portal></Dialog.Root>;
 }

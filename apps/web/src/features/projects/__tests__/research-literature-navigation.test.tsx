@@ -172,7 +172,6 @@ it("renders exactly 4 primary tabs and preserves existing views", async () => {
 
 it.each([
   ["?tab=papers&view=my-proposals", "Hàng đợi đánh giá", "Tôi đã đề xuất", "MY_PROPOSALS_VIEW"],
-  ["?tab=papers&view=evidence", "Việc của tôi", null, "RESEARCH_EVIDENCE_VIEW"],
 ])("resolves direct deep link %s accurately on initial load", async (search, expectedPrimary, expectedSecondary, expectedContent) => {
   await renderPath(`/projects/proj-1${search}`);
   if (expectedPrimary) {
@@ -183,6 +182,12 @@ it.each([
     expect(secondary).toEqual([expectedSecondary]);
   }
   expect(container.textContent).toContain(expectedContent);
+});
+
+it("routes old Literature evidence links to Research Gaps → Evidence and keeps the focus", async () => {
+  await renderPath("/projects/proj-1?tab=papers&view=evidence&paper=paper-7&from=library");
+  expect(container.querySelector('[data-testid="loc"]')?.textContent).toBe("?tab=gaps&paper=paper-7&from=library&research=evidence");
+  expect(container.textContent).not.toContain("RESEARCH_EVIDENCE_VIEW");
 });
 
 it.each(["matrix", "limitations"])("routes old %s links to the research workspace without fetching a duplicate view", async (view) => {

@@ -94,24 +94,42 @@ it("switches analysis, matrix and questions within the same project and retains 
     "/projects/p?tab=gaps&analysisSet=set-1&gap=old-gap&gapStatus=resolved");
 
   const nav = host.querySelector("nav.research-workspace-nav");
-  const current = () => nav?.querySelector('[aria-current="page"]')?.textContent;
-  expect(current()).toBe("Phân tích khoảng trống");
+  const current = () => nav?.querySelector('[aria-current="step"] strong')?.textContent;
+  const subview = () => host.querySelector('nav.research-subviews [aria-current="page"]')?.textContent;
+  const clickStep = async (label: string) => {
+    const button = [...(nav?.querySelectorAll("button") ?? [])].find(item => item.querySelector("strong")?.textContent === label);
+    expect(button).toBeTruthy(); await act(async () => button!.click());
+  };
+  expect(current()).toBe("Tìm khoảng trống");
   expect(nav?.querySelectorAll("a")).toHaveLength(0);
+  expect(host.querySelector("nav.research-subviews")).toBeNull();
 
-  await click("Ma trận tài liệu");
-  expect(current()).toBe("Ma trận tài liệu");
+  await clickStep("Bằng chứng");
+  expect(current()).toBe("Bằng chứng");
+  expect(subview()).toBe("Trích xuất");
+  expect(host.querySelector("output")?.textContent).toBe("/projects/p?tab=gaps&analysisSet=set-1&research=evidence");
+
+  // The matrix is a layout of the extractions, reached from the same switch, not a separate sub-view.
+  expect([...host.querySelectorAll("nav.research-subviews button")].map(item => item.textContent)).toEqual(["Trích xuất", "Hạn chế · tùy chọn", "Tổng hợp · tùy chọn"]);
+  await click("Ma trận so sánh");
+  expect(current()).toBe("Bằng chứng");
+  expect(subview()).toBe("Trích xuất");
   expect(host.querySelector("section[aria-label='Ma trận tài liệu'] h2")?.textContent).toBe("Ma trận tài liệu");
   expect(host.querySelector("output")?.textContent).toBe("/projects/p?tab=gaps&analysisSet=set-1&research=matrix");
 
+  // The step of the current view keeps its layout instead of jumping back to the table.
+  await clickStep("Bằng chứng");
+  expect(host.querySelector("section[aria-label='Ma trận tài liệu']")).not.toBeNull();
+
   mocks.leave!.mockResolvedValueOnce(false);
-  await click("Câu hỏi nghiên cứu");
-  expect(current()).toBe("Ma trận tài liệu");
-  await click("Câu hỏi nghiên cứu");
+  await clickStep("Câu hỏi nghiên cứu");
+  expect(current()).toBe("Bằng chứng");
+  await clickStep("Câu hỏi nghiên cứu");
   expect(current()).toBe("Câu hỏi nghiên cứu");
   expect(host.querySelector("output")?.textContent).toBe("/projects/p?tab=gaps&analysisSet=set-1&research=questions");
 
-  await click("Phân tích khoảng trống");
-  expect(current()).toBe("Phân tích khoảng trống");
+  await clickStep("Tìm khoảng trống");
+  expect(current()).toBe("Tìm khoảng trống");
   expect(host.textContent).toContain("Candidate list");
   expect(host.querySelector("output")?.textContent).toBe("/projects/p?tab=gaps&analysisSet=set-1");
 });
