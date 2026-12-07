@@ -9,7 +9,7 @@ import { FacetInputs } from "@/features/gap-closure/components/facet-inputs";
 import { useI18n } from "@/i18n";
 import { researchApi } from "../api/project-research.api";
 import { workspaceApi } from "../api/workspace.api";
-import { useResearchCommand, useResearchResource } from "../hooks/use-project-research";
+import { isVersionConflict, useResearchCommand, useResearchResource } from "../hooks/use-project-research";
 import { WorkspaceError, WorkspaceLoading, useUnsavedWorkspace } from "./workspace-common";
 import "../project-research.css";
 import { useGapAnalysisStatus } from "@/features/gaps/hooks/use-gaps";
@@ -38,10 +38,10 @@ export function ResearchGapEvaluation({ projectId, gapId, mentor = false, layout
   const { t } = useI18n(); const view = useResearchResource(projectId, ["gap", gapId], () => researchApi.gap(projectId, gapId));
   const plan = useResearchResource(projectId, ["question-plan"], () => workspaceApi.plan(projectId), !mentor);
   const accepted = useResearchResource(projectId, ["linkable-evidence"], () => researchApi.evidence(projectId, { q: "", state: "ACCEPTED", page: 1, pageSize: 50 }), !mentor);
-  const command = useResearchCommand(projectId), [status, setStatus] = useState<GapAssessment>("IN_REVIEW"), [rationale, setRationale] = useState(""), [evidenceId, setEvidenceId] = useState(""), [kind, setKind] = useState("SUPPORTING"), [explanation, setExplanation] = useState(""), [question, setQuestion] = useState(""), [clientKey, setClientKey] = useState(() => crypto.randomUUID()), [edit, setEdit] = useState<{ title: string; description: string; rationale: string; scope: string; assumptions: string; suggestedResearchQuestion: string; questionFacets: QuestionFacets; expectedVersion: number } | null>(null);
+  const command = useResearchCommand(projectId), [status, setStatus] = useState<GapAssessment>("IN_REVIEW"), [rationale, setRationale] = useState(""), [evidenceId, setEvidenceId] = useState(""), [kind, setKind] = useState("SUPPORTING"), [explanation, setExplanation] = useState(""), [question, setQuestion] = useState(""), [clientKey, setClientKey] = useState(() => crypto.randomUUID()), [edit, setEdit] = useState<{ title: string; description: string; rationale: string; scope: string; assumptions: string; suggestedResearchQuestion: string; questionFacets: QuestionFacets; expectedVersion: number | null } | null>(null);
   const [assessmentVersion, setAssessmentVersion] = useState<number | null>(null), [linkVersion, setLinkVersion] = useState<number | null>(null), [questionVersion, setQuestionVersion] = useState<number | null>(null), [draftPlanVersion, setDraftPlanVersion] = useState<number | null>(null), [evidenceVersion, setEvidenceVersion] = useState<number | null>(null);
   const [confirmedSources, setConfirmedSources] = useState<Array<{ id: string; version: number }>>([]);
-  const [commandArea, setCommandArea] = useState<"assessment" | "question" | null>(null);
+  const [commandArea, setCommandArea] = useState<"assessment" | "question" | "revise" | null>(null);
   const feasibilityDetails = useRef<HTMLDetailsElement>(null);
   const feasibilityId = useId();
   const tabsId = useId();
@@ -99,7 +99,7 @@ export function ResearchGapEvaluation({ projectId, gapId, mentor = false, layout
     section.open = true;
     section.querySelector("summary")?.focus();
   };
-  const link = async () => { const selected = accepted.data?.items.find(item => item.id === evidenceId); if (!selected) return; setCommandArea(null); try { await command.mutateAsync(() => researchApi.linkEvidence(projectId, gapId, { evidenceItemId: selected.id, expectedEvidenceVersion: evidenceVersion ?? selected.version, expectedVersion: linkVersion ?? gap.version, kind, explanation })); setExplanation(""); setEvidenceId(""); setLinkVersion(null); } catch { /* Preserve input. */ } };
+  const link = async () => { const selected = accepted.data?.items.find(item => item.id === evidenceId); if (!selected) return; setCommandArea(null); try { await command.mutateAsync(() => researchApi.linkEvidence(projectId, gapId, { evidenceItemId: selected.id, expectedEvidenceVersion: evidenceVersion ?? selected.version, expectedVersion: linkVersion ?? gap.version, kind, explanation })); setExplanation(""); setEvidenceId(""); setLinkVersion(null); } catch (error) { /* Preserve input; after a conflict the next save uses the reloaded versions. */ if (isVersionConflict(error)) { setLinkVersion(null); setEvidenceVersion(null); } } };
   const assess = async () => {
     if (assessmentBlocked) return;
     setCommandArea("assessment");
@@ -111,7 +111,11 @@ export function ResearchGapEvaluation({ projectId, gapId, mentor = false, layout
       setRationale("");
       setAssessmentVersion(null);
       setConfirmedSources([]);
-    } catch { /* Preserve the assessment draft. */ }
+    } catch (error) {
+      // Preserve the draft. After a conflict the gap is reloaded, so drop the version captured
+      // when editing began; otherwise every retry sends the same stale version.
+      if (isVersionConflict(error)) setAssessmentVersion(null);
+    }
   };
   const changeQuestion = (text: string) => {
     setQuestion(text);
@@ -223,11 +227,12 @@ export function ResearchGapEvaluation({ projectId, gapId, mentor = false, layout
           {command.isError && commandArea === "question" && <WorkspaceError error={command.error} showBadRequest />}
         </div>
       </details>
-      <details ref={sectionRefs.revise} className="research-step-details"><summary>{t("Revise gap candidate")}</summary>{!edit ? <Button variant="outline" onClick={() => setEdit({ title: gap.title, description: gap.description, rationale: gap.rationale, scope: gap.scope ?? "", assumptions: gap.assumptions, suggestedResearchQuestion: gap.suggestedResearchQuestion ?? "", questionFacets: gap.questionFacets ?? {}, expectedVersion: gap.version })}>{t("Edit candidate")}</Button> : <div className="research-form">{([['title', 'Candidate title'], ['description', 'Gap claim'], ['rationale', 'Why the gap might exist'], ['scope', 'Research scope'], ['assumptions', 'Assumptions and limitations'], ['suggestedResearchQuestion', 'Research question']] as const).map(([key, label]) => <label key={key}>{t(label)}<textarea value={edit[key]} maxLength={key === "title" ? 200 : key === "suggestedResearchQuestion" ? 1000 : 10000} onChange={e => setEdit(value => value ? { ...value, [key]: e.target.value } : value)} /></label>)}
+      <details ref={sectionRefs.revise} className="research-step-details"><summary>{t("Revise gap candidate")}</summary>{!edit ? <Button variant="outline" onClick={() => setEdit({ title: gap.title, description: gap.description, rationale: gap.rationale, scope: gap.scope ?? "", assumptions: gap.assumptions, suggestedResearchQuestion: gap.suggestedResearchQuestion ?? "", questionFacets: gap.questionFacets ?? {}, expectedVersion: gap.version })}>{t("Edit candidate")}</Button> : <div className="research-form">{([['title', 'Candidate title'], ['description', 'Gap claim'], ['rationale', 'Why the gap might exist'], ['scope', 'Research scope'], ['assumptions', 'Assumptions and limitations'], ['suggestedResearchQuestion', 'Research question']] as const).map(([key, label]) => <label key={key}>{t(label)}<textarea value={edit[key]} maxLength={key === "title" ? 200 : key === "suggestedResearchQuestion" ? 1000 : key === "assumptions" ? 5000 : key === "scope" ? 5010 : 10000} onChange={e => setEdit(value => value ? { ...value, [key]: e.target.value } : value)} /></label>)}
         <fieldset className="space-y-2"><legend>{t("PICOC facets (optional)")}</legend>
           <FacetInputs value={edit.questionFacets} onChange={questionFacets => setEdit(value => value ? { ...value, questionFacets } : value)} idPrefix={`project-gap-${gapId}`} disabled={command.isPending} />
         </fieldset>
-        <Button disabled={command.isPending} onClick={async () => { setCommandArea(null); try { await command.mutateAsync(() => researchApi.reviseGap(projectId, gapId, edit)); setEdit(null); } catch { /* Keep the original edit version. */ } }}>{t("Save candidate revision")}</Button></div>}</details>
+        <Button disabled={command.isPending} onClick={async () => { setCommandArea("revise"); try { await command.mutateAsync(() => researchApi.reviseGap(projectId, gapId, { ...edit, expectedVersion: edit.expectedVersion ?? gap.version })); setEdit(null); } catch (error) { /* Keep the draft; after a conflict the next save uses the reloaded version. */ if (isVersionConflict(error)) setEdit(value => value ? { ...value, expectedVersion: null } : value); } }}>{t("Save candidate revision")}</Button>
+        {command.isError && commandArea === "revise" && <WorkspaceError error={command.error} showBadRequest />}</div>}</details>
       <div className="research-actions"><Link className="research-source-link" to={`/projects/${projectId}?tab=chat&discussion=new&targetGap=${gapId}`}>{t("Request teammate review")}</Link><Link className="research-source-link" to={`/projects/${projectId}?tab=support&view=mentors&guidance=1&guidanceKind=GAP&guidanceResource=${gapId}`}>{t("Request mentor feedback")}</Link></div>
   </> : <>
     <details ref={feasibilityDetails} id={feasibilityId} className="research-step-details"><summary>{t("Feasibility assessment")} <VerdictBadge verdict={feasibility?.verdict ?? null} /></summary><FeasibilityPanel projectId={projectId} kind="GAP" targetId={gap.id} readOnly={mentor || !canEdit} /></details>

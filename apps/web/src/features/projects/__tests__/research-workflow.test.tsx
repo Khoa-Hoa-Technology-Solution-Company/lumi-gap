@@ -66,6 +66,23 @@ it("does not rebase a drafted team assessment onto a newer gap revision", async 
   await act(async () => client.setQueryData(["project-research", "actor", "p", "gap", "g"], { ...gap, gap: { ...gap.gap, version: 4 } }));
   mocks.assessGap!.mockRejectedValue(new Error("Conflict")); await click("Save team assessment"); expect(mocks.assessGap).toHaveBeenCalledWith("p", "g", expect.objectContaining({ expectedVersion: 3 })); expect(container.textContent).toContain("A cautiously scoped direction");
 });
+it("reloads the gap after a version conflict so the retried assessment uses the current version", async () => {
+  await render(<ResearchGapEvaluation projectId="p" gapId="g" />); await fill("Assessment rationale", "A cautiously scoped direction");
+  mocks.gap!.mockResolvedValue({ ...gap, gap: { ...gap.gap, version: 4 } });
+  mocks.assessGap!.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: { error: { code: "CONFLICT", message: "This item changed. Reload before saving again" } } } });
+  await click("Save team assessment");
+  expect(mocks.assessGap).toHaveBeenLastCalledWith("p", "g", expect.objectContaining({ expectedVersion: 3 }));
+  expect([...container.querySelectorAll("label")].find(item => item.textContent?.startsWith("Assessment rationale"))?.querySelector("textarea")?.value).toBe("A cautiously scoped direction");
+  await click("Save team assessment");
+  expect(mocks.assessGap).toHaveBeenLastCalledWith("p", "g", expect.objectContaining({ expectedVersion: 4, rationale: "A cautiously scoped direction" }));
+});
+it("shows why the server refused a candidate revision", async () => {
+  mocks.reviseGap = vi.fn().mockRejectedValue({ isAxiosError: true, response: { status: 400, data: { error: { code: "BAD_REQUEST", message: "Change the candidate before saving a new revision" } } } });
+  await render(<ResearchGapEvaluation projectId="p" gapId="g" />);
+  await click("Edit candidate"); await click("Save candidate revision");
+  expect(mocks.reviseGap).toHaveBeenCalledWith("p", "g", expect.objectContaining({ expectedVersion: 3 }));
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("Change the candidate before saving a new revision");
+});
 it("shows source changes and counterevidence without presenting team support as scientific proof", async () => {
   mocks.gap!.mockResolvedValue({ ...gap, evidence: [{ id: "link", evidenceKind: "COUNTER", sourceTitle: "Contradictory study", explanation: "Different reported result", sourceChanged: true, reviewed: true }] }); await render(<ResearchGapEvaluation projectId="p" gapId="g" />);
   expect(container.textContent).toContain("not scientific proof"); expect(container.textContent).toContain("Contradictory study"); expect(container.textContent).toContain("The source or extraction changed");
