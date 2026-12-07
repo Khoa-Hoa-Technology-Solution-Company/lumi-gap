@@ -297,6 +297,7 @@ model GapClosureCheck {
   id                  String    @id @default(uuid()) @db.Uuid
   targetKind          String    @map("target_kind") @db.VarChar(24)
   targetId            String    @map("target_id") @db.Uuid
+  gapScopeHash        String?   @map("gap_scope_hash") @db.VarChar(64)
   protocolVersion     String    @map("protocol_version") @db.VarChar(32)
   status              String    @default("QUEUED") @db.VarChar(16)
   question            String

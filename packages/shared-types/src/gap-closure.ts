@@ -110,6 +110,7 @@ export interface GapClosureCheckView {
   boundMode?: ClosureCalibrationMode;
   maxFalseNovelty?: number;
   decision?: GapClosureDecision;
+  appliedToGap?: boolean;
   decisionReasons: ClosureAbstainReason[];
   witnessDocumentId?: string;
   /** Another paper states this question as a limitation or future work (significance, not part of the bound). */

@@ -55,6 +55,7 @@ export interface GapListDoc {
   source: GapSource;
   sourceReportId?: IdLike;
   analysisId?: IdLike;
+  corpusId?: IdLike;
   projectId?: IdLike;
   userId: IdLike;
   status: GapStatus;
@@ -318,6 +319,7 @@ export function toGapListItem(
     sourceReportId: doc.sourceReportId ? String(doc.sourceReportId) : undefined,
     analysisId: doc.analysisId ? String(doc.analysisId) : undefined,
     projectId: doc.projectId ? String(doc.projectId) : undefined,
+    corpusId: doc.corpusId ? String(doc.corpusId) : undefined,
     userId: String(doc.userId),
     status: doc.status,
     createdAt,

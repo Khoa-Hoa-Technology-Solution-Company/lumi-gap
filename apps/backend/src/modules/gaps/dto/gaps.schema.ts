@@ -89,6 +89,7 @@ export const ListGapsQuerySchema = z.object({
   projectId: z.string().optional(),
   /** HUMAN: candidates written by people (manual or from a project limitation); AI_ASSISTED: discovery output. */
   origin: z.enum(["HUMAN", "AI_ASSISTED"]).optional(),
+  corpusId: databaseIdSchema.optional(),
   /** One gap, for deep links (?gap=<id>). Still limited to what the caller may list. */
   gapId: databaseIdSchema.optional(),
 });
@@ -116,12 +117,12 @@ export const DirectionsBodySchema = z.object({
 export type DirectionsBody = z.infer<typeof DirectionsBodySchema>;
 
 export const GapCandidateSchema = z.object({
-  topic: z.string().trim().min(3).max(200),
+  topic: z.string().trim().min(3).max(300),
   projectId: ObjectIdSchema.optional(),
   corpusId: ObjectIdSchema.optional(),
   title: z.string().trim().min(3).max(200),
   gapType: z.enum(["COVERAGE_GAP", "EMPIRICAL_VALIDATION_GAP", "CONTRADICTORY_EVIDENCE_GAP", "CONTEXT_GAP", "METHODOLOGICAL_GAP", "OUTCOME_GAP", "TEMPORAL_GAP", "EMERGING_GAP", "MISSING_CONNECTION_GAP", "ASSUMPTION_GAP", "OTHER"]),
-  scope: z.string().trim().max(5000).optional(),
+  scope: z.string().trim().max(5010).optional(),
   establishedKnowledge: z.string().trim().min(10).max(10000),
   observedLimitation: z.string().trim().min(10).max(10000),
   missingEvidence: z.string().trim().min(10).max(10000),
@@ -136,9 +137,21 @@ export const GapEvidenceRecordSchema = z.object({
   paperId: ObjectIdSchema,
   evidenceKind: z.enum(["SUPPORTING", "COUNTER"]),
   evidenceType: z.string().trim().min(2).max(120),
-  excerpt: z.string().trim().min(2).max(5000),
+  excerpt: z.string().trim().min(2).max(10000),
   explanation: z.string().trim().min(10).max(5000),
+  expectedVersion: z.number().int().positive().optional(),
 }).strict();
+export const RevisePersonalGapSchema = GapCandidateSchema.pick({
+  title: true,
+  scope: true,
+  establishedKnowledge: true,
+  observedLimitation: true,
+  missingEvidence: true,
+  significanceExplanation: true,
+  suggestedResearchQuestion: true,
+  questionFacets: true,
+}).extend({ expectedVersion: z.number().int().positive() }).partial().required({ expectedVersion: true });
+export const RequestGapValidationSchema = z.object({ expectedVersion: z.number().int().positive().optional() }).strict().optional();
 /** Query params of GET /api/v1/gaps/validation-queue. */
 export const ValidationQueueQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),

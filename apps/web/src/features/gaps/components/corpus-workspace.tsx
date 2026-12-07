@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import type { CorpusPaperEvidence } from "@trend/shared-types";
 import { BookOpenCheck, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -20,10 +21,11 @@ import {
 import { useI18n } from "@/i18n";
 import { api } from "@/services/api-client";
 import { CandidateGapDialog } from "./candidate-gap-dialog";
+import { useGaps } from "../hooks/use-gaps";
 
 /** Shape returned by GET /papers: the PostgreSQL id is `id` (there is no `_id`). */
 type SearchPaper = { id: string; title: string; publicationYear?: number; journalName?: string };
-type WorkspaceTab = "papers" | "add" | "map";
+type WorkspaceTab = "papers" | "add" | "map" | "gaps";
 
 function usePaperSearch(query: string) {
   return useQuery({
@@ -80,10 +82,12 @@ export function CorpusWorkspace({ corpusId }: { corpusId: string }) {
   const addPaper = useAddCorpusPaper(corpusId);
   const removePaper = useRemoveCorpusPaper(corpusId);
   const [tab, setTab] = useState<WorkspaceTab>("papers");
+  const [gapPage, setGapPage] = useState(1);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<SearchPaper | null>(null);
   const [evidence, setEvidence] = useState<CorpusPaperEvidence>({});
   const { data: results = [], isLoading: searching } = usePaperSearch(query);
+  const gaps = useGaps({ corpusId, projectId: data?.corpus.projectId, sortBy: "newest", page: gapPage, pageSize: 10 }, tab === "gaps" && Boolean(data));
 
   if (isLoading) return <div className="space-y-3"><Skeleton className="h-28 w-full" /><Skeleton className="h-60 w-full" /></div>;
   if (isError || !data) return <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-8 text-sm text-destructive">{t("Could not load this literature corpus.")}</div>;
@@ -101,8 +105,8 @@ export function CorpusWorkspace({ corpusId }: { corpusId: string }) {
       toast.error(t("Could not add this paper"));
     }
   };
-  const evidenceFields = ["methodology", "context", "outcome", "researchType", "limitations", "futureWork"] as const;
-  const evidenceLabel = { methodology: t("Methodology"), context: t("Context"), outcome: t("Outcome"), researchType: t("Research type"), limitations: t("Limitations"), futureWork: t("Future work") };
+  const evidenceFields = ["methodology", "context", "outcome", "researchType", "findings", "limitations", "futureWork"] as const;
+  const evidenceLabel = { methodology: t("Methodology"), context: t("Context"), outcome: t("Outcome"), researchType: t("Research type"), findings: t("Findings"), limitations: t("Limitations"), futureWork: t("Future work") };
 
   return (
     <div className="min-w-0 space-y-5">
@@ -119,7 +123,7 @@ export function CorpusWorkspace({ corpusId }: { corpusId: string }) {
 
       <StatGrid className="lg:grid-cols-3">
         <StatTile tone="primary" label={t("Papers")} value={data.papers.length} />
-        <StatTile tone="teal" label={t("Included with evidence")} value={evidenceMap.data?.includedPaperCount ?? "-"} />
+        <StatTile tone="teal" label={t("Included with evidence")} value={evidenceMap.data?.includedWithEvidenceCount ?? "-"} />
         <StatTile tone="sage" label={t("Evidence dimensions")} value={evidenceMap.data ? Object.keys(evidenceMap.data.dimensions).length : "-"} />
       </StatGrid>
 
@@ -132,6 +136,7 @@ export function CorpusWorkspace({ corpusId }: { corpusId: string }) {
           { value: "papers", label: t("Corpus papers"), count: data.papers.length },
           { value: "add", label: t("Add a LumiGap paper") },
           { value: "map", label: t("Evidence map"), icon: <BookOpenCheck /> },
+          { value: "gaps", label: t("Candidate gaps") },
         ]}
       />
 
@@ -202,6 +207,25 @@ export function CorpusWorkspace({ corpusId }: { corpusId: string }) {
         )}
 
         {tab === "map" && <EvidenceMap corpusId={corpusId} />}
+        {tab === "gaps" && (
+          gaps.isLoading ? <Skeleton className="h-24 w-full" /> : gaps.isError ? (
+            <Button variant="outline" onClick={() => void gaps.refetch()}>{t("Reload candidates")}</Button>
+          ) : gaps.data?.data.length ? (
+            <div className="space-y-3">
+              <ul className="divide-y divide-border">
+                {gaps.data.data.map(gap => <li key={gap.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+                  <Link className="min-w-0 break-words text-primary hover:underline" to={(data.corpus.projectId ? `/projects/${encodeURIComponent(data.corpus.projectId)}?tab=gaps&gap=` : "/research-gaps?gap=") + encodeURIComponent(gap.id)}>{gap.title}</Link>
+                  <Badge variant="outline">{gap.validationStatus?.replaceAll("_", " ")}</Badge>
+                </li>)}
+              </ul>
+              {gaps.data.meta.totalPages > 1 && <div className="flex items-center gap-2">
+                <Button size="sm" variant="outline" disabled={gapPage <= 1} onClick={() => setGapPage(page => page - 1)}>{t("Previous")}</Button>
+                <span className="text-xs text-muted-foreground">{gapPage} / {gaps.data.meta.totalPages}</span>
+                <Button size="sm" variant="outline" disabled={gapPage >= gaps.data.meta.totalPages} onClick={() => setGapPage(page => page + 1)}>{t("Next")}</Button>
+              </div>}
+            </div>
+          ) : <p className="py-4 text-sm text-muted-foreground">{t("This corpus has no active candidate gaps.")}</p>
+        )}
       </TabPanel>
     </div>
   );

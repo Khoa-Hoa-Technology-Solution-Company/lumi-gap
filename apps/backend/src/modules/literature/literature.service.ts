@@ -6,6 +6,7 @@ import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { auditService } from "../audit/audit.service.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { withWorkspace } from "../projects/workspace-access.js";
+import { structuredEvidenceItems } from "../gaps/structured-evidence.js";
 
 function whereId(value: string) {
   const parsed = parseDatabaseId(value);
@@ -113,7 +114,9 @@ export const literatureService = {
     const papers = await getPrisma().paper.findMany({ where: { id: { in: rows.map((row) => row.paperId) } }, select: { id: true, publicationYear: true } });
     const years = new Map(papers.map((paper) => [paper.id, paper.publicationYear]));
     const evidence = rows.map((row) => (row.evidence && typeof row.evidence === "object" ? row.evidence as Record<string, string> : {}));
-    return { corpusId: publicDatabaseId(corpus), includedPaperCount: rows.length, dimensions: {
+    return { corpusId: publicDatabaseId(corpus), includedPaperCount: rows.length,
+      includedWithEvidenceCount: rows.filter(row => structuredEvidenceItems(row.evidence).length > 0).length,
+      dimensions: {
       methodology: bucket(evidence.map((item) => item.methodology)), context: bucket(evidence.map((item) => item.context)),
       outcome: bucket(evidence.map((item) => item.outcome)), researchType: bucket(evidence.map((item) => item.researchType)),
       year: bucket(rows.map((row) => years.get(row.paperId))),

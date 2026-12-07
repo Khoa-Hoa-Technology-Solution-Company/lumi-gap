@@ -39,11 +39,21 @@ Ghi lại: Report ID; dòng ledger trừ và hoàn. Test case: TC-WF01 (DS-01a/b
 
 ## 3. WF-02 Khoảng trống nghiên cứu và hai chuyên gia xác nhận
 
+Kiểm tra Gap Discovery theo corpus trước khi chạy nhánh AI trong project. Dùng hai giảng viên có email, vai trò và vị trí đã xác minh, độc lập với dự án. Kiểm tra quyền `GAP_VALIDATION` trên tài khoản của họ sau khi xác minh.
+
+| Bước | Kết quả mong đợi |
+|---|---|
+| Tạo corpus cá nhân, thêm một bài chưa trích xuất, rồi tạo ứng viên | Chỉ số bài có bằng chứng vẫn là 0. Sau khi lưu, mở đúng hồ sơ gap vừa tạo. |
+| Thử gửi hồ sơ trống, rồi gắn một trích xuất ủng hộ từ corpus | Hồ sơ trống bị chặn. Hồ sơ có trích xuất ủng hộ hiện trong hàng chờ chuyên gia. |
+| Chuyên gia yêu cầu thu hẹp phạm vi | Hồ sơ dừng nhận phiếu. Chủ gap chỉnh phạm vi và gửi lại. Phiếu của phiên bản trước còn trong lịch sử và quorum được tính lại. |
+| Thêm gap vào project và đưa một bài gợi ý vào thư viện | Dự án thấy trích xuất tham khảo. Bài đi qua sàng lọc trước khi nhóm chấp nhận bằng chứng. |
+| Chạy Closure cho câu hỏi đã lưu và xác định có bài trả lời | Gap ở trạng thái `CLOSED`. Research Plan chặn tạo câu hỏi từ gap đó. Kết quả của câu hỏi hoặc phạm vi cũ vẫn xem được trong lịch sử. |
+
 | # | Bước | Tài khoản | Kết quả mong đợi |
 |---|---|---|---|
 | 3.1 | Chạy gap analysis trên chủ đề project (ít nhất 3 evidence paper) | Student | Trừ 30 credit; analysis `queued → analyzing → ready` |
 | 3.2 | Xem candidate gap | Student | Có bằng chứng ủng hộ và phản bác; kết quả kiểm định cục bộ và OpenAlex veto |
-| 3.3 | Chủ gap gửi yêu cầu validation | Student | Gap `CANDIDATE → UNDER_VALIDATION` |
+| 3.3 | Nhóm rà soát và liên kết trích xuất ủng hộ hiện hành, rồi chủ project gửi yêu cầu validation | Student | Gap `CANDIDATE → UNDER_VALIDATION` |
 | 3.4 | **Ngoại lệ:** chủ gap tự vote | Student | Bị từ chối |
 | 3.5 | Expert 1 vote, rồi Expert 2 vote | Expert 1, 2 | Sau đủ 2 người khác nhau (BR-09): gap `VALIDATED`, nằm trong project cùng evidence paper |
 | 3.6 | **Ngoại lệ:** chạy analysis khi còn dưới 30 credit | tài khoản ít credit | HTTP 400 "Insufficient credits", số dư không đổi |

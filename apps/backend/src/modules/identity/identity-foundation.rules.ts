@@ -67,7 +67,7 @@ export function policyCapabilities(identity: CapabilityIdentity): UserCapability
   if (identity.systemRole !== "ADMIN") capabilities.push("CREATE_RESEARCH_PROJECT");
   // These express eligibility; object access still requires an assignment or mentor relationship.
   if (isEligibleVerifiedLecturer(identity)) {
-    capabilities.push("REVIEW_ARTIFACT", "STRUCTURED_REVIEW", "MENTOR_PROJECT");
+    capabilities.push("REVIEW_ARTIFACT", "STRUCTURED_REVIEW", "MENTOR_PROJECT", "GAP_VALIDATION");
     if (identity.participantScope === "INTERNAL" && identity.currentHostPositionVerified === true) {
       capabilities.push("APPROVE_ACADEMIC_CONTRIBUTION");
     }

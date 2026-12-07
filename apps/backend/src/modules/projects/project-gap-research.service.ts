@@ -13,6 +13,8 @@ import { notificationService } from "../notifications/notification.service.js";
 import { notificationText } from "../notifications/notification-messages.js";
 import { importedGapSource, importGapCandidate } from "./project-gap-import.js";
 import { effectiveMentorAccess } from "./mentor-access.service.js";
+import { assertGapNotClosed, clearGapClosure, gapScopeHash, WITNESS_EVIDENCE_TYPE } from "../gap-closure/closure-scope.js";
+import { validationAfterLinkingEvidence } from "../gaps/gap-revision-request.js";
 
 export async function projectGap(context: WorkspaceContext, id: string) {
   const row = await context.tx.researchGap.findFirst({ where: { ...workspaceId(id), projectId: context.project.id } });
@@ -99,7 +101,18 @@ export const projectGapResearchService = {
       const promotedItems = await context.tx.projectEvidenceItem.findMany({ where: { id: { in: promotedSources.map(row => row.evidenceItemId) } }, select: { id: true, paperId: true } });
       const limitations = promoted.map(row => ({ id: row.id, statement: row.statement, paperCount: distinctPaperCount(promotedItems.filter(item => promotedSources.some(source => source.limitationId === row.id && source.evidenceItemId === item.id))) }));
       const feasibility = (await feasibilitySummaries(context.tx, context.project.id, "GAP", [gap.id])).get(gap.id);
-      return { importedFrom, importSourceChanged, canOpenImportSource: Boolean(original && !original.projectId && original.userId === context.actorId), feasibility, limitations, gap: jsonSnapshot(gap), relatedLiterature: relatedLiterature.map(row => ({ paperId: row.id, title: row.title, publicationYear: row.publicationYear || null, suggestedSupport: relatedLinks.some(link => link.paperId === row.id && link.kind === "supporting") })), canContribute: context.project.status !== "ARCHIVED", canRequestExpertReview: context.role === "OWNER" && context.project.status !== "ARCHIVED", discussions, guidance: feedback.map(row => ({ id: row.id, author: authors.find(user => user.id === row.actorId)?.fullName ?? "Researcher", createdAt: row.createdAt.toISOString(), ...(row.metadata as { note: string; gapVersion: number; attribution: string }) })), questions, history: jsonSnapshot(history), evidence: evidence.map(row => {
+      const shareImport = context.role ? importedFrom : importedFrom && {
+        ...importedFrom, evidenceReferences: importedFrom.evidenceReferences.map(({ excerpt: _excerpt, explanation: _explanation, ...reference }) => reference),
+      };
+      const importedPaperIdsInProject = importedFrom && context.role
+        ? (await context.tx.projectPaper.findMany({ where: { projectId: context.project.id, paperId: { in: importedFrom.paperReferences.map(ref => ref.paperId) } }, select: { paperId: true } })).map(item => item.paperId)
+        : undefined;
+      const { projectEvidence: _discovery, ...mentorGap } = gap;
+      const historyView = context.role ? history : history.map(row => {
+        const { projectEvidence: _source, ...snapshot } = row.snapshot as Record<string, unknown>;
+        return { ...row, snapshot };
+      });
+      return { importedFrom: shareImport, importedPaperIdsInProject, importSourceChanged, canOpenImportSource: Boolean(original && !original.projectId && original.userId === context.actorId), feasibility, limitations, gap: jsonSnapshot(context.role ? gap : mentorGap), relatedLiterature: relatedLiterature.map(row => ({ paperId: row.id, title: row.title, publicationYear: row.publicationYear || null, suggestedSupport: relatedLinks.some(link => link.paperId === row.id && link.kind === "supporting") })), canContribute: context.project.status !== "ARCHIVED", canRequestExpertReview: context.role === "OWNER" && context.project.status !== "ARCHIVED", discussions, guidance: feedback.map(row => ({ id: row.id, author: authors.find(user => user.id === row.actorId)?.fullName ?? "Researcher", createdAt: row.createdAt.toISOString(), ...(row.metadata as { note: string; gapVersion: number; attribution: string }) })), questions, history: jsonSnapshot(historyView), evidence: evidence.map(row => {
         const item = items.find(candidate => candidate.id === row.evidenceItemId), revision = revisions.find(candidate => candidate.id === row.evidenceRevisionId);
         const snapshot = revision?.snapshot as { reviewState?: string } | undefined;
         return { ...row, sourceTitle: papers.find(paper => paper.id === row.paperId)?.title ?? "", reviewed: snapshot?.reviewState === "ACCEPTED", evidenceVersion: item?.version, reviewState: item?.reviewState, discovery: Boolean((item?.sourceSnapshot as { analysisId?: string } | undefined)?.analysisId), claim: item?.claim, methodology: item?.methodology, limitations: item?.limitations, sourceChanged: Boolean(item && (item.version !== revision?.version || !currentItems.has(item.id) || sources.find(source => source.paperId === row.paperId)?.screeningStatus !== "INCLUDED")) };
@@ -109,8 +122,17 @@ export const projectGapResearchService = {
   async revise(projectId: string, actorId: string, gapId: string, input: z.infer<typeof reviseGapSchema>) {
     return withWorkspace(projectId, actorId, { write: true }, async context => {
       const gap = await projectGap(context, gapId); gapId = gap.id; expectWorkspaceVersion(gap.version, input.expectedVersion); await captureGapRevision(context, gapId);
-      const { expectedVersion: _version, ...content } = input;
-      const next = await context.tx.researchGap.update({ where: { id: gapId }, data: { ...content, observedLimitation: content.description, significanceExplanation: content.rationale, version: { increment: 1 }, assessmentStatus: "PROPOSED", assessmentRationale: "", validationStatus: "CANDIDATE" } });
+      const { expectedVersion: _version, questionFacets, suggestedResearchQuestion, ...content } = input;
+      const revisedScope = gapScopeHash({ ...gap, ...content, suggestedResearchQuestion: suggestedResearchQuestion ?? gap.suggestedResearchQuestion, questionFacets: questionFacets ?? gap.questionFacets }) !== gapScopeHash(gap);
+      if (!revisedScope && content.title === gap.title && content.rationale === gap.rationale) throw AppError.badRequest("Change the candidate before saving a new revision");
+      if (revisedScope) await context.tx.gapEvidenceRecord.deleteMany({ where: { gapId, evidenceType: WITNESS_EVIDENCE_TYPE } });
+      const next = await context.tx.researchGap.update({ where: { id: gapId }, data: {
+        ...content, suggestedResearchQuestion, questionFacets: questionFacets && jsonSnapshot(questionFacets),
+        observedLimitation: content.description, significanceExplanation: content.rationale,
+        version: { increment: 1 }, assessmentStatus: "PROPOSED", assessmentRationale: "",
+        validationStatus: !revisedScope && gap.validationStatus === "REFINED" ? "REFINED" : "CANDIDATE",
+        ...(revisedScope ? clearGapClosure : {}),
+      } });
       await captureGapRevision(context, gapId); await workspaceEvent(context, "GAP_REVISED", "GAP", gapId); return next;
     });
   },
@@ -120,13 +142,15 @@ export const projectGapResearchService = {
       expectWorkspaceVersion(gap.version, input.expectedVersion); expectWorkspaceVersion(item.version, input.expectedEvidenceVersion);
       await captureGapRevision(context, gapId);
       const { link, revision } = await linkEvidenceInContext(context, gapId, item, input.kind, input.explanation);
-      await context.tx.researchGap.update({ where: { id: gapId }, data: { version: { increment: 1 }, assessmentStatus: "PROPOSED", assessmentRationale: "", validationStatus: "CANDIDATE" } });
+      const validationStatus = await validationAfterLinkingEvidence(context.tx, gap);
+      await context.tx.researchGap.update({ where: { id: gapId }, data: { version: { increment: 1 }, assessmentStatus: "PROPOSED", assessmentRationale: "", validationStatus } });
       await captureGapRevision(context, gapId); await workspaceEvent(context, "EVIDENCE_LINKED", "GAP", gapId, { kind: input.kind, revisionId: revision.id }); return link;
     });
   },
   async assess(projectId: string, actorId: string, gapId: string, input: z.infer<typeof assessGapSchema>) {
     return withWorkspace(projectId, actorId, { write: true }, async context => {
       const gap = await projectGap(context, gapId); gapId = gap.id; expectWorkspaceVersion(gap.version, input.expectedVersion);
+      if (input.status === "TEAM_SUPPORTED") assertGapNotClosed(gap);
       if (input.reviewedEvidence?.length) {
         if (new Set(input.reviewedEvidence.map(item => item.id)).size !== input.reviewedEvidence.length) throw AppError.badRequest("Select each evidence revision once");
         if (input.status !== "TEAM_SUPPORTED") throw AppError.badRequest("Evidence confirmation is only used when recording team support");
@@ -143,7 +167,7 @@ export const projectGapResearchService = {
       if (input.status === "TEAM_SUPPORTED" && !(await eligibleEvidence(context, gapId)).some(row => row.evidenceKind === "SUPPORTING")) throw AppError.badRequest("Review and link supporting evidence before recording team support");
       if (input.status === "TEAM_SUPPORTED") assertFeasibleForSupport(await feasibilitySummary(context.tx, context.project.id, "GAP", gapId));
       await captureGapRevision(context, gapId);
-      const next = await context.tx.researchGap.update({ where: { id: gapId }, data: { assessmentStatus: input.status, assessmentRationale: input.rationale, version: { increment: 1 }, validationStatus: "CANDIDATE" } });
+      const next = await context.tx.researchGap.update({ where: { id: gapId }, data: { assessmentStatus: input.status, assessmentRationale: input.rationale, version: { increment: 1 }, validationStatus: gap.validationStatus === "REFINED" ? "REFINED" : "CANDIDATE" } });
       await captureGapRevision(context, gapId); await workspaceEvent(context, "GAP_ASSESSED", "GAP", gapId, { status: input.status, rationale: input.rationale }); return next;
     });
   },
@@ -153,6 +177,7 @@ export const projectGapResearchService = {
       const prior = await context.tx.projectActivity.findFirst({ where: { projectId: context.project.id, type: "QUESTION_DERIVED", entityId: input.clientKey } });
       if (prior) { const payload = prior.metadata as { gapId: string; text: string; questionId: string }; if (payload.gapId !== gapId || payload.text !== input.text) throw AppError.conflict("This request key belongs to another question"); return { questionId: payload.questionId }; }
       expectWorkspaceVersion(gap.version, input.expectedVersion); expectWorkspaceVersion(plan.version, input.expectedPlanVersion);
+      assertGapNotClosed(gap);
       if (gap.assessmentStatus !== "TEAM_SUPPORTED") throw AppError.badRequest("Record team support before deriving a research question");
       const links = await eligibleEvidence(context, gapId);
       if (!links.some(row => row.evidenceKind === "SUPPORTING")) throw AppError.conflict("The supporting evidence changed. Review the candidate before deriving a question");

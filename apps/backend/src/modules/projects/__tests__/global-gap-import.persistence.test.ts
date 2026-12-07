@@ -112,6 +112,12 @@ describe.skipIf(!isolated).sequential("global opportunity to project candidate (
     await expect(research.importCandidate(project.id, owner, input)).rejects.toMatchObject({ statusCode: 409 });
     expect(await db.researchGap.count({ where: { projectId: project.id } })).toBe(0);
   });
+  it("blocks a closed personal opportunity before it can become an unchecked project candidate", async () => {
+    const { project, source, input } = await fixture();
+    await db.researchGap.update({ where: { id: source.id }, data: { closureStatus: "CLOSED" } });
+    await expect(research.importCandidate(project.id, owner, input)).rejects.toMatchObject({ statusCode: 409 });
+    expect(await db.researchGap.count({ where: { projectId: project.id } })).toBe(0);
+  });
   it("uses existing assessment and version-pinned research questions, then blocks stale evidence", async () => {
     const { project, paper, input } = await fixture();
     const { gapId } = await research.importCandidate(project.id, owner, input);

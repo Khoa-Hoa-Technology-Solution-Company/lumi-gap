@@ -51,7 +51,7 @@ export function ClosureStartForm({ gap, onStarted }: ClosureStartFormProps) {
     try {
       const check = await start.mutateAsync({
         question: trimmedQuestion,
-        facets: compactFacets(facets),
+        facets: compactFacets(facets) ?? {},
         queries: queries.length > 0 ? queries : undefined,
         yearFrom: from,
         yearTo: to,
@@ -77,7 +77,7 @@ export function ClosureStartForm({ gap, onStarted }: ClosureStartFormProps) {
           className={TEXTAREA_CLASS}
         />
         <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-          {t("The check looks for papers that already answer this exact question, so state it precisely.")}
+          {t("Use the candidate's saved question and PICOC facets to apply the decision to this gap. Other checks stay in its history.")}
         </p>
       </div>
 

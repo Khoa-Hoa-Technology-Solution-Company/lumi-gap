@@ -21,10 +21,11 @@ export function CandidateGapDialog({ corpus }: { corpus: LiteratureCorpus }) {
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     try {
-      await create.mutateAsync({ topic: corpus.topic, corpusId: corpus._id, projectId: corpus.projectId, scope: Object.values(corpus.picoc).filter(Boolean).join("; ") || undefined, ...form, questionFacets: compactFacets(facets) });
+      const gap = await create.mutateAsync({ topic: corpus.topic, corpusId: corpus._id, projectId: corpus.projectId, scope: Object.values(corpus.picoc).filter(Boolean).join("; ") || undefined, ...form, questionFacets: compactFacets(facets) });
       toast.success("Candidate research gap created");
       setOpen(false);
-      navigate("/research-gaps");
+      const destination = corpus.projectId ? `/projects/${encodeURIComponent(corpus.projectId)}?tab=gaps&gap=` : "/research-gaps?gap=";
+      navigate(destination + encodeURIComponent(gap.id));
     } catch { toast.error("Could not create the candidate gap"); }
   };
   return <Dialog open={open} onOpenChange={setOpen}><DialogTrigger asChild><Button variant="outline">Create candidate gap</Button></DialogTrigger><DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-3xl"><DialogHeader><DialogTitle>Document a candidate research gap</DialogTitle><DialogDescription>This remains a candidate until evidence is linked and a qualified expert validates it.</DialogDescription></DialogHeader><form onSubmit={submit} className="space-y-4">

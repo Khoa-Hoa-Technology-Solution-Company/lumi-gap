@@ -56,10 +56,11 @@ interface ClosureDocumentCardProps {
   queries: ClosureQueryLog[];
   /** Screening is only editable when the check is SCREENING or DECIDED. */
   canReview: boolean;
+  secondOnly?: boolean;
 }
 
 /** One screened document: AI label with quote, the label that counts, and the form for a person to set or change it. */
-export function ClosureDocumentCard({ checkId, doc, facets, queries, canReview }: ClosureDocumentCardProps) {
+export function ClosureDocumentCard({ checkId, doc, facets, queries, canReview, secondOnly = false }: ClosureDocumentCardProps) {
   const { t } = useI18n();
   const currentUserId = useAuthStore((state) => state.user?.id);
   const labelNames = useClosureLabelNames();
@@ -83,11 +84,13 @@ export function ClosureDocumentCard({ checkId, doc, facets, queries, canReview }
     outcome: t("Outcome"),
     context: t("Context"),
   };
-  const deciding = isDecidingLabel(label);
+  const secondReview = secondOnly || asSecond;
+  const deciding = isDecidingLabel(label) && !secondReview;
   const sameAsFirst = Boolean(currentUserId) && doc.reviewerId === currentUserId;
   const text = documentText(doc);
   const quoteLooksWrong = deciding && quote.trim().length > 0 && !quoteAppearsInText(quote, text);
   const sentences = [doc.title, ...splitSentences(doc.abstractText)];
+  const editable = canReview && (!secondOnly || Boolean(doc.humanLabel && doc.reviewerId && !sameAsFirst));
 
   const save = async () => {
     setError(null);
@@ -103,10 +106,10 @@ export function ClosureDocumentCard({ checkId, doc, facets, queries, canReview }
           quote: deciding ? quote.trim() : undefined,
           facets: deciding ? compactFacetMatch(facetMatch) : undefined,
           limitationStatement: limitation,
-          asSecondReviewer: asSecond || undefined,
+          asSecondReviewer: secondReview || undefined,
         },
       });
-      toast.success(asSecond ? t("Second review recorded.") : t("Label saved."));
+      toast.success(secondReview ? t("Second review recorded.") : t("Label saved."));
       setEditing(false);
       setAsSecond(false);
     } catch (err) {
@@ -191,13 +194,13 @@ export function ClosureDocumentCard({ checkId, doc, facets, queries, canReview }
         </div>
       </div>
 
-      {canReview && !editing && (
+      {editable && !editing && (
         <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => setEditing(true)}>
-          {doc.humanLabel ? t("Change label") : needsPerson ? t("Review this document") : t("Confirm or change the label")}
+          {secondOnly ? t("Record as second reviewer") : doc.humanLabel ? t("Change label") : needsPerson ? t("Review this document") : t("Confirm or change the label")}
         </Button>
       )}
 
-      {canReview && editing && (
+      {editable && editing && (
         <div className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
           <fieldset className="space-y-1.5">
             <legend className="text-[11px] font-bold text-slate-700 dark:text-slate-200">{t("Label")}</legend>
@@ -275,7 +278,7 @@ export function ClosureDocumentCard({ checkId, doc, facets, queries, canReview }
           </label>
 
           <label className="flex items-start gap-2">
-            <input type="checkbox" className="mt-0.5" checked={asSecond} disabled={sameAsFirst} onChange={(event) => setAsSecond(event.target.checked)} />
+            <input type="checkbox" className="mt-0.5" checked={secondReview} disabled={sameAsFirst || secondOnly} onChange={(event) => setAsSecond(event.target.checked)} />
             <span>
               {t("Record as second reviewer")}
               <span className="block text-[11px] text-slate-500">

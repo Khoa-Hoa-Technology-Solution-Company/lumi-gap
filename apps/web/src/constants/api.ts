@@ -358,6 +358,8 @@ export const API_ROUTES = {
     forumCitationEvidenceOptions: (id: string, referenceId: string) => `/gaps/${id}/forum-citations/${referenceId}/evidence-options`,
     validationQueue: "/gaps/validation-queue",
     requestValidation: (id: string) => `/gaps/${id}/request-validation`,
+    reviseCandidate: (id: string) => `/gaps/${id}/candidate`,
+    evidenceOptions: (id: string) => `/gaps/${id}/evidence-options`,
     validations: (id: string) => `/gaps/${id}/validations`,
     evidence: (id: string) => `/gaps/${id}/evidence`,
   },
