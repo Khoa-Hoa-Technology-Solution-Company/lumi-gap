@@ -17,7 +17,7 @@ import { ScreeningError, ScreeningPager, screeningMetadataWarning, useScreeningC
 import { ScreeningPaperDetail } from "./screening-round";
 import { PaperNotesDialog } from "./paper-notes-dialog";
 import { ProjectPdfUploadButton } from "./project-pdf-upload-button";
-import { buildEvidenceParams, buildPaperEvidenceIntent } from "../utils/literature-navigation";
+import { buildEvidenceParams, buildPaperEvidenceIntent, evidenceRedirectParams } from "../utils/literature-navigation";
 import "../screening.css";
 import "../collaborative-library.css";
 
@@ -184,7 +184,7 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
     </header>
     <div className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
       <span className="text-muted-foreground">Sau sàng lọc: trích xuất và tổng hợp bằng chứng theo câu hỏi nghiên cứu.</span>
-      <Button size="sm" variant="outline" onClick={() => { const next = new URLSearchParams(params); next.set("view", "evidence"); next.delete("source"); void move(next); }}>Bảng tổng hợp nghiên cứu</Button>
+      <Button size="sm" variant="outline" onClick={() => { const next = evidenceRedirectParams(params); next.delete("source"); void move(next); }}>Bảng tổng hợp nghiên cứu</Button>
     </div>
     <div className="library-tools">
       <div className="library-tools-header">

@@ -171,8 +171,22 @@ export interface PrivatePdfUploadResult {
   identityStatus?: "DOI_MATCHED" | "UNVERIFIED";
   pageCount?: number;
 }
+/** Project-wide progress of the evidence step, independent of the list filters and page. */
+export interface EvidenceProgressSummary {
+  /** Project papers eligible for analysis (included by screening). */
+  eligiblePapers: number;
+  papersWithExtraction: number;
+  extractions: number;
+  verifiedExtractions: number;
+  /** Draft or awaiting a check against the source. */
+  needsVerification: number;
+  papersWithVerified: number;
+  /** Verified extractions that record a limitation (input of the limitations view). */
+  verifiedWithLimitations: number;
+}
 export interface ResearchSynthesisWorkspace extends WorkspacePage<ResearchSynthesisPaper> {
   questions: Array<{ id: string; text: string }>; themes: string[];
+  summary?: EvidenceProgressSummary;
 }
 export interface ExtractionSuggestion {
   corpusPaperId?: string;

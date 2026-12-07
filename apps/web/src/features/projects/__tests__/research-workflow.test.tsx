@@ -191,3 +191,29 @@ it("directs mentors to contextual guidance without loading team-only edit resour
   expect(container.textContent).not.toContain("Save team assessment");
   expect(container.textContent).not.toContain("Save candidate revision");
 });
+
+it("guides the tabbed drawer to the next missing step and opens it on the Evaluate tab", async () => {
+  await render(<ResearchGapEvaluation projectId="p" gapId="g" layout="tabs" intro={<p>Candidate claim</p>} closure={<details><summary>Closure check</summary></details>} history={<p>Attribution</p>} />);
+  const tab = (name: string) => [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(item => item.textContent === name)!;
+  expect(tab("Overview").getAttribute("aria-selected")).toBe("true");
+  expect(container.textContent).toContain("Candidate claim");
+  expect(container.textContent).not.toContain("Closure check");
+  expect(container.querySelector(".gap-next-step strong")?.textContent).toBe("Next step: Link supporting evidence");
+
+  await click("Link supporting evidence");
+  expect(tab("Evaluate").getAttribute("aria-selected")).toBe("true");
+  const link = [...container.querySelectorAll("details")].find(item => item.querySelector("summary")?.textContent === "Link reviewed evidence");
+  expect(link?.open).toBe(true);
+  expect(container.textContent).toContain("Closure check");
+
+  await act(async () => tab("Discussion & history").click());
+  expect(container.textContent).toContain("Attribution");
+  expect(container.textContent).toContain("Candidate revision history");
+});
+
+it("points a supported candidate without a question at deriving one", async () => {
+  mocks.gap!.mockResolvedValue({ ...gap, gap: { ...gap.gap, assessmentStatus: "TEAM_SUPPORTED" }, feasibility: feasible, evidence: [{ id: "l", evidenceKind: "SUPPORTING", sourceTitle: "Study", explanation: "Supports", paperId: "p1", reviewed: true }] });
+  await render(<ResearchGapEvaluation projectId="p" gapId="g" layout="tabs" />);
+  expect(container.querySelectorAll(".gap-progress-steps li[data-done]")).toHaveLength(3);
+  expect(container.querySelector(".gap-next-step strong")?.textContent).toBe("Next step: Derive a research question");
+});

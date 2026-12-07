@@ -17,7 +17,8 @@ vi.mock("@/features/gaps/components/gap-expert-validation", () => ({ GapExpertVa
 vi.mock("../api/project-research.api", () => ({ researchApi: { gap: mocks.projectGap } }));
 vi.mock("../components/project-mentor-action", () => ({ ProjectMentorAction: () => null }));
 vi.mock("../components/research-attribution", () => ({ ResearchAttribution: () => null }));
-vi.mock("../components/research-gap-evaluation", () => ({ ResearchGapEvaluation: () => null }));
+// The drawer hands the closure check to the evaluation's Evaluate tab; render only that slot here.
+vi.mock("../components/research-gap-evaluation", () => ({ ResearchGapEvaluation: ({ closure }: { closure?: import("react").ReactNode }) => <>{closure}</> }));
 
 it.each([true, false])("opens existing closure flow on demand and respects canContribute=%s", async canContribute => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

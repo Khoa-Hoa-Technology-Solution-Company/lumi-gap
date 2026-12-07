@@ -75,6 +75,9 @@ function EvidenceMap({ corpusId }: { corpusId: string }) {
 }
 
 /** Detail of one literature corpus: scope header, metric tiles and the papers / add paper / evidence map tabs. */
+
+/** Team assessment shown for each candidate; external expert validation is optional and not a candidate status. */
+const TEAM_ASSESSMENT_LABELS = { PROPOSED: "Proposed candidate", IN_REVIEW: "Under team review", NEEDS_MORE_EVIDENCE: "Needs more evidence", TEAM_SUPPORTED: "Team supported", REJECTED: "Rejected by team" } as const;
 export function CorpusWorkspace({ corpusId }: { corpusId: string }) {
   const { t } = useI18n();
   const { data, isLoading, isError } = useLiteratureCorpus(corpusId);
@@ -215,7 +218,7 @@ export function CorpusWorkspace({ corpusId }: { corpusId: string }) {
               <ul className="divide-y divide-border">
                 {gaps.data.data.map(gap => <li key={gap.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
                   <Link className="min-w-0 break-words text-primary hover:underline" to={(data.corpus.projectId ? `/projects/${encodeURIComponent(data.corpus.projectId)}?tab=gaps&gap=` : "/research-gaps?gap=") + encodeURIComponent(gap.id)}>{gap.title}</Link>
-                  <Badge variant="outline">{gap.validationStatus?.replaceAll("_", " ")}</Badge>
+                  {gap.assessmentStatus && <Badge variant="outline">{t(TEAM_ASSESSMENT_LABELS[gap.assessmentStatus])}</Badge>}
                 </li>)}
               </ul>
               {gaps.data.meta.totalPages > 1 && <div className="flex items-center gap-2">

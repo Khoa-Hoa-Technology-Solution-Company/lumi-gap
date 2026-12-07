@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Compass, XCircle, Loader2, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ShieldCheck } from "lucide-react";
+import { Compass, XCircle, Loader2, ChevronLeft, ChevronRight, ChevronUp, ChevronDown } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
@@ -362,7 +362,7 @@ export function ResearchGapsPage() {
             )}
           </>
         }
-        actions={isGapExpert ? <Button asChild variant="outline" size="sm"><Link to="/research-gaps/validation"><ShieldCheck className="h-4 w-4" />{t("Gap validation queue")}</Link></Button> : undefined}
+        actions={isGapExpert ? <Button asChild variant="ghost" size="sm" className="text-muted-foreground"><Link to="/research-gaps/validation">{t("Expert opinion requests")}</Link></Button> : undefined}
       />
 
       {activeAnalysisId && (

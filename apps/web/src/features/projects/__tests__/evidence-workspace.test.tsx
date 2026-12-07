@@ -43,7 +43,7 @@ it("renders one overview row per paper, omits long source passages, and expands 
   expect(mocks.evidence).toHaveBeenCalledWith("p", expect.objectContaining({ paperId: "paper", pageSize: 10 }));
 });
 it("passes RQ, topic, verification, eligibility and content search to the project-scoped API", async () => {
-  await render(); await filter("Lọc theo Research Question", "q1"); await filter("Lọc theo chủ đề", "learning"); await filter("Trạng thái kiểm chứng", "VERIFIED"); await filter("Điều kiện nguồn", "ALL");
+  await render(); await click("Bộ lọc khác"); await filter("Lọc theo Research Question", "q1"); await filter("Lọc theo chủ đề", "learning"); await filter("Trạng thái kiểm chứng", "VERIFIED"); await filter("Điều kiện nguồn", "ALL");
   expect(mocks.evidenceWorkspace).toHaveBeenLastCalledWith("p", expect.objectContaining({ questionId: "q1", theme: "learning", status: "VERIFIED", eligibility: "ALL", page: 1 }));
   const search = container.querySelector<HTMLInputElement>('[aria-label="Tìm bài báo hoặc nội dung"]')!; await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "method"); search.dispatchEvent(new Event("input", { bubbles: true })); }); await click("Tìm");
   expect(mocks.evidenceWorkspace).toHaveBeenLastCalledWith("p", expect.objectContaining({ q: "method" }));

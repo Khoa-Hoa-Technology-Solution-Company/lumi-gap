@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { confirmAction } from "@/services/confirmation";
 import { useI18n } from "@/i18n";
 import { Link, useSearchParams } from "react-router-dom";
@@ -33,7 +33,7 @@ const BUILT_IN = Object.entries(MATRIX_BUILT_IN_LABELS) as Array<[keyof typeof M
  * extraction form and the project adds its own comparison columns (dataset, metric, ...). Values are edited in the
  * extraction itself, so every cell is versioned and goes through the same human review.
  */
-export function LiteratureMatrixView({ projectId, readOnly }: { projectId: string; readOnly: boolean }) {
+export function LiteratureMatrixView({ projectId, readOnly, toolbar }: { projectId: string; readOnly: boolean; toolbar?: ReactNode }) {
   const [params] = useSearchParams();
   const [status, setStatus] = useState<NonNullable<LiteratureMatrixQuery["status"]>>("VERIFIED");
   const [questionId, setQuestion] = useState(""), [theme, setTheme] = useState(""), [search, setSearch] = useState(""), [q, setQ] = useState("");
@@ -49,6 +49,7 @@ export function LiteratureMatrixView({ projectId, readOnly }: { projectId: strin
   return <section className="literature-matrix" aria-label="Ma trận tài liệu" data-no-i18n>
     <header className="research-heading"><div><h2>Ma trận tài liệu</h2><p>Mỗi dòng là một trích xuất từ bài đã qua sàng lọc. Đặt các bài cạnh nhau theo cùng tiêu chí để thấy điểm chung, khác biệt và chỗ còn trống.</p></div>
       <div className="research-actions">{canEdit && <Button variant="outline" onClick={() => setManaging((value) => !value)}>{managing ? "Đóng quản lý cột" : "Quản lý cột"}</Button>}<Button variant="outline" disabled={!data?.rows.length} onClick={exportCsv}><Download size={16} aria-hidden="true" />Xuất CSV</Button></div></header>
+    {toolbar && <div className="evidence-viewbar">{toolbar}</div>}
     {managing && data && <CriteriaManager projectId={projectId} criteria={data.criteria} />}
     <form className="evidence-filters" onSubmit={(event) => { event.preventDefault(); setQ(search); }}>
       <div className="evidence-search"><Search size={16} aria-hidden="true" /><Input aria-label="Tìm trong ma trận" placeholder="Tìm bài báo, phương pháp, hạn chế…" type="search" maxLength={200} value={search} onChange={(event) => setSearch(event.target.value)} /></div>
