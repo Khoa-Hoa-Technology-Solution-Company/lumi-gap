@@ -1,0 +1,361 @@
+import { randomUUID } from "node:crypto";
+import type {
+  ComputeBriefCoverageResponse,
+  CreateProjectFromBriefResponse,
+  LensCoverage,
+  ResearchBrief,
+  ResearchBriefSeedPaper,
+  ResearchBriefSelectedQuestion,
+  ResearchBriefSourceSnapshot,
+  ResearchBriefSummary,
+  TrendForecastLanguage,
+  TrendForecastResearchKind,
+  TrendForecastSignals,
+} from "@trend/shared-types";
+import { Prisma } from "../../generated/prisma/client.js";
+import { AppError } from "../../common/exceptions/app-error.js";
+import { getPrisma } from "../../infrastructure/database/prisma.js";
+import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
+import { logger } from "../../infrastructure/logger.js";
+import { retrieve } from "../retrieval/retriever.js";
+import { projectService } from "../projects/project.service.js";
+import { projectTasksService } from "../projects/project-tasks.service.js";
+import { projectTrendsService } from "../projects/project-trends.service.js";
+import { trendFollowService } from "../trends/trend-follow.service.js";
+import { findUserId } from "../trends/trend.service.js";
+import { buildForecastResearchDirections } from "../trends/trend-forecast-research.js";
+import { fetchTopicLensCoverage, LENS_KINDS, storedCoverage } from "../trends/trend-forecast-coverage.js";
+import { OpenAlexBudgetError } from "../trends/trend.openalex-client.js";
+import type { CreateProjectFromBriefBody, CreateResearchBriefBody, ListResearchBriefsQuery, UpdateResearchBriefBody } from "./dto/research-brief.schema.js";
+import {
+  buildSourceSnapshot,
+  buildTemplateQuestions,
+  isUniqueViolation,
+  planFromBrief,
+  seedPaperReason,
+  starterTaskTitles,
+  toBriefDto,
+  toBriefSummary,
+  distinctWorks,
+} from "./research-brief.mapping.js";
+
+const MAX_SEED_PAPERS = 5;
+
+async function requireOwner(subject: string): Promise<string> {
+  const id = await findUserId(subject);
+  if (!id) throw AppError.unauthorized();
+  return id;
+}
+
+async function publicProjectId(projectId: string | null): Promise<string | null> {
+  if (!projectId) return null;
+  const project = await getPrisma().project.findUnique({ where: { id: projectId }, select: { id: true, legacyMongoId: true } });
+  return project ? publicDatabaseId(project) : null;
+}
+
+/** Local papers of a list of public ids (uuid or legacy), in the order given; unknown ids are dropped. */
+async function papersByPublicIds(ids: readonly string[]) {
+  const parsed = ids.map((id) => ({ raw: id, parsed: parseDatabaseId(id) }));
+  const uuids = parsed.flatMap((item) => (item.parsed?.kind === "uuid" ? [item.parsed.value] : []));
+  const legacy = parsed.flatMap((item) => (item.parsed?.kind === "legacyMongoId" ? [item.parsed.value] : []));
+  if (!uuids.length && !legacy.length) return [];
+  const rows = await getPrisma().paper.findMany({
+    where: { OR: [...(uuids.length ? [{ id: { in: uuids } }] : []), ...(legacy.length ? [{ legacyMongoId: { in: legacy } }] : [])] },
+    select: { id: true, legacyMongoId: true },
+  });
+  const byKey = new Map<string, { id: string; legacyMongoId: string | null }>();
+  for (const row of rows) { byKey.set(row.id, row); if (row.legacyMongoId) byKey.set(row.legacyMongoId, row); }
+  const seen = new Set<string>();
+  const out: Array<{ id: string; legacyMongoId: string | null }> = [];
+  for (const item of parsed) {
+    const row = item.parsed ? byKey.get(item.parsed.value) : undefined;
+    if (row && !seen.has(row.id)) { seen.add(row.id); out.push(row); }
+  }
+  return out;
+}
+
+/** Up to 5 recent, most-cited local papers whose primary topic it is (same query as the forecast explanation), as local uuids. */
+async function primaryTopicSeedPaperIds(topicId: string, decisionYear: number): Promise<string[]> {
+  const prisma = getPrisma();
+  const links = await prisma.paperTopic.findMany({ where: { openalexTopicId: { equals: topicId, mode: "insensitive" }, isPrimary: true }, select: { paperId: true }, take: 5000 });
+  if (links.length === 0) return [];
+  const papers = await prisma.paper.findMany({
+    where: { id: { in: links.map((link) => link.paperId) }, dataStatus: "active", publicationYear: { gte: decisionYear - 2 } },
+    select: { id: true, title: true, doi: true },
+    orderBy: { citationCount: "desc" },
+    take: MAX_SEED_PAPERS * 4,
+  });
+  return distinctWorks(papers).slice(0, MAX_SEED_PAPERS).map((paper) => paper.id);
+}
+
+async function retrievedSeedPaperIds(query: string): Promise<string[]> {
+  try {
+    const found = await retrieve({ queryText: query, topK: MAX_SEED_PAPERS * 3 });
+    const rows = await papersByPublicIds(found.map((paper) => paper.id));
+    const details = new Map((await getPrisma().paper.findMany({ where: { id: { in: rows.map((row) => row.id) } }, select: { id: true, title: true, doi: true } })).map((row) => [row.id, row]));
+    return distinctWorks(rows.flatMap((row) => details.get(row.id) ?? [])).slice(0, MAX_SEED_PAPERS).map((paper) => paper.id);
+  } catch (err) {
+    logger.warn({ err }, "research brief: seed paper retrieval unavailable");
+    return [];
+  }
+}
+
+async function loadSeedPapers(ids: readonly string[]): Promise<ResearchBriefSeedPaper[]> {
+  if (!ids.length) return [];
+  const rows = await getPrisma().paper.findMany({ where: { id: { in: [...ids] } }, select: { id: true, legacyMongoId: true, title: true, publicationYear: true, citationCount: true, doi: true } });
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return ids.flatMap((id) => {
+    const row = byId.get(id);
+    return row ? [{ id: publicDatabaseId(row), title: row.title, publicationYear: row.publicationYear ?? null, citationCount: row.citationCount ?? 0, doi: row.doi ?? null }] : [];
+  });
+}
+
+type BriefRow = NonNullable<Awaited<ReturnType<ReturnType<typeof getPrisma>["researchBrief"]["findFirst"]>>>;
+
+async function present(row: BriefRow): Promise<ResearchBrief> {
+  const prisma = getPrisma();
+  const [seedPapers, projectPublicId, analysis] = await Promise.all([
+    loadSeedPapers(row.seedPaperIds),
+    publicProjectId(row.projectId),
+    row.gapAnalysisId ? prisma.gapAnalysis.findUnique({ where: { id: row.gapAnalysisId }, select: { id: true, legacyMongoId: true, status: true } }) : Promise.resolve(null),
+  ]);
+  const gapCount = analysis ? await prisma.researchGap.count({ where: { analysisId: row.gapAnalysisId! } }) : 0;
+  return toBriefDto(row, {
+    seedPapers,
+    projectPublicId,
+    gapAnalysis: analysis ? { id: publicDatabaseId(analysis), status: analysis.status, gapCount } : null,
+  });
+}
+
+async function ownedBrief(ownerId: string, id: string): Promise<BriefRow> {
+  const row = await getPrisma().researchBrief.findFirst({ where: { id, ownerId } });
+  if (!row) throw AppError.notFound("Research brief not found");
+  return row;
+}
+
+async function existingDraft(ownerId: string, topicId: string, directionKind: string | null) {
+  return getPrisma().researchBrief.findFirst({ where: { ownerId, topicId, directionKind, status: "DRAFT" } });
+}
+
+/** The lenses a brief covers: its direction, or all three for a topic brief. */
+function briefLenses(directionKind: string | null): TrendForecastResearchKind[] {
+  return directionKind && (LENS_KINDS as string[]).includes(directionKind) ? [directionKind as TrendForecastResearchKind] : [...LENS_KINDS];
+}
+
+function briefCoverage(value: unknown): LensCoverage[] {
+  return Array.isArray(value) ? value.filter((item): item is LensCoverage => !!item && typeof item === "object" && typeof (item as LensCoverage).topicPapers === "number") : [];
+}
+
+export const researchBriefService = {
+  /** Creates a brief from a forecast topic, or returns the user's existing DRAFT for the same topic and lens. */
+  async create(userSub: string, input: CreateResearchBriefBody): Promise<{ brief: ResearchBrief; created: boolean }> {
+    const ownerId = await requireOwner(userSub);
+    const directionKind = input.directionKind ?? null;
+    const prior = await existingDraft(ownerId, input.topicId, directionKind);
+    if (prior) return { brief: await present(prior), created: false };
+
+    const prisma = getPrisma();
+    const run = await prisma.trendForecastRun.findFirst({ where: { id: input.forecastRunId, status: "completed" } });
+    if (!run) throw AppError.notFound("Forecast run not found");
+    const topic = await prisma.trendForecastTopic.findUnique({ where: { runId_topicId: { runId: run.id, topicId: input.topicId } } });
+    if (!topic) throw AppError.notFound("Forecast topic not found");
+    if (topic.flagged) throw AppError.badRequest("This topic is flagged as a level shift, not a forecast, so a research brief cannot be started from it");
+
+    const language = input.language as TrendForecastLanguage;
+    let direction;
+    if (directionKind) {
+      const topics = await prisma.trendForecastTopic.findMany({ where: { runId: run.id }, orderBy: { rank: "asc" } });
+      direction = buildForecastResearchDirections(
+        topics.map((row) => ({ topicId: row.topicId, topicName: row.topicName, subfieldName: row.subfieldName, signals: row.signals as unknown as TrendForecastSignals, flagged: row.flagged })),
+        language,
+      ).find((item) => item.topicId === topic.topicId && item.kind === directionKind);
+      if (!direction) throw AppError.notFound("Research direction not found for this topic");
+    }
+
+    let seedPaperIds = await primaryTopicSeedPaperIds(topic.topicId, run.decisionYear);
+    if (!seedPaperIds.length) seedPaperIds = await retrievedSeedPaperIds(direction?.searchQuery ?? topic.topicName);
+
+    const snapshot = buildSourceSnapshot(run, topic, direction);
+    const forecastCoverage = storedCoverage(topic.coverage);
+    const coverage = briefLenses(directionKind).flatMap((kind) => (forecastCoverage[kind] ? [forecastCoverage[kind]] : []));
+    try {
+      const row = await prisma.researchBrief.create({
+        data: {
+          ownerId,
+          status: "DRAFT",
+          sourceKind: direction ? "FORECAST_DIRECTION" : "FORECAST_TOPIC",
+          forecastRunId: run.id,
+          topicId: topic.topicId,
+          topicName: topic.topicName,
+          subfieldName: topic.subfieldName,
+          directionKind,
+          language,
+          sourceSnapshot: snapshot as unknown as Prisma.InputJsonValue,
+          seedPaperIds,
+          coverage: coverage as unknown as Prisma.InputJsonValue,
+          questions: buildTemplateQuestions(topic.topicName, language, direction) as unknown as Prisma.InputJsonValue,
+        },
+      });
+      return { brief: await present(row), created: true };
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      const raced = await existingDraft(ownerId, input.topicId, directionKind);
+      if (!raced) throw error;
+      return { brief: await present(raced), created: false };
+    }
+  },
+
+  async list(userSub: string, query: ListResearchBriefsQuery): Promise<{ items: ResearchBriefSummary[]; meta: { page: number; pageSize: number; total: number; totalPages: number } }> {
+    const ownerId = await requireOwner(userSub);
+    const prisma = getPrisma();
+    const where = { ownerId, ...(query.status ? { status: query.status } : {}) };
+    const [rows, total] = await Promise.all([
+      prisma.researchBrief.findMany({ where, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], skip: (query.page - 1) * query.pageSize, take: query.pageSize }),
+      prisma.researchBrief.count({ where }),
+    ]);
+    const projectIds = [...new Set(rows.flatMap((row) => (row.projectId ? [row.projectId] : [])))];
+    const projects = projectIds.length ? await prisma.project.findMany({ where: { id: { in: projectIds } }, select: { id: true, legacyMongoId: true } }) : [];
+    const publicIds = new Map(projects.map((project) => [project.id, publicDatabaseId(project)]));
+    return {
+      items: rows.map((row) => toBriefSummary(row, row.projectId ? publicIds.get(row.projectId) ?? null : null)),
+      meta: { page: query.page, pageSize: query.pageSize, total, totalPages: Math.ceil(total / query.pageSize) },
+    };
+  },
+
+  async get(userSub: string, id: string): Promise<ResearchBrief> {
+    const ownerId = await requireOwner(userSub);
+    return present(await ownedBrief(ownerId, id));
+  },
+
+  async update(userSub: string, id: string, input: UpdateResearchBriefBody): Promise<ResearchBrief> {
+    const ownerId = await requireOwner(userSub);
+    const current = await ownedBrief(ownerId, id);
+    if (current.status === "CONVERTED") throw AppError.conflict("This brief already became a project and can no longer be edited");
+
+    const data: Prisma.ResearchBriefUpdateManyMutationInput & { seedPaperIds?: string[] } = {};
+    if (input.selectedQuestion !== undefined) data.selectedQuestion = input.selectedQuestion === null ? Prisma.DbNull : (input.selectedQuestion as unknown as Prisma.InputJsonValue);
+    if (input.status) data.status = input.status;
+    if (input.seedPaperIds) {
+      const papers = await papersByPublicIds(input.seedPaperIds);
+      if (papers.length !== new Set(input.seedPaperIds.map((value) => parseDatabaseId(value)?.value)).size) throw AppError.badRequest("Some seed papers do not exist");
+      data.seedPaperIds = papers.map((paper) => paper.id);
+    }
+    try {
+      const result = await getPrisma().researchBrief.updateMany({ where: { id: current.id, ownerId, status: { not: "CONVERTED" } }, data });
+      if (result.count === 0) throw AppError.conflict("This brief already became a project and can no longer be edited");
+    } catch (error) {
+      if (isUniqueViolation(error)) throw AppError.conflict("You already have an open brief for this topic and direction");
+      throw error;
+    }
+    return present(await ownedBrief(ownerId, id));
+  },
+
+  /**
+   * Fills the literature coverage of the brief's lenses: copied from the forecast topic when the forecast already has
+   * it, otherwise counted on OpenAlex (one topic request plus one per missing lens, cached). When OpenAlex cannot
+   * answer, the missing lenses stay without a figure; there is no fallback to the local corpus, which is too small to
+   * count coverage on.
+   */
+  async computeCoverage(userSub: string, id: string): Promise<ComputeBriefCoverageResponse> {
+    const ownerId = await requireOwner(userSub);
+    const brief = await ownedBrief(ownerId, id);
+    const prisma = getPrisma();
+    const lenses = briefLenses(brief.directionKind);
+    const byKind = new Map(briefCoverage(brief.coverage).map((item) => [item.kind, item]));
+
+    const forecastTopic = brief.forecastRunId
+      ? await prisma.trendForecastTopic.findUnique({ where: { runId_topicId: { runId: brief.forecastRunId, topicId: brief.topicId } } })
+      : null;
+    const forecastCoverage = storedCoverage(forecastTopic?.coverage);
+    for (const kind of lenses) if (!byKind.has(kind) && forecastCoverage[kind]) byKind.set(kind, forecastCoverage[kind]);
+
+    let unavailableReason: ComputeBriefCoverageResponse["unavailableReason"] = null;
+    const missing = lenses.filter((kind) => !byKind.has(kind));
+    if (missing.length) {
+      const decisionYear = (brief.sourceSnapshot as Partial<ResearchBriefSourceSnapshot> | null)?.decisionYear ?? new Date().getUTCFullYear();
+      try {
+        const fetched = await fetchTopicLensCoverage(brief.topicId, missing, decisionYear - 1);
+        for (const item of fetched) byKind.set(item.kind, item);
+        if (forecastTopic) {
+          const merged = { ...forecastCoverage, ...Object.fromEntries(fetched.map((item) => [item.kind, item])) };
+          await prisma.trendForecastTopic.update({ where: { id: forecastTopic.id }, data: { coverage: merged as unknown as Prisma.InputJsonValue } });
+        }
+      } catch (error) {
+        unavailableReason = error instanceof OpenAlexBudgetError ? "openalex_budget_exhausted" : "openalex_unavailable";
+        logger.warn({ briefId: brief.id, topicId: brief.topicId, error }, "research brief coverage unavailable");
+      }
+    }
+
+    const coverage = lenses.flatMap((kind) => (byKind.has(kind) ? [byKind.get(kind)!] : []));
+    await prisma.researchBrief.update({ where: { id: brief.id }, data: { coverage: coverage as unknown as Prisma.InputJsonValue } });
+    return { brief: await present(await ownedBrief(ownerId, id)), unavailableReason };
+  },
+
+  /** Step 5: turns the selected question into a project; the brief is claimed inside the project transaction. */
+  async createProject(userSub: string, id: string, body: CreateProjectFromBriefBody): Promise<CreateProjectFromBriefResponse> {
+    const ownerId = await requireOwner(userSub);
+    const brief = await ownedBrief(ownerId, id);
+    if (brief.status === "CONVERTED") {
+      throw AppError.conflict("This brief already became a project", { projectId: await publicProjectId(brief.projectId) });
+    }
+    if (brief.status !== "DRAFT") throw AppError.conflict("An archived brief cannot start a project; restore it first");
+    const selected = brief.selectedQuestion as ResearchBriefSelectedQuestion | null;
+    if (!selected) throw AppError.conflict("Choose a research question before starting a project");
+    const snapshot = (brief.sourceSnapshot ?? {}) as Partial<ResearchBriefSourceSnapshot>;
+    const language = brief.language as TrendForecastLanguage;
+
+    let claimed = false;
+    let projectUuid = "";
+    const project = await projectService.createProject(body.project as never, userSub, async (tx, created, projectOwnerId) => {
+      const claim = await tx.researchBrief.updateMany({ where: { id: brief.id, ownerId: projectOwnerId, status: "DRAFT" }, data: { status: "CONVERTED", projectId: created.id } });
+      if (claim.count === 0) throw AppError.conflict("This brief was already used to start a project");
+      claimed = true;
+      projectUuid = created.id;
+      const plan = planFromBrief(selected, snapshot, brief.topicName, randomUUID());
+      await tx.researchPlan.update({ where: { projectId: created.id }, data: { questions: plan.questions as unknown as Prisma.InputJsonValue, scope: plan.scope, searchStrategy: plan.searchStrategy } });
+      await tx.projectActivity.create({ data: { projectId: created.id, actorId: projectOwnerId, type: "PROJECT_CREATED_FROM_BRIEF", entityKind: "RESEARCH_BRIEF", entityId: brief.id, metadata: { topicId: brief.topicId } } });
+    });
+    if (!claimed) throw AppError.conflict("A project was already created with this request key");
+    const projectId = (project as { _id: string })._id ?? projectUuid;
+
+    // Everything below is best effort: the project exists, so a failure is reported rather than rolled back.
+    const skippedPaperIds: string[] = [];
+    if (body.attachSeedPapers && brief.seedPaperIds.length) {
+      const papers = await loadSeedPapers(brief.seedPaperIds);
+      for (const paper of papers) {
+        try {
+          await projectService.addPaperToProject(projectId, paper.id, userSub, seedPaperReason(language));
+        } catch (err) {
+          logger.warn({ err, briefId: brief.id, paperId: paper.id }, "research brief: could not add seed paper to project");
+          skippedPaperIds.push(paper.id);
+        }
+      }
+    }
+    let tasksCreated = 0;
+    for (const title of starterTaskTitles(language)) {
+      try {
+        await projectTasksService.save(projectId, userSub, { title, description: "", status: "TODO", blockedReason: "", assigneeId: null, milestoneId: null, dueAt: null, link: null, clientKey: randomUUID() } as never);
+        tasksCreated++;
+      } catch (err) {
+        logger.warn({ err, briefId: brief.id, title }, "research brief: could not create starter task");
+      }
+    }
+    let trendSnapshotSaved = false;
+    try {
+      await projectTrendsService.create(projectId, userSub, { topic: brief.topicName, openalexTopicId: brief.topicId } as never);
+      trendSnapshotSaved = true;
+    } catch (err) {
+      logger.warn({ err, briefId: brief.id }, "research brief: could not save trend snapshot");
+    }
+    let followed = false;
+    if (body.followTopic) {
+      try {
+        await trendFollowService.create(userSub, { topic: brief.topicName, openalexTopicId: brief.topicId });
+        followed = true;
+      } catch (err) {
+        logger.warn({ err, briefId: brief.id }, "research brief: could not follow topic");
+      }
+    }
+    return { projectId, skippedPaperIds, tasksCreated, followed, trendSnapshotSaved };
+  },
+};

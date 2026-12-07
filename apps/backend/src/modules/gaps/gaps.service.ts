@@ -342,6 +342,8 @@ export const gapsService = {
     if (dto.projectDiscovery && (!dto.projectId || dto.evidenceMode !== "selected" || dto.synthesisRevisionId)) throw AppError.badRequest("Project discovery requires selected project papers");
     if ((dto.selectedPaperIds?.length ?? 0) > env.GAPS_TOP_K) throw AppError.badRequest(`Gap evidence cannot exceed ${env.GAPS_TOP_K} papers.`);
     const user = await resolveUser(userInput), project = await resolveProject(dto.projectId); let projectPaperIds: string[] | undefined;
+    const brief = dto.briefId ? await getPrisma().researchBrief.findFirst({ where: { id: dto.briefId, ownerId: user.id }, select: { id: true } }) : null;
+    if (dto.briefId && !brief) throw AppError.notFound("Research brief not found");
     if (project) await withWorkspace(project.id, user.id, { write: true }, async context => {
       const ids = await resolvePaperIds(dto.selectedPaperIds ?? []);
       if (dto.projectDiscovery && dto.analysisSetId) {
@@ -361,7 +363,8 @@ export const gapsService = {
         const analysisSet = context && dto.projectDiscovery && dto.analysisSetId ? await validateAnalysisSet(context, dto.analysisSetId, selectedIds) : null;
         if (analysisSet && analysisSet.topic !== dto.topic) throw AppError.conflict("Chủ đề phải khớp với bộ bài phân tích đã lưu");
         const sources = context && dto.projectDiscovery ? await discoverySources(context, selectedIds, dto.analysisSetId) : null;
-        const row = await db.gapAnalysis.create({ data: { id: analysisId, userId: user.id, projectId: project?.id, topic: dto.topic, researchQuestion: dto.researchQuestion, yearFrom: dto.yearFrom, yearTo: dto.yearTo, evidenceMode: dto.evidenceMode ?? "auto", status: "queued", creditTransactionId: tx?.id, creditCost: cost, creditAction: "generate_gaps" } });
+        const row = await db.gapAnalysis.create({ data: { id: analysisId, userId: user.id, projectId: project?.id, topic: dto.topic, researchQuestion: dto.researchQuestion, yearFrom: dto.yearFrom, yearTo: dto.yearTo, evidenceMode: dto.evidenceMode ?? "auto", status: "queued", creditTransactionId: tx?.id, creditCost: cost, creditAction: "generate_gaps", ...(brief ? { briefId: brief.id } : {}) } });
+        if (brief) await db.researchBrief.updateMany({ where: { id: brief.id, ownerId: user.id }, data: { gapAnalysisId: row.id } });
         if (selectedIds.length) await db.gapAnalysisPaper.createMany({ data: selectedIds.map((paperId, position) => ({ analysisId: row.id, paperId, position })) });
         if (synthesis) await db.projectWorkspaceRevision.create({ data: { projectId: project!.id, entityKind: "GAP_ANALYSIS_INPUT", entityId: row.id,
           version: 1, actorId: user.id, snapshot: jsonSnapshot({ synthesisRevisionId: synthesis.revisionId, synthesis }) } });

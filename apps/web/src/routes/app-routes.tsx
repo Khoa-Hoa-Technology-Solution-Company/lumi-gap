@@ -49,6 +49,8 @@ const ProjectAllocationReviewPage = lazy(() => import("@/pages/projects/project-
 const ProjectContributionReviewPage = lazy(() => import("@/pages/projects/project-contribution-review").then(m => ({ default: m.ProjectContributionReviewPage })));
 const ProjectInvitationPage = lazy(() => import("@/pages/projects/project-invitation").then((m) => ({ default: m.ProjectInvitationPage })));
 const ResearchGapsPage = lazy(() => import("@/pages/research-gaps").then((m) => ({ default: m.ResearchGapsPage })));
+const ResearchBriefsPage = lazy(() => import("@/pages/research-briefs").then((m) => ({ default: m.ResearchBriefsPage })));
+const ResearchBriefDetailPage = lazy(() => import("@/pages/research-brief-detail").then((m) => ({ default: m.ResearchBriefDetailPage })));
 const ResearchGapValidationPage = lazy(() => import("@/pages/research-gap-validation").then((m) => ({ default: m.ResearchGapValidationPage })));
 const GapClosurePage = lazy(() => import("@/pages/gap-closure").then((m) => ({ default: m.GapClosurePage })));
 const AdminSyncPage = lazy(() => import("@/pages/admin/sync").then((m) => ({ default: m.AdminSyncPage })));
@@ -229,6 +231,8 @@ export function AppRoutes() {
             <Route path="/reports" element={<ReportsListPage />} />
             <Route path="/reports/:id" element={<ReportViewerPage />} />
             <Route path="/research-gaps" element={<ResearchGapsPage />} />
+            <Route path="/research-briefs" element={<ResearchBriefsPage />} />
+            <Route path="/research-briefs/:id" element={<ResearchBriefDetailPage />} />
             <Route path="/research-gaps/validation" element={<ResearchGapValidationPage />} />
             <Route path="/gap-closure" element={<GapClosurePage />} />
             <Route path="/research-gap/discover" element={<ResearchGapDiscoverPage />} />

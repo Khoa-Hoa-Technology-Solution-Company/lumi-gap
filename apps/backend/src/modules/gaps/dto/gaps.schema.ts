@@ -15,6 +15,8 @@ export const AnalyzeGapSchema = z
     topic: z.string().trim().min(3).max(200),
     researchQuestion: ResearchQuestionSchema,
     projectId: z.string().optional(),
+    /** Research brief this analysis continues; must belong to the caller. */
+    briefId: z.string().uuid().optional(),
     synthesisRevisionId: z.string().uuid().optional(),
     projectDiscovery: z.boolean().optional(),
     analysisSetId: z.string().uuid().optional(),

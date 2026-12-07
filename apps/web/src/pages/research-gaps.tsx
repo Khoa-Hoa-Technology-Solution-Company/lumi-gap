@@ -167,6 +167,7 @@ export function ResearchGapsPage() {
   const urlTopic = searchParams.get("topic") || "";
   const urlResearchQuestion = searchParams.get("researchQuestion")?.trim().slice(0, 500) || undefined;
   const fromForecast = searchParams.get("from") === "forecast";
+  const briefId = searchParams.get("brief")?.trim() || undefined;
   const urlYear = (key: "yearFrom" | "yearTo") => {
     const value = Number(searchParams.get(key));
     return Number.isInteger(value) && value >= 1900 && value <= 2100 ? value : undefined;
@@ -378,14 +379,20 @@ export function ResearchGapsPage() {
           {t("forecast.researchBackToForecast")}
         </Link>
       )}
+      {briefId && (
+        <Link to={`/research-briefs/${encodeURIComponent(briefId)}`} className="inline-flex rounded-sm text-sm font-medium text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+          ← {t("Back to research directions")}
+        </Link>
+      )}
       {urlTopic && <TrendContextCard topic={urlTopic} topicId={searchParams.get("topicId") ?? undefined} yearFrom={urlYear("yearFrom")} yearTo={urlYear("yearTo")} />}
 
       <GapAnalysisWorkflow
-        key={JSON.stringify([urlTopic, urlResearchQuestion, urlYear("yearFrom"), urlYear("yearTo")])}
+        key={JSON.stringify([urlTopic, urlResearchQuestion, briefId, urlYear("yearFrom"), urlYear("yearTo")])}
         isAnalyzing={isPending}
         onAnalyze={handleAnalyze}
         defaultTopic={urlTopic || undefined}
         defaultResearchQuestion={urlResearchQuestion}
+        briefId={briefId}
         defaultYearFrom={urlYear("yearFrom")}
         defaultYearTo={urlYear("yearTo")}
       />

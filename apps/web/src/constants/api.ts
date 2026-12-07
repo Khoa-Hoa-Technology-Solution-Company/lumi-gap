@@ -335,6 +335,12 @@ export const API_ROUTES = {
       unblock: (id: string, paperId: string) => `/admin/tags/${id}/papers/${paperId}/unblock`,
     },
   },
+  researchBriefs: {
+    list: "/research-briefs",
+    detail: (id: string) => `/research-briefs/${id}`,
+    project: (id: string) => `/research-briefs/${id}/project`,
+    coverage: (id: string) => `/research-briefs/${id}/coverage`,
+  },
   gaps: {
     evidencePreview: "/gaps/evidence-preview",
     enrichCorpus: "/gaps/enrich-corpus",

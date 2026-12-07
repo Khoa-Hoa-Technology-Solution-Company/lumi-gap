@@ -66,7 +66,7 @@ describe("Sidebar navigation", () => {
   it("groups the research pages under Explore and Workspace", async () => {
     await render("/home");
     expect(Array.from(sidebarSection("Explore").querySelectorAll("a")).map((link) => link.getAttribute("href")))
-      .toEqual(["/trends", "/research-gaps", "/research-gap/discover", "/conferences", "/docs"]);
+      .toEqual(["/trends", "/research-gaps", "/research-briefs", "/research-gap/discover", "/conferences", "/docs"]);
     expect(Array.from(sidebarSection("Workspace").querySelectorAll("a")).map((link) => link.getAttribute("href")))
       .toEqual(["/reports", "/projects", "/bookmarks"]);
   });

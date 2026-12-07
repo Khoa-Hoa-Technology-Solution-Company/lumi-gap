@@ -53,6 +53,7 @@ import { trendEmergingViStrings } from "./trend-emerging";
 import { trendScopeViStrings } from "./trend-scope";
 import { trendVerdictViStrings } from "./trend-verdict";
 import { trendResearchLinkViStrings } from "./trend-research-links";
+import { researchBriefViDomFixes, researchBriefViStrings } from "./research-briefs";
 import { trendPeriodsViStrings } from "./trend-periods";
 import { redesignShellViStrings } from "./redesign-shell";
 import { redesignTrendsViStrings } from "./redesign-trends";
@@ -105,6 +106,7 @@ export const vi: Record<keyof typeof en, string> = {
   ...trendEmergingViStrings,
   ...trendScopeViStrings,
   ...trendResearchLinkViStrings,
+  ...researchBriefViStrings,
   ...trendPeriodsViStrings,
   ...redesignShellViStrings,
   ...redesignTrendsViStrings,
@@ -2588,5 +2590,6 @@ export const vi: Record<keyof typeof en, string> = {
   ...submissionDetailVi,
   ...mentorSharingVi,
   ...conferencesVi,
+  ...researchBriefViDomFixes,
 };
 import { creditAttributionVi } from "./credit-attribution";

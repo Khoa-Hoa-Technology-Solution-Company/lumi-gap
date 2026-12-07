@@ -126,3 +126,19 @@ export function buildForecastResearchDirections(topics: readonly ResearchTopic[]
     .map(({ direction }) => direction))
     .sort((a, b) => a.subfieldName.localeCompare(b.subfieldName, "en") || a.kind.localeCompare(b.kind, "en") || a.topicName.localeCompare(b.topicName, "en"));
 }
+
+export interface ForecastResearchTemplate {
+  kind: TrendForecastResearchKind;
+  researchQuestion: string;
+  scope: string;
+  evidenceToSeek: string;
+  searchQuery: string;
+}
+
+/** One rule-based question per lens for a topic that has no signal-derived direction; same wording as the directions. */
+export function forecastResearchTemplates(topicName: string, language: TrendForecastLanguage): ForecastResearchTemplate[] {
+  return (Object.keys(SEARCH_TERMS) as TrendForecastResearchKind[]).map((kind) => {
+    const copy = COPY[language][kind];
+    return { kind, researchQuestion: copy.question(topicName), scope: copy.scope, evidenceToSeek: copy.evidence, searchQuery: `${topicName} ${SEARCH_TERMS[kind]}` };
+  });
+}
