@@ -10,7 +10,7 @@ import type { ResearchBriefQuestion, ResearchBriefSourceSnapshot, TrendForecastL
 import { LlmContentError } from "../llm/gemini.client.js";
 import { collectAllowedNumbers, findUnsupportedNumbers, sanitizeForPrompt, truncate, UNTRUSTED_DATA_PREAMBLE } from "../llm/grounding.js";
 
-export const RESEARCH_BRIEF_QUESTIONS_PROMPT_VERSION = "research-brief-questions-v2";
+export const RESEARCH_BRIEF_QUESTIONS_PROMPT_VERSION = "research-brief-questions-v3";
 
 export const BRIEF_QUESTION_KINDS: readonly TrendForecastResearchKind[] = ["field-validation", "reproducibility", "transfer"];
 const MAX_QUESTION_CHARS = 400;
@@ -55,6 +55,8 @@ export interface BriefQuestionsInput {
   snapshot: Pick<ResearchBriefSourceSnapshot, "decisionYear" | "horizon" | "probability" | "outlook" | "signals">;
   language: TrendForecastLanguage;
   papers: BriefQuestionSeedPaper[];
+  /** AI questions suggested earlier for this brief; a "suggest again" must propose different ones. */
+  avoidQuestions?: string[];
 }
 
 export const paperAlias = (index: number) => `P${index + 1}`;
@@ -113,6 +115,13 @@ export function buildBriefQuestionsPrompt(input: BriefQuestionsInput): string {
     JSON.stringify(buildBriefMetrics(input.snapshot), null, 2),
     "<<<END_METRICS>>>",
     "",
+    ...(input.avoidQuestions?.length
+      ? [
+          "EARLIER SUGGESTIONS (the user asked for new ones: do not repeat or paraphrase them; take a different method, dataset, population or setting from the seed papers):",
+          JSON.stringify(input.avoidQuestions.map((question) => sanitizeForPrompt(question)), null, 2),
+          "",
+        ]
+      : []),
     "SEED PAPERS (cite by alias in paperIds):",
     papers.length ? papers.join("\n\n") : "(no seed papers)",
     "",
@@ -162,6 +171,8 @@ export interface ValidateBriefQuestionsContext {
   allowedNumbers: number[];
   /** Template question texts; an answer identical to one adds nothing. */
   templateQuestions: string[];
+  /** Earlier AI questions of the brief; an answer identical to one is dropped. */
+  previousQuestions?: string[];
   directionKind: TrendForecastResearchKind | null;
 }
 
@@ -196,6 +207,7 @@ export function validateBriefQuestions(raw: unknown, ctx: ValidateBriefQuestions
   const aliases = new Map(ctx.papers.map((paper, index) => [paperAlias(index), paper.id]));
   const titles = new Map(ctx.papers.flatMap((paper, index) => { const label = shortTitle(paper.title); return label ? [[paperAlias(index), label] as const] : []; }));
   const templateKeys = new Set(ctx.templateQuestions.map(fold));
+  const previousKeys = new Set((ctx.previousQuestions ?? []).map(fold));
   const seen = new Set<string>();
   const problems: string[] = [];
   const questions: ResearchBriefQuestion[] = [];
@@ -223,6 +235,7 @@ export function validateBriefQuestions(raw: unknown, ctx: ValidateBriefQuestions
     if ([question, scope, evidenceToSeek, whyNow].some(claimsResearchGap)) return void problems.push(`${label}: do not claim a research gap or that nothing exists; that is checked later.`);
     const key = fold(question);
     if (templateKeys.has(key)) return void problems.push(`${label}: identical to the template question; make it narrower.`);
+    if (previousKeys.has(fold(replaceAliasMentions(question, titles)))) return void problems.push(`${label}: repeats an earlier suggestion; propose a different angle.`);
     if (seen.has(key)) return void problems.push(`${label}: duplicate of another question.`);
     seen.add(key);
     const prose = (value: string) => replaceAliasMentions(value, titles);
@@ -246,9 +259,10 @@ export function requireBriefQuestions(raw: unknown, ctx: ValidateBriefQuestionsC
 export async function generateBriefQuestionsWithRetry<T>(
   generate: (prompt: string, options: { bypassCache?: boolean }) => Promise<T>,
   prompt: string,
+  first: { bypassCache?: boolean } = {},
 ): Promise<T> {
   try {
-    return await generate(prompt, {});
+    return await generate(prompt, first);
   } catch (error) {
     if (!(error instanceof LlmContentError)) throw error;
     return generate(`${prompt}

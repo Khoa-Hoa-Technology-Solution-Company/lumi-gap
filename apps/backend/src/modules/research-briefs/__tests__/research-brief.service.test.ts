@@ -269,6 +269,25 @@ describe("researchBriefService", () => {
         expect(mocks.refund).not.toHaveBeenCalled();
       });
 
+      it("uses the cache on a first request", async () => {
+        await researchBriefQuestionsJob.process(BRIEF);
+        expect(mocks.generateJson.mock.calls[0]![0].bypassCache).toBeFalsy();
+      });
+
+      it("skips the cache and lists the earlier questions on a suggest-again", async () => {
+        const earlier = { question: "An earlier AI question?", scope: "s", evidenceToSeek: "e", whyNow: "", paperIds: [], kind: "reproducibility", origin: "ai" };
+        mocks.prisma.researchBrief.findUnique.mockResolvedValue(queuedRow({ questions: [earlier, template] }));
+        await researchBriefQuestionsJob.process(BRIEF);
+        const first = mocks.generateJson.mock.calls[0]![0] as { bypassCache?: boolean; prompt: string };
+        expect(first.bypassCache).toBe(true);
+        expect(first.prompt).toContain("EARLIER SUGGESTIONS");
+        expect(first.prompt).toContain("An earlier AI question?");
+        const call = mocks.prisma.researchBrief.updateMany.mock.calls.find(([arg]) => arg.data.questionsStatus === "ready")![0];
+        const questions = call.data.questions as Array<{ origin: string; question: string }>;
+        expect(questions.map((item) => item.question)).not.toContain("An earlier AI question?");
+        expect(questions.map((item) => item.origin)).toEqual(["ai", "ai", "template"]);
+      });
+
       it("refunds when the answer came from the cache", async () => {
         mocks.generateJson.mockImplementation(async (args: { validate: (value: unknown) => unknown; onCacheHit: () => void }) => { args.onCacheHit(); return args.validate(aiOutput); });
         await researchBriefQuestionsJob.process(BRIEF);

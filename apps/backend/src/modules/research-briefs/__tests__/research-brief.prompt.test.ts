@@ -42,7 +42,7 @@ describe("buildBriefQuestionsPrompt", () => {
   it("neutralises delimiters inside abstracts", () => {
     expect(prompt.match(/<<<END_METRICS>>>/g)).toHaveLength(1);
   });
-  it("has a version", () => expect(RESEARCH_BRIEF_QUESTIONS_PROMPT_VERSION).toBe("research-brief-questions-v2"));
+  it("has a version", () => expect(RESEARCH_BRIEF_QUESTIONS_PROMPT_VERSION).toBe("research-brief-questions-v3"));
 });
 
 describe("validateBriefQuestions", () => {
@@ -92,5 +92,20 @@ describe("replaceAliasMentions", () => {
     const { replaceAliasMentions } = await import("../research-brief.prompt.js");
     const titles = new Map([["P3", "“Fostering Appropriate Reliance on LLMs”"]]);
     expect(replaceAliasMentions("Trong thí nghiệm của P3 và [P3], còn P9 thì không", titles)).toBe("Trong thí nghiệm của “Fostering Appropriate Reliance on LLMs” và “Fostering Appropriate Reliance on LLMs”, còn P9 thì không");
+  });
+});
+
+describe("suggest again", () => {
+  it("lists earlier suggestions in the prompt only when there are some", () => {
+    expect(buildBriefQuestionsPrompt(input)).not.toContain("EARLIER SUGGESTIONS");
+    const prompt = buildBriefQuestionsPrompt({ ...input, avoidQuestions: ["Can method A be reproduced on dataset B?"] });
+    expect(prompt).toContain("EARLIER SUGGESTIONS");
+    expect(prompt).toContain("Can method A be reproduced on dataset B?");
+  });
+
+  it("drops an answer that repeats an earlier suggestion", () => {
+    const out = validateBriefQuestions({ questions: [good(), good({ question: "Does method A transfer to setting C?" })] }, { ...ctx, previousQuestions: ["can method a be reproduced on dataset b"] });
+    expect(out.questions.map((item) => item.question)).toEqual(["Does method A transfer to setting C?"]);
+    expect(out.problems.join(" ")).toContain("earlier suggestion");
   });
 });
