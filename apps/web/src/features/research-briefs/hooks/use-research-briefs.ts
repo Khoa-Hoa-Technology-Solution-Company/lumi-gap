@@ -25,6 +25,8 @@ export function useResearchBrief(id: string | undefined) {
       const status = query.state.data?.questionsStatus;
       return status === "queued" || status === "running" ? 3000 : false;
     },
+    // Question generation takes a few seconds; keep polling when the user switches tabs so the result is there on return.
+    refetchIntervalInBackground: true,
   });
 }
 
