@@ -6,11 +6,11 @@ function createMockPrisma(overrides: {
   snapshotRecords?: Array<{ id: string; kind: string; version: number; content: unknown; createdAt: Date }>;
   attributionCheck?: { id: string; status: string; createdAt: Date } | null;
   declaredConflictCount?: number;
-  latestAiPreReview?: {
+  aiPreReviews?: Array<{
+    rawStructuredOutput: { sourceRevisionId: string };
     citationIssues?: string[];
     unsupportedClaims?: string[];
-    reviewFocusAreas?: string[];
-  } | null;
+  }>;
 } = {}) {
   return {
     mentorAccess: {
@@ -26,7 +26,7 @@ function createMockPrisma(overrides: {
       count: vi.fn().mockResolvedValue(overrides.declaredConflictCount ?? 0),
     },
     aiPreReview: {
-      findFirst: vi.fn().mockResolvedValue(overrides.latestAiPreReview ?? null),
+      findMany: vi.fn().mockResolvedValue(overrides.aiPreReviews ?? []),
     },
   };
 }
@@ -136,10 +136,18 @@ describe("Compact Research Integrity — Backend Sanitization & Evidence Scoping
           },
         },
       ],
-      latestAiPreReview: {
-        citationIssues: ["Citation [4] year mismatch", "Unverified DOI in Ref [9]", "Third note trimmed"],
-        unsupportedClaims: ["Claim in Section 3 lacks control baseline"],
-      },
+      aiPreReviews: [
+        {
+          rawStructuredOutput: { sourceRevisionId: "rev-v3" },
+          citationIssues: ["Private note from a newer revision"],
+          unsupportedClaims: ["Claim from a newer revision", "Another unrelated claim"],
+        },
+        {
+          rawStructuredOutput: { sourceRevisionId: "rev-v2" },
+          citationIssues: ["Citation [4] year mismatch", "Unverified DOI in Ref [9]", "Third note trimmed"],
+          unsupportedClaims: ["Claim in Section 3 lacks control baseline"],
+        },
+      ],
     });
 
     const evidence = await buildScopedIntegrityEvidence({

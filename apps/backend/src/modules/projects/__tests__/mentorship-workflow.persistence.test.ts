@@ -552,7 +552,12 @@ describe.skipIf(!enabled).sequential("complete mentorship consent, access and de
     expect(await canAccessProjectAsMentor(project, mentor)).toBe(false); await expect(service.workspace(project, mentor)).rejects.toMatchObject({ statusCode: 403 });
     expect((await access.feedback(project, owner, grant.id)).items[0].body).toBe("Preserve this guidance");
     expect(await db.auditLog.count({ where: { actionName: "MENTORSHIP_ENDED", targetRecordId: id } })).toBe(1);
-    expect(await db.notification.count({ where: { type: "MENTORSHIP_ENDED", targetUuid: project } })).toBe(1);
+    const notifications = await db.notification.findMany({
+      where: { type: "MENTORSHIP_ENDED", targetUuid: project },
+      select: { userId: true },
+    });
+    const otherParty = party === "owner" ? mentor : owner;
+    expect(notifications.map(notification => notification.userId).sort()).toEqual([otherParty, member].sort());
   });
   it("keeps termination reasons private while ordinary team members retain relationship history", async () => {
     const request = await invite(), accepted = await service.accept(project, request.id, mentor);

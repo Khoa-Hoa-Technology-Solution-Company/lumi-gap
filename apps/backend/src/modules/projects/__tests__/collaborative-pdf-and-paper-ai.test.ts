@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PDFDocument } from "pdf-lib";
+import { renderNotification, type NotificationTextFields } from "../../notifications/notification-messages.js";
 import {
   extractNormalizedDoisFromPdf,
   hasDangerousPdfActiveContent,
@@ -12,7 +13,7 @@ const mockState = vi.hoisted(() => ({
   projectStatus: "ACTIVE",
   events: [] as Array<{ type: string; kind: string; id: string }>,
   ledgerCalls: [] as Array<Record<string, unknown>>,
-  notifications: [] as Array<Record<string, unknown>>,
+  notifications: [] as Array<NotificationTextFields & { userId: string; type: string }>,
 }));
 
 vi.mock("../workspace-access.js", () => ({
@@ -43,7 +44,7 @@ vi.mock("../../audit/research-ledger.service.js", () => ({
 
 vi.mock("../../notifications/notification.service.js", () => ({
   notificationService: {
-    create: vi.fn(async (input: Record<string, unknown>) => {
+    create: vi.fn(async (input: (typeof mockState.notifications)[number]) => {
       mockState.notifications.push(input);
     }),
   },
@@ -151,9 +152,18 @@ describe("projectSourcesService.upload collaborative workflow, deduplication, an
     expect(mockState.notifications[0]).toMatchObject({
       userId: REVIEWER_A,
       type: "project_source_pdf_uploaded",
-      title: "Đã có PDF toàn văn mới",
+      messageKey: "projects.paper_pdf_added",
+      messageParams: { paper: "Clinical Retrieval Paper" },
     });
-    expect(String(mockState.notifications[0]?.message)).toContain("Nội dung đánh giá hiện tại của bạn vẫn được giữ nguyên");
+    const notification = mockState.notifications[0]!;
+    expect(renderNotification(notification, "vi")).toEqual({
+      title: "Đã có PDF toàn văn",
+      message: "Một thành viên đã bổ sung PDF cho bài Clinical Retrieval Paper. Bản đánh giá của bạn vẫn được lưu.",
+    });
+    expect(renderNotification(notification, "en")).toEqual({
+      title: "A paper PDF is available",
+      message: "A teammate added a PDF for Clinical Retrieval Paper. Your review is unchanged.",
+    });
 
     // 2. Duplicate upload of same PDF returns prior file without duplicating row, event, or notification
     const second = await projectSourcesService.upload(PROJECT_ID, REVIEWER_A, PAPER_ID, validPdf);
