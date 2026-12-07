@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LensCoverage } from "@trend/shared-types";
-import { buildLensCoverage, coverageWindow, lensMedians, lensSearchClause, opportunityLabel, storedCoverage } from "../trend-forecast-coverage.js";
+import { MIN_MEDIAN_FIGURES, buildLensCoverage, coverageWindow, lensMedians, lensSearchClause, opportunityLabel, storedCoverage } from "../trend-forecast-coverage.js";
 
 const at = new Date("2026-12-07T00:00:00Z");
 const cov = (kind: LensCoverage["kind"], coverage: number | null): LensCoverage => ({ kind, yearFrom: 2023, yearTo: 2025, topicPapers: 100, lensPapers: Math.round((coverage ?? 0) * 100), coverage, searchTerms: [], computedAt: at.toISOString() });
@@ -40,21 +40,28 @@ describe("opportunityLabel", () => {
     expect(opportunityLabel("possible", cov("transfer", 0.05), 0.05)).toBe("rising_covered");
     expect(opportunityLabel("unlikely", cov("transfer", 0.01), 0.05)).toBe("unclear_momentum");
     expect(opportunityLabel("likely", null, 0.05)).toBe("coverage_unknown");
-    expect(opportunityLabel("likely", cov("transfer", 0.01), null)).toBe("coverage_unknown");
+    expect(opportunityLabel("likely", cov("transfer", 0.01), null)).toBe("coverage_not_comparable");
+    expect(opportunityLabel("likely", cov("transfer", null), null)).toBe("coverage_unknown");
+    expect(opportunityLabel("unlikely", cov("transfer", 0.01), null)).toBe("unclear_momentum");
   });
 });
 
 describe("lensMedians", () => {
-  it("computes a median per lens over directions that have a figure", () => {
+  it("computes a median per lens over directions that have a figure, when there are at least 5", () => {
     const medians = lensMedians([
-      { kind: "transfer", coverage: cov("transfer", 0.1) },
-      { kind: "transfer", coverage: cov("transfer", 0.3) },
+      ...[0.1, 0.3, 0.2, 0.4, 0.05].map((value) => ({ kind: "transfer" as const, coverage: cov("transfer", value) })),
       { kind: "transfer", coverage: null },
       { kind: "reproducibility", coverage: cov("reproducibility", 0.02) },
     ]);
     expect(medians.get("transfer")).toBeCloseTo(0.2);
-    expect(medians.get("reproducibility")).toBe(0.02);
+    expect(MIN_MEDIAN_FIGURES).toBe(5);
+    expect(medians.get("reproducibility")).toBeNull();
     expect(medians.get("field-validation")).toBeNull();
+  });
+
+  it("returns null with four figures", () => {
+    const items = [0.1, 0.2, 0.3, 0.4].map((value) => ({ kind: "transfer" as const, coverage: cov("transfer", value) }));
+    expect(lensMedians(items).get("transfer")).toBeNull();
   });
 });
 

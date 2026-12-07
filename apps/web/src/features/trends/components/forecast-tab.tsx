@@ -16,6 +16,8 @@ import { useAuthStore } from "@/stores/auth-store";
 import { formatNumber } from "@/utils";
 import { ForecastFieldOverview } from "./forecast-field-overview";
 import { useCreateResearchBrief } from "@/features/research-briefs/hooks/use-research-briefs";
+import { englishCoverageTranslate } from "../coverage-format";
+import { TIE_NOTE_MIN_GROUP, probabilityTies, tiedWithOthers } from "../forecast-format";
 import { ForecastResearchDirections, briefPendingKey, type CoverageTranslate, type ForecastBriefActions } from "./forecast-research-directions";
 import { TextList } from "./forecast-text-list";
 import { useRefreshTrendForecast, useTrendForecast } from "../hooks/use-trends";
@@ -157,6 +159,9 @@ function ForecastContent({ data, t, tc, language, brief }: { data: TrendForecast
   const researchDirections = data.researchDirections ?? [];
   const researchSubfields = new Set(researchDirections.map((direction) => direction.subfieldName));
   const rankedIds = new Set(ranked.map((topic) => topic.topicId));
+  // The API lists only the top topics; the subfield stats span every eligible topic of the run, so they give the real total.
+  const eligibleTopics = (data.subfields ?? []).reduce((sum, subfield) => sum + subfield.topics, 0);
+  const topicRanks = new Map(ranked.map((topic) => [topic.topicId, { rank: topic.rank, total: Math.max(eligibleTopics, ranked.length) }]));
   const focusTopic = (topicId: string) => {
     setOpenId(topicId);
     setTimeout(() => document.getElementById(`forecast-topic-${topicId}`)?.scrollIntoView?.({ behavior: "smooth", block: "center" }), 0);
@@ -199,9 +204,10 @@ function ForecastContent({ data, t, tc, language, brief }: { data: TrendForecast
         t={t}
         tc={tc}
         brief={brief}
+        topicRanks={topicRanks}
       />
       <TrackRecordCard data={data} t={t} />
-      <RankedTable topics={ranked} t={t} openId={openId} onOpenChange={setOpenId} brief={brief} />
+      <RankedTable topics={ranked} t={t} tc={tc ?? englishCoverageTranslate} language={language} openId={openId} onOpenChange={setOpenId} brief={brief} />
       {flagged.length > 0 && <FlaggedSection topics={flagged} t={t} />}
     </>
   );
@@ -240,7 +246,9 @@ function TrackRecordCard({ data, t }: { data: TrendForecastResponse; t: Translat
   );
 }
 
-function RankedTable({ topics, t, openId, onOpenChange: setOpenId, brief }: { topics: TrendForecastTopic[]; t: TranslateForecast; openId: string | null; onOpenChange: (id: string | null) => void; brief?: ForecastBriefActions }) {
+function RankedTable({ topics, t, tc, language, openId, onOpenChange: setOpenId, brief }: { topics: TrendForecastTopic[]; t: TranslateForecast; tc: CoverageTranslate; language: UiLanguageCode; openId: string | null; onOpenChange: (id: string | null) => void; brief?: ForecastBriefActions }) {
+  const ties = probabilityTies(topics, formatForecastProbability);
+  const scoreFormat = new Intl.NumberFormat(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return (
     <section className="rounded-xl border border-border bg-card shadow-sm">
       <div className="overflow-x-auto">
@@ -251,6 +259,7 @@ function RankedTable({ topics, t, openId, onOpenChange: setOpenId, brief }: { to
               <th scope="col" className="px-3 py-2 font-medium">{t("forecast.rank")}</th>
               <th scope="col" className="px-3 py-2 font-medium">{t("forecast.topic")}</th>
               <th scope="col" className="px-3 py-2 font-medium">{t("forecast.probability")}</th>
+              <th scope="col" className="px-3 py-2 font-medium" title={tc("Forecast model score title")}>{tc("Forecast model score column")}</th>
               <th scope="col" className="px-3 py-2 font-medium">{t("forecast.outlook")}</th>
               <th scope="col" className="px-3 py-2 font-medium">{t("forecast.firstHalf")}</th>
               <th scope="col" className="px-3 py-2 font-medium">{t("forecast.lastYear")}</th>
@@ -283,7 +292,19 @@ function RankedTable({ topics, t, openId, onOpenChange: setOpenId, brief }: { to
                       <div className="font-medium text-foreground">{topic.topicName}</div>
                       {topic.subfieldName && <div className="text-xs text-muted-foreground">{topic.subfieldName}</div>}
                     </td>
-                    <td className="px-3 py-2 font-mono">{formatForecastProbability(topic.probability)}</td>
+                    <td className="px-3 py-2 font-mono">
+                      {formatForecastProbability(topic.probability)}
+                      {tiedWithOthers(ties, formatForecastProbability(topic.probability)) > 0 && (
+                        <div
+                          data-testid="forecast-tie-marker"
+                          className="font-sans text-xs font-normal text-muted-foreground"
+                          title={tc("Forecast tie title", { count: tiedWithOthers(ties, formatForecastProbability(topic.probability)) })}
+                        >
+                          {tc("Forecast tie same as others", { count: tiedWithOthers(ties, formatForecastProbability(topic.probability)) })}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 font-mono text-xs" data-testid="forecast-model-score">{scoreFormat.format(topic.rawProbability)}</td>
                     <td className="px-3 py-2">
                       <span className={`inline-flex rounded-pill px-2.5 py-0.5 text-xs font-medium ${OUTLOOK_STYLE[topic.outlook]}`}>{t(OUTLOOK_LABELS[topic.outlook])}</span>
                     </td>
@@ -310,7 +331,7 @@ function RankedTable({ topics, t, openId, onOpenChange: setOpenId, brief }: { to
                   </tr>
                   {open && (
                     <tr className="border-b border-border/60 bg-surface-2/50">
-                      <td colSpan={brief ? 11 : 10} className="px-5 py-4">
+                      <td colSpan={brief ? 12 : 11} className="px-5 py-4">
                         <TopicDetail topic={topic} t={t} />
                       </td>
                     </tr>
@@ -321,6 +342,11 @@ function RankedTable({ topics, t, openId, onOpenChange: setOpenId, brief }: { to
           </tbody>
         </table>
       </div>
+      {ties.largest && ties.largest.count >= TIE_NOTE_MIN_GROUP && (
+        <p data-testid="forecast-tie-note" className="border-t border-border px-4 py-2 text-xs text-muted-foreground">
+          {tc("Forecast tie note", { count: ties.largest.count, percent: ties.largest.label })}
+        </p>
+      )}
       <p className="border-t border-border px-4 py-2 text-xs text-muted-foreground">{t("forecast.shareNote")}</p>
     </section>
   );

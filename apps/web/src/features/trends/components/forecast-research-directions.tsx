@@ -46,9 +46,11 @@ interface ForecastResearchDirectionsProps {
   /** Translator for the coverage strings; English source strings when omitted. */
   tc?: CoverageTranslate;
   brief?: ForecastBriefActions;
+  /** Rank of each ranked forecast topic by topicId, with the number of ranked topics. */
+  topicRanks?: ReadonlyMap<string, { rank: number; total: number }>;
 }
 
-export function ForecastResearchDirections({ directions, subfield, onSubfieldChange, contentLanguage, t, tc = englishCoverageTranslate, brief }: ForecastResearchDirectionsProps) {
+export function ForecastResearchDirections({ directions, subfield, onSubfieldChange, contentLanguage, t, tc = englishCoverageTranslate, brief, topicRanks }: ForecastResearchDirectionsProps) {
   const [topicId, setTopicId] = useState<string>();
   const [view, setView] = useState<"explore" | "my-area">("explore");
   const [sort, setSort] = useState<DirectionSort>("look-first");
@@ -122,7 +124,7 @@ export function ForecastResearchDirections({ directions, subfield, onSubfieldCha
               </li>
             ))}
           </ul>
-          <DirectionDetail direction={active} contentLanguage={contentLanguage} t={t} tc={tc} brief={brief} />
+          <DirectionDetail direction={active} contentLanguage={contentLanguage} t={t} tc={tc} brief={brief} rank={topicRanks?.get(active.topicId)} />
         </div>
       ) : (
         <p className="px-5 py-4 text-sm text-muted-foreground">{directions.length > 0 && inArea.length === 0 && view === "my-area" ? tc("Coverage no match") : t("forecast.researchEmpty")}</p>
@@ -200,7 +202,7 @@ function CoverageControls({ tc, view, onView, sort, onSort, filter, onFilter, su
   );
 }
 
-function CoverageAxes({ direction, language, t, tc }: { direction: TrendForecastResearchDirection; language: TrendForecastLanguage; t: TranslateForecast; tc: CoverageTranslate }) {
+function CoverageAxes({ direction, language, t, tc, rank }: { direction: TrendForecastResearchDirection; language: TrendForecastLanguage; t: TranslateForecast; tc: CoverageTranslate; rank?: { rank: number; total: number } }) {
   const { coverage, lensMedianCoverage, probability, outlook } = direction;
   const note = coverage
     ? tc("Coverage estimate note with terms", { terms: coverage.searchTerms.join(", ") })
@@ -212,11 +214,15 @@ function CoverageAxes({ direction, language, t, tc }: { direction: TrendForecast
         <p className="mt-1 text-foreground" data-axis="momentum">
           {probability === undefined ? "—" : formatCoveragePercent(probability >= 0.99 ? 0.99 : Math.max(0.01, probability), language)}
           {outlook && ` · ${t(OUTLOOK_KEYS[outlook])}`}
+          {rank && ` · ${tc("Forecast momentum rank", { rank: rank.rank, total: rank.total })}`}
         </p>
       </div>
       <div>
         <h5 className="font-semibold text-foreground-2">{tc("Coverage axis label")}</h5>
         <p className="mt-1 text-foreground" data-axis="coverage" title={note}>{coverage ? coverageSummary(coverage, language, tc) : tc("Coverage figure missing")}</p>
+        {coverage && coverage.coverage !== null && (lensMedianCoverage === null || lensMedianCoverage === undefined) && (
+          <p className="text-muted-foreground">{tc("Coverage lens median too few")}</p>
+        )}
         {coverage && lensMedianCoverage !== null && lensMedianCoverage !== undefined && (
           <p className="text-muted-foreground">{tc("Coverage lens median", { percent: formatCoveragePercent(lensMedianCoverage, language) })}</p>
         )}
@@ -226,12 +232,13 @@ function CoverageAxes({ direction, language, t, tc }: { direction: TrendForecast
   );
 }
 
-function DirectionDetail({ direction, contentLanguage, t, tc, brief }: {
+function DirectionDetail({ direction, contentLanguage, t, tc, brief, rank }: {
   direction: TrendForecastResearchDirection;
   contentLanguage: TrendForecastLanguage;
   t: TranslateForecast;
   tc: CoverageTranslate;
   brief?: ForecastBriefActions;
+  rank?: { rank: number; total: number };
 }) {
   const pending = brief?.pendingKey === briefPendingKey(direction.topicId, direction.kind);
   const targets = getForecastResearchTargets(direction);
@@ -245,7 +252,7 @@ function DirectionDetail({ direction, contentLanguage, t, tc, brief }: {
         {direction.researchQuestion}
       </h4>
       <OpportunityBadgeRow direction={direction} tc={tc} />
-      <CoverageAxes direction={direction} language={contentLanguage} t={t} tc={tc} />
+      <CoverageAxes direction={direction} language={contentLanguage} t={t} tc={tc} rank={rank} />
       <div className="mt-3 border-y border-border py-2">
         <h5 className="text-xs font-semibold text-foreground-2">{t("forecast.researchSignals")}</h5>
         <dl className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-xs">

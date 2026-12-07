@@ -821,7 +821,13 @@ export interface LensCoverage {
  * Where a direction stands on the two axes: forecast momentum (outlook likely/possible) and coverage relative to the
  * median of the same lens across the run's directions. "Where to look first", never a gap verdict.
  */
-export type OpportunityLabel = "rising_low_coverage" | "rising_covered" | "unclear_momentum" | "coverage_unknown";
+export type OpportunityLabel =
+  | "rising_low_coverage"
+  | "rising_covered"
+  /** Rising and has a figure, but fewer than 5 directions of this lens have one, so there is nothing to compare with. */
+  | "coverage_not_comparable"
+  | "unclear_momentum"
+  | "coverage_unknown";
 
 /** A question to investigate using literature, selected using contrasts in the forecast signals. */
 export interface TrendForecastResearchDirection {
