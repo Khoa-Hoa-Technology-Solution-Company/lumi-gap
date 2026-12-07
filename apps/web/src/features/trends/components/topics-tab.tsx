@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, type ReactNode } from "react";
 import { ResponsiveContainer, Area, AreaChart } from "recharts";
 import type { TrendSizeBand, TrendingTopic, TrendsOverview, YearlyCount } from "@trend/shared-types";
 import { type RisingKeywordRow, type TrendBarChartDatum } from "./trends-shared.components";
@@ -37,7 +37,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
-type TrendTabId = "overview" | "topics" | "dataset" | "compare" | "ai";
+import type { TrendTabId } from "../../../pages/trends.url";
 
 interface TopicsTabProps {
   data: TrendsOverview;
@@ -51,6 +51,8 @@ interface TopicsTabProps {
   setSelectedTopics: (topics: string[]) => void;
   setActiveTab: (tab: TrendTabId) => void;
   setFocusTopic: (topic: string) => void;
+  /** Panel of the focused topic (trend evidence + AI explanation); the page passes it only while a topic is focused. */
+  focusPanel?: ReactNode;
   /** Verdict shown in the topic table ("all" = every tested topic). */
   verdictFilter: VerdictFilter;
   setVerdictFilter: (value: VerdictFilter) => void;
@@ -85,6 +87,7 @@ export function TopicsTab({
   setSelectedTopics,
   setActiveTab,
   setFocusTopic,
+  focusPanel,
   verdictFilter,
   setVerdictFilter,
   sizeBands,
@@ -164,7 +167,6 @@ export function TopicsTab({
 
   const handleExplain = (topic: string) => {
     setFocusTopic(topic);
-    setActiveTab("ai");
     toast.success(`Loaded "${topic}" for AI analysis explanation.`);
   };
 
@@ -193,6 +195,7 @@ export function TopicsTab({
   return (
     <TooltipProvider delayDuration={150}>
       <div className="space-y-6">
+        {focusPanel}
         {/* 1. Workflow Header Guide */}
         <div className="bg-surface-2 border border-border rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 select-none">
           <div className="space-y-1">

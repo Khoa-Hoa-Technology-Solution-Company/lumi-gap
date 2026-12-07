@@ -15,6 +15,7 @@ vi.mock("@/features/trends/hooks/use-trends", () => ({
   useTrendRelationships: () => ({}),
   useExplainTrend: () => ({}),
   useTrendExplainHistory: () => ({}),
+  useTrendEmerging: () => ({}),
 }));
 
 vi.mock("@/features/trends/components/forecast-tab", () => ({
@@ -23,24 +24,25 @@ vi.mock("@/features/trends/components/forecast-tab", () => ({
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-it("opens the stored forecast when the overview cannot load", async () => {
+it("opens the stored forecast by default and loads the overview only for the other tabs", async () => {
   await loadDictionary("en");
   window.localStorage.setItem("lumigap.uiLanguage", "en");
   const container = document.createElement("div");
   const root = createRoot(container);
   try {
     await act(async () => root.render(
-      <MemoryRouter initialEntries={["/trends?tab=forecast"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter initialEntries={["/trends"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <I18nProvider><TrendsPage /></I18nProvider>
       </MemoryRouter>,
     ));
 
     expect(container.querySelector('[role="tabpanel"]')?.textContent).toContain("Stored forecast content");
     expect(overview).toHaveBeenCalledWith(expect.any(Object), { enabled: false });
-    const overviewTab = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
-      .find((button) => button.id === "trends-tab-overview");
-    expect(overviewTab).toBeTruthy();
-    act(() => overviewTab?.click());
+    const tabs = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    expect(tabs.map((button) => button.id)).toEqual(["trends-tab-forecast", "trends-tab-topics", "trends-tab-compare"]);
+    expect(tabs.map((button) => button.textContent)).toEqual(["Forecast", "Topics", "Compare"]);
+    expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
+    act(() => tabs[1]?.click());
     expect(overview).toHaveBeenCalledWith(expect.any(Object), { enabled: true });
     expect(container.querySelector('[role="tabpanel"]')?.textContent).toContain("Failed to load trends data.");
   } finally {

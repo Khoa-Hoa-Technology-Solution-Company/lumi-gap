@@ -33,7 +33,7 @@ export function getTopicActionTargets(topic: string, window?: TrendYearWindow, o
     search: build("/home", { q: topic }),
     gaps: build("/research-gaps", { topic, ...id }),
     compare: build("/trends", { tab: "compare", compare: topic }),
-    explain: build("/trends", { tab: "ai", focus: topic, ...(openalexTopicId ? { focusTopicId: openalexTopicId } : {}) }),
+    explain: build("/trends", { tab: "topics", focus: topic, ...(openalexTopicId ? { focusTopicId: openalexTopicId } : {}) }),
     report: build("/reports", { topic, create: "true" }),
   };
 }

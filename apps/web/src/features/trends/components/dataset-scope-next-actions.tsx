@@ -2,7 +2,7 @@ import React from "react";
 import { buildTrendScopedUrl } from "../trend-navigation";
 import { Compass, TrendingUp, GitCompare, Search, FileText, ChevronRight, Filter, Globe, Loader2 } from "lucide-react";
 
-type DatasetTrendTab = "overview" | "topics" | "dataset" | "compare" | "ai";
+import type { TrendTabId as DatasetTrendTab } from "../../../pages/trends.url";
 
 interface DatasetScopeNextActionsProps {
   yearFrom: number;

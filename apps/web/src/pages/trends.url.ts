@@ -4,13 +4,35 @@ import { DEFAULT_TREND_SORT, DEFAULT_TREND_YEAR_FROM, DEFAULT_TREND_YEAR_TO, typ
 export const DEFAULT_TREND_MIN_PAPERS = 2;
 
 /** Tabs of the trends page; the first one is the default and is left out of the URL. */
-export const TREND_TAB_IDS = ["overview", "topics", "periods", "dataset", "compare", "emerging", "forecast", "ai"] as const;
+export const TREND_TAB_IDS = ["forecast", "topics", "compare"] as const;
 export type TrendTabId = (typeof TREND_TAB_IDS)[number];
+export const DEFAULT_TREND_TAB: TrendTabId = "forecast";
 
-/** `?tab=` -> a tab; "scope" is the old name of "dataset", anything unknown opens the overview. */
-export function parseTrendTab(tab: string | null | undefined): TrendTabId {
-  if (tab === "scope") return "dataset";
-  return (TREND_TAB_IDS as readonly string[]).includes(tab ?? "") ? (tab as TrendTabId) : "overview";
+/** A `?tab=` value resolved to a visible tab, plus what an old link asked for inside the forecast tab. */
+export interface ParsedTrendTab {
+  tab: TrendTabId;
+  /** Old `dataset` / `scope` links: open the "Data & method" sheet. */
+  openDataMethod: boolean;
+  /** Old `emerging` links: expand the early-signals section and scroll to it. */
+  openEarlySignals: boolean;
+}
+
+/**
+ * `?tab=` -> a tab. Tabs that were merged away keep working: overview -> forecast, periods -> topics, ai -> topics
+ * (the focus parameters stay), dataset / scope -> forecast with the Data & method sheet, emerging -> forecast with the
+ * early signals expanded. Anything unknown opens the forecast.
+ */
+export function parseTrendTab(tab: string | null | undefined): ParsedTrendTab {
+  const result = (next: TrendTabId, flags: Partial<Omit<ParsedTrendTab, "tab">> = {}): ParsedTrendTab => ({
+    tab: next, openDataMethod: false, openEarlySignals: false, ...flags,
+  });
+  switch (tab) {
+    case "topics": case "periods": case "ai": return result("topics");
+    case "compare": return result("compare");
+    case "dataset": case "scope": return result("forecast", { openDataMethod: true });
+    case "emerging": return result("forecast", { openEarlySignals: true });
+    default: return result("forecast");
+  }
 }
 
 /** Everything the trends page keeps in its URL, so a reload or a shared link restores the same view. */
@@ -21,7 +43,7 @@ export interface TrendsPageUrlState {
   minPapers: number;
   activeTab: string;
   verdictFilter: string;
-  /** Topic chosen for the AI tab (`?focus=`); empty when the page picks one itself. */
+  /** Topic focused on the Topics tab (`?focus=`, also the old AI tab's parameter); empty when none is focused. */
   focusTopic: string;
   /** OpenAlex id of the focus topic (`?focusTopicId=`), kept only while that topic is focused. */
   focusTopicId?: string;
@@ -56,7 +78,7 @@ export function buildTrendsPageParams(state: TrendsPageUrlState): URLSearchParam
   if (state.yearTo !== DEFAULT_TREND_YEAR_TO) params.set("yearTo", String(state.yearTo));
   if (state.sortBy !== DEFAULT_TREND_SORT) params.set("sortBy", state.sortBy);
   if (state.minPapers !== DEFAULT_TREND_MIN_PAPERS) params.set("minPapers", String(state.minPapers));
-  if (state.activeTab !== "overview") params.set("tab", state.activeTab);
+  if (state.activeTab !== DEFAULT_TREND_TAB) params.set("tab", state.activeTab);
   if (state.activeTab === "topics" && state.verdictFilter !== "all") params.set("verdict", state.verdictFilter);
   const focus = state.focusTopic.trim();
   if (focus) params.set("focus", focus);

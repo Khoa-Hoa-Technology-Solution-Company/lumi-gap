@@ -18,7 +18,7 @@ import { ForecastFieldOverview } from "./forecast-field-overview";
 import { useCreateResearchBrief } from "@/features/research-briefs/hooks/use-research-briefs";
 import { englishCoverageTranslate } from "../coverage-format";
 import { TIE_NOTE_MIN_GROUP, probabilityTies, tiedWithOthers } from "../forecast-format";
-import { ForecastResearchDirections, briefPendingKey, type CoverageTranslate, type ForecastBriefActions } from "./forecast-research-directions";
+import { ForecastResearchDirections, briefPendingKey, type CoverageTranslate, type ForecastBriefActions, type ForecastTrendActions } from "./forecast-research-directions";
 import { TextList } from "./forecast-text-list";
 import { useRefreshTrendForecast, useTrendForecast } from "../hooks/use-trends";
 
@@ -44,8 +44,16 @@ const OUTLOOK_STYLE: Record<TrendForecastOutlook, string> = {
   unlikely: "bg-surface-3 text-foreground-2",
 };
 
+export interface ForecastTabProps {
+  /** Opens the Topics tab on a direction's topic. */
+  onViewEvidence?: (topicName: string, topicId: string) => void;
+  /** Topic names picked for the comparison. */
+  compareTopics?: readonly string[];
+  onToggleCompare?: (topicName: string) => void;
+}
+
 /** "Forecast" tab: statistical forecast of which topics will grow fastest. Mounted only while the tab is open. */
-export function ForecastTab() {
+export function ForecastTab({ onViewEvidence, compareTopics, onToggleCompare }: ForecastTabProps = {}) {
   const { language, t } = useI18n();
   const lang: TrendForecastLanguage = language === "vi" ? "vi" : "en";
   const isAdmin = useAuthStore((state) => state.user?.role === "admin");
@@ -65,6 +73,19 @@ export function ForecastTab() {
         onError: () => toast.error(t("Could not create the research brief. Try again.")),
         onSettled: () => setPendingKey(null),
       });
+    },
+  } : undefined;
+  const trend: ForecastTrendActions | undefined = onViewEvidence && onToggleCompare ? {
+    onViewEvidence,
+    compareTopics: compareTopics ?? [],
+    onToggleCompare,
+    labels: {
+      evidence: t("Trends view evidence"),
+      evidenceAria: (topic) => t("Trends view evidence aria", { topic }),
+      addCompare: t("Trends add to compare"),
+      removeCompare: t("Trends remove from compare"),
+      addCompareAria: (topic) => t("Trends compare aria", { topic }),
+      removeCompareAria: (topic) => t("Trends uncompare aria", { topic }),
     },
   } : undefined;
   const onRefresh = isAdmin
@@ -87,6 +108,7 @@ export function ForecastTab() {
       refreshing={refresh.isPending}
       queued={refresh.isSuccess}
       brief={brief}
+      trend={trend}
     />
   );
 }
@@ -107,10 +129,12 @@ export interface ForecastPanelProps {
   queued?: boolean;
   /** Present when research briefs can be created from this forecast. */
   brief?: ForecastBriefActions;
+  /** Present when the page can open a topic's evidence or comparison. */
+  trend?: ForecastTrendActions;
 }
 
 /** Presentational part of the tab, without the request, so it can be rendered with a given response. */
-export function ForecastPanel({ language, t, tc, data, isLoading, isError, onRetry, onRefresh, refreshing, queued, brief }: ForecastPanelProps) {
+export function ForecastPanel({ language, t, tc, data, isLoading, isError, onRetry, onRefresh, refreshing, queued, brief, trend }: ForecastPanelProps) {
   return (
     <div className="space-y-5" data-testid="forecast-tab" data-no-i18n>
       {onRefresh && (
@@ -137,7 +161,7 @@ export function ForecastPanel({ language, t, tc, data, isLoading, isError, onRet
           <span>{t("forecast.loading")}</span>
         </div>
       ) : data ? (
-        <ForecastContent data={data} t={t} tc={tc} language={language} brief={brief} />
+        <ForecastContent data={data} t={t} tc={tc} language={language} brief={brief} trend={trend} />
       ) : data === null ? (
         <p role="status" className="rounded-xl border border-border bg-surface-2 p-4 text-sm text-foreground-2">{t("forecast.empty")}</p>
       ) : null}
@@ -151,7 +175,7 @@ function formatDate(iso: string, language: UiLanguageCode, timeZone?: string): s
   return date.toLocaleDateString(language, { year: "numeric", month: "short", day: "numeric", timeZone });
 }
 
-function ForecastContent({ data, t, tc, language, brief }: { data: TrendForecastResponse; t: TranslateForecast; tc?: CoverageTranslate; language: UiLanguageCode; brief?: ForecastBriefActions }) {
+function ForecastContent({ data, t, tc, language, brief, trend }: { data: TrendForecastResponse; t: TranslateForecast; tc?: CoverageTranslate; language: UiLanguageCode; brief?: ForecastBriefActions; trend?: ForecastTrendActions }) {
   const ranked = data.topics.filter((topic) => !topic.flagged);
   const flagged = data.topics.filter((topic) => topic.flagged);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -204,7 +228,9 @@ function ForecastContent({ data, t, tc, language, brief }: { data: TrendForecast
         t={t}
         tc={tc}
         brief={brief}
+        trend={trend}
         topicRanks={topicRanks}
+        horizonEndYear={data.decisionYear + data.horizon}
       />
       <TrackRecordCard data={data} t={t} />
       <RankedTable topics={ranked} t={t} tc={tc ?? englishCoverageTranslate} language={language} openId={openId} onOpenChange={setOpenId} brief={brief} />
