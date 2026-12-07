@@ -322,7 +322,7 @@ describe("Lecturer Workspace UX, Contributions & Mentorship Refinement", () => {
     expect(document.body.textContent).toContain("2 thành viên");
     expect(document.body.textContent).not.toContain("Tiến độ hiện tại");
     expect(document.body.textContent).not.toContain("thành viên chưa chia sẻ hồ sơ");
-    expect(document.body.textContent).not.toContain("Hồ sơ học thuật");
+    expect(document.body.textContent).toContain("Hiện chưa có hồ sơ học thuật nào để xem.");
     expect(document.querySelector('[data-testid="team-dossier-member"]')).toBeNull();
     expect(document.body.textContent).not.toContain("Tài liệu giới thiệu được chia sẻ");
 

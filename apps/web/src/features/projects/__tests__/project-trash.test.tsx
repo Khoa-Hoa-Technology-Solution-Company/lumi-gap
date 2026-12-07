@@ -41,6 +41,7 @@ vi.mock("../hooks/use-projects", () => ({
   useRestoreProject: () => ({ mutateAsync: mocks.restore, isPending: false }),
   useDeleteProject: () => ({ mutateAsync: mocks.softDelete, isPending: false }),
   usePermanentDeleteProject: () => ({ mutateAsync: mocks.permanentDelete, isPending: false }),
+  useProjectLeaveImpact: () => ({ data: undefined, isLoading: false }),
   useLeaveProject: () => ({ mutateAsync: mocks.leave, isPending: false }),
   useUpdateProject: () => ({ mutateAsync: mocks.update, isPending: false }),
 }));

@@ -19,8 +19,8 @@ const base: MentorAccessWorkspace = {
 const emptyPage = { items: [], page: 1, pageSize: 20, total: 0, hasNext: false };
 let host: HTMLDivElement, root: Root, client: QueryClient;
 async function tick() { await act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); }); }
-async function mount() { await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/academic-support/projects/project?view=resources"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Routes><Route path="/academic-support/projects/:projectId" element={<MentorProjectPage />} /></Routes></MemoryRouter></QueryClientProvider>)); await tick(); await tick(); }
-async function mountEmbedded() { await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/mentor-workspace?view=project&projectId=project&section=resources"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><MentorProjectPage embedded /></MemoryRouter></QueryClientProvider>)); await tick(); await tick(); }
+async function mount() { await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/academic-support/projects/project?tab=papers&mentorShare=abstract"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Routes><Route path="/academic-support/projects/:projectId" element={<MentorProjectPage />} /></Routes></MemoryRouter></QueryClientProvider>)); await tick(); await tick(); }
+async function mountEmbedded() { await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/mentor-workspace?view=project&projectId=project&tab=papers&mentorShare=abstract"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><MentorProjectPage embedded /></MemoryRouter></QueryClientProvider>)); await tick(); await tick(); }
 function button(label: string) { return [...document.querySelectorAll<HTMLButtonElement>("button")].find(value => value.textContent?.trim() === label)!; }
 async function click(label: string) { expect(button(label), label).toBeDefined(); await act(async () => button(label).click()); await tick(); }
 async function fill(label: string, value: string) {
@@ -48,10 +48,12 @@ it("loads only the selected project's granted resources inside the mentor worksp
 });
 
 it("renders only approved section text with no source, exports or team navigation", async () => {
-  await mount(); expect(host.querySelector("h1")?.textContent).toBe("Nhóm nghiên cứu"); expect(host.textContent).toContain("Tóm tắt được duyệt"); expect(mocks.resource).not.toHaveBeenCalled();
-  const summary = [...host.querySelectorAll("summary")].find(s => s.textContent?.includes("Tóm tắt được duyệt"))!;
-  await act(async () => { const detail = summary.parentElement as HTMLDetailsElement; detail.open = true; detail.dispatchEvent(new Event("toggle")); }); await tick(); await tick();
-  expect(mocks.resource).toHaveBeenCalledWith("project", "access", "abstract"); expect(host.textContent).toContain("Nội dung đã được duyệt"); expect(host.querySelector("script")).toBeNull();
+  await mount();
+  expect(host.querySelector("h1")?.textContent).toBe("Nhóm nghiên cứu");
+  await vi.waitFor(() => expect(host.textContent).toContain("Tóm tắt được duyệt"));
+  expect(mocks.resource).toHaveBeenCalledWith("project", "access", "abstract");
+  await vi.waitFor(() => expect(host.textContent).toContain("Nội dung đã được duyệt"));
+  expect(host.querySelector("script")).toBeNull();
   expect(host.querySelector("a")?.getAttribute("href")).toBe("/academic-support?view=active"); expect(mocks.workspace).toHaveBeenCalledWith("project", 1);
   for (const label of ["Cấu hình quyền và chia sẻ", "Thu hồi truy cập", "Chia sẻ mã nguồn", "Shared research plan", "Team questions", "Download ZIP"]) expect(host.textContent).not.toContain(label);
   expect(mocks.comment).not.toHaveBeenCalled();
@@ -102,7 +104,7 @@ it("keeps completed projects readable and disables new collaboration", async () 
   mocks.workspace.mockResolvedValue({ ...base, readOnly: true }); await mount(); expect(host.textContent).toContain("Tóm tắt được duyệt"); expect(button("Gửi phản hồi")).toBeUndefined(); expect(button("Đề xuất thỏa thuận")).toBeUndefined();
 });
 it("paginates mentor feedback independently", async () => {
-  mocks.feedback.mockResolvedValue({ ...emptyPage, total: 21, hasNext: true }); await mount(); await vi.waitFor(() => expect(button("Trang sau")).toBeDefined()); await click("Trang sau"); expect(mocks.feedback).toHaveBeenLastCalledWith("project", "access", 2);
+  mocks.feedback.mockResolvedValue({ ...emptyPage, total: 21, hasNext: true }); await mount(); await vi.waitFor(() => expect(button("Trang sau")).toBeDefined()); await click("Trang sau"); expect(mocks.feedback).toHaveBeenLastCalledWith("project", "access", 2, undefined, { resourcesOnly: "true" });
 });
 it("keeps the owner resource view simple and removes the technical permission editor", async () => {
   mocks.actorId = "owner"; mocks.workspace.mockResolvedValue({ ...structuredClone(base), viewerId: "owner", canManage: true }); await mount();

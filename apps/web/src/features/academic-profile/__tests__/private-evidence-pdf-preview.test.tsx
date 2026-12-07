@@ -98,7 +98,8 @@ it("scrolls through consecutive pages, updates the page counter and releases off
     expect(container.querySelectorAll("[data-pdf-page]")).toHaveLength(3);
     expect(getPage).toHaveBeenCalledWith(1);
     expect(getPage).not.toHaveBeenCalledWith(3);
-    expect(container.querySelector('[aria-label="Next page"]')).toBeNull();
+    expect(container.querySelector<HTMLButtonElement>('[aria-label="Previous page"]')?.disabled).toBe(true);
+    expect(container.querySelector<HTMLButtonElement>('[aria-label="Next page"]')?.disabled).toBe(false);
     const first = container.querySelector<HTMLElement>('[data-pdf-page="1"]')!;
     const second = container.querySelector<HTMLElement>('[data-pdf-page="2"]')!;
     await act(async () => { observers.get(first)!(false); observers.get(second)!(true); });

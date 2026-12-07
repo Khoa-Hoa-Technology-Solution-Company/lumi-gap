@@ -1,4 +1,5 @@
 const vi: Record<string, string> = {
+  "Research ethics & sensitive data": "Đạo đức nghiên cứu và dữ liệu nhạy cảm",
   "Finding limit exceeded; the audit is incomplete.": "Số cảnh báo vượt giới hạn; kiểm tra chưa hoàn tất.",
   "Save an ordered author list and CRediT contribution roles before internal submission.": "Lưu danh sách tác giả theo thứ tự và vai trò CRediT trước khi nộp nội bộ.",
   "Contributors awaiting a recorded authorship or acknowledgment decision: {{count}}.": "Còn {{count}} người đóng góp cần được xem xét ghi tên tác giả, ghi nhận đóng góp hoặc không ghi tên kèm lý do.",

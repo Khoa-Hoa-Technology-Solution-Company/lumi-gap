@@ -117,7 +117,7 @@ it("opens the shared summary directly and saves a free-form draft", async () => 
     ),
   );
 
-  expect(host.textContent).toContain("reviewTemplates.selector.noTemplateShort");
+  expect(host.textContent).toContain("reviewWorkspace.feedbackFirst.overallLabel");
   expect(host.querySelector(".rw-subnav")).toBeNull();
   expect(host.textContent).toContain("Please check section 3");
   const commentBox = host.querySelector("textarea")!;
@@ -129,7 +129,7 @@ it("opens the shared summary directly and saves a free-form draft", async () => 
   expect(mocks.save).toHaveBeenLastCalledWith(
     expect.objectContaining({
       expectedTemplateVersionId: null,
-      mentorOutcome: "SEND_FEEDBACK",
+      mentorAction: "CONTINUE",
       overallComment: "Great progress on methods",
     }),
   );

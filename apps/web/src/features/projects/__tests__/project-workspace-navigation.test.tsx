@@ -192,7 +192,9 @@ it("keeps project navigation functional when collapsed and restores the project 
   await render("/projects/shared?tab=submissions");
   await act(async () => container.querySelector<HTMLButtonElement>(".sidebar-collapse-button")!.click());
   expect(container.querySelector('.app-single-sidebar')?.getAttribute('data-collapsed')).toBe('true');
-  expect(container.querySelectorAll('.coord-nav-tabs [role="tab"]')).toHaveLength(11);
+  const tabs = [...container.querySelectorAll('.coord-nav-tabs [role="tab"]')];
+  expect(tabs).toHaveLength(12);
+  expect(tabs.map(tab => tab.id)).toContain('project-tab-outcomes');
   const papers = container.querySelector<HTMLButtonElement>('#project-tab-papers')!;
   expect(papers.getAttribute('aria-label')).toBe('Literature');
   expect(papers.querySelector('svg')).not.toBeNull();
