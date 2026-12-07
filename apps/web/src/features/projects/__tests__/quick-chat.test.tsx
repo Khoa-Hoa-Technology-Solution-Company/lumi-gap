@@ -28,17 +28,11 @@ vi.mock("@/stores/auth-store", () => ({
   useAuthStore: (select: (state: unknown) => unknown) =>
     select({ user: { id: "user-1", fullName: "Researcher One", systemRole: "USER" } }),
 }));
-vi.mock("@/i18n", () => ({
-  useI18n: () => ({
-    language: "vi",
-    t: (key: string, values?: Record<string, string | number>) => {
-      if (values?.count !== undefined) {
-        return key.replace("{{count}}", String(values.count));
-      }
-      return key;
-    },
-  }),
-}));
+vi.mock("@/i18n", async () => {
+  const { vietnameseWorkspaceI18n } = await import("./workspace-ui-locale");
+  const { researchChatVi } = await import("@/i18n/locales/research-chat");
+  return { useI18n: () => vietnameseWorkspaceI18n({ ...researchChatVi, "Team Chat": "Trò chuyện nhóm", Close: "Đóng" }) };
+});
 
 // Mock useProject hook
 vi.mock("../hooks/use-projects", async (importOriginal) => {

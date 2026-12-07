@@ -82,12 +82,11 @@
   height: 32px;
   padding: 0 12px;
   border-radius: 8px;
-  border: 1px solid hsl(var(--border));
-  background: hsl(var(--card));
+  border: 1px solid transparent;
+  background: transparent;
   color: hsl(var(--foreground));
   transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
   cursor: pointer;
-  box-shadow: var(--shadow-glass);
 }
 
 .quick-chat-trigger-btn:hover {
@@ -130,5 +129,14 @@
 @media (max-width: 640px) {
   .project-quick-chat-dock {
     width: 100vw;
+  }
+
+  .quick-chat-trigger-btn {
+    min-width: 36px;
+    padding-inline: 9px;
+  }
+
+  .quick-chat-trigger-label {
+    display: none;
   }
 }

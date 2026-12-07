@@ -1,3 +1,4 @@
+import { useI18n } from "@/i18n";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -78,6 +79,7 @@ export function LiteratureTopicClustersView({
   readOnly: boolean;
   onOpenPaper?: (paperId: string) => void;
 }) {
+  const { t } = useI18n();
   const [searchParams] = useSearchParams();
   const initialCompareId = searchParams.get("compare");
 
@@ -359,10 +361,10 @@ export function LiteratureTopicClustersView({
             <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
               <FolderKanban className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
               {hasActiveFilters
-                ? `${filteredPapers.length}/${papers.length} tài liệu đã chấp nhận`
-                : `${papers.length} tài liệu đã chấp nhận`}
+                ? t("Accepted papers: {{count}}/{{total}}", { count: filteredPapers.length, total: papers.length })
+                : t("Accepted papers: {{count}}", { count: papers.length })}
               {" · "}
-              {clusters.length} cụm
+              {t("Clusters: {{count}}", { count: clusters.length })}
             </span>
             {hasActiveFilters && (
               <button
@@ -371,7 +373,7 @@ export function LiteratureTopicClustersView({
                 className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/10 transition-colors"
               >
                 <X className="h-3 w-3" />
-                Xóa bộ lọc
+                {t("Xóa bộ lọc")}
               </button>
             )}
           </div>
@@ -385,9 +387,9 @@ export function LiteratureTopicClustersView({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm tiêu đề, tác giả, từ khóa, phương pháp…"
+              placeholder={t("Tìm tiêu đề, tác giả, từ khóa, phương pháp…")}
               className="h-9 w-full rounded-lg border border-border/80 bg-background pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground"
-              aria-label="Search literature clusters"
+              aria-label={t("Search literature clusters")}
             />
           </div>
 
@@ -396,7 +398,7 @@ export function LiteratureTopicClustersView({
               htmlFor={`clusters-groupby-${projectId}`}
               className="text-xs text-muted-foreground whitespace-nowrap font-medium"
             >
-              Nhóm theo:
+              {t("Nhóm theo:")}
             </label>
             <select
               id={`clusters-groupby-${projectId}`}
@@ -405,10 +407,10 @@ export function LiteratureTopicClustersView({
               className="h-9 rounded-lg border border-border/80 bg-background px-2.5 text-xs font-medium text-foreground"
               aria-label="Group literature by"
             >
-              <option value="topic">Chủ đề</option>
-              <option value="methodology">Phương pháp</option>
-              <option value="question">Câu hỏi NC</option>
-              <option value="tag">Từ khóa / Tag</option>
+              <option value="topic">{t("Chủ đề")}</option>
+              <option value="methodology">{t("Phương pháp")}</option>
+              <option value="question">{t("Câu hỏi NC")}</option>
+              <option value="tag">{t("Từ khóa / Tag")}</option>
             </select>
           </div>
 
@@ -418,10 +420,10 @@ export function LiteratureTopicClustersView({
             className="h-9 max-w-[190px] rounded-lg border border-border/80 bg-background px-2.5 text-xs text-foreground"
             aria-label="Filter by topic"
           >
-            <option value="ALL">Tất cả chủ đề ({allTopics.length})</option>
+            <option value="ALL">{t("All topics ({{count}})", { count: allTopics.length })}</option>
             {allTopics.map((topic) => (
               <option key={topic} value={topic}>
-                Chủ đề: {topic}
+                {t("Chủ đề:")} {topic}
               </option>
             ))}
           </select>
@@ -432,10 +434,10 @@ export function LiteratureTopicClustersView({
             className="h-9 max-w-[200px] rounded-lg border border-border/80 bg-background px-2.5 text-xs text-foreground"
             aria-label="Filter by methodology"
           >
-            <option value="ALL">Tất cả phương pháp ({allMethods.length})</option>
+            <option value="ALL">{t("All methods ({{count}})", { count: allMethods.length })}</option>
             {allMethods.map((method) => (
               <option key={method} value={method}>
-                Phương pháp: {method}
+                {t("Phương pháp:")} {method}
               </option>
             ))}
           </select>
@@ -446,7 +448,7 @@ export function LiteratureTopicClustersView({
             className="h-9 max-w-[195px] rounded-lg border border-border/80 bg-background px-2.5 text-xs text-foreground"
             aria-label="Filter by research question"
           >
-            <option value="ALL">Tất cả câu hỏi ({allQuestions.length})</option>
+            <option value="ALL">{t("All questions ({{count}})", { count: allQuestions.length })}</option>
             {allQuestions.map((rq) => (
               <option key={rq.id} value={rq.id}>
                 RQ: {rq.text.slice(0, 60)}
@@ -458,7 +460,7 @@ export function LiteratureTopicClustersView({
         {allTags.length > 0 && (
           <div className="pt-2 border-t border-border/50 flex flex-wrap items-center gap-1.5">
             <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1 mr-1">
-              <Filter className="h-3 w-3" /> Từ khóa:
+              <Filter className="h-3 w-3" /> {t("Từ khóa:")}
             </span>
             <button
               type="button"
@@ -469,7 +471,7 @@ export function LiteratureTopicClustersView({
                   : "bg-muted text-muted-foreground hover:text-foreground"
               }`}
             >
-              Tất cả
+              {t("Tất cả")}
             </button>
             {allTags.map((tag) => (
               <button
@@ -743,12 +745,12 @@ export function LiteratureTopicClustersView({
             className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-xs"
           >
             <p className="text-foreground">
-              Chưa có bằng chứng đã kiểm chứng. Hãy hoàn thành trích xuất và kiểm chứng tài liệu trước khi so sánh.
+              {t("Chưa có bằng chứng đã kiểm chứng. Hãy hoàn thành trích xuất và kiểm chứng tài liệu trước khi so sánh.")}
             </p>
             <Button size="sm" variant="outline" className="h-7 shrink-0 text-xs" asChild>
               <Link to={`/projects/${encodeURIComponent(projectId)}?tab=gaps&research=evidence`}>
                 <FileText className="mr-1.5 h-3.5 w-3.5" />
-                Đi tới trích xuất &amp; kiểm chứng
+                {t("Go to extraction and verification")}
               </Link>
             </Button>
           </div>
@@ -759,22 +761,22 @@ export function LiteratureTopicClustersView({
         <div className="rounded-2xl border border-dashed border-border/80 bg-[hsl(var(--content-bg))] p-10 text-center space-y-3 shadow-glass">
           <BookOpen className="h-8 w-8 text-muted-foreground mx-auto" />
           <h3 className="text-base font-bold text-foreground">
-            Chưa có tài liệu được chấp nhận
+            {t("No accepted papers yet")}
           </h3>
-          <p className="text-sm text-muted-foreground">Hoàn tất sàng lọc để đưa tài liệu vào phân tích.</p>
+          <p className="text-sm text-muted-foreground">{t("Finish screening to include papers in the analysis.")}</p>
           <Button size="sm" variant="outline" asChild>
             <Link to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=queue`}>
               <BookOpen className="mr-1.5 h-3.5 w-3.5" />
-              Mở hàng đợi đánh giá
+              {t("Open review queue")}
             </Link>
           </Button>
         </div>
       ) : clusters.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border/80 bg-[hsl(var(--content-bg))] p-10 text-center space-y-2 shadow-glass">
           <BookOpen className="h-8 w-8 text-muted-foreground mx-auto" />
-          <h3 className="text-base font-bold text-foreground">Không có tài liệu phù hợp</h3>
+          <h3 className="text-base font-bold text-foreground">{t("No matching papers")}</h3>
           <p className="text-xs text-muted-foreground max-w-md mx-auto">
-            Thử đổi từ khóa hoặc xóa bộ lọc để xem các tài liệu đã được chấp nhận.
+            {t("Change your search or clear filters to see accepted papers.")}
           </p>
         </div>
       ) : (

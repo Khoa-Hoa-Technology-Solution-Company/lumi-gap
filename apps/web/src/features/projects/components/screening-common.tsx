@@ -5,6 +5,7 @@ import { useRef } from "react";
 import type { ScreeningChoice, ScreeningState, ScreeningPaperRow, ScreeningRoundView } from "@trend/shared-types";
 import { isAxiosError } from "axios";
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/i18n";
 import { useResearchCommand } from "../hooks/use-project-research";
 export const stateLabels: Record<ScreeningState, string> = { CLOSED_UNRESOLVED: "Không đạt đồng thuận", CONSENSUS_REQUIRED: "Cần thảo luận", CONSENSUS_IN_PROGRESS: "Đang thảo luận", WAITING_FULLTEXT: "Chờ toàn văn", NOT_REVIEWED: "Chờ đánh giá", IN_REVIEW: "Đang đánh giá", NEEDS_RESOLUTION: "Có bất đồng", NEEDS_MORE_INFO: "Cần xem xét thêm", ADJUDICATING: "Đang phân xử", AWAITING_FINALIZATION: "Chờ quyết định", INCLUDED: "Đã chọn", EXCLUDED: "Đã loại", BACKGROUND: "Tài liệu nền" };
 export const choiceLabels: Record<ScreeningChoice, string> = { INCLUDE: "Phù hợp", EXCLUDE: "Không phù hợp", UNSURE: "Chưa chắc chắn" };
@@ -70,7 +71,13 @@ export function useScreeningCommand(projectId: string) {
   return { ...command, run };
 }
 export function ScreeningPager({ page, total, hasNext, onPage }: { page: number; total: number; hasNext: boolean; onPage: (page: number) => void }) {
-  return <nav aria-label="Phân trang" className="screening-actions"><Button type="button" variant="outline" size="sm" disabled={page <= 1} onClick={() => onPage(page-1)}>Trang trước</Button><span>Trang {page} · {total} mục</span><Button type="button" variant="outline" size="sm" disabled={!hasNext} onClick={() => onPage(page+1)}>Trang sau</Button></nav>;
+  const { t } = useI18n();
+  if (page <= 1 && !hasNext) return null;
+  return <nav aria-label={t("Pagination")} className="screening-actions">
+    <Button type="button" variant="outline" size="sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>{t("Previous")}</Button>
+    <span>{t("Page {{page}} · {{total}} items", { page, total })}</span>
+    <Button type="button" variant="outline" size="sm" disabled={!hasNext} onClick={() => onPage(page + 1)}>{t("Next")}</Button>
+  </nav>;
 }
 
 export function isConflictedRound(round: ScreeningRoundView): boolean {

@@ -299,15 +299,8 @@ export function ProjectTeamChatPanel({
   const isDisabled = sendMutation.isPending || historyQuery.isError;
 
   const selectStarter = (text: string) => { setMessage(text); textareaRef.current?.focus({ preventScroll: true }); };
-  const locale = language === "vi" ? "vi-VN" : "en-GB";
-
-  const vi = language !== "en";
-  const channelTitle = compact
-    ? (vi ? "Trò chuyện nhóm" : "Team chat")
-    : t("Research Team Chat");
-  const channelSubtitle = vi
-    ? "Trao đổi nhóm và chia sẻ tài liệu nghiên cứu"
-    : "Team discussion and shared research context";
+  const locale = language;
+  const channelTitle = t(compact ? "Team Chat" : "Research Team Chat");
 
   return (
     <div className={`project-team-chat-panel project-chat-surface ${compact ? "project-quick-chat-surface" : ""}`}>
@@ -346,8 +339,8 @@ export function ProjectTeamChatPanel({
                   size="icon"
                   className="h-7 w-7 text-muted-foreground hover:text-foreground"
                   onClick={onExpandFullScreen}
-                  title={vi ? "Mở toàn màn hình" : "Open full view"}
-                  aria-label={vi ? "Mở toàn màn hình" : "Open full view"}
+                  title={t("chat.openFullView")}
+                  aria-label={t("chat.openFullView")}
                 >
                   <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
@@ -358,8 +351,8 @@ export function ProjectTeamChatPanel({
                   size="icon"
                   className="h-7 w-7 text-muted-foreground hover:text-foreground"
                   onClick={onClose}
-                  title={vi ? "Đóng" : "Close"}
-                  aria-label={vi ? "Đóng" : "Close"}
+                  title={t("Close")}
+                  aria-label={t("Close")}
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
@@ -371,7 +364,7 @@ export function ProjectTeamChatPanel({
         <ChatHeader
           className="project-chat-context"
           title={<h3>{channelTitle}</h3>}
-          description={<span>{channelSubtitle}</span>}
+          description={<span>{t("chat.teamContext")}</span>}
           actions={
             <>
               <span className="project-chat-connection" data-live={liveStatus === "live"} role="status">
@@ -432,7 +425,7 @@ export function ProjectTeamChatPanel({
               <ProjectChatMessage
                 own={isMe}
                 grouped={grouped}
-                author={isMe ? (currentUser?.fullName || (vi ? "Bạn" : t("You"))) : item.sender.fullName || item.sender.email || t("Member")}
+                author={isMe ? (currentUser?.fullName || t("You")) : item.sender.fullName || item.sender.email || t("Member")}
                 avatarUrl={item.sender.avatarUrl}
                 createdAt={item.createdAt}
                 locale={locale}
@@ -450,17 +443,6 @@ export function ProjectTeamChatPanel({
                     >
                       <Reply size={14} aria-hidden="true" />
                     </button>
-                    {item.content && (
-                      <button
-                        type="button"
-                        className="project-chat-action-shortcut"
-                        aria-label={t("Copy")}
-                        title={t("Copy")}
-                        onClick={() => { void navigator.clipboard?.writeText(item.content); }}
-                      >
-                        <Clipboard size={14} aria-hidden="true" />
-                      </button>
-                    )}
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <button type="button" aria-label={t("chat.messageActions")} title={t("chat.messageActions")}>

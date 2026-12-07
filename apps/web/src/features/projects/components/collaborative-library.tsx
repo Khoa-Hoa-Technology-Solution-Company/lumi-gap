@@ -1,3 +1,4 @@
+import { useI18n } from "@/i18n";
 import { MentorPaperSharing, PaperMentorComments } from "./mentor-paper-sharing";
 import { ResearchAttribution } from "./research-attribution";
 import { ScreeningStatus } from "./screening-common";
@@ -21,7 +22,7 @@ import { buildEvidenceParams, buildPaperEvidenceIntent, evidenceRedirectParams }
 import "../screening.css";
 import "../collaborative-library.css";
 
-const states: Record<string, string> = { WAITING_FULLTEXT: "Chờ toàn văn", NOT_REVIEWED: "Chờ đánh giá", IN_REVIEW: "Đang đánh giá", NEEDS_RESOLUTION: "Có bất đồng", NEEDS_MORE_INFO: "Cần xem xét thêm", ADJUDICATING: "Đang phân xử", AWAITING_FINALIZATION: "Chờ quyết định", INCLUDED: "Đã chọn", BACKGROUND: "Tài liệu nền", EXCLUDED: "Đã loại" };
+const states: Record<string, string> = { WAITING_FULLTEXT: "Awaiting full text", NOT_REVIEWED: "Awaiting review", IN_REVIEW: "Under review", NEEDS_RESOLUTION: "Disagreement", NEEDS_MORE_INFO: "Needs further review", ADJUDICATING: "In adjudication", AWAITING_FINALIZATION: "Awaiting decision", INCLUDED: "Đã chọn", BACKGROUND: "Background material", EXCLUDED: "Excluded" };
 
 function canClaimIndependentReview(paper: ScreeningPaperRow, readOnly: boolean) {
   const round = paper.round;
@@ -32,6 +33,7 @@ function canClaimIndependentReview(paper: ScreeningPaperRow, readOnly: boolean) 
 }
 
 export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId: string; readOnly: boolean; onAdd?: () => void }) {
+  const { t, language } = useI18n();
   const [params, setParams] = useSearchParams();
   const statusFromUrl = params.get("status") ?? "";
   const [search, setSearch] = useState(""), [status, setStatus] = useState(() => statusFromUrl), [proposer, setProposer] = useState(""), [tag, setTag] = useState(""), [sort, setSort] = useState("newest"), [page, setPage] = useState(1);
@@ -168,31 +170,29 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
   function toggle(p: ScreeningPaperRow) { setSelected(old => { const next = new Map(old); if (next.has(p.paperId)) next.delete(p.paperId); else if (next.size < 10) next.set(p.paperId, p.title); return next; }); }
   const change = (run: () => void) => { void canLeaveWorkspace().then(ok => { if (ok) { run(); setPage(1); } }); };
 
-  return <section className="collaborative-library" aria-label="Thư viện nghiên cứu chung" aria-busy={data.isLoading}>
+  return <section className="collaborative-library" aria-label={t("Shared research library")} aria-busy={data.isLoading}>
     <header className="library-heading pb-1 border-b border-border/40">
       <div className="flex items-center gap-2">
         <BookOpen size={16} className="text-primary shrink-0" />
-        <h2 className="text-base sm:text-lg font-bold text-foreground">Kho tài liệu</h2>
-        <span className="text-xs text-muted-foreground hidden sm:inline">· Toàn bộ tài liệu khoa học của đề tài</span>
+        <h2 className="text-base sm:text-lg font-bold text-foreground">{t("Project library")}</h2>
       </div>
-      {!readOnly && (
-        <Button size="sm" onClick={onAdd} className="h-8 gap-1.5 font-semibold text-xs shadow-xs">
-          <Plus size={14} />
-          Thêm bài báo
-        </Button>
-      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="ghost" onClick={() => { const next = evidenceRedirectParams(params); next.delete("source"); void move(next); }}>{t("Bảng tổng hợp nghiên cứu")}</Button>
+        {onAdd && !readOnly && (!progress || progress.total > 0) && (
+          <Button size="sm" onClick={onAdd}>
+            <Plus size={14} aria-hidden="true" />
+            {t("Add paper")}
+          </Button>
+        )}
+      </div>
     </header>
-    <div className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-      <span className="text-muted-foreground">Sau sàng lọc: trích xuất và tổng hợp bằng chứng theo câu hỏi nghiên cứu.</span>
-      <Button size="sm" variant="outline" onClick={() => { const next = evidenceRedirectParams(params); next.delete("source"); void move(next); }}>Bảng tổng hợp nghiên cứu</Button>
-    </div>
-    <div className="library-tools">
+    <div className="library-tools" hidden={progress?.total === 0 && activeFilterCount === 0}>
       <div className="library-tools-header">
         <label className="library-search">
           <Search size={14} className="library-search-icon" aria-hidden="true" />
           <Input
-            aria-label="Tìm trong thư viện"
-            placeholder="Tiêu đề, tác giả, DOI, từ khóa…"
+            aria-label={t("Search the library")}
+            placeholder={t("Title, author, DOI, or keyword…")}
             value={search}
             onChange={e => { const value = e.target.value; change(() => setSearch(value)); }}
           />
@@ -200,7 +200,7 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
             <button
               type="button"
               className="library-search-clear"
-              aria-label="Xóa từ khóa tìm kiếm"
+              aria-label={t("Clear search")}
               onClick={() => change(() => setSearch(""))}
             >
               <X size={13} aria-hidden="true" />
@@ -209,25 +209,25 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
         </label>
 
         <div className="library-tools-right">
-          <div className="library-sort-wrap" title="Sắp xếp danh sách">
+          <div className="library-sort-wrap" title={t("Sort list")}>
             <ArrowUpDown size={13} className="library-sort-icon" aria-hidden="true" />
             <select
-              aria-label="Sắp xếp thư viện"
+              aria-label={t("Sort library")}
               value={sort}
               onChange={e => { const value = e.target.value; change(() => setSort(value)); }}
             >
-              <option value="newest">Mới thêm</option>
-              <option value="oldest">Thêm lâu nhất</option>
-              <option value="title">Tiêu đề A–Z</option>
-              <option value="year">Năm xuất bản</option>
+              <option value="newest">{t("Recently added")}</option>
+              <option value="oldest">{t("Oldest added")}</option>
+              <option value="title">{t("Title A–Z")}</option>
+              <option value="year">{t("Publication year")}</option>
             </select>
           </div>
 
-          <div className="library-view-switcher" role="group" aria-label="Chế độ hiển thị danh sách">
+          <div className="library-view-switcher" role="group" aria-label={t("Library layout")}>
             <button
               type="button"
               className={"library-view-btn " + (viewMode === "list" ? "active" : "")}
-              title="Chế độ danh sách (Side-by-side)"
+              title={t("List view")}
               aria-pressed={viewMode === "list"}
               onClick={() => changeViewMode("list")}
             >
@@ -236,7 +236,7 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
             <button
               type="button"
               className={"library-view-btn " + (viewMode === "grid" ? "active" : "")}
-              title="Chế độ lưới 2 cột (Chống dài text)"
+              title={t("Grid view")}
               aria-pressed={viewMode === "grid"}
               onClick={() => changeViewMode("grid")}
             >
@@ -250,25 +250,25 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
             size="sm"
             className={"library-filter-toggle " + (showFilters ? "active" : "")}
             aria-expanded={showFilters}
-            aria-label="Lọc thêm"
-            title="Bộ lọc nâng cao (người thêm, người đánh giá, nhãn, trạng thái chi tiết)"
+            aria-label={t("More filters")}
+            title={t("Filter by proposer, reviewer, tag, or status")}
             onClick={() => setShowFilters(v => !v)}
           >
             <SlidersHorizontal size={13} aria-hidden="true" />
-            <span>Lọc thêm</span>
+            <span>{t("More filters")}</span>
             {advancedFilterCount > 0 && <span className="library-filter-badge">{advancedFilterCount}</span>}
           </Button>
         </div>
       </div>
 
-      <div className="library-quick-pills-row" role="group" aria-label="Bộ lọc kết quả đề tài">
+      <div className="library-quick-pills-row" role="group" aria-label={t("Filter by screening result")}>
         <div className="library-quick-pills">
           <button
             type="button"
             className={`library-pill ${isPillAll ? "active" : ""}`}
             onClick={resetFilters}
           >
-            <span>Tất cả</span>
+            <span>{t("Tất cả")}</span>
             {progress?.total !== undefined && (
               <span className="library-pill-count">{progress.total}</span>
             )}
@@ -278,7 +278,7 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
             className={`library-pill pill-included ${isPillIncluded ? "active" : ""}`}
             onClick={() => change(() => setStatus(isPillIncluded ? "" : "INCLUDED"))}
           >
-            <span>Đã chọn</span>
+            <span>{t("Đã chọn")}</span>
             {summary?.selected !== undefined && (
               <span className="library-pill-count">{summary.selected}</span>
             )}
@@ -288,7 +288,7 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
             className={`library-pill pill-in-review ${isPillUndecided ? "active" : ""}`}
             onClick={() => change(() => setStatus(isPillUndecided ? "" : "UNDECIDED"))}
           >
-            <span>Chưa quyết định</span>
+            <span>{t("Undecided")}</span>
             {summary?.attention !== undefined ? (
               <span className="library-pill-count">{summary.attention}</span>
             ) : progress ? (
@@ -300,7 +300,7 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
             className={`library-pill pill-excluded ${isPillExcluded ? "active" : ""}`}
             onClick={() => change(() => setStatus(isPillExcluded ? "" : "EXCLUDED"))}
           >
-            <span>Đã loại</span>
+            <span>{t("Đã loại")}</span>
             {summary?.excluded !== undefined && (
               <span className="library-pill-count">{summary.excluded}</span>
             )}
@@ -310,7 +310,7 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
             className={`library-pill pill-needs-resolution ${isPillDisagreement ? "active" : ""}`}
             onClick={() => change(() => setStatus(isPillDisagreement ? "" : "NEEDS_RESOLUTION"))}
           >
-            <span>Cần thống nhất</span>
+            <span>{t("Needs consensus")}</span>
             {summary?.discussion !== undefined && (
               <span className="library-pill-count">{summary.discussion}</span>
             )}
@@ -320,7 +320,7 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
             className={`library-pill pill-background ${isPillBackground ? "active" : ""}`}
             onClick={() => change(() => setStatus(isPillBackground ? "" : "BACKGROUND"))}
           >
-            <span>Tài liệu nền</span>
+            <span>{t("Background material")}</span>
             {summary?.background !== undefined ? (
               <span className="library-pill-count">{summary.background}</span>
             ) : progress?.legacy ? (
@@ -333,7 +333,7 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
               className={`library-pill pill-unresolved ${isPillClosedUnresolved ? "active" : ""}`}
               onClick={() => change(() => setStatus(isPillClosedUnresolved ? "" : "CLOSED_UNRESOLVED"))}
             >
-              <span>Không đồng thuận</span>
+              <span>{t("No consensus")}</span>
               {summary?.unresolved !== undefined && (
                 <span className="library-pill-count">{summary.unresolved}</span>
               )}
@@ -350,7 +350,7 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
             onClick={resetFilters}
           >
             <RotateCcw size={12} aria-hidden="true" />
-            <span>Xóa bộ lọc</span>
+            <span>{t("Xóa bộ lọc")}</span>
           </Button>
         )}
       </div>
@@ -359,41 +359,41 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
         <div className="library-filters-row">
           <div className="library-filters-intro">
             <Filter size={12} className="text-primary shrink-0" aria-hidden="true" />
-            <span>Bộ lọc nâng cao:</span>
+            <span>{t("Advanced filters")}</span>
           </div>
 
           <div className="library-filters-selects">
             <select
-              aria-label="Trạng thái chi tiết"
+              aria-label={t("Detailed status")}
               className={status ? "is-filtered" : ""}
               value={status}
               onChange={e => { const value = e.target.value; change(() => setStatus(value)); }}
             >
-              <option value="">Tất cả trạng thái</option><option value="UNDECIDED">Chưa quyết định</option><option value="CONFLICT">Có bất đồng về kết luận</option><option value="NEEDS_CLARIFICATION">Cần làm rõ</option><option value="NEEDS_MORE_INFORMATION">Cần đọc thêm</option><option value="EXCLUSION_REASON_MISMATCH">Cần thống nhất lý do loại</option><option value="RESOLVED">Đã giải quyết</option>
+              <option value="">{t("All statuses")}</option><option value="UNDECIDED">{t("Undecided")}</option><option value="CONFLICT">{t("Conflicting decisions")}</option><option value="NEEDS_CLARIFICATION">{t("Needs clarification")}</option><option value="NEEDS_MORE_INFORMATION">{t("Cần đọc thêm")}</option><option value="EXCLUSION_REASON_MISMATCH">{t("Exclusion reason needs agreement")}</option><option value="RESOLVED">{t("Resolved")}</option>
               {Object.entries(states).map(([value, label]) => (
-                <option value={value} key={value}>{label}</option>
+                <option value={value} key={value}>{t(label)}</option>
               ))}
             </select>
 
             <select
-              aria-label="Người thêm bài"
+              aria-label={t("Added by")}
               className={proposer ? "is-filtered" : ""}
               value={proposer}
               onChange={e => { const value = e.target.value; change(() => setProposer(value)); }}
             >
-              <option value="">Mọi người thêm bài</option>
+              <option value="">{t("Any proposer")}</option>
               {board?.filters.proposers.map(p => (
                 <option key={p.id} value={p.id}>{p.name}</option>
               ))}
             </select>
 
             <select
-              aria-label="Người đánh giá"
+              aria-label={t("Reviewer")}
               className={reviewer ? "is-filtered" : ""}
               value={reviewer}
               onChange={e => { const value = e.target.value; change(() => setReviewer(value)); }}
             >
-              <option value="">Mọi người đánh giá</option>
+              <option value="">{t("Any reviewer")}</option>
               {board?.filters.reviewers.map(p => (
                 <option key={p.id} value={p.id}>{p.name}</option>
               ))}
@@ -401,12 +401,12 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
 
             {Boolean(board?.tags?.length) && (
               <select
-                aria-label="Chủ đề và nhãn"
+                aria-label={t("Topics and tags")}
                 className={tag ? "is-filtered" : ""}
                 value={tag}
                 onChange={e => { const value = e.target.value; change(() => setTag(value)); }}
               >
-                <option value="">Mọi chủ đề / nhãn</option>
+                <option value="">{t("Any topic or tag")}</option>
                 {board?.tags?.map(t => (
                   <option key={t}>{t}</option>
                 ))}
@@ -426,10 +426,10 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
       {board.progress.legacy > 0 && (
         <div className="library-legacy-alert">
           <BookOpen size={14} className="shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
-          <p>Có {board.progress.legacy} bài mang phân loại từ quy trình cũ. Nhóm vẫn đọc được tài liệu; phân loại cũ không được tính là đánh giá hoặc quyết định chọn mới.</p>
+          <p>{t("Papers with historical results to check: {{count}}. These results do not count as new reviews.", { count: board.progress.legacy })}</p>
         </div>
       )}
-      {!board.items.length && <div className="library-empty"><BookOpen size={24} /><h3>{board.progress.total ? "Không có bài khớp bộ lọc" : "Bắt đầu từ những bài nhóm đang đọc"}</h3><p>{board.progress.total ? "Thử đổi từ khóa hoặc bộ lọc để tìm lại tài liệu." : "Thêm từ kho bài, OpenAlex, DOI, BibTeX hoặc PDF riêng của dự án."}</p>{!readOnly && !board.progress.total && <Button size="sm" onClick={onAdd}><Plus size={14} />Thêm bài đầu tiên</Button>}</div>}
+      {!board.items.length && <div className="library-empty"><BookOpen size={24} /><h3>{board.progress.total ? t("No papers match these filters") : t("Start with the papers your team is reading")}</h3><p>{board.progress.total ? t("Change your search or filters to find papers.") : t("Add papers from saved items, OpenAlex, a DOI, BibTeX, or a project PDF.")}</p>{onAdd && !readOnly && !board.progress.total && <Button size="sm" onClick={onAdd}><Plus size={14} />{t("Add first paper")}</Button>}</div>}
       <div className={`library-list ${viewMode === "grid" ? "is-grid" : "is-list"}`}>
         {board.items.map(p => {
           const round = p.round, disagreement = round && !round.hiddenReviews && new Set(round.reviews.map(r => r.decision)).size > 1;
@@ -438,7 +438,7 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
           const evCount = p.evidenceSummary?.extractionCount ?? 0;
           const evVerified = p.evidenceSummary?.verifiedCount ?? 0;
           const showEvidenceProgress = isSelectedPaper || evCount > 0;
-          const evidenceActionLabel = evStatus === "COMPLETED" ? "Xem bằng chứng" : evStatus === "IN_PROGRESS" || evStatus === "AI_SUGGESTED" ? "Tiếp tục phân tích" : "Phân tích bằng chứng";
+          const evidenceActionLabel = evStatus === "COMPLETED" ? t("Xem bằng chứng") : evStatus === "IN_PROGRESS" || evStatus === "AI_SUGGESTED" ? t("Continue analysis") : t("Analyze evidence");
           const sourceHref = p.paperLink || (p.doi && /^10\.\d{4,9}\/\S+$/i.test(p.doi) ? `https://doi.org/${encodeURIComponent(p.doi)}` : null);
           return (
             <article key={p.paperId} className="library-paper">
@@ -447,14 +447,14 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
                   {!readOnly && (
                     <input
                       type="checkbox"
-                      aria-label={`Đưa vào bộ phân tích: ${p.title}`}
+                      aria-label={t("Select for analysis: {{title}}", { title: p.title })}
                       checked={selected.has(p.paperId)}
                       disabled={selected.size >= 10 && !selected.has(p.paperId)}
                       onChange={() => toggle(p)}
                       className="library-paper-checkbox"
                     />
                   )}
-                  <span className="library-paper-year">{p.publicationYear || "Chưa rõ năm"}</span>
+                  <span className="library-paper-year">{p.publicationYear || t("Chưa rõ năm")}</span>
                   {p.journalName && (
                     <span className="library-paper-journal" title={p.journalName}>
                       {p.journalName}
@@ -466,17 +466,17 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
                     </span>
                   )}
                   {p.fullTextAvailable && (
-                    <span className="library-paper-fulltext-chip" title="Có nguồn toàn văn">
-                      Có toàn văn
+                    <span className="library-paper-fulltext-chip" title={t("Có toàn văn")}>
+                      {t("Có toàn văn")}
                     </span>
                   )}
                 </div>
 
                 <div className="library-paper-header-right">
-                  {!readOnly && <Link className="text-xs text-muted-foreground hover:text-primary" to={`/projects/${projectId}?tab=chat&channel=team-chat&shareKind=PAPER&shareId=${p.paperId}`}>Chia sẻ với nhóm</Link>}
+                  {!readOnly && <Link className="text-xs text-muted-foreground hover:text-primary" to={`/projects/${projectId}?tab=chat&channel=team-chat&shareKind=PAPER&shareId=${p.paperId}`}>{t("Share with team")}</Link>}
                   {round?.rescreening && round.publishedResult && (
-                    <span className="text-[11px] text-muted-foreground" title="Kết quả đã chốt vẫn có hiệu lực đến khi vòng mới hoàn tất">
-                      Hiện hành: {round.publishedResult.status === "INCLUDED" ? "Đã chọn" : round.publishedResult.status === "EXCLUDED" ? "Đã loại" : round.publishedResult.status === "CLOSED_UNRESOLVED" ? "Không đồng thuận" : round.publishedResult.status}
+                    <span className="text-[11px] text-muted-foreground" title={t("The current result stays in effect until the new round ends.")}>
+                      {t("Current result")} · {round.publishedResult.status === "INCLUDED" ? t("Đã chọn") : round.publishedResult.status === "EXCLUDED" ? t("Đã loại") : round.publishedResult.status === "CLOSED_UNRESOLVED" ? t("No consensus") : round.publishedResult.status}
                     </span>
                   )}
                   <ScreeningStatus className="library-selection-state" status={round?.status ?? "NOT_REVIEWED"} round={round} />
@@ -502,19 +502,19 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
                   const citedCount = p.manuscriptCitationCount ?? citedBody.length;
                   const bibOnlyCount = p.bibliographyManuscriptCount ?? bibOnly.length;
                   return (
-                  <div className="library-paper-workflow-row" aria-label="Tiến độ bằng chứng và trích dẫn">
+                  <div className="library-paper-workflow-row" aria-label={t("Evidence and citation progress")}>
                     {showEvidenceProgress && (
                       <span
                         className={`library-evidence-chip is-${evStatus.toLowerCase()}`}
                         data-evidence-status={evStatus}
                       >
                         {evStatus === "COMPLETED"
-                          ? `Bằng chứng: Đã đối chiếu (${evVerified}/${evCount})`
+                          ? t("Verified evidence: {{verified}}/{{total}}", { verified: evVerified, total: evCount })
                           : evStatus === "AI_SUGGESTED"
-                          ? `Bằng chứng: AI gợi ý · Cần kiểm chứng (${evCount})`
+                          ? t("AI suggestions to verify: {{count}}", { count: evCount })
                           : evStatus === "IN_PROGRESS"
-                          ? `Bằng chứng: Đang phân tích (${evCount})`
-                          : "Bằng chứng: Chưa phân tích"}
+                          ? t("Evidence drafts to verify: {{count}}", { count: evCount })
+                          : t("No evidence extracted")}
                       </span>
                     )}
                     {citedCount > 0 && (
@@ -524,16 +524,16 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
                         data-manuscript-citations={citedCount}
                         title={citedBody.map(m => `${m.title} (\\cite{${m.citationKey}})`).join(", ")}
                       >
-                        Đã trích dẫn trong {citedCount} bản thảo
+                        {t("Manuscripts citing this paper: {{count}}", { count: citedCount })}
                       </Link>
                     )}
                     {citedCount === 0 && bibOnlyCount > 0 && (
                       <Link
                         to={bibOnly[0] ? `/projects/${projectId}/manuscripts/${bibOnly[0].id}` : `/projects/${projectId}?tab=manuscripts`}
                         className="library-manuscript-chip"
-                        title="Tài liệu mới có trong tệp .bib, chưa xuất hiện lệnh trích dẫn trong nội dung .tex"
+                        title={t("This source is in the bibliography but is not cited in the manuscript text.")}
                       >
-                        Trong .bib ({bibOnlyCount} bản thảo) · Chưa trích dẫn
+                        {t("Bibliographies with no in-text citation: {{count}}", { count: bibOnlyCount })}
                       </Link>
                     )}
                   </div>
@@ -549,45 +549,45 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
                 )}
 
                 {screeningMetadataWarning(p) && (
-                  <p className="library-metadata-warning">Cần kiểm tra metadata trước khi sử dụng.</p>
+                  <p className="library-metadata-warning">{t("Check the metadata before using this paper.")}</p>
                 )}
-                {p.notes && <p className="library-note">Ghi chú: {p.notes}</p>}
+                {p.notes && <p className="library-note">{t("Ghi chú:")} {p.notes}</p>}
               </div>
 
               <footer className="library-paper-footer">
                 <div className="library-paper-footer-left">
                   <span
                     className="library-paper-proposer"
-                    title={`Thời điểm thêm: ${new Date(p.proposedAt).toLocaleString("vi-VN")}`}
+                    title={t("Proposed on {{date}}", { date: new Date(p.proposedAt).toLocaleString(language) })}
                   >
-                    Thêm bởi {p.proposer?.name ?? "Không có dữ liệu lịch sử"} · {new Date(p.proposedAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })} {new Date(p.proposedAt).toLocaleDateString("vi-VN")}
+                    {t("Added by")} {p.proposer?.name ?? t("No historical data")} · {new Date(p.proposedAt).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" })}
                   </span>
                   <span className="library-footer-dot" aria-hidden="true">·</span>
                   <div className="library-opinions">
                     {round?.hiddenReviews ? (
                       <span className="library-opinion-text">
                         {round.assignments.length > 0
-                          ? `${round.assignments.length} thành viên đã nhận đánh giá · Ý kiến đang ẩn`
-                          : "Ý kiến nhóm đang được ẩn"}
+                          ? t("Review slots claimed: {{count}}. Votes are hidden.", { count: round.assignments.length })
+                          : t("Team votes are hidden")}
                       </span>
                     ) : round?.myReview ? (
                       <span className="library-opinion-text" data-choice={round.myReview.decision}>
-                        Tôi: <strong>{choiceLabels[round.myReview.decision]}</strong> · {round.completed} người đánh giá
+                        {t("Your vote")}: <strong>{t(choiceLabels[round.myReview.decision])}</strong> · {t("Reviewers: {{count}}", { count: round.completed })}
                       </span>
                     ) : round?.reviews.length ? (
                       <span className="library-opinion-text">
-                        {round.completed} người đánh giá · Tôi chưa đánh giá
+                        {t("Reviewers: {{count}}", { count: round.completed })} · {t("You have not voted")}
                       </span>
                     ) : round?.assignments.length ? (
                       <span className="library-opinion-muted">
-                        {round.assignments.length} thành viên đã nhận đánh giá
+                        {t("Review slots claimed: {{count}}", { count: round.assignments.length })}
                       </span>
                     ) : (
-                      <span className="library-opinion-muted">Chưa có đánh giá của nhóm</span>
+                      <span className="library-opinion-muted">{t("No team reviews yet")}</span>
                     )}
                     {disagreement && (
                       <strong className="library-disagreement-warning">
-                        Có ý kiến khác nhau
+                        {t("Reviewers disagree")}
                       </strong>
                     )}
                   </div>
@@ -595,13 +595,13 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
 
                 <div className="library-paper-footer-right">
                   {canClaimIndependentReview(p, readOnly) && <Button type="button" size="sm" disabled={claimingRoundId !== null || claimCommand.isPending} onClick={() => void claimReview(p)}>
-                    {claimingRoundId === round!.id ? "Đang nhận…" : "Nhận đánh giá"}<ArrowRight size={13} aria-hidden="true" />
+                    {claimingRoundId === round!.id ? t("Claiming…") : t("Claim for review")}<ArrowRight size={13} aria-hidden="true" />
                   </Button>}
                   {!readOnly && !p.fullTextAvailable && (
                     <ProjectPdfUploadButton
                       projectId={projectId}
                       paperId={p.paperId}
-                      label="Bổ sung PDF"
+                      label={t("Add PDF")}
                       variant="outline"
                       size="xs"
                     />
@@ -609,7 +609,7 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
                   {sourceHref && (
                     <Button asChild variant="ghost" size="sm" className="library-source-btn">
                       <a href={sourceHref} target="_blank" rel="noopener noreferrer">
-                        {p.fullTextAvailable ? "Mở PDF" : "Xem nguồn"}
+                        {p.fullTextAvailable ? t("Open PDF") : t("View source")}
                       </a>
                     </Button>
                   )}
@@ -624,7 +624,7 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
                     </Button>
                   )}
                   <Button variant="outline" size="sm" className="library-action-btn" onClick={() => open(p.paperId)}>
-                    <span>{round?.myReview ? "Xem & cập nhật" : isSelectedPaper ? "Mở chi tiết" : "Đọc & đánh giá"}</span>
+                    <span>{round?.myReview ? t("View and update") : isSelectedPaper ? t("Open details") : t("Read and review")}</span>
                     <ArrowRight size={13} aria-hidden="true" />
                   </Button>
                 </div>
@@ -635,20 +635,29 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
       </div>
       {board && board.total > 0 && <ScreeningPager page={page} total={board.total} hasNext={board.hasNext} onPage={setPage} />}
     </div>}
-    {selected.size > 0 && !readOnly && <div className="library-selection-bar" role="region" aria-label="Bộ bài đang chọn"><span><strong>{selected.size}/10</strong> bài trong bộ phân tích</span><Button variant="ghost" size="sm" onClick={() => setSelected(new Map())}>Bỏ chọn</Button><Button disabled={selected.size < 2} onClick={() => setMakingSet(true)}>Đưa vào phân tích<ArrowRight size={14} /></Button><small>Cần 2–10 bài. Có thể tạo bộ nháp trước khi chốt.</small></div>}
-    {focusId && <Dialog open onOpenChange={v => { if (!v) open(null); }}><DialogContent closeLabel="Đóng" className="screening-workspace library-paper-dialog" data-no-i18n onOpenAutoFocus={e => e.preventDefault()}>
-      <div className="library-dialog-header">
-        <DialogTitle>Đọc và đánh giá tài liệu</DialogTitle>
-        <DialogDescription>Giữ riêng ý kiến cá nhân, đối chiếu tiêu chí và lưu quyết định của nhóm theo quy trình.</DialogDescription>
+    {selected.size > 0 && !readOnly && (
+      <div className="library-selection-bar" role="region" aria-label={t("Selected papers")}>
+        <span>{t("Papers selected: {{count}}/10", { count: selected.size })}</span>
+        <Button variant="ghost" size="sm" onClick={() => setSelected(new Map())}>{t("Clear selection")}</Button>
+        <Button disabled={selected.size < 2} onClick={() => setMakingSet(true)}>
+          {t("Create analysis set")}<ArrowRight size={14} aria-hidden="true" />
+        </Button>
+        <small>{t("Select 2–10 papers. You can save a draft set before screening ends.")}</small>
       </div>
-      {!focused ? focus.isError ? <ScreeningError error={focus.error} retry={() => void focus.refetch()} /> : focus.isLoading || data.isLoading ? <WorkspaceLoading /> : <p>Không tìm thấy bài trong dự án. Thư viện có thể vừa thay đổi.</p> : <>
-        <nav className="paper-reading-navigation" aria-label="Chuyển bài báo">
-          <Button size="sm" variant="outline" disabled={navigating || position < 0 || (position === 0 && page === 1)} onClick={() => void navigatePaper(-1)}><ChevronLeft className="h-4 w-4" aria-hidden="true" /> Bài trước</Button>
+    )}
+    {focusId && <Dialog open onOpenChange={v => { if (!v) open(null); }}><DialogContent closeLabel={t("Close")} className="screening-workspace library-paper-dialog" data-no-i18n onOpenAutoFocus={e => e.preventDefault()}>
+      <div className="library-dialog-header">
+        <DialogTitle>{t("Đọc và đánh giá tài liệu")}</DialogTitle>
+        <DialogDescription>{t("Keep individual reviews private, check the criteria, and record the team’s decision.")}</DialogDescription>
+      </div>
+      {!focused ? focus.isError ? <ScreeningError error={focus.error} retry={() => void focus.refetch()} /> : focus.isLoading || data.isLoading ? <WorkspaceLoading /> : <p>{t("Paper not found. The library may have changed.")}</p> : <>
+        <nav className="paper-reading-navigation" aria-label={t("Chuyển bài báo")}>
+          <Button size="sm" variant="outline" disabled={navigating || position < 0 || (position === 0 && page === 1)} onClick={() => void navigatePaper(-1)}><ChevronLeft className="h-4 w-4" aria-hidden="true" /> {t("Previous paper")}</Button>
           <span className="paper-reading-counter">
-            {position >= 0 ? `${(page - 1) * 12 + position + 1} / ${board?.total ?? 0} bài` : "Bài đang mở"}
-            <kbd className="paper-nav-hint" title="Dùng phím mũi tên Trái / Phải để chuyển bài nhanh">← / →</kbd>
+            {position >= 0 ? `${(page - 1) * 12 + position + 1} / ${board?.total ?? 0} bài` : t("Bài đang mở")}
+            <kbd className="paper-nav-hint" title={t("Dùng phím mũi tên Trái / Phải để chuyển bài nhanh")}>← / →</kbd>
           </span>
-          <Button size="sm" variant="outline" disabled={navigating || position < 0 || (position === (board?.items.length ?? 0) - 1 && !board?.hasNext)} onClick={() => void navigatePaper(1)}>Bài tiếp <ChevronRight className="h-4 w-4" aria-hidden="true" /></Button>
+          <Button size="sm" variant="outline" disabled={navigating || position < 0 || (position === (board?.items.length ?? 0) - 1 && !board?.hasNext)} onClick={() => void navigatePaper(1)}>{t("Next paper")} <ChevronRight className="h-4 w-4" aria-hidden="true" /></Button>
         </nav>
         <ScreeningError error={navigationError} />
         <ScreeningPaperDetail settings={board?.settings} collaborative={board?.settings.reviewMode === "COLLABORATIVE"} key={`detail-${focused.paperId}`} projectId={projectId} paper={focused} people={board?.people ?? []} readOnly={readOnly} />
@@ -657,13 +666,13 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
         <footer className="library-dialog-footer">
           <div className="screening-actions">
             {!readOnly && <MentorPaperSharing projectId={projectId} paperId={focused.paperId} />}
-            <Button size="sm" variant="outline" onClick={() => setNotesPaper(focused)}>Ghi chú tài liệu</Button>
+            <Button size="sm" variant="outline" onClick={() => setNotesPaper(focused)}>{t("Ghi chú tài liệu")}</Button>
             {(focused.manuscriptCitationCount ?? 0) > 0 && (() => {
               const citedBody = (focused.citedInManuscripts ?? []).filter(m => m.citedInTex !== false);
               return citedBody[0] ? (
                 <Button asChild size="sm" variant="ghost">
                   <Link to={`/projects/${projectId}/manuscripts/${citedBody[0].id}`}>
-                    Mở bản thảo đã trích dẫn ({focused.manuscriptCitationCount})
+                    {t("Open citing manuscripts ({{count}})", { count: focused.manuscriptCitationCount ?? 0 })}
                   </Link>
                 </Button>
               ) : null;
@@ -675,10 +684,10 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
               onClick={() => openEvidenceForPaper(focused.paperId, focused.evidenceSummary?.status)}
             >
               {focused.evidenceSummary?.status === "COMPLETED"
-                ? "Xem bằng chứng"
+                ? t("Xem bằng chứng")
                 : focused.evidenceSummary?.status === "IN_PROGRESS" || focused.evidenceSummary?.status === "AI_SUGGESTED"
-                ? "Tiếp tục phân tích"
-                : "Phân tích bằng chứng"}
+                ? t("Continue analysis")
+                : t("Analyze evidence")}
             </Button>
           </div>
         </footer>
@@ -701,9 +710,10 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
 }
 
 function CreateAnalysisSet({ projectId, selected, canConfirm, onClose, onCreated }: { projectId: string; selected: Map<string, string>; canConfirm: boolean; onClose: () => void; onCreated: (id: string) => void }) {
+  const { t } = useI18n();
   const [mode, setMode] = useState("DRAFT"), [topic, setTopic] = useState("");
   const command = useScreeningCommand(projectId); useUnsavedWorkspace(Boolean(topic) || command.isPending);
-  return <Dialog open onOpenChange={async open => { if (!open && !command.isPending && await canLeaveWorkspace()) onClose(); }}><DialogContent className="screening-workspace" data-no-i18n><DialogTitle>Tạo bộ bài phân tích</DialogTitle><DialogDescription>Lưu đúng tài liệu, quyết định và phiên bản minh chứng tại thời điểm này. Chưa chạy AI hoặc sử dụng credit ở bước này.</DialogDescription><form className="screening-form" onSubmit={async e => { e.preventDefault(); let id = ""; const payload = { mode, topic: topic.trim(), paperIds: [...selected.keys()] }; if (await command.run(payload, async clientKey => { const result = await screeningApi.createSet(projectId, { ...payload, clientKey }); id = result.id; return result; })) { setTopic(""); onCreated(id); } }}>
-    <fieldset disabled={command.isPending}><label>Câu hỏi / hướng phân tích<Input value={topic} onChange={e => setTopic(e.target.value)} required minLength={3} maxLength={200} /></label><label>Loại bộ bài<select value={mode} onChange={e => setMode(e.target.value)}><option value="DRAFT">Nháp — khám phá, kết quả sơ bộ</option>{canConfirm && <option value="OFFICIAL">Chính thức — chỉ bài đã được chọn</option>}</select></label><p>{mode === "DRAFT" ? "Có thể dùng bài chưa chốt. Không thay đổi quyết định chính thức của nhóm." : "Chủ dự án xác nhận bộ bài. Mỗi bài phải có quyết định chọn hiện hành; phân loại lịch sử chưa đủ điều kiện."}</p><ul>{[...selected].map(([id, title]) => <li key={id}>{title}</li>)}</ul></fieldset><ScreeningError error={command.error} /><Button disabled={command.isPending || topic.trim().length < 3}>Lưu bộ bài & mở phân tích</Button>
+  return <Dialog open onOpenChange={async open => { if (!open && !command.isPending && await canLeaveWorkspace()) onClose(); }}><DialogContent className="screening-workspace" data-no-i18n><DialogTitle>{t("Create analysis set")}</DialogTitle><DialogDescription>{t("Save the current papers, decisions, and evidence versions. This step uses no AI credits.")}</DialogDescription><form className="screening-form" onSubmit={async e => { e.preventDefault(); let id = ""; const payload = { mode, topic: topic.trim(), paperIds: [...selected.keys()] }; if (await command.run(payload, async clientKey => { const result = await screeningApi.createSet(projectId, { ...payload, clientKey }); id = result.id; return result; })) { setTopic(""); onCreated(id); } }}>
+    <fieldset disabled={command.isPending}><label>{t("Research question or analysis topic")}<Input value={topic} onChange={e => setTopic(e.target.value)} required minLength={3} maxLength={200} /></label><label>{t("Analysis set type")}<select value={mode} onChange={e => setMode(e.target.value)}><option value="DRAFT">{t("Draft for exploration and preliminary results")}</option>{canConfirm && <option value="OFFICIAL">{t("Official set of accepted papers")}</option>}</select></label><p>{mode === "DRAFT" ? t("Draft sets can include papers awaiting a decision. The team’s official screening decisions stay in place.") : t("The project owner confirms the set. Each paper needs a current inclusion decision. Historical classifications alone are insufficient.")}</p><ul>{[...selected].map(([id, title]) => <li key={id}>{title}</li>)}</ul></fieldset><ScreeningError error={command.error} /><Button disabled={command.isPending || topic.trim().length < 3}>{t("Save set and open analysis")}</Button>
   </form></DialogContent></Dialog>;
 }

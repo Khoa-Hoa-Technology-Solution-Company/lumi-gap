@@ -171,20 +171,23 @@ describe("WorkspaceOverviewPanel — Targeted 7 Refinements", () => {
 
     const stageList = container.querySelector('ol[aria-label="Giai đoạn nghiên cứu"]');
     expect(stageList).not.toBeNull();
-    const buttons = [...stageList!.querySelectorAll("button")];
-    expect(buttons).toHaveLength(7);
+    const stages = [...stageList!.querySelectorAll("li")];
+    expect(stages).toHaveLength(7);
+    expect(stageList!.querySelectorAll("button")).toHaveLength(0);
 
     // Only REVIEW (index 6) is active; earlier 6 stages have neutral styling (no emerald / no check icon)
-    expect(buttons[6]!.getAttribute("aria-current")).toBe("step");
+    expect(stages[6]!.getAttribute("aria-current")).toBe("step");
     for (let i = 0; i < 6; i++) {
-      expect(buttons[i]!.getAttribute("aria-current")).toBeNull();
-      expect(buttons[i]!.className).not.toContain("emerald");
-      expect(buttons[i]!.querySelector("svg")).toBeNull();
+      expect(stages[i]!.getAttribute("aria-current")).toBeNull();
+      expect(stages[i]!.className).not.toContain("emerald");
+      expect(stages[i]!.querySelector("svg")).toBeNull();
     }
 
     // Moving back to an earlier stage (DISCOVERY) calls stage mutation with expectedVersion
     await act(async () => {
-      buttons[0]!.click();
+      const selector = container.querySelector<HTMLSelectElement>('select[aria-label="Giai đoạn nghiên cứu"]')!;
+      selector.value = "DISCOVERY";
+      selector.dispatchEvent(new Event("change", { bubbles: true }));
     });
     expect(mocks.stage).toHaveBeenCalledWith("proj-1", { stage: "DISCOVERY", expectedVersion: 3 });
   });

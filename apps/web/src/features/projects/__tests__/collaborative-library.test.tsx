@@ -12,7 +12,10 @@ const mocks = vi.hoisted(() => ({ board: vi.fn(), assess: vi.fn(), createSet: vi
 vi.mock("../api/screening.api", () => ({ screeningApi: mocks }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (state: { user: { id: string } }) => unknown) => select({ user: { id: "actor" } }) }));
 vi.mock("@/services/confirmation", () => ({ confirmUnsavedChanges: mocks.confirm }));
-vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string) => key, language: "vi" }) }));
+vi.mock("@/i18n", async () => {
+  const { vietnameseWorkspaceI18n } = await import("./workspace-ui-locale");
+  return { useI18n: vietnameseWorkspaceI18n };
+});
 vi.mock("../components/screening-round", () => ({ ScreeningPaperDetail: () => <p>Chi tiết bài</p> }));
 vi.mock("../components/library-related-papers", () => ({ LibraryRelatedPapers: () => <p>Quan hệ từ nguồn</p> }));
 vi.mock("@/components/ui/dialog", () => ({ Dialog: ({ children }: { children: ReactNode }) => <div>{children}</div>, DialogContent: ({ children }: { children: ReactNode }) => <div role="dialog">{children}</div>, DialogTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>, DialogDescription: ({ children }: { children: ReactNode }) => <p>{children}</p> }));
@@ -38,7 +41,7 @@ afterEach(async () => { await act(async () => root.unmount()); client.clear(); c
 it("shows the shared library without turning historical labels into new decisions", async () => {
   const add = vi.fn(); await render(<CollaborativeLibrary projectId="p" readOnly={false} onAdd={add} />);
   expect(container.querySelectorAll("article")).toHaveLength(2); expect(container.querySelector("script")).toBeNull();
-  expect(container.textContent).toContain("phân loại cũ không được tính"); expect(container.querySelectorAll('[data-state="NOT_REVIEWED"]')).toHaveLength(2);
+  expect(container.textContent).toContain("chưa được coi là kết quả mới"); expect(container.querySelectorAll('[data-state="NOT_REVIEWED"]')).toHaveLength(2);
   await click("Thêm bài báo"); expect(add).toHaveBeenCalledOnce();
 });
 it("allows an optional exclusion note and preserves the draft/idempotency key after failure", async () => {
@@ -68,7 +71,7 @@ it("submits only the current user's expected revision and retains drafts if acce
 it("creates an exact draft set without invoking AI and exposes official mode only to the owner", async () => {
   await render(<CollaborativeLibrary projectId="p" readOnly={false} />);
   const checks = container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'); await act(async () => { checks[0]!.click(); checks[1]!.click(); });
-  await click("Đưa vào phân tích"); expect(container.textContent).toContain("Chưa chạy AI");
+  await click("Tạo bộ bài phân tích"); expect(container.textContent).toContain("Chưa chạy AI");
   expect(container.querySelector('option[value="OFFICIAL"]')).not.toBeNull();
   mocks.createSet.mockRejectedValue(new Error("Network failed"));
   await input(container.querySelector('[role="dialog"] input')!, "Methods comparison"); await click("Lưu bộ bài & mở phân tích");

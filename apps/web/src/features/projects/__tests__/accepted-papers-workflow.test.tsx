@@ -18,6 +18,11 @@ const mocks = vi.hoisted(() => ({
   paperAnalysis: vi.fn().mockResolvedValue(null),
 }));
 
+vi.mock("@/i18n", async () => {
+  const { vietnameseWorkspaceI18n } = await import("./workspace-ui-locale");
+  return { useI18n: vietnameseWorkspaceI18n };
+});
+
 vi.mock("../api/screening.api", () => ({ screeningApi: { workspaceSummary: mocks.workspaceSummary } }));
 vi.mock("../api/project-research.api", () => ({
   researchApi: {
@@ -132,7 +137,7 @@ describe("Accepted Papers workflow (P0)", () => {
     const acceptedTab = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')][2]!;
     await act(async () => { acceptedTab.click(); });
 
-    expect(host.textContent).toContain("Các tài liệu đã được nhóm lựa chọn");
+    expect(host.textContent).toContain("Dùng các bài đã chọn để phân tích");
 
     // List-level CTA: Mở trong Thư viện -> library filtered to INCLUDED
     const openLibBtn = [...host.querySelectorAll("button")].find(b => b.textContent?.includes("Mở trong Thư viện"))!;
@@ -144,7 +149,7 @@ describe("Accepted Papers workflow (P0)", () => {
     expect(articles).toHaveLength(2);
 
     // Card 1: NOT_STARTED -> Phân tích bằng chứng + .bib-only distinction
-    expect(articles[0]!.textContent).toContain("Trong .bib (Draft Alpha) · Chưa trích dẫn trong nội dung");
+    expect(articles[0]!.textContent).toContain("Trong danh mục tài liệu của “Draft Alpha” · Chưa trích dẫn trong nội dung");
     expect(articles[0]!.textContent).not.toContain("Đã trích dẫn trong");
     const analyzeBtn = [...articles[0]!.querySelectorAll("button")].find(b => b.textContent?.includes("Phân tích bằng chứng"))!;
     await act(async () => { analyzeBtn.click(); });
@@ -161,9 +166,9 @@ describe("Accepted Papers workflow (P0)", () => {
     expect(onOpenPaper).toHaveBeenCalledWith("p-not-started", { roundId: "r-1", section: "history" });
 
     // Card 2: COMPLETED -> Xem minh chứng + verified count + body citation + usage
-    expect(articles[1]!.textContent).toContain("Minh chứng: 2/3 đã kiểm chứng");
-    expect(articles[1]!.textContent).toContain("1 Research Gap · 1 tổng hợp · 2 bộ phân tích");
-    expect(articles[1]!.textContent).toContain("Đã trích dẫn trong bản thảo “Main Paper”");
+    expect(articles[1]!.textContent).toContain("Minh chứng đã kiểm chứng: 2/3");
+    expect(articles[1]!.textContent).toContain("1 Research Gap · Tổng hợp: 1 · Bộ phân tích: 2");
+    expect(articles[1]!.textContent).toContain("Đã trích dẫn trong “Main Paper”");
     const viewEvBtn = [...articles[1]!.querySelectorAll("button")].find(b => b.textContent?.includes("Xem minh chứng"))!;
     await act(async () => { viewEvBtn.click(); });
     expect(onOpenEvidence).toHaveBeenCalledWith("p-completed", "COMPLETED");

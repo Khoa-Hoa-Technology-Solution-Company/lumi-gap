@@ -1,3 +1,4 @@
+import { useI18n } from "@/i18n";
 import { Fragment, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ChevronDown, ChevronRight, Plus, Search, ArrowLeft } from "lucide-react";
@@ -15,6 +16,7 @@ import "../research-evidence.css";
 export const reviewLabels = { PENDING: "Awaiting human review", ACCEPTED: "Human accepted", REJECTED: "Rejected extraction" } as const;
 
 export function ResearchEvidence({ projectId, readOnly }: { projectId: string; readOnly: boolean }) {
+  const { t } = useI18n();
   const [params, setParams] = useSearchParams();
   const focused = params.get("evidence") ?? "";
   const extractParam = params.get("extract") ?? "";
@@ -125,16 +127,16 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
   };
   const backLabel =
     fromParam === "my-work"
-      ? "Quay lại Bài được chấp nhận"
+      ? t("Back to accepted papers")
       : fromParam === "library"
-        ? "Quay lại Thư viện"
+        ? t("Back to library")
         : fromParam === "matrix"
-          ? "Quay lại Ma trận tài liệu"
+          ? t("Back to the literature matrix")
           : fromParam === "limitations"
-            ? "Quay lại Hạn chế nghiên cứu"
+            ? t("Back to research limitations")
             : fromParam === "queue"
-              ? "Quay lại Hàng đợi"
-              : "Quay lại Bảng tổng hợp";
+              ? t("Back to the review queue")
+              : t("Back to the synthesis table");
   const clearFocusedPaper = () =>
     void change(() => {
       const next = new URLSearchParams(params);
@@ -172,7 +174,7 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
               entries: paper.entries.filter(entry => entry.relatedQuestions?.some(item => item.id === question.id)),
             })),
         })),
-        { id: "unlinked", title: "Chưa liên kết Research Question", papers: rows.filter(paper => !paper.questions.length) },
+        { id: "unlinked", title: t("Chưa liên kết Research Question"), papers: rows.filter(paper => !paper.questions.length) },
       ].filter(group => group.papers.length);
 
   const extraFilterCount = [questionId, theme, eligibility !== "ELIGIBLE" ? eligibility : "", sourceFilter !== "ALL" ? sourceFilter : ""].filter(Boolean).length;
@@ -181,7 +183,7 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
 
   if (inReadingWorkspace) {
     return (
-      <section className="evidence-workspace evidence-workspace-focused" aria-label="Không gian đọc và trích xuất minh chứng">
+      <section className="evidence-workspace evidence-workspace-focused" aria-label={t("Reading and evidence extraction")}>
         <EvidenceEditor
           key={editor === "new" ? `new-${initialPaper}` : editor!.id}
           projectId={projectId}
@@ -196,16 +198,16 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
   }
 
   return (
-    <section className="evidence-workspace" aria-label="Bảng tổng hợp nghiên cứu">
+    <section className="evidence-workspace" aria-label={t("Bảng tổng hợp nghiên cứu")}>
       <header className="research-heading">
         <div>
-          <h2>Bảng tổng hợp nghiên cứu</h2>
-          <p>So sánh phương pháp, nội dung trích xuất và hạn chế của các công trình để trả lời câu hỏi nghiên cứu.</p>
+          <h2>{t("Bảng tổng hợp nghiên cứu")}</h2>
+          <p>{t("Compare methods, extractions, and limitations to answer research questions.")}</p>
         </div>
-        {!readOnly && (
+        {!readOnly && !paperParam && !focused && (
           <Button onClick={() => edit(undefined, paperParam || "")}>
             <Plus size={16} aria-hidden="true" />
-            Thêm trích xuất
+            {t("Thêm trích xuất")}
           </Button>
         )}
       </header>
@@ -226,7 +228,7 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
               })
             }
           >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {returnToResearchAnalysis ? backLabel : "Xem tất cả bài báo"}
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {returnToResearchAnalysis ? backLabel : t("Xem tất cả bài báo")}
           </Button>
           {linked.isLoading ? (
             <WorkspaceLoading />
@@ -235,10 +237,10 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
           ) : linked.data?.legacyGapId ? (
             <div className="research-actions">
               <Link className="research-source-link" to={`/projects/${projectId}?tab=gaps&gap=${encodeURIComponent(linked.data.legacyGapId)}`}>
-                Mở trong đề tài
+                {t("Mở trong đề tài")}
               </Link>
               <Link className="research-source-link" to={`/gaps/${encodeURIComponent(linked.data.legacyGapId)}`}>
-                Xem bản ghi bằng chứng gốc
+                {t("Xem bản ghi bằng chứng gốc")}
               </Link>
             </div>
           ) : (
@@ -252,7 +254,7 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
           {paperParam && (
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
               <span className="text-muted-foreground">
-                Đang xem minh chứng của bài báo{rows[0]?.title ? `: ` : "."}
+                {t("Viewing evidence for this paper")}{rows[0]?.title ? `: ` : "."}
                 {rows[0]?.title && <strong className="text-foreground">{rows[0].title}</strong>}
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -264,7 +266,7 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
                     className="h-7 px-2.5 text-xs"
                     onClick={() => edit(undefined, paperParam)}
                   >
-                    Mở không gian đọc & trích xuất
+                    {t("Open reading and extraction")}
                   </Button>
                 )}
                 {fromParam && ["my-work", "library", "clusters", "queue"].includes(fromParam) && (
@@ -274,7 +276,7 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
                   </Button>
                 )}
                 <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={clearFocusedPaper}>
-                  Xem tất cả bài báo
+                  {t("Xem tất cả bài báo")}
                 </Button>
               </div>
             </div>
@@ -320,55 +322,55 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
               <div className="evidence-search">
                 <Search size={16} aria-hidden="true" />
                 <Input
-                  aria-label="Tìm bài báo hoặc nội dung"
-                  placeholder="Tìm bài báo, phương pháp, phát hiện…"
+                  aria-label={t("Tìm bài báo hoặc nội dung")}
+                  placeholder={t("Tìm bài báo, phương pháp, phát hiện…")}
                   type="search"
                   maxLength={200}
                   value={search}
                   onChange={event => setSearch(event.target.value)}
                 />
                 <Button variant="ghost" type="submit" size="sm">
-                  Tìm
+                  {t("Tìm")}
                 </Button>
               </div>
-              <select aria-label="Trạng thái kiểm chứng" value={status} onChange={event => filter(setStatus, event.target.value)}>
-                <option value="">Mọi trạng thái kiểm chứng</option>
-                <option value="DRAFT">AI gợi ý / Bản nháp</option>
-                <option value="NEEDS_VERIFICATION">Cần kiểm chứng</option>
-                <option value="VERIFIED">Đã đối chiếu với nguồn</option>
-                <option value="REVISIT">Cần xem xét lại</option>
+              <select aria-label={t("Trạng thái kiểm chứng")} value={status} onChange={event => filter(setStatus, event.target.value)}>
+                <option value="">{t("Mọi trạng thái kiểm chứng")}</option>
+                <option value="DRAFT">{t("AI gợi ý / Bản nháp")}</option>
+                <option value="NEEDS_VERIFICATION">{t("Cần kiểm chứng")}</option>
+                <option value="VERIFIED">{t("Đã đối chiếu với nguồn")}</option>
+                <option value="REVISIT">{t("Cần xem xét lại")}</option>
               </select>
               <Button type="button" variant="ghost" size="sm" aria-expanded={moreFilters} onClick={() => setMoreFilters(value => !value)}>
-                Bộ lọc khác{extraFilterCount ? ` (${extraFilterCount})` : ""}
+                {t("Bộ lọc khác")}{extraFilterCount ? ` (${extraFilterCount})` : ""}
               </Button>
               {moreFilters && <div className="evidence-more-filters">
-                <select aria-label="Lọc theo Research Question" value={questionId} onChange={event => filter(setQuestion, event.target.value)}>
-                  <option value="">Tất cả RQ</option>
+                <select aria-label={t("Lọc theo Research Question")} value={questionId} onChange={event => filter(setQuestion, event.target.value)}>
+                  <option value="">{t("Tất cả RQ")}</option>
                   {workspace.data?.questions.map((question, index) => (
                     <option key={question.id} value={question.id}>
                       RQ{index + 1}: {question.text}
                     </option>
                   ))}
                 </select>
-                <select aria-label="Lọc theo chủ đề" value={theme} onChange={event => filter(setTheme, event.target.value)}>
-                  <option value="">Tất cả chủ đề</option>
+                <select aria-label={t("Lọc theo chủ đề")} value={theme} onChange={event => filter(setTheme, event.target.value)}>
+                  <option value="">{t("Tất cả chủ đề")}</option>
                   {workspace.data?.themes.map(value => (
                     <option key={value}>{value}</option>
                   ))}
                 </select>
-                <select aria-label="Điều kiện nguồn" value={eligibility} onChange={event => filter(setEligibility, event.target.value)}>
-                  <option value="ELIGIBLE">Nguồn đủ điều kiện phân tích</option>
-                  <option value="ALL">Tất cả, gồm nguồn cần xem lại</option>
+                <select aria-label={t("Điều kiện nguồn")} value={eligibility} onChange={event => filter(setEligibility, event.target.value)}>
+                  <option value="ELIGIBLE">{t("Nguồn đủ điều kiện phân tích")}</option>
+                  <option value="ALL">{t("Tất cả, gồm nguồn cần xem lại")}</option>
                 </select>
                 <select
-                  aria-label="Lọc theo trạng thái toàn văn và trích xuất"
+                  aria-label={t("Filter by full text and extractions")}
                   value={sourceFilter}
                   onChange={event => setSourceFilter(event.target.value as typeof sourceFilter)}
                 >
-                  <option value="ALL">Mọi tình trạng nguồn</option>
-                  <option value="HAS_PDF">Có toàn văn / PDF</option>
-                  <option value="MISSING_PDF">Thiếu toàn văn / PDF</option>
-                  <option value="NO_EVIDENCE">Chưa có minh chứng</option>
+                  <option value="ALL">{t("All source statuses")}</option>
+                  <option value="HAS_PDF">{t("Full text or PDF available")}</option>
+                  <option value="MISSING_PDF">{t("Full text or PDF missing")}</option>
+                  <option value="NO_EVIDENCE">{t("No evidence yet")}</option>
                 </select>
               </div>}
             </form>
@@ -376,9 +378,9 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
 
           <p className="evidence-guidance">
             {effectiveEligibility === "ELIGIBLE"
-              ? "Chỉ hiển thị bài đã đủ điều kiện phân tích theo quy trình sàng lọc."
-              : "Nguồn chưa đủ điều kiện được giữ để tra cứu, không dùng trong tổng hợp chính thức."}{" "}
-            Nội dung chưa kiểm chứng là bản làm việc.
+              ? t("Chỉ hiển thị bài đã đủ điều kiện phân tích theo quy trình sàng lọc.")
+              : t("Nguồn chưa đủ điều kiện được giữ để tra cứu, không dùng trong tổng hợp chính thức.")}{" "}
+            {t("Nội dung chưa kiểm chứng là bản làm việc.")}
           </p>
 
           {workspace.isLoading ? (
@@ -387,20 +389,20 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
             <WorkspaceError error={workspace.error} retry={() => void workspace.refetch()} />
           ) : !rows.length ? (
             <div className="research-empty">
-              <h3>{paperParam ? "Không tìm thấy bài báo trong phạm vi hiện tại" : query || questionId || theme || status || sourceFilter !== "ALL" ? "Không có bài báo khớp bộ lọc" : "Bắt đầu từ một bài báo đã được chọn"}</h3>
+              <h3>{paperParam ? t("No paper found in the current view") : query || questionId || theme || status || sourceFilter !== "ALL" ? t("Không có bài báo khớp bộ lọc") : t("Bắt đầu từ một bài báo đã được chọn")}</h3>
               <p>
                 {paperParam
-                  ? "Bài báo có thể đã bị gỡ khỏi dự án hoặc chưa có bản trích xuất nào."
-                  : "Chọn một nguồn đủ điều kiện trong Thư viện, rồi ghi phương pháp, phát hiện và hạn chế. Đối chiếu nội dung với nguồn trước khi dùng để viết Literature Review."}
+                  ? t("The paper may have been removed or may have no extractions yet.")
+                  : t("Chọn một nguồn đủ điều kiện trong Thư viện, rồi ghi phương pháp, phát hiện và hạn chế. Đối chiếu nội dung với nguồn trước khi dùng để viết Literature Review.")}
               </p>
               <div className="flex flex-wrap justify-center gap-2">
                 {paperParam && (
                   <Button type="button" variant="outline" onClick={clearFocusedPaper}>
-                    Xem tất cả bài báo
+                    {t("Xem tất cả bài báo")}
                   </Button>
                 )}
                 <Button asChild variant="outline">
-                  <Link to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=library`}>Mở Thư viện</Link>
+                  <Link to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=library`}>{t("Mở Thư viện")}</Link>
                 </Button>
               </div>
             </div>
@@ -408,7 +410,7 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
             <>
               {mode === "questions" && (
                 <p className="research-help">
-                  So sánh từng phát hiện cùng phương pháp và bối cảnh; không mặc định khác biệt là mâu thuẫn. Một bài có thể liên quan nhiều RQ. Các nhóm dưới đây thuộc trang bài báo hiện tại.
+                  {t("So sánh từng phát hiện cùng phương pháp và bối cảnh; không mặc định khác biệt là mâu thuẫn. Một bài có thể liên quan nhiều RQ. Các nhóm dưới đây thuộc trang bài báo hiện tại.")}
                 </p>
               )}
               {groups.map(group => (
@@ -416,17 +418,17 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
                   {group.title && (
                     <h3>
                       {group.title}
-                      <span>{group.papers.length} bài báo</span>
+                      <span>{group.papers.length} {t("bài báo")}</span>
                     </h3>
                   )}
-                  <div className="evidence-table-scroll" role="region" aria-label={group.title || "Bảng so sánh bài báo"} tabIndex={0}>
+                  <div className="evidence-table-scroll" role="region" aria-label={group.title || t("Paper comparison table")} tabIndex={0}>
                     <table className="evidence-table">
-                      <caption className="sr-only">So sánh các công trình, mở từng bài để xem trích xuất và nguồn</caption>
+                      <caption className="sr-only">{t("So sánh các công trình, mở từng bài để xem trích xuất và nguồn")}</caption>
                       <thead>
                         <tr>
-                          {["Bài báo", "Research Question liên quan", "Phương pháp nghiên cứu", "Nội dung trích xuất / Phát hiện", "Hạn chế", "Trạng thái kiểm chứng"].map(label => (
+                          {["Bài báo", "Research Question liên quan", "Phương pháp nghiên cứu", "Extractions and findings", "Limitations", "Trạng thái kiểm chứng"].map(label => (
                             <th scope="col" key={label}>
-                              {label}
+                              {t(label)}
                             </th>
                           ))}
                         </tr>
@@ -450,14 +452,14 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
                                     <span>{paper.title}</span>
                                   </button>
                                   <p className="evidence-meta">
-                                    {paper.publicationYear ?? "Chưa rõ năm"} · {paper.fullTextAvailable ? "Có toàn văn" : "Chưa có PDF"} · {paper.extractionCount} bản trích xuất
+                                    {paper.publicationYear ?? t("Chưa rõ năm")} · {paper.fullTextAvailable ? t("Có toàn văn") : t("No PDF yet")} · {paper.extractionCount} {t("bản trích xuất")}
                                   </p>
                                   {!readOnly && !paper.fullTextAvailable && (
                                     <div className="mt-1.5">
                                       <ProjectPdfUploadButton
                                         projectId={projectId}
                                         paperId={paper.paperId}
-                                        label="Bổ sung PDF"
+                                        label={t("Add PDF")}
                                         variant="outline"
                                         size="xs"
                                       />
@@ -465,7 +467,7 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
                                   )}
                                   {preview && (
                                     <p className="evidence-meta">
-                                      Đang xem 1 bản riêng · v{preview.version}
+                                      {t("Đang xem 1 bản riêng · v")}{preview.version}
                                       {paper.extractionCount > 1 ? ` · +${paper.extractionCount - 1} bản trong chi tiết` : ""}
                                     </p>
                                   )}
@@ -479,7 +481,7 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
                                       ))}
                                     </ul>
                                   ) : (
-                                    <span className="evidence-missing">Chưa liên kết RQ</span>
+                                    <span className="evidence-missing">{t("Chưa liên kết RQ")}</span>
                                   )}
                                 </td>
                                 <td>
@@ -498,17 +500,17 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
                                   {preview ? (
                                     <>
                                       <VerificationBadge status={preview.verificationStatus} />
-                                      <p className="evidence-meta">{preview.origin === "AI_SUGGESTED" ? "Nguồn gốc: AI gợi ý" : "Trích xuất của thành viên"}</p>
-                                      {preview.sourceScope === "ABSTRACT" && <p className="evidence-scope">Dựa trên tóm tắt</p>}
-                                      {preview.sourceScope === "FULL_TEXT" && <p className="evidence-scope">Dựa trên toàn văn</p>}
+                                      <p className="evidence-meta">{preview.origin === "AI_SUGGESTED" ? t("Nguồn gốc: AI gợi ý") : t("Trích xuất của thành viên")}</p>
+                                      {preview.sourceScope === "ABSTRACT" && <p className="evidence-scope">{t("From the abstract")}</p>}
+                                      {preview.sourceScope === "FULL_TEXT" && <p className="evidence-scope">{t("From the full text")}</p>}
                                       {paper.verifiedCount > 0 && (
                                         <p className="evidence-meta">
-                                          {paper.verifiedCount}/{paper.extractionCount} bản đã đối chiếu
+                                          {paper.verifiedCount}/{paper.extractionCount} {t("bản đã đối chiếu")}
                                         </p>
                                       )}
                                     </>
                                   ) : (
-                                    <span className="evidence-missing">Chưa có trích xuất</span>
+                                    <span className="evidence-missing">{t("Chưa có trích xuất")}</span>
                                   )}
                                 </td>
                               </tr>
@@ -528,9 +530,9 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
                 </section>
               ))}
               {!paperParam && (
-                <div className="research-pagination" aria-label="Phân trang bài báo">
+                <div className="research-pagination" aria-label={t("Phân trang bài báo")}>
                   <span>
-                    {workspace.data?.total} bài báo · Trang {page}
+                    {workspace.data?.total} {t("bài báo · Trang")} {page}
                   </span>
                   <Button
                     variant="ghost"
@@ -542,7 +544,7 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
                       })
                     }
                   >
-                    Trang trước
+                    {t("Previous")}
                   </Button>
                   <Button
                     variant="ghost"
@@ -554,7 +556,7 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
                       })
                     }
                   >
-                    Trang sau
+                    {t("Next")}
                   </Button>
                 </div>
               )}
@@ -567,7 +569,8 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
 }
 
 function CompactText({ value }: { value?: string }) {
-  return value ? <p className="evidence-cell-text">{value}</p> : <span className="evidence-missing">Chưa ghi nhận</span>;
+  const { t } = useI18n();
+  return value ? <p className="evidence-cell-text">{value}</p> : <span className="evidence-missing">{t("Chưa ghi nhận")}</span>;
 }
 
 function PaperExtractions({
@@ -581,6 +584,7 @@ function PaperExtractions({
   readOnly: boolean;
   onEdit: (item?: ProjectEvidence, paperId?: string) => void;
 }) {
+  const { t } = useI18n();
   const [page, setPage] = useState(1);
   const data = useResearchResource(projectId, ["paper-extractions", paper.paperId, page], () =>
     researchApi.evidence(projectId, { paperId: paper.paperId, page, pageSize: 10 }),
@@ -589,18 +593,18 @@ function PaperExtractions({
     <div className="evidence-paper-details">
       <header>
         <div>
-          <h4>Trích xuất của bài báo</h4>
-          <p className="research-help">Mỗi bản có nhận định, nguồn gốc và lịch sử riêng.</p>
+          <h4>{t("Trích xuất của bài báo")}</h4>
+          <p className="research-help">{t("Mỗi bản có nhận định, nguồn gốc và lịch sử riêng.")}</p>
         </div>
         <div className="research-actions">
           <Button variant="ghost" size="sm" asChild>
             <Link to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=library&source=${encodeURIComponent(paper.paperId)}`}>
-              Mở nguồn trong Thư viện
+              {t("Mở nguồn trong Thư viện")}
             </Link>
           </Button>
           {!readOnly && paper.eligible && (
             <Button variant="outline" size="sm" onClick={() => onEdit(undefined, paper.paperId)}>
-              Thêm trích xuất cho bài này
+              {t("Thêm trích xuất cho bài này")}
             </Button>
           )}
         </div>
@@ -610,14 +614,14 @@ function PaperExtractions({
       ) : data.isError ? (
         <WorkspaceError error={data.error} retry={() => void data.refetch()} />
       ) : !data.data?.items.length ? (
-        <p className="research-help">Chưa có trích xuất. Bắt đầu với một phát hiện có thể đối chiếu từ nguồn.</p>
+        <p className="research-help">{t("Chưa có trích xuất. Bắt đầu với một phát hiện có thể đối chiếu từ nguồn.")}</p>
       ) : (
         data.data.items.map(item => (
           <details className="evidence-record" key={item.id}>
             <summary>
               <span>
                 <span className="evidence-meta">
-                  v{item.version} · {item.origin === "AI_SUGGESTED" ? "AI gợi ý" : "Thành viên"}
+                  v{item.version} · {item.origin === "AI_SUGGESTED" ? t("AI gợi ý") : t("Thành viên")}
                 </span>
                 <span className="evidence-record-claim">{item.claim}</span>
               </span>
@@ -636,7 +640,7 @@ function PaperExtractions({
               if (await canLeaveWorkspace()) setPage(value => value - 1);
             }}
           >
-            Trích xuất trước
+            {t("Trích xuất trước")}
           </Button>
           <span>{page}</span>
           <Button
@@ -646,7 +650,7 @@ function PaperExtractions({
               if (await canLeaveWorkspace()) setPage(value => value + 1);
             }}
           >
-            Trích xuất sau
+            {t("Trích xuất sau")}
           </Button>
         </div>
       )}
@@ -664,16 +668,17 @@ export function ExtractionLayoutSwitch({
   onPick: (layout: "papers" | "questions" | "matrix") => void;
   matrixAvailable?: boolean;
 }) {
+  const { t } = useI18n();
   const options: Array<["papers" | "questions" | "matrix", string]> = [
     ["papers", "Theo bài báo"],
-    ["questions", "Theo Research Question"],
-    ...(matrixAvailable ? [["matrix", "Ma trận so sánh"] as ["matrix", string]] : []),
+    ["questions", "By research question"],
+    ...(matrixAvailable ? [["matrix", "Comparison matrix"] as ["matrix", string]] : []),
   ];
   return (
-    <div className="evidence-segment" role="group" aria-label="Cách xem trích xuất">
+    <div className="evidence-segment" role="group" aria-label={t("Cách xem trích xuất")}>
       {options.map(([key, label]) => (
         <button key={key} type="button" aria-pressed={active === key} onClick={() => { if (active !== key) onPick(key); }}>
-          {label}
+          {t(label)}
         </button>
       ))}
     </div>

@@ -120,7 +120,7 @@ export function ProjectDetailPage() {
     );
   }
 
-  if (mentorFallback && mentorEntry.isLoading) return <div className="project-page-width py-6" role="status"><Skeleton className="h-10 w-64" /><Skeleton className="mt-5 h-64 w-full" /><span className="sr-only">Đang tải không gian cố vấn…</span></div>;
+  if (mentorFallback && mentorEntry.isLoading) return <div className="project-page-width py-6" role="status"><Skeleton className="h-10 w-64" /><Skeleton className="mt-5 h-64 w-full" /><span className="sr-only">{t("Đang tải không gian cố vấn…")}</span></div>;
   if (mentorFallback && !mentorEntry.error && mentorEntry.data?.policies.some(p => p.mentorId === mentorEntry.data.viewerId && p.policy.effective)) return <MentorProjectWorkspace data={mentorEntry.data} />;
 
   if (!project || projectAccessDenied(error)) {
@@ -183,7 +183,7 @@ export function ProjectDetailPage() {
                   return [
                     ...base,
                     { label: activeSectionLabel, href: `/projects/${project._id}?tab=submissions` },
-                    { label: "Chi tiết bản thảo", active: true },
+                    { label: t("Chi tiết bản thảo"), active: true },
                   ];
                 }
                 return [
@@ -352,6 +352,7 @@ function GapsTab({
   onOpenChange?: (open: boolean) => void;
   onDraftProposal?: (gap: ResearchGapItem) => void;
 }) {
+  const { t } = useI18n();
   const [page, setPage] = useState(1);
   const [source, setSource] = useState<GapSourceFilter>("all");
   const [assessment, setAssessment] = useState<GapAssessmentFilter>("all");
@@ -385,7 +386,7 @@ function GapsTab({
   return (
     <div className="space-y-4 mt-2">
       {analysisSetId ? <AnalysisSetDiscovery key={`${projectId}:${analysisSetId}`} projectId={projectId} setId={analysisSetId} readOnly={readOnly} onAnalysisChange={setLatestAnalysis} /> : <ProjectGapDiscovery key={projectId} projectId={projectId} defaultTopic={defaultTopic} readOnly={readOnly} onAnalysisChange={setLatestAnalysis} />}
-      {latestAnalysis?.analysisMode === "DRAFT" && latestAnalysis.status === "ready" && <p className="screening-notice" data-no-i18n>Kết quả sơ bộ từ bộ bài nháp — cần kiểm chứng trước khi sử dụng trong nghiên cứu.</p>}
+      {latestAnalysis?.analysisMode === "DRAFT" && latestAnalysis.status === "ready" && <p className="screening-notice" data-no-i18n>{t("Verify preliminary results from draft paper sets before using them in research.")}</p>}
       <ProjectGapList
         projectId={projectId}
         gaps={gapsData?.data ?? []}

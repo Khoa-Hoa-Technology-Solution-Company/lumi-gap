@@ -12,7 +12,10 @@ const mocks = vi.hoisted(() => Object.fromEntries(["evidenceWorkspace", "evidenc
 vi.mock("../api/project-research.api", () => ({ researchApi: mocks }));
 vi.mock("@/services/confirmation", () => ({ confirmUnsavedChanges: mocks.confirm }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (value: { user: { id: string } }) => unknown) => select({ user: { id: "actor" } }) }));
-vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "vi", t: (key: string) => key }) }));
+vi.mock("@/i18n", async () => {
+  const { vietnameseWorkspaceI18n } = await import("./workspace-ui-locale");
+  return { useI18n: vietnameseWorkspaceI18n };
+});
 const page = { page: 1, pageSize: 20, total: 1, hasNext: false };
 const questions = [{ id: "q1", text: "Which method helps?" }, { id: "q2", text: "Which limitations remain?" }];
 const content = { claim: "A bounded finding", methodology: "Interviews", limitations: "Single site", quotation: "LONG SOURCE QUOTATION", locator: "Abstract", results: "A bounded finding", context: "University", population: "24 participants", themes: ["learning"] };
@@ -50,7 +53,7 @@ it("passes RQ, topic, verification, eligibility and content search to the projec
 });
 it("shows each RQ's own finding instead of attributing another extraction's conclusion to it", async () => {
   mocks.evidenceWorkspace!.mockResolvedValue({ ...page, items: [{ ...paper, questions, entries: [item, { ...item, id: "e2", claim: "Other RQ finding", relatedQuestions: [questions[1]!] }] }], questions, themes: [] });
-  await render(); await click("Theo Research Question"); const groups = container.querySelectorAll(".evidence-rq-group"); expect(groups).toHaveLength(2);
+  await render(); await click("Theo câu hỏi nghiên cứu"); const groups = container.querySelectorAll(".evidence-rq-group"); expect(groups).toHaveLength(2);
   expect(groups[0]?.textContent).toContain("A bounded finding"); expect(groups[0]?.textContent).not.toContain("Other RQ finding"); expect(groups[1]?.textContent).toContain("Other RQ finding");
 });
 it("defaults to eligible sources and provides a useful empty state without changing screening", async () => {
@@ -100,7 +103,7 @@ it("does not silently confirm a collaborator's newer extraction version", async 
 it.each(["filter", "page", "search"])("protects a drafted review when changing %s", async action => {
   mocks.evidenceWorkspace!.mockResolvedValue({ ...page, hasNext: true, items: [paper], questions, themes: [] }); await render(); await click("Source study");
   await act(async () => container.querySelector<HTMLButtonElement>('.evidence-detail button')!.click()); await settle(); await fill("Ghi chú đối chiếu", "Keep my source review"); mocks.confirm!.mockResolvedValue(false); const calls = mocks.evidenceWorkspace!.mock.calls.length;
-  if (action === "filter") await filter("Trạng thái kiểm chứng", "VERIFIED"); else if (action === "page") await click("Trang sau"); else await click("Tìm");
+  if (action === "filter") await filter("Trạng thái kiểm chứng", "VERIFIED"); else if (action === "page") await click("Tiếp"); else await click("Tìm");
   expect(mocks.confirm).toHaveBeenCalledOnce(); expect(mocks.evidenceWorkspace!.mock.calls.length).toBe(calls); expect(container.querySelector<HTMLTextAreaElement>('.research-review textarea')?.value).toBe("Keep my source review");
 });
 it("keeps read-only details safe, labels abstract-only scope, and loads full history only when requested", async () => {

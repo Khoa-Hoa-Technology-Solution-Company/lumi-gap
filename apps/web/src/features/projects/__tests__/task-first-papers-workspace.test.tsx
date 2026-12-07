@@ -30,7 +30,8 @@ vi.mock("@/stores/auth-store", () => ({
 
 vi.mock("@/i18n", async () => {
   const { screeningQueueVi } = await import("@/i18n/locales/screening-queue");
-  return { useI18n: () => ({ language: "vi", t: (key: string, values: Record<string, unknown> = {}) => (screeningQueueVi[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values[name] ?? "")) }) };
+  const { vietnameseWorkspaceI18n } = await import("./workspace-ui-locale");
+  return { useI18n: () => vietnameseWorkspaceI18n(screeningQueueVi) };
 });
 
 describe("Task-First Papers Workspace Views", () => {
@@ -395,7 +396,7 @@ describe("Task-First Papers Workspace Views", () => {
     });
     await settle();
 
-    expect(container.textContent).toContain("Tôi đã đề xuất");
+    expect(container.textContent).toContain("Đề xuất của tôi");
     expect(container.textContent).toContain("Excluded Literature Study");
     expect(container.textContent).toContain("Đã loại");
     expect(container.textContent).toContain("Tài liệu không nằm trong phạm vi giáo dục đại học.");

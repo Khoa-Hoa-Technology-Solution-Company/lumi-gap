@@ -22,7 +22,6 @@ import {
   type PrimaryLiteratureTab,
 } from "../utils/literature-navigation";
 import "../project-research.css";
-import { ProjectMentorAction } from "./project-mentor-action";
 
 const PRIMARY_TABS: Array<{
   id: PrimaryLiteratureTab;
@@ -43,8 +42,18 @@ const PRIMARY_TABS: Array<{
 
 const QUEUE_SUBTABS = [
   { view: "queue" as const, label: "Hàng đợi chung" },
-  { view: "my-proposals" as const, label: "Tôi đã đề xuất" },
+  { view: "my-proposals" as const, label: "Đề xuất của tôi" },
+  { view: "screening" as const, label: "Quy trình sàng lọc" },
 ];
+
+function revealActiveTab(tab: HTMLButtonElement | null | undefined) {
+  const track = tab?.parentElement;
+  if (!tab || !track) return;
+  const bounds = tab.getBoundingClientRect();
+  const viewport = track.getBoundingClientRect();
+  if (bounds.left < viewport.left) track.scrollLeft += bounds.left - viewport.left;
+  else if (bounds.right > viewport.right) track.scrollLeft += bounds.right - viewport.right;
+}
 
 export function ResearchLiterature({
   projectId,
@@ -67,6 +76,11 @@ export function ResearchLiterature({
   const primaryTab = resolvePrimaryLiteratureTab(view);
   const [activePaperId, setActivePaperId] = useState<string | null>(params.get("paper"));
   const [paperSequence, setPaperSequence] = useState<Array<{ paperId: string; roundId?: string; section?: string }>>([]);
+
+  useEffect(() => {
+    revealActiveTab(primaryTabRefs.current[PRIMARY_TABS.findIndex(tab => tab.id === primaryTab)]);
+    revealActiveTab(queueTabRefs.current[QUEUE_SUBTABS.findIndex(tab => tab.view === view)]);
+  }, [primaryTab, view, t]);
 
   useEffect(() => {
     setActivePaperId(params.get("paper"));
@@ -154,13 +168,12 @@ export function ResearchLiterature({
 
   return (
     <div className="research-workflow" data-no-i18n>
-      {!readOnly && <ProjectMentorAction projectId={projectId} />}
       {/* Unified 4-Tab Primary Navigation */}
       <div className="papers-workspace-nav-bar">
         <nav
           className="papers-primary-tabs"
           role="tablist"
-          aria-label="Không gian làm việc tài liệu nghiên cứu"
+          aria-label={t("Không gian làm việc tài liệu nghiên cứu")}
         >
           {PRIMARY_TABS.map((tab, index) => {
             const active = primaryTab === tab.id;
@@ -175,7 +188,7 @@ export function ResearchLiterature({
                 aria-controls="research-literature-tabpanel"
                 tabIndex={active ? 0 : -1}
                 className={`papers-nav-tab ${active ? "active" : ""}`}
-                title={tab.title}
+                title={tab.title ? t(tab.title) : undefined}
                 onClick={() => void change(tab.targetView)}
                 onKeyDown={(e) =>
                   handleTabKeyDown(
@@ -187,20 +200,13 @@ export function ResearchLiterature({
                 }
               >
                 {renderPrimaryIcon(tab.id)}
-                <span>{tab.label}</span>
+                <span>{t(tab.label)}</span>
               </button>
             );
           })}
         </nav>
 
-        {/* Preserve hidden legacy Notes & Sources entry for compatibility */}
-        <Button
-          variant={view === "organize" ? "default" : "ghost"}
-          size="sm"
-          className="sr-only"
-          tabIndex={-1}
-          onClick={() => void change("organize")}
-        >
+        <Button variant="ghost" size="sm" className="sr-only" tabIndex={-1} onClick={() => void change("organize")}>
           <FolderOpen size={13} className="mr-1.5" aria-hidden="true" />
           {t("Notes & Sources")}
         </Button>
@@ -208,11 +214,11 @@ export function ResearchLiterature({
 
       {/* Queue Secondary Navigation */}
       {primaryTab === "queue" && (
-        <div className="papers-subnav-bar" aria-label="Điều hướng hàng đợi đánh giá">
+        <div className="papers-subnav-bar">
           <div
             className="papers-subnav-tabs"
             role="tablist"
-            aria-label="Phân loại hàng đợi đánh giá"
+            aria-label={t("Phân loại hàng đợi đánh giá")}
           >
             {QUEUE_SUBTABS.map((sub, index) => {
               const active = view === sub.view;
@@ -225,7 +231,7 @@ export function ResearchLiterature({
                   role="tab"
                   aria-selected={active}
                   aria-controls="research-literature-tabpanel"
-                  tabIndex={active || (view === "screening" && index === 0) ? 0 : -1}
+                  tabIndex={active ? 0 : -1}
                   className={`papers-subnav-tab ${active ? "active" : ""}`}
                   onClick={() => void change(sub.view)}
                   onKeyDown={(e) =>
@@ -239,27 +245,17 @@ export function ResearchLiterature({
                 >
                   {sub.view === "queue" ? (
                     <Layers size={14} className="tab-icon" aria-hidden="true" />
-                  ) : (
+                  ) : sub.view === "my-proposals" ? (
                     <UserCheck size={14} className="tab-icon" aria-hidden="true" />
+                  ) : (
+                    <Sliders size={14} className="tab-icon" aria-hidden="true" />
                   )}
-                  <span>{sub.label}</span>
+                  <span>{t(sub.label)}</span>
                 </button>
               );
             })}
           </div>
 
-          <Button
-            type="button"
-            variant={view === "screening" ? "secondary" : "outline"}
-            size="sm"
-            aria-pressed={view === "screening"}
-            className={`papers-queue-workflow-btn ${view === "screening" ? "active" : ""}`}
-            onClick={() => void change("screening")}
-            title="Quy trình và kiểm soát sàng lọc nâng cao"
-          >
-            <Sliders size={13} className="mr-1.5" aria-hidden="true" />
-            <span>Quy trình sàng lọc</span>
-          </Button>
         </div>
       )}
 
@@ -268,7 +264,7 @@ export function ResearchLiterature({
       <div
         id="research-literature-tabpanel"
         role="tabpanel"
-        aria-labelledby={activePrimaryTabButtonId}
+        aria-labelledby={primaryTab === "queue" ? `literature-queue-tab-${view}` : activePrimaryTabButtonId}
         className="min-w-0"
       >
         {view === "my-work" ? (
@@ -280,7 +276,6 @@ export function ResearchLiterature({
             onOpenEvidence={(paperId, status) => void openEvidenceForPaper(paperId, status, "my-work")}
             onSequenceChange={setPaperSequence}
             onSwitchView={(nextView, extra) => void change(nextView, extra)}
-            onAddPaper={onAddPaper}
           />
         ) : view === "queue" ? (
           <ScreeningQueueView
@@ -312,7 +307,7 @@ export function ResearchLiterature({
           null
         ) : primaryTab === "analysis" ? (
           <section aria-labelledby="literature-clusters-heading">
-            <h2 id="literature-clusters-heading" className="mb-3 text-base font-semibold">Chủ đề và so sánh</h2>
+            <h2 id="literature-clusters-heading" className="mb-3 text-base font-semibold">{t("Topics and comparison")}</h2>
             <LiteratureTopicClustersView
               key={`clusters-${projectId}`}
               projectId={projectId}

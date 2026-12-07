@@ -3,13 +3,20 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { EvidenceProgressSummary } from "@trend/shared-types";
+import { I18nProvider } from "@/i18n";
+import { loadDictionary } from "@/i18n/locales";
 import { EvidenceProgressView } from "../components/evidence-progress";
 
 let host: HTMLDivElement, root: Root;
 beforeEach(() => { (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true; host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 const base: EvidenceProgressSummary = { eligiblePapers: 7, papersWithExtraction: 0, extractions: 0, verifiedExtractions: 0, needsVerification: 0, papersWithVerified: 0, verifiedWithLimitations: 0 };
-async function render(summary: EvidenceProgressSummary, onGo = vi.fn()) { await act(async () => root.render(<EvidenceProgressView summary={summary} onGo={onGo} />)); return onGo; }
+async function render(summary: EvidenceProgressSummary, onGo = vi.fn(), language: "vi" | "en" = "vi") {
+  localStorage.setItem("lumigap.uiLanguage", language);
+  await loadDictionary(language);
+  await act(async () => root.render(<I18nProvider><EvidenceProgressView summary={summary} onGo={onGo} /></I18nProvider>));
+  return onGo;
+}
 const button = (text: string) => [...host.querySelectorAll("button")].find(item => item.textContent?.startsWith(text));
 
 it("explains why the optional views are locked on an empty project", async () => {
@@ -37,4 +44,11 @@ it("sends each milestone's action to the right view and filter", async () => {
 it("marks extraction and verification done once every eligible paper is covered and checked", async () => {
   await render({ ...base, eligiblePapers: 2, papersWithExtraction: 2, extractions: 3, verifiedExtractions: 3, papersWithVerified: 2 });
   expect(host.querySelectorAll(".evidence-progress li[data-done]")).toHaveLength(2);
+});
+
+it("renders evidence labels and counts in English inside the localized workspace", async () => {
+  await render(base, vi.fn(), "en");
+  expect(host.querySelector("section")?.getAttribute("aria-label")).toBe("Evidence progress");
+  expect(host.textContent).toContain("Papers with extractions: 0/7");
+  expect(button("Papers without extraction")).toBeDefined();
 });

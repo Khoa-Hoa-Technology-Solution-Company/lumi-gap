@@ -1061,6 +1061,7 @@ export const uiCoverageBackfillEn: Record<string, string> = {
   "Vị trí": "Position",
   "Vị trí này đã có người hướng dẫn. Không cần thêm ứng viên mới.": "This position already has a mentor. No new candidates are needed.",
   "Việc của tôi": "My work",
+  "Đã đánh giá": "Reviewed",
   "việc đang chờ bạn xử lý": "tasks waiting for you",
   "Viết tổng hợp liên công trình →": "Write a cross-study synthesis →",
   "Viết tổng hợp liên công trình": "Write a cross-study synthesis",

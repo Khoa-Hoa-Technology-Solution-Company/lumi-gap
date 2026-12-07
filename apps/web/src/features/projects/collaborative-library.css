@@ -1,11 +1,12 @@
 .collaborative-library {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.85rem;
   min-width: 0;
   max-width: none;
   width: 100%;
 }
-.library-heading { display:flex; justify-content:space-between; align-items:center; gap:1rem; }
+.library-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:.5rem 1rem; }
 .library-eyebrow { display:flex; gap:.35rem; align-items:center; color:hsl(var(--muted-foreground)); font-size:.725rem; font-weight:500; }
 .library-heading h2 { font-size:1.35rem; font-weight:650; letter-spacing:-.025em; margin:.2rem 0; }
 .library-heading p,.library-summary,.library-paper-meta,.library-paper footer,.library-legacy { color:hsl(var(--muted-foreground)); font-size:.75rem; }
@@ -20,6 +21,7 @@
   width: 100%;
   margin-top: 4px;
 }
+.library-tools[hidden] { display: none; }
 
 .library-tools-header {
   display: flex;
@@ -86,8 +88,9 @@
 .library-tools-right {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
-  flex-shrink: 0;
+  min-width: 0;
 }
 
 .library-filter-toggle {
@@ -310,8 +313,9 @@
   color: hsl(var(--muted-foreground));
   flex-shrink: 0;
 }
-.library-sort-wrap select {
+.research-workflow .library-sort-wrap select {
   height: 100%;
+  min-height: 0;
   border: none;
   background: transparent;
   font-size: 13px;
@@ -483,6 +487,7 @@
    ========================================================================== */
 .library-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.85rem;
   width: 100%;
 }
@@ -491,6 +496,7 @@
 .library-paper {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: 0.75rem;
   border: 1px solid hsl(var(--border) / 0.85);
   background: hsl(var(--card));
@@ -507,6 +513,7 @@
 /* Tier 1: Header Row */
 .library-paper-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -563,7 +570,8 @@
 .library-paper-header-right {
   display: inline-flex;
   align-items: center;
-  flex-shrink: 0;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 /* Tier 2: Card Body */
@@ -583,6 +591,8 @@
 }
 .library-paper-title button {
   text-align: left;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   color: hsl(var(--foreground));
   transition: color 0.15s ease;
 }
@@ -667,10 +677,12 @@
   font-size: 0.75rem;
   color: hsl(var(--muted-foreground));
   min-width: 0;
+  max-width: 100%;
 }
 
 .library-paper-proposer {
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .library-footer-dot {
@@ -751,7 +763,7 @@
 
 .library-list.is-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(440px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
   gap: 0.85rem;
   width: 100%;
 }
@@ -806,10 +818,10 @@
 @media(max-width:640px) {
   .library-heading { align-items:start; flex-direction:column; }
   .library-tools-header { flex-direction: column; align-items: stretch; }
-  .library-search { width: 100%; }
-  .library-tools-right { width: 100%; justify-content: space-between; }
-  .library-sort-wrap { flex: 1; justify-content: space-between; }
-  .library-sort-wrap select { flex: 1; }
+  .library-search { flex: 0 0 auto; min-width: 0; width: 100%; }
+  .library-tools-right { width: 100%; }
+  .library-sort-wrap { flex: 1 1 auto; min-width: 0; justify-content: space-between; }
+  .library-sort-wrap select { flex: 1; min-width: 0; }
   .library-filters-selects select { flex: 1 1 calc(50% - 6px); max-width: 100%; }
   .library-reset-filters-btn { width: 100%; justify-content: center; }
   .library-paper { padding:.8rem; }
@@ -2622,7 +2634,6 @@
   padding: 3px;
   border-radius: 8px;
   border: 1px solid var(--pw-border, hsl(var(--border)));
-  scroll-snap-type: x proximity;
 }
 
 .papers-primary-tabs::-webkit-scrollbar,
@@ -2637,7 +2648,6 @@
   height: 30px;
   padding: 0 11px;
   border-radius: 6px;
-  scroll-snap-align: start;
   font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
@@ -2710,18 +2720,6 @@
   color: hsl(var(--foreground));
   background: hsl(var(--muted) / 0.75);
   border-color: hsl(var(--border) / 0.8);
-  font-weight: 600;
-}
-
-.papers-queue-workflow-btn {
-  height: 2rem;
-  font-size: 0.78rem;
-  font-weight: 500;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.papers-queue-workflow-btn.active {
   font-weight: 600;
 }
 
@@ -3700,8 +3698,8 @@
   line-height: 1;
 }
 .library-pill.active .library-pill-count {
-  background: rgba(255, 255, 255, 0.22);
-  color: #ffffff;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: inherit;
 }
 
 .library-content-container {
