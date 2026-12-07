@@ -224,6 +224,8 @@ export function ReviewWorkspacePage() {
   const [verifiedResponses, setVerifiedResponses] = useState<Record<string, "ACCEPTED" | "REOPENED">>({});
   const [verificationErrors, setVerificationErrors] = useState<Record<string, string>>({});
   const [jumpToPageRequest, setJumpToPageRequest] = useState<{ page: number; nonce: number } | null>(null);
+  const [runningIntegrityTools, setRunningIntegrityTools] = useState(false);
+  const [attachingSimilarity, setAttachingSimilarity] = useState(false);
   const [assignedPdfCache, setAssignedPdfCache] = useState<{ revisionId: string; blob: Blob } | null>(null);
   const assignedPdfViewRef = useRef<PdfViewState | null>(null);
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("rubric");
@@ -439,7 +441,7 @@ export function ReviewWorkspacePage() {
     const cleanedIntegrityChecks = Object.fromEntries(
       Object.entries(integrityChecks).map(([key, entry]) => [
         key,
-        entry.status === "CONCERN"
+        entry.status === "CONCERN" || entry.status === "INSUFFICIENT_EVIDENCE"
           ? { status: entry.status, ...(entry.note?.trim() ? { note: entry.note.trim() } : {}) }
           : { status: entry.status },
       ]),
@@ -721,6 +723,63 @@ export function ReviewWorkspacePage() {
     }
   };
 
+  const handleRunAssistedChecks = async (tools?: Array<"references" | "ai_assistant">, forceRerun = false) => {
+    if (!assignmentId || runningIntegrityTools) return;
+    setRunningIntegrityTools(true);
+    try {
+      const res = await reviewsApi.runIntegrityTools(assignmentId, { tools, forceRerun });
+      await query.refetch();
+      const errorMessages = Object.values(res.toolErrors ?? {}).filter(Boolean);
+      if (errorMessages.length > 0) {
+        toast.error(errorMessages[0]!);
+      } else {
+        toast.success(language === "vi" ? "Đã cập nhật kết quả kiểm tra hỗ trợ." : "Assisted integrity checks updated.");
+      }
+    } catch (err) {
+      const msg = (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message;
+      toast.error(msg || (language === "vi" ? "Không thể chạy kiểm tra hỗ trợ lúc này." : "Could not run assisted checks."));
+    } finally {
+      setRunningIntegrityTools(false);
+    }
+  };
+
+  const handleAttachSimilarityReport = async (input: {
+    provider: "Turnitin" | "iThenticate" | "Other";
+    reportId?: string;
+    checkedAt: string;
+    similarityPercent?: number | null;
+    reportUrl?: string;
+    scope?: string;
+    notes?: string;
+  }) => {
+    if (!assignmentId || attachingSimilarity) return;
+    setAttachingSimilarity(true);
+    try {
+      await reviewsApi.attachSimilarityReport(assignmentId, input);
+      await query.refetch();
+      toast.success(language === "vi" ? "Đã lưu báo cáo tương đồng cho phiên bản này." : "Similarity report saved for this revision.");
+    } catch (err) {
+      const msg = (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message;
+      toast.error(msg || (language === "vi" ? "Không thể lưu báo cáo tương đồng." : "Could not save similarity report."));
+    } finally {
+      setAttachingSimilarity(false);
+    }
+  };
+
+  const handleIntegritySuggestionDecision = async (suggestionId: string, action: "DISMISS" | "RESTORE") => {
+    if (!assignmentId) return;
+    try {
+      await reviewsApi.recordIntegritySuggestionDecision(assignmentId, { suggestionId, action });
+      await query.refetch();
+    } catch {
+      toast.error(
+        language === "vi"
+          ? "Không thể lưu trạng thái đề xuất AI lúc này."
+          : "Could not save AI suggestion status.",
+      );
+    }
+  };
+
   const handleJumpToPdfPage = (pageNum: number) => {
     setWorkspaceView("review");
     setMobileTab("manuscript");
@@ -764,6 +823,7 @@ export function ReviewWorkspacePage() {
     integrityChecks,
     guidelines: workspace.templateVersion?.guidelines ?? [],
     origin: workspace.request?.origin,
+    isExcerptScope: workspace.artifactRevision?.reviewScope?.mode === "EXCERPT",
     previousRevisionItems: workspace.previousRevisionItems,
   });
 
@@ -877,6 +937,7 @@ export function ReviewWorkspacePage() {
     description: string;
     priority: FeedbackItemPriority;
     locator?: string;
+    integrityCheckKey?: ScientificIntegrityCheckKey;
   }): { added: boolean; duplicate?: boolean } {
     const normalizedDesc = draft.description.trim().toLowerCase();
     if (!normalizedDesc) return { added: false };
@@ -890,6 +951,7 @@ export function ReviewWorkspacePage() {
         priority: draft.priority,
         description: draft.description.trim(),
         locator: draft.locator?.trim() || undefined,
+        ...(draft.integrityCheckKey ? { integrityCheckKey: draft.integrityCheckKey } : {}),
       },
     ]);
     markDirty();
@@ -2306,13 +2368,21 @@ export function ReviewWorkspacePage() {
                               disabled={completed}
                               value={integrityChecks}
                               evidence={workspace.integrityEvidence}
+                              integrityTools={workspace.integrityTools}
+                              revisionNumber={workspace.artifactRevision?.revisionNumber}
                               isNarrowPanel={isNarrowPanel}
                               focusedCheckKey={focusedIntegrityKey}
                               showMissingHighlight={attemptedSubmit && !commentOnly && !isMentorResubmit}
                               commentOnly={commentOnly}
                               previousIntegrity={priorIntegrity}
+                              runningTools={runningIntegrityTools}
+                              attachingSimilarity={attachingSimilarity}
+                              onRunAssistedChecks={handleRunAssistedChecks}
+                              onAttachSimilarityReport={handleAttachSimilarityReport}
+                              onSuggestionDecision={handleIntegritySuggestionDecision}
                               onCreateRevisionFromConcern={isMentorResubmit ? undefined : handleCreateRevisionFromConcern}
                               onNavigateToRevisions={jumpToRevisionItems}
+                              onJumpToPdfPage={assignedPdf ? handleJumpToPdfPage : undefined}
                               onChange={value => {
                                 setIntegrityChecks(value);
                                 markDirty();

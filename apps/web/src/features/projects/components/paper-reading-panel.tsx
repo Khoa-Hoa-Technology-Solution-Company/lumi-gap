@@ -58,7 +58,7 @@ export interface SourceCapturePayload {
   locator: string;
   sourceScope: "ABSTRACT" | "FULL_TEXT" | "UNSPECIFIED";
   sourceChunkId?: string;
-  pin?: { page: number; xPct: number; yPct: number };
+  pin?: { id?: string; page: number; xPct: number; yPct: number };
 }
 
 export function getFullTextStatusBadge(
@@ -179,6 +179,8 @@ export function PaperReadingPanel({
   defaultToPdf = false,
   pdfPins,
   onPdfPinClick,
+  onAddPdfPin,
+  onRemovePdfPin,
   jumpToPage,
 }: {
   projectId: string;
@@ -193,6 +195,8 @@ export function PaperReadingPanel({
   defaultToPdf?: boolean;
   pdfPins?: readonly PdfPinMarker[];
   onPdfPinClick?: (pinId: string) => void;
+  onAddPdfPin?: (pin: { page: number; xPct: number; yPct: number }) => string;
+  onRemovePdfPin?: (pinId: string) => void;
   jumpToPage?: { page: number; key: number };
 }) {
   const tabId = useId();
@@ -225,8 +229,8 @@ export function PaperReadingPanel({
   const [pdfPinMode, setPdfPinMode] = useState(false);
   const [pinMenuOpen, setPinMenuOpen] = useState(false);
   const [selectedPdfSnippet, setSelectedPdfSnippet] = useState<{ page: number; text: string } | null>(null);
-  const [pendingPdfPin, setPendingPdfPin] = useState<{ page: number; xPct: number; yPct: number } | null>(null);
-  const loadedFileIdRef = useRef<string | null>(null);
+  const [pendingPdfPin, setPendingPdfPin] = useState<{ id?: string; page: number; xPct: number; yPct: number } | null>(null);
+  const loadedFileKeyRef = useRef<string | null>(null);
 
   const actorId = useAuthStore(state => state.user?.id);
   const hasPaperAnalysisApi = typeof researchApi?.paperAnalysis === "function";
@@ -265,7 +269,7 @@ export function PaperReadingPanel({
     setPendingPdfPin(null);
     setNewPdfAvailableNotice(false);
     seenProjectFilesCountRef.current = null;
-    loadedFileIdRef.current = null;
+    loadedFileKeyRef.current = null;
   }, [paper.paperId, round?.id, round?.phase, defaultToPdf, paper.fullTextAvailable]);
 
   // Allow parent workspace (e.g., clicking a saved evidence's "PDF p. N" locator) to jump directly to a PDF page
@@ -344,21 +348,24 @@ export function PaperReadingPanel({
     return fullTextSources[0] ?? null;
   }, [fullTextSources, selectedSourceId]);
 
+  const activeProjectPdfFileId =
+    activeSource?.kind === "PROJECT_PDF" ? activeSource.fileId ?? null : null;
+
   // Lazy-load authorized Project PDF blob ONLY when user enters Full Text tab & selects a Project PDF
   useEffect(() => {
-    if (activeTab !== "fulltext" || !activeSource || activeSource.kind !== "PROJECT_PDF" || !activeSource.fileId) {
+    if (activeTab !== "fulltext" || !activeProjectPdfFileId) {
       return;
     }
-    const fileId = activeSource.fileId;
-    if (loadedFileIdRef.current === fileId && pdfBlob && pdfReloadNonce === 0) return;
+    const loadKey = `${projectId}:${activeProjectPdfFileId}:${pdfReloadNonce}`;
+    if (loadedFileKeyRef.current === loadKey) return;
     let cancelled = false;
     setPdfLoading(true);
     setPdfError(null);
     void researchApi
-      .download(projectId, fileId)
+      .download(projectId, activeProjectPdfFileId)
       .then(blob => {
         if (cancelled) return;
-        loadedFileIdRef.current = fileId;
+        loadedFileKeyRef.current = loadKey;
         setPdfBlob(blob);
       })
       .catch((err: unknown) => {
@@ -378,7 +385,7 @@ export function PaperReadingPanel({
     return () => {
       cancelled = true;
     };
-  }, [activeTab, activeSource, projectId, pdfBlob, pdfReloadNonce]);
+  }, [activeTab, activeProjectPdfFileId, projectId, pdfReloadNonce]);
 
   const effectiveAbstract = detail?.abstractText ?? paper.abstractText ?? "";
   const effectiveAuthors = detail?.authors?.length ? detail.authors : paper.authors ?? [];
@@ -428,7 +435,7 @@ export function PaperReadingPanel({
   }
 
   function handlePdfUploaded(result: { id: string }) {
-    loadedFileIdRef.current = null;
+    loadedFileKeyRef.current = null;
     setPdfBlob(null);
     setPdfError(null);
     setSelectedSourceId(`project-pdf:${result.id}`);
@@ -1155,25 +1162,43 @@ export function PaperReadingPanel({
                       </button>
                     </div>
                     {pdfPins!.map((pin, idx) => (
-                      <button
-                        key={pin.id}
-                        type="button"
-                        role="menuitem"
-                        className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-muted/70 transition-colors"
-                        onClick={() => {
-                          setPdfTarget({ page: pin.page, x: pin.xPct, y: pin.yPct, key: Date.now() });
-                          onPdfPinClick?.(pin.id);
-                          setPinMenuOpen(false);
-                        }}
-                      >
-                        <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground">
-                          {idx + 1}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block font-medium text-foreground truncate">{pin.label}</span>
-                          <span className="block text-[11px] text-muted-foreground">Trang {pin.page}</span>
-                        </span>
-                      </button>
+                      <div key={pin.id} className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="flex min-w-0 flex-1 items-start gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-muted/70 transition-colors"
+                          onClick={() => {
+                            setPdfTarget({ page: pin.page, x: pin.xPct, y: pin.yPct, key: Date.now() });
+                            if (pin.id.startsWith("session-") && !readOnly) {
+                              setPendingPdfPin({ id: pin.id, page: pin.page, xPct: pin.xPct, yPct: pin.yPct });
+                            }
+                            onPdfPinClick?.(pin.id);
+                            setPinMenuOpen(false);
+                          }}
+                        >
+                          <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground">
+                            {idx + 1}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block font-medium text-foreground truncate">{pin.label}</span>
+                            <span className="block text-[11px] text-muted-foreground">Trang {pin.page}</span>
+                          </span>
+                        </button>
+                        {onRemovePdfPin && !readOnly && pin.id.startsWith("session-") ? (
+                          <button
+                            type="button"
+                            className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive"
+                            aria-label={`Xóa ghim trang ${pin.page}`}
+                            title="Xóa ghim này"
+                            onClick={() => {
+                              onRemovePdfPin(pin.id);
+                              if (pendingPdfPin?.id === pin.id) setPendingPdfPin(null);
+                            }}
+                          >
+                            <X className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                        ) : null}
+                      </div>
                     ))}
                   </div>
                 ) : null}
@@ -1186,15 +1211,19 @@ export function PaperReadingPanel({
                 variant={pdfPinMode ? "secondary" : "ghost"}
                 aria-pressed={pdfPinMode}
                 className="h-8 gap-1 px-2 text-xs whitespace-nowrap shrink-0"
-                title="Bật chế độ ghim: nhấp vào hình, bảng hoặc đoạn bất kỳ trên PDF để ghi chú/minh chứng"
+                title={pdfPinMode ? "Tắt chế độ ghim trên PDF" : "Bật chế độ ghim: nhấp vào hình, bảng hoặc đoạn bất kỳ trên PDF để đặt nhiều ghim ghi chú/minh chứng"}
                 onClick={() => {
-                  setPdfPinMode(v => !v);
+                  setPdfPinMode(v => {
+                    const next = !v;
+                    if (!next) setPendingPdfPin(null);
+                    return next;
+                  });
                   setSelectedPdfSnippet(null);
                   setPinMenuOpen(false);
                 }}
               >
                 <MapPin className={cn("h-3.5 w-3.5", pdfPinMode ? "text-primary" : "")} aria-hidden="true" />
-                <span>{pdfPinMode ? "Đang ghim…" : "Ghim vào PDF"}</span>
+                <span>{pdfPinMode ? "Tắt chế độ ghim" : "Ghim vào PDF"}</span>
               </Button>
             ) : null}
             {activeSource?.usableForFullTextScreening && onUseReference ? (
@@ -1317,6 +1346,7 @@ export function PaperReadingPanel({
                 <span className="evidence-pdf-action-summary">
                   <MapPin className="h-3.5 w-3.5 inline mr-1 text-primary" aria-hidden="true" />
                   <strong>Đã ghim vị trí · Trang {pendingPdfPin.page}</strong>
+                  {(pdfPins?.length ?? 0) > 1 ? ` · Đang có ${pdfPins!.length} ghim (nhấp tiếp trên PDF để thêm ghim mới)` : " · Nhấp tiếp trên PDF để thêm ghim mới"}
                 </span>
                 <div className="evidence-pdf-action-buttons">
                   <Button
@@ -1333,7 +1363,6 @@ export function PaperReadingPanel({
                         pin: pendingPdfPin,
                       });
                       setPendingPdfPin(null);
-                      setPdfPinMode(false);
                     }}
                   >
                     <Sparkles className="h-3 w-3 text-primary" aria-hidden="true" />
@@ -1353,7 +1382,6 @@ export function PaperReadingPanel({
                         pin: pendingPdfPin,
                       });
                       setPendingPdfPin(null);
-                      setPdfPinMode(false);
                     }}
                   >
                     <FileText className="h-3 w-3" aria-hidden="true" />
@@ -1372,19 +1400,31 @@ export function PaperReadingPanel({
                         pin: pendingPdfPin,
                       });
                       setPendingPdfPin(null);
-                      setPdfPinMode(false);
                     }}
                   >
                     <Quote className="h-3 w-3" aria-hidden="true" />
                     <span>Lưu minh chứng</span>
                   </Button>
+                  {onRemovePdfPin && pendingPdfPin.id ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
+                      onClick={() => {
+                        onRemovePdfPin(pendingPdfPin.id!);
+                        setPendingPdfPin(null);
+                      }}
+                    >
+                      Xóa ghim
+                    </Button>
+                  ) : null}
                   <button
                     type="button"
                     className="evidence-icon-close"
-                    aria-label="Hủy ghim trên PDF"
+                    aria-label="Đóng thanh ghim trên PDF"
                     onClick={() => {
                       setPendingPdfPin(null);
-                      setPdfPinMode(false);
                     }}
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1395,7 +1435,7 @@ export function PaperReadingPanel({
               <>
                 <span className="evidence-pdf-action-summary">
                   <MapPin className="h-3.5 w-3.5 inline mr-1 text-primary" aria-hidden="true" />
-                  Nhấp vào bất kỳ điểm nào trên trang PDF (hình, bảng, công thức, đoạn văn) để ghim ghi chú hoặc minh chứng.
+                  Chế độ ghim đang bật: nhấp vào bất kỳ vị trí nào trên trang PDF để đặt ghim (có thể đặt nhiều ghim).
                 </span>
                 <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setPdfPinMode(false)}>
                   Thoát
@@ -1423,7 +1463,7 @@ export function PaperReadingPanel({
                     variant="outline"
                     className="h-8 gap-1.5 text-xs"
                     onClick={() => {
-                      loadedFileIdRef.current = null;
+                      loadedFileKeyRef.current = null;
                       setPdfBlob(null);
                       setPdfError(null);
                       setPdfReloadNonce(n => n + 1);
@@ -1466,7 +1506,7 @@ export function PaperReadingPanel({
                     pinMode={pdfPinMode}
                     pins={[
                       ...(pdfPins ?? []),
-                      ...(pendingPdfPin
+                      ...(pendingPdfPin && !pendingPdfPin.id
                         ? [{
                             id: "pending-pin",
                             page: pendingPdfPin.page,
@@ -1477,7 +1517,14 @@ export function PaperReadingPanel({
                           }]
                         : []),
                     ]}
-                    onPinClick={onPdfPinClick}
+                    onPinClick={pinId => {
+                      const clicked = pdfPins?.find(p => p.id === pinId);
+                      if (clicked && clicked.id.startsWith("session-") && !readOnly) {
+                        setSelectedPdfSnippet(null);
+                        setPendingPdfPin({ id: clicked.id, page: clicked.page, xPct: clicked.xPct, yPct: clicked.yPct });
+                      }
+                      onPdfPinClick?.(pinId);
+                    }}
                     onSelectText={
                       onCapturePassage && !readOnly
                         ? selection => {
@@ -1490,7 +1537,8 @@ export function PaperReadingPanel({
                       onCapturePassage && !readOnly
                         ? (page, _x, _y, xPct = 0.5, yPct = 0.5) => {
                             setSelectedPdfSnippet(null);
-                            setPendingPdfPin({ page, xPct, yPct });
+                            const id = onAddPdfPin ? onAddPdfPin({ page, xPct, yPct }) : undefined;
+                            setPendingPdfPin({ id, page, xPct, yPct });
                           }
                         : undefined
                     }

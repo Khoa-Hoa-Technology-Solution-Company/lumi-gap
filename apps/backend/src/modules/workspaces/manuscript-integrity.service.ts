@@ -1,17 +1,18 @@
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
-import type { AuthorOrcidEvidenceItem, IntegrityAiCategory, IntegrityRightsInput, IntegrityPolicyInput, IntegrityRecordKind, IntegrityReadiness, IntegrityStoredRecord, ManuscriptManifest, ManuscriptAiResult, IntegrityAiOperation } from "@trend/shared-types";
+import type { AuthorOrcidEvidenceItem, IntegrityAiCategory, IntegrityEthicsDeclarationInput, IntegrityRightsInput, IntegrityPolicyInput, IntegrityRecordKind, IntegrityReadiness, IntegritySimilarityReportInput, IntegrityStoredRecord, IntegrityToolCheckRun, ManuscriptManifest, ManuscriptAiResult, IntegrityAiOperation } from "@trend/shared-types";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { withWorkspace, jsonSnapshot, type WorkspaceContext } from "../projects/workspace-access.js";
 import { notificationService } from "../notifications/notification.service.js";
-import { notificationText } from "../notifications/notification-messages.js";
 import { lockProjectAccounts, assertActiveProjectAccount } from "../projects/project-transaction.js";
 import { assertCanExportProjectSource, researchLedgerService } from "../audit/research-ledger.service.js";
 import { readManuscriptAttribution } from "./manuscript-attribution.service.js";
 import { integrityCommandSchema, aiAcceptanceSchema } from "./dto/manuscript-integrity.schema.js";
 import { analyzeSnapshotCitations, integrityDigest, providerCitationStatus, type CitationMetadata, type ProjectCitationScreeningContext } from "./integrity-citations.js";
+import { runToolAssistedIntegrityChecks } from "./integrity-tool-engine.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import { loadManuscriptAdoptedEvidence } from "./manuscript-research-sources.service.js";
 import { evaluateProjectPaperCitationPolicy } from "./manuscript-citation-policy.js";
 import { citationKey, sourceText } from "./manuscript-source.js";
@@ -35,25 +36,35 @@ async function metadata(tx: Db, projectId: string, manifest: ManuscriptManifest)
   const wanted = new Set(analyzeSnapshotCitations(manifest).entries.flatMap(entry => entry.doi ? [normalizeProjectDoi(entry.doi)] : []));
   if (!wanted.size) return [];
   const links = await tx.projectPaper.findMany({ where: { projectId }, take: 5000, orderBy: { paperId: "asc" }, select: { paperId: true } });
-  const papers = await tx.paper.findMany({ where: { id: { in: links.map(link => link.paperId) }, dataStatus: "active", primaryProvider: { in: ["openalex", "crossref", "pubmed", "semantic_scholar"] } },
+  const papers = await tx.paper.findMany({ where: { id: { in: links.map(link => link.paperId) }, dataStatus: "active", primaryProvider: { in: ["openalex", "crossref", "pubmed", "semantic_scholar", "semanticscholar"] } },
     select: { id: true, title: true, doi: true, publicationYear: true, primaryProvider: true, updatedAt: true }, orderBy: { id: "asc" } });
   const relevant = papers.filter(paper => paper.doi && wanted.has(normalizeProjectDoi(paper.doi))).slice(0, 200);
   if (!relevant.length) return [];
   const authors = await tx.paperAuthor.findMany({ where: { paperId: { in: relevant.map(paper => paper.id) } }, orderBy: [{ paperId: "asc" }, { position: "asc" }], take: 4000, select: { paperId: true, displayName: true } });
-  // Project only bounded status fields, never entire provider payloads or abstracts.
+  // Project only bounded status fields across all providers for each paper, never entire provider payloads or abstracts.
   const sourceRows = await tx.$queryRaw<Array<{ id: string; paperId: string; providerId: string; fetchedAt: Date; rawMetadata: unknown }>>(Prisma.sql`
-    SELECT DISTINCT ON (paper_id) id, paper_id AS "paperId", provider_id AS "providerId", fetched_at AS "fetchedAt",
+    SELECT DISTINCT ON (paper_id, provider_id) id, paper_id AS "paperId", provider_id AS "providerId", fetched_at AS "fetchedAt",
       jsonb_build_object('is_retracted',raw_metadata->'is_retracted','updated-by',
         (SELECT jsonb_agg(notice.value) FROM (SELECT value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(raw_metadata->'updated-by')='array' THEN raw_metadata->'updated-by' ELSE '[]'::jsonb END) LIMIT 20) notice)) AS "rawMetadata"
     FROM paper_source_records WHERE paper_id IN (${Prisma.join(relevant.map(paper => Prisma.sql`${paper.id}::uuid`))})
-    ORDER BY paper_id,fetched_at DESC,id ASC LIMIT 200`);
+    ORDER BY paper_id, provider_id, fetched_at DESC, id ASC LIMIT 600`);
   const providers = await tx.apiProvider.findMany({ where: { id: { in: [...new Set(sourceRows.map(row => row.providerId))] } }, select: { id: true, providerName: true } });
+  const providerNameById = new Map(providers.map(p => [p.id, p.providerName.toLowerCase()]));
   return relevant.map(paper => {
-    const row = sourceRows.find(source => source.paperId === paper.id && providers.some(provider => provider.id === source.providerId && provider.providerName.toLowerCase() === paper.primaryProvider));
-    const raw = emptyObject(row?.rawMetadata);
-    // Do not infer retractions from arbitrary free-text metadata or user-provided fields.
-    const status = row ? providerCitationStatus(paper.primaryProvider, raw) : { status: "UNKNOWN" as const };
-    return { paperId: paper.id, title: paper.title, year: paper.publicationYear, doi: paper.doi!, provider: paper.primaryProvider, observedAt: (row?.fetchedAt ?? paper.updatedAt).toISOString(), authors: authors.filter(author => author.paperId === paper.id).map(author => author.displayName), ...status, ...(row ? { sourceRecordId: row.id } : {}) };
+    const paperRows = sourceRows.filter(source => source.paperId === paper.id);
+    // Evaluate all provider source records for retraction/correction signals; prefer RETRACTED > CORRECTED > primaryProvider
+    let chosenRow = paperRows.find(source => providerNameById.get(source.providerId) === paper.primaryProvider) ?? paperRows[0];
+    let chosenStatus: { status: "RETRACTED" | "CORRECTED" | "UNKNOWN"; statusNoticeDoi?: string } = { status: "UNKNOWN" };
+    for (const row of paperRows) {
+      const pname = providerNameById.get(row.providerId) ?? paper.primaryProvider;
+      const evaluated = providerCitationStatus(pname, emptyObject(row.rawMetadata));
+      if (evaluated.status === "RETRACTED" || (evaluated.status === "CORRECTED" && chosenStatus.status !== "RETRACTED")) {
+        chosenStatus = evaluated;
+        chosenRow = row;
+      }
+    }
+    const chosenProvider = chosenRow ? (providerNameById.get(chosenRow.providerId) ?? paper.primaryProvider) : paper.primaryProvider;
+    return { paperId: paper.id, title: paper.title, year: paper.publicationYear, doi: paper.doi!, provider: chosenProvider, observedAt: (chosenRow?.fetchedAt ?? paper.updatedAt).toISOString(), authors: authors.filter(author => author.paperId === paper.id).map(author => author.displayName), ...chosenStatus, ...(chosenRow ? { sourceRecordId: chosenRow.id } : {}) };
   });
 }
 async function append(c: WorkspaceContext, manuscriptId: string, snapshotId: string, kind: IntegrityRecordKind, content: unknown, digest: string, clientKey: string, command: unknown) {
@@ -76,7 +87,7 @@ async function gather(c: WorkspaceContext, manuscriptId: string, snapshotId: str
   const authorship = await readManuscriptAttribution(c.tx, c.project.id, manuscriptId, snapshotId, c.actorId);
   const rows = await c.tx.manuscriptIntegrityRecord.findMany({ where: { snapshotId, projectId: c.project.id, workspaceId: manuscriptId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 200 });
   const records: IntegrityReadiness["records"] = {};
-  for (const kind of ["CITATION_AUDIT", "AI_DECLARATION", "RIGHTS_DECLARATION", "POLICY", "READINESS_REPORT"] as const) {
+  for (const kind of ["CITATION_AUDIT", "AI_DECLARATION", "RIGHTS_DECLARATION", "ETHICS_DECLARATION", "SIMILARITY_REPORT", "TOOL_CHECK_RUN", "POLICY", "READINESS_REPORT"] as const) {
     const row = await c.tx.manuscriptIntegrityRecord.findFirst({ where: { snapshotId, kind }, orderBy: recordOrder });
     if (row) records[kind] = await present(c.tx, row);
   }
@@ -102,6 +113,12 @@ async function gather(c: WorkspaceContext, manuscriptId: string, snapshotId: str
   const liveMetadata = await metadata(c.tx, c.project.id, manifest);
   const metadataDigest = integrityDigest(liveMetadata);
   const citations = records.CITATION_AUDIT?.content as IntegrityReadiness["citations"] ?? null;
+  const toolCheckRun = (records.TOOL_CHECK_RUN?.content as IntegrityToolCheckRun | undefined) ?? null;
+  const ethicsDeclaration = (records.ETHICS_DECLARATION?.content as IntegrityEthicsDeclarationInput | undefined) ?? null;
+  const rawSimilarity = (records.SIMILARITY_REPORT?.content as IntegritySimilarityReportInput | undefined) ?? null;
+  const similarityReport = rawSimilarity
+    ? { ...rawSimilarity, matchesCurrentSnapshot: rawSimilarity.snapshotVersionChecked === snapshot.sourceVersion }
+    : null;
   const authorVersion = { id: authorship.checkId, version: authorship.version, authors: authorship.proposedAuthors.map(author => ({ userId: author.userId, order: author.order, creditRoles: author.creditRoles })) };
   const aiDigest = integrityDigest({ snapshot: snapshot.checksum, authorVersion, aiOperations, legacyExternalAi, count: runCount, updatedRuns: runs.map(run => run.updatedAt.toISOString()) });
   const rightsDigest = integrityDigest({ snapshot: snapshot.checksum, authorVersion });
@@ -186,7 +203,19 @@ async function gather(c: WorkspaceContext, manuscriptId: string, snapshotId: str
   }
   const base = `/projects/${encodeURIComponent(c.project.id)}/manuscripts/${encodeURIComponent(manuscriptId)}/integrity?snapshot=${snapshotId}`;
   const checks: IntegrityReadiness["checks"] = [];
-  const panels = { AUTHORSHIP: "Authorship and contributions", CITATIONS: "Citation audit", AI: "AI disclosure", RIGHTS: "Mentorship and rights", MENTORSHIP: "Mentorship and rights", CASES: "Integrity history", SNAPSHOT: "Overview" };
+  const panels: Record<IntegrityReadiness["checks"][number]["area"], string> = {
+    AUTHORSHIP: "Authorship and contributions",
+    CITATIONS: "Citation audit",
+    AI: "AI disclosure",
+    RIGHTS: "Mentorship and rights",
+    ETHICS: "Mentorship and rights",
+    SIMILARITY: "Citation audit",
+    DATA_PROVENANCE: "Overview",
+    SCREENING: "Overview",
+    MENTORSHIP: "Mentorship and rights",
+    CASES: "Integrity history",
+    SNAPSHOT: "Overview",
+  };
   const check = (area: IntegrityReadiness["checks"][number]["area"], state: IntegrityReadiness["state"], blocking: boolean, reason: string, href = `${base}&panel=${encodeURIComponent(panels[area])}`) => checks.push({ area, state, blocking, reason, href });
   check("AUTHORSHIP", authorship.readyForInternalSubmission ? "VERIFIED" : authorship.status === "DISPUTED" ? "DISPUTED" : "PENDING", !authorship.readyForInternalSubmission, authorship.blockingReasons.join(" ") || "The existing attribution workflow confirms the proposed author list and order.");
   const citationSupported = citations && !citations.findings.some(finding => ["ANALYSIS_LIMIT", "MAIN_FILE_UNAVAILABLE"].includes(finding.code));
@@ -197,21 +226,29 @@ async function gather(c: WorkspaceContext, manuscriptId: string, snapshotId: str
   check("AI", aiComplete ? partialAiHistory ? "NEEDS_REVIEW" : "VERIFIED" : records.AI_DECLARATION && records.AI_DECLARATION.evidenceDigest !== aiDigest ? "STALE" : "PENDING", policy.requireAiAcknowledgement && !aiComplete, partialAiHistory ? "The displayed AI history is bounded, not exhaustive. Review earlier usage and include it in the human declaration; acknowledgments do not certify complete AI detection." : aiComplete ? "Proposed authors acknowledged this snapshot's AI disclosure and human responsibility." : "Review internal assistance and self-declared external use, then have each proposed author acknowledge the current declaration.");
   const rightsComplete = acknowledged("RIGHTS_DECLARATION", rightsDigest);
   check("RIGHTS", rights?.prohibitsInternalSubmission ? "DISPUTED" : rightsComplete && !rights?.unresolvedQuestions && rights?.basis !== "UNDETERMINED" ? "VERIFIED" : records.RIGHTS_DECLARATION && records.RIGHTS_DECLARATION.evidenceDigest !== rightsDigest ? "STALE" : "NEEDS_REVIEW", Boolean(rights?.prohibitsInternalSubmission) || policy.requireRightsAcknowledgement && !rightsComplete, rights?.prohibitsInternalSubmission ? "The current rights declaration explicitly prohibits internal submission. Resolve and version this restriction before submitting." : "Rights are user declarations, not a legal determination. Review claims, restrictions, third-party content and unresolved questions.");
+  if (ethicsDeclaration) {
+    const ethicsState = ethicsDeclaration.status === "PENDING" ? "NEEDS_REVIEW" : "VERIFIED";
+    check("ETHICS", ethicsState, false, ethicsDeclaration.status === "NOT_APPLICABLE" ? "Research ethics approval marked Not Applicable by the team." : ethicsDeclaration.status === "EXEMPT" ? "Research ethics declared Exempt; review supporting reference if needed." : ethicsDeclaration.status === "APPROVED" ? `Ethics approval reference declared (${ethicsDeclaration.committeeName || "committee"} ${ethicsDeclaration.approvalReference || ""}). Self-declared references are not automatically verified by LumiGap.`.trim() : "Ethics approval is currently pending for declared human/animal/sensitive-data research.");
+  }
+  if (similarityReport) {
+    const simState = !similarityReport.matchesCurrentSnapshot ? "STALE" : similarityReport.provenance === "HUMAN_VERIFIED" || similarityReport.provenance === "PROVIDER_VERIFIED" ? "VERIFIED" : "NEEDS_REVIEW";
+    check("SIMILARITY", simState, false, !similarityReport.matchesCurrentSnapshot ? `Imported ${similarityReport.toolName} report (${similarityReport.similarityPercent}%) was run on snapshot v${similarityReport.snapshotVersionChecked}, not current v${snapshot.sourceVersion}.` : `${similarityReport.toolName} report (${similarityReport.similarityPercent}%, ${similarityReport.provenance}). Similarity percentage is not a plagiarism verdict.`);
+  }
   check("MENTORSHIP", relationships.length >= 100 ? "NEEDS_REVIEW" : "VERIFIED", false, "Mentoring and approved contribution references are listed separately from authorship. A mentorship does not grant source editing, export or publication authority.", `/projects/${c.project.id}?tab=support`);
   check("CASES", cases.length ? "NEEDS_REVIEW" : "VERIFIED", false, cases.length ? "Open cases are listed by status only. Mandatory attribution disputes remain enforced by the existing attribution gate; review security containment in project settings." : "No open integrity cases were found in the project.", `/projects/${c.project.id}?tab=settings`);
   const writable = !draft.archivedAt && !["ARCHIVED", "COMPLETED"].includes(c.project.status);
   check("SNAPSHOT", !writable ? "PENDING" : currentSnapshot ? "VERIFIED" : "STALE", !writable || c.role === null || policy.requireCurrentSnapshot && !currentSnapshot, !writable || c.role === null ? "This project or manuscript is read-only for the viewer. Internal submission is not authorized." : currentSnapshot ? "The saved snapshot matches the current persisted file inventory and sequences." : "The working manuscript differs from this historical snapshot. These results apply only to the selected saved version.", `/projects/${c.project.id}/manuscripts/${manuscriptId}`);
-  const evidenceVersions = { attribution: authorship.checkId, attributionVersion: authorship.version, citation: records.CITATION_AUDIT?.id ?? null, ai: records.AI_DECLARATION?.id ?? null, rights: records.RIGHTS_DECLARATION?.id ?? null, policy: records.POLICY?.id ?? null, aiScope: aiDigest, rightsScope: rightsDigest, metadata: metadataDigest, sourceVersion: draft.version, aiOperationCount: runCount, displayedAiOperations: runs.length, ledger: integrityDigest(supportingEvidenceRefs) };
+  const evidenceVersions = { attribution: authorship.checkId, attributionVersion: authorship.version, citation: records.CITATION_AUDIT?.id ?? null, toolCheckRun: records.TOOL_CHECK_RUN?.id ?? null, ethics: records.ETHICS_DECLARATION?.id ?? null, similarity: records.SIMILARITY_REPORT?.id ?? null, ai: records.AI_DECLARATION?.id ?? null, rights: records.RIGHTS_DECLARATION?.id ?? null, policy: records.POLICY?.id ?? null, aiScope: aiDigest, rightsScope: rightsDigest, metadata: metadataDigest, sourceVersion: draft.version, aiOperationCount: runCount, displayedAiOperations: runs.length, ledger: integrityDigest(supportingEvidenceRefs) };
   const evidenceDigest = integrityDigest({ snapshot: snapshot.checksum, evidenceVersions, decisions: authorship.decisions.map(item => ({ id: item.id, decision: item.decision })), contributions: authorship.detectedContributors.map(person => ({ userId: person.userId, creditRoles: person.creditRoles, sources: person.sources, attributionState: person.attributionState })), checks, mentors, cases, acknowledgements: [records.AI_DECLARATION?.acknowledgedBy, records.RIGHTS_DECLARATION?.acknowledgedBy], exportPolicy: c.project.exportPolicy, aiDataPolicy: c.project.aiDataPolicy, externalLookupPolicy: c.project.externalLookupPolicy, projectStatus: c.project.status, currentSnapshot });
   const blocking = checks.some(item => item.blocking);
   return { schemaVersion: "LUMIGAP_INTEGRITY_V1", algorithmVersion: "READINESS_V1", projectId: c.project.id, viewerId: c.actorId, manuscriptId, snapshotId, snapshotVersion: snapshot.sourceVersion, snapshotChecksum: snapshot.checksum, evaluatedAt: new Date().toISOString(), evidenceDigest,
-    state: blocking ? checks.some(item => item.state === "DISPUTED") ? "DISPUTED" : "PENDING" : checks.some(item => item.state === "STALE") ? "STALE" : checks.some(item => item.state !== "VERIFIED") ? "NEEDS_REVIEW" : "VERIFIED", maySubmit: !blocking, currentSnapshot, policy, checks, evidenceVersions, supportingEvidenceRefs, authorship, authorOrcidEvidence, citations, aiOperations, adoptedEvidence, legacyExternalAi, mentors, cases, records,
+    state: blocking ? checks.some(item => item.state === "DISPUTED") ? "DISPUTED" : "PENDING" : checks.some(item => item.state === "STALE") ? "STALE" : checks.some(item => item.state !== "VERIFIED") ? "NEEDS_REVIEW" : "VERIFIED", maySubmit: !blocking, currentSnapshot, policy, checks, evidenceVersions, supportingEvidenceRefs, authorship, authorOrcidEvidence, citations, toolCheckRun, ethicsDeclaration, similarityReport, aiOperations, adoptedEvidence, legacyExternalAi, mentors, cases, records,
     history: rows.map(row => ({ id: row.id, kind: row.kind as IntegrityRecordKind, version: row.version, createdAt: row.createdAt.toISOString(), checksum: row.checksum })),
     permissions: { canManagePolicy: c.role === "OWNER", canDeclareRights: c.role === "OWNER", canWrite: !draft.archivedAt && !["ARCHIVED", "COMPLETED"].includes(c.project.status), canExport: c.project.exportPolicy !== "OWNER_ONLY" || c.role === "OWNER", canAcknowledge: authorIds.includes(c.actorId) }, notice };
 }
 function reportContent(view: IntegrityReadiness) {
   return { schemaVersion: view.schemaVersion, algorithmVersion: view.algorithmVersion, projectId: view.projectId, manuscriptId: view.manuscriptId, snapshotId: view.snapshotId, snapshotVersion: view.snapshotVersion, snapshotChecksum: view.snapshotChecksum, evaluatedAt: view.evaluatedAt, evidenceDigest: view.evidenceDigest, state: view.state, maySubmit: view.maySubmit, currentSnapshot: view.currentSnapshot, checks: view.checks, evidenceVersions: view.evidenceVersions, supportingEvidenceRefs: view.supportingEvidenceRefs, policy: view.policy,
-    citations: view.citations, aiOperations: view.aiOperations, legacyExternalAi: view.legacyExternalAi,
+    citations: view.citations, toolCheckRun: view.toolCheckRun ?? null, ethicsDeclaration: view.ethicsDeclaration ?? null, similarityReport: view.similarityReport ?? null, aiOperations: view.aiOperations, legacyExternalAi: view.legacyExternalAi,
     aiDeclaration: view.records.AI_DECLARATION ?? null, rightsDeclaration: view.records.RIGHTS_DECLARATION ?? null,
     authors: view.authorship.proposedAuthors.map(author => ({ userId: author.userId, name: author.name, order: author.order, creditRoles: author.creditRoles, confirmed: author.confirmed, ...(author.orcid ? { orcid: author.orcid, orcidSource: author.orcidSource ?? "MANUAL", orcidSharingConsent: author.orcidSharingConsent === true } : {}) })), authorOrcidEvidence: view.authorOrcidEvidence ?? [], contributors: view.authorship.detectedContributors.map(person => ({ userId: person.userId, name: person.name, creditRoles: person.creditRoles, sources: person.sources, attributionState: person.attributionState })), omittedContributors: view.authorship.omittedContributors, acknowledgements: view.authorship.acknowledgements, acknowledgementText: view.authorship.acknowledgementText, attributionCheckId: view.authorship.checkId,
     confirmationTimes: view.authorship.decisions.map(decision => ({ userId: decision.userId, decision: decision.decision, createdAt: decision.createdAt })), mentors: view.mentors, cases: view.cases, notice };
@@ -241,8 +278,8 @@ export const manuscriptIntegrityService = {
       const current = view.records[input.kind];
       if ("expectedVersion" in input && input.expectedVersion !== (current?.version ?? 0)) throw AppError.conflict("The integrity declaration changed. Reload before saving.");
       let content: unknown, digest: string;
-      if (input.kind === "CITATION_AUDIT") {
-        const { manifest } = await scope(c, manuscriptId, snapshotId);
+      if (input.kind === "CITATION_AUDIT" || input.kind === "TOOL_CHECK_RUN") {
+        const { snapshot, manifest } = await scope(c, manuscriptId, snapshotId);
         const [liveMeta, policyMap, excludedEvents] = await Promise.all([
           metadata(c.tx, c.project.id, manifest),
           evaluateProjectPaperCitationPolicy(c.tx, c.project.id),
@@ -284,7 +321,43 @@ export const manuscriptIntegrityService = {
             excludedExceptionReason: excludedByPaper.get(p.id) ?? null,
           };
         });
-        const audit = analyzeSnapshotCitations(manifest, liveMeta, screeningCtx); content = audit; digest = audit.metadataDigest;
+        if (input.kind === "CITATION_AUDIT") {
+          const audit = analyzeSnapshotCitations(manifest, liveMeta, screeningCtx);
+          content = audit;
+          digest = audit.metadataDigest;
+        } else {
+          const { run, citationAudit } = await runToolAssistedIntegrityChecks({
+            tx: c.tx,
+            projectId: c.project.id,
+            manuscriptId,
+            snapshotId,
+            snapshotVersion: snapshot.sourceVersion,
+            snapshotChecksum: snapshot.checksum,
+            snapshotCreatedAt: snapshot.createdAt,
+            manifest,
+            view,
+            localMetadata: liveMeta,
+            screeningContext: screeningCtx,
+            externalLookupPolicy: c.project.externalLookupPolicy,
+            includeExternalLookups: input.includeExternalLookups ?? true,
+          });
+          // Also keep latest CITATION_AUDIT aligned with the enriched audit if none or stale
+          if (!view.records.CITATION_AUDIT || view.records.CITATION_AUDIT.evidenceDigest !== citationAudit.metadataDigest) {
+            await append(c, manuscriptId, snapshotId, "CITATION_AUDIT", citationAudit, citationAudit.metadataDigest, randomUUID(), { triggeredByToolRun: input.clientKey });
+          }
+          content = run;
+          digest = view.evidenceDigest;
+        }
+      } else if (input.kind === "SIMILARITY_REPORT") {
+        // Never allow user-submitted reports to be self-marked PROVIDER_VERIFIED; keep provenance honest.
+        const sanitizedProvenance =
+          input.content.provenance === "PROVIDER_VERIFIED"
+            ? (input.content.attachmentReference || input.content.reportUrl ? "DOCUMENT_ATTACHED" : "USER_DECLARED")
+            : input.content.provenance === "HUMAN_VERIFIED" && c.role !== "OWNER"
+              ? (input.content.attachmentReference || input.content.reportUrl ? "DOCUMENT_ATTACHED" : "USER_DECLARED")
+              : input.content.provenance;
+        content = { ...input.content, provenance: sanitizedProvenance };
+        digest = view.snapshotChecksum;
       } else if (input.kind === "READINESS_REPORT") { content = reportContent(view); digest = view.evidenceDigest; }
       else { content = input.kind === "AI_DECLARATION" ? { ...input.content, internalOperations: view.aiOperations, legacyExternalAi: view.legacyExternalAi, activityCoverage: { totalOperations: view.evidenceVersions.aiOperationCount, displayedOperations: view.evidenceVersions.displayedAiOperations, notice: "Bounded records do not establish complete AI usage coverage." } } : input.content; digest = input.kind === "AI_DECLARATION" ? String(view.evidenceVersions.aiScope) : input.kind === "RIGHTS_DECLARATION" ? String(view.evidenceVersions.rightsScope) : view.snapshotChecksum; }
       const row = await append(c, manuscriptId, snapshotId, input.kind, content, digest, input.clientKey, input);

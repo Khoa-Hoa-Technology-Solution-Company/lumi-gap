@@ -42,7 +42,8 @@ export function ScreeningQueueView({ projectId, readOnly, onOpenPaper, onSequenc
     }
   }, [board, page, boardQuery.isFetching]);
   const items = (board?.items ?? []).filter(p => p.round && p.round.active && !p.round.finalDecision && !p.round.legacyNeedsAudit && !p.round.reviewerIntakeClosed &&
-    !p.round.myAssignmentId && p.round.canClaim !== false && ["NOT_REVIEWED", "IN_REVIEW"].includes(p.round.status) && p.round.assigned < p.round.settings.requiredReviewers);
+    !p.round.myAssignmentId && (p.round.canClaim !== false || Boolean(p.round.claimBlockedReason)) && ["NOT_REVIEWED", "IN_REVIEW"].includes(p.round.status) && p.round.assigned < p.round.settings.requiredReviewers);
+  const claimBlockedReason = items.find(p => p.round?.claimBlockedReason)?.round?.claimBlockedReason ?? null;
   const sequenceKey = items.map(item => `${item.paperId}:${item.round?.id ?? ""}`).join("|");
   const sequenceRef = useRef(onSequenceChange);
   sequenceRef.current = onSequenceChange;
@@ -74,9 +75,15 @@ export function ScreeningQueueView({ projectId, readOnly, onOpenPaper, onSequenc
         if (ok) toast.info(t("No eligible papers remain in the queue."));
         else {
           const status = isAxiosError(failure) ? failure.response?.status : undefined;
-          const message = t(status === 409 ? "That slot was just taken. The queue has been refreshed; please choose another paper."
-            : status === 403 || status === 404 ? "You cannot claim this paper. Your access or eligibility may have changed."
-              : "Could not claim a review. Please try again.");
+          const serverMsg = isAxiosError(failure)
+            ? (failure.response?.data as { message?: string; error?: { message?: string } } | undefined)?.error?.message
+            ?? (failure.response?.data as { message?: string } | undefined)?.message
+            : undefined;
+          const message = status === 409 && serverMsg
+            ? serverMsg
+            : t(status === 409 ? "That slot was just taken. The queue has been refreshed; please choose another paper."
+              : status === 403 || status === 404 ? "You cannot claim this paper. Your access or eligibility may have changed."
+                : "Could not claim a review. Please try again.");
           setNotice(message); toast.error(message);
         }
       }
@@ -87,16 +94,17 @@ export function ScreeningQueueView({ projectId, readOnly, onOpenPaper, onSequenc
   const filters = isSoloSimple
     ? ([{ value: "ALL", label: "All available", count: board?.queueSummary?.available }] as const)
     : ([
-        { value: "ALL", label: "All available", count: board?.queueSummary?.available },
-        { value: "UNCLAIMED", label: "No reviewers (0/2)", count: board?.queueSummary?.unclaimed },
-        { value: "LAST_SLOT", label: "Last slot (1/2)", count: board?.queueSummary?.lastSlot },
-      ] as const);
+      { value: "ALL", label: "All available", count: board?.queueSummary?.available },
+      { value: "UNCLAIMED", label: "No reviewers (0/2)", count: board?.queueSummary?.unclaimed },
+      { value: "LAST_SLOT", label: "Last slot (1/2)", count: board?.queueSummary?.lastSlot },
+    ] as const);
   return <section className="screening-queue-container" aria-label={t("Review queue")}>
     <header className="screening-queue-header">
       <div><div className="queue-heading"><h2>{t("Review queue")}</h2>{board && <span className="queue-count-badge">{t("{{count}} papers available", { count: available })}</span>}</div>
         <p className="queue-description">{t(isSoloSimple ? "Each paper uses one assessment in the current workflow." : "Papers awaiting a second review come first. Aim to finish within 24 hours; overdue reviews stay open.")}</p></div>
-      {!readOnly && available > 0 && <Button type="button" onClick={() => void claim()} disabled={command.isPending || claimingId !== null} title={t("Claim the next priority paper from the entire queue")}>{t(claimingId === "next" ? "Claiming…" : "Claim next paper")}</Button>}
+      {!readOnly && available > 0 && <Button type="button" onClick={() => void claim()} disabled={command.isPending || claimingId !== null || Boolean(claimBlockedReason)} title={claimBlockedReason ?? t("Claim the next priority paper from the entire queue")}>{t(claimingId === "next" ? "Claiming…" : "Claim next paper")}</Button>}
     </header>
+    {claimBlockedReason && <div role="status" className="queue-help border-amber-500/35 bg-amber-500/10 text-amber-900 dark:text-amber-200"><p>{claimBlockedReason}</p></div>}
     {board?.teamGuidance?.mismatchKind === "TEAM_WITH_SIMPLE_SETTINGS" && <div role="status" className="queue-help">
       <p>{t("This team has {{count}} eligible reviewers, but the saved workflow still uses one reviewer. Update the workflow to enable two independent assessments.", { count: board.teamGuidance.eligibleReviewerCount })}</p>
       {board.canManage && !readOnly && <Button asChild variant="outline" size="sm"><Link to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=screening`}>{t("Configure independent assessment")}</Link></Button>}
@@ -110,7 +118,7 @@ export function ScreeningQueueView({ projectId, readOnly, onOpenPaper, onSequenc
       : boardQuery.isError ? <ScreeningError error={boardQuery.error} retry={() => void boardQuery.refetch()} />
         : items.length ? <div aria-busy={boardQuery.isFetching || search.trim() !== q}>
           {filtered && <p className="queue-results" role="status">{t("{{count}} matching papers", { count: board?.total ?? 0 })}</p>}
-          <div className="queue-paper-grid">{items.map(p => <ScreeningQueueCard key={p.paperId} paper={p} disabled={command.isPending || claimingId !== null} claiming={claimingId === p.round!.id} readOnly={readOnly}
+          <div className="queue-paper-grid">{items.map(p => <ScreeningQueueCard key={p.paperId} paper={p} disabled={command.isPending || claimingId !== null || Boolean(p.round?.claimBlockedReason)} claiming={claimingId === p.round!.id} readOnly={readOnly}
             onPreview={() => {
               onSequenceChange?.(items.map(item => ({ paperId: item.paperId, roundId: item.round?.id, section: item.round?.canSoloAutoClaim ? "review" : "source" })));
               onOpenPaper(p.paperId, { roundId: p.round!.id, section: p.round?.canSoloAutoClaim ? "review" : "source" });

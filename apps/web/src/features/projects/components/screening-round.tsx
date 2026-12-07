@@ -12,7 +12,7 @@ import { LegacyScreeningRepair } from "./screening-legacy-repair";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckCircle2, AlertTriangle, Edit3, RotateCcw, History, UserPlus, ShieldCheck, Lock, Settings2, Plus, Users } from "lucide-react";
 import { toast } from "sonner";
-import { hasMeaningfulResearchText, type ScreeningChoice, type ScreeningPaperRow, type ScreeningPhase, type ScreeningRescreenReasonCategory, type ScreeningRoundView, type ScreeningSettings, type WorkspacePerson } from "@trend/shared-types";
+import { hasMeaningfulResearchText, type ScreeningChoice, type ScreeningPaperRow, type ScreeningPhase, type ScreeningRescreenReasonCategory, type ScreeningRescreenRestrictionReason, type ScreeningRoundView, type ScreeningSettings, type WorkspacePerson } from "@trend/shared-types";
 import { AssessmentContextFields, initialAssessmentContext, ReviewContextSummary } from "./assessment-context";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
@@ -443,6 +443,7 @@ function RoundContentInner({
       )}
       <RescreenAction projectId={projectId} round={round} paper={paper} readOnly={readOnly} onSuccess={onRescreened} />
     </div>
+    <PendingRescreenProposalCard projectId={projectId} round={round} readOnly={readOnly} onResolved={onRescreened} />
     <RoundHistory projectId={projectId} round={round} people={people} readOnly />
     {round.canManage && <OwnerActions projectId={projectId} round={round} people={people} readOnly={readOnly} />}
   </section>;
@@ -720,19 +721,23 @@ function RoundContentInner({
                             ? "Vòng đánh giá đã hoàn tất"
                             : "Bạn đã gửi phiếu · Đang chờ reviewer còn lại"
                           : myAssignment.dueAt
-                            ? `Bạn đang đánh giá · Hạn ${new Date(myAssignment.dueAt).toLocaleDateString("vi-VN")}`
+                            ? myAssignment.overdue && myAssignment.graceEndsAt
+                              ? `Bạn đang đánh giá · Quá hạn (tự trả về hàng đợi sau ${new Date(myAssignment.graceEndsAt).toLocaleString("vi-VN")})`
+                              : `Bạn đang đánh giá · Hạn ${new Date(myAssignment.dueAt).toLocaleDateString("vi-VN")}`
                             : "Bạn đang đánh giá tài liệu này"
                         : round.finalDecision
                           ? "Vòng đánh giá đã hoàn tất"
                           : round.canClaim && !readOnly
                             ? `Còn ${round.settings.requiredReviewers - round.assigned} suất trống`
-                            : round.proposerExcluded
-                              ? "Người đề xuất không tự đánh giá trong vòng mù"
-                              : round.assigned >= round.settings.requiredReviewers
-                                ? `Bạn chưa giữ suất đánh giá · Đã đủ ${round.assigned}/${round.settings.requiredReviewers} reviewer`
-                                : readOnly
-                                  ? "Chế độ chỉ xem"
-                                  : "Bạn chưa giữ suất đánh giá."}
+                            : round.claimBlockedReason
+                              ? round.claimBlockedReason
+                              : round.proposerExcluded
+                                ? "Người đề xuất không tự đánh giá trong vòng mù"
+                                : round.assigned >= round.settings.requiredReviewers
+                                  ? `Bạn chưa giữ suất đánh giá · Đã đủ ${round.assigned}/${round.settings.requiredReviewers} reviewer`
+                                  : readOnly
+                                    ? "Chế độ chỉ xem"
+                                    : "Bạn chưa giữ suất đánh giá."}
                     </span>
                     {!round.finalDecision && !readOnly && !round.myAssignmentId && round.canClaim && !round.roundRecovery && (
                       <Button
@@ -984,10 +989,11 @@ function RoundContentInner({
                           ? "Phù hợp"
                           : legacyLabel(round.finalDecision.decision)}
                   </h4>
-                  {round.canReopenUnresolved && !readOnly && (
+                  {(round.canReopenUnresolved || round.canProposeRescreen) && !round.canReviewRescreenProposal && !readOnly && (
                     <RescreenAction projectId={projectId} round={round} paper={paper} readOnly={readOnly} onSuccess={onRescreened} />
                   )}
                 </div>
+                <PendingRescreenProposalCard projectId={projectId} round={round} readOnly={readOnly} onResolved={onRescreened} />
                 <p className="text-xs text-muted-foreground">
                   {isSoloMode
                     ? "Đánh giá cá nhân (1 reviewer)"
@@ -1131,6 +1137,7 @@ function ClosedUnresolvedRound({ projectId, round, paper, people, readOnly, roun
         )}
         <RescreenAction projectId={projectId} round={round} paper={paper} readOnly={readOnly} onSuccess={onRescreened} />
       </div>
+      <PendingRescreenProposalCard projectId={projectId} round={round} readOnly={readOnly} onResolved={onRescreened} />
     </div>
   );
 }
@@ -1808,6 +1815,148 @@ function ProposalReason({ projectId, paper, readOnly }: { projectId: string; pap
 }
 
 
+const RESCREEN_RESTRICTION_LABELS: Record<ScreeningRescreenRestrictionReason, string> = {
+  ALREADY_RESCREENED: "Bài đã từng mở đánh giá lại trước đó",
+  USED_DOWNSTREAM: "Bài đã được dùng trong trích xuất minh chứng, tổng hợp hoặc bản thảo",
+  WINDOW_EXPIRED: "Đã quá 48 giờ kể từ khi chốt kết quả",
+};
+
+function PendingRescreenProposalCard({
+  projectId,
+  round,
+  readOnly,
+  onResolved,
+}: {
+  projectId: string;
+  round: ScreeningRoundView;
+  readOnly: boolean;
+  onResolved?: () => void;
+}) {
+  const proposal = round.pendingRescreenProposal;
+  const [note, setNote] = useState("");
+  const command = useScreeningCommand(projectId);
+  const queryClient = useQueryClient();
+  const [params, setParams] = useSearchParams();
+
+  if (!proposal || proposal.status !== "PENDING") return null;
+
+  const handleRespond = async (decision: "APPROVE" | "DECLINE") => {
+    if (command.isPending || readOnly) return;
+    let newRoundId: string | undefined;
+    const payload = {
+      expectedVersion: round.version,
+      decision,
+      ...(note.trim() ? { note: note.trim() } : {}),
+    };
+    const ok = await command.run({ roundId: round.id, proposalId: proposal.id, ...payload }, clientKey =>
+      screeningApi.respondRescreenProposal(projectId, round.id, proposal.id, { ...payload, clientKey }).then(res => {
+        newRoundId = res.newRoundId;
+        return res;
+      })
+    );
+    if (ok) {
+      setNote("");
+      if (decision === "APPROVE") {
+        toast.success(`Đã phê duyệt và mở vòng đánh giá lại (Vòng ${round.number + 1}).`);
+        if (newRoundId) {
+          const next = new URLSearchParams(params);
+          next.set("round", newRoundId);
+          next.set("section", "review");
+          setParams(next);
+        }
+      } else {
+        toast.success("Đã từ chối đề xuất đánh giá lại. Kết quả hiện tại vẫn được giữ nguyên.");
+      }
+      void queryClient.invalidateQueries({ queryKey: ["project-research"] });
+      void queryClient.invalidateQueries({ queryKey: ["projects", projectId, "screening"] });
+      onResolved?.();
+    }
+  };
+
+  return (
+    <section
+      role="status"
+      aria-label="Đề xuất đánh giá lại chờ phê duyệt"
+      data-screening-section="rescreen-proposal"
+      className="rounded-lg border border-amber-500/35 bg-amber-500/[0.06] p-3.5 space-y-2.5 text-xs"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 font-semibold text-foreground">
+          <RotateCcw size={13} className="text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+          <span>Đề xuất đánh giá lại chờ chủ dự án phê duyệt</span>
+        </div>
+        <span className="text-[11px] text-muted-foreground">
+          {proposal.proposedByName} · {new Date(proposal.proposedAt).toLocaleString("vi-VN")}
+        </span>
+      </div>
+
+      <p className="text-foreground/90 leading-relaxed">{proposal.reason}</p>
+
+      <div className="flex flex-wrap gap-1.5">
+        <span className="inline-flex items-center rounded-md border border-border bg-background px-2 py-0.5 text-[11px] text-muted-foreground">
+          {rescreenReasonLabels[proposal.reasonCategory] ?? "Lý do khác"}
+        </span>
+        {proposal.targetPhase && proposal.targetPhase !== round.phase && (
+          <span className="inline-flex items-center rounded-md border border-border bg-background px-2 py-0.5 text-[11px] text-foreground">
+            Mở lại từ: {screeningStageLabel(proposal.targetPhase)}
+          </span>
+        )}
+        {proposal.restrictionReasons.map(code => (
+          <span
+            key={code}
+            className="inline-flex items-center rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-900 dark:text-amber-200"
+          >
+            {RESCREEN_RESTRICTION_LABELS[code]}
+          </span>
+        ))}
+      </div>
+
+      <ScreeningError error={command.error} />
+
+      {(round.canReviewRescreenProposal ?? round.canManage) && !readOnly ? (
+        <div className="pt-1 space-y-2 border-t border-border/60">
+          <input
+            type="text"
+            maxLength={500}
+            value={note}
+            disabled={command.isPending}
+            onChange={e => setNote(e.target.value)}
+            placeholder="Ghi chú phê duyệt hoặc lý do từ chối (tùy chọn)…"
+            aria-label="Ghi chú xử lý đề xuất đánh giá lại"
+            className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 text-xs gap-1.5"
+              disabled={command.isPending}
+              onClick={() => void handleRespond("APPROVE")}
+            >
+              <CheckCircle2 size={13} aria-hidden="true" />
+              {command.isPending ? "Đang xử lý…" : "Duyệt & mở vòng mới"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 text-xs"
+              disabled={command.isPending}
+              onClick={() => void handleRespond("DECLINE")}
+            >
+              Từ chối
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <p className="text-[11px] text-muted-foreground">
+          Đề xuất đã được gửi tới chủ dự án. Kết quả hiện tại vẫn được giữ nguyên cho đến khi chủ dự án phê duyệt.
+        </p>
+      )}
+    </section>
+  );
+}
+
 function RescreenAction({ projectId, round, paper, readOnly, triggerLabel = "Đánh giá lại", onSuccess }: { projectId: string; round: ScreeningRoundView; paper?: ScreeningPaperRow; readOnly: boolean; triggerLabel?: string; onSuccess?: () => void }) {
   const [isReopenOpen, setIsReopenOpen] = useState(false);
   const [reasonCategory, setReasonCategory] = useState<ScreeningRescreenReasonCategory>("NEW_INFORMATION");
@@ -1822,6 +1971,8 @@ function RescreenAction({ projectId, round, paper, readOnly, triggerLabel = "Đ�
     setTargetPhase(round.phase);
   }, [round.id, round.phase]);
 
+  const isProposalMode = !round.canReopenUnresolved && Boolean(round.canProposeRescreen);
+
   const handleReopenSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (command.isPending || readOnly || reopenReason.trim().length < 5) return;
@@ -1831,6 +1982,21 @@ function RescreenAction({ projectId, round, paper, readOnly, triggerLabel = "Đ�
       reason: reopenReason.trim(),
       ...(targetPhase !== round.phase ? { targetPhase } : {}),
     };
+    if (isProposalMode) {
+      const success = await command.run({ roundId: round.id, action: "propose-rescreen", ...payload }, clientKey =>
+        screeningApi.proposeRescreen(projectId, round.id, { ...payload, clientKey })
+      );
+      if (success) {
+        setIsReopenOpen(false);
+        setReopenReason("");
+        setReasonCategory("NEW_INFORMATION");
+        toast.success("Đã gửi đề xuất đánh giá lại tới chủ dự án để xem xét phê duyệt.");
+        void queryClient.invalidateQueries({ queryKey: ["project-research"] });
+        void queryClient.invalidateQueries({ queryKey: ["projects", projectId, "screening"] });
+        onSuccess?.();
+      }
+      return;
+    }
     let newRoundId: string | undefined;
     const success = await command.run({ roundId: round.id, ...payload }, clientKey =>
       screeningApi.reopenUnresolved(projectId, round.id, { ...payload, clientKey }).then(result => { newRoundId = (result as { roundId?: string }).roundId; return result; })
@@ -1847,8 +2013,9 @@ function RescreenAction({ projectId, round, paper, readOnly, triggerLabel = "Đ�
     }
   };
 
-  if (readOnly || !round.canReopenUnresolved) return null;
+  if (readOnly || (!round.canReopenUnresolved && !round.canProposeRescreen) || round.canReviewRescreenProposal) return null;
   const stageChoices = round.canRescreenStages && round.canRescreenStages.length > 1 ? round.canRescreenStages : null;
+  const buttonText = isProposalMode ? "Đề xuất đánh giá lại" : triggerLabel;
   return <>
     <Button
       type="button"
@@ -1858,17 +2025,30 @@ function RescreenAction({ projectId, round, paper, readOnly, triggerLabel = "Đ�
       onClick={() => setIsReopenOpen(true)}
     >
       <RotateCcw size={13} aria-hidden="true" />
-      {triggerLabel}
+      {buttonText}
     </Button>
 
     <Dialog open={isReopenOpen} onOpenChange={open => { if (!command.isPending) setIsReopenOpen(open); }}>
       <DialogContent className="max-w-lg z-[60]" overlayClassName="z-[60]">
         <DialogHeader>
-          <DialogTitle>Đánh giá lại bài báo</DialogTitle>
+          <DialogTitle>{isProposalMode ? "Đề xuất đánh giá lại bài báo" : "Đánh giá lại bài báo"}</DialogTitle>
           <DialogDescription>
-            Nhóm sẽ xem xét lại quyết định trước đó. Kết quả cũ được giữ cho đến khi vòng đánh giá mới hoàn tất.
+            {isProposalMode
+              ? "Vòng này cần chủ dự án phê duyệt trước khi mở đánh giá lại. Kết quả hiện tại vẫn được giữ nguyên cho đến khi được duyệt."
+              : "Nhóm sẽ xem xét lại quyết định trước đó. Kết quả cũ được giữ cho đến khi vòng đánh giá mới hoàn tất."}
           </DialogDescription>
         </DialogHeader>
+
+        {isProposalMode && round.rescreenRestrictionReasons && round.rescreenRestrictionReasons.length > 0 && (
+          <div role="status" className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200 space-y-1">
+            <p className="font-medium">Cần chủ dự án phê duyệt vì:</p>
+            <ul className="list-disc pl-4 space-y-0.5">
+              {round.rescreenRestrictionReasons.map(code => (
+                <li key={code}>{RESCREEN_RESTRICTION_LABELS[code]}</li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <div className="rescreen-context-card" aria-label="Thông tin vòng hiện tại">
           {paper?.title && (
@@ -1894,7 +2074,7 @@ function RescreenAction({ projectId, round, paper, readOnly, triggerLabel = "Đ�
         <form onSubmit={handleReopenSubmit} className="space-y-3.5">
           <div>
             <label htmlFor={`rescreen-reason-${round.id}`} className="text-xs font-semibold text-foreground block mb-1">
-              Vì sao bạn muốn đánh giá lại? <span className="text-rose-500">*</span>
+              {isProposalMode ? "Lý do đề xuất đánh giá lại" : "Vì sao bạn muốn đánh giá lại?"} <span className="text-rose-500">*</span>
             </label>
             <textarea
               id={`rescreen-reason-${round.id}`}
@@ -1973,7 +2153,9 @@ function RescreenAction({ projectId, round, paper, readOnly, triggerLabel = "Đ�
               Hủy
             </Button>
             <Button type="submit" size="sm" disabled={command.isPending || reopenReason.trim().length < 5}>
-              {command.isPending ? "Đang mở vòng mới…" : "Bắt đầu đánh giá lại"}
+              {command.isPending
+                ? isProposalMode ? "Đang gửi đề xuất…" : "Đang mở vòng mới…"
+                : isProposalMode ? "Gửi đề xuất cho chủ dự án" : "Bắt đầu đánh giá lại"}
             </Button>
           </DialogFooter>
         </form>

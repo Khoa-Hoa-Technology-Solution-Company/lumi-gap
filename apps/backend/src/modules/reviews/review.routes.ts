@@ -8,6 +8,12 @@ import { validate } from "../../common/middleware/validate.js";
 import { objectIdSchema } from "../../common/validation/database-id.js";
 import { defaultReviewCriteria } from "./review.constants.js";
 import { reviewService } from "./review.service.js";
+import {
+  attachReviewSimilarityReportSchema,
+  recordIntegritySuggestionDecisionSchema,
+  reviewIntegrityToolsService,
+  runReviewIntegrityToolsSchema,
+} from "./review-integrity-tools.service.js";
 import { reviewRequestService } from "./review-request.service.js";
 import { reviewTemplateService } from "./review-template.service.js";
 
@@ -193,6 +199,40 @@ humanReviewRouter.put("/:assignmentId", validate(assignmentParamsSchema, "params
 });
 humanReviewRouter.post("/:assignmentId/submit", validate(assignmentParamsSchema, "params"), validate(submittedReviewSchema), async (req, res) => {
   res.json({ success: true, data: await reviewService.saveReview(String(req.params.assignmentId), req.user!.sub, req.body, true) });
+});
+humanReviewRouter.get("/:assignmentId/integrity-tools", validate(assignmentParamsSchema, "params"), async (req, res) => {
+  res.json({ success: true, data: await reviewIntegrityToolsService.getState(String(req.params.assignmentId), req.user!.sub) });
+});
+humanReviewRouter.post("/:assignmentId/integrity-tools/run", validate(assignmentParamsSchema, "params"), validate(runReviewIntegrityToolsSchema), async (req, res) => {
+  res.json({
+    success: true,
+    data: await reviewIntegrityToolsService.runChecks(
+      String(req.params.assignmentId),
+      req.user!.sub,
+      req.user!.role,
+      req.body,
+    ),
+  });
+});
+humanReviewRouter.post("/:assignmentId/integrity-tools/suggestions/decision", validate(assignmentParamsSchema, "params"), validate(recordIntegritySuggestionDecisionSchema), async (req, res) => {
+  res.json({
+    success: true,
+    data: await reviewIntegrityToolsService.recordSuggestionDecision(
+      String(req.params.assignmentId),
+      req.user!.sub,
+      req.body,
+    ),
+  });
+});
+humanReviewRouter.post("/:assignmentId/similarity-report", validate(assignmentParamsSchema, "params"), validate(attachReviewSimilarityReportSchema), async (req, res) => {
+  res.status(201).json({
+    success: true,
+    data: await reviewIntegrityToolsService.attachSimilarityReport(
+      String(req.params.assignmentId),
+      req.user!.sub,
+      req.body,
+    ),
+  });
 });
 
 export const reviewTemplateRouter: Router = Router();

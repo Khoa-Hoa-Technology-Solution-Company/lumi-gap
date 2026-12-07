@@ -430,7 +430,17 @@ async function gatherScopeState(
   const ackSet = new Set(rawAcknowledgements.flatMap(a => (a.userId ? [a.userId] : [])));
   const omittedSet = new Set(rawOmitted.map(o => o.userId));
 
-  const detectedContributors: DetectedScopeContributor[] = [...sourceMap.keys()].map(userId => {
+  const detectedUserIds = [...sourceMap.keys()];
+  const detectedUserProfiles =
+    detectedUserIds.length && typeof tx.user?.findMany === "function"
+      ? await tx.user.findMany({
+          where: { id: { in: detectedUserIds } },
+          select: { id: true, email: true, institution: true },
+        })
+      : [];
+  const profileByUserId = new Map(detectedUserProfiles.map(u => [u.id, u]));
+
+  const detectedContributors: DetectedScopeContributor[] = detectedUserIds.map(userId => {
     const member = memberMap.get(userId);
     const membershipStatus: DetectedScopeContributor["membershipStatus"] =
       project.ownerId === userId
@@ -448,9 +458,12 @@ async function gatherScopeState(
           ? "JUSTIFIED_NON_AUTHOR"
           : "UNREVIEWED";
     const bps = allocationShareMap.get(userId);
+    const prof = profileByUserId.get(userId);
     return {
       userId,
       name: people.get(userId)?.name ?? "Researcher",
+      ...(prof?.email ? { email: prof.email } : {}),
+      ...(prof?.institution?.trim() ? { affiliation: prof.institution.trim() } : {}),
       membershipStatus,
       sources: [...(sourceMap.get(userId) ?? [])],
       creditRoles: [...(roleMap.get(userId) ?? [])],
@@ -627,7 +640,14 @@ async function gatherScopeState(
     pendingAuthorIds,
     pendingAcknowledgementIds,
     publicationPolicy: modernPolicy ? publicationPolicy : undefined,
-    sealed: Boolean(await tx.submissionRevision.findFirst({ where: { manuscriptSnapshotId: snapshotId }, select: { id: true } })),
+    // Only official submissions (with a verified attributionCheckId) seal a snapshot's attribution;
+    // draft mentor-feedback snapshots (attributionCheckId = null) remain editable so the team can complete attribution.
+    sealed: Boolean(
+      await tx.submissionRevision.findFirst({
+        where: { manuscriptSnapshotId: snapshotId, attributionCheckId: { not: null } },
+        select: { id: true },
+      }),
+    ),
     unresolvedDisputes,
     blockingReasons,
     readyForInternalSubmission,

@@ -61,7 +61,9 @@ services:
     ports: !reset []
     working_dir: /app/apps/backend
     command: ["node", "dist/server.js"]
-    environment: *public-urls
+    environment:
+      <<: *public-urls
+      GITHUB_CALLBACK_URL: ${GITHUB_CALLBACK_URL:-https://${LUMIGAP_DOMAIN:?Set LUMIGAP_DOMAIN in .env}/integrations/github/callback}
     mem_limit: 1g
 
   web:

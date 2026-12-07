@@ -182,6 +182,14 @@ describe("Accepted Papers workflow (P0)", () => {
     expect(notStartedWritable.get("extract")).toBe("p-1");
     expect(notStartedWritable.get("paper")).toBe("p-1");
 
+    const inProgressWritable = buildEvidenceParams(undefined, buildPaperEvidenceIntent("p-1", "IN_PROGRESS", false, "my-work"));
+    expect(inProgressWritable.get("extract")).toBe("p-1");
+    expect(inProgressWritable.get("paper")).toBe("p-1");
+
+    const aiSuggestedWritable = buildEvidenceParams(undefined, buildPaperEvidenceIntent("p-1", "AI_SUGGESTED", false, "my-work"));
+    expect(aiSuggestedWritable.get("extract")).toBe("p-1");
+    expect(aiSuggestedWritable.get("paper")).toBe("p-1");
+
     const notStartedReadOnly = buildEvidenceParams(undefined, buildPaperEvidenceIntent("p-1", "NOT_STARTED", true, "my-work"));
     expect(notStartedReadOnly.get("extract")).toBeNull();
     expect(notStartedReadOnly.get("paper")).toBe("p-1");

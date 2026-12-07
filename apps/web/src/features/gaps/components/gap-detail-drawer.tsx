@@ -19,7 +19,7 @@ interface GapDetailDrawerProps {
 export function GapDetailDrawer({ gap, isOpen, onClose, onDraftProposal, researchProjectId, onProjectAction }: GapDetailDrawerProps) {
   const { t } = useI18n();
   if (!gap) return null;
-  if (researchProjectId) return <ResearchGapDrawer gap={gap} projectId={researchProjectId} open={isOpen} onClose={onClose} />;
+  if (researchProjectId) return <ResearchGapDrawer key={gap.id} gap={gap} projectId={researchProjectId} open={isOpen} onClose={onClose} onDraftProposal={onDraftProposal} />;
 
   return (
     <DialogPrimitive.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>

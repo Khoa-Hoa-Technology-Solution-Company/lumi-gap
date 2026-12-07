@@ -12,6 +12,7 @@ import { assertIntegrityForSubmission } from "./manuscript-integrity.service.js"
 import type { CreateManuscript, ManuscriptSummary, ManuscriptDetail, ManuscriptFile, ManuscriptManifest, ManuscriptSnapshot, ManuscriptContext, ManuscriptComment, ManuscriptFeedbackSummary } from "@trend/shared-types";
 import { Prisma } from "../../generated/prisma/client.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
+import { pdfStorageService } from "../../infrastructure/pdf-storage.service.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { withWorkspace, jsonSnapshot, workspacePeople, workspacePerson, workspaceEvent, workspaceRevision, assertWorkspaceLink, type WorkspaceContext } from "../projects/workspace-access.js";
 import { lockProjectAccounts, assertActiveProjectAccount } from "../projects/project-transaction.js";
@@ -883,6 +884,7 @@ export const manuscriptService = {
     return withWorkspace(projectId, actorId, { write: true }, async context => { await manuscript(context, id, true); return run(context); });
   },
   async publish(projectId: string, actorId: string, id: string, snapshotId: string, authorIds: string[]) {
+    let uploadedPdfUri: string | undefined;
     return withWorkspace(projectId, actorId, { write: true, accounts: authorIds }, async context => {
       const resolvedProjectId = context.project.id, resolvedActorId = context.actorId;
       await manuscript(context, id, true);
@@ -898,8 +900,24 @@ export const manuscriptService = {
       const integrityReport = await assertIntegrityForSubmission(context, id, snapshotId);
       const manifest = snapshot.manifest as unknown as ManuscriptManifest;
       const content = manifest.files.filter(f => f.kind === "TEXT").map(f => `=== ${f.path} ===\n${f.text}`).join("\n\n");
+      const compiled =
+        typeof context.tx.manuscriptCompilation?.findFirst === "function"
+          ? await context.tx.manuscriptCompilation.findFirst({
+              where: { snapshotId, status: "SUCCESS", pdfData: { not: null } },
+              orderBy: { createdAt: "desc" },
+              select: { pdfData: true },
+            })
+          : null;
+      let storedPdf: { uri: string; fileName: string; sizeBytes: number; checksum: string } | null = null;
+      if (compiled?.pdfData) {
+        const pdfBuffer = Buffer.from(compiled.pdfData);
+        const safeName = `${manifest.title.replace(/[^a-zA-Z0-9._-]+/g, "-").slice(0, 60) || "manuscript"}-v${snapshot.sourceVersion}.pdf`;
+        const saved = await pdfStorageService.savePdf(pdfBuffer, safeName);
+        uploadedPdfUri = saved.uri;
+        storedPdf = { uri: saved.uri, fileName: safeName, sizeBytes: pdfBuffer.length, checksum: hashBytes(pdfBuffer) };
+      }
       const submission = await context.tx.submission.create({ data: { projectId: resolvedProjectId, createdById: resolvedActorId, title: `${manifest.title.slice(0, 135)} (${snapshot.label})`, submissionType: manifest.documentType, status: "submitted" } });
-      const revision = await context.tx.submissionRevision.create({ data: { submissionId: submission.id, revisionNumber: 1, uploadedById: resolvedActorId, contentSnapshot: content, contentType: "LATEX", checksumSha256: hashBytes(content), sizeBytes: Buffer.byteLength(content), manuscriptSnapshotId: snapshotId, attributionCheckId: checkId, integrityReportId: integrityReport.id } });
+      const revision = await context.tx.submissionRevision.create({ data: { submissionId: submission.id, revisionNumber: 1, uploadedById: resolvedActorId, contentSnapshot: storedPdf ? null : content, contentType: storedPdf ? "PDF" : "LATEX", ...(storedPdf ? { storageUri: storedPdf.uri, originalFileName: storedPdf.fileName } : {}), checksumSha256: storedPdf?.checksum ?? hashBytes(content), sizeBytes: storedPdf?.sizeBytes ?? Buffer.byteLength(content), manuscriptSnapshotId: snapshotId, attributionCheckId: checkId, integrityReportId: integrityReport.id } });
       await context.tx.submission.update({ where: { id: submission.id }, data: { currentRevisionId: revision.id } });
       if (!authorIds.length || new Set(authorIds).size !== authorIds.length || authorIds.some(userId => !eligibleAuthorIds.has(userId))) throw AppError.badRequest("Choose declared authors from the project team or eligible contributors");
       for (const userId of authorIds) await assertActiveProjectAccount(context.tx, userId);
@@ -907,6 +925,9 @@ export const manuscriptService = {
       await workspaceEvent(context, "MANUSCRIPT_VERSION_SUBMITTED", "MANUSCRIPT", id, { snapshotId, revisionId: revision.id, attributionCheckId: checkId, attribution: "SUBMISSION_ACTOR_ONLY" }, `manuscript:publish:${snapshotId}`);
       await researchLedgerService.record({ tx: context.tx, projectId: resolvedProjectId, actorId: resolvedActorId, eventType: "MANUSCRIPT_SUBMISSION_SNAPSHOT_CREATED", resourceKind: "SUBMISSION_REVISION", resourceId: revision.id, currentVersionRef: "1", checksumSha256: revision.checksumSha256 ?? null, visibility: "PROJECT_TEAM", retentionClass: "ATTRIBUTION_RECORD", metadata: { manuscriptId: id, snapshotId, attributionCheckId: checkId, submissionId: submission.id, authorIds } });
       return { submissionId: submission.id, revisionId: revision.id };
+    }).catch(async error => {
+      if (uploadedPdfUri) await pdfStorageService.deletePdf(uploadedPdfUri).catch(() => undefined);
+      throw error;
     });
   },
   async compile(projectId: string, actorId: string, id: string, snapshotId: string, requestedEngine?: ManuscriptEngine, requestedRelease?: import("@trend/shared-types").ManuscriptTexLive) {

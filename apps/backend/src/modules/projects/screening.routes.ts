@@ -58,6 +58,8 @@ screeningRouter.post("/rounds/:roundId/extend", writes, round, validate(s.screen
 screeningRouter.post("/rounds/:roundId/discussion/extend", writes, round, validate(s.screeningDiscussionExtendSchema), c.extendDiscussion);
 screeningRouter.post("/rounds/:roundId/close-unresolved", writes, round, validate(s.screeningCloseUnresolvedSchema), c.closeUnresolved);
 screeningRouter.post("/rounds/:roundId/reopen-unresolved", writes, round, validate(s.screeningReopenUnresolvedSchema), c.reopenUnresolved);
+screeningRouter.post("/rounds/:roundId/rescreen-proposals", writes, round, validate(s.screeningRescreenProposalSchema), c.proposeRescreen);
+screeningRouter.post("/rounds/:roundId/rescreen-proposals/:proposalId/respond", writes, validate(workspaceParams.extend({ roundId: z.string().uuid(), proposalId: z.string().uuid() }), "params"), validate(s.screeningRescreenProposalRespondSchema), c.respondRescreenProposal);
 screeningRouter.post("/rounds/:roundId/adopt-solo", writes, round, validate(s.screeningAdoptSoloSchema), c.adoptSoloWorkflow);
 screeningRouter.post("/rounds/:roundId/request-more-info", writes, round, validate(s.screeningRequestMoreInfoSchema), c.requestMoreInfo);
 screeningRouter.post("/rounds/:roundId/proposer-exception", writes, round, validate(s.screeningProposerExceptionSchema), c.grantProposerException);

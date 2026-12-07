@@ -1,9 +1,3 @@
-/* Research step navigation, literature matrix, limitations and feasibility. */
-.research-step-nav { display:flex; flex-wrap:wrap; max-width:100%; overflow-x:auto; }
-.research-step-nav button { display:inline-flex; align-items:center; gap:.5rem; min-height:44px; font-size:.9rem; padding:8px 14px; }
-.research-step-index { display:inline-grid; place-items:center; width:1.4rem; height:1.4rem; border-radius:999px; font-size:.72rem; background:hsl(var(--muted)); color:hsl(var(--muted-foreground)); }
-.research-step-nav button[aria-current] .research-step-index { background:hsl(var(--primary)); color:hsl(var(--primary-foreground)); }
-
 /* Matrix */
 .literature-matrix { display:grid; gap:1rem; }
 /* .evidence-table sizes its six columns by position; the matrix has a variable column count, so reset every width. */

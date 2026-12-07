@@ -11,7 +11,8 @@ import { acceptedScreeningPapers } from "./screening-accepted.js";
 import { screeningWorkPapers } from "./screening-work-papers.js";
 import { latestCase, caseReady, caseView, closeCase, ensureAssignment } from "./screening-case-context.js";
 import { screeningClassification, validateResolutionEvidence, notifyScreeningParticipants } from "./screening-resolution-context.js";
-import { checkProposerEligibility, assertScreeningCapacity, occupiedScreeningSlot, claimScreeningSlot, screeningQueue } from "./screening-slots.js";
+import { checkProposerEligibility, assertScreeningCapacity, occupiedScreeningSlot, claimScreeningSlot, screeningQueue, expireScreeningClaims, claimGraceEndsAt, CLAIM_HOURS, CLAIM_GRACE_HOURS, MAX_ACTIVE_QUEUE_CLAIMS, countActiveTimedQueueClaims } from "./screening-slots.js";
+import { evaluateRescreenGovernance, describeRescreenRestrictions, loadPendingRescreenProposal, listPendingRescreenProposals, RESCREEN_PROPOSAL_CREATED_AUDIT, RESCREEN_PROPOSAL_APPROVED_AUDIT, RESCREEN_PROPOSAL_DECLINED_AUDIT } from "./screening-rescreen-policy.js";
 import { initializePaperScreening } from "./screening-bootstrap.js";
 import { randomUUID } from "node:crypto";
 import { screeningAgreement } from "./screening-agreement-context.js";
@@ -34,6 +35,168 @@ import { assessmentContext, meaningfulLegacyScreening } from "./screening-review
 import { reviewedProposalPapers } from "./screening-proposal.js";
 
 type Page = Omit<z.infer<typeof s.screeningPageSchema>, "sort" | "slots"> & { slots?: "ALL" | "UNCLAIMED" | "LAST_SLOT"; sort?: "newest" | "oldest" | "title" | "year" };
+
+async function openRescreenRoundTx(
+  c: import("./workspace-access.js").WorkspaceContext,
+  row: import("../../generated/prisma/client.js").ScreeningRound,
+  opts: {
+    assignments: Awaited<ReturnType<typeof effectiveAssignments>>;
+    live: Set<string>;
+    previousSettings: ReturnType<typeof roundSettings>;
+    submittedAssignments: Awaited<ReturnType<typeof effectiveAssignments>>;
+    departedSubmitted: string[];
+    isTerminalReopen: boolean;
+    recoveryKind: "CONFLICT_MISSING_REVIEWER" | "SUBMITTED_UNDERSTAFFED" | null;
+    reasonCategory: "NEW_INFORMATION" | "PREVIOUS_DECISION_ERROR" | "CRITERIA_CHANGED" | "OTHER";
+    reason: string;
+    targetPhase?: "TITLE_ABSTRACT" | "FULL_TEXT";
+    approvedProposalId?: string;
+    proposedById?: string;
+    approvalNote?: string;
+  }
+) {
+  const {
+    assignments,
+    live,
+    previousSettings,
+    submittedAssignments,
+    departedSubmitted,
+    isTerminalReopen,
+    recoveryKind,
+    reasonCategory,
+    reason,
+    approvedProposalId,
+    proposedById,
+    approvalNote,
+  } = opts;
+  const publishedRound = (await publishedScreeningRounds(c.tx, c.project.id, [row.paperId])).get(row.paperId) ?? row;
+  const otherActive = await c.tx.screeningRound.findFirst({
+    where: { projectId: c.project.id, paperId: row.paperId, active: true, id: { not: row.id } },
+    select: { id: true },
+  });
+  if (otherActive) {
+    throw AppError.conflict("Bài báo đang có một vòng đánh giá khác đang hoạt động");
+  }
+  const targetPhase = opts.targetPhase ?? (row.phase as "TITLE_ABSTRACT" | "FULL_TEXT");
+  if (targetPhase === "FULL_TEXT" && row.phase === "TITLE_ABSTRACT") {
+    throw AppError.badRequest("Không thể mở đánh giá lại giai đoạn toàn văn từ vòng tiêu đề & tóm tắt");
+  }
+  const currentSettings = await settingsForNewScreening(c);
+  // Preserve the paper's stage workflow mode unless explicitly updated in settings; never mutate project settings silently.
+  const nextSettings = {
+    ...currentSettings,
+    ...(previousSettings.screeningMode && !currentSettings.screeningMode ? { screeningMode: previousSettings.screeningMode } : {}),
+  };
+  if (recoveryKind && nextSettings.requiredReviewers > live.size) {
+    throw AppError.conflict("Số thành viên đủ điều kiện hiện tại chưa đủ cho cấu hình vòng mới. Hãy xác nhận cấu hình phù hợp hoặc mời thêm thành viên trước khi mở vòng phục hồi.");
+  }
+  let invalidatedRoundIds: string[] = [];
+  let sourceAssignments = assignments;
+  if (targetPhase === "TITLE_ABSTRACT" && row.phase === "FULL_TEXT") {
+    const parentAbstract = await c.tx.screeningRound.findFirst({
+      where: { projectId: c.project.id, paperId: row.paperId, phase: "TITLE_ABSTRACT" },
+      orderBy: { number: "desc" },
+    });
+    if (parentAbstract) {
+      invalidatedRoundIds = await invalidateDependentStages(c, parentAbstract, reason, { allowAssignedReviewer: true });
+      const abstractAssignments = await effectiveAssignments(c, parentAbstract.id);
+      if (abstractAssignments.length) sourceAssignments = abstractAssignments;
+    }
+    if (!invalidatedRoundIds.includes(row.id)) {
+      await closeCase(c, row.id, "CANCELLED_REOPENED");
+      await c.tx.screeningAssignment.updateMany({ where: { projectId: c.project.id, roundId: row.id, active: true, submittedAt: null }, data: { active: false } });
+      await c.tx.screeningRound.update({ where: { id: row.id }, data: { active: false } });
+      await c.tx.screeningAudit.create({
+        data: {
+          projectId: c.project.id, roundId: row.id, actorId: c.actorId, type: "DEPENDENCY_INVALIDATED",
+          details: { parentRoundId: parentAbstract?.id ?? row.id, reason, retainedHistory: true },
+        },
+      });
+      invalidatedRoundIds.push(row.id);
+    }
+  } else {
+    // Preserve the previous round's immutable decisions and ballots; release unfinished claims on recovery.
+    if (recoveryKind) {
+      await closeCase(c, row.id, "CANCELLED_REOPENED");
+      await c.tx.screeningAssignment.updateMany({ where: { projectId: c.project.id, roundId: row.id, active: true, submittedAt: null }, data: { active: false, dueAt: null } });
+    }
+    await c.tx.screeningRound.update({ where: { id: row.id }, data: { active: false } });
+  }
+  const latest = await c.tx.screeningRound.aggregate({ where: { projectId: c.project.id, paperId: row.paperId }, _max: { number: true } });
+  const next = await c.tx.screeningRound.create({
+    data: {
+      projectId: c.project.id,
+      paperId: row.paperId,
+      number: (latest._max.number ?? row.number) + 1,
+      phase: targetPhase,
+      settings: jsonSnapshot(nextSettings),
+      createdById: c.actorId,
+    },
+  });
+  const retained: string[] = [];
+  const removedReviewerIds: string[] = [];
+  // Recovery rounds and protocol transitions start with fresh unassigned slots so prior partial ballots never carry over.
+  const protocolTransition = previousSettings.reviewMode !== nextSettings.reviewMode || previousSettings.requiredReviewers !== nextSettings.requiredReviewers;
+  if (!recoveryKind && !protocolTransition) {
+    for (const a of sourceAssignments.slice(0, nextSettings.requiredReviewers)) {
+      if (!live.has(a.reviewerId)) {
+        removedReviewerIds.push(a.reviewerId);
+        continue;
+      }
+      const eligibility = await checkProposerEligibility(c, row.paperId, a.reviewerId, next.id);
+      if (eligibility.eligible) retained.push(a.reviewerId);
+      else removedReviewerIds.push(a.reviewerId);
+    }
+  } else {
+    for (const id of departedSubmitted) removedReviewerIds.push(id);
+  }
+  if (retained.length) {
+    await c.tx.screeningAssignment.createMany({
+      data: retained.map(reviewerId => ({ projectId: c.project.id, roundId: next.id, reviewerId })),
+    });
+  }
+  const details = {
+    ...(isTerminalReopen ? { publishedRoundId: publishedRound.id } : {}),
+    ...(recoveryKind ? { recoveryKind, preservedBallotCount: submittedAssignments.length } : {}),
+    ...(approvedProposalId ? { approvedProposalId, proposedById, ...(approvalNote ? { approvalNote } : {}) } : {}),
+    previousRoundId: row.id,
+    previousRoundNumber: row.number,
+    previousStatus: row.status,
+    previousPhase: row.phase,
+    newRoundId: next.id,
+    newRoundNumber: next.number,
+    targetPhase,
+    reasonCategory,
+    reason,
+    openedById: c.actorId,
+    reviewerIds: retained,
+    removedReviewerIds,
+    criteriaVersion: nextSettings.version,
+    ...(reasonCategory === "CRITERIA_CHANGED" ? { criteriaChangedWarning: true } : {}),
+    ...(invalidatedRoundIds.length ? { invalidatedRoundIds } : {}),
+  };
+  await c.tx.screeningAudit.create({
+    data: {
+      projectId: c.project.id,
+      roundId: next.id,
+      actorId: c.actorId,
+      type: "RESCREENING_STARTED",
+      details: jsonSnapshot(details),
+    },
+  });
+  if (recoveryKind) {
+    await projectScreeningStatus(c, next, "NOT_REVIEWED");
+  }
+  const notifyIds = retained.filter(id => id !== c.actorId);
+  if (retained.length < nextSettings.requiredReviewers && c.project.ownerId !== c.actorId) {
+    notifyIds.push(c.project.ownerId);
+  }
+  if (notifyIds.length) {
+    await notifyScreeningParticipants(c, next, "ROUND_REOPENED", notificationText("screening.round_reopened"), next.version, notifyIds);
+  }
+  return { next, details };
+}
+
 export const screeningService = {
   async config(project: string, actor: string) {
     return withWorkspace(project, actor, {}, async c => {
@@ -259,6 +422,7 @@ export const screeningService = {
     // Discover then lock candidate accounts before the project lock, matching membership lock order.
     const candidates = input.mode === "AUTO" ? await withWorkspace(project, actor, {}, screeningPeople) : input.reviewerIds.map(id => ({ id, name: "" }));
     return screeningCommand(project, actor, "ASSIGNED", input, { owner: true, accounts: candidates.map(p => p.id) }, async c => {
+      await expireScreeningClaims(c);
       const livePeople = new Set((await screeningPeople(c)).map(p => p.id)), eligible = candidates.map(p => p.id).filter(id => livePeople.has(id));
       if (input.mode === "MANUAL" && eligible.length !== input.reviewerIds.length) throw AppError.badRequest("Chỉ phân công thành viên đang hoạt động");
       const activeRounds = await c.tx.screeningRound.findMany({ where: { projectId: c.project.id, active: true }, select: { id: true } });
@@ -306,6 +470,7 @@ export const screeningService = {
   async submit(project: string, actor: string, roundId: string, input: z.infer<typeof s.screeningSubmitSchema>) {
     input = s.screeningSubmitSchema.parse(input);
     return screeningCommand(project, actor, "REVIEW_SUBMITTED", { ...input, roundId }, {}, async c => {
+      await expireScreeningClaims(c);
       let row = await screeningRound(c, roundId);
       assertScreeningCapacity(row);
       const settings = roundSettings(row.settings);
@@ -850,6 +1015,7 @@ export const screeningService = {
   async release(project: string, actor: string, roundId: string, rawInput: z.infer<typeof screeningReleaseSchema>) {
     const input = screeningReleaseSchema.parse(rawInput);
     return screeningCommand(project, actor, "ROUND_RELEASED", { ...input, roundId }, {}, async c => {
+      await expireScreeningClaims(c);
       const round = await screeningRound(c, roundId);
       if (!round.active || round.unblindedAt) throw AppError.conflict("Không trả suất sau khi công bố phiếu; dùng quy trình sửa phiếu");
       const assignment = await c.tx.screeningAssignment.findUnique({
@@ -865,6 +1031,10 @@ export const screeningService = {
         where: { id: assignment.id },
         data: { active: false, dueAt: null }
       });
+      const remaining = await effectiveAssignments(c, roundId);
+      if (remaining.length === 0 && round.status === "IN_REVIEW") {
+        await c.tx.screeningRound.update({ where: { id: roundId }, data: { status: "NOT_REVIEWED", version: { increment: 1 } } });
+      }
       return {
         roundId,
         result: { roundId, released: true },
@@ -876,6 +1046,7 @@ export const screeningService = {
   async extend(project: string, actor: string, roundId: string, rawInput: z.infer<typeof screeningExtendSchema>) {
     const input = screeningExtendSchema.parse(rawInput);
     return screeningCommand(project, actor, "LEASE_EXTENDED", { ...input, roundId }, {}, async c => {
+      await expireScreeningClaims(c);
       const round = await screeningRound(c, roundId);
       if (!round.active || round.unblindedAt) throw AppError.conflict("Vòng không còn giữ chỗ đánh giá");
       const assignment = await c.tx.screeningAssignment.findUnique({
@@ -888,8 +1059,10 @@ export const screeningService = {
         throw AppError.conflict("Phiếu đánh giá đã được gửi, không cần gia hạn giữ chỗ");
       }
       if (!assignment.dueAt) throw AppError.conflict("Phân công này không có thời hạn nên không cần gia hạn");
+      const nowMs = Date.now();
       const currentDue = assignment.dueAt.getTime();
-      const newDue = new Date(currentDue + 24 * 60 * 60 * 1000);
+      const base = currentDue > nowMs ? currentDue : nowMs;
+      const newDue = new Date(base + CLAIM_HOURS * 60 * 60 * 1000);
       const updated = await c.tx.screeningAssignment.update({
         where: { id: assignment.id },
         data: { dueAt: newDue }
@@ -1200,7 +1373,6 @@ export const screeningService = {
       if (!row.active || (!isTerminalReopen && !recoveryKind)) {
         throw AppError.conflict("Chỉ đánh giá lại kết quả đã chốt hoặc phục hồi vòng thiếu người đánh giá; vòng mới có thể đã được mở");
       }
-      const publishedRound = (await publishedScreeningRounds(c.tx, c.project.id, [row.paperId])).get(row.paperId) ?? row;
       const isAssignedReviewer = live.has(c.actorId) && assignments.some(a => a.reviewerId === c.actorId);
       if (recoveryKind && c.role !== "OWNER") {
         throw AppError.forbidden("Chỉ chủ dự án mới có quyền mở vòng phục hồi khi thiếu người đánh giá");
@@ -1208,130 +1380,237 @@ export const screeningService = {
       if (c.role !== "OWNER" && !isAssignedReviewer) {
         throw AppError.forbidden("Chỉ reviewer được phân công hoặc chủ dự án mới có quyền mở đánh giá lại");
       }
-      const otherActive = await c.tx.screeningRound.findFirst({
-        where: { projectId: c.project.id, paperId: row.paperId, active: true, id: { not: row.id } },
-        select: { id: true },
+      if (isTerminalReopen && c.role !== "OWNER") {
+        const latestFinal = await c.tx.screeningFinalDecision.findFirst({
+          where: { roundId: row.id },
+          orderBy: { roundVersion: "desc" },
+          select: { createdAt: true },
+        });
+        const governance = await evaluateRescreenGovernance(c, row, latestFinal?.createdAt ?? null, false, isAssignedReviewer);
+        if (!governance.canDirectRescreen) {
+          const reasonText = describeRescreenRestrictions(governance.restrictionReasons);
+          throw AppError.forbidden(
+            `Không thể tự mở đánh giá lại trực tiếp (${reasonText}). Hãy gửi đề xuất đánh giá lại để chủ dự án xem xét phê duyệt.`
+          );
+        }
+      }
+      const pendingProposal = isTerminalReopen ? await loadPendingRescreenProposal(c, row.id, row.paperId) : null;
+      const opened = await openRescreenRoundTx(c, row, {
+        assignments,
+        live,
+        previousSettings,
+        submittedAssignments,
+        departedSubmitted,
+        isTerminalReopen,
+        recoveryKind,
+        reasonCategory: input.reasonCategory ?? "OTHER",
+        reason: input.reason,
+        targetPhase: input.targetPhase,
+        ...(pendingProposal ? { approvedProposalId: pendingProposal.id, proposedById: pendingProposal.proposedById } : {}),
       });
-      if (otherActive) {
-        throw AppError.conflict("Bài báo đang có một vòng đánh giá khác đang hoạt động");
+      if (pendingProposal && c.role === "OWNER") {
+        await c.tx.screeningAudit.create({
+          data: {
+            projectId: c.project.id,
+            roundId: row.id,
+            actorId: c.actorId,
+            type: RESCREEN_PROPOSAL_APPROVED_AUDIT,
+            details: jsonSnapshot({
+              proposalId: pendingProposal.id,
+              roundId: row.id,
+              newRoundId: opened.next.id,
+              approvedById: c.actorId,
+              note: "Chủ dự án đã mở vòng đánh giá lại trực tiếp",
+            }),
+          },
+        });
+      }
+      return { roundId: opened.next.id, result: { roundId: opened.next.id, id: opened.next.id, version: opened.next.version }, details: opened.details };
+    });
+  },
+
+  async proposeRescreen(project: string, actor: string, roundId: string, rawInput: z.infer<typeof s.screeningRescreenProposalSchema>) {
+    const input = s.screeningRescreenProposalSchema.parse(rawInput);
+    return screeningCommand(project, actor, RESCREEN_PROPOSAL_CREATED_AUDIT, { ...input, roundId }, {}, async c => {
+      const row = await screeningRound(c, roundId);
+      expectWorkspaceVersion(row.version, input.expectedVersion);
+      const isTerminalReopen = ["INCLUDED", "EXCLUDED", "CLOSED_UNRESOLVED", "WAITING_FULLTEXT"].includes(row.status);
+      if (!row.active || !isTerminalReopen) {
+        throw AppError.conflict("Chỉ có thể đề xuất đánh giá lại cho vòng đã chốt kết quả và đang hoạt động");
+      }
+      if (c.role === "OWNER") {
+        throw AppError.conflict("Chủ dự án có thể mở đánh giá lại trực tiếp mà không cần gửi đề xuất");
+      }
+      const [assignments, livePeople] = await Promise.all([effectiveAssignments(c, row.id), screeningPeople(c)]);
+      const live = new Set(livePeople.map(p => p.id));
+      const isAssignedReviewer = live.has(c.actorId) && assignments.some(a => a.reviewerId === c.actorId);
+      if (!isAssignedReviewer) {
+        throw AppError.forbidden("Chỉ reviewer được phân công trong vòng này mới có quyền đề xuất đánh giá lại");
       }
       const targetPhase = input.targetPhase ?? (row.phase as "TITLE_ABSTRACT" | "FULL_TEXT");
       if (targetPhase === "FULL_TEXT" && row.phase === "TITLE_ABSTRACT") {
-        throw AppError.badRequest("Không thể mở đánh giá lại giai đoạn toàn văn từ vòng tiêu đề & tóm tắt");
+        throw AppError.badRequest("Không thể đề xuất đánh giá lại giai đoạn toàn văn từ vòng tiêu đề & tóm tắt");
       }
-      const currentSettings = await settingsForNewScreening(c);
-      // Preserve the paper's stage workflow mode unless explicitly updated in settings; never mutate project settings silently.
-      const nextSettings = {
-        ...currentSettings,
-        ...(previousSettings.screeningMode && !currentSettings.screeningMode ? { screeningMode: previousSettings.screeningMode } : {}),
-      };
-      if (recoveryKind && nextSettings.requiredReviewers > live.size) {
-        throw AppError.conflict("Số thành viên đủ điều kiện hiện tại chưa đủ cho cấu hình vòng mới. Hãy xác nhận cấu hình phù hợp hoặc mời thêm thành viên trước khi mở vòng phục hồi.");
-      }
-      let invalidatedRoundIds: string[] = [];
-      let sourceAssignments = assignments;
-      if (targetPhase === "TITLE_ABSTRACT" && row.phase === "FULL_TEXT") {
-        const parentAbstract = await c.tx.screeningRound.findFirst({
-          where: { projectId: c.project.id, paperId: row.paperId, phase: "TITLE_ABSTRACT" },
-          orderBy: { number: "desc" },
-        });
-        if (parentAbstract) {
-          invalidatedRoundIds = await invalidateDependentStages(c, parentAbstract, input.reason, { allowAssignedReviewer: true });
-          const abstractAssignments = await effectiveAssignments(c, parentAbstract.id);
-          if (abstractAssignments.length) sourceAssignments = abstractAssignments;
-        }
-        if (!invalidatedRoundIds.includes(row.id)) {
-          await closeCase(c, row.id, "CANCELLED_REOPENED");
-          await c.tx.screeningAssignment.updateMany({ where: { projectId: c.project.id, roundId: row.id, active: true, submittedAt: null }, data: { active: false } });
-          await c.tx.screeningRound.update({ where: { id: row.id }, data: { active: false } });
-          await c.tx.screeningAudit.create({
-            data: {
-              projectId: c.project.id, roundId: row.id, actorId: c.actorId, type: "DEPENDENCY_INVALIDATED",
-              details: { parentRoundId: parentAbstract?.id ?? row.id, reason: input.reason, retainedHistory: true },
-            },
-          });
-          invalidatedRoundIds.push(row.id);
-        }
-      } else {
-        // Preserve the previous round's immutable decisions and ballots; release unfinished claims on recovery.
-        if (recoveryKind) {
-          await closeCase(c, row.id, "CANCELLED_REOPENED");
-          await c.tx.screeningAssignment.updateMany({ where: { projectId: c.project.id, roundId: row.id, active: true, submittedAt: null }, data: { active: false, dueAt: null } });
-        }
-        await c.tx.screeningRound.update({ where: { id: row.id }, data: { active: false } });
-      }
-      const latest = await c.tx.screeningRound.aggregate({ where: { projectId: c.project.id, paperId: row.paperId }, _max: { number: true } });
-      const next = await c.tx.screeningRound.create({
-        data: {
-          projectId: c.project.id,
-          paperId: row.paperId,
-          number: (latest._max.number ?? row.number) + 1,
-          phase: targetPhase,
-          settings: jsonSnapshot(nextSettings),
-          createdById: c.actorId,
-        },
+      const latestFinal = await c.tx.screeningFinalDecision.findFirst({
+        where: { roundId: row.id },
+        orderBy: { roundVersion: "desc" },
+        select: { createdAt: true },
       });
-      const retained: string[] = [];
-      const removedReviewerIds: string[] = [];
-      // Recovery rounds and protocol transitions start with fresh unassigned slots so prior partial ballots never carry over.
-      const protocolTransition = previousSettings.reviewMode !== nextSettings.reviewMode || previousSettings.requiredReviewers !== nextSettings.requiredReviewers;
-      if (!recoveryKind && !protocolTransition) {
-        for (const a of sourceAssignments.slice(0, nextSettings.requiredReviewers)) {
-          if (!live.has(a.reviewerId)) {
-            removedReviewerIds.push(a.reviewerId);
-            continue;
-          }
-          const eligibility = await checkProposerEligibility(c, row.paperId, a.reviewerId, next.id);
-          if (eligibility.eligible) retained.push(a.reviewerId);
-          else removedReviewerIds.push(a.reviewerId);
-        }
-      } else {
-        for (const id of departedSubmitted) removedReviewerIds.push(id);
+      const governance = await evaluateRescreenGovernance(c, row, latestFinal?.createdAt ?? null, false, isAssignedReviewer);
+      if (governance.canDirectRescreen) {
+        throw AppError.conflict("Vòng này đủ điều kiện để bạn tự mở đánh giá lại trực tiếp");
       }
-      if (retained.length) {
-        await c.tx.screeningAssignment.createMany({
-          data: retained.map(reviewerId => ({ projectId: c.project.id, roundId: next.id, reviewerId })),
-        });
+      const existing = await loadPendingRescreenProposal(c, row.id, row.paperId);
+      if (existing) {
+        throw AppError.conflict("Đã có một đề xuất đánh giá lại đang chờ chủ dự án phê duyệt cho vòng này");
       }
+      const proposalId = randomUUID();
       const details = {
-        ...(isTerminalReopen ? { publishedRoundId: publishedRound.id } : {}),
-        ...(recoveryKind ? { recoveryKind, preservedBallotCount: submittedAssignments.length } : {}),
-        previousRoundId: row.id,
-        previousRoundNumber: row.number,
-        previousStatus: row.status,
-        previousPhase: row.phase,
-        newRoundId: next.id,
-        newRoundNumber: next.number,
-        targetPhase,
+        proposalId,
+        roundId: row.id,
+        paperId: row.paperId,
         reasonCategory: input.reasonCategory ?? "OTHER",
-        reason: input.reason,
-        openedById: c.actorId,
-        reviewerIds: retained,
-        removedReviewerIds,
-        criteriaVersion: nextSettings.version,
-        ...(input.reasonCategory === "CRITERIA_CHANGED" ? { criteriaChangedWarning: true } : {}),
-        ...(invalidatedRoundIds.length ? { invalidatedRoundIds } : {}),
+        reason: input.reason.trim(),
+        targetPhase,
+        restrictionReasons: governance.restrictionReasons,
+        proposedById: c.actorId,
       };
-      await c.tx.screeningAudit.create({
-        data: {
-          projectId: c.project.id,
-          roundId: next.id,
-          actorId: c.actorId,
-          type: "RESCREENING_STARTED",
-          details: jsonSnapshot(details),
-        },
+      if (c.project.ownerId !== c.actorId) {
+        await notificationService.create(
+          {
+            userId: c.project.ownerId,
+            type: "SCREENING_ACTION_REQUIRED",
+            paperId: row.paperId,
+            ...notificationText("screening.rescreen_proposed", { reason: input.reason.trim() }),
+            targetKind: "project",
+            targetId: c.project.id,
+            eventKey: `SCREENING:RESCREEN_PROPOSAL:${proposalId}`,
+            emailStatus: "SKIPPED",
+          },
+          c.tx
+        );
+      }
+      return {
+        roundId: row.id,
+        result: { roundId: row.id, id: proposalId, proposalId, status: "PENDING" as const },
+        details,
+      };
+    });
+  },
+
+  async respondRescreenProposal(
+    project: string,
+    actor: string,
+    roundId: string,
+    proposalId: string,
+    rawInput: z.infer<typeof s.screeningRescreenProposalRespondSchema>
+  ) {
+    const input = s.screeningRescreenProposalRespondSchema.parse(rawInput);
+    const auditType = input.decision === "APPROVE" ? RESCREEN_PROPOSAL_APPROVED_AUDIT : RESCREEN_PROPOSAL_DECLINED_AUDIT;
+    return screeningCommand(project, actor, auditType, { ...input, roundId, proposalId }, { owner: true }, async c => {
+      const row = await screeningRound(c, roundId);
+      expectWorkspaceVersion(row.version, input.expectedVersion);
+      const isTerminalReopen = ["INCLUDED", "EXCLUDED", "CLOSED_UNRESOLVED", "WAITING_FULLTEXT"].includes(row.status);
+      if (!row.active || !isTerminalReopen) {
+        throw AppError.conflict("Vòng đánh giá không còn ở trạng thái đã chốt để xử lý đề xuất");
+      }
+      const pending = await loadPendingRescreenProposal(c, row.id, row.paperId);
+      if (!pending || pending.id !== proposalId) {
+        throw AppError.conflict("Đề xuất đánh giá lại không tồn tại hoặc đã được xử lý");
+      }
+
+      if (input.decision === "DECLINE") {
+        const note = input.note?.trim() || "";
+        const details = {
+          proposalId,
+          roundId: row.id,
+          paperId: row.paperId,
+          proposedById: pending.proposedById,
+          declinedById: c.actorId,
+          note,
+        };
+        if (pending.proposedById !== c.actorId) {
+          await notificationService.create(
+            {
+              userId: pending.proposedById,
+              type: "SCREENING_ACTION_REQUIRED",
+              paperId: row.paperId,
+              ...(note ? notificationText("screening.rescreen_declined_with_note", { note }) : notificationText("screening.rescreen_declined")),
+              targetKind: "project",
+              targetId: c.project.id,
+              eventKey: `SCREENING:RESCREEN_DECLINED:${proposalId}`,
+              emailStatus: "SKIPPED",
+            },
+            c.tx
+          );
+        }
+        return {
+          roundId: row.id,
+          result: { roundId: row.id, id: proposalId, proposalId, status: "DECLINED" as const },
+          details,
+        };
+      }
+
+      const [assignments, livePeople] = await Promise.all([effectiveAssignments(c, row.id), screeningPeople(c)]);
+      const live = new Set(livePeople.map(p => p.id));
+      const previousSettings = roundSettings(row.settings);
+      const submittedAssignments = assignments.filter(a => a.submittedAt);
+      const departedSubmitted = submittedAssignments.filter(a => !live.has(a.reviewerId)).map(a => a.reviewerId);
+      const opened = await openRescreenRoundTx(c, row, {
+        assignments,
+        live,
+        previousSettings,
+        submittedAssignments,
+        departedSubmitted,
+        isTerminalReopen: true,
+        recoveryKind: null,
+        reasonCategory: pending.reasonCategory,
+        reason: pending.reason,
+        targetPhase: pending.targetPhase,
+        approvedProposalId: proposalId,
+        proposedById: pending.proposedById,
+        approvalNote: input.note?.trim() || undefined,
       });
-      if (recoveryKind) {
-        await projectScreeningStatus(c, next, "NOT_REVIEWED");
+
+      const details = {
+        proposalId,
+        roundId: row.id,
+        paperId: row.paperId,
+        newRoundId: opened.next.id,
+        newRoundNumber: opened.next.number,
+        proposedById: pending.proposedById,
+        approvedById: c.actorId,
+        note: input.note?.trim() || "",
+      };
+
+      if (pending.proposedById !== c.actorId) {
+        await notificationService.create(
+          {
+            userId: pending.proposedById,
+            type: "SCREENING_ACTION_REQUIRED",
+            paperId: row.paperId,
+            ...(details.note ? notificationText("screening.rescreen_approved_with_note", { note: details.note }) : notificationText("screening.rescreen_approved")),
+            targetKind: "project",
+            targetId: c.project.id,
+            eventKey: `SCREENING:RESCREEN_APPROVED:${proposalId}`,
+            emailStatus: "SKIPPED",
+          },
+          c.tx
+        );
       }
-      const notifyIds = retained.filter(id => id !== c.actorId);
-      if (retained.length < nextSettings.requiredReviewers && c.project.ownerId !== c.actorId) {
-        notifyIds.push(c.project.ownerId);
-      }
-      if (notifyIds.length) {
-        await notifyScreeningParticipants(c, next, "ROUND_REOPENED", notificationText("screening.round_reopened"), next.version, notifyIds);
-      }
-      return { roundId: next.id, result: { roundId: next.id, id: next.id, version: next.version }, details };
+
+      return {
+        roundId: row.id,
+        result: {
+          roundId: opened.next.id,
+          id: opened.next.id,
+          version: opened.next.version,
+          proposalId,
+          status: "APPROVED" as const,
+          newRoundId: opened.next.id,
+        },
+        details,
+      };
     });
   },
 
@@ -1393,15 +1672,17 @@ export const screeningService = {
   async claimNext(project: string, actor: string, rawInput: { clientKey?: string } = {}) {
     const input = screeningClaimSchema.parse(rawInput);
     return screeningCommand(project, actor, "NEXT_ROUND_CLAIMED", input, {}, async c => {
+      await expireScreeningClaims(c);
       const [chosen] = await screeningQueue(c);
       if (!chosen) return { result: { paperId: null, roundId: null, dueAt: null } };
       const result = await claimScreeningSlot(c, await screeningRound(c, chosen.roundId));
-      return { roundId: chosen.roundId, result, details: { reviewerId: c.actorId, dueAt: result.dueAt, leaseHours: 24 } };
+      return { roundId: chosen.roundId, result, details: { reviewerId: c.actorId, dueAt: result.dueAt, leaseHours: CLAIM_HOURS } };
     });
   },
 
   async workspaceSummary(project: string, actor: string): Promise<ScreeningWorkspaceSummary> {
     return withWorkspace(project, actor, {}, async c => {
+      await expireScreeningClaims(c);
       await maintainProjectConsensus(c);
       // Reconcile deadlines before computing cards and counts, so this response
       // agrees with the task ledger on the very first read after expiry.
@@ -1446,7 +1727,10 @@ export const screeningService = {
         const paper = claimPapers.find(p => p.id === r.paperId);
         const authors = claimAuthors.filter(a => a.paperId === r.paperId).map(a => a.displayName);
         const dueAt = assign.dueAt;
+        const graceEndsAt = claimGraceEndsAt(dueAt);
+        const overdue = Boolean(dueAt && dueAt.getTime() <= now.getTime());
         const expiresInSeconds = dueAt ? Math.max(0, Math.floor((dueAt.getTime() - now.getTime()) / 1000)) : null;
+        const graceRemainingSeconds = graceEndsAt ? Math.max(0, Math.floor((graceEndsAt.getTime() - now.getTime()) / 1000)) : null;
         return {
           paperId: r.paperId,
           roundId: r.id,
@@ -1457,7 +1741,10 @@ export const screeningService = {
           journalName: paper?.journalName || null,
           phase: r.phase as ScreeningPhase,
           dueAt: dueAt?.toISOString() ?? null,
+          graceEndsAt: graceEndsAt?.toISOString() ?? null,
+          overdue,
           expiresInSeconds,
+          graceRemainingSeconds,
           canExtend: Boolean(dueAt && !r.unblindedAt),
           canRelease: !r.unblindedAt,
           partner: (() => { const a = claimAssignments.find(a => a.roundId === r.id && a.reviewerId !== c.actorId && effectiveSlot(a)); return a ? { name: claimNames.find(p => p.id === a.reviewerId)?.fullName || "Thành viên", completed: Boolean(a.submittedAt) } : null; })(),
@@ -1836,9 +2123,11 @@ export const screeningService = {
         pendingInformation.push({ paperId: r.paperId, roundId: r.id, title: paper.title, kind: r.status === "WAITING_FULLTEXT" ? "FULLTEXT" : "INFORMATION", reason: view.resolution?.reason ?? "Bổ sung nguồn toàn văn rồi mở vòng đánh giá độc lập tiếp theo." });
       }
       const acceptedPapers = await acceptedScreeningPapers(c);
-      const [automaticTasks, automaticDoneTotal] = await Promise.all([
+      const [automaticTasks, automaticDoneTotal, activeTimedClaimCount, pendingRescreenProposals] = await Promise.all([
         screeningObligationDtos(c, { maxDone: 5 }),
         c.tx.screeningObligation.count({ where: { projectId: c.project.id, assigneeId: c.actorId, status: "DONE" } }),
+        countActiveTimedQueueClaims(c, c.actorId, now),
+        listPendingRescreenProposals(c),
       ]);
       const workPapers = await screeningWorkPapers(c, [...myActiveClaims, ...pendingConsensus, ...pendingDiscussions, ...pendingAdjudications, ...myEvaluations, ...acceptedPapers, ...pendingInformation].map(item => item.roundId));
       return {
@@ -1850,6 +2139,11 @@ export const screeningService = {
         acceptedPapers,
         myTrackedDisputes, myCompletedEvaluations, myEvaluations,
         myActiveClaims,
+        activeClaimLimit: MAX_ACTIVE_QUEUE_CLAIMS,
+        activeTimedClaimCount,
+        claimGraceHours: CLAIM_GRACE_HOURS,
+        claimLimitReached: activeTimedClaimCount >= MAX_ACTIVE_QUEUE_CLAIMS,
+        pendingRescreenProposals,
         pendingConsensus,
         pendingAdjudications,
         myProposalsCount,

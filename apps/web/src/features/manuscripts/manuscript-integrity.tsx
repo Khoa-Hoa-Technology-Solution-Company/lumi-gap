@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ShieldCheck, RefreshCw, Download } from "lucide-react";
-import type { IntegrityAiDeclarationInput, IntegrityRightsInput, IntegrityReadiness, IntegrityStoredRecord, IntegrityPolicyInput, IntegrityEvidenceState } from "@trend/shared-types";
+import type { IntegrityAiDeclarationInput, IntegrityEthicsDeclarationInput, IntegrityRightsInput, IntegrityReadiness, IntegritySimilarityReportInput, IntegrityStoredRecord, IntegrityPolicyInput, IntegrityEvidenceState, IntegrityToolCheckRun } from "@trend/shared-types";
 import { integrityAiCategories } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -30,7 +30,7 @@ export const integrityStateColors: Record<IntegrityEvidenceState, string> = {
   PENDING: "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200",
   DISPUTED: "border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200",
   UNAVAILABLE: "border-border bg-muted text-muted-foreground",
-  STALE: "border-violet-200 bg-violet-50 text-violet-800 dark:border-violet-800 dark:bg-violet-950 dark:text-violet-200",
+  STALE: "border-amber-300 bg-amber-50/90 text-amber-900 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200",
 };
 const states = { VERIFIED: "Evidence reviewed", NEEDS_REVIEW: "Needs review", PENDING: "Pending confirmation", DISPUTED: "Disputed or restricted", UNAVAILABLE: "Evidence unavailable", STALE: "Re-evaluation needed" } as const;
 function State({ state }: { state: IntegrityEvidenceState }) { const { t } = useI18n(); return <Badge variant="outline" className={integrityStateColors[state]}>{t(states[state])}</Badge>; }
@@ -99,6 +99,340 @@ function RightsForm({ view, save, busy }: { view: IntegrityReadiness; save: Save
     </fieldset>
   </form>;
 }
+function EthicsForm({ view, save, busy }: { view: IntegrityReadiness; save: Save; busy: boolean }) {
+  const { language } = useI18n();
+  const vi = language === "vi";
+  const record = view.records.ETHICS_DECLARATION;
+  const [draft, setDraft] = useState<IntegrityEthicsDeclarationInput>(() =>
+    (record?.content as IntegrityEthicsDeclarationInput) ?? {
+      status: "NOT_APPLICABLE",
+      involvesHumanSubjects: false,
+      involvesAnimals: false,
+      involvesSensitiveData: false,
+      committeeName: "",
+      approvalReference: "",
+      approvedAt: "",
+      approvalScope: "",
+      consentAndPrivacySummary: "",
+      supportingReferences: [],
+      notes: "",
+    },
+  );
+  const [refsText, setRefsText] = useState(draft.supportingReferences.join("\n"));
+  const [dirty, setDirty] = useState(false);
+  useUnsavedWorkspace(dirty);
+  const key = useRef(crypto.randomUUID());
+  const [baseVersion, setBaseVersion] = useState(record?.version ?? 0);
+  const change = (patch: Partial<IntegrityEthicsDeclarationInput>) => {
+    setDraft(prev => ({ ...prev, ...patch }));
+    setDirty(true);
+  };
+
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={event => {
+        event.preventDefault();
+        void save({
+          kind: "ETHICS_DECLARATION",
+          clientKey: key.current,
+          expectedVersion: baseVersion,
+          content: {
+            ...draft,
+            supportingReferences: refsText.split("\n").map(s => s.trim()).filter(Boolean),
+          },
+        })
+          .then(row => {
+            setBaseVersion(row.version);
+            setDirty(false);
+            key.current = crypto.randomUUID();
+          })
+          .catch(() => {});
+      }}
+    >
+      <fieldset disabled={busy || !view.permissions.canWrite} className="space-y-3.5">
+        <label className="block space-y-1.5 text-sm">
+          <span className="font-medium">{vi ? "Trạng thái phê duyệt đạo đức nghiên cứu" : "Research ethics approval status"}</span>
+          <select
+            className={control}
+            value={draft.status}
+            onChange={e => change({ status: e.target.value as IntegrityEthicsDeclarationInput["status"] })}
+          >
+            <option value="NOT_APPLICABLE">{vi ? "Không áp dụng (nghiên cứu lý thuyết / không dùng đối tượng nhạy cảm)" : "Not applicable"}</option>
+            <option value="EXEMPT">{vi ? "Được miễn trừ phê duyệt" : "Exempt"}</option>
+            <option value="APPROVED">{vi ? "Đã có phê duyệt đạo đức (IRB / Hội đồng)" : "Approved"}</option>
+            <option value="PENDING">{vi ? "Đang chờ phê duyệt" : "Pending approval"}</option>
+          </select>
+        </label>
+        <div className="flex flex-wrap gap-4 text-sm">
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={draft.involvesHumanSubjects} onChange={e => change({ involvesHumanSubjects: e.target.checked })} />
+            {vi ? "Có đối tượng con người / khảo sát" : "Involves human subjects"}
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={draft.involvesAnimals} onChange={e => change({ involvesAnimals: e.target.checked })} />
+            {vi ? "Có động vật thí nghiệm" : "Involves animals"}
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={draft.involvesSensitiveData} onChange={e => change({ involvesSensitiveData: e.target.checked })} />
+            {vi ? "Có dữ liệu cá nhân / nhạy cảm" : "Involves sensitive / personal data"}
+          </label>
+        </div>
+        {(draft.status === "APPROVED" || draft.status === "EXEMPT" || draft.involvesHumanSubjects || draft.involvesAnimals || draft.involvesSensitiveData) && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block space-y-1 text-sm">
+              <span className="font-medium">{vi ? "Đơn vị / Hội đồng phê duyệt" : "Approving board / committee"}</span>
+              <input className={control} value={draft.committeeName} maxLength={300} onChange={e => change({ committeeName: e.target.value })} />
+            </label>
+            <label className="block space-y-1 text-sm">
+              <span className="font-medium">{vi ? "Mã hồ sơ / Số phê duyệt" : "Approval reference ID"}</span>
+              <input className={control} value={draft.approvalReference} maxLength={200} onChange={e => change({ approvalReference: e.target.value })} />
+            </label>
+            <label className="block space-y-1 text-sm">
+              <span className="font-medium">{vi ? "Ngày phê duyệt" : "Approval date"}</span>
+              <input type="date" className={control} value={draft.approvedAt} onChange={e => change({ approvedAt: e.target.value })} />
+            </label>
+            <label className="block space-y-1 text-sm">
+              <span className="font-medium">{vi ? "Phạm vi phê duyệt" : "Approval scope"}</span>
+              <input className={control} value={draft.approvalScope} maxLength={1500} onChange={e => change({ approvalScope: e.target.value })} />
+            </label>
+          </div>
+        )}
+        <label className="block space-y-1 text-sm">
+          <span className="font-medium">{vi ? "Tóm tắt đồng thuận & bảo vệ dữ liệu nhạy cảm" : "Consent & sensitive data handling summary"}</span>
+          <textarea className={`${control} min-h-20`} value={draft.consentAndPrivacySummary} maxLength={3000} onChange={e => change({ consentAndPrivacySummary: e.target.value })} />
+        </label>
+        <label className="block space-y-1 text-sm">
+          <span className="font-medium">{vi ? "Liên kết tài liệu minh chứng (mỗi dòng 1 URL, không tải dữ liệu cá nhân)" : "Supporting evidence links (one URL per line)"}</span>
+          <textarea className={`${control} min-h-16`} value={refsText} onChange={e => { setRefsText(e.target.value); setDirty(true); }} />
+        </label>
+        <p className="text-xs text-muted-foreground">
+          {vi
+            ? "Thông tin do nhóm khai báo dùng làm minh chứng để giảng viên rà soát; hệ thống không tự động xác thực pháp lý hay xác thực hội đồng đạo đức."
+            : "Ethics records are human declarations for reviewer inspection; LumiGap does not automatically verify IRB approvals."}
+        </p>
+        <Button type="submit" size="sm">
+          {vi ? "Lưu khai báo đạo đức nghiên cứu" : "Save ethics declaration"}
+        </Button>
+      </fieldset>
+    </form>
+  );
+}
+
+function SimilarityReportForm({ view, save, busy }: { view: IntegrityReadiness; save: Save; busy: boolean }) {
+  const { language } = useI18n();
+  const vi = language === "vi";
+  const record = view.records.SIMILARITY_REPORT;
+  const [draft, setDraft] = useState<IntegritySimilarityReportInput>(() =>
+    (record?.content as IntegritySimilarityReportInput) ?? {
+      toolName: "Turnitin",
+      similarityPercent: 0,
+      checkedAt: new Date().toISOString().slice(0, 10),
+      snapshotVersionChecked: view.snapshotVersion,
+      provenance: "USER_DECLARED",
+      reportId: "",
+      reportUrl: "",
+      attachmentReference: "",
+      exclusionSettings: "",
+      notes: "",
+    },
+  );
+  const [dirty, setDirty] = useState(false);
+  useUnsavedWorkspace(dirty);
+  const key = useRef(crypto.randomUUID());
+  const [baseVersion, setBaseVersion] = useState(record?.version ?? 0);
+  const change = (patch: Partial<IntegritySimilarityReportInput>) => {
+    setDraft(prev => ({ ...prev, ...patch }));
+    setDirty(true);
+  };
+
+  return (
+    <section className="space-y-4 border-t pt-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-base font-semibold">
+            {vi ? "Báo cáo tương đồng bên ngoài (Turnitin / iThenticate)" : "External similarity report (Turnitin / iThenticate)"}
+          </h3>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            {vi
+              ? "Tỷ lệ tương đồng không đồng nghĩa với tỷ lệ đạo văn và không dùng để kết luận vi phạm tự động."
+              : "Similarity percentage is not a plagiarism percentage and never triggers automatic misconduct findings."}
+          </p>
+        </div>
+        {view.similarityReport && (
+          <Badge variant="outline" className={view.similarityReport.matchesCurrentSnapshot ? integrityStateColors.NEEDS_REVIEW : integrityStateColors.STALE}>
+            {view.similarityReport.toolName} · {view.similarityReport.similarityPercent}% · {view.similarityReport.provenance}
+          </Badge>
+        )}
+      </div>
+      {view.similarityReport && !view.similarityReport.matchesCurrentSnapshot && (
+        <p role="status" className="rounded-md border border-amber-300 bg-amber-50/80 px-3 py-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200">
+          {vi
+            ? `Báo cáo hiện lưu thuộc phiên bản v${view.similarityReport.snapshotVersionChecked}, không khớp với bản chụp hiện tại v${view.snapshotVersion}. Không dùng báo cáo cũ làm kết quả cho phiên bản mới.`
+            : `Stored report was run on snapshot v${view.similarityReport.snapshotVersionChecked}, not current v${view.snapshotVersion}. Do not reuse older reports as current.`}
+        </p>
+      )}
+      <form
+        className="space-y-3.5"
+        onSubmit={event => {
+          event.preventDefault();
+          const provenance = draft.reportUrl?.trim() || draft.attachmentReference?.trim()
+            ? (draft.provenance === "HUMAN_VERIFIED" ? "HUMAN_VERIFIED" : "DOCUMENT_ATTACHED")
+            : (draft.provenance === "HUMAN_VERIFIED" ? "HUMAN_VERIFIED" : "USER_DECLARED");
+          void save({
+            kind: "SIMILARITY_REPORT",
+            clientKey: key.current,
+            expectedVersion: baseVersion,
+            content: {
+              ...draft,
+              provenance,
+              reportUrl: draft.reportUrl?.trim() || undefined,
+              reportId: draft.reportId?.trim() || undefined,
+              attachmentReference: draft.attachmentReference?.trim() || undefined,
+              exclusionSettings: draft.exclusionSettings?.trim() || undefined,
+              notes: draft.notes?.trim() || undefined,
+            },
+          })
+            .then(row => {
+              setBaseVersion(row.version);
+              setDirty(false);
+              key.current = crypto.randomUUID();
+            })
+            .catch(() => {});
+        }}
+      >
+        <fieldset disabled={busy || !view.permissions.canWrite} className="space-y-3.5">
+          <div className="grid gap-3 sm:grid-cols-4">
+            <label className="block space-y-1 text-sm">
+              <span className="font-medium">{vi ? "Công cụ kiểm tra" : "Tool"}</span>
+              <select className={control} value={draft.toolName} onChange={e => change({ toolName: e.target.value as IntegritySimilarityReportInput["toolName"] })}>
+                <option value="Turnitin">Turnitin</option>
+                <option value="iThenticate">iThenticate</option>
+                <option value="Other">{vi ? "Khác" : "Other"}</option>
+              </select>
+            </label>
+            <label className="block space-y-1 text-sm">
+              <span className="font-medium">{vi ? "Tỷ lệ tương đồng (%)" : "Similarity (%)"}</span>
+              <input type="number" min={0} max={100} step={0.1} required className={control} value={draft.similarityPercent} onChange={e => change({ similarityPercent: Number(e.target.value) })} />
+            </label>
+            <label className="block space-y-1 text-sm">
+              <span className="font-medium">{vi ? "Ngày kiểm tra" : "Checked date"}</span>
+              <input type="date" required className={control} value={draft.checkedAt} onChange={e => change({ checkedAt: e.target.value })} />
+            </label>
+            <label className="block space-y-1 text-sm">
+              <span className="font-medium">{vi ? "Phiên bản bản thảo" : "Snapshot version"}</span>
+              <input type="number" min={1} required className={control} value={draft.snapshotVersionChecked} onChange={e => change({ snapshotVersionChecked: Number(e.target.value) })} />
+            </label>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block space-y-1 text-sm">
+              <span className="font-medium">{vi ? "Mã báo cáo / Tham chiếu PDF (tuỳ chọn)" : "Report ID / PDF reference (optional)"}</span>
+              <input className={control} value={draft.reportId ?? ""} maxLength={200} onChange={e => change({ reportId: e.target.value })} placeholder="TRN-2026-..." />
+            </label>
+            <label className="block space-y-1 text-sm">
+              <span className="font-medium">{vi ? "Đường dẫn báo cáo (tuỳ chọn)" : "Report URL (optional)"}</span>
+              <input type="url" className={control} value={draft.reportUrl ?? ""} maxLength={1000} onChange={e => change({ reportUrl: e.target.value })} placeholder="https://..." />
+            </label>
+          </div>
+          <label className="block space-y-1 text-sm">
+            <span className="font-medium">{vi ? "Cấu hình loại trừ & ghi chú giải trình (tuỳ chọn)" : "Exclusion settings & review notes (optional)"}</span>
+            <input className={control} value={draft.exclusionSettings ?? ""} maxLength={1000} onChange={e => change({ exclusionSettings: e.target.value })} placeholder={vi ? "VD: Loại trừ tài liệu tham khảo, trích dẫn trực tiếp..." : "e.g., Excluded bibliography, quoted text..."} />
+          </label>
+          <Button type="submit" size="sm" variant="outline">
+            {vi ? "Lưu báo cáo tương đồng cho bản chụp này" : "Save external similarity report"}
+          </Button>
+        </fieldset>
+      </form>
+    </section>
+  );
+}
+
+function ToolCheckSummaryPanel({ run, busy, canWrite, onRun }: { run: IntegrityToolCheckRun | null | undefined; busy: boolean; canWrite: boolean; onRun: () => void }) {
+  const { language } = useI18n();
+  const vi = language === "vi";
+  return (
+    <section className="rounded-xl border border-border bg-card p-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-0.5">
+          <h2 className="text-sm font-semibold text-foreground">
+            {vi ? "Kiểm tra liêm chính có hỗ trợ công cụ" : "Tool-assisted integrity checks"}
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            {run
+              ? `${vi ? "Trạng thái" : "Status"}: ${run.executionStatus} · ${new Date(run.checkedAt).toLocaleString()} · ${run.coverage.completedChecks}/${run.coverage.totalChecks} ${vi ? "công cụ hoàn thành" : "checks completed"} · ${run.coverage.blockerFindings} ${vi ? "chặn" : "blockers"} · ${run.coverage.warningFindings} ${vi ? "cảnh báo" : "warnings"}`
+              : (vi ? "Chạy kiểm tra tự động trích dẫn, DOI/thu hồi, minh chứng dữ liệu, quyền tác giả, AI và đạo đức cho bản chụp này." : "Run deterministic and metadata checks across citations, DOIs/retractions, provenance, authorship, AI disclosure, and ethics.")}
+          </p>
+        </div>
+        <Button size="sm" disabled={busy || !canWrite} onClick={onRun}>
+          <ShieldCheck size={14} className="mr-1.5" aria-hidden="true" />
+          {vi ? "Kiểm tra liêm chính" : "Run integrity checks"}
+        </Button>
+      </div>
+      {run && (
+        <div className="space-y-2 border-t border-border/70 pt-3">
+          {run.findings.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              {vi ? "Chưa ghi nhận cảnh báo kỹ thuật nào trong phạm vi kiểm tra. Kết quả này không thay thế xác minh chuyên môn của giảng viên." : "No technical findings detected within checked scope. This does not replace human review."}
+            </p>
+          ) : (
+            <details open={run.coverage.blockerFindings > 0 || run.coverage.warningFindings > 0} className="space-y-2">
+              <summary className="cursor-pointer text-xs font-medium text-foreground">
+                {vi ? `Xem ${run.findings.length} phát hiện & lưu ý cần rà soát` : `View ${run.findings.length} finding(s) & advisory notes`}
+              </summary>
+              <ul className="mt-2 divide-y divide-border/60 rounded-lg border border-border/70 bg-background">
+                {run.findings.slice(0, 20).map(finding => (
+                  <li key={finding.id} className="px-3 py-2.5 text-xs space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-foreground">{finding.title}</span>
+                      <div className="flex items-center gap-1.5">
+                        <Badge variant="outline" className="text-[10px]">{finding.criterionKey}</Badge>
+                        <Badge
+                          variant="outline"
+                          className={
+                            finding.severity === "BLOCKER"
+                              ? integrityStateColors.DISPUTED
+                              : finding.severity === "WARNING"
+                                ? integrityStateColors.NEEDS_REVIEW
+                                : integrityStateColors.UNAVAILABLE
+                          }
+                        >
+                          {finding.severity}
+                        </Badge>
+                      </div>
+                    </div>
+                    <p className="text-muted-foreground leading-relaxed">{finding.description}</p>
+                    <p className="text-[11px] text-muted-foreground/85">
+                      {finding.sourceProvider}
+                      {finding.locator ? ` · ${finding.locator}` : ""}
+                      {finding.recommendedAction ? ` · ${finding.recommendedAction}` : ""}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          <details className="text-xs">
+            <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+              {vi ? `Chi tiết độ phủ ${run.checkers.length} nhóm kiểm tra` : `Coverage across ${run.checkers.length} checker groups`}
+            </summary>
+            <ul className="mt-2 divide-y divide-border/60 rounded-lg border border-border/70 bg-background">
+              {run.checkers.map(c => (
+                <li key={c.checkerId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="font-medium text-foreground">{c.checkerId}</p>
+                    <p className="text-[11px] text-muted-foreground">{c.summary}</p>
+                  </div>
+                  <Badge variant="outline" className="text-[10px]">{c.executionStatus}</Badge>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function PolicyForm({ view, save, busy }: { view: IntegrityReadiness; save: Save; busy: boolean }) {
   const { t } = useI18n(), [draft, setDraft] = useState<IntegrityPolicyInput>({ ...view.policy, reason: "" }), key = useRef(crypto.randomUUID());
   const [baseVersion, setBaseVersion] = useState(view.records.POLICY?.version ?? 0), [dirty, setDirty] = useState(false); useUnsavedWorkspace(dirty);
@@ -120,10 +454,17 @@ function SnapshotWorkspace({ projectId, manuscriptId, snapshotId }: { projectId:
   const view = query.data, record = view.records.READINESS_REPORT;
   return <div className="space-y-6">
     <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-5"><div className="space-y-2"><State state={view.state} /><p className="text-sm">{t("Saved snapshot")} · {t("Source revision")} {view.snapshotVersion}</p><p className="max-w-prose text-sm leading-6 text-muted-foreground">{t(view.notice)}</p></div><Button variant="ghost" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}><RefreshCw size={15} />{t("Refresh evidence")}</Button></div>
-    {!view.currentSnapshot && <p role="status" className="rounded-md border border-violet-200 bg-violet-50 p-3 text-sm text-violet-900 dark:border-violet-800 dark:bg-violet-950 dark:text-violet-200">{t("The working manuscript has changed. This center describes the selected saved snapshot, not the latest draft.")}</p>}
+    {!view.currentSnapshot && <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200">{t("The working manuscript has changed. This center describes the selected saved snapshot, not the latest draft.")}</p>}
     <nav aria-label={t("Research integrity sections")} className="flex gap-1 overflow-x-auto border-b">{tabs.map(label => <button key={label} className={`whitespace-nowrap border-b-2 px-3 py-3 text-sm ${tab === label ? "border-primary font-semibold text-primary" : "border-transparent text-muted-foreground"}`} aria-current={tab === label ? "page" : undefined} onClick={() => void canLeaveWorkspace().then(allowed => { if (allowed) setParams(current => { const next = new URLSearchParams(current); next.set("snapshot", snapshotId); next.set("panel", label); return next; }); })}>{t(label)}</button>)}</nav>
     {mutation.isError && <Failure error={mutation.error} />}
-    {(tab === "Overview" || tab === "Pre-submission review") && <div className="space-y-6"><ol className="divide-y">{view.checks.map(check => <li key={check.area} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between"><div className="max-w-prose space-y-2"><h3 className="text-base font-semibold">{t(integrityLabelKey(check.area))}</h3><p className="text-sm leading-6 text-muted-foreground">{readinessReason(check.reason, t)}</p><Link className="text-sm text-primary underline underline-offset-4" to={check.href}>{t("Open related workflow")}</Link></div><div className="flex shrink-0 items-center gap-2"><State state={check.state} />{check.blocking && <span className="text-xs font-medium text-destructive">{t("Blocks internal submission")}</span>}</div></li>)}</ol>
+    {(tab === "Overview" || tab === "Pre-submission review") && <div className="space-y-6">
+      <ToolCheckSummaryPanel
+        run={view.toolCheckRun}
+        busy={mutation.isPending}
+        canWrite={view.permissions.canWrite}
+        onRun={() => void save({ kind: "TOOL_CHECK_RUN", clientKey: crypto.randomUUID(), includeExternalLookups: true }).catch(() => {})}
+      />
+      <ol className="divide-y">{view.checks.map(check => <li key={check.area} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between"><div className="max-w-prose space-y-2"><h3 className="text-base font-semibold">{t(integrityLabelKey(check.area))}</h3><p className="text-sm leading-6 text-muted-foreground">{readinessReason(check.reason, t)}</p><Link className="text-sm text-primary underline underline-offset-4" to={check.href}>{t("Open related workflow")}</Link></div><div className="flex shrink-0 items-center gap-2"><State state={check.state} />{check.blocking && <span className="text-xs font-medium text-destructive">{t("Blocks internal submission")}</span>}</div></li>)}</ol>
       {tab === "Pre-submission review" && <section className="space-y-4 border-t pt-5"><h2 className="text-lg font-semibold">{t("Internal integrity report")}</h2><p className="max-w-prose text-sm leading-6">{t("The report records this snapshot and evaluated evidence. It is an accountability record, not a certificate.")}</p><div className="flex flex-wrap gap-3"><Button disabled={mutation.isPending || !view.permissions.canWrite} onClick={() => void save({ kind: "READINESS_REPORT", clientKey: crypto.randomUUID() }).catch(() => {})}>{t("Generate integrity report")}</Button>{record && <Button variant="outline" disabled={!view.permissions.canExport} onClick={() => { setExportError(undefined); void api.export(projectId, manuscriptId, snapshotId, record.id).then(blob => saveDownload(blob, "lumigap-integrity-report.json")).catch(setExportError); }}><Download size={15} />{t("Export internal report")}</Button>}</div>{record && <div className="flex flex-wrap items-center gap-2 text-sm"><span>{t("Report version")} {record.version}</span><State state={record.evidenceDigest === view.evidenceDigest ? "VERIFIED" : "STALE"} /></div>}{Boolean(exportError) && <Failure error={exportError} />}<ManuscriptAttributionDialog projectId={projectId} manuscriptId={manuscriptId} snapshotId={snapshotId} snapshotLabel={view.authorship.snapshotLabel} sourceVersion={view.snapshotVersion} canWrite={view.permissions.canWrite} /><PolicyForm view={view} save={save} busy={mutation.isPending} /></section>}
       {(view.adoptedEvidence?.length ?? 0) > 0 && (
         <section className="space-y-3 border-t pt-5" aria-label={t("Adopted research evidence provenance")}>
@@ -155,10 +496,10 @@ function SnapshotWorkspace({ projectId, manuscriptId, snapshotId }: { projectId:
         </section>
       )}
     </div>}
-    {tab === "Citation audit" && <section className="space-y-5"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">{t("Citation audit")}</h2><Button disabled={mutation.isPending || !view.permissions.canWrite} onClick={() => void save({ kind: "CITATION_AUDIT", clientKey: crypto.randomUUID() }).catch(() => {})}>{t("Analyze saved citations")}</Button></div><p className="max-w-prose text-sm leading-6 text-muted-foreground">{t("Metadata and source identity checks do not establish that a citation supports a scientific claim. Retraction coverage depends on available provider records.")}</p>{view.citations ? <><p className="text-sm">{t("Cited keys")}: {view.citations.citedKeys.length} · {t("Bibliography entries")}: {view.citations.entries.length}</p><ul className="divide-y">{view.citations.findings.slice(0, findingLimit).map((finding, index) => <li key={index} className="space-y-1 py-3 text-sm"><p className="font-medium">{t(integrityLabelKey(finding.code))}{finding.key ? ` · ${finding.key}` : ""}</p><p className="max-w-prose leading-6 text-muted-foreground">{t(finding.message)}</p>{finding.file && <code className="text-xs">{finding.file}</code>}</li>)}</ul>{findingLimit < view.citations.findings.length && <Button variant="outline" onClick={() => setFindingLimit(findingLimit + 30)}>{t("Show more findings")}</Button>}<ul className="divide-y">{view.citations.entries.map((entry, index) => <li key={index} className="space-y-1 py-3 text-sm [overflow-wrap:anywhere]"><p className="font-medium">{entry.title || entry.key}</p><p className="text-xs text-muted-foreground">{entry.key} · {entry.file} · {t(entry.metadata === "VERIFIED" ? "Metadata compared" : "Manual verification needed")}</p>{entry.evidence && <><a href={`https://doi.org/${encodeURIComponent(entry.evidence.doi)}`} target="_blank" rel="noopener noreferrer" className="text-primary underline">{t("Open DOI source")}</a>{Boolean(entry.verifiedFields?.length) && <p className="text-xs">{t("Compared fields")}: {entry.verifiedFields!.map(field => t(field === "title" ? "Reference title" : field === "year" ? "Publication year" : "Reference authors")).join(" · ")}</p>}{entry.evidence.statusNoticeDoi && <a href={`https://doi.org/${encodeURIComponent(entry.evidence.statusNoticeDoi)}`} target="_blank" rel="noopener noreferrer" className="block text-primary underline">{t("Open source status notice")}</a>}<p className="text-xs text-muted-foreground">{entry.evidence.provider} · {new Date(entry.evidence.observedAt).toLocaleString()} · {t(integrityLabelKey(entry.evidence.status))}</p></>}</li>)}</ul></> : <p className="text-sm text-muted-foreground">{t("Run a citation audit to inspect the saved source files.")}</p>}</section>}
+    {tab === "Citation audit" && <section className="space-y-5"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">{t("Citation audit")}</h2><Button disabled={mutation.isPending || !view.permissions.canWrite} onClick={() => void save({ kind: "CITATION_AUDIT", clientKey: crypto.randomUUID() }).catch(() => {})}>{t("Analyze saved citations")}</Button></div><p className="max-w-prose text-sm leading-6 text-muted-foreground">{t("Metadata and source identity checks do not establish that a citation supports a scientific claim. Retraction coverage depends on available provider records.")}</p>{view.citations ? <><p className="text-sm">{t("Cited keys")}: {view.citations.citedKeys.length} · {t("Bibliography entries")}: {view.citations.entries.length}</p><ul className="divide-y">{view.citations.findings.slice(0, findingLimit).map((finding, index) => <li key={index} className="space-y-1 py-3 text-sm"><p className="font-medium">{t(integrityLabelKey(finding.code))}{finding.key ? ` · ${finding.key}` : ""}</p><p className="max-w-prose leading-6 text-muted-foreground">{t(finding.message)}</p>{finding.file && <code className="text-xs">{finding.file}</code>}</li>)}</ul>{findingLimit < view.citations.findings.length && <Button variant="outline" onClick={() => setFindingLimit(findingLimit + 30)}>{t("Show more findings")}</Button>}<ul className="divide-y">{view.citations.entries.map((entry, index) => <li key={index} className="space-y-1 py-3 text-sm [overflow-wrap:anywhere]"><p className="font-medium">{entry.title || entry.key}</p><p className="text-xs text-muted-foreground">{entry.key} · {entry.file} · {t(entry.metadata === "VERIFIED" ? "Metadata compared" : "Manual verification needed")}</p>{entry.evidence && <><a href={`https://doi.org/${encodeURIComponent(entry.evidence.doi)}`} target="_blank" rel="noopener noreferrer" className="text-primary underline">{t("Open DOI source")}</a>{Boolean(entry.verifiedFields?.length) && <p className="text-xs">{t("Compared fields")}: {entry.verifiedFields!.map(field => t(field === "title" ? "Reference title" : field === "year" ? "Publication year" : "Reference authors")).join(" · ")}</p>}{entry.evidence.statusNoticeDoi && <a href={`https://doi.org/${encodeURIComponent(entry.evidence.statusNoticeDoi)}`} target="_blank" rel="noopener noreferrer" className="block text-primary underline">{t("Open source status notice")}</a>}<p className="text-xs text-muted-foreground">{entry.evidence.provider} · {new Date(entry.evidence.observedAt).toLocaleString()} · {t(integrityLabelKey(entry.evidence.status))}</p></>}</li>)}</ul></> : <p className="text-sm text-muted-foreground">{t("Run a citation audit to inspect the saved source files.")}</p>}<SimilarityReportForm view={view} save={save} busy={mutation.isPending} /></section>}
     {tab === "AI disclosure" && <section className="space-y-5"><h2 className="text-lg font-semibold">{t("Responsible AI usage")}</h2><p className="max-w-prose text-sm leading-6 text-muted-foreground">{t("Later edits may change or remove AI-assisted text. Acceptance records do not prove that every generated word remains in this snapshot.")}</p><ul className="divide-y">{view.aiOperations.map(operation => <li key={operation.id} className="space-y-1 py-3 text-sm"><p className="font-medium">{operation.actorName} · {t(integrityLabelKey(operation.category))} · {t(operation.status)}</p><p className="text-xs text-muted-foreground">{new Date(operation.createdAt).toLocaleString()}</p><p>{t("Recorded accepted edits")}: {operation.acceptedEdits.length} · {t("Exact accepted source captured")}: {operation.acceptedEdits.filter(edit => edit.exactSourceCaptured).length}</p></li>)}</ul>{view.legacyExternalAi.length > 0 && <div><h3 className="font-semibold">{t("Existing project AI declarations")}</h3>{view.legacyExternalAi.map(usage => <p className="py-2 text-sm" key={usage.id}>{usage.tool} · {t(usage.purpose)}</p>)}</div>}<AiDeclarationForm view={view} save={save} busy={mutation.isPending} /><Acknowledge key={view.records.AI_DECLARATION?.id} record={view.records.AI_DECLARATION} viewerId={view.viewerId} save={save} permitted={view.permissions.canAcknowledge && view.permissions.canWrite} busy={mutation.isPending} /></section>}
     {tab === "Authorship and contributions" && <section className="space-y-5"><h2 className="text-lg font-semibold">{t("Authorship and contributions")}</h2><p className="max-w-prose text-sm leading-6 text-muted-foreground">{t("Project administration, writing statistics, CRediT roles and mentorship do not automatically confer authorship or copyright.")}</p><ol className="divide-y">{view.authorship.proposedAuthors.map(author => <li className="py-3 text-sm" key={author.userId}><p className="font-medium">{author.order}. {author.name || author.userId} · {t(author.confirmed ? "Confirmed" : "Pending confirmation")}</p><p className="mt-1 text-muted-foreground">{author.creditRoles.map(role => t(role)).join(" · ")}</p></li>)}</ol>{view.authorOrcidEvidence && view.authorOrcidEvidence.length > 0 && <div className="space-y-2.5 rounded-lg border border-border/80 bg-muted/15 p-4"><div className="space-y-1"><h3 className="text-sm font-semibold">{t("Author ORCID identity context")}</h3><p className="text-xs leading-5 text-muted-foreground">{t("ORCID is optional contextual identity evidence, never an integrity score or submission requirement.")}</p></div><ul className="divide-y divide-border/70">{view.authorOrcidEvidence.map(item => <li key={item.userId} className="flex flex-wrap items-start justify-between gap-2 py-2.5 first:pt-0 last:pb-0 text-xs"><div className="min-w-0 space-y-0.5"><p className="font-medium text-foreground">{item.order}. {item.authorName}</p><p className="text-muted-foreground">{t(item.note)}</p>{item.profileUrl && item.snapshotOrcid && <a href={item.profileUrl} target="_blank" rel="noopener noreferrer" className="font-mono text-primary underline">{item.profileUrl}</a>}</div><Badge variant="outline" className="text-[10px]">{t(`orcidEvidence.${item.status}`)}</Badge></li>)}</ul></div>}<ManuscriptAttributionDialog projectId={projectId} manuscriptId={manuscriptId} snapshotId={snapshotId} snapshotLabel={view.authorship.snapshotLabel} sourceVersion={view.snapshotVersion} canWrite={view.permissions.canWrite} /><Link to={`/projects/${projectId}?tab=contributions`} className="block text-sm text-primary underline">{t("Open contribution evidence")}</Link></section>}
-    {tab === "Mentorship and rights" && <div className="space-y-8"><section className="space-y-3"><h2 className="text-lg font-semibold">{t("Mentorship accountability")}</h2>{view.mentors.length ? <ul className="divide-y">{view.mentors.map(mentor => <li key={mentor.id} className="space-y-1 py-3 text-sm"><p className="font-medium">{mentor.name} · {t(mentor.role === "PRIMARY" ? "Primary mentor" : "Secondary mentor")}</p><p>{t(mentor.status === "ACTIVE" ? "Active" : "Ended")} · {t(mentor.accessRevoked ? "No active resource access" : "Access follows the approved policy")}</p><p className="text-xs text-muted-foreground">{t("Accepted contribution references")}: {mentor.acceptedAgreementIds.length + mentor.acceptedFeedbackRefs.length}</p></li>)}</ul> : <p className="text-sm text-muted-foreground">{t("No mentorship relationship is recorded.")}</p>}<Link to={`/projects/${projectId}?tab=support`} className="text-sm text-primary underline">{t("Review mentor permissions and agreements")}</Link></section><section className="space-y-4 border-t pt-6"><h2 className="text-lg font-semibold">{t("Manuscript rights declaration")}</h2><p className="max-w-prose text-sm leading-6 text-muted-foreground">{t("Rights statements are claims by the declarant. Reading, editing, exporting or administering a project does not establish legal ownership.")}</p><RightsForm view={view} save={save} busy={mutation.isPending} /><Acknowledge key={view.records.RIGHTS_DECLARATION?.id} record={view.records.RIGHTS_DECLARATION} viewerId={view.viewerId} save={save} permitted={view.permissions.canAcknowledge && view.permissions.canWrite} busy={mutation.isPending} /></section></div>}
+    {tab === "Mentorship and rights" && <div className="space-y-8"><section className="space-y-3"><h2 className="text-lg font-semibold">{t("Mentorship accountability")}</h2>{view.mentors.length ? <ul className="divide-y">{view.mentors.map(mentor => <li key={mentor.id} className="space-y-1 py-3 text-sm"><p className="font-medium">{mentor.name} · {t(mentor.role === "PRIMARY" ? "Primary mentor" : "Secondary mentor")}</p><p>{t(mentor.status === "ACTIVE" ? "Active" : "Ended")} · {t(mentor.accessRevoked ? "No active resource access" : "Access follows the approved policy")}</p><p className="text-xs text-muted-foreground">{t("Accepted contribution references")}: {mentor.acceptedAgreementIds.length + mentor.acceptedFeedbackRefs.length}</p></li>)}</ul> : <p className="text-sm text-muted-foreground">{t("No mentorship relationship is recorded.")}</p>}<Link to={`/projects/${projectId}?tab=support`} className="text-sm text-primary underline">{t("Review mentor permissions and agreements")}</Link></section><section className="space-y-4 border-t pt-6"><h2 className="text-lg font-semibold">{t("Research ethics & sensitive data")}</h2><EthicsForm view={view} save={save} busy={mutation.isPending} /></section><section className="space-y-4 border-t pt-6"><h2 className="text-lg font-semibold">{t("Manuscript rights declaration")}</h2><p className="max-w-prose text-sm leading-6 text-muted-foreground">{t("Rights statements are claims by the declarant. Reading, editing, exporting or administering a project does not establish legal ownership.")}</p><RightsForm view={view} save={save} busy={mutation.isPending} /><Acknowledge key={view.records.RIGHTS_DECLARATION?.id} record={view.records.RIGHTS_DECLARATION} viewerId={view.viewerId} save={save} permitted={view.permissions.canAcknowledge && view.permissions.canWrite} busy={mutation.isPending} /></section></div>}
     {tab === "Integrity history" && <section className="space-y-5"><h2 className="text-lg font-semibold">{t("Integrity history")}</h2><ul className="divide-y">{view.history.map(item => <li key={item.id} className="py-3 text-sm"><p className="font-medium">{t(integrityLabelKey(item.kind))} · {t("Version")} {item.version}</p><time className="text-xs text-muted-foreground">{new Date(item.createdAt).toLocaleString()}</time></li>)}</ul>{view.cases.map(item => <p className="text-sm" key={item.id}>{t(integrityLabelKey(item.kind))} · {t(item.status)}</p>)}<Link to={`/projects/${projectId}?tab=settings`} className="text-sm text-primary underline">{t("Open integrity cases and security history")}</Link></section>}
     <details className="border-t pt-4 text-xs text-muted-foreground"><summary className="cursor-pointer">{t("Snapshot and evidence identifiers")}</summary><dl className="mt-3 space-y-2 [overflow-wrap:anywhere]"><dt>{t("Snapshot")}</dt><dd>{snapshotId}</dd><dt>{t("Snapshot checksum")}</dt><dd>{view.snapshotChecksum}</dd><dt>{t("Evidence checksum")}</dt><dd>{view.evidenceDigest}</dd><dt>{t("Evaluated at")}</dt><dd>{new Date(view.evaluatedAt).toLocaleString()}</dd></dl></details>
   </div>;

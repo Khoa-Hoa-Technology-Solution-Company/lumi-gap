@@ -158,8 +158,8 @@ export const scientificIntegrityService = {
       const workspaceIds = manuscripts.map(m => m.id);
       const manuscriptFiles = workspaceIds.length > 0
         ? await tx.manuscriptFile.findMany({
-            where: { workspaceId: { in: workspaceIds }, deletedAt: null },
-          })
+          where: { workspaceId: { in: workspaceIds }, deletedAt: null },
+        })
         : [];
 
       // Extract citation keys from all .tex files
@@ -209,27 +209,27 @@ export const scientificIntegrityService = {
       const [rawProjectPapers, projectPaperAuthors, citationPolicyMap, excludedCitationEvents] = await Promise.all([
         projectPaperIds.length
           ? tx.paper.findMany({
-              where: { id: { in: projectPaperIds } },
-              select: { id: true, title: true, doi: true, publicationYear: true },
-            })
+            where: { id: { in: projectPaperIds } },
+            select: { id: true, title: true, doi: true, publicationYear: true },
+          })
           : Promise.resolve([]),
         projectPaperIds.length
           ? tx.paperAuthor.findMany({
-              where: { paperId: { in: projectPaperIds } },
-              orderBy: { position: "asc" },
-              select: { paperId: true, displayName: true },
-            })
+            where: { paperId: { in: projectPaperIds } },
+            orderBy: { position: "asc" },
+            select: { paperId: true, displayName: true },
+          })
           : Promise.resolve([]),
         projectPaperIds.length
           ? evaluateProjectPaperCitationPolicy(tx, project.id, projectPaperIds)
           : Promise.resolve(new Map()),
         typeof tx.researchEvidenceEvent?.findMany === "function"
           ? tx.researchEvidenceEvent.findMany({
-              where: { projectId: project.id, eventType: "MANUSCRIPT_EXCLUDED_CITATION_RECORDED" },
-              orderBy: { createdAt: "desc" },
-              take: 200,
-              select: { metadata: true },
-            })
+            where: { projectId: project.id, eventType: "MANUSCRIPT_EXCLUDED_CITATION_RECORDED" },
+            orderBy: { createdAt: "desc" },
+            take: 200,
+            select: { metadata: true },
+          })
           : Promise.resolve([]),
       ]);
       const projectPapers = rawProjectPapers.map(paper => ({ paper }));
@@ -467,6 +467,15 @@ export const scientificIntegrityService = {
         });
       }
 
+      const latestAiDecl =
+        typeof tx.manuscriptIntegrityRecord?.findFirst === "function"
+          ? await tx.manuscriptIntegrityRecord.findFirst({
+              where: { projectId: project.id, kind: "AI_DECLARATION" },
+              orderBy: { createdAt: "desc" },
+              select: { id: true, createdById: true, createdAt: true },
+            })
+          : null;
+
       const platformAiItems: AiTransparencyItem[] = aiRuns.map(run => {
         const user = userMap.get(run.ownerId);
         let purpose: AiTransparencyItem["purpose"] = "OTHER";
@@ -486,6 +495,9 @@ export const scientificIntegrityService = {
           purposeDesc = "Tóm tắt và phân tích đánh giá sơ bộ bản thảo";
         }
 
+        const coveredByDeclaration = Boolean(latestAiDecl && latestAiDecl.createdAt >= run.createdAt);
+        const verifier = coveredByDeclaration && latestAiDecl ? userMap.get(latestAiDecl.createdById) : null;
+
         return {
           id: run.id,
           source: "PLATFORM",
@@ -495,11 +507,13 @@ export const scientificIntegrityService = {
           purpose,
           purposeDescription: purposeDesc,
           affectedScope: "Hệ thống LumiGap",
-          humanOversightVerified: false,
-          verifiedById: null,
-          verifiedByName: null,
-          verifiedAt: null,
-          verificationNote: "Hệ thống ghi nhận lần sử dụng AI; trạng thái hoàn thành không chứng minh nội dung đã được con người kiểm tra. Khai báo theo phiên bản tại bản thảo khi cần công bố.",
+          humanOversightVerified: coveredByDeclaration,
+          verifiedById: coveredByDeclaration ? latestAiDecl?.createdById ?? null : null,
+          verifiedByName: verifier?.fullName ?? null,
+          verifiedAt: coveredByDeclaration ? latestAiDecl?.createdAt.toISOString() ?? null : null,
+          verificationNote: coveredByDeclaration
+            ? "Đã nằm trong bản khai báo sử dụng AI của phiên bản bản thảo."
+            : "Hệ thống ghi nhận lần sử dụng AI; cần khai báo theo phiên bản tại bản thảo khi chuẩn bị nộp chính thức.",
           createdAt: run.createdAt.toISOString(),
         };
       });
@@ -566,12 +580,12 @@ export const scientificIntegrityService = {
 
       // Authorship consent is distinct from acknowledging CRediT roles. Changing the
       // registry invalidates earlier order confirmations without deleting history.
-      const authorshipConfirmations = await tx.projectActivity.findMany({where:{projectId:project.id,type:"AUTHORSHIP_CONFIRMED",...(latestAuthorshipAct ? {createdAt:{gte:latestAuthorshipAct.createdAt}} : {})},orderBy:{createdAt:"desc"}});
-      const authorConfirmationMap = new Map<string,{decision:"CONFIRM"|"DISPUTE";note?:string;date:string}>();
+      const authorshipConfirmations = await tx.projectActivity.findMany({ where: { projectId: project.id, type: "AUTHORSHIP_CONFIRMED", ...(latestAuthorshipAct ? { createdAt: { gte: latestAuthorshipAct.createdAt } } : {}) }, orderBy: { createdAt: "desc" } });
+      const authorConfirmationMap = new Map<string, { decision: "CONFIRM" | "DISPUTE"; note?: string; date: string }>();
       for (const activity of authorshipConfirmations) {
         if (!activity.entityId || authorConfirmationMap.has(activity.entityId)) continue;
-        const metadata = activity.metadata as {decision?:string;note?:string};
-        authorConfirmationMap.set(activity.entityId,{decision:metadata?.decision === "CONFIRM" ? "CONFIRM" : "DISPUTE",note:metadata?.note,date:activity.createdAt.toISOString()});
+        const metadata = activity.metadata as { decision?: string; note?: string };
+        authorConfirmationMap.set(activity.entityId, { decision: metadata?.decision === "CONFIRM" ? "CONFIRM" : "DISPUTE", note: metadata?.note, date: activity.createdAt.toISOString() });
       }
 
       // Query Evidence: Completed tasks & screened papers
@@ -610,8 +624,8 @@ export const scientificIntegrityService = {
         const defaultRoles: CreditRole[] = p.role === "OWNER"
           ? ["PROJECT_ADMINISTRATION", "CONCEPTUALIZATION"]
           : p.role === "ADVISOR"
-          ? ["SUPERVISION"]
-          : ["INVESTIGATION", "DATA_CURATION"];
+            ? ["SUPERVISION"]
+            : ["INVESTIGATION", "DATA_CURATION"];
 
         return {
           userId: p.id,
@@ -635,35 +649,35 @@ export const scientificIntegrityService = {
       // Build Authorship Registry
       const authorshipItems: AuthorshipRegistryItem[] = savedAuthorsList.length > 0
         ? savedAuthorsList.map(a => {
-            const user = userMap.get(a.userId);
-            const confirm = authorConfirmationMap.get(a.userId);
-            return {
-              userId: a.userId,
-              name: user?.fullName || "Tác giả",
-              email: user?.email || "",
-              order: a.order,
-              isCorresponding: Boolean(a.isCorresponding),
-              creditRoles: a.creditRoles || [],
-              rationale: a.rationale || "Đóng góp quan trọng vào bản thảo nghiên cứu.",
-              confirmationStatus: confirm ? confirm.decision === "CONFIRM" ? "CONFIRMED" : "DISPUTED" : "PENDING",
-              confirmationNote: confirm?.note || null,
-              confirmedAt: confirm?.date || null,
-            };
-          })
+          const user = userMap.get(a.userId);
+          const confirm = authorConfirmationMap.get(a.userId);
+          return {
+            userId: a.userId,
+            name: user?.fullName || "Tác giả",
+            email: user?.email || "",
+            order: a.order,
+            isCorresponding: Boolean(a.isCorresponding),
+            creditRoles: a.creditRoles || [],
+            rationale: a.rationale || "Đóng góp quan trọng vào bản thảo nghiên cứu.",
+            confirmationStatus: confirm ? confirm.decision === "CONFIRM" ? "CONFIRMED" : "DISPUTED" : "PENDING",
+            confirmationNote: confirm?.note || null,
+            confirmedAt: confirm?.date || null,
+          };
+        })
         : memberCreditItems.filter(m => m.role !== "ADVISOR").map((m, idx) => ({
-            userId: m.userId,
-            name: m.name,
-            email: m.email,
-            order: idx + 1,
-            isCorresponding: idx === 0,
-            creditRoles: m.creditRoles,
-            rationale: idx === 0 ? "Tác giả chính (Lead author)" : "Đồng tác giả nghiên cứu (Co-author)",
-            confirmationStatus: authorConfirmationMap.get(m.userId)?.decision === "CONFIRM" ? "CONFIRMED" : authorConfirmationMap.get(m.userId)?.decision === "DISPUTE" ? "DISPUTED" : "PENDING",
-            confirmationNote: authorConfirmationMap.get(m.userId)?.note ?? null,
-            confirmedAt: authorConfirmationMap.get(m.userId)?.date ?? null,
-          }));
+          userId: m.userId,
+          name: m.name,
+          email: m.email,
+          order: idx + 1,
+          isCorresponding: idx === 0,
+          creditRoles: m.creditRoles,
+          rationale: idx === 0 ? "Tác giả chính (Lead author)" : "Đồng tác giả nghiên cứu (Co-author)",
+          confirmationStatus: authorConfirmationMap.get(m.userId)?.decision === "CONFIRM" ? "CONFIRMED" : authorConfirmationMap.get(m.userId)?.decision === "DISPUTE" ? "DISPUTED" : "PENDING",
+          confirmationNote: authorConfirmationMap.get(m.userId)?.note ?? null,
+          confirmedAt: authorConfirmationMap.get(m.userId)?.date ?? null,
+        }));
 
-      const allConfirmed = memberCreditItems.filter(m=>m.role !== "ADVISOR" || savedAuthorsList.some(a=>a.userId === m.userId)).every(m => m.confirmationStatus === "CONFIRMED");
+      const allConfirmed = memberCreditItems.filter(m => m.role !== "ADVISOR" || savedAuthorsList.some(a => a.userId === m.userId)).every(m => m.confirmationStatus === "CONFIRMED");
 
       // 5. Access Permissions & Provenance Audit
       const accessRoles: AccessProvenanceItem[] = allProjectPeople.map(p => {
@@ -701,25 +715,25 @@ export const scientificIntegrityService = {
       const citationsWarning = brokenCount > 0
         ? `Có ${brokenCount} trích dẫn thiếu khóa trong references.bib.`
         : mismatchedCount > 0
-        ? `Có ${mismatchedCount} trích dẫn chưa khớp metadata cần đối chiếu.`
-        : unverifiedCount > 0
-        ? `Có ${unverifiedCount} nguồn chưa có DOI cần kiểm tra thủ công trước khi nộp chính thức.`
-        : null;
+          ? `Có ${mismatchedCount} trích dẫn chưa khớp metadata cần đối chiếu.`
+          : unverifiedCount > 0
+            ? `Có ${unverifiedCount} nguồn chưa có DOI cần kiểm tra thủ công trước khi nộp chính thức.`
+            : null;
 
       const aiDeclarationsReady = unverifiedAiCount === 0;
       const aiWarning = unverifiedAiCount > 0
         ? `Có ${unverifiedAiCount} hoạt động AI chưa được thành viên phụ trách xác nhận kiểm chứng.`
         : null;
 
-      const authorshipConfirmed = authorshipItems.length > 0 && authorshipItems.every(a=>a.confirmationStatus === "CONFIRMED");
+      const authorshipConfirmed = authorshipItems.length > 0 && authorshipItems.every(a => a.confirmationStatus === "CONFIRMED");
       const authorshipReady = authorshipConfirmed && allConfirmed;
       const authorshipWarning = !authorshipItems.length
         ? "Chưa xác định danh sách tác giả dự kiến."
         : !authorshipConfirmed
-        ? "Danh sách và thứ tự tác giả chưa được tất cả tác giả xác nhận."
-        : !allConfirmed
-        ? "Một số thành viên chưa xác nhận vai trò đóng góp CRediT."
-        : null;
+          ? "Danh sách và thứ tự tác giả chưa được tất cả tác giả xác nhận."
+          : !allConfirmed
+            ? "Một số thành viên chưa xác nhận vai trò đóng góp CRediT."
+            : null;
 
       const accessReady = openDisputesCount === 0;
       const accessWarning = accessReady ? null : "Còn hồ sơ liêm chính chưa được giải quyết.";

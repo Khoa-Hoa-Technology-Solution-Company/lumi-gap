@@ -37,7 +37,7 @@ This registration must be done by an administrator with that account's access.
    GITHUB_CLIENT_ID=YOUR_GITHUB_APP_CLIENT_ID
    GITHUB_CLIENT_SECRET=YOUR_GITHUB_APP_CLIENT_SECRET
    GITHUB_APP_SLUG=your-lumigap-app-slug
-   GITHUB_CALLBACK_URL=http://localhost:8080/integrations/github/callback
+   GITHUB_CALLBACK_URL=https://YOUR_WEB_HOST/integrations/github/callback
    # Optional dedicated encryption secret: at least 32 random characters.
    GITHUB_CONNECTION_ENCRYPTION_KEY=YOUR_RANDOM_SERVER_SIDE_ENCRYPTION_SECRET
    ```
@@ -48,14 +48,22 @@ This registration must be done by an administrator with that account's access.
 7. Install the app on the repositories the user/team wants to synchronize. Choose
    specific repositories when possible. Users can open **Quản lý quyền repository
    trên GitHub**, install/configure access, return and reload the repository list.
-8. Apply migrations with `pnpm --filter backend db:migrate:deploy`, generate Prisma
-   and rebuild backend/shared-types/web. Recreate the backend to load updated env.
-   Local Compose already reads root `.env`; production must inject these variables.
+8. For an existing VPS deployment, set the GitHub App values in the `.env` beside
+   `docker-compose.yml`. The VPS override derives the callback from `LUMIGAP_DOMAIN`
+   when `GITHUB_CALLBACK_URL` is empty or omitted. Any explicit callback must match
+   the GitHub App registration. Apply an environment-only update from the repo root:
 
-`configured: false` is returned when Client ID/Secret are absent. The UI explains
-the missing setup and disables OAuth while retaining the PAT fallback. No keys or
-registration are fabricated. App ID/private key are not needed for this user-token
-flow; installation tokens/background bot access are not implemented.
+   ```bash
+   docker compose -f docker-compose.yml -f deploy/vps/docker-compose.vps.yml up -d --no-deps --force-recreate backend
+   ```
+
+   Reopen **Integrations → GitHub** while signed in. The authenticated status request
+   should return `configured: true`, then the connection button can start authorization.
+   First-time app deployments still need the normal build and database migrations.
+
+`configured: false` is returned when either the Client ID or Client Secret is absent.
+The connection button stays disabled until both are available to the backend. The
+GitHub App's Client ID and Client Secret are sufficient for this user-token flow.
 
 ## Security and lifecycle
 

@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
@@ -95,6 +95,47 @@ function r2Client(): S3Client {
   });
 }
 
+type ProfileImageLocation = { kind: "local"; path: string } | { kind: "redirect"; url: string };
+
+function cloudinaryImageUrl(key: string): string {
+  return cloudinaryPublicUrl(cloudinaryImagePublicId(key), { resource_type: "image", format: "webp" });
+}
+
+async function locateProfileImage(key: string, localPath: string, missingMessage: string): Promise<ProfileImageLocation> {
+  if (env.STORAGE_PROVIDER === "cloudinary") return { kind: "redirect", url: cloudinaryImageUrl(key) };
+  if (env.STORAGE_PROVIDER === "local") return { kind: "local", path: localPath };
+
+  const s3 = r2Client();
+  const object = { Bucket: env.R2_BUCKET!, Key: key };
+  try {
+    await s3.send(new HeadObjectCommand(object), { abortSignal: AbortSignal.timeout(5_000) });
+    const url = await getSignedUrl(s3, new GetObjectCommand(object), { expiresIn: Math.min(env.R2_SIGNED_URL_TTL_SECONDS, 300) });
+    return { kind: "redirect", url };
+  } catch (error) {
+    if ((error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode !== 404) {
+      throw new AppError(502, "PROFILE_MEDIA_UNAVAILABLE", "Could not read profile image storage");
+    }
+  }
+
+  // Legacy keys were identical across providers. Only check the validated image key.
+  const local = await fs.stat(localPath).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return null;
+    throw error;
+  });
+  if (local?.isFile()) return { kind: "local", path: localPath };
+  if (env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET) {
+    const url = cloudinaryImageUrl(key);
+    const response = await fetch(url, { method: "HEAD", redirect: "error", signal: AbortSignal.timeout(5_000) }).catch(() => {
+      throw new AppError(502, "PROFILE_MEDIA_UNAVAILABLE", "Could not reach profile image storage");
+    });
+    if (response.ok) return { kind: "redirect", url };
+    if (response.status !== 404 && response.status !== 410) {
+      throw new AppError(502, "PROFILE_MEDIA_UNAVAILABLE", "Could not read profile image storage");
+    }
+  }
+  throw AppError.notFound(missingMessage);
+}
+
 export const profileCoverStorage = {
   async save(userId: string, image: Buffer): Promise<string> {
     const key = profileCoverKey(userId);
@@ -139,22 +180,10 @@ export const profileCoverStorage = {
     });
   },
 
-  async publicLocation(key: string): Promise<{ kind: "local"; path: string } | { kind: "redirect"; url: string }> {
-    if (!COVER_KEY_PATTERN.test(key)) throw AppError.notFound("Cover image not found");
-    if (env.STORAGE_PROVIDER === "r2") {
-      const url = await getSignedUrl(
-        r2Client(),
-        new GetObjectCommand({ Bucket: env.R2_BUCKET!, Key: key }),
-        { expiresIn: Math.min(env.R2_SIGNED_URL_TTL_SECONDS, 300) },
-      );
-      return { kind: "redirect", url };
-    }
-    if (env.STORAGE_PROVIDER === "cloudinary") {
-      return { kind: "redirect", url: cloudinaryPublicUrl(cloudinaryImagePublicId(key), { resource_type: "image", format: "webp" }) };
-    }
+  async publicLocation(key: string): Promise<ProfileImageLocation> {
     const localPath = safeProfileCoverPath(key);
     if (!localPath) throw AppError.notFound("Cover image not found");
-    return { kind: "local", path: localPath };
+    return locateProfileImage(key, localPath, "Cover image not found");
   },
 };
 
@@ -202,21 +231,9 @@ export const profileAvatarStorage = {
     });
   },
 
-  async publicLocation(key: string): Promise<{ kind: "local"; path: string } | { kind: "redirect"; url: string }> {
-    if (!AVATAR_KEY_PATTERN.test(key)) throw AppError.notFound("Profile photo not found");
-    if (env.STORAGE_PROVIDER === "r2") {
-      const url = await getSignedUrl(
-        r2Client(),
-        new GetObjectCommand({ Bucket: env.R2_BUCKET!, Key: key }),
-        { expiresIn: Math.min(env.R2_SIGNED_URL_TTL_SECONDS, 300) },
-      );
-      return { kind: "redirect", url };
-    }
-    if (env.STORAGE_PROVIDER === "cloudinary") {
-      return { kind: "redirect", url: cloudinaryPublicUrl(cloudinaryImagePublicId(key), { resource_type: "image", format: "webp" }) };
-    }
+  async publicLocation(key: string): Promise<ProfileImageLocation> {
     const localPath = safeProfileAvatarPath(key);
     if (!localPath) throw AppError.notFound("Profile photo not found");
-    return { kind: "local", path: localPath };
+    return locateProfileImage(key, localPath, "Profile photo not found");
   },
 };

@@ -2,9 +2,10 @@
 param(
     [ValidateSet('Start', 'Stop', 'Status')]
     [string]$Action = 'Start',
-    [ValidateSet('notifications', 'ai-jobs', 'report', 'gaps', 'embedding', 'paper-analysis', 'manuscript-compile')]
+    [ValidateSet('notifications', 'ai-jobs', 'report', 'gaps', 'embedding', 'paper-analysis', 'community-summary', 'manuscript-compile')]
     [string[]]$Workers = @('notifications'),
     [switch]$AiReview,
+    [switch]$NoAiReview,
     [switch]$Compiler,
     [switch]$NoCompiler,
     [switch]$WatchSharedTypes,
@@ -18,6 +19,7 @@ $backend = Join-Path $repo 'apps/backend'
 $cache = Join-Path $repo '.cache/local-light'
 $stateFile = Join-Path $cache 'processes.json'
 $compilerPreferenceFile = Join-Path $cache 'compiler-enabled.txt'
+$aiPreferenceFile = Join-Path $cache 'ai-enabled.txt'
 New-Item -ItemType Directory -Force -Path $cache | Out-Null
 $node = (Get-Command node -ErrorAction Stop).Source
 $docker = (Get-Command docker -ErrorAction Stop).Source
@@ -150,9 +152,17 @@ try {
     }
 
     if ($Compiler -and $NoCompiler) { throw 'Choose either -Compiler or -NoCompiler.' }
+    if ($AiReview -and $NoAiReview) { throw 'Choose either -AiReview or -NoAiReview.' }
     $compilerEnabled = $Compiler -or (-not $NoCompiler -and (Test-Path -LiteralPath $compilerPreferenceFile) -and
         (Get-Content -LiteralPath $compilerPreferenceFile -Raw).Trim() -eq 'true')
+    $aiEnabled = $AiReview -or (-not $NoAiReview -and (Test-Path -LiteralPath $aiPreferenceFile) -and
+        (Get-Content -LiteralPath $aiPreferenceFile -Raw).Trim() -eq 'true')
     if ($Workers -contains 'manuscript-compile' -and -not $compilerEnabled) { throw 'Use -Compiler to enable the isolated compiler and its worker.' }
+    if ($compilerEnabled) { $Workers += 'manuscript-compile' }
+    if ($aiEnabled) { $Workers += @('ai-jobs', 'report', 'gaps', 'community-summary') }
+    $Workers = @($Workers | Select-Object -Unique)
+    $expectedProcesses = @('backend', 'web') + @($Workers | ForEach-Object { "worker-$_" })
+    if ($WatchSharedTypes) { $expectedProcesses += 'shared-types' }
 
     foreach ($required in @('.env', 'node_modules/tsx/dist/cli.mjs', 'node_modules/vite/bin/vite.js', 'node_modules/typescript/bin/tsc', 'apps/backend/src/generated/prisma/client.ts')) {
         if (-not (Test-Path -LiteralPath (Join-Path $repo $required))) { throw "Required file missing: $required. See docs/LOCAL_LIGHT_WINDOWS.md." }
@@ -163,16 +173,18 @@ try {
     $alive = @($rawState | Where-Object { $null -ne (Find-TrackedProcess $_) })
     if ($alive.Count -gt 0) {
         $serviceNames = @($alive | ForEach-Object { $_.Name })
-        $complete = $alive.Count -eq $rawState.Count -and 'backend' -in $serviceNames -and 'web' -in $serviceNames
-        $compilerWorkerRunning = 'worker-manuscript-compile' -in $serviceNames
+        $complete = $alive.Count -eq $rawState.Count -and
+            @(Compare-Object $expectedProcesses $serviceNames).Count -eq 0
         $compilerHealthy = -not $compilerEnabled -or ((Test-HttpReady 'http://127.0.0.1:8020/health') -and (Test-HttpReady 'http://127.0.0.1:8025/health'))
-        if (-not $complete -or $compilerEnabled -ne $compilerWorkerRunning -or -not $compilerHealthy -or
+        $reviewerRunning = Test-HttpReady 'http://127.0.0.1:8001/api/health'
+        if (-not $complete -or -not $compilerHealthy -or $aiEnabled -ne $reviewerRunning -or
             -not (Test-HttpReady 'http://127.0.0.1:4000/ready') -or -not (Test-HttpReady 'http://127.0.0.1:8080/')) {
             Write-Host 'Applying the local service configuration and restarting the tracked processes...'
             Stop-TrackedProcesses
         } else {
             ([string]$compilerEnabled).ToLowerInvariant() | Set-Content -LiteralPath $compilerPreferenceFile -Encoding UTF8
-            Write-Host 'Local mode is already running. Stop it first to change options.'
+            ([string]$aiEnabled).ToLowerInvariant() | Set-Content -LiteralPath $aiPreferenceFile -Encoding UTF8
+            Write-Host 'Local mode is already running with the requested services.'
             Show-Status
             return
         }
@@ -191,7 +203,7 @@ try {
     }
 
     $services = @('postgres', 'redis')
-    if ($AiReview) { $services += 'ai-reviewer' }
+    if ($aiEnabled) { $services += 'ai-reviewer' }
     if ($compilerEnabled) { $services += @('manuscript-compiler', 'manuscript-compiler-2025', 'manuscript-compiler-local-relay') }
     $running = Invoke-Docker @('ps', '--filter', 'label=com.docker.compose.project=lumi-gap', '--format', '{{json .}}')
     foreach ($line in $running) {
@@ -203,11 +215,13 @@ try {
     }
     $files = $composeFiles
     if ($compilerEnabled) { $files += @('-f', (Join-Path $repo 'apps/backend/compiler/compose.yml'), '-f', (Join-Path $PSScriptRoot 'local-light.compose.yml')) }
+    if ($aiEnabled) { $files += @('-f', (Join-Path $PSScriptRoot 'local-ai.compose.yml')) }
     Invoke-Docker (@('compose') + $files + @('up', '-d', '--no-deps', '--no-build', '--pull', 'never') + $services) | Out-Null
     if ($compilerEnabled) {
         Wait-Http 'http://127.0.0.1:8020/health'
         Wait-Http 'http://127.0.0.1:8025/health'
     }
+    if ($aiEnabled) { Wait-Http 'http://127.0.0.1:8001/api/health' }
 
     foreach ($port in @(4000, 8080)) {
         $listener = Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue
@@ -229,9 +243,8 @@ try {
     if ($compilerEnabled) {
         $env:MANUSCRIPT_COMPILER_URL = 'http://127.0.0.1:8020'
         $env:MANUSCRIPT_COMPILER_2025_URL = 'http://127.0.0.1:8025'
-        $Workers += 'manuscript-compile'
     }
-    if ($AiReview) { $Workers += 'ai-jobs' }
+    if ($aiEnabled) { $env:AI_REVIEWER_URL = 'http://127.0.0.1:8001' }
 
     try {
         if ($WatchSharedTypes) {
@@ -241,11 +254,12 @@ try {
         Wait-Http 'http://127.0.0.1:4000/ready'
         Start-Node 'web' (Join-Path $repo 'apps/web') @((Join-Path $repo 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', '8080', '--strictPort')
         Wait-Http 'http://127.0.0.1:8080/'
-        foreach ($worker in @($Workers | Select-Object -Unique)) {
+        foreach ($worker in $Workers) {
             $entryPoint = if ($worker -eq 'notifications') { 'notification' } else { $worker }
             Start-Node "worker-$worker" $backend @('--import', 'tsx', "src/workers/$entryPoint.worker.ts")
         }
         ([string]$compilerEnabled).ToLowerInvariant() | Set-Content -LiteralPath $compilerPreferenceFile -Encoding UTF8
+        ([string]$aiEnabled).ToLowerInvariant() | Set-Content -LiteralPath $aiPreferenceFile -Encoding UTF8
         Show-Status
         Write-Host 'Source updates now reload directly; Docker image rebuilds are unnecessary.'
     } catch { Stop-TrackedProcesses; throw }

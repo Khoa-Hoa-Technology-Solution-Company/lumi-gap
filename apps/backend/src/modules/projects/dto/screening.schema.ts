@@ -121,6 +121,21 @@ export const screeningReopenUnresolvedSchema = z.object({
   clientKey: z.string().uuid(),
 }).strict();
 
+export const screeningRescreenProposalSchema = z.object({
+  expectedVersion: z.number().int().nonnegative(),
+  reasonCategory: screeningRescreenReasonCategorySchema.optional(),
+  reason: text().min(5, "Cần ghi lý do đề xuất đánh giá lại (ít nhất 5 ký tự)"),
+  targetPhase: z.enum(["TITLE_ABSTRACT", "FULL_TEXT"]).optional(),
+  clientKey: z.string().uuid(),
+}).strict();
+
+export const screeningRescreenProposalRespondSchema = z.object({
+  expectedVersion: z.number().int().nonnegative(),
+  decision: z.enum(["APPROVE", "DECLINE"]),
+  note: text(1000).optional(),
+  clientKey: z.string().uuid(),
+}).strict();
+
 
 export const screeningRequestMoreInfoSchema = z.object({
   expectedVersion: z.number().int().nonnegative(),

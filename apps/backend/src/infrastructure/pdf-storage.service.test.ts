@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildPdfObjectKey, createDefaultPdfStorageService, createPdfStorageService, parseCloudinaryUri } from "./pdf-storage.service.js";
+import { env } from "../config/env.js";
 
 vi.mock("../config/env.js", () => ({
   env: {
@@ -102,5 +103,22 @@ describe("pdf storage service", () => {
 
     await expect(storage.getSignedDownloadUrl("cloudinary://other-cloud/papers/old.pdf")).resolves.toBeNull();
     await expect(storage.getSignedDownloadUrl("cloudinary://demo-cloud/")).resolves.toBeNull();
+  });
+
+  it("resolves old local PDF paths when uploads use R2 without accepting traversal", () => {
+    const storage = createDefaultPdfStorageService();
+    expect(storage.resolveLocalPath("/uploads/old-revision.pdf")).toMatch(/uploads[\\/]old-revision\.pdf$/);
+    expect(storage.resolveLocalPath("/uploads/../old-revision.pdf")).toBeNull();
+  });
+
+  it("reads existing R2 PDFs when new uploads use Cloudinary", async () => {
+    const original = env.STORAGE_PROVIDER;
+    env.STORAGE_PROVIDER = "cloudinary";
+    try {
+      const storage = createDefaultPdfStorageService();
+      expect(new URL((await storage.getSignedDownloadUrl("r2://papers-bucket/papers/old.pdf"))!).pathname).toBe("/papers/old.pdf");
+    } finally {
+      env.STORAGE_PROVIDER = original;
+    }
   });
 });

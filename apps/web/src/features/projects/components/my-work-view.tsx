@@ -114,13 +114,12 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
           const next = tabs[e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (index + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length]!.value;
           setActiveTab(next); document.getElementById(`${id}-${next}`)?.focus();
         }} className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap border-b-2 py-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-2 sm:px-1 sm:text-sm ${activeTab === tab.value ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
-        {tab.label}<span className={`rounded-full px-1.5 py-0.5 text-xs tabular-nums font-semibold ${
-          tab.value === "ACCEPTED" && tab.count > 0
+        {tab.label}<span className={`rounded-full px-1.5 py-0.5 text-xs tabular-nums font-semibold ${tab.value === "ACCEPTED" && tab.count > 0
             ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300"
             : tab.value === "TODO" && tab.count > 0
-            ? "bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
-            : "bg-muted text-muted-foreground"
-        }`}>{tab.count}</span>
+              ? "bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
+              : "bg-muted text-muted-foreground"
+          }`}>{tab.count}</span>
       </button>)}
     </div>
 
@@ -170,6 +169,43 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
 
     <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${activeTab}`} className="min-w-0">
       {activeTab === "TODO" ? <section aria-label="Cần tôi giải quyết" className="space-y-3">
+        {summary.pendingRescreenProposals && summary.pendingRescreenProposals.length > 0 && (
+          <div
+            role="status"
+            aria-label="Đề xuất đánh giá lại chờ duyệt"
+            className="rounded-lg border border-amber-500/35 bg-amber-500/[0.06] p-3.5 space-y-2 text-xs"
+          >
+            <p className="font-semibold text-foreground">
+              {summary.pendingRescreenProposals.length} đề xuất đánh giá lại đang chờ phê duyệt
+            </p>
+            <ul className="space-y-1.5">
+              {summary.pendingRescreenProposals.map(proposal => (
+                <li key={proposal.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/70 bg-background/80 px-2.5 py-2">
+                  <div className="min-w-0">
+                    <p className="font-medium text-foreground truncate">{proposal.paperTitle || "Bài báo"}</p>
+                    <p className="text-muted-foreground line-clamp-1">
+                      {proposal.proposedByName}: {proposal.reason}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 shrink-0 text-xs"
+                    onClick={() => onOpenPaper(proposal.paperId, { roundId: proposal.roundId, section: "review" })}
+                  >
+                    Xem & xử lý
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {summary.expiredClaims && summary.expiredClaims.length > 0 && (
+          <div role="status" className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            {summary.expiredClaims.length} suất đánh giá quá thời gian gia ân ({summary.claimGraceHours ?? 12} giờ) đã được tự động trả về hàng đợi để nhóm tiếp tục xử lý.
+          </div>
+        )}
         {filteredTasks.map(task => <ScreeningTaskCard key={task.roundId} projectId={projectId} summary={summary} task={task} now={now} readOnly={readOnly}
           onOpen={() => openTask(task)} />)}
         {filteredTasks.length === 0 && <div className="py-10 text-center">
@@ -178,8 +214,21 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
           <p className="mt-1 text-sm text-muted-foreground">{q || taskFilter !== "ALL" ? "Thử thay đổi bộ lọc hoặc từ khóa tìm kiếm." : `Bài có kết quả cuối cùng sẽ xuất hiện trong mục ${completedReviewsLabel}.`}</p>
         </div>}
         {!readOnly && !q && <div className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm">
-          <p className="text-muted-foreground">{summary.eligibleQueueCount > 0 ? `Có ${summary.eligibleQueueCount} bài báo đang chờ người đánh giá.` : "Hiện chưa có suất đánh giá phù hợp."}</p>
-          {summary.eligibleQueueCount > 0 ? <Button size="sm" variant="outline" onClick={() => void handleClaimNext()} disabled={command.isPending}>Nhận bài tiếp theo</Button> : <Button size="sm" variant="outline" onClick={() => onSwitchView("library")}>Mở Thư viện</Button>}
+          <div className="space-y-0.5">
+            <p className="text-muted-foreground">
+              {summary.claimLimitReached
+                ? `Bạn đang giữ tối đa ${summary.activeTimedClaimCount ?? summary.activeClaimLimit}/${summary.activeClaimLimit} bài trong hàng đợi. Hoàn tất hoặc trả bớt bài để nhận thêm.`
+                : summary.eligibleQueueCount > 0
+                  ? `Có ${summary.eligibleQueueCount} bài báo đang chờ người đánh giá.`
+                  : "Hiện chưa có suất đánh giá phù hợp."}
+            </p>
+            {typeof summary.activeClaimLimit === "number" && !summary.claimLimitReached && (
+              <p className="text-xs text-muted-foreground">
+                Đang giữ {summary.activeTimedClaimCount ?? 0}/{summary.activeClaimLimit} bài từ hàng đợi · Tự trả về hàng đợi sau {summary.claimGraceHours ?? 12} giờ quá hạn.
+              </p>
+            )}
+          </div>
+          {summary.eligibleQueueCount > 0 ? <Button size="sm" variant="outline" onClick={() => void handleClaimNext()} disabled={command.isPending || Boolean(summary.claimLimitReached)}>Nhận bài tiếp theo</Button> : <Button size="sm" variant="outline" onClick={() => onSwitchView("library")}>Mở Thư viện</Button>}
         </div>}
       </section> : activeTab === "ACCEPTED" ? <section aria-label="Các bài được chấp nhận" className="space-y-3">
         {filteredAccepted.map(item => {
@@ -199,8 +248,8 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
             evStatus === "COMPLETED"
               ? "Xem minh chứng"
               : evStatus === "AI_SUGGESTED" || evStatus === "IN_PROGRESS"
-              ? readOnly ? "Xem minh chứng" : "Tiếp tục phân tích"
-              : readOnly ? "Xem minh chứng" : "Phân tích bằng chứng";
+                ? readOnly ? "Xem minh chứng" : "Tiếp tục phân tích"
+                : readOnly ? "Xem minh chứng" : "Phân tích bằng chứng";
 
           const openReading = () => {
             onSequenceChange?.(acceptedSequence);
@@ -252,25 +301,24 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
 
               {ev && (
                 <span
-                  className={`inline-flex items-center gap-1 font-medium ${
-                    evStatus === "COMPLETED"
+                  className={`inline-flex items-center gap-1 font-medium ${evStatus === "COMPLETED"
                       ? "text-emerald-700 dark:text-emerald-400"
                       : evStatus === "AI_SUGGESTED"
-                      ? "text-amber-700 dark:text-amber-400"
-                      : evStatus === "IN_PROGRESS"
-                      ? "text-primary"
-                      : "text-muted-foreground"
-                  }`}
+                        ? "text-amber-700 dark:text-amber-400"
+                        : evStatus === "IN_PROGRESS"
+                          ? "text-primary"
+                          : "text-muted-foreground"
+                    }`}
                   data-evidence-status={evStatus}
                 >
                   {evStatus === "COMPLETED" && <CheckCircle2 size={12} aria-hidden="true" />}
                   {evStatus === "COMPLETED"
                     ? `Minh chứng: ${evVerified}/${evCount} đã kiểm chứng`
                     : evStatus === "AI_SUGGESTED"
-                    ? `Minh chứng: ${evCount} gợi ý AI · Cần kiểm chứng`
-                    : evStatus === "IN_PROGRESS"
-                    ? `Minh chứng: ${evCount} bản nháp / chờ kiểm chứng`
-                    : "Minh chứng: Chưa trích xuất"}
+                      ? `Minh chứng: ${evCount} gợi ý AI · Cần kiểm chứng`
+                      : evStatus === "IN_PROGRESS"
+                        ? `Minh chứng: ${evCount} bản nháp / chờ kiểm chứng`
+                        : "Minh chứng: Chưa trích xuất"}
                 </span>
               )}
 

@@ -40,20 +40,10 @@ it("resets the unsaved selection to the next mentor's actual share mode",async()
 it("requests and paginates feedback for only the opened paper",async()=>{
  mocks.feedback.mockImplementation(async(_project:string,_access:string,page:number)=>({items:[{id:"feedback-"+page,shareId:"share",authorName:"Mentor",body:page===1?"Newest paper comment":"Older paper comment"}],hasNext:page===1,page}));
  await render(<MentorSharedPaper projectId="project" accessId="access" resource={resource}/>);
- await act(async()=>{const element=host.querySelector('details')!;element.open=true;element.dispatchEvent(new Event('toggle'));});
- await vi.waitFor(async () => {
-  await act(async () => undefined);
-  expect(host.textContent).toContain("Newest paper comment");
- });
- expect(mocks.feedback).toHaveBeenCalledWith("project","access",1,"share");
-
- await act(async()=>button("Trang sau").click());
- await vi.waitFor(async () => {
-  await act(async () => undefined);
-  expect(host.textContent).toContain("Older paper comment");
- });
- expect(mocks.feedback).toHaveBeenCalledWith("project","access",2,"share");
- expect(host.textContent).not.toContain("Newest paper comment");
+ await act(async()=>{const element=host.querySelector('details')!;element.open=true;element.dispatchEvent(new Event('toggle'));});await flush();
+ expect(mocks.feedback).toHaveBeenCalledWith("project","access",1,"share");expect(host.textContent).toContain("Newest paper comment");
+ await act(async()=>button("Trang sau").click());await flush();expect(mocks.feedback).toHaveBeenCalledWith("project","access",2,"share");
+ expect(host.textContent).toContain("Older paper comment");expect(host.textContent).not.toContain("Newest paper comment");
 });
 
 it("hides revoke when the current member did not share the paper",async()=>{

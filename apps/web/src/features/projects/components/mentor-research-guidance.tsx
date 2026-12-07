@@ -154,20 +154,90 @@ export function MentorResearchGuidance({ projectId, entry, actorId, section = "p
 
   const renderReplyComposer = () => {
     if (!canReplyThread || !root) return null;
+    const isProgressReport = root.guidance?.type === "CHECK_IN";
+    const isResolved = ["RESOLVED", "REJECTED"].includes(root.status);
     return (
-      <form className="research-guidance-compose" onSubmit={async event => { event.preventDefault(); if (reply.trim() && await run("reply", { kind: root.guidance || !root.shareId ? "MESSAGE" : "COMMENT", body: reply.trim(), shareId: root.shareId, replyToId: root.id })) setReply(""); }}>
+      <form
+        className="research-guidance-compose"
+        onSubmit={async event => {
+          event.preventDefault();
+          if (reply.trim() && await run("reply", { kind: root.guidance || !root.shareId ? "MESSAGE" : "COMMENT", body: reply.trim(), shareId: root.shareId, replyToId: root.id })) {
+            setReply("");
+          }
+        }}
+      >
         <label>
-          {t("mentorGuidance.reply")}
-          <textarea maxLength={2000} rows={3} value={reply} onChange={event => setReply(event.target.value)} disabled={command.isPending} />
+          {isProgressReport
+            ? (!team
+                ? (vi ? "Nhận xét của giảng viên" : "Mentor review note")
+                : (vi ? "Ghi chú bổ sung cho báo cáo" : "Supplemental note for this report"))
+            : t("mentorGuidance.reply")}
+          <textarea
+            maxLength={2000}
+            rows={3}
+            placeholder={
+              isProgressReport
+                ? (!team
+                    ? (vi ? "Ghi nhận kết quả, góp ý hướng điều chỉnh cho kỳ tới (không bắt buộc nếu chỉ xác nhận đã xem)…" : "Share feedback or guidance for the next period (optional if acknowledging)…")
+                    : (vi ? "Bổ sung thông tin hoặc làm rõ điểm giảng viên yêu cầu…" : "Add clarification or supplemental update…"))
+                : undefined
+            }
+            value={reply}
+            onChange={event => setReply(event.target.value)}
+            disabled={command.isPending}
+          />
         </label>
         <div className="research-guidance-actions">
-          <Button type="submit" size="sm" disabled={!reply.trim() || command.isPending}>{t("mentorGuidance.sendReply")}</Button>
-          {team && !root.guidance?.taskProposal && (
-            <Button type="button" size="sm" variant="outline" disabled={reply.trim().length < 3 || command.isPending} onClick={async () => { if (await run("resolve", { expectedVersion: root.version, status: "RESOLVED", response: reply.trim() })) setReply(""); }}>
-              {t("mentorGuidance.resolve")}
-            </Button>
+          {isProgressReport && !team && !isResolved ? (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                disabled={command.isPending}
+                onClick={async () => {
+                  const reviewNote = reply.trim() || (vi ? "Đã xem và ghi nhận báo cáo tiến độ." : "Reviewed and acknowledged progress report.");
+                  if (await run("resolve", { expectedVersion: root.version, status: "RESOLVED", response: reviewNote })) {
+                    setReply("");
+                  }
+                }}
+              >
+                <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                {vi ? "Xác nhận đã xem & hoàn tất" : "Acknowledge & complete"}
+              </Button>
+              <Button type="submit" size="sm" variant="outline" disabled={!reply.trim() || command.isPending}>
+                {vi ? "Gửi nhận xét" : "Post review note"}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button type="submit" size="sm" disabled={!reply.trim() || command.isPending}>
+                {isProgressReport ? (vi ? "Gửi bổ sung" : "Add note") : t("mentorGuidance.sendReply")}
+              </Button>
+              {team && !root.guidance?.taskProposal && !isResolved && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={reply.trim().length < 3 || command.isPending}
+                  onClick={async () => {
+                    if (await run("resolve", { expectedVersion: root.version, status: "RESOLVED", response: reply.trim() })) {
+                      setReply("");
+                    }
+                  }}
+                >
+                  {t("mentorGuidance.resolve")}
+                </Button>
+              )}
+            </>
           )}
         </div>
+        {isProgressReport && (
+          <p className="mt-2 text-[11px] text-muted-foreground">
+            {vi
+              ? "Khung này dùng để lưu nhận xét & xác nhận báo cáo theo kỳ. Nếu cần trao đổi nhanh nhiều lượt, hãy dùng mục Tin nhắn."
+              : "Use this panel for periodic report review and acknowledgement. For back-and-forth discussion, use Messages."}
+          </p>
+        )}
       </form>
     );
   };
@@ -315,9 +385,14 @@ export function MentorResearchGuidance({ projectId, entry, actorId, section = "p
       )}
 
       {item.response && (
-        <p className="research-guidance-response">
-          <strong>{t("mentorGuidance.teamResponse")}: </strong>{item.response}
-        </p>
+        <div className="my-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3.5 py-2.5 text-sm">
+          <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+            {item.guidance?.type === "CHECK_IN"
+              ? (vi ? "Xác nhận & nhận xét hoàn tất" : "Review acknowledgement")
+              : t("mentorGuidance.teamResponse")}
+          </p>
+          <p className="mt-1 whitespace-pre-wrap text-foreground">{item.response}</p>
+        </div>
       )}
 
       {/* Authorized linked tasks (strictly separated statuses: Proposal vs Task vs Mentor feedback) */}
@@ -458,6 +533,16 @@ export function MentorResearchGuidance({ projectId, entry, actorId, section = "p
 
   const renderRightActions = () => (
     <div className="research-guidance-action-col">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          {root?.guidance?.type === "CHECK_IN"
+            ? (vi ? "Nhận xét & Xác nhận kỳ báo cáo" : "Report Review & Notes")
+            : (vi ? "Trao đổi liên quan" : "Related Replies")}
+        </h4>
+        {replies.length > 0 && (
+          <span className="text-[11px] text-muted-foreground">{replies.length}</span>
+        )}
+      </div>
       <ol className="research-guidance-replies">
         {replies.map(item => (
           <li key={item.id}>

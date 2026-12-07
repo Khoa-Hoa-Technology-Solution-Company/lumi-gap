@@ -78,7 +78,7 @@ vi.mock("@/i18n", () => ({
         "reviewWorkspace.revisionFirst.markAccepted": "Đạt yêu cầu",
         "reviewWorkspace.revisionFirst.markReopened": "Cần sửa tiếp",
         "reviewWorkspace.roundTab.previous": "Rà soát chỉnh sửa ({{count}})",
-        "reviewWorkspace.roundTab.current": "Đánh giá hiện tại",
+        "reviewWorkspace.modeTab.rubric": "Đánh giá theo tiêu chí",
         "reviewWorkspace.modeTab.feedback": "Góp ý bản thảo",
         "reviewWorkspace.priorRound.scoreBadge": "Vòng trước: {{score}}/{{max}}",
       };
@@ -389,7 +389,7 @@ describe("ReviewWorkspacePage — 3-PDF fix, Compare Mode, Revision-First & Stat
 
     // Switch to Rubric tab, verify prior reference "Vòng trước: 3/5" appears WITHOUT auto-selecting score, select score 4
     const rubricTab = Array.from(document.querySelectorAll('[role="tab"]')).find(el =>
-      el.textContent?.includes("Đánh giá hiện tại"),
+      el.textContent?.includes("Đánh giá theo tiêu chí"),
     ) as HTMLButtonElement;
     await act(async () => rubricTab.click());
     await act(async () => host.querySelector<HTMLButtonElement>(".rw-matrix-title-btn")!.click());
@@ -448,7 +448,7 @@ describe("ReviewWorkspacePage — 3-PDF fix, Compare Mode, Revision-First & Stat
     const workspace = makeRound2Workspace();
     await renderWorkspace(workspace);
     const rubricTab = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(b =>
-      b.textContent?.includes("Đánh giá hiện tại"),
+      b.textContent?.includes("Đánh giá theo tiêu chí"),
     )!;
     await act(async () => rubricTab.click());
     await act(async () => host.querySelector<HTMLButtonElement>(".rw-matrix-title-btn")!.click());

@@ -32,10 +32,11 @@ async function render(node: ReactNode = <ProjectGapDiscovery projectId="p" defau
 function button(text = "Analyze papers") { return [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.startsWith(text))!; }
 async function click(text?: string) { await act(async () => button(text).click()); await settle(); }
 
-it("shows the eligible count and one primary action without competing workflow tabs", async () => {
+it("shows the eligible count and keeps analysis as the primary action in the research workspace", async () => {
   await render(<ProjectResearchWorkspace projectId="p" readOnly={false}><ProjectGapDiscovery projectId="p" defaultTopic="Learning" /></ProjectResearchWorkspace>);
   expect(host.textContent).toContain("3 selected for analysis"); expect(host.querySelectorAll('input[type="checkbox"]')).toHaveLength(3); expect(host.querySelector('[aria-label="Search relevant papers"]')).not.toBeNull(); expect(button().disabled).toBe(false);
-  expect(host.querySelector("nav.research-step-nav")).toBeNull(); expect(host.textContent).not.toContain("New Gap Analysis");
+  expect(host.querySelector("nav.research-workspace-nav [aria-current=page]")?.textContent).toBe("Phân tích khoảng trống");
+  expect(host.textContent).not.toContain("New Gap Analysis");
   expect(mocks.library).toHaveBeenCalledWith("p", { state: "INCLUDED", page: 1, pageSize: 50, q: "" });
 });
 it("explains an empty literature scope, links Literature and disables analysis", async () => {

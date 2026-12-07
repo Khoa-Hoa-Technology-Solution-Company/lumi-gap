@@ -66,7 +66,8 @@ export const closureService = {
   /** POST /gaps/:gapId/checks — create the row, charge credits, enqueue; refund when anything fails. */
   async startCheck(sub: string, gapParam: string, body: StartGapClosureCheckDto): Promise<GapClosureCheckView> {
     const userId = await resolveUserId(sub);
-    const { gap } = await loadGapForUser(gapParam, userId);
+    const { gap, readOnly } = await loadGapForUser(gapParam, userId);
+    if (readOnly) throw AppError.conflict("Archived projects are read-only");
     if (gap.status !== "active") throw AppError.conflict("Only active gaps can start a closure check");
     const question = (body.question ?? gap.suggestedResearchQuestion ?? "").trim();
     if (!question) throw AppError.badRequest("This gap has no research question: provide `question` in the request");
@@ -145,7 +146,8 @@ export const closureService = {
   /** PATCH /checks/:checkId/documents/:docId */
   async reviewDocument(sub: string, checkId: string, docId: string, body: ReviewClosureDocumentDto): Promise<GapClosureDocumentView> {
     const userId = await resolveUserId(sub);
-    const { check, gap, level } = await loadCheckForUser(checkId, userId);
+    const { check, gap, level, readOnly } = await loadCheckForUser(checkId, userId);
+    if (readOnly) throw AppError.conflict("Archived projects are read-only");
     if (!isReviewableStatus(check.status)) throw AppError.conflict(`The check is ${check.status}: documents can be reviewed once screening has finished`);
     const prisma = getPrisma();
     const doc = await prisma.gapClosureDocument.findFirst({ where: { id: docId, checkId: check.id } });
@@ -191,9 +193,10 @@ export const closureService = {
   /** POST /checks/:checkId/decide — GAP checks only; the gap's creator or its project owner. */
   async decide(sub: string, checkId: string, body: DecideGapClosureDto): Promise<GapClosureCheckView> {
     const userId = await resolveUserId(sub);
-    const { check, gap, level } = await loadCheckForUser(checkId, userId);
+    const { check, gap, level, readOnly } = await loadCheckForUser(checkId, userId);
     if (!gap) throw AppError.badRequest("Only closure checks of a gap can be decided");
     if (level !== "manager") throw AppError.forbidden("Only the gap creator or the project owner can decide a closure check");
+    if (readOnly) throw AppError.conflict("Archived projects are read-only");
     if (!isDecidableStatus(check.status)) throw AppError.conflict(`The check is ${check.status}: it can be decided once screening has finished`);
 
     const prisma = getPrisma();

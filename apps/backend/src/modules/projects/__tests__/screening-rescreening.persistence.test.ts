@@ -437,10 +437,26 @@ describe.skipIf(!enabled).sequential("Re-screening & Decision Revision workflow 
       const ftView = await service.detail(f.projectId, revA, ftRound3.id);
       expect(ftView.canRescreenStages).toEqual(["FULL_TEXT", "TITLE_ABSTRACT"]);
 
-      const caseF = await rescreen(f, revA, ftRound3.id, {
+      const rescreenReason = {
         targetPhase: "TITLE_ABSTRACT",
         reasonCategory: "NEW_INFORMATION",
         reason: "Kiểm tra lại phạm vi nghiên cứu ngay từ vòng tóm tắt",
+      } as const;
+      expect(ftView.canReopenUnresolved).toBe(false);
+      expect(ftView.canProposeRescreen).toBe(true);
+      await expect(rescreen(f, revA, ftRound3.id, rescreenReason)).rejects.toMatchObject({ statusCode: 403 });
+
+      const proposal = await service.proposeRescreen(f.projectId, revA, ftRound3.id, {
+        ...rescreenReason,
+        expectedVersion: ftView.version,
+        clientKey: key(),
+      });
+      const ownerView = await service.detail(f.projectId, owner, ftRound3.id);
+      expect(ownerView.pendingRescreenProposal?.id).toBe(proposal.proposalId);
+      const caseF = await service.respondRescreenProposal(f.projectId, owner, ftRound3.id, proposal.proposalId, {
+        expectedVersion: ownerView.version,
+        decision: "APPROVE",
+        clientKey: key(),
       });
       const absRound4 = await service.detail(f.projectId, revA, caseF.roundId!);
       expect(absRound4.phase).toBe("TITLE_ABSTRACT");

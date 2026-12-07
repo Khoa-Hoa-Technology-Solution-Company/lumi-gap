@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { confirmAction } from "@/services/confirmation";
 import { useI18n } from "@/i18n";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Download, Plus, Search } from "lucide-react";
 import { MAX_MATRIX_CRITERIA, type EvidenceCaptureKind, type LiteratureMatrixQuery, type MatrixCriterion } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { researchApi } from "../api/project-research.api";
 import { useResearchCommand, useResearchResource } from "../hooks/use-project-research";
 import { MATRIX_BUILT_IN_LABELS, matrixToCsv } from "../literature-matrix-csv";
+import { buildEvidenceParams } from "../utils/literature-navigation";
 import { VerificationBadge } from "./research-evidence-detail";
 import { WorkspaceError, WorkspaceLoading } from "./workspace-common";
 import "../research-evidence.css";
@@ -33,6 +34,7 @@ const BUILT_IN = Object.entries(MATRIX_BUILT_IN_LABELS) as Array<[keyof typeof M
  * extraction itself, so every cell is versioned and goes through the same human review.
  */
 export function LiteratureMatrixView({ projectId, readOnly }: { projectId: string; readOnly: boolean }) {
+  const [params] = useSearchParams();
   const [status, setStatus] = useState<NonNullable<LiteratureMatrixQuery["status"]>>("VERIFIED");
   const [questionId, setQuestion] = useState(""), [theme, setTheme] = useState(""), [search, setSearch] = useState(""), [q, setQ] = useState("");
   const [managing, setManaging] = useState(false);
@@ -61,7 +63,7 @@ export function LiteratureMatrixView({ projectId, readOnly }: { projectId: strin
         <table className="evidence-table matrix-table" style={{ minWidth: `${420 + (BUILT_IN.length + data.criteria.length) * 180}px` }}>
           <thead><tr><th scope="col">Bài báo</th>{BUILT_IN.map(([key, label]) => <th key={key} scope="col">{label}</th>)}{data.criteria.map((column) => <th key={column.id} scope="col" title={column.description || undefined} className="matrix-custom-column">{column.label}</th>)}<th scope="col">Kiểm chứng</th></tr></thead>
           <tbody>{data.rows.map((row) => <tr key={row.evidenceId}>
-            <th scope="row"><Link className="research-source-link" to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=evidence&evidence=${encodeURIComponent(row.evidenceId)}&from=matrix`}>{row.paperTitle}</Link><p className="evidence-meta">{row.publicationYear ?? "Không rõ năm"}{row.limitationIds.length ? ` · thuộc ${row.limitationIds.length} hạn chế` : ""}</p></th>
+            <th scope="row"><Link className="research-source-link" to={{ search: `?${buildEvidenceParams(params, { surface: "gaps", evidenceId: row.evidenceId, from: "matrix" })}` }}>{row.paperTitle}</Link><p className="evidence-meta">{row.publicationYear ?? "Không rõ năm"}{row.limitationIds.length ? ` · thuộc ${row.limitationIds.length} hạn chế` : ""}</p></th>
             {BUILT_IN.map(([key]) => (
               <td key={key}>
                 {key === "claim" && row.evidenceKind && row.evidenceKind !== "FINDING" && (

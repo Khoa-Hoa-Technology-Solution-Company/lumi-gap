@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { useI18n } from "@/i18n";
 import { canLeaveWorkspace } from "./workspace-common";
 import { CollaborativeLibrary } from "./collaborative-library";
@@ -8,8 +8,6 @@ import { ScreeningQueueView } from "./screening-queue-view";
 import { MyProposalsView } from "./my-proposals-view";
 import { ScreeningWorkspace } from "./screening-workspace";
 import { ResearchEvidence } from "./research-evidence";
-import { LiteratureMatrixView } from "./literature-matrix";
-import { ResearchLimitations } from "./research-limitations";
 import { LiteratureTopicClustersView } from "./literature-topic-clusters";
 import { ReadingPaperModal } from "./reading-paper-modal";
 import { Button } from "@/components/ui/button";
@@ -18,15 +16,13 @@ import {
   buildEvidenceParams,
   buildLiteratureViewParams,
   buildPaperEvidenceIntent,
+  isProjectResearchAnalysisView,
   resolvePrimaryLiteratureTab,
   type EvidenceIntentStatus,
   type PrimaryLiteratureTab,
 } from "../utils/literature-navigation";
 import "../project-research.css";
 import { ProjectMentorAction } from "./project-mentor-action";
-
-/** Toggle to re-enable the advanced Literature Analysis tab (Clusters / Matrix / Limitations) when ready. */
-const SHOW_ANALYSIS_TAB = false;
 
 const PRIMARY_TABS: Array<{
   id: PrimaryLiteratureTab;
@@ -37,22 +33,12 @@ const PRIMARY_TABS: Array<{
   { id: "my-work", targetView: "my-work", label: "Việc của tôi" },
   { id: "queue", targetView: "queue", label: "Hàng đợi đánh giá" },
   { id: "library", targetView: "library", label: "Thư viện" },
-  ...(SHOW_ANALYSIS_TAB
-    ? [
-        {
-          id: "analysis" as const,
-          targetView: "clusters",
-          label: "Phân tích tài liệu",
-          title: "Phân cụm theo chủ đề, phương pháp và so sánh bài báo",
-        },
-      ]
-    : []),
-];
-
-const ANALYSIS_SUBTABS = [
-  { view: "clusters", label: "Chủ đề & So sánh" },
-  { view: "matrix", label: "Ma trận tài liệu" },
-  { view: "limitations", label: "Hạn chế nghiên cứu" },
+  {
+    id: "analysis",
+    targetView: "clusters",
+    label: "Phân tích tài liệu",
+    title: "Phân cụm theo chủ đề, phương pháp và so sánh bài báo",
+  },
 ];
 
 const QUEUE_SUBTABS = [
@@ -74,7 +60,6 @@ export function ResearchLiterature({
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
   const primaryTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const analysisTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const queueTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   // Actual subview comes from the `view` URL search param (defaults to "my-work").
@@ -155,6 +140,10 @@ export function ResearchLiterature({
     if (id === "library") return <BookOpen size={15} className="tab-icon" aria-hidden="true" />;
     return <FolderKanban size={15} className="tab-icon" aria-hidden="true" />;
   };
+
+  if (isProjectResearchAnalysisView(view)) {
+    return <Navigate replace to={{ search: `?${buildLiteratureViewParams(params, view)}` }} />;
+  }
 
   const activePrimaryTabButtonId = `literature-primary-tab-${primaryTab}`;
 
@@ -269,37 +258,18 @@ export function ResearchLiterature({
         </div>
       )}
 
-      {/* Analysis Workspace Header */}
-      {primaryTab === "analysis" && (
-        <div className="analysis-workspace-chrome">
-          <header className="analysis-workspace-header">
-            <h2 className="analysis-workspace-title">Phân tích tài liệu</h2>
-            <p className="analysis-workspace-subtitle">
-              So sánh các công trình, tổng hợp bằng chứng và xác định hạn chế để phát triển hướng nghiên cứu.
-            </p>
-          </header>
-          <div className="analysis-subnav-bar papers-subnav-bar">
-            <nav role="tablist" aria-label="Phân tích tài liệu" className="papers-subnav-tabs">
-              {ANALYSIS_SUBTABS.map((tab, index) => (
-                <button key={tab.view} ref={el => { analysisTabRefs.current[index] = el; }}
-                  type="button" role="tab" aria-selected={view === tab.view}
-                  aria-controls="research-literature-tabpanel" tabIndex={view === tab.view ? 0 : -1}
-                  className={`papers-subnav-tab ${view === tab.view ? "active" : ""}`}
-                  onClick={() => void change(tab.view)}
-                  onKeyDown={event => handleTabKeyDown(event, index, analysisTabRefs.current, ANALYSIS_SUBTABS.map(item => ({ targetView: item.view })))}>{tab.label}</button>
-              ))}
-            </nav>
-          </div>
-        </div>
-      )}
-
       {view === "evidence" && !params.get("extract") && !params.get("paper") && (() => {
         const fromView = params.get("from");
+        if (fromView && params.has("evidence") && isProjectResearchAnalysisView(fromView)) return null;
         const returnTarget = fromView && ["my-work", "library", "clusters", "matrix", "limitations", "queue"].includes(fromView) ? fromView : "my-work";
         const returnLabel =
           returnTarget === "library"
             ? "Quay lại Thư viện"
-            : returnTarget === "clusters" || returnTarget === "matrix" || returnTarget === "limitations"
+            : returnTarget === "matrix"
+            ? "Quay lại Ma trận tài liệu"
+            : returnTarget === "limitations"
+            ? "Quay lại Hạn chế"
+            : returnTarget === "clusters"
             ? "Quay lại Phân tích tài liệu"
             : returnTarget === "queue"
             ? "Quay lại Hàng đợi"
@@ -363,17 +333,16 @@ export function ResearchLiterature({
           <ScreeningWorkspace key={`screening-${projectId}`} projectId={projectId} readOnly={readOnly} />
         ) : view === "evidence" ? (
           <ResearchEvidence projectId={projectId} readOnly={readOnly} />
-        ) : view === "matrix" ? (
-          <LiteratureMatrixView projectId={projectId} readOnly={readOnly} />
-        ) : view === "limitations" ? (
-          <ResearchLimitations projectId={projectId} readOnly={readOnly} />
         ) : primaryTab === "analysis" ? (
-          <LiteratureTopicClustersView
-            key={`clusters-${projectId}`}
-            projectId={projectId}
-            readOnly={readOnly}
-            onOpenPaper={openPaper}
-          />
+          <section aria-labelledby="literature-clusters-heading">
+            <h2 id="literature-clusters-heading" className="mb-3 text-base font-semibold">Chủ đề và so sánh</h2>
+            <LiteratureTopicClustersView
+              key={`clusters-${projectId}`}
+              projectId={projectId}
+              readOnly={readOnly}
+              onOpenPaper={openPaper}
+            />
+          </section>
         ) : (
           children
         )}

@@ -109,14 +109,13 @@ export const academicProfileController = {
   async ownVerificationEvidenceFile(req: Request, res: Response) {
     const sourceId = typeof req.query.sourceId === "string" ? req.query.sourceId : undefined;
     const location = await academicProfileService.ownVerificationEvidenceFileLocation(req.params.requestId as string, req.user!.sub, sourceId);
+    const bytes = location.kind === "remote" ? await location.read() : null;
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.type(location.mimeType).setHeader("Content-Disposition", "attachment; filename=verification-evidence");
     await auditService.log("academic_profile.verification.evidence_accessed", { userId: req.user!.sub, targetTableName: "verification_evidence", targetRecordId: req.params.requestId as string });
     if (location.kind === "local") { res.sendFile(path.basename(location.path), { root: path.dirname(location.path) }); return; }
-    const upstream = await fetch(location.url, { signal: AbortSignal.timeout(15_000) });
-    if (!upstream.ok) throw AppError.notFound("Verification evidence is unavailable or has been removed");
-    res.send(Buffer.from(await upstream.arrayBuffer()));
+    res.send(bytes);
   },
   async institutionalEmailStatus(req: Request, res: Response) {
     res.json({ success: true, data: await institutionalEmailVerificationService.status(req.user!.sub) });
@@ -170,11 +169,9 @@ export const academicProfileController = {
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     const extension = location.mimeType === "image/png" ? "png" : location.mimeType === "image/jpeg" ? "jpg" : "pdf";
-    if (location.kind === "redirect") {
+    if (location.kind === "remote") {
+      const bytes = await location.read();
       await auditService.log("academic_profile.verification.evidence_accessed", { userId: adminId, targetTableName: "verification_evidence", targetRecordId: req.params.requestId as string });
-      const upstream = await fetch(location.url, { signal: AbortSignal.timeout(15_000) });
-      if (!upstream.ok) throw AppError.notFound("Verification evidence is unavailable or has been removed");
-      const bytes = Buffer.from(await upstream.arrayBuffer());
       res.type(location.mimeType).setHeader("Content-Disposition", `attachment; filename=verification-evidence.${extension}`);
       res.send(bytes);
       return;

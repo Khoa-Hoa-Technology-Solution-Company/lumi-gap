@@ -188,6 +188,12 @@ export function ScreeningTaskCard({ projectId, summary, task, onOpen, href, now,
       {task.kind === "REVIEW" && claim?.canRelease && <Button size="sm" variant="ghost" disabled={command.isPending} onClick={() => void changeClaim("release")}>Trả lại hàng đợi</Button>}
     </> : <CardAction onOpen={onOpen} href={href} secondary>Xem lại bài</CardAction>}>
     {!expired && <p className="screening-paper-card-next-step"><strong>{canAct ? "Việc của bạn" : "Bước tiếp theo"}</strong><span>{instruction}</span></p>}
+    {expired && task.kind === "REVIEW" && claim?.graceEndsAt && (
+      <p className="screening-paper-card-next-step">
+        <strong>Thời gian gia ân</strong>
+        <span>Nộp phiếu hoặc gia hạn +24h trước {new Date(claim.graceEndsAt).toLocaleString("vi-VN")} trước khi hệ thống tự trả bài về hàng đợi.</span>
+      </p>
+    )}
     {evaluation && !hasPublicBallots && <EvaluationSummary item={evaluation} paper={paper} />}
     {["DISCUSSION", "CONSENSUS", "STATEMENT", "ADJUDICATION"].includes(task.kind) && <PublicBallots paper={paper} />}
     <ScreeningError error={command.error} />
