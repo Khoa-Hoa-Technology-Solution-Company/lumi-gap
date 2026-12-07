@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
+import { isAxiosError } from "axios";
 import { Link } from "react-router-dom";
 import type { GapAssessment, QuestionFacets } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
@@ -22,32 +23,158 @@ export function ResearchGapEvaluation({ projectId, gapId, mentor = false }: { pr
   const command = useResearchCommand(projectId), [status, setStatus] = useState<GapAssessment>("IN_REVIEW"), [rationale, setRationale] = useState(""), [evidenceId, setEvidenceId] = useState(""), [kind, setKind] = useState("SUPPORTING"), [explanation, setExplanation] = useState(""), [question, setQuestion] = useState(""), [clientKey, setClientKey] = useState(() => crypto.randomUUID()), [edit, setEdit] = useState<{ title: string; description: string; rationale: string; scope: string; assumptions: string; suggestedResearchQuestion: string; questionFacets: QuestionFacets; expectedVersion: number } | null>(null);
   const [assessmentVersion, setAssessmentVersion] = useState<number | null>(null), [linkVersion, setLinkVersion] = useState<number | null>(null), [questionVersion, setQuestionVersion] = useState<number | null>(null), [draftPlanVersion, setDraftPlanVersion] = useState<number | null>(null), [evidenceVersion, setEvidenceVersion] = useState<number | null>(null);
   const [confirmedSources, setConfirmedSources] = useState<Array<{ id: string; version: number }>>([]);
+  const [commandArea, setCommandArea] = useState<"assessment" | "question" | null>(null);
+  const feasibilityDetails = useRef<HTMLDetailsElement>(null);
+  const feasibilityId = useId();
   useUnsavedWorkspace(Boolean(rationale || explanation || question || edit));
   if (view.isLoading) return <WorkspaceLoading />;
   if (view.isError || !view.data) return <WorkspaceError error={view.error} retry={() => void view.refetch()} />;
-  const { gap, evidence, questions, history } = view.data, canEdit = !mentor && Boolean(plan.data?.canEdit);
+  const { gap, evidence, feasibility, questions, history } = view.data;
+  const canEdit = !mentor && Boolean(plan.data?.canEdit);
   const closed = gap.closureStatus === "CLOSED";
+  const teamSupportsGap = gap.assessmentStatus === "TEAM_SUPPORTED";
   const awaitingReview = evidence.filter(item => item.discovery && !item.reviewed && item.reviewState === "PENDING");
-  const missingConfirmation = status === "TEAM_SUPPORTED" && awaitingReview.some(item => !confirmedSources.some(selection => selection.id === item.evidenceItemId && selection.version === item.evidenceVersion));
-  const link = async () => { const selected = accepted.data?.items.find(item => item.id === evidenceId); if (!selected) return; try { await command.mutateAsync(() => researchApi.linkEvidence(projectId, gapId, { evidenceItemId: selected.id, expectedEvidenceVersion: evidenceVersion ?? selected.version, expectedVersion: linkVersion ?? gap.version, kind, explanation })); setExplanation(""); setEvidenceId(""); setLinkVersion(null); } catch { /* Preserve input. */ } };
-  const derive = async () => { try { await command.mutateAsync(() => researchApi.deriveQuestion(projectId, gapId, { text: question, expectedVersion: questionVersion ?? gap.version, expectedPlanVersion: draftPlanVersion ?? plan.data?.version, clientKey })); setQuestion(""); setQuestionVersion(null); setDraftPlanVersion(null); setClientKey(crypto.randomUUID()); } catch { /* Preserve the question. */ } };
+  const supporting = status === "TEAM_SUPPORTED";
+  const feasibilityBlocker = !feasibility?.count ? "Record a feasibility assessment before recording team support"
+    : feasibility.verdict === "NOT_FEASIBLE" ? "The team assessed this candidate as not feasible. Narrow its scope or revise the assessment before recording team support" : null;
+  const missingConfirmation = supporting && awaitingReview.some(item => !confirmedSources.some(selection => selection.id === item.evidenceItemId && selection.version === item.evidenceVersion));
+  const assessmentBlocked = command.isPending || rationale.trim().length < 3 || missingConfirmation || (supporting && (closed || feasibilityBlocker !== null));
+  const planVersion = plan.data?.version;
+  const staleQuestion = (questionVersion !== null && questionVersion !== gap.version) || (draftPlanVersion !== null && draftPlanVersion !== planVersion);
+  const questionBlocked = command.isPending || closed || !teamSupportsGap || question.trim().length < 3 || planVersion === undefined || staleQuestion;
+  const showFeasibility = () => {
+    const section = feasibilityDetails.current;
+    if (!section) return;
+    section.open = true;
+    section.querySelector("summary")?.focus();
+  };
+  const link = async () => { const selected = accepted.data?.items.find(item => item.id === evidenceId); if (!selected) return; setCommandArea(null); try { await command.mutateAsync(() => researchApi.linkEvidence(projectId, gapId, { evidenceItemId: selected.id, expectedEvidenceVersion: evidenceVersion ?? selected.version, expectedVersion: linkVersion ?? gap.version, kind, explanation })); setExplanation(""); setEvidenceId(""); setLinkVersion(null); } catch { /* Preserve input. */ } };
+  const assess = async () => {
+    if (assessmentBlocked) return;
+    setCommandArea("assessment");
+    try {
+      await command.mutateAsync(() => researchApi.assessGap(projectId, gapId, {
+        status, rationale, expectedVersion: assessmentVersion ?? gap.version,
+        ...(supporting && confirmedSources.length ? { reviewedEvidence: confirmedSources } : {}),
+      }));
+      setRationale("");
+      setAssessmentVersion(null);
+      setConfirmedSources([]);
+    } catch { /* Preserve the assessment draft. */ }
+  };
+  const changeQuestion = (text: string) => {
+    setQuestion(text);
+    setQuestionVersion(version => text.trim() ? version ?? (teamSupportsGap ? gap.version : null) : null);
+    setDraftPlanVersion(version => text.trim() ? version ?? planVersion ?? null : null);
+  };
+  const useCurrentQuestionVersions = () => {
+    if (commandArea === "question") command.reset();
+    setQuestionVersion(gap.version);
+    setDraftPlanVersion(planVersion ?? null);
+  };
+  const derive = async () => {
+    if (questionBlocked || planVersion === undefined) return;
+    const expectedVersion = questionVersion ?? gap.version;
+    const expectedPlanVersion = draftPlanVersion ?? planVersion;
+    setCommandArea("question");
+    setQuestionVersion(expectedVersion);
+    setDraftPlanVersion(expectedPlanVersion);
+    try {
+      await command.mutateAsync(() => researchApi.deriveQuestion(projectId, gapId, {
+        text: question, expectedVersion, expectedPlanVersion, clientKey,
+      }));
+      setQuestion("");
+      setQuestionVersion(null);
+      setDraftPlanVersion(null);
+      setClientKey(crypto.randomUUID());
+    } catch (error) {
+      if (isAxiosError(error) && error.response?.status === 409) {
+        void Promise.all([view.refetch(), plan.refetch()]);
+      }
+    }
+  };
   return <section className="research-gap-evaluation" data-no-i18n>{mentor && <><h3>{gap.title}</h3><p>{gap.description}</p><p className="research-help">{gap.rationale}</p></>}<h3>{t("Team evaluation")}</h3><p className="research-help">{t("A team-supported candidate is a research direction, not scientific proof. Search for contradictory studies before drawing conclusions.")}</p><span className="research-state">{t(assessmentLabels[gap.assessmentStatus])} · v{gap.version}</span>{gap.assessmentRationale && <p>{gap.assessmentRationale}</p>}
     {closed && <p className="research-notice" role="status">{t("A closure check found an answer. Revise this candidate before continuing.")}</p>}
     {gap.scope && <><h4>{t("Research scope")}</h4><p>{gap.scope}</p></>}{gap.assumptions && <><h4>{t("Assumptions and limitations")}</h4><p>{gap.assumptions}</p></>}
     {!mentor && gap.analysisId && <CandidateDiscoveryResults projectId={projectId} analysisId={gap.analysisId} />}
     {!!view.data.relatedLiterature?.length && <details><summary>{t("Related literature")}</summary><p className="research-help">{t("Suggested sources are reading leads. They become reviewed evidence only after extraction and human acceptance.")}</p>{view.data.relatedLiterature.map(source => <p key={source.paperId}>{mentor ? <span>{source.title}</span> : <Link className="research-source-link" to={`/papers/${encodeURIComponent(source.paperId)}`}>{source.title}</Link>}{source.publicationYear ? ` · ${source.publicationYear}` : ""}</p>)}</details>}
     {!!view.data.limitations?.length && <div className="research-notice"><h4>Hình thành từ hạn chế của tài liệu</h4>{view.data.limitations.map(item => <p key={item.id}>{item.statement} <span className="research-help">· {item.paperCount} bài báo cùng nêu</span></p>)}</div>}
-    <details><summary>Đánh giá khả thi <VerdictBadge verdict={view.data.feasibility?.verdict ?? null} /></summary><FeasibilityPanel projectId={projectId} kind="GAP" targetId={gap.id} readOnly={mentor || !canEdit} /></details>
+    <details ref={feasibilityDetails} id={feasibilityId}><summary>{t("Feasibility assessment")} <VerdictBadge verdict={feasibility?.verdict ?? null} /></summary><FeasibilityPanel projectId={projectId} kind="GAP" targetId={gap.id} readOnly={mentor || !canEdit} /></details>
     {["SUPPORTING", "COUNTER"].map(relation => <div key={relation}><h4>{t(relation === "SUPPORTING" ? "Supporting evidence" : "Counterevidence")}</h4>{evidence.filter(item => item.evidenceKind === relation).map(item => <div key={item.id} className="research-evidence-link">{mentor ? <strong>{item.sourceTitle}</strong> : <Link className="research-source-link" to={`/papers/${encodeURIComponent(item.paperId)}`}>{item.sourceTitle}</Link>}{item.excerpt && <p>{item.excerpt}</p>}<p>{item.explanation}</p>{item.claim && <p><strong>{t("AI interpretation")}: </strong>{item.claim}</p>}{item.methodology && <p>{t("Methods")}: {item.methodology}</p>}{item.limitations && <p>{t("Limitations")}: {item.limitations}</p>}<small>{t(item.reviewed ? "Pinned human-reviewed extraction" : item.discovery ? "AI extraction awaiting source review" : "Legacy extraction, human review not recorded")}</small>{item.sourceChanged && <p className="research-notice">{t("The source or extraction changed. Review and link the current accepted revision before using this candidate.")}</p>}</div>)}{!evidence.some(item => item.evidenceKind === relation) && <p className="research-help">{t(relation === "SUPPORTING" ? "No supporting extraction linked yet." : "No counterevidence linked. This does not mean none exists.")}</p>}</div>)}
     {canEdit && <>
       <details><summary>{t("Link reviewed evidence")}</summary><label>{t("Accepted extraction")}<select value={evidenceId} onChange={e => { setLinkVersion(value => value ?? gap.version); setEvidenceId(e.target.value); setEvidenceVersion(accepted.data?.items.find(item => item.id === e.target.value)?.version ?? null); }}><option value="">{t("Choose evidence")}</option>{accepted.data?.items.map(item => <option key={item.id} value={item.id}>{item.claim}</option>)}</select></label><label>{t("Evidence relation")}<select value={kind} onChange={e => { setLinkVersion(value => value ?? gap.version); setKind(e.target.value); }}><option value="SUPPORTING">{t("Supporting evidence")}</option><option value="COUNTER">{t("Counterevidence")}</option></select></label><label>{t("Why this source supports or challenges the claim")}<textarea value={explanation} maxLength={5000} onChange={e => { setLinkVersion(value => value ?? gap.version); setExplanation(e.target.value); }} /></label><Button disabled={command.isPending || !evidenceId || explanation.trim().length < 3} onClick={() => void link()}>{t("Link evidence revision")}</Button>{accepted.isError && <WorkspaceError error={accepted.error} />}<p className="research-help"><Link to={`/projects/${projectId}?tab=papers&view=evidence`}>{t("Open evidence matrix")}</Link></p></details>
-      <details><summary>{t("Record team assessment")}</summary>{status === "TEAM_SUPPORTED" && (!view.data.feasibility?.count || view.data.feasibility.verdict === "NOT_FEASIBLE") && <p role="status" className="evidence-warning">Cần ít nhất một đánh giá khả thi, và kết luận của nhóm không phải "Chưa khả thi", trước khi ghi nhận nhóm ủng hộ.</p>}<label>{t("Assessment")}<select value={status} onChange={e => { setAssessmentVersion(value => value ?? gap.version); setStatus(e.target.value as GapAssessment); }}>{Object.entries(assessmentLabels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label><label>{t("Assessment rationale")}<textarea value={rationale} maxLength={5000} onChange={e => { setAssessmentVersion(value => value ?? gap.version); setRationale(e.target.value); }} /></label>{status === "TEAM_SUPPORTED" && awaitingReview.length > 0 && <fieldset><legend>{t("Confirm source evidence before supporting this candidate")}</legend><p className="research-help">{t("Read the quotations and AI interpretations above. Confirm only sources you have checked against the original paper.")}</p>{awaitingReview.map(item => <label key={item.id} className="gap-source-confirm"><input type="checkbox" disabled={item.sourceChanged} checked={confirmedSources.some(source => source.id === item.evidenceItemId && source.version === item.evidenceVersion)} onChange={event => { setAssessmentVersion(value => value ?? gap.version); setConfirmedSources(current => event.target.checked && item.evidenceItemId && item.evidenceVersion ? [...current, { id: item.evidenceItemId, version: item.evidenceVersion }] : current.filter(source => source.id !== item.evidenceItemId)); }} /><span>{t("I checked this source and its interpretation")}: {item.sourceTitle}</span></label>)}</fieldset>}<Button disabled={command.isPending || rationale.trim().length < 3 || missingConfirmation || (closed && status === "TEAM_SUPPORTED")} onClick={async () => { try { await command.mutateAsync(() => researchApi.assessGap(projectId, gapId, { status, rationale, expectedVersion: assessmentVersion ?? gap.version, ...(status === "TEAM_SUPPORTED" && confirmedSources.length ? { reviewedEvidence: confirmedSources } : {}) })); setRationale(""); setAssessmentVersion(null); setConfirmedSources([]); } catch { /* Preserve rationale. */ } }}>{t("Save team assessment")}</Button></details>
+      <details>
+        <summary>{t("Record team assessment")}</summary>
+        <div className="research-form">
+          <label>{t("Assessment")}
+            <select value={status} onChange={event => {
+              setAssessmentVersion(version => version ?? gap.version);
+              setStatus(event.target.value as GapAssessment);
+            }}>
+              {Object.entries(assessmentLabels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
+            </select>
+          </label>
+          <label>{t("Assessment rationale")}
+            <textarea value={rationale} maxLength={5000} onChange={event => {
+              setAssessmentVersion(version => version ?? gap.version);
+              setRationale(event.target.value);
+            }} />
+          </label>
+          {supporting && awaitingReview.length > 0 && (
+            <fieldset>
+              <legend>{t("Confirm source evidence before supporting this candidate")}</legend>
+              <p className="research-help">{t("Read the quotations and AI interpretations above. Confirm only sources you have checked against the original paper.")}</p>
+              {awaitingReview.map(item => (
+                <label key={item.id} className="gap-source-confirm">
+                  <input type="checkbox" disabled={item.sourceChanged}
+                    checked={confirmedSources.some(source => source.id === item.evidenceItemId && source.version === item.evidenceVersion)}
+                    onChange={event => {
+                      setAssessmentVersion(version => version ?? gap.version);
+                      setConfirmedSources(current => event.target.checked && item.evidenceItemId && item.evidenceVersion
+                        ? [...current, { id: item.evidenceItemId, version: item.evidenceVersion }]
+                        : current.filter(source => source.id !== item.evidenceItemId));
+                    }} />
+                  <span>{t("I checked this source and its interpretation")}: {item.sourceTitle}</span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+          {supporting && feasibilityBlocker && (
+            <div className="space-y-2">
+              <p role="status" className="evidence-warning">{t(feasibilityBlocker)}</p>
+              <Button type="button" size="sm" variant="outline" aria-controls={feasibilityId} onClick={showFeasibility}>
+                {t("Open feasibility assessment")}
+              </Button>
+            </div>
+          )}
+          <Button disabled={assessmentBlocked} onClick={() => void assess()}>{t("Save team assessment")}</Button>
+          {command.isError && commandArea === "assessment" && <WorkspaceError error={command.error} showBadRequest />}
+        </div>
+      </details>
       <details><summary>{t("Revise gap candidate")}</summary>{!edit ? <Button variant="outline" onClick={() => setEdit({ title: gap.title, description: gap.description, rationale: gap.rationale, scope: gap.scope ?? "", assumptions: gap.assumptions, suggestedResearchQuestion: gap.suggestedResearchQuestion ?? "", questionFacets: gap.questionFacets ?? {}, expectedVersion: gap.version })}>{t("Edit candidate")}</Button> : <div className="research-form">{([['title', 'Candidate title'], ['description', 'Gap claim'], ['rationale', 'Why the gap might exist'], ['scope', 'Research scope'], ['assumptions', 'Assumptions and limitations'], ['suggestedResearchQuestion', 'Research question']] as const).map(([key, label]) => <label key={key}>{t(label)}<textarea value={edit[key]} maxLength={key === "title" ? 200 : key === "suggestedResearchQuestion" ? 1000 : 10000} onChange={e => setEdit(value => value ? { ...value, [key]: e.target.value } : value)} /></label>)}
         <fieldset className="space-y-2"><legend>{t("PICOC facets (optional)")}</legend>
           <FacetInputs value={edit.questionFacets} onChange={questionFacets => setEdit(value => value ? { ...value, questionFacets } : value)} idPrefix={`project-gap-${gapId}`} disabled={command.isPending} />
         </fieldset>
-        <Button disabled={command.isPending} onClick={async () => { try { await command.mutateAsync(() => researchApi.reviseGap(projectId, gapId, edit)); setEdit(null); } catch { /* Keep the original edit version. */ } }}>{t("Save candidate revision")}</Button></div>}</details>
-      <details><summary>{t("Derive a research question")}</summary><p className="research-help">{t("Requires team support and current accepted evidence. The question keeps a link to this exact gap and evidence revision.")}</p><label>{t("Research question")}<Input value={question} maxLength={1000} onChange={e => { setQuestionVersion(value => value ?? gap.version); setDraftPlanVersion(value => value ?? plan.data?.version ?? null); setQuestion(e.target.value); }} /></label><Button disabled={command.isPending || closed || gap.assessmentStatus !== "TEAM_SUPPORTED" || question.trim().length < 3 || !plan.data} onClick={() => void derive()}>{t("Add question to research plan")}</Button></details>
+        <Button disabled={command.isPending} onClick={async () => { setCommandArea(null); try { await command.mutateAsync(() => researchApi.reviseGap(projectId, gapId, edit)); setEdit(null); } catch { /* Keep the original edit version. */ } }}>{t("Save candidate revision")}</Button></div>}</details>
+      <details>
+        <summary>{t("Derive a research question")}</summary>
+        <div className="research-form">
+          {!closed && !teamSupportsGap && <p role="status" className="research-help">{t("Save team support before adding a question to the plan.")}</p>}
+          <label>{t("Research question")}
+            <Input value={question} maxLength={1000} onChange={event => changeQuestion(event.target.value)} />
+          </label>
+          {teamSupportsGap && !closed && staleQuestion && (
+            <div className="space-y-2">
+              <p role="status" className="evidence-warning">{t("The gap or plan changed while you were drafting. Review the latest versions before using this question.")}</p>
+              <Button type="button" size="sm" variant="outline" disabled={command.isPending || planVersion === undefined} onClick={useCurrentQuestionVersions}>
+                {t("Use current gap and plan versions")}
+              </Button>
+            </div>
+          )}
+          <Button disabled={questionBlocked} onClick={() => void derive()}>{t("Add question to research plan")}</Button>
+          {command.isError && commandArea === "question" && <WorkspaceError error={command.error} showBadRequest />}
+        </div>
+      </details>
       <div className="research-actions"><Link className="research-source-link" to={`/projects/${projectId}?tab=chat&discussion=new&targetGap=${gapId}`}>{t("Request teammate review")}</Link><Link className="research-source-link" to={`/projects/${projectId}?tab=support&view=mentors&guidance=1&guidanceKind=GAP&guidanceResource=${gapId}`}>{t("Request mentor feedback")}</Link></div>
     </>}
     {!!view.data.discussions?.length && <div><h4>{t("Team discussion")}</h4>{view.data.discussions.map(thread => <p key={thread.id}><Link to={`/projects/${projectId}?tab=chat&discussion=${thread.id}`}>{thread.title}</Link> · {t(thread.status === "RESOLVED" ? "Resolved" : "Open")}</p>)}</div>}
@@ -55,7 +182,7 @@ export function ResearchGapEvaluation({ projectId, gapId, mentor = false }: { pr
     {!!view.data.guidance?.length && <details><summary>{t("Mentor feedback on this candidate")}</summary>{view.data.guidance.map(item => <div key={item.id} className="research-history"><strong>{item.author} · v{item.gapVersion}</strong><small> · {t(item.attribution === "MENTOR" ? "Mentor" : "Project team")}</small><p>{item.note}</p></div>)}</details>}
     {!!questions.length && <><h4>{t("Questions derived from this candidate")}</h4>{questions.map(item => <p key={item.id}>{mentor ? <span>{item.text}</span> : <Link to={`/projects/${projectId}?tab=gaps&research=questions`}>{item.text}</Link>}{item.sourceGapVersion && <small> · v{item.sourceGapVersion}</small>}</p>)}</>}
     <details><summary>{t("Candidate revision history")}</summary>{history.map(row => <div key={row.id} className="research-history"><strong>v{row.version} · {String(row.snapshot.title ?? "")}</strong><p>{String(row.snapshot.assessmentRationale || row.snapshot.description || "")}</p><small>{row.createdAt}</small></div>)}</details>
-    {command.isError && <WorkspaceError error={command.error} />}
+    {command.isError && commandArea === null && <WorkspaceError error={command.error} />}
   </section>;
 }
 
