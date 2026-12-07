@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Archive, ArrowLeft, Check, Circle, Info, Loader2, RefreshCw } from "lucide-react";
+import { Archive, ArrowLeft, Check, Circle, Info, Loader2, RefreshCw, Sparkles } from "lucide-react";
 import type { ResearchBrief, ResearchBriefQuestion, ResearchBriefSelectedQuestion } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,7 +11,7 @@ import { truncateAtWord } from "../truncate-at-word";
 import { formatForecastProbability } from "@/features/trends/components/forecast-tab";
 import { cn } from "@/utils/cn";
 import { coverageSummary, LENS_KEYS } from "@/features/trends/coverage-format";
-import { useComputeBriefCoverage, useCreateProjectFromBrief, useResearchBrief, useUpdateResearchBrief } from "../hooks/use-research-briefs";
+import { useComputeBriefCoverage, useCreateProjectFromBrief, useGenerateBriefQuestions, useResearchBrief, useUpdateResearchBrief } from "../hooks/use-research-briefs";
 
 type StepState = "todo" | "running" | "done";
 type Translate = ReturnType<typeof useI18n>["t"];
@@ -60,6 +60,7 @@ function StepSection({ number, title, state, children }: { number: number; title
 
 function QuestionStep({ brief, locked }: { brief: ResearchBrief; locked: boolean }) {
   const { t } = useI18n();
+  const converted = brief.status === "CONVERTED";
   const update = useUpdateResearchBrief(brief.id);
   const selected = brief.selectedQuestion;
   const [draft, setDraft] = useState(selected?.question ?? "");
@@ -78,19 +79,67 @@ function QuestionStep({ brief, locked }: { brief: ResearchBrief; locked: boolean
     save({ ...rest, edited: false });
   };
   const trimmed = draft.trim();
+  const generate = useGenerateBriefQuestions(brief.id);
+  const [noSeeds, setNoSeeds] = useState(false);
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const inFlight = brief.questionsStatus === "queued" || brief.questionsStatus === "running";
+  const hasAi = brief.questionsStatus === "ready";
+  const runGenerate = () => {
+    setNoSeeds(false);
+    setRequestError(null);
+    generate.mutate(undefined, {
+      onSuccess: (result) => { if (!result.queued && result.reason === "no_seed_papers") setNoSeeds(true); },
+      onError: (error) => setRequestError(errorInfo(error).message ?? t("Brief questions request failed")),
+    });
+  };
+  const seedTitle = new Map(brief.seedPapers.map((paper) => [paper.id, paper.title]));
   return (
     <StepSection number={1} title={t("Research question")} state={selected ? "done" : "todo"}>
       <p className="text-sm text-foreground-2">{t("Pick one question to work on. You can edit it.")}</p>
+      {!converted && (
+        <div className="space-y-2">
+          <Button type="button" size="sm" variant="outline" onClick={runGenerate} disabled={generate.isPending || inFlight}>
+            {generate.isPending || inFlight ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
+            {hasAi ? t("Brief questions regenerate") : t("Brief questions generate")}
+          </Button>
+          <p className="text-xs text-muted-foreground">{t("Brief questions explainer")}</p>
+        </div>
+      )}
+      {inFlight && (
+        <p role="status" className="flex items-center gap-2 text-sm text-foreground-2">
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />{t("Brief questions drafting")}
+        </p>
+      )}
+      {brief.questionsStatus === "failed" && (
+        <div role="alert" className="space-y-1 rounded-lg border border-border bg-destructive/10 px-3 py-2 text-sm">
+          <p className="text-destructive">{brief.questionsError ?? t("Brief questions failed generic")}</p>
+          <p className="text-xs text-foreground-2">{t("Brief questions refunded")}</p>
+        </div>
+      )}
+      {noSeeds && <p role="status" className="text-sm text-foreground-2">{t("Brief questions no seed papers")}</p>}
+      {requestError && <p role="alert" className="text-sm text-destructive">{requestError}</p>}
       <ul className="grid gap-3">
         {brief.questions.map((candidate) => {
           const isSelected = selected?.question === candidate.question;
+          const linked = candidate.paperIds.filter((paperId) => seedTitle.has(paperId));
           return (
-            <li key={candidate.question} className={cn("rounded-lg border p-3", isSelected ? "border-primary bg-primary-soft" : "border-border")} data-selected={isSelected}>
+            <li key={candidate.question} className={cn("rounded-lg border p-3", isSelected ? "border-primary bg-primary-soft" : "border-border")} data-selected={isSelected} data-origin={candidate.origin}>
+              <span className={cn("mb-1.5 inline-block rounded-pill px-2 py-0.5 text-xs font-medium", candidate.origin === "ai" ? "bg-primary-soft text-primary" : "bg-surface-3 text-foreground-2")} data-no-i18n>
+                {candidate.origin === "ai" ? t("Brief question origin ai") : t("Brief question origin template")}
+              </span>
               <p className="text-sm font-medium text-foreground" lang={brief.language}>{candidate.question}</p>
               <dl className="mt-2 space-y-1.5 text-xs leading-relaxed text-foreground-2">
                 <div><dt className="inline font-semibold">{t("Scope")}: </dt><dd className="inline" lang={brief.language}>{candidate.scope}</dd></div>
                 <div><dt className="inline font-semibold">{t("Evidence to look for")}: </dt><dd className="inline" lang={brief.language}>{candidate.evidenceToSeek}</dd></div>
+                {candidate.whyNow.trim() && <div><dt className="inline font-semibold">{t("Brief question why now")}: </dt><dd className="inline" lang={brief.language}>{candidate.whyNow}</dd></div>}
               </dl>
+              {linked.length > 0 && (
+                <ul className="mt-2 space-y-0.5 text-xs" aria-label={t("Brief question linked papers")}>
+                  {linked.map((paperId) => (
+                    <li key={paperId}><Link to={`/papers/${paperId}`} className="break-words font-medium text-primary hover:underline">{seedTitle.get(paperId)}</Link></li>
+                  ))}
+                </ul>
+              )}
               <Button
                 type="button"
                 size="sm"
@@ -100,7 +149,7 @@ function QuestionStep({ brief, locked }: { brief: ResearchBrief; locked: boolean
                 disabled={locked || update.isPending}
                 onClick={() => select(candidate)}
               >
-                {isSelected ? t("Question selected") : t("Select this question")}
+                <span data-no-i18n>{isSelected ? t("Question selected") : t("Select this question")}</span>
               </Button>
             </li>
           );

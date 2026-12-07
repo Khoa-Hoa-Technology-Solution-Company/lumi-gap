@@ -7,7 +7,7 @@ const PROJECT = "44444444-4444-4444-8444-444444444444";
 
 const mocks = vi.hoisted(() => ({
   prisma: {
-    researchBrief: { findFirst: vi.fn(), create: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
+    researchBrief: { findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
     trendForecastRun: { findFirst: vi.fn() },
     trendForecastTopic: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn() },
     paper: { findMany: vi.fn() },
@@ -22,7 +22,15 @@ const mocks = vi.hoisted(() => ({
   createSnapshot: vi.fn(),
   follow: vi.fn(),
   fetchCoverage: vi.fn(),
+  charge: vi.fn(),
+  refund: vi.fn(),
+  queueAdd: vi.fn(),
+  generateJson: vi.fn(),
 }));
+vi.mock("../../credits/credit.service.js", () => ({ creditService: { chargeCreditsChecked: mocks.charge, refundCreditsOnce: mocks.refund } }));
+vi.mock("../../../infrastructure/queue.js", () => ({ aiJobsQueue: { add: mocks.queueAdd } }));
+vi.mock("../../user-ai/user-ai.runtime.js", () => ({ aiModel: () => "test-model", withUserAi: (_user: string, op: () => unknown) => op() }));
+vi.mock("../../llm/llm.run.js", () => ({ cachedGenerateJSON: mocks.generateJson }));
 vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => mocks.prisma }));
 vi.mock("../../trends/trend.service.js", () => ({ findUserId: (id: string) => Promise.resolve(id) }));
 vi.mock("../../retrieval/retriever.js", () => ({ retrieve: vi.fn().mockResolvedValue([]) }));
@@ -36,7 +44,8 @@ vi.mock("../../trends/trend-forecast-coverage.js", async (importOriginal) => ({
   fetchTopicLensCoverage: mocks.fetchCoverage,
 }));
 
-import { researchBriefService } from "../research-brief.service.js";
+import { researchBriefQuestionsJob, researchBriefService } from "../research-brief.service.js";
+import { LlmContentError } from "../../llm/gemini.client.js";
 import { OpenAlexBudgetError } from "../../trends/trend.openalex-client.js";
 
 const now = new Date("2026-12-07T00:00:00Z");
@@ -45,7 +54,8 @@ function row(overrides: Record<string, unknown> = {}) {
   return {
     id: BRIEF, ownerId: OWNER, status: "DRAFT", sourceKind: "FORECAST_TOPIC", forecastRunId: RUN, topicId: "T1", topicName: "Graph learning", subfieldName: "AI",
     directionKind: null, language: "vi", sourceSnapshot: { probability: 0.4 }, seedPaperIds: [], questions: [], selectedQuestion: null, coverage: null,
-    gapAnalysisId: null, projectId: null, createdAt: now, updatedAt: now, ...overrides,
+    gapAnalysisId: null, projectId: null, createdAt: now, updatedAt: now,
+    questionsStatus: "template", questionsError: null, questionsCreditTxId: null, questionsRequestedAt: null, ...overrides,
   };
 }
 
@@ -171,6 +181,117 @@ describe("researchBriefService", () => {
       const result = await researchBriefService.computeCoverage(OWNER, BRIEF);
       expect(result.unavailableReason).toBe("openalex_budget_exhausted");
       expect(mocks.prisma.researchBrief.update.mock.calls[0]![0].data.coverage).toEqual([]);
+    });
+  });
+
+  describe("AI questions", () => {
+    const SEED = "55555555-5555-4555-8555-555555555555";
+    const SEED2 = "66666666-6666-4666-8666-666666666666";
+    const TX = "77777777-7777-4777-8777-777777777777";
+    const snapshot = { decisionYear: 2025, horizon: 2, probability: 0.62, outlook: "possible", signals: { firstHalfShareChangePct: 12.4, lastYearShareChangePct: 8, longTrendPctPerYear: 3, neighborShareChangePct: 1, secondaryAttentionChangePct: 2, acceleration: "same", papersLastYear: 40 } };
+    const template = { question: "Does X hold in practice?", scope: "s", evidenceToSeek: "e", whyNow: "", paperIds: [], kind: "reproducibility", origin: "template" };
+    const queuedRow = (overrides: Record<string, unknown> = {}) => row({ seedPaperIds: [SEED, SEED2], sourceSnapshot: snapshot, directionKind: "reproducibility", questions: [template], questionsStatus: "queued", questionsCreditTxId: TX, ...overrides });
+    const aiOutput = { questions: [
+      { question: "Can method A be reproduced on dataset B?", scope: "dataset B", whyNow: "Share may rise by 12.4%.", evidenceToSeek: "replications", paperIds: ["P1"], kind: "reproducibility" },
+      { question: "Does method A transfer to setting C?", scope: "setting C", whyNow: "", evidenceToSeek: "benchmarks", paperIds: ["P2"], kind: "reproducibility" },
+    ] };
+
+    beforeEach(() => {
+      mocks.charge.mockResolvedValue({ id: TX });
+      mocks.queueAdd.mockResolvedValue(undefined);
+      mocks.prisma.researchBrief.updateMany.mockResolvedValue({ count: 1 });
+    });
+
+    it("does not queue or charge a brief without seed papers", async () => {
+      mocks.prisma.researchBrief.findFirst.mockResolvedValue(row());
+      const result = await researchBriefService.requestQuestions(OWNER, BRIEF);
+      expect(result).toMatchObject({ queued: false, reason: "no_seed_papers", creditCost: 0 });
+      expect(mocks.charge).not.toHaveBeenCalled();
+      expect(mocks.queueAdd).not.toHaveBeenCalled();
+    });
+
+    it("refuses a converted brief and a brief already generating", async () => {
+      mocks.prisma.researchBrief.findFirst.mockResolvedValueOnce(row({ status: "CONVERTED", projectId: PROJECT }));
+      await expect(researchBriefService.requestQuestions(OWNER, BRIEF)).rejects.toMatchObject({ statusCode: 409 });
+      mocks.prisma.researchBrief.findFirst.mockResolvedValueOnce(row({ seedPaperIds: [SEED], questionsStatus: "queued" }));
+      await expect(researchBriefService.requestQuestions(OWNER, BRIEF)).rejects.toMatchObject({ statusCode: 409 });
+      expect(mocks.charge).not.toHaveBeenCalled();
+    });
+
+    it("charges, marks queued and enqueues the job", async () => {
+      mocks.prisma.researchBrief.findFirst.mockResolvedValue(row({ seedPaperIds: [SEED] }));
+      const result = await researchBriefService.requestQuestions(OWNER, BRIEF);
+      expect(result).toMatchObject({ queued: true, reason: null, creditCost: 5 });
+      expect(mocks.charge).toHaveBeenCalledWith(expect.objectContaining({ userId: OWNER, action: "generate_brief_questions", amount: 5, targetKind: "research_brief", targetId: BRIEF }));
+      expect(mocks.prisma.researchBrief.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ questionsStatus: "queued", questionsCreditTxId: TX }) }));
+      expect(mocks.queueAdd).toHaveBeenCalledWith("research-brief-questions", { briefId: BRIEF }, expect.objectContaining({ jobId: expect.stringContaining(`brief-questions-${BRIEF}-`) }));
+    });
+
+    it("refunds and conflicts when the conditional claim loses a race", async () => {
+      mocks.prisma.researchBrief.findFirst.mockResolvedValue(row({ seedPaperIds: [SEED] }));
+      mocks.prisma.researchBrief.updateMany.mockResolvedValue({ count: 0 });
+      await expect(researchBriefService.requestQuestions(OWNER, BRIEF)).rejects.toMatchObject({ statusCode: 409 });
+      expect(mocks.refund).toHaveBeenCalledWith(expect.objectContaining({ transactionId: TX }));
+      expect(mocks.queueAdd).not.toHaveBeenCalled();
+    });
+
+    it("refunds and marks failed when the enqueue fails", async () => {
+      mocks.prisma.researchBrief.findFirst.mockResolvedValue(row({ seedPaperIds: [SEED] }));
+      mocks.queueAdd.mockRejectedValue(new Error("redis down"));
+      await expect(researchBriefService.requestQuestions(OWNER, BRIEF)).rejects.toThrow("redis down");
+      expect(mocks.refund).toHaveBeenCalledWith(expect.objectContaining({ transactionId: TX }));
+      expect(mocks.prisma.researchBrief.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ questionsStatus: "failed" }) }));
+    });
+
+    describe("process", () => {
+      beforeEach(() => {
+        mocks.prisma.researchBrief.findUnique.mockResolvedValue(queuedRow());
+        mocks.prisma.paper.findMany.mockResolvedValue([
+          { id: SEED, legacyMongoId: null, title: "Paper one", publicationYear: 2024, abstractText: "abstract one" },
+          { id: SEED2, legacyMongoId: null, title: "Paper two", publicationYear: 2023, abstractText: "abstract two" },
+        ]);
+        // Mimic cachedGenerateJSON: run validate on the output.
+        mocks.generateJson.mockImplementation(async (args: { validate: (value: unknown) => unknown }) => args.validate(aiOutput));
+      });
+
+      it("skips a brief it cannot claim", async () => {
+        mocks.prisma.researchBrief.updateMany.mockResolvedValue({ count: 0 });
+        await researchBriefQuestionsJob.process(BRIEF);
+        expect(mocks.generateJson).not.toHaveBeenCalled();
+      });
+
+      it("writes ai questions before the template and keeps the charge on a cache miss", async () => {
+        await researchBriefQuestionsJob.process(BRIEF);
+        const call = mocks.prisma.researchBrief.updateMany.mock.calls.find(([arg]) => arg.data.questionsStatus === "ready")![0];
+        const questions = call.data.questions as Array<{ origin: string; paperIds: string[] }>;
+        expect(questions.map((item) => item.origin)).toEqual(["ai", "ai", "template"]);
+        expect(questions[0]!.paperIds).toEqual([SEED]);
+        expect(mocks.refund).not.toHaveBeenCalled();
+      });
+
+      it("refunds when the answer came from the cache", async () => {
+        mocks.generateJson.mockImplementation(async (args: { validate: (value: unknown) => unknown; onCacheHit: () => void }) => { args.onCacheHit(); return args.validate(aiOutput); });
+        await researchBriefQuestionsJob.process(BRIEF);
+        expect(mocks.refund).toHaveBeenCalledTimes(1);
+        expect(mocks.refund).toHaveBeenCalledWith(expect.objectContaining({ transactionId: TX }));
+      });
+
+      it("asks again once, then marks failed and refunds once", async () => {
+        mocks.generateJson.mockImplementation(async (args: { validate: (value: unknown) => unknown }) => args.validate({ questions: [{ question: "x" }] }));
+        await researchBriefQuestionsJob.process(BRIEF);
+        expect(mocks.generateJson).toHaveBeenCalledTimes(2);
+        expect(mocks.generateJson.mock.calls[1]![0].bypassCache).toBe(true);
+        const failed = mocks.prisma.researchBrief.updateMany.mock.calls.find(([arg]) => arg.data.questionsStatus === "failed")![0];
+        expect(failed.data).toMatchObject({ questionsStatus: "failed", questionsCreditTxId: null });
+        expect(mocks.refund).toHaveBeenCalledTimes(1);
+      });
+
+      it("does not refund twice when the failure update was already claimed", async () => {
+        mocks.generateJson.mockRejectedValue(new LlmContentError("bad"));
+        mocks.prisma.researchBrief.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValue({ count: 0 });
+        await researchBriefQuestionsJob.process(BRIEF);
+        expect(mocks.refund).not.toHaveBeenCalled();
+      });
     });
   });
 });

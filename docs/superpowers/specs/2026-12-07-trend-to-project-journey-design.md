@@ -153,6 +153,13 @@ Cache trúng thì hoàn như Gaps.
 
 Người dùng chọn một phương án hoặc sửa tay (`PATCH`, `edited: true`). Câu đã sửa vẫn đi tiếp được.
 
+**Đã làm (khác bản thiết kế ở chỗ chạy job):** không thêm loại job vào `AI_JOB_TYPES`/`ai_runs`. Trạng thái nằm ngay trên
+brief (`questions_status` = template | queued | running | ready | failed, `questions_error`, `questions_credit_tx_id`,
+migration `20261207220000_research_brief_questions`), job có tên riêng trên hàng đợi `ai-jobs`. Lý do: web chỉ cần poll
+`GET /research-briefs/:id`, hoàn credit gắn với brief, không phải sửa luồng chung của AI run. Câu hỏi AI đứng trước,
+câu mẫu vẫn giữ ở cuối danh sách để người dùng chọn. Job không để BullMQ tự thử lại; lỗi sau lần hỏi lại thì `failed`
+và hoàn credit một lần.
+
 ### 4.2 Bước 4a — Độ phủ tài liệu và điểm cơ hội (không LLM)
 
 Trả lời câu "trong chủ đề này, đã có bao nhiêu bài làm đúng loại câu hỏi này?". Ít bài phủ trong một chủ đề đang lên
@@ -321,7 +328,7 @@ pnpm --filter backend runtime:audit:postgres
 | 3 | Độ phủ lăng kính (thuần + OpenAlex) + test | `modules/trends/trend-forecast-coverage.ts` | ✅ bộ từ khóa `lens-terms-v1`, 7 test |
 | 4 | Worker forecast ghi coverage cho các hướng | `trend-forecast.service.ts` | ✅ `fillCoverage()` chạy sau mỗi lần dự đoán, dừng khi hết ngân sách OpenAlex; chạy bù bằng `pnpm --filter backend forecast:coverage` (local: 28/28 hướng) |
 | 5 | Module research-briefs: tạo, đọc, sửa, coverage theo yêu cầu | `modules/research-briefs/*`, `routes/index.ts` | ✅ tạo/đọc/sửa/danh sách, bài khởi đầu gộp trùng; brief chép độ phủ từ dự đoán khi tạo; `POST /research-briefs/:id/coverage` đếm lăng kính còn thiếu trên OpenAlex, không lùi về kho local |
-| 6 | Sinh câu hỏi: prompt + validator + AI job + credit | `research-brief.prompt.ts`, `ai-jobs/*`, `credits/credit-policy.ts` | ⬜ |
+| 6 | Sinh câu hỏi: prompt + validator + AI job + credit | `research-brief.prompt.ts`, `ai-jobs.worker.ts`, `credits/credit-policy.ts` | ✅ prompt `research-brief-questions-v2` + validator (số ngoài METRICS, id lạ, thiếu rào đón, khẳng định khoảng trống, trùng câu mẫu; tên tắt P1..P5 lỡ viết trong câu được thay bằng tên bài), job trên `ai-jobs`, 5 credit, hoàn khi lỗi hoặc trúng cache; đã chạy thật trên local |
 | 7 | Gap Analysis nhận `briefId` | `gaps/dto/gaps.schema.ts`, `gaps.service.ts` | ✅ |
 | 8 | Tạo dự án từ brief (transaction) | `research-brief.service.ts`, tách thân `projectService.createProject` | ✅ qua hook `afterCreate` (ghi chú bản demo ở §4.4) |
 | 9 | Web: tab Dự đoán (góc nhìn, hai trục, nút Phát triển) | `features/trends/components/*` | ✅ nút "Phát triển", hai trục (xác suất + độ phủ so với trung vị lăng kính), nhãn cơ hội, sắp xếp/lọc, góc nhìn Khám phá / Theo vùng tôi chọn; trang brief có mục độ phủ và nút "Tính độ phủ" (đã chạy thử trên trình duyệt) |

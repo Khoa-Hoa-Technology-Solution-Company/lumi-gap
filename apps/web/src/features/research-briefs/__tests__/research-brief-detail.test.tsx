@@ -8,12 +8,13 @@ import { I18nProvider } from "@/i18n";
 import { loadDictionary } from "@/i18n/locales";
 import { ResearchBriefDetail, buildGapAnalysisUrl } from "../components/research-brief-detail";
 
-const hooks = vi.hoisted(() => ({ brief: undefined as unknown, update: vi.fn(), createProject: vi.fn(), compute: vi.fn(), computePending: false }));
+const hooks = vi.hoisted(() => ({ brief: undefined as unknown, update: vi.fn(), createProject: vi.fn(), compute: vi.fn(), computePending: false, generate: vi.fn(), generatePending: false }));
 
 vi.mock("../hooks/use-research-briefs", () => ({
   useResearchBrief: () => ({ data: hooks.brief, isLoading: false, isError: false, refetch: vi.fn() }),
   useUpdateResearchBrief: () => ({ mutate: hooks.update, isPending: false }),
   useCreateProjectFromBrief: () => ({ mutate: hooks.createProject, isPending: false }),
+  useGenerateBriefQuestions: () => ({ mutate: hooks.generate, isPending: hooks.generatePending }),
   useComputeBriefCoverage: () => ({ mutate: hooks.compute, isPending: hooks.computePending }),
 }));
 
@@ -32,6 +33,7 @@ function makeBrief(over: Partial<ResearchBrief> = {}): ResearchBrief {
       { question: "Does it transfer?", scope: "One method", evidenceToSeek: "Two datasets", whyNow: "", paperIds: ["p1"], kind: "transfer", origin: "template" },
       { question: "Is it reproducible?", scope: "One dataset", evidenceToSeek: "Replications", whyNow: "", paperIds: [], kind: "reproducibility", origin: "template" },
     ],
+    questionsStatus: "template", questionsError: null,
     selectedQuestion: null, gapAnalysis: null, projectId: null, coverage: [],
     createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z",
     ...over,
@@ -130,6 +132,82 @@ describe("ResearchBriefDetail", () => {
     expect(row.textContent).toContain("transfer learning, cross-dataset");
     expect(container.textContent).toContain("not a verdict on what is missing");
     expect(button(container, "Recompute")).toBeTruthy();
+    done();
+  });
+
+  it("offers AI question suggestions with the credit cost and relabels once ready", async () => {
+    hooks.generate.mockClear();
+    const first = await mount(makeBrief());
+    expect(first.container.textContent).toContain("does not decide whether a gap exists");
+    act(() => button(first.container, "Suggest topic-specific questions (5 credits)")!.click());
+    expect(hooks.generate).toHaveBeenCalledTimes(1);
+    first.done();
+
+    const ready = await mount(makeBrief({ questionsStatus: "ready" }));
+    expect(button(ready.container, "Suggest again (5 credits)")).toBeTruthy();
+    ready.done();
+  });
+
+  it("disables the button and shows progress while questions are queued or running", async () => {
+    for (const status of ["queued", "running"] as const) {
+      const { container, done } = await mount(makeBrief({ questionsStatus: status }));
+      expect((button(container, "Suggest topic-specific questions (5 credits)") as HTMLButtonElement).disabled).toBe(true);
+      expect(container.querySelector('[role="status"]')?.textContent).toContain("Drafting questions from the seed papers…");
+      done();
+    }
+    hooks.generatePending = true;
+    const pending = await mount(makeBrief());
+    expect((button(pending.container, "Suggest topic-specific questions (5 credits)") as HTMLButtonElement).disabled).toBe(true);
+    hooks.generatePending = false;
+    pending.done();
+  });
+
+  it("shows the failure message and says credits were refunded", async () => {
+    const { container, done } = await mount(makeBrief({ questionsStatus: "failed", questionsError: "Model timed out" }));
+    const alert = container.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain("Model timed out");
+    expect(alert.textContent).toContain("Could not draft questions; your credits were refunded.");
+    done();
+  });
+
+  it("explains when there are no seed papers", async () => {
+    hooks.generate.mockImplementation((_: unknown, options: { onSuccess: (r: unknown) => void }) => options.onSuccess({ brief: makeBrief(), queued: false, reason: "no_seed_papers", creditCost: 5 }));
+    const { container, done } = await mount(makeBrief());
+    act(() => button(container, "Suggest topic-specific questions (5 credits)")!.click());
+    expect(container.textContent).toContain("No seed papers in the corpus for this topic yet");
+    hooks.generate.mockReset();
+    done();
+  });
+
+  it("shows the API error message when the request is rejected", async () => {
+    hooks.generate.mockImplementation((_: unknown, options: { onError: (e: unknown) => void }) => options.onError({ response: { status: 402, data: { error: { message: "Not enough credits" } } } }));
+    const { container, done } = await mount(makeBrief());
+    act(() => button(container, "Suggest topic-specific questions (5 credits)")!.click());
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe("Not enough credits");
+    hooks.generate.mockReset();
+    done();
+  });
+
+  it("marks AI questions, shows why now and links the seed papers", async () => {
+    const { container, done } = await mount(makeBrief({
+      questionsStatus: "ready",
+      questions: [
+        { question: "Which federated methods transfer?", scope: "s", evidenceToSeek: "e", whyNow: "Forecast is rising", paperIds: ["p1"], kind: "transfer", origin: "ai" },
+        { question: "Is it reproducible?", scope: "s", evidenceToSeek: "e", whyNow: "", paperIds: [], kind: "reproducibility", origin: "template" },
+      ],
+    }));
+    const [ai, template] = Array.from(container.querySelectorAll("li[data-origin]"));
+    expect(ai!.textContent).toContain("AI");
+    expect(ai!.textContent).toContain("Why now: Forecast is rising");
+    expect(ai!.querySelector('a[href="/papers/p1"]')?.textContent).toBe("A seed paper");
+    expect(template!.textContent).toContain("Template");
+    expect(template!.textContent).not.toContain("Why now");
+    done();
+  });
+
+  it("hides question suggestions once converted", async () => {
+    const { container, done } = await mount(makeBrief({ status: "CONVERTED", projectId: "pr1" }));
+    expect(button(container, "Suggest topic-specific questions (5 credits)")).toBeUndefined();
     done();
   });
 

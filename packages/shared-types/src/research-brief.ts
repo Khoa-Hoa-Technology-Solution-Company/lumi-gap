@@ -62,6 +62,10 @@ export interface ResearchBrief {
   seedPapers: ResearchBriefSeedPaper[];
   questions: ResearchBriefQuestion[];
   selectedQuestion: ResearchBriefSelectedQuestion | null;
+  /** AI question generation: template until requested; poll the brief while queued or running. */
+  questionsStatus: ResearchBriefQuestionsStatus;
+  /** Why the last generation failed (credit refunded); null otherwise. */
+  questionsError: string | null;
   /** Literature coverage per lens (one for a direction brief, three for a topic brief); empty until computed. */
   coverage: LensCoverage[];
   /** Latest gap analysis started from this brief, with its status; null before one runs. */
@@ -120,4 +124,18 @@ export interface ComputeBriefCoverageResponse {
   brief: ResearchBrief;
   /** Null when every lens of the brief has a figure. */
   unavailableReason: BriefCoverageUnavailableReason | null;
+}
+
+/** State of the AI question generation of a brief (spec §4.1). */
+export type ResearchBriefQuestionsStatus = "template" | "queued" | "running" | "ready" | "failed";
+
+/** POST /research-briefs/:id/questions. */
+export interface GenerateBriefQuestionsResponse {
+  brief: ResearchBrief;
+  /** False when nothing was queued and no credit was charged. */
+  queued: boolean;
+  /** Why nothing was queued: the corpus has no seed paper to ground the questions on. */
+  reason: "no_seed_papers" | null;
+  /** Credits charged (0 when not queued). A cache hit is refunded by the worker. */
+  creditCost: number;
 }

@@ -80,6 +80,7 @@ export function toBriefSummary(row: SummaryRow, projectPublicId: string | null):
 
 type BriefRow = SummaryRow & {
   sourceKind: string; forecastRunId: string | null; language: string; questions: unknown; coverage?: unknown;
+  questionsStatus?: string | null; questionsError?: string | null;
 };
 
 export function toBriefDto(
@@ -101,6 +102,8 @@ export function toBriefDto(
     coverage: Array.isArray(row.coverage) ? (row.coverage as LensCoverage[]) : [],
     questions: Array.isArray(row.questions) ? (row.questions as ResearchBriefQuestion[]) : [],
     selectedQuestion: (row.selectedQuestion as ResearchBriefSelectedQuestion | null) ?? null,
+    questionsStatus: (row.questionsStatus ?? "template") as ResearchBrief["questionsStatus"],
+    questionsError: row.questionsError ?? null,
     gapAnalysis: extras.gapAnalysis,
     projectId: extras.projectPublicId,
     createdAt: row.createdAt.toISOString(),
