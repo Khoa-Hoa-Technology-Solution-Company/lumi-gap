@@ -6,10 +6,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { MentorAccessWorkspace, MentorFeedback } from "@trend/shared-types";
 import { mentorWorkspaceEn } from "@/i18n/locales/mentor-workspace";
-const api = vi.hoisted(() => ({ feedback: vi.fn(), comment: vi.fn(), handle: vi.fn() }));
+const api = vi.hoisted(() => ({
+  feedback: vi.fn(), comment: vi.fn(), handle: vi.fn(), workspace: vi.fn(),
+  progressMetrics: vi.fn(), acceptTaskProposal: vi.fn(),
+}));
 vi.mock("../api/mentor-access.api", () => ({ mentorAccessApi: api }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "en", t: (key: string) => (mentorWorkspaceEn as Record<string,string>)[key] ?? key }) }));
-vi.mock("../components/workspace-common", () => ({ useUnsavedWorkspace: vi.fn(), WorkspaceDate: ({ value }: { value: string }) => <time>{value}</time>, WorkspaceError: ({ error }: { error?: unknown }) => <p role="alert">{error ? "Access unavailable" : "Unexpected empty error"}</p> }));
+vi.mock("../components/workspace-common", () => ({ useUnsavedWorkspace: vi.fn(), WorkspaceDate: ({ value }: { value: string }) => <time>{value}</time>, WorkspacePeoplePicker: () => null, WorkspaceError: ({ error }: { error?: unknown }) => <p role="alert">{error ? "Access unavailable" : "Unexpected empty error"}</p> }));
 import { MentorResearchGuidance } from "../components/mentor-research-guidance";
 let root: Root, host: HTMLDivElement, client: QueryClient;
 const entry = { policy: { id: "access", version: 1, effective: true, permissions: ["MENTOR_CHAT"] }, mentorId: "mentor", mentorName: "Research Mentor", shares: [{ id: "shared-method", title: "Authorized methods", revokedAt: null }] } as MentorAccessWorkspace["policies"][number];
@@ -22,30 +25,50 @@ beforeEach(() => {
   topic = { id: "feedback-root", authorId: "mentor", authorName: "Research Mentor", mentor: true, shareId: "shared-method", replyToId: null, kind: "MESSAGE", body: "Compare the evaluation protocol before collecting data.", creditRoles: [], status: "PENDING", version: 1, handledById: null, handledAt: null, response: "", createdAt: "2026-11-30T10:00:00Z", guidance: { type: "SUGGESTION", title: "Clarify the evaluation protocol", responseRequested: true }, relatedTasks: [] };
   api.feedback.mockImplementation(async (_p,_a,_page,_share,query) => ({ items: query?.threadId || query?.guidanceOnly ? [topic] : [], total: 1, page: 1, pageSize: 20, hasNext: false }));
   api.comment.mockResolvedValue({ id: "new-feedback" }); api.handle.mockResolvedValue({ id: "feedback-root" });
+  api.workspace.mockResolvedValue({ policies: [entry] });
+  api.progressMetrics.mockRejectedValue(new Error("Metrics unavailable"));
+  api.acceptTaskProposal.mockReset();
+  api.acceptTaskProposal.mockResolvedValue({ taskId: "task-created" });
   client = new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}}); host=document.createElement('div');document.body.append(host);root=createRoot(host);
 });
 afterEach(async()=>{await act(async()=>root.unmount());client.clear();host.remove();vi.unstubAllGlobals();});
-it("lets students ask without uploads or a rubric and keeps failed drafts for a stable retry", async () => {
-  await render(); expect(document.querySelector('[role="alert"]')).toBeNull(); await act(async()=>btn("Ask a question / update progress").click());
-  await field('.research-guidance-compose input', 'Which evaluation method?'); await field('.research-guidance-compose textarea', 'Our project needs a reproducible comparison group.');
+it("keeps a team reply without attachments or rubric through a failed send and retry", async () => {
+  await render("student", true);
+  await field(".research-guidance-compose textarea", "Our project needs a reproducible comparison group.");
   expect(document.querySelector('input[type="file"]')).toBeNull();
-  api.comment.mockRejectedValueOnce(Error('offline')); await act(async()=>btn('Send to conversation').click());
-  expect((document.querySelector('textarea') as HTMLTextAreaElement).value).toContain('reproducible');
-  const first=api.comment.mock.calls[0]![2]; expect(first).toMatchObject({kind:'MESSAGE',guidance:{type:'QUESTION',title:'Which evaluation method?',responseRequested:true}});
-  await act(async()=>btn('Send to conversation').click()); expect(api.comment.mock.calls[1]![2]).toEqual(first);
+  api.comment.mockRejectedValueOnce(new Error("offline"));
+  await act(async () => btn("Send response").click());
+  expect(document.querySelector("textarea")?.value).toContain("reproducible");
+  const first = api.comment.mock.calls[0]![2];
+  expect(first).toMatchObject({ kind: "MESSAGE", replyToId: "feedback-root", body: "Our project needs a reproducible comparison group." });
+  await act(async () => btn("Send response").click());
+  expect(api.comment.mock.calls[1]![2]).toEqual(first);
 });
-it("collects an optional structured check-in without imposing a reporting frequency", async () => {
-  await render(); await act(async()=>btn("Ask a question / update progress").click()); await field('.research-guidance-compose select','CHECK_IN');
-  await field('.research-guidance-compose input','Current research progress'); await field('.research-check-in-fields textarea','Compared the source papers');
-  await act(async()=>document.querySelector<HTMLInputElement>('.research-guidance-check input')!.click());
-  await act(async()=>btn('Send to conversation').click());
-  expect(api.comment.mock.calls[0]![2]).toMatchObject({guidance:{type:'CHECK_IN',responseRequested:false,checkIn:{completed:'Compared the source papers',agreedFrequency:''}}});
+
+it("opens the progress update for the current mentor without imposing a reporting frequency", async () => {
+  await render();
+  await act(async () => btn("Send update").click());
+  await vi.waitFor(() => expect(document.querySelector('select[aria-label="Reporting period"]')).not.toBeNull());
+  expect(api.workspace).toHaveBeenCalledWith("project", 1, true);
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Outcomes achieved");
+  expect(document.querySelector('[role="dialog"] input[name="agreedFrequency"]')).toBeNull();
+  expect(api.comment).not.toHaveBeenCalled();
 });
-it("keeps task creation team-controlled and points to the existing Task editor with source feedback", async () => {
-  await render('student',true);
-  const link=[...document.querySelectorAll('a')].find(node=>node.textContent==='Prepare a task from this suggestion')!;
-  expect(link.getAttribute('href')).toBe('/projects/project?tab=tasks&task=new&linkKind=MENTOR_FEEDBACK&linkId=feedback-root');
-  expect(api.comment).not.toHaveBeenCalled(); expect(api.handle).not.toHaveBeenCalled();
+
+function makeTaskProposal() {
+  topic.guidance = {
+    ...topic.guidance!,
+    taskProposal: { title: "Run protocol checks", expectedOutcome: "Document the comparison baseline." },
+  };
+}
+
+it("keeps task creation team-controlled until the proposal is explicitly confirmed", async () => {
+  makeTaskProposal();
+  await render("student", true);
+  await act(async () => btn("Accept & create task").click());
+  expect(document.querySelector<HTMLInputElement>('[role="dialog"] input[type="text"]')?.value).toBe("Run protocol checks");
+  expect(api.acceptTaskProposal).not.toHaveBeenCalled();
+  expect(api.handle).not.toHaveBeenCalled();
 });
 it("lets mentors respond on the authorized source and does not offer task creation or team resolution", async () => {
   await render('mentor',true); expect(document.body.textContent).not.toContain('Prepare a task from this suggestion'); expect(document.body.textContent).not.toContain('Respond and resolve');
@@ -83,11 +106,19 @@ it("shows nested replies in chronological order while preserving the canonical r
   expect([...document.querySelectorAll('.research-guidance-replies .research-guidance-body')].map(node => node.textContent)).toEqual(["Earlier reply", "Later nested reply"]);
 });
 
-it("lets the team accept a suggestion and later report a result using the canonical version", async () => {
+it("accepts a task proposal through the versioned task workflow", async () => {
+  makeTaskProposal();
   await render("student", true);
-  await field('.research-guidance-compose textarea', 'We will implement this protocol.');
-  await act(async () => btn('Accept suggestion').click());
-  expect(api.handle).toHaveBeenCalledWith('project','access','feedback-root',{expectedVersion:1,status:'ACCEPTED',response:'We will implement this protocol.'});
+  await act(async () => btn("Accept & create task").click());
+  await act(async () => btn("Confirm & accept").click());
+  expect(api.acceptTaskProposal).toHaveBeenCalledWith("project", "access", "feedback-root", expect.objectContaining({
+    expectedVersion: 1,
+    mode: "CREATE",
+    title: "Run protocol checks",
+    description: "Document the comparison baseline.",
+    clientKey: expect.any(String),
+  }));
+  expect(api.handle).not.toHaveBeenCalled();
 });
 
 it("distinguishes rejected suggestions from resolved work and hides task creation", async () => {

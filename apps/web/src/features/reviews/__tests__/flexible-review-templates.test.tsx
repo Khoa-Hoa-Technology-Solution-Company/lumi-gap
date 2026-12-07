@@ -265,7 +265,8 @@ describe("Flexible Academic Review Template System (Frontend)", () => {
       requiredRevisions: [{ priority: "MINOR", description: "Clarify timeline milestone 2." }],
       integrityChecks: {},
       guidelines: [], // Personal template has no system guidelines
-      origin: "MENTOR_GUIDANCE", // Integrity MUST still be enforced!
+      origin: "MENTOR_GUIDANCE",
+      formalReviewRequired: true,
       previousRevisionItems: [],
     });
 

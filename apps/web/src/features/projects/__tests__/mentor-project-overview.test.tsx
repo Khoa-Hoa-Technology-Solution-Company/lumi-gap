@@ -84,7 +84,10 @@ it("preserves the permission-dependent contributions link outside the main tabs"
   expect(host.querySelector("#project-content-tab-contributions")).toBeNull();
   const permitted = structuredClone(data);
   permitted.policies[0]!.policy.permissions.push("CONTRIBUTIONS_VIEW");
-  permitted.policies[0]!.confirmedSupportNeeds = ["Reproducible methodology"];
+  permitted.policies[0]!.mentoringScope = {
+    agreedSupportAreas: [],
+    needConfirmations: [{ needId: "methods", needTitle: "Reproducible methodology", response: "CAN_SUPPORT" }],
+  };
   await mount(permitted);
   expect(host.querySelector("#project-content-tab-contributions")).toBeNull();
   expect(host.querySelector('a[href*="tab=contributions"]')).not.toBeNull();

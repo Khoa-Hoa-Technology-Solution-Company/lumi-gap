@@ -46,11 +46,12 @@ afterEach(async () => { await act(async () => root.unmount()); client.clear(); h
 
 it("opens the mentor conversation at the original project link despite member detail returning 404", async () => {
   await mount();
-  expect(host.querySelector(".coord-heading h2")?.textContent).toBe("Trò chuyện nhóm");
+  expect(host.querySelector("h1")?.textContent).toBe(data.title);
   expect(host.textContent).toContain(data.title);
   expect(host.querySelector('aside [aria-current="page"]')?.textContent).toContain("mentorGuidance.projectGuidance");
-  await vi.waitFor(() => expect(host.querySelector('.project-conversation [role="tabpanel"] .mentor-message-chat')).not.toBeNull());
-  expect(host.querySelectorAll('.project-chat-channels [role="tab"]')).toHaveLength(1);
+  await vi.waitFor(() => expect(host.querySelector('.mentor-access-workspace .mentor-message-chat')).not.toBeNull());
+  expect(host.querySelector('.mentor-guidance-subnav [aria-pressed="true"]')?.textContent).toBe("Tin nhắn");
+  expect(host.querySelector('.project-chat-channels')).toBeNull();
   expect(host.querySelector(".mentor-conversation-workspace ul")).toBeNull();
   await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("3 người tham gia"))!.click());
   expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Team owner");
@@ -64,14 +65,14 @@ it("opens the mentor conversation at the original project link despite member de
   expect(mocks.workspace).toHaveBeenCalledWith("project", 1);
   const input = host.querySelector("textarea")!;
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, "Please compare the study methods"); input.dispatchEvent(new Event("input", { bubbles: true })); });
-  await act(async () => [...host.querySelectorAll("button")].find(b => b.textContent === "Gửi")!.click()); await tick();
+  await act(async () => host.querySelector<HTMLButtonElement>(".mentor-collab-composer button[type=submit]")!.click()); await tick();
   expect(mocks.comment).toHaveBeenCalledWith("project", "access", expect.objectContaining({ kind: "MESSAGE", shareId: null, body: "Please compare the study methods" }));
 });
 it("keeps mentor chat visible when an internal team or AI channel is requested", async () => {
   await mount("/projects/project?tab=chat&channel=team-ai");
-  expect(host.querySelector('.project-chat-channels [role="tab"][aria-selected="true"]')?.textContent).toBe("Mentor Conversations");
+  expect(host.querySelector('.mentor-guidance-subnav [aria-pressed="true"]')?.textContent).toBe("Tin nhắn");
   expect(host.querySelector('.mentor-collab-composer textarea')).not.toBeNull();
-  expect(host.querySelectorAll('.project-chat-channels [role="tab"]')).toHaveLength(1);
+  expect(host.querySelector('.project-chat-channels')).toBeNull();
 });
 it("opens the mentor's own tasks at tab=tasks using the shared project navigation", async () => {
   data.policies[0]!.policy.permissions.push("TASKS_VIEW");
@@ -127,7 +128,7 @@ it("shows only basic project information and the group roster by default", async
   expect(host.textContent).toContain("Published research summary");
   expect(host.textContent).toContain("Team owner");
   expect(host.textContent).toContain("Team member");
-  expect(host.querySelector('a[href="/projects/project?tab=chat&channel=mentors"]')).not.toBeNull();
+  expect(host.querySelector('aside #project-tab-chat')).not.toBeNull();
   expect(host.textContent).not.toContain("Cấu hình quyền và chia sẻ");
 });
 it("keeps outsiders on the unavailable screen without leaking cached mentor content", async () => {
@@ -147,7 +148,7 @@ it("removes mentor content and the composer after access revocation", async () =
 it("does not allow a chat composer without the existing chat permission", async () => {
   data.policies[0]!.policy.permissions = [];
   await mount();
-  await vi.waitFor(() => expect(host.textContent).toContain("Nhóm chưa cấp quyền chat"));
+  await vi.waitFor(() => expect(host.textContent).toContain("Bạn không còn quyền xem cuộc trò chuyện này."));
   expect(host.querySelector("textarea")).toBeNull();
   expect(mocks.comment).not.toHaveBeenCalled();
 });

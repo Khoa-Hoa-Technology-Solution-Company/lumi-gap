@@ -317,6 +317,9 @@ it("supports keyboard navigation within and between project section groups", asy
   expect(document.activeElement?.id).toBe("project-tab-plan");
   await act(async () => container.querySelector<HTMLButtonElement>("#project-tab-submissions")!.click());
   await act(async () => container.querySelector("#project-tab-submissions")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+  expect(document.activeElement?.id).toBe("project-tab-outcomes");
+  expect(container.querySelector('[role="tab"][aria-selected="true"]')?.id).toBe("project-tab-outcomes");
+  await act(async () => container.querySelector("#project-tab-outcomes")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
   expect(document.activeElement?.id).toBe("project-tab-members");
   expect(container.querySelector('[role="tab"][aria-selected="true"]')?.id).toBe("project-tab-members");
 });

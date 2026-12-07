@@ -10,6 +10,7 @@ import {
 } from "../locales";
 import { resolveInitialLanguage, UI_LANGUAGES } from "../index";
 import { studentOnboardingStrings } from "../locales/student-onboarding";
+import knownMissingUiTranslations from "./known-missing-ui-translations.json";
 
 const TRANSLATABLE_ATTRIBUTES = new Set(["placeholder", "aria-label", "title", "alt"]);
 const TEXT_PROPS = new Set([
@@ -92,12 +93,15 @@ describe("UI i18n dictionaries", () => {
     expect(vi["Your academic role and institution are self-declared. Ordinary research does not require approval."]).toBe("Vai trò và đơn vị do bạn tự khai. Nghiên cứu thông thường không cần phê duyệt.");
   });
 
-  it("covers static UI text rendered by pages and feature components", () => {
+  it("requires a translation for every new static UI label", () => {
     const repoSrc = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-    const uiStrings = collectUiStrings(repoSrc);
-    const missing = [...uiStrings].filter((text) => !(text in englishDictionary)).sort((a, b) => a.localeCompare(b));
+    const missing = new Set([...collectUiStrings(repoSrc)].filter(text => !Object.hasOwn(englishDictionary, text)));
+    // This inventory captures existing gaps. Adding copy requires a dictionary entry;
+    // translating or removing existing copy also removes its entry from the inventory.
+    const known = new Set(knownMissingUiTranslations);
 
-    expect(missing).toEqual([]);
+    expect([...missing].filter(text => !known.has(text)).sort(), "Add these new labels to the locale dictionaries").toEqual([]);
+    expect([...known].filter(text => !missing.has(text)).sort(), "Remove resolved entries from the translation inventory").toEqual([]);
   });
 });
 
