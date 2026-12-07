@@ -7,6 +7,7 @@ import type {
   CreateReviewTemplateInput,
   ReviewAvailabilitySettings,
   ReviewIntegrityEvidenceMap,
+  ReviewIntegrityWorkspaceState,
   ReviewOpportunity,
   ReviewRequestStatus,
   ResubmitReviewRequestInput,
@@ -157,6 +158,7 @@ export interface ReviewWorkspace {
   artifactRevision?: { id: string; revisionNumber: number; contentType: string; reviewScope?: import("@trend/shared-types").MentorReviewScopeView };
   manuscriptSource?: ManuscriptSourceVersionLink;
   integrityEvidence?: ReviewIntegrityEvidenceMap;
+  integrityTools?: ReviewIntegrityWorkspaceState;
   previousReviews?: PreviousReviewRound[];
   previousRevisionItems: PreviousReviewRevisionItem[];
   roundNumber: number;
@@ -193,6 +195,37 @@ export const reviewsApi = {
   async previousFeedback(assignmentId: string, signal?: AbortSignal): Promise<PreviousFeedbackPayload> { const response = await api.get(API_ROUTES.reviews.previousFeedback(assignmentId), { signal }); return response.data.data; },
   async save(assignmentId: string, input: AcademicReviewInput): Promise<ReviewWorkspace> { const response = await api.put(API_ROUTES.reviews.save(assignmentId), input); return response.data.data; },
   async submit(assignmentId: string, input: AcademicReviewInput): Promise<ReviewWorkspace> { const response = await api.post(API_ROUTES.reviews.submit(assignmentId), input); return response.data.data; },
+  async runIntegrityTools(
+    assignmentId: string,
+    input: { tools?: Array<"references" | "ai_assistant">; forceRerun?: boolean } = {},
+  ): Promise<{ integrityTools: ReviewIntegrityWorkspaceState; integrityEvidence: ReviewIntegrityEvidenceMap; toolErrors?: Record<string, string> }> {
+    const response = await api.post(`${API_ROUTES.reviews.detail(assignmentId)}/integrity-tools/run`, input);
+    return response.data.data;
+  },
+  async recordIntegritySuggestionDecision(
+    assignmentId: string,
+    input: { suggestionId: string; action: "DISMISS" | "RESTORE" },
+  ): Promise<{ dismissedSuggestionIds: string[]; integrityTools: ReviewIntegrityWorkspaceState }> {
+    const response = await api.post(`${API_ROUTES.reviews.detail(assignmentId)}/integrity-tools/suggestions/decision`, input);
+    return response.data.data;
+  },
+  async attachSimilarityReport(
+    assignmentId: string,
+    input: {
+      provider: "Turnitin" | "iThenticate" | "Other";
+      customProviderName?: string;
+      reportId?: string;
+      checkedAt: string;
+      similarityPercent?: number | null;
+      reportUrl?: string;
+      attachmentReference?: string;
+      scope?: string;
+      notes?: string;
+    },
+  ): Promise<{ integrityTools: ReviewIntegrityWorkspaceState; integrityEvidence: ReviewIntegrityEvidenceMap }> {
+    const response = await api.post(`${API_ROUTES.reviews.detail(assignmentId)}/similarity-report`, input);
+    return response.data.data;
+  },
   async templates(options: { includeArchived?: boolean } = {}): Promise<ReviewTemplateSummary[]> {
     const response = await api.get(API_ROUTES.reviewTemplates.list, {
       params: options.includeArchived ? { includeArchived: "true" } : undefined,

@@ -128,6 +128,7 @@ Contribution Core is implemented on existing sources and verified for the tested
 
 Unrelated dirty files from earlier work were preserved.
 
+
 ## Unified contribution workspace verification
 
 The main list now uses the existing canonical projection with the optional WORK view. The combined view lists a source-linked declaration once and offers the original recorded action through the source filter. A recorded task uses its saved title and description when its matching revision is available. An existing declaration opens in the detail dialog. External work and corrections open the same version-aware editor.
@@ -141,9 +142,12 @@ The main list now uses the existing canonical projection with the optional WORK 
 | Project and mentor workspaces | project-contributions-workspace.tsx, unified-contribution-list.tsx, mentor-project-workspace.tsx, project-contributions.css, research-contribution.ts |
 | Details, recognition and integrity | work-contributions.tsx, contribution-overview.tsx, contribution-integrity-issues.tsx, project-security-panel.tsx |
 | API and shared contract | research-contribution-projection.ts, project-contributions.schema.ts, work-contributions.service.ts, project-contributions.ts |
+| Build repair | mentorship-dossier.ts imports the existing application error type used by its invitation scope guard |
 | Tests | research-contributions.persistence.test.ts, credit-attribution.persistence.test.ts, project-contributions.test.tsx, research-contributions.test.tsx, project-contributions-readability.spec.ts |
 | Documentation | credit-attribution-hardening.md, research-integrity-center.md and this audit |
 
 The read API gained an optional projection on the existing route and an optional evidence-freshness flag in work detail. Persistence uses existing tables and version histories. The CRediT integration fixtures now declare their manuscript references and explicitly grant the mentor permissions those scenarios exercise.
 
-In the original local implementation, verification on isolated PostgreSQL passed 53 contribution and projection tests, 18 CRediT tests, 18 manuscript integrity tests and 26 security/workflow tests. Two opt-in contribution tests were skipped. The frontend suites passed 58 tests. The web and backend production builds, type checks and scoped lint passed. Chromium passed 4 browser tests with intercepted data on the running app. The browser also opened the live local QA workspace as owner, member, mentor, solo participant and archived-project owner. Authenticated checks used a QA project because the QA accounts lacked access to the requested project.
+Verification on isolated PostgreSQL passed 53 contribution and projection tests, 18 CRediT tests, 18 manuscript integrity tests and 26 security/workflow tests. Two opt-in contribution tests were skipped. The frontend suites passed 58 tests. The web and backend production builds, type checks and scoped lint passed. Chromium passed 4 browser tests with intercepted data on the running app. The browser also opened the live local QA workspace as owner, member, mentor, solo participant and archived-project owner. The requested project could not be opened under the QA credentials, so the authenticated screenshots use a QA project. The populated screenshots use browser fixtures.
+
+Browser captures show the workspace [before](../artifacts/contributions-refinement/before-desktop.png), [after in the same QA project](../artifacts/contributions-refinement/after-desktop.png), [populated desktop](../artifacts/contributions-refinement/work-list-desktop.png), [populated mobile dark](../artifacts/contributions-refinement/work-list-mobile-dark.png), [mentor QA](../artifacts/contributions-refinement/qa-mentor.png).

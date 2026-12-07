@@ -1,25 +1,33 @@
+import { lazy, Suspense, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
+import { FilePenLine, X } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useState } from "react";
 import { toast } from "sonner";
 import type { ResearchGapItem } from "@trend/shared-types";
 import { useI18n } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { GapExpertValidationPanel } from "@/features/gaps/components/gap-expert-validation";
-import { GapClosurePanel } from "@/features/gap-closure";
 import { ResearchGapEvaluation } from "./research-gap-evaluation";
 import { ResearchAttribution } from "./research-attribution";
-import { canLeaveWorkspace } from "./workspace-common";
+import { canLeaveWorkspace, WorkspaceLoading } from "./workspace-common";
 import { researchApi } from "../api/project-research.api";
 import { useResearchResource } from "../hooks/use-project-research";
 import { ProjectMentorAction } from "./project-mentor-action";
 import { useAddPaperToProject } from "../hooks/use-projects";
 
-export function ResearchGapDrawer({ gap: initialGap, projectId, open, onClose }: { gap: ResearchGapItem; projectId: string; open: boolean; onClose: () => void }) {
+const GapClosurePanel = lazy(() => import("@/features/gap-closure/components/gap-closure-panel").then(module => ({ default: module.GapClosurePanel })));
+
+export function ResearchGapDrawer({ gap: initialGap, projectId, open, onClose, onDraftProposal }: {
+  gap: ResearchGapItem;
+  projectId: string;
+  open: boolean;
+  onClose: () => void;
+  onDraftProposal?: (gap: ResearchGapItem) => void;
+}) {
   const { t, language } = useI18n();
-  const [showClosure, setShowClosure] = useState(false);
+  const [closureOpened, setClosureOpened] = useState(false);
   const packet = useResearchResource(projectId, ["gap", initialGap.id], () => researchApi.gap(projectId, initialGap.id), open);
+  const canContribute = packet.isSuccess && packet.data.canContribute;
   const addPaper = useAddPaperToProject(projectId);
   const gap: ResearchGapItem = packet.data ? {
     ...initialGap, ...packet.data.gap, analysisId: packet.data.gap.analysisId ?? undefined, scope: packet.data.gap.scope ?? undefined,
@@ -42,7 +50,12 @@ export function ResearchGapDrawer({ gap: initialGap, projectId, open, onClose }:
     <Dialog.Overlay className="fixed inset-0 z-50 bg-black/35" />
     <Dialog.Content className="fixed inset-y-0 right-0 z-50 w-full max-w-2xl overflow-y-auto border-l bg-background text-foreground px-5 py-6 sm:px-8" data-no-i18n>
       <header className="flex items-start justify-between gap-5"><div><p className="text-xs text-muted-foreground">{t(gap.origin === "HUMAN" ? "Human proposal" : "AI-suggested candidate")}</p><Dialog.Title className="mt-2 text-xl font-semibold leading-snug">{gap.title}</Dialog.Title><Dialog.Description className="sr-only">{t("Candidate claim, evidence, team assessment and revision history")}</Dialog.Description></div><Button variant="ghost" size="icon" aria-label={t("Close details")} onClick={close}><X size={18} /></Button></header>
-      <ProjectMentorAction projectId={projectId} artifact={{ kind: "GAP", id: gap.id }} />
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <ProjectMentorAction projectId={projectId} artifact={{ kind: "GAP", id: gap.id }} />
+        {canContribute && onDraftProposal && <Button type="button" size="sm" variant="outline" onClick={() => onDraftProposal(gap)}>
+          <FilePenLine size={15} aria-hidden="true" />{t("Draft research proposal")}
+        </Button>}
+      </div>
       {gap.analysisMode === "DRAFT" && <p className="screening-notice mt-4">Kết quả sơ bộ từ bộ bài nháp. Cần kiểm chứng nguồn và quyết định chọn bài trước khi sử dụng.</p>}
       {packet.data?.importedFrom && <section className="mt-5 space-y-2 border-y py-4 text-sm leading-6" aria-label={language === "vi" ? "Nguồn ý tưởng" : "Opportunity provenance"}>
         <h3 className="font-semibold">{language === "vi" ? "Ý tưởng từ khám phá nghiên cứu" : "Imported research opportunity"}</h3>
@@ -71,11 +84,17 @@ export function ResearchGapDrawer({ gap: initialGap, projectId, open, onClose }:
       </section>}
       <div className="mt-6 space-y-4 text-sm leading-7"><div><h3 className="font-semibold">{t("Gap claim")}</h3><p className="whitespace-pre-wrap">{gap.description}</p></div><div><h3 className="font-semibold">{t("Why the gap might exist")}</h3><p className="whitespace-pre-wrap text-muted-foreground">{gap.rationale}</p></div></div>
       <div className="mt-6"><ResearchGapEvaluation key={gap.id} projectId={projectId} gapId={gap.id} /></div>
-      <ResearchAttribution projectId={projectId} kind="GAP" resourceId={gap.id} />
-      {packet.data?.canContribute && <details className="mt-6" onToggle={event => setShowClosure(event.currentTarget.open)}>
-        <summary className="cursor-pointer text-sm font-medium">{t("Gap Closure Protocol")}</summary>
-        {showClosure && <div className="mt-3"><GapClosurePanel gap={gap} /></div>}
+      {packet.isSuccess && <details className="mt-6 border-t pt-4" onToggle={event => {
+        if (event.currentTarget.open) setClosureOpened(true);
+      }}>
+        <summary className="cursor-pointer text-sm font-medium">{t("Closure check")}</summary>
+        {closureOpened && <div className="mt-4">
+          <Suspense fallback={<WorkspaceLoading />}>
+            <GapClosurePanel gap={gap} projectId={projectId} readOnly={!canContribute} />
+          </Suspense>
+        </div>}
       </details>}
+      <ResearchAttribution projectId={projectId} kind="GAP" resourceId={gap.id} />
       <details className="mt-6"><summary className="cursor-pointer text-sm font-medium">{t("External expert opinions")}</summary><p className="my-3 text-sm leading-6 text-muted-foreground">{t("Expert opinions apply to the reviewed revision. They are optional and do not establish scientific proof.")}</p><GapExpertValidationPanel gap={gap} canRequestReview={Boolean(packet.data?.canRequestExpertReview)} /></details>
     </Dialog.Content>
   </Dialog.Portal></Dialog.Root>;

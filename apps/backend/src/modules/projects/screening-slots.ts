@@ -1,10 +1,32 @@
 import type { ScreeningRound, ScreeningAssignment } from "../../generated/prisma/client.js";
 import { AppError } from "../../common/exceptions/app-error.js";
+import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import { type WorkspaceContext } from "./workspace-access.js";
 import { screeningPeople } from "./screening-assignments.js";
 
-export const CLAIM_HOURS = 24; // Existing project policy, including full text. No per-user limit.
-export const occupiedScreeningSlot = (a: Pick<ScreeningAssignment, "submittedAt" | "dueAt" | "active">, _now = new Date()) => a.active;
+export const CLAIM_HOURS = 24; // Standard queue lease window (24h).
+export const CLAIM_GRACE_HOURS = 12; // Grace window after dueAt before auto-release back to queue (total 36h).
+export const MAX_ACTIVE_QUEUE_CLAIMS = 5; // Max simultaneous unfinished timed queue claims per reviewer per project.
+
+export function claimGraceEndsAt(dueAt: Date | null | undefined): Date | null {
+  return dueAt ? new Date(dueAt.getTime() + CLAIM_GRACE_HOURS * 3600000) : null;
+}
+
+export function isClaimGraceExpired(
+  a: Pick<ScreeningAssignment, "submittedAt" | "dueAt" | "active">,
+  now = new Date()
+): boolean {
+  if (!a.active || a.submittedAt || !a.dueAt) return false;
+  return a.dueAt.getTime() + CLAIM_GRACE_HOURS * 3600000 <= now.getTime();
+}
+
+export function occupiedScreeningSlot(
+  a: Pick<ScreeningAssignment, "submittedAt" | "dueAt" | "active">,
+  now = new Date()
+) {
+  return a.active && !isClaimGraceExpired(a, now);
+}
 
 export function assertScreeningCapacity(round: Pick<ScreeningRound, "legacyNeedsAudit" | "settings">) {
   const s = round.settings as { reviewMode?: string; requiredReviewers?: number };
@@ -14,9 +36,138 @@ export function assertScreeningCapacity(round: Pick<ScreeningRound, "legacyNeeds
   }
 }
 
-/** Called under the project write lock. Reads use the same server deadline predicate. */
-export async function expireScreeningClaims(_c: WorkspaceContext) {
-  // Due dates mark overdue work. Explicit release/reassignment frees a reviewer slot.
+/**
+ * Count active unfinished timed queue claims held by a reviewer in this project.
+ * Indefinite manual assignments (dueAt === null) and submitted reviews do not count toward the queue claim cap.
+ */
+export async function countActiveTimedQueueClaims(
+  c: WorkspaceContext,
+  reviewerId = c.actorId,
+  now = new Date(),
+  excludeRoundId?: string
+): Promise<number> {
+  const activeTimed = await c.tx.screeningAssignment.findMany({
+    where: {
+      projectId: c.project.id,
+      reviewerId,
+      active: true,
+      submittedAt: null,
+      dueAt: { not: null },
+      ...(excludeRoundId ? { roundId: { not: excludeRoundId } } : {}),
+    },
+    select: { id: true, roundId: true, active: true, submittedAt: true, dueAt: true },
+  });
+  const liveClaims = activeTimed.filter(a => occupiedScreeningSlot(a, now));
+  if (!liveClaims.length) return 0;
+  const openRounds = await c.tx.screeningRound.findMany({
+    where: {
+      projectId: c.project.id,
+      id: { in: liveClaims.map(a => a.roundId) },
+      active: true,
+      legacyNeedsAudit: false,
+      unblindedAt: null,
+      status: { in: ["NOT_REVIEWED", "IN_REVIEW"] },
+    },
+    select: { id: true },
+  });
+  const openIds = new Set(openRounds.map(r => r.id));
+  return liveClaims.filter(a => openIds.has(a.roundId)).length;
+}
+
+/**
+ * Auto-releases unfinished timed queue slots whose 12-hour grace period after dueAt has elapsed.
+ * Indefinite manual assignments (dueAt === null) and submitted reviews are never expired.
+ * Safe and idempotent under concurrent calls via conditional updateMany.
+ */
+export async function expireScreeningClaims(c: WorkspaceContext, now = new Date()): Promise<number> {
+  const graceCutoff = new Date(now.getTime() - CLAIM_GRACE_HOURS * 3600000);
+  const candidates = await c.tx.screeningAssignment.findMany({
+    where: {
+      projectId: c.project.id,
+      active: true,
+      submittedAt: null,
+      dueAt: { not: null, lte: graceCutoff },
+    },
+    select: { id: true, roundId: true, reviewerId: true, dueAt: true, revision: true },
+  });
+  if (!candidates.length) return 0;
+
+  const rounds = await c.tx.screeningRound.findMany({
+    where: {
+      projectId: c.project.id,
+      id: { in: [...new Set(candidates.map(a => a.roundId))] },
+      active: true,
+      unblindedAt: null,
+      status: { in: ["NOT_REVIEWED", "IN_REVIEW"] },
+    },
+    select: { id: true, paperId: true, status: true },
+  });
+  if (!rounds.length) return 0;
+  const roundMap = new Map(rounds.map(r => [r.id, r]));
+
+  let releasedCount = 0;
+  const touchedRoundIds = new Set<string>();
+  for (const a of candidates) {
+    const round = roundMap.get(a.roundId);
+    if (!round || !a.dueAt) continue;
+    // Keep dueAt intact so workspaceSummary.expiredClaims can display recently auto-released slots.
+    const updated = await c.tx.screeningAssignment.updateMany({
+      where: { id: a.id, active: true, submittedAt: null },
+      data: { active: false },
+    });
+    if (updated.count === 0) continue;
+    releasedCount++;
+    touchedRoundIds.add(a.roundId);
+    const graceEndsAt = claimGraceEndsAt(a.dueAt)!;
+    await c.tx.screeningAudit.create({
+      data: {
+        projectId: c.project.id,
+        roundId: a.roundId,
+        actorId: c.actorId,
+        type: "CLAIM_EXPIRED",
+        details: {
+          assignmentId: a.id,
+          reviewerId: a.reviewerId,
+          dueAt: a.dueAt.toISOString(),
+          graceEndsAt: graceEndsAt.toISOString(),
+          graceHours: CLAIM_GRACE_HOURS,
+          revision: a.revision,
+        },
+      },
+    });
+    if (typeof notificationService?.create === "function") {
+      await notificationService.create(
+        {
+          userId: a.reviewerId,
+          type: "SCREENING_ACTION_REQUIRED",
+          paperId: round.paperId,
+          ...notificationText("screening.claim_expired", { hours: CLAIM_GRACE_HOURS }),
+          targetKind: "project",
+          targetId: c.project.id,
+          eventKey: `SCREENING:CLAIM_EXPIRED:${a.id}:${a.dueAt.getTime()}`,
+          emailStatus: "SKIPPED",
+        },
+        c.tx
+      ).catch(() => undefined);
+    }
+  }
+
+  for (const roundId of touchedRoundIds) {
+    const round = roundMap.get(roundId);
+    if (!round || round.status !== "IN_REVIEW") continue;
+    const remaining = await c.tx.screeningAssignment.findMany({
+      where: { projectId: c.project.id, roundId, active: true },
+      select: { active: true, submittedAt: true, dueAt: true },
+    });
+    if (!remaining.some(a => occupiedScreeningSlot(a, now))) {
+      await c.tx.screeningRound.updateMany({
+        where: { id: roundId, active: true, status: "IN_REVIEW" },
+        data: { status: "NOT_REVIEWED", version: { increment: 1 } },
+      });
+    }
+  }
+
+  return releasedCount;
 }
 
 export function invalidScreeningMetadata(paper: { title: string; journalName: string | null; paperKind: string | null }) {
@@ -198,11 +349,16 @@ export async function claimScreeningSlot(c: WorkspaceContext, round: ScreeningRo
   }
 
   const rows = await c.tx.screeningAssignment.findMany({ where: { projectId: c.project.id, roundId: round.id, active: true } });
-  const occupied = rows.filter(a => occupiedScreeningSlot(a) && (a.submittedAt || peopleSet.has(a.reviewerId)));
+  const now = new Date();
+  const occupied = rows.filter(a => occupiedScreeningSlot(a, now) && (a.submittedAt || peopleSet.has(a.reviewerId)));
   const own = occupied.find(a => a.reviewerId === c.actorId);
   if (own?.submittedAt) throw AppError.conflict("Bạn đã gửi phiếu cho vòng này");
   if (own) return { paperId: round.paperId, roundId: round.id, assignmentId: own.id, dueAt: own.dueAt?.toISOString() ?? null };
   if (occupied.length >= s.requiredReviewers) throw AppError.conflict("Đã đủ reviewer. Vui lòng chọn bài khác trong hàng đợi");
+  const heldCount = await countActiveTimedQueueClaims(c, c.actorId, now, round.id);
+  if (heldCount >= MAX_ACTIVE_QUEUE_CLAIMS) {
+    throw AppError.conflict(`Bạn đang giữ tối đa ${MAX_ACTIVE_QUEUE_CLAIMS}/${MAX_ACTIVE_QUEUE_CLAIMS} bài trong hàng đợi. Hãy hoàn tất hoặc trả bớt bài trước khi nhận thêm.`);
+  }
   // Eligibility reads exclude unavailable people. Persist their unfinished release
   // under the same project lock before the database capacity trigger checks the claim.
   for (const stale of rows.filter(a => !a.submittedAt && !peopleSet.has(a.reviewerId))) {
@@ -210,7 +366,7 @@ export async function claimScreeningSlot(c: WorkspaceContext, round: ScreeningRo
     await c.tx.screeningAudit.create({ data: { projectId: c.project.id, roundId: round.id, actorId: c.actorId,
       type: "ASSIGNMENT_REVOKED", details: { assignmentId: stale.id, reviewerId: stale.reviewerId, reason: "REVIEWER_UNAVAILABLE", revision: stale.revision } } });
   }
-  const dueAt = new Date(Date.now() + CLAIM_HOURS * 3600000);
+  const dueAt = new Date(now.getTime() + CLAIM_HOURS * 3600000);
   const a = await c.tx.screeningAssignment.upsert({ where: { roundId_reviewerId: { roundId: round.id, reviewerId: c.actorId } },
     create: { projectId: c.project.id, roundId: round.id, reviewerId: c.actorId, dueAt }, update: { active: true, dueAt } });
   await c.tx.screeningRound.update({ where: { id: round.id }, data: { status: "IN_REVIEW", version: { increment: 1 } } });

@@ -257,23 +257,31 @@ function assertR2Config() {
 }
 
 export function createDefaultPdfStorageService(): PdfStorageService {
-  if (env.STORAGE_PROVIDER === "cloudinary") {
-    return createPdfStorageService({ provider: "cloudinary", cloudName: env.CLOUDINARY_CLOUD_NAME! });
-  }
   if (env.STORAGE_PROVIDER === "r2") assertR2Config();
-  const storage = env.STORAGE_PROVIDER === "r2"
-    ? createPdfStorageService({ provider: "r2", bucket: env.R2_BUCKET! })
-    : createPdfStorageService({ provider: "local", uploadsDir: "uploads" });
+  const local = createPdfStorageService({ provider: "local", uploadsDir: "uploads" });
+  const r2 = env.R2_BUCKET && env.R2_ENDPOINT && env.R2_ACCESS_KEY_ID && env.R2_SECRET_ACCESS_KEY
+    ? createPdfStorageService({ provider: "r2", bucket: env.R2_BUCKET }) : undefined;
+  const cloudinary = env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET
+    ? createPdfStorageService({ provider: "cloudinary", cloudName: env.CLOUDINARY_CLOUD_NAME }) : undefined;
+  const storage = env.STORAGE_PROVIDER === "r2" ? r2! : env.STORAGE_PROVIDER === "cloudinary" ? cloudinary! : local;
 
-  if (!env.CLOUDINARY_CLOUD_NAME || !env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET) return storage;
-  const cloudinary = createPdfStorageService({ provider: "cloudinary", cloudName: env.CLOUDINARY_CLOUD_NAME });
+  // The URI records where the file was written. The configured provider only selects new writes.
+  const providerFor = (uri: string) => {
+    if (uri.startsWith("/uploads/")) return local;
+    const r2Uri = parseR2Uri(uri);
+    if (r2Uri?.key) return r2;
+    const cloudinaryUri = parseCloudinaryUri(uri);
+    if (cloudinaryUri?.key && cloudinaryUri.cloudName === env.CLOUDINARY_CLOUD_NAME) return cloudinary;
+    return undefined;
+  };
   return {
-    ...storage,
-    // Existing PDFs can still live in Cloudinary after new uploads switch providers.
-    getSignedDownloadUrl(uri, expiresInSeconds) {
-      return uri.startsWith("cloudinary://")
-        ? cloudinary.getSignedDownloadUrl(uri, expiresInSeconds)
-        : storage.getSignedDownloadUrl(uri, expiresInSeconds);
+    savePdf: (buffer, originalName) => storage.savePdf(buffer, originalName),
+    resolveLocalPath: (uri) => local.resolveLocalPath(uri),
+    async deletePdf(uri) {
+      await providerFor(uri)?.deletePdf(uri);
+    },
+    async getSignedDownloadUrl(uri, expiresInSeconds) {
+      return await providerFor(uri)?.getSignedDownloadUrl(uri, expiresInSeconds) ?? null;
     },
   };
 }

@@ -64,7 +64,7 @@ export function useStartGapClosureCheck(gapId: string) {
   });
 }
 
-export function useReviewClosureDocument(checkId: string) {
+export function useReviewClosureDocument(checkId: string, projectId?: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ documentId, payload }: { documentId: string; payload: ReviewClosureDocumentRequest }) =>
@@ -75,12 +75,12 @@ export function useReviewClosureDocument(checkId: string) {
       void queryClient.invalidateQueries({ queryKey: closureKeys.dossier(checkId) });
       void queryClient.invalidateQueries({ queryKey: ["gap-closure", "gap-checks"] });
       void queryClient.invalidateQueries({ queryKey: ["gaps"] });
-      void queryClient.invalidateQueries({ queryKey: ["project-research"] });
+      if (projectId) void queryClient.invalidateQueries({ predicate: query => query.queryKey[0] === "project-research" && query.queryKey[2] === projectId && query.queryKey[3] === "gap" });
     },
   });
 }
 
-export function useDecideGapClosure(checkId: string) {
+export function useDecideGapClosure(checkId: string, projectId?: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: DecideGapClosureRequest) => gapClosureApi.decide(checkId, payload),
@@ -89,7 +89,8 @@ export function useDecideGapClosure(checkId: string) {
       void queryClient.invalidateQueries({ queryKey: closureKeys.dossier(checkId) });
       void queryClient.invalidateQueries({ queryKey: closureKeys.gapChecks(check.targetId) });
       void queryClient.invalidateQueries({ queryKey: ["gaps"] });
-      void queryClient.invalidateQueries({ queryKey: ["project-research"] });
+      void queryClient.invalidateQueries({ queryKey: ["gaps", check.targetId, "evidence-records"] });
+      if (projectId) void queryClient.invalidateQueries({ predicate: query => query.queryKey[0] === "project-research" && query.queryKey[2] === projectId && query.queryKey[3] === "gap" && query.queryKey[4] === check.targetId });
       void queryClient.invalidateQueries({ queryKey: ["gapValidationQueue"] });
     },
   });
@@ -126,8 +127,8 @@ export function useCreateCoverageCheck() {
   });
 }
 
-export function useClosureCalibrations() {
-  return useQuery({ queryKey: closureKeys.calibrations, queryFn: () => gapClosureApi.listCalibrations() });
+export function useClosureCalibrations(enabled = true) {
+  return useQuery({ queryKey: closureKeys.calibrations, queryFn: () => gapClosureApi.listCalibrations(), enabled });
 }
 
 /** One calibration with questions. Polled every 5 s while RUNNING so results appear as the checks finish. */

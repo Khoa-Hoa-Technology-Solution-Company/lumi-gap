@@ -551,6 +551,30 @@ const CATALOG = {
     title: { en: "{sender} sent a new message", vi: "{sender} đã gửi trao đổi mới" },
     message: { en: "Open the discussion about “{paper}” to read and reply.", vi: "Mở trao đổi về bài “{paper}” để xem và phản hồi." },
   },
+  "screening.claim_expired": {
+    title: { en: "Review slot returned to the queue", vi: "Suất đánh giá đã trả về hàng đợi" },
+    message: { en: "The {hours}-hour grace period expired. Another reviewer can now claim the paper.", vi: "Thời gian gia hạn {hours} giờ đã hết. Thành viên khác có thể nhận đánh giá bài báo." },
+  },
+  "screening.rescreen_proposed": {
+    title: { en: "Reviewer proposed a new screening round", vi: "Người đánh giá đề xuất mở vòng sàng lọc mới" },
+    message: { en: "{reason}", vi: "{reason}" },
+  },
+  "screening.rescreen_declined": {
+    title: { en: "Rescreening proposal declined", vi: "Đề xuất đánh giá lại đã bị từ chối" },
+    message: { en: "The current screening result remains in effect.", vi: "Kết quả sàng lọc hiện tại vẫn được giữ nguyên." },
+  },
+  "screening.rescreen_approved": {
+    title: { en: "Rescreening proposal approved", vi: "Đề xuất đánh giá lại đã được chấp thuận" },
+    message: { en: "The team can now start the new screening round.", vi: "Nhóm có thể bắt đầu vòng sàng lọc mới." },
+  },
+  "screening.rescreen_declined_with_note": {
+    title: { en: "Rescreening proposal declined", vi: "Đề xuất đánh giá lại đã bị từ chối" },
+    message: { en: "{note}", vi: "{note}" },
+  },
+  "screening.rescreen_approved_with_note": {
+    title: { en: "Rescreening proposal approved", vi: "Đề xuất đánh giá lại đã được chấp thuận" },
+    message: { en: "{note}", vi: "{note}" },
+  },
   "screening.adjudication_assigned": {
     title: { en: "You were assigned to adjudicate a paper", vi: "Được giao phân xử bài báo" },
     message: { en: "Review the shared screening packet and record a conclusion against the criteria.", vi: "Xem gói sàng lọc được chia sẻ và ghi kết luận theo tiêu chí." },

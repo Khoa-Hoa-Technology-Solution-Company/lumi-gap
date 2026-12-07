@@ -116,10 +116,12 @@ export async function loadGapForUser(gapParam: string, userId: string) {
   if (!gap) throw AppError.notFound("Research gap not found");
   let projectOwnerId: string | null = null;
   let isActiveProjectMember = false;
+  let readOnly = false;
   if (gap.projectId) {
-    const project = await prisma.project.findUnique({ where: { id: gap.projectId }, select: { ownerId: true } });
-    if (!project) throw AppError.notFound("Research gap not found");
+    const project = await prisma.project.findUnique({ where: { id: gap.projectId }, select: { ownerId: true, status: true, deletedAt: true } });
+    if (!project || project.deletedAt) throw AppError.notFound("Research gap not found");
     projectOwnerId = project.ownerId;
+    readOnly = project.status === "ARCHIVED";
     if (project.ownerId === userId) {
       isActiveProjectMember = true;
     } else {
@@ -129,7 +131,7 @@ export async function loadGapForUser(gapParam: string, userId: string) {
   }
   const level = gapAccessLevel({ userId, gapOwnerId: gap.userId, hasProject: Boolean(gap.projectId), projectOwnerId, isActiveProjectMember });
   if (level === "none") throw AppError.notFound("Research gap not found");
-  return { gap, level };
+  return { gap, level, readOnly };
 }
 
 /** True for admins and for ACTIVE users holding the GAP_VALIDATION capability. */
@@ -156,16 +158,16 @@ export async function loadCheckForUser(checkId: string, userId: string) {
   const check = await prisma.gapClosureCheck.findUnique({ where: { id: checkId } });
   if (!check) throw AppError.notFound("Closure check not found");
   if (check.targetKind === "GAP") {
-    const { gap, level } = await loadGapForUser(check.targetId, userId).catch((error) => {
+    const { gap, level, readOnly } = await loadGapForUser(check.targetId, userId).catch((error) => {
       if (error instanceof AppError && error.statusCode === 404) throw AppError.notFound("Closure check not found");
       throw error;
     });
-    return { check, gap, level, calibration: null };
+    return { check, gap, level, readOnly, calibration: null };
   }
   const question = await prisma.calibrationQuestion.findUnique({ where: { id: check.targetId } });
   const calibration = question ? await prisma.closureCalibration.findUnique({ where: { id: question.calibrationId } }) : null;
   if (!calibration) throw AppError.notFound("Closure check not found");
   const authority = calibration.createdById === userId ? { isAdmin: false, hasGapValidation: false } : await hasValidationAuthority(userId);
   if (!canViewCalibrationCheck({ userId, calibrationCreatorId: calibration.createdById, ...authority })) throw AppError.notFound("Closure check not found");
-  return { check, gap: null, level: null, calibration };
+  return { check, gap: null, level: null, readOnly: false, calibration };
 }

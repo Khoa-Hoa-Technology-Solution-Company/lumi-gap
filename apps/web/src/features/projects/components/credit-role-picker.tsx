@@ -24,14 +24,32 @@ function CompactCreditRoles({ value, onChange, disabled }: { value: CreditRole[]
   const visible = creditRoles.filter(role => `${creditRoleMetadata[role].name} ${creditRoleMetadata[role].nameVi} ${creditRoleMetadata[role].definition}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
   const name = (role: CreditRole) => language === "vi" ? creditRoleMetadata[role].nameVi : creditRoleMetadata[role].name;
   const helpMeta = help ? creditRoleMetadata[help] : undefined;
-  return <div className="contribution-compact-roles" data-no-i18n>
-    <ul className="contribution-role-chips" aria-label={t("Selected CRediT roles")}>{value.map(role => <li key={role}><span>{name(role)}</span>{!disabled && <button type="button" aria-label={`${t("Remove role")}: ${name(role)}`} onClick={() => onChange(value.filter(item => item !== role))}>×</button>}</li>)}</ul>
-    {!disabled && <Button type="button" variant="ghost" size="sm" aria-expanded={open} aria-controls={`${id}-choices`} onClick={() => setOpen(current => !current)}>{t(open ? "Done choosing roles" : "+ Choose roles")}</Button>}
-    {open && !disabled && <div id={`${id}-choices`} className="contribution-role-menu">
+  return <div className="contribution-compact-roles space-y-2" data-no-i18n>
+    <div className="flex flex-wrap items-center gap-1.5">
+      <ul className="contribution-role-chips flex flex-wrap gap-1.5" aria-label={t("Selected CRediT roles")}>
+        {value.map(role => (
+          <li key={role} className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2.5 py-0.5 text-xs font-medium text-foreground">
+            <span>{name(role)}</span>
+            {!disabled && (
+              <button
+                type="button"
+                className="ml-0.5 rounded-full text-muted-foreground hover:text-foreground"
+                aria-label={`${t("Remove role")}: ${name(role)}`}
+                onClick={() => onChange(value.filter(item => item !== role))}
+              >
+                ×
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {!disabled && <Button type="button" variant="outline" size="sm" className="h-7 text-xs" aria-expanded={open} aria-controls={`${id}-choices`} onClick={() => setOpen(current => !current)}>{t(open ? "Done choosing roles" : "+ Choose roles")}</Button>}
+    </div>
+    {open && !disabled && <div id={`${id}-choices`} className="contribution-role-menu space-y-2 rounded-lg border border-border bg-background p-3 shadow-xs">
       <label htmlFor={`${id}-search`} className="sr-only">{t("Search CRediT roles")}</label><Input id={`${id}-search`} type="search" autoFocus placeholder={t("Search CRediT roles")} value={search} maxLength={100} onChange={event => setSearch(event.target.value)} />
-      <div className="contribution-role-choices" role="group" aria-label={t("CRediT roles")}>{visible.map(role => <div key={role}><label><input type="checkbox" checked={value.includes(role)} onChange={event => onChange(event.target.checked ? [...value, role] : value.filter(item => item !== role))} /><span>{name(role)}<small>{language === "vi" ? creditRoleMetadata[role].name : creditRoleMetadata[role].nameVi}</small></span></label><button type="button" aria-label={`${t("Role definition")}: ${name(role)}`} aria-pressed={help === role} onClick={() => setHelp(help === role ? undefined : role)}>?</button></div>)}</div>
+      <div className="contribution-role-choices grid max-h-56 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2" role="group" aria-label={t("CRediT roles")}>{visible.map(role => <div key={role} className="flex items-center justify-between gap-1.5 rounded-md border border-border/70 px-2.5 py-1.5 text-xs"><label className="flex min-w-0 cursor-pointer items-center gap-2"><input type="checkbox" checked={value.includes(role)} onChange={event => onChange(event.target.checked ? [...value, role] : value.filter(item => item !== role))} /><span className="truncate font-medium text-foreground">{name(role)}</span></label><button type="button" className="shrink-0 rounded-full border border-border px-1.5 text-[10px] text-muted-foreground hover:text-foreground" aria-label={`${t("Role definition")}: ${name(role)}`} aria-pressed={help === role} onClick={() => setHelp(help === role ? undefined : role)}>?</button></div>)}</div>
       {!visible.length && <p className="text-sm text-muted-foreground">{t("No roles match your search.")}</p>}
-      {helpMeta && <aside className="contribution-role-help"><strong>{helpMeta.nameVi} · {helpMeta.name}</strong><p>{language === "vi" ? helpMeta.explanationVi : helpMeta.definition}</p><p>{language === "vi" ? helpMeta.exampleVi : helpMeta.example}</p>{language === "vi" && <p lang="en">{helpMeta.definition}</p>}<a href={helpMeta.source} target="_blank" rel="noopener noreferrer">{t("Official CRediT definition")}</a></aside>}
+      {helpMeta && <aside className="contribution-role-help rounded-md border border-border/80 bg-muted/30 p-2.5 text-xs space-y-1"><strong>{helpMeta.nameVi} · {helpMeta.name}</strong><p className="text-muted-foreground">{language === "vi" ? helpMeta.explanationVi : helpMeta.definition}</p><p className="text-muted-foreground">{language === "vi" ? helpMeta.exampleVi : helpMeta.example}</p>{language === "vi" && <p lang="en" className="text-[11px] text-muted-foreground">{helpMeta.definition}</p>}<a className="inline-block text-primary underline" href={helpMeta.source} target="_blank" rel="noopener noreferrer">{t("Official CRediT definition")}</a></aside>}
     </div>}
   </div>;
 }

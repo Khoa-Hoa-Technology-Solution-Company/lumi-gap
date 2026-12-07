@@ -69,11 +69,15 @@ export type RubricReadinessResult = {
   integrityUncheckedCount: number;
   integrityCheckedCount: number;
   integrityConcernCount: number;
+  integrityInsufficientCount: number;
   integrityNotApplicableCount: number;
   integrityConcernMissingNoteKeys: ScientificIntegrityCheckKey[];
+  integrityInsufficientMissingNoteKeys: ScientificIntegrityCheckKey[];
   integrityUncheckedKeys: ScientificIntegrityCheckKey[];
   integrityConcernKeys: ScientificIntegrityCheckKey[];
+  integrityInsufficientKeys: ScientificIntegrityCheckKey[];
   hasIntegrityConcern: boolean;
+  hasIntegrityInsufficient: boolean;
   unresolvedPreviousCount: number;
   addressedPreviousCount: number;
   mandatoryRevisionCount: number;
@@ -135,6 +139,7 @@ export function computeRubricReadiness(params: {
   origin?: string;
   formalReviewRequired?: boolean;
   previousRevisionItems: Array<{ status: string; priority?: FeedbackItemPriority; requiresAction?: boolean | null }>;
+  isExcerptScope?: boolean;
 }): RubricReadinessResult {
   const {
     criteria,
@@ -150,6 +155,7 @@ export function computeRubricReadiness(params: {
     guidelines,
     origin,
     formalReviewRequired,
+    isExcerptScope = false,
     previousRevisionItems,
   } = params;
 
@@ -174,11 +180,15 @@ export function computeRubricReadiness(params: {
   let integrityCompleteCount = 0;
   let integrityCheckedCount = 0;
   let integrityConcernCount = 0;
+  let integrityInsufficientCount = 0;
   let integrityNotApplicableCount = 0;
   const integrityConcernMissingNoteKeys: ScientificIntegrityCheckKey[] = [];
+  const integrityInsufficientMissingNoteKeys: ScientificIntegrityCheckKey[] = [];
   const integrityUncheckedKeys: ScientificIntegrityCheckKey[] = [];
   const integrityConcernKeys: ScientificIntegrityCheckKey[] = [];
+  const integrityInsufficientKeys: ScientificIntegrityCheckKey[] = [];
   let hasIntegrityConcern = false;
+  let hasIntegrityInsufficient = false;
 
   for (const check of scientificIntegrityChecks) {
     const item = integrityChecks[check.key];
@@ -203,6 +213,15 @@ export function computeRubricReadiness(params: {
       integrityConcernKeys.push(check.key);
       if ((item.note?.trim().length ?? 0) < 10) {
         integrityConcernMissingNoteKeys.push(check.key);
+        continue;
+      }
+      integrityCompleteCount += 1;
+    } else if (item.status === "INSUFFICIENT_EVIDENCE") {
+      hasIntegrityInsufficient = true;
+      integrityInsufficientCount += 1;
+      integrityInsufficientKeys.push(check.key);
+      if ((item.note?.trim().length ?? 0) < 10) {
+        integrityInsufficientMissingNoteKeys.push(check.key);
         continue;
       }
       integrityCompleteCount += 1;
@@ -309,14 +328,37 @@ export function computeRubricReadiness(params: {
           labelValues: { count: integrityConcernMissingNoteKeys.length },
         });
       }
-      if (overallAssessment === "STRONG" && hasIntegrityConcern) {
+      if (integrityInsufficientMissingNoteKeys.length > 0) {
+        issues.push({
+          id: "integrity-insufficient-note",
+          category: "integrity",
+          targetSection: "integrity",
+          integrityCheckKey: integrityInsufficientMissingNoteKeys[0],
+          focusElementId: `integrity-note-${integrityInsufficientMissingNoteKeys[0]}`,
+          labelKey: "reviewWorkspace.readiness.integrityInsufficientNote",
+          labelValues: { count: integrityInsufficientMissingNoteKeys.length },
+        });
+      }
+      if (overallAssessment === "STRONG" && isExcerptScope) {
+        issues.push({
+          id: "excerpt-blocks-approval",
+          category: "decision",
+          targetSection: "summary",
+          focusElementId: "review-decision-section",
+          labelKey: "reviewWorkspace.readiness.excerptBlocksApproval",
+        });
+      }
+      if (overallAssessment === "STRONG" && (hasIntegrityConcern || hasIntegrityInsufficient)) {
+        const blockingKey = integrityConcernKeys[0] ?? integrityInsufficientKeys[0];
         issues.push({
           id: "integrity-blocks-approval",
           category: "integrity",
           targetSection: "integrity",
-          integrityCheckKey: integrityConcernKeys[0],
-          focusElementId: integrityConcernKeys[0] ? `integrity-row-${integrityConcernKeys[0]}` : "review-integrity",
-          labelKey: "reviewWorkspace.readiness.integrityBlocksApproval",
+          integrityCheckKey: blockingKey,
+          focusElementId: blockingKey ? `integrity-row-${blockingKey}` : "review-integrity",
+          labelKey: hasIntegrityConcern
+            ? "reviewWorkspace.readiness.integrityBlocksApproval"
+            : "reviewWorkspace.readiness.integrityInsufficientBlocksApproval",
         });
       }
     }
@@ -367,11 +409,15 @@ export function computeRubricReadiness(params: {
     integrityUncheckedCount,
     integrityCheckedCount,
     integrityConcernCount,
+    integrityInsufficientCount,
     integrityNotApplicableCount,
     integrityConcernMissingNoteKeys,
+    integrityInsufficientMissingNoteKeys,
     integrityUncheckedKeys,
     integrityConcernKeys,
+    integrityInsufficientKeys,
     hasIntegrityConcern,
+    hasIntegrityInsufficient,
     unresolvedPreviousCount,
     addressedPreviousCount,
     mandatoryRevisionCount,

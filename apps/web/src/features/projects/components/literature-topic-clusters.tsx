@@ -376,12 +376,6 @@ export function LiteratureTopicClustersView({
             )}
           </div>
 
-          <Button size="sm" className="h-8 text-xs" asChild>
-            <Link to={`/projects/${encodeURIComponent(projectId)}?tab=gaps&research=synthesis`}>
-              <Layers className="mr-1.5 h-3.5 w-3.5" />
-              Tổng hợp bằng chứng
-            </Link>
-          </Button>
         </div>
 
         <div className="literature-clusters-filters flex flex-wrap items-center gap-2 pt-2.5 border-t border-border/60">

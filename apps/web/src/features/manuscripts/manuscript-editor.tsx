@@ -29,7 +29,7 @@ import { ManuscriptVisual } from "./manuscript-visual";
 import { ManuscriptTrackedEditing } from "./manuscript-tracked-editing";
 import { ManuscriptRemoteSyncDialog } from "./manuscript-remote-sync";
 import { useGithubDialogOpen } from "./github-connection";
-import { ManuscriptIntegrations } from "./manuscript-integrations";
+import { MANUSCRIPT_INTEGRATIONS_TITLE, ManuscriptIntegrations } from "./manuscript-integrations";
 import { ManuscriptFeedbackLink } from "./manuscript-feedback-link";
 import { MentorManuscriptDialog } from "@/features/submissions/components/mentor-manuscript-dialog";
 import { projectSubmissionPath } from "@/features/submissions/project-submission-path";
@@ -617,7 +617,7 @@ function ManuscriptWorkspace() {
               {canWrite ? (
                 <DropdownMenuItem onSelect={() => setIntegrationsOpen(true)}>
                   <Link2 className="h-4 w-4" aria-hidden="true" />
-                  <span>{t("Reference libraries and Dropbox")}</span>
+                  <span>{t(MANUSCRIPT_INTEGRATIONS_TITLE)}</span>
                 </DropdownMenuItem>
               ) : null}
             </DropdownMenuContent>

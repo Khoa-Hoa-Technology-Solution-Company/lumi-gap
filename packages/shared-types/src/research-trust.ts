@@ -494,6 +494,8 @@ export interface ReviewedNonAuthorJustification {
 export interface DetectedScopeContributor {
   userId: string;
   name: string;
+  email?: string;
+  affiliation?: string;
   membershipStatus: "OWNER" | "ACTIVE" | "FORMER" | "ADVISOR";
   sources: string[];
   creditRoles: CreditRole[];

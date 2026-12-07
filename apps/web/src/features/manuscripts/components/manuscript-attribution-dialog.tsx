@@ -23,7 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useI18n } from "@/i18n";
 import { manuscriptsApi } from "../manuscripts.api";
-import type { ProposedManuscriptAcknowledgement, ManuscriptPublicationPolicy } from "@trend/shared-types";
+import type { CreditRole, DetectedScopeContributor, ProposedManuscriptAcknowledgement, ManuscriptPublicationPolicy } from "@trend/shared-types";
 import { AttributionAuthorFields } from "./attribution-author-fields";
 import { CreditStatement } from "./credit-statement";
 import { AttributionReviewDocument } from "./attribution-review-document";
@@ -42,6 +42,14 @@ interface Props {
   canWrite: boolean;
   onPublished?: (sealed: { submissionId: string; revisionId: string }) => void;
   defaultOpen?: boolean;
+  inline?: boolean;
+}
+
+function extractAttributionError(err: unknown, fallback = ""): string {
+  const apiMsg = (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message;
+  if (apiMsg) return apiMsg;
+  if (err instanceof Error && err.message) return err.message;
+  return fallback;
 }
 
 export function ManuscriptAttributionDialog({
@@ -53,11 +61,12 @@ export function ManuscriptAttributionDialog({
   canWrite,
   onPublished,
   defaultOpen = false,
+  inline = false,
 }: Props) {
   const { t, language } = useI18n();
   const isVi = language === "vi";
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(defaultOpen || inline);
   const [shareOwnOrcid, setShareOwnOrcid] = useState(false);
 
   const queryKey = ["manuscript-attribution-check", projectId, manuscriptId, snapshotId];
@@ -65,7 +74,7 @@ export function ManuscriptAttributionDialog({
   const query = useQuery({
     queryKey,
     queryFn: () => manuscriptsApi.attributionCheck(projectId, manuscriptId, snapshotId),
-    enabled: open,
+    enabled: open || inline,
   });
 
   const check = query.data;
@@ -118,8 +127,9 @@ export function ManuscriptAttributionDialog({
       queryClient.setQueryData(queryKey, updated);
       toast.success(t("Attribution declaration saved."));
     },
-    onError: (err: Error) => {
-      toast.error(err.message || t("Could not save attribution declaration."));
+    onError: (err: unknown) => {
+      const apiMsg = (err as { response?: { data?: { error?: { message?: string } } }; message?: string })?.response?.data?.error?.message;
+      toast.error(apiMsg || (err instanceof Error ? err.message : "") || t("Could not save attribution declaration."));
     },
   });
 
@@ -136,8 +146,9 @@ export function ManuscriptAttributionDialog({
       toast.success(t("Decision recorded."));
       setDecisionNote("");
     },
-    onError: (err: Error) => {
-      toast.error(err.message || t("Could not record decision."));
+    onError: (err: unknown) => {
+      const apiMsg = (err as { response?: { data?: { error?: { message?: string } } }; message?: string })?.response?.data?.error?.message;
+      toast.error(apiMsg || (err instanceof Error ? err.message : "") || t("Could not record decision."));
     },
   });
 
@@ -149,10 +160,47 @@ export function ManuscriptAttributionDialog({
       setOpen(false);
       onPublished?.(sealed);
     },
-    onError: (err: Error) => {
-      toast.error(err.message || t("Could not seal version for review."));
+    onError: (err: unknown) => {
+      const apiMsg = (err as { response?: { data?: { error?: { message?: string } } }; message?: string })?.response?.data?.error?.message;
+      toast.error(apiMsg || (err instanceof Error ? err.message : "") || t("Could not seal version for review."));
     },
   });
+
+  const buildPrefillFromDetected = (detected?: DetectedScopeContributor) => {
+    if (!detected) return { creditRoles: [] as CreditRole[], summary: "" };
+    const roles = new Set<CreditRole>(detected.creditRoles ?? []);
+    if (roles.size === 0) {
+      const hasWriting = detected.sources.some(s =>
+        ["Manuscript workspace creator", "Manuscript file contributor", "LaTeX source revision", "Retained manuscript writing"].includes(s),
+      );
+      const hasReviewEdit = detected.sources.some(s =>
+        ["Accepted manuscript suggestion", "Submitted review of a manuscript version"].includes(s),
+      );
+      if (hasWriting) roles.add("WRITING_ORIGINAL_DRAFT");
+      if (hasReviewEdit) roles.add("WRITING_REVIEW_EDITING");
+      if (detected.membershipStatus === "ADVISOR") roles.add("SUPERVISION");
+    }
+    const sourceLabels = detected.sources.map(s => t(s)).filter(Boolean);
+    const parts: string[] = [];
+    if (sourceLabels.length > 0) {
+      parts.push(
+        isVi
+          ? `Ghi nhận từ dự án: ${sourceLabels.join(", ")}`
+          : `Recorded project evidence: ${sourceLabels.join(", ")}`,
+      );
+    }
+    if (detected.retainedWords > 0) {
+      parts.push(
+        isVi
+          ? `~${detected.retainedWords} từ trong mã nguồn bản thảo`
+          : `~${detected.retainedWords} words retained in source`,
+      );
+    }
+    return {
+      creditRoles: [...roles],
+      summary: parts.join(" · "),
+    };
+  };
 
   const setContributorAsAuthor = (userId: string) => {
     setDirty(true);
@@ -160,14 +208,26 @@ export function ManuscriptAttributionDialog({
     setOmittedContributors((prev) => prev.filter((o) => o.userId !== userId));
     setProposedAuthors((prev) => {
       if (prev.some((a) => a.userId === userId)) return prev;
+      const detected = check?.detectedContributors.find(c => c.userId === userId);
+      const prefill = buildPrefillFromDetected(detected);
+      if (prefill.creditRoles.length > 0 || prefill.summary) {
+        toast.info(
+          isVi
+            ? "Đã tự động điền đóng góp hiện có từ dự án. Hãy rà soát và bổ sung thêm vai trò CRediT còn thiếu."
+            : "Pre-filled recorded contributions from the project. Review and add any missing CRediT roles.",
+        );
+      }
       return [
         ...prev,
         {
           userId,
           order: prev.length + 1,
-          creditRoles: [],
-          displayName: check?.detectedContributors.find(c => c.userId === userId)?.name,
-          rationale: "",
+          creditRoles: prefill.creditRoles,
+          displayName: detected?.name,
+          ...(detected?.email ? { email: detected.email } : {}),
+          ...(detected?.affiliation ? { affiliation: detected.affiliation } : {}),
+          corresponding: prev.length === 0,
+          rationale: prefill.summary,
         },
       ];
     });
@@ -201,36 +261,17 @@ export function ManuscriptAttributionDialog({
     publishMutation.mutate(authorIds, { onSettled: () => { actionLock.current = false; } });
   };
 
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-2">
-          <ShieldCheck className="h-4 w-4 text-primary" />
-          {t("Pre-Submission Attribution Check")}
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto space-y-6" closeLabel={t("Close")} data-no-i18n>
-        <DialogHeader className="space-y-1 pr-10 text-left">
-          <div className="flex min-w-0 items-start gap-2">
-            <ShieldCheck className="h-5 w-5 shrink-0 text-primary" />
-            <DialogTitle className="min-w-0 leading-snug">{t("Manuscript Attribution Check")}</DialogTitle>
-          </div>
-          <DialogDescription>
-            {t("Snapshot")}: <strong>{snapshotLabel || check?.snapshotLabel}</strong> · {t("Revision")} #{sourceVersion || check?.sourceVersion}
-          </DialogDescription>
-        </DialogHeader>
-
-        {query.isLoading ? (
-          <div className="space-y-4 py-6">
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-40 w-full" />
-          </div>
-        ) : !check ? (
-          <div className="p-4 text-center text-muted-foreground">
-            {t("Could not load attribution check details.")}
-          </div>
-        ) : (
-          <div className="space-y-6">
+  const body = query.isLoading ? (
+    <div className="space-y-4 py-6">
+      <Skeleton className="h-10 w-full" />
+      <Skeleton className="h-40 w-full" />
+    </div>
+  ) : !check ? (
+    <div className="p-4 text-center text-muted-foreground">
+      {t("Could not load attribution check details.")}
+    </div>
+  ) : (
+    <div className="space-y-6">
             {/* Legal Notice */}
             <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
               <Info className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
@@ -288,10 +329,72 @@ export function ManuscriptAttributionDialog({
                     <li key={idx}>{reason}</li>
                   ))}
                 </ul>
+                {canWrite && check.viewerCanManage && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {check.authorReconciliation?.status === "MISMATCH" && proposedAuthors.length > 0 && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs bg-background"
+                      onClick={() => {
+                        const names = proposedAuthors
+                          .map(a => a.displayName?.trim() || check.detectedContributors.find(c => c.userId === a.userId)?.name || "")
+                          .filter(Boolean);
+                        const snippet = `\\author{${names.join(" \\and ")}}`;
+                        void navigator.clipboard?.writeText(snippet).then(
+                          () => toast.success(isVi ? `Đã sao chép: ${snippet}` : `Copied: ${snippet}`),
+                          () => toast.info(snippet),
+                        );
+                      }}
+                    >
+                      {isVi ? "Sao chép lệnh \\author{...} cho LaTeX" : "Copy LaTeX \\author{...} command"}
+                    </Button>
+                  )}
+                  {proposedAuthors.some(a => !a.email?.trim() || !a.affiliation?.trim()) && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs bg-background"
+                      onClick={() => {
+                        setDirty(true);
+                        let filledCount = 0;
+                        setProposedAuthors(prev =>
+                          prev.map((a, idx) => {
+                            const detected = check.detectedContributors.find(c => c.userId === a.userId);
+                            const nextEmail = a.email?.trim() || detected?.email;
+                            const nextAff = a.affiliation?.trim() || detected?.affiliation;
+                            const nextCorr = prev.some(x => x.corresponding) ? a.corresponding : idx === 0;
+                            if (nextEmail !== a.email || nextAff !== a.affiliation || nextCorr !== a.corresponding) {
+                              filledCount++;
+                            }
+                            return {
+                              ...a,
+                              ...(nextEmail ? { email: nextEmail } : {}),
+                              ...(nextAff ? { affiliation: nextAff } : {}),
+                              corresponding: nextCorr,
+                            };
+                          }),
+                        );
+                        toast.info(
+                          filledCount > 0
+                            ? (isVi ? "Đã tự điền Email / Đơn vị từ hồ sơ tài khoản. Hãy kiểm tra và bấm Lưu khai báo." : "Filled Email / Affiliation from account profiles. Review and save.")
+                            : (isVi ? "Hồ sơ tài khoản chưa có sẵn Đơn vị — vui lòng nhập thủ công vào ô Đơn vị của tác giả." : "Account profiles have no saved affiliation yet — please enter affiliation manually."),
+                        );
+                      }}
+                    >
+                      {isVi ? "Tự điền Email & Đơn vị từ hồ sơ" : "Auto-fill Email & Affiliation"}
+                    </Button>
+                  )}
+                </div>
+                )}
               </div>
             )}
 
-            <Link className="text-sm text-primary underline" to={`/projects/${projectId}?tab=contributions&contributionTab=work`}>{t("Open research contributions")}</Link>
+            {(canWrite || check.viewerCanManage) && (
+              <Link className="text-sm text-primary underline" to={`/projects/${projectId}?tab=contributions&contributionTab=work`}>{t("Open research contributions")}</Link>
+            )}
             {/* Section 1: Detected Scope Contributors */}
             <AttributionReviewDocument key={snapshotId} projectId={projectId} manuscriptId={manuscriptId} snapshotId={snapshotId} available={check.hasSucceededCompilation} />
             <section className="space-y-3">
@@ -351,7 +454,8 @@ export function ManuscriptAttributionDialog({
                               setDirty(true);
                               setProposedAuthors(values => values.filter(author => author.userId !== c.userId).map((author, index) => ({ ...author, order: index + 1 })));
                               setOmittedContributors(values => values.filter(person => person.userId !== c.userId));
-                              setAcks(values => values.some(person => person.userId === c.userId) ? values : [...values, { userId: c.userId, name: c.name, contributionSummary: "", creditRoles: [] }]);
+                              const prefill = buildPrefillFromDetected(c);
+                              setAcks(values => values.some(person => person.userId === c.userId) ? values : [...values, { userId: c.userId, name: c.name, contributionSummary: prefill.summary, creditRoles: prefill.creditRoles }]);
                             }}>{t("Acknowledge contributor")}</Button>
                             <Button
                               type="button"
@@ -404,86 +508,203 @@ export function ManuscriptAttributionDialog({
             <AttributionAuthorFields authors={proposedAuthors} onAuthors={values => { setProposedAuthors(values); setDirty(true); }} acknowledgements={acks} onAcknowledgements={values => { setAcks(values); setDirty(true); }} policy={policy} onPolicy={value => { setPolicy(value); setDirty(true); }} disabled={!canWrite || !check.viewerCanManage || saveMutation.isPending || decideMutation.isPending} />
             {canWrite && check.viewerCanManage && <Button disabled={!dirty || saveMutation.isPending} onClick={handleSaveDeclaration}>{t("Save Attribution Declaration")}</Button>}
             {dirty && <p role="status" className="text-sm text-muted-foreground">{t("Save changes before confirming or sealing. Material changes require new individual approvals.")}</p>}
-            {(saveMutation.error || decideMutation.error || publishMutation.error) && <div role="alert" className="text-sm text-destructive">{(saveMutation.error || decideMutation.error || publishMutation.error)?.message}<Button variant="outline" onClick={() => { setDirty(false); void query.refetch(); }}>{t("Reload saved declaration")}</Button></div>}
+            {Boolean(saveMutation.error || decideMutation.error || publishMutation.error) && (
+              <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+                <span>{extractAttributionError(saveMutation.error || decideMutation.error || publishMutation.error, t("Could not save attribution declaration."))}</span>
+                <Button variant="outline" size="sm" onClick={() => { setDirty(false); void query.refetch(); }}>
+                  {t("Reload saved declaration")}
+                </Button>
+              </div>
+            )}
             <CreditStatement key={check.checkId} projectId={projectId} manuscriptId={manuscriptId} snapshotId={snapshotId} enabled={!dirty && check.readyForInternalSubmission} />
             {/* Section 3: Author Decision & Dispute Action */}
-            {check.viewerCanDecide && (
+            {check.viewerCanDecide && (() => {
+              const viewerLatestDecision = check.decisions.filter(d => d.userId === check.viewerId).at(-1);
+              const alreadyConfirmed = viewerLatestDecision?.decision === "CONFIRM";
+              return (
               <section className="space-y-3 border rounded-lg p-4 bg-muted/20">
-                <h4 className="text-sm font-semibold">{t("Your Attribution Decision")}</h4>
-                <p className="text-xs text-muted-foreground">
-                  {t(
-                    "Confirm your own authorship, order, roles and final snapshot under the selected publication policy. You do not approve for anyone else.",
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-sm font-semibold">{t("Your Attribution Decision")}</h4>
+                  {alreadyConfirmed && (
+                    <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200">
+                      <CheckCircle2 className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                      {isVi ? "Bạn đã xác nhận" : "Confirmed"}
+                    </Badge>
                   )}
-                </p>
-
-                <div className="space-y-2">
-                  {viewerAuthorEntry?.viewerCanAttachAuthenticatedOrcid && viewerAuthorEntry.viewerAuthenticatedOrcid && (
-                    <label className="flex items-start gap-2 rounded-md border border-border/80 bg-background p-2.5 text-xs">
-                      <input
-                        type="checkbox"
-                        className="mt-0.5 shrink-0"
-                        checked={shareOwnOrcid}
-                        onChange={(e) => setShareOwnOrcid(e.target.checked)}
-                      />
-                      <span className="leading-5">
-                        {isVi
-                          ? `Đồng ý đính kèm ORCID iD đã xác thực của tôi (${viewerAuthorEntry.viewerAuthenticatedOrcid}) vào bản chụp bản thảo và bản xuất CRediT này (tùy chọn).`
-                          : `Authorize sharing my authenticated ORCID iD (${viewerAuthorEntry.viewerAuthenticatedOrcid}) on this manuscript snapshot and CRediT statement (optional).`}
-                      </span>
-                    </label>
-                  )}
-
-                  <textarea
-                    className="w-full text-xs p-2 rounded border bg-background"
-                    rows={2}
-                    placeholder={t("Optional clarification or dispute explanation note…")}
-                    value={decisionNote}
-                    onChange={(e) => setDecisionNote(e.target.value)}
-                  />
-
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      size="sm"
-                      variant="default"
-                      disabled={dirty || decideMutation.isPending}
-                      onClick={() =>
-                        decideMutation.mutate({
-                          decision: "CONFIRM",
-                          note: decisionNote,
-                          ...(viewerAuthorEntry?.viewerCanAttachAuthenticatedOrcid
-                            ? { orcidSharingConsent: shareOwnOrcid }
-                            : {}),
-                        })
-                      }
-                    >
-                      <CheckCircle2 className="h-4 w-4 mr-1.5" />
-                      {t("Confirm My Attribution")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={dirty || decideMutation.isPending}
-                      onClick={() =>
-                        decideMutation.mutate({ decision: "CLARIFY", note: decisionNote })
-                      }
-                    >
-                      {t("Request Clarification")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="destructive"
-                      disabled={dirty || decideMutation.isPending}
-                      onClick={() =>
-                        decideMutation.mutate({ decision: "DISPUTE", note: decisionNote })
-                      }
-                    >
-                      <AlertCircle className="h-4 w-4 mr-1.5" />
-                      {t("Raise Attribution Dispute")}
-                    </Button>
-                  </div>
                 </div>
+
+                {alreadyConfirmed ? (
+                  <div className="space-y-3">
+                    <p className="text-xs text-emerald-800 dark:text-emerald-300">
+                      {isVi
+                        ? `Bạn đã xác nhận quyền tác giả của mình cho phiên bản khai báo #${check.version} (${new Date(viewerLatestDecision.createdAt).toLocaleString()}). Không cần bấm xác nhận lại trừ khi danh sách tác giả thay đổi.`
+                        : `You have confirmed your attribution for declaration #${check.version} (${new Date(viewerLatestDecision.createdAt).toLocaleString()}). No further confirmation is needed unless the declaration changes.`}
+                    </p>
+                    <details className="text-xs">
+                      <summary className="cursor-pointer font-medium text-muted-foreground hover:text-foreground">
+                        {isVi ? "Thay đổi quyết định / Gửi yêu cầu làm rõ hoặc phản đối" : "Change decision / Request clarification or raise dispute"}
+                      </summary>
+                      <div className="mt-2.5 space-y-2">
+                        <textarea
+                          id="attribution-decision-note"
+                          className="w-full text-xs p-2.5 rounded-md border border-border bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          rows={2}
+                          placeholder={
+                            isVi
+                              ? "Nhập nội dung cần làm rõ hoặc lý do phản đối (bắt buộc tối thiểu 3 ký tự)…"
+                              : "Enter clarification request or dispute reason (min 3 characters required)…"
+                          }
+                          value={decisionNote}
+                          onChange={(e) => setDecisionNote(e.target.value)}
+                        />
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={dirty || decideMutation.isPending}
+                            onClick={() => {
+                              if (decisionNote.trim().length < 3) {
+                                toast.error(
+                                  isVi
+                                    ? "Vui lòng nhập nội dung cần làm rõ (tối thiểu 3 ký tự) vào ô ghi chú phía trên."
+                                    : "Please enter what needs clarification (at least 3 characters) in the note box above.",
+                                );
+                                document.getElementById("attribution-decision-note")?.focus();
+                                return;
+                              }
+                              decideMutation.mutate({ decision: "CLARIFY", note: decisionNote.trim() });
+                            }}
+                          >
+                            {t("Request Clarification")}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            disabled={dirty || decideMutation.isPending}
+                            onClick={() => {
+                              if (decisionNote.trim().length < 3) {
+                                toast.error(
+                                  isVi
+                                    ? "Vui lòng nhập lý do phản đối quyền tác giả (tối thiểu 3 ký tự) vào ô ghi chú phía trên."
+                                    : "Please enter the reason for raising a dispute (at least 3 characters) in the note box above.",
+                                );
+                                document.getElementById("attribution-decision-note")?.focus();
+                                return;
+                              }
+                              decideMutation.mutate({ decision: "DISPUTE", note: decisionNote.trim() });
+                            }}
+                          >
+                            <AlertCircle className="h-4 w-4 mr-1.5" />
+                            {t("Raise Attribution Dispute")}
+                          </Button>
+                        </div>
+                      </div>
+                    </details>
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-xs text-muted-foreground">
+                      {t(
+                        "Confirm your own authorship, order, roles and final snapshot under the selected publication policy. You do not approve for anyone else.",
+                      )}
+                    </p>
+
+                    <div className="space-y-2">
+                      {viewerAuthorEntry?.viewerCanAttachAuthenticatedOrcid && viewerAuthorEntry.viewerAuthenticatedOrcid && (
+                        <label className="flex items-start gap-2 rounded-md border border-border/80 bg-background p-2.5 text-xs">
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 shrink-0"
+                            checked={shareOwnOrcid}
+                            onChange={(e) => setShareOwnOrcid(e.target.checked)}
+                          />
+                          <span className="leading-5">
+                            {isVi
+                              ? `Đồng ý đính kèm ORCID iD đã xác thực của tôi (${viewerAuthorEntry.viewerAuthenticatedOrcid}) vào bản chụp bản thảo và bản xuất CRediT này (tùy chọn).`
+                              : `Authorize sharing my authenticated ORCID iD (${viewerAuthorEntry.viewerAuthenticatedOrcid}) on this manuscript snapshot and CRediT statement (optional).`}
+                          </span>
+                        </label>
+                      )}
+
+                      <div className="space-y-1">
+                        <textarea
+                          id="attribution-decision-note"
+                          className="w-full text-xs p-2.5 rounded-md border border-border bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          rows={2}
+                          placeholder={
+                            isVi
+                              ? "Nhập nội dung cần làm rõ hoặc lý do phản đối (bắt buộc tối thiểu 3 ký tự khi Yêu cầu làm rõ / Phản đối; tuỳ chọn khi Xác nhận)…"
+                              : "Enter clarification request or dispute reason (min 3 characters required for Clarify/Dispute; optional for Confirm)…"
+                          }
+                          value={decisionNote}
+                          onChange={(e) => setDecisionNote(e.target.value)}
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          size="sm"
+                          variant="default"
+                          disabled={dirty || decideMutation.isPending}
+                          onClick={() =>
+                            decideMutation.mutate({
+                              decision: "CONFIRM",
+                              note: decisionNote.trim(),
+                              ...(viewerAuthorEntry?.viewerCanAttachAuthenticatedOrcid
+                                ? { orcidSharingConsent: shareOwnOrcid }
+                                : {}),
+                            })
+                          }
+                        >
+                          <CheckCircle2 className="h-4 w-4 mr-1.5" />
+                          {t("Confirm My Attribution")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={dirty || decideMutation.isPending}
+                          onClick={() => {
+                            if (decisionNote.trim().length < 3) {
+                              toast.error(
+                                isVi
+                                  ? "Vui lòng nhập nội dung cần làm rõ (tối thiểu 3 ký tự) vào ô ghi chú phía trên."
+                                  : "Please enter what needs clarification (at least 3 characters) in the note box above.",
+                              );
+                              document.getElementById("attribution-decision-note")?.focus();
+                              return;
+                            }
+                            decideMutation.mutate({ decision: "CLARIFY", note: decisionNote.trim() });
+                          }}
+                        >
+                          {t("Request Clarification")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          disabled={dirty || decideMutation.isPending}
+                          onClick={() => {
+                            if (decisionNote.trim().length < 3) {
+                              toast.error(
+                                isVi
+                                  ? "Vui lòng nhập lý do phản đối quyền tác giả (tối thiểu 3 ký tự) vào ô ghi chú phía trên."
+                                  : "Please enter the reason for raising a dispute (at least 3 characters) in the note box above.",
+                              );
+                              document.getElementById("attribution-decision-note")?.focus();
+                              return;
+                            }
+                            decideMutation.mutate({ decision: "DISPUTE", note: decisionNote.trim() });
+                          }}
+                        >
+                          <AlertCircle className="h-4 w-4 mr-1.5" />
+                          {t("Raise Attribution Dispute")}
+                        </Button>
+                      </div>
+                    </div>
+                  </>
+                )}
               </section>
-            )}
+              );
+            })()}
 
             {/* Section 4: Final Seal Button */}
             {canWrite && (
@@ -514,8 +735,43 @@ export function ManuscriptAttributionDialog({
                 </Button>
               </div>
             )}
+    </div>
+  );
+
+  if (inline) {
+    return (
+      <section data-no-i18n className="rounded-xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-5">
+        {(snapshotLabel || check?.snapshotLabel) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3 text-xs text-muted-foreground">
+            <span>
+              {t("Snapshot")}: <strong className="text-foreground">{snapshotLabel || check?.snapshotLabel}</strong> · {t("Revision")} #{sourceVersion || check?.sourceVersion}
+            </span>
           </div>
         )}
+        {body}
+      </section>
+    );
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm" className="gap-2">
+          <ShieldCheck className="h-4 w-4 text-primary" />
+          {t("Pre-Submission Attribution Check")}
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto space-y-6" closeLabel={t("Close")} data-no-i18n>
+        <DialogHeader className="space-y-1 pr-10 text-left">
+          <div className="flex min-w-0 items-start gap-2">
+            <ShieldCheck className="h-5 w-5 shrink-0 text-primary" />
+            <DialogTitle className="min-w-0 leading-snug">{t("Manuscript Attribution Check")}</DialogTitle>
+          </div>
+          <DialogDescription>
+            {t("Snapshot")}: <strong>{snapshotLabel || check?.snapshotLabel}</strong> · {t("Revision")} #{sourceVersion || check?.sourceVersion}
+          </DialogDescription>
+        </DialogHeader>
+        {body}
       </DialogContent>
     </Dialog>
   );

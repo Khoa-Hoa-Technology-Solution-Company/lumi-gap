@@ -219,14 +219,24 @@ describe("Reading-first Evidence & Notes Workspace", () => {
     );
   });
 
-  it("keeps shared team reading notes strictly separate from evidence extraction and saves via ProjectPaper notes endpoint", async () => {
+  it("keeps shared team reading notes strictly separate from evidence extraction and transitions cleanly between saved reading view and edit mode", async () => {
     await renderAt("/projects/proj-1?tab=papers&view=evidence&extract=paper-1&from=my-work");
 
     const notesTab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(b => b.textContent?.includes("Ghi chú nhóm"))!;
     await act(async () => notesTab.click());
     await settle();
 
+    // Existing saved note opens in clean reading view (not stuck in a raw textarea box)
+    expect(container.querySelector('[data-testid="saved-team-notes"]')).not.toBeNull();
+    expect(container.textContent).toContain("Initial team thought about dataset split.");
     expect(container.textContent).toContain("Ghi chú KHÔNG phải minh chứng khoa học");
+    expect(container.querySelector(".evidence-notes-panel textarea")).toBeNull();
+
+    // Clicking "Chỉnh sửa" opens the editor
+    const editNoteBtn = [...container.querySelectorAll<HTMLButtonElement>(".evidence-notes-panel button")].find(b => b.textContent?.includes("Chỉnh sửa"))!;
+    await act(async () => editNoteBtn.click());
+    await settle();
+
     await fillTextarea("Nội dung ghi chú của nhóm", "Có thể áp dụng cách chia 5-fold cho thực nghiệm của nhóm.");
 
     const saveNoteBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("Lưu ghi chú"))!;
@@ -238,6 +248,12 @@ describe("Reading-first Evidence & Notes Workspace", () => {
       expectedUpdatedAt: "2026-12-06T00:00:00Z",
     });
     expect(mocks.createEvidence).not.toHaveBeenCalled();
+
+    // After saving, collapses editor back into clean saved reading view
+    expect(container.querySelector(".evidence-notes-panel textarea")).toBeNull();
+    expect(container.querySelector('[data-testid="saved-team-notes"]')?.textContent).toContain(
+      "Có thể áp dụng cách chia 5-fold cho thực nghiệm của nhóm.",
+    );
   });
 
   it("preserves legacy multi-field extractions when editing and enforces read-only view cleanly", async () => {

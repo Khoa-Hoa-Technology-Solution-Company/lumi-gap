@@ -138,6 +138,24 @@ describe.sequential("Gap Closure Protocol API (PostgreSQL)", () => {
     await expectAppError(closureService.startCheck(ownerId, bare.id, {}), 400);
   });
 
+  it("keeps existing checks readable in an archived project and blocks writes before charging", async () => {
+    const { check, docs } = await seedChecked({ labels: [{ aiLabel: "UNRELATED" }] });
+    const { status } = await prisma.project.findUniqueOrThrow({ where: { id: projectId } });
+    const { credits } = await prisma.user.findUniqueOrThrow({ where: { id: ownerId } });
+    await prisma.project.update({ where: { id: projectId }, data: { status: "ARCHIVED", archivedAt: new Date() } });
+    try {
+      expect((await closureService.listGapChecks(memberId, gapId)).map(item => item.id)).toContain(check.id);
+      expect((await closureService.getCheck(memberId, check.id)).documents).toHaveLength(1);
+      await expectAppError(closureService.startCheck(ownerId, gapId, {}), 409);
+      await expectAppError(closureService.reviewDocument(memberId, check.id, docs[0]!.id, { label: "UNRELATED" }), 409);
+      await expectAppError(closureService.decide(ownerId, check.id, {}), 409);
+      expect(queueAdd).not.toHaveBeenCalled();
+      expect((await prisma.user.findUniqueOrThrow({ where: { id: ownerId } })).credits).toBe(credits);
+    } finally {
+      await prisma.project.update({ where: { id: projectId }, data: { status, archivedAt: null } });
+    }
+  });
+
   it("reviews documents: verbatim quote required, second reviewer must differ, member may review but not decide", async () => {
     const { check, docs } = await seedChecked({ labels: [{ aiLabel: "UNRELATED" }, { aiLabel: "UNRELATED" }] });
     const [first] = docs;

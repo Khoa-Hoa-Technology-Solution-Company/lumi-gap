@@ -9,6 +9,9 @@ import { manuscriptsApi } from "./manuscripts.api";
 import { fetchBibliography, inspectDropbox, downloadDropbox, uploadDropbox } from "./manuscript-connectors";
 import type { RepositoryFile } from "./manuscript-github-client";
 type Prepared = { files: RepositoryFile[]; sourceVersion: number; mainFile: string; snapshotId: string };
+
+const MANUSCRIPT_DROPBOX_ENABLED = false;
+export const MANUSCRIPT_INTEGRATIONS_TITLE = MANUSCRIPT_DROPBOX_ENABLED ? "Reference libraries and Dropbox" : "Reference libraries";
 const base64 = (text: string) => { const bytes = new TextEncoder().encode(text); let binary = ""; for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(binary); };
 export function ManuscriptIntegrations({ project, manuscript, prepare, onChanged, open: controlledOpen, onOpenChange, hideTrigger = false }: { project: string; manuscript: string; prepare: () => Promise<Prepared>; onChanged: () => void; open?: boolean; onOpenChange?: (open: boolean) => void; hideTrigger?: boolean }) {
   const { t } = useI18n(), navigate = useNavigate();
@@ -34,9 +37,21 @@ export function ManuscriptIntegrations({ project, manuscript, prepare, onChanged
   return <Dialog open={open} onOpenChange={next => { if (busy) return; setOpen(next); clear(); setError(""); if (!next) { abort.current?.abort(); setToken(""); } }}>
     {!hideTrigger ? <DialogTrigger asChild><Button size="sm" variant="outline" className="writing-toolbar-trigger" aria-label={t("Integrations")} title={t("Integrations")}><Link2 className="h-4 w-4" /><span>{t("Integrations")}</span></Button></DialogTrigger> : null}
     <DialogContent className="writing-integrations-dialog" closeLabel={t("Close")} showClose={!busy}>
-      <DialogTitle>{t("Reference libraries and Dropbox")}</DialogTitle><DialogDescription>{t("Preview before importing. Provider credentials stay in this dialog and clear when closed.")}</DialogDescription>
+      <DialogTitle>{t(MANUSCRIPT_INTEGRATIONS_TITLE)}</DialogTitle><DialogDescription>{t("Preview before importing. Provider credentials stay in this dialog and clear when closed.")}</DialogDescription>
       <div className="writing-create-form"><fieldset disabled={busy}>
-        <label>{t("Provider")}<select value={provider} onChange={event => { const next = event.target.value as typeof provider; setProvider(next); setToken(""); setPage(0); setPath(`references-${next.toLowerCase()}.bib`); clear(); }}><option value="ZOTERO">Zotero</option><option value="MENDELEY">Mendeley</option><option value="DROPBOX">Dropbox</option></select></label>
+        <label>{t("Provider")}<select value={provider} onChange={event => {
+          const next = event.target.value;
+          if (next !== "ZOTERO" && next !== "MENDELEY" && !(MANUSCRIPT_DROPBOX_ENABLED && next === "DROPBOX")) return;
+          setProvider(next);
+          setToken("");
+          setPage(0);
+          setPath(`references-${next.toLowerCase()}.bib`);
+          clear();
+        }}>
+          <option value="ZOTERO">Zotero</option>
+          <option value="MENDELEY">Mendeley</option>
+          {MANUSCRIPT_DROPBOX_ENABLED ? <option value="DROPBOX">Dropbox</option> : null}
+        </select></label>
         <label>{provider === "ZOTERO" ? t("Library API key (optional for public libraries)") : t("Provider access token")}<Input type="password" autoComplete="off" maxLength={3000} value={token} onChange={event => { setToken(event.target.value); clear(); }} /></label>
         {provider !== "DROPBOX" ? <>
           {provider === "ZOTERO" ? <><label>{t("Library ID")}<Input inputMode="numeric" maxLength={15} value={library} onChange={event => { setLibrary(event.target.value); clear(); }} /></label><label className="writing-checkbox"><input type="checkbox" checked={group} onChange={event => { setGroup(event.target.checked); clear(); }} />{t("Group library")}</label><label>{t("Library page (100 items)")}<Input type="number" min={1} max={1001} value={page + 1} onChange={event => { setPage(Number(event.target.value) - 1); clear(); }} /></label></> : null}

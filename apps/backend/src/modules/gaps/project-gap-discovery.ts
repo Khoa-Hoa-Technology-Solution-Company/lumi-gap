@@ -10,7 +10,7 @@ import { isFastBacklogAbstractIndex } from "../knowledge/knowledge.source.js";
 import { sourceFingerprint } from "../knowledge/knowledge.text.js";
 import { cachedGenerateJSON } from "../llm/llm.run.js";
 import { aiModel } from "../user-ai/user-ai.runtime.js";
-import { DISCOVERY_SYNTHESIS_SYSTEM, DISCOVERY_SYNTHESIS_VERSION, parseDiscoverySynthesis } from "./discovery-synthesis.js";
+import { DISCOVERY_SYNTHESIS_VERSION, generateDiscoverySynthesis, parseDiscoverySynthesis } from "./discovery-synthesis.js";
 import type { DiscoveryCandidate } from "./project-gap-candidates.js";
 import { jsonSnapshot, withWorkspace, type WorkspaceContext, type WorkspaceDb } from "../projects/workspace-access.js";
 
@@ -81,13 +81,13 @@ export async function prepareDiscovery(projectId: string, actorId: string, analy
   }
   result.stage = "synthesizing";
   await discoveryProgress(projectId, actorId, analysisId, input, result);
-  result.synthesis = await cachedGenerateJSON<SynthesisContent>({
+  result.synthesis = await generateDiscoverySynthesis(system => cachedGenerateJSON<SynthesisContent>({
     task: "extract", promptVersion: DISCOVERY_SYNTHESIS_VERSION, model: aiModel(),
     keyParts: { projectId, papers: result.papers.map(paper => [paper.id, paper.contentHash]) },
     prompt: JSON.stringify({ topic, projectContext: input.projectContext, papers: result.papers.map((paper, index) => ({ number: index + 1, ...paper })) }),
-    options: { system: DISCOVERY_SYNTHESIS_SYSTEM, temperature: 0, maxOutputTokens: 4096 },
+    options: { system, temperature: 0, maxOutputTokens: 4096 },
     validate: raw => parseDiscoverySynthesis(raw, result.papers.length)
-  });
+  }));
   result.stage = "generating";
   await discoveryProgress(projectId, actorId, analysisId, input, result);
   return result;

@@ -17,6 +17,7 @@ import { pdfStorageService } from "../../infrastructure/pdf-storage.service.js";
 import { auditService } from "../audit/audit.service.js";
 import { assertMentorReviewAccess, acceptedMentorReviewPolicy, readableReviewAssignments, visibleMentorReviewAssignments } from "../reviews/mentor-review-access.js";
 import { researchLedgerService } from "../audit/research-ledger.service.js";
+import { assertIntegrityForSubmission } from "../workspaces/manuscript-integrity.service.js";
 import { assertPeerReviewer, lockReviewerAndSubmission, refreshSubmissionReviewStatus } from "../reviews/peer-review-access.js";
 import { reviewService } from "../reviews/review.service.js";
 import { reviewRequestService } from "../reviews/review-request.service.js";
@@ -589,12 +590,21 @@ export const submissionService = {
         let snapshotContentType: "PDF" | "MARKDOWN" | "LATEX" = persisted ? "PDF" : "MARKDOWN";
         let resolvedSnapshotId: string | null = null;
         let verifiedAttributionCheckId: string | null = null;
+        let verifiedIntegrityReportId: string | null = null;
         if (input.manuscriptSnapshotId && typeof tx.manuscriptSnapshot?.findFirst === "function") {
           const msSnapshot = await tx.manuscriptSnapshot.findFirst({ where: { id: input.manuscriptSnapshotId, projectId: project.id } });
           if (!msSnapshot) throw AppError.notFound("Manuscript snapshot not found in this project");
           if (!mentor) {
             const verified = await assertVerifiedAttributionForPublish(tx, project.id, msSnapshot.workspaceId, msSnapshot.id, authorIds);
             verifiedAttributionCheckId = verified.checkId;
+            if (typeof tx.manuscriptIntegrityRecord?.findFirst === "function") {
+              const integrityReport = await assertIntegrityForSubmission(
+                { tx, project: liveProject, actorId: actor.id, role: liveProject.ownerId === actor.id ? "OWNER" : "MEMBER" },
+                msSnapshot.workspaceId,
+                msSnapshot.id,
+              );
+              verifiedIntegrityReportId = integrityReport.id;
+            }
           }
           resolvedSnapshotId = msSnapshot.id;
           snapshotContentType = "LATEX";
@@ -620,7 +630,7 @@ export const submissionService = {
             checksumSha256 = crypto.createHash("sha256").update(snapshotContent).digest("hex");
           }
         }
-        const revision = await tx.submissionRevision.create({ data: { submissionId: submission.id, revisionNumber: 1, uploadedById: actor.id, storageUri: stored?.uri ?? null, checksumSha256, sizeBytes: file ? file.size : snapshotContent ? Buffer.byteLength(snapshotContent) : 0, originalFileName: file ? file.originalname : resolvedSnapshotId ? `snapshot-${resolvedSnapshotId.slice(0, 8)}.tex` : null, ...(snapshotContent ? { contentSnapshot: snapshotContent } : {}), ...( !file ? { contentType: snapshotContentType } : {}), ...(resolvedSnapshotId ? { manuscriptSnapshotId: resolvedSnapshotId } : {}), ...(verifiedAttributionCheckId ? { attributionCheckId: verifiedAttributionCheckId } : {}), ...(input.message ? { responseToReview: input.message } : {}) } });
+        const revision = await tx.submissionRevision.create({ data: { submissionId: submission.id, revisionNumber: 1, uploadedById: actor.id, storageUri: stored?.uri ?? null, checksumSha256, sizeBytes: file ? file.size : snapshotContent ? Buffer.byteLength(snapshotContent) : 0, originalFileName: file ? file.originalname : resolvedSnapshotId ? `snapshot-${resolvedSnapshotId.slice(0, 8)}.tex` : null, ...(snapshotContent ? { contentSnapshot: snapshotContent } : {}), ...( !file ? { contentType: snapshotContentType } : {}), ...(resolvedSnapshotId ? { manuscriptSnapshotId: resolvedSnapshotId } : {}), ...(verifiedAttributionCheckId ? { attributionCheckId: verifiedAttributionCheckId } : {}), ...(verifiedIntegrityReportId ? { integrityReportId: verifiedIntegrityReportId } : {}), ...(input.message ? { responseToReview: input.message } : {}) } });
         let updated = await tx.submission.update({ where: { id: submission.id }, data: { currentRevisionId: revision.id } });
         const review = mentor ? await createAssignedMentorReview(tx, { submissionId: submission.id, reviewerId: mentor.id, senderId: actor.id, revisionId: revision.id, message: input.message, legacyDefaultTemplate: true }) : null;
         if (review) updated = await tx.submission.findUniqueOrThrow({ where: { id: submission.id } });

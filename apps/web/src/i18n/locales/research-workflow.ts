@@ -44,6 +44,7 @@ export const researchWorkflowVi = {
   "Analyze papers": "Phân tích bài báo",
   "30 credits per analysis": "30 credits / lần phân tích",
   "The previous analysis failed. Try again with the selected papers.": "Lần phân tích trước chưa thành công. Bấm Phân tích bài báo để thử lại.",
+  "AI could not produce a synthesis with valid source citations. Try again with the selected papers.": "AI chưa tổng hợp được kết quả có trích dẫn hợp lệ. Bạn có thể thử lại với các bài đã chọn.",
   "{{count}} candidate gaps found": "Tìm thấy {{count}} gap đề xuất",
   "No grounded gap found in these papers. Try a different selection.": "Chưa tìm thấy gap đủ bằng chứng. Hãy thử chọn các bài khác.",
   "AI-suggested candidates. Open a result to review its evidence.": "Gap do AI đề xuất. Mở kết quả để xem và đánh giá bằng chứng.",

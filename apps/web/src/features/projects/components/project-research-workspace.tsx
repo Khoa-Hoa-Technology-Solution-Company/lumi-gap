@@ -12,23 +12,38 @@ import { canLeaveWorkspace, WorkspaceError, WorkspaceLoading } from "./workspace
 import "../project-research.css";
 import "../research-synthesis.css";
 
-/** Order follows the research workflow: extract, compare, find limitations, synthesise, then gaps and questions. */
-const RESEARCH_STEPS = [["evidence", "Trích xuất"], ["matrix", "Ma trận tài liệu"], ["limitations", "Hạn chế"], ["synthesis", "Tổng hợp"], ["gaps", "Gap ứng viên"], ["questions", "Câu hỏi nghiên cứu"]] as const;
+const RESEARCH_VIEWS = [
+  ["gaps", "Phân tích khoảng trống"],
+  ["evidence", "Trích xuất"],
+  ["matrix", "Ma trận tài liệu"],
+  ["limitations", "Hạn chế"],
+  ["synthesis", "Tổng hợp"],
+  ["questions", "Câu hỏi nghiên cứu"],
+] as const;
+type ResearchView = (typeof RESEARCH_VIEWS)[number][0];
+
 export function ProjectResearchWorkspace({ projectId, readOnly, children }: { projectId: string; readOnly: boolean; children: ReactNode }) {
   const [params, setParams] = useSearchParams();
-  const step = params.get("research") ?? "gaps";
-  const go = async (target: string) => {
-    if (target === step || !(await canLeaveWorkspace())) return;
-    const next = new URLSearchParams(params); next.delete("extract"); next.delete("evidence");
-    if (target === "gaps") next.delete("research"); else next.set("research", target);
+  const requestedView = params.get("research");
+  const view = RESEARCH_VIEWS.find(([key]) => key === requestedView)?.[0] ?? "gaps";
+  const go = async (target: ResearchView) => {
+    if (target === view || !(await canLeaveWorkspace())) return;
+
+    const next = new URLSearchParams(params);
+    for (const key of ["extract", "evidence", "paper", "from", "gap", "gapStatus"]) next.delete(key);
+    if (target === "gaps") next.delete("research");
+    else next.set("research", target);
     setParams(next);
   };
   return <div className="research-workflow project-research-steps" data-no-i18n>
-    {/* Gap discovery keeps a single primary action; the step bar only appears inside the nested research steps. */}
-    {RESEARCH_STEPS.some(([key]) => key === step && key !== "gaps") && <nav className="research-views research-step-nav" aria-label="Các bước tìm khoảng trống nghiên cứu">
-      {RESEARCH_STEPS.map(([key, label], index) => <button key={key} type="button" aria-current={step === key ? "step" : undefined} onClick={() => void go(key)}><span className="research-step-index">{index + 1}</span>{label}</button>)}
-    </nav>}
-    {step === "matrix" ? <LiteratureMatrixView projectId={projectId} readOnly={readOnly} /> : step === "limitations" ? <ResearchLimitations projectId={projectId} readOnly={readOnly} /> : step === "evidence" ? <ResearchEvidence projectId={projectId} readOnly={readOnly} /> : step === "synthesis" ? <ResearchSynthesis projectId={projectId} readOnly={readOnly} /> : step === "questions" ? <ResearchQuestions projectId={projectId} /> : children}
+    <nav className="research-views research-workspace-nav" aria-label="Điều hướng nghiên cứu của dự án">
+      {RESEARCH_VIEWS.map(([key, label]) => (
+        <button key={key} type="button" aria-current={view === key ? "page" : undefined} onClick={() => void go(key)}>
+          {label}
+        </button>
+      ))}
+    </nav>
+    {view === "matrix" ? <LiteratureMatrixView projectId={projectId} readOnly={readOnly} /> : view === "limitations" ? <ResearchLimitations projectId={projectId} readOnly={readOnly} /> : view === "evidence" ? <ResearchEvidence projectId={projectId} readOnly={readOnly} /> : view === "synthesis" ? <ResearchSynthesis projectId={projectId} readOnly={readOnly} /> : view === "questions" ? <ResearchQuestions projectId={projectId} /> : children}
   </div>;
 }
 

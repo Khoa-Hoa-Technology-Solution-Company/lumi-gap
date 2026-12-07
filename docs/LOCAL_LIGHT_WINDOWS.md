@@ -26,7 +26,7 @@ Stop leaves database/Redis running. To stop those containers too, add
 `-StopInfra` to the stop command. Docker Desktop itself stays open. The launcher
 only stops its recorded Node process trees, checks process identity before
 stopping, and refuses to replace an unrelated process using ports 4000/8080.
-Run Stop before changing worker or watcher options.
+Start restarts tracked processes if the requested worker or watcher options differ.
 
 Logs and process metadata are in `.cache/local-light/` (ignored by Git).
 Logs may contain private application data: do not commit or share them unredacted.
@@ -39,7 +39,7 @@ On this machine, desktop shortcuts **LumiGap - Bat local nhe** and
 Start with an appropriate option:
 
 ```powershell
-# AI Reviewer container plus the native AI jobs worker
+# AI Reviewer container plus workers for AI jobs, reports, research gaps and community summaries
 powershell -NoProfile -ExecutionPolicy Bypass -File .\apps\backend\scripts\local-light.ps1 -AiReview
 
 # Isolated Docker TeX Live compilers plus native compilation worker
@@ -48,7 +48,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\apps\backend\scripts\local
 # Return to lightweight mode without TeX Live
 powershell -NoProfile -ExecutionPolicy Bypass -File .\apps\backend\scripts\local-light.ps1 -NoCompiler
 
-# For report/gap/embedding work, select native workers individually
+# For only reports and research gaps, select native workers individually
 .\apps\backend\scripts\local-light.ps1 -Workers notifications,report,gaps
 
 # Only when editing packages/shared-types; saves a TypeScript watcher otherwise
@@ -67,6 +67,9 @@ remain exclusively on `manuscript-isolated`; only the relay joins both networks.
 It forwards only fixed compiler paths and preserves the internal authentication
 header. The launcher checks both compiler health endpoints before starting the API.
 Optional services require existing local images; the launcher never builds them.
+`-AiReview` remembers this configuration for later starts. Use `-NoAiReview` to turn it off.
+The reviewer listens on loopback port 8001. The launcher waits for it to report health
+before starting the workers. Embedding and bulk paper indexing still require explicit worker selection.
 `worker:sync`, bulk ingestion, and the full worker suite do not start by default.
 Backend and web watch their source automatically. The launcher rebuilds shared
 types before every Start, so newly pulled exports cannot leave the API using an

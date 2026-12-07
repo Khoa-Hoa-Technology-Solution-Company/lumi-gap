@@ -46,8 +46,10 @@ export interface IntegritySummaryStats {
   total: number;
   checked: number;
   concern: number;
+  insufficientEvidence: number;
   notApplicable: number;
   concerns: Array<{ key: string; title: string; note?: string }>;
+  insufficientItems: Array<{ key: string; title: string; note?: string }>;
 }
 
 export interface LifecycleTimelineEvent {
@@ -257,8 +259,10 @@ export function summarizeIntegrityChecks(
 
   let checked = 0;
   let concern = 0;
+  let insufficientEvidence = 0;
   let notApplicable = 0;
   const concerns: Array<{ key: string; title: string; note?: string }> = [];
+  const insufficientItems: Array<{ key: string; title: string; note?: string }> = [];
 
   for (const [key, entry] of entries) {
     if (!entry) continue;
@@ -273,6 +277,15 @@ export function summarizeIntegrityChecks(
         title: localizeIntegrityTitle(rawTitle, language),
         note: entry.note?.trim() || undefined,
       });
+    } else if (entry.status === "INSUFFICIENT_EVIDENCE") {
+      insufficientEvidence += 1;
+      const spec = scientificIntegrityChecks.find(item => item.key === key);
+      const rawTitle = spec?.title ?? humanizeCriterionFallback(key);
+      insufficientItems.push({
+        key,
+        title: localizeIntegrityTitle(rawTitle, language),
+        note: entry.note?.trim() || undefined,
+      });
     }
   }
 
@@ -280,8 +293,10 @@ export function summarizeIntegrityChecks(
     total: entries.length,
     checked,
     concern,
+    insufficientEvidence,
     notApplicable,
     concerns,
+    insufficientItems,
   };
 }
 

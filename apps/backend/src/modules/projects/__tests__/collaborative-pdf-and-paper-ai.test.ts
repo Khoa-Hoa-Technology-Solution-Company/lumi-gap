@@ -50,7 +50,6 @@ vi.mock("../../notifications/notification.service.js", () => ({
 }));
 
 import { projectSourcesService } from "../project-sources.service.js";
-import { renderNotification } from "../../notifications/notification-messages.js";
 
 const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 const ACTOR_B = "22222222-2222-4222-8222-222222222222";
@@ -152,14 +151,9 @@ describe("projectSourcesService.upload collaborative workflow, deduplication, an
     expect(mockState.notifications[0]).toMatchObject({
       userId: REVIEWER_A,
       type: "project_source_pdf_uploaded",
-      messageKey: "projects.paper_pdf_added",
+      title: "Đã có PDF toàn văn mới",
     });
-    const stored = mockState.notifications[0]!;
-    const message = renderNotification({
-      title: String(stored.title), message: String(stored.message),
-      messageKey: String(stored.messageKey), messageParams: stored.messageParams,
-    }, "vi");
-    expect(message.message).toContain("Bản đánh giá của bạn vẫn được lưu.");
+    expect(String(mockState.notifications[0]?.message)).toContain("Nội dung đánh giá hiện tại của bạn vẫn được giữ nguyên");
 
     // 2. Duplicate upload of same PDF returns prior file without duplicating row, event, or notification
     const second = await projectSourcesService.upload(PROJECT_ID, REVIEWER_A, PAPER_ID, validPdf);

@@ -170,11 +170,19 @@ export interface ScreeningWorkspaceSummary {
     journalName?: string | null;
     phase: ScreeningPhase;
     dueAt: string | null;
+    graceEndsAt?: string | null;
+    overdue?: boolean;
     expiresInSeconds: number | null;
+    graceRemainingSeconds?: number | null;
     canExtend: boolean;
     canRelease: boolean;
     partner?: { name: string; completed: boolean } | null;
   }>;
+  activeClaimLimit?: number;
+  activeTimedClaimCount?: number;
+  claimGraceHours?: number;
+  claimLimitReached?: boolean;
+  pendingRescreenProposals?: ScreeningRescreenProposal[];
   pendingConsensus: Array<{
     paperId: string;
     roundId: string;
@@ -231,7 +239,7 @@ export interface ScreeningReview {
 }
 export interface ScreeningAssignment {
   id: string; reviewerId: string; name: string; revision: number; completed: boolean; active: boolean;
-  dueAt: string | null; overdue: boolean;
+  dueAt: string | null; graceEndsAt?: string | null; overdue: boolean;
 }
 export type ScreeningClosureReason = "NO_CONSENSUS" | "NO_RESPONSE" | "INSUFFICIENT_INFORMATION" | "DEADLINE_EXPIRED";
 
@@ -269,6 +277,33 @@ export type ScreeningRescreenReasonCategory =
   | "CRITERIA_CHANGED"
   | "OTHER";
 
+export type ScreeningRescreenRestrictionReason =
+  | "ALREADY_RESCREENED"
+  | "USED_DOWNSTREAM"
+  | "WINDOW_EXPIRED";
+
+export interface ScreeningRescreenProposal {
+  id: string;
+  roundId: string;
+  paperId: string;
+  paperTitle?: string;
+  roundNumber?: number;
+  phase?: ScreeningPhase;
+  targetPhase?: ScreeningPhase;
+  reasonCategory: ScreeningRescreenReasonCategory;
+  reason: string;
+  restrictionReasons: ScreeningRescreenRestrictionReason[];
+  proposedById: string;
+  proposedByName: string;
+  proposedAt: string;
+  status: "PENDING" | "APPROVED" | "DECLINED";
+  resolvedById?: string | null;
+  resolvedByName?: string | null;
+  resolvedAt?: string | null;
+  resolutionNote?: string | null;
+  newRoundId?: string | null;
+}
+
 export interface ScreeningRescreenContext {
   previousRoundId: string;
   previousRoundNumber: number;
@@ -300,6 +335,7 @@ export interface ScreeningRoundView {
   legacyOutcome?: boolean;
   canClaim?: boolean;
   canSoloAutoClaim?: boolean;
+  claimBlockedReason?: string | null;
   roundRecovery?: ScreeningRoundRecovery | null;
   isProposer?: boolean;
   proposerExcluded?: boolean;
@@ -314,6 +350,10 @@ export interface ScreeningRoundView {
   closureDetails?: ScreeningClosureDetails | null;
   canCloseUnresolved?: boolean;
   canReopenUnresolved?: boolean;
+  canProposeRescreen?: boolean;
+  canReviewRescreenProposal?: boolean;
+  rescreenRestrictionReasons?: ScreeningRescreenRestrictionReason[];
+  pendingRescreenProposal?: ScreeningRescreenProposal | null;
   requestedInfo?: {
     reason: string;
     requestedBy: string;

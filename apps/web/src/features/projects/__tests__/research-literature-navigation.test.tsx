@@ -124,12 +124,9 @@ it("resolves primary tabs correctly across all view URL values", () => {
   expect(resolvePrimaryLiteratureTab("library")).toBe("library");
   expect(resolvePrimaryLiteratureTab("organize")).toBe("library");
   expect(resolvePrimaryLiteratureTab("clusters")).toBe("analysis");
-  expect(resolvePrimaryLiteratureTab("matrix")).toBe("analysis");
-  expect(resolvePrimaryLiteratureTab("limitations")).toBe("analysis");
-
-  const switched = buildLiteratureViewParams(new URLSearchParams("tab=papers&view=queue&paper=p1&round=r1&section=s1"), "matrix");
+  const switched = buildLiteratureViewParams(new URLSearchParams("tab=papers&view=queue&paper=p1&round=r1&section=s1"), "clusters");
   expect(switched.get("tab")).toBe("papers");
-  expect(switched.get("view")).toBe("matrix");
+  expect(switched.get("view")).toBe("clusters");
   expect(switched.get("paper")).toBeNull();
   expect(switched.get("round")).toBeNull();
   expect(switched.get("section")).toBeNull();
@@ -141,6 +138,7 @@ it("renders exactly 4 primary tabs and preserves existing views", async () => {
     "Việc của tôi",
     "Hàng đợi đánh giá",
     "Thư viện",
+    "Phân tích tài liệu",
   ]);
   expect(selectedTabLabels(".papers-primary-tabs")).toEqual(["Việc của tôi"]);
   expect(container.textContent).toContain("MY_WORK_VIEW");
@@ -163,13 +161,17 @@ it("renders exactly 4 primary tabs and preserves existing views", async () => {
   await clickTab(".papers-primary-tabs button", "Thư viện");
   expect(selectedTabLabels(".papers-primary-tabs")).toEqual(["Thư viện"]);
   expect(container.textContent).toContain("COLLABORATIVE_LIBRARY_VIEW");
+
+  await clickTab(".papers-primary-tabs button", "Phân tích tài liệu");
+  expect(selectedTabLabels(".papers-primary-tabs")).toEqual(["Phân tích tài liệu"]);
+  expect(container.querySelector('[data-testid="loc"]')?.textContent).toContain("view=clusters");
+  expect(container.querySelector(".papers-subnav-bar")).toBeNull();
+  expect(container.textContent).toContain("Chủ đề và so sánh");
+  expect(container.textContent).not.toContain("Tổng hợp bằng chứng");
 });
 
 it.each([
   ["?tab=papers&view=my-proposals", "Hàng đợi đánh giá", "Tôi đã đề xuất", "MY_PROPOSALS_VIEW"],
-  // Legacy analysis deep links keep working even while the Analysis tab is hidden from primary navigation.
-  ["?tab=papers&view=matrix", null, "Ma trận tài liệu", "Ma trận chưa có dòng nào"],
-  ["?tab=papers&view=limitations", null, "Hạn chế nghiên cứu", "Hạn chế đã xác định (0)"],
   ["?tab=papers&view=evidence", "Việc của tôi", null, "RESEARCH_EVIDENCE_VIEW"],
 ])("resolves direct deep link %s accurately on initial load", async (search, expectedPrimary, expectedSecondary, expectedContent) => {
   await renderPath(`/projects/proj-1${search}`);
@@ -181,6 +183,13 @@ it.each([
     expect(secondary).toEqual([expectedSecondary]);
   }
   expect(container.textContent).toContain(expectedContent);
+});
+
+it.each(["matrix", "limitations"])("routes old %s links to the research workspace without fetching a duplicate view", async (view) => {
+  await renderPath(`/projects/proj-1?tab=papers&view=${view}&analysisSet=set-1&compare=stale`);
+  expect(container.querySelector('[data-testid="loc"]')?.textContent).toBe(`?tab=gaps&analysisSet=set-1&research=${view}`);
+  expect(navMocks.matrix).not.toHaveBeenCalled();
+  expect(navMocks.limitations).not.toHaveBeenCalled();
 });
 
 it("supports keyboard arrow navigation and respects unsaved workspace guard", async () => {

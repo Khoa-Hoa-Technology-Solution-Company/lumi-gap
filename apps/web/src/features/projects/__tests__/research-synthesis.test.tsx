@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { ProjectGapAnalysisForm, ResearchSynthesis } from "../components/research-synthesis";
 import { ProjectResearchWorkspace } from "../components/project-research-workspace";
 
-const mocks = vi.hoisted(() => Object.fromEntries(["synthesis", "synthesisHistory", "saveSynthesis", "acceptSynthesis", "generateSynthesis", "evidence", "questions", "leave"].map(key => [key, vi.fn()])));
+const mocks = vi.hoisted(() => Object.fromEntries(["synthesis", "synthesisHistory", "saveSynthesis", "acceptSynthesis", "generateSynthesis", "evidence", "questions", "matrix", "leave"].map(key => [key, vi.fn()])));
 vi.mock("../api/project-research.api", () => ({ researchApi: mocks }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (state: { user: { id: string } }) => unknown) => select({ user: { id: "actor" } }) }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
@@ -21,6 +21,7 @@ beforeEach(() => {
   mocks.synthesis!.mockResolvedValue(synthesis); mocks.synthesisHistory!.mockResolvedValue([]); mocks.leave!.mockResolvedValue(true);
   mocks.evidence!.mockResolvedValue({ items: sources, page: 1, pageSize: 20, total: 3, hasNext: false });
   mocks.questions!.mockResolvedValue([]);
+  mocks.matrix!.mockResolvedValue({ canEdit: false, criteria: [], rows: [], total: 0, truncated: false, questions: [], themes: [] });
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
 });
@@ -81,6 +82,38 @@ it("shows questions and stale provenance in the existing gap workspace", async (
   mocks.questions!.mockResolvedValue([{ id: "q", text: "Does it replicate?", sourceGapId: "gap", sourceGapTitle: "Replication gap", sourceGapVersion: 2, evidenceCount: 3, needsReview: true }]);
   await render(<ProjectResearchWorkspace projectId="p" readOnly><p>Candidate list</p></ProjectResearchWorkspace>, "/projects/p?tab=gaps&research=questions");
   expect(host.textContent).toContain("Does it replicate?"); expect(host.textContent).toContain("Review this research direction again"); expect(host.textContent).not.toContain("Candidate list");
+});
+
+it("switches analysis, matrix and questions within the same project and retains the analysis set", async () => {
+  function LocationProbe() {
+    const { pathname, search } = useLocation();
+    return <output>{pathname}{search}</output>;
+  }
+
+  await render(<><ProjectResearchWorkspace projectId="p" readOnly><p>Candidate list</p></ProjectResearchWorkspace><LocationProbe /></>,
+    "/projects/p?tab=gaps&analysisSet=set-1&gap=old-gap&gapStatus=resolved");
+
+  const nav = host.querySelector("nav.research-workspace-nav");
+  const current = () => nav?.querySelector('[aria-current="page"]')?.textContent;
+  expect(current()).toBe("Phân tích khoảng trống");
+  expect(nav?.querySelectorAll("a")).toHaveLength(0);
+
+  await click("Ma trận tài liệu");
+  expect(current()).toBe("Ma trận tài liệu");
+  expect(host.querySelector("section[aria-label='Ma trận tài liệu'] h2")?.textContent).toBe("Ma trận tài liệu");
+  expect(host.querySelector("output")?.textContent).toBe("/projects/p?tab=gaps&analysisSet=set-1&research=matrix");
+
+  mocks.leave!.mockResolvedValueOnce(false);
+  await click("Câu hỏi nghiên cứu");
+  expect(current()).toBe("Ma trận tài liệu");
+  await click("Câu hỏi nghiên cứu");
+  expect(current()).toBe("Câu hỏi nghiên cứu");
+  expect(host.querySelector("output")?.textContent).toBe("/projects/p?tab=gaps&analysisSet=set-1&research=questions");
+
+  await click("Phân tích khoảng trống");
+  expect(current()).toBe("Phân tích khoảng trống");
+  expect(host.textContent).toContain("Candidate list");
+  expect(host.querySelector("output")?.textContent).toBe("/projects/p?tab=gaps&analysisSet=set-1");
 });
 it("renders untrusted synthesis as text and hides editing for read-only projects", async () => {
   mocks.synthesis!.mockResolvedValue({ ...synthesis, commonFindings: "<script>attack()</script> [1]" });

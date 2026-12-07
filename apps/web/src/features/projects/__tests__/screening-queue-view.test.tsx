@@ -143,3 +143,14 @@ it("uses the same canonical claim navigation and idempotency key from My Work", 
   expect(api.claimNext).toHaveBeenCalledWith("project", { clientKey: expect.any(String) });
   expect(open).toHaveBeenCalledWith("p1", { roundId: "r1", section: "review" });
 });
+it("displays the queue claim limit notice and disables claiming when at 5/5 active claims", async () => {
+  const capped = paper();
+  capped.round!.canClaim = false;
+  capped.round!.claimBlockedReason = "Bạn đang giữ tối đa 5/5 bài trong hàng đợi. Hãy hoàn tất hoặc trả bớt bài trước khi nhận thêm.";
+  api.board.mockResolvedValue(board([capped]));
+  await render();
+  expect(container.textContent).toContain("Bạn đang giữ tối đa 5/5 bài trong hàng đợi");
+  expect(button("Nhận bài tiếp theo").disabled).toBe(true);
+  expect(button("Nhận đánh giá").disabled).toBe(true);
+  expect(button("Xem trước").disabled).toBe(false);
+});

@@ -753,7 +753,68 @@
   background: hsl(var(--primary) / 0.06);
 }
 
-/* Review panel tabs */
+/* Mode B: Unified Compact Progress Header & Sub-Navigation */
+.rw-rubric-summary {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 13px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 18px;
+  background: hsl(var(--card));
+}
+
+.rw-rubric-summary-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.rw-readiness-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.rw-readiness-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--muted) / 0.45);
+  color: hsl(var(--muted-foreground));
+}
+
+.rw-readiness-chip[data-state="done"] {
+  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.1);
+  color: #047857;
+}
+
+.dark .rw-readiness-chip[data-state="done"] {
+  color: #34d399;
+}
+
+.rw-readiness-chip[data-state="warn"] {
+  border-color: rgba(217, 119, 6, 0.35);
+  background: rgba(217, 119, 6, 0.1);
+  color: #b45309;
+}
+
+.dark .rw-readiness-chip[data-state="warn"] {
+  color: #fbbf24;
+}
+
+/* Compact Review Panel Sub-Navigation (Criteria | Revision Requests | Summary) */
 .rw-subnav {
   display: flex;
   align-items: center;
@@ -1913,8 +1974,9 @@
 
 .rw-integrity-th-status {
   text-align: center;
-  width: 96px;
-  white-space: nowrap;
+  width: 68px;
+  line-height: 1.2;
+  white-space: normal;
 }
 
 .rw-integrity-th-info {
@@ -2032,6 +2094,79 @@
 .dark .rw-integrity-choice-btn[aria-pressed="true"][data-choice="concern"],
 .dark .rw-integrity-seg-btn[aria-pressed="true"][data-choice="concern"] {
   color: #fcd34d;
+}
+
+.rw-integrity-choice-btn[aria-pressed="true"][data-choice="insufficient"],
+.rw-integrity-seg-btn[aria-pressed="true"][data-choice="insufficient"] {
+  border-color: rgba(2, 132, 199, 0.55);
+  background: rgba(2, 132, 199, 0.12);
+  color: #0369a1;
+}
+
+.dark .rw-integrity-choice-btn[aria-pressed="true"][data-choice="insufficient"],
+.dark .rw-integrity-seg-btn[aria-pressed="true"][data-choice="insufficient"] {
+  color: #7dd3fc;
+}
+
+.rw-integrity-assisted-strip {
+  padding: 8px 11px;
+  background: hsl(var(--background));
+}
+
+.rw-screening-outcome {
+  border-radius: 9px;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--background));
+  padding: 9px 11px;
+}
+
+.rw-screening-outcome[data-tone="attention"] {
+  border-color: rgba(217, 119, 6, 0.4);
+  background: rgba(217, 119, 6, 0.06);
+}
+
+.rw-screening-outcome[data-tone="error"] {
+  border-color: hsl(var(--destructive) / 0.4);
+  background: hsl(var(--destructive) / 0.05);
+}
+
+.rw-screening-outcome[data-tone="running"] {
+  border-color: hsl(var(--primary) / 0.35);
+  background: hsl(var(--primary) / 0.05);
+}
+
+.rw-screening-issues-section {
+  padding: 11px 14px;
+  border-bottom: 1px solid hsl(var(--border));
+  background: rgba(217, 119, 6, 0.035);
+}
+
+.rw-mentor-assessment-head {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 11px 14px 9px;
+  border-bottom: 1px solid hsl(var(--border) / 0.8);
+  background: hsl(var(--muted) / 0.12);
+}
+
+.rw-integrity-assisted-summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.rw-integrity-assisted-summary::-webkit-details-marker {
+  display: none;
+}
+
+.rw-integrity-status-pill[data-tone="insufficient"] {
+  border-color: rgba(2, 132, 199, 0.45);
+  background: rgba(2, 132, 199, 0.1);
+  color: #0369a1;
+}
+
+.dark .rw-integrity-status-pill[data-tone="insufficient"] {
+  color: #7dd3fc;
 }
 
 .rw-integrity-choice-btn[aria-pressed="true"][data-choice="na"],
@@ -2169,6 +2304,20 @@
   color: #fcd34d;
 }
 
+/* Two-group Summary overview (Academic vs Integrity — never combined) */
+.rw-summary-dual-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.rw-summary-group-card {
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--muted) / 0.2);
+}
+
 /* Bottom Action Bar with expandable missing-items tray */
 .rw-footer-shell {
   flex-shrink: 0;
@@ -2183,8 +2332,6 @@
 }
 
 .rw-footer-missing-tray {
-  max-height: min(30dvh, 18rem);
-  overflow-y: auto;
   padding: 10px 12px;
   border-radius: 14px;
   border: 1px solid rgba(217, 119, 6, 0.4);
@@ -2313,6 +2460,13 @@
 
 /* Tablet & Mobile (<= 1024px): Two clean tabs (Manuscript | Feedback) */
 @media (max-width: 1024px) {
+
+  .rw-shell,
+  .rw-shell-standalone {
+    height: auto;
+    overflow: visible;
+  }
+
   .rw-mobile-tabs {
     display: flex;
   }
@@ -2323,8 +2477,9 @@
   }
 
   .rw-grid {
+    flex: none;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
+    overflow: visible;
   }
 
   .rw-grid[data-mobile-tab="manuscript"] .rw-eval-pane {
@@ -2335,22 +2490,42 @@
     display: none;
   }
 
+  .rw-reader-pane,
+  .rw-eval-pane {
+    height: auto;
+    overflow: visible;
+  }
+
+  .rw-pdf-viewer {
+    min-height: 64vh;
+    max-height: 76vh;
+  }
+
+  .rw-pdf-frame {
+    height: 66vh;
+    min-height: 420px;
+  }
+
+  .rw-text-frame {
+    max-height: 62vh;
+  }
+
   .rw-eval-scroll {
+    overflow: visible;
     padding-right: 0;
+  }
+
+  .rw-footer-bar {
+    position: sticky;
+    bottom: 8px;
+    z-index: 20;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
   }
 }
 
 @media (max-width: 640px) {
   .rw-header {
     padding: 10px 12px;
-  }
-
-  .rw-header-title-row h1 {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
 
   .rw-header-actions {
@@ -2739,16 +2914,20 @@
     flex-direction: column;
     overflow: visible;
   }
+
   .rw-compare-main {
     overflow: visible;
   }
+
   .rw-compare-body[data-mobile-side="feedback"] .rw-compare-grid,
   .rw-compare-body[data-mobile-side="feedback"] .rw-compare-text-panel {
     display: none;
   }
+
   .rw-compare-body:not([data-mobile-side="feedback"]) .rw-feedback-panel {
     display: none;
   }
+
   .rw-feedback-panel,
   .rw-feedback-panel[data-wide="true"] {
     flex: none;
@@ -2756,6 +2935,7 @@
     max-width: 100%;
     max-height: 75vh;
   }
+
   .rw-compare-grid {
     grid-template-columns: minmax(0, 1fr);
     overflow: visible;

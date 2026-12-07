@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { researchApi } from "../api/project-research.api";
 import { useResearchResource } from "../hooks/use-project-research";
+import { buildLiteratureViewParams, isProjectResearchAnalysisView } from "../utils/literature-navigation";
 import { canLeaveWorkspace, WorkspaceError, WorkspaceLoading } from "./workspace-common";
 import { EvidenceEditor, EvidenceDetail, EvidenceKindTag, VerificationBadge } from "./research-evidence-detail";
 import { ProjectPdfUploadButton } from "./project-pdf-upload-button";
@@ -85,7 +86,11 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
   };
   const closeEditor = () => {
     setEditor(null);
-    if (fromParam && ["my-work", "library", "clusters", "matrix", "limitations", "queue"].includes(fromParam)) {
+    if (isProjectResearchAnalysisView(fromParam)) {
+      setParams(buildLiteratureViewParams(params, fromParam), { replace: true });
+      return;
+    }
+    if (["my-work", "library", "clusters", "queue"].includes(fromParam)) {
       const next = new URLSearchParams(params);
       next.set("view", fromParam);
       next.delete("extract");
@@ -154,6 +159,7 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
       ].filter(group => group.papers.length);
 
   const inReadingWorkspace = Boolean(editor);
+  const returnToResearchAnalysis = isProjectResearchAnalysisView(fromParam);
 
   if (inReadingWorkspace) {
     return (
@@ -192,13 +198,17 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
             variant="ghost"
             onClick={() =>
               void change(() => {
+                if (returnToResearchAnalysis) {
+                  setParams(buildLiteratureViewParams(params, fromParam));
+                  return;
+                }
                 const next = new URLSearchParams(params);
                 next.delete("evidence");
                 setParams(next);
               })
             }
           >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Xem tất cả bài báo
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {returnToResearchAnalysis ? backLabel : "Xem tất cả bài báo"}
           </Button>
           {linked.isLoading ? (
             <WorkspaceLoading />
@@ -224,13 +234,31 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
           {paperParam && (
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
               <span className="text-muted-foreground">
-                Đang xem minh chứng của một bài báo cụ thể{rows[0]?.title ? `: ` : "."}
+                Đang xem minh chứng của bài báo{rows[0]?.title ? `: ` : "."}
                 {rows[0]?.title && <strong className="text-foreground">{rows[0].title}</strong>}
               </span>
-              <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={clearFocusedPaper}>
-                <ArrowLeft className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                Xem tất cả bài báo
-              </Button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {!readOnly && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 px-2.5 text-xs"
+                    onClick={() => edit(undefined, paperParam)}
+                  >
+                    Mở không gian đọc & trích xuất
+                  </Button>
+                )}
+                {fromParam && ["my-work", "library", "clusters", "queue"].includes(fromParam) && (
+                  <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={closeEditor}>
+                    <ArrowLeft className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                    {backLabel}
+                  </Button>
+                )}
+                <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={clearFocusedPaper}>
+                  Xem tất cả bài báo
+                </Button>
+              </div>
             </div>
           )}
 

@@ -523,6 +523,21 @@ it("opens the GitHub dialog after OAuth without replacing PDF preview with a per
   expect(button(host, "Integrations")).not.toBeNull();
 });
 
+it("keeps GitHub and reference libraries in the integrations menu with Dropbox hidden", async () => {
+  const host = await render(workspace());
+  await act(async () => {
+    button(host, "Integrations").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+  });
+  const menuItems = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+  expect(menuItems.map(item => item.textContent?.trim())).toEqual(["GitHub", "Reference libraries"]);
+
+  await act(async () => menuItems[1]!.click());
+  const dialog = document.querySelector('[role="dialog"]');
+  expect(dialog?.querySelector("h2")?.textContent).toBe("Reference libraries");
+  expect(Array.from(dialog?.querySelectorAll("option") ?? [], option => option.value)).toEqual(["ZOTERO", "MENDELEY"]);
+  expect(dialog?.textContent).not.toContain("Dropbox");
+});
+
 it("deduplicates multiple presence sessions for the same user into a single avatar in the toolbar", async () => {
   data.userId = "writer";
   const host = await render(workspace());

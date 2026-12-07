@@ -4,7 +4,12 @@ import { createReviewNotification, dispatchReviewNotifications, reviewTeamRecipi
 import { feedbackRequiresAction, hasLinkedReviewFeedback, isFeedbackItemComplete, mentorFeedbackIssue, scientificIntegrityChecks } from "@trend/shared-types";
 import type {
   AcademicReviewInput,
+  IntegrityEthicsDeclarationInput,
+  IntegritySimilarityReportInput,
+  IntegrityToolCheckRun,
+  IntegrityToolFinding,
   ReviewAvailabilitySettings,
+  ScientificIntegrityCheckKey,
   SubmissionType,
   ManuscriptSourceVersionLink,
   ReviewIntegrityEvidenceMap,
@@ -21,6 +26,7 @@ import { resolveFeaturedWorks } from "../academic-profiles/academic-featured-wor
 import { createHash } from "node:crypto";
 import { assertMentorReviewAccess, isMentorReviewAssignment, visibleMentorReviewAssignments } from "./mentor-review-access.js";
 import { validateScientificIntegrity } from "./scientific-review.rules.js";
+import { getAssignmentIntegrityToolsState } from "./review-integrity-tools.service.js";
 
 export function sanitizeIntegrityChecks(checks: AcademicReviewInput["integrityChecks"]): AcademicReviewInput["integrityChecks"] {
   if (!checks) return checks;
@@ -54,6 +60,8 @@ export async function buildScopedIntegrityEvidence(params: {
     id: string;
     revisionNumber: number;
     contentType: string;
+    checksumSha256?: string | null;
+    reviewScope?: unknown;
     manuscriptSnapshotId: string | null;
     attributionCheckId: string | null;
     integrityReportId: string | null;
@@ -62,6 +70,9 @@ export async function buildScopedIntegrityEvidence(params: {
 }): Promise<ReviewIntegrityEvidenceMap> {
   const { prisma, assignment, request, submission, revision, authorCount } = params;
   const isMentorGuidance = request?.origin === "MENTOR_GUIDANCE";
+  const scopeView = mentorReviewScopeView(revision.reviewScope);
+  const reviewScopeMode: "FULL" | "EXCERPT" =
+    scopeView.mode === "EXCERPT" ? "EXCERPT" : "FULL";
 
   // Check whether an active mentor grant explicitly includes CONTRIBUTIONS_VIEW
   const mentorAccess = assignment.mentorAccessId
@@ -72,13 +83,13 @@ export async function buildScopedIntegrityEvidence(params: {
     : null;
   const canViewContributions = Boolean(mentorAccess?.permissions.includes("CONTRIBUTIONS_VIEW"));
 
-  const [snapshotRecords, attributionCheck, declaredConflictCount, latestAiPreReview] = await Promise.all([
-    revision.manuscriptSnapshotId
+  const [snapshotRecords, attributionCheck, declaredConflictCount, aiPreReviews, researchOutputEvents, reviewToolEvents] = await Promise.all([
+    reviewScopeMode === "FULL" && revision.manuscriptSnapshotId
       ? prisma.manuscriptIntegrityRecord.findMany({
           where: {
             projectId: submission.projectId,
             snapshotId: revision.manuscriptSnapshotId,
-            kind: { in: ["CITATION_AUDIT", "AI_DECLARATION", "RIGHTS_DECLARATION"] },
+            kind: { in: ["CITATION_AUDIT", "AI_DECLARATION", "RIGHTS_DECLARATION", "ETHICS_DECLARATION", "SIMILARITY_REPORT", "TOOL_CHECK_RUN"] },
           },
           orderBy: [{ kind: "asc" }, { version: "desc" }],
           select: { id: true, kind: true, version: true, content: true, createdAt: true },
@@ -91,17 +102,143 @@ export async function buildScopedIntegrityEvidence(params: {
         })
       : Promise.resolve(null),
     prisma.submissionDeclaredConflict.count({ where: { submissionId: submission.id } }),
-    prisma.aiPreReview.findFirst({
+    reviewScopeMode === "FULL" && typeof prisma.aiPreReview?.findMany === "function"
+      ? prisma.aiPreReview.findMany({
       where: { submissionId: submission.id, status: "COMPLETED" },
       orderBy: { completedAt: "desc" },
-      select: { citationIssues: true, unsupportedClaims: true, reviewFocusAreas: true },
-    }),
+          take: 5,
+          select: { id: true, citationIssues: true, unsupportedClaims: true, reviewFocusAreas: true, rawStructuredOutput: true, completedAt: true },
+        })
+      : Promise.resolve([]),
+    // Scoped, privacy-safe Research Output metadata (counts, types, immutable refs/DOIs only — never private storage keys)
+    (isMentorGuidance || Boolean(revision.manuscriptSnapshotId)) && typeof prisma.researchEvidenceEvent?.findMany === "function"
+      ? prisma.researchEvidenceEvent.findMany({
+          where: { projectId: submission.projectId, resourceKind: "RESEARCH_OUTPUT" },
+          orderBy: { createdAt: "desc" },
+          take: 50,
+          select: { id: true, resourceId: true, checksumSha256: true, createdAt: true, metadata: true },
+        })
+      : Promise.resolve([]),
+    // Revision-pinned mentor tool results (AI Integrity Assistant, Citation Checker, External Similarity Report)
+    typeof prisma.researchEvidenceEvent?.findMany === "function"
+      ? prisma.researchEvidenceEvent.findMany({
+          where: {
+            projectId: submission.projectId,
+            resourceId: revision.id,
+            resourceKind: { in: ["REVIEW_SIMILARITY_REPORT", "REVIEW_CITATION_CHECK", "REVIEW_AI_INTEGRITY_ANALYSIS"] },
+          },
+          orderBy: { createdAt: "desc" },
+          take: 10,
+          select: { id: true, resourceKind: true, createdAt: true, metadata: true },
+        })
+      : Promise.resolve([]),
   ]);
+
+  const matchesArtifactAndScope = (meta: unknown): boolean => {
+    if (!meta || typeof meta !== "object") return true;
+    const m = meta as Record<string, unknown>;
+    if (revision.checksumSha256 && typeof m.artifactChecksum === "string" && m.artifactChecksum !== revision.checksumSha256) {
+      return false;
+    }
+    if (typeof m.reviewScopeMode === "string" && m.reviewScopeMode !== reviewScopeMode) {
+      return false;
+    }
+    return true;
+  };
+  const latestReviewAiEvent = reviewToolEvents.find(
+    e => e.resourceKind === "REVIEW_AI_INTEGRITY_ANALYSIS" && matchesArtifactAndScope(e.metadata),
+  );
+  const latestReviewCitationEvent = reviewToolEvents.find(
+    e => e.resourceKind === "REVIEW_CITATION_CHECK" && matchesArtifactAndScope(e.metadata),
+  );
+  const latestReviewSimEvent = reviewToolEvents.find(
+    e => e.resourceKind === "REVIEW_SIMILARITY_REPORT" && matchesArtifactAndScope(e.metadata),
+  );
+  const reviewAiMeta = (latestReviewAiEvent?.metadata ?? null) as {
+    status?: string;
+    findings?: IntegrityToolFinding[];
+    limitations?: string[];
+    checkedAt?: string;
+  } | null;
+  const reviewCitationMeta = (latestReviewCitationEvent?.metadata ?? null) as {
+    status?: string;
+    summary?: string;
+    sources?: Array<{ verificationStatus?: string }>;
+    limitations?: string[];
+    checkedAt?: string;
+  } | null;
+  const reviewSimMeta = (latestReviewSimEvent?.metadata ?? null) as {
+    provider?: string;
+    similarityPercent?: number | null;
+    provenance?: string;
+  } | null;
+
+  // Pin AI pre-review strictly to this revision so v1 advisory notes never leak onto v2
+  const latestAiPreReview =
+    aiPreReviews.find(pr => {
+      const raw = pr.rawStructuredOutput as Record<string, unknown> | null;
+      return raw?.sourceRevisionId === revision.id;
+    }) ?? null;
 
   const latestRecordByKind = new Map<string, (typeof snapshotRecords)[number]>();
   for (const rec of snapshotRecords) {
     if (!latestRecordByKind.has(rec.kind)) latestRecordByKind.set(rec.kind, rec);
   }
+
+  const toolRun = (latestRecordByKind.get("TOOL_CHECK_RUN")?.content ?? null) as IntegrityToolCheckRun | null;
+  const reviewAiFindings = Array.isArray(reviewAiMeta?.findings) ? reviewAiMeta!.findings : [];
+  const toolFindingsFor = (criterionKey: ScientificIntegrityCheckKey): IntegrityToolFinding[] => {
+    const combined = [
+      ...(toolRun?.findings ?? []).filter(f => f.criterionKey === criterionKey),
+      ...reviewAiFindings.filter(f => f.criterionKey === criterionKey),
+    ];
+    const seen = new Set<string>();
+    return combined.filter(f => {
+      if (seen.has(f.id)) return false;
+      seen.add(f.id);
+      return true;
+    }).slice(0, 8);
+  };
+  const toolMetaFor = (criterionKey: ScientificIntegrityCheckKey) => {
+    const findings = toolFindingsFor(criterionKey);
+    const matchingCheckers = (toolRun?.checkers ?? []).filter(c => c.criteria.includes(criterionKey));
+    const limitations = [
+      ...new Set([
+        ...matchingCheckers.flatMap(c => c.limitations),
+        ...(findings.some(f => f.checker === "AI_INTEGRITY_ASSISTANT") ? (reviewAiMeta?.limitations ?? []) : []),
+      ]),
+    ].slice(0, 4);
+    const executionStatus = matchingCheckers.some(c => c.executionStatus === "FAILED")
+      ? "FAILED"
+      : matchingCheckers.some(c => c.executionStatus === "UNAVAILABLE")
+        ? "UNAVAILABLE"
+        : matchingCheckers.some(c => c.executionStatus === "PARTIAL")
+          ? "PARTIAL"
+          : matchingCheckers.some(c => c.executionStatus === "STALE")
+            ? "STALE"
+            : matchingCheckers.length > 0
+              ? matchingCheckers[0]!.executionStatus
+              : findings.length > 0 && reviewAiMeta?.status === "COMPLETED"
+                ? ("COMPLETED" as const)
+                : undefined;
+    return {
+      ...(executionStatus ? { executionStatus } : {}),
+      ...(toolRun?.checkedAt || reviewAiMeta?.checkedAt ? { checkedAt: toolRun?.checkedAt ?? reviewAiMeta?.checkedAt } : {}),
+      ...(findings.length ? { findings } : {}),
+      ...(limitations.length ? { limitations } : {}),
+    };
+  };
+
+  // Deduplicate active Research Outputs (privacy-safe metadata only)
+  const latestOutputMap = new Map<string, (typeof researchOutputEvents)[number]>();
+  for (const ev of researchOutputEvents) {
+    const key = ev.resourceId ?? ev.id;
+    if (!latestOutputMap.has(key)) latestOutputMap.set(key, ev);
+  }
+  const activeOutputs = [...latestOutputMap.values()].filter(ev => {
+    const m = (ev.metadata ?? {}) as Record<string, unknown>;
+    return m.deleted !== true && m.status !== "ARCHIVED";
+  });
 
   // 1. Authorship & contributions (scoped to assigned revision & mentor permissions)
   const authorship: ReviewIntegrityEvidenceMap["authorship"] = (() => {
@@ -116,9 +253,10 @@ export async function buildScopedIntegrityEvidence(params: {
         tone: attributionCheck.status === "DISPUTED" || attributionCheck.status === "NEEDS_REVIEW" ? "attention" : "info",
       });
     }
-    if (facts.length > 0) return { access: "AVAILABLE", facts };
+    const meta = isMentorGuidance || canViewContributions ? toolMetaFor("authorship") : {};
+    if (facts.length > 0 || (meta.findings && meta.findings.length > 0)) return { access: "AVAILABLE", facts, ...meta };
     if (!isMentorGuidance && !canViewContributions) return { access: "RESTRICTED", facts: [] };
-    return { access: "EMPTY", facts: [] };
+    return { access: "EMPTY", facts: [], ...meta };
   })();
 
   // 2 & 4. Source attribution (borrowing) & Source credibility (sources)
@@ -128,12 +266,27 @@ export async function buildScopedIntegrityEvidence(params: {
     entries?: Array<{ identity?: string; metadata?: string; evidence?: { status?: string } }>;
     findings?: Array<{ code?: string; message?: string }>;
   } | null;
+  const similarityRecord = latestRecordByKind.get("SIMILARITY_REPORT");
+  const similarityContent = (similarityRecord?.content ?? null) as IntegritySimilarityReportInput | null;
 
   const borrowing: ReviewIntegrityEvidenceMap["borrowing"] = (() => {
     const facts: NonNullable<ReviewIntegrityEvidenceMap["borrowing"]>["facts"] = [];
     const advisoryNotes: string[] = [];
     if (citationContent && Array.isArray(citationContent.citedKeys)) {
       facts.push({ label: "cited_keys", value: String(citationContent.citedKeys.length), tone: "neutral" });
+    }
+    if (reviewSimMeta?.provider) {
+      facts.push({
+        label: "external_similarity_report",
+        value: `sim:${reviewSimMeta.provider}:${reviewSimMeta.similarityPercent ?? ""}:${reviewSimMeta.provenance ?? "MENTOR_UPLOADED"}`,
+        tone: "info",
+      });
+    } else if (similarityContent && reviewScopeMode === "FULL") {
+      facts.push({
+        label: "external_similarity_report",
+        value: `sim:${similarityContent.toolName}:${similarityContent.similarityPercent ?? ""}:${similarityContent.provenance}`,
+        tone: similarityContent.provenance === "HUMAN_VERIFIED" || similarityContent.provenance === "PROVIDER_VERIFIED" ? "info" : "attention",
+      });
     }
     if (latestAiPreReview?.citationIssues?.length) {
       facts.push({
@@ -143,9 +296,10 @@ export async function buildScopedIntegrityEvidence(params: {
       });
       advisoryNotes.push(...latestAiPreReview.citationIssues.slice(0, 2));
     }
-    return facts.length > 0
-      ? { access: "AVAILABLE", facts, ...(advisoryNotes.length ? { advisoryNotes } : {}) }
-      : { access: "EMPTY", facts: [] };
+    const meta = toolMetaFor("borrowing");
+    return facts.length > 0 || (meta.findings && meta.findings.length > 0)
+      ? { access: "AVAILABLE", facts, ...(advisoryNotes.length ? { advisoryNotes } : {}), ...meta }
+      : { access: "EMPTY", facts: [], ...meta };
   })();
 
   const sources: ReviewIntegrityEvidenceMap["sources"] = (() => {
@@ -155,6 +309,10 @@ export async function buildScopedIntegrityEvidence(params: {
       const verified = citationContent.entries.filter(e => e.metadata === "VERIFIED").length;
       const needsReview = citationContent.entries.filter(e => e.metadata === "NEEDS_REVIEW").length;
       const retracted = citationContent.entries.filter(e => e.evidence?.status === "RETRACTED").length;
+      const corrected = citationContent.entries.filter(e => e.evidence?.status === "CORRECTED").length;
+      const undefinedCount = (citationContent.findings ?? []).filter(f => f.code === "UNDEFINED_CITATION").length;
+      const duplicateCount = (citationContent.findings ?? []).filter(f => f.code === "DUPLICATE_IDENTIFIER").length;
+      const screeningWarnCount = (citationContent.findings ?? []).filter(f => f.code?.startsWith("SCREENING_")).length;
       facts.push({ label: "citation_entries", value: String(total), tone: "neutral" });
       facts.push({ label: "citation_metadata_verified", value: `${verified}/${total}`, tone: "info" });
       if (needsReview > 0) {
@@ -163,11 +321,35 @@ export async function buildScopedIntegrityEvidence(params: {
       if (retracted > 0) {
         facts.push({ label: "citation_retracted_notice", value: String(retracted), tone: "attention" });
       }
+      if (corrected > 0) {
+        facts.push({ label: "citation_corrected_notice", value: String(corrected), tone: "info" });
+      }
+      if (undefinedCount > 0) {
+        facts.push({ label: "citation_undefined_keys", value: String(undefinedCount), tone: "attention" });
+      }
+      if (duplicateCount > 0) {
+        facts.push({ label: "citation_duplicate_keys", value: String(duplicateCount), tone: "attention" });
+      }
+      if (screeningWarnCount > 0) {
+        facts.push({ label: "screening_traceability_notes", value: String(screeningWarnCount), tone: "attention" });
+      }
+    } else if (reviewCitationMeta?.sources && reviewCitationMeta.sources.length > 0) {
+      const total = reviewCitationMeta.sources.length;
+      const verified = reviewCitationMeta.sources.filter(s => s.verificationStatus === "VERIFIED").length;
+      const retracted = reviewCitationMeta.sources.filter(s => s.verificationStatus === "RETRACTED").length;
+      const mismatch = reviewCitationMeta.sources.filter(s => s.verificationStatus === "MISMATCH").length;
+      facts.push({ label: "citation_entries", value: String(total), tone: "neutral" });
+      facts.push({ label: "citation_metadata_verified", value: `${verified}/${total}`, tone: "info" });
+      if (mismatch > 0) facts.push({ label: "citation_metadata_review", value: String(mismatch), tone: "attention" });
+      if (retracted > 0) facts.push({ label: "citation_retracted_notice", value: String(retracted), tone: "attention" });
     }
-    return facts.length > 0 ? { access: "AVAILABLE", facts } : { access: "EMPTY", facts: [] };
+    const meta = toolMetaFor("sources");
+    return facts.length > 0 || (meta.findings && meta.findings.length > 0)
+      ? { access: "AVAILABLE", facts, ...meta }
+      : { access: "EMPTY", facts: [], ...meta };
   })();
 
-  // 3. Data integrity (scoped to assigned submission metadata & advisory focus only)
+  // 3. Data integrity (scoped to assigned submission metadata, Research Outputs & revision-pinned AI advisory)
   const data: ReviewIntegrityEvidenceMap["data"] = (() => {
     const facts: NonNullable<ReviewIntegrityEvidenceMap["data"]>["facts"] = [];
     facts.push({
@@ -178,13 +360,24 @@ export async function buildScopedIntegrityEvidence(params: {
     if (submission.methodology?.trim()) {
       facts.push({ label: "methodology_declared", value: "YES", tone: "info" });
     }
+    if (activeOutputs.length > 0) {
+      const withProvenance = activeOutputs.filter(ev => {
+        const m = (ev.metadata ?? {}) as Record<string, unknown>;
+        return Boolean(m.immutableRef || m.doi || ev.checksumSha256);
+      }).length;
+      facts.push({
+        label: "research_outputs_registered",
+        value: `outputs:${activeOutputs.length}:${withProvenance}`,
+        tone: withProvenance < activeOutputs.length ? "attention" : "info",
+      });
+    }
     const unsupportedCount = Array.isArray(latestAiPreReview?.unsupportedClaims)
       ? latestAiPreReview.unsupportedClaims.length
       : 0;
     if (unsupportedCount > 0) {
       facts.push({ label: "ai_unsupported_claims", value: String(unsupportedCount), tone: "info" });
     }
-    return { access: "AVAILABLE", facts };
+    return { access: "AVAILABLE", facts, ...toolMetaFor("data") };
   })();
 
   // 5. Conflicts of interest (aggregate count only; never leak user identities)
@@ -194,6 +387,7 @@ export async function buildScopedIntegrityEvidence(params: {
       { label: "declared_conflicts_count", value: String(declaredConflictCount), tone: "neutral" },
       { label: "reviewer_coi_separate", value: "SEPARATE", tone: "info" },
     ],
+    ...toolMetaFor("conflicts"),
   };
 
   // 6. AI-use disclosure (pinned snapshot AI_DECLARATION record)
@@ -204,7 +398,8 @@ export async function buildScopedIntegrityEvidence(params: {
     externalUsage?: Array<{ tool?: string; category?: string }>;
   } | null;
   const ai_disclosure: ReviewIntegrityEvidenceMap["ai_disclosure"] = (() => {
-    if (!aiContent) return { access: "EMPTY", facts: [] };
+    const meta = toolMetaFor("ai_disclosure");
+    if (!aiContent) return { access: meta.findings?.length ? "AVAILABLE" : "EMPTY", facts: [], ...meta };
     const facts: NonNullable<ReviewIntegrityEvidenceMap["ai_disclosure"]>["facts"] = [
       { label: "ai_declaration_version", value: `v${aiRecord!.version}`, tone: "info" },
     ];
@@ -214,10 +409,12 @@ export async function buildScopedIntegrityEvidence(params: {
     if (aiContent.disclosure?.trim()) {
       facts.push({ label: "ai_disclosure_summary", value: aiContent.disclosure.trim().slice(0, 180), tone: "neutral" });
     }
-    return { access: "AVAILABLE", facts };
+    return { access: "AVAILABLE", facts, ...meta };
   })();
 
-  // 7 & 8. Ethics & Confidentiality (pinned snapshot RIGHTS_DECLARATION record if provided)
+  // 7 & 8. Ethics & Confidentiality (pinned snapshot ETHICS_DECLARATION + RIGHTS_DECLARATION)
+  const ethicsRecord = latestRecordByKind.get("ETHICS_DECLARATION");
+  const ethicsContent = (ethicsRecord?.content ?? null) as IntegrityEthicsDeclarationInput | null;
   const rightsRecord = latestRecordByKind.get("RIGHTS_DECLARATION");
   const rightsContent = (rightsRecord?.content ?? null) as {
     basis?: string;
@@ -228,6 +425,20 @@ export async function buildScopedIntegrityEvidence(params: {
 
   const ethics: ReviewIntegrityEvidenceMap["ethics"] = (() => {
     const facts: NonNullable<ReviewIntegrityEvidenceMap["ethics"]>["facts"] = [];
+    if (ethicsContent) {
+      facts.push({
+        label: "ethics_status",
+        value: ethicsContent.status,
+        tone: ethicsContent.status === "PENDING" ? "attention" : "info",
+      });
+      if (ethicsContent.committeeName?.trim() || ethicsContent.approvalReference?.trim()) {
+        facts.push({
+          label: "ethics_approval_ref",
+          value: [ethicsContent.committeeName, ethicsContent.approvalReference].filter(Boolean).join(" · ").slice(0, 180),
+          tone: "neutral",
+        });
+      }
+    }
     if (rightsContent?.unresolvedQuestions?.trim()) {
       facts.push({
         label: "unresolved_questions",
@@ -235,11 +446,21 @@ export async function buildScopedIntegrityEvidence(params: {
         tone: "attention",
       });
     }
-    return facts.length > 0 ? { access: "AVAILABLE", facts } : { access: "EMPTY", facts: [] };
+    const meta = toolMetaFor("ethics");
+    return facts.length > 0 || (meta.findings && meta.findings.length > 0)
+      ? { access: "AVAILABLE", facts, ...meta }
+      : { access: "EMPTY", facts: [], ...meta };
   })();
 
   const confidentiality: ReviewIntegrityEvidenceMap["confidentiality"] = (() => {
     const facts: NonNullable<ReviewIntegrityEvidenceMap["confidentiality"]>["facts"] = [];
+    if (ethicsContent?.involvesSensitiveData) {
+      facts.push({
+        label: "sensitive_data_declared",
+        value: ethicsContent.consentAndPrivacySummary?.trim().slice(0, 180) || "YES",
+        tone: "info",
+      });
+    }
     if (rightsContent?.restrictions?.trim()) {
       facts.push({
         label: "sharing_restrictions",
@@ -254,7 +475,10 @@ export async function buildScopedIntegrityEvidence(params: {
         tone: "neutral",
       });
     }
-    return facts.length > 0 ? { access: "AVAILABLE", facts } : { access: "EMPTY", facts: [] };
+    const meta = toolMetaFor("confidentiality");
+    return facts.length > 0 || (meta.findings && meta.findings.length > 0)
+      ? { access: "AVAILABLE", facts, ...meta }
+      : { access: "EMPTY", facts: [], ...meta };
   })();
 
   return { authorship, borrowing, data, sources, conflicts, ai_disclosure, ethics, confidentiality };
@@ -318,7 +542,7 @@ async function resolveSubmission(input: string) {
   return submission;
 }
 
-async function loadAuthorizedReviewAssignment(assignmentInput: string, reviewerInput: string) {
+export async function loadAuthorizedReviewAssignment(assignmentInput: string, reviewerInput: string) {
   const reviewer = await resolveUser(reviewerInput);
   const prisma = getPrisma();
   const assignment = await prisma.reviewerAssignment.findFirst({ where: { ...idWhere(assignmentInput), reviewerId: reviewer.id } });
@@ -333,7 +557,7 @@ async function loadAuthorizedReviewAssignment(assignmentInput: string, reviewerI
     await assertMentorReviewAccess(prisma, request.projectId, reviewer.id, request.submissionId, assignment.id);
   }
   const submission = await prisma.submission.findUniqueOrThrow({ where: { id: assignment.submissionId } });
-  const project = await prisma.project.findUnique({ where: { id: submission.projectId }, select: { deletedAt: true, title: true, status: true, ownerId: true } });
+  const project = await prisma.project.findUnique({ where: { id: submission.projectId }, select: { deletedAt: true, title: true, status: true, ownerId: true, externalLookupPolicy: true, aiDataPolicy: true } });
   if (!project || project.deletedAt) throw AppError.notFound("Project not found");
   if (!request && assignment.anonymousCode.startsWith("mentor-")) {
     await assertMentorReviewAccess(prisma, submission.projectId, reviewer.id, submission.id, assignment.id);
@@ -900,6 +1124,15 @@ export const reviewService = {
       revision,
       authorCount: authorLinks.length,
     });
+    const integrityTools = await getAssignmentIntegrityToolsState({
+      prisma,
+      assignment,
+      request,
+      submission,
+      revision,
+      project,
+      integrityEvidence,
+    });
     const currentRoundNumber = review?.roundNumber ?? (reviews[0]?.roundNumber ?? 0) + 1;
     const { previousReviews: previousSubmittedReviews, previousRevisionItems } = await buildPriorSubmittedFeedback({
       prisma,
@@ -940,6 +1173,7 @@ export const reviewService = {
       artifactRevision: { id: revision.id, revisionNumber: revision.revisionNumber, contentType: artifact.contentType, reviewScope: mentorReviewScopeView(revision.reviewScope) },
       manuscriptSource,
       integrityEvidence,
+      integrityTools,
       delivery: request?.origin === "MENTOR_GUIDANCE" ? { sentAt: request.createdAt.toISOString(), authors: authorLinks.map(row => authorPeople.find(person => person.id === row.userId)?.fullName).filter(Boolean) } : undefined,
       comparisonVersions: [...previousVersions, ...(previousVersions.some(item => item.id === revision.id) ? [] : [revision])].map(item => {
         const { contentType, contentSnapshot } = reviewDocumentView(item, mentorGuidance);

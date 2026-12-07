@@ -121,12 +121,11 @@ export const projectOverviewService = {
           const rows = await tx.$queryRaw<Array<{ id: string; paper_id: string; title: string }>>`SELECT pp.id,pp.paper_id,p.title FROM project_papers pp JOIN papers p ON p.id=pp.paper_id WHERE pp.project_id=${project.id}::uuid AND p.title ILIKE ${"%" + q + "%"} ORDER BY pp.created_at DESC,pp.id LIMIT 50`;
           return rows.map(row => ({ kind, id: kind === "PAPER" ? row.paper_id : row.id, label: row.title }));
         }
-        // `|| ''` decompresses the value before LEFT(): on PostgreSQL 16.12, LEFT() on a compressed (TOAST) text can stop mid-character and fail with "invalid byte sequence for encoding UTF8".
         case "EVIDENCE": {
           const rows = await tx.$queryRaw<Array<{ id: string; label: string }>>`SELECT id,label FROM (
-            SELECT e.id,left(e.claim || '',160) AS label,e.created_at FROM project_evidence_items e WHERE e.project_id=${project.id}::uuid AND e.claim ILIKE ${"%" + q + "%"}
+            SELECT e.id,left(e.claim,160) AS label,e.created_at FROM project_evidence_items e WHERE e.project_id=${project.id}::uuid AND e.claim ILIKE ${"%" + q + "%"}
             UNION ALL
-            SELECT e.id,left(e.explanation || '',160) AS label,e.created_at FROM gap_evidence_records e JOIN research_gaps g ON g.id=e.gap_id WHERE g.project_id=${project.id}::uuid AND e.evidence_item_id IS NULL AND e.explanation ILIKE ${"%" + q + "%"}
+            SELECT e.id,left(e.explanation,160) AS label,e.created_at FROM gap_evidence_records e JOIN research_gaps g ON g.id=e.gap_id WHERE g.project_id=${project.id}::uuid AND e.evidence_item_id IS NULL AND e.explanation ILIKE ${"%" + q + "%"}
           ) items ORDER BY created_at DESC,id LIMIT 50`;
           return rows.map(row => ({ ...row, kind }));
         }

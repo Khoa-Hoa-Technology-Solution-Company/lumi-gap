@@ -266,16 +266,26 @@ describe("PDF-First Deep Research Workspace & Minimal 3-Tab Research Panel", () 
     expect(container.textContent).toContain("PDF p. 3");
     expect(container.textContent).toContain("Dual-encoder retrieval achieved 0.91 Recall@10.");
 
-    // 2. Pin-on-PDF mode → place pin on page 4 → "Ghi chú tại đây" → switches to Ghi chú nhóm with [PDF p. 4] + renders pin marker
+    // 2. Pin-on-PDF mode → toggle shows clear non-loading label, supports multiple pins without replacing previous pins, and never reloads PDF
     const pinModeBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("Ghim vào PDF"))!;
     await act(async () => pinModeBtn.click());
     await settle();
     expect(container.querySelector('[data-testid="mock-pdf-preview"]')?.getAttribute("data-pin-mode")).toBe("true");
+    expect(container.textContent).toContain("Tắt chế độ ghim");
+    expect(container.textContent).not.toContain("Đang ghim…");
+    expect(mocks.download).toHaveBeenCalledTimes(1);
 
     const pinTrigger = container.querySelector<HTMLButtonElement>('[data-testid="mock-pdf-pin"]')!;
     await act(async () => pinTrigger.click());
     await settle();
     expect(container.textContent).toContain("Đã ghim vị trí · Trang 4");
+    expect(container.querySelectorAll('[data-pdf-pin^="session-"]')).toHaveLength(1);
+
+    // Placing a second pin keeps the first pin instead of overwriting it
+    await act(async () => pinTrigger.click());
+    await settle();
+    expect(container.querySelectorAll('[data-pdf-pin^="session-"]')).toHaveLength(2);
+    expect(mocks.download).toHaveBeenCalledTimes(1);
 
     const noteHereBtn = [...container.querySelectorAll<HTMLButtonElement>(".evidence-pdf-action-bar button")].find(b => b.textContent?.includes("Ghi chú tại đây"))!;
     await act(async () => noteHereBtn.click());
@@ -283,6 +293,6 @@ describe("PDF-First Deep Research Workspace & Minimal 3-Tab Research Panel", () 
 
     const notesTextarea = container.querySelector<HTMLTextAreaElement>(".evidence-notes-panel textarea")!;
     expect(notesTextarea.value).toContain("[PDF p. 4]");
-    expect(container.querySelector('[data-pdf-pin^="session-"]')).not.toBeNull();
+    expect(container.querySelectorAll('[data-pdf-pin^="session-"]')).toHaveLength(2);
   });
 });

@@ -49,6 +49,7 @@ const toChoice = (value: boolean | undefined): FacetChoice => (value === true ? 
 const fromChoice = (choice: FacetChoice): boolean | undefined => (choice === "match" ? true : choice === "differ" ? false : undefined);
 
 interface ClosureDocumentCardProps {
+  projectId?: string;
   checkId: string;
   doc: GapClosureDocumentView;
   facets: QuestionFacets;
@@ -60,11 +61,11 @@ interface ClosureDocumentCardProps {
 }
 
 /** One screened document: AI label with quote, the label that counts, and the form for a person to set or change it. */
-export function ClosureDocumentCard({ checkId, doc, facets, queries, canReview, secondOnly = false }: ClosureDocumentCardProps) {
+export function ClosureDocumentCard({ checkId, doc, facets, queries, canReview, projectId, secondOnly = false }: ClosureDocumentCardProps) {
   const { t } = useI18n();
   const currentUserId = useAuthStore((state) => state.user?.id);
   const labelNames = useClosureLabelNames();
-  const review = useReviewClosureDocument(checkId);
+  const review = useReviewClosureDocument(checkId, projectId);
   const [editing, setEditing] = useState(false);
   const [label, setLabel] = useState<ClosureLabel>(doc.humanLabel ?? doc.aiLabel ?? "UNRELATED");
   const [quote, setQuote] = useState(doc.humanQuote ?? doc.aiQuote ?? "");

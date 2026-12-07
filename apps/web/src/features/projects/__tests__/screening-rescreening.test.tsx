@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   rounds: vi.fn(),
   history: vi.fn(),
   reopenUnresolved: vi.fn(),
+  proposeRescreen: vi.fn(),
+  respondRescreenProposal: vi.fn(),
   assign: vi.fn(),
   claim: vi.fn(),
   analytics: vi.fn(),
@@ -394,6 +396,98 @@ describe("Re-screening & Decision Revision UI", () => {
     await mount(<ScreeningPaperDetail projectId="proj-1" paper={makePaper(round)} people={people} readOnly={false} />);
     const heading = [...document.querySelectorAll("h5")].find(el => el.textContent?.includes("Hai phiếu đánh giá độc lập ban đầu"))!;
     expect(heading.parentElement?.querySelector(".p-3 p")?.textContent).toBe(initial.comment);
+  });
+
+  it("switches restricted reviewers to 'Đề xuất đánh giá lại' and submits to proposeRescreen", async () => {
+    const restrictedRound = makeRound({
+      canReopenUnresolved: false,
+      canProposeRescreen: true,
+      rescreenRestrictionReasons: ["USED_DOWNSTREAM", "WINDOW_EXPIRED"],
+    });
+    mocks.detail.mockResolvedValue(restrictedRound);
+    mocks.rounds.mockResolvedValue({ items: [restrictedRound], page: 1, pageSize: 10, total: 1, hasNext: false, legacy: null });
+    mocks.proposeRescreen.mockResolvedValue({ roundId: restrictedRound.id, id: "prop-1", proposalId: "prop-1", status: "PENDING" });
+
+    await mount(<ScreeningPaperDetail projectId="proj-1" paper={makePaper(restrictedRound)} people={people} readOnly={false} />);
+
+    const proposeBtn = [...document.querySelectorAll("button")].find(b => b.textContent?.includes("Đề xuất đánh giá lại"));
+    expect(proposeBtn).toBeDefined();
+    await act(async () => { proposeBtn!.click(); });
+
+    expect(document.body.textContent).toContain("Đề xuất đánh giá lại bài báo");
+    expect(document.body.textContent).toContain("Bài đã được dùng trong trích xuất minh chứng, tổng hợp hoặc bản thảo");
+    expect(document.body.textContent).toContain("Đã quá 48 giờ kể từ khi chốt kết quả");
+
+    const textarea = document.querySelector<HTMLTextAreaElement>("textarea")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, "Cần kiểm tra lại vì số liệu mẫu bị sai lệch");
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    const submitBtn = [...document.querySelectorAll("button")].find(b => b.textContent?.includes("Gửi đề xuất cho chủ dự án"))!;
+    await act(async () => { submitBtn.click(); });
+
+    expect(mocks.proposeRescreen).toHaveBeenCalledWith(
+      "proj-1",
+      "round-1",
+      expect.objectContaining({
+        expectedVersion: 3,
+        reason: "Cần kiểm tra lại vì số liệu mẫu bị sai lệch",
+        clientKey: expect.any(String),
+      })
+    );
+  });
+
+  it("displays pending rescreen proposal for Owner with approve/decline controls even when canManage is false in consensus mode", async () => {
+    const roundWithProposal = makeRound({
+      canManage: false,
+      canReopenUnresolved: true,
+      canProposeRescreen: false,
+      canReviewRescreenProposal: true,
+      pendingRescreenProposal: {
+        id: "prop-42",
+        roundId: "round-1",
+        paperId: "paper-1",
+        reasonCategory: "NEW_INFORMATION",
+        reason: "Bản toàn văn cho thấy nghiên cứu không thuộc phạm vi",
+        restrictionReasons: ["ALREADY_RESCREENED"],
+        proposedById: "rev-a",
+        proposedByName: "Trần Reviewer A",
+        proposedAt: "2026-11-22T10:00:00.000Z",
+        status: "PENDING",
+      },
+    });
+    mocks.detail.mockResolvedValue(roundWithProposal);
+    mocks.rounds.mockResolvedValue({ items: [roundWithProposal], page: 1, pageSize: 10, total: 1, hasNext: false, legacy: null });
+    mocks.respondRescreenProposal.mockResolvedValue({
+      roundId: "round-2",
+      id: "round-2",
+      proposalId: "prop-42",
+      status: "APPROVED",
+      newRoundId: "round-2",
+    });
+
+    await mount(<ScreeningPaperDetail projectId="proj-1" paper={makePaper(roundWithProposal)} people={people} readOnly={false} />);
+
+    expect(document.body.textContent).toContain("Đề xuất đánh giá lại chờ chủ dự án phê duyệt");
+    expect(document.body.textContent).toContain("Bản toàn văn cho thấy nghiên cứu không thuộc phạm vi");
+    expect(document.body.textContent).toContain("Bài đã từng mở đánh giá lại trước đó");
+    expect([...document.querySelectorAll("button")].find(b => b.textContent?.trim() === "Đánh giá lại")).toBeUndefined();
+
+    const approveBtn = [...document.querySelectorAll("button")].find(b => b.textContent?.includes("Duyệt & mở vòng mới"))!;
+    expect(approveBtn).toBeDefined();
+    await act(async () => { approveBtn.click(); });
+
+    expect(mocks.respondRescreenProposal).toHaveBeenCalledWith(
+      "proj-1",
+      "round-1",
+      "prop-42",
+      expect.objectContaining({
+        expectedVersion: 3,
+        decision: "APPROVE",
+        clientKey: expect.any(String),
+      })
+    );
   });
 
 });

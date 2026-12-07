@@ -147,7 +147,10 @@ export const projectMatrixService = {
         });
       }
       rows.sort((a, b) => a.paperTitle.localeCompare(b.paperTitle) || a.evidenceId.localeCompare(b.evidenceId));
-      const themes = [...new Set([...links.flatMap((link) => link.tags), ...items.flatMap((item) => item.themes)])].sort();
+      const themes = [...new Set(eligibleItems.flatMap((item) => [
+        ...(tagsByPaper.get(item.paperId) ?? []),
+        ...item.themes,
+      ]))].sort();
       return {
         criteria: criteria.map(presentCriterion), rows: rows.slice(0, MATRIX_ROW_CAP), total: rows.length, truncated: rows.length > MATRIX_ROW_CAP,
         questions: questions.map(({ id, text }) => ({ id, text })), themes, canEdit: Boolean(role) && project.status !== "ARCHIVED",

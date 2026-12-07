@@ -1315,11 +1315,20 @@ export const mentorAccessService = {
     const result = await scoped(project, actor, true, async c => {
       const row = await scopedAccess(c, id, true);
       const withdraw = input.status === "WITHDRAWN";
-      if (withdraw ? Boolean(c.role) || row.mentorUserId !== c.actorId : !c.role) throw AppError.forbidden("This action is unavailable for your role.");
       const feedback = await c.tx.mentorFeedback.findFirst({ where: { id: feedbackId, accessId: id, projectId: c.project.id } });
       if (!feedback) throw AppError.notFound("Không tìm thấy phản hồi");
       expectWorkspaceVersion(feedback.version, input.expectedVersion);
       const intent = await feedbackIntent(c, id, feedbackId);
+      const isMentorCheckInReview =
+        !c.role &&
+        row.mentorUserId === c.actorId &&
+        intent?.type === "CHECK_IN" &&
+        input.status === "RESOLVED" &&
+        row.permissions.includes("MENTOR_CHAT") &&
+        await effectiveMentorAccess(c.tx, row);
+      if (withdraw ? Boolean(c.role) || row.mentorUserId !== c.actorId : !c.role && !isMentorCheckInReview) {
+        throw AppError.forbidden("This action is unavailable for your role.");
+      }
       if (withdraw || intent?.taskProposal) {
         if (!intent?.taskProposal || feedback.authorId !== row.mentorUserId || !row.permissions.includes("MENTOR_CHAT") || !await effectiveMentorAccess(c.tx, row)) throw AppError.forbidden("The mentor proposal is unavailable.");
         if (feedback.status !== "PENDING" || !withdraw && input.status !== "REJECTED") throw AppError.conflict("Only a pending proposal may be declined or withdrawn. Accept using the project task workflow.");

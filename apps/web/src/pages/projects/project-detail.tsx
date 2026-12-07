@@ -292,6 +292,8 @@ export function ProjectDetailPage() {
                               });
                               const params = new URLSearchParams(searchParams);
                               params.set("tab", "manuscripts");
+                              params.delete("gap");
+                              params.delete("gapStatus");
                               params.delete("submission");
                               params.delete("team");
                               setSearchParams(params, { replace: true });
@@ -379,9 +381,6 @@ function GapsTab({
 
   return (
     <div className="space-y-4 mt-2">
-      <nav className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-border pb-2.5 text-xs font-medium text-muted-foreground [&_a]:transition-colors [&_a:hover]:text-foreground" aria-label="Liên kết nghiên cứu" data-no-i18n>
-        <Link to="/research-gaps">Khám phá cơ hội nghiên cứu</Link><Link to={`/projects/${projectId}?tab=papers`}>Tài liệu dự án</Link><Link to={`/projects/${projectId}?tab=gaps&research=questions`}>Câu hỏi nghiên cứu</Link><Link to={`/projects/${projectId}?tab=support`}>Nhu cầu cố vấn</Link><Link to={`/projects/${projectId}?tab=manuscripts`}>Bản thảo</Link>
-      </nav>
       {importsLoading ? <p role="status">Đang tải ý tưởng đã nhập…</p> : importsError ? <div role="alert"><p>Chưa tải được ý tưởng đã nhập.</p><Button variant="outline" onClick={() => void reloadImports()}>Thử lại</Button></div> : !!importedGaps?.data.length && <ProjectGapResults projectId={projectId} gaps={importedGaps.data} onOpen={setSelectedGap} heading={{ title: "Ý tưởng từ khám phá nghiên cứu", description: "Các ứng viên đã nhập, cần rà soát nguồn và bằng chứng trong dự án trước khi ghi nhận nhóm ủng hộ." }} />}
       {importedGaps?.meta && importedGaps.meta.totalPages > 1 && <div className="research-pagination"><Button variant="ghost" disabled={importPage === 1} onClick={() => setImportPage(value => value - 1)}>{t("Previous")}</Button><span>{t("Page {{page}}", { page: importPage })}</span><Button variant="ghost" disabled={importPage >= importedGaps.meta.totalPages} onClick={() => setImportPage(value => value + 1)}>{t("Next")}</Button></div>}
       {analysisSetId ? <AnalysisSetDiscovery key={`${projectId}:${analysisSetId}`} projectId={projectId} setId={analysisSetId} readOnly={readOnly} onAnalysisChange={setLatestAnalysis} /> : <ProjectGapDiscovery key={projectId} projectId={projectId} defaultTopic={defaultTopic} readOnly={readOnly} onAnalysisChange={setLatestAnalysis} />}
@@ -404,7 +403,7 @@ function GapsTab({
         gap={importedGaps?.data.find(item => item.id === selectedGap?.id) ?? gapsData?.data.find(item => item.id === selectedGap?.id) ?? teamGaps?.data.find(item => item.id === selectedGap?.id) ?? selectedGap}
         isOpen={selectedGap !== null}
         onClose={closeGap}
-        onDraftProposal={onDraftProposal ? (gap) => { closeGap(); onDraftProposal(gap); } : undefined}
+        onDraftProposal={onDraftProposal}
       />
     </div>
   );

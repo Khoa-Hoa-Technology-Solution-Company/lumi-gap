@@ -471,6 +471,24 @@ export const researchIntegrityAdminService = {
           "Conflict of interest: an administrator who is the reporter, respondent, or project owner cannot adjudicate this integrity case.",
         );
       }
+      if (row.status === "RESOLVED" || row.status === "CLOSED") {
+        throw AppError.conflict("This integrity case is already resolved or closed.");
+      }
+
+      // Consistency guard: conclusion must be compatible with applied sanctions
+      const punitiveSanctions = new Set(["SUSPEND_ACCOUNT", "DISABLE_ACCOUNT", "TEMP_RESTRICTION", "FORMAL_WARNING"]);
+      if (
+        input.conclusion === "NO_VIOLATION" &&
+        input.sanctions.some(s => punitiveSanctions.has(s.decisionType))
+      ) {
+        throw AppError.badRequest(
+          "Sanction inconsistency: cannot apply punitive sanctions when the investigation conclusion is NO_VIOLATION.",
+        );
+      }
+      const uniqueTargets = new Set(input.sanctions.map(s => s.userId));
+      if (uniqueTargets.size !== input.sanctions.length) {
+        throw AppError.badRequest("Each user may only receive one sanction entry per resolution decision.");
+      }
 
       const now = new Date();
       const snapshot = readSnapshotObject(row.preservedSnapshot);
@@ -550,8 +568,8 @@ export const researchIntegrityAdminService = {
             userId: target.id,
             type: "INTEGRITY_SANCTION_APPLIED",
             ...notificationText("projects.integrity_sanction_recorded", { caseTitle: row.title, decision: sanction.decisionType }),
-            targetKind: "project",
-            targetId: row.projectId,
+            targetKind: "academic_profile",
+            targetId: target.id,
             eventKey: `INTEGRITY_SANCTION:${row.id}:${record.id}:${target.id}`,
             emailStatus: "SKIPPED",
           },
@@ -800,9 +818,14 @@ export const researchIntegrityAdminService = {
         snapshot.sanctions = updatedSanctions;
 
         if (modifiedAny) {
-          // Check ALL OTHER integrity cases before restoring account status!
+          // Check other integrity cases for active account sanctions on this user (bounded query)
           const otherCases = await tx.researchIntegrityCase.findMany({
-            where: { id: { not: row.id } },
+            where: {
+              id: { not: row.id },
+              status: { in: ["RESOLVED", "CLOSED", "UNDER_REVIEW", "ESCALATED"] },
+            },
+            take: 200,
+            orderBy: { updatedAt: "desc" },
             select: { id: true, preservedSnapshot: true },
           });
           const hasOtherActiveSanction = otherCases.some(c =>
@@ -856,10 +879,11 @@ export const researchIntegrityAdminService = {
       nextAppeals[appealIndex] = updatedAppeal;
       snapshot.appeals = nextAppeals;
 
+      const hasOtherPendingAppeals = nextAppeals.some(a => a.status === "PENDING");
       const updated = await tx.researchIntegrityCase.update({
         where: { id: row.id },
         data: {
-          status: "RESOLVED",
+          status: hasOtherPendingAppeals ? "UNDER_REVIEW" : "RESOLVED",
           preservedSnapshot: jsonSnapshot(snapshot),
         },
       });

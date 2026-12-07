@@ -7,8 +7,6 @@ export type LiteratureView =
   | "screening"
   | "library"
   | "clusters"
-  | "matrix"
-  | "limitations"
   | "evidence"
   | "organize";
 
@@ -19,13 +17,13 @@ export const PRIMARY_LITERATURE_VIEW_MAP: Record<string, PrimaryLiteratureTab> =
   "screening": "queue",
   "library": "library",
   "clusters": "analysis",
-  "matrix": "analysis",
-  "limitations": "analysis",
   "organize": "library",
   "evidence": "my-work",
 };
 
-const ANALYSIS_VIEWS = new Set(["clusters", "matrix", "limitations"]);
+export function isProjectResearchAnalysisView(view: string): view is "matrix" | "limitations" {
+  return view === "matrix" || view === "limitations";
+}
 
 export function resolvePrimaryLiteratureTab(view: string | null | undefined): PrimaryLiteratureTab {
   if (!view) return "my-work";
@@ -34,7 +32,13 @@ export function resolvePrimaryLiteratureTab(view: string | null | undefined): Pr
 
 export function buildLiteratureViewParams(current: URLSearchParams, nextView: string): URLSearchParams {
   const next = new URLSearchParams(current);
-  next.set("view", nextView);
+  if (isProjectResearchAnalysisView(nextView)) {
+    next.set("tab", "gaps");
+    next.set("research", nextView);
+    next.delete("view");
+  } else {
+    next.set("view", nextView);
+  }
   next.delete("paper");
   next.delete("round");
   next.delete("section");
@@ -45,7 +49,7 @@ export function buildLiteratureViewParams(current: URLSearchParams, nextView: st
   if (nextView !== "library") {
     next.delete("status");
   }
-  if (!ANALYSIS_VIEWS.has(nextView)) {
+  if (nextView !== "clusters") {
     next.delete("compare");
   }
   return next;
@@ -127,8 +131,8 @@ export type EvidenceIntentStatus = "NOT_STARTED" | "AI_SUGGESTED" | "IN_PROGRESS
 
 /**
  * Resolve exact navigation intent for a paper's evidence action:
- * - NOT_STARTED (writable) → open create extraction editor
- * - AI_SUGGESTED / IN_PROGRESS / COMPLETED / readOnly → focus existing paper extractions (no auto-create!)
+ * - NOT_STARTED / IN_PROGRESS / AI_SUGGESTED (writable) → open 2-column reading & extraction workspace
+ * - COMPLETED / readOnly → focus existing paper extractions (no auto-create)
  */
 export function buildPaperEvidenceIntent(
   paperId: string,
@@ -137,7 +141,7 @@ export function buildPaperEvidenceIntent(
   from?: string,
   surface: "papers" | "gaps" = "papers",
 ): EvidenceNavigationOptions {
-  if (!readOnly && (!status || status === "NOT_STARTED")) {
+  if (!readOnly && status !== "COMPLETED") {
     return { createForPaperId: paperId, from, surface };
   }
   return { paperId, from, surface };

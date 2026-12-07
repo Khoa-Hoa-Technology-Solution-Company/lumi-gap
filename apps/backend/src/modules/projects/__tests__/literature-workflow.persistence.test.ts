@@ -60,6 +60,26 @@ describe.skipIf(!isolated).sequential("literature matrix, limitations and feasib
     await expect(matrix.matrix(f.project.id, outsider, matrixQuerySchema.parse({}))).rejects.toMatchObject({ statusCode: 404 });
   });
 
+  it("keeps excluded papers and their themes out of the literature matrix", async () => {
+    const f = await fixture();
+    const selectedId = f.papers[0]!.id;
+    const excludedId = f.papers[1]!.id;
+    await accepted(f.project.id, selectedId, { themes: ["selected-theme"] });
+    await accepted(f.project.id, excludedId, { themes: ["excluded-theme"] });
+    await db.projectPaper.update({
+      where: { projectId_paperId: { projectId: f.project.id, paperId: selectedId } },
+      data: { tags: ["selected-tag"] },
+    });
+    await db.projectPaper.update({
+      where: { projectId_paperId: { projectId: f.project.id, paperId: excludedId } },
+      data: { screeningStatus: "EXCLUDED", tags: ["excluded-tag"] },
+    });
+
+    const result = await matrix.matrix(f.project.id, owner, matrixQuerySchema.parse({ status: "ALL" }));
+    expect(result.rows.map((row) => row.paperId)).toEqual([selectedId]);
+    expect(result.themes).toEqual(["selected-tag", "selected-theme"]);
+  });
+
   it("keeps values of an archived column when the extraction is edited", async () => {
     const f = await fixture();
     const metric = await matrix.createCriterion(f.project.id, member, { label: "Metric", description: "" });
