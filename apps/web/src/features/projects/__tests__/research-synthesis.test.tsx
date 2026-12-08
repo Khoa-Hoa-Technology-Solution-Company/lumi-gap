@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
-import { ProjectGapAnalysisForm, ResearchSynthesis } from "../components/research-synthesis";
+import { autoSelectEvidence, ProjectGapAnalysisForm, ResearchSynthesis } from "../components/research-synthesis";
 import { ProjectResearchWorkspace } from "../components/project-research-workspace";
 
 const mocks = vi.hoisted(() => Object.fromEntries(["synthesis", "synthesisHistory", "saveSynthesis", "acceptSynthesis", "generateSynthesis", "evidence", "questions", "matrix", "leave"].map(key => [key, vi.fn()])));
@@ -69,14 +69,38 @@ it("keeps the editor's original version and retained text on a conflict", async 
   expect(mocks.saveSynthesis).toHaveBeenCalledWith("p", expect.objectContaining({ expectedVersion: 3, commonFindings: "My revised finding [1]" }));
   expect(host.querySelector("textarea")?.value).toBe("My revised finding [1]");
 });
-it("lets members select multiple sources without repeated discard prompts and queues an unapproved AI draft", async () => {
+it("opens with the sources already chosen and drafts with AI in one click, without approving it", async () => {
   mocks.synthesis!.mockResolvedValue(null); mocks.generateSynthesis!.mockResolvedValue({ version: 1 });
-  await render(<ResearchSynthesis projectId="p" readOnly={false} />); await click("Prepare synthesis");
+  await render(<ResearchSynthesis projectId="p" readOnly={false} />);
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
-  for (const input of host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) await act(async () => input.click());
-  expect(mocks.leave).not.toHaveBeenCalled(); await click("Draft with AI · 20 credits");
+  expect(mocks.evidence).toHaveBeenCalledWith("p", expect.objectContaining({ state: "ACCEPTED", pageSize: 50 }));
+  await click("Draft with AI · 20 credits");
   expect(mocks.generateSynthesis).toHaveBeenCalledWith("p", { expectedVersion: 0, evidence: sources.map(source => ({ id: source.id, version: source.version })) });
   expect(mocks.acceptSynthesis).not.toHaveBeenCalled();
+});
+it("lets members change the chosen sources without repeated discard prompts", async () => {
+  mocks.synthesis!.mockResolvedValue(null);
+  await render(<ResearchSynthesis projectId="p" readOnly={false} />);
+  await act(async () => { host.querySelector<HTMLDetailsElement>(".synthesis-source-picker")!.open = true; host.querySelector(".synthesis-source-picker")!.dispatchEvent(new Event("toggle")); });
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  await act(async () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  expect(mocks.leave).not.toHaveBeenCalled();
+  expect(host.textContent).toContain("At least 3 papers with verified extractions are needed");
+  expect([...host.querySelectorAll("button")].find(button => button.textContent?.includes("Draft with AI"))?.disabled).toBe(true);
+});
+it("picks every paper before a second extraction of any paper, findings first, within the limits", () => {
+  const item = (paperId: string, id: string, evidenceKind?: string) => ({ id, paperId, version: 1, sourceTitle: paperId, claim: id, evidenceKind }) as never;
+  const picked = autoSelectEvidence([item("a", "a-limit", "LIMITATION"), item("a", "a-find", "FINDING"), item("b", "b-method", "METHOD"), item("c", "c-find")]);
+  expect(picked.map(source => source.id)).toEqual(["a-find", "b-method", "c-find", "a-limit"]);
+  const many = Array.from({ length: 12 }, (_, paper) => Array.from({ length: 5 }, (_, index) => item(`p${paper}`, `p${paper}-${index}`))).flat();
+  const limited = autoSelectEvidence(many);
+  expect(limited).toHaveLength(30); expect(new Set(limited.map(source => source.paperId)).size).toBe(10);
+});
+it("accepts a draft without requiring a typed rationale", async () => {
+  mocks.synthesis!.mockResolvedValue({ ...synthesis, status: "DRAFT" }); mocks.acceptSynthesis!.mockResolvedValue({});
+  await render(<ResearchSynthesis projectId="p" readOnly={false} />);
+  await act(async () => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  expect(mocks.acceptSynthesis).toHaveBeenCalledWith("p", { expectedVersion: 3, rationale: expect.any(String) });
 });
 it("shows questions and stale provenance in the existing gap workspace", async () => {
   mocks.questions!.mockResolvedValue([{ id: "q", text: "Does it replicate?", sourceGapId: "gap", sourceGapTitle: "Replication gap", sourceGapVersion: 2, evidenceCount: 3, needsReview: true }]);

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -29,6 +29,7 @@ import { useI18n } from "@/i18n";
 import { useAuthStore } from "@/stores/auth-store";
 import { useQuickChatStore } from "@/features/projects/stores/quick-chat-store";
 import { manuscriptsApi } from "./manuscripts.api";
+import { workspaceApi } from "@/features/projects/api/workspace.api";
 import { ManuscriptFeedbackLink } from "./manuscript-feedback-link";
 import { ImportManuscript } from "./manuscript-import";
 import { ManuscriptTemplates } from "./manuscript-templates";
@@ -586,7 +587,15 @@ export function CreateManuscriptDialog({ projectId, readOnly, draft, onClose, on
   const key = useRef(crypto.randomUUID()), submitting = useRef(false);
   const requestSignature = useRef("");
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
-  const dirty = title !== (draft?.title ?? "") || description !== (draft?.description ?? "") || type !== (draft?.documentType ?? "RESEARCH_PAPER") || template !== (draft?.template ?? "ARTICLE") || typeName !== (draft?.documentTypeLabel ?? "");
+  // Without a draft, start from the project's title and first research question; both stay editable.
+  const plan = useQuery({ queryKey: ["manuscript-create-plan", projectId], queryFn: () => workspaceApi.plan(projectId), enabled: !draft && !readOnly, staleTime: 60_000, retry: false });
+  const [baseline, setBaseline] = useState({ title: draft?.title ?? "", description: draft?.description ?? "" });
+  useEffect(() => {
+    if (draft || !plan.data) return;
+    const next = { title: plan.data.projectTitle.slice(0, 160), description: (plan.data.content.questions[0]?.text ?? "").slice(0, 2000) };
+    setTitle(current => current || next.title); setDescription(current => current || next.description); setBaseline(next);
+  }, [draft, plan.data]);
+  const dirty = title !== baseline.title || description !== baseline.description || type !== (draft?.documentType ?? "RESEARCH_PAPER") || template !== (draft?.template ?? "ARTICLE") || typeName !== (draft?.documentTypeLabel ?? "");
   useUnsavedWorkspace(dirty || busy);
   const close = async () => { if (!submitting.current && await canLeaveWorkspace() && !submitting.current) onClose(); };
   const create = async () => {

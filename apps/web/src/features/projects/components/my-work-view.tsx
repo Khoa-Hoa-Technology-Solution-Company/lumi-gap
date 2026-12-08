@@ -34,6 +34,28 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
   const [taskFilter, setTaskFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [adjudication, setAdjudication] = useState<{ roundId: string; section: string } | null>(null);
+  // With one required reviewer the owner's own vote is the decision, so the remaining queue can be accepted in one go.
+  const config = useResearchResource(projectId, ["screening-config"], () => screeningApi.config(projectId), !readOnly);
+  const singleReviewer = Boolean(config.data?.canManage && config.data.settings.requiredReviewers === 1);
+  const [includingAll, setIncludingAll] = useState<{ done: number; total: number } | null>(null);
+  const handleIncludeAll = async (total: number) => {
+    setIncludingAll({ done: 0, total });
+    let done = 0;
+    try {
+      for (let step = 0; step < Math.min(total, 50); step++) {
+        const claimed = await screeningApi.claimNext(projectId, { clientKey: crypto.randomUUID() });
+        if (!claimed.roundId) break;
+        await screeningApi.action(projectId, claimed.roundId, "reviews", { assignmentId: claimed.assignmentId, expectedRevision: 1, decision: "INCLUDE", exclusionReason: "", comment: "", confirmed: true, clientKey: crypto.randomUUID() });
+        setIncludingAll({ done: ++done, total });
+      }
+      toast.success(t("Marked {{count}} papers as relevant. AI extraction starts automatically.", { count: done }));
+    } catch {
+      toast.error(t("Stopped after {{count}} papers. Open the next paper to review it individually.", { count: done }));
+    } finally {
+      setIncludingAll(null);
+      await summaryQuery.refetch();
+    }
+  };
   const handleClaimNext = async () => {
     try {
       let claimed: ScreeningClaimNextResult | undefined;
@@ -229,7 +251,11 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
               </p>
             )}
           </div>
-          {summary.eligibleQueueCount > 0 ? <Button size="sm" variant="outline" onClick={() => void handleClaimNext()} disabled={command.isPending || Boolean(summary.claimLimitReached)}>{t("Nhận bài tiếp theo")}</Button> : <Button size="sm" variant="outline" onClick={() => onSwitchView("library")}>{t("Mở Thư viện")}</Button>}
+          <div className="flex flex-wrap gap-2">{summary.eligibleQueueCount > 0 && singleReviewer && <Button size="sm" onClick={() => void handleIncludeAll(summary.eligibleQueueCount)} disabled={command.isPending || Boolean(includingAll)}>
+            <CheckCircle2 size={14} aria-hidden="true" className="mr-1.5" />
+            {includingAll ? t("Marking {{done}}/{{total}}…", includingAll) : t("Mark all {{count}} as relevant", { count: summary.eligibleQueueCount })}
+          </Button>}
+          {summary.eligibleQueueCount > 0 ? <Button size="sm" variant="outline" onClick={() => void handleClaimNext()} disabled={command.isPending || Boolean(summary.claimLimitReached) || Boolean(includingAll)}>{t("Nhận bài tiếp theo")}</Button> : <Button size="sm" variant="outline" onClick={() => onSwitchView("library")}>{t("Mở Thư viện")}</Button>}</div>
         </div>}
       </section> : activeTab === "ACCEPTED" ? <section aria-label={t("Các bài được chấp nhận")} className="space-y-3">
         {filteredAccepted.map(item => {

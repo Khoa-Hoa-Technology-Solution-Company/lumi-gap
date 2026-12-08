@@ -23,11 +23,14 @@ const RESEARCH_VIEWS = [
 ] as const;
 type ResearchView = (typeof RESEARCH_VIEWS)[number][0];
 
-/** Three steps of the research workflow; the evidence step groups the views that prepare the evidence. */
+/**
+ * The research workflow, in the order a team uses it: AI finds candidate gaps from the included papers, the team
+ * adopts one as a research question, and the evidence views are there to dig deeper (extractions are automatic).
+ */
 const RESEARCH_STEPS: Array<{ key: string; label: string; views: readonly ResearchView[] }> = [
-  { key: "evidence", label: "Evidence", views: ["evidence", "matrix", "limitations", "synthesis"] },
   { key: "gaps", label: "Tìm khoảng trống", views: ["gaps"] },
   { key: "questions", label: "Research questions", views: ["questions"] },
+  { key: "evidence", label: "Evidence", views: ["evidence", "matrix", "limitations", "synthesis"] },
 ];
 /** Sub-views of the evidence step. The matrix is a display of the extractions, so it lives under "Trích xuất". */
 const EVIDENCE_SUBVIEWS: Array<{ key: ResearchView; label: string; also?: ResearchView[] }> = [
@@ -86,7 +89,7 @@ function ResearchQuestions({ projectId }: { projectId: string }) {
   if (view.isLoading) return <WorkspaceLoading />;
   if (view.isError || !view.data) return <WorkspaceError error={view.error} retry={() => void view.refetch()} />;
   return <section><header className="research-heading"><div><h2>{t("Research questions")}</h2><p>{t("Research directions keep the gap and evidence revisions behind them.")}</p></div></header>
-    {!view.data.length && <div className="research-empty"><h3>{t("Start with a team-supported gap")}</h3><p>{t("Open a candidate, review its evidence and record team support. Then derive a research question.")}</p><Button variant="outline" asChild><Link to={`/projects/${projectId}?tab=gaps&research=gaps`}>{t("Review candidates")}</Link></Button></div>}
+    {!view.data.length && <div className="research-empty"><h3>{t("No research question yet")}</h3><p>{t("Open a candidate gap and choose \"Support and add to research plan\".")}</p><Button variant="outline" asChild><Link to={`/projects/${projectId}?tab=gaps`}>{t("Review candidates")}</Link></Button></div>}
     <ol className="research-question-list">{view.data.map(item => <li key={item.id}><h3>{item.text}</h3>{item.sourceGapId && <Link className="research-source-link" to={`/projects/${projectId}?tab=gaps&gap=${encodeURIComponent(item.sourceGapId)}`}>{item.sourceGapTitle ?? t("Originating gap")} · v{item.sourceGapVersion}</Link>}<p className="research-help">{t("{{count}} pinned evidence revisions", { count: item.evidenceCount })}</p>{item.needsReview && <p role="status" className="research-notice">{t("The originating gap or evidence changed. Review this research direction again.")}</p>}</li>)}</ol>
   </section>;
 }

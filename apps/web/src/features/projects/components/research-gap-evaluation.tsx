@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } fr
 import { Check, ChevronRight } from "lucide-react";
 import { isAxiosError } from "axios";
 import { Link } from "react-router-dom";
-import type { GapAssessment, QuestionFacets } from "@trend/shared-types";
+import type { GapAssessment, ProjectEvidence, QuestionFacets } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FacetInputs } from "@/features/gap-closure/components/facet-inputs";
@@ -38,10 +38,13 @@ export function ResearchGapEvaluation({ projectId, gapId, mentor = false, layout
   const { t } = useI18n(); const view = useResearchResource(projectId, ["gap", gapId], () => researchApi.gap(projectId, gapId));
   const plan = useResearchResource(projectId, ["question-plan"], () => workspaceApi.plan(projectId), !mentor);
   const accepted = useResearchResource(projectId, ["linkable-evidence"], () => researchApi.evidence(projectId, { q: "", state: "ACCEPTED", page: 1, pageSize: 50 }), !mentor);
+  const sourcePaperIds = [...new Set((view.data?.importedFrom?.paperReferences ?? []).map(ref => ref.paperId))];
+  const needsSourceEvidence = !mentor && sourcePaperIds.length > 0 && !(view.data?.evidence ?? []).some(item => item.evidenceKind === "SUPPORTING");
+  const sourceExtractions = useResearchResource(projectId, ["gap-source-extractions", gapId], () => researchApi.evidence(projectId, { q: "", page: 1, pageSize: 50 }), needsSourceEvidence);
   const command = useResearchCommand(projectId), [status, setStatus] = useState<GapAssessment>("IN_REVIEW"), [rationale, setRationale] = useState(""), [evidenceId, setEvidenceId] = useState(""), [kind, setKind] = useState("SUPPORTING"), [explanation, setExplanation] = useState(""), [question, setQuestion] = useState(""), [clientKey, setClientKey] = useState(() => crypto.randomUUID()), [edit, setEdit] = useState<{ title: string; description: string; rationale: string; scope: string; assumptions: string; suggestedResearchQuestion: string; questionFacets: QuestionFacets; expectedVersion: number | null } | null>(null);
   const [assessmentVersion, setAssessmentVersion] = useState<number | null>(null), [linkVersion, setLinkVersion] = useState<number | null>(null), [questionVersion, setQuestionVersion] = useState<number | null>(null), [draftPlanVersion, setDraftPlanVersion] = useState<number | null>(null), [evidenceVersion, setEvidenceVersion] = useState<number | null>(null);
   const [confirmedSources, setConfirmedSources] = useState<Array<{ id: string; version: number }>>([]);
-  const [commandArea, setCommandArea] = useState<"assessment" | "question" | "revise" | null>(null);
+  const [commandArea, setCommandArea] = useState<"assessment" | "question" | "revise" | "adopt" | null>(null);
   const feasibilityDetails = useRef<HTMLDetailsElement>(null);
   const feasibilityId = useId();
   const tabsId = useId();
@@ -78,6 +81,7 @@ export function ResearchGapEvaluation({ projectId, gapId, mentor = false, layout
   const staleQuestion = (questionVersion !== null && questionVersion !== gap.version) || (draftPlanVersion !== null && draftPlanVersion !== planVersion);
   const questionBlocked = command.isPending || closed || !teamSupportsGap || question.trim().length < 3 || planVersion === undefined || staleQuestion;
   const supportingLinked = evidence.some(item => item.evidenceKind === "SUPPORTING");
+  const sourceCandidates = supportingLinked ? [] : pickSourceEvidence(sourceExtractions.data?.items ?? [], sourcePaperIds);
   const feasibilityDone = Boolean(feasibility?.count) && feasibility?.verdict !== "NOT_FEASIBLE";
   const progressSteps: GapProgressStep[] = [
     { key: "link", label: "Evidence linked", done: supportingLinked },
@@ -252,7 +256,10 @@ export function ResearchGapEvaluation({ projectId, gapId, mentor = false, layout
     {command.isError && commandArea === null && <WorkspaceError error={command.error} />}
   </section>;
   return <section className="research-gap-evaluation research-gap-tabbed" data-no-i18n>
-    <GapProgress steps={progressSteps} next={nextStep} canEdit={canEdit} onGo={goTo} assessment={t(assessmentLabels[gap.assessmentStatus])} version={gap.version} />
+    {canEdit && !closed && gap.assessmentStatus !== "REJECTED" && (supportingLinked || sourceCandidates.length > 0) && !questions.length && feasibility?.verdict !== "NOT_FEASIBLE"
+      ? <QuickAdopt projectId={projectId} gapId={gapId} suggestedQuestion={gap.suggestedResearchQuestion ?? ""} needsFeasibility={!feasibilityDone} supported={teamSupportsGap}
+          evidence={evidence.filter(item => item.evidenceKind === "SUPPORTING")} pending={awaitingReview} sourceCandidates={sourceCandidates} command={command} active={commandArea === "adopt"} onStart={() => setCommandArea("adopt")} onDetails={() => setActiveTab("actions")} />
+      : <GapProgress steps={progressSteps} next={nextStep} canEdit={canEdit} onGo={goTo} assessment={t(assessmentLabels[gap.assessmentStatus])} version={gap.version} />}
     <div className="research-views gap-drawer-tabs" role="tablist" aria-label={t("Candidate sections")}>
       {DRAWER_TABS.map(([key, label]) => <button key={key} type="button" role="tab" id={`${tabsId}-${key}`} aria-controls={`${tabsId}-panel`} aria-selected={activeTab === key} aria-current={activeTab === key ? "page" : undefined} onClick={() => setActiveTab(key)}>{t(label)}</button>)}
     </div>
@@ -270,6 +277,86 @@ function CandidateDiscoveryResults({ projectId, analysisId }: { projectId: strin
   const { t } = useI18n(), [open, setOpen] = useState(false);
   const analysis = useGapAnalysisStatus(open ? analysisId : null);
   return <details onToggle={event => setOpen(event.currentTarget.open)}><summary>{t("Analysis results and source evidence")}</summary>{open && (analysis.isLoading ? <WorkspaceLoading /> : analysis.isError ? <WorkspaceError error={analysis.error} retry={() => void analysis.refetch()} /> : analysis.data?.discovery ? <DiscoveryResults projectId={projectId} result={analysis.data.discovery} /> : <p className="research-help">{t("This candidate predates the combined analysis. Review its linked evidence below.")}</p>)}</details>;
+}
+
+type GapEvidenceRow = { id: string; sourceTitle: string; claim?: string; excerpt: string | null; evidenceItemId: string | null; evidenceVersion?: number; sourceChanged: boolean };
+
+/**
+ * The short path through a candidate: read the AI-linked evidence, then one click records the team's quick
+ * feasibility judgement, its support (confirming the discovery evidence shown) and the research question.
+ * Each step is still saved as its own revision; the Evaluate tab keeps the detailed forms.
+ */
+/**
+ * Up to three extractions from the papers an imported opportunity was built on: at most one per paper, verified
+ * ones first, then findings. Rejected extractions and ones whose source changed are never offered.
+ */
+export function pickSourceEvidence(items: ProjectEvidence[], paperIds: string[]): ProjectEvidence[] {
+  const rank = (item: ProjectEvidence) => (item.reviewState === "ACCEPTED" ? 0 : 2) + (item.evidenceKind === "FINDING" ? 0 : 1);
+  const usable = items.filter(item => paperIds.includes(item.paperId) && item.reviewState !== "REJECTED" && !item.sourceNeedsReview && item.claim.trim())
+    .sort((a, b) => rank(a) - rank(b));
+  const seen = new Set<string>();
+  return usable.filter(item => !seen.has(item.paperId) && seen.add(item.paperId)).slice(0, 3);
+}
+
+function QuickAdopt({ projectId, gapId, suggestedQuestion, needsFeasibility, supported, evidence, pending, sourceCandidates = [], command, active, onStart, onDetails }: {
+  projectId: string; gapId: string; suggestedQuestion: string; needsFeasibility: boolean; supported: boolean;
+  evidence: GapEvidenceRow[]; pending: GapEvidenceRow[]; sourceCandidates?: ProjectEvidence[];
+  command: ReturnType<typeof useResearchCommand>; active: boolean; onStart: () => void; onDetails: () => void;
+}) {
+  const { t } = useI18n();
+  const [question, setQuestion] = useState(suggestedQuestion);
+  const [feasible, setFeasible] = useState<"FEASIBLE" | "CONDITIONAL">("FEASIBLE");
+  const [clientKey] = useState(() => crypto.randomUUID());
+  useUnsavedWorkspace(question.trim() !== suggestedQuestion.trim());
+  const adopt = async () => {
+    onStart();
+    try {
+      await command.mutateAsync(async () => {
+        // An imported opportunity has no linked evidence yet: confirm the source extractions shown and link them.
+        for (const item of sourceCandidates) {
+          const reviewed = item.reviewState === "ACCEPTED" ? item
+            : await researchApi.reviewEvidence(projectId, item.id, { expectedVersion: item.version, state: "ACCEPTED", rationale: "Checked against the source while adopting the research gap.", sourceConfirmed: true }) as ProjectEvidence;
+          const current = await researchApi.gap(projectId, gapId);
+          await researchApi.linkEvidence(projectId, gapId, { evidenceItemId: item.id, expectedEvidenceVersion: reviewed.version ?? item.version + 1, expectedVersion: current.gap.version, kind: "SUPPORTING", explanation: "A source paper of this research opportunity reports it." });
+        }
+        if (needsFeasibility) {
+          // A quick, labelled team judgement: 4/5 on every dimension is "feasible", 3/5 "feasible once scoped down".
+          const score = feasible === "FEASIBLE" ? 4 : 3;
+          await researchApi.saveFeasibility(projectId, "GAP", gapId, { dataAvailability: score, expertise: score, resources: score, timeline: score, risk: score, notes: feasible === "FEASIBLE" ? "Quick team assessment: feasible." : "Quick team assessment: feasible once the scope is narrowed." });
+        }
+        if (!supported) {
+          const current = await researchApi.gap(projectId, gapId);
+          const reviewedEvidence = pending.filter(item => item.evidenceItemId && item.evidenceVersion && !item.sourceChanged).map(item => ({ id: item.evidenceItemId!, version: item.evidenceVersion! }));
+          await researchApi.assessGap(projectId, gapId, { status: "TEAM_SUPPORTED", rationale: "The team checked the linked source evidence and supports this research direction.", expectedVersion: current.gap.version, ...(reviewedEvidence.length ? { reviewedEvidence } : {}) });
+        }
+        const [current, plan] = await Promise.all([researchApi.gap(projectId, gapId), workspaceApi.plan(projectId)]);
+        await researchApi.deriveQuestion(projectId, gapId, { text: question.trim(), expectedVersion: current.gap.version, expectedPlanVersion: plan.version, clientKey });
+      });
+    } catch { /* The error is shown below; finished steps stay saved, so a retry continues from the next one. */ }
+  };
+  return <div className="gap-quick-adopt">
+    <h4>{t("Adopt this gap as a research direction")}</h4>
+    {evidence.length > 0 && <>
+      <p className="research-help">{t("Supporting evidence. Read it before adopting:")}</p>
+      <ul className="gap-quick-evidence">{evidence.slice(0, 5).map(item => <li key={item.id}><strong>{item.sourceTitle}</strong>{(item.excerpt || item.claim) && <span>{item.excerpt || item.claim}</span>}</li>)}</ul>
+    </>}
+    {sourceCandidates.length > 0 && <>
+      <p className="research-help">{t("Extractions from the papers this idea came from. Adopting confirms them against their sources and links them as supporting evidence:")}</p>
+      <ul className="gap-quick-evidence">{sourceCandidates.map(item => <li key={item.id}><strong>{item.sourceTitle}</strong><span>{item.quotation || item.claim}</span></li>)}</ul>
+    </>}
+    {needsFeasibility && <fieldset className="gap-quick-choice"><legend>{t("Can the team realistically study it?")}</legend>
+      <label><input type="radio" name={`feasible-${gapId}`} checked={feasible === "FEASIBLE"} onChange={() => setFeasible("FEASIBLE")} /> {t("Feasible")}</label>
+      <label><input type="radio" name={`feasible-${gapId}`} checked={feasible === "CONDITIONAL"} onChange={() => setFeasible("CONDITIONAL")} /> {t("Feasible once the scope is narrowed")}</label>
+    </fieldset>}
+    <label className="gap-quick-question">{t("Research question")}
+      <textarea rows={2} maxLength={1000} value={question} onChange={event => setQuestion(event.target.value)} />
+    </label>
+    <div className="research-actions">
+      <Button type="button" disabled={command.isPending || question.trim().length < 3} onClick={() => void adopt()}><Check className="h-4 w-4" aria-hidden="true" />{t(command.isPending && active ? "Saving…" : "Support and add to research plan")}</Button>
+      <Button type="button" variant="ghost" onClick={onDetails}>{t("Assess step by step")}</Button>
+    </div>
+    {command.isError && active && <WorkspaceError error={command.error} showBadRequest />}
+  </div>;
 }
 
 type GapProgressStep = { key: GapSectionKey; label: string; done: boolean };

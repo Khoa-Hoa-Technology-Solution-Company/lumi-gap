@@ -217,3 +217,9 @@ it("explains that changed selections do not change already saved results", async
   mocks.discovery.mockResolvedValue({ eligibleCount: 3, minPapers: 2, maxPapers: 10, latestAnalysis: ready });
   await render(); expect(host.textContent).toContain("Based on 1 analyzed papers"); expect(host.textContent).toContain("Your current selection applies to the next analysis.");
 });
+it("starts with the included papers already chosen and one button to find gaps", async () => {
+  await render();
+  expect(host.querySelector(".gap-discovery-start")?.textContent).toContain("Relevant study 1");
+  await click("Find research gaps · 30 credits");
+  expect(mocks.analyze).toHaveBeenCalledWith(expect.objectContaining({ projectDiscovery: true, selectedPaperIds: ["p1", "p2", "p3"] }));
+});
