@@ -6,11 +6,13 @@ import { evidenceEligibility } from "./evidence-eligibility.js";
 import { evidenceCaptureKind, evidenceScope, evidenceStatus, extractionQuestions, evidenceSourceChanged } from "./evidence-presentation.js";
 import { evaluatePaperFullTextStatus } from "./screening-fulltext.js";
 import { summarizeEvidenceProgress } from "./evidence-progress.js";
+import { AUTO_EXTRACT_EVENT, autoExtractionStatus, scheduleProjectAutoExtraction } from "./project-auto-extraction.service.js";
 
 /** Pagination is by project paper. Detailed comparison fields are limited to the clusters view. */
 export const projectEvidenceWorkspaceService = {
   async get(projectId: string, actorId: string, query: z.infer<typeof evidenceWorkspaceSchema>): Promise<ResearchSynthesisWorkspace> {
-    return withWorkspace(projectId, actorId, {}, async ({ tx, project }) => {
+    let extractionPending: string | null = null;
+    const workspace = await withWorkspace(projectId, actorId, {}, async ({ tx, project }) => {
       const forClusters = query.view === "CLUSTERS";
       const eligibilityRead = evidenceEligibility(tx, project.id);
       const where = {
@@ -26,13 +28,15 @@ export const projectEvidenceWorkspaceService = {
         tx.researchPlan.findUnique({ where: { projectId: project.id }, select: { questions: true } }),
       ]);
       const questions = (Array.isArray(plan?.questions) ? plan.questions : []) as unknown as PlanQuestion[];
-      const [papers, revisions, documents, authors, projectFiles] = await Promise.all([
-        tx.paper.findMany({ where: { id: { in: links.map(link => link.paperId) } }, select: { id: true, title: true, doi: true, publicationYear: true, journalName: true, paperLink: true, abstractText: true, pdfPath: true, paperStatus: true, openAccessUrl: true, uploadedAt: true } }),
+      const [papers, revisions, documents, authors, projectFiles, extractedMarkers] = await Promise.all([
+        tx.paper.findMany({ where: { id: { in: links.map(link => link.paperId) } }, select: { id: true, title: true, doi: true, publicationYear: true, journalName: true, paperLink: true, abstractText: true, pdfPath: true, paperStatus: true, openAccessUrl: true, uploadedAt: true, dataStatus: true, aiAnalysis: true } }),
         tx.projectWorkspaceRevision.findMany({ where: { projectId: project.id, entityKind: "EXTRACTION", entityId: { in: rows.map(row => row.id) } }, select: { id: true, entityId: true } }),
-        tx.paperDocument.findMany({ where: { paperId: { in: links.map(link => link.paperId) } }, select: { paperId: true, status: true, contentHash: true, sourceHash: true } }),
+        tx.paperDocument.findMany({ where: { paperId: { in: links.map(link => link.paperId) } }, select: { paperId: true, status: true, contentHash: true, sourceHash: true, indexVersion: true, updatedAt: true } }),
         tx.paperAuthor.findMany({ where: { paperId: { in: links.map(link => link.paperId) } }, orderBy: { position: "asc" }, select: { paperId: true, displayName: true } }),
         tx.projectPaperFile.findMany({ where: { projectId: project.id, paperId: { in: links.map(link => link.paperId) } }, select: { paperId: true } }),
+        tx.projectActivity.findMany({ where: { projectId: project.id, type: AUTO_EXTRACT_EVENT }, select: { idempotencyKey: true } }),
       ]);
+      const extracted = new Set(extractedMarkers.map(marker => marker.idempotencyKey));
       const authorsByPaper = new Map<string, string[]>();
       for (const author of authors) { const list = authorsByPaper.get(author.paperId) ?? []; list.push(author.displayName); authorsByPaper.set(author.paperId, list); }
       const fileCountByPaper = new Map<string, number>();
@@ -68,6 +72,9 @@ export const projectEvidenceWorkspaceService = {
           projectFileCount,
         });
         const contributorCount = new Set(entries.map(row => row.extractedById)).size;
+        // An eligible paper without extractions is being extracted automatically (or cannot be).
+        const autoExtraction = access.eligible && !entries.length ? autoExtractionStatus(paper, documentByPaper.get(paper.id), extracted) : undefined;
+        if (autoExtraction === "RUNNING") extractionPending = project.id;
         return [{ paperId: paper.id, title: paper.title, doi: paper.doi, publicationYear: paper.publicationYear || null,
           authors: authorsByPaper.get(paper.id) ?? [], journalName: paper.journalName ?? null, paperLink: paper.paperLink ?? paper.openAccessUrl ?? null,
           fullTextAvailable: ft.fullTextAvailable,
@@ -78,6 +85,7 @@ export const projectEvidenceWorkspaceService = {
           notes: link.notes ?? null,
           paperUpdatedAt: link.updatedAt?.toISOString(),
           ...access,
+          ...(autoExtraction ? { autoExtraction } : {}),
           extractionCount: entries.length, verifiedCount: entries.filter(row => row.verificationStatus === "VERIFIED").length,
           themes: [...new Set([...link.tags, ...entries.flatMap(row => row.themes)])],
           questions: questions.filter(question => entries.some(row => row.relatedQuestions.some(related => related.id === question.id))).map(({ id, text }) => ({ id, text })),
@@ -111,5 +119,8 @@ export const projectEvidenceWorkspaceService = {
       const summary = summarizeEvidenceProgress(links.map(link => ({ eligible: Boolean(paperById.get(link.paperId) && eligibility.get(link.paperId)?.eligible), entries: byPaper.get(link.paperId) ?? [] })));
       return { items: pageItems, questions: questions.map(({ id, text }) => ({ id, text })), themes, total, page: query.page, pageSize: query.pageSize, hasNext: query.page * query.pageSize < total, summary };
     });
+    // Covers papers that were added or became eligible before automatic extraction existed. Deduplicated per project.
+    if (extractionPending) await scheduleProjectAutoExtraction(extractionPending);
+    return workspace;
   },
 };

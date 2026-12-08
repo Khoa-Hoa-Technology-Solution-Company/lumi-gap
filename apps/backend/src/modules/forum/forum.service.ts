@@ -41,6 +41,7 @@ import { allocateForumSlug, withSlugRetry } from "./forum-slugs.js";
 import { hideCommentInTx, hidePostInTx, latestDate, wasAutoHidden } from "./forum-hide.js";
 import { forumModerationService, withoutReportsOnOwnContent } from "./forum-moderation.service.js";
 import { assertForumPinCapacity } from "./forum-locks.js";
+import { scheduleProjectAutoExtraction } from "../projects/project-auto-extraction.service.js";
 export { forumPublicSlug } from "./forum-slugs.js";
 
 type ReferenceInput = { paperId?: string; doi?: string; url?: string; title?: string; authors?: string[]; year?: number };
@@ -1197,6 +1198,7 @@ export const forumService = {
       return row;
     });
     projectPaper = screenedProjectPaper;
+    await scheduleProjectAutoExtraction(projectId);
     await auditService.log("FORUM_CITATION_REVIEW_STARTED", { userId: actorInput, targetTableName: "forum_references", targetRecordId: reference.id, details: { gapId: publicDatabaseId(gap), postId: publicDatabaseId(post), paperId: publicDatabaseId(paper), projectId } });
     if (paperWasAdded) await auditService.log("PAPER_ADDED_FROM_FORUM", { userId: actorInput, targetTableName: "project_papers", targetRecordId: projectPaper.id, details: { projectId, paperId: publicDatabaseId(paper), referenceId: publicDatabaseId(reference) } });
     if (projectPaper.screeningStatus !== "INCLUDED") {

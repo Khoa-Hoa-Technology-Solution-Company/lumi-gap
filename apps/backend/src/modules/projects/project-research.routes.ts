@@ -10,7 +10,18 @@ import { projectResearchController as c } from "./project-research.controller.js
 import { screeningRouter } from "./screening.routes.js";
 import * as lit from "./dto/project-literature.schema.js";
 import { projectLiteratureController as l } from "./project-literature.controller.js";
+import type { NextFunction, Request, Response } from "express";
+import { scheduleProjectAutoExtraction } from "./project-auto-extraction.service.js";
 export const projectResearchRouter = Router({ mergeParams: true });
+/** A screening decision can make a paper eligible for synthesis: queue its automatic extraction once the write succeeded. */
+function extractAfterScreeningWrite(req: Request, res: Response, next: NextFunction) {
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    const projectId = String(req.params.id);
+    res.on("finish", () => { if (res.statusCode < 300) void scheduleProjectAutoExtraction(projectId); });
+  }
+  next();
+}
+projectResearchRouter.use(["/screening", "/screening-v2"], extractAfterScreeningWrite);
 projectResearchRouter.use("/screening-v2", screeningRouter);
 const params = validate(workspaceParams, "params"), item = validate(workspaceParams.extend({ itemId: z.string().uuid() }), "params");
 const gapParams = validate(workspaceParams.extend({ itemId: databaseIdSchema }), "params");

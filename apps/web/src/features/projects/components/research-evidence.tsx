@@ -82,6 +82,9 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
         ...(paperParam ? { paperId: paperParam } : {}),
       }),
     !focused,
+    // Papers are extracted automatically in the background; refresh until they all have their extractions.
+    data => Boolean(data?.items.some(paper => paper.autoExtraction === "RUNNING")),
+    10_000,
   );
   const linked = useResearchResource(
     projectId,
@@ -509,6 +512,12 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
                                         </p>
                                       )}
                                     </>
+                                  ) : paper.autoExtraction === "RUNNING" ? (
+                                    <span className="evidence-missing">{t("AI đang tự trích xuất…")}</span>
+                                  ) : paper.autoExtraction === "FAILED" ? (
+                                    <span className="evidence-missing">{t("Tự trích xuất chưa thành công, sẽ thử lại sau")}</span>
+                                  ) : paper.autoExtraction === "UNAVAILABLE" ? (
+                                    <span className="evidence-missing">{t("Không đủ nội dung để AI trích xuất")}</span>
                                   ) : (
                                     <span className="evidence-missing">{t("Chưa có trích xuất")}</span>
                                   )}

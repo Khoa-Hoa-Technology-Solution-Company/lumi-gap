@@ -11,9 +11,16 @@ import { isAiAnalyzableAbstract } from "../papers/paper-workflow.js";
 import { researchLedgerService } from "../audit/research-ledger.service.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { notificationText } from "../notifications/notification-messages.js";
+import { scheduleProjectAutoExtraction } from "./project-auto-extraction.service.js";
 
 export const projectSourcesService = {
   async import(projectId: string, actorId: string, input: z.infer<typeof importPaperSchema>) {
+    const result = await projectSourcesService.importSource(projectId, actorId, input);
+    // An included paper gets its AI extractions without anyone asking for them.
+    await scheduleProjectAutoExtraction(projectId);
+    return result;
+  },
+  async importSource(projectId: string, actorId: string, input: z.infer<typeof importPaperSchema>) {
     return withWorkspace(projectId, actorId, { write: true }, async context => {
       const { tx, project } = context;
       const retry = await tx.projectActivity.findFirst({ where: { projectId: project.id, actorId: context.actorId, type: "PAPER_IMPORTED", entityId: input.clientKey } });

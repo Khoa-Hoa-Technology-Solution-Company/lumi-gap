@@ -145,6 +145,8 @@ export interface ProjectEvidence extends EvidenceContent {
 export interface ProjectEvidencePage extends WorkspacePage<ProjectEvidence> { legacyGapId?: string }
 export interface SaveProjectEvidence extends EvidenceContent, EvidenceWorkflowInput { paperId: string; origin: "HUMAN" | "AI_SUGGESTED"; clientKey: string; sourceChunkId?: string; corpusPaperId?: string; analysisHash?: string }
 export type EvidenceOverviewEntry = Pick<ProjectEvidence, "id" | "version" | "origin" | "reviewState" | "claim" | "methodology" | "results" | "limitations" | "themes" | "relatedQuestions" | "verificationStatus" | "sourceScope" | "evidenceKind">;
+/** Automatic extraction of a project paper's AI suggestions, see the paper-analysis worker. */
+export type AutoExtractionStatus = "RUNNING" | "FAILED" | "UNAVAILABLE";
 export interface ResearchSynthesisPaper {
   paperId: string; title: string; doi: string | null; publicationYear: number | null;
   authors?: string[]; journalName?: string | null; paperLink?: string | null; fullTextAvailable?: boolean;
@@ -154,6 +156,8 @@ export interface ResearchSynthesisPaper {
   abstractText?: string | null;
   notes?: string | null; paperUpdatedAt?: string;
   eligible: boolean; screeningStatus: string; eligibilityReason: string | null;
+  /** Set on an eligible paper with no extraction yet: its AI extractions are being saved automatically, failed, or cannot be made. */
+  autoExtraction?: AutoExtractionStatus;
   entries: EvidenceOverviewEntry[]; extractionCount: number; verifiedCount: number;
   questions: Array<{ id: string; text: string }>; themes: string[];
   clusterDetails?: {

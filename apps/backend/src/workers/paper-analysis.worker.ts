@@ -8,6 +8,13 @@ import { collapseBacklogJobs } from "../infrastructure/queue-maintenance.js";
 import { startWorkerHeartbeat } from "../infrastructure/worker-heartbeat.js";
 import { runPaperAnalysis, type RunPaperAnalysisJob } from "../modules/papers/paper-analysis.service.js";
 import { withUserAi } from "../modules/user-ai/user-ai.runtime.js";
+import {
+  continueProjectAutoExtraction,
+  PROJECT_AUTO_EXTRACT_JOB,
+  runProjectAutoExtraction,
+  type ProjectAutoExtractJob,
+  type ProjectAutoExtractResult,
+} from "../modules/projects/project-auto-extraction.service.js";
 
 enforcePostgresOnlyRuntime();
 
@@ -30,6 +37,8 @@ async function main() {
     QUEUE_NAMES.paperAnalysis,
     async (job) => {
       logger.info({ jobId: job.id, data: job.data }, "paper analysis job received");
+      // Saving a project's AI extractions is database work only; the indexing it asks for runs as its own job.
+      if (job.name === PROJECT_AUTO_EXTRACT_JOB) return runProjectAutoExtraction(job.data as ProjectAutoExtractJob);
       const input = job.data as RunPaperAnalysisJob;
       const isBacklog = !input.paperIds?.length;
       // The cron job and a triggered job can both arrive while a backlog run is going; a second run would only race
@@ -54,6 +63,11 @@ async function main() {
 
   worker.on("completed", (job, result: { continueBacklog?: boolean } | undefined) => {
     logger.info({ jobId: job.id }, "paper analysis job completed");
+    // Queued only once the finished run has released its deduplication id, like the backlog run below.
+    if (job.name === PROJECT_AUTO_EXTRACT_JOB) {
+      void continueProjectAutoExtraction(job.data as ProjectAutoExtractJob, result as ProjectAutoExtractResult | undefined);
+      return;
+    }
     // Queued only now, once the finished job has released the deduplication id, so the next run is deduplicated too.
     if (result?.continueBacklog) {
       void paperAnalysisQueue.add("continue-paper-analysis", {} satisfies RunPaperAnalysisJob, { ...PAPER_ANALYSIS_BACKLOG_JOB, delay: 5_000 })
@@ -62,7 +76,7 @@ async function main() {
   });
   worker.on("failed", (job, err) => logger.error({ jobId: job?.id, err }, "paper analysis job failed"));
 
-  await collapseBacklogJobs(paperAnalysisQueue, (job) => !(job.data as RunPaperAnalysisJob)?.paperIds?.length)
+  await collapseBacklogJobs(paperAnalysisQueue, (job) => job.name !== PROJECT_AUTO_EXTRACT_JOB && !(job.data as RunPaperAnalysisJob)?.paperIds?.length)
     .catch((err) => logger.warn({ err }, "could not collapse duplicate backlog jobs"));
   await paperAnalysisQueue.add("scheduled-paper-analysis", {} satisfies RunPaperAnalysisJob, {
     repeat: { pattern: env.PAPER_ANALYSIS_CRON },
