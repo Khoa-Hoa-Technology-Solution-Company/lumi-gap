@@ -20,19 +20,20 @@ b.cover("– Ho Chi Minh, November 2026 –")
 b.record_of_changes([
     ["18/11/2026", "A", "Nguyen Duc Hoang", "First version on the SEP490 Research Component template v2: RC-1..RC-4 drafted for the research-gap detection module (topic chosen by the team on 18/11/2026); RC-5 and RC-6 wait for the experiment. Supervisor confirmation of RC-1..RC-4: TBD."],
     ["03/12/2026", "M", "Nguyen Duc Hoang", "Sub-sections 1.1-6.4 added as in the SEP490 Research Component sample; research tasks RT-1..RT-4 listed (owners TBD); results still not run."],
+    ["08/12/2026", "M", "Nguyen Duc Hoang", "Aligned with WF-02 on main 03a03b5c (Report 3): a gap is used once the project team records team support (BR-95, BR-96); expert validation is optional (BR-09). The scope sentence of section 1 and sections 1.1 and 6.2 reworded; the research design is unchanged."],
 ])
 heads = b.headings()
 rc_title = next(h for h in heads if h.startswith("II."))
 b.rename_heading(rc_title, f"II. Research Component: {TOPIC}")
 b.fill(f"II. Research Component: {TOPIC}", [
-    ("p", "This component studies one module of LumiGap: how research-gap candidates are produced and filtered before experts see them (WF-02; FR-17, FR-20; BR-08, BR-09; AI-02). "
+    ("p", "This component studies one module of LumiGap: how research-gap candidates are produced and filtered before the project team assesses them (WF-02; FR-17, FR-92; BR-08, BR-95; AI-02); expert validation is optional (FR-20, BR-09). "
           "Sections 1-4 must be confirmed by the supervisor before the experiment starts; sections 5 and 6 are completed when results exist. Product details are in Reports 1-5 and are referenced, not repeated."),
 ])
 
 b.fill("1. Research Introduction (RC-1)", [
     ("h3", "1.1 Background and Problem"),
     ("p", "**Context.** Large language models can read many papers quickly and propose research directions, and recent studies test whether such ideas are novel and feasible [5], [6]. Retrieval-augmented generation grounds the output in retrieved documents [2], but models still produce plausible statements that the sources do not support [4]. The idea of finding knowledge that the literature implies but does not state goes back to literature-based discovery [1]."),
-    ("p", "**Problem.** In LumiGap a research gap is a candidate under-explored question shown to undergraduate researchers (PB-02). A gap that is not real wastes an expert's validation time and can mislead a student. The product therefore adds two checks after the LLM: a statistical observed/expected test on corpus counts (BR-08, Report 4 section 3.3 A2) and a global check on OpenAlex counts [3] with a search for papers that may already answer the gap. Whether these checks improve the gaps that experts accept has not been measured."),
+    ("p", "**Problem.** In LumiGap a research gap is a candidate under-explored question shown to undergraduate researchers (PB-02). A gap that is not real wastes the project team's review time (and an expert's time when expert validation is requested) and can mislead a student. The product therefore adds two checks after the LLM: a statistical observed/expected test on corpus counts (BR-08, Report 4 section 3.3 A2) and a global check on OpenAlex counts [3] with a search for papers that may already answer the gap. Whether these checks improve the gaps that experts accept has not been measured."),
     ("h3", "1.2 Research Question"),
     ("table", "Research questions", ["RQ", "Alternatives compared", "Metric", "Context", "Product link"], [
         ["RQ-1", "A: LLM candidates from the evidence pack only (baseline). B: A + local observed/expected test (maxRatio 0.5, alpha 0.05 with Bonferroni correction). C: B + global OpenAlex veto and possible-counter search (current pipeline).",
@@ -130,7 +131,7 @@ b.fill("6. Discussion, Conclusion and Future Work (RC-6)", [
     ("h3", "6.1 Answer to the Research Question"),
     ("p", "RQ-1 and RQ-2 cannot be answered yet because the experiment has not been run. The final version will answer each RQ directly, including the case where a check is not better than the baseline."),
     ("h3", "6.2 Meaning for the Product"),
-    ("p", "Until the result is known, every gap candidate stays advisory and needs expert validation (BR-07, BR-09)."),
+    ("p", "Until the result is known, every gap candidate stays advisory: a research question is derived only after the project team has reviewed the evidence and recorded team support (BR-95, BR-96), and expert validation stays available as an optional check (BR-09)."),
     ("h3", "6.3 Limitations"),
     ("p", "The planned study covers a limited number of topics, one model version and computing topics only (LI-03); its result will not be claimed for other disciplines."),
     ("h3", "6.4 Conclusion and Future Work"),

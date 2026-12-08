@@ -32,8 +32,8 @@ partition "Build: steps 1-5" #F7F9FC {
   :3 Design;
   repeat
     :4 Implementation;
-    :5 PR review;
-  repeat while (Defects or review changes?) is ([yes: step 4]) not ([no])
+    :5 Self-check;
+  repeat while (Defects found?) is ([yes: step 4]) not ([no])
 }
 :Continue with the Verify phase (b);
 stop

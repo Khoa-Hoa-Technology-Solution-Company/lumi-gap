@@ -3,7 +3,7 @@ import os, sys, html
 import fitz
 
 OUT = sys.argv[1]
-LANES = ["Researcher / Student", "LumiGap", "Gap validation expert", "Lecturer / Reviewer", "Administrator"]
+LANES = ["Researcher / Student", "LumiGap", "Lecturer / Reviewer", "Administrator"]
 LW, RH, TOP, LEFT = 300, 92, 130, 30
 NODES = {  # id: (lane, row, kind, text)
     "s": (0, 0, "start", ""),
@@ -13,23 +13,22 @@ NODES = {  # id: (lane, row, kind, text)
     "a3": (1, 4, "act", "Generate evidence-grounded\nreport (WF-01, BR-06, BR-07)"),
     "a4": (0, 5, "act", "Run gap analysis\non the scope"),
     "a5": (1, 6, "act", "Analyse gaps with supporting\nand counter evidence (BR-08)"),
-    "a6": (0, 7, "act", "Request expert\nvalidation"),
-    "a7": (2, 8, "act", "Vote on the gap\n(BR-09, quorum 2)"),
-    "d2": (1, 9, "dec", "Gap validated?"),
+    "a6": (0, 7, "act", "Assess candidate; record\nteam support (BR-95)"),
+    "d2": (1, 8, "dec", "Team supported?\n(BR-95)"),
     "a8": (0, 10, "act", "Create project and write\nthe manuscript (BR-10)"),
     "a9": (0, 11, "act", "Submit manuscript and\nrequest peer review (WF-03)"),
     "d3": (1, 12, "dec", "Reviewer eligible?\n(BR-12)"),
-    "b1": (3, 6, "act", "Submit position\nevidence (WF-04)"),
-    "b2": (4, 7, "act", "Decide verification\n(BR-13)"),
-    "b3": (3, 8, "act", "Verified lecturer:\nreview opportunities open"),
-    "a10": (3, 13, "act", "Accept request and review\nwith the rubric version"),
-    "d4": (3, 14, "dec", "Revision\nrequested?"),
+    "b1": (2, 6, "act", "Submit position\nevidence (WF-04)"),
+    "b2": (3, 7, "act", "Decide verification\n(BR-13)"),
+    "b3": (2, 8, "act", "Verified lecturer:\nreview opportunities open"),
+    "a10": (2, 13, "act", "Accept request and review\nwith the rubric version"),
+    "d4": (2, 14, "dec", "Revision\nrequested?"),
     "a11": (0, 15, "act", "Revise and resubmit\n(new immutable revision)"),
-    "e": (3, 16, "end", ""),
+    "e": (2, 16, "end", ""),
 }
 EDGES = [("s", "a1", ""), ("a1", "d1", ""), ("d1", "a2", "[no]"), ("a2", "d1", ""), ("d1", "a3", "[yes]"),
-         ("a3", "a4", ""), ("a4", "a5", ""), ("a5", "a6", ""), ("a6", "a7", ""), ("a7", "d2", ""),
-         ("d2", "a4", "[refine / rejected]"), ("d2", "a8", "[yes]"), ("a8", "a9", ""), ("a9", "d3", ""),
+         ("a3", "a4", ""), ("a4", "a5", ""), ("a5", "a6", ""), ("a6", "d2", ""),
+         ("d2", "a4", "[no: more evidence]"), ("d2", "a8", "[yes]"), ("a8", "a9", ""), ("a9", "d3", ""),
          ("d3", "a9", "[no: choose another reviewer]"), ("d3", "a10", "[yes]"), ("a10", "d4", ""),
          ("d4", "a11", "[yes]"), ("a11", "a10", ""), ("d4", "e", "[no: review completed]"),
          ("b1", "b2", ""), ("b2", "b3", "[approved]"), ("b3", "a10", "")]

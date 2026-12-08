@@ -116,7 +116,7 @@ c.component(X[1], ROW_Y, BW, ROW_H, "Redis 7", "BullMQ queues, cache,\nheartbeat
 c.component(X[2], ROW_Y, BW, ROW_H, "File storage", "local volume, R2 (S3 API)\nor Cloudinary", stereo="«datastore»", **DS)
 c.component(X[3], ROW_Y, BW, ROW_H, "AI reviewer service", "Python 3.12, FastAPI;\nSQLite")
 c.component(X[4], ROW_Y, BW, ROW_H, "LaTeX compiler", "sandboxed compile\nservice")
-c.component(X[5], ROW_Y, BW, ROW_H, "External services", "LLM providers (Gemini, Ollama,\nuser keys), OpenAlex, PayOS,\nGoogle OIDC, ORCID, SMTP,\nGitHub, LibreTranslate, ccf-deadlines,\nFCM push",
+c.component(X[5], ROW_Y, BW, ROW_H, "External services", "LLM providers (Gemini, Ollama,\nuser keys), OpenAlex, Crossref,\nPayOS, Google OIDC, ORCID, SMTP,\nGitHub, LibreTranslate, ccf-deadlines,\nFCM push",
             fill="#F5F5F5", stroke="#666", stereo="«external»")
 TOP, BOT = ROW_Y, ROW_Y + ROW_H
 # clients -> API
@@ -132,7 +132,7 @@ c.lollipop(CX[1], TOP, 0, -26, "BullMQ queues", (CX[1] + 58, TOP - 26))
 dep([(640, 260), (640, 350), (CX[1], 350), (CX[1], TOP - 34)], "enqueue jobs, async", lpos=(CX[1] + 85, 338))
 dep([(CX[2], 260), (CX[2], TOP)], "files (S3 API)", lpos=(CX[2] + 52, 395))
 dep([(CX[3], 260), (CX[3], TOP)], "HTTP + X-Internal-Key\n(review, format), sync", lpos=(CX[3] + 82, 380))
-dep([(1040, 110), (CX[5], 110), (CX[5], TOP)], "HTTPS (LLM, OpenAlex, PayOS, OIDC), sync", lpos=(1290, 97))
+dep([(1040, 110), (CX[5], 110), (CX[5], TOP)], "HTTPS (LLM, OpenAlex, Crossref, PayOS, OIDC), sync", lpos=(1190, 97))
 # workers -> shared blocks (below the row)
 dep([(560, 790), (CX[0], 790), (CX[0], BOT)], "SQL (Prisma)", lpos=(CX[0] + 50, 610))
 dep([(600, 700), (600, 620), (CX[1], 620), (CX[1], BOT)], "consume jobs", lpos=(CX[1] + 55, 590))
@@ -175,7 +175,7 @@ d.text(945, 742, "the manuscript-compile worker and the external LaTeX compiler 
 d.text(945, 790, "deploy/vps/deploy.sh: git pull --ff-only, then docker compose -f docker-compose.yml -f deploy/vps/docker-compose.vps.yml up -d --build", 12, color="#333")
 # external services below
 d.node(360, 900, 1170, 140, "External services", stereo="«external system»")
-d.text(945, 985, "Google Gemini / LLM providers, OpenAlex, PayOS, Google OIDC, ORCID, SMTP, FCM push, Cloudflare R2, GitHub, ccf-deadlines", 13)
+d.text(945, 985, "Google Gemini / LLM providers, OpenAlex, Crossref, PayOS, Google OIDC, ORCID, SMTP, FCM push, Cloudflare R2, GitHub, ccf-deadlines", 13)
 # links (no crossings: clients enter caddy from the left, CI enters the VM border, VM -> external goes straight down)
 d.line([(260, 185), (390, 185)], "HTTPS 443", lpos=(325, 172))
 d.line([(260, 375), (325, 375), (325, 215), (390, 215)], "HTTPS 443 (api)", lpos=(160, 440))

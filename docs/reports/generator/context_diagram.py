@@ -28,6 +28,7 @@ LEFT = [  # name, label, data into LumiGap, data out of LumiGap
 ]
 RIGHT = [
     ("openalex", "OpenAlex", "works, authors,\ntopics metadata", "metadata queries"),
+    ("crossref", "Crossref", "work metadata,\nretraction notices", "DOIs, references"),
     ("ccf", "ccf-deadlines dataset", "conference deadlines,\nCORE / CCF ranks", None),
     ("llm", "LLM providers (Gemini,\nOllama, user-supplied)", "generated text,\nembeddings", "prompts, paper excerpts"),
     ("payos", "PayOS", "signed payment-\nstatus webhook", "payment-link request"),
@@ -120,7 +121,7 @@ svg.append(f'<rect x="200" y="{ly}" width="24" height="16" fill="#F5F5F5" stroke
 svg.append(f'<line x1="400" y1="{ly+8}" x2="450" y2="{ly+8}" stroke="{IN_C}" stroke-width="2.2"/><text x="460" y="{ly+13}" font-size="14" fill="{IN_C}">data sent to LumiGap</text>')
 svg.append(f'<line x1="640" y1="{ly+8}" x2="690" y2="{ly+8}" stroke="{OUT_C}" stroke-width="2.2"/><text x="700" y="{ly+13}" font-size="14" fill="{OUT_C}">data sent by LumiGap</text>')
 svg.append(f'<text x="60" y="{ly+40}" font-size="14" fill="#555">Arrows carry data, not actions. Users work through the web app or the mobile app. Internal parts (clients, API, workers,</text>')
-svg.append(f'<text x="60" y="{ly+60}" font-size="14" fill="#555">AI reviewer, compiler, database, queue) are inside the black box and not shown. Source: code on main 7e66d811.</text>')
+svg.append(f'<text x="60" y="{ly+60}" font-size="14" fill="#555">AI reviewer, compiler, database, queue) are inside the black box and not shown. Source: code on main 85fd442e.</text>')
 svg.append("</svg>")
 open(os.path.join(OUT, "R1_Context_Diagram.svg"), "w", encoding="utf8").write("\n".join(svg))
 xml = ('<mxfile host="app.diagrams.net"><diagram name="Context diagram" id="ctx"><mxGraphModel dx="1600" dy="1000" grid="1" '

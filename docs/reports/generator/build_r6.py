@@ -24,6 +24,9 @@ b.record_of_changes([
     ["05/12/2026", "M", "Nguyen Duc Hoang", "Clean-clone installation tested (main a81873c5) and a restore rehearsed on disposable databases; screenshots of sections 3.1 to 3.5 retaken on the current interface and two screenshots added to section 3.8, all from the local clean installation with demo data."],
     ["05/12/2026", "M", "Nguyen Duc Hoang", "Database scripts row: 202 SQL migrations, as in Report 4. Mentor review row: excerpts of selected sections (main a81873c5, PR #179)."],
     ["06/12/2026", "M", "Nguyen Duc Hoang", "Updated for main 35f91428: 204 migrations; configuration adds PAYOS_ORDER_TTL_MINUTES and the OPS_MONITOR settings; section 3.5 adds Check status, Cancel payment and the link expiry; section 3.7 adds the operations actions with Confirm and the alert notifications; troubleshooting adds the notification worker. Screenshots were not retaken for these changes and the clean installation was not repeated on this baseline."],
+    ["07/12/2026", "M", "Nguyen Duc Hoang", "Updated for main 63a7ea51: 215 migrations; configuration adds the TREND_FORECAST settings; WF-02 states that every verified lecturer can vote and lists the conflict-of-interest rule; Other functions add the forecast tab of Trends, saved research directions, leaving a project, research outcomes and completion, mentor task assignment, account activation and user invitations. Production runs main 63a7ea51 (confirmed by the team on 07/12/2026); seven screenshots added and the WF-02 validation queue retaken with a verified lecturer account from the production site (Trends forecast, saved research directions, research outcomes and closeout, Add / Invite user); nothing was created or changed on production."],
+    ["08/12/2026", "M", "Nguyen Duc Hoang", "Updated for main 85fd442e (no new migrations): configuration adds CROSSREF_MAILTO and the GitHub manuscript sync settings including GITHUB_CALLBACK_URL."],
+    ["08/12/2026", "M", "Nguyen Duc Hoang", "Updated for main 03a03b5c: section 3.2 renamed WF-02 Discover and assess research gaps; it now describes the team assessment, team support and research question steps of the project Research gaps tab, with labels taken from the web code, and expert validation as an optional step; no new screenshot."],
     ["06/12/2026", "M", "Nguyen Duc Hoang", "Section 3.5: three screenshots from the production site after a real 10,000 VND top-up (paid order, Check status on a pending order, Cancel payment). The clean installation was not repeated on main 35f91428."],
     ["05/12/2026", "M", "Nguyen Duc Hoang", "Screenshots of section 3 retaken on the production site lumigap.io.vn (administrator account, e-mail and internal endpoints hidden); captions name the source."],
 ])
@@ -40,7 +43,7 @@ b.fill("1. Deliverable Package", [
         ["AI reviewer service", "lumigap-ai-reviewer image", REPO + "/tree/main/apps/ai-reviewer", "Started by docker-compose, also on the production virtual machine (Report 4, section 1.2)"],
         ["LaTeX compiler", "apps/backend/compiler", REPO + "/tree/main/apps/backend/compiler", "Optional; required for manuscript compilation; not started in production"],
         ["Mobile app (Android, iOS)", "Flutter 1.0.0+1 (pubspec); release build TBD", REPO + "/tree/main/apps/flutter_mobile", "Built with flutter run / flutter build; API address set with API_BASE_URL"],
-        ["Database scripts", "Prisma schema and 204 SQL migrations (main 35f91428)", REPO + "/tree/main/apps/backend/prisma", "Applied by the migrate service; seed scripts seed.ts and seed-*.ts"],
+        ["Database scripts", "Prisma schema and 215 SQL migrations (main 63a7ea51)", REPO + "/tree/main/apps/backend/prisma", "Applied by the migrate service; seed scripts seed.ts and seed-*.ts"],
         ["AI models", "Configured, not shipped", "Google Gemini API", "Models set by GEMINI_MODEL_FAST, GEMINI_MODEL_DEEP and GEMINI_EMBEDDING_MODEL (768 dimensions); no model files are delivered"],
         ["Documents", "Reports 1-7 and Research Component Report", "Course submission system; diagram sources in docs/diagrams", ".docx and PDF"],
     ], [20, 22, 30, 28], 9),
@@ -92,23 +95,25 @@ b.fill("2.3 Configuration & Demo Data", [
         ["AI_CONNECTION_ENCRYPTION_KEY", "Encrypts personal AI keys"],
         ["STORAGE_PROVIDER, R2_*, CLOUDINARY_*", "File storage: local, r2 or cloudinary"],
         ["EMAIL_DELIVERY_MODE, SMTP_*", "E-mail: disabled (default, also when the value is left blank), log or smtp"],
-        ["GOOGLE_CLIENT_*, ORCID_CLIENT_*, GITHUB_*", "Sign-in and account linking"],
+        ["GOOGLE_CLIENT_*, ORCID_CLIENT_*, GITHUB_*", "Sign-in and account linking; GitHub manuscript sync needs GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET, and production sets GITHUB_CALLBACK_URL to https://<domain>/integrations/github/callback"],
         ["PAYOS_CLIENT_ID, PAYOS_API_KEY, PAYOS_CHECKSUM_KEY", "Credit top-up; without the checksum key webhooks are refused"],
         ["PAYOS_ORDER_TTL_MINUTES", "Minutes before a PayOS payment link expires (default 15, 5 to 1440)"],
         ["OPS_MONITOR_ENABLED, OPS_MONITOR_INTERVAL_MS, OPS_DIGEST_CRON", "Administrator alert notifications: on by default, every 300000 ms (5 minutes), daily digest at 0 1 * * * (01:00 UTC)"],
         ["OPENALEX_API_KEY, OPENALEX_MAILTO, SYNC_CRON, TOPIC_WATCH_*", "Scholarly data ingestion and daily topic watches"],
+        ["CROSSREF_MAILTO", "Optional contact e-mail sent to Crossref (polite pool) by the reference and DOI checks; blank sends requests without a contact address"],
         ["API_BASE_URL, WEB_ORIGIN", "Mobile app: API address and web address for links"],
         ["PUBLIC_WEB_ORIGIN", "Web address used in verification, password-reset and welcome e-mails; required (HTTPS) in production"],
         ["FCM_SERVICE_ACCOUNT_JSON_BASE64", "Firebase service account (base64) for push notifications to the mobile app; unset means no push, in-app notifications still work"],
         ["API_KEY_POOL_STRATEGY", "Platform API key pool: failover (default) or spread; keys themselves are added in Admin > API keys"],
         ["CONFERENCE_DISCOVERY_URL, CONFERENCE_DISCOVERY_CRON", "Conference discovery source (ccf-deadlines) and daily schedule (default 30 2 * * *)"],
         ["TAG_SUGGEST_FIELD_IDS, TAG_SUGGEST_MIN_PAPERS, TAG_SUGGEST_MAX", "Suggested tags: OpenAlex fields (default 17), minimum papers (30), pending suggestions (20)"],
+        ["TREND_FORECAST_CRON, TREND_FORECAST_MIN_PAPERS, TREND_FORECAST_EXPLAIN_TOP, TREND_FORECAST_LANGUAGES", "Weekly trend forecast: schedule (default 0 5 * * 1, Monday 05:00 UTC), minimum papers per topic (100, at least 10), topics explained by the AI (10, 0 to 50), languages of the explanations (vi,en)"],
         ["EMBED_CONTINUOUS, PAPER_ANALYSIS_CONTINUOUS", "Keep the embedding and paper-analysis workers draining their backlog (default true)"],
     ], [42, 58], 9),
     ("table", "Demo accounts", ["Actor", "Username", "Password", "Purpose in demo"], [
         ["Administrator", "admin@lumigap.com", "Seed password (see seed.ts)", "Lecturer verification decisions (WF-04), corpus and pipeline administration"],
-        ["Verified lecturer / gap validation expert", "lecturer@fpt.edu.vn", "Seed password in seed.ts", "Expert validation (WF-02), peer review (WF-03), mentoring"],
-        ["Student", "student@fpt.edu.vn", "Seed password in seed.ts", "Reports (WF-01), gap analysis (WF-02), submissions (WF-03), credit top-up"],
+        ["Verified lecturer / gap validation expert", "lecturer@fpt.edu.vn", "Seed password in seed.ts", "Optional expert validation (WF-02), peer review (WF-03), mentoring"],
+        ["Student", "student@fpt.edu.vn", "Seed password in seed.ts", "Reports (WF-01), gap analysis and team support (WF-02), submissions (WF-03), credit top-up"],
         ["Forum demo users", "minh.anh.nguyen@lumigap.demo, hoang.tran@lumigap.demo, thanh.pham@lumigap.demo", "Seed password in seed.ts", "Community and forum content"],
     ], [20, 28, 22, 30], 9),
     ("p", "Demo passwords are seed values for local demonstrations only; change them before any shared demo. Running the seed again resets demo data and passwords. Full reset: pnpm docker:reset (deletes the database, Redis, uploads, reviewer data and Docker JWT keys) followed by steps A.4 and A.5."),
@@ -127,7 +132,7 @@ def wf(title, who, when, steps, result, errors, shots):
 
 
 b.rename_heading("3.1 WF-01 <Workflow name>", "3.1 WF-01 Generate an evidence-grounded analytical report")
-b.rename_heading("3.2 WF-02 <Workflow name>", "3.2 WF-02 Analyze research gaps and validate them with experts")
+b.rename_heading("3.2 WF-02 <Workflow name>", "3.2 WF-02 Discover and assess research gaps")
 b.fill("3. User Documentation by Workflow", [
     ("p", "Screenshots of section 3 were taken on 05/12/2026 on the production site lumigap.io.vn with an administrator account, except three screenshots of section 3.5 taken on 06/12/2026 after a real top-up; lists that this account has not used, such as its reports and reviews, are shown empty, and e-mail and internal endpoint addresses are hidden. Each workflow runs in the web app; the mobile app also lists reports, gaps and review requests, and opens the web app for the other steps."),
 ])
@@ -142,17 +147,25 @@ b.fill("3.1 WF-01 Generate an evidence-grounded analytical report", wf("WF-01",
      ["No active evidence papers were found (MSG21)", "The question does not match papers in the corpus", "Use broader words or ask the administrator to import the topic"],
      ["Verify your email to use this research workflow (MSG07)", "Your e-mail address is not verified", "Open the verification link in your mailbox or resend it"]],
     [("FR-14_report-setup.png", "WF-01: report setup (question, language, year range and reasoning profile with its credit cost) (production lumigap.io.vn, 05/12/2026)"), ("FR-15_reports-list.png", "WF-01: list of your reports, empty for this administrator account (production lumigap.io.vn, 05/12/2026)")]))
-b.fill("3.2 WF-02 Analyze research gaps and validate them with experts", wf("WF-02",
-    "A student or researcher starts the analysis; a gap validation expert (for example a verified lecturer with the validation right) votes.", "Use it when you need a research question that the literature has not answered yet.",
+b.fill("3.2 WF-02 Discover and assess research gaps", wf("WF-02",
+    "A student or researcher starts the analysis; project members with write access assess a candidate and record team support. Expert validation is optional: a gap validation expert votes only when the owner requests it (every verified lecturer has the validation right, other users only with a grant from an administrator).", "Use it when you need a research question that the literature has not answered yet.",
     ["Open Research gaps, describe the scope or pick at least 3 papers, and preview the evidence.", "Start the analysis (30 credits) and wait for the candidates.",
-     "Read each candidate gap with its supporting and counter evidence; generate research directions if useful.", "Click Request validation on the gap you want to use.",
-     "The expert opens Gap validation, reads the evidence and votes; two matching expert votes decide the result."],
-    "The gap is VALIDATED, REFINED (to be rewritten) or REJECTED. A validated gap can be used to start a project.",
+     "Read each candidate gap with its supporting and counter evidence; generate research directions if useful.",
+     "In your project, open the Research gaps tab and open a candidate: use Link reviewed evidence to link supporting and counter sources, and fill in the Feasibility assessment.",
+     "Under Team evaluation, choose the assessment and write the Team assessment rationale. To record team support, tick I checked this source and its interpretation for each AI-suggested source you have checked, then click Save team assessment.",
+     "Under Derive a research question, write the question and click Add question to research plan.",
+     "Optional: click Request expert validation; experts open Gap validation, read the evidence and vote, and two matching expert votes decide the result."],
+    "The candidate is Team supported and its research question is in the project's research plan. If expert validation was requested, the gap is also VALIDATED, REFINED (to be rewritten) or REJECTED.",
     [["Select at least 3 papers (HTTP 400)", "Too few papers in the selected mode", "Add papers or switch to topic mode"],
      ["Gap analysis rate limit exceeded (MSG15)", "At most 10 analyses per hour", "Try again later"],
-     ["You cannot vote (HTTP 403)", "Only experts with the validation right, who did not create the gap and are not project members, can vote", "Ask an administrator for an expert account"],
-     ["The gap returned to CANDIDATE", "The gap or its evidence was edited", "Request validation again"]],
-    [("FR-17_research-gaps.png", "WF-02: gap analysis setup and the list of research gaps (production lumigap.io.vn, 05/12/2026)"), ("FR-20_gap-validation.png", "WF-02: expert validation queue as seen by an account without validation rights (production lumigap.io.vn, 05/12/2026)")]))
+     ["Review and link supporting evidence before recording team support", "No reviewed supporting source is linked to the candidate", "Link at least one accepted supporting source, then save again"],
+     ["Record a feasibility assessment before recording team support", "No feasibility assessment exists, or the team verdict is not feasible", "Fill in the Feasibility assessment first"],
+     ["Record team support before deriving a research question", "The candidate is not Team supported", "Record team support, then add the question"],
+     ["This item changed. Reload before saving again", "A teammate saved the candidate or the plan meanwhile", "Reload the page and save again"],
+     ["The assessment returned to Proposed candidate or Needs more evidence", "The candidate was revised, new evidence was linked, or a linked source changed", "Review the evidence and record team support again"],
+     ["You cannot vote (HTTP 403)", "Only experts with the validation right can vote; the gap is hidden from an expert who owns the project, is or was a member, or is or was its mentor", "Complete lecturer verification (WF-04) or ask an administrator for a validation grant"],
+     ["The gap returned to CANDIDATE", "The gap or its evidence was edited", "Request validation again if you want expert validation"]],
+    [("FR-17_research-gaps.png", "WF-02: gap analysis setup and the list of research gaps (production lumigap.io.vn, 05/12/2026)"), ("FR-20_gap-validation-lecturer.png", "WF-02: gap validation queue of a verified lecturer, who holds the validation right automatically; gaps of the lecturer's own projects are not shown (production lumigap.io.vn, 07/12/2026)")]))
 extra = []
 extra.append(("h3", "3.3 WF-03 Submit a manuscript for peer review and revise it"))
 extra += wf("WF-03", "An author who is a project member submits; a verified lecturer or an invited external reviewer reviews.",
@@ -227,7 +240,8 @@ extra += wf("Scheduled AI posts", "Administrators.", "Use it to keep a forum cat
             [("FR-84_scheduled-posts.png", "Admin > Scheduled AI posts: schedules, active count and next post (production lumigap.io.vn, 05/12/2026); e-mail hidden"), ("FR-84_schedule-form.png", "New AI post schedule: name, category, posting times, days, time zone and sources (production lumigap.io.vn, 05/12/2026); e-mail hidden")])
 extra.append(("table", "Other functions", ["Function", "Where", "Short guide"], [
     ["Search and paper detail", "Literature search; mobile Explore tab", "Type keywords; open a paper for metadata, references and translation"],
-    ["Trends", "Trends; mobile Explore tab", "Pick a topic to see yearly counts and the trend verdict"],
+    ["Trends", "Trends (Forecast, Topics, Compare); mobile Explore tab", "The web page opens on Forecast: topics likely to grow fastest next year, with probability, outlook and AI explanation; Topics and Compare show yearly counts and the trend verdict. The mobile app shows topics and verdicts only"],
+    ["Saved research directions (research briefs)", "Trends > Forecast > a research direction; Saved research directions (/research-briefs); web only", "Save a direction as a brief, check literature coverage, generate research questions (5 credits, refunded if the AI fails), choose one and press Start a project; a topic set aside as a sudden jump cannot start a brief"],
     ["Projects and team chat", "Projects; mobile Projects tab", "Create a project, invite members, add papers, chat with the team"],
     ["Communities and forum", "Forum, Communities; mobile Community tab", "Join communities, post questions and discussions"],
     ["Bookmarks, notifications, rankings", "Account area; mobile Profile and Home", "Save papers, read notifications, see your rank"],
@@ -239,13 +253,25 @@ extra.append(("table", "Other functions", ["Function", "Where", "Short guide"], 
     ["Conferences", "Conferences", "Filter calls for papers by area, country, rank and deadline; signed in, ask which open conferences fit your active projects"],
     ["ORCID import", "Settings > Academic", "Preview your ORCID public record and import the items you choose; an ORCID iD that is already connected to another LumiGap account cannot be connected again"],
     ["Two-way mentorship", "Project > Mentorship; Academic support", "Publish what mentoring the team needs, choose whether your profile is shared, and answer or counter a lecturer's proposal"],
+    ["Leave a project, transfer ownership", "Project > Members", "See what will change (open tasks unassigned), then leave; an owner must first transfer ownership to an active member"],
+    ["Research outcomes and completion", "Project > Research Outcomes", "Add research outputs (file up to 25 MB, link or DOI) with versions, follow publication attempts, look up a DOI, check completion readiness, then record completion or reopen the project (owner only)"],
+    ["Mentor task assignment and chat inbox", "Mentor workspace; Academic support", "A mentor assigns a task to a project member, withdraws it before work starts and confirms or asks to supplement the reported result; all mentor chats are in one inbox"],
+    ["Activate an invited account", "Invitation e-mail > Activate account (/activate-account)", "Open the link within 72 hours and set a password; ask an administrator to resend an expired link"],
+    ["Administration: users and invitations", "Admin > Users", "Create a user or invite an administrator, resend or revoke an invitation, send a password reset or e-mail verification, see and revoke sessions, read the user's audit log"],
     ["Administration: conferences, API keys, suggested tags", "Admin > Conferences, API keys, Tags", "Curate the conference list and run discovery; add or import API keys; accept, merge or dismiss suggested tags"],
 ], [24, 30, 46], 9))
-extra += [("fig", SHOT("FR-72_conferences.png"), "Conferences: open calls, filters and statistics (production lumigap.io.vn, 05/12/2026)", 13),
+extra += [("fig", SHOT("FR-86_trend-forecast.png"), "Trends > Forecast: the forecast question, decision year, data cutoff and the overall picture written by the AI (production lumigap.io.vn, 07/12/2026)", 13),
+          ("fig", SHOT("FR-86_forecast-directions.png"), "Trends > Forecast: research directions with momentum, literature coverage and the signals behind each question (production lumigap.io.vn, 07/12/2026)", 13),
+          ("fig", SHOT("FR-85_research-briefs.png"), "Saved research directions: the user's research briefs by status, with the selected question and forecast probability (production lumigap.io.vn, 07/12/2026)", 13),
+          ("fig", SHOT("FR-85_brief-detail.png"), "Research brief detail: forecast probability, data cutoff and step 1, the research question with the paid AI suggestion (production lumigap.io.vn, 07/12/2026)", 13),
+          ("fig", SHOT("FR-88_research-outputs.png"), "Project > Research Outcomes > Outputs: filter by output type and Add output (production lumigap.io.vn, 07/12/2026)", 13),
+          ("fig", SHOT("FR-89_completion-readiness.png"), "Project > Research Outcomes > Closeout: completion readiness and the completion outcome form (production lumigap.io.vn, 07/12/2026)", 13),
+          ("fig", SHOT("FR-36_create-invite-user.png"), "Admin > Users > Add / Invite user: create a research user or invite an administrator; the user sets the password from a single-use link (production lumigap.io.vn, 07/12/2026)", 13),
+          ("fig", SHOT("FR-72_conferences.png"), "Conferences: open calls, filters and statistics (production lumigap.io.vn, 05/12/2026)", 13),
           ("fig", SHOT("FR-73_admin-conferences.png"), "Admin > Conferences: catalogue and automatic discovery (production lumigap.io.vn, 05/12/2026); e-mail hidden", 13),
           ("fig", SHOT("FR-74_admin-api-keys.png"), "Admin > API keys: platform key pool, keys shown only by their last four characters (production lumigap.io.vn, 05/12/2026); e-mail hidden", 13),
           ]
-b.append_after("3.2 WF-02 Analyze research gaps and validate them with experts", extra)
+b.append_after("3.2 WF-02 Discover and assess research gaps", extra)
 
 b.fill("4. Operation & Maintenance", [
     ("table", "Operation tasks", ["Task", "How"], [
