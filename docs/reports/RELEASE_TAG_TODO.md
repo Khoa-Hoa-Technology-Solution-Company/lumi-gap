@@ -4,12 +4,18 @@ Repository: `https://github.com/Khoa-Hoa-Technology-Solution-Company/lumi-gap`
 Planned tag: `release-1.0` (Report 2, section 9: set on the defence version).
 Checked on 08/12/2026 on branch `docs/review2-cleanup` (commit d5cc3c7b plus the uncommitted Report 7 and slide 32 edits).
 
-Fill in when the tag exists:
+Tag created:
 
-- Tag name: `release-1.0`
-- Commit on main: `________`
-- Date created: `__/12/2026`
+- Tag name: `release-1.0` (lightweight tag; the GitHub Release has the same name, is not a draft, and has an empty body)
+- Commit on main: `d7850f2e` (Merge pull request #223, 08/12/2026 23:07 +07:00)
+- Release published: 08/12/2026 23:21 +07:00 (16:21 UTC)
 - Tag link: `https://github.com/Khoa-Hoa-Technology-Solution-Company/lumi-gap/releases/tag/release-1.0`
+
+## Status on 08/12/2026, after the tag
+
+- Done: sections 1 and 2 below. R1, R2, R6 and R7 name the tag and commit d7850f2e. Every repository link now points to `/tree/release-1.0/`. The tag has the same 215 migrations as main 63a7ea51 and pubspec 1.0.0+1.
+- Open: the APK is not attached to the release yet (0 assets); see section 5.
+- Open: the tag does not contain the docs commits pushed after PR #222: ab2c9785, 3714d09d, da8516e4, cdd24aa4, and the tag update itself. The reports inside the tag are the d5cc3c7b versions: no RUN-21, still 164 of 173, no APK in R6, no tag text. To include them, merge `docs/review2-cleanup` into main and either accept that the tag holds older docs, or move the tag. Moving a published tag rewrites it for everyone who fetched it.
 
 ## 1. Text that says the tag "is not created yet" (must change)
 

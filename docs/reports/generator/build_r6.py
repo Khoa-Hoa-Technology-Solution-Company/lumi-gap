@@ -30,21 +30,22 @@ b.record_of_changes([
     ["08/12/2026", "M", "Nguyen Duc Hoang", "Mobile app: the Android release APK 1.0.0 (versionCode 1, debug-signed, production API) is recorded in section 1 with its SHA-256, and section 2.2 (C. Mobile app) explains how to install it."],
     ["06/12/2026", "M", "Nguyen Duc Hoang", "Section 3.5: three screenshots from the production site after a real 10,000 VND top-up (paid order, Check status on a pending order, Cancel payment). The clean installation was not repeated on main 35f91428."],
     ["05/12/2026", "M", "Nguyen Duc Hoang", "Screenshots of section 3 retaken on the production site lumigap.io.vn (administrator account, e-mail and internal endpoints hidden); captions name the source."],
+    ["08/12/2026", "M", "Nguyen Duc Hoang", "Release tag release-1.0 (commit d7850f2e) recorded in section 1; the source, AI reviewer, compiler, mobile and database links now point to the tag."],
 ])
 for h in b.headings():
     if h.startswith("II."):
         b.fill(h, [])
 
 b.fill("1. Deliverable Package", [
-    ("p", "The release tag is not created yet; release-1.0 is planned for the defence version (Report 2, section 9). Until then every artefact refers to " + BASE + "."),
+    ("p", "The release tag release-1.0 marks the defence version (commit d7850f2e on main, created 08/12/2026; Report 2, section 9). The links below point to the tag; the configuration and counts in this guide were measured on " + BASE + " and the later commits named in each section."),
     ("table", "Deliverable package", ["Artefact", "Version / tag", "Location", "Notes"], [
-        ["Source code (monorepo)", "release-1.0 (planned); now " + BASE, REPO, "apps/web, apps/backend, apps/ai-reviewer, apps/flutter_mobile, packages/shared-types"],
+        ["Source code (monorepo)", "release-1.0 (commit d7850f2e)", REPO, "apps/web, apps/backend, apps/ai-reviewer, apps/flutter_mobile, packages/shared-types"],
         ["Web application", "lumigap-web image (Dockerfile.web)", "https://lumigap.io.vn", "React SPA served by nginx behind Caddy"],
         ["API and background workers", "lumigap-backend image (Dockerfile.backend)", "https://api.lumigap.io.vn/api/v1", "One image for the API and the workers (12 run in production); API docs at /api-docs"],
-        ["AI reviewer service", "lumigap-ai-reviewer image", REPO + "/tree/main/apps/ai-reviewer", "Started by docker-compose, also on the production virtual machine (Report 4, section 1.2)"],
-        ["LaTeX compiler", "apps/backend/compiler", REPO + "/tree/main/apps/backend/compiler", "Optional; required for manuscript compilation; not started in production"],
-        ["Mobile app (Android, iOS)", "Flutter 1.0.0+1 (pubspec); Android release APK app-release.apk, package com.lumigap.flutter_mobile 1.0.0 (versionCode 1), built 08/12/2026, signed with the Android debug key, SHA-256 9f13c18884b393b1344316ec9be2fbdbb6f64e8a89dd4669ad807ba83bb1b9ac; no iOS build", REPO + "/tree/main/apps/flutter_mobile", "Built with flutter run / flutter build; API address set with API_BASE_URL"],
-        ["Database scripts", "Prisma schema and 215 SQL migrations (main 63a7ea51)", REPO + "/tree/main/apps/backend/prisma", "Applied by the migrate service; seed scripts seed.ts and seed-*.ts"],
+        ["AI reviewer service", "lumigap-ai-reviewer image", REPO + "/tree/release-1.0/apps/ai-reviewer", "Started by docker-compose, also on the production virtual machine (Report 4, section 1.2)"],
+        ["LaTeX compiler", "apps/backend/compiler", REPO + "/tree/release-1.0/apps/backend/compiler", "Optional; required for manuscript compilation; not started in production"],
+        ["Mobile app (Android, iOS)", "Flutter 1.0.0+1 (pubspec); Android release APK app-release.apk, package com.lumigap.flutter_mobile 1.0.0 (versionCode 1), built 08/12/2026, signed with the Android debug key, SHA-256 9f13c18884b393b1344316ec9be2fbdbb6f64e8a89dd4669ad807ba83bb1b9ac; no iOS build", REPO + "/tree/release-1.0/apps/flutter_mobile", "Built with flutter run / flutter build; API address set with API_BASE_URL"],
+        ["Database scripts", "Prisma schema and 215 SQL migrations (main 63a7ea51; the same 215 on release-1.0)", REPO + "/tree/release-1.0/apps/backend/prisma", "Applied by the migrate service; seed scripts seed.ts and seed-*.ts"],
         ["AI models", "Configured, not shipped", "Google Gemini API", "Models set by GEMINI_MODEL_FAST, GEMINI_MODEL_DEEP and GEMINI_EMBEDDING_MODEL (768 dimensions); no model files are delivered"],
         ["Documents", "Reports 1-7 and Research Component Report", "Course submission system; diagram sources in docs/diagrams", ".docx and PDF"],
     ], [20, 22, 30, 28], 9),
