@@ -284,6 +284,8 @@ function ProjectForm({ brief }: { brief: ResearchBrief }) {
   const [keywords, setKeywords] = useState(brief.topicName);
   const [attach, setAttach] = useState(true);
   const [follow, setFollow] = useState(false);
+  const hasReadyGapAnalysis = brief.gapAnalysis?.status === "ready";
+  const [attachGap, setAttachGap] = useState(true);
   const [conflictProjectId, setConflictProjectId] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
   const titleMissing = title.trim().length === 0;
@@ -300,9 +302,10 @@ function ProjectForm({ brief }: { brief: ResearchBrief }) {
       idempotencyKey: idempotencyKey.current,
       attachSeedPapers: attach,
       followTopic: follow,
+      ...(hasReadyGapAnalysis ? { attachGapPapers: attachGap } : {}),
     }, {
       onSuccess: (result) => {
-        toast.success(t("Project created. {{tasks}} tasks added, {{skipped}} papers skipped.", { tasks: result.tasksCreated, skipped: result.skippedPaperIds.length }));
+        toast.success(t("Project created. {{tasks}} tasks added, {{included}} evidence papers included, {{skipped}} papers skipped.", { tasks: result.tasksCreated, included: result.includedPaperIds?.length ?? 0, skipped: result.skippedPaperIds.length }));
         navigate(`/projects/${encodeURIComponent(result.projectId)}`);
       },
       onError: (error) => {
@@ -345,6 +348,12 @@ function ProjectForm({ brief }: { brief: ResearchBrief }) {
         <input type="checkbox" checked={attach} onChange={(event) => setAttach(event.target.checked)} className="size-4" />
         {t("Add the starter papers to the project")}
       </label>
+      {hasReadyGapAnalysis && (
+        <label className="flex items-center gap-2 text-sm text-foreground">
+          <input type="checkbox" checked={attachGap} onChange={(event) => setAttachGap(event.target.checked)} className="size-4" />
+          {t("Add the gap analysis evidence papers to the project (marked as included)")}
+        </label>
+      )}
       <label className="flex items-center gap-2 text-sm text-foreground">
         <input type="checkbox" checked={follow} onChange={(event) => setFollow(event.target.checked)} className="size-4" />
         {t("Follow this topic")}

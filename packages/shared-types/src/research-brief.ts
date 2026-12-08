@@ -104,13 +104,19 @@ export interface CreateProjectFromBriefRequest {
   researchAreas?: string[];
   idempotencyKey?: string;
   attachSeedPapers?: boolean;
+  /** Add the papers approved as evidence in the brief's gap analysis and mark them included. Default true. */
+  attachGapPapers?: boolean;
   followTopic?: boolean;
 }
 
 export interface CreateProjectFromBriefResponse {
   projectId: string;
-  /** Seed papers already in the project or no longer available. */
+  /** Seed or evidence papers already in the project or no longer available. */
   skippedPaperIds: string[];
+  /** Evidence papers from the brief's gap analysis that were added and marked included. */
+  includedPaperIds: string[];
+  /** Evidence papers that were added but could not be marked included (they wait for screening). */
+  notIncludedPaperIds: string[];
   tasksCreated: number;
   followed: boolean;
   trendSnapshotSaved: boolean;

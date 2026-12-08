@@ -28,6 +28,7 @@ import { buildProbeTsQuery, verifyProbe } from "./gap-probe-query.js";
 import { countOpenAlexIntersection } from "./gap-global-evidence.js";
 import { fillMissingYears, truncateToCompleteYears } from "../trends/trend.formulas.js";
 import { buildDirectionsPrompt, buildDirectionsEvidenceHash, sanitizeDirections, DIRECTIONS_PROMPT_VERSION, DIRECTIONS_SYSTEM_PROMPT, type DirectionsRaw } from "./gaps-directions.js";
+import { projectBriefGapAnalysis } from "./brief-gap-evidence.js";
 import { buildGapsCacheKey, buildGapsPrompt, FOCUSED_GAPS_PROMPT_VERSION, FOCUSED_GAPS_SYSTEM, GAP_PROMPT_VERSION, GAPS_SYSTEM_PROMPT, PROJECT_DISCOVERY_GAPS_SYSTEM, type GapEvidencePaper, type GapsLlmOutput } from "./gaps.prompt.js";
 import type { AnalyzeGapDto, ListGapsQuery, PatchGapDto, PreviewGapEvidenceDto } from "./dto/gaps.schema.js";
 import { selectByMmr } from "./gap-mmr.js";
@@ -387,9 +388,10 @@ export const gapsService = {
       return ({
         eligibleCount: await context.tx.paper.count({ where: { dataStatus: "active", id: { in: sources.map(source => source.paperId) } } }),
         latest: await context.tx.gapAnalysis.findFirst({ where: { projectId: context.project.id }, orderBy: { createdAt: "desc" } }),
+        briefAnalysis: await projectBriefGapAnalysis(context.project.id, context.actorId),
       });
     });
-    return { eligibleCount: view.eligibleCount, minPapers: 2, maxPapers: Math.min(env.GAPS_TOP_K, 10), latestAnalysis: view.latest ? await analysisDto(view.latest) : null };
+    return { eligibleCount: view.eligibleCount, minPapers: 2, maxPapers: Math.min(env.GAPS_TOP_K, 10), latestAnalysis: view.latest ? await analysisDto(view.latest) : null, briefAnalysis: view.briefAnalysis };
   },
   async getAnalysis(userInput: string, analysisInput: string) { const user = await resolveUser(userInput); const row = await getPrisma().gapAnalysis.findFirst({ where: idWhere(analysisInput) }); if (!row) throw AppError.notFound("Gap analysis not found"); if (row.projectId) await requireCurrentProjectMembership(row.projectId, user.id); else if (row.userId !== user.id) throw AppError.notFound("Gap analysis not found"); return analysisDto(row); },
   /** Latest queued/analyzing run in one scope: the given project, or the user's personal (project-less) runs. */

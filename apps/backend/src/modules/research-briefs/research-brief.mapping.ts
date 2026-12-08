@@ -130,6 +130,17 @@ export function seedPaperReason(language: TrendForecastLanguage): string {
   return language === "en" ? "Representative paper from the trend forecast" : "Bài tiêu biểu từ dự đoán xu hướng";
 }
 
+export function gapEvidencePaperReason(language: TrendForecastLanguage): string {
+  return language === "en" ? "Evidence paper approved in the brief's gap analysis" : "Bài bằng chứng đã duyệt trong phân tích khoảng trống của brief";
+}
+
+/** Recorded as the screening comment, which becomes the paper's inclusion reason. */
+export function gapEvidenceInclusionComment(language: TrendForecastLanguage): string {
+  return language === "en"
+    ? "Included automatically: approved as evidence in the research brief's gap analysis before the project was created."
+    : "Tự động đưa vào: bài đã được duyệt làm bằng chứng trong phân tích khoảng trống của research brief trước khi tạo dự án.";
+}
+
 export function isUniqueViolation(error: unknown): boolean {
   const code = (error as { code?: string; meta?: { code?: string } } | null)?.code;
   return code === "P2002" || code === "23505" || (error as { meta?: { code?: string } } | null)?.meta?.code === "23505";
