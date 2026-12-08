@@ -37,7 +37,15 @@ vi.mock("@/stores/auth-store", () => ({
   useAuthStore: (select: (state: { user: { id: string } }) => unknown) => select({ user: { id: "user-1" } }),
 }));
 vi.mock("@/services/confirmation", () => ({ confirmUnsavedChanges: vi.fn().mockResolvedValue(true) }));
-vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string) => key, language: "vi" }) }));
+vi.mock("@/i18n", () => ({
+  useI18n: () => ({
+    t: (key: string, params?: Record<string, string | number>) =>
+      params
+        ? Object.entries(params).reduce((text, [name, value]) => text.replaceAll(`{{${name}}}`, String(value)), key)
+        : key,
+    language: "vi",
+  }),
+}));
 
 describe("Research Paper Workflow — Selected Papers, Evidence Extraction & LaTeX Citations", () => {
   let root: Root;
@@ -224,18 +232,20 @@ describe("Research Paper Workflow — Selected Papers, Evidence Extraction & LaT
     // Filter pills follow terminology: Tất cả, Đã chọn, Chưa quyết định, Đã loại, Cần thống nhất
     const pillTexts = [...container.querySelectorAll(".library-pill")].map(el => el.textContent);
     expect(pillTexts.some(t => t?.includes("Đã chọn"))).toBe(true);
-    expect(pillTexts.some(t => t?.includes("Chưa quyết định"))).toBe(true);
+    expect(pillTexts.some(t => t?.includes("Undecided") || t?.includes("Chưa quyết định"))).toBe(true);
     expect(pillTexts.some(t => t?.includes("Đã loại"))).toBe(true);
-    expect(pillTexts.some(t => t?.includes("Cần thống nhất"))).toBe(true);
+    expect(pillTexts.some(t => t?.includes("Needs consensus") || t?.includes("Cần thống nhất"))).toBe(true);
     expect(container.textContent).not.toContain("Bài được chấp nhận");
 
     // Evidence progress badges and manuscript citation count
-    expect(container.textContent).toContain("Bằng chứng: Chưa phân tích");
-    expect(container.textContent).toContain("Bằng chứng: Đã đối chiếu (2/2)");
-    expect(container.textContent).toContain("Đã trích dẫn trong 2 bản thảo");
+    expect(container.textContent).toContain("No evidence extracted");
+    expect(container.textContent).toContain("Verified evidence: 2/2");
+    expect(container.textContent).toContain("Manuscripts citing this paper: 2");
 
-    // Contextual primary action for unextracted selected paper: "Phân tích bằng chứng"
-    const analyzeBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Phân tích bằng chứng");
+    // Contextual primary action for unextracted selected paper: "Analyze evidence"
+    const analyzeBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
+      b => b.textContent === "Analyze evidence" || b.textContent === "Phân tích bằng chứng",
+    );
     expect(analyzeBtn).toBeDefined();
     // Contextual primary action for completed evidence paper: "Xem bằng chứng"
     const viewBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Xem bằng chứng");

@@ -1,4 +1,5 @@
 import { mentorWorkspaceUpdatesEn } from "./mentor-workspace-updates";
+import { portfolioCoverageEn } from "./portfolio-coverage";
 import { authIdentityEn } from "./auth-identity";
 import { mentorResearchIdentityEn } from "./mentor-research-identity";
 import { workflowConsistencyEn } from "./workflow-consistency";
@@ -1919,5 +1920,6 @@ export const en = {
   ...submissionDetailEn,
   ...mentorSharingEn,
   ...conferencesEn,
+  ...portfolioCoverageEn,
 };
 import { creditAttributionEn } from "./credit-attribution";

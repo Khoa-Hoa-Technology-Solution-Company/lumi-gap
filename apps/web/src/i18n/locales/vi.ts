@@ -1,4 +1,5 @@
 import { mentorWorkspaceUpdatesVi } from "./mentor-workspace-updates";
+import { portfolioCoverageVi } from "./portfolio-coverage";
 import { authIdentityVi } from "./auth-identity";
 import { mentorResearchIdentityVi } from "./mentor-research-identity";
 import { workflowConsistencyVi } from "./workflow-consistency";
@@ -2591,6 +2592,7 @@ export const vi: Record<keyof typeof en, string> = {
   ...submissionDetailVi,
   ...mentorSharingVi,
   ...conferencesVi,
+  ...portfolioCoverageVi,
   ...researchBriefViDomFixes,
 };
 import { creditAttributionVi } from "./credit-attribution";
