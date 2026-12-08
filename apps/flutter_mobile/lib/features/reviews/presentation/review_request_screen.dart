@@ -9,6 +9,7 @@ import 'package:flutter_mobile/core/utils/web_href.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_linked_back.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/core/widgets/reload_after_web.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
@@ -48,7 +49,10 @@ class _ReviewRequestScreenState extends ConsumerState<ReviewRequestScreen> {
       // Back from the web page this screen opened: show what changed.
       onReturn: () => ref.invalidate(reviewRequestProvider(widget.id)),
       child: LumiPageScaffold(
-      appBar: AppBar(title: Text(context.t('Review request'))),
+      appBar: AppBar(
+        leading: linkedPageBack(context),
+        title: Text(context.t('Review request')),
+      ),
       body: SafeArea(
         child: switch (query) {
           AsyncValue(:final value?) => _body(context, value),

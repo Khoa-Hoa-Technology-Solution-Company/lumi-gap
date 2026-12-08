@@ -8,7 +8,6 @@ import { findPaperEmbeddingNeighbours } from "../../infrastructure/database/post
 import { logger } from "../../infrastructure/logger.js";
 import { cagrPct, linearSlope, truncateToCompleteYears, yoyGrowthPct } from "../trends/trend.formulas.js";
 import { trendService } from "../trends/trend.service.js";
-import type { TopicTrendQuery } from "../trends/dto/trends.schema.js";
 import type { ReadingContextQueryInput } from "./dto/quality.schema.js";
 
 export const READING_CONTEXT_TTL_SECONDS = 6 * 3600;
@@ -174,7 +173,7 @@ async function trendFor(topic: { name: string; source: "requested" | "paper_topi
   if (!topic) return null;
   try {
     // Local PostgreSQL computation only: the reading context never spends OpenAlex budget.
-    const detail = await trendService.topicDetailOnly(topic.name, {} as TopicTrendQuery);
+    const detail = await trendService.topicSeriesOnly(topic.name);
     const complete = truncateToCompleteYears(detail.yearlyBreakdown, detail.lastCompleteYear);
     return {
       topic: topic.name, source: topic.source, totalPapers: detail.totalPapers,

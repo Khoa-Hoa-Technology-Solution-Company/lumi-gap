@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_mobile/core/constants/api_routes.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/network/api_client.dart';
+import 'package:flutter_mobile/core/utils/source_locators.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:meta/meta.dart';
@@ -122,8 +123,8 @@ class ResearchGapItem {
       id: (json['id'] ?? json['_id'] ?? '').toString(),
       topic: (json['topic'] ?? '').toString(),
       title: (json['title'] ?? '').toString(),
-      description: (json['description'] ?? '').toString(),
-      rationale: (json['rationale'] ?? '').toString(),
+      description: withoutSourceLocators((json['description'] ?? '').toString()),
+      rationale: withoutSourceLocators((json['rationale'] ?? '').toString()),
       confidence: (json['evidenceConfidence'] as num?)?.toDouble() ?? (json['confidence'] as num?)?.toDouble() ?? 0,
       source: (json['source'] ?? 'standalone').toString(),
       status: (json['status'] ?? 'active').toString(),

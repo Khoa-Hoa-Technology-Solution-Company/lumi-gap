@@ -239,7 +239,7 @@ async function hydrate(row: Awaited<ReturnType<typeof resolveProject>>, viewerId
       ? prisma.user.findMany({ where: { id: { in: allNeededUserIds } }, select: { id: true, legacyMongoId: true, fullName: true, email: true, avatarUrl: true } })
       : [],
     paperIds.length
-      ? prisma.paper.findMany({ where: { id: { in: paperIds } }, select: { id: true, legacyMongoId: true, title: true, publicationYear: true, abstractText: true, doi: true, journalName: true } })
+      ? prisma.paper.findMany({ where: { id: { in: paperIds } }, select: { id: true, legacyMongoId: true, title: true, publicationYear: true, citationCount: true, abstractText: true, doi: true, journalName: true } })
       : [],
     paperIds.length
       ? prisma.paper.findMany({ where: { id: { in: paperIds }, aiAnalysis: { not: Prisma.JsonNull } }, select: { id: true } })

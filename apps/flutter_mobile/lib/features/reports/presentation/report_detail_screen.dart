@@ -7,6 +7,7 @@ import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_linked_back.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/bookmarks/data/bookmarks_api.dart';
 import 'package:flutter_mobile/features/gaps/presentation/gap_card.dart';
@@ -44,6 +45,7 @@ class ReportDetailScreen extends ConsumerWidget {
     }
     return LumiPageScaffold(
       appBar: AppBar(
+        leading: linkedPageBack(context),
         title: Text(context.t('Report detail')),
         actions: [
           _ReportBookmarkButton(reportId: id),

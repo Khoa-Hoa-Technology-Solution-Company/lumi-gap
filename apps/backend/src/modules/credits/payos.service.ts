@@ -174,8 +174,17 @@ async function reconcileOrder(order: PaymentOrderRow, options: { expireIfStale?:
   }
 }
 
+/** Time left to pay a pending order. Seconds, not a timestamp, so a wrong device clock cannot skew a countdown. */
+function expiresInSeconds(order: Pick<PaymentOrderRow, "status" | "createdAt">): number {
+  if (order.status !== "pending") return 0;
+  return Math.max(0, Math.floor((order.createdAt.getTime() + orderTtlMs() - Date.now()) / 1000));
+}
+
 function toPublicOrder(order: PaymentOrderRow) {
-  return { ...order, id: publicDatabaseId(order), _id: publicDatabaseId(order), orderCode: Number(order.orderCode) };
+  return {
+    ...order, id: publicDatabaseId(order), _id: publicDatabaseId(order), orderCode: Number(order.orderCode),
+    expiresInSeconds: expiresInSeconds(order),
+  };
 }
 
 export const payosService = {
@@ -259,6 +268,7 @@ export const payosService = {
       credits: creditsToAdd,
       checkoutUrl,
       qrCode,
+      expiresInSeconds: expiresInSeconds(order),
     };
   },
 

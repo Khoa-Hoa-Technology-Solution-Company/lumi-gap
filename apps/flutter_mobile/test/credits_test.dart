@@ -66,6 +66,7 @@ void main() {
         'paper_download',
         'credit_topup', 'paper_upload_reward', 'paper_review_system_key',
         'paper_review_personal_key', 'paper_format_check',
+        'mentor_assessment', 'generate_brief_questions',
       ];
       expect(creditActionLabels.keys.toSet(), actions.toSet());
     });
@@ -131,6 +132,102 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('−7'), findsOneWidget);
     expect(find.text('−20'), findsNothing);
+  });
+
+  group('top-up orders', () {
+    TopUpOrder order(int code, [String status = 'pending']) => TopUpOrder(
+      orderCode: code,
+      amountVnd: 10000,
+      credits: 100,
+      status: status,
+    );
+
+    Future<void> open(WidgetTester tester, FakeCreditsApi api) async {
+      await pumpScreen(
+        tester,
+        const CreditsScreen(),
+        overrides: [creditsApiProvider.overrideWithValue(api)],
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a payment missed while the screen was closed is found on opening', (tester) async {
+      final api = FakeCreditsApi()
+        ..existing[7] = order(7)
+        ..payosStatus[7] = 'paid';
+      await open(tester, api);
+      expect(api.syncedOrders, [7]);
+      expect(find.text('Top-up complete. Your balance has been updated.'), findsOneWidget);
+      expect(api.summaryCalls, greaterThan(1));
+    });
+
+    testWidgets('an unpaid or finished order says nothing on opening', (tester) async {
+      final api = FakeCreditsApi()
+        ..existing[7] = order(7)
+        ..existing[8] = order(8)
+        ..existing[9] = order(9, 'paid')
+        ..payosStatus[8] = 'expired';
+      await open(tester, api);
+      expect(api.syncedOrders, [7, 8]);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('pull to refresh reloads and says so when PayOS cannot be asked', (tester) async {
+      final api = FakeCreditsApi()
+        ..existing[7] = order(7)
+        ..failing.add(7);
+      await open(tester, api);
+      expect(find.byType(SnackBar), findsNothing);
+      final summaries = api.summaryCalls;
+      final pages = api.calls.length;
+      await tester.fling(find.byType(ListView), const Offset(0, 600), 1500);
+      await tester.pumpAndSettle();
+      expect(api.summaryCalls, greaterThan(summaries));
+      expect(api.calls.length, greaterThan(pages));
+      expect(find.text('Unable to update the payment.'), findsOneWidget);
+    });
+
+    testWidgets('only a pending order can be checked or cancelled', (tester) async {
+      final api = FakeCreditsApi()
+        ..existing[7] = order(7)
+        ..existing[8] = order(8, 'paid')
+        ..existing[9] = order(9, 'cancelled');
+      await open(tester, api);
+      await tester.tap(find.text('Top-up history'));
+      await tester.pumpAndSettle();
+      expect(find.text('PayOS top-up'), findsNWidgets(3));
+      expect(find.text('Check status'), findsOneWidget);
+      expect(find.text('+100 credits'), findsOneWidget);
+
+      await tester.tap(find.text('Check status'));
+      await tester.pumpAndSettle();
+      expect(find.text('Payment is still pending.'), findsOneWidget);
+
+      ScaffoldMessenger.of(tester.element(find.byType(ListView))).clearSnackBars();
+      await tester.tap(find.text('Cancel payment'));
+      await tester.pumpAndSettle();
+      expect(api.cancelledOrders, [7]);
+      expect(find.text('Payment cancelled.'), findsOneWidget);
+      expect(find.text('Cancel payment'), findsNothing);
+    });
+
+    testWidgets('cancelling an order paid a moment ago reports the payment', (tester) async {
+      final api = FakeCreditsApi()..existing[7] = order(7);
+      await open(tester, api);
+      await tester.tap(find.text('Top-up history'));
+      await tester.pumpAndSettle();
+      api.payosStatus[7] = 'paid';
+      await tester.tap(find.text('Cancel payment'));
+      await tester.pumpAndSettle();
+      expect(find.text('Payment confirmed. Credits added.'), findsOneWidget);
+    });
+
+    testWidgets('no orders yet', (tester) async {
+      await open(tester, FakeCreditsApi());
+      await tester.tap(find.text('Top-up history'));
+      await tester.pumpAndSettle();
+      expect(find.text('No top-ups yet'), findsOneWidget);
+    });
   });
 
   testWidgets('an empty ledger says so', (tester) async {

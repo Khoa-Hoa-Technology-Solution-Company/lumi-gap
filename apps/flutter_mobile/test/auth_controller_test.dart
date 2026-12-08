@@ -1,4 +1,6 @@
 
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -63,10 +65,19 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('start-up session check', () {
-    Future<ProviderContainer> start(Future<User> Function() me) async {
+    Future<ProviderContainer> start(
+      Future<User> Function() me, {
+      User? kept,
+    }) async {
       FlutterSecureStorage.setMockInitialValues({});
       SecureTokenStore.clearMemoryCache();
       await const SecureTokenStore().save(_tokens);
+      if (kept != null) {
+        await const SecureTokenStore().saveUser(
+          kept,
+          const SecureTokenStore().sessionVersion,
+        );
+      }
       final container = ProviderContainer(
         overrides: [
           authApiProvider.overrideWithValue(FakeAuthApi(onMe: me)),
@@ -93,6 +104,67 @@ void main() {
                   statusCode: status,
                 ),
         );
+
+    Future<void> settle() async {
+      for (var i = 0; i < 20; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    final kept = testUser().copyWith(
+      systemRole: 'USER',
+      onboardingCompleted: true,
+      hasPasswordLogin: false,
+    );
+
+    test('a kept user is shown before the server answers', () async {
+      final answer = Completer<User>();
+      final container = await start(() => answer.future, kept: kept);
+      // Everything the router decides on survives the round trip.
+      expect(container.read(authControllerProvider).value, kept);
+
+      answer.complete(kept.copyWith(fullName: 'New name'));
+      await settle();
+      expect(container.read(authControllerProvider).value?.fullName, 'New name');
+      expect(
+        (await const SecureTokenStore().readUser())?.fullName,
+        'New name',
+      );
+    });
+
+    test('a kept user stays offline, and leaves when refused', () async {
+      final offline = await start(() async => throw failure(), kept: kept);
+      await settle();
+      expect(offline.read(authControllerProvider).value, kept);
+
+      final refused = await start(
+        () async => throw failure(status: 401),
+        kept: kept,
+      );
+      await settle();
+      final auth = refused.read(authControllerProvider);
+      expect(auth.hasError || auth.isLoading, isFalse);
+      expect(auth.value, isNull);
+      expect(await const SecureTokenStore().read(), isNull);
+      expect(await const SecureTokenStore().readUser(), isNull);
+    });
+
+    test('a late answer does not bring back a session that ended', () async {
+      final answer = Completer<User>();
+      final container = await start(() => answer.future, kept: kept);
+      await const SecureTokenStore().delete();
+      answer.complete(kept.copyWith(fullName: 'Late'));
+      await settle();
+      expect(container.read(authControllerProvider).value, kept);
+      expect(await const SecureTokenStore().readUser(), isNull);
+    });
+
+    test('a new sign-in drops the kept user of the old one', () async {
+      await start(() async => kept, kept: kept);
+      await settle();
+      await const SecureTokenStore().save(_tokens);
+      expect(await const SecureTokenStore().readUser(), isNull);
+    });
 
     test('offline: the session is kept and a retry is offered', () async {
       var online = false;

@@ -1,3 +1,4 @@
+import { withoutSourceLocators } from "@/utils/source-locators";
 import type { ElementType, ReactNode } from "react";
 import {
   AlertCircle,
@@ -164,13 +165,13 @@ export function GapDetailContent({
       <GapNextStep step={gap.nextStep} />
 
       <Section title={t("Why this gap exists")}>
-        <p className="rounded-xl bg-surface-2 p-4 text-sm leading-relaxed text-foreground-2">{gap.description}</p>
+        <p className="rounded-xl bg-surface-2 p-4 text-sm leading-relaxed text-foreground-2">{withoutSourceLocators(gap.description)}</p>
         {gap.rationale && (
           <div className="rounded-xl bg-apricot-soft p-4">
             <span className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-foreground">
               <Zap className="size-3.5 text-apricot" aria-hidden="true" /> {t("Rationale")}
             </span>
-            <p className="text-xs italic leading-relaxed text-foreground-2">{gap.rationale}</p>
+            <p className="text-xs italic leading-relaxed text-foreground-2">{withoutSourceLocators(gap.rationale)}</p>
           </div>
         )}
       </Section>

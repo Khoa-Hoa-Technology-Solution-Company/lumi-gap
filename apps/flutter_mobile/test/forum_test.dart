@@ -158,7 +158,23 @@ void main() {
       expect(find.textContaining(r'\[', findRichText: true), findsNothing);
     });
 
-    testWidgets('an app link opens in the app; an image is never fetched', (tester) async {
+    testWidgets("a scheduled post's own illustration is shown from the API", (tester) async {
+      const path = '/api/v1/community-post-images/0cf12247-3201-40b4-ad5f-7823d788b8e4';
+      await pumpScreen(tester, const Scaffold(body: ForumMarkdownText('![Cover]($path)')));
+      final image = tester.widget<Image>(find.byType(Image)).image as ResizeImage;
+      expect((image.imageProvider as NetworkImage).url, 'https://api.lumigap.io.vn$path');
+      // Nothing else counts as ours.
+      for (final other in [
+        'https://example.org$path',
+        '//example.org$path',
+        '$path/../../users',
+        '/api/v1/community-post-images/1',
+      ]) {
+        expect(communityPostImageUrl(Uri.parse(other)), isNull, reason: other);
+      }
+    });
+
+    testWidgets("an app link opens in the app; someone else's image is never fetched", (tester) async {
       await pumpScreen(
         tester,
         const Scaffold(

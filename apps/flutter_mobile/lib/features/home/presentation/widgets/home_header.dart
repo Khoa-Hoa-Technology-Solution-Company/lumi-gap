@@ -112,29 +112,36 @@ class HomeHeader extends StatelessWidget {
                   child: ActionChip(
                     label: Text(q),
                     onPressed: () => go(
-                      Uri(path: '/search', queryParameters: {'q': q}).toString(),
+                      Uri(
+                        path: '/search',
+                        queryParameters: {'q': q},
+                      ).toString(),
                     ),
                   ),
                 ),
             ],
           ),
           const SizedBox(height: 20),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final (i, (icon, label, path)) in homeShortcuts.indexed) ...[
-                if (i > 0) const SizedBox(width: 10),
-                Expanded(
-                  child: LumiPressable(
-                    child: LumiShortcutTile(
-                      icon: icon,
-                      label: context.t(label),
-                      onPressed: () => go(path),
+          // Equal heights, whichever label takes two lines.
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, (icon, label, path))
+                    in homeShortcuts.indexed) ...[
+                  if (i > 0) const SizedBox(width: 10),
+                  Expanded(
+                    child: LumiPressable(
+                      child: LumiShortcutTile(
+                        icon: icon,
+                        label: context.t(label),
+                        onPressed: () => go(path),
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ],
       ),

@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/network/api_client.dart';
 import 'package:flutter_mobile/core/storage/secure_token_store.dart';
 import 'package:flutter_mobile/features/auth/data/auth_models.dart';
@@ -58,6 +60,53 @@ void main() {
   tearDown(() async {
     client.dio.close(force: true);
     await store.delete();
+  });
+
+  test('a read whose connection drops is asked again', () async {
+    var requests = 0;
+    client.dio.httpClientAdapter = _Adapter((options) async {
+      if (++requests < 3) throw const HttpException('Connection closed');
+      return _response(200, {'ok': true});
+    });
+    final res = await client.dio.get<Map<String, dynamic>>('/search');
+    expect(res.data, {'ok': true});
+    expect(requests, 3);
+  });
+
+  test('a network that stays down is reported as one, session kept', () async {
+    var requests = 0;
+    client.dio.httpClientAdapter = _Adapter((options) async {
+      requests++;
+      throw const HttpException('Connection closed');
+    });
+    await expectLater(
+      client.dio.get<dynamic>('/search'),
+      throwsA(predicate<Object>(isConnectionFailure)),
+    );
+    expect(requests, 3);
+    expect(await store.read(), isNotNull);
+  });
+
+  test('a write or a slow answer is never sent twice', () async {
+    var requests = 0;
+    client.dio.httpClientAdapter = _Adapter((options) async {
+      requests++;
+      if (options.method == 'POST') throw const SocketException('reset');
+      throw DioException.receiveTimeout(
+        timeout: const Duration(seconds: 1),
+        requestOptions: options,
+      );
+    });
+    await expectLater(
+      client.dio.post<dynamic>('/credits/payos'),
+      throwsA(isA<DioException>()),
+    );
+    expect(requests, 1);
+    await expectLater(
+      client.dio.get<dynamic>('/search'),
+      throwsA(isA<DioException>()),
+    );
+    expect(requests, 2);
   });
 
   test(

@@ -10,6 +10,7 @@ class SecureTokenStore {
   final FlutterSecureStorage _storage;
 
   static const _keyTokens = 'auth_tokens';
+  static const _keyUser = 'auth_user';
   static int _sessionVersion = 0;
   static Future<void> _pending = Future<void>.value();
 
@@ -50,9 +51,30 @@ class SecureTokenStore {
   Future<void> save(AuthTokens tokens) {
     final version = ++_sessionVersion;
     return _serialize(() async {
-      if (version == _sessionVersion) await _write(tokens);
+      if (version != _sessionVersion) return;
+      // A new sign-in: the kept user may be someone else.
+      await _storage.delete(key: _keyUser);
+      await _write(tokens);
     });
   }
+
+  /// Keeps the signed-in [user] next to the tokens, so the next start can
+  /// show the app before the server answers. Dropped if the session changed.
+  Future<void> saveUser(User user, int version) => _serialize(() async {
+        if (version != _sessionVersion) return;
+        await _storage.write(key: _keyUser, value: jsonEncode(user.toJson()));
+      });
+
+  /// The user of the stored session, or null when none is kept or readable.
+  Future<User?> readUser() => _serialize(() async {
+        final json = await _storage.read(key: _keyUser);
+        if (json == null) return null;
+        try {
+          return User.fromJson(jsonDecode(json) as Map<String, dynamic>);
+        } on Object catch (_) {
+          return null;
+        }
+      });
 
   Future<bool> saveForSession(AuthTokens tokens, int version) {
     return _serialize(() async {
@@ -87,6 +109,7 @@ class SecureTokenStore {
     return _serialize(() async {
       clearMemoryCache();
       await _storage.delete(key: _keyTokens);
+      await _storage.delete(key: _keyUser);
       _loaded = true;
     });
   }

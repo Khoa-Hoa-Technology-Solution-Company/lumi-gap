@@ -281,6 +281,7 @@ async function fetchScoredPool(
     queryText,
     topK: poolSize,
     poolSize,
+    reuseHits: true,
     filters: {
       yearFrom: params.yearFrom,
       yearTo: params.yearTo,

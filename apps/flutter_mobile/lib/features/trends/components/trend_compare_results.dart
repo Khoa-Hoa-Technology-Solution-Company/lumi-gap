@@ -160,11 +160,9 @@ class _TrendCompareResultsState extends State<TrendCompareResults> {
                   bottomTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
-                      // One label per year: without an interval fl_chart
-                      // also labels the half-years.
-                      interval: years.$2 - years.$1 > 6 ? 2 : 1,
+                      interval: 1,
                       reservedSize: 28,
-                      getTitlesWidget: (v, meta) => v == v.roundToDouble()
+                      getTitlesWidget: (v, meta) => LumiChart.labelsYear(v, years.$1, years.$2)
                           ? SideTitleWidget(
                               meta: meta,
                               child: Text(
@@ -250,7 +248,8 @@ class _TopicCard extends StatelessWidget {
     final theme = Theme.of(context);
     final lumi = context.lumi;
 
-    Widget figure(String label, Widget value) => Expanded(
+    Widget figure(String label, Widget value, {int flex = 3}) => Expanded(
+          flex: flex,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -295,13 +294,16 @@ class _TopicCard extends StatelessWidget {
                 ),
               ),
               if (classification != null) ...[
+                const SizedBox(width: 8),
                 figure(
                   context.t('Trend'),
                   TrendVerdictLabel(
                     verdict: classification!.verdict,
                     confidence: classification!.confidence,
                   ),
+                  flex: 4,
                 ),
+                const SizedBox(width: 8),
                 figure(
                   context.t('Change'),
                   Text(

@@ -24,7 +24,8 @@ export type CreditAction =
   | "paper_review_system_key"
   | "paper_review_personal_key"
   | "paper_format_check"
-  | "mentor_assessment";
+  | "mentor_assessment"
+  | "generate_brief_questions";
 
 export interface CreditTransaction {
   id: string;
@@ -59,6 +60,10 @@ export interface PaymentOrder {
   credits: number;
   status: PaymentOrderStatus;
   checkoutUrl?: string | null;
+  /** VietQR text to pay by bank transfer. */
+  qrCode?: string | null;
+  /** Seconds left to pay; 0 once closed. */
+  expiresInSeconds?: number;
   paidAt?: ISODateString | null;
   createdAt: ISODateString;
   updatedAt: ISODateString;

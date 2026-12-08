@@ -266,7 +266,16 @@ class _KeywordChip extends StatelessWidget {
                   ),
                   const SizedBox(width: 4),
                 ],
-                Text(keyword, style: theme.textTheme.bodyMedium),
+                // A long keyword is cut so the chip never outgrows the screen.
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 180),
+                  child: Text(
+                    keyword,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ),
                 const SizedBox(width: 6),
                 Text(
                   change,
@@ -350,7 +359,8 @@ class _TopicRow extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     sub,
-                    maxLines: 1,
+                    // The paper count comes last: never cut it off.
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: lumi.foregroundSecondary,

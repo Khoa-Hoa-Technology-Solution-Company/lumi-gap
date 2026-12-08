@@ -10,6 +10,7 @@ import 'package:flutter_mobile/core/theme/lumi_tints.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_action_sheet.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_confirm_sheet.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_controls.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_linked_back.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/projects/data/projects_api.dart';
 import 'package:flutter_mobile/features/projects/presentation/project_detail/ai_assistant_tab.dart';
@@ -257,6 +258,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                       ).backButtonTooltip,
                       style: IconButton.styleFrom(
                         backgroundColor: tints.onInk.withValues(alpha: 0.1),
+                        foregroundColor: tints.onInk,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
@@ -267,7 +269,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                     ),
                   ),
                 )
-              : null,
+              : linkedPageBack(context),
           title: project.hasValue ? null : Text(context.t('Project')),
           actions: [
             if (project.value case final data?)
@@ -275,6 +277,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                 tooltip: context.t('More project actions'),
                 style: IconButton.styleFrom(
                   backgroundColor: tints.onInk.withValues(alpha: 0.1),
+                  foregroundColor: tints.onInk,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),

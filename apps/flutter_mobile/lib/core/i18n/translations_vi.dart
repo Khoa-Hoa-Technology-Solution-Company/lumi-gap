@@ -633,7 +633,7 @@ const Map<String, String> viTranslations = {
   'Open access status': 'Trạng thái truy cập mở',
   'Open access URL': 'URL truy cập mở',
   'Open full text': 'Mở toàn văn',
-  'Open paper detail': 'Chi tiết giấy mở',
+  'Open paper detail': 'Mở chi tiết bài báo',
   'Open project': 'Mở dự án',
   'Open research gaps': 'Khoảng trống nghiên cứu đang mở',
   'Open · risk ≤ {{percent}}%': 'Còn mở · rủi ro ≤ {{percent}}%',
@@ -651,8 +651,8 @@ const Map<String, String> viTranslations = {
   'PDFs': 'PDF',
   'Paper': 'Bài báo',
   'Paper discussion': 'Thảo luận bài báo',
-  'Paper kind': 'Loại giấy',
-  'Paper type': 'Loại giấy',
+  'Paper kind': 'Loại bài báo',
+  'Paper type': 'Loại bài báo',
   'Paper and research gap discussions are started on the web, where you can link the paper or gap.':
       'Thảo luận về bài báo và khoảng trống nghiên cứu được mở trên web, nơi bạn liên kết được bài báo hoặc khoảng trống.',
   'Paper file': 'Tệp bài báo',
@@ -815,7 +815,7 @@ const Map<String, String> viTranslations = {
   'Response posted': 'Đã đăng trả lời',
   'Response removed': 'Đã xoá trả lời',
   'Response updated': 'Đã cập nhật trả lời',
-  'Resubmit paper': 'Gửi lại giấy',
+  'Resubmit paper': 'Gửi lại bài báo',
   'Resubmit for review': 'Nộp lại để đánh giá',
   'Resubmitted': 'Đã nộp lại',
   'Retry loading older messages': 'Thử lại tải tin cũ',
@@ -1062,7 +1062,7 @@ const Map<String, String> viTranslations = {
   'Title': 'Tiêu đề',
   'Title must be at least 8 characters and 3 words.':
       'Tiêu đề phải có ít nhất 8 ký tự và 3 từ.',
-  'To year': 'Đến Năm',
+  'To year': 'Đến năm',
   'To do': 'Việc cần làm',
   'Today': 'Hôm nay',
   'Too few complete years or papers for a trend verdict.':
@@ -1177,6 +1177,7 @@ const Map<String, String> viTranslations = {
   'Write the discussion first.': 'Hãy viết nội dung thảo luận.',
   'Year': 'Năm',
   'Year from': 'Từ năm',
+  'Year: {{year}}': 'Năm: {{year}}',
   'Year: {{year}} · Citations: {{citations}}':
       'Năm: {{year}} · Trích dẫn: {{citations}}',
   'Yesterday': 'Hôm qua',
@@ -1699,7 +1700,7 @@ const Map<String, String> viTranslations = {
   'Suggested: {{type}}':
       'Gợi ý: {{type}}',
   'Conference Submissions':
-      'Hội thảo khoa học đang nhận bài',
+      'Hội thảo đang nhận bài',
   'Open calls':
       'Đang nhận bài',
   'AI recommendations':
@@ -2153,4 +2154,78 @@ const Map<String, String> viTranslations = {
   'No transactions in this view': 'Không có giao dịch nào trong mục này',
   'Choose All activity to see every transaction.':
       'Chọn Tất cả hoạt động để xem mọi giao dịch.',
+  'AI mentor assessment':
+      'AI phân tích giảng viên hướng dẫn',
+  'Research question suggestions':
+      'Gợi ý câu hỏi nghiên cứu',
+  'Top-up history':
+      'Lịch sử nạp',
+  'Top-up history could not be loaded. Please try again.':
+      'Không thể tải lịch sử nạp. Vui lòng thử lại.',
+  'No top-ups yet':
+      'Chưa có lần nạp nào',
+  'Your PayOS payment orders will appear here.':
+      'Các đơn thanh toán PayOS của bạn sẽ hiển thị tại đây.',
+  'PayOS top-up':
+      'Nạp qua PayOS',
+  'Paid':
+      'Đã thanh toán',
+  'Check status':
+      'Kiểm tra trạng thái',
+  'Cancel payment':
+      'Huỷ thanh toán',
+  'Payment confirmed. Credits added.':
+      'Đã xác nhận thanh toán. Tín dụng đã được cộng.',
+  'Payment cancelled.':
+      'Đã huỷ thanh toán.',
+  'This payment link has expired.':
+      'Liên kết thanh toán này đã hết hạn.',
+  'Payment is still pending.':
+      'Thanh toán vẫn đang chờ xác nhận.',
+  'Unable to update the payment.':
+      'Không thể cập nhật thanh toán.',
+  'Continue payment':
+      'Tiếp tục thanh toán',
+  'QR code saved to your photos.':
+      'Đã lưu mã QR vào thư viện ảnh.',
+  'Photo access is off, so the QR code was not saved. You can copy the transfer details instead.':
+      'Chưa có quyền lưu ảnh nên mã QR chưa được lưu. Bạn có thể sao chép thông tin chuyển khoản.',
+  'The QR code could not be saved. Please try again.':
+      'Không thể lưu mã QR. Vui lòng thử lại.',
+  'Payment QR code':
+      'Mã QR thanh toán',
+  'Save QR code':
+      'Lưu mã QR',
+  'Paying on this phone? Save the code, then choose it from your photos in your banking app.':
+      'Trả bằng chính điện thoại này? Lưu mã, mở app ngân hàng, vào quét QR rồi chọn ảnh vừa lưu.',
+  'Or transfer manually':
+      'Hoặc tự chuyển khoản',
+  'Keep the amount and the transfer note exactly as shown.':
+      'Giữ đúng số tiền và nội dung chuyển khoản như bên dưới.',
+  'Bank':
+      'Ngân hàng',
+  'Account number':
+      'Số tài khoản',
+  'Amount':
+      'Số tiền',
+  'Transfer note':
+      'Nội dung chuyển khoản',
+  'If you already transferred the money, your credits are added once PayOS confirms it.':
+      'Nếu bạn đã chuyển tiền, tín dụng sẽ được cộng khi PayOS xác nhận.',
+  'Top-up complete':
+      'Nạp thành công',
+  '{{count}} credits were added to your balance.':
+      'Đã cộng {{count}} tín dụng vào số dư của bạn.',
+  'Payment cancelled':
+      'Đã huỷ thanh toán',
+  'This QR code has expired':
+      'Mã QR này đã hết hạn',
+  'Back to credits':
+      'Về trang tín dụng',
+  'The payment could not be checked. Trying again.':
+      'Chưa kiểm tra được thanh toán. Đang thử lại.',
+  'Waiting for your transfer. This page updates by itself.':
+      'Đang chờ bạn chuyển khoản. Trang này tự cập nhật.',
+  'Expires in {{time}}':
+      'Hết hạn sau {{time}}',
 };

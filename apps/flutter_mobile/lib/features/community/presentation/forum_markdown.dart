@@ -2,17 +2,30 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:flutter_mobile/core/config/app_config.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/web_href.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+final RegExp _communityPostImage = RegExp(
+  r'^/api/v1/community-post-images/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$',
+  caseSensitive: false,
+);
+
+/// Address of the illustration of a scheduled AI post, which LumiGap's own
+/// API serves (web `COMMUNITY_POST_IMAGE`); null for any other image.
+Uri? communityPostImageUrl(Uri uri) =>
+    _communityPostImage.hasMatch(uri.toString())
+    ? Uri.parse(AppConfig.apiBaseUrl).resolveUri(uri)
+    : null;
+
 /// A forum post or reply body, written in Markdown on the web (GitHub
 /// flavour: bold, lists, tables, code, escapes such as `\[`). Links open
-/// in the app when they are app pages, otherwise in the browser. Images
-/// are not fetched from user content: their description is shown as a
-/// link to them instead.
+/// in the app when they are app pages, otherwise in the browser. Only
+/// LumiGap's own post illustrations are shown; other images are not fetched
+/// from user content: their description is shown as a link to them instead.
 class ForumMarkdownText extends ConsumerWidget {
   const ForumMarkdownText(
     this.content, {
@@ -51,8 +64,12 @@ class ForumMarkdownText extends ConsumerWidget {
       onTapLink: (_, href, _) => _open(context, ref, href),
       imageBuilder: (uri, _, alt) {
         final label = (alt ?? '').trim();
-        return InkWell(
-          onTap: uri.hasScheme ? () => _open(context, ref, uri.toString()) : null,
+        final own = communityPostImageUrl(uri);
+        final target = own ?? uri;
+        final link = InkWell(
+          onTap: target.hasScheme
+              ? () => _open(context, ref, target.toString())
+              : null,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -66,6 +83,12 @@ class ForumMarkdownText extends ConsumerWidget {
               ),
             ],
           ),
+        );
+        if (own == null) return link;
+        return _PostIllustration(
+          url: own,
+          label: label.isEmpty ? context.t('Image') : label,
+          fallback: link,
         );
       },
       styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
@@ -81,6 +104,47 @@ class ForumMarkdownText extends ConsumerWidget {
           backgroundColor: lumi.line,
         ),
         blockquote: body?.copyWith(color: lumi.foregroundSecondary),
+      ),
+    );
+  }
+}
+
+/// The illustration across the body's width. Its place is kept while it
+/// loads (they are generated at about 16:9); [fallback] when it cannot be.
+class _PostIllustration extends StatelessWidget {
+  const _PostIllustration({
+    required this.url,
+    required this.label,
+    required this.fallback,
+  });
+
+  final Uri url;
+  final String label;
+  final Widget fallback;
+
+  @override
+  Widget build(BuildContext context) {
+    final lumi = context.lumi;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Image.network(
+        url.toString(),
+        width: double.infinity,
+        fit: BoxFit.fitWidth,
+        // Decoded at screen size: the originals are far larger.
+        cacheWidth:
+            (MediaQuery.sizeOf(context).width *
+                    MediaQuery.devicePixelRatioOf(context))
+                .round(),
+        semanticLabel: label,
+        frameBuilder: (_, child, frame, loadedAtOnce) =>
+            frame != null || loadedAtOnce
+            ? child
+            : AspectRatio(
+                aspectRatio: 16 / 9,
+                child: ColoredBox(color: lumi.surfaceMuted),
+              ),
+        errorBuilder: (_, _, _) => fallback,
       ),
     );
   }

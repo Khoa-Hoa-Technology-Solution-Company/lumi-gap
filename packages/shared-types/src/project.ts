@@ -49,6 +49,7 @@ export interface ProjectPaperSummary {
   _id: string;
   title: string;
   publicationYear?: number;
+  citationCount?: number;
   journalName?: string;
   doi?: string;
   hasAiAnalysis?: boolean;

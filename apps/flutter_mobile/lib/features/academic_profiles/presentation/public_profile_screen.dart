@@ -9,6 +9,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_avatar.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_linked_back.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_list_row.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/academic_profiles/data/public_profile_api.dart';
@@ -38,7 +39,10 @@ class PublicProfileScreen extends ConsumerWidget {
     final who = (userId: userId, handle: handle, preview: preview);
     final query = ref.watch(publicProfileProvider(who));
     return LumiPageScaffold(
-      appBar: AppBar(title: Text(context.t('Academic profile'))),
+      appBar: AppBar(
+        leading: linkedPageBack(context),
+        title: Text(context.t('Academic profile')),
+      ),
       body: RefreshIndicator(
         onRefresh: () async => ref.invalidate(publicProfileProvider(who)),
         child: switch (query) {

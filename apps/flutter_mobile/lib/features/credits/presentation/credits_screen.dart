@@ -4,23 +4,27 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
-import 'package:flutter_mobile/core/theme/lumi_tints.dart';
-import 'package:flutter_mobile/core/utils/number_format.dart';
-import 'package:flutter_mobile/core/utils/relative_time.dart';
 import 'package:flutter_mobile/core/utils/web_href.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
-import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_controls.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/credits/data/credits_api.dart';
+import 'package:flutter_mobile/features/credits/presentation/credits_widgets.dart';
+import 'package:flutter_mobile/features/credits/presentation/top_up_payment_screen.dart';
 import 'package:flutter_mobile/features/credits/presentation/top_up_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-/// "Credits & Usage" (web Settings → Credits): the balance, totals and the
-/// ledger with the web filters. Topping up creates a PayOS order here and
-/// opens its payment page in a tab over the app; back here, the order is
-/// checked and the balance reloaded. The usage chart stays on the web.
+enum _CreditsView { activity, topUps }
+
+/// "Credits & Usage" (web Settings → Credits): the balance, totals, the
+/// ledger with the web filters and the top-up history. Topping up creates a
+/// PayOS order here and pays it on [TopUpPaymentScreen]; the PayOS page opens
+/// in a tab only when the order has no usable QR code. Pending orders come
+/// from the server, so one left behind (screen closed, app killed while in a
+/// banking app) can be continued and is checked again when the screen opens.
+/// The usage chart stays on the web.
 class CreditsScreen extends ConsumerStatefulWidget {
   const CreditsScreen({super.key});
 
@@ -30,12 +34,32 @@ class CreditsScreen extends ConsumerStatefulWidget {
 
 class _CreditsScreenState extends ConsumerState<CreditsScreen>
     with WidgetsBindingObserver {
-  /// A PayOS order opened from here and not yet paid, cancelled or expired.
+  /// Orders asked about in one check: each is a PayOS call, and the server
+  /// allows 20 a minute.
+  static const _maxChecked = 5;
+
+  _CreditsView _view = _CreditsView.activity;
+
+  /// The latest top-up orders; null until loaded.
+  List<TopUpOrder>? _orders;
+  Object? _ordersError;
+  bool _ordersLoading = false;
+
+  /// Bumped on every orders request: an older answer is dropped.
+  int _ordersGeneration = 0;
+
+  /// The payment screen is open and does its own checking.
+  bool _paying = false;
+
+  /// An order whose PayOS page was opened from here and is not finished yet.
   int? _pendingOrder;
+
+  /// The order whose "Check status" or "Cancel payment" is running.
+  int? _busyOrder;
 
   /// Creating an order (not idempotent on the server: one at a time).
   bool _creatingOrder = false;
-  bool _checkingOrder = false;
+  bool _checkingOrders = false;
   CreditFilter _filter = CreditFilter.all;
   final List<CreditTransaction> _items = [];
   final Set<String> _ids = {};
@@ -52,6 +76,7 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_load(reset: true));
+    unawaited(_openOrders());
   }
 
   @override
@@ -63,8 +88,47 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen>
   /// Back from the payment tab (or from anywhere else): check the order.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _pendingOrder != null) {
-      unawaited(_checkPendingOrder());
+    if (state == AppLifecycleState.resumed &&
+        !_paying &&
+        _pendingCodes.isNotEmpty) {
+      unawaited(_checkPendingOrders(quiet: _pendingOrder == null));
+    }
+  }
+
+  /// The order opened from here first, then the others still pending.
+  List<int> get _pendingCodes => {
+    ?_pendingOrder,
+    for (final order in _orders ?? const <TopUpOrder>[])
+      if (order.isPending) order.orderCode,
+  }.take(_maxChecked).toList();
+
+  /// On opening: an order may have been paid while this screen was closed.
+  Future<void> _openOrders() async {
+    await _loadOrders();
+    if (mounted && _pendingCodes.isNotEmpty) {
+      await _checkPendingOrders(quiet: true);
+    }
+  }
+
+  Future<void> _loadOrders() async {
+    final generation = ++_ordersGeneration;
+    setState(() {
+      _ordersLoading = true;
+      _ordersError = null;
+    });
+    try {
+      final orders = await ref.read(creditsApiProvider).orders();
+      if (!mounted || generation != _ordersGeneration) return;
+      setState(() {
+        _orders = orders;
+        _ordersLoading = false;
+      });
+    } on Object catch (e) {
+      if (!mounted || generation != _ordersGeneration) return;
+      setState(() {
+        _ordersError = e;
+        _ordersLoading = false;
+      });
     }
   }
 
@@ -73,17 +137,10 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen>
     final amount = await showTopUpSheet(context);
     if (amount == null || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
-    final couldNotOpen = context.t('Could not open the payment page.');
     setState(() => _creatingOrder = true);
     try {
       final order = await ref.read(creditsApiProvider).createTopUp(amount);
-      final url = Uri.tryParse(order.checkoutUrl ?? '');
-      if (!mounted) return;
-      _pendingOrder = order.orderCode;
-      final opened = url != null && await ref.read(urlOpenerProvider)(url);
-      if (!opened) {
-        messenger.showSnackBar(SnackBar(content: Text(couldNotOpen)));
-      }
+      if (mounted) await _pay(order);
     } on Object catch (e) {
       if (!mounted) return;
       messenger.showSnackBar(
@@ -98,17 +155,48 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen>
         ),
       );
     } finally {
-      if (mounted) setState(() => _creatingOrder = false);
+      if (mounted) {
+        setState(() => _creatingOrder = false);
+        // Also after a failure: the server may have created the order.
+        unawaited(_loadOrders());
+      }
     }
   }
 
-  /// What became of the order opened from here. The server asks PayOS and
-  /// adds the credits itself, never this screen: a still pending order stays
-  /// watched and is checked again on the next return.
-  Future<void> _checkPendingOrder() async {
-    final code = _pendingOrder;
-    if (code == null || _checkingOrder) return;
-    _checkingOrder = true;
+  /// Pays [order] in the app, or on the PayOS page when it has no usable code.
+  Future<void> _pay(TopUpOrder order) async {
+    if (_paying) return;
+    final transfer = order.transfer;
+    if (transfer == null) {
+      final messenger = ScaffoldMessenger.of(context);
+      final couldNotOpen = context.t('Could not open the payment page.');
+      final url = Uri.tryParse(order.checkoutUrl ?? '');
+      _pendingOrder = order.orderCode;
+      if (url == null || !await ref.read(urlOpenerProvider)(url)) {
+        messenger.showSnackBar(SnackBar(content: Text(couldNotOpen)));
+      }
+      return;
+    }
+    _paying = true;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => TopUpPaymentScreen(order: order, transfer: transfer),
+      ),
+    );
+    _paying = false;
+    if (!mounted) return;
+    // The order just left is at the top there, paid or waiting (as the web).
+    setState(() => _view = _CreditsView.topUps);
+    await _refresh();
+  }
+
+  /// What became of the pending orders. The server asks PayOS and adds the
+  /// credits itself, never this screen: a still pending order is checked
+  /// again on the next return. [quiet] only reports a payment that went
+  /// through (the user did not just come back from paying).
+  Future<void> _checkPendingOrders({bool quiet = false}) async {
+    if (_checkingOrders) return;
+    _checkingOrders = true;
     final messenger = ScaffoldMessenger.of(context);
     final texts = (
       paid: context.t('Top-up complete. Your balance has been updated.'),
@@ -116,29 +204,82 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen>
         'Waiting for PayOS to confirm the payment. Your balance updates as soon as it does.',
       ),
       notPaid: context.t('The payment was not completed.'),
+      failed: context.t('Unable to update the payment.'),
     );
+    final api = ref.read(creditsApiProvider);
+    final opened = _pendingOrder;
+    final statuses = <int, String>{};
+    var failed = false;
     try {
-      final order = await ref.read(creditsApiProvider).syncOrder(code);
-      if (!mounted || _pendingOrder != code) return;
-      final status = order.status;
-      final String text;
-      switch (status) {
-        case 'paid':
-          _pendingOrder = null;
-          text = texts.paid;
-        case 'cancelled' || 'expired':
-          _pendingOrder = null;
-          text = texts.notPaid;
-        default:
-          text = texts.waiting;
+      for (final code in _pendingCodes) {
+        try {
+          statuses[code] = (await api.syncOrder(code)).status;
+        } on Object catch (_) {
+          failed = true;
+        }
+        if (!mounted) return;
       }
-      messenger.showSnackBar(SnackBar(content: Text(text)));
-      await _refresh();
-    } on Object catch (_) {
-      // Checked again on the next return or pull to refresh.
+      if (opened != null &&
+          _pendingOrder == opened &&
+          (statuses[opened] ?? 'pending') != 'pending') {
+        _pendingOrder = null;
+      }
+      // Short of a payment, the order just opened speaks for the check; the
+      // others only when there is none.
+      final status =
+          statuses[opened] ??
+          (failed
+              ? null
+              : statuses.containsValue('pending')
+              ? 'pending'
+              : statuses.values.firstOrNull);
+      final String? text;
+      if (statuses.containsValue('paid')) {
+        text = texts.paid;
+      } else if (quiet) {
+        text = null;
+      } else {
+        text = switch (status) {
+          null => failed ? texts.failed : null,
+          'pending' => texts.waiting,
+          _ => texts.notPaid,
+        };
+      }
+      if (text != null) messenger.showSnackBar(SnackBar(content: Text(text)));
     } finally {
-      _checkingOrder = false;
+      _checkingOrders = false;
     }
+    // Whatever PayOS said, the webhook may have changed the balance.
+    await _refresh();
+  }
+
+  /// "Check status" / "Cancel payment" on one order (web `runOrderAction`).
+  Future<void> _runOrderAction(TopUpOrder order, {required bool cancel}) async {
+    if (_busyOrder != null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final api = ref.read(creditsApiProvider);
+    setState(() => _busyOrder = order.orderCode);
+    String message;
+    try {
+      final result = cancel
+          ? await api.cancelOrder(order.orderCode)
+          : await api.syncOrder(order.orderCode);
+      if (!result.isPending && _pendingOrder == order.orderCode) {
+        _pendingOrder = null;
+      }
+      message = switch (result.status) {
+        'paid' => tk('Payment confirmed. Credits added.'),
+        'cancelled' => tk('Payment cancelled.'),
+        'expired' => tk('This payment link has expired.'),
+        _ => tk('Payment is still pending.'),
+      };
+    } on Object catch (e) {
+      message = paymentFailureKey(e);
+    }
+    if (!mounted) return;
+    setState(() => _busyOrder = null);
+    messenger.showSnackBar(SnackBar(content: Text(context.t(message))));
+    await _refresh();
   }
 
   Future<void> _load({bool reset = false}) async {
@@ -180,13 +321,12 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen>
 
   Future<void> _refresh() async {
     ref.invalidate(creditSummaryProvider);
-    await _load(reset: true);
+    await Future.wait([_load(reset: true), _loadOrders()]);
   }
 
-  Future<void> _pullToRefresh() async {
-    if (_pendingOrder != null) return _checkPendingOrder();
-    return _refresh();
-  }
+  Future<void> _pullToRefresh() => _pendingCodes.isNotEmpty && !_checkingOrders
+      ? _checkPendingOrders()
+      : _refresh();
 
   void _setFilter(CreditFilter filter) {
     if (filter == _filter) return;
@@ -195,7 +335,8 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen>
   }
 
   bool _onScroll(ScrollNotification n) {
-    if (n.metrics.extentAfter <= 600 &&
+    if (_view == _CreditsView.activity &&
+        n.metrics.extentAfter <= 600 &&
         _error == null &&
         !_loading &&
         _hasMore) {
@@ -226,7 +367,7 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen>
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
             children: [
               switch (summary) {
-                AsyncValue(:final value?) => _SummaryCard(
+                AsyncValue(:final value?) => CreditSummaryCard(
                   summary: value,
                   busy: _creatingOrder,
                   onTopUp: () => unawaited(_topUp()),
@@ -246,251 +387,102 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen>
                 style: muted,
               ),
               const SizedBox(height: 24),
-              LumiSectionHeader(title: context.t('Credit activity')),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final filter in CreditFilter.values)
-                    ChoiceChip(
-                      label: Text(context.t(creditFilterLabel(filter))),
-                      selected: _filter == filter,
-                      onSelected: (_) => _setFilter(filter),
-                    ),
+              LumiSegmentedTabs<_CreditsView>(
+                options: [
+                  (_CreditsView.activity, context.t('Credit activity')),
+                  (_CreditsView.topUps, context.t('Top-up history')),
                 ],
+                selected: _view,
+                onChanged: (view) => setState(() => _view = view),
               ),
-              const SizedBox(height: 12),
-              if (_items.isEmpty && _error != null)
-                LumiErrorState(
-                  message: context.t(
-                    'Credit history could not be loaded. Please try again.',
-                  ),
-                  retrying: _loading,
-                  onRetry: () => unawaited(_load(reset: true)),
-                )
-              else if (_items.isEmpty && !_hasMore)
-                // Under a filter, "yet" would be wrong: other kinds may exist.
-                LumiEmptyState(
-                  icon: LucideIcons.coins,
-                  title: context.t(_filter == CreditFilter.all
-                      ? 'No credit transactions yet'
-                      : 'No transactions in this view'),
-                  message: context.t(_filter == CreditFilter.all
-                      ? 'Charges, refunds, top-ups, and rewards will appear here.'
-                      : 'Choose All activity to see every transaction.'),
-                )
-              else if (_items.isEmpty)
-                const LumiSkeleton(rows: 4, height: 64)
-              else ...[
-                LumiCard(
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      for (final (i, t) in _items.indexed) ...[
-                        if (i > 0) Divider(height: 1, color: lumi.line),
-                        _TransactionRow(transaction: t),
-                      ],
-                    ],
-                  ),
-                ),
-                if (_error != null)
-                  LumiErrorState(
-                    inline: true,
-                    message: context.t(failureMessageKey(_error!)),
-                    onRetry: () => unawaited(_load()),
-                  )
-                else if (_loading)
-                  const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-              ],
+              const SizedBox(height: 16),
+              if (_view == _CreditsView.activity)
+                ..._activity(context)
+              else
+                _topUps(context),
             ],
           ),
         ),
       ),
     );
   }
-}
 
-class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({
-    required this.summary,
-    required this.busy,
-    required this.onTopUp,
-  });
-  final CreditSummary summary;
-  final bool busy;
-  final VoidCallback onTopUp;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tints = context.tints;
-    // The balance is the screen's one highlight: the brand card (B+).
-    final muted = theme.textTheme.bodySmall?.copyWith(color: tints.onHeroSoft);
-    Widget metric(String label, int value) => Expanded(
-      child: MergeSemantics(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              formatNumber(value),
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: tints.onHero,
-                fontWeight: FontWeight.w700,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-            Text(context.t(label), style: muted),
-          ],
-        ),
-      ),
-    );
-    return LumiFeatureCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(context.t('Available balance'), style: muted),
-          const SizedBox(height: 4),
-          Text.rich(
-            TextSpan(
-              text: formatNumber(summary.balance),
-              children: [
-                TextSpan(
-                  text: ' ${context.t('credits')}',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: tints.onHeroSoft,
-                  ),
-                ),
-              ],
-            ),
-            style: theme.textTheme.displaySmall?.copyWith(
-              color: tints.onHero,
-              fontWeight: FontWeight.w800,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              metric(tk('Credits spent'), summary.spent),
-              const SizedBox(width: 12),
-              metric(tk('Purchased credits'), summary.purchased),
-              const SizedBox(width: 12),
-              metric(tk('Rewards & refunds'), summary.rewardsAndRefunds),
-            ],
-          ),
-          const SizedBox(height: 18),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              // White on the brand card, the action in the brand colour.
-              style: FilledButton.styleFrom(
-                backgroundColor: tints.onHero,
-                foregroundColor: tints.hero,
-                disabledBackgroundColor: tints.onHeroSoft,
-                disabledForegroundColor: tints.hero,
-                shape: const StadiumBorder(),
-              ),
-              onPressed: busy ? null : onTopUp,
-              icon: busy
-                  ? SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: tints.hero,
-                      ),
-                    )
-                  : const Icon(LucideIcons.plus, size: 18),
-              label: Text(context.t('Top up credits')),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TransactionRow extends StatelessWidget {
-  const _TransactionRow({required this.transaction});
-  final CreditTransaction transaction;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = transaction;
-    final theme = Theme.of(context);
+  List<Widget> _activity(BuildContext context) {
     final lumi = context.lumi;
-    final muted = theme.textTheme.bodySmall?.copyWith(
-      color: lumi.foregroundSecondary,
-    );
-    final (icon, color) = switch (t.type) {
-      'charge' => (LucideIcons.arrowUpRight, lumi.error),
-      'refund' => (LucideIcons.undo2, lumi.primary),
-      _ => (LucideIcons.arrowDownLeft, lumi.success),
-    };
-    final when = t.createdAt;
-    final amountColor = t.isCharge ? lumi.error : lumi.success;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return [
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
         children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(8),
+          for (final filter in CreditFilter.values)
+            ChoiceChip(
+              label: Text(context.t(creditFilterLabel(filter))),
+              selected: _filter == filter,
+              onSelected: (_) => _setFilter(filter),
             ),
-            child: Icon(icon, size: 18, color: color),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  context.t(creditActionLabels[t.action] ?? t.action),
-                  style: theme.textTheme.bodyLarge,
-                ),
-                if (when != null)
-                  Text(_dateTime(when, context.appLocale), style: muted),
-                if (t.refunded) ...[
-                  const SizedBox(height: 4),
-                  LumiChip(label: context.t('Refunded')),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                // A real minus sign, as the web.
-                '${t.isCharge ? '−' : '+'}${formatNumber(t.amount)}',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: amountColor,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              if (t.balanceAfter != null)
-                Text(
-                  '${context.t('Balance:')} ${formatNumber(t.balanceAfter!)}',
-                  style: muted,
-                ),
-            ],
-          ),
         ],
       ),
-    );
+      const SizedBox(height: 12),
+      if (_items.isEmpty && _error != null)
+        LumiErrorState(
+          message: context.t(
+            'Credit history could not be loaded. Please try again.',
+          ),
+          retrying: _loading,
+          onRetry: () => unawaited(_load(reset: true)),
+        )
+      else if (_items.isEmpty && !_hasMore)
+        // Under a filter, "yet" would be wrong: other kinds may exist.
+        LumiEmptyState(
+          icon: LucideIcons.coins,
+          title: context.t(
+            _filter == CreditFilter.all
+                ? 'No credit transactions yet'
+                : 'No transactions in this view',
+          ),
+          message: context.t(
+            _filter == CreditFilter.all
+                ? 'Charges, refunds, top-ups, and rewards will appear here.'
+                : 'Choose All activity to see every transaction.',
+          ),
+        )
+      else if (_items.isEmpty)
+        const LumiSkeleton(rows: 4, height: 64)
+      else ...[
+        LumiCard(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              for (final (i, t) in _items.indexed) ...[
+                if (i > 0) Divider(height: 1, color: lumi.line),
+                CreditTransactionRow(transaction: t),
+              ],
+            ],
+          ),
+        ),
+        if (_error != null)
+          LumiErrorState(
+            inline: true,
+            message: context.t(failureMessageKey(_error!)),
+            onRetry: () => unawaited(_load()),
+          )
+        else if (_loading)
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+      ],
+    ];
   }
-}
 
-String _dateTime(DateTime time, AppLocale locale) {
-  final local = time.toLocal();
-  String two(int v) => v.toString().padLeft(2, '0');
-  return '${formatShortDate(local, locale)} ${two(local.hour)}:${two(local.minute)}';
+  Widget _topUps(BuildContext context) => CreditTopUps(
+    orders: _orders,
+    error: _ordersError,
+    loading: _ordersLoading,
+    busyOrder: _busyOrder,
+    onRetry: () => unawaited(_loadOrders()),
+    onPay: (order) => unawaited(_pay(order)),
+    onAction: (order, {required cancel}) =>
+        unawaited(_runOrderAction(order, cancel: cancel)),
+  );
 }

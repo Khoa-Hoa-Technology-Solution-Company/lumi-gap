@@ -14,11 +14,20 @@ class FakeCreditsApi implements CreditsApi {
   final List<(CreditFilter, int)> calls = [];
 
   @override
-  Future<CreditSummary> summary() async => summaryValue;
+  Future<CreditSummary> summary() async {
+    summaryCalls++;
+    return summaryValue;
+  }
 
   /// Orders created here; [orderStatus] is what [orders] and [syncOrder] report for them.
   final List<int> createdTopUps = [];
   String orderStatus = 'pending';
+
+  /// The VietQR text of a created order; null: only the PayOS page.
+  String? newOrderQr;
+
+  /// Holds back the answer of a sync, taken when it was asked.
+  Completer<void>? holdSync;
 
   @override
   Future<TopUpOrder> createTopUp(int amountVnd) async {
@@ -28,11 +37,44 @@ class FakeCreditsApi implements CreditsApi {
       amountVnd: amountVnd,
       credits: amountVnd ~/ creditPriceVnd,
       checkoutUrl: 'https://pay.payos.vn/web/abc',
+      qrCode: newOrderQr,
+    );
+  }
+
+  /// Orders the server already had, by code; a sync or cancel updates them.
+  final Map<int, TopUpOrder> existing = {};
+
+  /// What PayOS says about an [existing] order; missing: unchanged.
+  final Map<int, String> payosStatus = {};
+
+  /// Codes whose sync or cancel fails.
+  final Set<int> failing = {};
+  final List<int> cancelledOrders = [];
+  int summaryCalls = 0;
+
+  TopUpOrder _settle(int code, String? status) {
+    final order = existing[code]!;
+    return existing[code] = TopUpOrder(
+      orderCode: code,
+      amountVnd: order.amountVnd,
+      credits: order.credits,
+      status: status ?? order.status,
+      checkoutUrl: order.checkoutUrl,
+      qrCode: order.qrCode,
+      expiresAt: order.expiresAt,
     );
   }
 
   @override
+  Future<TopUpOrder> cancelOrder(int orderCode) async {
+    cancelledOrders.add(orderCode);
+    if (failing.contains(orderCode)) throw Exception('PayOS');
+    return _settle(orderCode, payosStatus[orderCode] ?? 'cancelled');
+  }
+
+  @override
   Future<List<TopUpOrder>> orders() async => [
+    ...existing.values,
     for (final (i, amount) in createdTopUps.indexed)
       TopUpOrder(
         orderCode: 1001 + i,
@@ -48,6 +90,12 @@ class FakeCreditsApi implements CreditsApi {
   @override
   Future<TopUpOrder> syncOrder(int orderCode) async {
     syncedOrders.add(orderCode);
+    if (failing.contains(orderCode)) throw Exception('PayOS');
+    if (existing.containsKey(orderCode)) {
+      final answer = _settle(orderCode, payosStatus[orderCode]);
+      await holdSync?.future;
+      return answer;
+    }
     final amount = createdTopUps[orderCode - 1001];
     return TopUpOrder(
       orderCode: orderCode,

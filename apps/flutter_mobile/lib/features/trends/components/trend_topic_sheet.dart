@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
+import 'package:flutter_mobile/core/theme/lumi_chart.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/number_format.dart';
 import 'package:flutter_mobile/features/trends/components/trend_verdict.dart';
@@ -193,13 +194,19 @@ class _TopicSheet extends StatelessWidget {
                     bottomTitles: AxisTitles(
                       sideTitles: SideTitles(
                         showTitles: true,
-                        interval: years.length > 6 ? 2 : 1,
-                        getTitlesWidget: (value, _) => Text(
-                          '${value.toInt()}',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: lumi.foregroundSecondary,
-                          ),
-                        ),
+                        interval: 1,
+                        getTitlesWidget: (value, _) => LumiChart.labelsYear(
+                          value,
+                          years.first.year,
+                          years.last.year,
+                        )
+                            ? Text(
+                                '${value.toInt()}',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: lumi.foregroundSecondary,
+                                ),
+                              )
+                            : const SizedBox.shrink(),
                       ),
                     ),
                   ),

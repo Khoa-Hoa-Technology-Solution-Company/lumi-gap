@@ -96,6 +96,9 @@ extension LumiTintsContext on BuildContext {
       : LumiTints.light;
 }
 
+/// Behind a QR code, in dark mode too: scanners need black on white.
+const qrPaperColor = Color(0xFFFFFFFF);
+
 /// The card elevation of the app: a soft shadow in light mode, a hairline
 /// border in dark mode (shadows do not read on a dark page).
 abstract final class LumiElevation {

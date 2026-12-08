@@ -35,12 +35,11 @@ final currentUserProvider = Provider<User?>((ref) {
 
 class AuthController extends Notifier<AsyncValue<User?>> {
   late final AuthApi _authApi;
-  late final SecureTokenStore _tokenStore;
+  final SecureTokenStore _tokenStore = const SecureTokenStore();
 
   @override
   AsyncValue<User?> build() {
     _authApi = ref.watch(authApiProvider);
-    _tokenStore = const SecureTokenStore();
     
     // We can't do async build directly with Notifier, so we trigger an async init
     unawaited(Future.microtask(_initAuth));
@@ -54,6 +53,13 @@ class AuthController extends Notifier<AsyncValue<User?>> {
       final tokens = await _tokenStore.read().timeout(const Duration(seconds: 3));
       log('AuthController: token read result: ${tokens != null ? "found" : "null"}');
       if (tokens != null) {
+        final kept = await _readKeptUser();
+        if (kept != null) {
+          // Show the app at once; the server confirms the session behind it.
+          _signedIn(kept);
+          await _confirmSession(kept);
+          return;
+        }
         final user = await _authApi.me().timeout(const Duration(seconds: 10));
         // Never log personal data (email, name, tokens).
         log('AuthController: session restored');
@@ -79,9 +85,46 @@ class AuthController extends Notifier<AsyncValue<User?>> {
     log('AuthController: _initAuth completed, state is ${state.value}');
   }
 
+  Future<User?> _readKeptUser() async {
+    try {
+      return await _tokenStore.readUser().timeout(const Duration(seconds: 3));
+    } on Object catch (_) {
+      return null;
+    }
+  }
+
+  /// Checks the session [kept] was shown from. Only the server refusing it
+  /// signs the person out; offline or a server error leaves the app open.
+  /// Does nothing once the session changed (signed out, another account).
+  Future<void> _confirmSession(User kept) async {
+    final version = _tokenStore.sessionVersion;
+    try {
+      final fresh = await _authApi.me();
+      if (_tokenStore.sessionVersion != version) return;
+      if (state.value?.id == kept.id) _show(fresh);
+    } on Object catch (e) {
+      if (!sessionRejected(e)) return;
+      // The API client drops a refused session itself, which moves the
+      // version on; a later sign-in shows another state than the kept user.
+      if (!identical(state.value, kept)) return;
+      await _tokenStore.delete();
+      if (identical(state.value, kept)) state = const AsyncData(null);
+    }
+  }
+
+  /// Shows [user] and keeps them for the next start.
+  void _show(User user) {
+    state = AsyncData(user);
+    unawaited(
+      _tokenStore
+          .saveUser(user, _tokenStore.sessionVersion)
+          .catchError((Object _) {}),
+    );
+  }
+
   /// Shows [user] as signed in and lets push register this phone for them.
   void _signedIn(User user) {
-    state = AsyncData(user);
+    _show(user);
     unawaited(ref.read(pushRegistrationProvider).signedIn(user.id));
   }
 
@@ -197,7 +240,7 @@ class AuthController extends Notifier<AsyncValue<User?>> {
     if (current == null) return null;
     final fresh = await ref.read(authApiProvider).me();
     if (state.value?.id != current.id) return null;
-    state = AsyncData(fresh);
+    _show(fresh);
     return fresh;
   }
 
@@ -205,7 +248,7 @@ class AuthController extends Notifier<AsyncValue<User?>> {
   /// loading state. Ignored if the session changed meanwhile.
   void applyUser(User user) {
     if (state.value?.id != user.id) return;
-    state = AsyncData(user);
+    _show(user);
   }
 
   /// Saves the profile and shows the saved user without a loading state.
@@ -221,7 +264,7 @@ class AuthController extends Notifier<AsyncValue<User?>> {
           researchInterests: researchInterests,
         );
     if (state.value?.id != current.id) return;
-    state = AsyncData(updated);
+    _show(updated);
   }
 
   Future<void> logout() async {
