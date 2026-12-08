@@ -146,7 +146,7 @@ async function build() {
     s.addText([{ text: "Supervisor: ", options: { bold: true } }, { text: "Trương Long" }], T({ x: 0.6, y: 1.45, w: 8, h: 0.35, fontSize: 16 }));
     table(s, [["No.", "Full name", "Student ID", "Role", "Main area"],
       ["1", "Lê Anh Hòa", "SE181702", "Team leader", "Research gap analysis and the Gap Closure Protocol"],
-      ["2", "Nguyễn Đình Thành", "SE182854", "Member", "Research project workspace"],
+      ["2", "Nguyễn Đình Thanh", "SE182854", "Member", "Research project workspace"],
       ["3", "Hồ Đình Anh", "SE180670", "Member", "Flutter mobile app"],
       ["4", "Phan Lý Văn Khoa", "SE181656", "Member", "Trend analysis"],
       ["5", "Nguyễn Đức Hoàng", "SE181655", "Member", "Requirements and documentation (Reports 1-7)"]],
@@ -211,7 +211,7 @@ async function build() {
   }
   // 06 Technology
   {
-    const s = content("Technology", "Người nói: Nguyễn Đình Thành. TypeScript từ đầu đến cuối, một cơ sở dữ liệu PostgreSQL có pgvector; dịch vụ tách riêng chỉ có AI reviewer (Python) và trình biên dịch LaTeX.");
+    const s = content("Technology", "Người nói: Nguyễn Đình Thanh. TypeScript từ đầu đến cuối, một cơ sở dữ liệu PostgreSQL có pgvector; dịch vụ tách riêng chỉ có AI reviewer (Python) và trình biên dịch LaTeX.");
     const g = [
       ["Web application", "React 18 · Vite · TypeScript · Tailwind · CodeMirror 6 + Yjs", "LuMonitor"],
       ["Mobile application", "Flutter · Riverpod (Android, iOS)", "LuSmartphone"],
@@ -230,7 +230,7 @@ async function build() {
   }
   // 07 Architecture
   {
-    const s = content("System architecture", "Người nói: Nguyễn Đình Thành. Một API Express dạng modular monolith (ADR-01), 13 worker BullMQ cho AI và nạp dữ liệu, PostgreSQL 16 + pgvector là kho duy nhất (ADR-02). Chỉ AI reviewer và LaTeX chạy tách riêng (ADR-03, ADR-04).");
+    const s = content("System architecture", "Người nói: Nguyễn Đình Thanh. Một API Express dạng modular monolith (ADR-01), 13 worker BullMQ cho AI và nạp dữ liệu, PostgreSQL 16 + pgvector là kho duy nhất (ADR-02). Chỉ AI reviewer và LaTeX chạy tách riêng (ADR-03, ADR-04).");
     s.addImage(await fit(FIG + "R4_Component_Diagram.png", 0.5, 1.35, 8.4, 5.55));
     const pts = [["One modular API", "Express 5 modular monolith (ADR-01)"], ["Background workers", "13 BullMQ workers for AI and ingestion"],
       ["Separate services", "Python AI reviewer, sandboxed LaTeX (ADR-03, ADR-04)"], ["One data store", "PostgreSQL 16 + pgvector (ADR-02)"],
@@ -392,9 +392,9 @@ async function build() {
     ], { notes: [["LuBan", "Second request while one is PENDING → refused (BR-13)"], ["LuInfo", "The administrator can also ask for more information or reject"]] });
   }
   // WF-03
-  divider("03", "Manuscript Submission\nand Blind Peer Review", "Thao tác: Thành (Author = Student, rồi Lecturer L). Khoảng 3 phút.");
+  divider("03", "Manuscript Submission\nand Blind Peer Review", "Thao tác: Thanh (Author = Student, rồi Lecturer L). Khoảng 3 phút.");
   {
-    const s = content("WF-03  Submission and blind peer review", "Thao tác: Thành. Bản thảo M1 trích một bài bằng chứng của gap G1. L chỉ tìm thấy được vì đã xác minh; thành viên project không được chọn. Người phản biện không thấy tên tác giả. Ngoại lệ: sửa vòng đã gửi → 'Submitted responses are immutable'. Cuối cùng đi ngược từ phiên bản mới về bằng chứng.");
+    const s = content("WF-03  Submission and blind peer review", "Thao tác: Thanh. Bản thảo M1 trích một bài bằng chứng của gap G1. L chỉ tìm thấy được vì đã xác minh; thành viên project không được chọn. Người phản biện không thấy tên tác giả. Ngoại lệ: sửa vòng đã gửi → 'Submitted responses are immutable'. Cuối cùng đi ngược từ phiên bản mới về bằng chứng.");
     await stepFlow(s, [
       ["Cite gap evidence in manuscript M1", "Author", "LuPenLine"],
       ["Submit M1 as a PDF", "Author", "LuSend"],
