@@ -14,6 +14,8 @@ Companion to `OVERALL_LOGICAL_ERD.drawio` (Chen notation, drawing version 1.2; d
 
 **Version 1.2 (baseline refresh).** Re-checked against `main` ca5280c. The newer code adds 6 models (ManuscriptAiAcceptance, ManuscriptIntegrityAcknowledgement, ManuscriptIntegrityRecord, MentorshipApplication, MentorshipApplicationEvent, MentorshipApplicationNote) and 20 FKs. None of the 41 drawn entities lost a field, key or FK, so every drawn element is still valid and the drawing itself is unchanged. Two drawn entities gained nullable FKs to new models outside the overview: `MentorshipRequest.applicationId` to MentorshipApplication and `SubmissionRevision.integrityReportId` to ManuscriptIntegrityRecord. They are listed under category F below. The new models are not added, to keep the 41-entity scope.
 
+**Version 1.5 (baseline refresh, 08/12/2026).** Re-checked against `main` 8c530090 (215 migrations, 269 tables), measured on PostgreSQL 16 after applying every migration. One participation changed: `ReviewRequest.templateVersionId` became nullable (migration 20261205130000_optional_mentor_review_template), so ReviewRequest takes part in *is used by* partially; the CHECK `review_requests_template_required_check` still requires a template unless the request is mentor guidance without a formal review. `GapAnalysis.briefId` is a new nullable FK to ResearchBrief (not drawn, category D). Plain columns were added to GapAnalysis (researchQuestion), HumanReview (feedbackIntegrityChecks, mentorAction, feedbackOnly), MentorshipRequest (acceptedScope) and ReviewRequest (formalReviewRequired). Five tables were added outside the overview: research_briefs, trend_forecast_runs, trend_forecast_topics, account_invitations, mentor_chat_reads.
+
 **Version 1.4 (baseline refresh, 30/11/2026).** Re-checked against `main` 15d04066 (186 migrations, 251 models). Seven models were added outside the overview (Conference, PlatformApiKey, TagSuggestion, OrcidImportedRecord, OrcidSyncState, OrcidRecoveryRequest, MentorshipRequestMessage). The drawing is unchanged and all 849 checks still pass. Two drawn entities gained nullable foreign keys, listed below as not drawn (category D): `MentorshipRequest.previousRequestId` (the earlier version of a counter-proposed mentorship request) and `Submission.reviewSourceManuscriptId` to DraftWorkspace (the manuscript an excerpt review comes from). Project, ProjectMember, MentorshipRequest, Submission and User also gained plain columns (mentorship profile, research keywords, proposal version and terms, review scope key, welcome e-mail time).
 
 **Version 1.3 (baseline refresh, 25/11/2026).** Re-checked against `main` 40b22ffc (168 migrations, 244 models, no new model). The drawing is unchanged and all 849 checks still pass. Three drawn entities gained nullable foreign keys, listed below as not drawn: `Project.deletedById` to User (who moved the project to Trash; category A), `ReviewerAssignment.mentorAccessId` to MentorAccess (mentor review scope; category F) and `Submission.sourceManuscriptId` to DraftWorkspace (unique; the manuscript a mentor-feedback submission comes from; category D). Projects also gained deletedAt and purgeAt for the 30-day Trash.
@@ -251,6 +253,7 @@ Totals: **39 strong + 2 weak entities**, **75 relationships** (5 x 1:1, 64 x 1:N
 
   | FK column | References | On delete | Unique | Nullable |
   |---|---|---|---|---|
+  | `briefId` | ResearchBrief (not drawn) | SET NULL | no | yes |
   | `creditTransactionId` | CreditTransaction | SET NULL | no | yes |
   | `projectId` | Project | SET NULL | no | yes |
   | `userId` | User | RESTRICT | no | no |
@@ -517,7 +520,7 @@ Totals: **39 strong + 2 weak entities**, **75 relationships** (5 x 1:1, 64 x 1:N
   | `projectId` | Project | CASCADE | no | no |
   | `requesterId` | User | RESTRICT | no | no |
   | `submissionId` | Submission | CASCADE | no | no |
-  | `templateVersionId` | ReviewTemplateVersion | RESTRICT | no | no |
+  | `templateVersionId` | ReviewTemplateVersion | RESTRICT | no | yes |
 
 - **Relationships on the diagram:** *requests review* (1:N) with Submission; *is reviewed in* (1:N) with SubmissionRevision; *assigns* (1:1) with ReviewerAssignment; *is used by* (1:N) with ReviewTemplateVersion
 
@@ -829,7 +832,7 @@ Totals: **39 strong + 2 weak entities**, **75 relationships** (5 x 1:1, 64 x 1:N
 | 52 | reviews as | 1:N | User (1, partial) - ReviewerAssignment (N, total) | `ReviewerAssignment.reviewerId` |  |
 | 53 | produces round | 1:N | ReviewerAssignment (1, partial) - HumanReview (N, total) | `HumanReview.assignmentId` |  |
 | 54 | has version | 1:N | ReviewTemplate (1, partial) - ReviewTemplateVersion (N, total) | `ReviewTemplateVersion.templateId` |  |
-| 55 | is used by | 1:N | ReviewTemplateVersion (1, partial) - ReviewRequest (N, total) | `ReviewRequest.templateVersionId` |  |
+| 55 | is used by | 1:N | ReviewTemplateVersion (1, partial) - ReviewRequest (N, partial) | `ReviewRequest.templateVersionId` | nullable since migration 20261205130000; required unless origin = MENTOR_GUIDANCE and no formal review (CHECK) |
 | 56 | joins | N:M | User (N, partial) - Community (M, partial) | `CommunityMembership.userId, CommunityMembership.communityId (UNIQUE pair)` |  |
 | 57 | hosts | 1:N | Community (1, partial) - ForumPost (N, partial) | `ForumPost.communityId` |  |
 | 58 | authors post | 1:N | User (1, partial) - ForumPost (N, total) | `ForumPost.authorId` |  |
@@ -913,6 +916,7 @@ The diagram shows **69** of the **125** FK constraints that the 41 drawn entitie
 | D | `Submission.reviewSourceManuscriptId` | DraftWorkspace | yes | manuscript an excerpt review comes from; excerpt and full reviews use separate submissions |
 | D | `Submission.sourceManuscriptId` | DraftWorkspace | yes | 1:1 source link of a mentor-feedback submission to its manuscript (unique) |
 | D | `SubmissionRevision.sourceRevisionId` | SubmissionRevision | yes | revision lineage (self-reference) |
+| D | `GapAnalysis.briefId` | ResearchBrief | yes | research brief (trend-to-project journey) the analysis was started from; ResearchBrief is not in the overview |
 | F | `DraftWorkspace.mainFileId` | ManuscriptFile | yes |  |
 | F | `MentorshipRequest.applicationId, projectId, mentorUserId` | MentorshipApplication | yes |  |
 | F | `MentorshipRequest.candidateId` | MentorCandidate | yes |  |

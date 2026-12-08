@@ -21,6 +21,7 @@ b.record_of_changes([
     ["04 Dec 2026", "M", "Nguyen Duc Hoang", "Code re-checked on main 2d16e2b5: feature group G4 lists scheduled AI community posts (Report 3, FR-84), added to the table of changes; team areas updated from the commits."],
     ["05 Dec 2026", "M", "Nguyen Duc Hoang", "Section 6: rationale for OBJ-01 added under the objectives table, citing the PB-01 and PB-02 evidence of section 3 (Nogueira et al., 2025; Pan, Xie and Zhang, 2026); the OBJ-01 target stays TBD."],
     ["07 Dec 2026", "M", "Nguyen Duc Hoang", "Code re-checked on main 63a7ea51: feature group G1 lists the trend forecast and research briefs (Report 3, FR-85, FR-86); G4 lists account invitations and session control (FR-36, FR-87); G5 lists leaving a project and ownership transfer, mentor task assignment and chat inbox, GitHub binding and research sources, research outputs and publication attempts, and project completion (FR-24, FR-27, FR-68, FR-88, FR-89)."],
+    ["08 Dec 2026", "M", "Nguyen Duc Hoang", "Context diagram (Figure 1) redrawn in the compact slide style used at the defence: LumiGap in the centre, user roles on the left, external systems around it, orthogonal data-flow arrows; entities and data flows unchanged, re-checked on main c7e109ae."],
     ["07 Dec 2026", "M", "Nguyen Duc Hoang", "Section 10 checked against the approved register and main 63a7ea51: by agreement with the supervisor, each change counts as agreed on the date of the commit on main that made it; rows without code use the date of the commit that recorded them (06/12/2026, d7d98a56); the features of 07/12/2026 (FR-24, FR-36, FR-68, FR-85..FR-89) added to the features row; all rows refer to main 63a7ea51."],
     ["07 Dec 2026", "M", "Nguyen Duc Hoang", "Section 2: one main area per member, taken from the code each member added on main 63a7ea51; Phan Ly Van Khoa's e-mail corrected to the one in the approved register."],
     ["08 Dec 2026", "M", "Nguyen Duc Hoang", "Section 10 completed against the approved register: seven rows added (institutional repository, Quality Guard and topic validation, research groups, advisor review queue, AI pipeline and notification settings, work packages, release and dissemination) and the non-functional row lists every register figure; section 9 adds the Agile process and UML 2 modelling of register item 3.2.e; feature-map captions state the notation; cover date December 2026. This submission contains the rows of 04-08 Dec 2026."],
@@ -70,9 +71,9 @@ b.fill("3. Context & Problem Statement", [
         ["PB-02", "Research gaps are claimed from incomplete reading.", "Inexperienced students have no systematic view of the literature and no check of supporting and counter evidence before choosing a gap.", "Research questions are weak or not novel, and the problem is often found late, at supervisor review."],
         ["PB-03", "Supervision, collaboration and review happen informally.", "Finding a qualified lecturer or collaborators, and reviewing manuscripts, runs through personal contacts, chat and e-mail with no shared record.", "Lecturer positions and reviewer qualifications are not verified, review decisions and contributions are not traceable, and students wait for help."],
     ], [8, 24, 34, 34], 9.5),
-    ("fig", os.path.join(FIG, "R1_Context_Diagram.png"),
+    ("fig", os.path.join(FIG, "R1_Context_Diagram_Compact.png"),
      "Context diagram: LumiGap exchanges research data with four user roles and twelve external systems (data flows only; LumiGap is one black box)", 15.5),
-    ("p", "The diagram source is kept in the repository as docs/diagrams/report1/R1_Context_Diagram.drawio, with a rendered .svg."),
+    ("p", "The diagram source is kept in the repository as docs/diagrams/report1/R1_Context_Diagram_Compact.drawio, with a rendered .svg."),
 ])
 
 b.fill("4. Proposed Solution", [
