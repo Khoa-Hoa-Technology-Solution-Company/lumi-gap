@@ -38,7 +38,7 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
   const [evidence, setEvidence] = useState(existing?.evidence ?? initialWork?.evidence ?? initialScope?.defaultEvidence ?? [initialScope?.filePath, initialScope?.sectionHeading].filter(Boolean).join(" · "));
   const [externalEvidence, setExternalEvidence] = useState(existing?.externalEvidence ?? initialWork?.externalEvidence ?? []);
   const [outcome, setOutcome] = useState(existing?.outcome ?? initialWork?.outcome ?? ""), [milestoneId, setMilestoneId] = useState(existing?.milestoneId ?? initialWork?.milestoneId ?? "");
-  const [reason, setReason] = useState(""), [evidenceOpen, setEvidenceOpen] = useState(false), [localError, setLocalError] = useState("");
+  const [reason, setReason] = useState(""), [evidenceOpen, setEvidenceOpen] = useState(false), [composerHasDraft, setComposerHasDraft] = useState(false), [noteOpen, setNoteOpen] = useState(() => Boolean((existing?.evidence ?? initialWork?.evidence ?? initialScope?.defaultEvidence ?? "").trim())), [localError, setLocalError] = useState("");
   const [advanced, setAdvanced] = useState(false);
   const [opening, setOpening] = useState(false);
   const saving = useRef(false);
@@ -63,13 +63,14 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); if (readOnly || saving.current || opening) return;
     setLocalError("");
-    if (evidenceOpen) { setLocalError(t("Add or cancel the evidence selection before saving.")); return; }
+    if (evidenceOpen && composerHasDraft) { setLocalError(t("Add or cancel the evidence selection before saving.")); return; }
+    if (evidenceOpen && !composerHasDraft) { setEvidenceOpen(false); }
     if (!participants.length) { setLocalError(t("Choose at least one contributor.")); return; }
     const send = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "send";
     if (send && (people.isError || people.isLoading)) return;
     if (send && requiresWritingRoles) { setLocalError(t("Choose the CRediT roles that describe the work before submitting this writing declaration.")); return; }
     saving.current = true;
-    const input: ContributionInput = { sourceRecord, title: title.trim(), description: description.trim(), source, ...(resolvedCategory ? { category: resolvedCategory } : {}), workDate: `${date}T00:00:00+07:00`, participants, evidence, evidenceRefs: refs.map(ref => ({ kind: ref.kind, id: ref.id })), outcome, milestoneId: milestoneId || null, externalEvidence: externalEvidence.map(({ kind, url, label, version, scope }) => ({ kind, url, label, version, scope })) };
+    const input: ContributionInput = { sourceRecord, title: title.trim(), description: description.trim(), source, ...(resolvedCategory ? { category: resolvedCategory } : {}), workDate: `${date}T00:00:00+07:00`, participants, evidence: evidence.trim(), evidenceRefs: refs.map(ref => ({ kind: ref.kind, id: ref.id })), outcome, milestoneId: milestoneId || null, externalEvidence: externalEvidence.map(({ kind, url, label, version, scope }) => ({ kind, url, label, version, scope })) };
     try { const record = await save.mutateAsync({ input, send }); setDirty(false); toast.success(t(send ? record.status === "SELF_RECORDED" ? "Contribution self-recorded" : "Contribution sent for acknowledgement" : "Draft saved")); saved(record); }
     catch { /* Keep the exact save receipt and editor values for retry. */ }
     finally { saving.current = false; }
@@ -113,14 +114,66 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
           </section>
           <section aria-labelledby="contribution-evidence-heading" className="contribution-editor-section">
             <h3 id="contribution-evidence-heading">{t("contributionEditor.evidence")}</h3>
-            <ul className="contribution-unified-evidence">
-              {refs.map(ref => { const key = `${ref.kind}:${ref.id}`, detail = existing?.evidenceRefDetails?.find(item => item.kind === ref.kind && item.id === ref.id); return <li key={key}><div><strong>{detail?.available === false ? t("Artifact unavailable or removed") : labels[key]?.title ?? detail?.label ?? (initialScope && ref.id === initialScope.manuscriptId ? initialScope.manuscriptTitle : undefined) ?? t(linkLabels[ref.kind as keyof typeof linkLabels] ?? (ref.kind === "TASK" ? "Related task" : "Recorded research evidence"))}</strong><small>{t(ref.kind === "MANUSCRIPT" || ref.kind === "SUBMISSION" ? "Manuscript scope for this work" : ref.kind === "TASK" ? "Task or deliverable" : linkLabels[ref.kind as keyof typeof linkLabels] ?? ref.kind)}{labels[key]?.version ? ` · ${labels[key].version}` : ""}</small><ContributionArtifactReference projectId={projectId} link={ref} detail={detail} /></div><button type="button" aria-label={`${t("Remove reference")}: ${labels[key]?.title ?? ref.kind}`} disabled={sourceRecord?.id === ref.id && sourceRecord.kind === ref.kind} onClick={() => { setRefs(current => current.filter(item => item.kind !== ref.kind || item.id !== ref.id)); setDirty(true); }}>×</button></li>; })}
-              {externalEvidence.map((item, index) => <li key={`${item.kind}:${index}`}><div><strong>{item.label}</strong><small>{t(`recognition.evidence.${item.kind}`)}{item.version ? ` · ${item.version}` : ""}</small>{/^https?:\/\//i.test(item.url) ? <a href={item.url} target="_blank" rel="noopener noreferrer">{t("Open evidence source")}</a> : <span>{t("Artifact unavailable or removed")}</span>}</div><button type="button" aria-label={`${t("Remove reference")}: ${item.label}`} onClick={() => { setExternalEvidence(current => current.filter((_, position) => position !== index)); setDirty(true); }}>×</button></li>)}
-              {evidence.trim() && <li><div><strong>{t("Text explanation")}</strong><p className="whitespace-pre-wrap">{evidence}</p></div><button type="button" aria-label={t("Remove text explanation")} onClick={() => { setEvidence(""); setDirty(true); }}>×</button></li>}
-            </ul>
+            {(refs.length > 0 || externalEvidence.length > 0) && (
+              <ul className="contribution-unified-evidence">
+                {refs.map(ref => { const key = `${ref.kind}:${ref.id}`, detail = existing?.evidenceRefDetails?.find(item => item.kind === ref.kind && item.id === ref.id); return <li key={key}><div><strong>{detail?.available === false ? t("Artifact unavailable or removed") : labels[key]?.title ?? detail?.label ?? (initialScope && ref.id === initialScope.manuscriptId ? initialScope.manuscriptTitle : undefined) ?? t(linkLabels[ref.kind as keyof typeof linkLabels] ?? (ref.kind === "TASK" ? "Related task" : "Recorded research evidence"))}</strong><small>{t(ref.kind === "MANUSCRIPT" || ref.kind === "SUBMISSION" ? "Manuscript scope for this work" : ref.kind === "TASK" ? "Task or deliverable" : linkLabels[ref.kind as keyof typeof linkLabels] ?? ref.kind)}{labels[key]?.version ? ` · ${labels[key].version}` : ""}</small><ContributionArtifactReference projectId={projectId} link={ref} detail={detail} compactLabel /></div><button type="button" aria-label={`${t("Remove reference")}: ${labels[key]?.title ?? ref.kind}`} disabled={sourceRecord?.id === ref.id && sourceRecord.kind === ref.kind} onClick={() => { setRefs(current => current.filter(item => item.kind !== ref.kind || item.id !== ref.id)); setDirty(true); }}>×</button></li>; })}
+                {externalEvidence.map((item, index) => <li key={`${item.kind}:${index}`}><div><strong>{item.label}</strong><small>{t(`recognition.evidence.${item.kind}`)}{item.version ? ` · ${item.version}` : ""}</small>{/^https?:\/\//i.test(item.url) ? <a href={item.url} target="_blank" rel="noopener noreferrer">{t("Open evidence source")}</a> : <span>{t("Artifact unavailable or removed")}</span>}</div><button type="button" aria-label={`${t("Remove reference")}: ${item.label}`} onClick={() => { setExternalEvidence(current => current.filter((_, position) => position !== index)); setDirty(true); }}>×</button></li>)}
+              </ul>
+            )}
             <ContributionWritingEvidenceLink projectId={projectId} evidence={existing?.writingEvidence} />
-            {!evidenceOpen && <Button type="button" variant="outline" size="sm" className="contribution-add-evidence" onClick={() => setEvidenceOpen(true)}>{t("+ Add evidence")}</Button>}
-            {evidenceOpen && <ContributionEvidenceComposer projectId={projectId} mentorView={mentorView} disabled={blocked} text={evidence} onText={value => { setEvidence(value); setDirty(true); }} onReference={(ref, label) => { if (refs.length >= 20 && !refs.some(item => item.kind === ref.kind && item.id === ref.id)) { setLocalError(t("Use up to 20 evidence references.")); return false; } setRefs(current => current.some(item => item.kind === ref.kind && item.id === ref.id) ? current : [...current, ref]); setLabels(current => ({ ...current, [`${ref.kind}:${ref.id}`]: label })); setDirty(true); }} onExternal={item => { if (externalEvidence.length >= 20) { setLocalError(t("Use up to 20 external evidence links.")); return false; } setExternalEvidence(current => current.some(value => value.kind === item.kind && value.url === item.url && value.version === item.version) ? current : [...current, item]); setDirty(true); }} close={() => { setEvidenceOpen(false); setLocalError(""); }} />}
+            {!evidenceOpen && (
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" size="sm" className="contribution-add-evidence" onClick={() => setEvidenceOpen(true)}>{t("+ Add evidence")}</Button>
+                {!noteOpen && <Button type="button" variant="ghost" size="sm" onClick={() => setNoteOpen(true)}>{t("contributionEditor.addTextNote")}</Button>}
+              </div>
+            )}
+            {evidenceOpen && (
+              <ContributionEvidenceComposer
+                projectId={projectId}
+                mentorView={mentorView}
+                disabled={blocked}
+                existingRefKeys={new Set(refs.map(ref => `${ref.kind}:${ref.id}`))}
+                existingExternalUrls={new Set(externalEvidence.map(item => item.url))}
+                onHasDraftChange={setComposerHasDraft}
+                onReference={(ref, label) => {
+                  if (refs.length >= 20 && !refs.some(item => item.kind === ref.kind && item.id === ref.id)) { setLocalError(t("Use up to 20 evidence references.")); return false; }
+                  setRefs(current => current.some(item => item.kind === ref.kind && item.id === ref.id) ? current : [...current, ref]);
+                  setLabels(current => ({ ...current, [`${ref.kind}:${ref.id}`]: label }));
+                  setDirty(true);
+                }}
+                onExternal={item => {
+                  if (externalEvidence.length >= 20) { setLocalError(t("Use up to 20 external evidence links.")); return false; }
+                  setExternalEvidence(current => current.some(value => value.kind === item.kind && value.url === item.url && value.version === item.version) ? current : [...current, item]);
+                  setDirty(true);
+                }}
+                close={() => { setEvidenceOpen(false); setComposerHasDraft(false); setLocalError(""); }}
+              />
+            )}
+            {noteOpen && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="contribution-evidence-note" className="text-xs font-medium text-foreground">{t("Text explanation")}</label>
+                  <button
+                    type="button"
+                    className="text-xs text-muted-foreground hover:text-foreground"
+                    onClick={() => { setEvidence(""); setNoteOpen(false); setDirty(true); }}
+                  >
+                    {t("Remove text explanation")}
+                  </button>
+                </div>
+                <textarea
+                  id="contribution-evidence-note"
+                  rows={2}
+                  maxLength={5000}
+                  value={evidence}
+                  placeholder={t("contributionEditor.textNotePlaceholder")}
+                  onChange={event => { setEvidence(event.target.value); setDirty(true); }}
+                />
+              </div>
+            )}
+            {!canSelfRecord && !refs.length && !externalEvidence.length && !evidence.trim() && !existing?.writingEvidence && (
+              <p className="contribution-field-hint">{t("contributionEditor.evidenceRequiredForIndependent")}</p>
+            )}
             <p className="contribution-field-hint">{t("Evidence supports review; choosing work in LumiGap does not verify a declaration.")}</p>
             <details className="contribution-optional" onToggle={event => setAdvanced(event.currentTarget.open)}><summary>{t("Outcome, milestone and additional information (optional)")}</summary><label>{t("Research outcome")}<textarea maxLength={5000} rows={2} value={outcome} onChange={event => setOutcome(event.target.value)} /></label>{!mentorView && <label>{t("Research milestone")}<select value={milestoneId} onChange={event => setMilestoneId(event.target.value)}><option value="">{t("No milestone selected")}</option>{!milestones.isError && milestones.data?.items.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}{milestones.isError && <WorkspaceError error={milestones.error} retry={() => void milestones.refetch()} />}</details>
           </section>

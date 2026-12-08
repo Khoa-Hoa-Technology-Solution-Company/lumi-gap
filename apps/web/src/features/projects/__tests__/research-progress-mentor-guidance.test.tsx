@@ -715,5 +715,86 @@ describe("Research Progress Report Composer & Mentor Feedback", () => {
     await vi.waitFor(() => expect(host.textContent).toContain("Submit an updated result"));
     expect(host.textContent).toContain("Include confidence intervals.");
     expect(host.textContent).not.toContain("Confirm result");
+    expect(host.textContent).not.toContain("Related Replies");
+    expect(host.textContent).not.toContain("Trao đổi liên quan");
+  });
+
+  it("keeps mentor-proposed task title/description read-only in AcceptMentorProposalDialog and removes Related Replies on proposals", async () => {
+    const createdAt = "2026-12-01T08:00:00.000Z";
+    const pendingProposal: MentorFeedback = {
+      id: "prop-pending",
+      authorId: "mentor-a",
+      authorName: "Dr. Research Mentor",
+      mentor: true,
+      kind: "MESSAGE",
+      body: "Tìm được 20 bài báo liên quan đến research và lưu lại",
+      shareId: null,
+      replyToId: null,
+      status: "PENDING",
+      creditRoles: [],
+      version: 1,
+      handledById: null,
+      handledAt: null,
+      response: "",
+      createdAt,
+      guidance: {
+        type: "SUGGESTION",
+        title: "Tìm 20 bài báo",
+        responseRequested: true,
+        taskProposal: {
+          title: "Tìm 20 bài báo",
+          expectedOutcome: "Tìm được 20 bài báo liên quan đến research và lưu lại",
+        },
+      },
+      relatedTasks: [],
+      resultReports: [],
+    };
+    api.feedback.mockResolvedValue({ items: [pendingProposal], total: 1, page: 1, pageSize: 20, hasNext: false });
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <MemoryRouter
+            initialEntries={["/projects/proj-1?tab=chat&guidanceSection=proposals&feedback=prop-pending"]}
+            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+          >
+            <MentorResearchGuidance projectId="proj-1" entry={entryA} actorId="student-1" section="proposals" />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    });
+
+    await vi.waitFor(() => expect(host.textContent).toContain("Tìm 20 bài báo"));
+    expect(host.textContent).not.toContain("Related Replies");
+    expect(host.textContent).not.toContain("Trao đổi liên quan");
+    expect(host.querySelector(".research-guidance-action-col")).toBeNull();
+
+    const acceptBtn = [...host.querySelectorAll("button")].find(b => b.textContent === mentorWorkspaceEn["mentorGuidance.acceptAndAssign"])!;
+    expect(acceptBtn).toBeTruthy();
+    await act(async () => acceptBtn.click());
+
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("Tìm 20 bài báo");
+    expect(dialog.textContent).toContain("Tìm được 20 bài báo liên quan đến research và lưu lại");
+    // Must NOT allow editing mentor task title, description, or priority (only Assignee picker, date input, and reply textarea)
+    expect(dialog.querySelector('input[maxlength="240"]')).toBeNull();
+    expect(dialog.querySelector('textarea[maxlength="10000"]')).toBeNull();
+    expect(dialog.textContent).not.toContain("Priority");
+    expect([...dialog.querySelectorAll("select")].every(el => el.getAttribute("aria-label") === "Assignee")).toBe(true);
+
+    const confirmBtn = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes(mentorWorkspaceEn["mentorGuidance.acceptConfirm"]))!;
+    await act(async () => confirmBtn.click());
+    await vi.waitFor(() => expect(api.acceptTaskProposal).toHaveBeenCalledTimes(1));
+    expect(api.acceptTaskProposal).toHaveBeenCalledWith(
+      "proj-1",
+      "access-a",
+      "prop-pending",
+      expect.objectContaining({
+        mode: "CREATE",
+        title: "Tìm 20 bài báo",
+        description: "Tìm được 20 bài báo liên quan đến research và lưu lại",
+        priority: "MEDIUM",
+      }),
+    );
   });
 });

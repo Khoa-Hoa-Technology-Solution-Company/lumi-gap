@@ -17,14 +17,15 @@ export function ContributionOverviewPanel({ projectId }: { projectId: string }) 
       <ul className="divide-y border-y">
         {people.map(person => <li key={person.userId} className="grid gap-2 py-3 sm:grid-cols-[minmax(10rem,1fr)_minmax(0,3fr)] sm:gap-5">
           <h4 className="min-w-0 break-words font-medium">{person.name}</h4>
-          <ul className="min-w-0 space-y-1.5">
+          <ul className="min-w-0 flex flex-wrap gap-2">
             {person.declaredRoles.map(role => {
               const metadata = creditRoleMetadata[role];
               const label = language === "vi" ? metadata.nameVi : metadata.name;
-              return <li key={role} className="flex flex-wrap items-baseline gap-x-2 text-sm">
-                <Link className="coord-inline-link" to={projectSectionHref(projectId, "contributions", { contributionTab: "declarations", memberId: person.userId, creditRole: role })}
+              const confirmed = person.independentlyAcknowledgedRoles.includes(role);
+              return <li key={role} className="inline-flex flex-wrap items-center gap-1.5 rounded-md border border-border bg-muted/30 px-2.5 py-1 text-sm">
+                <Link className="font-medium text-foreground underline-offset-2 hover:text-primary hover:underline" to={projectSectionHref(projectId, "contributions", { contributionTab: "declarations", memberId: person.userId, creditRole: role })}
                   aria-label={t("contributionFlow.roleWork", { role: label })}>{label}</Link>
-                <span className="text-xs text-muted-foreground">{t(person.independentlyAcknowledgedRoles.includes(role) ? "contributionFlow.independent" : "contributionFlow.declared")}</span>
+                <span className={`text-[11px] ${confirmed ? "font-medium text-emerald-700 dark:text-emerald-300" : "text-muted-foreground"}`}>· {t(confirmed ? "contributionFlow.independent" : "contributionFlow.declared")}</span>
               </li>;
             })}
           </ul>

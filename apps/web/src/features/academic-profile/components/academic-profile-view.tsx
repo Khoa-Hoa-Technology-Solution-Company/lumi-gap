@@ -1,5 +1,5 @@
 import { ProfileReportMenu } from "./profile-report-menu";
-import { lazy, Suspense, useCallback, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { confirmDiscardChanges } from "@/services/confirmation";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -19,7 +19,6 @@ import {
   CheckCircle2,
   ExternalLink,
   FileText,
-  FolderKanban,
   GraduationCap,
   HandHeart,
   Link2,
@@ -64,6 +63,8 @@ import { PositionVerificationPanel } from "./position-verification-panel";
 import { InstitutionBrand } from "./institution-brand";
 import { combineAcademicBio } from "../utils/academic-bio";
 import { workKindLabels } from "./featured-works-editor";
+import { ResearchPortfolio } from "./research-portfolio";
+import { mentorshipHistoryLabel } from "@/features/projects/components/public-research-presentation";
 import {
   mentorshipError,
   useMentoringPreferences,
@@ -219,17 +220,6 @@ export function AcademicProfileView({
     legacyLinks.filter(item => scholarlyUrl(item)).length +
     githubLinks.length;
 
-  // Portfolio breakdown (Publications vs Projects vs Contributions)
-  const publications = useMemo(
-    () => profile.featuredWorks.filter(w => (w.kind ?? "PAPER") === "PAPER" || Boolean(w.doi)),
-    [profile.featuredWorks],
-  );
-  const draftWorks = useMemo(
-    () => profile.featuredWorks.filter(w => ["RESEARCH_PROPOSAL", "RESEARCH_ARTIFACT", "CANDIDATE_GAP", "DATASET"].includes(w.kind ?? "")),
-    [profile.featuredWorks],
-  );
-  const portfolioProjects = profile.portfolio?.projects ?? [];
-  const portfolioContributions = profile.portfolio?.contributions ?? [];
   const orcidWorks = useMemo(
     () => (profile.orcidImportedRecords ?? []).filter(r => r.recordType === "WORK"),
     [profile.orcidImportedRecords],
@@ -241,8 +231,6 @@ export function AcademicProfileView({
       ),
     [profile.orcidImportedRecords],
   );
-  const portfolioTotalCount =
-    publications.length + draftWorks.length + orcidWorks.length + portfolioProjects.length + portfolioContributions.length;
 
   // Verification & Availability states (strictly separated; configured vs effective)
   const publicPath = profile.publicHandle ? `/u/${profile.publicHandle}` : `/academics/${profile.userId}`;
@@ -334,7 +322,6 @@ export function AcademicProfileView({
       id: "portfolio",
       label: t("profileRedesign.tab.portfolio"),
       icon: BriefcaseBusiness,
-      badge: portfolioTotalCount > 0 ? portfolioTotalCount : undefined,
     },
     ...(owner
       ? [
@@ -350,7 +337,18 @@ export function AcademicProfileView({
 
   const requestedTab = embedded ? localTab : search.get("tab");
   const activeTab = resolveProfileTab(requestedTab, owner);
+  const contributionProjectId = owner && !embedded ? search.get("contributionProjectId") || undefined : undefined;
   const tabId = useId();
+  const tabNavigation = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const list = tabNavigation.current;
+    const selected = list?.querySelector('[role="tab"][aria-selected="true"]');
+    if (!list || !selected || list.scrollWidth <= list.clientWidth) return;
+    const outer = list.getBoundingClientRect();
+    const inner = selected.getBoundingClientRect();
+    if (inner.left < outer.left) list.scrollLeft += inner.left - outer.left;
+    else if (inner.right > outer.right) list.scrollLeft += inner.right - outer.right + 12;
+  }, [activeTab]);
 
   function changeTab(tab: ProfileTab) {
     if (embedded) {
@@ -360,6 +358,7 @@ export function AcademicProfileView({
         const next = new URLSearchParams(current);
         if (tab === "overview") next.delete("tab");
         else next.set("tab", tab);
+        if (tab !== "contributions") next.delete("contributionProjectId");
         return next;
       });
     }
@@ -546,6 +545,7 @@ export function AcademicProfileView({
 
         {/* 4 Main Navigation Tabs */}
         <nav
+          ref={tabNavigation}
           aria-label={t("Profile navigation tabs")}
           className="overflow-x-auto border-t border-border/80 bg-muted/25 px-3 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-6"
         >
@@ -1054,78 +1054,11 @@ export function AcademicProfileView({
         {/* ============================================================ */}
         {activeTab === "portfolio" ? (
           <div className="space-y-6">
-            {/* Section 3.1: Công trình khoa học (Publications) */}
-            <ProfileSection
-              title={t("profileRedesign.portfolio.publications")}
-              subtitle={t("profileRedesign.portfolio.subtitle")}
-              icon={FileText}
-              action={
-                owner ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 gap-1.5 text-xs"
-                    onClick={() => edit("works")}
-                  >
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{t("profileRedesign.portfolio.manageFeatured")}</span>
-                  </Button>
-                ) : undefined
-              }
-            >
-              {publications.length > 0 || draftWorks.length > 0 ? (
-                <ul className="divide-y divide-border/75">
-                  {publications.map((work, index) => (
-                    <li
-                      key={`pub-${work.paperId ?? work.doi ?? work.title}-${index}`}
-                      className="py-3.5 first:pt-0 last:pb-0 space-y-1"
-                    >
-                      <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <h3 className="text-sm font-semibold text-foreground">
-                          <WorkTitle work={work} />
-                        </h3>
-                        {work.year ? (
-                          <Badge variant="secondary" className="h-5 text-[11px] tabular-nums">
-                            {work.year}
-                          </Badge>
-                        ) : null}
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        {t(workKindLabels[work.kind ?? "PAPER"])}
-                        {work.doi ? ` · DOI: ${work.doi}` : ""}
-
-                      </p>
-                    </li>
-                  ))}
-                  {draftWorks.map((work, index) => (
-                    <li
-                      key={`draft-${work.submissionId ?? work.reportId ?? work.gapId ?? work.title}-${index}`}
-                      className="py-3.5 first:pt-0 last:pb-0 space-y-1"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="text-sm font-semibold text-foreground">
-                          <WorkTitle work={work} />
-                        </h3>
-                        <Badge variant="outline" className="h-5 text-[10px]">
-                          {t("profileRedesign.portfolio.draftNote")}
-                        </Badge>
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        {t(workKindLabels[work.kind ?? "RESEARCH_ARTIFACT"])}
-                        {work.visibility === "RESTRICTED" ? ` · ${t("Visible to viewers with access")}` : ""}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  {t("profileRedesign.portfolio.publicationsEmpty")}
-                </p>
-              )}
-            </ProfileSection>
-
-            {orcidWorks.length > 0 ? (
+            <ResearchPortfolio key={profile.userId} portfolio={profile.portfolio} userId={profile.userId} owner={owner}
+              profileVisibility={profile.profileVisibility} previewHref={`${publicPreviewPath}&tab=portfolio`} />
+            {owner && orcidWorks.length > 0 ? (
+              <details className="space-y-3 border-t border-border/70 pt-4">
+                <summary className="cursor-pointer text-sm font-medium">{language === "vi" ? "Quản lý công trình nhập từ ORCID" : "Manage ORCID imports"}</summary>
               <ProfileSection
                 title={language === "vi" ? "Công trình nhập từ ORCID" : "Publications imported from ORCID"}
                 subtitle={
@@ -1227,121 +1160,12 @@ export function AcademicProfileView({
                   })}
                 </ul>
               </ProfileSection>
+              </details>
             ) : null}
-
-            {/* Section 3.2: Dự án nghiên cứu (Reusing Project Membership & Mentor Relationships) */}
-            <ProfileSection
-              title={t("profileRedesign.portfolio.projects")}
-              icon={FolderKanban}
-            >
-              {portfolioProjects.length > 0 ? (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {portfolioProjects.map(project => (
-                    <article
-                      key={project.projectId}
-                      className="flex flex-col justify-between gap-2.5 rounded-xl border border-border/80 bg-muted/15 p-4"
-                    >
-                      <div className="space-y-1.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <Link
-                            to={project.href}
-                            className="text-sm font-semibold text-foreground hover:text-primary hover:underline"
-                          >
-                            {project.title}
-                          </Link>
-                          <div className="flex items-center gap-1.5">
-                            <Badge variant="secondary" className="h-5 text-[10px] font-semibold">
-                              {t(`profileRedesign.portfolio.role.${project.role}`)}
-                            </Badge>
-                            {owner ? (
-                              <Badge variant="outline" className="h-5 gap-1 text-[10px]">
-                                {project.visibility === "PRIVATE" ? (
-                                  <>
-                                    <Lock className="h-2.5 w-2.5" aria-hidden="true" />
-                                    {t("profileRedesign.portfolio.privateBadge")}
-                                  </>
-                                ) : (
-                                  t("profileRedesign.portfolio.publicBadge")
-                                )}
-                              </Badge>
-                            ) : null}
-                          </div>
-                        </div>
-                        {project.description ? (
-                          <p className="line-clamp-2 text-xs leading-5 text-muted-foreground">
-                            {project.description}
-                          </p>
-                        ) : null}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                        {project.researchField ? <span>{project.researchField}</span> : null}
-                        {project.joinedAt ? (
-                          <span>
-                            {project.researchField ? "· " : ""}
-                            {new Date(project.joinedAt).toLocaleDateString(language)}
-                          </span>
-                        ) : null}
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  {t("profileRedesign.portfolio.projectsEmpty")}
-                </p>
-              )}
-            </ProfileSection>
-
-            {/* Section 3.3: Đóng góp nghiên cứu (Confirmed CRediT / Contribution Records) */}
-            <ProfileSection
-              title={t("profileRedesign.portfolio.contributions")}
-              icon={Award}
-            >
-              {portfolioContributions.length > 0 ? (
-                <ul className="divide-y divide-border/75">
-                  {portfolioContributions.map(contrib => (
-                    <li key={contrib.id} className="py-3.5 first:pt-0 last:pb-0 space-y-1.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm font-semibold text-foreground">{contrib.title}</p>
-                        <Badge
-                          variant="outline"
-                          className="h-5 gap-1 border-emerald-500/30 bg-emerald-500/10 text-[10px] text-emerald-700 dark:text-emerald-300"
-                        >
-                          <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                          <span>{t("profileRedesign.portfolio.confirmedBadge")}</span>
-                        </Badge>
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        {contrib.projectTitle} · {new Date(contrib.workDate).toLocaleDateString(language)}
-                      </p>
-                      {contrib.roles.length > 0 ? (
-                        <div className="flex flex-wrap gap-1.5 pt-0.5">
-                          {contrib.roles.map(r => (
-                            <span
-                              key={r}
-                              className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-foreground/85"
-                            >
-                              {r}
-                            </span>
-                          ))}
-                        </div>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  {t("profileRedesign.portfolio.contributionsEmpty")}
-                </p>
-              )}
-            </ProfileSection>
           </div>
         ) : null}
 
-        {/* ============================================================ */}
-        {/* TAB 4: HỢP TÁC (FOCUSED ACADEMIC COLLABORATION EXPERIENCE)   */}
-        {/* ============================================================ */}
-        {activeTab === "collaboration" ? (
+                {activeTab === "collaboration" ? (
           owner ? (
             <div className="space-y-4">
               {/* Single Dominant Collaboration Availability Surface */}
@@ -1755,17 +1579,7 @@ export function AcademicProfileView({
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Badge variant="outline" className="text-[11px]">
-                            {proj.mentorshipStatus === "ACTIVE"
-                              ? language === "vi"
-                                ? "Đang hướng dẫn"
-                                : "Active"
-                              : proj.mentorshipStatus === "COMPLETED"
-                                ? language === "vi"
-                                  ? "Đã hoàn thành"
-                                  : "Completed"
-                                : language === "vi"
-                                  ? "Đã kết thúc"
-                                  : "Ended"}
+                            {mentorshipHistoryLabel(proj.mentorshipStatus, language)}
                           </Badge>
                           {proj.publicationStatus?.toLowerCase() === "published" ? (
                             <Badge variant="secondary" className="text-[11px]">
@@ -1796,7 +1610,12 @@ export function AcademicProfileView({
               </span>
             </div>
             <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl bg-muted/40" />}>
-              <PersonalContributionProfileLazy scope="global" embedded />
+              {contributionProjectId && <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                <Link to="/profile?tab=portfolio" className="text-primary hover:underline">{language === "vi" ? "Về hồ sơ nghiên cứu" : "Back to research portfolio"}</Link>
+                <Link to="/profile?tab=contributions" className="text-primary hover:underline">{language === "vi" ? "Xem mọi dự án" : "View all projects"}</Link>
+              </div>}
+              <PersonalContributionProfileLazy key={contributionProjectId ?? "global"} scope={contributionProjectId ? "project" : "global"}
+                projectId={contributionProjectId} embedded />
             </Suspense>
           </div>
         ) : null}

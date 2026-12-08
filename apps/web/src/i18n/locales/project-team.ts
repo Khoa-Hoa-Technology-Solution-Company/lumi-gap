@@ -22,6 +22,7 @@ export const projectTeamVi = {
   "Remove member": "Xóa thành viên",
   "Updating…": "Đang cập nhật…",
   "Team & settings": "Nhóm & cài đặt",
+  "Research Outcomes": "Kết quả nghiên cứu",
   "People": "Thành viên",
   "Project overview": "Thông tin dự án",
   "Manage who works here and how your project is shared.": "Quản lý nhóm cộng tác và phạm vi chia sẻ dự án.",

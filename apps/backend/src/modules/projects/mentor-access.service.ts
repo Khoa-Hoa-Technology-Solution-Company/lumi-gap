@@ -30,10 +30,10 @@ import { buildProgressMetricsPreview, computeProjectProgressSnapshot, parseStore
 // row (which contains private upload paths and analysis), or project notes.
 async function paperMetadata(tx: WorkspaceDb, ids: string[]) {
   const [papers, authors] = await Promise.all([
-    tx.paper.findMany({ where: { id: { in: ids } }, select: { id: true, publicationYear: true, doi: true, journalName: true, paperLink: true } }),
+    tx.paper.findMany({ where: { id: { in: ids } }, select: { id: true, publicationYear: true, doi: true, journalName: true, paperLink: true, dataStatus: true } }),
     tx.paperAuthor.findMany({ where: { paperId: { in: ids } }, orderBy: { position: "asc" }, select: { paperId: true, displayName: true } }),
   ]);
-  return new Map(papers.map(p => [p.id, { authors: authors.filter(a => a.paperId === p.id).map(a => a.displayName), publicationYear: p.publicationYear, doi: p.doi, source: p.journalName, originalUrl: p.paperLink ?? (p.doi ? `https://doi.org/${p.doi}` : null) }]));
+  return new Map(papers.map(p => [p.id, { authors: authors.filter(a => a.paperId === p.id).map(a => a.displayName), publicationYear: p.publicationYear, doi: p.doi, source: p.journalName, originalUrl: p.paperLink ?? (p.doi ? `https://doi.org/${p.doi}` : null), paperHref: p.dataStatus === "active" ? `/papers/${encodeURIComponent(p.id)}` : null }]));
 }
 
 export const mentorViewPermission: Record<MentorResourceKind, MentorPermission> = { OVERVIEW: "OVERVIEW_VIEW", PAPER: "PAPERS_VIEW", GAP: "GAPS_VIEW", TASK: "TASKS_VIEW", MILESTONE: "TASKS_VIEW", MANUSCRIPT: "MANUSCRIPTS_VIEW", SUBMISSION: "SUBMISSIONS_VIEW", CONTRIBUTION: "CONTRIBUTIONS_VIEW" };
@@ -81,10 +81,12 @@ async function notifyGuidance(c: WorkspaceContext, access: Access, feedbackId: s
   for (const userId of recipients) {
     if (userId === c.actorId) continue;
     const chat = section === "messages";
+    const key = chat ? "mentor.chat_received" : section === "progress"
+      ? (c.role ? "mentor.progress_submitted" : "mentor.progress_reviewed") : "mentor.guidance_updated";
     await notificationService.create({
       userId,
       type: chat ? "MENTOR_CHAT_MESSAGE" : "MENTOR_GUIDANCE_UPDATED",
-      ...notificationText(chat ? "mentor.chat_received" : "mentor.guidance_updated"),
+      ...notificationText(key),
       targetKind: "project",
       targetId: c.project.id,
       eventKey: `MENTORSHIP_GUIDANCE:${eventId}:${userId}`,
@@ -1050,8 +1052,11 @@ export const mentorAccessService = {
       const feedback = await c.tx.mentorFeedback.findFirst({ where: { id: feedbackId, accessId: id, projectId: c.project.id, replyToId: null } });
       if (!feedback) throw AppError.notFound("Không tìm thấy đề xuất công việc");
       if (!row.permissions.includes("MENTOR_CHAT") || !await effectiveMentorAccess(c.tx, row)) throw AppError.conflict("Research guidance is unavailable for this mentor.");
-      if (feedback.authorId !== row.mentorUserId || !(await feedbackIntent(c, id, feedback.id))?.taskProposal) throw AppError.badRequest("Choose a mentor task proposal.");
+      const intent = await feedbackIntent(c, id, feedback.id);
+      if (feedback.authorId !== row.mentorUserId || !intent?.taskProposal) throw AppError.badRequest("Choose a mentor task proposal.");
       await requireReadableGuidanceShare(c, row, feedback.shareId);
+      const canonicalProposalTitle = intent.taskProposal.title.trim() || input.title?.trim() || "";
+      const canonicalProposalDescription = intent.taskProposal.expectedOutcome.trim() || feedback.body.trim();
 
       const canonicalInput = {
         mode: input.mode,
@@ -1112,10 +1117,10 @@ export const mentorAccessService = {
           if (!milestone) throw AppError.notFound("Không tìm thấy cột mốc trong dự án");
         }
         const created = await createGuidedTask(c, {
-          title: input.title!.trim(), description: input.description, priority: input.priority,
+          title: canonicalProposalTitle, description: canonicalProposalDescription, priority: input.priority,
           assigneeId: input.assigneeId ?? null, milestoneId: input.milestoneId ?? null,
           dueAt: input.dueAt ? new Date(input.dueAt) : null,
-        }, feedbackId, input.clientKey, { title: input.title, source: "MENTOR_PROPOSAL", feedbackId });
+        }, feedbackId, input.clientKey, { title: canonicalProposalTitle, source: "MENTOR_PROPOSAL", feedbackId });
         task = { id: created.id, version: created.version, title: created.title };
       } else {
         const existing = await c.tx.projectTask.findFirst({ where: { id: input.existingTaskId!, projectId: c.project.id, deletedAt: null } });

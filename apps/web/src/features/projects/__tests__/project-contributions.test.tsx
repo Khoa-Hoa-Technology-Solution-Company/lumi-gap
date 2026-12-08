@@ -410,4 +410,50 @@ describe("contribution UI governance", () => {
     expect(container.textContent).toContain("Contribution Matrix (4 Categories)");
     expect(container.querySelector('[data-testid="matrix-total-me"]')?.textContent).toBe("100%");
   });
+
+  it("blocks independent acceptance in WorkDetail when no evidence is attached and explains why, while rendering resolved evidence cleanly", async () => {
+    const noEvidenceItem: WorkContribution = {
+      id: "c-no-ev",
+      projectId: "p",
+      category: "EXECUTION_VALIDATION",
+      version: 1,
+      title: "Claim without evidence",
+      description: "Submitted work missing supporting evidence",
+      source: "MANUAL",
+      workDate: "2026-10-14T00:00:00Z",
+      status: "SUBMITTED",
+      createdBy: { id: "owner", name: "Creator" },
+      participants: [{ userId: "owner", name: "Creator", roles: ["INVESTIGATION"] }],
+      evidence: "",
+      evidenceRefs: [],
+      evidenceRefDetails: [],
+      externalEvidence: [],
+      reviews: [],
+      history: [],
+      createdAt: "2026-10-14T00:00:00Z",
+      updatedAt: "2026-10-14T00:00:00Z",
+      viewerId: "me",
+      readOnly: false,
+      canManage: false,
+      reviewActions: ["ACCEPT", "NEEDS_CHANGES", "DISPUTE", "INSUFFICIENT_INFORMATION"],
+    };
+    await render(<WorkDetail projectId="p" item={noEvidenceItem} currentUserId="me" readOnly={false} />);
+    const acceptBtn = [...container.querySelectorAll("button")].find(b => b.textContent === "contributionFlow.ackIndependent") as HTMLButtonElement;
+    expect(acceptBtn.disabled).toBe(true);
+    expect(container.textContent).toContain("contributionFlow.evidenceRequiredBeforeAccept");
+    expect(container.textContent).toContain("contributionFlow.noteRequiredHint");
+
+    // Once evidence is attached, WorkDetail shows the resolved title without "No explanatory evidence provided" and enables ACCEPT
+    const withEvidenceItem: WorkContribution = {
+      ...noEvidenceItem,
+      id: "c-with-ev",
+      evidenceRefs: [{ kind: "TASK", id: "task-1" }],
+      evidenceRefDetails: [{ kind: "TASK", id: "task-1", available: true, label: "Run benchmark experiments" }],
+    };
+    await render(<WorkDetail projectId="p" item={withEvidenceItem} currentUserId="me" readOnly={false} />);
+    const acceptEnabled = [...container.querySelectorAll("button")].find(b => b.textContent === "contributionFlow.ackIndependent") as HTMLButtonElement;
+    expect(acceptEnabled.disabled).toBe(false);
+    expect(container.textContent).toContain("Run benchmark experiments");
+    expect(container.textContent).not.toContain("No explanatory evidence provided");
+  });
 });

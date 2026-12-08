@@ -126,3 +126,41 @@ it("limits mentor declarations to their own work and disables all writes when ar
   await act(async () => document.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
   expect(mocks.save).not.toHaveBeenCalled();
 });
+
+it("allows saving when an empty evidence composer is open, auto-selects single-kind snapshot picker, rejects duplicate evidence, and edits text notes inline", async () => {
+  mocks.artifacts.mockResolvedValue([{ kind: "MANUSCRIPT_SNAPSHOT", id: "snap-1", label: "Mentor snapshot · v1" }]);
+  await mount(); await valid();
+
+  // Opening + Add evidence without selecting anything should not block saving
+  await click('+ Add evidence');
+  await fill('Evidence source', 'MANUSCRIPT_SNAPSHOT');
+  // Single-kind picker skips the redundant "Resource type" dropdown
+  expect([...document.querySelectorAll('label')].some(l => l.textContent?.includes('Resource type'))).toBe(false);
+  await click('researchContribution.saveDraft');
+  expect(mocks.save).toHaveBeenCalledOnce();
+  expect(document.querySelector('.contribution-evidence-composer')).toBeNull();
+
+  // Adding a duplicate external URL shows an explicit alert instead of silently closing
+  await click('+ Add evidence');
+  await fill('Evidence source', 'EXTERNAL');
+  await fill('Evidence label', 'Repo');
+  await fill('Evidence URL', 'https://example.org/repo');
+  await click('Add evidence');
+  await click('+ Add evidence');
+  await fill('Evidence source', 'EXTERNAL');
+  await fill('Evidence label', 'Repo duplicate');
+  await fill('Evidence URL', 'https://example.org/repo');
+  await click('Add evidence');
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain('contributionEditor.duplicateEvidence');
+  await click('Cancel evidence selection');
+
+  // Inline explanatory note works directly without going through the attachment dropdown
+  await click('contributionEditor.addTextNote');
+  const noteInput = document.getElementById('contribution-evidence-note') as HTMLTextAreaElement;
+  expect(noteInput).not.toBeNull();
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(noteInput, 'Documented protocol notes in lab notebook.');
+    noteInput.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(noteInput.value).toBe('Documented protocol notes in lab notebook.');
+});

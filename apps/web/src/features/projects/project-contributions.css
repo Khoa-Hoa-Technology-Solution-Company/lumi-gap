@@ -35,7 +35,7 @@
 .contribution-section textarea,.contribution-editor textarea { resize: vertical; }
 .contribution-section button:focus-visible,.contribution-editor :focus-visible,.contribution-tabs button:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
 .contribution-activity-section { gap: 1.5rem; }
-.contribution-activity-filters { display: grid; grid-template-columns: repeat(2,minmax(140px,1fr)) repeat(2,minmax(160px,1.2fr)) minmax(165px,1fr); gap: .875rem; }
+.contribution-activity-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; }
 .contribution-calendar-section { border: 1px solid hsl(var(--border)); border-radius: 10px; padding: 1.15rem; background: hsl(var(--background)); min-width: 0; }
 .contribution-calendar-header { display: flex; justify-content: space-between; align-items: start; gap: 1.25rem; margin-bottom: 1rem; flex-wrap: wrap; }
 .contribution-calendar-header h3 { display: flex; align-items: center; gap: .6rem; }
@@ -326,13 +326,66 @@ button.contribution-feed-row {
   font-size: 0.8125rem;
 }
 
-.contribution-feed-views button:is([aria-current="page"], :hover) {
+.contribution-feed-views button:is([aria-current="page"], [aria-pressed="true"], :hover) {
   background: hsl(var(--muted));
   color: hsl(var(--foreground));
 }
 
-.contribution-feed-views button[aria-current="page"] {
+.contribution-feed-views button:is([aria-current="page"], [aria-pressed="true"]) {
   font-weight: 600;
+}
+
+.contribution-status-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.contribution-status-pill--recorded {
+  color: hsl(var(--muted-foreground));
+}
+
+.contribution-status-pill--declared {
+  padding: 0.15rem 0.5rem;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--muted) / 0.55);
+  color: hsl(var(--foreground));
+  font-weight: 500;
+}
+
+.contribution-status-pill--pending {
+  padding: 0.15rem 0.5rem;
+  border: 1px solid hsl(38 92% 50% / 0.35);
+  background: hsl(38 92% 50% / 0.12);
+  color: hsl(32 95% 32%);
+  font-weight: 500;
+}
+
+.dark .contribution-status-pill--pending {
+  color: hsl(43 96% 72%);
+}
+
+.contribution-status-pill--confirmed {
+  padding: 0.15rem 0.5rem;
+  border: 1px solid hsl(152 69% 40% / 0.32);
+  background: hsl(152 69% 40% / 0.12);
+  color: hsl(152 72% 28%);
+  font-weight: 500;
+}
+
+.dark .contribution-status-pill--confirmed {
+  color: hsl(152 76% 68%);
+}
+
+.contribution-status-pill--attention {
+  padding: 0.15rem 0.5rem;
+  border: 1px solid hsl(var(--destructive) / 0.35);
+  background: hsl(var(--destructive) / 0.1);
+  color: hsl(var(--destructive));
+  font-weight: 500;
 }
 
 .contribution-feed-views button:focus-visible {

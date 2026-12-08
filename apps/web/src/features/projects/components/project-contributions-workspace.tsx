@@ -54,13 +54,17 @@ export function ProjectContributionsWorkspace({ projectId, currentUserId, isOwne
         <summary>{t("researchContribution.manuscriptTab")}</summary>
         <div className="pt-3"><ResearchContributionsPanel projectId={projectId} manuscript readOnly={readOnly} /></div>
       </details>
-      <section className="space-y-2 border-t pt-3">
-        <h3 className="text-sm font-semibold">{t("Authorship agreements")}</h3>
-        <p className="text-sm text-muted-foreground">{t("contributionFlow.authorship")}</p>
-        <Link className="coord-inline-link text-sm" to={projectPath + "?tab=manuscripts"}>{t("Open manuscript authorship agreements")}</Link>
+      <section className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t pt-4">
+        <div className="min-w-0 space-y-0.5">
+          <h3 className="text-sm font-semibold">{t("Authorship agreements")}</h3>
+          <p className="text-xs text-muted-foreground">{t("contributionFlow.authorship")}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-4 text-sm">
+          <Link className="coord-inline-link" to={projectPath + "?tab=manuscripts"}>{t("Open manuscript authorship agreements")}</Link>
+          {tab !== "allocation" && <Link className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" to={projectPath + "?tab=contributions&contributionTab=allocation"}>{t("researchContribution.legacyHistory")}</Link>}
+        </div>
       </section>
-      {tab === "allocation" ? <ContributionAllocationPanel projectId={projectId} isOwner={false} readOnly onOpenEvidenceTab={() => void selectTab("work")} />
-        : <Link className="coord-inline-link text-sm" to={projectPath + "?tab=contributions&contributionTab=allocation"}>{t("researchContribution.legacyHistory")}</Link>}
+      {tab === "allocation" && <ContributionAllocationPanel projectId={projectId} isOwner={false} readOnly onOpenEvidenceTab={() => void selectTab("work")} />}
     </div> : history ? <div className="space-y-4">
       <Button type="button" variant="outline" size="sm" onClick={() => void selectTab("work")}>{t("contributionFlow.backToWork")}</Button>
       {tab === "activity" ? <ContributionActivityPanel projectId={projectId} /> : <PersonalContributionEvidencePanel projectId={projectId} />}

@@ -61,6 +61,10 @@ const mocks = vi.hoisted(() => {
   };
   for (const model of [
     "projectMember",
+    "projectMembershipPeriod",
+    "contributionParticipant",
+    "contributionReview",
+    "researchEvidenceEvent",
     "projectContributionProposal",
     "academicExternalIdentity",
     "academicIdentityLink",
@@ -175,6 +179,7 @@ function resetVerifiedLecturer() {
       ownerId: "other-owner",
       title: "Public LLM Research",
       description: "Public research project",
+      researchAreas: ["AI"],
       researchField: "AI",
       status: "IN_PROGRESS",
       visibility: "PUBLIC",
@@ -187,6 +192,7 @@ function resetVerifiedLecturer() {
       ownerId: "other-owner-2",
       title: "Confidential Lab Project",
       description: "Private",
+      researchAreas: ["Security"],
       researchField: "Security",
       status: "IN_PROGRESS",
       visibility: "PRIVATE",
@@ -287,21 +293,21 @@ describe("Academic Profile collaboration consistency, independence & privacy", (
 
     // Public visitor projection
     const publicProfile = await academicProfileService.getPublic(USER_ID, VISITOR_ID);
-    expect(publicProfile.supportAvailability.enabled).toBe(false);
+    expect(publicProfile.supportAvailability.enabled).toBe(true);
     expect(publicProfile.supportAvailability.externalGroupCount).toBeNull();
     expect(publicProfile.supportAvailability.note).toBeUndefined();
-    expect(publicProfile.portfolio?.mentoringActivity?.acceptingNew).toBe(false);
-    expect(publicProfile.portfolio?.mentoringActivity?.capacityReached).toBe(true);
+    expect(publicProfile.portfolio?.mentoringActivity?.acceptingNew).toBe(true);
+    expect(publicProfile.portfolio?.mentoringActivity?.capacityReached).toBe(false);
     expect(publicProfile.portfolio?.mentoringActivity?.externalGroupCount).toBeNull();
     expect(publicProfile.portfolio?.mentoringActivity?.privateActiveCount).toBe(0);
     // Internal submission workflow status ('under_review') must not leak publicly
-    expect(publicProfile.portfolio?.mentoringActivity?.currentProjects).toHaveLength(1);
-    expect(publicProfile.portfolio?.mentoringActivity?.currentProjects[0]?.publicationStatus).toBeNull();
+    expect(publicProfile.portfolio?.mentoringActivity?.currentProjects).toHaveLength(0);
+    expect(publicProfile.portfolio?.mentoringActivity?.activeProjectCount).toBe(0);
   });
 
-  it("exposes published status on public projects when officially published", async () => {
+  it("does not derive public status from internal submission workflow",  async () => {
     mocks.state.submissions = [{ projectId: PROJECT_PUBLIC_ID, status: "published", updatedAt: new Date() }];
     const publicProfile = await academicProfileService.getPublic(USER_ID, VISITOR_ID);
-    expect(publicProfile.portfolio?.mentoringActivity?.currentProjects[0]?.publicationStatus).toBe("published");
+    expect(publicProfile.portfolio?.mentoringActivity?.currentProjects).toHaveLength(0);
   });
 });

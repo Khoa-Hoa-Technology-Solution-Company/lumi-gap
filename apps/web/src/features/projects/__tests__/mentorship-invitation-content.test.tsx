@@ -4,13 +4,20 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { MentorRole, MentorshipDraft } from "@trend/shared-types";
-import { useInvitationContent } from "../components/mentorship-invitation-content";
+import { InvitationAttachments, useInvitationContent } from "../components/mentorship-invitation-content";
 
-const api = vi.hoisted(() => ({ draft: vi.fn(), saveDraft: vi.fn(), uploadAttachment: vi.fn() }));
+const api = vi.hoisted(() => ({ draft: vi.fn(), saveDraft: vi.fn(), uploadAttachment: vi.fn(), attachment: vi.fn() }));
 const auth = vi.hoisted(() => ({ user: { id: "owner" } as { id: string } | null }));
 vi.mock("../api/academic-support.api", () => ({ academicSupportApi: api }));
+vi.mock("@/features/academic-profile/components/private-evidence-pdf-preview", () => ({
+  default: ({ blob, zoomable, continuous }: { blob: Blob; zoomable?: boolean; continuous?: boolean }) => (
+    <div data-testid="mock-invitation-pdf" data-size={blob.size} data-zoomable={String(Boolean(zoomable))} data-continuous={String(Boolean(continuous))}>
+      PDF Preview
+    </div>
+  ),
+}));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: Object.assign((select: (state: unknown) => unknown) => select(auth), { getState: () => auth }) }));
-vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "vi", t: (key: string) => key }) }));
 let root: Root, host: HTMLDivElement, client: QueryClient;
 let form: ReturnType<typeof useInvitationContent>;
 let saved: MentorshipDraft;
@@ -192,4 +199,33 @@ it.each([null, { id: "another-owner" }])("never flushes the previous account's d
   auth.user = nextUser;
   await act(async () => root.render(null));
   expect(api.saveDraft).not.toHaveBeenCalled();
+});
+
+it("previews attached PDF files directly in the browser without forcing download, while keeping DOCX download-only", async () => {
+  const pdfBlob = new Blob(["%PDF-1.4 sample"], { type: "application/pdf" });
+  api.attachment.mockResolvedValue(pdfBlob);
+  const docx = { id: "doc-1", fileName: "Proposal.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", byteSize: 4096 };
+  await act(async () => {
+    root.render(
+      <QueryClientProvider client={client}>
+        <InvitationAttachments attachments={[file, docx]} />
+      </QueryClientProvider>,
+    );
+  });
+  await tick();
+
+  // Only the PDF attachment shows a "Xem" preview button
+  const previewButtons = [...host.querySelectorAll<HTMLButtonElement>("button")].filter(b => b.textContent?.trim() === "Xem");
+  expect(previewButtons).toHaveLength(1);
+  expect(previewButtons[0]!.getAttribute("aria-label")).toContain("Project.pdf");
+
+  await act(async () => { previewButtons[0]!.click(); });
+  await tick();
+
+  expect(api.attachment).toHaveBeenCalledTimes(1);
+  expect(api.attachment).toHaveBeenCalledWith("pdf");
+  const pdfEl = document.body.querySelector('[data-testid="mock-invitation-pdf"]');
+  expect(pdfEl).not.toBeNull();
+  expect(pdfEl?.getAttribute("data-zoomable")).toBe("true");
+  expect(pdfEl?.getAttribute("data-continuous")).toBe("true");
 });

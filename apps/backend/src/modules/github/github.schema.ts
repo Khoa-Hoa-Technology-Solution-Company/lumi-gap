@@ -39,7 +39,7 @@ export const githubRequestSchema = z.object({
 }).strict().superRefine((value, ctx) => {
   let valid = false;
   if (value.method === "GET" && value.body === undefined) {
-    valid = value.path === "" || value.path === "/branches?per_page=100" || /^\/git\/(commits|blobs)\/[a-f0-9]{40}$/.test(value.path) || /^\/git\/trees\/[a-f0-9]{40}\?recursive=1$/.test(value.path);
+    valid = value.path === "" || value.path === "/branches?per_page=100" || value.path === "/releases?per_page=30" || /^\/git\/(commits|blobs)\/[a-f0-9]{40}$/.test(value.path) || /^\/git\/trees\/[a-f0-9]{40}\?recursive=1$/.test(value.path);
     if (/^\/commits\?sha=[A-Za-z0-9%._-]+&per_page=5$/.test(value.path)) try { valid = branch.safeParse(decodeURIComponent(value.path.slice(13, -11))).success; } catch { /* Invalid encoding */ }
     if (/^\/compare\/[a-f0-9]{40}\.\.\.[a-f0-9]{40}\?per_page=1$/.test(value.path) || /^\/pulls\/[1-9][0-9]{0,9}$/.test(value.path)) valid = true;
     if (value.path.startsWith("/git/ref/heads/")) try { valid = branch.safeParse(decodeURIComponent(value.path.slice(15))).success; } catch { /* Invalid encoding */ }

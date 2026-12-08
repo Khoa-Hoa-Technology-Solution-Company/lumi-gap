@@ -106,7 +106,7 @@ describe.skipIf(!enabled).sequential("one shared academic profile and viewer-saf
     expect(await featuredWorkOptions(outsider, "PROJECT", "Private student")).toEqual([]);
   });
   it("public project summary never exposes its private artifacts or gaps; revoked membership takes effect immediately", async () => {
-    await db.project.update({ where: { id: projectId }, data: { visibility: "PUBLIC_SUMMARY" } });
+    await db.project.update({ where: { id: projectId }, data: { visibility: "PUBLIC_SUMMARY", publicSummary: "Approved research introduction" } });
     expect((await academicProfileService.getPublic(student)).featuredWorks.map(item => item.kind)).toEqual(["PROJECT", "PAPER", "DATASET"]);
     await db.projectMember.update({ where: { projectId_userId: { projectId, userId: researcher } }, data: { status: "REMOVED" } });
     expect((await academicProfileService.getPublic(student, researcher)).featuredWorks.map(item => item.kind)).toEqual(["PROJECT", "PAPER", "DATASET"]);

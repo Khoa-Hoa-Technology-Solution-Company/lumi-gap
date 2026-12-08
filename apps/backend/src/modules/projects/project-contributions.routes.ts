@@ -18,8 +18,9 @@ projectContributionsRouter.use(["/evaluation", "/periods", "/revisions"], (req, 
   next();
 });
 projectContributionsRouter.get("/research", params, validate(s.researchContributionsQuerySchema, "query"), c.research);
+projectContributionsRouter.get("/research-people", params, c.researchPeople);
 projectContributionsRouter.get("/manuscript-statement", params, validate(z.object({ scopeKey: s.manuscriptContributionKey }).strict(), "query"), c.statement);
-projectContributionsRouter.get("/research-artifact", params, validate(z.object({ kind: z.enum(["SUBMISSION", "SUBMISSION_REVISION", "HUMAN_REVIEW", "SYNTHESIS", "RESEARCH_DECISION", "PROJECT_ACTIVITY", "MENTOR_FEEDBACK"]), id: z.string().uuid() }).strict(), "query"), c.artifact);
+projectContributionsRouter.get("/research-artifact", params, validate(z.object({ kind: z.enum(["SUBMISSION", "SUBMISSION_REVISION", "HUMAN_REVIEW", "SYNTHESIS", "RESEARCH_DECISION", "PROJECT_ACTIVITY", "MENTOR_FEEDBACK", "RESEARCH_OUTPUT_VERSION"]), id: z.string().uuid() }).strict(), "query"), c.artifact);
 projectContributionsRouter.get("/evaluation/rules", params, e.rules);
 projectContributionsRouter.get("/evaluation/writing-suggestions", params, validate(es.writingSuggestionsSchema, "query"), e.writingSuggestions);
 projectContributionsRouter.post("/evaluation/rules", writes, params, validate(es.evaluationRuleSchema), e.createRule);

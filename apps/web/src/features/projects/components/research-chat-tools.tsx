@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { BookOpen, CheckSquare, FileText, Plus, X } from "lucide-react";
+import { BookOpen, CheckSquare, ExternalLink, FileText, Plus, X } from "lucide-react";
 import type { ProjectChatReference, ProjectTeamChatMessage } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -33,6 +33,10 @@ export function ChatReferencePicker({ projectId, mentorAccessId, kind, onSelect,
     <nav aria-label={t("Pagination")}><Button type="button" size="sm" variant="ghost" disabled={page === 1 || choices.isFetching} onClick={() => setPage(p => p - 1)}>{t("Previous")}</Button><span>{page}</span><Button type="button" size="sm" variant="ghost" disabled={choices.isError || choices.isFetching || (choices.data?.length ?? 0) < 30} onClick={() => setPage(p => p + 1)}>{t("Next")}</Button></nav>
   </section>;
 }
+function safeInternalPaperHref(value?: string | null) {
+  return typeof value === "string" && /^\/papers\/[A-Za-z0-9_-]+$/.test(value) ? value : null;
+}
+
 export function ChatReferenceCard({ projectId, mentorAccessId, reference }: { projectId: string; mentorAccessId?: string; reference: ProjectChatReference }) {
   const { t } = useI18n(); const actor = useAuthStore(s => s.user?.id);
   const card = useQuery({
@@ -48,9 +52,26 @@ export function ChatReferenceCard({ projectId, mentorAccessId, reference }: { pr
   if (!card.data) return <span className="research-chat-reference" role="status">{t("Loading…")}</span>;
   const statusLabel = card.data.status ? t(({ TODO: "To do", IN_PROGRESS: "In progress", BLOCKED: "Blocked", DONE: "Done", SNAPSHOT: "Saved version", ARCHIVED: "Archived", submitted: "Submitted", ready_for_review: "Ready for review", in_review: "In review", completed: "Completed" } as Record<string, string>)[card.data.status] ?? card.data.status) : "";
   const metaLine = [card.data.subtitle, statusLabel].filter(Boolean).join(" · ");
+  const paperHref = reference.kind === "PAPER" ? safeInternalPaperHref(card.data.paperHref) : null;
   const inner = <><Icon size={20} aria-hidden="true" /><span><small>{t(reference.kind === "PAPER" ? "Paper" : reference.kind === "TASK" ? "Task" : "Manuscript")}{card.data.version !== undefined && ` · v${card.data.version}`}</small><strong>{card.data.title}</strong>{metaLine && <span>{metaLine}</span>}{card.data.href && <small>{t("chat.openReference")}</small>}</span></>;
-  if (!card.data.href) return <span className="research-chat-reference">{inner}</span>;
-  return <Link className="research-chat-reference" to={card.data.href}>{inner}</Link>;
+  const primary = !card.data.href
+    ? <span className="research-chat-reference">{inner}</span>
+    : <Link className="research-chat-reference" to={card.data.href}>{inner}</Link>;
+  if (!paperHref) return primary;
+  return (
+    <div className="research-chat-reference-group">
+      {primary}
+      <Link
+        className="research-chat-reference-paper-link"
+        to={paperHref}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <span>{t("chat.openPaperPage")}</span>
+        <ExternalLink size={12} aria-hidden="true" />
+      </Link>
+    </div>
+  );
 }
 export function ChatDecisionDialog({ projectId, message, onClose }: { projectId: string; message: ProjectTeamChatMessage; onClose: () => void }) {
   const { t } = useI18n(); const client = useQueryClient(); const actor = useAuthStore(s => s.user?.id); const [decision, setDecision] = useState(""); const [rationale, setRationale] = useState(""); const key = useRef(crypto.randomUUID());

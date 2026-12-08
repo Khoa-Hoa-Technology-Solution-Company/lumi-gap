@@ -105,6 +105,10 @@ function safeSourceUrl(value?: string | null) {
   try { const url = new URL(value ?? ""); return ["https:", "http:"].includes(url.protocol) ? url.href : null; } catch { return null; }
 }
 
+function safeInternalPaperHref(value?: string | null) {
+  return typeof value === "string" && /^\/papers\/[A-Za-z0-9_-]+$/.test(value) ? value : null;
+}
+
 /** One grant-scoped reader and conversation, reused in Resources, Support and Paper Detail. */
 export function MentorSharedPaper({ projectId, accessId, resource, version = 0, initiallyOpen = false, commentsOnly = false, embedded = false, context }: { projectId: string; accessId: string; resource: MentorResourceSummary; version?: number; initiallyOpen?: boolean; commentsOnly?: boolean; embedded?: boolean; context?: ReactNode }) {
   const { t } = useI18n();
@@ -121,13 +125,40 @@ export function MentorSharedPaper({ projectId, accessId, resource, version = 0, 
   });
   const paper = document.data?.paper;
   const originalUrl = safeSourceUrl(paper?.originalUrl);
+  const paperDetailHref = safeInternalPaperHref(paper?.paperHref);
   const content = open && <div className="mt-4 space-y-5">
     {document.isLoading ? <p role="status">{t("Đang tải tài liệu…")}</p> : document.error ? <div role="alert"><p>{t("Tài liệu không còn được chia sẻ hoặc kết nối bị gián đoạn.")}</p><Button size="sm" variant="outline" onClick={() => void document.refetch()}>{t("Thử lại")}</Button></div> : document.data && <>
       {!commentsOnly && <>
         {paper && <div className="space-y-1 text-sm text-muted-foreground">{!context && paper.authors.length > 0 && <p>{paper.authors.join(", ")}{paper.publicationYear ? ` · ${paper.publicationYear}` : ""}</p>}{!context && !paper.authors.length && paper.publicationYear ? <p>{paper.publicationYear}</p> : null}{paper.doi && <p className="break-all">DOI: {paper.doi}</p>}{paper.source && <p>{paper.source}</p>}</div>}
         {document.data.message && <div className="rounded-md bg-muted/50 px-4 py-3"><h3 className="text-sm font-medium">{t("Lời nhắn từ nhóm")}</h3><p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6">{document.data.message}</p></div>}
         <div><h3 className="mb-2 text-sm font-semibold">{t("Tóm tắt")}</h3><p className="max-w-prose whitespace-pre-wrap break-words text-sm leading-7">{document.data.content}</p></div>
-        {originalUrl && <a href={originalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2"><span>{t("Xem bài báo gốc")}</span><ExternalLink size={14} aria-hidden="true" /></a>}
+        {(paperDetailHref || originalUrl) && (
+          <div className="flex flex-wrap items-center gap-4">
+            {paperDetailHref && (
+              <Link
+                to={paperDetailHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2"
+              >
+                <BookOpen size={14} aria-hidden="true" />
+                <span>{t("Mở trang bài báo")}</span>
+                <ExternalLink size={13} aria-hidden="true" />
+              </Link>
+            )}
+            {originalUrl && (
+              <a
+                href={originalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`inline-flex items-center gap-1.5 text-sm font-medium underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 ${paperDetailHref ? "text-muted-foreground hover:text-primary" : "text-primary"}`}
+              >
+                <span>{t("Xem bài báo gốc")}</span>
+                <ExternalLink size={14} aria-hidden="true" />
+              </a>
+            )}
+          </div>
+        )}
         {document.data.hasPdf ? <div className="min-w-0 rounded-md border p-2">{pdf.isLoading ? <p role="status">{t("Đang tải PDF…")}</p> : pdf.error ? <div role="alert"><p>{t("Không thể tải PDF được chia sẻ.")}</p><Button size="sm" variant="outline" onClick={() => void pdf.refetch()}>{t("Thử lại")}</Button></div> : pdf.data && <Suspense fallback={<p role="status">{t("Đang tải PDF…")}</p>}><PaperPdfPreview key={resource.id} blob={pdf.data} zoomable /></Suspense>}</div> : <p className="text-sm text-muted-foreground">{t("Chưa có PDF được chia sẻ. Bạn có thể đọc tóm tắt và xem nguồn bài báo.")}</p>}
       </>}
       <section className="space-y-3 border-t pt-4" aria-label={t("Góp ý cho nhóm")}>
@@ -535,6 +566,7 @@ export function MentorSharedResourceInbox({ projectId: scopeProjectId, hideHeadi
                 mentorWorkspaceDestination(`/review-requests/${encodeURIComponent(singleReview.requestId)}`), returnTo,
               ) : null;
               const explicitShare = !item.sourceKinds || item.sourceKinds.includes("EXPLICIT_SHARE");
+              const paperDetailHref = item.resource.kind === "PAPER" ? safeInternalPaperHref(item.resource.paper?.paperHref) : null;
 
               const sectionDisplay =
                 item.resource.kind === "MANUSCRIPT" && item.resource.sectionKey
@@ -567,6 +599,10 @@ export function MentorSharedResourceInbox({ projectId: scopeProjectId, hideHeadi
                     <div className="mentor-res-title-line">
                       {manuscriptReadHref ? (
                         <Link to={manuscriptReadHref} className="mentor-res-title">
+                          {item.resource.title}
+                        </Link>
+                      ) : paperDetailHref ? (
+                        <Link to={paperDetailHref} target="_blank" rel="noopener noreferrer" className="mentor-res-title">
                           {item.resource.title}
                         </Link>
                       ) : (
@@ -638,6 +674,15 @@ export function MentorSharedResourceInbox({ projectId: scopeProjectId, hideHeadi
                           onClick={() => setActiveReader(item)}
                         >
                           <span>{manuscriptReadHref ? t("mentorWorkspace.sharedSnapshot") : t(primaryCtaLabelKey(item))}</span>
+                        </Button>
+                      )}
+
+                      {paperDetailHref && (
+                        <Button asChild size="sm" variant="ghost" className="h-8 gap-1.5 text-xs">
+                          <Link to={paperDetailHref} target="_blank" rel="noopener noreferrer">
+                            <span>{t("Trang bài báo")}</span>
+                            <ExternalLink size={13} aria-hidden="true" />
+                          </Link>
                         </Button>
                       )}
 

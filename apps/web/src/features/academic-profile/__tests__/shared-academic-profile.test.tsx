@@ -469,7 +469,7 @@ describe("shared academic profile presentation and editing", () => {
     });
     await render(<AcademicProfileView profile={own} editableProfile={own} />, "/profile?tab=portfolio");
     expect(container.textContent).toContain("Secure Static Analysis Study");
-    expect(container.textContent).toContain("profileRedesign.portfolio.role.MENTOR");
+    expect(container.textContent).toContain("Mentor");
     expect(container.textContent).toContain("Methodology guidance");
   });
 

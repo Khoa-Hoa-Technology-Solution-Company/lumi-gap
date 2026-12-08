@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import type { IProject } from "@trend/shared-types";
 import { PublicProjectView } from "../components/public-project-view";
@@ -30,18 +31,18 @@ const baseProject: IProject = {
 };
 
 describe("PublicProjectView", () => {
-  it("renders title, summary, research areas, and Markdown README.md", () => {
+  it("renders the approved introduction and omits the workspace README",  () => {
     const container = document.createElement("div");
     const root = createRoot(container);
     try {
       act(() => {
-        root.render(<PublicProjectView project={baseProject} />);
+        root.render(<MemoryRouter><PublicProjectView project={baseProject} /></MemoryRouter>);
       });
       expect(container.querySelector("h1")?.textContent).toBe("LumiGap");
       expect(container.textContent).toContain("Short public summary");
-      expect(container.textContent).toContain("README.md");
-      expect(container.querySelector(".project-readme-content h1")?.textContent).toBe("LumiGap Overview");
-      expect(container.querySelector(".project-readme-content strong")?.textContent).toBe("public README");
+      expect(container.textContent).toContain("Computer Science");
+      expect(container.textContent).not.toContain("README.md");
+      expect(container.textContent).not.toContain("LumiGap Overview");
     } finally {
       act(() => root.unmount());
     }

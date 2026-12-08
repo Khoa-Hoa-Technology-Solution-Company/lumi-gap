@@ -208,6 +208,7 @@ describe("Balanced Re-screening Governance & Proposal Policy", () => {
     expect(REVIEWER_SELF_RESCREEN_WINDOW_HOURS).toBe(48);
 
     const allowed = evaluateRescreenRestrictions({
+      roundNumber: 1,
       priorRescreenCount: 0,
       downstreamUsed: false,
       finalizedAt: new Date(now.getTime() - 12 * 3600000),
@@ -216,6 +217,7 @@ describe("Balanced Re-screening Governance & Proposal Policy", () => {
     expect(allowed).toEqual([]);
 
     const restricted = evaluateRescreenRestrictions({
+      roundNumber: 2,
       priorRescreenCount: 1,
       downstreamUsed: true,
       finalizedAt: new Date(now.getTime() - 72 * 3600000),

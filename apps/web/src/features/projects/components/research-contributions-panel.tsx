@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { FileText, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import type { ResearchContributionRecord } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -48,15 +48,17 @@ export function ResearchContributionsPanel({ projectId, manuscript = false, read
   const showRecords=!manuscript || Boolean(scopeKey);
   if (supplement && visibleData) return <ContributionEditor projectId={projectId} currentUserId={visibleData.currentActorId} readOnly={readOnly} mentorView={visibleData.mentorScoped} suggestedRoles={supplement.suggestedRoles} close={() => setSupplement(null)} saved={record => { setSupplement(null); const next = new URLSearchParams(params); next.set("contributionTab", "declarations"); next.set("contributionId", record.id); setParams(next); }} initialWork={{ sourceRecord: supplement.sourceRecord, title: supplement.description.slice(0, 200) || t("Recorded research work"), description: supplement.description, workDate: supplement.createdAt, source: "WORKSPACE", participants: [{ userId: supplement.actor.id, roles: [] }], evidenceRefs: [...(supplement.sourceRecord ? [supplement.sourceRecord] : []), ...(supplement.link && !(supplement.link.id === supplement.sourceRecord?.id && supplement.link.kind === supplement.sourceRecord.kind) ? [supplement.link] : [])] }} />;
   return <section data-no-i18n className="contribution-section research-contribution-panel">
-    <p className="contribution-note">{t("researchContribution.evidenceHint")}</p>
+    {showRecords && <p className="contribution-note">{t("researchContribution.evidenceHint")}</p>}
     {visibleData?.mentorScoped ? <Link className="coord-inline-link" to={pathname==="/mentor-workspace"?mentorWorkspaceDestination(declarationHref):declarationHref}>{t("researchContribution.declareExternal")}</Link> : null}
     {(manuscript || !!visibleData?.total || person || kind) && <div className="contribution-filters">
       {manuscript ? <label>{t("researchContribution.manuscript")}<select value={scopeKey} onChange={e=>selectScope(e.target.value)}><option value="">{t("researchContribution.chooseManuscript")}</option>{visibleData?.manuscripts.map(scope=><option key={scope.key} value={scope.key}>{scope.title}</option>)}</select></label> : null}
-      <label>{t("researchContribution.participants")}<select value={kind} onChange={e=>{setKind(e.target.value);setPage(1);}}><option value="">{t("researchContribution.allParticipants")}</option><option value="MEMBER">{t("researchContribution.MEMBER")}</option><option value="MENTOR">{t("researchContribution.MENTOR")}</option></select></label>
-      <Button type="button" variant={person && person===visibleData?.currentActorId ? "secondary" : "outline"} disabled={!visibleData} onClick={()=>{setPerson(person ? "" : visibleData!.currentActorId);setPage(1);}}>{t(person ? "researchContribution.allParticipants" : "My contributions")}</Button>
-      {person ? <Button variant="ghost" onClick={()=>{setPerson("");setPage(1);}}>{t("Clear filters")}</Button> : null}
+      {showRecords && <>
+        <label>{t("researchContribution.participants")}<select value={kind} onChange={e=>{setKind(e.target.value);setPage(1);}}><option value="">{t("researchContribution.allParticipants")}</option><option value="MEMBER">{t("researchContribution.MEMBER")}</option><option value="MENTOR">{t("researchContribution.MENTOR")}</option></select></label>
+        <Button type="button" variant={person && person===visibleData?.currentActorId ? "secondary" : "outline"} disabled={!visibleData} onClick={()=>{setPerson(person ? "" : visibleData!.currentActorId);setPage(1);}}>{t(person ? "researchContribution.allParticipants" : "My contributions")}</Button>
+        {person ? <Button variant="ghost" onClick={()=>{setPerson("");setPage(1);}}>{t("Clear filters")}</Button> : null}
+      </>}
     </div>}
-    {result.isLoading ? <WorkspaceLoading /> : result.isError ? <WorkspaceError error={result.error} retry={()=>void result.refetch()} /> : !showRecords ? <div className="contribution-empty"><FileText aria-hidden="true" /><h3>{t("researchContribution.chooseManuscript")}</h3><p>{t("researchContribution.manuscriptHint")}</p></div> : <>
+    {result.isLoading ? <WorkspaceLoading /> : result.isError ? <WorkspaceError error={result.error} retry={()=>void result.refetch()} /> : !showRecords ? <p className="text-sm text-muted-foreground">{t("researchContribution.manuscriptHint")}</p> : <>
       <div className="research-contribution-profiles" aria-label={t("researchContribution.profiles")}>
         {(["MEMBER","MENTOR"] as const).map(group=>{
           const profiles=visibleData?.profiles.filter(profile=>profile.participantKind===group) ?? [];

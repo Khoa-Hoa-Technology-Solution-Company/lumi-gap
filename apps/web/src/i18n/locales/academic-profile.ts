@@ -1064,7 +1064,7 @@ export const academicProfileStrings = {
     ...en,
     "profileRedesign.tab.overview": "Overview",
     "profileRedesign.tab.academic": "Academic profile",
-    "profileRedesign.tab.portfolio": "Research works",
+    "profileRedesign.tab.portfolio": "Research Portfolio",
     "profileRedesign.tab.collaboration": "Collaboration",
     "profileRedesign.demoBadge": "Demo account",
     "profileRedesign.demoTooltip": "This is a sample demonstration account and does not represent a real person or institution.",
@@ -1168,7 +1168,7 @@ export const academicProfileStrings = {
   vi: {
     "profileRedesign.tab.overview": "Tổng quan",
     "profileRedesign.tab.academic": "Hồ sơ học thuật",
-    "profileRedesign.tab.portfolio": "Công trình nghiên cứu",
+    "profileRedesign.tab.portfolio": "Hồ sơ nghiên cứu",
     "profileRedesign.tab.collaboration": "Hợp tác",
     "profileRedesign.demoBadge": "Tài khoản mẫu (Demo)",
     "profileRedesign.demoTooltip": "Đây là tài khoản mẫu minh họa, không đại diện cho cá nhân hoặc tổ chức thật.",

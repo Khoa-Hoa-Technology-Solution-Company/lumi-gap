@@ -6,7 +6,7 @@ import { githubService } from "../github/github.service.js";
 function githubLink(item: ContributionExternalEvidence) {
   if (!URL.canParse(item.url)) return;
   const url = new URL(item.url);
-  if (url.origin !== "https://github.com" || !item.url.startsWith("https://github.com/") || url.port) return;
+  if (url.hostname !== "github.com" || url.protocol !== "https:" || url.username || url.password || url.port) return;
   const [owner, name, kind, ref, ...rest] = url.pathname.split("/").filter(Boolean);
   const repository = githubRepository.safeParse(`${owner}/${name}`);
   if (!repository.success) return { repository: "", path: "" };

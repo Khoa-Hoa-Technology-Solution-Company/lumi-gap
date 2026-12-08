@@ -41,7 +41,7 @@ export interface MentorAccessPolicy { id: string; requestId: string; relationshi
 export function mentorAllowsDirectAssignment(policy: { preset: string; permissions: readonly string[] }): boolean {
   return policy.permissions.includes("MENTOR_CHAT") && (policy.preset === "ADVISOR" || policy.permissions.includes("TASKS_ASSIGN"));
 }
-export interface MentorPaperMetadata { authors: string[]; publicationYear: number; doi: string | null; source: string | null; originalUrl: string | null }
+export interface MentorPaperMetadata { authors: string[]; publicationYear: number; doi: string | null; source: string | null; originalUrl: string | null; paperHref?: string | null }
 export interface MentorSharedResource extends MentorShareInput { message?: string | null; paper?: MentorPaperMetadata | null; canUnshare?: boolean; hasPdf?: boolean; accessMode?: MentorPaperAccessMode | null; canComment?: boolean; id: string; createdAt: string; revokedAt: string | null }
 export type MentorResourceSummary = Omit<MentorSharedResource, "content">;
 export interface MentorRelatedTaskSummary {

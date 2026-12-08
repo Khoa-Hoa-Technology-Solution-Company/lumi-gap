@@ -38,15 +38,18 @@ export function UnifiedContributionList({ projectId, currentUserId, readOnly, me
   const create = !readOnly && params.get("newContribution") === "1";
   const projectCode = encodeURIComponent(projectId);
   const dateFormatter = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
+  const dateOnlyFormatter = new Intl.DateTimeFormat(language, { dateStyle: "medium" });
 
+  const showPersonFilter = !pending && !mine;
   const query = {
-    view: "WORK", page, pageSize: 20, q: search || undefined,
+    view: "WORK", includeProfiles: "false", page, pageSize: 20, q: search || undefined,
     mine: mine ? "true" : undefined, origin: origin || undefined,
     memberId: memberId || undefined, workCategory: filters.category || undefined,
     state: filters.state || undefined, role: creditRole || undefined,
     artifactKind: params.get("artifactKind") || undefined, artifactId: params.get("artifactId") || undefined,
   };
   const work = useWorkspaceResource(projectId, "research-contributions", () => contributionsApi.research(projectId, query), query, !pending);
+  const contributorRoster = useWorkspaceResource(projectId, "research-contribution-people", () => contributionsApi.researchPeople(projectId), null, showPersonFilter);
   const pendingQuery = { filter: "PENDING", q: query.q, page, pageSize: 20, memberId: memberId || undefined };
   const needsReview = useWorkspaceResource(projectId, "work-contributions", () => contributionsApi.work(projectId, pendingQuery), pendingQuery, pending && !readOnly);
   const summary = useWorkspaceResource(projectId, "contribution-summary", () => contributionsApi.summary(projectId), null, !readOnly);
@@ -55,7 +58,8 @@ export function UnifiedContributionList({ projectId, currentUserId, readOnly, me
   const linkedEdit = params.get("editContribution") === "1" && detailRecord?.canManage && detailRecord.status === "DRAFT" ? detailRecord : null;
   const activeEditor = !readOnly && (create || supplement || correction || linkedEdit);
   const data = pending ? needsReview : work;
-  const people = work.isError ? [] : work.data?.profiles ?? [];
+  const people = contributorRoster.isError ? [] : contributorRoster.data ?? [];
+  const loadingResults = data.isLoading || data.isPlaceholderData || filters.q.trim() !== search;
   const pendingCount = summary.isError ? 0 : summary.data?.pendingForViewer ?? 0;
 
   function changeParams(change: (next: URLSearchParams) => void, replace = false) {
@@ -98,11 +102,19 @@ export function UnifiedContributionList({ projectId, currentUserId, readOnly, me
     return t(contributionStatusLabels[record.status] ?? "contributionFlow.declared");
   }
 
-  function row(key: string, label: string, meta: string, state: string, onOpen: () => void) {
+  function statusTone(record: ResearchContributionRecord): string {
+    if (record.sourceType !== "CONTRIBUTION") return "recorded";
+    if (record.status === "DISPUTED" || record.status === "NEEDS_CHANGES") return "attention";
+    if (record.independentlyAcknowledged || record.status === "ACCEPTED") return "confirmed";
+    if (record.status === "SUBMITTED") return "pending";
+    return "declared";
+  }
+
+  function row(key: string, label: string, meta: string, state: string, onOpen: () => void, tone = "recorded") {
     return <li key={key}>
       <button type="button" className="contribution-feed-row" onClick={onOpen}>
         <span className="min-w-0"><strong>{label}</strong><small>{meta}</small></span>
-        <span className="contribution-feed-state">{state}<ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden="true" /></span>
+        <span className="contribution-feed-state"><span className={`contribution-status-pill contribution-status-pill--${tone}`}>{state}</span><ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden="true" /></span>
       </button>
     </li>;
   }
@@ -126,13 +138,46 @@ export function UnifiedContributionList({ projectId, currentUserId, readOnly, me
       <button type="button" aria-current={!mine && !pending ? "page" : undefined} onClick={() => selectView("work")}>{t("All")}</button>
       <button type="button" aria-current={mine ? "page" : undefined} onClick={() => selectView("my")}>{t("contributionFlow.mine")}</button>
       {!readOnly && <button type="button" aria-current={pending ? "page" : undefined} onClick={() => selectView("pending")}>{t("contributionFlow.pending")}{pendingCount > 0 ? " (" + pendingCount + ")" : ""}</button>}
+      {!pending && !mentorView && (
+        <button
+          type="button"
+          className="ml-auto text-xs"
+          aria-pressed={origin === "DECLARED"}
+          onClick={() => {
+            setPage(1);
+            changeParams(next => {
+              next.set("contributionTab", mine ? "my" : "work");
+              if (origin === "DECLARED") next.delete("contributionOrigin");
+              else next.set("contributionOrigin", "DECLARED");
+            });
+          }}
+        >
+          {t("contributionFlow.declarationsOnly")}
+        </button>
+      )}
       {mentorView && !readOnly && <Button type="button" size="sm" onClick={() => changeParams(next => next.set("newContribution", "1"))}>{t("contributionFlow.create")}</Button>}
     </nav>
     <div className="contribution-feed-filters">
       <label className="contribution-feed-search">{t("Search contributions")}<input type="search" maxLength={200} value={filters.q} onChange={e => { setFilters({ ...filters, q: e.target.value }); setPage(1); }} /></label>
-      {!pending && !mine && people.length > 0 && <label>{t("contributionFlow.person")}<select value={memberId} onChange={e => { setPage(1); changeParams(next => { if (e.target.value) next.set("memberId", e.target.value); else next.delete("memberId"); }); }}>
-        <option value="">{t("All")}</option>{people.map(person => <option key={person.id + person.participantKind} value={person.id}>{person.name}</option>)}
-      </select></label>}
+      {showPersonFilter && <label>{t("contributionFlow.person")}
+        <select value={memberId} aria-busy={contributorRoster.isLoading} onChange={event => {
+          const selected = event.target.value;
+          setPage(1);
+          changeParams(next => {
+            if (selected) next.set("memberId", selected);
+            else next.delete("memberId");
+          });
+        }}>
+          <option value="">{t(contributorRoster.isLoading ? "contributionFlow.loadingPeople" : "All")}</option>
+          {memberId && !people.some(person => person.id === memberId) && <option value={memberId}>{t("Current selection")}</option>}
+          {people.map(person => <option key={person.id} value={person.id}>
+            {person.formerMember ? t("contributionFlow.formerPerson", { name: person.name }) : person.name}
+          </option>)}
+        </select>
+      </label>}
+      {showPersonFilter && contributorRoster.isError && (
+        <Button type="button" variant="ghost" size="sm" className="self-end" onClick={() => void contributorRoster.refetch()}>{t("contributionFlow.retryPeople")}</Button>
+      )}
       {!pending && <label>{t("contributionFlow.workType")}<select value={filters.category} onChange={e => { setFilters({ ...filters, category: e.target.value }); setPage(1); }}>
         <option value="">{t("All")}</option>{contributionCategories.map(category => <option key={category} value={category}>{t(CONTRIBUTION_CATEGORY_META[category].title)}</option>)}
       </select></label>}
@@ -146,22 +191,22 @@ export function UnifiedContributionList({ projectId, currentUserId, readOnly, me
     {!pending && creditRole && <div className="flex flex-wrap items-center gap-2">
       <Button type="button" size="sm" variant="ghost" onClick={() => changeParams(next => next.delete("creditRole"))}>{t("contributionFlow.clearRole")}</Button>
     </div>}
-    {data.isLoading ? <WorkspaceLoading /> : data.isError ? <WorkspaceError error={data.error} retry={() => void data.refetch()} /> : !data.data?.items.length ? (
+    {loadingResults ? <WorkspaceLoading /> : data.isError ? <WorkspaceError error={data.error} retry={() => void data.refetch()} /> : !data.data?.items.length ? (
       <p className="contribution-empty">{t(pending ? "contributionFlow.noPending" : filters.q || filters.state || filters.category || memberId || origin || creditRole ? "contributionFlow.noMatches" : "contributionFlow.noWork")}</p>
     ) : <ul className="contribution-feed-list">
       {pending ? needsReview.data?.items.map(item =>
         row(item.id, item.title, [item.participants.map(person => person.name).join(", "),
           t(CONTRIBUTION_CATEGORY_META[item.category ?? inferContributionCategoryFromRoles(item.participants.flatMap(person => person.roles))].title),
-          dateFormatter.format(new Date(item.workDate))].filter(Boolean).join(" · "),
-          t(item.reviewActions.includes("ACKNOWLEDGE") ? "contributionFlow.ackMine" : "contributionFlow.reviewWork"), () => openDeclaration(item.id))
+          dateOnlyFormatter.format(new Date(item.workDate))].filter(Boolean).join(" · "),
+          t(item.reviewActions.includes("ACKNOWLEDGE") ? "contributionFlow.ackMine" : "contributionFlow.reviewWork"), () => openDeclaration(item.id), "pending")
       ) : work.data?.items.map(record =>
         row(record.id, title(record), [(record.participants ?? [record.actor]).map(person => person.name).join(", "),
           t(record.workCategory ? CONTRIBUTION_CATEGORY_META[record.workCategory].title : activityLabels[record.category]),
-          dateFormatter.format(new Date(record.createdAt))].filter(Boolean).join(" · "), status(record),
-        () => record.sourceType === "CONTRIBUTION" ? openDeclaration(record.sourceId) : setSelectedActivity(record))
+          (record.sourceType === "CONTRIBUTION" ? dateOnlyFormatter : dateFormatter).format(new Date(record.createdAt))].filter(Boolean).join(" · "), status(record),
+        () => record.sourceType === "CONTRIBUTION" ? openDeclaration(record.sourceId) : setSelectedActivity(record), statusTone(record))
       )}
     </ul>}
-    <WorkspacePager data={data.data} page={page} onPage={setPage} />
+    <WorkspacePager data={loadingResults || data.isError ? undefined : data.data} page={page} onPage={setPage} />
     {!mentorView && <nav className="flex flex-wrap gap-x-4 gap-y-2 pt-2 text-sm" aria-label={t("researchContribution.more")}>
       <Link className="coord-inline-link" to={"/projects/" + projectCode + "?tab=contributions&contributionTab=activity"}>{t("researchContribution.activity")}</Link>
       <Link className="coord-inline-link" to={"/projects/" + projectCode + "?tab=contributions&contributionTab=history"}>{t("contributionFlow.personalHistory")}</Link>

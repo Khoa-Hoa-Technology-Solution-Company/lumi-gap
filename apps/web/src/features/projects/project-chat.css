@@ -1141,11 +1141,44 @@ a.research-chat-reference:hover {
   color: hsl(var(--muted-foreground));
 }
 
-.project-chat-bubble > .research-chat-reference {
+.project-chat-bubble > .research-chat-reference,
+.project-chat-bubble > .research-chat-reference-group > .research-chat-reference {
   padding: 7px 9px;
 }
 
-.project-chat-message .project-chat-bubble > .research-chat-reference + p {
+.research-chat-reference-group {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  max-width: 440px;
+}
+
+.research-chat-reference-paper-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  padding: 2px 4px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  color: hsl(var(--primary));
+  text-decoration: none;
+  transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+
+.research-chat-reference-paper-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.research-chat-reference-paper-link:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+.project-chat-message .project-chat-bubble > .research-chat-reference + p,
+.project-chat-message .project-chat-bubble > .research-chat-reference-group + p {
   margin-top: 6px;
 }
 

@@ -10,7 +10,7 @@ import { ContributionIntegrityIssues } from "../components/contribution-integrit
 import { ProjectContributionsWorkspace } from "../components/project-contributions-workspace";
 import { researchContributionEn, researchContributionVi } from "@/i18n/locales/research-contribution";
 
-const mocks=vi.hoisted(()=>({research:vi.fn(),statement:vi.fn(),artifact:vi.fn(),activity:vi.fn(),summary:vi.fn(),overview:vi.fn(),work:vi.fn(),cases:vi.fn()}));
+const mocks=vi.hoisted(()=>({research:vi.fn(),researchPeople:vi.fn(),statement:vi.fn(),artifact:vi.fn(),activity:vi.fn(),summary:vi.fn(),overview:vi.fn(),work:vi.fn(),cases:vi.fn()}));
 vi.mock("../api/contributions.api",()=>({contributionsApi:mocks}));
 vi.mock("../api/projects.api",()=>({projectsApi:{integrityCases:mocks.cases}}));
 vi.mock("@/stores/auth-store",()=>({useAuthStore:(select:(state:unknown)=>unknown)=>select({user:{id:"me"}})}));
@@ -20,6 +20,7 @@ vi.mock("@/i18n",()=>({useI18n:()=>({language:"en",t:(key:string,params:Record<s
 let root:Root,host:HTMLDivElement,client:QueryClient,data:ResearchContributionResult;
 beforeEach(()=>{
   vi.clearAllMocks();vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);
+  mocks.researchPeople.mockResolvedValue([]);
   mocks.summary.mockResolvedValue({totalRecords:0,independentlyAcknowledged:0,pendingForViewer:0}); mocks.overview.mockResolvedValue({people:[],distinctArtifactCount:0});
   data={items:[{id:"REVIEW:r1",projectId:"p",actor:{id:"mentor",name:"Actual mentor"},participantKind:"MENTOR",type:"MENTOR_REVIEW_SUBMITTED",category:"MANUSCRIPT",description:"Explain your methodology with a comparison group.",createdAt:"2026-11-17T09:00:00Z",provenance:"SYSTEM_RECORDED",sourceType:"HUMAN_REVIEW",sourceId:"r1",manuscriptKeys:["SUBMISSION:s1"],manuscriptVersionId:"v1",artifactVersion:1,link:null,suggestedRoles:["WRITING_REVIEW_EDITING"],declaredRoles:[],status:"RECORDED",evidence:""}],
     profiles:[{id:"mentor",name:"Actual mentor",participantKind:"MENTOR",recordCount:1,suggestedRoles:["WRITING_REVIEW_EDITING"]},{id:"me",name:"Actual student",participantKind:"MEMBER",recordCount:0,suggestedRoles:[]}],manuscripts:[{key:"SUBMISSION:s1",title:"Actual manuscript",kind:"SUBMISSION"}],currentActorId:"me",mentorScoped:false,total:1,page:1,pageSize:20,hasNext:false};
@@ -34,6 +35,42 @@ it("uses the three contribution, integrity and credit sections",async()=>{
   const tabs=host.querySelector(".contribution-tabs")!;expect(tabs.querySelectorAll("button")).toHaveLength(3);expect(tabs.querySelector('[aria-current="page"]')?.textContent).toBe("Contributions");expect(tabs.textContent).not.toContain("allocation");
   expect(tabs.textContent).toContain("Research integrity");expect(tabs.textContent).toContain("Credit recognition");expect(tabs.textContent).not.toContain("Contribution recognition");expect(host.textContent).not.toContain("100%");
 });
+it("shows former contributors before the work feed loads and keeps the contributor filter when switching people", async () => {
+  const finish = { initial: (_result: ResearchContributionResult) => {}, next: (_result: ResearchContributionResult) => {} };
+  mocks.research.mockImplementationOnce(() => new Promise<ResearchContributionResult>(resolve => { finish.initial = resolve; }));
+  mocks.researchPeople.mockResolvedValue([
+    { id: "left", name: "Former researcher", formerMember: true },
+    { id: "removed", name: "Removed researcher", formerMember: true },
+  ]);
+
+  await mount(<ProjectContributionsWorkspace projectId="p" currentUserId="me" isOwner readOnly={false}/>,
+    "/projects/p?tab=contributions&memberId=left");
+  const select = host.querySelector<HTMLSelectElement>(".contribution-feed-filters label:nth-child(2) select")!;
+  expect(select.value).toBe("left");
+  expect(select.textContent).toContain("Removed researcher (former member)");
+  expect(host.querySelector(".coord-loading")).not.toBeNull();
+  expect(mocks.research).toHaveBeenLastCalledWith("p", expect.objectContaining({ view: "WORK", includeProfiles: "false", memberId: "left" }));
+
+  await act(async () => finish.initial(data));
+  await settle();
+  expect(host.textContent).toContain("Actual mentor");
+
+  mocks.research.mockImplementationOnce(() => new Promise<ResearchContributionResult>(resolve => { finish.next = resolve; }));
+  await act(async () => {
+    select.value = "removed";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(mocks.research).toHaveBeenLastCalledWith("p", expect.objectContaining({ memberId: "removed", page: 1 }));
+  expect(select.value).toBe("removed");
+  expect(host.textContent).not.toContain("Actual mentor");
+  expect(mocks.researchPeople).toHaveBeenCalledTimes(1);
+
+  await act(async () => finish.next({ ...data, items: [], total: 0 }));
+  await settle();
+  expect(host.textContent).toContain("No work matches the filters.");
+  expect(select.value).toBe("removed");
+});
+
 it("separates mentors and members, identifies source provenance, and labels suggestions as unconfirmed",async()=>{
   await mount(<ResearchContributionsPanel projectId="p"/>);
   expect(host.querySelector(".research-contribution-profiles")?.textContent).toContain("Mentors / Supervisors");expect(host.querySelector(".research-contribution-profiles")?.textContent).toContain("Research members");expect(host.textContent).toContain("System recorded");expect(host.textContent).toContain("Suggested CRediT roles, not confirmed");expect(host.textContent).not.toContain("%");expect(host.textContent).not.toContain("First author");
@@ -45,8 +82,10 @@ it("filters by the real contributor rather than assignee and resets pagination",
 it("requires a manuscript selection and sends the selected scope to the backend",async()=>{
   await mount(<ResearchContributionsPanel projectId="p" manuscript/>);
   expect(host.textContent).not.toContain("Explain your methodology");expect(mocks.statement).not.toHaveBeenCalled();
+  expect(host.querySelectorAll("select")).toHaveLength(1);
   const select=host.querySelector<HTMLSelectElement>("select")!;await act(async()=>{select.value="SUBMISSION:s1";select.dispatchEvent(new Event("change",{bubbles:true}));});await settle();
   expect(mocks.research).toHaveBeenLastCalledWith("p",expect.objectContaining({scopeKey:"SUBMISSION:s1",page:1}));expect(host.textContent).toContain("Actual mentor");expect(host.textContent).toContain("A statement is available once");expect(host.textContent).not.toContain("Download contribution statement");
+  expect(host.querySelectorAll("select").length).toBeGreaterThan(1);
 });
 it("offers a statement only after backend-confirmed agreement without declaring authorship",async()=>{
   mocks.statement.mockResolvedValue({ready:true,statement:"Actual student: Methodology.",pendingCount:0,contributors:[],determinesAuthorship:false,scopeKey:"SUBMISSION:s1"});
@@ -93,6 +132,32 @@ it("links open attribution cases and clarification requests to their existing re
   expect(host.textContent).not.toContain("Unrelated security case");
   expect(host.querySelector('a[href*="section=audit"]')?.getAttribute("href")).toContain("#integrity-case-open");
   expect(host.querySelector('a[href*="contributionId=work"]')).not.toBeNull();
+});
+it("supports switching to Mine and toggling Declared only with semantic status badges", async () => {
+  data = {
+    ...data,
+    items: [
+      {
+        id: "DECLARED:d1:me", projectId: "p", actor: { id: "me", name: "Actual student" }, participantKind: "MEMBER",
+        type: "CONTRIBUTION_DECLARED", category: "MANUSCRIPT", title: "Submitted methodology writeup",
+        description: "Wrote and verified the methodology section.", createdAt: "2026-12-07T00:00:00+07:00",
+        provenance: "USER_DECLARED", sourceType: "CONTRIBUTION", sourceId: "d1", manuscriptKeys: [],
+        manuscriptVersionId: null, artifactVersion: 1, link: null, suggestedRoles: [], declaredRoles: ["METHODOLOGY"],
+        status: "SUBMITTED", evidence: "Draft notes", workCategory: "CONCEPTUALIZATION_METHODOLOGY",
+      },
+    ],
+    total: 1,
+  };
+  await mount(<ProjectContributionsWorkspace projectId="p" currentUserId="me" isOwner readOnly={false} />);
+  const mineBtn = [...host.querySelectorAll<HTMLButtonElement>(".contribution-feed-views button")].find(b => b.textContent === "Mine")!;
+  await act(async () => mineBtn.click());
+  await settle();
+  expect(mocks.research).toHaveBeenLastCalledWith("p", expect.objectContaining({ view: "WORK", mine: "true" }));
+  expect(host.querySelector(".contribution-status-pill--pending")).not.toBeNull();
+  const declaredOnlyBtn = [...host.querySelectorAll<HTMLButtonElement>(".contribution-feed-views button")].find(b => b.textContent === "Declared only")!;
+  await act(async () => declaredOnlyBtn.click());
+  await settle();
+  expect(mocks.research).toHaveBeenLastCalledWith("p", expect.objectContaining({ view: "WORK", mine: "true", origin: "DECLARED" }));
 });
 it("has complete Vietnamese translations with the same interpolation keys",()=>{
   for(const key of Object.keys(researchContributionEn) as (keyof typeof researchContributionEn)[]){expect(researchContributionVi[key]).toBeTruthy();expect([...researchContributionVi[key].matchAll(/{{([^}]+)}}/g)].map(x=>x[1])).toEqual([...researchContributionEn[key].matchAll(/{{([^}]+)}}/g)].map(x=>x[1]));}

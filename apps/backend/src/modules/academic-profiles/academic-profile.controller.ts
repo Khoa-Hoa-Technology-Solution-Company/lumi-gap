@@ -1,4 +1,6 @@
 import path from "node:path";
+import { z } from "zod";
+
 import type { Request, Response } from "express";
 import { FeaturedWorkOptionsQuerySchema, LecturerListQuerySchema, PublicForumActivityQuerySchema, VerificationListQuerySchema } from "./dto/academic-profile.schema.js";
 import { featuredWorkOptions } from "./academic-featured-works.service.js";
@@ -13,13 +15,20 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import { academicIdentityService } from "./academic-identity.service.js";
 import { auditService } from "../audit/audit.service.js";
 
+const portfolioPage = z.coerce.number().int().min(1).max(10000).default(1);
+function profileCachePolicy(res: Response) {
+  res.setHeader("Cache-Control", "private, no-store");
+  res.vary("Authorization");
+}
+
 export const academicProfileController = {
   async featuredWorkOptions(req: Request, res: Response) {
     const { kind, q } = FeaturedWorkOptionsQuerySchema.parse(req.query);
     res.json({ success: true, data: await featuredWorkOptions(req.user!.sub, kind, q) });
   },
   async mine(req: Request, res: Response) {
-    res.json({ success: true, data: await academicProfileService.getMine(req.user!.sub) });
+    profileCachePolicy(res);
+    res.json({ success: true, data: await academicProfileService.getMine(req.user!.sub, portfolioPage.parse(req.query.portfolioPage)) });
   },
   async updateMine(req: Request, res: Response) {
     res.json({ success: true, data: await academicProfileService.updateMine(req.user!.sub, req.body) });
@@ -38,16 +47,18 @@ export const academicProfileController = {
     res.status(204).send();
   },
   async publicProfile(req: Request, res: Response) {
+    profileCachePolicy(res);
     const preview = req.query.preview === "public" ? "public" : undefined;
-    res.json({ success: true, data: await academicProfileService.getPublic(req.params.userId as string, req.user?.sub, { preview }) });
+    res.json({ success: true, data: await academicProfileService.getPublic(req.params.userId as string, req.user?.sub, { preview, portfolioPage: portfolioPage.parse(req.query.portfolioPage) }) });
   },
   async forumActivity(req: Request, res: Response) {
     const { filter, page } = PublicForumActivityQuerySchema.parse(req.query);
     res.json({ success: true, data: await publicForumActivity(req.params.userId as string, filter, page, req.user?.sub, req.user?.role) });
   },
   async publicProfileByHandle(req: Request, res: Response) {
+    profileCachePolicy(res);
     const preview = req.query.preview === "public" ? "public" : undefined;
-    res.json({ success: true, data: await academicProfileService.getPublicByHandle(req.params.handle as string, req.user?.sub, { preview }) });
+    res.json({ success: true, data: await academicProfileService.getPublicByHandle(req.params.handle as string, req.user?.sub, { preview, portfolioPage: portfolioPage.parse(req.query.portfolioPage) }) });
   },
   async setPublicHandle(req: Request, res: Response) {
     res.json({ success: true, data: await academicProfileService.setPublicHandle(req.user!.sub, req.body.handle) });

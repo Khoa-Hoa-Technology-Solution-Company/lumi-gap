@@ -16,7 +16,7 @@ import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
 import { auditService } from "./audit.service.js";
 
-const SENSITIVE_KEY_PATTERN = /(password|secret|token|api[_-]?key|authorization|cookie|encrypted|rawcontent|latexsource|content_snapshot)/i;
+const SENSITIVE_KEY_PATTERN = /(password|secret|token|api[_-]?key|authorization|cookie|encrypted|rawcontent|latexsource|content_snapshot|storagekey|signedurl|externalurl|publicationurl|publisherfeedback)/i;
 
 const AUDIT_CATEGORY_EVENT_TYPES: Record<ProjectAuditEventCategory, readonly string[]> = {
   MEMBERSHIP: [

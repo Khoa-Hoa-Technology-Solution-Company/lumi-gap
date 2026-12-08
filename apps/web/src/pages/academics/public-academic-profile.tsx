@@ -40,7 +40,7 @@ export function PublicAcademicProfilePage() {
   }
 
   if (profile.publicHandle && !userId && location.pathname !== `/u/${profile.publicHandle}`) {
-    return <Navigate to={`/u/${profile.publicHandle}${preview ? "?preview=public" : ""}`} replace />;
+    return <Navigate to={`/u/${profile.publicHandle}${location.search}`} replace />;
   }
 
   const forumProfileBase = profile.publicHandle
@@ -49,7 +49,7 @@ export function PublicAcademicProfilePage() {
 
   return (
     <div data-no-i18n>
-      {preview ? (
+      {profile.ownerPublicPreview || profile.previewNotice ? (
         <div className="border-b border-border bg-muted/40">
           <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs sm:px-6 lg:px-8">
             <div className="flex items-center gap-2 text-foreground">
@@ -67,7 +67,7 @@ export function PublicAcademicProfilePage() {
               </span>
             </div>
             <Button asChild variant="outline" size="sm" className="h-7 gap-1.5 text-xs">
-              <Link to="/profile">
+              <Link to={searchParams.get("tab") === "portfolio" ? "/profile?tab=portfolio" : "/profile"}>
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{t("profileRedesign.backToMyProfile")}</span>
               </Link>
@@ -76,7 +76,7 @@ export function PublicAcademicProfilePage() {
         </div>
       ) : null}
 
-      <nav
+      {!profile.previewNotice && <nav
         className="mx-auto flex max-w-[1160px] flex-wrap justify-end gap-2 px-4 pt-4 sm:px-6 lg:px-8"
         aria-label={t("Member profile navigation")}
       >
@@ -86,8 +86,8 @@ export function PublicAcademicProfilePage() {
         <Button asChild variant="outline" size="sm">
           <Link to={`${forumProfileBase}/activity`}>{t("Forum activity")}</Link>
         </Button>
-      </nav>
-      <AcademicProfileView profile={profile} />
+      </nav>}
+      {!profile.previewNotice && <AcademicProfileView profile={profile} />}
     </div>
   );
 }

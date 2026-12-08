@@ -77,11 +77,11 @@ beforeEach(() => {
   accessApi.comment.mockResolvedValue({ id: "msg-1" });
   accessApi.markChatRead.mockResolvedValue({ messageId: "msg-1" });
   accessApi.chatReferences.mockResolvedValue([
-    { kind: "PAPER", id: paperId, title: "Graph RAG in Healthcare", subtitle: "Smith · 2025", href: `/mentor-workspace?view=project&projectId=${projectId}&tab=papers&mentorShare=s1` },
+    { kind: "PAPER", id: paperId, title: "Graph RAG in Healthcare", subtitle: "Smith · 2025", href: `/mentor-workspace?view=project&projectId=${projectId}&tab=papers&mentorShare=s1`, paperHref: `/papers/${paperId}` },
   ]);
   accessApi.chatReference.mockImplementation(async (_pid: string, _aid: string, ref: { kind: string; id: string }) => {
     if (ref.kind === "PAPER") {
-      return { kind: "PAPER", id: paperId, title: "Graph RAG in Healthcare", subtitle: "Smith · 2025", href: `/mentor-workspace?view=project&projectId=${projectId}&tab=papers&mentorShare=s1` };
+      return { kind: "PAPER", id: paperId, title: "Graph RAG in Healthcare", subtitle: "Smith · 2025", href: `/mentor-workspace?view=project&projectId=${projectId}&tab=papers&mentorShare=s1`, paperHref: `/papers/${paperId}` };
     }
     return { kind: "TASK", id: taskId, title: "Clean dataset", status: "IN_PROGRESS", subtitle: "Nguyễn Đình Thanh", href: "" };
   });
@@ -170,6 +170,10 @@ it("renders attached reference cards in mentor chat messages including read-only
   const paperLink = host.querySelector<HTMLAnchorElement>(`a.research-chat-reference[href*="mentorShare=s1"]`);
   expect(paperLink).not.toBeNull();
   expect(paperLink!.textContent).toContain("Graph RAG in Healthcare");
+  const paperDetailLink = host.querySelector<HTMLAnchorElement>(`a.research-chat-reference-paper-link[href="/papers/${paperId}"]`);
+  expect(paperDetailLink).not.toBeNull();
+  expect(paperDetailLink!.target).toBe("_blank");
+  expect(paperDetailLink!.textContent).toContain("chat.openPaperPage");
   expect(host.textContent).toContain("Nhóm xem bài này nhé");
 
   // Task with empty href renders as a non-link summary card without duplicating the omitted fallback body

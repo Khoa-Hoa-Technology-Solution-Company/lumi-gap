@@ -79,6 +79,10 @@ export const academicProfileApi = {
     const response = await api.get(API_ROUTES.academicProfiles.me);
     return response.data.data;
   },
+  async portfolioPage(portfolioPage: number): Promise<AcademicProfile> {
+    const response = await api.get(API_ROUTES.academicProfiles.me, { params: { portfolioPage } });
+    return response.data.data;
+  },
   async update(input: UpdateAcademicProfileDetailsRequest): Promise<AcademicProfile> {
     const response = await api.patch(API_ROUTES.academicProfiles.me, input);
     return response.data.data;
@@ -215,9 +219,9 @@ export const academicProfileApi = {
     const response = await api.post(API_ROUTES.academicProfiles.institutionalEmailVerify, { code, email });
     return response.data.data;
   },
-  async publicProfile(userId: string, options?: { preview?: "public" }): Promise<PublicAcademicProfile> {
+  async publicProfile(userId: string, options?: { preview?: "public"; portfolioPage?: number }): Promise<PublicAcademicProfile> {
     const response = await api.get(API_ROUTES.academicProfiles.public(userId), {
-      params: options?.preview ? { preview: options.preview } : undefined,
+      params: options,
     });
     return response.data.data;
   },

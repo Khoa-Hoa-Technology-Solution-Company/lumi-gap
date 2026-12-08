@@ -50,6 +50,7 @@ services:
     env_file: .env
     environment:
       NODE_ENV: production
+      PERSISTENCE_PROVIDER: postgresql
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://default:${REDIS_PASSWORD}@redis:6379
       MANUSCRIPT_COMPILER_URL: http://manuscript-compiler:8020

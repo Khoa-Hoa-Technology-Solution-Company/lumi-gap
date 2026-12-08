@@ -16,6 +16,7 @@ export const RESCREEN_PROPOSAL_APPROVED_AUDIT = "RESCREEN_PROPOSAL_APPROVED";
 export const RESCREEN_PROPOSAL_DECLINED_AUDIT = "RESCREEN_PROPOSAL_DECLINED";
 
 export interface RescreenRestrictionInputs {
+  roundNumber: number;
   priorRescreenCount: number;
   downstreamUsed: boolean;
   finalizedAt: Date | null;
@@ -33,7 +34,7 @@ export function evaluateRescreenRestrictions(
 ): ScreeningRescreenRestrictionReason[] {
   const now = input.now ?? new Date();
   const reasons: ScreeningRescreenRestrictionReason[] = [];
-  if (input.priorRescreenCount > 0) {
+  if (input.roundNumber > 1 || input.priorRescreenCount > 0) {
     reasons.push("ALREADY_RESCREENED");
   }
   if (input.downstreamUsed) {
@@ -145,7 +146,7 @@ export async function isPaperUsedDownstream(
 
 export async function evaluateRescreenGovernance(
   c: WorkspaceContext,
-  row: Pick<ScreeningRound, "id" | "paperId" | "status" | "unblindedAt" | "createdAt">,
+  row: Pick<ScreeningRound, "id" | "paperId" | "number" | "status" | "unblindedAt" | "createdAt">,
   finalDecisionCreatedAt: Date | null,
   isOwner: boolean,
   isAssignedReviewer: boolean,
@@ -156,8 +157,7 @@ export async function evaluateRescreenGovernance(
   }
 
   let priorRescreenCount = 0;
-  // Advancing from title/abstract to full text also increments the round number.
-  if (typeof c.tx.screeningRound?.findMany === "function") {
+  if (row.number <= 1 && typeof c.tx.screeningRound?.findMany === "function") {
     const paperRounds = await c.tx.screeningRound.findMany({
       where: { projectId: c.project.id, paperId: row.paperId },
       select: { id: true },
@@ -187,6 +187,7 @@ export async function evaluateRescreenGovernance(
 
   const downstreamUsed = await isPaperUsedDownstream(c, row.paperId);
   const restrictionReasons = evaluateRescreenRestrictions({
+    roundNumber: row.number,
     priorRescreenCount,
     downstreamUsed,
     finalizedAt,

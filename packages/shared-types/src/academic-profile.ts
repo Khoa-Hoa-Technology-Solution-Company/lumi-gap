@@ -344,7 +344,7 @@ export interface AcademicFeaturedWork extends AcademicFeaturedWorkInput {
   visibility?: "PUBLIC" | "RESTRICTED";
 }
 
-export type ProfileProjectRole = "OWNER" | "COLLABORATOR" | "MENTOR";
+export type ProfileProjectRole = "OWNER" | "MEMBER" | "COLLABORATOR" | "FORMER_MEMBER" | "MENTOR" | "FORMER_MENTOR";
 
 export interface ProfilePortfolioProject {
   projectId: string;
@@ -355,7 +355,25 @@ export interface ProfilePortfolioProject {
   status: string;
   visibility: "PUBLIC" | "PUBLIC_SUMMARY" | "PRIVATE";
   joinedAt?: ISODateString;
-  href: string;
+  leftAt?: ISODateString;
+  createdAt?: ISODateString;
+  completedAt?: ISODateString;
+  topics?: string[];
+  teamCounts?: import("./project.js").PublicProjectTeamCounts;
+  workspaceResults?: { publications: number; outputs: number };
+  mentors?: { name: string; href?: string }[];
+  projectResultsPreview?: { publications: string[]; outputs: string[] };
+  publicProjectHref?: string;
+  canManageProjectVisibility?: boolean;
+  mentorshipStatus?: import("./research-trust.js").MentorshipHistoryStatus;
+  creditRoles?: string[];
+  projectOutputCount?: number;
+  projectPublicationCount?: number;
+  personalOutputCount?: number;
+  personalContributionCount?: number;
+  canShareParticipation?: boolean;
+  sharingParticipation?: boolean;
+  href?: string;
 }
 
 export interface ProfilePortfolioContribution {
@@ -377,7 +395,7 @@ export interface MentorPublicProjectItem {
   researchField?: string;
   mentorRole: string;
   stage: string;
-  mentorshipStatus: "ACTIVE" | "COMPLETED" | "ENDED";
+  mentorshipStatus: import("./research-trust.js").MentorshipHistoryStatus;
   publicationStatus?: string | null;
   updatedAt: ISODateString;
 }
@@ -397,6 +415,13 @@ export interface MentorPublicActivitySummary {
 }
 
 export interface ProfilePortfolio {
+  counts?: { publications: number; projects: number; outputs: number; contributions: number };
+  page?: number;
+  pageSize?: number;
+  publications?: import("./project.js").ResearchPortfolioPublication[];
+  publicationReferences?: import("./project.js").ResearchPortfolioPublication[];
+  publicationReferenceCount?: number;
+  outputs?: (import("./project.js").PublicResearchOutput & { projectId: string; projectTitle: string; projectHref?: string })[];
   projects: ProfilePortfolioProject[];
   contributions: ProfilePortfolioContribution[];
   mentoringActivity?: MentorPublicActivitySummary;
@@ -659,6 +684,7 @@ export interface PublicAcademicProfile extends Omit<
   "id" | "academicSafety" | "institutionalEmail" | "displayNamePolicy" | "verification" | "verificationEvidence" | "verificationRequests" | "profileHistory" | "privacy" | "affiliation" | "affiliationHistory" | "reviewAvailability"
 > {
   affiliation: PublicAcademicAffiliation;
+  ownerPublicPreview?: boolean;
   previewNotice?: "PRIVATE" | "MEMBERS_ONLY";
   reviewAvailability: Omit<
     AcademicAvailability<AcademicReviewType>,
