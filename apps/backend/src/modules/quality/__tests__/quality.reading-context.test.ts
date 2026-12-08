@@ -4,14 +4,14 @@ const mocks = vi.hoisted(() => ({
   db: { paper: { findUnique: vi.fn() }, paperTopic: { findMany: vi.fn(), findFirst: vi.fn() }, $queryRaw: vi.fn() },
   cache: { get: vi.fn(), set: vi.fn() },
   neighbours: vi.fn(),
-  topicDetailOnly: vi.fn(),
+  topicSeriesOnly: vi.fn(),
   topic: vi.fn(),
 }));
 vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => mocks.db }));
 vi.mock("../../../infrastructure/cache.js", () => ({ cache: mocks.cache, hashKey: (value: unknown) => JSON.stringify(value) }));
 vi.mock("../../../infrastructure/database/postgres-paper-search.js", () => ({ findPaperEmbeddingNeighbours: mocks.neighbours }));
 vi.mock("../../../infrastructure/logger.js", () => ({ logger: { warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
-vi.mock("../../trends/trend.service.js", () => ({ trendService: { topicDetailOnly: mocks.topicDetailOnly, topic: mocks.topic } }));
+vi.mock("../../trends/trend.service.js", () => ({ trendService: { topicSeriesOnly: mocks.topicSeriesOnly, topic: mocks.topic } }));
 import { AppError } from "../../../common/exceptions/app-error.js";
 import { fillFromTopicPeers, getPaperReadingContext, pickRelatedPapers, READING_CONTEXT_TTL_SECONDS, trendFigures } from "../quality.reading-context.js";
 
@@ -28,7 +28,7 @@ beforeEach(() => {
   mocks.db.paperTopic.findFirst.mockResolvedValue(null);
   mocks.db.$queryRaw.mockResolvedValue([]);
   mocks.neighbours.mockResolvedValue([neighbour(1, 2023, 5, 0.91), neighbour(2, 2018, 400, 0.88), neighbour(3, 2015, 50, 0.8), neighbour(4, 2024, 1, 0.95), neighbour(5, 2021, 2, 0.7), neighbour(6, 2019, 3, 0.6)]);
-  mocks.topicDetailOnly.mockResolvedValue({ totalPapers: 42, lastCompleteYear: 2020, yearlyBreakdown: [{ year: 2019, count: 3, extra: 1 }, { year: 2020, count: 5 }] });
+  mocks.topicSeriesOnly.mockResolvedValue({ totalPapers: 42, lastCompleteYear: 2020, yearlyBreakdown: [{ year: 2019, count: 3, extra: 1 }, { year: 2020, count: 5 }] });
 });
 
 describe("paper reading context", () => {
@@ -42,7 +42,7 @@ describe("paper reading context", () => {
       ["Paper 4", "semantic_neighbor"], ["Paper 5", "semantic_neighbor"],
     ]);
     expect(result.related[0]?.sharedTopics).toEqual(["Writing Feedback"]);
-    expect(mocks.topicDetailOnly).toHaveBeenCalledWith("Writing Feedback", {});
+    expect(mocks.topicSeriesOnly).toHaveBeenCalledWith("Writing Feedback");
     expect(mocks.topic).not.toHaveBeenCalled();
     expect(mocks.cache.set).toHaveBeenCalledWith(expect.stringContaining(paperId), result, READING_CONTEXT_TTL_SECONDS);
   });
@@ -73,10 +73,10 @@ describe("paper reading context", () => {
     mocks.db.paperTopic.findMany.mockResolvedValue([]);
     mocks.neighbours.mockResolvedValue([]);
     expect(await getPaperReadingContext(paperId, {})).toMatchObject({ trend: null, related: [] });
-    expect(mocks.topicDetailOnly).not.toHaveBeenCalled();
+    expect(mocks.topicSeriesOnly).not.toHaveBeenCalled();
   });
   it("returns no trend when the topic has no papers in the window", async () => {
-    mocks.topicDetailOnly.mockRejectedValue(AppError.notFound("No papers found"));
+    mocks.topicSeriesOnly.mockRejectedValue(AppError.notFound("No papers found"));
     expect((await getPaperReadingContext(paperId, {})).trend).toBeNull();
   });
 });

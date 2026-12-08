@@ -104,15 +104,17 @@ class _Segment extends StatelessWidget {
                   child: Padding(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: style?.copyWith(
-                        color: selected
-                            ? lumi.foreground
-                            : lumi.foregroundSecondary,
+                    // A long name shrinks to fit: cut off, it says nothing.
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        style: style?.copyWith(
+                          color: selected
+                              ? lumi.foreground
+                              : lumi.foregroundSecondary,
+                        ),
                       ),
                     ),
                   ),
@@ -342,7 +344,8 @@ class LumiShortcutTile extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 label,
-                maxLines: 1,
+                // "Khoảng trống" needs two lines on a phone.
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: Theme.of(context)

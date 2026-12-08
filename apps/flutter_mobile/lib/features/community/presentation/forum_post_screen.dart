@@ -11,6 +11,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_confirm_sheet.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_linked_back.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/academic_profiles/presentation/author_link.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
@@ -343,7 +344,7 @@ class _ForumPostScreenState extends ConsumerState<ForumPostScreen> {
     final level = post == null ? null : _level ?? post.effectiveNotificationLevel;
     return LumiPageScaffold(
       appBar: AppBar(
-        title: Text(context.t('Discussion')),
+        leading: linkedPageBack(context), title: Text(context.t('Discussion')),
         actions: [
           if (post != null && !post.isUnavailable) ...[
             IconButton(

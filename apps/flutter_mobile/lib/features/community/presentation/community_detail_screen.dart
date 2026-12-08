@@ -10,6 +10,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_confirm_sheet.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_controls.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_linked_back.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/core/widgets/reload_after_web.dart';
 import 'package:flutter_mobile/features/community/data/communities_api.dart';
@@ -126,6 +127,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
       onReturn: () => ref.invalidate(communityProvider(widget.slug)),
       child: LumiPageScaffold(
       appBar: AppBar(
+        leading: linkedPageBack(context),
         title: Text(community?.name ?? context.t('Community')),
         actions: [
           if (community != null && community.canManage)

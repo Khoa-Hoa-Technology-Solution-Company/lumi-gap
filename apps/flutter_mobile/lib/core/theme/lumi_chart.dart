@@ -16,6 +16,15 @@ abstract final class LumiChart {
 
   /// Series colour for [index]; wraps around after the last one.
   static Color seriesAt(int index) => series[index % series.length];
+
+  /// Whether a year axis from [first] to [last] labels [value]. At most seven
+  /// labels, counted back from the last year, so two never overlap. Use with
+  /// an axis interval of 1.
+  static bool labelsYear(double value, int first, int last) {
+    if (value != value.roundToDouble()) return false;
+    final step = ((last - first) / 6).ceil().clamp(1, 1000);
+    return (last - value.toInt()) % step == 0;
+  }
 }
 
 /// Medal colours of the top three ranks on the leaderboard. A rank is also

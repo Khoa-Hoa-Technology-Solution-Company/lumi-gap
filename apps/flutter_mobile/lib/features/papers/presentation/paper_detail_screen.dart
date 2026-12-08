@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_linked_back.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/papers/data/papers_api.dart';
 import 'package:flutter_mobile/features/papers/presentation/paper_detail/paper_actions_panel.dart';
@@ -107,6 +108,7 @@ class PaperDetailScreen extends ConsumerWidget {
       child: Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: linkedPageBack(context),
         backgroundColor: Colors.transparent,
         title: Text(context.t('Paper')),
         actions: [

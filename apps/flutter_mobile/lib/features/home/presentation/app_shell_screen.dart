@@ -112,6 +112,9 @@ class LumiFloatingNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final tints = context.tints;
     final theme = Theme.of(context);
+    // Room for the longest name ("Cộng đồng") from 360dp, where the other
+    // tabs still get 48dp each; narrower phones shrink the name a little.
+    final selectedFlex = MediaQuery.sizeOf(context).width >= 360 ? 5 : 4;
     return LumiGlass(
       child: SizedBox(
         height: 68,
@@ -122,7 +125,7 @@ class LumiFloatingNavBar extends StatelessWidget {
               for (final (i, d) in destinations.indexed)
                 Expanded(
                   // The open tab takes more room for its name.
-                  flex: i == selectedIndex ? 2 : 1,
+                  flex: i == selectedIndex ? selectedFlex : 2,
                   child: Semantics(
                     container: true,
                     button: true,
@@ -169,20 +172,22 @@ class _NavItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final content = selected
         ? Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(icon, size: 22, color: tints.onHero),
                 const SizedBox(width: 6),
                 Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: tints.onHero,
-                      fontWeight: FontWeight.w700,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: tints.onHero,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),

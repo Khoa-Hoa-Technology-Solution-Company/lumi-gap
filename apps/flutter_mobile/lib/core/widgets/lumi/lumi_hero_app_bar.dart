@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_linked_back.dart';
 
 /// The header of a root tab (B+ "Clarity, refined"): a large bold title on
 /// the page itself, with an optional [bottom] (a search field, segmented
@@ -44,9 +45,10 @@ class LumiHeroAppBar extends StatelessWidget implements PreferredSizeWidget {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final canPop = ModalRoute.of(context)?.canPop ?? false;
+    final leading = canPop ? const BackButton() : linkedPageBack(context);
     return AppBar(
       automaticallyImplyLeading: false,
-      leading: canPop ? const BackButton() : null,
+      leading: leading,
       toolbarHeight: _toolbar,
       // Clear: the page (and its glow) is the header's background.
       backgroundColor: Colors.transparent,
@@ -55,7 +57,7 @@ class LumiHeroAppBar extends StatelessWidget implements PreferredSizeWidget {
       scrolledUnderElevation: 0,
       systemOverlayStyle:
           dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-      titleSpacing: canPop ? 4 : 20,
+      titleSpacing: leading == null ? 20 : 4,
       title: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,

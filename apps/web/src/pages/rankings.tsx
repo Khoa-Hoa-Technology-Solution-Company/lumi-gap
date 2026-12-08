@@ -177,8 +177,10 @@ export function RankingsPage() {
         level: getLevel(u.points),
         isMe: u.id === currentUser?.id,
       }));
-      setRankings(raw);
-      setPagination(res.data.meta ?? { page, limit: 20, total: raw.length, totalPages: 1 });
+      // Before anyone has earned a point every place is a tie at 0: an empty board, not a podium.
+      const started = raw.some((u) => u.points > 0) || page > 1;
+      setRankings(started ? raw : []);
+      setPagination((started ? res.data.meta : null) ?? { page, limit: 20, total: started ? raw.length : 0, totalPages: 1 });
     } catch {
       // Distinguish a real fetch error from a genuinely empty leaderboard.
       setError(true);

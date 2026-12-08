@@ -2,6 +2,7 @@ import type { TrendExplanationResponse, TrendPossibleDriver } from "@trend/share
 import { TrendsOverviewQuerySchema } from "./dto/trends.schema.js";
 import type { TrendCompareQuery, TrendEmergingQuery, TrendExplainBody, TrendExplainHistoryQuery, TrendPeriodsQuery, TrendRelationshipQuery, TrendTopicCandidatesQuery, TopicTrendQuery, TrendsOverviewQuery } from "./dto/trends.schema.js";
 import { AppError } from "../../common/exceptions/app-error.js";
+import { Prisma } from "../../generated/prisma/client.js";
 import { cache, hashKey } from "../../infrastructure/cache.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
@@ -261,6 +262,29 @@ export const trendService = {
   },
 
   /** Local PostgreSQL computation only: never spends OpenAlex budget. */
+  /**
+   * Yearly paper counts of a topic in the local corpus, counted in SQL. Same papers as `topicDetailOnly` without its
+   * author and keyword rankings, which take seconds for a topic of thousands of papers.
+   */
+  async topicSeriesOnly(topic: string) {
+    const span = years({});
+    const rows = await getPrisma().$queryRaw<Array<{ publicationYear: number; count: number }>>(Prisma.sql`
+      WITH names AS MATERIALIZED (SELECT DISTINCT topic_name FROM paper_topics WHERE LOWER(topic_name) = LOWER(${topic}))
+      SELECT p.publication_year AS "publicationYear", COUNT(*)::int AS count
+      FROM (SELECT DISTINCT pt.paper_id FROM names n JOIN paper_topics pt ON pt.topic_name = n.topic_name) t
+      JOIN papers p ON p.id = t.paper_id
+      WHERE p.data_status = 'active' AND p.publication_year BETWEEN ${span.yearFrom} AND ${span.yearTo}
+      GROUP BY p.publication_year
+    `);
+    const totalPapers = rows.reduce((sum, row) => sum + row.count, 0);
+    if (!totalPapers) throw AppError.notFound(`No papers found for topic "${topic}" in ${span.yearFrom}-${span.yearTo}`);
+    return {
+      totalPapers,
+      yearlyBreakdown: fillMissingYears(rows.map((row) => ({ year: row.publicationYear, count: row.count })), span.yearFrom, span.yearTo),
+      lastCompleteYear: span.lastCompleteYear,
+    };
+  },
+
   async topicDetailOnly(topic: string, query: TopicTrendQuery) {
     return topicDetail(topic, await topicRows(topic, query));
   },

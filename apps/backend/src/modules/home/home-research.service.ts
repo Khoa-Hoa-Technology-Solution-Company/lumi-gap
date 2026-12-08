@@ -106,32 +106,94 @@ export async function researchWorkspace(userId: string, academicRole?: AcademicR
   };
 }
 
-async function recommendedPapers(userId: string, interests: string[]): Promise<HomeRecommendedPaper[]> {
+const RECOMMENDATION_COUNT = 3;
+/** Newest papers checked one by one before the whole corpus is searched; common interests are found here at once. */
+const RECOMMENDATION_WINDOW = 2000;
+/** Terms this short must be a whole word, so "AI" is not found in "aid" (nor, like every term, inside "training"). */
+const WHOLE_WORD_MAX_CHARS = 3;
+
+/** Literal, case-insensitive match from the start of a word: "neural network" also finds "Neural Networks". */
+export function recommendationTermPattern(term: string): string {
+  const literal = term.replace(/[^\p{L}\p{N}\s]/gu, "\\$&");
+  return `(?<!\\w)${literal}${term.length <= WHOLE_WORD_MAX_CHARS ? "(?!\\w)" : ""}`;
+}
+
+type RecommendationRow = { id: string; title: string; year: number; venue: string | null; term: string | null; authors: string[] };
+
+/**
+ * The newest papers carrying any of the terms (title, topic or keyword), or simply the newest papers without terms.
+ * "recent" looks only at the newest RECOMMENDATION_WINDOW papers. That window is a prefix of the full order, so when
+ * it yields enough papers they are the same ones "corpus" would return.
+ */
+function recommendationSql(userId: string, terms: string[], scope: "recent" | "corpus", excludeIds: string[], limit: number): Prisma.Sql {
+  const order = Prisma.sql`p.publication_year DESC, p.citation_count DESC, p.created_at DESC, p.id`;
+  const available = Prisma.sql`p.data_status = 'active' AND p.id <> ALL(${excludeIds}::uuid[])
+      AND NOT EXISTS (SELECT 1 FROM bookmarks b WHERE b.user_id = ${userId}::uuid AND b.paper_id = p.id)
+      AND NOT EXISTS (SELECT 1 FROM project_papers pp JOIN accessible_projects ap ON ap.id = pp.project_id WHERE pp.paper_id = p.id)`;
+  const topicText = (alias: string) => Prisma.raw(`CONCAT_WS(' ', ${alias}.topic_name, ${alias}.field_name, ${alias}.subfield_name)`);
+  const carriesTerm = Prisma.sql`(p.title ~* t.pattern
+        OR EXISTS (SELECT 1 FROM paper_topics pt WHERE pt.paper_id = p.id AND ${topicText("pt")} ~* t.pattern)
+        OR EXISTS (SELECT 1 FROM paper_keywords pk WHERE pk.paper_id = p.id AND pk.keyword_name ~* t.pattern))`;
+  const matches = !terms.length
+    ? Prisma.sql`SELECT p.id FROM papers p WHERE ${available} ORDER BY ${order} LIMIT ${limit}`
+    : scope === "recent"
+      ? Prisma.sql`SELECT p.id FROM (
+          SELECT p.id, p.title, p.publication_year, p.citation_count, p.created_at FROM papers p
+          WHERE ${available} ORDER BY ${order} LIMIT ${RECOMMENDATION_WINDOW}
+        ) p WHERE EXISTS (SELECT 1 FROM terms t WHERE ${carriesTerm}) ORDER BY ${order} LIMIT ${limit}`
+      // Names first, papers second: a term is compared with each distinct topic/keyword once, not once per paper.
+      // Titles go through the full-text index (last word as a prefix) and are then checked literally.
+      : Prisma.sql`SELECT p.id FROM (
+          SELECT c.id FROM terms t JOIN papers c ON c.search_document @@ t.words WHERE c.title ~* t.pattern
+          UNION
+          SELECT pt.paper_id FROM (SELECT DISTINCT topic_name, field_name, subfield_name FROM paper_topics) n
+            JOIN paper_topics pt ON pt.topic_name = n.topic_name
+              AND pt.field_name IS NOT DISTINCT FROM n.field_name AND pt.subfield_name IS NOT DISTINCT FROM n.subfield_name
+            WHERE EXISTS (SELECT 1 FROM terms t WHERE ${topicText("n")} ~* t.pattern)
+          UNION
+          SELECT pk.paper_id FROM (SELECT DISTINCT keyword_name FROM paper_keywords) n
+            JOIN paper_keywords pk ON pk.keyword_name = n.keyword_name
+            WHERE EXISTS (SELECT 1 FROM terms t WHERE n.keyword_name ~* t.pattern)
+        ) m JOIN papers p ON p.id = m.id WHERE ${available} ORDER BY ${order} LIMIT ${limit}`;
+  return Prisma.sql`${projectScope(userId)}, terms AS MATERIALIZED (
+      SELECT term, pattern, CASE WHEN numnode(plainto_tsquery('simple', term)) > 0
+        THEN (plainto_tsquery('simple', term)::text || CASE WHEN LENGTH(term) > ${WHOLE_WORD_MAX_CHARS} THEN ':*' ELSE '' END)::tsquery END AS words
+      FROM UNNEST(${terms}::text[], ${terms.map(recommendationTermPattern)}::text[]) AS u(term, pattern)
+    ), matches AS MATERIALIZED (${matches})
+    SELECT p.id::text, p.title, p.publication_year AS year, p.journal_name AS venue,
+      (SELECT t.term FROM terms t WHERE ${carriesTerm} ORDER BY (p.title ~* t.pattern) DESC, LENGTH(t.term) DESC, t.term LIMIT 1) AS term,
+      ARRAY(SELECT a.display_name FROM paper_authors a WHERE a.paper_id = p.id ORDER BY a.position LIMIT 3) AS authors
+    FROM matches m JOIN papers p ON p.id = m.id ORDER BY ${order}`;
+}
+
+/** Papers matching the user's interests first, then their project fields, then the newest ones; newest first in each group. */
+export async function recommendedPapers(userId: string, interests: string[]): Promise<HomeRecommendedPaper[]> {
   const prisma = getPrisma();
   const fields = await prisma.$queryRaw<Array<{ field: string }>>(Prisma.sql`${projectScope(userId)}
-    SELECT DISTINCT research_field AS field FROM accessible_projects WHERE research_field IS NOT NULL LIMIT 4`);
-  const terms = [...new Set([...interests, ...fields.map((row) => row.field)].map((s) => s.trim()).filter((s) => s.length > 1))].slice(0, 12);
+    SELECT DISTINCT research_field AS field FROM accessible_projects WHERE research_field IS NOT NULL ORDER BY field LIMIT 4`);
+  const clean = (values: string[]) => [...new Set(values.map((value) => value.trim()).filter((value) => value.length > 1))];
+  const interestTerms = clean(interests).slice(0, 12);
+  const known = new Set(interestTerms.map((term) => term.toLowerCase()));
+  const projectTerms = clean(fields.map((row) => row.field)).filter((term) => !known.has(term.toLowerCase()));
+
   // Existing scholarly metadata, literal matching, bounded results; no new AI engine.
-  const termArray = terms.length ? Prisma.sql`ARRAY[${Prisma.join(terms)}]::text[]` : Prisma.sql`ARRAY[]::text[]`;
-  const interestArray = interests.length ? Prisma.sql`ARRAY[${Prisma.join(interests.slice(0, 12))}]::text[]` : Prisma.sql`ARRAY[]::text[]`;
-  type PaperRow = { id: string; title: string; year: number; venue: string | null; term: string | null; authors: string[] };
-  const rows = await prisma.$queryRaw<PaperRow[]>(Prisma.sql`${projectScope(userId)}, candidates AS (
-    SELECT p.id::text, p.title, p.publication_year AS year, p.journal_name AS venue,
-      (SELECT term FROM UNNEST(${termArray}) term WHERE POSITION(LOWER(term) IN LOWER(p.title)) > 0
-        OR EXISTS (SELECT 1 FROM paper_topics t WHERE t.paper_id = p.id AND POSITION(LOWER(term) IN LOWER(CONCAT_WS(' ', t.topic_name, t.field_name, t.subfield_name))) > 0)
-        OR EXISTS (SELECT 1 FROM paper_keywords k WHERE k.paper_id = p.id AND POSITION(LOWER(term) IN LOWER(k.keyword_name)) > 0)
-        ORDER BY (term = ANY(${interestArray})) DESC, (POSITION(LOWER(term) IN LOWER(p.title)) > 0) DESC, LENGTH(term) DESC, term LIMIT 1) AS term,
-      ARRAY(SELECT a.display_name FROM paper_authors a WHERE a.paper_id = p.id ORDER BY a.position LIMIT 3) AS authors,
-      p.citation_count, p.created_at
-    FROM papers p WHERE p.data_status = 'active'
-      AND NOT EXISTS (SELECT 1 FROM bookmarks b WHERE b.user_id = ${userId}::uuid AND b.paper_id = p.id)
-      AND NOT EXISTS (SELECT 1 FROM project_papers pp JOIN accessible_projects ap ON ap.id = pp.project_id WHERE pp.paper_id = p.id)
-  ) SELECT id, title, year, venue, term, authors FROM candidates
-    ORDER BY (COALESCE(term = ANY(${interestArray}), false)) DESC, (term IS NOT NULL) DESC, year DESC, citation_count DESC, created_at DESC, id LIMIT 3`);
-  return rows.map(({ term, venue, ...row }) => ({ ...row, venue: venue ?? undefined,
-    reason: term ? interests.some((interest) => interest.toLowerCase() === term.toLowerCase()) ? "interest" : "project" : "recent",
-    reasonLabel: term ?? undefined,
-  }));
+  const result: HomeRecommendedPaper[] = [];
+  for (const { reason, terms } of [
+    { reason: "interest" as const, terms: interestTerms },
+    { reason: "project" as const, terms: projectTerms },
+    { reason: "recent" as const, terms: [] },
+  ]) {
+    const missing = RECOMMENDATION_COUNT - result.length;
+    if (missing === 0) break;
+    if (reason !== "recent" && !terms.length) continue;
+    const chosen = result.map((paper) => paper.id);
+    let rows = await prisma.$queryRaw<RecommendationRow[]>(recommendationSql(userId, terms, "recent", chosen, missing));
+    if (terms.length && rows.length < missing) {
+      rows = await prisma.$queryRaw<RecommendationRow[]>(recommendationSql(userId, terms, "corpus", chosen, missing));
+    }
+    result.push(...rows.map(({ term, venue, ...row }) => ({ ...row, venue: venue ?? undefined, reason, reasonLabel: term ?? undefined })));
+  }
+  return result;
 }
 
 async function communityPreview(userId: string, role: AuthClaims["role"], interests: string[]): Promise<HomeCommunityTopic[]> {

@@ -3,11 +3,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/network/api_client.dart';
 import 'package:flutter_mobile/core/utils/json_read.dart';
+import 'package:flutter_mobile/features/credits/data/viet_qr.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// AI credits (web Settings → Credits & Usage, backend `credits`): the
-/// balance, what was spent and added, and the ledger. Top-ups are PayOS
-/// payments and stay on the web.
+/// balance, what was spent and added, the ledger and the PayOS top-ups.
 
 /// What each ledger action is called (web `ACTION_LABELS`).
 final Map<String, String> creditActionLabels = {
@@ -28,6 +28,8 @@ final Map<String, String> creditActionLabels = {
   'paper_review_system_key': tk('AI Paper Review (System Key)'),
   'paper_review_personal_key': tk('AI Paper Review (Personal Key)'),
   'paper_format_check': tk('Paper Format Check'),
+  'mentor_assessment': tk('AI mentor assessment'),
+  'generate_brief_questions': tk('Research question suggestions'),
 };
 
 /// What paid AI actions cost, the web `AI_CREDIT_COSTS_CLIENT` (backend
@@ -131,7 +133,11 @@ class CreditTransaction {
 const topUpAmountsVnd = [10000, 20000, 50000, 100000];
 const creditPriceVnd = 100;
 
-/// A PayOS order: created here, paid on the PayOS page, and marked paid only
+/// How long an order can be paid when the server does not say (its default,
+/// `PAYOS_ORDER_TTL_MINUTES`).
+const _orderLifetime = Duration(minutes: 15);
+
+/// A PayOS order: created here, paid by bank transfer, and marked paid only
 /// by the server (PayOS webhook, or the server asking PayOS on [CreditsApi.syncOrder]),
 /// which also adds the credits.
 class TopUpOrder {
@@ -141,15 +147,28 @@ class TopUpOrder {
     required this.credits,
     this.status = 'pending',
     this.checkoutUrl,
+    this.qrCode,
+    this.createdAt,
+    this.expiresAt,
   });
 
-  factory TopUpOrder.fromJson(Json j) => TopUpOrder(
-    orderCode: jInt(j['orderCode']),
-    amountVnd: jInt(j['amount']),
-    credits: jInt(j['credits']),
-    status: jStr(j['status']) ?? 'pending',
-    checkoutUrl: jStr(j['checkoutUrl']),
-  );
+  factory TopUpOrder.fromJson(Json j) {
+    final createdAt = jDate(j['createdAt']);
+    final left = j['expiresInSeconds'];
+    return TopUpOrder(
+      orderCode: jInt(j['orderCode']),
+      amountVnd: jInt(j['amount']),
+      credits: jInt(j['credits']),
+      status: jStr(j['status']) ?? 'pending',
+      checkoutUrl: jStr(j['checkoutUrl']),
+      qrCode: jStr(j['qrCode']),
+      createdAt: createdAt,
+      // The time left, not a moment: the phone's clock may be off.
+      expiresAt: left is num
+          ? DateTime.now().add(Duration(seconds: left.toInt()))
+          : (createdAt ?? DateTime.now()).add(_orderLifetime),
+    );
+  }
 
   final int orderCode;
   final int amountVnd;
@@ -158,6 +177,26 @@ class TopUpOrder {
   /// pending, paid, cancelled or expired.
   final String status;
   final String? checkoutUrl;
+
+  /// The VietQR text PayOS made for this order.
+  final String? qrCode;
+  final DateTime? createdAt;
+
+  /// When the code stops working, on this phone's clock.
+  final DateTime? expiresAt;
+
+  bool get isPending => status == 'pending';
+
+  /// Still pending and its code has not run out.
+  bool get isPayable =>
+      isPending && (expiresAt?.isAfter(DateTime.now()) ?? true);
+
+  /// The transfer to make; null when there is no readable code or it asks for
+  /// another amount than the order (then only the PayOS page can be trusted).
+  VietQr? get transfer {
+    final qr = VietQr.tryParse(qrCode);
+    return qr?.amountVnd == amountVnd ? qr : null;
+  }
 }
 
 class CreditPage {
@@ -213,6 +252,15 @@ class CreditsApi {
   Future<TopUpOrder> syncOrder(int orderCode) async {
     final res = await _dio.post<Map<String, dynamic>>(
       '/credits/payos/orders/$orderCode/sync',
+    );
+    return TopUpOrder.fromJson(jMap(res.data?['data']));
+  }
+
+  /// Cancels a pending order at PayOS so it can no longer be paid. A payment
+  /// made just before is credited instead, so the result may be `paid`.
+  Future<TopUpOrder> cancelOrder(int orderCode) async {
+    final res = await _dio.post<Map<String, dynamic>>(
+      '/credits/payos/orders/$orderCode/cancel',
     );
     return TopUpOrder.fromJson(jMap(res.data?['data']));
   }

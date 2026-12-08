@@ -27,6 +27,10 @@ import { subYearPeriods } from "./trend.openalex-topics.js";
 
 const DEFAULT_WINDOW_YEARS = 5;
 const RISING_KEYWORDS_LIMIT = 10;
+const NO_COVERAGE: TrendTaxonomyCoverage = {
+  totalPapers: 0, papersWithAnyTopic: 0, papersWithPrimaryTopic: 0, papersWithFullHierarchy: 0,
+  anyTopicCoveragePct: 0, primaryTopicCoveragePct: 0, fullHierarchyCoveragePct: 0,
+};
 
 type CountRow = { id: string | null; name: string | null; count: number };
 type YearRow = { year: number; count: number; totalCitations: number };
@@ -35,7 +39,9 @@ type KeywordYearRow = { keyword: string; year: number; count: number };
 type PeriodRow = { period: string; count: number };
 type TopicPeriodRow = TrendTopicTaxonomy & { topic: string; period: string; count: number };
 
-export async function getPostgresTrendsOverview(query: TrendsOverviewQuery): Promise<TrendsOverview> {
+/** `facets: false` leaves out the facets and the taxonomy coverage (eleven corpus scans) for callers that do not show them. */
+export async function getPostgresTrendsOverview(query: TrendsOverviewQuery, options: { facets?: boolean } = {}): Promise<TrendsOverview> {
+  const withFacets = options.facets !== false;
   const prisma = getPrisma();
   const now = new Date();
   const yearTo = query.yearTo ?? now.getFullYear();
@@ -100,17 +106,17 @@ export async function getPostgresTrendsOverview(query: TrendsOverviewQuery): Pro
       GROUP BY pk.keyword_name, p.publication_year
       ORDER BY pk.keyword_name, p.publication_year
     `),
-    scalarFacet(baseWhere, "paperKind", 30),
-    scalarFacet(baseWhere, "openAccessStatus", 30),
-    scalarFacet(baseWhere, "provider", 30),
-    scalarFacet(baseWhere, "source", 20),
-    scalarFacet(baseWhere, "language", 30),
-    citationBandFacets(baseWhere),
-    taxonomyFacet(baseWhere, topicWhere, "domain", 50),
-    taxonomyFacet(baseWhere, topicWhere, "field", 50),
-    taxonomyFacet(baseWhere, topicWhere, "subfield", 50),
-    taxonomyFacet(baseWhere, topicWhere, "topic", 100),
-    taxonomyCoverage(baseWhere),
+    withFacets ? scalarFacet(baseWhere, "paperKind", 30) : [],
+    withFacets ? scalarFacet(baseWhere, "openAccessStatus", 30) : [],
+    withFacets ? scalarFacet(baseWhere, "provider", 30) : [],
+    withFacets ? scalarFacet(baseWhere, "source", 20) : [],
+    withFacets ? scalarFacet(baseWhere, "language", 30) : [],
+    withFacets ? citationBandFacets(baseWhere) : [],
+    withFacets ? taxonomyFacet(baseWhere, topicWhere, "domain", 50) : [],
+    withFacets ? taxonomyFacet(baseWhere, topicWhere, "field", 50) : [],
+    withFacets ? taxonomyFacet(baseWhere, topicWhere, "subfield", 50) : [],
+    withFacets ? taxonomyFacet(baseWhere, topicWhere, "topic", 100) : [],
+    withFacets ? taxonomyCoverage(baseWhere) : NO_COVERAGE,
   ]);
 
   const yearlyTotalPapers = fillMissingYears(

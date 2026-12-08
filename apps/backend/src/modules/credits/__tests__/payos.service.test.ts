@@ -127,6 +127,23 @@ const info = (status: string, extra: Record<string, unknown> = {}) => ({ id: "li
 const configure = () => { mocks.env.PAYOS_CLIENT_ID = "client"; mocks.env.PAYOS_API_KEY = "api"; };
 const stale = () => ({ ...order, createdAt: new Date(Date.now() - 60 * 60_000) });
 
+describe("time left to pay", () => {
+  it("is the full lifetime for a new order", async () => {
+    mocks.create.mockResolvedValue({ ...order, createdAt: new Date() });
+    const { expiresInSeconds } = await payosService.createPaymentLink({ userId, amountVnd: 10000 });
+    expect(expiresInSeconds).toBeGreaterThan(890);
+    expect(expiresInSeconds).toBeLessThanOrEqual(900);
+  });
+  it("counts down, stops at zero and is zero once the order is closed", async () => {
+    const at = (minutes: number, status = "pending") => ({ ...order, status, createdAt: new Date(Date.now() - minutes * 60_000) });
+    mocks.findMany.mockResolvedValue([at(10), at(60), at(1, "paid")]);
+    const [running, over, paid] = await payosService.getUserOrders(userId);
+    expect(running!.expiresInSeconds).toBeGreaterThan(290);
+    expect(running!.expiresInSeconds).toBeLessThanOrEqual(300);
+    expect([over!.expiresInSeconds, paid!.expiresInSeconds]).toEqual([0, 0]);
+  });
+});
+
 describe("PayOS order reconciliation", () => {
   it("credits a paid order whose webhook never arrived", async () => {
     configure();

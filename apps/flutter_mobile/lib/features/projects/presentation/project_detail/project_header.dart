@@ -116,8 +116,11 @@ class ProjectHeader extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  // Equal heights: a long label ("Khoảng trống") takes two
+                  // lines instead of being cut.
+                  IntrinsicHeight(
+                    child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       for (final (i, stat) in [
                         (
@@ -166,7 +169,7 @@ class ProjectHeader extends ConsumerWidget {
                                       ),
                                       Text(
                                         stat.$2,
-                                        maxLines: 1,
+                                        maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                         style: theme.textTheme.labelMedium
                                             ?.copyWith(color: tints.onInkSoft),
@@ -180,6 +183,7 @@ class ProjectHeader extends ConsumerWidget {
                         ),
                       ],
                     ],
+                  ),
                   ),
                 ],
               ),

@@ -98,7 +98,9 @@ class RankingsScreen extends ConsumerWidget {
     if (rankings.hasValue) {
       final podium = rows.where((u) => u.rank <= 3).toList();
       final rest = rows.where((u) => u.rank > 3).toList();
-      list = rows.isEmpty
+      // Before anyone has earned a point every place is a tie at 0: an empty
+      // board, not a podium (same rule as the web).
+      list = rows.every((u) => u.points <= 0)
           ? [
               LumiEmptyState(
                 icon: LucideIcons.trophy,

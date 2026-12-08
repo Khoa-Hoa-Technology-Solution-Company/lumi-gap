@@ -28,6 +28,7 @@ import 'package:flutter_mobile/features/conferences/data/conferences_api.dart';
 import 'package:flutter_mobile/features/conferences/presentation/conferences_screen.dart';
 import 'package:flutter_mobile/features/credits/data/credits_api.dart';
 import 'package:flutter_mobile/features/credits/presentation/credits_screen.dart';
+import 'package:flutter_mobile/features/credits/presentation/top_up_payment_screen.dart';
 import 'package:flutter_mobile/features/explore/presentation/explore_screen.dart';
 import 'package:flutter_mobile/features/gaps/data/gaps_api.dart';
 import 'package:flutter_mobile/features/gaps/presentation/gaps_screen.dart';
@@ -79,6 +80,10 @@ import 'support/readable_text.dart';
 /// Vietnamese, on a 412dp phone and on a 320dp one with text at 130%.
 /// Each run must lay out without overflow or exception, and all text must
 /// be readable against what is really behind it (WCAG AA).
+
+/// A 10,000 VND transfer (test/top_up_payment_test.dart).
+const _topUpQr =
+    '00020101021238590010A000000727012900069704180115V3CAS01234567890208QRIBFTTA53037045405100005802VN62250821CS1ABC Nap 100 credit6304E413';
 
 const _longTitle =
     'Ứng dụng mô hình ngôn ngữ lớn trong đánh giá bài tập lập trình ở bậc đại học';
@@ -412,6 +417,23 @@ final List<_Case> _cases = [
       publicProfileProvider.overrideWith((ref, who) => throw Exception('gone')),
     ],
   ),
+  for (final status in ['pending', 'paid', 'expired'])
+    _Case(
+      'top-up payment $status',
+      () {
+        final order = TopUpOrder(
+          orderCode: 1796704639006151,
+          amountVnd: 10000,
+          credits: 100,
+          status: status,
+          qrCode: _topUpQr,
+          expiresAt: DateTime.now().add(const Duration(minutes: 14)),
+        );
+        return TopUpPaymentScreen(order: order, transfer: order.transfer!);
+      },
+      user: _user(),
+      overrides: [creditsApiProvider.overrideWithValue(FakeCreditsApi())],
+    ),
   _Case(
     'credits',
     () => const CreditsScreen(),

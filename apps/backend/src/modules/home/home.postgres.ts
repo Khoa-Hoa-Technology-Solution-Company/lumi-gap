@@ -4,18 +4,24 @@ import type { AuthClaims } from "../../common/middleware/auth.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { cache } from "../../infrastructure/cache.js";
+import { logger } from "../../infrastructure/logger.js";
 import { getPostgresTrendsOverview } from "../trends/trend.postgres.js";
 
 /** The part of the overview that is the same for every viewer. */
 type SharedHomeOverview = Pick<HomeOverview, "summary" | "trends" | "recentPapers">;
 
+type SharedHomeEntry = { storedAt: number; shared: SharedHomeOverview };
+
 /**
- * The shared part takes several seconds (counts over the whole corpus, the trend scan), so it is cached for a few
- * minutes: Home and Explore are opened often and these figures move slowly. The viewer's own workspace and the admin
- * health stay live. Bump the version when the shape changes.
+ * The shared part takes many seconds (counts over the whole corpus, the trend scan) and its figures move slowly, so
+ * nobody should wait for it: an entry older than HOME_SHARED_FRESH_SECONDS is still answered at once while a new one
+ * is computed in the background, and the server fills the cache when it starts (warmSharedHomeOverview). Only a
+ * missing entry, after HOME_SHARED_CACHE_TTL_SECONDS without a visit, makes a request wait. The viewer's own workspace
+ * and the admin health stay live. Bump the version when the shape changes.
  */
-export const HOME_SHARED_CACHE_KEY = "home:overview:shared:v1";
-export const HOME_SHARED_CACHE_TTL_SECONDS = 300;
+export const HOME_SHARED_CACHE_KEY = "home:overview:shared:v2";
+export const HOME_SHARED_FRESH_SECONDS = 300;
+export const HOME_SHARED_CACHE_TTL_SECONDS = 24 * 3600;
 
 /** One computation per instance at a time: concurrent misses wait for it instead of starting their own. */
 let sharedInFlight: Promise<SharedHomeOverview> | null = null;
@@ -26,7 +32,7 @@ async function computeSharedHomeOverview(): Promise<SharedHomeOverview> {
     prisma.searchLog.count(),
     prisma.paper.count({ where: { dataStatus: "active" } }),
     prisma.user.count(),
-    getPostgresTrendsOverview({ limit: 6, minPapers: 3, sortBy: "trend", offset: 0 }),
+    getPostgresTrendsOverview({ limit: 6, minPapers: 3, sortBy: "trend", offset: 0 }, { facets: false }),
     getRecentPapers(),
   ]);
   return {
@@ -47,14 +53,24 @@ async function computeSharedHomeOverview(): Promise<SharedHomeOverview> {
 }
 
 export async function getSharedHomeOverview(): Promise<SharedHomeOverview> {
-  const cached = await cache.get<SharedHomeOverview>(HOME_SHARED_CACHE_KEY);
-  if (cached) return cached;
+  const cached = await cache.get<SharedHomeEntry>(HOME_SHARED_CACHE_KEY);
+  if (!cached) return refreshSharedHomeOverview();
+  if (Date.now() - cached.storedAt >= HOME_SHARED_FRESH_SECONDS * 1000) warmSharedHomeOverview();
+  return cached.shared;
+}
+
+/** Recompute in the background. A failure keeps the stored entry; the next visit tries again. */
+export function warmSharedHomeOverview(): void {
+  refreshSharedHomeOverview().catch((err: unknown) => logger.warn({ err }, "home overview refresh failed"));
+}
+
+function refreshSharedHomeOverview(): Promise<SharedHomeOverview> {
   // The cache wrapper fails open: without Redis every request computes, as before.
   sharedInFlight ??= computeSharedHomeOverview()
     .then(async (shared) => {
       // JSON round trip first, so a fresh answer has the same shape as a cached one (dates as strings).
       const plain = JSON.parse(JSON.stringify(shared)) as SharedHomeOverview;
-      await cache.set(HOME_SHARED_CACHE_KEY, plain, HOME_SHARED_CACHE_TTL_SECONDS);
+      await cache.set<SharedHomeEntry>(HOME_SHARED_CACHE_KEY, { storedAt: Date.now(), shared: plain }, HOME_SHARED_CACHE_TTL_SECONDS);
       return plain;
     })
     .finally(() => {

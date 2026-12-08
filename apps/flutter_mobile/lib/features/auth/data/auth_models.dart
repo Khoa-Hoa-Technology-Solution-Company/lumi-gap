@@ -3,16 +3,18 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'auth_models.freezed.dart';
 part 'auth_models.g.dart';
 
-/// `authProviders.password` of `/auth/me`, or null when absent.
-Object? readHasPasswordLogin(Map<dynamic, dynamic> json, String _) {
+/// `authProviders.password` of `/auth/me`, or null when absent. A user kept on
+/// the phone (`User.toJson`) has it under its own [key].
+Object? readHasPasswordLogin(Map<dynamic, dynamic> json, String key) {
   final providers = json['authProviders'];
-  return providers is Map ? providers['password'] : null;
+  return providers is Map ? providers['password'] : json[key];
 }
 
-/// `onboarding.completed` of `/auth/me`, or null when absent.
-Object? readOnboardingCompleted(Map<dynamic, dynamic> json, String _) {
+/// `onboarding.completed` of `/auth/me`, or null when absent; see
+/// [readHasPasswordLogin] for [key].
+Object? readOnboardingCompleted(Map<dynamic, dynamic> json, String key) {
   final onboarding = json['onboarding'];
-  return onboarding is Map ? onboarding['completed'] : null;
+  return onboarding is Map ? onboarding['completed'] : json[key];
 }
 
 enum UserRole { user, student, lecturer, researcher, reviewer, moderator, admin }

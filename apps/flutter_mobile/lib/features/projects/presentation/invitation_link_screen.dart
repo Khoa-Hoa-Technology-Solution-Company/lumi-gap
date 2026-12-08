@@ -7,6 +7,7 @@ import 'package:flutter_mobile/core/utils/relative_time.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_linked_back.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_mobile/features/projects/data/invitations_api.dart';
@@ -77,7 +78,10 @@ class _InvitationLinkScreenState extends ConsumerState<InvitationLinkScreen> {
   Widget build(BuildContext context) {
     final preview = ref.watch(invitationPreviewProvider(widget.token));
     return LumiPageScaffold(
-      appBar: AppBar(title: Text(context.t('Project invitation'))),
+      appBar: AppBar(
+        leading: linkedPageBack(context),
+        title: Text(context.t('Project invitation')),
+      ),
       body: SafeArea(
         child: switch (preview) {
           AsyncValue(:final value?) => _body(context, value),

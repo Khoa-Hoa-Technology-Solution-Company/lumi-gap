@@ -166,5 +166,5 @@ export interface AnalyticalReport {
 /** Shape of GET /reports list rows — heavy fields are stripped server-side. */
 export type ReportListItem = Omit<
   AnalyticalReport,
-  "markdown" | "researchGaps" | "groundingPaperIds"
+  "markdown" | "researchGaps" | "groundingPaperIds" | "evidenceSnapshot"
 >;

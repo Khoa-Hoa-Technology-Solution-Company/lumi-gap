@@ -16,7 +16,9 @@ vi.mock("../../../infrastructure/cache.js", () => ({ cache: cacheMock }));
 vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => prismaMock }));
 vi.mock("../../trends/trend.postgres.js", () => ({ getPostgresTrendsOverview: trendsMock }));
 
-const { getPostgresHomeOverview, HOME_SHARED_CACHE_KEY, HOME_SHARED_CACHE_TTL_SECONDS } = await import("../home.postgres.js");
+vi.mock("../../../infrastructure/logger.js", () => ({ logger: { warn: vi.fn() } }));
+
+const { getPostgresHomeOverview, HOME_SHARED_CACHE_KEY, HOME_SHARED_CACHE_TTL_SECONDS, HOME_SHARED_FRESH_SECONDS } = await import("../home.postgres.js");
 
 const trends = {
   yearFrom: 2016, yearTo: 2026, lastCompleteYear: 2025, totalPapersInWindow: 10, yearlyTotalPapers: [], citationTrend: [],
@@ -47,6 +49,31 @@ describe("home overview: the shared part is cached, per-user parts are not", () 
     expect(first.trends).toEqual(second.trends);
     expect(first.trends.computedAt).toBe("2026-12-03T00:00:00.000Z");
     expect(first.mode).toBe("guest");
+  });
+
+  it("answers an old entry at once and refreshes it in the background", async () => {
+    await getPostgresHomeOverview();
+    const entry = store.get(HOME_SHARED_CACHE_KEY) as { storedAt: number };
+    store.set(HOME_SHARED_CACHE_KEY, { ...entry, storedAt: Date.now() - HOME_SHARED_FRESH_SECONDS * 1000 });
+    let finish = (_: unknown) => {};
+    trendsMock.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    prismaMock.paper.count.mockResolvedValue(1300);
+    // Both visits get the old figures while one refresh is still running.
+    const during = await Promise.all([getPostgresHomeOverview(), getPostgresHomeOverview()]);
+    expect(during.map((overview) => overview.summary.totalPapers)).toEqual([1200, 1200]);
+    expect(trendsMock).toHaveBeenCalledTimes(2);
+    finish(trends);
+    await vi.waitFor(async () => expect((await getPostgresHomeOverview()).summary.totalPapers).toBe(1300));
+    expect(trendsMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the old entry when the background refresh fails", async () => {
+    await getPostgresHomeOverview();
+    const entry = store.get(HOME_SHARED_CACHE_KEY) as { storedAt: number };
+    store.set(HOME_SHARED_CACHE_KEY, { ...entry, storedAt: 0 });
+    trendsMock.mockRejectedValueOnce(new Error("db down"));
+    await expect(getPostgresHomeOverview()).resolves.toMatchObject({ summary: { totalPapers: 1200 } });
+    await expect(getPostgresHomeOverview()).resolves.toMatchObject({ summary: { totalPapers: 1200 } });
   });
 
   it("concurrent misses share one computation", async () => {

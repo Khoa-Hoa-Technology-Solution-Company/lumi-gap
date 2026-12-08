@@ -166,13 +166,7 @@ class _ProjectPapersTabState extends ConsumerState<ProjectPapersTab> {
                       icon: LucideIcons.newspaper,
                       iconInTile: true,
                       title: paper.title,
-                      subtitle: context.t(
-                        'Year: {{year}} · Citations: {{citations}}',
-                        {
-                          'year': paper.publicationYear ?? context.t('N/A'),
-                          'citations': paper.citationCount ?? 0,
-                        },
-                      ),
+                      subtitle: paper.yearAndCitations,
                       onTap: () => unawaited(context.push('/paper/${paper.id}')),
                       onLongPress: () => unawaited(_showActions(paper)),
                       longPressHint: context.t('Show actions'),

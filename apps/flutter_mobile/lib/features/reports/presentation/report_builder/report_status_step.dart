@@ -241,7 +241,8 @@ class MyReportsList extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             report.query,
-                            maxLines: 1,
+                            // Reports on one topic differ only by question.
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodyMedium
                                 ?.copyWith(color: lumi.foregroundSecondary),

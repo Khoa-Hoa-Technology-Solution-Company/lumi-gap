@@ -1,6 +1,7 @@
 import type { ScoredPaper } from "@trend/shared-types";
 import { Prisma } from "../../generated/prisma/client.js";
 import { normalizeAcademicTitle } from "../../common/text/academic-text.js";
+import { cache, hashKey } from "../../infrastructure/cache.js";
 import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { isUsableSearchVector, searchPapersHybrid, type PostgresPaperSearchFilters } from "../../infrastructure/database/postgres-paper-search.js";
 import { logger } from "../../infrastructure/logger.js";
@@ -9,6 +10,8 @@ import { getEmbeddingProvider } from "../embeddings/embedding.factory.js";
 import type { PaperStructuredAnalysis } from "../papers/paper-structured-context.js";
 import type { PaperFilterInput } from "../papers/paper-filter.match.js";
 import { searchKnowledgePapers } from "../knowledge/knowledge.retrieval.js";
+
+export const SEARCH_HITS_TTL_SECONDS = 15 * 60;
 
 export interface RetrieveFilters extends PaperFilterInput {
   minScore?: number;
@@ -22,6 +25,11 @@ export interface RetrieveOptions {
   poolSize?: number;
   /** Skip embedding the query text (the caller already knows embeddings are unavailable). */
   keywordOnly?: boolean;
+  /**
+   * Reuse the ranked ids of the same query and filters for a few minutes (search: next page, another sort order, going
+   * back to the results). The papers themselves are always read live.
+   */
+  reuseHits?: boolean;
   filters?: RetrieveFilters;
 }
 
@@ -48,14 +56,17 @@ export async function retrieveScored(opts: RetrieveOptions): Promise<ScoredPaper
 async function retrievePostgres(opts: RetrieveOptions): Promise<Array<Record<string, unknown>>> {
   const limit = Math.min(500, Math.max(1, opts.poolSize ?? opts.topK));
   const query = opts.queryText?.trim() || undefined;
-  const embedding = await resolveQueryVector(opts, query);
+  const [embedding, corpusSize] = await Promise.all([
+    resolveQueryVector(opts, query),
+    // Part of the cache key, so an added, approved or withdrawn paper shows in the very next search.
+    opts.reuseHits ? getPrisma().paper.count({ where: { dataStatus: "active" } }) : null,
+  ]);
   if (!embedding && !query) return [];
-  const metadataHits = await searchPapersHybrid({
-    embedding,
-    query,
-    filters: toSqlFilters(opts.filters),
-    limit,
-  });
+  const hybridInput = { embedding, query, filters: toSqlFilters(opts.filters), limit };
+  // A search that fell back to keywords because the embedding call failed is not kept: the next one may succeed.
+  const metadataHits = corpusSize !== null && embedding
+    ? await reusedHybridHits(hybridInput, corpusSize)
+    : await searchPapersHybrid(hybridInput);
   const passageHits = opts.fullText ? await searchKnowledgePapers(query ?? "", embedding, toSqlFilters(opts.filters), limit) : [];
   const combined = new Map<string, (typeof metadataHits)[number]>();
   for (const list of [metadataHits, passageHits]) {
@@ -84,7 +95,7 @@ async function retrievePostgres(opts: RetrieveOptions): Promise<Array<Record<str
   const tagIdsByPaper = groupBy(paperTags, (row) => row.paper_id);
   return hits.flatMap((hit) => {
     const paper = paperById.get(hit.id);
-    if (!paper) return [];
+    if (!paper || (opts.reuseHits && paper.dataStatus !== "active")) return [];
     const document: Record<string, unknown> = {
       ...paper,
       _id: publicDatabaseId(paper),
@@ -99,6 +110,16 @@ async function retrievePostgres(opts: RetrieveOptions): Promise<Array<Record<str
     // only trims the tail of an already-ranked list.
     return Number(document.score) >= (opts.filters?.minScore ?? 0) ? [document] : [];
   }).slice(0, Math.max(1, opts.topK));
+}
+
+/** Unfiltered searches compare the query with every stored embedding, which takes seconds on a cold database. */
+async function reusedHybridHits(input: Parameters<typeof searchPapersHybrid>[0], corpusSize: number): ReturnType<typeof searchPapersHybrid> {
+  const key = `search:hits:v1:${hashKey({ ...input, corpusSize })}`;
+  const cached = await cache.get<Awaited<ReturnType<typeof searchPapersHybrid>>>(key);
+  if (cached) return cached;
+  const hits = await searchPapersHybrid(input);
+  await cache.set(key, hits, SEARCH_HITS_TTL_SECONDS);
+  return hits;
 }
 
 /**

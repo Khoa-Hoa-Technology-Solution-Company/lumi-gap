@@ -139,7 +139,21 @@ class ProjectPaperRef {
   final String id;
   final String title;
   final int? publicationYear;
+
+  /// Null when the server did not send it; that is not zero citations.
   final int? citationCount;
+
+  /// "Year: 2026 · Citations: 15", without the citations when unknown.
+  String get yearAndCitations {
+    final year = publicationYear ?? trNow('N/A');
+    final citations = citationCount;
+    return citations == null
+        ? trNow('Year: {{year}}', {'year': year})
+        : trNow(
+            'Year: {{year}} · Citations: {{citations}}',
+            {'year': year, 'citations': citations},
+          );
+  }
 }
 
 class ProjectMemberRef {

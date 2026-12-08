@@ -70,6 +70,8 @@ class GapConfidenceBar extends StatelessWidget {
           ),
           child: FractionallySizedBox(
             widthFactor: v,
+            // Without it the fill has no height and the bar always looks empty.
+            heightFactor: 1,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: color,

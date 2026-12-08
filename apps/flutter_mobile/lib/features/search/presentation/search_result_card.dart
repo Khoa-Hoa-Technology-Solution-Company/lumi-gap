@@ -31,12 +31,20 @@ class SearchResultCard extends StatelessWidget {
   final VoidCallback onBookmarkTap;
   final VoidCallback onTap;
 
+  /// Only the save button reaches into the right margin; text keeps 16.
+  static const _textEnd = EdgeInsetsDirectional.only(end: 12);
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final lumi = context.lumi;
     final authors = paper.authors.map((a) => a.displayName).join(', ');
-    final venue = paper.journalName?.trim() ?? '';
+    // Some sources list every name of a conference: cut it short, or the
+    // citation count ends up four lines down.
+    final fullVenue = (paper.journalName?.trim() ?? '').characters;
+    final venue = fullVenue.length > 60
+        ? '${fullVenue.take(60).toString().trimRight()}…'
+        : fullVenue.toString();
     // Only what the paper really has: a missing year or venue is left out.
     final meta = [
       if (paper.publicationYear > 0) '${paper.publicationYear}',
@@ -164,12 +172,15 @@ class SearchResultCard extends StatelessWidget {
                         ),
                         if (authors.isNotEmpty) ...[
                           const SizedBox(height: 4),
-                          Text(
-                            authors,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: lumi.foregroundSecondary,
+                          Padding(
+                            padding: _textEnd,
+                            child: Text(
+                              authors,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: lumi.foregroundSecondary,
+                              ),
                             ),
                           ),
                         ],
@@ -179,10 +190,13 @@ class SearchResultCard extends StatelessWidget {
                           runSpacing: 4,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            Text(
-                              meta,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: lumi.foregroundSecondary,
+                            Padding(
+                              padding: _textEnd,
+                              child: Text(
+                                meta,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: lumi.foregroundSecondary,
+                                ),
                               ),
                             ),
                             if (paper.openAccessUrl != null)

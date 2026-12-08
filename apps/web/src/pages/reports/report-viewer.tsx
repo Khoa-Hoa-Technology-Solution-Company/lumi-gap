@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/page-header";
 import { useReport } from "@/features/reports/hooks/use-reports";
 import { useBookmarkStatus, useCreateBookmark, useDeleteBookmark } from "@/features/bookmarks";
 import ReactMarkdown from "react-markdown";
+import { withoutSourceLocators } from "@/utils/source-locators";
 import remarkGfm from "remark-gfm";
 import { api } from "@/services/api-client";
 import { toast } from "sonner";
@@ -241,7 +242,7 @@ export function ReportViewerPage() {
 
   const reportTitle = report?.topic || report?.query || t("AI Analytical Report");
   const markdownWithCitations = report?.markdown
-    ? linkReportCitations(report.markdown, report.groundingPapers ?? [])
+    ? linkReportCitations(withoutSourceLocators(report.markdown), report.groundingPapers ?? [])
     : "";
   const toc = report?.markdown ? extractToc(report.markdown) : [];
   const gapsHref = `/research-gaps?source=report&topic=${encodeURIComponent(report?.topic || report?.query || "")}`;
@@ -369,9 +370,9 @@ export function ReportViewerPage() {
                       <Sparkles className="mt-0.5 size-4 shrink-0 text-teal" />
                       {gap.title}
                     </h3>
-                    <p className="mb-3 flex-1 text-[13px] leading-relaxed text-foreground-2">{gap.description}</p>
+                    <p className="mb-3 flex-1 text-[13px] leading-relaxed text-foreground-2">{withoutSourceLocators(gap.description)}</p>
                     {gap.rationale && (
-                      <p className="mt-auto border-t border-border pt-3 text-xs italic leading-relaxed text-muted-foreground">{gap.rationale}</p>
+                      <p className="mt-auto border-t border-border pt-3 text-xs italic leading-relaxed text-muted-foreground">{withoutSourceLocators(gap.rationale)}</p>
                     )}
                   </Panel>
                 ))}

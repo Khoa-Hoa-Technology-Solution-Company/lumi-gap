@@ -687,7 +687,7 @@ const Map<String, List<String>> _expected = {
     'Reports',
     'The AI assistant answers from the papers in this project.',
     'Year: 2024 · Citations: 12',
-    'Year: N/A · Citations: 0',
+    'Year: N/A',
   ],
   'Papers': [
     '0',
@@ -708,7 +708,7 @@ const Map<String, List<String>> _expected = {
     'Privacy in Medical FL',
     'Reports',
     'Year: 2024 · Citations: 12',
-    'Year: N/A · Citations: 0',
+    'Year: N/A',
   ],
   'Chat': [
     '0',
