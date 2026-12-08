@@ -215,3 +215,23 @@
 .research-subview-optional { font-weight:400; color:hsl(var(--muted-foreground)); }
 .evidence-more-filters { display:flex; flex-wrap:wrap; gap:.5rem; flex-basis:100%; }
 @media (max-width: 760px) { .evidence-progress ol { grid-template-columns:minmax(0,1fr); } }
+
+/* Find gaps: one start card before the first analysis. */
+.gap-discovery-start { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:1rem; padding:1.1rem 1.25rem; border:1px solid hsl(var(--border)); border-radius:.85rem; background:hsl(var(--muted) / .3); }
+.gap-discovery-start > div:first-child { flex:1 1 22rem; min-width:0; }
+.gap-discovery-start strong { display:block; font-size:.95rem; line-height:1.55; }
+.gap-discovery-start .research-help { margin:.3rem 0 0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.gap-discovery-start-actions { display:flex; flex-wrap:wrap; gap:.5rem; }
+
+/* Gap drawer: the one-click path to a research question. */
+.gap-quick-adopt { display:grid; gap:.75rem; padding:1rem 1.1rem; margin-bottom:1rem; border:1px solid hsl(var(--primary) / .35); border-radius:.85rem; background:hsl(var(--primary) / .05); }
+.gap-quick-adopt h4 { font-size:.95rem; font-weight:600; }
+.gap-quick-adopt .research-help { margin:0; }
+.gap-quick-evidence { display:grid; gap:.45rem; margin:0; padding:0; list-style:none; font-size:.82rem; }
+.gap-quick-evidence li { display:grid; gap:.15rem; padding-left:.7rem; border-left:2px solid hsl(var(--border)); }
+.gap-quick-evidence span { color:hsl(var(--muted-foreground)); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.gap-quick-adopt .gap-quick-choice { display:flex; flex-wrap:wrap; gap:.4rem 1.25rem; border:0; margin:0; padding:0; font-size:.86rem; }
+.gap-quick-adopt .gap-quick-choice legend { font-weight:500; margin-bottom:.35rem; }
+.gap-quick-adopt .gap-quick-choice label { display:inline-flex; align-items:center; gap:.4rem; margin:0; }
+.gap-quick-adopt .gap-quick-question { margin:0; display:grid; gap:.35rem; font-size:.875rem; font-weight:500; }
+.gap-quick-question textarea { width:100%; border:1px solid hsl(var(--border)); border-radius:.5rem; padding:.5rem .65rem; background:hsl(var(--background)); font-size:.875rem; }

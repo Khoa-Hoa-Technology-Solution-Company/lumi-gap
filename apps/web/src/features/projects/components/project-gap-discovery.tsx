@@ -4,7 +4,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { toast } from "sonner";
 import {
-  ListChecks,
   Compass,
   AlertCircle,
   ArrowUpRight,
@@ -100,6 +99,11 @@ export function ProjectGapDiscovery({
     JSON.stringify([...selected.keys()].sort()) !== JSON.stringify([...analysisPapers].sort());
 
   const isModal = Boolean(latest?.status === "ready");
+  // Before the first analysis the papers are already chosen (the first included ones), so the screen starts with
+  // one card and one button; the full picker opens only when the user wants to change the papers.
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const showStartCard = !isModal && !pickerOpen && !running && !analyze.isPending && !overview.isLoading && !overview.isError
+    && !papers.isLoading && !papers.isError && (overview.data?.eligibleCount ?? 0) >= minimum;
 
   useEffect(() => {
     if (!isModal || selectionCollapsed) return;
@@ -272,9 +276,31 @@ export function ProjectGapDiscovery({
         </div>
       )}
 
+      {showStartCard && (
+        <div className="gap-discovery-start" role="region" aria-label={t("Analysis setup")}>
+          <div>
+            <strong>{t("AI compares {{count}} included papers and proposes research gaps linked to their sources.", { count: selected.size })}</strong>
+            <p className="research-help">
+              {[...selected.values()].slice(0, 3).join(" · ")}
+              {selected.size > 3 ? ` · +${selected.size - 3}` : ""}
+            </p>
+          </div>
+          <div className="gap-discovery-start-actions">
+            <Button disabled={actionDisabled} onClick={() => void start()}>
+              <Sparkles size={16} className="mr-1.5" />
+              {t("Find research gaps · 30 credits")}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setPickerOpen(true)}>
+              <SlidersHorizontal size={14} className="mr-1.5" />
+              {t("Change papers")}
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div
         className={isModal ? "gap-discovery-modal-overlay" : undefined}
-        hidden={selectionCollapsed}
+        hidden={selectionCollapsed || showStartCard}
         onClick={
           isModal
             ? (event) => {
@@ -290,7 +316,7 @@ export function ProjectGapDiscovery({
           className="gap-discovery-workbench"
           data-modal={isModal}
           data-running={running || analyze.isPending}
-          hidden={selectionCollapsed}
+          hidden={selectionCollapsed || showStartCard}
           role={isModal ? "dialog" : undefined}
           aria-modal={isModal ? "true" : undefined}
           aria-labelledby={isModal ? "gap-modal-title" : undefined}
@@ -520,25 +546,6 @@ export function ProjectGapDiscovery({
           {(overview.data?.eligibleCount ?? 0) >= minimum && (
             <div className="gap-discovery-bulk-actions">
               <Button
-                variant="outline"
-                size="sm"
-                className="gap-smart-pick-btn"
-                disabled={frozen || papers.isLoading || papers.isError}
-                onClick={() => {
-                  const next = new Map();
-                  const available = eligible ?? [];
-                  const pickCount = Math.min(3, available.length, maximum);
-                  for (let i = 0; i < pickCount; i++) {
-                    const p = available[i];
-                    if (p) next.set(p.paperId, p.title);
-                  }
-                  setSelection(next);
-                }}
-              >
-                <ListChecks size={13} className="mr-1 text-primary" />
-                {t("Smart pick 3 papers")}
-              </Button>
-              <Button
                 variant="ghost"
                 size="sm"
                 disabled={
@@ -611,34 +618,6 @@ export function ProjectGapDiscovery({
               )}
             </div>
 
-            <div
-              className="gap-readiness-meter"
-              data-running={running || analyze.isPending}
-              aria-hidden="true"
-            >
-              <div className="gap-readiness-bar-track">
-                <div
-                  className="gap-readiness-bar-fill"
-                  data-state={selected.size >= minimum ? "ready" : "under"}
-                  data-running={running || analyze.isPending}
-                  style={{ width: `${Math.min(100, Math.max(selected.size > 0 ? 8 : 0, (selected.size / maximum) * 100))}%` }}
-                />
-                <div
-                  className="gap-readiness-marker"
-                  style={{ left: `${(minimum / maximum) * 100}%` }}
-                  title={t("Select at least {{min}} papers", { min: minimum })}
-                />
-              </div>
-              <div className="gap-readiness-labels">
-                <span>0</span>
-                <span className="gap-readiness-min-tag">{t("Min")} {minimum}</span>
-                <span>{t("Max")} {maximum}</span>
-              </div>
-            </div>
-
-            <p className="gap-discovery-limits">
-              {t("{{min}}–{{max}} papers per analysis", { min: minimum, max: maximum })}
-            </p>
             {selected.size < minimum &&
               !overview.isLoading &&
               (overview.data?.eligibleCount ?? 0) >= minimum && (

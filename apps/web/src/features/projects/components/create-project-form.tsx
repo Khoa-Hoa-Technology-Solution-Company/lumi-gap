@@ -43,6 +43,22 @@ const DEFAULT_RESEARCH_FIELDS = [
 
 const CUSTOM_FIELD_VALUE = "__custom__";
 
+/** Ordered: the first field whose cue appears in the idea wins. */
+const FIELD_CUES: Array<[string, RegExp]> = [
+  ["Cybersecurity", /(?<!\p{L})(security|privacy|attack|malware|intrusion|adversarial|vulnerab|bảo mật|an ninh)/iu],
+  ["Education", /(?<!\p{L})(education|learning analytics|student|teacher|classroom|curriculum|giáo dục|học sinh|sinh viên)/iu],
+  ["Software Engineering", /(?<!\p{L})(software|source code|program repair|software testing|devops|requirements engineering|phần mềm)/iu],
+  ["Artificial Intelligence", /(?<!\p{L})(ai|llms?|language models?|neural|deep learning|machine learning|federated|reinforcement|transformers?|trí tuệ nhân tạo|học máy)(?!\p{L})/iu],
+  ["Data Science", /(?<!\p{L})(data science|data analytics|data mining|big data|khoa học dữ liệu)/iu],
+  ["Information Systems", /(?<!\p{L})(information systems?|enterprise systems?|erp|e-government|hệ thống thông tin)(?!\p{L})/iu],
+  ["Business and Management", /(?<!\p{L})(business|management|marketing|finance|kinh doanh|quản trị)/iu],
+];
+
+/** A starting primary area for a project created from a research idea; the user can still change it. */
+export function suggestResearchField(text: string): string {
+  return FIELD_CUES.find(([, cue]) => cue.test(text))?.[0] ?? "Computer Science";
+}
+
 const INITIAL_RESEARCH_APPROACHES: Array<{ value: ResearchApproach; label: string }> = [
   { value: "EXPLORATORY", label: "Explore topic and define research direction" },
   { value: "LITERATURE_REVIEW", label: "Literature review and synthesis" },
@@ -209,7 +225,11 @@ export function CreateProjectForm({ onClose, onBusyChange, initialIdea, onCreate
   const storageKey = `lumigap.project-create.v1.${userId}${initialIdea ? `.gap.${initialIdea.id}` : ""}`;
   const [draft, setDraft] = useState(() => {
     const saved = readDraft(storageKey);
-    return initialIdea && !saved.title ? { ...saved, title: initialIdea.title.slice(0, 100), description: initialIdea.description.slice(0, 5000) } : saved;
+    return initialIdea && !saved.title ? {
+      ...saved, title: initialIdea.title.slice(0, 100), description: initialIdea.description.slice(0, 5000),
+      researchField: saved.researchField || suggestResearchField(`${initialIdea.title}
+${initialIdea.description}`),
+    } : saved;
   });
   const draftRef = useRef(draft);
   const [classificationOpen, setClassificationOpen] = useState(() => Boolean(draft.researchClassification?.nodeIds.length || draft.researchClassification?.keywordIds.length));

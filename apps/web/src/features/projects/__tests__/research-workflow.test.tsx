@@ -228,9 +228,44 @@ it("guides the tabbed drawer to the next missing step and opens it on the Evalua
   expect(container.textContent).toContain("Candidate revision history");
 });
 
-it("points a supported candidate without a question at deriving one", async () => {
-  mocks.gap!.mockResolvedValue({ ...gap, gap: { ...gap.gap, assessmentStatus: "TEAM_SUPPORTED" }, feasibility: feasible, evidence: [{ id: "l", evidenceKind: "SUPPORTING", sourceTitle: "Study", explanation: "Supports", paperId: "p1", reviewed: true }] });
+it("offers a supported candidate without a question the one-click path, prefilled with its suggested question", async () => {
+  mocks.gap!.mockResolvedValue({ ...gap, gap: { ...gap.gap, assessmentStatus: "TEAM_SUPPORTED", suggestedResearchQuestion: "Does it replicate?" }, feasibility: feasible, evidence: [{ id: "l", evidenceKind: "SUPPORTING", sourceTitle: "Study", explanation: "Supports", paperId: "p1", reviewed: true }] });
+  mocks.deriveQuestion!.mockResolvedValue({ questionId: "q" });
   await render(<ResearchGapEvaluation projectId="p" gapId="g" layout="tabs" />);
-  expect(container.querySelectorAll(".gap-progress-steps li[data-done]")).toHaveLength(3);
-  expect(container.querySelector(".gap-next-step strong")?.textContent).toBe("Next step: Derive a research question");
+  expect(container.querySelector(".gap-quick-adopt textarea")?.textContent).toBe("Does it replicate?");
+  expect(container.querySelector(".gap-quick-choice")).toBeNull();
+  await click("Support and add to research plan");
+  expect(mocks.saveFeasibility).not.toHaveBeenCalled(); expect(mocks.assessGap).not.toHaveBeenCalled();
+  expect(mocks.deriveQuestion).toHaveBeenCalledWith("p", "g", expect.objectContaining({ text: "Does it replicate?", expectedVersion: 3, expectedPlanVersion: 1 }));
+});
+it("records feasibility, team support with the AI evidence confirmed, and the question in one click", async () => {
+  const pending = { id: "l", evidenceKind: "SUPPORTING", sourceTitle: "Study", explanation: "AI link", excerpt: "A quoted finding", paperId: "p1", reviewed: false, discovery: true, reviewState: "PENDING", evidenceItemId: "e1", evidenceVersion: 2, sourceChanged: false };
+  mocks.gap!.mockResolvedValue({ ...gap, gap: { ...gap.gap, suggestedResearchQuestion: "Does it replicate?" }, evidence: [pending] });
+  mocks.saveFeasibility!.mockResolvedValue({}); mocks.assessGap!.mockResolvedValue({}); mocks.deriveQuestion!.mockResolvedValue({ questionId: "q" });
+  await render(<ResearchGapEvaluation projectId="p" gapId="g" layout="tabs" />);
+  expect(container.querySelector(".gap-quick-evidence")?.textContent).toContain("A quoted finding");
+  await click("Support and add to research plan");
+  expect(mocks.saveFeasibility).toHaveBeenCalledWith("p", "GAP", "g", expect.objectContaining({ dataAvailability: 4, risk: 4 }));
+  expect(mocks.assessGap).toHaveBeenCalledWith("p", "g", expect.objectContaining({ status: "TEAM_SUPPORTED", expectedVersion: 3, reviewedEvidence: [{ id: "e1", version: 2 }] }));
+  expect(mocks.deriveQuestion).toHaveBeenCalledWith("p", "g", expect.objectContaining({ text: "Does it replicate?" }));
+});
+it("adopts an imported idea in one click by confirming and linking an extraction from its source papers", async () => {
+  const imported = { ...gap, gap: { ...gap.gap, suggestedResearchQuestion: "Does it replicate?" }, importedFrom: { paperReferences: [{ paperId: "p1", title: "Study" }] } };
+  mocks.gap!.mockResolvedValue(imported);
+  const extraction = { id: "x1", paperId: "p1", version: 1, reviewState: "PENDING", claim: "One site only", quotation: "We studied one site", sourceTitle: "Study", evidenceKind: "FINDING" };
+  mocks.evidence!.mockResolvedValue({ items: [extraction, { ...extraction, id: "x2", paperId: "other" }, { ...extraction, id: "x3", reviewState: "REJECTED" }], total: 3, page: 1, pageSize: 50, hasNext: false });
+  mocks.reviewEvidence!.mockResolvedValue({ ...extraction, version: 2, reviewState: "ACCEPTED" }); mocks.linkEvidence!.mockResolvedValue({});
+  mocks.saveFeasibility!.mockResolvedValue({}); mocks.assessGap!.mockResolvedValue({}); mocks.deriveQuestion!.mockResolvedValue({ questionId: "q" });
+  await render(<ResearchGapEvaluation projectId="p" gapId="g" layout="tabs" />); await settle();
+  expect(container.querySelector(".gap-quick-evidence")?.textContent).toContain("We studied one site");
+  await click("Support and add to research plan");
+  expect(mocks.reviewEvidence).toHaveBeenCalledTimes(1);
+  expect(mocks.reviewEvidence).toHaveBeenCalledWith("p", "x1", expect.objectContaining({ state: "ACCEPTED", sourceConfirmed: true, expectedVersion: 1 }));
+  expect(mocks.linkEvidence).toHaveBeenCalledWith("p", "g", expect.objectContaining({ evidenceItemId: "x1", expectedEvidenceVersion: 2, kind: "SUPPORTING" }));
+  expect(mocks.deriveQuestion).toHaveBeenCalledWith("p", "g", expect.objectContaining({ text: "Does it replicate?" }));
+});
+it("keeps the step-by-step progress for a candidate without supporting evidence", async () => {
+  await render(<ResearchGapEvaluation projectId="p" gapId="g" layout="tabs" />);
+  expect(container.querySelector(".gap-quick-adopt")).toBeNull();
+  expect(container.querySelector(".gap-next-step strong")?.textContent).toBe("Next step: Link supporting evidence");
 });

@@ -3,9 +3,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { CreateProjectForm } from "../components/create-project-form";
+import { CreateProjectForm, suggestResearchField } from "../components/create-project-form";
 
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
@@ -323,4 +323,13 @@ it.each(["Mô tả ngắn ý tưởng của bạn. Chưa cần xác định kho�
   await act(async () => { submit(); });
   expect(document.getElementById("project-description-error")?.textContent).toBe("Enter your initial research idea.");
   expect(mocks.create).not.toHaveBeenCalled();
+});
+
+describe("suggestResearchField", () => {
+  it("starts an idea's project in the field its wording points to, falling back to Computer Science", () => {
+    expect(suggestResearchField("Security vulnerabilities in federated LLM protocols")).toBe("Cybersecurity");
+    expect(suggestResearchField("Federated learning for clinical LLM alignment")).toBe("Artificial Intelligence");
+    expect(suggestResearchField("Học máy cho dữ liệu y tế")).toBe("Artificial Intelligence");
+    expect(suggestResearchField("He said the protocol was slow")).toBe("Computer Science");
+  });
 });

@@ -33,3 +33,10 @@
   .synthesis-gap-form { padding:1rem; }
   .synthesis-selected li { align-items:flex-start; }
 }
+
+/* The AI-first start of the synthesis step: what was picked and one button to draft. */
+.synthesis-autopick { display:grid; gap:.75rem; padding:1rem 1.1rem; border:1px solid hsl(var(--border)); border-radius:.75rem; background:hsl(var(--muted) / .3); }
+.synthesis-autopick p { margin:0; font-size:.9rem; line-height:1.6; }
+.synthesis-source-picker { margin-top:.75rem; }
+.synthesis-source-picker > summary { cursor:pointer; font-size:.875rem; font-weight:500; color:hsl(var(--muted-foreground)); padding:.35rem 0; }
+.synthesis-source-picker[open] > summary { margin-bottom:.5rem; }

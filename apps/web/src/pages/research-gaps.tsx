@@ -1,4 +1,6 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { creditKeys } from "@/features/credits";
 import { Link, useSearchParams } from "react-router-dom";
 import { Compass, XCircle, Loader2, ChevronLeft, ChevronRight, ChevronUp, ChevronDown } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
@@ -83,21 +85,29 @@ function AnalysisPoller({
 }) {
   const { t } = useI18n();
   const { data } = useGapAnalysisStatus(analysisId);
+  const queryClient = useQueryClient();
+  const banner = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (data?.status === "ready") onDone(data.gapIds.length);
   }, [data, onDone]);
+  // A finished run charged or refunded credits, and a failure must be seen even when the user is at the form below.
+  useEffect(() => {
+    if (data?.status !== "ready" && data?.status !== "failed") return;
+    void queryClient.invalidateQueries({ queryKey: creditKeys.all });
+    if (data.status === "failed") banner.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+  }, [data?.status, queryClient]);
 
   if (data?.status === "failed") {
     return (
-      <AsyncTaskProgress
+      <div ref={banner}><AsyncTaskProgress
         className="max-w-3xl"
         status="failed"
         title={t("Analysis failed for {{topic}}", { topic: data.topic })}
         description={`${data.errorMessage ?? t("Analysis failed.")} ${t("Your credits were refunded. Retry uses the same reviewed papers and settings.")}`}
         onRetry={() => onRetry(analysisId)}
         retrying={isRetrying}
-      />
+      /></div>
     );
   }
   if (data?.status === "ready") return null;

@@ -52,7 +52,8 @@ describe.skipIf(!isolated).sequential("global opportunity to project candidate (
     expect((await research.detail(project.id, owner, candidate.id)).canOpenImportSource).toBe(true);
     expect(view.importSourceChanged).toBe(false);
     expect(view.evidence).toEqual([]);
-    expect(await db.projectPaper.count({ where: { projectId: project.id } })).toBe(0);
+    // The source papers arrive in the literature for screening, never as included papers.
+    expect(await db.projectPaper.findMany({ where: { projectId: project.id }, select: { paperId: true, screeningStatus: true } })).toEqual([{ paperId: paper.id, screeningStatus: "UNDECIDED" }]);
     expect(await db.projectEvidenceItem.count({ where: { projectId: project.id } })).toBe(0);
     expect((await db.researchPlan.findUniqueOrThrow({ where: { projectId: project.id } })).questions).toEqual([]);
     expect(view.history[0]?.snapshot.projectEvidence).toEqual(candidate.projectEvidence);
@@ -124,7 +125,10 @@ describe.skipIf(!isolated).sequential("global opportunity to project candidate (
     await expect(research.assess(project.id, owner, gapId, { status: "TEAM_SUPPORTED", expectedVersion: 1, rationale: "Imported alone is not evidence" })).rejects.toMatchObject({ statusCode: 400 });
     await expect(research.derive(project.id, owner, gapId, { text: "Does it transfer?", expectedVersion: 1, expectedPlanVersion: 1, clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 400 });
     // Explicit team screening and review, separate from the import operation.
-    await db.projectPaper.create({ data: { projectId: project.id, paperId: paper.id, addedById: owner, screeningStatus: "INCLUDED" } });
+    // The import already placed the source in the literature, undecided; the team includes it explicitly.
+    // The import opened a screening round for the source; this test stands in for its finished full-text decision.
+    await db.screeningRound.updateMany({ where: { projectId: project.id, paperId: paper.id }, data: { status: "INCLUDED", phase: "FULL_TEXT" } });
+    await db.projectPaper.update({ where: { projectId_paperId: { projectId: project.id, paperId: paper.id } }, data: { screeningStatus: "INCLUDED" } });
     const content = { claim: "One site does not establish transfer", quotation: "", locator: "Abstract", context: "Coastal settings", methodology: "Observation", population: "One coastal site", results: "Limited scope", limitations: "One site", themes: [] };
     const extraction = await evidence.create(project.id, owner, { ...content, paperId: paper.id, origin: "HUMAN", clientKey: randomUUID() });
     const reviewed = await evidence.review(project.id, owner, extraction.id, { state: "ACCEPTED", expectedVersion: 1, rationale: "Compared with the source", sourceConfirmed: true });

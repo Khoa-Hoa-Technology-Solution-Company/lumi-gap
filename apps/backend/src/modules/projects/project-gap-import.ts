@@ -67,3 +67,22 @@ export async function importGapCandidate(projectId: string, actorId: string, inp
     return { gapId: publicDatabaseId(candidate), projectId: publicDatabaseId(project), alreadyImported: false, status: "active" };
   });
 }
+
+/**
+ * Import a personal opportunity and bring the papers it was built on into the project's literature, so the team can
+ * screen them straight away instead of adding each source by hand. A source the project already holds (or that the
+ * actor may not add) is skipped; the import itself never fails because of one.
+ */
+export async function importGapCandidateWithSources(projectId: string, actorId: string, input: ImportGapCandidateRequest): Promise<ImportGapCandidateResult & { addedPaperCount: number }> {
+  const result = await importGapCandidate(projectId, actorId, input);
+  if (result.alreadyImported) return { ...result, addedPaperCount: 0 };
+  const { getPrisma } = await import("../../infrastructure/database/prisma.js");
+  const { projectService } = await import("./project.service.js");
+  const references = await getPrisma().researchGapPaper.findMany({ where: { gapId: result.gapId }, orderBy: { position: "asc" }, select: { paperId: true } });
+  let addedPaperCount = 0;
+  for (const paperId of [...new Set(references.map(row => row.paperId))]) {
+    try { await projectService.addPaperToProject(projectId, paperId, actorId, "Source of the imported research opportunity"); addedPaperCount++; }
+    catch (error) { if (!(error instanceof AppError)) throw error; }
+  }
+  return { ...result, addedPaperCount };
+}

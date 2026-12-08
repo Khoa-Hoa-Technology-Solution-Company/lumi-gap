@@ -11,7 +11,7 @@ import { feasibilitySummary, feasibilitySummaries } from "./feasibility-summary.
 import { assertFeasibleForSupport, distinctPaperCount } from "./literature.rules.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { notificationText } from "../notifications/notification-messages.js";
-import { importedGapSource, importGapCandidate } from "./project-gap-import.js";
+import { importedGapSource, importGapCandidateWithSources } from "./project-gap-import.js";
 import { effectiveMentorAccess } from "./mentor-access.service.js";
 import { assertGapNotClosed, clearGapClosure, gapScopeHash, WITNESS_EVIDENCE_TYPE } from "../gap-closure/closure-scope.js";
 import { validationAfterLinkingEvidence } from "../gaps/gap-revision-request.js";
@@ -50,7 +50,7 @@ export async function linkEvidenceInContext(context: WorkspaceContext, gapId: st
   return { link, revision };
 }
 export const projectGapResearchService = {
-  importCandidate: importGapCandidate,
+  importCandidate: importGapCandidateWithSources,
   async guidance(projectId: string, actorId: string, gapId: string, input: { note: string; expectedVersion: number; clientKey: string }) {
     return withWorkspace(projectId, actorId, { write: true, mentor: true }, async context => {
       const gap = await projectGap(context, gapId);

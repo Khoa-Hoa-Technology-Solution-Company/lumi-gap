@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import type { AnalyzeGapRequest, ProjectSynthesis, SynthesisContent, SynthesisSource } from "@trend/shared-types";
-import { Check, Copy, FileCode2, Scale, ShieldAlert, ArrowRight } from "lucide-react";
+import type { AnalyzeGapRequest, ProjectEvidence, ProjectSynthesis, SynthesisContent, SynthesisSource } from "@trend/shared-types";
+import { Check, Copy, FileCode2, Scale, ShieldAlert, ArrowRight, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,6 +40,8 @@ export function ResearchSynthesis({ projectId, readOnly }: { projectId: string; 
   const { t } = useI18n();
   const view = useProjectSynthesis(projectId);
   const [editing, setEditing] = useState(false), [rationale, setRationale] = useState("");
+  // With no synthesis yet the only thing to do is prepare one, so the editor opens by itself.
+  const [dismissed, setDismissed] = useState(false);
   const [reviewVersion, setReviewVersion] = useState<number | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const history = useResearchResource(projectId, ["synthesis-history"], () => researchApi.synthesisHistory(projectId), historyOpen);
@@ -48,15 +50,15 @@ export function ResearchSynthesis({ projectId, readOnly }: { projectId: string; 
   if (view.isLoading) return <WorkspaceLoading />;
   if (view.isError) return <WorkspaceError error={view.error} retry={() => void view.refetch()} />;
   const value = view.data;
-  return <section className="research-synthesis"><header className="research-heading"><div><h2>{t("Cross-paper synthesis")}</h2><p>{t("Compare reviewed findings before proposing a research gap.")}</p></div>{!readOnly && value?.status !== "QUEUED" && !editing && <Button variant="outline" onClick={() => setEditing(true)}>{t(value ? "Revise synthesis" : "Prepare synthesis")}</Button>}</header>
-    {editing ? <SynthesisEditor projectId={projectId} value={value ?? null} onClose={() => setEditing(false)} /> : value ? <>
+  const showEditor = editing || (!value && !readOnly && !dismissed);
+  const closeEditor = () => { setEditing(false); setDismissed(true); };
+  return <section className="research-synthesis"><header className="research-heading"><div><h2>{t("Cross-paper synthesis")}</h2><p>{t("Compare reviewed findings before proposing a research gap.")}</p></div>{!readOnly && value?.status !== "QUEUED" && !showEditor && <Button variant="outline" onClick={() => setEditing(true)}>{t(value ? "Revise synthesis" : "Prepare synthesis")}</Button>}</header>
+    {showEditor ? <SynthesisEditor projectId={projectId} value={value ?? null} onClose={closeEditor} /> : value ? <>
       <p role="status" className="research-help">{t(statuses[value.status])} · v{value.version} · {t(value.origin === "AI_SUGGESTED" ? "AI-suggested draft" : "Team synthesis")}</p>
       {value.status === "DRAFT" && (
         <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-950 dark:text-amber-200 flex items-start gap-2.5 my-2">
           <ShieldAlert className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
-          <div>
-            <strong>Human Review Required:</strong> This synthesis is currently a draft. Verify every cited claim against original source passages and methodology conditions before accepting it for gap discovery or manuscript export.
-          </div>
+          <div>{t("Read the draft against the pinned sources below, then accept it.")}</div>
         </div>
       )}
       {value.stale && <p role="alert" className="research-notice">{t("Evidence or source eligibility changed. Refresh the source selection and review this synthesis again.")}</p>}
@@ -65,7 +67,7 @@ export function ResearchSynthesis({ projectId, readOnly }: { projectId: string; 
       <SynthesisSources projectId={projectId} value={value} />
       <SynthesisComparisonAndLatex projectId={projectId} value={value} />
       {value.rationale && <p className="research-help">{t("Review rationale")}: {value.rationale}</p>}
-      {!readOnly && value.status === "DRAFT" && !value.stale && <form className="research-form" onSubmit={async event => { event.preventDefault(); try { await command.mutateAsync(() => researchApi.acceptSynthesis(projectId, { expectedVersion: reviewVersion ?? value.version, rationale })); setRationale(""); setReviewVersion(null); } catch { /* Keep the review. */ } }}><label>{t("Review rationale")}<Input value={rationale} maxLength={2000} onChange={event => { setReviewVersion(version => version ?? value.version); setRationale(event.target.value); }} placeholder={t("What did the team check against the sources?")} /></label><Button className="justify-self-start" disabled={command.isPending || rationale.trim().length < 3}>{t("Accept synthesis")}</Button></form>}
+      {!readOnly && value.status === "DRAFT" && !value.stale && <form className="research-form" onSubmit={async event => { event.preventDefault(); try { await command.mutateAsync(() => researchApi.acceptSynthesis(projectId, { expectedVersion: reviewVersion ?? value.version, rationale: rationale.trim().length >= 3 ? rationale : "Checked the synthesis against the pinned sources." })); setRationale(""); setReviewVersion(null); } catch { /* Keep the review. */ } }}><label>{t("Review rationale")}<Input value={rationale} maxLength={2000} onChange={event => { setReviewVersion(version => version ?? value.version); setRationale(event.target.value); }} placeholder={t("Optional: what did you check against the sources?")} /></label><Button className="justify-self-start" disabled={command.isPending}>{t("Accept synthesis")}</Button></form>}
       {value.status === "ACCEPTED" && !value.stale && <Button asChild><Link to={`/projects/${projectId}?tab=gaps&research=gaps`}>{t("Continue to gap analysis")}</Link></Button>}
     </> : <div className="research-empty"><h3>{t("Bring reviewed evidence together")}</h3><p>{t("Select accepted extractions from at least three relevant papers. Write a synthesis or ask AI for a draft, then review it.")}</p><Button variant="outline" asChild><Link to={`/projects/${projectId}?tab=gaps&research=evidence`}>{t("Review evidence first")}</Link></Button></div>}
     {command.isError && <WorkspaceError error={command.error} />}
@@ -248,20 +250,69 @@ function SynthesisComparisonAndLatex({ projectId, value }: { projectId: string; 
   );
 }
 
+type SelectedSource = { id: string; version: number; paperId: string; title: string; claim: string };
+const MAX_PAPERS = 10, MAX_SOURCES = 30;
+const toSelected = (item: ProjectEvidence): SelectedSource => ({ id: item.id, version: item.version, paperId: item.paperId, title: item.sourceTitle, claim: item.claim });
+
+/**
+ * Picks the synthesis sources the way a reviewer would: up to 10 papers and 30 extractions, taken in turns from
+ * each paper so every paper is represented, findings before methods and limitations.
+ */
+export function autoSelectEvidence(items: ProjectEvidence[]): SelectedSource[] {
+  const rank = (item: ProjectEvidence) => (!item.evidenceKind || item.evidenceKind === "FINDING" ? 0 : item.evidenceKind === "LIMITATION" ? 2 : 1);
+  const byPaper = new Map<string, ProjectEvidence[]>();
+  for (const item of items) {
+    if (!byPaper.has(item.paperId) && byPaper.size >= MAX_PAPERS) continue;
+    byPaper.set(item.paperId, [...(byPaper.get(item.paperId) ?? []), item]);
+  }
+  const queues = [...byPaper.values()].map(list => [...list].sort((a, b) => rank(a) - rank(b)));
+  const picked: SelectedSource[] = [];
+  for (let round = 0; picked.length < MAX_SOURCES && queues.some(queue => queue.length > round); round++) {
+    for (const queue of queues) {
+      if (picked.length >= MAX_SOURCES) break;
+      const item = queue[round];
+      if (item) picked.push(toSelected(item));
+    }
+  }
+  return picked;
+}
+
+/** Every accepted extraction of the project, page by page (the API serves at most 50 per page). */
+async function allAcceptedEvidence(projectId: string) {
+  const items: ProjectEvidence[] = [];
+  for (let page = 1; page <= 10; page++) {
+    const result = await researchApi.evidence(projectId, { state: "ACCEPTED", page, pageSize: 50 });
+    items.push(...result.items);
+    if (!result.hasNext) break;
+  }
+  return items;
+}
+
 function SynthesisEditor({ projectId, value, onClose }: { projectId: string; value: ProjectSynthesis | null; onClose: () => void }) {
   const { t } = useI18n();
   const [query, setQuery] = useState(""), [page, setPage] = useState(1);
   const [baseVersion] = useState(value?.version ?? 0);
-  const [selected, setSelected] = useState(() => value?.stale ? [] : value?.sources.map(source => ({ id: source.id, version: source.version, paperId: source.paperId, title: source.sourceTitle, claim: source.claim })) ?? []);
+  const keepSources = Boolean(value && !value.stale && value.sources.length);
+  const [selected, setSelected] = useState<SelectedSource[]>(() => keepSources ? value!.sources.map(source => ({ id: source.id, version: source.version, paperId: source.paperId, title: source.sourceTitle, claim: source.claim })) : []);
   const [content, setContent] = useState<SynthesisContent>(() => ({ commonFindings: value?.commonFindings ?? "", contradictions: value?.contradictions ?? "", openQuestions: value?.openQuestions ?? "" }));
+  // Revising an existing synthesis is about its text; a new one starts from the AI draft.
+  const [writing, setWriting] = useState(Boolean(value));
   const [dirty, setDirty] = useState(false);
   useUnsavedWorkspace(dirty);
   const command = useResearchCommand(projectId);
-  const evidence = useResearchResource(projectId, ["synthesis-evidence", query, page], () => researchApi.evidence(projectId, { state: "ACCEPTED", q: query, page, pageSize: 20 }));
+  const accepted = useResearchResource(projectId, ["synthesis-evidence-all"], () => allAcceptedEvidence(projectId));
+  const [autoPicked, setAutoPicked] = useState(keepSources);
+  useEffect(() => {
+    if (autoPicked || !accepted.data) return;
+    setSelected(autoSelectEvidence(accepted.data));
+    setAutoPicked(true);
+  }, [accepted.data, autoPicked]);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const evidence = useResearchResource(projectId, ["synthesis-evidence", query, page], () => researchApi.evidence(projectId, { state: "ACCEPTED", q: query, page, pageSize: 20 }), pickerOpen);
   const paperCount = new Set(selected.map(item => item.paperId)).size;
-  const eligible = paperCount >= 3 && paperCount <= 10 && selected.length <= 30;
+  const eligible = paperCount >= 3 && paperCount <= MAX_PAPERS && selected.length <= MAX_SOURCES;
   const payload = { expectedVersion: baseVersion, evidence: selected.map(item => ({ id: item.id, version: item.version })) };
-  const changeSelection = async (next: typeof selected) => {
+  const changeSelection = async (next: SelectedSource[]) => {
     if (dirty && Object.values(content).some(value => value.trim()) && !(await canLeaveWorkspace())) return;
     setSelected(next); setContent({ commonFindings: "", contradictions: "", openQuestions: "" }); setDirty(true);
   };
@@ -269,20 +320,34 @@ function SynthesisEditor({ projectId, value, onClose }: { projectId: string; val
     if (ai && dirty && Object.values(content).some(value => value.trim()) && !(await canLeaveWorkspace())) return;
     try { await command.mutateAsync(() => ai ? researchApi.generateSynthesis(projectId, payload) : researchApi.saveSynthesis(projectId, { ...payload, ...content })); setDirty(false); onClose(); } catch { /* Retain selection and text. */ }
   };
+  const loadingSources = !autoPicked && accepted.isLoading;
   return <form className="research-form synthesis-editor" onSubmit={event => { event.preventDefault(); void run(false); }}>
-    <h3>{t("Select accepted evidence")}</h3><p className="research-help">{t("Use 3–10 papers and up to 30 extractions. Source numbers follow the order below; changing sources clears the draft to keep citations accurate.")}</p>
-    <Input type="search" value={query} maxLength={200} aria-label={t("Search accepted evidence")} placeholder={t("Search accepted evidence")} onChange={event => { setQuery(event.target.value); setPage(1); }} />
-    {evidence.isLoading ? <WorkspaceLoading /> : evidence.isError ? <WorkspaceError error={evidence.error} retry={() => void evidence.refetch()} /> : <>
-      <div className="synthesis-picker">{evidence.data?.items.map(item => <label key={item.id}><input type="checkbox" disabled={command.isPending || (selected.length >= 30 && !selected.some(source => source.id === item.id))} checked={selected.some(source => source.id === item.id)} onChange={event => void changeSelection(event.target.checked ? [...selected, { id: item.id, version: item.version, paperId: item.paperId, title: item.sourceTitle, claim: item.claim }] : selected.filter(source => source.id !== item.id))} /><span><strong>{item.sourceTitle}</strong><span>{item.claim} · v{item.version}</span></span></label>)}</div>
-      {!evidence.data?.items.length && <p>{t("No accepted evidence matches. Extract and review evidence from relevant papers first.")}</p>}
-      <div className="research-pagination"><Button type="button" variant="ghost" disabled={page === 1} onClick={() => setPage(value => value - 1)}>{t("Previous")}</Button><span>{t("Page {{page}}", { page })}</span><Button type="button" variant="ghost" disabled={!evidence.data?.hasNext} onClick={() => setPage(value => value + 1)}>{t("Next")}</Button></div>
+    {loadingSources ? <WorkspaceLoading /> : accepted.isError && !autoPicked ? <WorkspaceError error={accepted.error} retry={() => void accepted.refetch()} /> : <div className="synthesis-autopick">
+      {eligible ? <p><strong>{t("{{count}} verified extractions from {{papers}} papers are ready", { count: selected.length, papers: paperCount })}</strong><br /><span className="research-help">{t("Chosen automatically so every paper is represented. AI writes a draft that cites them as [1], [2]…; you review it before it is used.")}</span></p>
+        : <p role="status"><strong>{t("At least 3 papers with verified extractions are needed")}</strong><br /><span className="research-help">{t("{{count}} papers selected", { count: paperCount })}. <Link to={`/projects/${projectId}?tab=gaps&research=evidence`}>{t("Verify more extractions")}</Link></span></p>}
+      <div className="research-actions">
+        <Button type="button" disabled={command.isPending || !eligible} onClick={() => void run(true)}><Sparkles className="h-4 w-4" aria-hidden="true" />{t("Draft with AI · 20 credits")}</Button>
+        {!writing && <Button type="button" variant="outline" disabled={command.isPending} onClick={() => setWriting(true)}>{t("Write it myself")}</Button>}
+        <Button type="button" variant="ghost" disabled={command.isPending} onClick={async () => { if (await canLeaveWorkspace()) onClose(); }}>{t("Cancel")}</Button>
+      </div>
+    </div>}
+    <details className="synthesis-source-picker" onToggle={event => setPickerOpen(event.currentTarget.open)}>
+      <summary>{t("Change the selected sources")} ({selected.length})</summary>
+      <p className="research-help">{t("Use 3–10 papers and up to 30 extractions. Source numbers follow the order below; changing sources clears the draft to keep citations accurate.")}</p>
+      {selected.length > 0 && <ol className="synthesis-selected">{selected.map((source, index) => <li key={source.id}>[{index + 1}] {source.title}<Button type="button" size="sm" variant="ghost" disabled={command.isPending} onClick={() => void changeSelection(selected.filter(item => item.id !== source.id))}>{t("Remove")}</Button></li>)}</ol>}
+      <Input type="search" value={query} maxLength={200} aria-label={t("Search accepted evidence")} placeholder={t("Search accepted evidence")} onChange={event => { setQuery(event.target.value); setPage(1); }} />
+      {!pickerOpen ? null : evidence.isLoading ? <WorkspaceLoading /> : evidence.isError ? <WorkspaceError error={evidence.error} retry={() => void evidence.refetch()} /> : <>
+        <div className="synthesis-picker">{evidence.data?.items.map(item => <label key={item.id}><input type="checkbox" disabled={command.isPending || (selected.length >= MAX_SOURCES && !selected.some(source => source.id === item.id))} checked={selected.some(source => source.id === item.id)} onChange={event => void changeSelection(event.target.checked ? [...selected, toSelected(item)] : selected.filter(source => source.id !== item.id))} /><span><strong>{item.sourceTitle}</strong><span>{item.claim}</span></span></label>)}</div>
+        {!evidence.data?.items.length && <p>{t("No accepted evidence matches. Extract and review evidence from relevant papers first.")}</p>}
+        <div className="research-pagination"><Button type="button" variant="ghost" disabled={page === 1} onClick={() => setPage(value => value - 1)}>{t("Previous")}</Button><span>{t("Page {{page}}", { page })}</span><Button type="button" variant="ghost" disabled={!evidence.data?.hasNext} onClick={() => setPage(value => value + 1)}>{t("Next")}</Button></div>
+      </>}
+    </details>
+    {writing && <>
+      <p className="research-help">{t("Cite your sources as [1], [2]. Leave sections empty when the evidence does not support a conclusion.")}</p>
+      {labels.map(([key, label]) => <label key={key}>{t(label)}<textarea value={content[key]} maxLength={10000} rows={3} disabled={command.isPending} onChange={event => { setContent(value => ({ ...value, [key]: event.target.value })); setDirty(true); }} /></label>)}
+      <div className="research-actions"><Button type="submit" disabled={command.isPending || !eligible || !Object.values(content).some(value => value.trim())}>{t("Save synthesis draft")}</Button></div>
     </>}
-    <p role="status" className="research-help">{t("{{count}} papers selected", { count: paperCount })}</p>
-    {selected.length > 0 && <ol className="synthesis-selected">{selected.map((source, index) => <li key={source.id}>[{index + 1}] {source.title} · v{source.version}<Button type="button" size="sm" variant="ghost" disabled={command.isPending} onClick={() => void changeSelection(selected.filter(item => item.id !== source.id))}>{t("Remove")}</Button></li>)}</ol>}
-    <p className="research-help">{t("Cite your sources as [1], [2]. Leave sections empty when the evidence does not support a conclusion.")}</p>
-    {labels.map(([key, label]) => <label key={key}>{t(label)}<textarea value={content[key]} maxLength={10000} rows={3} disabled={command.isPending} onChange={event => { setContent(value => ({ ...value, [key]: event.target.value })); setDirty(true); }} /></label>)}
     {command.isError && <WorkspaceError error={command.error} />}
-    <div className="research-actions"><Button type="submit" disabled={command.isPending || !eligible || !Object.values(content).some(value => value.trim())}>{t("Save synthesis draft")}</Button><Button type="button" variant="outline" disabled={command.isPending || !eligible} onClick={() => void run(true)}>{t("Draft with AI · 20 credits")}</Button><Button type="button" variant="ghost" disabled={command.isPending} onClick={async () => { if (await canLeaveWorkspace()) onClose(); }}>{t("Cancel")}</Button></div>
   </form>;
 }
 
