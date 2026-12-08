@@ -1,0 +1,344 @@
+{
+  "config": {
+    "configFile": "D:\\K9\\lumi-gap-tests\\playwright.config.ts",
+    "rootDir": "D:/K9/lumi-gap-tests/tests/e2e",
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "reporter": [
+      [
+        "list"
+      ],
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "quiet": false,
+    "projects": [
+      {
+        "outputDir": "D:/K9/lumi-gap-tests/test-results/e2e",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chromium",
+        "name": "chromium",
+        "testDir": "D:/K9/lumi-gap-tests/tests/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "shard": null,
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.55.0",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "report5-workflows.spec.ts",
+      "file": "report5-workflows.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "TC-WF01 preview, create, generate and (exception) refund a report",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 600000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 3733,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"ready\"\u001b[39m\nReceived: \u001b[31m\"failed\"\u001b[39m",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"ready\"\u001b[39m\nReceived: \u001b[31m\"failed\"\u001b[39m\n    at D:\\K9\\lumi-gap-tests\\tests\\e2e\\report5-workflows.spec.ts:66:29",
+                    "location": {
+                      "file": "D:\\K9\\lumi-gap-tests\\tests\\e2e\\report5-workflows.spec.ts",
+                      "column": 29,
+                      "line": 66
+                    },
+                    "snippet": "\u001b[0m \u001b[90m 64 |\u001b[39m   \u001b[36mconst\u001b[39m id \u001b[33m=\u001b[39m created\u001b[33m.\u001b[39mdata\u001b[33m.\u001b[39mreportId \u001b[33m?\u001b[39m\u001b[33m?\u001b[39m created\u001b[33m.\u001b[39mdata\u001b[33m.\u001b[39mid\u001b[33m;\u001b[39m\n \u001b[90m 65 |\u001b[39m   \u001b[36mconst\u001b[39m ready \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m waitFor(() \u001b[33m=>\u001b[39m call(request\u001b[33m,\u001b[39m student\u001b[33m,\u001b[39m \u001b[32m\"GET\"\u001b[39m\u001b[33m,\u001b[39m \u001b[32m`/reports/${id}`\u001b[39m)\u001b[33m,\u001b[39m (r) \u001b[33m=>\u001b[39m [\u001b[32m\"ready\"\u001b[39m\u001b[33m,\u001b[39m \u001b[32m\"failed\"\u001b[39m]\u001b[33m.\u001b[39mincludes(r\u001b[33m.\u001b[39mdata\u001b[33m?\u001b[39m\u001b[33m.\u001b[39mstatus))\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 66 |\u001b[39m   expect(ready\u001b[33m.\u001b[39mdata\u001b[33m.\u001b[39mstatus)\u001b[33m.\u001b[39mtoBe(\u001b[32m\"ready\"\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                             \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 67 |\u001b[39m   expect(\u001b[33mString\u001b[39m(ready\u001b[33m.\u001b[39mdata\u001b[33m.\u001b[39mmarkdown \u001b[33m?\u001b[39m\u001b[33m?\u001b[39m \u001b[32m\"\"\u001b[39m))\u001b[33m.\u001b[39mnot\u001b[33m.\u001b[39mtoBe(\u001b[32m\"\"\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 68 |\u001b[39m   expect(\u001b[36mawait\u001b[39m balance(request\u001b[33m,\u001b[39m student))\u001b[33m.\u001b[39mtoBe(before \u001b[33m-\u001b[39m \u001b[35m50\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 69 |\u001b[39m\u001b[0m"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "D:\\K9\\lumi-gap-tests\\tests\\e2e\\report5-workflows.spec.ts",
+                        "column": 29,
+                        "line": 66
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"ready\"\u001b[39m\nReceived: \u001b[31m\"failed\"\u001b[39m\n\n  64 |   const id = created.data.reportId ?? created.data.id;\n  65 |   const ready = await waitFor(() => call(request, student, \"GET\", `/reports/${id}`), (r) => [\"ready\", \"failed\"].includes(r.data?.status));\n> 66 |   expect(ready.data.status).toBe(\"ready\");\n     |                             ^\n  67 |   expect(String(ready.data.markdown ?? \"\")).not.toBe(\"\");\n  68 |   expect(await balance(request, student)).toBe(before - 50);\n  69 |\n    at D:\\K9\\lumi-gap-tests\\tests\\e2e\\report5-workflows.spec.ts:66:29"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T15:24:54.392Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "D:\\K9\\lumi-gap-tests\\test-results\\e2e\\report5-workflows-TC-WF01--8074d-d-exception-refund-a-report-chromium\\trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "D:\\K9\\lumi-gap-tests\\tests\\e2e\\report5-workflows.spec.ts",
+                    "column": 29,
+                    "line": 66
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "559f54b0600eefe427ea-6279883168990cf13a11",
+          "file": "report5-workflows.spec.ts",
+          "line": 57,
+          "column": 5
+        },
+        {
+          "title": "TC-WF02 analysis, ready gaps and an expert vote; exception: insufficient credits",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 600000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 3326,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"ready\"\u001b[39m\nReceived: \u001b[31m\"failed\"\u001b[39m",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"ready\"\u001b[39m\nReceived: \u001b[31m\"failed\"\u001b[39m\n    at D:\\K9\\lumi-gap-tests\\tests\\e2e\\report5-workflows.spec.ts:91:28",
+                    "location": {
+                      "file": "D:\\K9\\lumi-gap-tests\\tests\\e2e\\report5-workflows.spec.ts",
+                      "column": 28,
+                      "line": 91
+                    },
+                    "snippet": "\u001b[0m \u001b[90m 89 |\u001b[39m   \u001b[36mconst\u001b[39m analysisId \u001b[33m=\u001b[39m started\u001b[33m.\u001b[39mdata\u001b[33m.\u001b[39manalysisId\u001b[33m;\u001b[39m\n \u001b[90m 90 |\u001b[39m   \u001b[36mconst\u001b[39m done \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m waitFor(() \u001b[33m=>\u001b[39m call(request\u001b[33m,\u001b[39m student\u001b[33m,\u001b[39m \u001b[32m\"GET\"\u001b[39m\u001b[33m,\u001b[39m \u001b[32m`/gaps/analyze/${analysisId}`\u001b[39m)\u001b[33m,\u001b[39m (r) \u001b[33m=>\u001b[39m [\u001b[32m\"ready\"\u001b[39m\u001b[33m,\u001b[39m \u001b[32m\"failed\"\u001b[39m]\u001b[33m.\u001b[39mincludes(r\u001b[33m.\u001b[39mdata\u001b[33m?\u001b[39m\u001b[33m.\u001b[39mstatus))\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 91 |\u001b[39m   expect(done\u001b[33m.\u001b[39mdata\u001b[33m.\u001b[39mstatus)\u001b[33m.\u001b[39mtoBe(\u001b[32m\"ready\"\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                            \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 92 |\u001b[39m   expect(\u001b[36mawait\u001b[39m balance(request\u001b[33m,\u001b[39m student))\u001b[33m.\u001b[39mtoBe(before \u001b[33m-\u001b[39m \u001b[35m30\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 93 |\u001b[39m   \u001b[36mconst\u001b[39m gaps \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m call(request\u001b[33m,\u001b[39m student\u001b[33m,\u001b[39m \u001b[32m\"GET\"\u001b[39m\u001b[33m,\u001b[39m \u001b[32m`/gaps?analysisId=${analysisId}`\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 94 |\u001b[39m   \u001b[36mconst\u001b[39m gap \u001b[33m=\u001b[39m (gaps\u001b[33m.\u001b[39mdata\u001b[33m.\u001b[39mitems \u001b[33m?\u001b[39m\u001b[33m?\u001b[39m gaps\u001b[33m.\u001b[39mdata)[\u001b[35m0\u001b[39m]\u001b[33m;\u001b[39m\u001b[0m"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "D:\\K9\\lumi-gap-tests\\tests\\e2e\\report5-workflows.spec.ts",
+                        "column": 28,
+                        "line": 91
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"ready\"\u001b[39m\nReceived: \u001b[31m\"failed\"\u001b[39m\n\n  89 |   const analysisId = started.data.analysisId;\n  90 |   const done = await waitFor(() => call(request, student, \"GET\", `/gaps/analyze/${analysisId}`), (r) => [\"ready\", \"failed\"].includes(r.data?.status));\n> 91 |   expect(done.data.status).toBe(\"ready\");\n     |                            ^\n  92 |   expect(await balance(request, student)).toBe(before - 30);\n  93 |   const gaps = await call(request, student, \"GET\", `/gaps?analysisId=${analysisId}`);\n  94 |   const gap = (gaps.data.items ?? gaps.data)[0];\n    at D:\\K9\\lumi-gap-tests\\tests\\e2e\\report5-workflows.spec.ts:91:28"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T15:24:58.803Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "D:\\K9\\lumi-gap-tests\\test-results\\e2e\\report5-workflows-TC-WF02--67cdf-eption-insufficient-credits-chromium\\trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "D:\\K9\\lumi-gap-tests\\tests\\e2e\\report5-workflows.spec.ts",
+                    "column": 28,
+                    "line": 91
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "559f54b0600eefe427ea-eb58b83c608e91cd7cff",
+          "file": "report5-workflows.spec.ts",
+          "line": 82,
+          "column": 5
+        },
+        {
+          "title": "TC-WF03 submission, AI pre-review, review request, revision and resubmission; exception: decline",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 600000,
+              "annotations": [
+                {
+                  "type": "ai-pre-review",
+                  "description": "NOT_FINISHED_IN_3_MIN"
+                }
+              ],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 183582,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T15:25:02.926Z",
+                  "annotations": [
+                    {
+                      "type": "ai-pre-review",
+                      "description": "NOT_FINISHED_IN_3_MIN"
+                    }
+                  ],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "559f54b0600eefe427ea-526b081fbc0a6ce969b4",
+          "file": "report5-workflows.spec.ts",
+          "line": 110,
+          "column": 5
+        },
+        {
+          "title": "TC-WF04 lecturer evidence approved by an admin; exception: second request and more_info",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 600000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1085,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T15:28:06.531Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "559f54b0600eefe427ea-5ed4ad3c215d319c1528",
+          "file": "report5-workflows.spec.ts",
+          "line": 157,
+          "column": 5
+        },
+        {
+          "title": "TC-WF05 payment link, signed webhook credits once; exception: tampered webhooks",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 600000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 112,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m503\u001b[39m",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m503\u001b[39m\n    at D:\\K9\\lumi-gap-tests\\tests\\e2e\\report5-workflows.spec.ts:197:23",
+                    "location": {
+                      "file": "D:\\K9\\lumi-gap-tests\\tests\\e2e\\report5-workflows.spec.ts",
+                      "column": 23,
+                      "line": 197
+                    },
+                    "snippet": "\u001b[0m \u001b[90m 195 |\u001b[39m   \u001b[36mconst\u001b[39m before \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m balance(request\u001b[33m,\u001b[39m student)\u001b[33m;\u001b[39m\n \u001b[90m 196 |\u001b[39m   \u001b[36mconst\u001b[39m link \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m call(request\u001b[33m,\u001b[39m student\u001b[33m,\u001b[39m \u001b[32m\"POST\"\u001b[39m\u001b[33m,\u001b[39m \u001b[32m\"/credits/payos/create-payment-link\"\u001b[39m\u001b[33m,\u001b[39m { amount\u001b[33m:\u001b[39m \u001b[35m20000\u001b[39m })\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 197 |\u001b[39m   expect(link\u001b[33m.\u001b[39mstatus)\u001b[33m.\u001b[39mtoBe(\u001b[35m200\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m     |\u001b[39m                       \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 198 |\u001b[39m   expect((\u001b[36mawait\u001b[39m call(request\u001b[33m,\u001b[39m \u001b[36mnull\u001b[39m\u001b[33m,\u001b[39m \u001b[32m\"POST\"\u001b[39m\u001b[33m,\u001b[39m \u001b[32m\"/credits/payos/webhook\"\u001b[39m\u001b[33m,\u001b[39m webhook(link\u001b[33m.\u001b[39mdata\u001b[33m.\u001b[39morderCode\u001b[33m,\u001b[39m \u001b[35m20000\u001b[39m)))\u001b[33m.\u001b[39mstatus)\u001b[33m.\u001b[39mtoBe(\u001b[35m200\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 199 |\u001b[39m   expect((\u001b[36mawait\u001b[39m call(request\u001b[33m,\u001b[39m \u001b[36mnull\u001b[39m\u001b[33m,\u001b[39m \u001b[32m\"POST\"\u001b[39m\u001b[33m,\u001b[39m \u001b[32m\"/credits/payos/webhook\"\u001b[39m\u001b[33m,\u001b[39m webhook(link\u001b[33m.\u001b[39mdata\u001b[33m.\u001b[39morderCode\u001b[33m,\u001b[39m \u001b[35m20000\u001b[39m)))\u001b[33m.\u001b[39mstatus)\u001b[33m.\u001b[39mtoBeLessThan(\u001b[35m500\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 200 |\u001b[39m   expect(\u001b[36mawait\u001b[39m balance(request\u001b[33m,\u001b[39m student))\u001b[33m.\u001b[39mtoBe(before \u001b[33m+\u001b[39m \u001b[35m200\u001b[39m)\u001b[33m;\u001b[39m\u001b[0m"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "D:\\K9\\lumi-gap-tests\\tests\\e2e\\report5-workflows.spec.ts",
+                        "column": 23,
+                        "line": 197
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m503\u001b[39m\n\n  195 |   const before = await balance(request, student);\n  196 |   const link = await call(request, student, \"POST\", \"/credits/payos/create-payment-link\", { amount: 20000 });\n> 197 |   expect(link.status).toBe(200);\n      |                       ^\n  198 |   expect((await call(request, null, \"POST\", \"/credits/payos/webhook\", webhook(link.data.orderCode, 20000))).status).toBe(200);\n  199 |   expect((await call(request, null, \"POST\", \"/credits/payos/webhook\", webhook(link.data.orderCode, 20000))).status).toBeLessThan(500);\n  200 |   expect(await balance(request, student)).toBe(before + 200);\n    at D:\\K9\\lumi-gap-tests\\tests\\e2e\\report5-workflows.spec.ts:197:23"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T15:28:07.623Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "D:\\K9\\lumi-gap-tests\\test-results\\e2e\\report5-workflows-TC-WF05--395e1-exception-tampered-webhooks-chromium\\trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "D:\\K9\\lumi-gap-tests\\tests\\e2e\\report5-workflows.spec.ts",
+                    "column": 23,
+                    "line": 197
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "559f54b0600eefe427ea-4cd025db199b3630ad0e",
+          "file": "report5-workflows.spec.ts",
+          "line": 187,
+          "column": 5
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-08T15:24:53.548Z",
+    "duration": 194216.56499999997,
+    "expected": 2,
+    "skipped": 0,
+    "unexpected": 3,
+    "flaky": 0
+  }
+}

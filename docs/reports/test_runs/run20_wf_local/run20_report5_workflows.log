@@ -1,0 +1,87 @@
+
+Running 5 tests using 1 worker
+
+  x  1 [chromium] › tests\e2e\report5-workflows.spec.ts:57:5 › TC-WF01 preview, create, generate and (exception) refund a report (3.7s)
+  x  2 [chromium] › tests\e2e\report5-workflows.spec.ts:82:5 › TC-WF02 analysis, ready gaps and an expert vote; exception: insufficient credits (3.3s)
+  ok 3 [chromium] › tests\e2e\report5-workflows.spec.ts:110:5 › TC-WF03 submission, AI pre-review, review request, revision and resubmission; exception: decline (3.1m)
+  ok 4 [chromium] › tests\e2e\report5-workflows.spec.ts:157:5 › TC-WF04 lecturer evidence approved by an admin; exception: second request and more_info (1.1s)
+  x  5 [chromium] › tests\e2e\report5-workflows.spec.ts:187:5 › TC-WF05 payment link, signed webhook credits once; exception: tampered webhooks (112ms)
+
+
+  1) [chromium] › tests\e2e\report5-workflows.spec.ts:57:5 › TC-WF01 preview, create, generate and (exception) refund a report 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "ready"
+    Received: "failed"
+
+      64 |   const id = created.data.reportId ?? created.data.id;
+      65 |   const ready = await waitFor(() => call(request, student, "GET", `/reports/${id}`), (r) => ["ready", "failed"].includes(r.data?.status));
+    > 66 |   expect(ready.data.status).toBe("ready");
+         |                             ^
+      67 |   expect(String(ready.data.markdown ?? "")).not.toBe("");
+      68 |   expect(await balance(request, student)).toBe(before - 50);
+      69 |
+        at D:\K9\lumi-gap-tests\tests\e2e\report5-workflows.spec.ts:66:29
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\e2e\report5-workflows-TC-WF01--8074d-d-exception-refund-a-report-chromium\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\e2e\report5-workflows-TC-WF01--8074d-d-exception-refund-a-report-chromium\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [chromium] › tests\e2e\report5-workflows.spec.ts:82:5 › TC-WF02 analysis, ready gaps and an expert vote; exception: insufficient credits 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "ready"
+    Received: "failed"
+
+      89 |   const analysisId = started.data.analysisId;
+      90 |   const done = await waitFor(() => call(request, student, "GET", `/gaps/analyze/${analysisId}`), (r) => ["ready", "failed"].includes(r.data?.status));
+    > 91 |   expect(done.data.status).toBe("ready");
+         |                            ^
+      92 |   expect(await balance(request, student)).toBe(before - 30);
+      93 |   const gaps = await call(request, student, "GET", `/gaps?analysisId=${analysisId}`);
+      94 |   const gap = (gaps.data.items ?? gaps.data)[0];
+        at D:\K9\lumi-gap-tests\tests\e2e\report5-workflows.spec.ts:91:28
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\e2e\report5-workflows-TC-WF02--67cdf-eption-insufficient-credits-chromium\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\e2e\report5-workflows-TC-WF02--67cdf-eption-insufficient-credits-chromium\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [chromium] › tests\e2e\report5-workflows.spec.ts:187:5 › TC-WF05 payment link, signed webhook credits once; exception: tampered webhooks 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 200
+    Received: 503
+
+      195 |   const before = await balance(request, student);
+      196 |   const link = await call(request, student, "POST", "/credits/payos/create-payment-link", { amount: 20000 });
+    > 197 |   expect(link.status).toBe(200);
+          |                       ^
+      198 |   expect((await call(request, null, "POST", "/credits/payos/webhook", webhook(link.data.orderCode, 20000))).status).toBe(200);
+      199 |   expect((await call(request, null, "POST", "/credits/payos/webhook", webhook(link.data.orderCode, 20000))).status).toBeLessThan(500);
+      200 |   expect(await balance(request, student)).toBe(before + 200);
+        at D:\K9\lumi-gap-tests\tests\e2e\report5-workflows.spec.ts:197:23
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\e2e\report5-workflows-TC-WF05--395e1-exception-tampered-webhooks-chromium\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\e2e\report5-workflows-TC-WF05--395e1-exception-tampered-webhooks-chromium\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3 failed
+    [chromium] › tests\e2e\report5-workflows.spec.ts:57:5 › TC-WF01 preview, create, generate and (exception) refund a report 
+    [chromium] › tests\e2e\report5-workflows.spec.ts:82:5 › TC-WF02 analysis, ready gaps and an expert vote; exception: insufficient credits 
+    [chromium] › tests\e2e\report5-workflows.spec.ts:187:5 › TC-WF05 payment link, signed webhook credits once; exception: tampered webhooks 
+  2 passed (3.2m)
