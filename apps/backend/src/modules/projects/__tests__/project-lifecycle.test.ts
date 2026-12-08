@@ -105,6 +105,9 @@ describe("project lifecycle service", () => {
         }),
         findFirst: vi.fn(async () => ({ metadata: { previousStatus: "ACTIVE" } })),
       },
+      researchEvidenceEvent: {
+        findFirst: vi.fn(async () => null),
+      },
       auditLog: {
         create: vi.fn(async (arg: { data: Record<string, unknown> }) => {
           auditLogs.push(arg.data);

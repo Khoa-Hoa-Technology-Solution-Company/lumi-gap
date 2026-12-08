@@ -114,7 +114,7 @@ describe.sequential("project workspace persistence", () => {
       status: "ACTIVE",
       visibility: "PUBLIC_SUMMARY",
     }, ownerId);
-    expect(updated).toMatchObject({ title: "Lifecycle evidence review", status: "ACTIVE", visibility: "PUBLIC" });
+    expect(updated).toMatchObject({ title: "Lifecycle evidence review", status: "ACTIVE", visibility: "PUBLIC_SUMMARY" });
     await expect(projectService.updateProject(project._id, { title: "Unauthorized edit" }, outsiderId)).rejects.toMatchObject({ statusCode: 403 });
 
     const publicSummary = await projectService.getProjectById(project._id, outsiderId);

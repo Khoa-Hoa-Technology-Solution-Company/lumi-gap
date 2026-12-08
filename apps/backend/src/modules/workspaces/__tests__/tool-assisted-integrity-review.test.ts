@@ -365,7 +365,7 @@ describe("Tool-Assisted Research Integrity Review — Acceptance Scenarios", () 
         "MENTOR_GUIDANCE",
         true,
       ),
-    ).toThrow(/Missing integrity evidence prevents internal readiness approval/);
+    ).toThrow(/Unresolved integrity concerns or insufficient evidence prevent internal readiness approval/);
 
     // Preserves note for INSUFFICIENT_EVIDENCE, strips note for CHECKED
     const sanitized = sanitizeIntegrityChecks({

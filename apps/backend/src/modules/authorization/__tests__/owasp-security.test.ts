@@ -9,35 +9,47 @@ import { manuscriptEvents } from "../../workspaces/manuscript-events.js";
 
 // Mocks for database and external providers
 const mocks = vi.hoisted(() => ({
-  user: { findUnique: vi.fn(), findMany: vi.fn() },
+  user: { findUnique: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
   project: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn() },
-  projectMember: { findUnique: vi.fn(), findFirst: vi.fn(), count: vi.fn() },
+  projectMember: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]), count: vi.fn() },
+  projectMembershipPeriod: { findMany: vi.fn().mockResolvedValue([]) },
   projectPaper: { findUnique: vi.fn(), findFirst: vi.fn() },
   researchGap: { findFirst: vi.fn() },
   projectEvidenceItem: { findFirst: vi.fn() },
   gapEvidenceRecord: { findUnique: vi.fn() },
-  mentorRelationship: { count: vi.fn() },
-  researchEvidenceEvent: { create: vi.fn(), findMany: vi.fn() },
+  mentorRelationship: { findMany: vi.fn().mockResolvedValue([]), count: vi.fn() },
+  projectContributionProposal: { findMany: vi.fn().mockResolvedValue([]) },
+  contributionParticipant: { findMany: vi.fn().mockResolvedValue([]) },
+  contributionReview: { findMany: vi.fn().mockResolvedValue([]) },
+  academicProfile: { findMany: vi.fn().mockResolvedValue([]) },
+  researchEvidenceEvent: { create: vi.fn(), findMany: vi.fn().mockResolvedValue([]), findFirst: vi.fn().mockResolvedValue(null) },
   auditLog: { create: vi.fn() },
   githubConnection: { findUnique: vi.fn(), upsert: vi.fn() },
   githubProvider: vi.fn(),
 }));
 
-vi.mock("../../../infrastructure/database/prisma.js", () => ({
-  getPrisma: () => ({
+vi.mock("../../../infrastructure/database/prisma.js", () => {
+  const client = {
     user: mocks.user,
     project: mocks.project,
     projectMember: mocks.projectMember,
+    projectMembershipPeriod: mocks.projectMembershipPeriod,
     projectPaper: mocks.projectPaper,
     researchGap: mocks.researchGap,
     projectEvidenceItem: mocks.projectEvidenceItem,
     gapEvidenceRecord: mocks.gapEvidenceRecord,
     mentorRelationship: mocks.mentorRelationship,
+    projectContributionProposal: mocks.projectContributionProposal,
+    contributionParticipant: mocks.contributionParticipant,
+    contributionReview: mocks.contributionReview,
+    academicProfile: mocks.academicProfile,
     researchEvidenceEvent: mocks.researchEvidenceEvent,
     auditLog: mocks.auditLog,
     githubConnection: mocks.githubConnection,
-  }),
-}));
+    $transaction: vi.fn(async (callback: (tx: unknown) => unknown) => callback(client)),
+  };
+  return { getPrisma: () => client };
+});
 
 vi.mock("../../../infrastructure/redis.js", () => ({
   redis: {
