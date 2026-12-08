@@ -87,7 +87,7 @@ export function ProjectPdfUploadButton({
   };
 
   const buttonClasses = cn(
-    "inline-flex items-center justify-center gap-1.5 font-medium transition-colors select-none",
+    "project-pdf-upload inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-medium transition-colors select-none",
     disabled || uploading ? "cursor-not-allowed opacity-60" : "cursor-pointer",
     dropzone
       ? cn(

@@ -42,8 +42,13 @@ it("renders one overview row per paper, omits long source passages, and expands 
   await render(); expect(container.querySelectorAll('tr[data-paper-id="paper"]')).toHaveLength(1); expect(container.querySelectorAll("thead th")).toHaveLength(6);
   expect(container.textContent).not.toContain(content.quotation); expect(container.textContent).not.toContain("Tạo công việc"); expect(mocks.evidence).not.toHaveBeenCalled();
   await click("Source study"); expect(container.querySelectorAll("[data-extraction-id]")).toHaveLength(2); expect(container.textContent).toContain("A separate finding"); expect(container.querySelectorAll('tr[data-paper-id="paper"]')).toHaveLength(1);
-  expect(container.querySelectorAll('.evidence-record:not([open])')).toHaveLength(2);
+  expect(container.querySelectorAll('.evidence-quick-record')).toHaveLength(2); expect(container.querySelectorAll('.evidence-quick-record .evidence-detail')).toHaveLength(0);
   expect(mocks.evidence).toHaveBeenCalledWith("p", expect.objectContaining({ paperId: "paper", pageSize: 10 }));
+});
+it("verifies an extraction against its source in one click from the paper row", async () => {
+  await render(); await click("Source study");
+  await act(async () => [...container.querySelectorAll<HTMLButtonElement>(".evidence-quick-record button")].find(button => button.textContent?.includes("Đúng với nguồn"))!.click()); await settle();
+  expect(mocks.reviewEvidence).toHaveBeenCalledWith("p", "e1", expect.objectContaining({ expectedVersion: 1, state: "ACCEPTED", sourceConfirmed: true }));
 });
 it("passes RQ, topic, verification, eligibility and content search to the project-scoped API", async () => {
   await render(); await click("Bộ lọc khác"); await filter("Lọc theo Research Question", "q1"); await filter("Lọc theo chủ đề", "learning"); await filter("Trạng thái kiểm chứng", "VERIFIED"); await filter("Điều kiện nguồn", "ALL");
@@ -102,6 +107,7 @@ it("does not silently confirm a collaborator's newer extraction version", async 
 });
 it.each(["filter", "page", "search"])("protects a drafted review when changing %s", async action => {
   mocks.evidenceWorkspace!.mockResolvedValue({ ...page, hasNext: true, items: [paper], questions, themes: [] }); await render(); await click("Source study");
+  await act(async () => container.querySelector<HTMLButtonElement>('.evidence-quick-record button[aria-expanded]')!.click()); await settle();
   await act(async () => container.querySelector<HTMLButtonElement>('.evidence-detail button')!.click()); await settle(); await fill("Ghi chú đối chiếu", "Keep my source review"); mocks.confirm!.mockResolvedValue(false); const calls = mocks.evidenceWorkspace!.mock.calls.length;
   if (action === "filter") await filter("Trạng thái kiểm chứng", "VERIFIED"); else if (action === "page") await click("Tiếp"); else await click("Tìm");
   expect(mocks.confirm).toHaveBeenCalledOnce(); expect(mocks.evidenceWorkspace!.mock.calls.length).toBe(calls); expect(container.querySelector<HTMLTextAreaElement>('.research-review textarea')?.value).toBe("Keep my source review");

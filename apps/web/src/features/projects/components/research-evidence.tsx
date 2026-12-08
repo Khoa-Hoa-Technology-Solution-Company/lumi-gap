@@ -1,12 +1,12 @@
 import { useI18n } from "@/i18n";
 import { Fragment, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ChevronDown, ChevronRight, Plus, Search, ArrowLeft } from "lucide-react";
+import { ChevronDown, ChevronRight, Plus, Search, ArrowLeft, Check, X, ExternalLink } from "lucide-react";
 import type { ProjectEvidence, ResearchSynthesisPaper } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { researchApi } from "../api/project-research.api";
-import { useResearchResource } from "../hooks/use-project-research";
+import { useResearchCommand, useResearchResource } from "../hooks/use-project-research";
 import { buildLiteratureViewParams, isProjectResearchAnalysisView } from "../utils/literature-navigation";
 import { canLeaveWorkspace, WorkspaceError, WorkspaceLoading } from "./workspace-common";
 import { EvidenceEditor, EvidenceDetail, EvidenceKindTag, VerificationBadge } from "./research-evidence-detail";
@@ -440,7 +440,9 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
                         {group.papers.map(paper => {
                           const key = `${group.id}:${paper.paperId}`;
                           const open = expanded === key || (Boolean(paperParam) && paper.paperId === paperParam && expanded !== "__collapsed__");
-                          const preview = paper.entries[0];
+                          // Grouped by research question, the columns must show that question's own extractions.
+                          const highlights = mode === "questions" ? highlightsOf(paper.entries) : paper.highlights ?? highlightsOf(paper.entries);
+                          const toCheck = paper.extractionCount - paper.verifiedCount;
                           return (
                             <Fragment key={paper.paperId}>
                               <tr data-paper-id={paper.paperId} className={!paper.eligible ? "evidence-source-ineligible" : undefined}>
@@ -458,21 +460,14 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
                                     {paper.publicationYear ?? t("Chưa rõ năm")} · {paper.fullTextAvailable ? t("Có toàn văn") : t("No PDF yet")} · {paper.extractionCount} {t("bản trích xuất")}
                                   </p>
                                   {!readOnly && !paper.fullTextAvailable && (
-                                    <div className="mt-1.5">
-                                      <ProjectPdfUploadButton
-                                        projectId={projectId}
-                                        paperId={paper.paperId}
-                                        label={t("Add PDF")}
-                                        variant="outline"
-                                        size="xs"
-                                      />
-                                    </div>
-                                  )}
-                                  {preview && (
-                                    <p className="evidence-meta">
-                                      {t("Đang xem 1 bản riêng · v")}{preview.version}
-                                      {paper.extractionCount > 1 ? ` · +${paper.extractionCount - 1} bản trong chi tiết` : ""}
-                                    </p>
+                                    <ProjectPdfUploadButton
+                                      projectId={projectId}
+                                      paperId={paper.paperId}
+                                      label={t("Add PDF")}
+                                      variant="outline"
+                                      size="xs"
+                                      className="mt-1.5"
+                                    />
                                   )}
                                   {!paper.eligible && <p className="evidence-warning">{paper.eligibilityReason}</p>}
                                 </th>
@@ -484,34 +479,34 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
                                       ))}
                                     </ul>
                                   ) : (
-                                    <span className="evidence-missing">{t("Chưa liên kết RQ")}</span>
+                                    <CompactText />
                                   )}
                                 </td>
                                 <td>
-                                  <CompactText value={preview?.methodology} />
+                                  <CompactText value={highlights?.methodology} />
                                 </td>
                                 <td>
-                                  {preview?.evidenceKind && preview.evidenceKind !== "FINDING" && (
-                                    <EvidenceKindTag kind={preview.evidenceKind} />
+                                  {highlights?.findingKind && highlights.findingKind !== "FINDING" && (
+                                    <EvidenceKindTag kind={highlights.findingKind} />
                                   )}
-                                  <CompactText value={preview?.claim} />
+                                  <CompactText value={highlights?.finding} />
                                 </td>
                                 <td>
-                                  <CompactText value={preview?.limitations} />
+                                  <CompactText value={highlights?.limitations} />
                                 </td>
                                 <td>
-                                  {preview ? (
-                                    <>
-                                      <VerificationBadge status={preview.verificationStatus} />
-                                      <p className="evidence-meta">{preview.origin === "AI_SUGGESTED" ? t("Nguồn gốc: AI gợi ý") : t("Trích xuất của thành viên")}</p>
-                                      {preview.sourceScope === "ABSTRACT" && <p className="evidence-scope">{t("From the abstract")}</p>}
-                                      {preview.sourceScope === "FULL_TEXT" && <p className="evidence-scope">{t("From the full text")}</p>}
-                                      {paper.verifiedCount > 0 && (
-                                        <p className="evidence-meta">
-                                          {paper.verifiedCount}/{paper.extractionCount} {t("bản đã đối chiếu")}
-                                        </p>
-                                      )}
-                                    </>
+                                  {paper.extractionCount > 0 ? (
+                                    toCheck === 0 ? (
+                                      <VerificationBadge status="VERIFIED" />
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        className="evidence-check-link"
+                                        onClick={() => void change(() => setExpanded(key))}
+                                      >
+                                        {toCheck} {t("bản cần kiểm chứng")}
+                                      </button>
+                                    )
                                   ) : paper.autoExtraction === "RUNNING" ? (
                                     <span className="evidence-missing">{t("AI đang tự trích xuất…")}</span>
                                   ) : paper.autoExtraction === "FAILED" ? (
@@ -577,9 +572,20 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
   );
 }
 
+/** The per-column summary of a set of overview entries, the first entry that fills each column winning. */
+function highlightsOf(entries: ResearchSynthesisPaper["entries"]): ResearchSynthesisPaper["highlights"] {
+  if (!entries.length) return undefined;
+  const finding = entries.find(entry => !entry.evidenceKind || entry.evidenceKind === "FINDING") ?? entries[0]!;
+  return {
+    methodology: entries.find(entry => entry.methodology.trim())?.methodology ?? "",
+    finding: finding.claim,
+    ...(finding.evidenceKind ? { findingKind: finding.evidenceKind } : {}),
+    limitations: entries.find(entry => entry.limitations.trim())?.limitations ?? "",
+  };
+}
+
 function CompactText({ value }: { value?: string }) {
-  const { t } = useI18n();
-  return value ? <p className="evidence-cell-text">{value}</p> : <span className="evidence-missing">{t("Chưa ghi nhận")}</span>;
+  return value ? <p className="evidence-cell-text">{value}</p> : <span className="evidence-missing">—</span>;
 }
 
 function PaperExtractions({
@@ -601,19 +607,18 @@ function PaperExtractions({
   return (
     <div className="evidence-paper-details">
       <header>
-        <div>
-          <h4>{t("Trích xuất của bài báo")}</h4>
-          <p className="research-help">{t("Mỗi bản có nhận định, nguồn gốc và lịch sử riêng.")}</p>
-        </div>
+        <h4>{t("Trích xuất của bài báo")}</h4>
         <div className="research-actions">
           <Button variant="ghost" size="sm" asChild>
             <Link to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=library&source=${encodeURIComponent(paper.paperId)}`}>
-              {t("Mở nguồn trong Thư viện")}
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("Mở nguồn")}
             </Link>
           </Button>
           {!readOnly && paper.eligible && (
-            <Button variant="outline" size="sm" onClick={() => onEdit(undefined, paper.paperId)}>
-              {t("Thêm trích xuất cho bài này")}
+            <Button variant="ghost" size="sm" onClick={() => onEdit(undefined, paper.paperId)}>
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("Thêm trích xuất")}
             </Button>
           )}
         </div>
@@ -625,20 +630,11 @@ function PaperExtractions({
       ) : !data.data?.items.length ? (
         <p className="research-help">{t("Chưa có trích xuất. Bắt đầu với một phát hiện có thể đối chiếu từ nguồn.")}</p>
       ) : (
-        data.data.items.map(item => (
-          <details className="evidence-record" key={item.id}>
-            <summary>
-              <span>
-                <span className="evidence-meta">
-                  v{item.version} · {item.origin === "AI_SUGGESTED" ? t("AI gợi ý") : t("Thành viên")}
-                </span>
-                <span className="evidence-record-claim">{item.claim}</span>
-              </span>
-              <VerificationBadge status={item.verificationStatus} />
-            </summary>
-            <EvidenceDetail projectId={projectId} item={item} readOnly={readOnly} onEdit={() => onEdit(item)} />
-          </details>
-        ))
+        <ul className="evidence-quick-list">
+          {data.data.items.map(item => (
+            <QuickExtraction key={item.id} projectId={projectId} item={item} readOnly={readOnly} onEdit={() => onEdit(item)} />
+          ))}
+        </ul>
       )}
       {(page > 1 || data.data?.hasNext) && (
         <div className="research-pagination">
@@ -664,6 +660,70 @@ function PaperExtractions({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * One extraction, checkable in one click: the claim and its source passage are shown inline, so the reader can
+ * compare them and mark the extraction as matching the source (or not) without opening the full review form.
+ */
+function QuickExtraction({ projectId, item, readOnly, onEdit }: { projectId: string; item: ProjectEvidence; readOnly: boolean; onEdit: () => void }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const command = useResearchCommand(projectId);
+  const status = item.verificationStatus ?? "NEEDS_VERIFICATION";
+  const checkable = !readOnly && status !== "VERIFIED" && status !== "REVISIT";
+  const review = (state: "ACCEPTED" | "REJECTED") =>
+    void command.mutateAsync(() =>
+      researchApi.reviewEvidence(projectId, item.id, {
+        expectedVersion: item.version,
+        state,
+        ...(state === "ACCEPTED" ? { sourceConfirmed: true } : {}),
+        rationale: state === "ACCEPTED" ? "Đã đối chiếu nội dung trích xuất với nguồn." : "Nội dung trích xuất không khớp với nguồn.",
+      }),
+    ).catch(() => undefined);
+  return (
+    <li className="evidence-quick-record" data-extraction-id={item.id}>
+      <div className="evidence-quick-row">
+        <div className="evidence-quick-main">
+          {item.evidenceKind && <EvidenceKindTag kind={item.evidenceKind} />}
+          <p className="evidence-record-claim">{item.claim}</p>
+          {item.quotation && (
+            <blockquote className="evidence-quick-quote">
+              {item.quotation}
+              {item.locator && <cite> · {item.locator}</cite>}
+            </blockquote>
+          )}
+        </div>
+        <div className="evidence-quick-actions">
+          {checkable ? (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={command.isPending || item.sourceNeedsReview}
+                title={t("Bạn đã đối chiếu nội dung này với nguồn và thấy khớp")}
+                onClick={() => review("ACCEPTED")}
+              >
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("Đúng với nguồn")}
+              </Button>
+              <Button size="sm" variant="ghost" disabled={command.isPending} onClick={() => review("REJECTED")}>
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("Sai")}
+              </Button>
+            </>
+          ) : (
+            <VerificationBadge status={status} />
+          )}
+          <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen(value => !value)}>
+            {open ? t("Ẩn chi tiết") : t("Chi tiết")}
+          </Button>
+        </div>
+      </div>
+      {command.isError && <WorkspaceError error={command.error} />}
+      {open && <EvidenceDetail projectId={projectId} item={item} readOnly={readOnly} onEdit={onEdit} />}
+    </li>
   );
 }
 

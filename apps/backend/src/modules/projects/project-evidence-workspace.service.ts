@@ -72,6 +72,16 @@ export const projectEvidenceWorkspaceService = {
           projectFileCount,
         });
         const contributorCount = new Set(entries.map(row => row.extractedById)).size;
+        // Each column takes the first extraction that fills it, verified ones first.
+        const ranked = [...entries].sort((a, b) => Number(b.verificationStatus === "VERIFIED") - Number(a.verificationStatus === "VERIFIED"));
+        const kindOf = (row: typeof entries[number]) => evidenceCaptureKind(row.sourceSnapshot as Record<string, unknown>);
+        const findingRow = ranked.find(row => kindOf(row) === "FINDING") ?? ranked.find(row => !["METHOD", "DATASET", "LIMITATION"].includes(kindOf(row) ?? "")) ?? ranked[0];
+        const highlights = entries.length ? {
+          methodology: compact(ranked.find(row => row.methodology.trim())?.methodology ?? ""),
+          finding: compact(findingRow?.claim ?? ""),
+          ...(findingRow && kindOf(findingRow) ? { findingKind: kindOf(findingRow) } : {}),
+          limitations: compact(ranked.find(row => row.limitations.trim())?.limitations ?? ""),
+        } : undefined;
         // An eligible paper without extractions is being extracted automatically (or cannot be).
         const autoExtraction = access.eligible && !entries.length ? autoExtractionStatus(paper, documentByPaper.get(paper.id), extracted) : undefined;
         if (autoExtraction === "RUNNING") extractionPending = project.id;
@@ -86,6 +96,7 @@ export const projectEvidenceWorkspaceService = {
           paperUpdatedAt: link.updatedAt?.toISOString(),
           ...access,
           ...(autoExtraction ? { autoExtraction } : {}),
+          ...(highlights ? { highlights } : {}),
           extractionCount: entries.length, verifiedCount: entries.filter(row => row.verificationStatus === "VERIFIED").length,
           themes: [...new Set([...link.tags, ...entries.flatMap(row => row.themes)])],
           questions: questions.filter(question => entries.some(row => row.relatedQuestions.some(related => related.id === question.id))).map(({ id, text }) => ({ id, text })),

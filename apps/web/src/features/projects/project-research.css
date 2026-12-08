@@ -42,6 +42,8 @@
 .research-form select,.research-form textarea,.research-workflow select,.research-workflow textarea,.research-gap-evaluation select,.research-gap-evaluation textarea { border:1px solid hsl(var(--border)); background:hsl(var(--background)); color:hsl(var(--foreground)); border-radius:7px; padding:.45rem .7rem; font-size:0.875rem; min-height:2.25rem; max-width:100%; }
 .research-form textarea,.research-workflow textarea,.research-gap-evaluation textarea { display:block; width:100%; min-height:5.5rem; resize:vertical; }
 .research-form label,.research-workflow label,.research-gap-evaluation label { display:grid; gap:.35rem; font-size:0.875rem; margin:.75rem 0; }
+/* The PDF upload button is a <label> wrapping its file input: keep it a one-line button inside those forms. */
+.research-workflow label.project-pdf-upload,.research-form label.project-pdf-upload { display:inline-flex; margin:0; gap:.375rem; }
 .research-workflow input:focus-visible,.research-workflow button:focus-visible,.research-workflow select:focus-visible,.research-workflow textarea:focus-visible,.research-gap-evaluation :is(button,input,textarea,select):focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:2px; }
 .research-form { max-width:52rem; display:grid; gap:.35rem; }
 .research-editor { padding:1.25rem 0; border-block:1px solid hsl(var(--border)); margin-bottom:1.25rem; }

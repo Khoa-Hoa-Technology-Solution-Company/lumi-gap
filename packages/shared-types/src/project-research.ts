@@ -156,6 +156,8 @@ export interface ResearchSynthesisPaper {
   abstractText?: string | null;
   notes?: string | null; paperUpdatedAt?: string;
   eligible: boolean; screeningStatus: string; eligibilityReason: string | null;
+  /** One line per column across all of the paper's extractions, verified ones first, so the table needs no per-extraction browsing. */
+  highlights?: { methodology: string; finding: string; findingKind?: EvidenceCaptureKind; limitations: string };
   /** Set on an eligible paper with no extraction yet: its AI extractions are being saved automatically, failed, or cannot be made. */
   autoExtraction?: AutoExtractionStatus;
   entries: EvidenceOverviewEntry[]; extractionCount: number; verifiedCount: number;

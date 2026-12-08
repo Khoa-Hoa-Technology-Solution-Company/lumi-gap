@@ -1596,3 +1596,86 @@
     justify-content: flex-start;
   }
 }
+/* Quick extraction list: claim, source passage and one-click check on one row. */
+.evidence-quick-list {
+  list-style: none;
+  margin: .6rem 0 0;
+  padding: 0;
+}
+
+.evidence-quick-record {
+  border-top: 1px solid hsl(var(--border));
+  padding: .75rem 0;
+}
+
+.evidence-quick-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.evidence-quick-main {
+  flex: 1;
+  min-width: 0;
+  font-size: .86rem;
+}
+
+.evidence-quick-main .evidence-record-claim {
+  -webkit-line-clamp: 4;
+}
+
+.evidence-quick-quote {
+  margin: .4rem 0 0;
+  padding-left: .7rem;
+  border-left: 2px solid hsl(var(--border));
+  color: hsl(var(--muted-foreground));
+  font-size: .8rem;
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.evidence-quick-quote cite {
+  font-style: normal;
+  opacity: .8;
+}
+
+.evidence-quick-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .35rem;
+  flex-shrink: 0;
+}
+
+.evidence-quick-record>.evidence-detail {
+  border-top: 0;
+  margin-top: .25rem;
+}
+
+@media (max-width: 720px) {
+  .evidence-quick-row {
+    flex-direction: column;
+  }
+
+  .evidence-quick-actions {
+    justify-content: flex-start;
+  }
+}
+
+.evidence-check-link {
+  font-size: .8rem;
+  font-weight: 500;
+  color: hsl(var(--primary));
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
