@@ -106,7 +106,7 @@ c.text(34, 840, "«system» LumiGap", 13, anchor="start", weight="bold", color="
 c.component(40, 70, 300, 110, "Web client (SPA)", "React 18, Vite; served by nginx")
 c.component(40, 195, 300, 100, "Mobile app", "Flutter (Dart), Riverpod, go_router,\nDio; Android and iOS")
 c.component(560, 70, 480, 190, "REST API", "Express 5, /api/v1: auth, validation,\nbusiness services, Prisma;\nws + Yjs collaboration gateway")
-c.component(560, 700, 480, 130, "Background workers", "13 BullMQ worker processes: report, gaps,\nai-jobs, embedding, sync, ingest,\nnotifications, ...")
+c.component(560, 700, 480, 130, "Background workers", "14 BullMQ worker processes: report, gaps,\nai-jobs, embedding, sync, ingest,\ntrend forecast, manuscript compile, ...")
 ROW_Y, ROW_H, BW = 420, 130, 240
 X = [50, 312, 574, 836, 1098, 1360]
 CX = [x + BW / 2 for x in X]
@@ -116,7 +116,7 @@ c.component(X[1], ROW_Y, BW, ROW_H, "Redis 7", "BullMQ queues, cache,\nheartbeat
 c.component(X[2], ROW_Y, BW, ROW_H, "File storage", "local volume, R2 (S3 API)\nor Cloudinary", stereo="«datastore»", **DS)
 c.component(X[3], ROW_Y, BW, ROW_H, "AI reviewer service", "Python 3.12, FastAPI;\nSQLite")
 c.component(X[4], ROW_Y, BW, ROW_H, "LaTeX compiler", "sandboxed compile\nservice")
-c.component(X[5], ROW_Y, BW, ROW_H, "External services", "LLM providers (Gemini, Ollama,\nuser keys), OpenAlex, Crossref,\nPayOS, Google OIDC, ORCID, SMTP,\nGitHub, LibreTranslate, ccf-deadlines,\nFCM push",
+c.component(X[5], ROW_Y, BW, ROW_H, "External services", "LLM providers (Gemini, Ollama,\nuser keys), OpenAlex, Crossref,\nPayOS, Google OIDC, ORCID, SMTP,\nGitHub, LibreTranslate, ccf-deadlines,\nFCM / Expo push",
             fill="#F5F5F5", stroke="#666", stereo="«external»")
 TOP, BOT = ROW_Y, ROW_Y + ROW_H
 # clients -> API
@@ -138,8 +138,8 @@ dep([(560, 790), (CX[0], 790), (CX[0], BOT)], "SQL (Prisma)", lpos=(CX[0] + 50, 
 dep([(600, 700), (600, 620), (CX[1], 620), (CX[1], BOT)], "consume jobs", lpos=(CX[1] + 55, 590))
 dep([(CX[3], 700), (CX[3], BOT)], "HTTP pre-review", lpos=(CX[3] - 58, 660))
 dep([(1010, 700), (1010, 620), (CX[4], 620), (CX[4], BOT)], "HTTP compile", lpos=(CX[4] + 52, 590))
-dep([(1040, 790), (CX[5], 790), (CX[5], BOT)], "HTTPS (LLM, OpenAlex, SMTP, FCM, ccf-deadlines)", lpos=(CX[5] - 190, 812))
-c.text(40, 870, "Dashed arrow = dependency, from the caller; circle = provided interface. sync = request/response; async = queued job or event stream. Source: code on main 7e66d811 (docker-compose.yml, apps/*).", 13, anchor="start", color="#555")
+dep([(1040, 790), (CX[5], 790), (CX[5], BOT)], "HTTPS (LLM, OpenAlex, SMTP, FCM / Expo, ccf-deadlines)", lpos=(CX[5] - 190, 812))
+c.text(40, 870, "Dashed arrow = dependency, from the caller; circle = provided interface. sync = request/response; async = queued job or event stream. Source: code on main 843652a3 (docker-compose.yml, deploy/vps, apps/*).", 13, anchor="start", color="#555")
 c.save("R4_Component_Diagram")
 
 # ---------------- deployment diagram (production on one Azure VM, deploy/vps + GitHub Actions)
@@ -161,21 +161,21 @@ d.artifact(1000, 150, 240, 64, "postgres", "pgvector 0.8.1, PostgreSQL 16")
 d.artifact(1000, 250, 240, 64, "redis", "redis:7-alpine")
 d.artifact(1270, 150, 230, 64, "ai-reviewer", "lumigap-ai-reviewer; FastAPI")
 d.artifact(1270, 250, 230, 64, "migrate, jwt-keys", "one-shot containers per deploy")
-d.text(945, 372, "12 worker containers (lumigap-backend image, BullMQ, node dist/workers/*.js):", 14, weight="bold")
+d.text(945, 372, "14 worker containers (lumigap-backend image, BullMQ) and the isolated LaTeX compiler:", 14, weight="bold")
 wk = ["sync", "embedding", "paper-analysis", "tagging", "report", "gaps", "ai-jobs", "notifications",
-      "community-summary", "topic-backfill", "corpus-validation", "openalex-ingest"]
+      "community-summary", "topic-backfill", "corpus-validation", "openalex-ingest", "trend-forecast", "manuscript-compile"]
 for i, n in enumerate(wk):
     x = 390 + (i % 4) * 280
-    y = 400 + (i // 4) * 78
-    d.artifact(x, y, 255, 62, f"worker-{n}", "")
-d.text(945, 655, "Volumes: postgres-data, redis-data, backend-uploads, ai-reviewer-data, shared-storage-*, caddy-data.", 13, color="#333")
-d.text(945, 682, "Host cron: deploy/vps/backup-db.sh runs pg_dump every day and keeps the last 7 dumps.", 13, color="#333")
-d.text(945, 720, "Not started on the VM: LibreTranslate (profile translation; TRANSLATION_PROVIDER=gemini), seed (profile seed),", 13, color="#9C3D10")
-d.text(945, 742, "the manuscript-compile worker and the external LaTeX compiler (MANUSCRIPT_COMPILER_URL).", 13, color="#9C3D10")
+    y = 395 + (i // 4) * 66
+    d.artifact(x, y, 255, 56, f"worker-{n}", "")
+d.artifact(390 + 2 * 280, 395 + 3 * 66, 535, 62, "manuscript-compiler", "lumigap-tex:2022; isolated network, read-only")
+d.text(945, 676, "Volumes: postgres-data, redis-data, backend-uploads, ai-reviewer-data, shared-storage-*, caddy-data.", 13, color="#333")
+d.text(945, 700, "Host cron: deploy/vps/backup-db.sh runs pg_dump every day and keeps the last 7 dumps.", 13, color="#333")
+d.text(945, 735, "Not started on the VM: LibreTranslate (profile translation; TRANSLATION_PROVIDER=gemini) and seed (profile seed).", 13, color="#9C3D10")
 d.text(945, 790, "deploy/vps/deploy.sh: git pull --ff-only, then docker compose -f docker-compose.yml -f deploy/vps/docker-compose.vps.yml up -d --build", 12, color="#333")
 # external services below
 d.node(360, 900, 1170, 140, "External services", stereo="«external system»")
-d.text(945, 985, "Google Gemini / LLM providers, OpenAlex, Crossref, PayOS, Google OIDC, ORCID, SMTP, FCM push, Cloudflare R2, GitHub, ccf-deadlines", 13)
+d.text(945, 985, "Google Gemini / LLM providers, OpenAlex, Crossref, PayOS, Google OIDC, ORCID, SMTP, FCM / Expo push, Cloudflare R2, GitHub, ccf-deadlines", 13)
 # links (no crossings: clients enter caddy from the left, CI enters the VM border, VM -> external goes straight down)
 d.line([(260, 185), (390, 185)], "HTTPS 443", lpos=(325, 172))
 d.line([(260, 375), (325, 375), (325, 215), (390, 215)], "HTTPS 443 (api)", lpos=(160, 440))
@@ -185,6 +185,6 @@ d.line([(640, 205), (670, 205), (670, 282), (700, 282)], "", arrow=True)
 d.line([(940, 282), (1000, 282)], "", arrow=True)
 d.line([(940, 262), (970, 262), (970, 182), (1000, 182)], "", arrow=True)
 d.line([(945, 840), (945, 900)], "HTTPS (workers and backend)", lpos=(1050, 870))
-d.text(30, 1090, "Source: deploy/vps (docker-compose.vps.yml, Caddyfile, deploy.sh, backup-db.sh), docker-compose.yml and .github/workflows/deploy-azure.yml on main 7e66d811. The Jenkinsfile is kept but is not used by this deployment.", 12, anchor="start", color="#555")
+d.text(30, 1090, "Source: deploy/vps (docker-compose.vps.yml, Caddyfile, deploy.sh, backup-db.sh), docker-compose.yml and .github/workflows/deploy-azure.yml on main 843652a3. The Jenkinsfile is kept but is not used by this deployment.", 12, anchor="start", color="#555")
 d.save("R4_Deployment_Diagram")
 print("ok")

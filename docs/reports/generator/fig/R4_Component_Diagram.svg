@@ -29,9 +29,9 @@
 <rect x="1005" y="714" width="10" height="5" fill="white" stroke="#2E75B6"/><rect x="1005" y="723" width="10" height="5" fill="white" stroke="#2E75B6"/>
 <text x="800.0" y="724.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#555">«component»</text>
 <text x="800.0" y="747.2" font-size="15" text-anchor="middle" font-weight="bold" fill="#1A1A1A">Background workers</text>
-<text x="800.0" y="762.6" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">13 BullMQ worker processes: report, gaps,</text>
+<text x="800.0" y="762.6" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">14 BullMQ worker processes: report, gaps,</text>
 <text x="800.0" y="777.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">ai-jobs, embedding, sync, ingest,</text>
-<text x="800.0" y="791.8" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">notifications, ...</text>
+<text x="800.0" y="791.8" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">trend forecast, manuscript compile, ...</text>
 <path d="M50,434 L50,536 A120.0,14 0 0 0 290,536 L290,434" fill="#FFF4E5" stroke="#C55A11" stroke-width="1.8"/>
 <ellipse cx="170.0" cy="434" rx="120.0" ry="14" fill="#FFF4E5" stroke="#C55A11" stroke-width="1.8"/>
 <text x="170.0" y="466.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#555">«database»</text>
@@ -75,7 +75,7 @@
 <text x="1480.0" y="497.6" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">user keys), OpenAlex, Crossref,</text>
 <text x="1480.0" y="512.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">PayOS, Google OIDC, ORCID, SMTP,</text>
 <text x="1480.0" y="526.8" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">GitHub, LibreTranslate, ccf-deadlines,</text>
-<text x="1480.0" y="541.5" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">FCM push</text>
+<text x="1480.0" y="541.5" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">FCM / Expo push</text>
 <line x1="560" y1="100" x2="530" y2="100" stroke="#2E75B6" stroke-width="1.8"/>
 <circle cx="530" cy="100" r="8" fill="white" stroke="#2E75B6" stroke-width="1.8"/>
 <text x="505.0" y="85.8" font-size="11" text-anchor="middle" font-weight="bold" fill="#1F4E79">WSS /collab</text>
@@ -124,6 +124,6 @@
 <text x="1270.0" y="594.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#7A2E0E">HTTP compile</text>
 <polyline points="1040.0,790.0 1480.0,790.0 1480.0,550.0" fill="none" stroke="#44546A" stroke-width="1.7" stroke-dasharray="7,5"/>
 <polyline points="1474.0,563.0 1480.0,550.0 1486.0,563.0" fill="none" stroke="#44546A" stroke-width="1.7"/>
-<text x="1290.0" y="816.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#7A2E0E">HTTPS (LLM, OpenAlex, SMTP, FCM, ccf-deadlines)</text>
-<text x="40.0" y="874.5" font-size="13" text-anchor="start" font-weight="normal" fill="#555">Dashed arrow = dependency, from the caller; circle = provided interface. sync = request/response; async = queued job or event stream. Source: code on main 7e66d811 (docker-compose.yml, apps/*).</text>
+<text x="1290.0" y="816.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#7A2E0E">HTTPS (LLM, OpenAlex, SMTP, FCM / Expo, ccf-deadlines)</text>
+<text x="40.0" y="874.5" font-size="13" text-anchor="start" font-weight="normal" fill="#555">Dashed arrow = dependency, from the caller; circle = provided interface. sync = request/response; async = queued job or event stream. Source: code on main 843652a3 (docker-compose.yml, deploy/vps, apps/*).</text>
 </svg>

@@ -1,166 +1,169 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1560" viewBox="0 0 1240 1560" font-family="Arial">
-<rect width="1240" height="1560" fill="white"/>
-<text x="620.0" y="52" font-size="28" font-weight="bold" text-anchor="middle">Context diagram: LumiGap</text>
-<ellipse cx="620.0" cy="730.0" rx="165.0" ry="660.0" fill="#DAE8FC" stroke="#6C8EBF" stroke-width="3"/>
-<text x="620.0" y="710.5" font-size="30" text-anchor="middle" font-weight="bold" fill="#1A1A1A">LumiGap</text>
-<text x="620.0" y="746.3" font-size="16" text-anchor="middle" font-weight="normal" fill="#1A1A1A">research-support</text>
-<text x="620.0" y="765.8" font-size="16" text-anchor="middle" font-weight="normal" fill="#1A1A1A">platform</text>
-<text x="620.0" y="785.4" font-size="16" text-anchor="middle" font-weight="normal" fill="#1A1A1A">[System, one</text>
-<text x="620.0" y="804.9" font-size="16" text-anchor="middle" font-weight="normal" fill="#1A1A1A">black box]</text>
-<rect x="20.0" y="255.0" width="220" height="80" rx="9" fill="#FFF2CC" stroke="#D6B656" stroke-width="2"/>
-<text x="130.0" y="291.9" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">Guest</text>
-<text x="130.0" y="325.0" font-size="13" text-anchor="middle" fill="#555">[User role]</text>
-<line x1="240.0" y1="284.0" x2="481.9" y2="284.0" stroke="#1F4E79" stroke-width="2.2"/>
-<polygon points="495.9,284.0 479.9,277.0 479.9,291.0" fill="#1F4E79"/>
-<text x="368.0" y="279.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">search queries</text>
-<line x1="495.9" y1="306.0" x2="254.0" y2="306.0" stroke="#9C3D10" stroke-width="2.2"/>
-<polygon points="240.0,306.0 256.0,299.0 256.0,313.0" fill="#9C3D10"/>
-<text x="368.0" y="331.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">papers, trends,</text>
-<text x="368.0" y="351.1" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">public forum posts</text>
-<rect x="20.0" y="545.0" width="220" height="80" rx="9" fill="#FFF2CC" stroke="#D6B656" stroke-width="2"/>
-<text x="130.0" y="582.0" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">Researcher / Student</text>
-<text x="130.0" y="615.0" font-size="13" text-anchor="middle" fill="#555">[User role]</text>
-<line x1="240.0" y1="574.0" x2="445.0" y2="574.0" stroke="#1F4E79" stroke-width="2.2"/>
-<polygon points="459.0,574.0 443.0,567.0 443.0,581.0" fill="#1F4E79"/>
-<text x="349.5" y="550.1" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">queries, project data,</text>
-<text x="349.5" y="569.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">manuscripts, payment orders</text>
-<line x1="459.0" y1="596.0" x2="254.0" y2="596.0" stroke="#9C3D10" stroke-width="2.2"/>
-<polygon points="240.0,596.0 256.0,589.0 256.0,603.0" fill="#9C3D10"/>
-<text x="349.5" y="621.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">reports, research gaps,</text>
-<text x="349.5" y="641.1" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">reviews, credit balance</text>
-<rect x="20.0" y="835.0" width="220" height="80" rx="9" fill="#FFF2CC" stroke="#D6B656" stroke-width="2"/>
-<text x="130.0" y="872.0" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">Lecturer / Reviewer</text>
-<text x="130.0" y="905.0" font-size="13" text-anchor="middle" fill="#555">[User role]</text>
-<line x1="240.0" y1="864.0" x2="445.0" y2="864.0" stroke="#1F4E79" stroke-width="2.2"/>
-<polygon points="459.0,864.0 443.0,857.0 443.0,871.0" fill="#1F4E79"/>
-<text x="349.5" y="840.1" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">verification evidence,</text>
-<text x="349.5" y="859.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">reviews, mentor decisions</text>
-<line x1="459.0" y1="886.0" x2="254.0" y2="886.0" stroke="#9C3D10" stroke-width="2.2"/>
-<polygon points="240.0,886.0 256.0,879.0 256.0,893.0" fill="#9C3D10"/>
-<text x="349.5" y="911.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">review requests, manuscripts,</text>
-<text x="349.5" y="931.1" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">verification status</text>
-<rect x="20.0" y="1125.0" width="220" height="80" rx="9" fill="#FFF2CC" stroke="#D6B656" stroke-width="2"/>
-<text x="130.0" y="1162.0" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">Administrator</text>
-<text x="130.0" y="1195.0" font-size="13" text-anchor="middle" fill="#555">[User role]</text>
-<line x1="240.0" y1="1154.0" x2="481.9" y2="1154.0" stroke="#1F4E79" stroke-width="2.2"/>
-<polygon points="495.9,1154.0 479.9,1147.0 479.9,1161.0" fill="#1F4E79"/>
-<text x="368.0" y="1130.1" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">moderation, verification</text>
-<text x="368.0" y="1149.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">decisions, ingestion jobs</text>
-<line x1="495.9" y1="1176.0" x2="254.0" y2="1176.0" stroke="#9C3D10" stroke-width="2.2"/>
-<polygon points="240.0,1176.0 256.0,1169.0 256.0,1183.0" fill="#9C3D10"/>
-<text x="368.0" y="1201.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">audit records, pipeline</text>
-<text x="368.0" y="1221.1" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">status, content reports</text>
-<rect x="1000.0" y="158.3" width="220" height="80" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
-<text x="1110.0" y="195.3" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">OpenAlex</text>
-<text x="1110.0" y="228.3" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
-<line x1="1000.0" y1="187.3" x2="731.8" y2="187.3" stroke="#1F4E79" stroke-width="2.2"/>
-<polygon points="717.8,187.3 733.8,180.3 733.8,194.3" fill="#1F4E79"/>
-<text x="858.9" y="163.4" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">works, authors,</text>
-<text x="858.9" y="182.9" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">topics metadata</text>
-<line x1="717.8" y1="209.3" x2="986.0" y2="209.3" stroke="#9C3D10" stroke-width="2.2"/>
-<polygon points="1000.0,209.3 984.0,202.3 984.0,216.3" fill="#9C3D10"/>
-<text x="858.9" y="234.9" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">metadata queries</text>
-<rect x="1000.0" y="255.0" width="220" height="80" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
-<text x="1110.0" y="291.9" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">Crossref</text>
-<text x="1110.0" y="325.0" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
-<line x1="1000.0" y1="284.0" x2="758.1" y2="284.0" stroke="#1F4E79" stroke-width="2.2"/>
-<polygon points="744.1,284.0 760.1,277.0 760.1,291.0" fill="#1F4E79"/>
-<text x="872.0" y="260.1" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">work metadata,</text>
-<text x="872.0" y="279.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">retraction notices</text>
-<line x1="744.1" y1="306.0" x2="986.0" y2="306.0" stroke="#9C3D10" stroke-width="2.2"/>
-<polygon points="1000.0,306.0 984.0,299.0 984.0,313.0" fill="#9C3D10"/>
-<text x="872.0" y="331.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">DOIs, references</text>
-<rect x="1000.0" y="351.7" width="220" height="80" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
-<text x="1110.0" y="388.6" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">ccf-deadlines dataset</text>
-<text x="1110.0" y="421.7" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
-<line x1="1000.0" y1="391.7" x2="775.7" y2="391.7" stroke="#1F4E79" stroke-width="2.2"/>
-<polygon points="761.7,391.7 777.7,384.7 777.7,398.7" fill="#1F4E79"/>
-<text x="880.8" y="367.7" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">conference deadlines,</text>
-<text x="880.8" y="387.3" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">CORE / CCF ranks</text>
-<rect x="1000.0" y="448.3" width="220" height="80" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
-<text x="1110.0" y="474.9" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">LLM providers (Gemini,</text>
-<text x="1110.0" y="495.7" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">Ollama, user-supplied)</text>
-<text x="1110.0" y="518.3" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
-<line x1="1000.0" y1="477.3" x2="787.5" y2="477.3" stroke="#1F4E79" stroke-width="2.2"/>
-<polygon points="773.5,477.3 789.5,470.3 789.5,484.3" fill="#1F4E79"/>
-<text x="886.8" y="453.4" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">generated text,</text>
-<text x="886.8" y="472.9" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">embeddings</text>
-<line x1="773.5" y1="499.3" x2="986.0" y2="499.3" stroke="#9C3D10" stroke-width="2.2"/>
-<polygon points="1000.0,499.3 984.0,492.3 984.0,506.3" fill="#9C3D10"/>
-<text x="886.8" y="524.9" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">prompts, paper excerpts</text>
-<rect x="1000.0" y="545.0" width="220" height="80" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
-<text x="1110.0" y="582.0" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">PayOS</text>
-<text x="1110.0" y="615.0" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
-<line x1="1000.0" y1="574.0" x2="795.0" y2="574.0" stroke="#1F4E79" stroke-width="2.2"/>
-<polygon points="781.0,574.0 797.0,567.0 797.0,581.0" fill="#1F4E79"/>
-<text x="890.5" y="550.1" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">signed payment-</text>
-<text x="890.5" y="569.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">status webhook</text>
-<line x1="781.0" y1="596.0" x2="986.0" y2="596.0" stroke="#9C3D10" stroke-width="2.2"/>
-<polygon points="1000.0,596.0 984.0,589.0 984.0,603.0" fill="#9C3D10"/>
-<text x="890.5" y="621.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">payment-link request</text>
-<rect x="1000.0" y="641.7" width="220" height="80" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
-<text x="1110.0" y="678.6" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">Google OAuth / OIDC</text>
-<text x="1110.0" y="711.7" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
-<line x1="1000.0" y1="670.7" x2="798.6" y2="670.7" stroke="#1F4E79" stroke-width="2.2"/>
-<polygon points="784.6,670.7 800.6,663.7 800.6,677.7" fill="#1F4E79"/>
-<text x="892.3" y="666.3" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">identity token</text>
-<line x1="784.6" y1="692.7" x2="986.0" y2="692.7" stroke="#9C3D10" stroke-width="2.2"/>
-<polygon points="1000.0,692.7 984.0,685.7 984.0,699.7" fill="#9C3D10"/>
-<text x="892.3" y="718.3" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">sign-in request</text>
-<rect x="1000.0" y="738.3" width="220" height="80" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
-<text x="1110.0" y="775.3" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">ORCID</text>
-<text x="1110.0" y="808.3" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
-<line x1="1000.0" y1="767.3" x2="798.6" y2="767.3" stroke="#1F4E79" stroke-width="2.2"/>
-<polygon points="784.6,767.3 800.6,760.3 800.6,774.3" fill="#1F4E79"/>
-<text x="892.3" y="762.9" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">ORCID iD, public record</text>
-<line x1="784.6" y1="789.3" x2="986.0" y2="789.3" stroke="#9C3D10" stroke-width="2.2"/>
-<polygon points="1000.0,789.3 984.0,782.3 984.0,796.3" fill="#9C3D10"/>
-<text x="892.3" y="814.9" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">authorization request</text>
-<rect x="1000.0" y="835.0" width="220" height="80" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
-<text x="1110.0" y="872.0" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">SMTP e-mail server</text>
-<text x="1110.0" y="905.0" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
-<line x1="781.0" y1="875.0" x2="986.0" y2="875.0" stroke="#9C3D10" stroke-width="2.2"/>
-<polygon points="1000.0,875.0 984.0,868.0 984.0,882.0" fill="#9C3D10"/>
-<text x="890.5" y="900.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">notification e-mails</text>
-<rect x="1000.0" y="931.7" width="220" height="80" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
-<text x="1110.0" y="958.2" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">Push services:</text>
-<text x="1110.0" y="979.0" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">FCM, Expo (optional)</text>
-<text x="1110.0" y="1001.7" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
-<line x1="773.5" y1="971.7" x2="986.0" y2="971.7" stroke="#9C3D10" stroke-width="2.2"/>
-<polygon points="1000.0,971.7 984.0,964.7 984.0,978.7" fill="#9C3D10"/>
-<text x="886.8" y="997.3" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">push notifications</text>
-<rect x="1000.0" y="1028.3" width="220" height="80" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
-<text x="1110.0" y="1065.3" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">GitHub (optional)</text>
-<text x="1110.0" y="1098.3" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
-<line x1="1000.0" y1="1057.3" x2="775.7" y2="1057.3" stroke="#1F4E79" stroke-width="2.2"/>
-<polygon points="761.7,1057.3 777.7,1050.3 777.7,1064.3" fill="#1F4E79"/>
-<text x="880.8" y="1052.9" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">manuscript files</text>
-<line x1="761.7" y1="1079.3" x2="986.0" y2="1079.3" stroke="#9C3D10" stroke-width="2.2"/>
-<polygon points="1000.0,1079.3 984.0,1072.3 984.0,1086.3" fill="#9C3D10"/>
-<text x="880.8" y="1104.9" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">manuscript files</text>
-<rect x="1000.0" y="1125.0" width="220" height="80" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
-<text x="1110.0" y="1162.0" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">LibreTranslate (optional)</text>
-<text x="1110.0" y="1195.0" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
-<line x1="1000.0" y1="1154.0" x2="758.1" y2="1154.0" stroke="#1F4E79" stroke-width="2.2"/>
-<polygon points="744.1,1154.0 760.1,1147.0 760.1,1161.0" fill="#1F4E79"/>
-<text x="872.0" y="1149.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">translated text</text>
-<line x1="744.1" y1="1176.0" x2="986.0" y2="1176.0" stroke="#9C3D10" stroke-width="2.2"/>
-<polygon points="1000.0,1176.0 984.0,1169.0 984.0,1183.0" fill="#9C3D10"/>
-<text x="872.0" y="1201.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">titles and abstracts</text>
-<rect x="1000.0" y="1221.7" width="220" height="80" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
-<text x="1110.0" y="1248.2" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">Object storage: R2 /</text>
-<text x="1110.0" y="1269.0" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">Cloudinary (optional)</text>
-<text x="1110.0" y="1291.7" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
-<line x1="1000.0" y1="1250.7" x2="731.8" y2="1250.7" stroke="#1F4E79" stroke-width="2.2"/>
-<polygon points="717.8,1250.7 733.8,1243.7 733.8,1257.7" fill="#1F4E79"/>
-<text x="858.9" y="1246.3" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">stored files</text>
-<line x1="717.8" y1="1272.7" x2="986.0" y2="1272.7" stroke="#9C3D10" stroke-width="2.2"/>
-<polygon points="1000.0,1272.7 984.0,1265.7 984.0,1279.7" fill="#9C3D10"/>
-<text x="858.9" y="1298.3" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">uploaded files</text>
-<rect x="60" y="1460" width="24" height="16" fill="#FFF2CC" stroke="#D6B656"/><text x="92" y="1473" font-size="14">User role</text>
-<rect x="200" y="1460" width="24" height="16" fill="#F5F5F5" stroke="#666"/><text x="232" y="1473" font-size="14">External system</text>
-<line x1="400" y1="1468" x2="450" y2="1468" stroke="#1F4E79" stroke-width="2.2"/><text x="460" y="1473" font-size="14" fill="#1F4E79">data sent to LumiGap</text>
-<line x1="640" y1="1468" x2="690" y2="1468" stroke="#9C3D10" stroke-width="2.2"/><text x="700" y="1473" font-size="14" fill="#9C3D10">data sent by LumiGap</text>
-<text x="60" y="1500" font-size="14" fill="#555">Arrows carry data, not actions. Users work through the web app or the mobile app. Internal parts (clients, API, workers,</text>
-<text x="60" y="1520" font-size="14" fill="#555">AI reviewer, compiler, database, queue) are inside the black box and not shown. Source: code on main 85fd442e.</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1900" height="1420" viewBox="0 0 1900 1420" font-family="Arial">
+<rect width="1900" height="1420" fill="white"/>
+<text x="950.0" y="52" font-size="28" font-weight="bold" text-anchor="middle">Context diagram: LumiGap</text>
+<ellipse cx="850.0" cy="675.0" rx="230.0" ry="595.0" fill="#DAE8FC" stroke="#6C8EBF" stroke-width="3"/>
+<text x="850.0" y="655.5" font-size="30" text-anchor="middle" font-weight="bold" fill="#1A1A1A">LumiGap</text>
+<text x="850.0" y="691.3" font-size="16" text-anchor="middle" font-weight="normal" fill="#1A1A1A">research-support</text>
+<text x="850.0" y="710.8" font-size="16" text-anchor="middle" font-weight="normal" fill="#1A1A1A">platform</text>
+<text x="850.0" y="730.4" font-size="16" text-anchor="middle" font-weight="normal" fill="#1A1A1A">[System, one</text>
+<text x="850.0" y="749.9" font-size="16" text-anchor="middle" font-weight="normal" fill="#1A1A1A">black box]</text>
+<rect x="15.0" y="190.0" width="230" height="66" rx="9" fill="#FFF2CC" stroke="#D6B656" stroke-width="2"/>
+<text x="130.0" y="219.9" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">Guest</text>
+<text x="130.0" y="246.0" font-size="13" text-anchor="middle" fill="#555">[User role]</text>
+<line x1="245.0" y1="212.0" x2="686.4" y2="212.0" stroke="#1F4E79" stroke-width="2.2"/>
+<polygon points="700.4,212.0 684.4,205.0 684.4,219.0" fill="#1F4E79"/>
+<text x="472.7" y="207.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">search queries</text>
+<line x1="700.4" y1="234.0" x2="259.0" y2="234.0" stroke="#9C3D10" stroke-width="2.2"/>
+<polygon points="245.0,234.0 261.0,227.0 261.0,241.0" fill="#9C3D10"/>
+<text x="472.7" y="259.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">papers, trends,</text>
+<text x="472.7" y="279.1" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">public forum posts</text>
+<rect x="15.0" y="416.0" width="230" height="66" rx="9" fill="#FFF2CC" stroke="#D6B656" stroke-width="2"/>
+<text x="130.0" y="445.9" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">Student / Researcher</text>
+<text x="130.0" y="472.0" font-size="13" text-anchor="middle" fill="#555">[User role]</text>
+<line x1="245.0" y1="438.0" x2="623.2" y2="438.0" stroke="#1F4E79" stroke-width="2.2"/>
+<polygon points="637.2,438.0 621.2,431.0 621.2,445.0" fill="#1F4E79"/>
+<text x="441.1" y="414.1" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">queries, project data,</text>
+<text x="441.1" y="433.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">manuscripts, payment orders</text>
+<line x1="637.2" y1="460.0" x2="259.0" y2="460.0" stroke="#9C3D10" stroke-width="2.2"/>
+<polygon points="245.0,460.0 261.0,453.0 261.0,467.0" fill="#9C3D10"/>
+<text x="441.1" y="485.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">reports, research gaps,</text>
+<text x="441.1" y="505.1" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">review results, credit balance</text>
+<rect x="15.0" y="642.0" width="230" height="66" rx="9" fill="#FFF2CC" stroke="#D6B656" stroke-width="2"/>
+<text x="130.0" y="661.6" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">Lecturer</text>
+<text x="130.0" y="682.3" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">(position not verified)</text>
+<text x="130.0" y="698.0" font-size="13" text-anchor="middle" fill="#555">[User role]</text>
+<line x1="245.0" y1="664.0" x2="606.0" y2="664.0" stroke="#1F4E79" stroke-width="2.2"/>
+<polygon points="620.0,664.0 604.0,657.0 604.0,671.0" fill="#1F4E79"/>
+<text x="432.5" y="640.1" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">profile, position</text>
+<text x="432.5" y="659.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">evidence</text>
+<line x1="620.0" y1="686.0" x2="259.0" y2="686.0" stroke="#9C3D10" stroke-width="2.2"/>
+<polygon points="245.0,686.0 261.0,679.0 261.0,693.0" fill="#9C3D10"/>
+<text x="432.5" y="711.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">verification status</text>
+<rect x="15.0" y="868.0" width="230" height="66" rx="9" fill="#FFF2CC" stroke="#D6B656" stroke-width="2"/>
+<text x="130.0" y="898.0" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">Verified Lecturer</text>
+<text x="130.0" y="924.0" font-size="13" text-anchor="middle" fill="#555">[User role]</text>
+<line x1="245.0" y1="890.0" x2="623.2" y2="890.0" stroke="#1F4E79" stroke-width="2.2"/>
+<polygon points="637.2,890.0 621.2,883.0 621.2,897.0" fill="#1F4E79"/>
+<text x="441.1" y="866.1" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">mentor decisions, reviews,</text>
+<text x="441.1" y="885.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">gap validations</text>
+<line x1="637.2" y1="912.0" x2="259.0" y2="912.0" stroke="#9C3D10" stroke-width="2.2"/>
+<polygon points="245.0,912.0 261.0,905.0 261.0,919.0" fill="#9C3D10"/>
+<text x="441.1" y="937.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">mentoring requests,</text>
+<text x="441.1" y="957.1" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">review requests, manuscripts</text>
+<rect x="15.0" y="1094.0" width="230" height="66" rx="9" fill="#FFF2CC" stroke="#D6B656" stroke-width="2"/>
+<text x="130.0" y="1124.0" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">Administrator</text>
+<text x="130.0" y="1150.0" font-size="13" text-anchor="middle" fill="#555">[User role]</text>
+<line x1="245.0" y1="1116.0" x2="686.4" y2="1116.0" stroke="#1F4E79" stroke-width="2.2"/>
+<polygon points="700.4,1116.0 684.4,1109.0 684.4,1123.0" fill="#1F4E79"/>
+<text x="472.7" y="1092.1" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">moderation, verification</text>
+<text x="472.7" y="1111.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">decisions, ingestion jobs</text>
+<line x1="700.4" y1="1138.0" x2="259.0" y2="1138.0" stroke="#9C3D10" stroke-width="2.2"/>
+<polygon points="245.0,1138.0 261.0,1131.0 261.0,1145.0" fill="#9C3D10"/>
+<text x="472.7" y="1163.6" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">audit records, pipeline</text>
+<text x="472.7" y="1183.1" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">status, content reports</text>
+<rect x="1655.0" y="124.1" width="230" height="66" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
+<text x="1770.0" y="154.0" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">OpenAlex</text>
+<text x="1770.0" y="180.1" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
+<line x1="1655.0" y1="146.1" x2="977.2" y2="146.1" stroke="#1F4E79" stroke-width="2.2"/>
+<polygon points="963.2,146.1 979.2,139.1 979.2,153.1" fill="#1F4E79"/>
+<text x="1309.1" y="141.7" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">works, authors, topics</text>
+<line x1="963.2" y1="168.1" x2="1641.0" y2="168.1" stroke="#9C3D10" stroke-width="2.2"/>
+<polygon points="1655.0,168.1 1639.0,161.1 1639.0,175.1" fill="#9C3D10"/>
+<text x="1309.1" y="193.7" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">metadata queries</text>
+<rect x="1655.0" y="218.2" width="230" height="66" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
+<text x="1770.0" y="248.2" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">Crossref</text>
+<text x="1770.0" y="274.2" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
+<line x1="1655.0" y1="240.2" x2="1025.5" y2="240.2" stroke="#1F4E79" stroke-width="2.2"/>
+<polygon points="1011.5,240.2 1027.5,233.2 1027.5,247.2" fill="#1F4E79"/>
+<text x="1333.2" y="235.8" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">DOI metadata, retractions</text>
+<line x1="1011.5" y1="262.2" x2="1641.0" y2="262.2" stroke="#9C3D10" stroke-width="2.2"/>
+<polygon points="1655.0,262.2 1639.0,255.2 1639.0,269.2" fill="#9C3D10"/>
+<text x="1333.2" y="287.9" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">DOIs, references</text>
+<rect x="1655.0" y="312.4" width="230" height="66" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
+<text x="1770.0" y="342.4" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">ccf-deadlines dataset</text>
+<text x="1770.0" y="368.4" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
+<line x1="1655.0" y1="345.4" x2="1055.5" y2="345.4" stroke="#1F4E79" stroke-width="2.2"/>
+<polygon points="1041.5,345.4 1057.5,338.4 1057.5,352.4" fill="#1F4E79"/>
+<text x="1348.2" y="341.0" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">deadlines, CORE / CCF ranks</text>
+<rect x="1655.0" y="406.6" width="230" height="66" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
+<text x="1770.0" y="436.5" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">LLM providers</text>
+<text x="1770.0" y="462.6" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
+<line x1="1655.0" y1="428.6" x2="1075.2" y2="428.6" stroke="#1F4E79" stroke-width="2.2"/>
+<polygon points="1061.2,428.6 1077.2,421.6 1077.2,435.6" fill="#1F4E79"/>
+<text x="1358.1" y="424.2" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">generated text, embeddings</text>
+<line x1="1061.2" y1="450.6" x2="1641.0" y2="450.6" stroke="#9C3D10" stroke-width="2.2"/>
+<polygon points="1655.0,450.6 1639.0,443.6 1639.0,457.6" fill="#9C3D10"/>
+<text x="1358.1" y="476.2" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">prompts, paper excerpts</text>
+<rect x="1655.0" y="500.8" width="230" height="66" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
+<text x="1770.0" y="530.7" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">PayOS</text>
+<text x="1770.0" y="556.8" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
+<line x1="1655.0" y1="522.8" x2="1087.4" y2="522.8" stroke="#1F4E79" stroke-width="2.2"/>
+<polygon points="1073.4,522.8 1089.4,515.8 1089.4,529.8" fill="#1F4E79"/>
+<text x="1364.2" y="518.4" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">signed payment webhook</text>
+<line x1="1073.4" y1="544.8" x2="1641.0" y2="544.8" stroke="#9C3D10" stroke-width="2.2"/>
+<polygon points="1655.0,544.8 1639.0,537.8 1639.0,551.8" fill="#9C3D10"/>
+<text x="1364.2" y="570.4" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">payment-link request</text>
+<rect x="1655.0" y="594.9" width="230" height="66" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
+<text x="1770.0" y="624.9" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">Google OAuth / OIDC</text>
+<text x="1770.0" y="650.9" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
+<line x1="1655.0" y1="616.9" x2="1093.3" y2="616.9" stroke="#1F4E79" stroke-width="2.2"/>
+<polygon points="1079.3,616.9 1095.3,609.9 1095.3,623.9" fill="#1F4E79"/>
+<text x="1367.1" y="612.5" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">identity token</text>
+<line x1="1079.3" y1="638.9" x2="1641.0" y2="638.9" stroke="#9C3D10" stroke-width="2.2"/>
+<polygon points="1655.0,638.9 1639.0,631.9 1639.0,645.9" fill="#9C3D10"/>
+<text x="1367.1" y="664.5" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">sign-in request</text>
+<rect x="1655.0" y="689.1" width="230" height="66" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
+<text x="1770.0" y="719.0" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">ORCID</text>
+<text x="1770.0" y="745.1" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
+<line x1="1655.0" y1="711.1" x2="1093.3" y2="711.1" stroke="#1F4E79" stroke-width="2.2"/>
+<polygon points="1079.3,711.1 1095.3,704.1 1095.3,718.1" fill="#1F4E79"/>
+<text x="1367.1" y="706.7" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">ORCID iD, public record</text>
+<line x1="1079.3" y1="733.1" x2="1641.0" y2="733.1" stroke="#9C3D10" stroke-width="2.2"/>
+<polygon points="1655.0,733.1 1639.0,726.1 1639.0,740.1" fill="#9C3D10"/>
+<text x="1367.1" y="758.7" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">authorization request</text>
+<rect x="1655.0" y="783.2" width="230" height="66" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
+<text x="1770.0" y="813.2" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">SMTP e-mail (Brevo)</text>
+<text x="1770.0" y="839.2" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
+<line x1="1073.4" y1="816.2" x2="1641.0" y2="816.2" stroke="#9C3D10" stroke-width="2.2"/>
+<polygon points="1655.0,816.2 1639.0,809.2 1639.0,823.2" fill="#9C3D10"/>
+<text x="1364.2" y="841.9" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">notification e-mails</text>
+<rect x="1655.0" y="877.4" width="230" height="66" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
+<text x="1770.0" y="907.4" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">Push: FCM, Expo</text>
+<text x="1770.0" y="933.4" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
+<line x1="1061.2" y1="910.4" x2="1641.0" y2="910.4" stroke="#9C3D10" stroke-width="2.2"/>
+<polygon points="1655.0,910.4 1639.0,903.4 1639.0,917.4" fill="#9C3D10"/>
+<text x="1358.1" y="936.0" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">push notifications</text>
+<rect x="1655.0" y="971.6" width="230" height="66" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
+<text x="1770.0" y="1001.5" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">GitHub (optional)</text>
+<text x="1770.0" y="1027.6" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
+<line x1="1655.0" y1="993.6" x2="1055.5" y2="993.6" stroke="#1F4E79" stroke-width="2.2"/>
+<polygon points="1041.5,993.6 1057.5,986.6 1057.5,1000.6" fill="#1F4E79"/>
+<text x="1348.2" y="989.2" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">manuscript files</text>
+<line x1="1041.5" y1="1015.6" x2="1641.0" y2="1015.6" stroke="#9C3D10" stroke-width="2.2"/>
+<polygon points="1655.0,1015.6 1639.0,1008.6 1639.0,1022.6" fill="#9C3D10"/>
+<text x="1348.2" y="1041.2" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">manuscript files</text>
+<rect x="1655.0" y="1065.8" width="230" height="66" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
+<text x="1770.0" y="1095.7" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">LibreTranslate (optional)</text>
+<text x="1770.0" y="1121.8" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
+<line x1="1655.0" y1="1087.8" x2="1025.5" y2="1087.8" stroke="#1F4E79" stroke-width="2.2"/>
+<polygon points="1011.5,1087.8 1027.5,1080.8 1027.5,1094.8" fill="#1F4E79"/>
+<text x="1333.2" y="1083.3" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">translated text</text>
+<line x1="1011.5" y1="1109.8" x2="1641.0" y2="1109.8" stroke="#9C3D10" stroke-width="2.2"/>
+<polygon points="1655.0,1109.8 1639.0,1102.8 1639.0,1116.8" fill="#9C3D10"/>
+<text x="1333.2" y="1135.3" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">titles and abstracts</text>
+<rect x="1655.0" y="1159.9" width="230" height="66" rx="9" fill="#F5F5F5" stroke="#666666" stroke-width="2"/>
+<text x="1770.0" y="1189.9" font-size="17" text-anchor="middle" font-weight="bold" fill="#1A1A1A">R2 / Cloudinary (optional)</text>
+<text x="1770.0" y="1215.9" font-size="13" text-anchor="middle" fill="#555">[External system]</text>
+<line x1="1655.0" y1="1181.9" x2="977.2" y2="1181.9" stroke="#1F4E79" stroke-width="2.2"/>
+<polygon points="963.2,1181.9 979.2,1174.9 979.2,1188.9" fill="#1F4E79"/>
+<text x="1309.1" y="1177.5" font-size="16" text-anchor="middle" font-weight="normal" fill="#1F4E79">stored files</text>
+<line x1="963.2" y1="1203.9" x2="1641.0" y2="1203.9" stroke="#9C3D10" stroke-width="2.2"/>
+<polygon points="1655.0,1203.9 1639.0,1196.9 1639.0,1210.9" fill="#9C3D10"/>
+<text x="1309.1" y="1229.5" font-size="16" text-anchor="middle" font-weight="normal" fill="#9C3D10">uploaded files</text>
+<rect x="60" y="1320" width="24" height="16" fill="#FFF2CC" stroke="#D6B656"/><text x="92" y="1333" font-size="14">User role</text>
+<rect x="200" y="1320" width="24" height="16" fill="#F5F5F5" stroke="#666"/><text x="232" y="1333" font-size="14">External system</text>
+<line x1="400" y1="1328" x2="450" y2="1328" stroke="#1F4E79" stroke-width="2.2"/><text x="460" y="1333" font-size="14" fill="#1F4E79">data sent to LumiGap</text>
+<line x1="640" y1="1328" x2="690" y2="1328" stroke="#9C3D10" stroke-width="2.2"/><text x="700" y="1333" font-size="14" fill="#9C3D10">data sent by LumiGap</text>
+<text x="60" y="1360" font-size="14" fill="#555">Arrows carry data, not actions. Users work through the web app or the mobile app. Internal parts (clients, API, workers,</text>
+<text x="60" y="1380" font-size="14" fill="#555">AI reviewer, compiler, database, queue) are inside the black box and not shown. Source: code on main 843652a3.</text>
 </svg>

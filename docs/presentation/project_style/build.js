@@ -65,9 +65,22 @@ function masters() {
 }
 masters();
 
+// section label above the title, as in the SEP490 template ("PROBLEM · PROPOSED SOLUTION")
+const KICK = {
+  "Project team": "OVERVIEW · TEAM",
+  "Problems & context": "PROBLEM · CONTEXT",
+  "LumiGap connects research evidence, gap assessment and academic collaboration": "PROBLEM · PROPOSED SOLUTION",
+  "Academic verification governs access to mentoring and peer review": "PROBLEM · MAIN ACTORS",
+  "LumiGap supports research from discovery to manuscript review": "PROBLEM · 06 MAIN FEATURES",
+  "The workflows that carry the product": "PROBLEM · CORE WORKFLOWS",
+  "Technology": "DESIGN · TECHNOLOGY",
+  "System architecture": "DESIGN · ARCHITECTURE",
+};
 function content(title, notes, master = "CONTENT") {
   const s = pres.addSlide({ masterName: master });
-  s.addText(title, { placeholder: "title" });
+  const k = KICK[title] || (/^WF-0\d/.test(title) ? "DEMO · " + title.slice(0, 5) : master === "BACKUP" ? "Q&A BACKUP" : "");
+  if (k) s.addText(k, T({ x: 0.45, y: 0.16, w: 9, h: 0.26, fontSize: 11.5, bold: true, color: C.amber, charSpacing: 1 }));
+  s.addText(title, title.length > 52 ? { placeholder: "title", fontSize: 23 } : { placeholder: "title" });
   if (notes) s.addNotes(notes);
   return s;
 }
@@ -123,6 +136,11 @@ function table(s, rows, x, y, w, colW, opts = {}) {
 }
 
 // ---------------------------------------------------------------- slides
+async function wfDiagram(file, title, note) {
+  const s = content(title, note);
+  s.addImage(await fit(FIG + file, 0.4, 1.35, W - 0.8, 5.4));
+  s.addText("Drawn from the code on main c7e109ae · editable source: " + file.replace(".png", ".drawio"), T({ x: 0.5, y: 6.8, w: 8, h: 0.25, fontSize: 10, color: C.muted }));
+}
 async function build() {
   // 01 Title
   {
@@ -130,15 +148,18 @@ async function build() {
     s.addText("CAPSTONE PROJECT  /  GFA26SE61  ·  FA26SE004", T({ x: 0.6, y: 0.5, w: 7, h: 0.3, fontSize: 12, bold: true, color: C.muted, charSpacing: 1 }));
     s.addImage({ path: AS + "lumigap_icon.png", x: 0.6, y: 1.75, w: 1.05, h: 1.05 });
     s.addText("LumiGap", T({ x: 1.8, y: 1.55, w: 5.6, h: 1.45, fontSize: 80, bold: true, color: C.blue, valign: "middle" }));
-    s.addText("An Intelligent Research Gap Discovery and Academic Management System for Undergraduate Researchers",
-      T({ x: 0.6, y: 3.25, w: 6.2, h: 1.2, fontSize: 21, color: C.navy }));
+    s.addText("LumiGap - An Intelligent Research Gap Discovery and Academic Management System for Undergraduate Researchers",
+      T({ x: 0.6, y: 3.15, w: 6.3, h: 1.25, fontSize: 20, color: C.navy }));
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.6, y: 4.55, w: 3.3, h: 0.46, rectRadius: 0.1, fill: { color: C.soft }, line: { color: C.line, width: 1 } });
+    s.addImage({ data: await icon("LuMonitorSmartphone", C.blue), x: 0.75, y: 4.62, w: 0.32, h: 0.32 });
+    s.addText("Web & Mobile Application", T({ x: 1.15, y: 4.55, w: 2.7, h: 0.46, fontSize: 15, bold: true, color: C.blue, valign: "middle" }));
     s.addText([{ text: "Supervisor: ", options: { bold: true } }, { text: "Mr. Trương Long" }, { text: "   ·   Fall 2026   ·   lumigap.io.vn" }],
-      T({ x: 0.6, y: 4.75, w: 6.4, h: 0.35, fontSize: 14, color: C.ink }));
+      T({ x: 0.6, y: 5.3, w: 6.4, h: 0.35, fontSize: 14, color: C.ink }));
     const im = await fit(SHOT + "FR-14_report-setup.png", 7.25, 1.45, 5.6, 4.6);
     s.addShape(pres.shapes.RECTANGLE, { x: im.x - 0.06, y: im.y - 0.06, w: im.w + 0.12, h: im.h + 0.12, fill: { color: C.white }, line: { color: C.line, width: 1 },
       shadow: { type: "outer", color: "000000", opacity: 0.18, blur: 8, offset: 3, angle: 90 } });
     s.addImage(im);
-    s.addNotes("Người nói: Lê Anh Hòa (trưởng nhóm). Giới thiệu tên đề tài đầy đủ, mã nhóm GFA26SE61, GVHD thầy Trương Long. LumiGap đang chạy tại lumigap.io.vn; ảnh bên phải là màn hình tạo báo cáo có xem trước bằng chứng.");
+    s.addNotes("Người nói: Lê Anh Hòa (trưởng nhóm). Giới thiệu tên đề tài đầy đủ (đúng tên tiếng Anh trong Report 1 mục 1), nền tảng Web & Mobile Application, mã nhóm GFA26SE61, GVHD thầy Trương Long. LumiGap đang chạy tại lumigap.io.vn; ảnh bên phải là màn hình tạo báo cáo có xem trước bằng chứng.");
   }
   // 02 Team
   {
@@ -147,20 +168,26 @@ async function build() {
     table(s, [["No.", "Full name", "Student ID", "Role", "Main area"],
       ["1", "Lê Anh Hòa", "SE181702", "Team leader", "Research gap analysis and the Gap Closure Protocol"],
       ["2", "Nguyễn Đình Thanh", "SE182854", "Member", "Research project workspace"],
-      ["3", "Hồ Đình Anh", "SE180670", "Member", "Flutter mobile app"],
+      ["3", "Hồ Đình Anh", "SE180670", "Member", "Flutter mobile app; communities and forum"],
       ["4", "Phan Lý Văn Khoa", "SE181656", "Member", "Trend analysis"],
       ["5", "Nguyễn Đức Hoàng", "SE181655", "Member", "Requirements and documentation (Reports 1-7)"]],
       0.6, 2.0, 12.1, [0.6, 2.6, 1.6, 1.6, 5.7], { fontSize: 15, rowH: 0.6 });
   }
   // 03 Problems
   {
-    const s = content("Problems & context", "Người nói: Nguyễn Đức Hoàng. Bối cảnh: mỗi giai đoạn nghiên cứu dùng một công cụ riêng. Ba vấn đề PB-01..PB-03, mỗi vấn đề có nguyên nhân, hậu quả và minh chứng (Report 1 mục 3).");
-    s.addText("17 research activities, 600+ tools: each covers one stage (Kramer & Bosman 2016, n = 20,663)",
-      T({ x: 0.6, y: 1.4, w: 12, h: 0.6, fontSize: 15, color: C.muted, italic: true }));
+    const s = content("Problems & context", "Người nói: Nguyễn Đức Hoàng.\n" +
+      "Trong quá trình tìm hiểu các nghiên cứu trước đây, nhóm nhận thấy ba vấn đề chính.\n" +
+      "Thứ nhất là sự phân mảnh của quy trình nghiên cứu. Ngay từ năm 2016, Kramer và Bosman đã thống kê hơn 600 công cụ hỗ trợ nghiên cứu. Việc sử dụng nhiều công cụ khác nhau có thể làm tăng công sức quản lý và kiểm chứng thông tin.\n" +
+      "Thứ hai, việc xác định khoảng trống nghiên cứu là một kỹ năng khó. Theo nghiên cứu của Pan và cộng sự năm 2026, phê bình tài liệu và xác định khoảng trống là kỹ năng được đánh giá khó nhất trong nhóm kỹ năng viết học thuật chung được khảo sát. Nếu không kiểm chứng đầy đủ, người nghiên cứu có nguy cơ lựa chọn đề tài thiếu tính mới.\n" +
+      "Cuối cùng, sinh viên còn gặp khó khăn trong việc tìm kiếm người hướng dẫn phù hợp và nhận được sự hỗ trợ học thuật cần thiết.\n" +
+      "Đây là ba vấn đề chính thúc đẩy nhóm phát triển LumiGap.\n" +
+      "Nguồn (mở slide dự phòng 'Sources for the problem statement' nếu được hỏi): Kramer & Bosman 2016, F1000Research 5:692; Nogueira et al. 2025, arXiv:2512.11661; Pan, Xie & Zhang 2026, Humanit. Soc. Sci. Commun. doi:10.1057/s41599-026-07167-2; Sharma et al. 2022, ICER doi:10.1145/3501385.3543976; Morales, Grineski & Collins 2024, Ann. N.Y. Acad. Sci. doi:10.1111/nyas.15186.");
+    s.addText("17 research activities, 600+ tools: tools support different research activities (Kramer & Bosman 2016, n = 20,663 survey responses)",
+      T({ x: 0.6, y: 1.4, w: 12.1, h: 0.6, fontSize: 15, color: C.muted, italic: true }));
     const pb = [
-      ["PB-01", "Fragmented workflow", "One tool per stage: search, mapping, synthesis, writing", "The path from source paper to gap, project and review is lost", "Kramer & Bosman 2016; Nogueira et al. 2025 (n = 8)", "LuUnlink"],
-      ["PB-02", "Unchecked research gaps", "Counter evidence is never checked before a gap is chosen", "Weak or not novel questions, found late at review", "Gap-finding rated hardest skill, mean 3.82 (Pan et al. 2026, n = 305)", "LuSearchX"],
-      ["PB-03", "Informal supervision", "Lecturers and reviewers are found through personal contacts", "Reviewers unverified, decisions untraceable", "Sharma 2022 (n = 12); Morales 2024 (n = 514)", "LuUserX"],
+      ["PB-01", "Fragmented workflow", "Research activities span multiple specialized tools: search, mapping, synthesis, writing", "Evidence becomes difficult to trace across research stages", "Kramer & Bosman 2016; Nogueira et al. 2025 (8 interviews)", "LuUnlink"],
+      ["PB-02", "Unchecked research gaps", "Counter-evidence may not be systematically checked before a gap is chosen", "Risk of selecting weak or non-novel research questions", "Literature critique and gap identification rated most challenging, mean 3.82 (Pan et al. 2026, n = 305)", "LuSearchX"],
+      ["PB-03", "Mentoring barriers", "Finding a suitable mentor or reviewer often depends on personal contacts", "Limited visibility of reviewer qualifications and review decisions", "Sharma et al. 2022 (12 faculty interviews); Morales et al. 2024 (n = 514)", "LuUserX"],
     ];
     for (let i = 0; i < 3; i++) {
       const [id, ti, cause, impact, ev, ic] = pb[i], x = 0.6 + i * 4.15;
@@ -168,46 +195,114 @@ async function build() {
       s.addImage({ data: await icon(ic, C.blue), x: x + 0.15, y: 2.5, w: 0.32, h: 0.32 });
       s.addText(id, T({ x: x + 0.78, y: 2.33, w: 3, h: 0.3, fontSize: 13, bold: true, color: C.blue }));
       s.addText(ti, T({ x: x + 0.78, y: 2.6, w: 3.2, h: 0.4, fontSize: 19, bold: true, color: C.navy }));
-      s.addText([{ text: "Cause  ", options: { bold: true, color: C.blue } }, { text: cause }], T({ x, y: 3.3, w: 3.8, h: 0.8, fontSize: 14 }));
-      s.addText([{ text: "Impact  ", options: { bold: true, color: C.blue } }, { text: impact }], T({ x, y: 4.2, w: 3.8, h: 0.8, fontSize: 14 }));
-      s.addText(ev, T({ x, y: 5.2, w: 3.8, h: 0.6, fontSize: 11.5, color: C.muted }));
+      s.addText([{ text: "Cause  ", options: { bold: true, color: C.blue } }, { text: cause }], T({ x, y: 3.3, w: 3.8, h: 0.85, fontSize: 14 }));
+      s.addText([{ text: "Impact  ", options: { bold: true, color: C.blue } }, { text: impact }], T({ x, y: 4.25, w: 3.8, h: 0.85, fontSize: 14 }));
+      s.addText(ev, T({ x, y: 5.25, w: 3.8, h: 0.7, fontSize: 11.5, color: C.muted }));
     }
   }
   // 04 Solutions
   {
-    const s = content("Solutions", "Người nói: Nguyễn Đức Hoàng. Mỗi vấn đề có một phản hồi của LumiGap và workflow lõi tương ứng. Dòng cuối là nguyên tắc chung: AI chỉ là gợi ý, credit chỉ trừ sau khi người dùng duyệt nguồn.");
-    s.addText("Problem", T({ x: 1.35, y: 1.45, w: 3, h: 0.3, fontSize: 13, bold: true, color: C.muted }));
-    s.addText("LumiGap response", T({ x: 5.4, y: 1.45, w: 5, h: 0.3, fontSize: 13, bold: true, color: C.muted }));
-    s.addText("Workflow", T({ x: 11.35, y: 1.45, w: 1.5, h: 0.3, fontSize: 13, bold: true, color: C.muted }));
+    const s = content("LumiGap connects research evidence, gap assessment and academic collaboration", "Người nói: Nguyễn Đức Hoàng.\n" +
+      "Để giải quyết ba vấn đề vừa trình bày, nhóm đề xuất ba nhóm giải pháp chính.\n" +
+      "Đầu tiên, LumiGap cung cấp một không gian nghiên cứu tích hợp, liên kết tài liệu, báo cáo phân tích, khoảng trống nghiên cứu, bản thảo và kết quả phản biện, giúp việc truy vết bằng chứng trở nên thuận tiện hơn.\n" +
+      "Thứ hai, hệ thống hỗ trợ phát hiện khoảng trống nghiên cứu, kiểm tra bằng chứng phản bác và đánh giá tính khả thi trước khi nhóm lựa chọn câu hỏi nghiên cứu.\n" +
+      "Cuối cùng, LumiGap hỗ trợ tìm kiếm người hướng dẫn, xác minh giảng viên và quản lý phản biện theo bộ tiêu chí trên từng phiên bản bản thảo.\n" +
+      "Trong toàn bộ quá trình này, AI đóng vai trò hỗ trợ, còn quyết định nghiên cứu vẫn thuộc về con người.");
+    s.addText("PROBLEM", T({ x: 0.6, y: 1.45, w: 3, h: 0.3, fontSize: 12, bold: true, color: C.muted, charSpacing: 1 }));
+    s.addText("SOLUTION", T({ x: 4.6, y: 1.45, w: 4, h: 0.3, fontSize: 12, bold: true, color: C.muted, charSpacing: 1 }));
+    s.addText("EXPECTED VALUE", T({ x: 9.0, y: 1.45, w: 3.8, h: 0.3, fontSize: 12, bold: true, color: C.muted, charSpacing: 1 }));
+    s.addShape(pres.shapes.LINE, { x: 0.6, y: 1.85, w: 12.1, h: 0, line: { color: C.line, width: 1 } });
     const rows = [
-      ["LuUnlink", "Fragmented workflow", "One project links the report, the gap, the manuscript and its review", "WF-01, WF-03"],
-      ["LuSearchCheck", "Unchecked research gaps", "Gaps come with counter evidence; the team supports one only after checked evidence and feasibility", "WF-02"],
-      ["LuBadgeCheck", "Informal supervision", "Only admin-verified lecturers review, blind, with a rubric, on a fixed revision", "WF-04, WF-03"],
-      ["LuCoins", "Costly, opaque AI", "Free evidence preview, credits charged after approval, refunded once on failure; AI stays advisory", "BR-03, BR-04, BR-07"],
+      ["LuLink", "PB-01", "Fragmented workflow", "Unified workspace linking research artifacts and evidence.", "WF-01 · WF-02 · WF-03", "Improved evidence traceability."],
+      ["LuSearchCheck", "PB-02", "Unchecked research gaps", "Evidence checks and team feasibility assessment.", "WF-02", "Reduced risk of unsupported research questions."],
+      ["LuUsers", "PB-03", "Mentoring barriers", "Mentor discovery, lecturer verification and structured peer review.", "WF-04 · WF-03", "Accessible guidance and traceable review decisions."],
     ];
     for (let i = 0; i < rows.length; i++) {
-      const [ic, p, r, wf] = rows[i], y = 2.0 + i * 1.0;
-      s.addImage({ data: await icon(ic, C.blue), x: 0.65, y: y + 0.05, w: 0.42, h: 0.42 });
-      s.addText(p, T({ x: 1.35, y, w: 3.4, h: 0.55, fontSize: 16, bold: true, color: C.navy, valign: "middle" }));
-      s.addImage({ data: await icon("LuArrowRight", C.line), x: 4.75, y: y + 0.1, w: 0.36, h: 0.36 });
-      s.addText(r, T({ x: 5.4, y, w: 5.7, h: 0.6, fontSize: 15, valign: "middle" }));
-      s.addText(wf, T({ x: 11.35, y, w: 1.6, h: 0.55, fontSize: 13, bold: true, color: C.blue, valign: "middle" }));
-      if (i < rows.length - 1) s.addShape(pres.shapes.LINE, { x: 0.65, y: y + 0.8, w: 12.1, h: 0, line: { color: C.grey, width: 1 } });
+      const [ic, id, p, sol, wf, val] = rows[i], y = 2.05 + i * 1.12;
+      s.addImage({ data: await icon(ic, C.blue), x: 0.6, y, w: 0.34, h: 0.34 });
+      s.addText(id, T({ x: 1.05, y: y + 0.02, w: 1.5, h: 0.3, fontSize: 13, bold: true, color: C.blue }));
+      s.addText(p, T({ x: 0.6, y: y + 0.42, w: 3.8, h: 0.4, fontSize: 18, bold: true, color: C.navy }));
+      s.addText(sol, T({ x: 4.6, y, w: 4.1, h: 0.6, fontSize: 15 }));
+      s.addText(wf, T({ x: 4.6, y: y + 0.62, w: 4.1, h: 0.3, fontSize: 12.5, bold: true, color: C.blue }));
+      s.addText(val, T({ x: 9.0, y, w: 3.8, h: 0.6, fontSize: 15 }));
+      s.addShape(pres.shapes.LINE, { x: 0.6, y: y + 1.0, w: 12.1, h: 0, line: { color: C.grey, width: 1 } });
     }
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.6, y: 5.55, w: 12.1, h: 0.9, rectRadius: 0.08, fill: { color: C.grey }, line: { color: C.grey } });
+    s.addText([{ text: "In scope: ", options: { bold: true } }, { text: "Research reports, gap assessment, lecturer verification and peer review.", options: { breakLine: true } },
+      { text: "Out of scope: ", options: { bold: true } }, { text: "Advisor analytics, data export and journal publishing." }],
+      T({ x: 0.8, y: 5.6, w: 11.7, h: 0.8, fontSize: 14, valign: "middle", paraSpaceAfter: 4 }));
   }
-  // 05 User classes
+  // 05 Actors
   {
-    const s = content("User classes and features", "Người nói: Nguyễn Đức Hoàng. Actor là vai trò, lấy từ kiểm tra quyền trong code (Report 3 mục 2). Chuyên gia đánh giá khoảng trống là tùy chọn, không chặn quyết định của nhóm.");
-    table(s, [["User class", "Who", "Main features"],
-      ["Guest", "Visitor, not signed in", "Search the corpus, view papers, trends and the public forum"],
-      ["Student / Researcher", "Account with a verified e-mail", "Reports, gap analysis, projects, manuscripts, submissions, credits"],
-      ["Lecturer", "Verified by an administrator", "Mentor projects, review submissions with rubrics"],
-      ["Gap expert (optional)", "Holds GAP_VALIDATION", "Optional opinion on a gap; never blocks the team"],
-      ["External reviewer", "E-mail invitation, valid 14 days", "Accept the invitation and review"],
-      ["Administrator", "System role ADMIN", "Users, corpus, lecturer verification, moderation"]],
-      0.6, 1.5, 12.1, [2.6, 3.3, 6.2], { fontSize: 15, rowH: 0.6 });
-    s.addText("Owner, member and moderator are roles inside one project or community; access is checked per object and action.",
-      T({ x: 0.6, y: 5.95, w: 12, h: 0.35, fontSize: 13, color: C.muted }));
+    const s = content("Academic verification governs access to mentoring and peer review", "Người nói: Nguyễn Đức Hoàng.\n" +
+      "LumiGap phục vụ khách truy cập, sinh viên, nhà nghiên cứu, giảng viên và quản trị viên.\n" +
+      "Sinh viên và nhà nghiên cứu có chung các quyền nghiên cứu cơ bản, bao gồm phân tích tài liệu, phát hiện khoảng trống và quản lý dự án.\n" +
+      "Đối với giảng viên, hệ thống phân biệt giữa giảng viên chưa xác minh và giảng viên đã xác minh. Giảng viên chưa xác minh vẫn có thể sử dụng các chức năng nghiên cứu cơ bản và gửi yêu cầu xác minh vị trí công tác.\n" +
+      "Sau khi đáp ứng các điều kiện xác minh, giảng viên có thể tham gia hướng dẫn, phản biện và đánh giá khoảng trống nghiên cứu.\n" +
+      "Quản trị viên chịu trách nhiệm quản lý hệ thống và xét duyệt yêu cầu xác minh.\n" +
+      "Ghi chú (code): không có tài khoản external reviewer hay lời mời 14 ngày; quyền GAP_VALIDATION được cấp cho giảng viên đã xác minh.");
+    table(s, [["Actor", "Who", "Can do"],
+      ["Guest", "Unauthenticated visitor", "Search papers, explore trends and public content."],
+      ["Student / Researcher", "Active, email-verified academic user", "Generate reports, discover gaps, manage projects, manuscripts, submissions and credits."],
+      ["Lecturer", "Lecturer with an unverified academic position", "Use basic research features and request position verification."],
+      ["Verified Lecturer", "Lecturer meeting verification and eligibility requirements", "All basic research features; mentor projects, review assigned submissions and validate gaps."],
+      ["Administrator", "ADMIN system role", "Manage users, corpus, lecturer verification and content moderation."]],
+      0.6, 1.5, 12.1, [2.4, 3.9, 5.8], { fontSize: 14, rowH: 0.62 });
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.6, y: 5.55, w: 12.1, h: 0.9, rectRadius: 0.08, fill: { color: C.grey }, line: { color: C.grey } });
+    s.addText([{ text: "Additional business roles: ", options: { bold: true } },
+      { text: "Gap expert is a capability (GAP_VALIDATION) of verified lecturers, not a separate account type. Owner, member and moderator are roles inside one project or community. Permissions are checked per resource and action." }],
+      T({ x: 0.8, y: 5.6, w: 11.7, h: 0.8, fontSize: 13.5, valign: "middle" }));
+  }
+  // 06 Main features
+  {
+    const s = content("LumiGap supports research from discovery to manuscript review", "Người nói: Nguyễn Đức Hoàng.\n" +
+      "Để giải quyết các vấn đề đã trình bày, LumiGap cung cấp sáu nhóm chức năng chính, hỗ trợ người dùng xuyên suốt quá trình nghiên cứu.\n" +
+      "Thứ nhất, Literature & Trend Discovery: hỗ trợ tìm kiếm tài liệu, phân tích xu hướng và khám phá các hướng nghiên cứu tiềm năng.\n" +
+      "Thứ hai, Evidence-Grounded Reports: hỗ trợ tổng hợp và phân tích tài liệu khoa học, tạo báo cáo có trích dẫn nguồn.\n" +
+      "Thứ ba, Research Gap Discovery & Assessment: hỗ trợ phát hiện khoảng trống nghiên cứu, kiểm tra bằng chứng phản bác và đánh giá tính khả thi.\n" +
+      "Thứ tư, Research Project Workspace: cung cấp không gian quản lý tập trung tài liệu, bằng chứng, kế hoạch, công việc và hoạt động cộng tác của nhóm.\n" +
+      "Thứ năm, Academic Mentorship: kết nối người nghiên cứu với giảng viên đủ điều kiện và hỗ trợ quản lý quá trình hướng dẫn học thuật.\n" +
+      "Cuối cùng, Manuscript Collaboration & Peer Review: hỗ trợ soạn thảo cộng tác, nộp bản thảo, phản biện theo bộ tiêu chí và quản lý lịch sử chỉnh sửa.\n" +
+      "Các chức năng này được liên kết với nhau nhằm tạo ra một môi trường nghiên cứu tích hợp, từ khám phá tài liệu đến hoàn thiện bản thảo.");
+    const F = [
+      ["LuChartLine", "Literature & Trend Discovery", "Search papers and explore emerging research directions.", "Relevant evidence and research directions"],
+      ["LuFileText", "Evidence-Grounded Reports", "Synthesize literature with source citations.", "Cited analytical reports"],
+      ["LuSearchCheck", "Research Gap Discovery", "Discover gaps and assess supporting and counter-evidence.", "Assessed research gaps"],
+      ["LuFolderKanban", "Research Project Workspace", "Manage research plans, evidence, tasks and team collaboration.", "Traceable research projects"],
+      ["LuGraduationCap", "Academic Mentorship", "Connect researchers with eligible verified lecturers.", "Structured academic guidance"],
+      ["LuFileCheck", "Manuscript & Peer Review", "Collaborate on manuscripts and conduct structured reviews.", "Reviewed manuscript revisions"],
+    ];
+    for (let i = 0; i < F.length; i++) {
+      const [ic, ti, d, out] = F[i], x = 0.6 + (i % 3) * 4.08, y = 1.45 + Math.floor(i / 3) * 2.05, w = 3.9, h = 1.9;
+      s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h, rectRadius: 0.08, fill: { color: i === 2 ? C.soft : C.grey }, line: { color: i === 2 ? C.line : C.grey } });
+      s.addImage({ data: await icon(ic, C.blue), x: x + 0.2, y: y + 0.18, w: 0.34, h: 0.34 });
+      s.addText(ti, T({ x: x + 0.65, y: y + 0.16, w: w - 0.8, h: 0.4, fontSize: 16, bold: true, color: C.navy, valign: "middle" }));
+      s.addText(d, T({ x: x + 0.2, y: y + 0.68, w: w - 0.4, h: 0.6, fontSize: 13.5 }));
+      s.addShape(pres.shapes.LINE, { x: x + 0.2, y: y + 1.38, w: w - 0.4, h: 0, line: { color: C.line, width: 1 } });
+      s.addText(out, T({ x: x + 0.2, y: y + 1.46, w: w - 0.4, h: 0.32, fontSize: 13, bold: true, color: C.blue }));
+    }
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.6, y: 5.65, w: 12.1, h: 0.5, rectRadius: 0.08, fill: { color: C.grey }, line: { color: C.grey } });
+    s.addText("Supporting services: Lecturer verification · Academic community · AI Agent · Credits & payments · Notifications",
+      T({ x: 0.8, y: 5.65, w: 11.7, h: 0.5, fontSize: 13.5, color: C.ink, valign: "middle" }));
+  }
+  // 07 Core workflows
+  {
+    const s = content("The workflows that carry the product", "Người nói: Nguyễn Đức Hoàng. Mỗi workflow một câu: ai làm, bắt đầu từ đâu, kết quả là gì. Đây là bốn workflow sẽ demo; sơ đồ hoạt động có swimlane của từng workflow nằm ngay sau slide demo tương ứng.");
+    const WF = [
+      ["WF-01", "Evidence-grounded report", "Student / Researcher", "Asks a research question and approves the free evidence preview", "A report whose claims cite source papers; a failed paid job is refunded once"],
+      ["WF-02", "Discover and assess research gaps", "Project team", "Runs gap analysis on the project's included papers", "Assessed candidate gaps; a team-supported gap becomes a research question"],
+      ["WF-03", "Manuscript submission and peer review", "Author, Verified Lecturer", "Submits a manuscript revision and requests a review", "A rubric-based review round; every revision stays immutable and traceable"],
+      ["WF-04", "Lecturer position verification", "Lecturer, Administrator", "Lecturer submits position evidence", "Verified lecturer can mentor and review, or is asked for more information / rejected"],
+    ];
+    for (let i = 0; i < WF.length; i++) {
+      const [id, name, actor, trig, res] = WF[i], x = 0.6 + i * 3.06, y = 1.5, w = 2.9, h = 4.75;
+      s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h, rectRadius: 0.1, fill: { color: C.soft }, line: { color: C.soft } });
+      s.addText(id, T({ x: x + 0.22, y: y + 0.22, w: w - 0.4, h: 0.4, fontSize: 20, bold: true, color: C.blue }));
+      s.addText(name, T({ x: x + 0.22, y: y + 0.65, w: w - 0.4, h: 0.75, fontSize: 16, bold: true, color: C.navy }));
+      s.addText([{ text: "Actor", options: { bold: true, color: C.blue, breakLine: true } }, { text: actor }], T({ x: x + 0.22, y: y + 1.5, w: w - 0.4, h: 0.75, fontSize: 13.5 }));
+      s.addText([{ text: "Trigger", options: { bold: true, color: C.blue, breakLine: true } }, { text: trig }], T({ x: x + 0.22, y: y + 2.3, w: w - 0.4, h: 1.0, fontSize: 13.5 }));
+      s.addText([{ text: "Result", options: { bold: true, color: C.blue, breakLine: true } }, { text: res }], T({ x: x + 0.22, y: y + 3.35, w: w - 0.4, h: 1.25, fontSize: 13.5 }));
+    }
   }
   // 06 Technology
   {
@@ -215,7 +310,7 @@ async function build() {
     const g = [
       ["Web application", "React 18 · Vite · TypeScript · Tailwind · CodeMirror 6 + Yjs", "LuMonitor"],
       ["Mobile application", "Flutter · Riverpod (Android, iOS)", "LuSmartphone"],
-      ["API and background jobs", "Node.js 22 · Express 5 · Prisma 7 · BullMQ (13 workers)", "LuServer"],
+      ["API and background jobs", "Node.js 22 · Express 5 · Prisma 7 · BullMQ (14 workers)", "LuServer"],
       ["Data", "PostgreSQL 16 + pgvector · Redis 7", "LuDatabase"],
       ["AI", "Google Gemini (text, 768-dimension embeddings) · Python FastAPI reviewer", "LuSparkles"],
       ["Delivery and tests", "Docker · Caddy · GitHub Actions · Vitest · Playwright", "LuRocket"],
@@ -230,9 +325,9 @@ async function build() {
   }
   // 07 Architecture
   {
-    const s = content("System architecture", "Người nói: Nguyễn Đình Thanh. Một API Express dạng modular monolith (ADR-01), 13 worker BullMQ cho AI và nạp dữ liệu, PostgreSQL 16 + pgvector là kho duy nhất (ADR-02). Chỉ AI reviewer và LaTeX chạy tách riêng (ADR-03, ADR-04).");
+    const s = content("System architecture", "Người nói: Nguyễn Đình Thanh. Một API Express dạng modular monolith (ADR-01), 14 worker BullMQ cho AI và nạp dữ liệu, PostgreSQL 16 + pgvector là kho duy nhất (ADR-02). Chỉ AI reviewer và LaTeX chạy tách riêng (ADR-03, ADR-04).");
     s.addImage(await fit(FIG + "R4_Component_Diagram.png", 0.5, 1.35, 8.4, 5.55));
-    const pts = [["One modular API", "Express 5 modular monolith (ADR-01)"], ["Background workers", "13 BullMQ workers for AI and ingestion"],
+    const pts = [["One modular API", "Express 5 modular monolith (ADR-01)"], ["Background workers", "14 BullMQ workers for AI and ingestion"],
       ["Separate services", "Python AI reviewer, sandboxed LaTeX (ADR-03, ADR-04)"], ["One data store", "PostgreSQL 16 + pgvector (ADR-02)"],
       ["Trade-off", "One deploy unit; modules scale together"]];
     pts.forEach(([a, b], i) => {
@@ -364,6 +459,7 @@ async function build() {
       ["Open a citation; add the paper to the project", "Student", "LuQuote"],
     ], { notes: [["LuRotateCcw", "Same report run again → cache hit, 50 credits refunded once (BR-04, BR-07)"], ["LuBan", "Not enough credits → blocked before any charge (BR-03)"]] });
   }
+  await wfDiagram("WF01_Activity_H.png", "WF-01  Generate an evidence-grounded report", "Sơ đồ hoạt động có swimlane, vẽ từ code (activity_h.py). Đọc theo chiều trái sang phải; mỗi làn là một actor hoặc thành phần hệ thống; nhánh [no] là luồng ngoại lệ.");
   // WF-02
   divider("02", "Discover and Assess\nResearch Gaps", "Thao tác: Hòa (Student; Teammate ở bước đánh giá khả thi). Khoảng 3 phút.");
   {
@@ -378,6 +474,7 @@ async function build() {
       ["Add research question Q2 to the plan", "Student", "LuListPlus"],
     ], { notes: [["LuBan", "Not feasible, or a closure check found the gap CLOSED → team support refused"], ["LuInfo", "Expert validation is optional and never blocks the team's decision"]] });
   }
+  await wfDiagram("WF02_Activity_H.png", "WF-02  Discover and assess research gaps", "Sơ đồ hoạt động có swimlane, vẽ từ code (activity_h.py). Đọc theo chiều trái sang phải; mỗi làn là một actor hoặc thành phần hệ thống; nhánh [no] là luồng ngoại lệ.");
   // WF-04
   divider("04", "Lecturer Position\nVerification", "Thao tác: Anh (Lecturer L, rồi Admin). Khoảng 1 phút 30 giây. Làm trước WF-03 vì người phản biện phải đã xác minh.");
   {
@@ -391,6 +488,7 @@ async function build() {
       ["Review and mentor rights open", "Lecturer", "LuLockOpen"],
     ], { notes: [["LuBan", "Second request while one is PENDING → refused (BR-13)"], ["LuInfo", "The administrator can also ask for more information or reject"]] });
   }
+  await wfDiagram("WF04_Activity_H.png", "WF-04  Verify a lecturer's academic position", "Sơ đồ hoạt động có swimlane, vẽ từ code (activity_h.py). Đọc theo chiều trái sang phải; mỗi làn là một actor hoặc thành phần hệ thống; nhánh [no] là luồng ngoại lệ.");
   // WF-03
   divider("03", "Manuscript Submission\nand Blind Peer Review", "Thao tác: Thanh (Author = Student, rồi Lecturer L). Khoảng 3 phút.");
   {
@@ -406,6 +504,7 @@ async function build() {
       ["Trace back to gap and evidence", "Author", "LuHistory"],
     ], { notes: [["LuBan", "Edit a submitted round → “Submitted responses are immutable”"], ["LuBan", "Project members cannot review their own project (BR-12)"]] });
   }
+  await wfDiagram("WF03_Activity_H.png", "WF-03  Submit for peer review and revise", "Sơ đồ hoạt động có swimlane, vẽ từ code (activity_h.py). Đọc theo chiều trái sang phải; mỗi làn là một actor hoặc thành phần hệ thống; nhánh [no] là luồng ngoại lệ.");
   // Delivered
   {
     const s = content("Delivered results and scope", "Người nói: Lê Anh Hòa. Bên trái là phần đã bàn giao và chạy trên production. Bên phải là ranh giới phạm vi và các điểm còn mở, nói thẳng: bản sửa hoàn credit DFID-01 chưa merge, chưa có môi trường staging, RQ-1 chưa chạy.");
@@ -465,21 +564,29 @@ async function build() {
       });
   }
   const figSlides = [
-    ["System context and actors", "R1_Context_Diagram.png", "Report 1, Figure 1", DOCS + "/diagrams/report1/"],
+    ["System context and actors", "R1_Context_Diagram_Compact.png", "Figure 1 · Context diagram (Report 1), drawn from the code on main c7e109ae", DOCS + "/diagrams/report1/", "../diagrams/report1/R1_Context_Diagram_Compact.drawio"],
     ["Logical ERD", "R4_Logical_ERD.png", "Report 4, section 2.2", FIG],
     ["Conceptual ERD", "R4_Conceptual_ERD_CrowsFoot.png", "Report 4, section 2.1", FIG],
-    ["WF-01  Activity diagram", "R3_WF01_Activity.png", "Report 3, section 4.1", FIG],
-    ["WF-02  Activity diagram", "R3_WF02_Activity.png", "Report 3, section 4.1", FIG],
-    ["WF-03  Activity diagram", "R3_WF03_Activity.png", "Report 3, section 4.1", FIG],
-    ["WF-04  Activity diagram", "R3_WF04_Activity.png", "Report 3, section 4.1", FIG],
     ["WF-01 worker: a failed paid job is refunded once", "R4_WF01_Seq_Worker.png", "Report 4, section 3.2", FIG],
     ["RQ-1 evaluation design", "RC_Evaluation_Flow.png", "Research Component Report", FIG],
   ];
-  for (const [ti, file, src, dir] of figSlides) {
+  for (const [ti, file, src, dir, link] of figSlides) {
     const f = fs.existsSync(dir + file) ? dir + file : FIG + file;
     const s = content(ti, "Dự phòng: mở khi hội đồng hỏi. Nguồn: " + src + ".", "BACKUP");
     s.addImage(await fit(f, 0.5, 1.3, W - 1.0, 5.55));
-    s.addText(src, T({ x: 0.5, y: 6.82, w: 5, h: 0.25, fontSize: 10, color: C.muted }));
+    s.addText(src, T({ x: 0.5, y: 6.82, w: link ? 8 : 5, h: 0.25, fontSize: 10, color: C.muted }));
+    if (link) s.addText([{ text: "Open diagram", options: { hyperlink: { url: link, tooltip: link } } }],
+      T({ x: W - 3.3, y: 6.82, w: 2.8, h: 0.25, fontSize: 10, color: C.amber, bold: true, align: "right" }));
+  }
+  {
+    const s = content("Sources for the problem statement", "Dự phòng: nguồn của slide Problems & context. Cả năm nguồn đã mở và đối chiếu số liệu ngày 08/12/2026. Lưu ý: 20,663 là số phản hồi khảo sát (gồm cả thủ thư, biên tập viên), không chỉ nhà nghiên cứu; 600+ là số công cụ trong cơ sở dữ liệu của tác giả.", "BACKUP");
+    table(s, [["Source", "What it reports", "Used for"],
+      ["Kramer & Bosman (2016). Innovations in scholarly communication: global survey on research tool usage. F1000Research 5:692", "20,663 survey responses; tool use in 17 research activities; their tool database lists 600+ tools", "PB-01"],
+      ["Nogueira et al. (2025). From Verification Burden to Trusted Collaboration. arXiv:2512.11661", "Interviews with 8 researchers: separate tools to find, summarise and draft; stages work in isolation", "PB-01"],
+      ["Pan, Xie & Zhang (2026). Needs analysis of biomedical research paper writing skills. Humanit. Soc. Sci. Commun., doi:10.1057/s41599-026-07167-2", "305 medical students: literature critique and research gap identification rated most challenging (mean 3.82, SD 0.82)", "PB-02"],
+      ["Sharma et al. (2022). Barriers to Undergraduate Research Experiences from the Perspective of Computing Faculty. ICER 2022, doi:10.1145/3501385.3543976", "Interviews with 12 computing faculty on barriers to undergraduate research", "PB-03"],
+      ["Morales, Grineski & Collins (2024). Inadequate mentoring in undergraduate research experiences. Ann. N.Y. Acad. Sci. 1538, doi:10.1111/nyas.15186", "Survey of 514 NSF REU students on inadequate mentoring", "PB-03"]],
+      0.6, 1.45, 12.1, [5.6, 5.4, 1.1], { fontSize: 11.5, rowH: 0.72 });
   }
   {
     const s = content("Council thresholds against recorded test results", "Dự phòng: ngưỡng của hội đồng so với kết quả đã ghi (Report 5). Hai ngưỡng chưa đạt: test tự động trong CI và tỉ lệ kịch bản demo.", "BACKUP");

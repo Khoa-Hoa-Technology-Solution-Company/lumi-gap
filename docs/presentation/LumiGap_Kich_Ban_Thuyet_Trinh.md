@@ -35,6 +35,79 @@ Nếu chỉ có 20 phút: gộp slide 02 vào 03, gộp R2a–R2c thành một s
 
 ---
 
+## Bộ Project Style: slide 3–7 theo feedback ngày 08/12
+
+Bộ slide: `docs/presentation/LumiGap_Defence_Slides_Project_Style.pptx` (sinh bởi `project_style/build.js`). Các đoạn dưới đây đã nằm trong speaker notes của từng slide.
+
+- Slide 1: tên đề tài đúng tên tiếng Anh ở Report 1 mục 1; thêm dòng "Web & Mobile Application".
+- Slide 2: mảng của Hồ Đình Anh là "Flutter mobile app; communities and forum".
+- Slide 3 dùng câu đã giảm mức khẳng định. Cả năm nguồn đã được mở và đối chiếu số liệu ngày 08/12. Danh mục nguồn có DOI nằm ở slide dự phòng "Sources for the problem statement".
+- Slide 5: bỏ dòng "External reviewer", vì code không có tài khoản người phản biện ngoài hay lời mời 14 ngày.
+- Slide 6 (main features) và slide 7 (bốn workflow WF-01..WF-04, mỗi workflow có Actor, Trigger, Result) là slide mới.
+- Sau mỗi slide demo workflow có một sơ đồ activity với swimlane nằm ngang, vẽ từ code main c7e109ae.
+
+### Slide 3: Problems & context (Nguyễn Đức Hoàng)
+
+Trong quá trình tìm hiểu các nghiên cứu trước đây, nhóm nhận thấy ba vấn đề chính.
+
+Thứ nhất là sự phân mảnh của quy trình nghiên cứu. Ngay từ năm 2016, Kramer và Bosman đã thống kê hơn 600 công cụ hỗ trợ nghiên cứu. Việc sử dụng nhiều công cụ khác nhau có thể làm tăng công sức quản lý và kiểm chứng thông tin.
+
+Thứ hai, việc xác định khoảng trống nghiên cứu là một kỹ năng khó. Theo nghiên cứu của Pan và cộng sự năm 2026, phê bình tài liệu và xác định khoảng trống là kỹ năng được đánh giá khó nhất trong nhóm kỹ năng viết học thuật chung được khảo sát. Nếu không kiểm chứng đầy đủ, người nghiên cứu có nguy cơ lựa chọn đề tài thiếu tính mới.
+
+Cuối cùng, sinh viên còn gặp khó khăn trong việc tìm kiếm người hướng dẫn phù hợp và nhận được sự hỗ trợ học thuật cần thiết.
+
+Đây là ba vấn đề chính thúc đẩy nhóm phát triển LumiGap.
+
+Nếu được hỏi về nguồn:
+- 20,663 là số phản hồi khảo sát, gồm cả thủ thư và biên tập viên, không chỉ nhà nghiên cứu.
+- "600+" là số công cụ trong cơ sở dữ liệu của hai tác giả (F1000Research 5:692).
+- Mẫu của Pan và cộng sự là 305 sinh viên y khoa (mean 3.82, SD 0.82).
+- Sharma và cộng sự (2022) phỏng vấn 12 giảng viên ngành máy tính, không phải sinh viên.
+- Morales và cộng sự (2024) khảo sát 514 sinh viên trong chương trình NSF REU.
+
+### Slide 4: LumiGap connects research evidence, gap assessment and academic collaboration
+
+Để giải quyết ba vấn đề vừa trình bày, nhóm đề xuất ba nhóm giải pháp chính.
+
+Đầu tiên, LumiGap cung cấp một không gian nghiên cứu tích hợp, liên kết tài liệu, báo cáo phân tích, khoảng trống nghiên cứu, bản thảo và kết quả phản biện, giúp việc truy vết bằng chứng trở nên thuận tiện hơn.
+
+Thứ hai, hệ thống hỗ trợ phát hiện khoảng trống nghiên cứu, kiểm tra bằng chứng phản bác và đánh giá tính khả thi trước khi nhóm lựa chọn câu hỏi nghiên cứu.
+
+Cuối cùng, LumiGap hỗ trợ tìm kiếm người hướng dẫn, xác minh giảng viên và quản lý phản biện theo bộ tiêu chí trên từng phiên bản bản thảo.
+
+Trong toàn bộ quá trình này, AI đóng vai trò hỗ trợ, còn quyết định nghiên cứu vẫn thuộc về con người.
+
+### Slide 5: Academic verification governs access to mentoring and peer review
+
+LumiGap phục vụ khách truy cập, sinh viên, nhà nghiên cứu, giảng viên và quản trị viên.
+
+Sinh viên và nhà nghiên cứu có chung các quyền nghiên cứu cơ bản, bao gồm phân tích tài liệu, phát hiện khoảng trống và quản lý dự án.
+
+Đối với giảng viên, hệ thống phân biệt giữa giảng viên chưa xác minh và giảng viên đã xác minh. Giảng viên chưa xác minh vẫn có thể sử dụng các chức năng nghiên cứu cơ bản và gửi yêu cầu xác minh vị trí công tác.
+
+Sau khi đáp ứng các điều kiện xác minh, giảng viên có thể tham gia hướng dẫn, phản biện và đánh giá khoảng trống nghiên cứu.
+
+Quản trị viên chịu trách nhiệm quản lý hệ thống và xét duyệt yêu cầu xác minh.
+
+### Slide 6: LumiGap supports research from discovery to manuscript review
+
+Để giải quyết các vấn đề đã trình bày, LumiGap cung cấp sáu nhóm chức năng chính, hỗ trợ người dùng xuyên suốt quá trình nghiên cứu.
+
+1. Literature & Trend Discovery: hỗ trợ tìm kiếm tài liệu, phân tích xu hướng và khám phá các hướng nghiên cứu tiềm năng.
+2. Evidence-Grounded Reports: hỗ trợ tổng hợp và phân tích tài liệu khoa học, tạo báo cáo có trích dẫn nguồn.
+3. Research Gap Discovery & Assessment: hỗ trợ phát hiện khoảng trống nghiên cứu, kiểm tra bằng chứng phản bác và đánh giá tính khả thi.
+4. Research Project Workspace: cung cấp không gian quản lý tập trung tài liệu, bằng chứng, kế hoạch, công việc và hoạt động cộng tác của nhóm.
+5. Academic Mentorship: kết nối người nghiên cứu với giảng viên đủ điều kiện và hỗ trợ quản lý quá trình hướng dẫn học thuật.
+6. Manuscript Collaboration & Peer Review: hỗ trợ soạn thảo cộng tác, nộp bản thảo, phản biện theo bộ tiêu chí và quản lý lịch sử chỉnh sửa.
+
+Các chức năng này được liên kết với nhau nhằm tạo ra một môi trường nghiên cứu tích hợp, từ khám phá tài liệu đến hoàn thiện bản thảo.
+
+### Slide 7: The workflows that carry the product
+
+Mỗi workflow trình bày bằng một câu: ai làm, bắt đầu từ đâu và kết quả là gì. Đây là bốn workflow sẽ demo. Sơ đồ activity với swimlane của từng workflow nằm ngay sau slide demo tương ứng.
+
+---
+
 ## PHẦN 1. PROBLEM (khoảng 6 phút)
 
 ### Slide 01: Overview
