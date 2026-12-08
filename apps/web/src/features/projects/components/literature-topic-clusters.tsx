@@ -48,6 +48,8 @@ interface EnrichedPaperItem {
   questions: Array<{ id: string; text: string }>;
   verifiedCount: number;
   extractionCount: number;
+  /** The AI extractions of this paper are still being saved in the background. */
+  autoExtracting: boolean;
   hasFullTextEvidence: boolean;
 }
 
@@ -110,7 +112,11 @@ export function LiteratureTopicClustersView({
         for (const paper of page.items) items.set(paper.paperId, paper);
       }
       return { items: [...items.values()], questions: first.questions };
-    }
+    },
+    true,
+    // Papers are extracted automatically in the background; refresh until they all have their extractions.
+    data => Boolean(data?.items.some(paper => paper.autoExtraction === "RUNNING")),
+    15_000,
   );
   const questionsQuery = useResearchResource(
     projectId,
@@ -145,6 +151,7 @@ export function LiteratureTopicClustersView({
         questions: paper.questions,
         verifiedCount: paper.verifiedCount,
         extractionCount: paper.extractionCount,
+        autoExtracting: paper.autoExtraction === "RUNNING",
         hasFullTextEvidence: Boolean(details?.hasProjectFile || evidence.some(item => item.sourceScope === "FULL_TEXT")),
       };
     }), [workspaceQuery.data]);
@@ -719,13 +726,13 @@ export function LiteratureTopicClustersView({
                         >
                           <Link
                             to={`/projects/${encodeURIComponent(projectId)}?${new URLSearchParams(
-                              readOnly || p.extractionCount > 0
+                              readOnly || p.extractionCount > 0 || p.autoExtracting
                                 ? { tab: "papers", view: "evidence", paper: p.paperId, from: "clusters" }
                                 : { tab: "papers", view: "evidence", extract: p.paperId, paper: p.paperId, from: "clusters" },
                             )}`}
                           >
                             <FileText className="mr-1 h-3 w-3" />
-                            {readOnly || p.extractionCount > 0 ? "View Evidence" : "Extract Evidence"}
+                            {readOnly || p.extractionCount > 0 ? "View Evidence" : p.autoExtracting ? "AI extracting…" : "Extract Evidence"}
                           </Link>
                         </Button>
                       </div>
@@ -1006,12 +1013,12 @@ export function LiteratureTopicClustersView({
                           <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" asChild>
                             <Link
                               to={`/projects/${encodeURIComponent(projectId)}?${new URLSearchParams(
-                                readOnly || paper.extractionCount > 0
+                                readOnly || paper.extractionCount > 0 || paper.autoExtracting
                                   ? { tab: "papers", view: "evidence", paper: paper.paperId, from: "clusters" }
                                   : { tab: "papers", view: "evidence", extract: paper.paperId, paper: paper.paperId, from: "clusters" },
                               )}`}
                             >
-                              {readOnly || paper.extractionCount > 0 ? "Evidence" : "Extract"}
+                              {readOnly || paper.extractionCount > 0 ? "Evidence" : paper.autoExtracting ? "AI extracting…" : "Extract"}
                               <ArrowUpRight className="ml-0.5 h-3 w-3" />
                             </Link>
                           </Button>

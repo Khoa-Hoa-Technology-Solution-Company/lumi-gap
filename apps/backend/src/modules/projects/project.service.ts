@@ -42,6 +42,7 @@ import { researchLedgerService } from "../audit/research-ledger.service.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { notificationText } from "../notifications/notification-messages.js";
 import { manuscriptEvents, publishMemberRevoked } from "../workspaces/manuscript-events.js";
+import { scheduleProjectAutoExtraction } from "./project-auto-extraction.service.js";
 
 const ACTIVE = "ACTIVE";
 const INVITATION_DAYS = 7;
@@ -819,6 +820,8 @@ export class ProjectService {
       if ((error as { code?: string }).code === "P2002") throw AppError.conflict("Paper already exists in this project");
       throw error;
     }
+    // An included paper gets its AI extractions without anyone asking for them.
+    await scheduleProjectAutoExtraction(rights.row.id);
     return hydrate(rights.row, rights.actor.id);
   }
 
