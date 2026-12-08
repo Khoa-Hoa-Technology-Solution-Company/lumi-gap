@@ -29,6 +29,7 @@ b.record_of_changes([
     ["08 Dec 2026", "M", "Nguyen Duc Hoang", "Section 6: OBJ-01 measured on the batch of 20 gold questions (citations 144/144, gaps with a source paper 52/52, gaps with possible counter papers 28/52); target set at 70% for the citation and source-paper shares, the threshold of the evaluation check in the code. Section 7: the mobile app has no published release build."],
     ["08 Dec 2026", "M", "Nguyen Duc Hoang", "Code re-checked on main 03a03b5c: WF-02 renamed Discover and assess research gaps; PB-02, G1 and the scope now say the project team assesses a gap and records team support before a research question is derived, and expert validation is optional (Report 3, FR-92, FR-93)."],
     ["08 Dec 2026", "M", "Nguyen Duc Hoang", "Checklist review: OBJ-01 How measured states the automatic counts; section 6 no longer mentions TBD targets; AI-use declaration added to section 1; document folder link points to docs/reports on main; WP5 has one lead; the release tag row says the tag is not yet created."],
+    ["08/12/2026", "M", "Nguyen Duc Hoang", "Release tag release-1.0 created on commit d7850f2e (main, 08/12/2026); the deliverables row and the document folder link now refer to the tag."],
 ])
 
 b.fill("II. Project Introduction", [])
@@ -42,7 +43,7 @@ b.fill("1. Project Information", [
         ["Software type (web, mobile, desktop, AI-enabled)", "Web application and mobile app (Flutter, Android and iOS), AI-enabled"],
         ["Repository link", REPO],
         ["Running system link", "https://lumigap.io.vn (API: https://api.lumigap.io.vn)"],
-        ["Document folder link", REPO + "/tree/main/docs/reports (diagram sources in docs/diagrams)"],
+        ["Document folder link", REPO + "/tree/release-1.0/docs/reports (diagram sources in docs/diagrams)"],
     ], [40, 60]),
     ("p", "**AI use (Report 2, section 8).** Claude was used to draft the wording, tables and diagram sources of this report. The documentation lead checked the scope, workflows and team data against the code on the commit named in the Record of Changes (main 03a03b5c for this version); numbers are taken from the code and the measurement files, not from the AI."),
 ])
@@ -173,7 +174,7 @@ b.fill("7. Deliverables", [
         ['LumiGap web application (web client, API, background workers)', 'Running system', 'https://lumigap.io.vn', 'Week 12 (M5), final defence'],
         ['LumiGap mobile app (Android, iOS)', 'Flutter source code; no release build published yet (no GitHub release on 08/12/2026)', REPO + ' (apps/flutter_mobile)', 'Week 12 (M5)'],
         ['AI reviewer service and LaTeX compiler sidecar', 'Source code and Docker images', REPO + ' (apps/ai-reviewer, apps/backend/compiler)', 'Week 12 (M5)'],
-        ['Source code (monorepo) and database schema with migrations', 'Git repository; tag release-1.0 is set on the defence version (not yet created on 08/12/2026); Prisma schema and SQL migrations', REPO + ' (apps/backend/prisma)', 'Week 12 (M5)'],
+        ['Source code (monorepo) and database schema with migrations', 'Git repository; tag release-1.0 (commit d7850f2e on main, created 08/12/2026); Prisma schema and SQL migrations', REPO + ' (apps/backend/prisma)', 'Week 12 (M5)'],
         ['Automated test suites (Vitest, Playwright, pytest, flutter_test)', 'Source code and CI reports', REPO + ' (tests folders, GitHub Actions)', 'Week 12 (M5)'],
         ['Deployment package (Docker Compose files, deploy/vps scripts and Caddyfile, GitHub Actions deploy workflow, environment template)', 'Configuration files', REPO, 'Week 12 (M5)'],
         ['Report 1 Project Introduction', '.docx and PDF', 'Course submission system; copies in the document folder', 'Week 1'],

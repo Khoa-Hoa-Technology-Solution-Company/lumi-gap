@@ -69,6 +69,7 @@ b.record_of_changes([
     ["07 Dec 2026", "M", "Nguyen Duc Hoang", "Tasks X33 trend forecast and X34 research briefs added, estimated from the commits on main 63a7ea51; total of added tasks 183 MD."],
     ["08 Dec 2026", "M", "Nguyen Duc Hoang", "Checklist review: section 1 restates OBJ-01..OBJ-04 and links each quality objective to them; the TBD on AI assistance in the estimates replaced by the facts of the baseline and the commit-day method; tools table: Python dependencies in requirements.txt, Crossref added; requirement checks name where the checked commit is recorded; branch prefixes kan-, test/ and refactor/ added; tags: only review-2 exists, r4-submitted was not created; mobile release build: none published. QO-02 measured (0 of 199 merged pull requests reviewed, not met); Definition of Done, review rules, AI verification rows and risk R-03 now describe the real practice: the author checks and merges their own pull request; Figure 2 step 5 relabelled Self-check."],
     ["08 Dec 2026", "M", "Nguyen Duc Hoang", "Deliverables (section 10): the release tag row says the tag release-1.0 is set on the defence version and is not yet created, as in Report 1."],
+    ["08/12/2026", "M", "Nguyen Duc Hoang", "Release tag release-1.0 created on commit d7850f2e (main, 08/12/2026): the tags paragraph and the deliverables row now name it; r4-submitted and r5-submitted were not created."],
 ])
 b.fill("II. Project Management Plan", [])
 
@@ -206,7 +207,7 @@ b.fill("9. Version Control Strategy", [
         "Branches: main is the integration branch; work happens on short-lived branches named after the Jira issue (tori-<id>-<summary> or kan-<id>-<summary>), feat/..., fix/..., test/..., refactor/... and docs/...; branches created with the AI assistant use codex/....",
         "Merging: through GitHub pull requests with review (section 7). main is protected by branch rules (the GitHub API reports protected = true for main on 03/12/2026); the detailed rules are visible only to repository administrators.",
         "Secrets and .env files are kept out of Git.",
-        "Tags: review-2 marks the code used at Review 2 (commit 38bd8898). It is the only tag in the repository on 08/12/2026: the planned tag r4-submitted was not created when Report 4 was submitted. Planned tags for later submissions: r5-submitted, release-1.0.",
+        "Tags: review-2 marks the code used at Review 2 (commit 38bd8898). The planned tags r4-submitted and r5-submitted were not created. release-1.0 marks the defence version (commit d7850f2e on main, created 08/12/2026); it and review-2 are the only tags in the repository.",
         "Documents: reports are stored as .docx and PDF; diagram sources (.drawio, .puml, .svg) are kept in docs/diagrams in the repository and changed through pull requests.",
         "Backups: the data to protect are the PostgreSQL database, the AI reviewer's SQLite data and the file volumes (Report 6, section 4). On the production virtual machine, deploy/vps/backup-db.sh makes a daily pg_dump of the database and keeps the last 7 dumps; the AI reviewer's SQLite data and the file volumes are not covered by it, and a restore has not been rehearsed.",
     ]),
@@ -217,7 +218,7 @@ b.fill("10. Deliverables & Delivery Instructions", [
         ['LumiGap web application (web client, API, background workers)', 'Running system', 'https://lumigap.io.vn', 'Week 12 (M5), final defence'],
         ['LumiGap mobile app (Android, iOS)', 'Flutter source code; no release build published yet (no GitHub release on 08/12/2026)', REPO + ' (apps/flutter_mobile)', 'Week 12 (M5)'],
         ['AI reviewer service and LaTeX compiler sidecar', 'Source code and Docker images', REPO + ' (apps/ai-reviewer, apps/backend/compiler)', 'Week 12 (M5)'],
-        ['Source code (monorepo) and database schema with migrations', 'Git repository; tag release-1.0 is set on the defence version (not yet created on 08/12/2026); Prisma schema and SQL migrations', REPO + ' (apps/backend/prisma)', 'Week 12 (M5)'],
+        ['Source code (monorepo) and database schema with migrations', 'Git repository; tag release-1.0 (commit d7850f2e on main, created 08/12/2026); Prisma schema and SQL migrations', REPO + ' (apps/backend/prisma)', 'Week 12 (M5)'],
         ['Automated test suites (Vitest, Playwright, pytest, flutter_test)', 'Source code and CI reports', REPO + ' (tests folders, GitHub Actions)', 'Week 12 (M5)'],
         ['Deployment package (Docker Compose files, deploy/vps scripts and Caddyfile, GitHub Actions deploy workflow, environment template)', 'Configuration files', REPO, 'Week 12 (M5)'],
         ['Report 1 Project Introduction', '.docx and PDF', 'Course submission system; copies in the document folder', 'Week 1'],
