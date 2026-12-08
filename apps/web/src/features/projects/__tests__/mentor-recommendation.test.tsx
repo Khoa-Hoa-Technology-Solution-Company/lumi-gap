@@ -565,27 +565,32 @@ describe("Mentor Decision Workspace UI", () => {
     });
     await flush();
 
-    // Long name and full need title preserved without truncation or accordions
+    // Long name preserved and needs summarized into 1 concise line (no raw enum EXPERIMENT_DESIGN, no fit %)
     expect(container.textContent).toContain("PGS.TS. Nguyễn Hoàng Minh Bảo Ngọc Trường Sơn");
-    expect(container.textContent).toContain(
-      "Thiết kế quy trình kiểm thử độ bền vững mô hình học sâu trên dữ liệu y sinh thiếu nhãn",
-    );
-    expect(container.textContent).toContain("Có phạm vi hỗ trợ khai báo");
-    // Concise non-duplicated self-declared & no-linked-publications evidence bar (no raw enum EXPERIMENT_DESIGN)
+    expect(container.textContent).toContain("Đáp ứng 1/1 nhu cầu");
     expect(container.textContent).toContain("Hồ sơ tự khai");
     expect(container.textContent).toContain("Thiết kế thực nghiệm");
-    expect(container.textContent).toContain("Chưa có công trình nghiên cứu liên kết");
+    expect(container.textContent).toContain("Chưa có công trình liên kết");
     expect(container.textContent).not.toContain("EXPERIMENT_DESIGN");
     expect(container.querySelector("details")).toBeNull();
-    // No fit percentages or redundant tier badge
     expect(container.textContent).not.toMatch(/\b\d{1,3}%\b/);
+    expect(container.textContent).toContain("Xem chi tiết");
 
-    // Comparison toggle works
-    const compareBtn = container.querySelector<HTMLButtonElement>('button[aria-pressed="false"]');
-    expect(compareBtn).toBeTruthy();
-    act(() => compareBtn?.click());
+    // Comparison toggle lives cleanly in the ⋯ overflow menu
+    const moreBtn = container.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');
+    expect(moreBtn).toBeTruthy();
+    await act(async () => {
+      moreBtn!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    await flush();
+    const compareItem = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(item =>
+      item.textContent?.includes("Chọn so sánh"),
+    );
+    expect(compareItem).toBeTruthy();
+    await act(async () => {
+      compareItem!.click();
+    });
     expect(onToggleCompare).toHaveBeenCalledWith(sparseMentor);
-    expect(compareBtn?.textContent).toContain("Chọn so sánh");
     expect(container.querySelectorAll(`a[href="/academics/${sparseMentor._id}"]`)).toHaveLength(1);
 
     // Capacity-reached invite CTA is disabled

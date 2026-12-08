@@ -1,6 +1,6 @@
 import { ProfileReportMenu } from "@/features/academic-profile/components/profile-report-menu";
 import { Link } from "react-router-dom";
-import type { AvailableMentor } from "@trend/shared-types";
+import type { AvailableMentor, MentorNeedCoverageItem } from "@trend/shared-types";
 import {
   Bookmark,
   BookmarkCheck,
@@ -8,10 +8,17 @@ import {
   Check,
   ExternalLink,
   FileSearch,
+  MoreHorizontal,
   Scale,
   Send,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { AvatarImage } from "@/components/ui/user-avatar";
 import { useI18n } from "@/i18n";
 import { AcademicVerificationBadge } from "@/features/academic-profile/components/academic-verification-badge";
@@ -19,16 +26,14 @@ import {
   comparisonAvailability,
   comparisonAvailabilityLabel,
   comparisonCanInvite,
+  comparisonCondition,
 } from "./mentor-comparison-model";
 import {
   deduplicateStrings,
-  formatNeedRelationship,
-  formatPublicationAttribution,
   formatPublicationScope,
   formatSupportType,
   getAvatarThemeClass,
   getLecturerInitials,
-  groupNeedsByRelationship,
   isDemoLecturer,
 } from "./mentor-recommendation-helpers";
 
@@ -49,6 +54,52 @@ interface MentorCandidateCardProps {
   onViewEvidence: (mentor: AvailableMentor) => void;
   onInviteOrSuggest: (mentor: AvailableMentor) => void;
   onOpenExistingRequest: (requestId: string) => void;
+}
+
+function summarizeNeedsFit(
+  needs: MentorNeedCoverageItem[],
+  isVi: boolean,
+): { lead: string; matchedTitle?: string; extraMatched?: number; tail?: string; tone: "aligned" | "clarify" | "neutral" } | null {
+  if (!needs.length) return null;
+  const total = needs.length;
+  const priorityRank = { ESSENTIAL: 0, IMPORTANT: 1, OPTIONAL: 2 } as const;
+  const relRank = { LECTURER_CONFIRMED: 0, RELATED_EVIDENCE: 1, DECLARED_SUPPORT: 2, NEEDS_DISCUSSION: 3, INSUFFICIENT_INFORMATION: 4 } as const;
+  const alignedNeeds = needs
+    .filter(n =>
+      n.relationship === "LECTURER_CONFIRMED" ||
+      n.relationship === "RELATED_EVIDENCE" ||
+      n.relationship === "DECLARED_SUPPORT",
+    )
+    .sort((a, b) => (priorityRank[a.priority] - priorityRank[b.priority]) || (relRank[a.relationship] - relRank[b.relationship]));
+  const discuss = needs.filter(n => n.relationship === "NEEDS_DISCUSSION").length;
+  const insufficient = needs.filter(n => n.relationship === "INSUFFICIENT_INFORMATION").length;
+
+  if (alignedNeeds.length > 0) {
+    const tail = discuss > 0
+      ? (isVi ? `${discuss} cần trao đổi` : `${discuss} to discuss`)
+      : insufficient > 0
+        ? (isVi ? `${insufficient} chưa đủ thông tin` : `${insufficient} needs more info`)
+        : undefined;
+    return {
+      lead: isVi ? `Đáp ứng ${alignedNeeds.length}/${total} nhu cầu` : `Covers ${alignedNeeds.length}/${total} needs`,
+      matchedTitle: alignedNeeds[0]?.needTitle,
+      extraMatched: Math.max(0, alignedNeeds.length - 1),
+      tail,
+      tone: "aligned",
+    };
+  }
+
+  if (discuss > 0) {
+    return {
+      lead: isVi ? `${discuss}/${total} nhu cầu cần trao đổi thêm` : `${discuss}/${total} needs to discuss`,
+      tone: "clarify",
+    };
+  }
+
+  return {
+    lead: isVi ? `Chưa đủ thông tin đối chiếu (${total} nhu cầu)` : `Insufficient info (${total} needs)`,
+    tone: "neutral",
+  };
 }
 
 export function MentorCandidateCard({
@@ -163,18 +214,44 @@ export function MentorCandidateCard({
                 : undefined
     : undefined;
 
-  const needGroups = rec?.needs?.length ? groupNeedsByRelationship(rec.needs) : [];
-  const representativePubs = (mentor.representativePublications ?? []).slice(0, 2);
+  const needsFit = rec?.needs?.length ? summarizeNeedsFit(rec.needs, isVi) : null;
+  const allPubs = mentor.representativePublications ?? [];
+  const topPub = allPubs[0];
+  const extraPubCount = Math.max(0, allPubs.length - 1);
 
   const declaredSupportLabels = deduplicateStrings(
     (mentor.supportTypes ?? []).map(type => formatSupportType(type, isVi)),
-  ).slice(0, 4);
-
-  const fallbackExpertise = deduplicateStrings([
+  );
+  const matchedTermSet = new Set(
+    [
+      ...(mentor.matchedTerms ?? []),
+      ...(mentor.matchExplanation?.topics ?? []),
+      ...(mentor.matchExplanation?.subfields ?? []),
+      ...(mentor.matchExplanation?.fields ?? []),
+      ...(mentor.matchExplanation?.skills ?? []),
+    ]
+      .map(term => term.trim().toLocaleLowerCase("vi-VN"))
+      .filter(Boolean),
+  );
+  const expertiseTerms = deduplicateStrings([
     ...(mentor.matchedTerms ?? []),
     ...(mentor.expertiseAreas ?? []),
     ...(mentor.researchSpecializations ?? []),
-  ]).slice(0, 5);
+    ...(mentor.skills ?? []),
+    ...(mentor.researchMethods ?? []),
+  ]);
+  const primaryChipSource = expertiseTerms.length > 0 ? expertiseTerms : declaredSupportLabels;
+  const visibleChips = primaryChipSource.slice(0, 4);
+  const extraChipCount = Math.max(0, primaryChipSource.length - visibleChips.length);
+  const showSeparateSupportLine = expertiseTerms.length > 0 && declaredSupportLabels.length > 0;
+  const visibleSupportText = declaredSupportLabels.slice(0, 3).join(", ")
+    + (declaredSupportLabels.length > 3 ? ` (+${declaredSupportLabels.length - 3})` : "");
+
+  const conditionParts = [
+    comparisonCondition(mentor.expectedFrequency, isVi),
+    comparisonCondition(mentor.communicationMode, isVi),
+    comparisonCondition(mentor.expectedDuration, isVi),
+  ].filter((part): part is string => Boolean(part));
 
   const affiliationParts = [
     mentor.positionTitle,
@@ -182,11 +259,12 @@ export function MentorCandidateCard({
     mentor.sameInstitution ? (isVi ? "Cùng đơn vị" : "Same institution") : undefined,
   ].filter(Boolean);
 
-  const expertiseChips = declaredSupportLabels.length > 0 ? declaredSupportLabels : fallbackExpertise;
+  const hasOverflowActions = Boolean(onToggleCompare || (canInvite && onToggleShortlist));
+  const shortlistDisabled = shortlistBusy || (!isShortlisted && (shortlistFull || !mentorAcceptingInvite || editingPreferences));
 
   return (
     <article className={`mentor-result mentor-card ${isCompared ? "is-compared" : ""}`}>
-      {/* A. Warm Human Identity Header */}
+      {/* A. Identity Header + Availability */}
       <div className="mentor-card-header">
         <div className="mentor-card-identity">
           <div className={`mentor-avatar ${avatarThemeClass}`} aria-hidden="true">
@@ -203,7 +281,6 @@ export function MentorCandidateCard({
               >
                 {mentor.fullName}
               </Link>
-              <ProfileReportMenu targetUserId={mentor._id} targetName={mentor.fullName} />
               {Boolean(mentor.verifiedLecturer && !isDemo) && (
                 <AcademicVerificationBadge scopes={[{ kind: "position", value: "Lecturer" }]} compact />
               )}
@@ -230,142 +307,140 @@ export function MentorCandidateCard({
             <span className="mentor-avail-dot" aria-hidden="true" />
             <span>{availabilityText}</span>
           </span>
+          <span className="mentor-card-report-trigger">
+            <ProfileReportMenu targetUserId={mentor._id} targetName={mentor.fullName} />
+          </span>
         </div>
       </div>
 
-      {/* B. Grouped Research Needs Alignment — clean, human-readable, zero repetitive rows */}
-      {needGroups.length > 0 ? (
-        <div
-          className="mentor-card-alignment"
-          aria-label={isVi ? "Đối chiếu với nhu cầu nghiên cứu" : "Research needs alignment"}
-        >
-          {needGroups.map(group => {
-            const relMeta = formatNeedRelationship(group.relationship, isVi);
-            const isClarification =
-              group.relationship === "NEEDS_DISCUSSION" ||
-              group.relationship === "INSUFFICIENT_INFORMATION";
-            return (
-              <div
-                key={group.relationship}
-                className={`mentor-need-group ${isClarification ? "is-clarify" : "is-aligned"}`}
-              >
-                <div className="mentor-need-group-label">
-                  <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${relMeta.dotClass}`} aria-hidden="true" />
-                  <span>{relMeta.label}</span>
-                </div>
-                <ul className="mentor-need-group-items">
-                  {group.items.map(item => (
-                    <li key={item.needId} className="mentor-need-group-item">
-                      {item.needTitle}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            );
-          })}
-        </div>
-      ) : fallbackExpertise.length > 0 ? (
-        <div className="mentor-card-chips" aria-label={isVi ? "Chuyên môn khai báo" : "Declared expertise"}>
-          {fallbackExpertise.map(term => (
-            <span key={term} className="mentor-card-chip">{term}</span>
-          ))}
-        </div>
-      ) : null}
-
-      {rec?.complementaryNote && (
-        <p className="mentor-card-complementary-note">
-          {rec.complementaryNote}
-        </p>
-      )}
-
-      {/* C. Scannable Expertise Chips & Academic Publication Evidence */}
-      <div className="mentor-card-evidence-bar">
-        {representativePubs.length > 0 ? (
-          <div className="space-y-2.5">
-            {declaredSupportLabels.length > 0 && (
-              <div className="mentor-card-chips" aria-label={isVi ? "Phạm vi hỗ trợ khai báo" : "Declared support"}>
-                {declaredSupportLabels.map(label => (
-                  <span key={label} className="mentor-card-chip">{label}</span>
-                ))}
-              </div>
+      {/* B & C. Aligned Body: Needs Alignment + Expertise + Support + Provenance */}
+      <div className="mentor-card-body">
+        {needsFit && (
+          <div
+            className={`mentor-card-fit-summary is-${needsFit.tone}`}
+            aria-label={isVi ? "Đối chiếu với nhu cầu nghiên cứu" : "Research needs alignment"}
+          >
+            <span className="mentor-card-fit-dot" aria-hidden="true" />
+            <span className="mentor-card-fit-lead">
+              {needsFit.lead}{needsFit.matchedTitle ? ":" : ""}
+            </span>
+            {needsFit.matchedTitle && (
+              <span className="mentor-card-fit-matched">
+                {needsFit.matchedTitle}
+                {needsFit.extraMatched ? ` (+${needsFit.extraMatched})` : ""}
+              </span>
             )}
-            <ul className="space-y-2" aria-label={isVi ? "Công trình tiêu biểu liên quan" : "Representative related publications"}>
-              {representativePubs.map((pub, idx) => {
-                const metaParts = [
-                  pub.venue,
-                  pub.year ? String(pub.year) : undefined,
-                  formatPublicationScope(pub.evidenceScope, isVi),
-                  formatPublicationAttribution(pub.attributionStatus, isVi),
-                ].filter(Boolean);
+            {needsFit.tail && (
+              <>
+                <span aria-hidden="true" className="opacity-40">·</span>
+                <span className="mentor-card-fit-tail">{needsFit.tail}</span>
+              </>
+            )}
+            {rec?.complementaryNote && (
+              <>
+                <span aria-hidden="true" className="opacity-40">·</span>
+                <span className="mentor-card-fit-tail">{rec.complementaryNote}</span>
+              </>
+            )}
+          </div>
+        )}
 
+        <div className="mentor-card-evidence-bar">
+          {visibleChips.length > 0 && (
+            <div className="mentor-card-chips" aria-label={isVi ? "Chuyên môn & lĩnh vực" : "Expertise & areas"}>
+              {visibleChips.map(label => {
+                const isMatched = matchedTermSet.has(label.trim().toLocaleLowerCase("vi-VN"));
                 return (
-                  <li key={`${pub.title}-${idx}`} className="mentor-card-pub-line">
-                    <span className="mentor-card-pub-icon" aria-hidden="true">
-                      <BookOpen className="h-3.5 w-3.5" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      {pub.href ? (
-                        <a
-                          href={pub.href}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-baseline gap-1 text-[13.5px] font-medium leading-5 text-foreground hover:text-primary hover:underline"
-                        >
-                          <span>{pub.title}</span>
-                          <ExternalLink className="h-3 w-3 shrink-0 self-center text-muted-foreground" aria-hidden="true" />
-                        </a>
-                      ) : (
-                        <p className="text-[13.5px] font-medium leading-5 text-foreground">{pub.title}</p>
-                      )}
-                      <p className="text-xs leading-5 text-muted-foreground mt-0.5">{metaParts.join(" · ")}</p>
-                    </div>
-                  </li>
+                  <span key={label} className={`mentor-card-chip ${isMatched ? "is-matched" : ""}`}>
+                    {label}
+                  </span>
                 );
               })}
-            </ul>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {expertiseChips.length > 0 && (
-              <div className="mentor-card-chips" aria-label={isVi ? "Phạm vi hỗ trợ khai báo" : "Declared support"}>
-                {expertiseChips.map(label => (
-                  <span key={label} className="mentor-card-chip">{label}</span>
-                ))}
-              </div>
-            )}
-            <p className="mentor-card-provenance">
-              <span>{isVi ? "Hồ sơ tự khai" : "Self-declared profile"}</span>
-              <span aria-hidden="true">·</span>
-              <span>{isVi ? "Chưa có công trình nghiên cứu liên kết" : "No linked publications yet"}</span>
+              {extraChipCount > 0 && (
+                <span className="mentor-card-chip mentor-card-chip-more">+{extraChipCount}</span>
+              )}
+            </div>
+          )}
+
+          {showSeparateSupportLine && (
+            <p className="mentor-card-support-line">
+              <span className="mentor-card-support-label">{isVi ? "Hỗ trợ:" : "Support:"}</span>{" "}
+              <span className="mentor-card-support-value">{visibleSupportText}</span>
             </p>
+          )}
+
+          {topPub ? (
+            <div className="space-y-2">
+              <div className="mentor-card-pub-line" aria-label={isVi ? "Công trình tiêu biểu liên quan" : "Representative related publication"}>
+                <span className="mentor-card-pub-icon" aria-hidden="true">
+                  <BookOpen className="h-3.5 w-3.5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  {topPub.href ? (
+                    <a
+                      href={topPub.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-baseline gap-1 text-[13px] font-medium leading-5 text-foreground hover:text-primary hover:underline"
+                    >
+                      <span className="line-clamp-1">{topPub.title}</span>
+                      <ExternalLink className="h-3 w-3 shrink-0 self-center text-muted-foreground" aria-hidden="true" />
+                    </a>
+                  ) : (
+                    <p className="line-clamp-1 text-[13px] font-medium leading-5 text-foreground">{topPub.title}</p>
+                  )}
+                  <p className="text-xs leading-5 text-muted-foreground">
+                    {[
+                      topPub.venue,
+                      topPub.year ? String(topPub.year) : undefined,
+                      formatPublicationScope(topPub.evidenceScope, isVi),
+                      extraPubCount > 0 ? (isVi ? `+${extraPubCount} công trình khác` : `+${extraPubCount} more`) : undefined,
+                    ].filter(Boolean).join(" · ")}
+                  </p>
+                </div>
+              </div>
+              {conditionParts.length > 0 && (
+                <p className="mentor-card-provenance">
+                  <span>{conditionParts.join(" · ")}</span>
+                </p>
+              )}
+            </div>
+          ) : (
+            <p className="mentor-card-provenance">
+              {[
+                ...conditionParts,
+                isVi ? "Hồ sơ tự khai" : "Self-declared profile",
+                isVi ? "Chưa có công trình liên kết" : "No linked publications yet",
+              ].join(" · ")}
+            </p>
+          )}
+        </div>
+
+        {/* Incoming Proposal Notice */}
+        {mentor.pendingRequestDirection === "LECTURER_TO_PROJECT" && mentor.pendingRequestId && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/8 px-3.5 py-2.5 text-[13px] text-amber-900 dark:text-amber-200"
+          >
+            <span>
+              {isVi
+                ? "Giảng viên này đã gửi đề nghị hướng dẫn cho nhóm của bạn."
+                : "This lecturer has already sent a mentorship proposal to your team."}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 text-xs shrink-0"
+              onClick={() => onOpenExistingRequest(mentor.pendingRequestId!)}
+            >
+              {isVi ? "Xem đề nghị" : "View proposal"}
+            </Button>
           </div>
         )}
       </div>
 
-      {/* Incoming Proposal Notice */}
-      {mentor.pendingRequestDirection === "LECTURER_TO_PROJECT" && mentor.pendingRequestId && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/8 px-3.5 py-2.5 text-[13px] text-amber-900 dark:text-amber-200"
-        >
-          <span>
-            {isVi
-              ? "Giảng viên này đã gửi đề nghị hướng dẫn cho nhóm của bạn."
-              : "This lecturer has already sent a mentorship proposal to your team."}
-          </span>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="h-8 text-xs shrink-0"
-            onClick={() => onOpenExistingRequest(mentor.pendingRequestId!)}
-          >
-            {isVi ? "Xem đề nghị" : "View proposal"}
-          </Button>
-        </div>
-      )}
-
-      {/* D. Spacious, Tactile Footer Action Bar */}
+      {/* D. Clean Footer: View Details + Overflow (Compare / Save) + Invite CTA */}
       <div className="mentor-card-footer">
         <div className="mentor-card-secondary-links">
           <Button
@@ -376,47 +451,61 @@ export function MentorCandidateCard({
             onClick={() => onViewEvidence(mentor)}
           >
             <FileSearch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{isVi ? "Đánh giá & chuẩn bị" : "Assess & prepare"}</span>
+            <span>{isVi ? "Xem chi tiết" : "View details"}</span>
           </Button>
 
-          {onToggleCompare && (
-            <Button
-              type="button"
-              variant={isCompared ? "secondary" : "ghost"}
-              size="sm"
-              aria-pressed={isCompared}
-              title={isVi ? (isCompared ? "Bỏ giảng viên khỏi so sánh" : "Chọn 2–3 giảng viên để đối chiếu song song") : (isCompared ? "Remove lecturer from comparison" : "Select 2–3 lecturers to compare side by side")}
-              disabled={compareDisabled && !isCompared}
-              className={`mentor-card-quiet-btn ${isCompared ? "is-active-compare" : ""}`}
-              onClick={() => onToggleCompare(mentor)}
-            >
-              {isCompared ? <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : <Scale className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
-              <span>{isVi ? (isCompared ? "Đã chọn so sánh" : "Chọn so sánh") : (isCompared ? "Selected for comparison" : "Select to compare")}</span>
-            </Button>
+          {hasOverflowActions && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant={isCompared || isShortlisted ? "secondary" : "outline"}
+                  size="icon"
+                  className={`mentor-card-more-btn ${isCompared || isShortlisted ? "is-active" : ""}`}
+                  aria-label={isVi ? `Tùy chọn khác cho ${mentor.fullName}` : `More options for ${mentor.fullName}`}
+                  title={isVi ? "So sánh & lưu cân nhắc" : "Compare & save"}
+                >
+                  <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-52">
+                {onToggleCompare && (
+                  <DropdownMenuItem
+                    disabled={compareDisabled && !isCompared}
+                    onSelect={() => onToggleCompare(mentor)}
+                  >
+                    {isCompared ? <Check className="h-3.5 w-3.5 text-primary" aria-hidden="true" /> : <Scale className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />}
+                    <span>{isVi ? (isCompared ? "Bỏ khỏi so sánh" : "Chọn so sánh") : (isCompared ? "Remove from comparison" : "Select to compare")}</span>
+                  </DropdownMenuItem>
+                )}
+                {canInvite && onToggleShortlist && (
+                  <DropdownMenuItem
+                    disabled={shortlistDisabled}
+                    onSelect={() => onToggleShortlist(mentor)}
+                  >
+                    {isShortlisted ? <BookmarkCheck className="h-3.5 w-3.5 text-primary" aria-hidden="true" /> : <Bookmark className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />}
+                    <span>{isVi ? (isShortlisted ? "Bỏ khỏi danh sách đã lưu" : "Lưu cân nhắc") : (isShortlisted ? "Remove from saved" : "Save to shortlist")}</span>
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
 
-          {canInvite && onToggleShortlist && (
-            <Button
-              type="button"
-              variant={isShortlisted ? "secondary" : "ghost"}
-              size="sm"
-              aria-pressed={isShortlisted}
-              title={
-                isShortlisted
-                  ? (isVi ? "Bỏ giảng viên khỏi danh sách đã lưu" : "Remove from saved shortlist")
-                  : shortlistFull
-                    ? (isVi ? "Danh sách đã lưu tối đa 4 giảng viên" : "Shortlist holds up to 4 lecturers")
-                    : !mentorAcceptingInvite
-                      ? (disabledInviteReason ?? (isVi ? "Giảng viên hiện chưa nhận thêm nhóm" : "Lecturer is not currently accepting new teams"))
-                      : (isVi ? "Lưu vào danh sách cân nhắc riêng (chưa gửi thông báo hay lời mời)" : "Save to private shortlist (does not notify or invite)")
-              }
-              disabled={shortlistBusy || (!isShortlisted && (shortlistFull || !mentorAcceptingInvite || editingPreferences))}
-              className={`mentor-card-quiet-btn ${isShortlisted ? "is-active-compare" : ""}`}
-              onClick={() => onToggleShortlist(mentor)}
-            >
-              {isShortlisted ? <BookmarkCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : <Bookmark className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
-              <span>{isVi ? (isShortlisted ? "Đã lưu" : "Lưu cân nhắc") : (isShortlisted ? "Saved" : "Save")}</span>
-            </Button>
+          {(isCompared || isShortlisted) && (
+            <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-primary">
+              {isCompared && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5">
+                  <Scale className="h-3 w-3" aria-hidden="true" />
+                  {isVi ? "Đang so sánh" : "Comparing"}
+                </span>
+              )}
+              {isShortlisted && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5">
+                  <BookmarkCheck className="h-3 w-3" aria-hidden="true" />
+                  {isVi ? "Đã lưu" : "Saved"}
+                </span>
+              )}
+            </div>
           )}
         </div>
 

@@ -1,14 +1,14 @@
 import { useI18n } from "@/i18n";
-import { MentorResearchGuidance } from "./mentor-research-guidance";
+import { getGuidanceItemAttention, MentorResearchGuidance } from "./mentor-research-guidance";
 import { MentorPaperSharing, MentorSharedPaper } from "./mentor-paper-sharing";
 import { automaticTaskStatuses } from "../my-work-model";
 import { caseStatusLabels } from "./screening-case-controls";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueries, useMutation, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
-import { AlertTriangle, FileText, Send, ShieldCheck, MessageSquare, MessagesSquare, CornerDownRight, Clock, Users, ExternalLink } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ClipboardList, FileText, Send, ShieldCheck, MessageSquare, MessagesSquare, CornerDownRight, Clock, TrendingUp, Users, ExternalLink } from "lucide-react";
 import { useSubmissions } from "@/features/submissions";
 import { Badge } from "@/components/ui/badge";
 import { AvatarImage } from "@/components/ui/user-avatar";
@@ -74,6 +74,76 @@ function policyStatusText(p: Entry): string {
   if (p.invitationState === "PENDING") return "Chờ chấp nhận";
   return statusLabels[p.invitationState] ?? "Chưa có quyền";
 }
+type VisibleGuidanceSection = "progress" | "proposals";
+
+function GuidanceSectionNav({
+  projectId,
+  viewerId,
+  entry,
+  section,
+  language,
+  label,
+  onSelect,
+}: {
+  projectId: string;
+  viewerId: string;
+  entry: Entry;
+  section: VisibleGuidanceSection;
+  language: string;
+  label: string;
+  onSelect: (next: VisibleGuidanceSection) => void;
+}) {
+  const sections: readonly VisibleGuidanceSection[] = ["progress", "proposals"];
+  const labels: Record<VisibleGuidanceSection, string> = language === "vi"
+    ? { progress: "Tiến độ", proposals: "Công việc" }
+    : { progress: "Progress", proposals: "Tasks" };
+  const icons: Record<VisibleGuidanceSection, typeof TrendingUp> = {
+    progress: TrendingUp,
+    proposals: ClipboardList,
+  };
+  const isTeam = viewerId !== entry.mentorId;
+  const canReadFeed = entry.policy.effective && entry.policy.permissions.includes("MENTOR_CHAT");
+  const summaryQueries = useQueries({
+    queries: sections.map(sec => ({
+      queryKey: ["mentor-access", viewerId, projectId, entry.policy.id, entry.policy.version, "guidance", "topics", sec, 1, {}],
+      queryFn: () => mentorAccessApi.feedback(projectId, entry.policy.id, 1, undefined, { section: sec }),
+      enabled: canReadFeed,
+      retry: false,
+      staleTime: 10_000,
+    })),
+  });
+
+  return (
+    <div className="mentor-guidance-subnav is-segmented" role="group" aria-label={label}>
+      {sections.map((value, idx) => {
+        const Icon = icons[value];
+        const items = summaryQueries[idx]?.data?.items ?? [];
+        const actionCount = items.filter(item => getGuidanceItemAttention(item, isTeam, value) === "action").length;
+        const updateCount = items.filter(item => getGuidanceItemAttention(item, isTeam, value) === "update").length;
+        const totalAttention = actionCount + updateCount;
+        const tone = actionCount > 0 ? "action" : updateCount > 0 ? "update" : undefined;
+        return (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={section === value}
+            className={`mentor-guidance-tab ${section === value ? "is-active" : ""}`}
+            onClick={() => onSelect(value)}
+          >
+            <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{labels[value]}</span>
+            {totalAttention > 0 && (
+              <span className="mentor-guidance-tab-badge" data-tone={tone}>
+                {totalAttention > 9 ? "9+" : totalAttention}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function MentorAccessWorkspace({
   projectId,
   mentorView = false,
@@ -92,23 +162,30 @@ export function MentorAccessWorkspace({
   const { t, language } = useI18n();
   const [params, setParams] = useSearchParams();
   const guidanceMode = mode === "guidance" || mode === "conversation";
-  const visibleGuidanceSections = ["progress", "proposals", "messages"] as const;
-  type VisibleGuidanceSection = (typeof visibleGuidanceSections)[number];
+  const isConversationMode = mode === "conversation";
+  const hasLegacyGuidanceDeepLink = isConversationMode && (params.get("guidance") === "1" || params.has("feedback"));
   const sectionParam = params.get("guidanceSection");
-  const section: VisibleGuidanceSection = visibleGuidanceSections.find(value => value === sectionParam) ??
-    (params.has("feedback") ? "progress" : mode === "conversation" || params.get("guidance") === "0" ? "messages" : "progress");
-  const guidanceLabels: Record<VisibleGuidanceSection, string> = language === "vi"
-    ? { progress: "Tiến độ", proposals: "Công việc", messages: "Tin nhắn" }
-    : { progress: "Progress", proposals: "Tasks", messages: "Messages" };
+  const guidanceSection: VisibleGuidanceSection = sectionParam === "proposals" ? "proposals" : "progress";
+  const section: VisibleGuidanceSection | "messages" = isConversationMode && !hasLegacyGuidanceDeepLink
+    ? "messages"
+    : guidanceSection;
   const changeGuidanceSection = async (nextSection: VisibleGuidanceSection) => {
     if (nextSection === section || !await canLeaveWorkspace()) return;
     setParams(current => {
       const next = new URLSearchParams(current);
       next.set("guidanceSection", nextSection);
-      next.set("guidance", nextSection === "messages" ? "0" : "1");
+      next.set("guidance", "1");
       for (const key of ["feedback", "guidanceCompose", "guidanceKind", "guidanceResource"]) next.delete(key);
       return next;
     });
+  };
+  const exitLegacyGuidanceInChat = async () => {
+    if (!await canLeaveWorkspace()) return;
+    setParams(current => {
+      const next = new URLSearchParams(current);
+      for (const key of ["guidance", "guidanceSection", "feedback", "guidanceCompose", "guidanceKind", "guidanceResource"]) next.delete(key);
+      return next;
+    }, { replace: true });
   };
   const requestedPage = Number(params.get("mentorPage"));
   const actorId = useAuthStore(s => s.user?.id), [selected, setSelected] = useState(params.get("mentorAccess") ?? ""), [page, setPage] = useState(mode === "conversation" && Number.isInteger(requestedPage) && requestedPage > 0 && requestedPage <= 10000 ? requestedPage : 1);
@@ -254,20 +331,80 @@ export function MentorAccessWorkspace({
             </button>
           )}
         </div>
-      ) : mode !== "conversation" && (!hideMentorHeader || policies.length > 1) ? (
+      ) : mode !== "conversation" && mode !== "guidance" && (!hideMentorHeader || policies.length > 1) ? (
         <label>Cố vấn và lời mời<select aria-label="Chọn cố vấn để quản lý quyền" value={entry?.policy.id ?? ""} onChange={async e => { const next = e.target.value; if (await canLeaveWorkspace()) { setSelected(next); setParams(current => { const search = new URLSearchParams(current); search.set("mentorAccess", next); search.delete("feedback"); search.delete("mentorUser"); return search; }); } }}>
           {!entry && <option value="" disabled>Chọn cố vấn trên trang này</option>}
           {policies.map(p => <option key={p.policy.id} value={p.policy.id}>{`${p.mentorName} · ${statusLabels[p.invitationState]} · ${policyStatusText(p)}`}</option>)}
         </select></label>
       ) : null}
-      {entry && guidanceMode && <div className="mentor-guidance-subnav" role="group" aria-label={t("mentorGuidance.projectGuidance")}>
-        {visibleGuidanceSections.map(value => <Button key={value} type="button" size="sm" variant={section === value ? "secondary" : "ghost"} aria-pressed={section === value} onClick={() => void changeGuidanceSection(value)}>{guidanceLabels[value]}</Button>)}
-      </div>}
-      {entry && (guidanceMode ? section === "messages"
-        ? <MentorMessageThread key={`${data.viewerId}:${entry.policy.id}`} projectId={data.projectId} accessId={entry.policy.id} actorId={data.viewerId}
-            mentorView={data.viewerId === entry.mentorId} effective={entry.policy.effective} readOnly={data.readOnly || !entry.policy.effective} canChat={entry.policy.permissions.includes("MENTOR_CHAT")} />
-        : <MentorResearchGuidance key={entry.policy.id} section={section} projectId={projectId} entry={entry} actorId={data.viewerId} assignableMembers={data.assignableMembers} teamMembers={data.basics?.team} readOnly={data.readOnly || !entry.policy.effective} />
-        : mode === "reviews" ? <MentorProjectReviewHistory projectId={projectId} entry={entry} /> : <AccessEntry key={entry.policy.id} projectId={projectId} data={data} entry={entry} actorId={data.viewerId} showCollaboration={mode === "all" || mode === "documents"} documentsOnly={mode === "documents"} page={page} embedded={embedded} hideMentorHeader={hideMentorHeader} />)}
+      {entry && mode === "guidance" ? (
+        <div className="mentor-guidance-panel">
+          <div className="mentor-guidance-panel-header">
+            <GuidanceSectionNav
+              projectId={projectId}
+              viewerId={data.viewerId}
+              entry={entry}
+              section={guidanceSection}
+              language={language}
+              label={t("mentorGuidance.projectGuidance")}
+              onSelect={nextSection => void changeGuidanceSection(nextSection)}
+            />
+            {policies.length > 1 && (
+              <label className="mentor-guidance-mentor-select">
+                <span className="sr-only">Chọn cố vấn</span>
+                <select
+                  aria-label="Chọn cố vấn để quản lý quyền"
+                  value={entry.policy.id}
+                  onChange={async e => {
+                    const next = e.target.value;
+                    if (await canLeaveWorkspace()) {
+                      setSelected(next);
+                      setParams(current => {
+                        const search = new URLSearchParams(current);
+                        search.set("mentorAccess", next);
+                        search.delete("feedback");
+                        search.delete("mentorUser");
+                        return search;
+                      });
+                    }
+                  }}
+                >
+                  {policies.map(p => (
+                    <option key={p.policy.id} value={p.policy.id}>
+                      {`${p.mentorName}${p.policy.effective ? "" : ` · ${policyStatusText(p)}`}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+          <div className="mentor-guidance-panel-body">
+            <MentorResearchGuidance key={entry.policy.id} section={guidanceSection} projectId={projectId} entry={entry} actorId={data.viewerId} assignableMembers={data.assignableMembers} teamMembers={data.basics?.team} readOnly={data.readOnly || !entry.policy.effective} />
+          </div>
+        </div>
+      ) : entry ? (
+        <>
+          {hasLegacyGuidanceDeepLink && section !== "messages" && (
+            <div className="mentor-guidance-legacy-bar">
+              <Button type="button" size="sm" variant="ghost" className="h-7 gap-1 px-2 text-xs" onClick={() => void exitLegacyGuidanceInChat()}>
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{language === "vi" ? "Quay lại tin nhắn" : "Back to messages"}</span>
+              </Button>
+              <Link
+                to={`/projects/${encodeURIComponent(projectId)}?tab=support&view=mentors&guidance=1&guidanceSection=${section}&mentorAccess=${encodeURIComponent(entry.policy.id)}${params.get("feedback") ? `&feedback=${encodeURIComponent(params.get("feedback")!)}` : ""}`}
+                className="text-xs font-medium text-primary hover:underline"
+              >
+                {language === "vi" ? "Mở trong Hướng dẫn nghiên cứu →" : "Open in Research Mentoring →"}
+              </Link>
+            </div>
+          )}
+          {guidanceMode ? section === "messages"
+            ? <MentorMessageThread key={`${data.viewerId}:${entry.policy.id}`} projectId={data.projectId} accessId={entry.policy.id} actorId={data.viewerId}
+                mentorView={data.viewerId === entry.mentorId} effective={entry.policy.effective} readOnly={data.readOnly || !entry.policy.effective} canChat={entry.policy.permissions.includes("MENTOR_CHAT")} />
+            : <MentorResearchGuidance key={entry.policy.id} section={section} projectId={projectId} entry={entry} actorId={data.viewerId} assignableMembers={data.assignableMembers} teamMembers={data.basics?.team} readOnly={data.readOnly || !entry.policy.effective} />
+            : mode === "reviews" ? <MentorProjectReviewHistory projectId={projectId} entry={entry} /> : <AccessEntry key={entry.policy.id} projectId={projectId} data={data} entry={entry} actorId={data.viewerId} showCollaboration={mode === "all" || mode === "documents"} documentsOnly={mode === "documents"} page={page} embedded={embedded} hideMentorHeader={hideMentorHeader} />}
+        </>
+      ) : null}
     </>}
     {selected && !entry && <p role="status" className="px-4 py-3 text-sm text-muted-foreground">Cuộc trao đổi này không còn ở trang hiện tại hoặc bạn không còn quyền truy cập. Hãy chọn cố vấn hoặc chuyển trang.</p>}
     {data.total > data.pageSize && <PageButtons page={page} hasNext={data.hasNext} onPage={next => { void (async () => { if (await canLeaveWorkspace()) { setSelected(""); setPage(next); } })(); }} />}

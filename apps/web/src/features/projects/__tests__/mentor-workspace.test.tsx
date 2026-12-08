@@ -566,3 +566,44 @@ it("keeps a draft's navigation protection when opening work through a project su
     confirm.mockRestore();
   }
 });
+
+it("renders progress report rows with icon, kind pill, and deduplicated summary excerpt", async () => {
+  await mount(
+    <MentorWorkRows
+      items={[
+        {
+          id: "GUIDANCE:rep-1",
+          sourceId: "rep-1",
+          kind: "MENTOR_QUESTION",
+          guidanceType: "CHECK_IN",
+          title: "Progress update Dec 1 – Dec 8, 2026",
+          description:
+            "Progress update Dec 1 – Dec 8, 2026\n\nOutcomes achieved: Screened 12 papers.\n\nNext steps: Draft methods section.",
+          projectId: "project",
+          projectTitle: "LumiGap2",
+          sender: "Nguyễn Đình Thanh",
+          status: "TODO",
+          priority: "MEDIUM",
+          prioritySource: "DEFAULT",
+          dueAt: null,
+          updatedAt: "2026-12-08T14:14:00Z",
+          sentAt: "2026-12-08T14:14:00Z",
+          needsAction: true,
+          overdue: false,
+          blocked: false,
+          version: null,
+          href: "/projects/project?tab=chat&guidance=1&feedback=rep-1",
+          action: "RESPOND",
+        },
+      ]}
+      groupBy="status"
+    />,
+  );
+
+  const row = host.querySelector<HTMLLIElement>('.mentor-work-row[data-kind="progress"]');
+  expect(row).not.toBeNull();
+  expect(row?.querySelector('.mentor-work-row-icon[data-tone="progress"]')).not.toBeNull();
+  expect(row?.querySelector('.mentor-work-kind-pill[data-tone="progress"]')).not.toBeNull();
+  const excerpt = row?.querySelector(".mentor-work-row-excerpt.is-progress");
+  expect(excerpt?.textContent).toBe("Outcomes achieved: Screened 12 papers. · Next steps: Draft methods section.");
+});

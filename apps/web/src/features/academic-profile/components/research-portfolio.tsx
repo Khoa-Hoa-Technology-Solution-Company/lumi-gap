@@ -10,9 +10,12 @@ import { ResearchProjectCard } from "./research-project-card";
 import { formatCreditRole } from "@/features/projects/components/personal-contribution-helpers";
 import { academicProfileApi } from "../api/academic-profile.api";
 
-function PortfolioSection({ title, count, children, empty }: { title: string; count?: number; children: ReactNode; empty?: string }) {
-  return <section className="space-y-2 border-t border-border/70 pt-4">
-    <h2 className="flex items-baseline gap-2 font-semibold">{title}{count !== undefined && <span className="text-sm font-normal tabular-nums text-muted-foreground">{count}</span>}</h2>
+function PortfolioSection({ title, count, action, children, empty }: { title: string; count?: number; action?: ReactNode; children: ReactNode; empty?: string }) {
+  return <section className="space-y-2.5 border-t border-border/70 pt-4">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="flex items-baseline gap-2 font-semibold">{title}{count !== undefined && <span className="text-sm font-normal tabular-nums text-muted-foreground">{count}</span>}</h2>
+      {action}
+    </div>
     {empty && <p className="text-sm text-muted-foreground">{empty}</p>}
     <div className="divide-y divide-border/60">{children}</div>
   </section>;
@@ -24,6 +27,7 @@ export function ResearchPortfolio({ portfolio: initial, userId, owner, profileVi
   const { language } = useI18n();
   const vi = language === "vi";
   const [page, setPage] = useState(1);
+  const [projectFilter, setProjectFilter] = useState<"ALL" | "PUBLIC" | "PRIVATE">("ALL");
   const [search] = useSearchParams();
   const preview = search.get("preview") === "public" ? "public" : undefined;
   const actor = useAuthStore(state => state.user?.id ?? "guest");
@@ -62,13 +66,71 @@ export function ResearchPortfolio({ portfolio: initial, userId, owner, profileVi
           <div className="divide-y divide-border/60">{portfolio.publicationReferences.map(item => <PublicationRow key={item.id} item={item} />)}</div>
         </div> : null}
       </PortfolioSection> : null}
-      {(page === 1 || portfolio.projects.length > 0) && <PortfolioSection
-        title={vi ? "Dự án nghiên cứu" : "Research projects"} count={counts?.projects}
-        empty={empty(counts?.projects ?? portfolio.projects.length, vi ? "Chưa có dự án hiển thị." : "No projects to show.")}>
-        <div className="space-y-3">
-          {portfolio.projects.map(project => <ResearchProjectCard key={project.projectId} project={project} owner={owner} profileVisibility={profileVisibility} />)}
-        </div>
-      </PortfolioSection>}
+      {(page === 1 || portfolio.projects.length > 0) && (() => {
+        const publicCount = portfolio.projects.filter(project => project.visibility !== "PRIVATE").length;
+        const privateCount = portfolio.projects.filter(project => project.visibility === "PRIVATE").length;
+        const visibleProjects = owner && projectFilter !== "ALL"
+          ? portfolio.projects.filter(project =>
+              projectFilter === "PUBLIC" ? project.visibility !== "PRIVATE" : project.visibility === "PRIVATE",
+            )
+          : portfolio.projects;
+        return (
+          <PortfolioSection
+            title={vi ? "Dự án nghiên cứu" : "Research projects"}
+            count={counts?.projects}
+            action={
+              owner && portfolio.projects.length > 0 ? (
+                <div
+                  role="group"
+                  aria-label={vi ? "Lọc dự án theo chế độ hiển thị" : "Filter projects by visibility"}
+                  className="inline-flex items-center rounded-lg border border-border bg-muted/40 p-0.5 text-xs"
+                >
+                  {([
+                    ["ALL", vi ? "Tất cả" : "All", portfolio.projects.length],
+                    ["PUBLIC", vi ? "Công khai" : "Public", publicCount],
+                    ["PRIVATE", vi ? "Riêng tư" : "Private", privateCount],
+                  ] as const).map(([key, label, num]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={projectFilter === key}
+                      onClick={() => setProjectFilter(key)}
+                      className={
+                        "rounded-md px-2.5 py-1 font-medium transition-colors " +
+                        (projectFilter === key
+                          ? "bg-background text-foreground shadow-xs"
+                          : "text-muted-foreground hover:text-foreground")
+                      }
+                    >
+                      {label} <span className="tabular-nums text-[11px] opacity-75">{num}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : undefined
+            }
+            empty={
+              !visibleProjects.length
+                ? portfolio.projects.length > 0
+                  ? projectFilter === "PUBLIC"
+                    ? (vi ? "Chưa có dự án công khai nào." : "No public projects yet.")
+                    : (vi ? "Không có dự án riêng tư nào." : "No private projects.")
+                  : empty(counts?.projects ?? portfolio.projects.length, vi ? "Chưa có dự án hiển thị." : "No projects to show.")
+                : undefined
+            }
+          >
+            <div className="space-y-3">
+              {visibleProjects.map(project => (
+                <ResearchProjectCard
+                  key={project.projectId}
+                  project={project}
+                  owner={owner}
+                  profileVisibility={profileVisibility}
+                />
+              ))}
+            </div>
+          </PortfolioSection>
+        );
+      })()}
       {(page === 1 || !!portfolio.outputs?.length) && <PortfolioSection
         title={vi ? "Sản phẩm nghiên cứu" : "Research outputs"} count={counts?.outputs}
         empty={empty(counts?.outputs, vi ? "Chưa có sản phẩm gắn với đóng góp đã xác nhận." : "No outputs with confirmed contributions.")}>

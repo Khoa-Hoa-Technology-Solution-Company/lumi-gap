@@ -300,11 +300,13 @@ function MentorProjects({
                 key={project.id}
                 className="mentor-project-card"
                 data-pending={hasPending ? "true" : undefined}
+                data-overdue={hasOverdue ? "true" : undefined}
                 data-readonly={isReadOnly ? "true" : undefined}
               >
                 <div className="mentor-project-card-body">
                   <span className="mentor-project-icon" aria-hidden="true">
                     <FolderOpen size={17} />
+                    {hasPending ? <span className="mentor-project-icon-dot" /> : null}
                   </span>
 
                   <div className="mentor-project-card-main">
@@ -348,6 +350,7 @@ function MentorProjects({
                         <Link className="mentor-project-work-link" to={scopedWorkHref("ACTIONABLE")}
                           aria-label={t("mentorWorkspace.projectPendingLinkLabel", { count: project.pendingCount, project: project.title })}
                           onClick={event => openScopedWork(event, "ACTIONABLE")}>
+                          <span className="mentor-attention-dot" aria-hidden="true" />
                           <span>{t(project.pendingCount === 1 ? "mentorWorkspace.projectPendingLinkOne" : "mentorWorkspace.projectPendingLink", { count: project.pendingCount })}</span>
                           <ArrowRight size={13} aria-hidden="true" />
                         </Link>

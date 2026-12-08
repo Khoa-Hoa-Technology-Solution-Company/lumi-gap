@@ -275,4 +275,136 @@ describe("contributionProtectionService personal contribution projection", () =>
     expect(confirmedExport.summary.independentConfirmedCount).toBe(1);
     expect(confirmedExport.integrityDigestSha256).toMatch(/^[a-f0-9]{64}$/);
   });
+
+  it("excludes casual chat messages, does not mark pending advisor feedback as waiting on team confirmation, and resolves MENTOR_FEEDBACK evidence for active mentors", async () => {
+    const tx = state.tx as Record<string, { findMany: ReturnType<typeof vi.fn> }>;
+    tx.mentorFeedback.findMany.mockResolvedValue([
+      {
+        id: "chat-1",
+        projectId: "proj-1",
+        accessId: "acc-1",
+        shareId: null,
+        authorId: "mentor-1",
+        kind: "MESSAGE",
+        body: "good",
+        creditRoles: [],
+        status: "PENDING",
+        version: 1,
+        handledById: null,
+        handledAt: null,
+        response: null,
+        resultingRevisionRef: null,
+        createdAt: new Date("2026-12-06T02:33:00Z"),
+      },
+      {
+        id: "guidance-1",
+        projectId: "proj-1",
+        accessId: "acc-1",
+        shareId: null,
+        authorId: "mentor-1",
+        kind: "MESSAGE",
+        body: "Đề xuất bổ sung thử nghiệm đối chứng trên tập kiểm thử.",
+        creditRoles: [],
+        status: "PENDING",
+        version: 1,
+        handledById: null,
+        handledAt: null,
+        response: null,
+        resultingRevisionRef: null,
+        createdAt: new Date("2026-12-07T08:00:00Z"),
+      },
+      {
+        id: "fb-linked",
+        projectId: "proj-1",
+        accessId: "acc-1",
+        shareId: null,
+        authorId: "mentor-1",
+        kind: "MESSAGE",
+        body: "Góp ý về hướng triển khai phần thực nghiệm.",
+        creditRoles: [],
+        status: "PENDING",
+        version: 2,
+        handledById: null,
+        handledAt: null,
+        response: null,
+        resultingRevisionRef: null,
+        createdAt: new Date("2026-12-08T08:00:00Z"),
+      },
+    ]);
+    tx.mentorAccessEvent = {
+      findMany: vi.fn().mockResolvedValue([
+        { details: { feedbackId: "guidance-1", guidance: { type: "SUGGESTION", title: "Bổ sung đối chứng" } } },
+        { details: { feedbackId: "fb-linked", guidance: { type: "SUGGESTION", title: "Góp ý thực nghiệm" } } },
+        { details: { feedbackId: "chat-1" } },
+      ]),
+    };
+    tx.mentorAgreement.findMany.mockResolvedValue([
+      {
+        id: "agr-1",
+        projectId: "proj-1",
+        accessId: "acc-1",
+        proposedById: "mentor-1",
+        creditRoles: ["SUPERVISION"],
+        acknowledgement: "Hướng dẫn thiết kế nghiên cứu.",
+        status: "PROPOSED",
+        respondedById: null,
+        respondedAt: null,
+        note: null,
+        createdAt: new Date("2026-12-08T09:00:00Z"),
+      },
+    ]);
+    tx.projectContributionProposal.findMany.mockResolvedValue([
+      {
+        id: "work-fb",
+        projectId: "proj-1",
+        contributorId: "mentor-1",
+        proposedById: "owner-1",
+        title: "Góp ý học thuật",
+        description: "Đóng góp từ góp ý hướng dẫn.",
+        outcome: null,
+        milestoneId: null,
+        category: "SUPERVISION_MENTORSHIP",
+        source: "WORKSPACE",
+        roles: ["SUPERVISION"],
+        evidence: "",
+        evidenceRefs: [{ kind: "MENTOR_FEEDBACK", id: "fb-linked" }],
+        externalEvidence: [],
+        status: "SUBMITTED",
+        version: 1,
+        workDate: new Date("2026-12-08T10:00:00Z"),
+        createdAt: new Date("2026-12-08T10:00:00Z"),
+        updatedAt: new Date("2026-12-08T10:00:00Z"),
+      },
+    ]);
+    tx.contributionParticipant.findMany.mockResolvedValue([
+      { proposalId: "work-fb", userId: "mentor-1", roles: ["SUPERVISION"] },
+    ]);
+    tx.contributionReview.findMany.mockResolvedValue([]);
+    tx.projectContributionHistory.findMany.mockResolvedValue([]);
+
+    const history = await contributionProtectionService.getMyContributionHistory("proj-1", "mentor-1");
+    const records = history.unifiedRecords ?? [];
+
+    // Casual chat message is excluded from advisor contributions
+    expect(records.some(r => r.sourceRecordId === "chat-1")).toBe(false);
+
+    // Structured pending guidance is recorded without claiming "Đang chờ nhóm xác nhận"
+    const guidance = records.find(r => r.sourceRecordId === "guidance-1")!;
+    expect(guidance).toBeDefined();
+    expect(guidance.waitingOnOthers).toBe(false);
+    expect(guidance.reconciliationState).toBe("RECORDED");
+
+    // Proposed credit agreement on active access DOES wait on team confirmation
+    const agreement = records.find(r => r.sourceRecordId === "agr-1")!;
+    expect(agreement).toBeDefined();
+    expect(agreement.waitingOnOthers).toBe(true);
+
+    // Declared work contribution linking MENTOR_FEEDBACK resolves 1 accessible evidence item for active mentor
+    const work = records.find(r => r.sourceRecordId === "work-fb")!;
+    expect(work.needsMyAction).toBe(true);
+    expect(work.evidenceCount).toBe(1);
+    expect(work.accessibleEvidenceCount).toBe(1);
+    expect(work.evidenceSources[0]?.accessible).toBe(true);
+    expect(work.evidenceSources[0]?.href).toContain("feedbackId=fb-linked");
+  });
 });

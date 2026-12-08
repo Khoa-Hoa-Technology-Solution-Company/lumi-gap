@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { AlertCircle, ArrowRight, CheckCircle2, Clock3, Search, SlidersHorizontal, X } from "lucide-react";
+import { AlertCircle, ArrowRight, CheckCircle2, ClipboardList, Clock3, FileText, Lightbulb, ListChecks, MessageSquare, Search, SlidersHorizontal, X } from "lucide-react";
 import type { MentorWorkItem, MentorWorkQuery, MentorWorkStatus, MentorWorkspaceData } from "@trend/shared-types";
 import { useI18n } from "@/i18n";
 import { Badge } from "@/components/ui/badge";
@@ -55,6 +55,37 @@ function formatDateTimeShort(iso: string, language: string): string {
 
 function isReviewKind(kind: MentorWorkItem["kind"]): boolean {
   return kind === "MANUSCRIPT_REVIEW" || kind === "PROPOSAL_REVIEW";
+}
+
+type WorkVisualTone = "progress" | "proposal" | "question" | "review" | "task";
+
+function resolveWorkVisual(item: MentorWorkItem): { Icon: typeof ClipboardList; tone: WorkVisualTone } {
+  if (item.guidanceType === "CHECK_IN") return { Icon: ClipboardList, tone: "progress" };
+  if (item.guidanceType === "SUGGESTION") return { Icon: Lightbulb, tone: "proposal" };
+  if (isReviewKind(item.kind)) return { Icon: FileText, tone: "review" };
+  if (item.kind === "MENTOR_QUESTION") return { Icon: MessageSquare, tone: "question" };
+  return { Icon: ListChecks, tone: "task" };
+}
+
+function extractWorkExcerpt(item: MentorWorkItem, formattedTitle: string): string | null {
+  const raw = item.description?.trim();
+  if (!raw) return null;
+  const lines = raw
+    .split(/\r?\n+/)
+    .map(line => line.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+  if (!lines.length) return null;
+
+  const normalizedRawTitle = item.title.trim().toLocaleLowerCase();
+  const normalizedFormattedTitle = formattedTitle.trim().toLocaleLowerCase();
+  const firstLower = lines[0]!.toLocaleLowerCase();
+  const contentLines =
+    firstLower === normalizedRawTitle || firstLower === normalizedFormattedTitle
+      ? lines.slice(1)
+      : lines;
+
+  if (!contentLines.length) return null;
+  return contentLines.join(" · ");
 }
 
 function formatWorkTitle(item: MentorWorkItem, t: (k: string, v?: Record<string, string | number>) => string, language: string): { title: string; embeddedKind: boolean } {
@@ -182,27 +213,28 @@ export function MentorWorkRows({
           <ul className="mentor-work-list">
             {group.rows.map(item => {
               const { title, embeddedKind } = formatWorkTitle(item, t, language);
+              const { Icon: WorkKindIcon, tone: workTone } = resolveWorkVisual(item);
+              const isProgressReport = item.guidanceType === "CHECK_IN";
               const deadline = formatDeadline(item, language, t);
               const review = item.reviewContext;
               const currentReview = review?.currentReview;
               const prevFeedback = review?.previousFeedback;
               const isExplicitPriority = item.prioritySource === "USER" && (item.priority === "URGENT" || item.priority === "HIGH");
               const showStatusBadge = groupBy !== "status";
+              const kindLabel =
+                item.guidanceType === "CHECK_IN"
+                  ? t("mentorGuidance.progressReportLabel")
+                  : item.guidanceType === "SUGGESTION"
+                    ? t("mentorGuidance.taskProposalLabel")
+                    : t(`mentorWorkspace.${mentorKindKeys[item.kind]}`);
+              const showKindPill = !embeddedKind;
+              const excerpt =
+                isProgressReport || item.guidanceType === "SUGGESTION" || item.kind === "MENTOR_QUESTION"
+                  ? extractWorkExcerpt(item, title)
+                  : null;
 
               // Build concise secondary metadata tokens (never dump irrelevant fields)
               const metaTokens: Array<{ key: string; node: React.ReactNode }> = [];
-              if (!embeddedKind) {
-                const kindLabel =
-                  item.guidanceType === "CHECK_IN"
-                    ? t("mentorGuidance.progressReportLabel")
-                    : item.guidanceType === "SUGGESTION"
-                      ? t("mentorGuidance.taskProposalLabel")
-                      : t(`mentorWorkspace.${mentorKindKeys[item.kind]}`);
-                metaTokens.push({
-                  key: "kind",
-                  node: <span className="mentor-meta-kind">{kindLabel}</span>,
-                });
-              }
               if (isReviewKind(item.kind)) {
                 if (item.version !== null) {
                   metaTokens.push({ key: "version", node: <span>{t("mentorWorkspace.version", { version: item.version })}</span> });
@@ -270,71 +302,94 @@ export function MentorWorkRows({
               );
 
               return (
-                <li key={item.id} className="mentor-work-row" data-status={item.status} data-blocked={item.blocked ? "true" : undefined}>
-                  <div className="mentor-work-row-main">
-                    <div className="mentor-work-row-title-line">
-                      <Link className="mentor-row-title" to={href(item.href)}>
-                        {title}
-                      </Link>
-                      {item.overdue && (
-                        <Badge variant="destructive" className="h-5 px-1.5 text-[11px] font-medium">
-                          {t("mentorWorkspace.overdue")}
-                        </Badge>
-                      )}
-                      {item.blocked && (
-                        <Badge variant="destructive" className="h-5 px-1.5 text-[11px] font-medium">
-                          {t("mentorWorkspace.blocked")}
-                        </Badge>
-                      )}
-                      {isExplicitPriority && (
-                        <span className="mentor-priority-pill" data-priority={item.priority}>
-                          {t(`mentorWorkspace.priority.${item.priority}`)}
-                        </span>
-                      )}
-                    </div>
+                <li
+                  key={item.id}
+                  className="mentor-work-row"
+                  data-status={item.status}
+                  data-kind={workTone}
+                  data-blocked={item.blocked ? "true" : undefined}
+                >
+                  <div className="mentor-work-row-lead">
+                    <span className="mentor-work-row-icon" data-tone={workTone} aria-hidden="true">
+                      <WorkKindIcon size={18} />
+                    </span>
 
-                    <div className="mentor-work-row-meta">
-                      {metaTokens.map((token, idx) => (
-                        <span key={token.key} className="inline-flex items-center">
-                          {idx > 0 ? <span className="mx-1.5 text-muted-foreground/50" aria-hidden="true">·</span> : null}
-                          {token.node}
-                        </span>
-                      ))}
-                    </div>
-
-                    {hasOperationalLine ? (
-                      <div className="mentor-work-row-context">
-                        {currentFeedbackText ? (
-                          <span className="mentor-context-note">{currentFeedbackText}</span>
-                        ) : null}
-                        {prevFeedback ? (
-                          <Link className="mentor-context-link" to={href(prevFeedback.href)}>
-                            {t("mentorWorkspace.previousFeedbackShort", {
-                              round: prevFeedback.roundNumber,
-                              date: formatDateTimeShort(prevFeedback.submittedAt, language),
-                            })}
-                          </Link>
-                        ) : null}
-                        {review?.unresolvedRevisionCount && review.unresolvedRevisionCount > 0 ? (
-                          <span className="mentor-context-revisions">
-                            {t("mentorWorkspace.unresolvedRevisions", { count: review.unresolvedRevisionCount })}
+                    <div className="mentor-work-row-main">
+                      <div className="mentor-work-row-title-line">
+                        <Link className="mentor-row-title" to={href(item.href)}>
+                          {title}
+                        </Link>
+                        {showKindPill ? (
+                          <span className="mentor-work-kind-pill" data-tone={workTone}>
+                            {kindLabel}
                           </span>
                         ) : null}
-                        {item.accessIssue ? (
-                          <span className="mentor-context-warning">
-                            {t("mentorWorkspace.manuscriptNotShared")}
+                        {item.overdue && (
+                          <Badge variant="destructive" className="h-5 px-2 text-[11px] font-medium">
+                            {t("mentorWorkspace.overdue")}
+                          </Badge>
+                        )}
+                        {item.blocked && (
+                          <Badge variant="destructive" className="h-5 px-2 text-[11px] font-medium">
+                            {t("mentorWorkspace.blocked")}
+                          </Badge>
+                        )}
+                        {isExplicitPriority && (
+                          <span className="mentor-priority-pill" data-priority={item.priority}>
+                            {t(`mentorWorkspace.priority.${item.priority}`)}
                           </span>
-                        ) : null}
-                        {!item.accessIssue && item.blockedReason ? (
-                          <span className="mentor-context-warning">
-                            {t("mentorWorkspace.blockedReasonPrefix", { reason: item.blockedReason })}
-                          </span>
-                        ) : null}
-                        {item.readOnly ? (
-                          <span className="mentor-context-muted">{t("mentorWorkspace.workReadOnly")}</span>
-                        ) : null}
+                        )}
                       </div>
-                    ) : null}
+
+                      {excerpt ? (
+                        <p className={`mentor-work-row-excerpt${isProgressReport ? " is-progress" : ""}`}>
+                          {excerpt}
+                        </p>
+                      ) : null}
+
+                      <div className="mentor-work-row-meta">
+                        {metaTokens.map((token, idx) => (
+                          <span key={token.key} className="inline-flex items-center">
+                            {idx > 0 ? <span className="mx-1.5 text-muted-foreground/50" aria-hidden="true">·</span> : null}
+                            {token.node}
+                          </span>
+                        ))}
+                      </div>
+
+                      {hasOperationalLine ? (
+                        <div className="mentor-work-row-context">
+                          {currentFeedbackText ? (
+                            <span className="mentor-context-note">{currentFeedbackText}</span>
+                          ) : null}
+                          {prevFeedback ? (
+                            <Link className="mentor-context-link" to={href(prevFeedback.href)}>
+                              {t("mentorWorkspace.previousFeedbackShort", {
+                                round: prevFeedback.roundNumber,
+                                date: formatDateTimeShort(prevFeedback.submittedAt, language),
+                              })}
+                            </Link>
+                          ) : null}
+                          {review?.unresolvedRevisionCount && review.unresolvedRevisionCount > 0 ? (
+                            <span className="mentor-context-revisions">
+                              {t("mentorWorkspace.unresolvedRevisions", { count: review.unresolvedRevisionCount })}
+                            </span>
+                          ) : null}
+                          {item.accessIssue ? (
+                            <span className="mentor-context-warning">
+                              {t("mentorWorkspace.manuscriptNotShared")}
+                            </span>
+                          ) : null}
+                          {!item.accessIssue && item.blockedReason ? (
+                            <span className="mentor-context-warning">
+                              {t("mentorWorkspace.blockedReasonPrefix", { reason: item.blockedReason })}
+                            </span>
+                          ) : null}
+                          {item.readOnly ? (
+                            <span className="mentor-context-muted">{t("mentorWorkspace.workReadOnly")}</span>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
                   </div>
 
                   <div className="mentor-work-row-aside">
@@ -344,12 +399,12 @@ export function MentorWorkRows({
                         title={deadline.title}
                         className={`mentor-row-deadline${deadline.overdue ? " is-overdue" : ""}`}
                       >
-                        <Clock3 size={12} aria-hidden="true" />
+                        <Clock3 size={13} aria-hidden="true" />
                         <span>{deadline.label}</span>
                       </time>
                     ) : null}
                     {showStatusBadge ? (
-                      <Badge variant="outline" className={`h-5 px-2 text-[11px] font-medium ${statusPillTone(item.status)}`}>
+                      <Badge variant="outline" className={`h-6 px-2.5 text-xs font-medium ${statusPillTone(item.status)}`}>
                         {t(`mentorWorkspace.status.${item.status}`)}
                       </Badge>
                     ) : null}
@@ -357,11 +412,11 @@ export function MentorWorkRows({
                       asChild
                       size="sm"
                       variant={item.needsAction ? "default" : "outline"}
-                      className="h-8 shrink-0 gap-1 px-3 text-xs"
+                      className="h-9 shrink-0 gap-1.5 px-3.5 text-[13px] font-medium"
                     >
                       <Link to={href(item.href)}>
                         <span>{t(resolveActionLabelKey(item))}</span>
-                        <ArrowRight size={13} aria-hidden="true" />
+                        <ArrowRight size={14} aria-hidden="true" />
                       </Link>
                     </Button>
                   </div>

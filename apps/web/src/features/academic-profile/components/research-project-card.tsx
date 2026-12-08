@@ -1,5 +1,6 @@
 import { ArrowRight, CalendarDays, Folder, Globe2, Lock } from "lucide-react";
 import { Link } from "react-router-dom";
+import { toast } from "sonner";
 import type { AcademicProfileVisibility, CreditRole, ProfilePortfolioProject, ProjectStatus } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
@@ -75,6 +76,7 @@ export function ResearchProjectCard({ project, owner, profileVisibility }: {
 }) {
   const { language, t } = useI18n();
   const vi = language === "vi";
+  const setParticipation = useSetPublicParticipation();
   const date = new Intl.DateTimeFormat(language, { month: "2-digit", year: "numeric" });
   const month = (value?: string) => value && Number.isFinite(Date.parse(value)) ? date.format(new Date(value)) : undefined;
   const range = (from?: string, to?: string, ongoing = false) => {
@@ -167,9 +169,43 @@ export function ResearchProjectCard({ project, owner, profileVisibility }: {
           </div>}
         </dl>}
     </>}
-    {owner && !compact && <p className="mt-3 flex items-start gap-1.5 rounded-md bg-muted/50 px-2.5 py-2 text-xs text-muted-foreground">
-      <VisibilityIcon className="mt-0.5 size-3 shrink-0" aria-hidden />{privacyText}
-    </p>}
+    {owner && (
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+        <span className="flex min-w-0 items-start gap-1.5">
+          <VisibilityIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          <span>{privacyText}</span>
+        </span>
+        {project.visibility !== "PRIVATE" && project.canShareParticipation ? (
+          <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 font-medium text-foreground">
+            <input
+              type="checkbox"
+              className="h-3.5 w-3.5 rounded border-border accent-primary"
+              checked={Boolean(project.sharingParticipation)}
+              disabled={setParticipation.isPending}
+              onChange={event => {
+                const allowed = event.target.checked;
+                setParticipation.mutate(
+                  { id: project.projectId, allowed },
+                  {
+                    onSuccess: () => {
+                      toast.success(
+                        allowed
+                          ? (vi ? "Đã bật hiển thị dự án trên hồ sơ công khai." : "Project is now shown on your public profile.")
+                          : (vi ? "Đã ẩn dự án khỏi hồ sơ công khai." : "Project hidden from your public profile."),
+                      );
+                    },
+                    onError: () => {
+                      toast.error(vi ? "Không thể cập nhật trạng thái hiển thị." : "Could not update sharing setting.");
+                    },
+                  },
+                );
+              }}
+            />
+            <span>{vi ? "Hiển thị trên hồ sơ công khai" : "Show on public profile"}</span>
+          </label>
+        ) : null}
+      </div>
+    )}
     {owner || project.href ? <footer className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
       {owner && <div className="min-w-0 space-y-2 sm:min-w-44 sm:flex-1">
         <ProjectSharingSettings project={project} profileVisibility={profileVisibility} />
