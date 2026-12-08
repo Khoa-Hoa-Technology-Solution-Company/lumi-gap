@@ -66,7 +66,8 @@ it("keeps task creation team-controlled until the proposal is explicitly confirm
   makeTaskProposal();
   await render("student", true);
   await act(async () => btn("Accept & create task").click());
-  expect(document.querySelector<HTMLInputElement>('[role="dialog"] input[type="text"]')?.value).toBe("Run protocol checks");
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Run protocol checks");
+  expect(document.querySelector<HTMLInputElement>('[role="dialog"] input[type="text"]')).toBeNull();
   expect(api.acceptTaskProposal).not.toHaveBeenCalled();
   expect(api.handle).not.toHaveBeenCalled();
 });

@@ -26,6 +26,8 @@ export function PublicProjectView({ project }: { project: IProject }) {
   }, [hash, research]);
   const areas = project.researchAreas?.length ? project.researchAreas : project.researchField ? [project.researchField] : [];
   const date = new Intl.DateTimeFormat(language, { dateStyle: "medium" });
+  const createdDate = project.createdAt ? new Date(project.createdAt) : null;
+  const completedDate = research?.completedAt ? new Date(research.completedAt) : null;
   const rosterGroups = research ? [
     { title: vi ? "Thành viên dự án" : "Project members", people: research.team.filter(person => person.role !== "MENTOR" && person.role !== "FORMER_MENTOR") },
     { title: vi ? "Giảng viên hướng dẫn" : "Research mentors", people: research.team.filter(person => person.role === "MENTOR" || person.role === "FORMER_MENTOR") },
@@ -37,8 +39,12 @@ export function PublicProjectView({ project }: { project: IProject }) {
           <Globe2 className="size-4" aria-hidden />
           <span>{project.visibility === "PUBLIC_SUMMARY" ? t("Public project summary") : vi ? "Dự án nghiên cứu công khai" : "Public research project"}</span>
           <span className="project-status-tag" data-status={project.status}>{t(PROJECT_STATUS_LABELS[project.status] ?? project.status)}</span>
-          <time dateTime={project.createdAt}>{date.format(new Date(project.createdAt))}</time>
-          {research?.completedAt && <><span aria-hidden>–</span><time dateTime={research.completedAt}>{date.format(new Date(research.completedAt))}</time></>}
+          {createdDate && !Number.isNaN(createdDate.getTime()) && (
+            <time dateTime={project.createdAt}>{date.format(createdDate)}</time>
+          )}
+          {completedDate && !Number.isNaN(completedDate.getTime()) && (
+            <><span aria-hidden>–</span><time dateTime={research!.completedAt!}>{date.format(completedDate)}</time></>
+          )}
         </div>
         <h1 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">{project.title}</h1>
         {areas.length > 0 && <p className="text-sm text-muted-foreground">{areas.map(area => t(area)).join(" · ")}</p>}

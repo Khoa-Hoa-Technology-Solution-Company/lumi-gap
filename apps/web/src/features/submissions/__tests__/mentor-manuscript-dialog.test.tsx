@@ -115,7 +115,7 @@ it("collects explicit responses for mandatory items, keeps SUGGESTION optional, 
   expect(document.body.textContent).toContain("Các trường có dấu");
   expect(document.body.textContent).toContain("Không bắt buộc");
   expect(button("Send for mentor feedback").disabled).toBe(true);
-  expect(document.body.textContent).toContain("Chưa thể gửi:");
+  await vi.waitFor(() => expect(document.body.textContent).toContain("Chưa thể gửi:"));
   await act(async () => {
     const response = document.getElementById("revision-response-item-req") as HTMLTextAreaElement;
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(response, "The comparison group is now described.");
