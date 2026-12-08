@@ -62,8 +62,13 @@ const mocks = vi.hoisted(() => {
       return { count: found.length };
     }),
   };
-  for (const model of ["academicExternalIdentity", "academicIdentityLink", "academicFeaturedWork", "academicVerificationEvidence", "auditLog", "project", "projectMember", "mentorRelationship", "projectContributionProposal", "submission"]) {
-    prisma[model] = { findMany: vi.fn(async () => []), findFirst: vi.fn(async () => null) };
+  for (const model of [
+    "academicExternalIdentity", "academicIdentityLink", "academicFeaturedWork", "academicVerificationEvidence",
+    "auditLog", "project", "projectMember", "projectMembershipPeriod", "mentorRelationship",
+    "projectContributionProposal", "contributionParticipant", "contributionReview", "researchEvidenceEvent",
+    "projectTask", "projectPaper", "draftWorkspace", "mentorAccess", "mentorFeedback", "submission",
+  ]) {
+    prisma[model] = { findMany: vi.fn(async () => []), findFirst: vi.fn(async () => null), count: vi.fn(async () => 0) };
   }
   prisma.userDisplayNameChange = {
     findMany: vi.fn(async ({ where, take }: any) => state.displayNameChanges
