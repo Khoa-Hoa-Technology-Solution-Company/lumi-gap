@@ -68,6 +68,7 @@ b.record_of_changes([
     ["04 Dec 2026", "M", "Nguyen Duc Hoang", "Task X32 scheduled AI community posts added, estimated from the commits on main 2d16e2b5; total of added tasks 181 MD."],
     ["07 Dec 2026", "M", "Nguyen Duc Hoang", "Tasks X33 trend forecast and X34 research briefs added, estimated from the commits on main 63a7ea51; total of added tasks 183 MD."],
     ["08 Dec 2026", "M", "Nguyen Duc Hoang", "Checklist review: section 1 restates OBJ-01..OBJ-04 and links each quality objective to them; the TBD on AI assistance in the estimates replaced by the facts of the baseline and the commit-day method; tools table: Python dependencies in requirements.txt, Crossref added; requirement checks name where the checked commit is recorded; branch prefixes kan-, test/ and refactor/ added; tags: only review-2 exists, r4-submitted was not created; mobile release build: none published. QO-02 measured (0 of 199 merged pull requests reviewed, not met); Definition of Done, review rules, AI verification rows and risk R-03 now describe the real practice: the author checks and merges their own pull request; Figure 2 step 5 relabelled Self-check."],
+    ["08 Dec 2026", "M", "Nguyen Duc Hoang", "Deliverables (section 10): the release tag row says the tag release-1.0 is set on the defence version and is not yet created, as in Report 1."],
 ])
 b.fill("II. Project Management Plan", [])
 
@@ -216,7 +217,7 @@ b.fill("10. Deliverables & Delivery Instructions", [
         ['LumiGap web application (web client, API, background workers)', 'Running system', 'https://lumigap.io.vn', 'Week 12 (M5), final defence'],
         ['LumiGap mobile app (Android, iOS)', 'Flutter source code; no release build published yet (no GitHub release on 08/12/2026)', REPO + ' (apps/flutter_mobile)', 'Week 12 (M5)'],
         ['AI reviewer service and LaTeX compiler sidecar', 'Source code and Docker images', REPO + ' (apps/ai-reviewer, apps/backend/compiler)', 'Week 12 (M5)'],
-        ['Source code (monorepo) and database schema with migrations', 'Git repository with tag release-1.0 (planned); Prisma schema and SQL migrations', REPO + ' (apps/backend/prisma)', 'Week 12 (M5)'],
+        ['Source code (monorepo) and database schema with migrations', 'Git repository; tag release-1.0 is set on the defence version (not yet created on 08/12/2026); Prisma schema and SQL migrations', REPO + ' (apps/backend/prisma)', 'Week 12 (M5)'],
         ['Automated test suites (Vitest, Playwright, pytest, flutter_test)', 'Source code and CI reports', REPO + ' (tests folders, GitHub Actions)', 'Week 12 (M5)'],
         ['Deployment package (Docker Compose files, deploy/vps scripts and Caddyfile, GitHub Actions deploy workflow, environment template)', 'Configuration files', REPO, 'Week 12 (M5)'],
         ['Report 1 Project Introduction', '.docx and PDF', 'Course submission system; copies in the document folder', 'Week 1'],

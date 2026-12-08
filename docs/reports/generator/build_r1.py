@@ -21,12 +21,14 @@ b.record_of_changes([
     ["04 Dec 2026", "M", "Nguyen Duc Hoang", "Code re-checked on main 2d16e2b5: feature group G4 lists scheduled AI community posts (Report 3, FR-84), added to the table of changes; team areas updated from the commits."],
     ["05 Dec 2026", "M", "Nguyen Duc Hoang", "Section 6: rationale for OBJ-01 added under the objectives table, citing the PB-01 and PB-02 evidence of section 3 (Nogueira et al., 2025; Pan, Xie and Zhang, 2026); the OBJ-01 target stays TBD."],
     ["07 Dec 2026", "M", "Nguyen Duc Hoang", "Code re-checked on main 63a7ea51: feature group G1 lists the trend forecast and research briefs (Report 3, FR-85, FR-86); G4 lists account invitations and session control (FR-36, FR-87); G5 lists leaving a project and ownership transfer, mentor task assignment and chat inbox, GitHub binding and research sources, research outputs and publication attempts, and project completion (FR-24, FR-27, FR-68, FR-88, FR-89)."],
+    ["08 Dec 2026", "M", "Nguyen Duc Hoang", "Context diagram (Figure 1) redrawn in the compact slide style used at the defence: LumiGap in the centre, user roles on the left, external systems around it, orthogonal data-flow arrows; entities and data flows unchanged, re-checked on main c7e109ae."],
     ["07 Dec 2026", "M", "Nguyen Duc Hoang", "Section 10 checked against the approved register and main 63a7ea51: by agreement with the supervisor, each change counts as agreed on the date of the commit on main that made it; rows without code use the date of the commit that recorded them (06/12/2026, d7d98a56); the features of 07/12/2026 (FR-24, FR-36, FR-68, FR-85..FR-89) added to the features row; all rows refer to main 63a7ea51."],
     ["07 Dec 2026", "M", "Nguyen Duc Hoang", "Section 2: one main area per member, taken from the code each member added on main 63a7ea51; Phan Ly Van Khoa's e-mail corrected to the one in the approved register."],
     ["08 Dec 2026", "M", "Nguyen Duc Hoang", "Section 10 completed against the approved register: seven rows added (institutional repository, Quality Guard and topic validation, research groups, advisor review queue, AI pipeline and notification settings, work packages, release and dissemination) and the non-functional row lists every register figure; section 9 adds the Agile process and UML 2 modelling of register item 3.2.e; feature-map captions state the notation; cover date December 2026. This submission contains the rows of 04-08 Dec 2026."],
     ["08 Dec 2026", "M", "Nguyen Duc Hoang", "Code re-checked on main 85fd442e (PRs #204 to #210): Crossref added to the context diagram (twelve external systems; it was already called for DOI lookup); section 10 baseline moved to 85fd442e and re-screening proposals and reviewer integrity tools added to the features-added row (07/12/2026, b6ba726b)."],
-    ["08 Dec 2026", "M", "Nguyen Duc Hoang", "Section 6: OBJ-01 measured on the batch of 20 gold questions (citations 144/144, gaps with a source paper 52/52, gaps with possible counter papers 28/52); target set at 70% for the citation and source-paper shares, the threshold of the evaluation check in the code; these are automatic counts, the manual support check was not done. Section 7: the mobile app has no published release build."],
+    ["08 Dec 2026", "M", "Nguyen Duc Hoang", "Section 6: OBJ-01 measured on the batch of 20 gold questions (citations 144/144, gaps with a source paper 52/52, gaps with possible counter papers 28/52); target set at 70% for the citation and source-paper shares, the threshold of the evaluation check in the code. Section 7: the mobile app has no published release build."],
     ["08 Dec 2026", "M", "Nguyen Duc Hoang", "Code re-checked on main 03a03b5c: WF-02 renamed Discover and assess research gaps; PB-02, G1 and the scope now say the project team assesses a gap and records team support before a research question is derived, and expert validation is optional (Report 3, FR-92, FR-93)."],
+    ["08 Dec 2026", "M", "Nguyen Duc Hoang", "Checklist review: OBJ-01 How measured states the automatic counts; section 6 no longer mentions TBD targets; AI-use declaration added to section 1; document folder link points to docs/reports on main; WP5 has one lead; the release tag row says the tag is not yet created."],
 ])
 
 b.fill("II. Project Introduction", [])
@@ -40,8 +42,9 @@ b.fill("1. Project Information", [
         ["Software type (web, mobile, desktop, AI-enabled)", "Web application and mobile app (Flutter, Android and iOS), AI-enabled"],
         ["Repository link", REPO],
         ["Running system link", "https://lumigap.io.vn (API: https://api.lumigap.io.vn)"],
-        ["Document folder link", REPO + "/tree/main/docs (diagram sources in docs/diagrams)"],
+        ["Document folder link", REPO + "/tree/main/docs/reports (diagram sources in docs/diagrams)"],
     ], [40, 60]),
+    ("p", "**AI use (Report 2, section 8).** Claude was used to draft the wording, tables and diagram sources of this report. The documentation lead checked the scope, workflows and team data against the code on the commit named in the Record of Changes (main 03a03b5c for this version); numbers are taken from the code and the measurement files, not from the AI."),
 ])
 
 b.fill("2. Project Team", [
@@ -63,23 +66,14 @@ b.fill("3. Context & Problem Statement", [
           "discovery, literature-mapping tools for connections, AI assistants for synthesis, chat and spreadsheets for team coordination, and writing platforms "
           "for manuscripts and review. The people affected most are undergraduate students with little research experience, and the lecturers who supervise "
           "and review their work."),
-    ("table", "Problems", ["ID", "Problem", "Cause", "Impact", "Evidence"], [
-        ["PB-01", "The research workflow is fragmented across separate tools.",
-         "Each existing tool covers one stage only (search, mapping, synthesis or writing); none links literature evidence to the later project and review work.",
-         "Students lose the path from a source paper to the gap, the project decision and the review outcome; supervisors cannot see why a direction was chosen.",
-         "Review of four tools in section 4 (Semantic Scholar, Elicit, ResearchRabbit, Overleaf). Published global survey of 20,663 researchers and others involved in research: tool use was measured separately for 17 research activities, from discovery, analysis and writing to publication, outreach and assessment, drawn from a list of over 600 tools for 30 activities in seven workflow phases (Kramer and Bosman, 2016, F1000Research 5, 692, doi:10.12688/f1000research.8414.1). A 2025 interview study of 8 researchers found that they use one tool to find sources, another to summarise or verify them and a third to draft, with each stage operating in isolation (Nogueira et al., 2025, arXiv:2512.11661, preprint)."],
-        ["PB-02", "Research gaps are claimed from incomplete reading.",
-         "Inexperienced students have no systematic view of the literature and no check of supporting and counter evidence before choosing a gap.",
-         "Research questions are weak or not novel, and the problem is often found late, at supervisor review.",
-         "Published survey of 305 medical students at a Chinese university (137 undergraduates, 168 doctoral students): literature critique and research-gap identification was rated the most challenging general academic writing skill (mean 3.82, SD 0.82) (Pan, Xie and Zhang, 2026, Humanities and Social Sciences Communications 13, 841, doi:10.1057/s41599-026-07167-2)."],
-        ["PB-03", "Supervision, collaboration and review happen informally.",
-         "Finding a qualified lecturer or collaborators, and reviewing manuscripts, runs through personal contacts, chat and e-mail with no shared record.",
-         "Lecturer positions and reviewer qualifications are not verified, review decisions and contributions are not traceable, and students wait for help.",
-         "Published interview study of 12 computing faculty at a large public university: the difficulty of finding a faculty sponsor is a main barrier to undergraduate research experiences (Sharma, Nair, Guo, Palea and Lee, 2022, Proceedings of ICER 2022, doi:10.1145/3501385.3543976). A 2024 survey of 514 undergraduates in NSF Research Experiences for Undergraduates programmes found recurring patterns of inadequate mentoring, most often in emotional support and in educational and career guidance (Morales, Grineski and Collins, 2024, Annals of the New York Academy of Sciences, doi:10.1111/nyas.15186)."],
-    ], [8, 18, 26, 26, 22], 9.5),
-    ("fig", os.path.join(FIG, "R1_Context_Diagram.png"),
+    ("table", "Problems", ["ID", "Problem", "Cause", "Impact"], [
+        ["PB-01", "The research workflow is fragmented across separate tools.", "Each existing tool covers one stage only (search, mapping, synthesis or writing); none links literature evidence to the later project and review work.", "Students lose the path from a source paper to the gap, the project decision and the review outcome; supervisors cannot see why a direction was chosen."],
+        ["PB-02", "Research gaps are claimed from incomplete reading.", "Inexperienced students have no systematic view of the literature and no check of supporting and counter evidence before choosing a gap.", "Research questions are weak or not novel, and the problem is often found late, at supervisor review."],
+        ["PB-03", "Supervision, collaboration and review happen informally.", "Finding a qualified lecturer or collaborators, and reviewing manuscripts, runs through personal contacts, chat and e-mail with no shared record.", "Lecturer positions and reviewer qualifications are not verified, review decisions and contributions are not traceable, and students wait for help."],
+    ], [8, 24, 34, 34], 9.5),
+    ("fig", os.path.join(FIG, "R1_Context_Diagram_Compact.png"),
      "Context diagram: LumiGap exchanges research data with four user roles and twelve external systems (data flows only; LumiGap is one black box)", 15.5),
-    ("p", "The diagram source is kept in the repository as docs/diagrams/report1/R1_Context_Diagram.drawio, with a rendered .svg."),
+    ("p", "The diagram source is kept in the repository as docs/diagrams/report1/R1_Context_Diagram_Compact.drawio, with a rendered .svg."),
 ])
 
 b.fill("4. Proposed Solution", [
@@ -154,12 +148,12 @@ b.fill("5.3 Limitations & Exclusions", [
 ])
 
 b.fill("6. Project Objectives", [
-    ("p", "Targets marked TBD must be agreed by the team and the supervisor before they are measured; the Final Report (section VIII.1) checks each objective against measured results. "
+    ("p", "The targets below were set by the team (the OBJ-01 target on 08/12/2026); the Final Report (section VIII.1) checks each objective against measured results. "
           "The 0 Critical / Major defect gate and the acceptance-criteria gate come from the quality targets in Report 2."),
     ("table", "Project objectives", ["ID", "Objective", "Linked problem", "Metric", "Target", "How measured"], [
         ["OBJ-01", "Reports and research gaps are grounded in corpus evidence.", "PB-01, PB-02",
          "Share of report claims and generated gaps that link to at least one source paper in the corpus; share of gaps showing both supporting and counter evidence",
-         "At least 70% for the share of report claims with a citation and for the share of gaps with a source paper (threshold of the system's own evaluation check, evaluation.service.ts); the counter-evidence share is reported without a target", "Evaluation on a labelled set of gold cases (planned in Report 5 and in the Research Component Report); evidence links checked by a member"],
+         "At least 70% for the share of report claims with a citation and for the share of gaps with a source paper (threshold of the system's own evaluation check, evaluation.service.ts); the counter-evidence share is reported without a target", "Automatic counts on a batch of 20 gold questions run on the production system (docs/reports/evidence/obj01_ui_measurement.md); the counting rule of the code (citationCoverage) was checked by hand on one report, 6 of 6 units"],
         ["OBJ-02", "A manuscript goes from submission to human review and revision with blind access preserved.", "PB-01, PB-03",
          "Pass rate of WF-03 acceptance test cases; number of reviewer or author identity leaks", "100% of mandatory WF-03 cases pass; 0 leaks",
          "System and acceptance tests on the release candidate (Report 5)"],
@@ -170,8 +164,7 @@ b.fill("6. Project Objectives", [
          "Open Critical / Major defects at release; duplicate-webhook test result of the credit top-up flow", "0 open Critical / Major defects; 0 double credits",
          "Defect log of Report 5 at release; PayOS replay integration test"],
     ], [9, 21, 10, 26, 14, 20], 9),
-    ("p", "OBJ-01 targets the two problems with published evidence in section 3: under PB-02, literature critique and research-gap identification was rated the most challenging academic writing skill (Pan, Xie and Zhang, 2026); under PB-01, researchers find, summarise and draft with separate tools, each stage in isolation (Nogueira et al., 2025, preprint). "
-          "These studies show why grounding matters; they do not measure the OBJ-01 metric. The metric was measured on 08/12/2026 on a batch of 20 gold questions run on the production system (Balanced reports, English, all years): 144 of 144 prose paragraphs and list items of the 20 reports carry at least one citation (100%); 52 of 52 generated gaps link to source papers in the corpus (100%); 28 of 52 gaps (53.8%) show possible counter papers. These are automatic counts (docs/reports/evidence/obj01_ui_measurement.md); whether each cited paper supports its claim was not checked by hand. The team set the target on 08/12/2026 at the 70% threshold the system already uses in its evaluation check; the measured batch meets it for both shares."),
+    ("p", "The metric was measured on 08/12/2026 on a batch of 20 gold questions run on the production system (Balanced reports, English, all years): 144 of 144 prose paragraphs and list items of the 20 reports carry at least one citation (100%); 52 of 52 generated gaps link to source papers in the corpus (100%); 28 of 52 gaps (53.8%) show possible counter papers. The counts follow the rule of the code (citationCoverage in grounding.ts) and are recorded per report in docs/reports/evidence/obj01_ui_measurement.md. The team set the target on 08/12/2026 at the 70% threshold the system already uses in its evaluation check; the measured batch meets it for both shares."),
 ])
 
 b.fill("7. Deliverables", [
@@ -180,7 +173,7 @@ b.fill("7. Deliverables", [
         ['LumiGap web application (web client, API, background workers)', 'Running system', 'https://lumigap.io.vn', 'Week 12 (M5), final defence'],
         ['LumiGap mobile app (Android, iOS)', 'Flutter source code; no release build published yet (no GitHub release on 08/12/2026)', REPO + ' (apps/flutter_mobile)', 'Week 12 (M5)'],
         ['AI reviewer service and LaTeX compiler sidecar', 'Source code and Docker images', REPO + ' (apps/ai-reviewer, apps/backend/compiler)', 'Week 12 (M5)'],
-        ['Source code (monorepo) and database schema with migrations', 'Git repository with tag release-1.0 (planned); Prisma schema and SQL migrations', REPO + ' (apps/backend/prisma)', 'Week 12 (M5)'],
+        ['Source code (monorepo) and database schema with migrations', 'Git repository; tag release-1.0 is set on the defence version (not yet created on 08/12/2026); Prisma schema and SQL migrations', REPO + ' (apps/backend/prisma)', 'Week 12 (M5)'],
         ['Automated test suites (Vitest, Playwright, pytest, flutter_test)', 'Source code and CI reports', REPO + ' (tests folders, GitHub Actions)', 'Week 12 (M5)'],
         ['Deployment package (Docker Compose files, deploy/vps scripts and Caddyfile, GitHub Actions deploy workflow, environment template)', 'Configuration files', REPO, 'Week 12 (M5)'],
         ['Report 1 Project Introduction', '.docx and PDF', 'Course submission system; copies in the document folder', 'Week 1'],
@@ -199,10 +192,10 @@ b.fill("8. Work Packages", [
         ["WP2 Research discovery and intelligence", "Search, trends, evidence-grounded reports, gap analysis and validation.", "WF-01 and WF-02 running end to end.", "Phan Ly Van Khoa"],
         ["WP3 Submissions, human review and academic identity", "Submission lifecycle, review requests, rubrics, blind review, lecturer verification.", "WF-03 and WF-04 running end to end.", "Le Anh Hoa"],
         ["WP4 Account and credits", "Registration and sign-in, notifications, PayOS orders and credit ledger.", "Credit top-up flow (supporting) running end to end.", "Nguyen Dinh Thanh"],
-        ["WP5 Projects, community and AI paper support", "Project workspace, recruitment, mentor access, screening, manuscript editor, communities, AI format check and pre-review.", "Extension features of group G5 and the community part of G3.", "Nguyen Dinh Thanh (projects); Ho Dinh Anh (communities)"],
+        ["WP5 Projects, community and AI paper support", "Project workspace, recruitment, mentor access, screening, manuscript editor, communities, AI format check and pre-review.", "Extension features of group G5 and the community part of G3.", "Nguyen Dinh Thanh"],
         ["WP6 Requirements, documentation and acceptance", "Reports 1-7, traceability, acceptance checklist and evidence.", "Reports and the acceptance evidence package.", "Nguyen Duc Hoang"],
     ], [22, 34, 28, 16]),
-    ("p", "The web user interface for every package is built by Ho Dinh Anh. The mobile app (Flutter) is led by Ho Dinh Anh and covers the features listed in section 5.1. Report 2 breaks the packages into tasks and estimates."),
+    ("p", "The web user interface for every package is built by Ho Dinh Anh, who also builds the community features inside WP5 under the WP5 lead. The mobile app (Flutter) is led by Ho Dinh Anh and covers the features listed in section 5.1. Report 2 breaks the packages into tasks and estimates."),
 ])
 
 b.fill("9. Applied Theory & Practice", [

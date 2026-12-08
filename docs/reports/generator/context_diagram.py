@@ -6,8 +6,8 @@ import fitz
 
 OUT = sys.argv[1]
 os.makedirs(OUT, exist_ok=True)
-W, H = 1240, 1560
-SX0, SX1, SY0, SY1 = 455, 785, 70, 1390  # bounding box of the system ellipse (Wiegers: one circle or ellipse)
+W, H = 1900, 1420
+SX0, SX1, SY0, SY1 = 620, 1080, 80, 1270  # bounding box of the system ellipse (Wiegers: one circle or ellipse)
 CX, CY, RXE, RYE = (SX0 + SX1) / 2, (SY0 + SY1) / 2, (SX1 - SX0) / 2, (SY1 - SY0) / 2
 
 
@@ -15,30 +15,28 @@ def ellipse_x(y, side):
     import math
     t = max(0.0, 1 - ((y - CY) / RYE) ** 2)
     return CX - RXE * math.sqrt(t) if side == "L" else CX + RXE * math.sqrt(t)
-BOXW, BOXH = 220, 80
+BOXW, BOXH = 230, 66
 
-LEFT = [  # name, label, data into LumiGap, data out of LumiGap
+LEFT = [  # name, label, data into LumiGap, data out of LumiGap (roles as in Report 3 section 2 and the permission checks)
     ("guest", "Guest", "search queries", "papers, trends,\npublic forum posts"),
-    ("user", "Researcher / Student", "queries, project data,\nmanuscripts, payment orders",
-     "reports, research gaps,\nreviews, credit balance"),
-    ("lect", "Lecturer / Reviewer", "verification evidence,\nreviews, mentor decisions",
-     "review requests, manuscripts,\nverification status"),
-    ("admin", "Administrator", "moderation, verification\ndecisions, ingestion jobs",
-     "audit records, pipeline\nstatus, content reports"),
+    ("user", "Student / Researcher", "queries, project data,\nmanuscripts, payment orders", "reports, research gaps,\nreview results, credit balance"),
+    ("lect", "Lecturer\n(position not verified)", "profile, position\nevidence", "verification status"),
+    ("vlect", "Verified Lecturer", "mentor decisions, reviews,\ngap validations", "mentoring requests,\nreview requests, manuscripts"),
+    ("admin", "Administrator", "moderation, verification\ndecisions, ingestion jobs", "audit records, pipeline\nstatus, content reports"),
 ]
 RIGHT = [
-    ("openalex", "OpenAlex", "works, authors,\ntopics metadata", "metadata queries"),
-    ("crossref", "Crossref", "work metadata,\nretraction notices", "DOIs, references"),
-    ("ccf", "ccf-deadlines dataset", "conference deadlines,\nCORE / CCF ranks", None),
-    ("llm", "LLM providers (Gemini,\nOllama, user-supplied)", "generated text,\nembeddings", "prompts, paper excerpts"),
-    ("payos", "PayOS", "signed payment-\nstatus webhook", "payment-link request"),
+    ("openalex", "OpenAlex", "works, authors, topics", "metadata queries"),
+    ("crossref", "Crossref", "DOI metadata, retractions", "DOIs, references"),
+    ("ccf", "ccf-deadlines dataset", "deadlines, CORE / CCF ranks", None),
+    ("llm", "LLM providers", "generated text, embeddings", "prompts, paper excerpts"),
+    ("payos", "PayOS", "signed payment webhook", "payment-link request"),
     ("google", "Google OAuth / OIDC", "identity token", "sign-in request"),
     ("orcid", "ORCID", "ORCID iD, public record", "authorization request"),
-    ("smtp", "SMTP e-mail server", None, "notification e-mails"),
-    ("push", "Push services:\nFCM, Expo (optional)", None, "push notifications"),
+    ("smtp", "SMTP e-mail (Brevo)", None, "notification e-mails"),
+    ("push", "Push: FCM, Expo", None, "push notifications"),
     ("github", "GitHub (optional)", "manuscript files", "manuscript files"),
     ("transl", "LibreTranslate (optional)", "translated text", "titles and abstracts"),
-    ("store", "Object storage: R2 /\nCloudinary (optional)", "stored files", "uploaded files"),
+    ("store", "R2 / Cloudinary (optional)", "stored files", "uploaded files"),
 ]
 svg = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="Arial">',
        f'<rect width="{W}" height="{H}" fill="white"/>',
@@ -81,7 +79,7 @@ def edge_cell(src, tgt, label, color, y):
 
 def column(items, cx, side):
     n = len(items)
-    top, bot = 150, 1310  # rows stay where the ellipse is wide
+    top, bot = 110, 1240  # rows stay where the ellipse is wide
     step = (bot - top) / n
     for i, (key, lab, inn, out) in enumerate(items):
         cy = top + step * (i + 0.5)
@@ -121,7 +119,7 @@ svg.append(f'<rect x="200" y="{ly}" width="24" height="16" fill="#F5F5F5" stroke
 svg.append(f'<line x1="400" y1="{ly+8}" x2="450" y2="{ly+8}" stroke="{IN_C}" stroke-width="2.2"/><text x="460" y="{ly+13}" font-size="14" fill="{IN_C}">data sent to LumiGap</text>')
 svg.append(f'<line x1="640" y1="{ly+8}" x2="690" y2="{ly+8}" stroke="{OUT_C}" stroke-width="2.2"/><text x="700" y="{ly+13}" font-size="14" fill="{OUT_C}">data sent by LumiGap</text>')
 svg.append(f'<text x="60" y="{ly+40}" font-size="14" fill="#555">Arrows carry data, not actions. Users work through the web app or the mobile app. Internal parts (clients, API, workers,</text>')
-svg.append(f'<text x="60" y="{ly+60}" font-size="14" fill="#555">AI reviewer, compiler, database, queue) are inside the black box and not shown. Source: code on main 85fd442e.</text>')
+svg.append(f'<text x="60" y="{ly+60}" font-size="14" fill="#555">AI reviewer, compiler, database, queue) are inside the black box and not shown. Source: code on main 843652a3.</text>')
 svg.append("</svg>")
 open(os.path.join(OUT, "R1_Context_Diagram.svg"), "w", encoding="utf8").write("\n".join(svg))
 xml = ('<mxfile host="app.diagrams.net"><diagram name="Context diagram" id="ctx"><mxGraphModel dx="1600" dy="1000" grid="1" '
