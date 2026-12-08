@@ -34,7 +34,7 @@ export function inferContributionCategoryFromRoles(roles: readonly CreditRole[])
   return "EXECUTION_VALIDATION";
 }
 
-export type ContributionArtifactLink = WorkspaceLink | { kind: "TASK" | "SUBMISSION" | "SUBMISSION_REVISION" | "HUMAN_REVIEW" | "SYNTHESIS" | "RESEARCH_DECISION" | "PROJECT_ACTIVITY"; id: string };
+export type ContributionArtifactLink = WorkspaceLink | { kind: "RESEARCH_OUTPUT_VERSION" | "TASK" | "SUBMISSION" | "SUBMISSION_REVISION" | "HUMAN_REVIEW" | "SYNTHESIS" | "RESEARCH_DECISION" | "PROJECT_ACTIVITY"; id: string };
 /** Exact original action, independently of supporting artifacts. Stored in existing declaration history. */
 export type ContributionSourceRecord = { kind: "PROJECT_ACTIVITY" | "HUMAN_REVIEW" | "MENTOR_FEEDBACK" | "SYNTHESIS"; id: string };
 export interface ResolvedContributionArtifactRef {
@@ -130,6 +130,11 @@ export interface ContributorOrcidReference {
 export interface ResearchContributionProfile extends WorkspacePerson {
   participantKind: "MEMBER" | "MENTOR"; recordCount: number; suggestedRoles: CreditRole[];
   orcid?: ContributorOrcidReference;
+}
+export interface ContributionFilterPerson {
+  id: string;
+  name: string;
+  formerMember: boolean;
 }
 export interface ResearchContributionResult extends WorkspacePage<ResearchContributionRecord> {
   profiles: ResearchContributionProfile[];

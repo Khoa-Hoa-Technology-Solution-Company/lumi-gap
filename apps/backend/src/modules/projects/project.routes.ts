@@ -5,7 +5,10 @@ import { researchClassificationSchema } from "../taxonomy/research-classificatio
 import { mentorshipApplicationsRouter } from "./mentorship-applications.routes.js";
 import { mentorshipApplicationsService } from "./mentorship-applications.service.js";
 import { applicationPageSchema } from "./dto/mentorship-application.schema.js";
-import { Router } from "express";
+import { Router, type Request } from "express";
+import { uploadResearchOutput } from "../../common/middleware/upload.js";
+import { AppError } from "../../common/exceptions/app-error.js";
+import { withWorkspace } from "./workspace-access.js";
 import { isMentorDiscoveryBrief } from "@trend/shared-types";
 import { projectContributionsRouter } from "./project-contributions.routes.js";
 import {
@@ -24,7 +27,9 @@ import {
   updateProjectSchema,
   teamQuerySchema,
   projectDirectoryQuerySchema,
+  publicParticipationSchema,
 } from "./project.controller.js";
+import { projectService } from "./project.service.js";
 import { optionalAuth, requireAuth } from "../../common/middleware/auth.js";
 import { requireResearchWorkflow } from "../authorization/authorization.middleware.js";
 import { validate } from "../../common/middleware/validate.js";
@@ -185,11 +190,17 @@ projectRouter.get("/academic-support/opportunities", requireAuth, requireResearc
 projectRouter.get("/academic-support/opportunities/:id", requireAuth, requireResearchWorkflow, validate(paramIdSchema, "params"), projectMentorshipController.opportunityDossier);
 projectRouter.use("/academic-support/content", mentorshipContentRouter);
 projectRouter.get("/trash", requireAuth, requireResearchWorkflow, projectController.listTrash);
+const projectWriteLimiter = createRateLimiter("projects:membership-writes", { windowMs: 60 * 60 * 1000, limit: 60, keyGenerator: req => req.user!.sub, standardHeaders: true, legacyHeaders: false });
+projectRouter.put("/:id/public-participation", requireAuth, projectWriteLimiter, validate(paramIdSchema, "params"), async (req, res) => {
+  const { allowed } = publicParticipationSchema.parse(req.body);
+  await projectService.setPublicParticipation(String(req.params.id), req.user!.sub, allowed);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.status(204).send();
+});
 projectRouter.get("/:id", optionalAuth, validate(paramIdSchema, "params"), projectController.getProjectById);
 projectRouter.use(requireAuth, requireResearchWorkflow);
 projectRouter.use("/:id/mentorship-applications", mentorshipApplicationsRouter);
 
-const projectWriteLimiter = createRateLimiter("projects:membership-writes", { windowMs: 60 * 60 * 1000, limit: 60, keyGenerator: req => req.user!.sub, standardHeaders: true, legacyHeaders: false });
 projectRouter.post("/", projectWriteLimiter, validate(createProjectSchema, "body"), projectController.createProject);
 projectRouter.get("/", validate(projectDirectoryQuerySchema, "query"), projectController.getProjectsByUser);
 projectRouter.get("/invitations/mine", validate(projectDirectoryQuerySchema, "query"), projectController.listMyInvitations);
@@ -244,6 +255,18 @@ projectRouter.post("/:id/publication-outcomes", projectWriteLimiter, validate(pa
 
 // End-to-End Research Outputs, Publication Attempts, DOI Lookup & Closeout
 const outputParams = paramIdSchema.extend({ outputId: z.string().uuid() });
+const downloadQuery = z.object({ version: z.coerce.number().int().positive().optional() }).strict();
+const outputUploads = createRateLimiter("projects:research-output-uploads", { windowMs: 3600000, max: 30, keyGenerator: req => req.user!.sub });
+function readOutputBody(req: Request) {
+  if (!req.is("multipart/form-data")) return req.body;
+  try { return JSON.parse(req.body.payload); } catch { throw AppError.badRequest("Include the output metadata as a JSON payload"); }
+}
+async function checkOutputWrite(req: Request, _res: import("express").Response, next: import("express").NextFunction) {
+  await withWorkspace(String(req.params.id), req.user!.sub, {}, async ({ project }) => {
+    if (project.status === "ARCHIVED") throw AppError.conflict("Archived projects are read-only");
+  });
+  next();
+}
 const attemptParams = paramIdSchema.extend({ attemptId: z.string().uuid() });
 const relParams = paramIdSchema.extend({ relationshipId: z.string().uuid() });
 
@@ -256,22 +279,23 @@ projectRouter.get("/:id/research-outputs", validate(paramIdSchema, "params"), as
       {
         kind: typeof req.query.kind === "string" ? req.query.kind : undefined,
         search: typeof req.query.search === "string" ? req.query.search : undefined,
+        provenance: typeof req.query.provenance === "string" ? req.query.provenance : undefined,
         includeArchived: req.query.includeArchived === "true",
       },
       req.user?.role,
     ),
   });
 });
-projectRouter.post("/:id/research-outputs", projectWriteLimiter, validate(paramIdSchema, "params"), validate(createResearchOutputSchema), async (req, res) => {
+projectRouter.post("/:id/research-outputs", outputUploads, validate(paramIdSchema, "params"), checkOutputWrite, uploadResearchOutput, async (req, res) => {
   res.status(201).json({
     success: true,
-    data: await researchOutputService.create(String(req.params.id), req.user!.sub, req.body),
+    data: await researchOutputService.create(String(req.params.id), req.user!.sub, createResearchOutputSchema.parse(readOutputBody(req)), req.file),
   });
 });
-projectRouter.post("/:id/research-outputs/:outputId/versions", projectWriteLimiter, validate(outputParams, "params"), validate(addResearchOutputVersionSchema), async (req, res) => {
+projectRouter.post("/:id/research-outputs/:outputId/versions", outputUploads, validate(outputParams, "params"), checkOutputWrite, uploadResearchOutput, async (req, res) => {
   res.status(201).json({
     success: true,
-    data: await researchOutputService.addVersion(String(req.params.id), req.user!.sub, String(req.params.outputId), req.body),
+    data: await researchOutputService.addVersion(String(req.params.id), req.user!.sub, String(req.params.outputId), addResearchOutputVersionSchema.parse(readOutputBody(req)), req.file),
   });
 });
 projectRouter.patch("/:id/research-outputs/:outputId", projectWriteLimiter, validate(outputParams, "params"), validate(updateResearchOutputSchema), async (req, res) => {
@@ -280,17 +304,17 @@ projectRouter.patch("/:id/research-outputs/:outputId", projectWriteLimiter, vali
     data: await researchOutputService.updateMetadata(String(req.params.id), req.user!.sub, String(req.params.outputId), req.body),
   });
 });
-projectRouter.get("/:id/research-outputs/:outputId/download", validate(outputParams, "params"), async (req, res) => {
-  const versionNumber = req.query.version ? Number(req.query.version) : undefined;
-  res.json({
-    success: true,
-    data: await researchOutputService.getAuthorizedDownloadUrl(
-      String(req.params.id),
-      req.user!.sub,
-      String(req.params.outputId),
-      Number.isFinite(versionNumber) ? versionNumber : undefined,
-      req.user?.role,
-    ),
+projectRouter.get("/:id/research-outputs/:outputId/download", validate(outputParams, "params"), validate(downloadQuery, "query"), async (req, res) => {
+  const { bytes, fileName } = await researchOutputService.download(
+    String(req.params.id), req.user!.sub, String(req.params.outputId),
+    req.query.version === undefined ? undefined : Number(req.query.version),
+  );
+  res.attachment(fileName).type("application/octet-stream")
+    .set({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" }).send(bytes);
+});
+projectRouter.get("/:id/outcome-references", validate(paramIdSchema, "params"), async (req, res) => {
+  res.set("Cache-Control", "private, no-store").json({
+    success: true, data: await researchOutputService.references(String(req.params.id), req.user!.sub),
   });
 });
 
@@ -315,7 +339,10 @@ projectRouter.patch("/:id/publication-attempts/:attemptId", projectWriteLimiter,
 projectRouter.post("/:id/publication-outcomes/lookup-doi", projectWriteLimiter, validate(paramIdSchema, "params"), validate(lookupDoiSchema), async (req, res) => {
   res.json({
     success: true,
-    data: await researchPublicationOutcomeService.lookupDoiMetadata(req.body.doi),
+    data: await withWorkspace(String(req.params.id), req.user!.sub, {}, async ({ project }) => {
+      if (project.externalLookupPolicy === "LOCAL_CORPUS_ONLY") throw AppError.forbidden("External metadata lookup is disabled for this project");
+      return researchPublicationOutcomeService.lookupDoiMetadata(req.body.doi);
+    }),
   });
 });
 

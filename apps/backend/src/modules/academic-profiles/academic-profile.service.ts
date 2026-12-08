@@ -17,9 +17,6 @@ import {
   type AcademicReviewType,
   type CompactAcademicProfile,
   type PrimaryPosition,
-  type ProfilePortfolio,
-  type ProfilePortfolioContribution,
-  type ProfilePortfolioProject,
   type PublicAcademicProfile,
   type ResearchSupportType,
   type VerificationStatus,
@@ -34,6 +31,7 @@ import { notificationService } from "../notifications/notification.service.js";
 import { notificationText } from "../notifications/notification-messages.js";
 import { mapAcademicIdentity, visibleAcademicIdentityLinks } from "./academic-identity.service.js";
 import { orcidImportService } from "./orcid-import.service.js";
+import { buildSafePortfolio } from "./academic-portfolio.service.js";
 import type { LecturerListQueryInput, UpdateAcademicProfileDetailsInput, VerificationDecisionInput, VerificationRequestInput } from "./dto/academic-profile.schema.js";
 import { isValidPublicHandle, isValidResolvablePublicHandle, normalizePublicHandle } from "./public-handle.js";
 import { verificationEvidenceStorage } from "./verification-evidence-storage.service.js";
@@ -87,202 +85,6 @@ function stringArray(value: unknown): string[] { return Array.isArray(value) ? v
 function readStoredResearchMethods(value: unknown): string[] {
   const raw = record(value);
   return stringArray(raw.researchMethods);
-}
-async function buildSafePortfolio(
-  userId: string,
-  viewerIsOwner: boolean,
-  options?: { verifiedLecturer?: boolean },
-): Promise<ProfilePortfolio> {
-  const prisma = getPrisma();
-  const [ownedProjects, memberships, allMentorRelations, confirmedContributions, profileRow] = await Promise.all([
-    prisma.project.findMany({
-      where: {
-        ownerId: userId,
-        deletedAt: null,
-        ...(!viewerIsOwner ? { visibility: { in: ["PUBLIC", "PUBLIC_SUMMARY"] } } : {}),
-      },
-      select: { id: true, legacyMongoId: true, title: true, description: true, researchField: true, status: true, visibility: true, createdAt: true, updatedAt: true },
-      orderBy: { updatedAt: "desc" },
-      take: 15,
-    }),
-    prisma.projectMember.findMany({
-      where: { userId, status: "ACTIVE" },
-      select: { projectId: true, role: true, joinedAt: true },
-      orderBy: { joinedAt: "desc" },
-      take: 20,
-    }),
-    prisma.mentorRelationship.findMany({
-      where: { mentorUserId: userId },
-      select: { projectId: true, mentorRole: true, status: true, startedAt: true, endedAt: true, updatedAt: true },
-      orderBy: { startedAt: "desc" },
-      take: 40,
-    }),
-    prisma.projectContributionProposal.findMany({
-      where: {
-        contributorId: userId,
-        status: "CONFIRMED",
-        ...(!viewerIsOwner ? { visibility: "PUBLIC" } : {}),
-      },
-      select: { id: true, projectId: true, title: true, description: true, roles: true, category: true, workDate: true, confirmedAt: true, visibility: true },
-      orderBy: [{ workDate: "desc" }, { createdAt: "desc" }],
-      take: 20,
-    }),
-    prisma.academicProfile.findUnique({
-      where: { userId },
-      select: { academicRole: true, supportAvailability: true },
-    }),
-  ]);
-
-  const mentorRelations = allMentorRelations.filter(r => r.status === "ACTIVE");
-  const ownedIds = new Set(ownedProjects.map(p => p.id));
-  const extraProjectIds = [...new Set([
-    ...memberships.map(m => m.projectId),
-    ...allMentorRelations.map(r => r.projectId),
-    ...confirmedContributions.map(c => c.projectId),
-  ])].filter(id => !ownedIds.has(id));
-
-  const extraProjects = extraProjectIds.length
-    ? await prisma.project.findMany({
-        where: {
-          id: { in: extraProjectIds },
-          deletedAt: null,
-        },
-        select: { id: true, legacyMongoId: true, title: true, description: true, researchField: true, status: true, visibility: true, createdAt: true, updatedAt: true },
-      })
-    : [];
-
-  const allLiveProjectById = new Map([...ownedProjects, ...extraProjects].map(p => [p.id, p]));
-  const projectById = new Map(
-    [...allLiveProjectById.values()]
-      .filter(p => viewerIsOwner || p.visibility === "PUBLIC" || p.visibility === "PUBLIC_SUMMARY")
-      .map(p => [p.id, p]),
-  );
-  const projects: ProfilePortfolioProject[] = [];
-  const seenProjects = new Set<string>();
-
-  const pushProject = (projectId: string, role: ProfilePortfolioProject["role"], joinedAt?: Date | null) => {
-    if (seenProjects.has(projectId)) return;
-    const p = projectById.get(projectId);
-    if (!p) return;
-    seenProjects.add(projectId);
-    const vis = p.visibility === "PUBLIC" || p.visibility === "PUBLIC_SUMMARY" ? p.visibility : "PRIVATE";
-    const pubId = publicDatabaseId(p);
-    projects.push({
-      projectId: pubId,
-      title: p.title,
-      role,
-      description: p.description?.slice(0, 240) || undefined,
-      researchField: p.researchField || undefined,
-      status: p.status,
-      visibility: vis,
-      joinedAt: (joinedAt ?? p.createdAt).toISOString(),
-      href: `/projects/${pubId}`,
-    });
-  };
-
-  for (const p of ownedProjects) pushProject(p.id, "OWNER", p.createdAt);
-  for (const m of memberships) pushProject(m.projectId, m.role === "OWNER" ? "OWNER" : "COLLABORATOR", m.joinedAt);
-  for (const r of mentorRelations) pushProject(r.projectId, "MENTOR", r.startedAt);
-
-  const contributions: ProfilePortfolioContribution[] = confirmedContributions.flatMap(item => {
-    const p = projectById.get(item.projectId);
-    if (!p) return []; // Strictly omits contributions tied to private/deleted projects for public viewers
-    const vis = item.visibility === "PUBLIC" ? "PUBLIC" : "PRIVATE";
-    if (!viewerIsOwner && vis !== "PUBLIC") return [];
-    return [{
-      id: item.id,
-      projectId: publicDatabaseId(p),
-      projectTitle: p.title,
-      title: item.title || item.description.slice(0, 100),
-      description: item.description,
-      roles: item.roles,
-      category: item.category,
-      workDate: item.workDate.toISOString(),
-      confirmedAt: item.confirmedAt?.toISOString(),
-      visibility: vis,
-    }];
-  });
-
-  // Privacy-safe mentoring transparency summary (only for lecturers or users with mentorship history)
-  let mentoringActivity: ProfilePortfolio["mentoringActivity"] = undefined;
-  if (profileRow?.academicRole === "LECTURER" || allMentorRelations.length > 0) {
-    const support = record(profileRow?.supportAvailability);
-    const liveMentorRels = allMentorRelations.filter(r => allLiveProjectById.has(r.projectId));
-    const activeProjectIds = new Set(liveMentorRels.filter(r => r.status === "ACTIVE").map(r => r.projectId));
-    const activeProjectCount = activeProjectIds.size;
-    const endedRels = liveMentorRels.filter(r => r.status !== "ACTIVE");
-    const completedMentorshipCount = endedRels.filter(r => allLiveProjectById.get(r.projectId)?.status === "COMPLETED").length;
-    const endedMentorshipCount = endedRels.length - completedMentorshipCount;
-    const maxActiveProjects =
-      typeof support.maxActiveProjects === "number" && Number.isInteger(support.maxActiveProjects) && support.maxActiveProjects > 0
-        ? support.maxActiveProjects
-        : null;
-    const externalGroupCount =
-      typeof support.externalGroupCount === "number" && Number.isInteger(support.externalGroupCount) && support.externalGroupCount >= 0
-        ? support.externalGroupCount
-        : null;
-    const remainingSlots = maxActiveProjects !== null ? Math.max(0, maxActiveProjects - activeProjectCount) : null;
-
-    // Fetch latest submission status ONLY for publicly visible mentored projects (never leaks private project titles)
-    const visibleMentoredProjectIds = [...new Set(liveMentorRels.map(r => r.projectId))].filter(pid => projectById.has(pid));
-    const submissions = visibleMentoredProjectIds.length
-      ? await prisma.submission.findMany({
-          where: { projectId: { in: visibleMentoredProjectIds } },
-          select: { projectId: true, status: true, updatedAt: true },
-          orderBy: { updatedAt: "desc" },
-        })
-      : [];
-    const latestSubmissionByProject = new Map<string, string>();
-    for (const s of submissions) {
-      if (!latestSubmissionByProject.has(s.projectId)) latestSubmissionByProject.set(s.projectId, s.status);
-    }
-
-    const seenMentored = new Set<string>();
-    const currentProjects: NonNullable<ProfilePortfolio["mentoringActivity"]>["currentProjects"] = [];
-    for (const rel of liveMentorRels) {
-      if (seenMentored.has(rel.projectId)) continue;
-      const p = projectById.get(rel.projectId);
-      if (!p) continue; // Private projects are omitted from public list; counted only in privateActiveCount
-      seenMentored.add(rel.projectId);
-      const rawPubStatus = latestSubmissionByProject.get(rel.projectId) ?? null;
-      const safePubStatus = viewerIsOwner
-        ? rawPubStatus
-        : rawPubStatus?.toLowerCase() === "published"
-          ? "published"
-          : null;
-      currentProjects.push({
-        projectId: publicDatabaseId(p),
-        title: p.title,
-        researchField: p.researchField || undefined,
-        mentorRole: rel.mentorRole,
-        stage: p.status,
-        mentorshipStatus: rel.status === "ACTIVE" ? "ACTIVE" : p.status === "COMPLETED" ? "COMPLETED" : "ENDED",
-        publicationStatus: safePubStatus,
-        updatedAt: (rel.updatedAt ?? p.updatedAt).toISOString(),
-      });
-    }
-
-    const privateActiveCount = viewerIsOwner
-      ? [...activeProjectIds].filter(pid => !projectById.has(pid)).length
-      : 0;
-    const capacityReached = maxActiveProjects !== null && activeProjectCount >= maxActiveProjects;
-    const lecturerVerified = options?.verifiedLecturer ?? true;
-    mentoringActivity = {
-      acceptingNew: lecturerVerified && support.enabled === true && !capacityReached,
-      capacityReached,
-      activeProjectCount,
-      maxActiveProjects,
-      remainingSlots,
-      externalGroupCount: viewerIsOwner ? externalGroupCount : null,
-      completedMentorshipCount,
-      endedMentorshipCount,
-      privateActiveCount,
-      updatedAt: iso(support.updatedAt),
-      currentProjects: currentProjects.slice(0, 12),
-    };
-  }
-
-  return { projects: projects.slice(0, 15), contributions: contributions.slice(0, 15), mentoringActivity };
 }
 function safeEvidenceFileName(value: string): string {
   const leaf = value.split(/[\\/]/).pop() ?? "position-evidence.pdf";
@@ -357,7 +159,7 @@ function historySummary(action: string, details: unknown): string {
   return "Academic profile updated";
 }
 
-async function buildPrivateProfile(userId: string, context: { viewerId?: string; reviewer?: boolean } = { viewerId: userId }): Promise<AcademicProfile> {
+async function buildPrivateProfile(userId: string, context: { viewerId?: string; reviewer?: boolean; portfolioPage?: number; compact?: boolean; publicPortfolio?: boolean } = { viewerId: userId }): Promise<AcademicProfile> {
   const prisma = getPrisma();
   const user = context.reviewer ? await prisma.user.findUnique({ where: idWhere(userId) }) : await resolveUser(userId);
   if (!user) throw AppError.notFound("Academic profile not found");
@@ -393,6 +195,13 @@ async function buildPrivateProfile(userId: string, context: { viewerId?: string;
     affiliationVerificationStatus: status(profile.affiliationStatus), positionVerificationStatus: status(profile.positionStatus),
     startYear: profile.affiliationStartYear ?? undefined, isCurrent: true, isPrimary: true,
   };
+  const featuredWorks = await resolveFeaturedWorks((await visibleOrcidFeaturedWorks(
+    prisma, works, [{ id: profile.id, userId: user.id }], context.viewerId === publicUserId ? user.id : context.viewerId,
+  )).map(work => ({
+    kind: work.kind as AcademicFeaturedWork["kind"], paperId: work.paperId ?? undefined, projectId: work.projectId ?? undefined,
+    submissionId: work.submissionId ?? undefined, reportId: work.reportId ?? undefined, gapId: work.gapId ?? undefined,
+    doi: work.doi ?? undefined, title: work.title ?? undefined, year: work.year ?? undefined, source: work.source as AcademicFeaturedWork["source"],
+  })), context.viewerId);
   return {
     id: publicDatabaseId(profile), userId: publicUserId, points: Math.max(0, user.points), publicHandle: profile.publicHandle ?? undefined,
     ...(profile.academicRestrictionCaseId && (context.reviewer || context.viewerId === user.id) ? { academicSafety: { restricted: true as const, caseId: profile.academicRestrictionCaseId } } : {}),
@@ -432,7 +241,7 @@ async function buildPrivateProfile(userId: string, context: { viewerId?: string;
        verificationStatus: identity.verificationStatus as AcademicIdentityLink["verificationStatus"],
        visibility: identity.visibility as AcademicIdentityLink["visibility"],
      })),
-    featuredWorks: await resolveFeaturedWorks((await visibleOrcidFeaturedWorks(prisma, works, [{ id: profile.id, userId: user.id }], context.viewerId === publicUserId ? user.id : context.viewerId)).map(work => ({ kind: work.kind as AcademicFeaturedWork["kind"], paperId: work.paperId ?? undefined, projectId: work.projectId ?? undefined, submissionId: work.submissionId ?? undefined, reportId: work.reportId ?? undefined, gapId: work.gapId ?? undefined, doi: work.doi ?? undefined, title: work.title ?? undefined, year: work.year ?? undefined, source: work.source as AcademicFeaturedWork["source"] })), context.viewerId),
+    featuredWorks,
     orcidImportedRecords: await orcidImportService.listImportedRecords(
       user.id,
       context.viewerId === publicUserId ? user.id : context.viewerId,
@@ -440,10 +249,14 @@ async function buildPrivateProfile(userId: string, context: { viewerId?: string;
     orcidSync: context.viewerId && (context.viewerId === user.id || context.viewerId === publicUserId)
       ? await orcidImportService.getSyncStatus(user.id).catch(() => null)
       : null,
-    portfolio: await buildSafePortfolio(
+    portfolio: context.compact || (context.publicPortfolio &&
+      (profile.profileVisibility === "PRIVATE" || (profile.profileVisibility === "MEMBERS_ONLY" && !context.viewerId)))
+      ? undefined : await buildSafePortfolio(
       user.id,
-      Boolean(context.viewerId && (context.viewerId === user.id || context.viewerId === publicUserId)),
-      { verifiedLecturer: (isVerifiedLecturer(user, profile) && mailbox.primaryTrusted) },
+      {
+        owner: !context.publicPortfolio && Boolean(context.viewerId && (context.viewerId === user.id || context.viewerId === publicUserId)),
+        viewerId: context.viewerId, verifiedLecturer: isVerifiedLecturer(user, profile) && mailbox.primaryTrusted, page: context.portfolioPage, featured: featuredWorks,
+      },
     ),
     supportAvailability: {
       enabled: support.enabled === true && (profile.academicRole !== "LECTURER" || (isVerifiedLecturer(user, profile) && mailbox.primaryTrusted)),
@@ -532,30 +345,30 @@ function assertVisible(profile: AcademicProfile, viewerId?: string) {
   if (profile.userId === viewerId || profile.profileVisibility === "PUBLIC" || profile.profileVisibility === "MEMBERS_ONLY" && viewerId) return;
   throw AppError.notFound("Academic profile not found");
 }
-async function publicProfile(userInput: string, viewerId?: string, options?: { preview?: "public" }) {
+async function publicProfile(userInput: string, viewerId?: string, options?: { preview?: "public"; portfolioPage?: number; compact?: boolean }) {
   const owner = await resolveUser(userInput);
   const isOwner = Boolean(viewerId && (viewerId === owner.id || viewerId === publicDatabaseId(owner)));
   const publicPreview = options?.preview === "public" && isOwner;
-  const effectiveViewerId = publicPreview ? undefined : viewerId;
-  const profile = await buildPrivateProfile(owner.id, { viewerId: effectiveViewerId });
+  const effectiveViewerId = options?.preview === "public" ? undefined : viewerId;
+  const profile = await buildPrivateProfile(owner.id, { viewerId: effectiveViewerId, portfolioPage: options?.portfolioPage, compact: options?.compact, publicPortfolio: true });
   const publicViewerId = effectiveViewerId === owner.id ? publicDatabaseId(owner) : effectiveViewerId;
   if (!publicPreview) {
     assertVisible(profile, publicViewerId);
   }
   const result = toPublicProfile(profile, publicViewerId);
   if (publicPreview && profile.profileVisibility !== "PUBLIC") {
-    return { ...result, previewNotice: profile.profileVisibility };
+    return { ...result, portfolio: undefined, ownerPublicPreview: true, previewNotice: profile.profileVisibility };
   }
-  return result;
+  return publicPreview ? { ...result, ownerPublicPreview: true } : result;
 }
 function compact(profile: PublicAcademicProfile): CompactAcademicProfile {
   return { institutionalEmailVerification: profile.institutionalEmailVerification, userId: profile.userId, publicHandle: profile.publicHandle, displayName: profile.displayName, avatarUrl: profile.avatarUrl, academicRole: profile.academicRole ?? academicRoleForPosition(profile.primaryPosition ?? positionFromLegacy(profile.academicType)), programMajor: profile.academicRole === "STUDENT" || profile.academicType === "student" ? profile.affiliation.programName : undefined, currentPosition: profile.academicRole === "STUDENT" || profile.academicType === "student" ? undefined : profile.positionTitle, affiliationVerification: profile.affiliation.affiliationVerificationStatus, fptAffiliationVerified: profile.affiliation.hostInstitution === true && profile.affiliation.isCurrent === true && profile.affiliation.affiliationVerificationStatus === "VERIFIED", positionVerification: profile.verificationStatuses?.position, academicTitle: profile.academicTitle, institutionName: profile.affiliation.institutionName, verificationStatus: profile.verificationStatus, expertiseAreas: profile.expertiseAreas, supportAvailable: profile.supportAvailability.enabled, reviewAvailable: profile.reviewAvailability.enabled };
 }
 
 export const academicProfileService = {
-  async getMine(userId: string) { return buildPrivateProfile(userId); },
-  async getPublic(userId: string, viewerId?: string, options?: { preview?: "public" }) { return publicProfile(userId, viewerId, options); },
-  async getPublicByHandle(handle: string, viewerId?: string, options?: { preview?: "public" }) {
+  async getMine(userId: string, portfolioPage?: number) { return buildPrivateProfile(userId, { viewerId: userId, portfolioPage }); },
+  async getPublic(userId: string, viewerId?: string, options?: { preview?: "public"; portfolioPage?: number }) { return publicProfile(userId, viewerId, options); },
+  async getPublicByHandle(handle: string, viewerId?: string, options?: { preview?: "public"; portfolioPage?: number }) {
     const normalized = normalizePublicHandle(handle);
     if (!isValidResolvablePublicHandle(normalized)) throw AppError.notFound("Academic profile not found");
     const prisma = getPrisma();
@@ -584,7 +397,7 @@ export const academicProfileService = {
     await auditService.log("academic_profile.public_handle.updated", { userId: user.id, targetTableName: "academic_profiles", targetRecordId: current.id, details: { previousHandle: current.publicHandle, newHandle: handle } });
     return buildPrivateProfile(user.id);
   },
-  async getCompact(userId: string, viewerId?: string) { return compact(await publicProfile(userId, viewerId)); },
+  async getCompact(userId: string, viewerId?: string) { return compact(await publicProfile(userId, viewerId, { compact: true })); },
 
   async updateMine(userId: string, input: UpdateAcademicProfileDetailsInput) {
     const prisma = getPrisma(), user = await resolveUser(userId);

@@ -39,7 +39,7 @@ describe("scientificIntegrityService.verifyCitation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockState.ledgerCalls = [];
-    const longKey = "reference".repeat(9);
+    const longKey = "citation_key_".repeat(6);
     const texState = Buffer.from(sourceState(`\\section{Intro}\nSee \\cite{demo2026feedback,${longKey}}.\n`));
     const bibState = Buffer.from(sourceState(`@article{demo2026feedback, title={Demo}, year={2026}}\n`));
     mockState.tx = {
@@ -59,7 +59,7 @@ describe("scientificIntegrityService.verifyCitation", () => {
   });
 
   it("uses resolved context.actorId UUID (never raw 24-char legacy Mongo actorId) and caps entityId at 64 chars", async () => {
-    const longKey = "reference".repeat(9);
+    const longKey = "citation_key_".repeat(6);
     expect(longKey.length).toBeGreaterThan(64);
 
     await scientificIntegrityService.verifyCitation(LEGACY_PROJECT_ID, LEGACY_ACTOR_ID, {

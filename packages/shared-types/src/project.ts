@@ -973,7 +973,77 @@ export interface ProjectActivity {
   createdAt: string;
 }
 
+export interface PublicProjectSettings {
+  keywords: string[];
+  objectives: string[];
+  questions: string[];
+  outcomes: string;
+  showTeamCounts: boolean;
+  outputs: { id: string; versionId: string; exposure: "METADATA" | "LINK"; description: string; publishFrom?: string }[];
+  publications: { id: string; version: number; publishFrom?: string }[];
+}
+
+export interface PublicResearchOutput {
+  id: string;
+  versionId: string;
+  title: string;
+  kind: string;
+  description?: string;
+  versionLabel: string;
+  storageKind?: string;
+  provenance?: "TEAM_CREATED" | "DERIVED_PROCESSED" | "EXTERNAL_SOURCE";
+  license?: string;
+  doi?: string;
+  commitSha?: string;
+  href?: string;
+  exposure: "METADATA" | "LINK" | "PRIVATE";
+  contributors?: { name: string; href: string }[];
+}
+
+export type ResearchPublicationType = "JOURNAL_ARTICLE" | "CONFERENCE_PAPER" | "WORKSHOP_PAPER" | "BOOK_CHAPTER" | "PREPRINT" | "DATASET" | "RESEARCH_SOFTWARE" | "TECHNICAL_REPORT" | "UNPUBLISHED_MANUSCRIPT" | "OTHER";
+
+export interface ResearchPortfolioPublication {
+  id: string;
+  title: string;
+  type: ResearchPublicationType;
+  year?: number;
+  venue?: string;
+  authors?: string[];
+  doi?: string;
+  href?: string;
+  sources: string[];
+  metadataVerification: "EXTERNAL_METADATA" | "SELF_DECLARED";
+  authorship?: "ORCID_ASSERTION" | "IDENTIFIER_MATCH";
+}
+
+export interface PublicProjectTeamCounts {
+  members: number;
+  formerMembers: number;
+  mentors: number;
+  formerMentors: number;
+}
+
+export interface PublicResearchProject {
+  completedAt?: string;
+  keywords: string[];
+  objectives: string[];
+  questions: string[];
+  outcomes: string;
+  teamCounts?: PublicProjectTeamCounts;
+  team: {
+    name: string;
+    href: string;
+    avatarUrl?: string;
+    role: "OWNER" | "MEMBER" | "COLLABORATOR" | "FORMER_MEMBER" | "MENTOR" | "FORMER_MENTOR";
+    creditRoles: string[];
+  }[];
+  outputs: PublicResearchOutput[];
+  publications: ResearchPortfolioPublication[];
+}
+
 export interface IProject {
+  publicResearch?: PublicResearchProject;
+  publicSettings?: PublicProjectSettings;
   researchClassification?: import("./research-classification.js").ResearchClassification;
   _id: string;
   title: string;
@@ -1055,6 +1125,7 @@ export interface CreateProjectRequest {
 }
 
 export interface UpdateProjectRequest {
+  publicSettings?: PublicProjectSettings;
   researchClassification?: import("./research-classification.js").ResearchClassificationInput;
   title?: string;
   description?: string;
@@ -1314,7 +1385,7 @@ export interface ProjectTeamChatMessage {
 /** References never grant access; resolve their display metadata through the project API. */
 export interface ProjectChatReference { kind: "PAPER" | "TASK" | "MANUSCRIPT_SNAPSHOT" | "SUBMISSION_REVISION"; id: string }
 export interface ProjectChatReferenceCard extends ProjectChatReference {
-  title: string; subtitle?: string; status?: string; version?: number; href: string;
+  title: string; subtitle?: string; status?: string; version?: number; href: string; paperHref?: string;
 }
 
 export interface SendProjectTeamChatMessageRequest {

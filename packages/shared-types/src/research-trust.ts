@@ -326,6 +326,8 @@ export interface PersonalContributionRecord {
     recommendation?: string | null;
     reviewStatus?: string | null;
     commentExcerpt?: string | null;
+    overallComment?: string | null;
+    weightedScore?: number | null;
     keyStrengths?: string | null;
     keyConcerns?: string | null;
     submittedAt: string;
@@ -339,7 +341,16 @@ export interface PersonalContributionRecord {
   privacyRedacted: boolean;
 }
 
+export type MentorshipHistoryStatus = "ACTIVE" | "COMPLETED" | "ENDED_EARLY" | "ENDED";
+
+export interface PersonalMentorshipRecord {
+  status: MentorshipHistoryStatus;
+  startedAt: string;
+  endedAt?: string;
+}
+
 export interface GlobalPersonalContributionProjectSummary {
+  mentorships?: PersonalMentorshipRecord[];
   projectId: string;
   title: string;
   membershipStatus: "OWNER" | "ACTIVE" | "REMOVED" | "LEFT" | "ADVISOR" | "HISTORICAL";
@@ -384,6 +395,7 @@ export interface GlobalPersonalContributionsView {
 }
 
 export interface PersonalContributionHistoryExport {
+  mentorships?: PersonalMentorshipRecord[];
   schemaVersion: "LUMIGAP_CONTRIBUTION_EVIDENCE_V1";
   projectId: string;
   projectTitle: string;
@@ -835,6 +847,8 @@ export type ResearchOutputKind =
   | "SOURCE_CODE"
   | "EXPERIMENT_RESULT"
   | "NOTEBOOK"
+  | "AI_MODEL"
+  | "RESEARCH_SOFTWARE"
   | "FIGURE_TABLE"
   | "RESEARCH_REPORT"
   | "MANUSCRIPT_ARTIFACT"
@@ -846,16 +860,37 @@ export type ResearchOutputProvenance = "TEAM_CREATED" | "EXTERNAL_SOURCE" | "DER
 
 export type ResearchOutputAccessLevel = "PROJECT_PRIVATE" | "RESTRICTED_METADATA_ONLY" | "EXTERNAL_PUBLIC";
 
+export type ResearchOutputInternalRef = {
+  kind: "MANUSCRIPT" | "MANUSCRIPT_SNAPSHOT" | "REPORT" | "EVIDENCE";
+  id: string;
+  version?: number;
+  workspaceId?: string;
+};
+
+export interface ResearchOutputRelatedVersion {
+  kind: "TASK" | "MILESTONE" | "EVIDENCE" | "CONTRIBUTION" | "QUESTION" | "MANUSCRIPT_SNAPSHOT";
+  id: string;
+  title: string;
+  version: number;
+}
+
 export interface ResearchOutputLinkedRefs {
   taskIds?: string[];
   researchQuestionIds?: string[];
   manuscriptIds?: string[];
   snapshotIds?: string[];
   contributionIds?: string[];
-  parentOutputVersions?: Array<{ outputId: string; versionLabel: string }>;
+  milestoneIds?: string[];
+  evidenceIds?: string[];
+  versions?: ResearchOutputRelatedVersion[];
+  parentOutputVersions?: Array<{ outputId: string; versionLabel?: string; versionId?: string }>;
 }
 
 export interface ResearchOutputVersionItem {
+  versionId?: string;
+  referenceState?: "VERIFIED_IMMUTABLE" | "VERSIONED_UNVERIFIED" | "MUTABLE";
+  internalRef?: ResearchOutputInternalRef | null;
+  linkedRefs?: ResearchOutputLinkedRefs;
   versionNumber: number;
   versionLabel: string;
   storageKind: ResearchOutputStorageKind;
@@ -875,7 +910,6 @@ export interface ResearchOutputVersionItem {
     contentType: string;
     sizeBytes: number;
     checksumSha256: string;
-    storageKey: string;
   } | null;
   changeNote?: string | null;
   addedBy: WorkspacePerson;
@@ -894,6 +928,9 @@ export interface ResearchOutputItem {
   archived: boolean;
   addedBy: WorkspacePerson;
   contributorIds: string[];
+  contributors?: WorkspacePerson[];
+  canAddVersion?: boolean;
+  canDownload?: boolean;
   linkedRefs: ResearchOutputLinkedRefs;
   currentVersion: ResearchOutputVersionItem;
   versions: ResearchOutputVersionItem[];
@@ -911,6 +948,28 @@ export type PublicationAttemptStatus =
   | "REJECTED"
   | "WITHDRAWN"
   | "PUBLISHED";
+
+export const publicationStatusTransitions: Record<PublicationAttemptStatus, readonly PublicationAttemptStatus[]> = {
+  NOT_SUBMITTED: ["SUBMITTED", "WITHDRAWN"],
+  SUBMITTED: ["UNDER_REVIEW", "REVISION_REQUESTED", "ACCEPTED", "REJECTED", "WITHDRAWN", "PUBLISHED"],
+  UNDER_REVIEW: ["REVISION_REQUESTED", "ACCEPTED", "REJECTED", "WITHDRAWN"],
+  REVISION_REQUESTED: ["RESUBMITTED", "REJECTED", "WITHDRAWN"],
+  RESUBMITTED: ["UNDER_REVIEW", "REVISION_REQUESTED", "ACCEPTED", "REJECTED", "WITHDRAWN"],
+  ACCEPTED: ["PUBLISHED", "WITHDRAWN"],
+  REJECTED: [],
+  WITHDRAWN: [],
+  PUBLISHED: [],
+};
+
+export interface PublicationAttemptEvent {
+  version: number;
+  status: PublicationAttemptStatus;
+  snapshotId: string | null;
+  occurredAt: string;
+  recordedAt: string;
+  recordedBy: WorkspacePerson;
+  note: string | null;
+}
 
 export interface PublicationAuthorshipComparison {
   status: "MATCHED" | "MISMATCH" | "NO_ATTRIBUTED_SNAPSHOT" | "NO_PUBLISHED_AUTHORS";
@@ -939,7 +998,15 @@ export interface PublicationAttemptItem {
   publishedTitle?: string | null;
   publishedAt?: string | null;
   publishedAuthors?: string[];
-  verificationState: "SELF_DECLARED" | "EXTERNAL_METADATA" | "VERIFIED";
+  version?: number;
+  canManage?: boolean;
+  history?: PublicationAttemptEvent[];
+  acceptedAt?: string | null;
+  publicationUrl?: string | null;
+  evidenceVersionIds?: string[];
+  corpusPaperId?: string;
+  suggestAcademicProfile?: boolean;
+  verificationState: "SELF_DECLARED" | "EVIDENCE_ATTACHED" | "EXTERNAL_METADATA" | "VERIFIED";
   metadataSource?: "USER" | "CROSSREF" | "OPENALEX" | null;
   authorshipComparison?: PublicationAuthorshipComparison | null;
   recordedBy: WorkspacePerson;
@@ -947,6 +1014,7 @@ export interface PublicationAttemptItem {
 }
 
 export type ResearchCompletionOutcome =
+  | "COMPLETED"
   | "COMPLETED_PUBLISHED"
   | "COMPLETED_UNDER_REVIEW"
   | "COMPLETED_UNPUBLISHED"
@@ -964,6 +1032,7 @@ export interface ResearchCompletionReadiness {
   verifiedAttributionCount: number;
   contributionCount: number;
   pendingContributionCount: number;
+  incompleteTaskCount?: number;
   activeMentorshipCount: number;
   completedMentorshipCount: number;
   publicationAttemptCount: number;
@@ -971,6 +1040,7 @@ export interface ResearchCompletionReadiness {
   openIntegrityCaseCount: number;
   purgeHoldBlocked: boolean;
   latestCompletionRecord: ResearchCompletionRecordView | null;
+  completionHistory?: ResearchCompletionRecordView[];
   notices: string[];
 }
 
@@ -979,6 +1049,7 @@ export interface ResearchCompletionRecordView {
   projectId: string;
   outcome: ResearchCompletionOutcome;
   summary: string;
+  limitations?: string | null;
   recordedBy: WorkspacePerson;
   recordedAt: string;
   projectStatusAfter: string;

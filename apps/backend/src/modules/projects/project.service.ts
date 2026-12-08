@@ -35,6 +35,7 @@ import {
 } from "./project-workspace.rules.js";
 import { dispatchProjectInvitation, queueProjectInvitation } from "./project-invitation-delivery.js";
 import { lockProjectAccounts, authorizeProjectTransaction, assertActiveProjectAccount } from "./project-transaction.js";
+import { batchPublicProjectResearch, isPublicResearchProject, publicParticipationEvent, readPublicProjectSettings, writePublicProjectSettings } from "./public-research-project.js";
 import { workspaceNotify, type WorkspaceContext } from "./workspace-access.js";
 import { getProjectPurgeHoldStatus, purgeProjectRecord } from "./project-purge.js";
 import { researchLedgerService } from "../audit/research-ledger.service.js";
@@ -186,45 +187,29 @@ async function invitationPreview(invitation: Awaited<ReturnType<typeof invitatio
   };
 }
 
-export function resolvePublicReadme(
-  row: { description?: string | null; publicSummary?: string | null },
-  plan?: { problem?: string | null; version?: number | null } | null,
-): string | undefined {
-  const rawReadme = plan?.problem?.trim() ?? "";
-  if (!rawReadme) return undefined;
-  const rawDescription = row.description?.trim() ?? "";
-  const rawPublicSummary = row.publicSummary?.trim() ?? "";
-  // On project creation, research_plans.problem is seeded from projects.description.
-  // If the team has not written a README separately and explicitly published a different
-  // publicSummary, keep the untouched initial description private.
-  const isUneditedPrivateSeed =
-    (plan?.version ?? 1) <= 1
-    && Boolean(rawDescription)
-    && rawReadme === rawDescription
-    && rawPublicSummary !== rawDescription;
-  if (isUneditedPrivateSeed) return undefined;
-  return plan!.problem!;
-}
-
-async function hydrate(row: Awaited<ReturnType<typeof resolveProject>>, viewerId?: string, publicSummary = false) {
-  const prisma = getPrisma();
-  if (publicSummary) {
-    const plan = typeof prisma.researchPlan?.findUnique === "function"
-      ? await prisma.researchPlan.findUnique({ where: { projectId: row.id }, select: { problem: true, version: true } }).catch(() => null)
-      : null;
-    const publicReadme = resolvePublicReadme(row, plan);
+async function hydratePublicProject(projectId: string) {
+  return getPrisma().$transaction(async tx => {
+    const row = await tx.project.findUnique({
+      where: whereId(projectId),
+      select: { id: true, legacyMongoId: true, ownerId: true, title: true, publicSummary: true, researchField: true,
+        researchAreas: true, status: true, visibility: true, createdAt: true, deletedAt: true },
+    });
+    if (!row || !isPublicResearchProject(row)) throw AppError.notFound("Project not found");
+    const publicResearch = (await batchPublicProjectResearch(tx, [row])).get(row.id);
     return {
       _id: publicDatabaseId(row), title: row.title, description: row.publicSummary ?? undefined,
-      publicSummary: row.publicSummary ?? undefined,
-      ...(publicReadme ? { publicReadme } : {}),
-      researchField: row.researchAreas[0], researchAreas: row.researchAreas,
-      status: row.status, visibility: row.visibility, isPublicSummary: true,
-      ownerId: "", owner: undefined, accessRole: undefined, screeningCriteria: undefined,
-      // Empty compatibility collections never reveal private counts or identities.
+      publicSummary: row.publicSummary ?? undefined, publicResearch,
+      researchField: row.researchAreas[0] ?? row.researchField ?? undefined, researchAreas: row.researchAreas,
+      status: row.status, visibility: row.visibility, isPublicSummary: true as const,
+      ownerId: "", owner: undefined, accessRole: undefined,
       members: [], papers: [], pendingInvitations: [], recentActivity: [], memberCount: 0, paperCount: 0,
-      createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), archivedAt: undefined,
+      createdAt: row.createdAt.toISOString(), updatedAt: row.createdAt.toISOString(), archivedAt: undefined,
     };
-  }
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+}
+
+async function hydrate(row: Awaited<ReturnType<typeof resolveProject>>, viewerId?: string) {
+  const prisma = getPrisma();
   const isOwnerViewer = viewerId === row.ownerId;
   const [plan, memberLinks, paperLinks, owner, recentActivity, projectGaps, pendingInvitations] = await Promise.all([
     prisma.researchPlan.findUnique({ where: { projectId: row.id } }),
@@ -292,23 +277,24 @@ async function hydrate(row: Awaited<ReturnType<typeof resolveProject>>, viewerId
     researchClassification: readResearchClassification(row.researchClassification), researchAreas: row.researchAreas, keywords: row.researchKeywords, researchApproach: (plan?.approach ?? "UNDECIDED") as import("@trend/shared-types").ResearchApproach,
     publicSummary: row.publicSummary ?? undefined,
     ...(plan?.problem?.trim() ? { publicReadme: plan.problem } : {}),
+    ...(isOwnerViewer && typeof prisma.researchEvidenceEvent?.findFirst === "function" ? { publicSettings: await readPublicProjectSettings(prisma, row.id) } : {}),
     mentorshipDiscovery: row.mentorshipDiscovery,
     version: row.version,
-    screeningMode: publicSummary ? undefined : row.screeningMode as "EXPLORATORY" | "INDEPENDENT",
-    screeningBlinded: publicSummary ? undefined : row.screeningBlinded,
-    screeningCriteria: publicSummary ? undefined : { inclusion: row.inclusionCriteria, exclusion: row.exclusionCriteria },
+    screeningMode: row.screeningMode as "EXPLORATORY" | "INDEPENDENT",
+    screeningBlinded: row.screeningBlinded,
+    screeningCriteria: { inclusion: row.inclusionCriteria, exclusion: row.exclusionCriteria },
     status: row.status,
     visibility: row.visibility,
-    exportPolicy: publicSummary ? undefined : (row.exportPolicy as import("@trend/shared-types").ProjectExportPolicy),
-    aiDataPolicy: publicSummary ? undefined : (row.aiDataPolicy as import("@trend/shared-types").ProjectAiDataPolicy),
-    externalLookupPolicy: publicSummary ? undefined : (row.externalLookupPolicy as import("@trend/shared-types").ProjectExternalLookupPolicy),
+    exportPolicy: (row.exportPolicy as import("@trend/shared-types").ProjectExportPolicy),
+    aiDataPolicy: (row.aiDataPolicy as import("@trend/shared-types").ProjectAiDataPolicy),
+    externalLookupPolicy: (row.externalLookupPolicy as import("@trend/shared-types").ProjectExternalLookupPolicy),
     ownerId: resolvedOwner ? publicDatabaseId(resolvedOwner) : row.ownerId,
     owner: resolvedOwner ? userSummary(resolvedOwner, accessRole === "OWNER") : undefined,
     accessRole,
-    isPublicSummary: publicSummary,
+    isPublicSummary: false as const,
     memberCount: memberLinks.length,
-    paperCount: publicSummary ? await prisma.projectPaper.count({ where: { projectId: row.id } }) : paperLinks.length,
-    members: publicSummary ? [] : memberLinks.map((member) => {
+    paperCount: paperLinks.length,
+    members: memberLinks.map((member) => {
       const memberUser = userById.get(member.userId);
       return {
         targetKind: "User" as const,
@@ -366,6 +352,7 @@ export class ProjectService {
    * idempotent replay), so callers such as research briefs can attach papers, plan questions and tasks atomically.
    */
   async createProject(data: CreateProjectRequest, ownerIdInput: string, afterCreate?: (tx: Prisma.TransactionClient, project: { id: string }, ownerId: string) => Promise<void>) {
+    if (data.status && !["PLANNING", "ACTIVE", "ON_HOLD"].includes(data.status)) throw AppError.badRequest("A new project cannot be completed or archived before it is created");
     const owner = await resolveUser(ownerIdInput);
     const keywords = normalizeProjectKeywords(data.keywords);
     const researchAreas = normalizeProjectAreas(data.researchAreas, data.researchField);
@@ -460,14 +447,36 @@ export class ProjectService {
   async getProjectById(projectId: string, userIdInput: string) {
     const rights = await access(projectId, userIdInput);
     if (rights.isMember) return hydrate(rights.row, rights.actor.id);
-    if (canReadProjectSummary(rights.row.visibility, rights.isMember)) return hydrate(rights.row, rights.actor.id, true);
+    if (canReadProjectSummary(rights.row.visibility, rights.isMember)) return hydratePublicProject(projectId);
     throw AppError.notFound("Project not found");
   }
 
   async getPublicProjectById(projectId: string) {
-    const row = await resolveProject(projectId);
-    if (!canReadProjectSummary(row.visibility, false)) throw AppError.notFound("Project not found");
-    return hydrate(row, undefined, true);
+    return hydratePublicProject(projectId);
+  }
+
+  async setPublicParticipation(projectId: string, userId: string, allowed: boolean) {
+    const [row, actor] = await Promise.all([resolveProject(projectId), resolveUser(userId)]);
+    await getPrisma().$transaction(async tx => {
+      await lockProjectAccounts(tx, [actor.id], row.id);
+      const project = await tx.project.findUnique({ where: { id: row.id } });
+      const account = await tx.user.findUnique({ where: { id: actor.id }, select: { accountStatus: true, isActive: true } });
+      if (!project || project.deletedAt || !account?.isActive || account.accountStatus !== "ACTIVE") {
+        throw AppError.notFound("Project not found");
+      }
+      const [member, period, mentor, previous] = await Promise.all([
+        tx.projectMember.findFirst({ where: { projectId: row.id, userId: actor.id, status: { in: ["ACTIVE", "LEFT", "REMOVED"] } } }),
+        tx.projectMembershipPeriod.findFirst({ where: { projectId: row.id, userId: actor.id } }),
+        tx.mentorRelationship.findFirst({ where: { projectId: row.id, mentorUserId: actor.id, OR: [{ status: "ACTIVE" }, { endedAt: { not: null } }] } }),
+        tx.researchEvidenceEvent.findFirst({ where: { projectId: row.id, actorId: actor.id, eventType: publicParticipationEvent }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] }),
+      ]);
+      if (project.ownerId !== actor.id && !member && !period && !mentor && !previous) throw AppError.notFound("Project not found");
+      if (allowed && !isPublicResearchProject(project)) throw AppError.conflict("Public sharing requires a published project page");
+      if ((previous?.metadata as { allowed?: boolean } | null)?.allowed === allowed) return;
+      await tx.researchEvidenceEvent.create({ data: { projectId: row.id, actorId: actor.id, eventType: publicParticipationEvent,
+        resourceKind: "PUBLIC_PRESENTATION", resourceId: actor.id, metadata: { allowed },
+        createdAt: new Date(Math.max(Date.now(), (previous?.createdAt.getTime() ?? 0) + 1)) } });
+    });
   }
 
   async getProjectPaperIdsForUser(projectId: string, userId: string, feature?: ProjectAiFeature) {
@@ -485,7 +494,10 @@ export class ProjectService {
     const [row, actor] = await Promise.all([resolveProject(projectId), resolveUser(userId)]);
     const updated = await getPrisma().$transaction(async tx => {
       await lockProjectAccounts(tx, [actor.id], row.id);
-      const { project } = await authorizeProjectTransaction(tx, row.id, actor.id, "EDIT_SETTINGS");
+      const withdrawingPublicPage = data.visibility === "PRIVATE" &&
+        Object.keys(data).every(key => key === "visibility" || key === "expectedVersion");
+      const { project, role } = await authorizeProjectTransaction(tx, row.id, actor.id, withdrawingPublicPage ? undefined : "EDIT_SETTINGS");
+      if (role !== "OWNER") throw AppError.forbidden("Only the project owner can perform this action");
       if (data.status === "ARCHIVED") throw AppError.badRequest("Use the archive action to archive a project");
       if (data.expectedVersion !== undefined && project.version !== data.expectedVersion) throw AppError.conflict("Project settings changed. Refresh before saving again");
       const publicVisibility = ["PUBLIC", "PUBLIC_SUMMARY"].includes(data.visibility ?? project.visibility);
@@ -496,6 +508,9 @@ export class ProjectService {
         ? normalizeProjectAreas(data.researchAreas ?? project.researchAreas.slice(1), data.researchField)
         : undefined;
       const keywords = data.keywords !== undefined ? normalizeProjectKeywords(data.keywords) : undefined;
+      if (data.status && data.status !== project.status && (
+        ["COMPLETED", "ARCHIVED"].includes(data.status) || ["COMPLETED", "ON_HOLD"].includes(project.status)
+      )) throw AppError.conflict("Use the project lifecycle actions to complete, archive, or reopen this project");
       const changesPlan = data.researchApproach !== undefined || data.inclusionCriteria !== undefined || data.exclusionCriteria !== undefined;
       const next = await tx.project.update({ where: { id: row.id }, data: {
         ...(data.researchClassification ? { researchClassification: await resolveResearchClassification(data.researchClassification, tx) as never } : {}),
@@ -504,7 +519,7 @@ export class ProjectService {
         ...(areas !== undefined ? { researchAreas: areas, researchField: areas[0] ?? null } : {}),
         ...(keywords !== undefined ? { researchKeywords: keywords } : {}),
         ...(data.status !== undefined ? { status: data.status } : {}),
-        ...(data.visibility !== undefined ? { visibility: ["PUBLIC", "PUBLIC_SUMMARY"].includes(data.visibility) ? "PUBLIC" : "PRIVATE" } : {}),
+        ...(data.visibility !== undefined ? { visibility: data.visibility } : {}),
         ...(data.publicSummary !== undefined ? { publicSummary: data.publicSummary || null } : {}),
         ...(data.inclusionCriteria !== undefined ? { inclusionCriteria: data.inclusionCriteria } : {}),
         ...(data.exclusionCriteria !== undefined ? { exclusionCriteria: data.exclusionCriteria } : {}),
@@ -513,11 +528,12 @@ export class ProjectService {
         ...(data.externalLookupPolicy !== undefined ? { externalLookupPolicy: data.externalLookupPolicy } : {}),
         version: { increment: 1 },
       } });
+      if (data.publicSettings) await writePublicProjectSettings(tx, row.id, actor.id, data.publicSettings);
       if (changesPlan) {
         const draft = await tx.researchPlan.update({ where: { projectId: row.id }, data: { ...(data.researchApproach !== undefined ? { approach: data.researchApproach } : {}), updatedById: actor.id, version: { increment: 1 } } });
         await tx.projectActivity.create({ data: { projectId: row.id, actorId: actor.id, type: "PLAN_UPDATED", entityKind: "PLAN_DRAFT", entityId: draft.id, metadata: { version: draft.version, source: "PROJECT_SETTINGS" } } });
       }
-      await tx.projectActivity.create({ data: { projectId: next.id, actorId: actor.id, type: "PROJECT_UPDATED", metadata: { fields: Object.keys(data).filter(key => key !== "expectedVersion") } } });
+      await tx.projectActivity.create({ data: { projectId: next.id, actorId: actor.id, type: data.status === "ON_HOLD" && project.status !== "ON_HOLD" ? "PROJECT_PAUSED" : "PROJECT_UPDATED", metadata: { fields: Object.keys(data).filter(key => key !== "expectedVersion"), previousStatus: project.status, status: next.status } } });
       if (data.visibility !== undefined && next.visibility !== project.visibility) {
         await researchLedgerService.record({ tx, projectId: next.id, actorId: actor.id, eventType: "PROJECT_VISIBILITY_CHANGED", resourceKind: "PROJECT", resourceId: next.id, previousVersionRef: project.visibility, currentVersionRef: next.visibility, visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { from: project.visibility, to: next.visibility } });
       }
@@ -629,7 +645,13 @@ export class ProjectService {
       if (project.status !== "ARCHIVED") throw AppError.conflict("This project is not archived");
       const event = await tx.projectActivity.findFirst({ where: { projectId: row.id, type: "PROJECT_ARCHIVED" }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
       const metadata = event?.metadata as { previousStatus?: string } | undefined;
-      const previousStatus = metadata?.previousStatus;
+      const legacyCloseout = await tx.researchEvidenceEvent.findFirst({ where: {
+        projectId: row.id, eventType: "RESEARCH_COMPLETION_RECORDED", metadata: { path: ["projectStatusAfter"], equals: "ARCHIVED" },
+      }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
+      const recentLegacyCloseout = legacyCloseout && (!event || legacyCloseout.createdAt > event.createdAt);
+      const previousStatus = recentLegacyCloseout
+        ? ((legacyCloseout.metadata as { outcome?: string })?.outcome === "PAUSED" ? "ON_HOLD" : "COMPLETED")
+        : metadata?.previousStatus;
       const status = previousStatus && ["PLANNING", "ACTIVE", "ON_HOLD", "COMPLETED"].includes(previousStatus) ? previousStatus : "PLANNING";
       const next = await tx.project.update({ where: { id: row.id }, data: { status, archivedAt: null, version: { increment: 1 } } });
       await tx.projectActivity.create({ data: { projectId: row.id, actorId: actor.id, type: "PROJECT_RESTORED", metadata: { restoredFromArchive: true } } });

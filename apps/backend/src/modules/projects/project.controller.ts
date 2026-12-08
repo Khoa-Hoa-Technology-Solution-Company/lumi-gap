@@ -5,6 +5,9 @@ import { researchClassificationSchema } from "../taxonomy/research-classificatio
 import { databaseIdSchema } from "../../common/validation/database-id.js";
 import { researchLedgerService } from "../audit/research-ledger.service.js";
 import { projectService } from "./project.service.js";
+import { publicProjectSettingsSchema } from "./public-research-project.js";
+
+export const publicParticipationSchema = z.object({ allowed: z.boolean() }).strict();
 
 const projectStatusSchema = z.enum(["PLANNING", "ACTIVE", "ON_HOLD", "COMPLETED", "ARCHIVED"]);
 const projectVisibilitySchema = z.enum(["PRIVATE", "PUBLIC", "INVITE_ONLY", "PUBLIC_SUMMARY"]);
@@ -21,7 +24,7 @@ export const createProjectSchema = z.object({
   keywords: z.array(z.string().trim().min(1).max(80)).max(10).optional(),
   description: z.string().trim().max(5000).refine(value => !value || Boolean(researchContextText(value)), "Describe the research idea instead of copying form instructions").optional(),
   researchField: z.string().trim().min(1).max(120).optional(),
-  status: projectStatusSchema.exclude(["ARCHIVED"]).optional(),
+  status: projectStatusSchema.exclude(["ARCHIVED", "COMPLETED"]).optional(),
   visibility: projectVisibilitySchema.optional(),
   researchAreas: researchAreasSchema.optional(),
   researchApproach: approachSchema.optional(),
@@ -39,6 +42,7 @@ export const updateProjectSchema = z.object({
   status: projectStatusSchema.optional(),
   visibility: projectVisibilitySchema.optional(),
   publicSummary: z.string().trim().max(2000).optional(),
+  publicSettings: publicProjectSettingsSchema.optional(),
   researchAreas: researchAreasSchema.optional(),
   keywords: z.array(z.string().trim().min(1).max(80)).max(10).optional(),
   researchApproach: approachSchema.optional(),
@@ -139,7 +143,7 @@ export class ProjectController {
     // Visibility may be revoked at any moment; neither shared caches nor browser caches may reuse this DTO.
     res.setHeader("Cache-Control", "private, no-store");
     res.vary("Authorization");
-    const project = req.user
+    const project = req.user && req.query.preview !== "public"
       ? await projectService.getProjectById(req.params.id as string, req.user.sub)
       : await projectService.getPublicProjectById(req.params.id as string);
     res.json({ success: true, data: project });

@@ -627,9 +627,19 @@ export function ReviewIntegrityChecklist({
     return t("reviewWorkspace.integrity.unchecked");
   };
 
+  const clearApplyingNotice = (checkKey: ScientificIntegrityCheckKey) => {
+    setApplyingSuggestionNotice(prev => {
+      if (!(checkKey in prev)) return prev;
+      const next = { ...prev };
+      delete next[checkKey];
+      return next;
+    });
+  };
+
   const setCheckStatus = (checkKey: ScientificIntegrityCheckKey, allowNA: boolean, nextStatus: CheckStatus) => {
     if (disabled) return;
     if (nextStatus === "NOT_APPLICABLE" && !allowNA) return;
+    clearApplyingNotice(checkKey);
 
     const currentEntry = value[checkKey];
     if ((currentEntry?.status === "CONCERN" || currentEntry?.status === "INSUFFICIENT_EVIDENCE") && currentEntry.note?.trim()) {
@@ -666,6 +676,7 @@ export function ReviewIntegrityChecklist({
 
   const updateConcernNote = (checkKey: ScientificIntegrityCheckKey, note: string) => {
     if (disabled) return;
+    clearApplyingNotice(checkKey);
     noteDraftsRef.current[checkKey] = note;
     const currentStatus = value[checkKey]?.status === "INSUFFICIENT_EVIDENCE" ? "INSUFFICIENT_EVIDENCE" : "CONCERN";
     onChange({
@@ -805,6 +816,22 @@ export function ReviewIntegrityChecklist({
     const dismissedSuggestions = allForCheck.filter(s => dismissedSet.has(s.id));
     const currentEntry = value[check.key];
     const hasExistingMentorAssessment = Boolean(currentEntry?.status);
+    const activeWithState = activeSuggestions.map(suggestion => {
+      const effectiveSuggestedStatus: Exclude<CheckStatus, "CHECKED"> =
+        suggestion.suggestedStatus && !(suggestion.suggestedStatus === "NOT_APPLICABLE" && !check.allowNotApplicable)
+          ? suggestion.suggestedStatus
+          : suggestion.category === "INSUFFICIENT_EVIDENCE"
+            ? "INSUFFICIENT_EVIDENCE"
+            : "CONCERN";
+      const expectedExplanation = (suggestion.suggestedExplanation?.trim() || suggestion.rationale.trim()).slice(0, 2000);
+      const needsNote = effectiveSuggestedStatus === "CONCERN" || effectiveSuggestedStatus === "INSUFFICIENT_EVIDENCE";
+      const isApplied =
+        currentEntry?.status === effectiveSuggestedStatus &&
+        (!needsNote || (currentEntry.note ?? "").trim() === expectedExplanation);
+      return { suggestion, effectiveSuggestedStatus, isApplied };
+    });
+    const hasUnappliedActiveSuggestion = activeWithState.some(item => !item.isApplied);
+    const allActiveApplied = activeWithState.length > 0 && !hasUnappliedActiveSuggestion;
 
     return (
       <div
@@ -827,35 +854,44 @@ export function ReviewIntegrityChecklist({
           ) : null}
         </div>
 
-        {hasExistingMentorAssessment && activeSuggestions.length > 0 ? (
+        {hasExistingMentorAssessment && hasUnappliedActiveSuggestion ? (
           <p className="rounded border border-border/80 bg-background px-2 py-1.5 text-[11px] text-muted-foreground">
             {vi
               ? `Bạn đã có nhận định (${formatStatusLabel(currentEntry?.status)}). Đề xuất từ AI hiển thị riêng bên dưới và không tự động ghi đè nhận định của bạn.`
               : `You already recorded an assessment (${formatStatusLabel(currentEntry?.status)}). AI suggestions are shown separately below and never overwrite your assessment automatically.`}
           </p>
+        ) : hasExistingMentorAssessment && allActiveApplied ? (
+          <p
+            role="status"
+            className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
+          >
+            {vi
+              ? `Bạn đã có nhận định (${formatStatusLabel(currentEntry?.status)}) theo đề xuất từ AI — bạn có thể chỉnh sửa lại giải thích hoặc đổi trạng thái bất cứ lúc nào.`
+              : `Your assessment (${formatStatusLabel(currentEntry?.status)}) matches this AI suggestion — you can edit the explanation or change status anytime.`}
+          </p>
         ) : null}
 
-        {applyingSuggestionNotice[check.key] ? (
+        {applyingSuggestionNotice[check.key] && !allActiveApplied ? (
           <p role="status" className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
             {applyingSuggestionNotice[check.key]}
           </p>
         ) : null}
 
-        {activeSuggestions.length > 0 ? (
+        {activeWithState.length > 0 ? (
           <ul className="space-y-2">
-            {activeSuggestions.map(suggestion => {
-              const effectiveSuggestedStatus: Exclude<CheckStatus, "CHECKED"> =
-                suggestion.suggestedStatus && !(suggestion.suggestedStatus === "NOT_APPLICABLE" && !check.allowNotApplicable)
-                  ? suggestion.suggestedStatus
-                  : suggestion.category === "INSUFFICIENT_EVIDENCE"
-                    ? "INSUFFICIENT_EVIDENCE"
-                    : "CONCERN";
+            {activeWithState.map(({ suggestion, effectiveSuggestedStatus, isApplied }) => {
               const pageNum = extractValidPageNumber(suggestion.locator);
+              const isClarificationCreated = Boolean(convertedIssueIds[`sug:${suggestion.id}`]);
               return (
                 <li
                   key={suggestion.id}
                   data-ai-suggestion-id={suggestion.id}
-                  className="rounded-md border border-border/80 bg-card p-2.5 text-[11px] space-y-1.5"
+                  data-applied={isApplied ? "true" : undefined}
+                  className={
+                    isApplied
+                      ? "rounded-md border border-emerald-500/35 bg-emerald-500/[0.04] p-2.5 text-[11px] space-y-1.5"
+                      : "rounded-md border border-border/80 bg-card p-2.5 text-[11px] space-y-1.5"
+                  }
                 >
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <span className="font-semibold text-foreground">{suggestion.title}</span>
@@ -902,29 +938,38 @@ export function ReviewIntegrityChecklist({
 
                   {!disabled ? (
                     <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="default"
-                        className="h-7 gap-1 px-2.5 text-[11px]"
-                        onClick={() => applyAiSuggestion(check, suggestion)}
-                      >
-                        <Check size={11} aria-hidden="true" />
-                        <span>
-                          {hasExistingMentorAssessment
-                            ? (vi ? "Cập nhật theo đề xuất" : "Update with suggestion")
-                            : (vi ? "Áp dụng đề xuất" : "Apply suggestion")}
+                      {isApplied ? (
+                        <span className="inline-flex h-7 items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                          <Check size={11} aria-hidden="true" />
+                          <span>{vi ? "Đã áp dụng đề xuất" : "Suggestion applied"}</span>
                         </span>
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        className="h-7 px-2 text-[11px] text-muted-foreground hover:text-foreground"
-                        onClick={() => handleSuggestionDecision(suggestion.id, "DISMISS")}
-                      >
-                        {vi ? "Bỏ qua đề xuất" : "Dismiss suggestion"}
-                      </Button>
+                      ) : (
+                        <>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="default"
+                            className="h-7 gap-1 px-2.5 text-[11px]"
+                            onClick={() => applyAiSuggestion(check, suggestion)}
+                          >
+                            <Check size={11} aria-hidden="true" />
+                            <span>
+                              {hasExistingMentorAssessment
+                                ? (vi ? "Cập nhật theo đề xuất" : "Update with suggestion")
+                                : (vi ? "Áp dụng đề xuất" : "Apply suggestion")}
+                            </span>
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+                            onClick={() => handleSuggestionDecision(suggestion.id, "DISMISS")}
+                          >
+                            {vi ? "Bỏ qua đề xuất" : "Dismiss suggestion"}
+                          </Button>
+                        </>
+                      )}
                       {pageNum && onJumpToPdfPage ? (
                         <Button
                           type="button"
@@ -938,24 +983,31 @@ export function ReviewIntegrityChecklist({
                         </Button>
                       ) : null}
                       {onCreateRevisionFromConcern && suggestion.suggestedClarification ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="h-7 gap-1 px-2 text-[11px]"
-                          onClick={() =>
-                            openClarificationComposer({
-                              checkKey: check.key,
-                              description: suggestion.suggestedClarification!,
-                              locator: suggestion.locator,
-                              priority: suggestion.category === "REAL_CONCERN" ? "MAJOR" : "MINOR",
-                              sourceIssueId: `sug:${suggestion.id}`,
-                            })
-                          }
-                        >
-                          <Plus size={10} aria-hidden="true" />
-                          <span>{vi ? "Tạo yêu cầu làm rõ" : "Request clarification"}</span>
-                        </Button>
+                        isClarificationCreated ? (
+                          <span className="inline-flex h-7 items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                            <Check size={10} aria-hidden="true" />
+                            <span>{vi ? "Đã tạo yêu cầu làm rõ" : "Clarification created"}</span>
+                          </span>
+                        ) : (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 gap-1 px-2 text-[11px]"
+                            onClick={() =>
+                              openClarificationComposer({
+                                checkKey: check.key,
+                                description: suggestion.suggestedClarification!,
+                                locator: suggestion.locator,
+                                priority: suggestion.category === "REAL_CONCERN" ? "MAJOR" : "MINOR",
+                                sourceIssueId: `sug:${suggestion.id}`,
+                              })
+                            }
+                          >
+                            <Plus size={10} aria-hidden="true" />
+                            <span>{vi ? "Tạo yêu cầu làm rõ" : "Request clarification"}</span>
+                          </Button>
+                        )
                       ) : null}
                     </div>
                   ) : null}

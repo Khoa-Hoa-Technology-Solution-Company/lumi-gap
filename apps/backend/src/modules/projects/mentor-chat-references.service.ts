@@ -108,7 +108,7 @@ async function teamReferenceChoices(
       },
       orderBy: [{ title: "asc" }, { id: "asc" }],
       ...pagination,
-      select: { id: true, title: true, publicationYear: true },
+      select: { id: true, title: true, publicationYear: true, dataStatus: true },
     });
     const authors = rows.length
       ? await tx.paperAuthor.findMany({
@@ -126,6 +126,7 @@ async function teamReferenceChoices(
         r.publicationYear,
       ].filter(Boolean).join(" · "),
       href: `${base}?tab=papers&paper=${r.id}`,
+      ...(r.dataStatus === "active" ? { paperHref: `/papers/${encodeURIComponent(r.id)}` } : {}),
     }));
   }
 
@@ -271,7 +272,7 @@ async function mentorReferenceChoices(
       tx.paper.findMany({
         where: { id: { in: paperIds } },
         orderBy: [{ title: "asc" }, { id: "asc" }],
-        select: { id: true, title: true, publicationYear: true },
+        select: { id: true, title: true, publicationYear: true, dataStatus: true },
       }),
       tx.paperAuthor.findMany({
         where: { paperId: { in: paperIds } },
@@ -292,6 +293,7 @@ async function mentorReferenceChoices(
             p.publicationYear,
           ].filter(Boolean).join(" · "),
           href: `${projectBase}&tab=papers&mentorShare=${share.id}`,
+          ...(p.dataStatus === "active" ? { paperHref: `/papers/${encodeURIComponent(p.id)}` } : {}),
         };
       });
     return paginate(cards, page, exactId);

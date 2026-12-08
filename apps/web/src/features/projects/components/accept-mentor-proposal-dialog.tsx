@@ -1,14 +1,13 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AcceptMentorTaskProposalInput, MentorFeedback } from "@trend/shared-types";
-import { Check, Link2, Loader2, Plus } from "lucide-react";
+import { Check, Link2, Loader2, Lock, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n";
 import { mentorAccessApi } from "../api/mentor-access.api";
 import { workspaceApi } from "../api/workspace.api";
 import { WorkspaceError, WorkspacePeoplePicker } from "./workspace-common";
-import { taskPriorities } from "./workspace-task-utils";
 
 export function AcceptMentorProposalDialog({
   projectId,
@@ -26,17 +25,17 @@ export function AcceptMentorProposalDialog({
   onAccepted?: (taskId: string) => void;
 }) {
   const { t, language } = useI18n();
+  const vi = language === "vi";
   const cache = useQueryClient();
   const tp = proposal.guidance?.taskProposal;
+  const proposalTitle = (tp?.title ?? proposal.guidance?.title ?? "").trim();
+  const proposalDescription = (tp?.expectedOutcome ?? proposal.body ?? "").trim();
   const [mode, setMode] = useState<"CREATE" | "LINK">("CREATE");
-  const [title, setTitle] = useState(tp?.title ?? proposal.guidance?.title ?? "");
-  const [description, setDescription] = useState(tp?.expectedOutcome ?? proposal.body ?? "");
-  const [priority, setPriority] = useState<"LOW" | "MEDIUM" | "HIGH" | "URGENT">("MEDIUM");
   const [assigneeId, setAssigneeId] = useState<string | null>(null);
   const [dueDate, setDueDate] = useState(tp?.suggestedDueAt ? tp.suggestedDueAt.slice(0, 10) : "");
   const [existingTaskId, setExistingTaskId] = useState("");
   const [response, setResponse] = useState(
-    language === "vi" ? "Nhóm đã tiếp nhận đề xuất và đưa vào kế hoạch thực hiện." : "The team accepted this proposal and scheduled the task.",
+    vi ? "Nhóm đã tiếp nhận đề xuất và đưa vào kế hoạch thực hiện." : "The team accepted this proposal and scheduled the task.",
   );
   const receiptRef = useRef<{ sig: string; key: string }>({ sig: "", key: crypto.randomUUID() });
 
@@ -53,7 +52,7 @@ export function AcceptMentorProposalDialog({
         expectedVersion: proposal.version,
         mode,
         ...(mode === "CREATE"
-          ? { title: title.trim(), description: description.trim(), priority, assigneeId, dueAt: dueDate ? `${dueDate}T00:00:00.000Z` : null }
+          ? { title: proposalTitle, description: proposalDescription, priority: "MEDIUM" as const, assigneeId, dueAt: dueDate ? `${dueDate}T00:00:00.000Z` : null }
           : { existingTaskId }),
         response: response.trim(),
       };
@@ -80,7 +79,7 @@ export function AcceptMentorProposalDialog({
   const canConfirm =
     !acceptMutation.isPending &&
     response.trim().length >= 3 &&
-    (mode === "CREATE" ? title.trim().length >= 1 : Boolean(existingTaskId));
+    (mode === "CREATE" ? proposalTitle.length >= 1 : Boolean(existingTaskId));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -119,57 +118,34 @@ export function AcceptMentorProposalDialog({
           </div>
 
           {mode === "CREATE" ? (
-            <div className="space-y-3">
-              <label className="block space-y-1 text-xs">
-                <span className="font-semibold text-foreground">{t("Task title")} *</span>
-                <input
-                  type="text"
-                  required
-                  maxLength={240}
-                  value={title}
-                  onChange={e => setTitle(e.target.value)}
-                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
-                />
-              </label>
-              <label className="block space-y-1 text-xs">
-                <span className="font-semibold text-foreground">{t("Description")}</span>
-                <textarea
-                  rows={3}
-                  maxLength={10000}
-                  value={description}
-                  onChange={e => setDescription(e.target.value)}
-                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm resize-y"
-                />
-              </label>
-              <label className="block space-y-1 text-xs">
-                <span className="font-semibold text-foreground">{t("Priority")}</span>
-                <select
-                  value={priority}
-                  onChange={e => setPriority(e.target.value as typeof priority)}
-                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
-                >
-                  {Object.entries(taskPriorities).map(([value, label]) => (
-                    <option key={value} value={value}>{t(label)}</option>
-                  ))}
-                </select>
-              </label>
+            <div className="rounded-lg border border-border/80 bg-muted/25 p-3.5 space-y-2 text-xs" aria-label={vi ? "Nội dung công việc do cố vấn đề xuất" : "Mentor-proposed task"}>
+              <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5">
+                  <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  {vi ? "Nội dung công việc từ cố vấn (giữ nguyên)" : "Mentor-proposed task (read-only)"}
+                </span>
+              </div>
+              <p className="text-sm font-semibold text-foreground">{proposalTitle}</p>
+              {proposalDescription && (
+                <p className="whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground">{proposalDescription}</p>
+              )}
             </div>
           ) : (
             <label className="block space-y-1 text-xs">
-              <span className="font-semibold text-foreground">{language === "vi" ? "Chọn công việc sẵn có *" : "Select existing task *"}</span>
+              <span className="font-semibold text-foreground">{vi ? "Chọn công việc sẵn có *" : "Select existing task *"}</span>
               <select
                 value={existingTaskId}
                 onChange={e => setExistingTaskId(e.target.value)}
                 className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
               >
-                <option value="">{language === "vi" ? "-- Chọn công việc --" : "-- Select a task --"}</option>
+                <option value="">{vi ? "-- Chọn công việc --" : "-- Select a task --"}</option>
                 {(existingTasksQuery.data?.items ?? []).filter(item => !item.link || item.link.kind === "MENTOR_FEEDBACK" && item.link.id === proposal.id).map(item => (
                   <option key={item.id} value={item.id}>
                     {item.title} ({item.status})
                   </option>
                 ))}
               </select>
-              <small className="block text-muted-foreground">{language === "vi" ? "Chọn công việc chưa có liên kết nghiên cứu. Người thực hiện và hạn hiện tại được giữ nguyên." : "Choose a task without an existing research link. Its assignee and deadline are retained."}</small>
+              <small className="block text-muted-foreground">{vi ? "Chọn công việc chưa có liên kết nghiên cứu. Người thực hiện và hạn hiện tại được giữ nguyên." : "Choose a task without an existing research link. Its assignee and deadline are retained."}</small>
             </label>
           )}
 
@@ -191,7 +167,7 @@ export function AcceptMentorProposalDialog({
               />
               {tp?.suggestedDueAt && (
                 <small className="text-[11px] text-muted-foreground block">
-                  {language === "vi" ? "Cố vấn đề xuất: " : "Mentor suggested: "}
+                  {vi ? "Cố vấn đề xuất: " : "Mentor suggested: "}
                   {tp.suggestedDueAt.slice(0, 10)}
                 </small>
               )}

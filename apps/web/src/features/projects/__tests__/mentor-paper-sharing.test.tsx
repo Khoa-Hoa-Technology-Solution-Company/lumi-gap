@@ -188,3 +188,57 @@ it("opens a focused read-only reader dialog for shared reference papers and gaps
  expect(document.body.textContent).toContain("Approved gap synthesis content.");
  expect(document.body.textContent).toContain("Chế độ chỉ đọc");
 });
+
+it("links shared reference papers to their LumiGap paper page in both the resources list and reader",async()=>{
+ const paperId = "a4014326-189d-40fa-ab64-15bd0a957e33";
+ const paperHref = `/papers/${paperId}`;
+ mocks.inbox.mockResolvedValue({
+  items:[
+   {
+    id:"paper-share-1",
+    projectId:"11111111-1111-4111-8111-111111111111",
+    projectTitle:"LumiGap Core",
+    sharedByName:"Student",
+    accessId:"access-1",
+    category:"REFERENCE_PAPER",
+    permissionMode:"VIEW_ONLY",
+    resource:{
+     ...resource,
+     id:"paper-share-1",
+     resourceId:paperId,
+     title:"Graph RAG Survey",
+     paper:{authors:["Smith J."],publicationYear:2025,doi:"10.1000/ref",source:"IEEE",originalUrl:"https://doi.org/10.1000/ref",paperHref},
+    },
+   },
+  ],
+  total:1,
+  unfilteredTotal:1,
+  hasNext:false,
+  projects:[{id:"11111111-1111-4111-8111-111111111111",title:"LumiGap Core"}],
+  categoryCounts:{ALL:1,MANUSCRIPT_REPORT:0,REFERENCE_PAPER:1,RESEARCH_PLAN:0,RESEARCH_GAP:0},
+ });
+ mocks.resource.mockResolvedValue({
+  ...resource,
+  id:"paper-share-1",
+  resourceId:paperId,
+  title:"Graph RAG Survey",
+  content:"Shared abstract",
+  canComment:false,
+  paper:{authors:["Smith J."],publicationYear:2025,doi:"10.1000/ref",source:"IEEE",originalUrl:"https://doi.org/10.1000/ref",paperHref},
+ });
+ await render(<MentorSharedResourceInbox/>);await flush();
+ const titleLink = [...host.querySelectorAll<HTMLAnchorElement>("a.mentor-res-title")].find(a => a.textContent?.includes("Graph RAG Survey"));
+ expect(titleLink?.getAttribute("href")).toBe(paperHref);
+ expect(titleLink?.target).toBe("_blank");
+ const rowActionLink = [...host.querySelectorAll<HTMLAnchorElement>("a")].find(a => a.textContent?.includes("Trang bài báo"));
+ expect(rowActionLink?.getAttribute("href")).toBe(paperHref);
+ expect(rowActionLink?.target).toBe("_blank");
+
+ // Opening the shared reader dialog also exposes the LumiGap paper page link
+ const openBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.trim() === "Xem bài báo")!;
+ await act(async()=>openBtn.click());await flush();
+ const dialog = document.querySelector('[role="dialog"]')!;
+ const readerPaperLink = [...dialog.querySelectorAll<HTMLAnchorElement>("a")].find(a => a.textContent?.includes("Mở trang bài báo"));
+ expect(readerPaperLink?.getAttribute("href")).toBe(paperHref);
+ expect(readerPaperLink?.target).toBe("_blank");
+});

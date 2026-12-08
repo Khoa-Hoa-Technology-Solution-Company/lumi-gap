@@ -732,6 +732,14 @@ function ActionableDeclarationCard({
   const canInsufficient = item.reviewActions.includes("INSUFFICIENT_INFORMATION");
   const canNeedsChanges = item.reviewActions.includes("NEEDS_CHANGES");
   const canDispute = item.reviewActions.includes("DISPUTE");
+  const hasEvidence = Boolean(
+    item.evidence?.trim()
+    || item.evidenceRefs?.length
+    || item.externalEvidence?.length
+    || item.writingEvidence,
+  );
+  const evidenceBlockedForAccept = canAccept && !hasEvidence;
+  const evidenceChanged = Boolean(item.evidenceChanged);
   const noteReady = note.trim().length >= 10;
 
   return (
@@ -758,12 +766,21 @@ function ActionableDeclarationCard({
 
       {!readOnly && item.reviewActions.length > 0 ? (
         <div className="mc-ack-actions">
+          {evidenceChanged ? (
+            <p className="mc-small-note" role="alert">
+              {t("contributionFlow.evidenceChanged")}
+            </p>
+          ) : evidenceBlockedForAccept ? (
+            <p className="mc-small-note" role="note">
+              {t("contributionFlow.evidenceRequiredBeforeAccept")}
+            </p>
+          ) : null}
           <div className="mc-ack-primary-row">
             {canAck ? (
               <Button
                 size="sm"
                 type="button"
-                disabled={reviewMutation.isPending}
+                disabled={reviewMutation.isPending || evidenceChanged}
                 onClick={() => reviewMutation.mutate("ACKNOWLEDGE")}
               >
                 <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
@@ -773,7 +790,7 @@ function ActionableDeclarationCard({
               <Button
                 size="sm"
                 type="button"
-                disabled={reviewMutation.isPending}
+                disabled={reviewMutation.isPending || evidenceChanged || evidenceBlockedForAccept}
                 onClick={() => reviewMutation.mutate("ACCEPT")}
               >
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />

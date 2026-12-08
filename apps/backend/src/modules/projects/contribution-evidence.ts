@@ -9,6 +9,14 @@ export async function contributionEvidenceManifest(tx: WorkspaceDb, projectId: s
   return Promise.all(refs.map(async ref => {
     let source: unknown;
     switch (ref.kind) {
+      case "RESEARCH_OUTPUT_VERSION": {
+        source = await tx.researchEvidenceEvent.findFirst({ where: {
+          projectId, resourceKind: "RESEARCH_OUTPUT",
+          eventType: { in: ["RESEARCH_OUTPUT_CREATED", "RESEARCH_OUTPUT_VERSION_ADDED"] },
+          OR: [{ currentVersionRef: ref.id }, { id: ref.id }],
+        }, select: { id: true, checksumSha256: true, artifactVersion: true, currentVersionRef: true } });
+        break;
+      }
       case "PROJECT_ACTIVITY": source = await tx.projectActivity.findFirst({ where: { id: ref.id, projectId } }); break;
       case "TASK": source = await tx.projectTask.findFirst({ where: { id: ref.id, projectId } }); break;
       case "MANUSCRIPT_SNAPSHOT": source = await tx.manuscriptSnapshot.findFirst({ where: { id: ref.id, projectId } }); break;

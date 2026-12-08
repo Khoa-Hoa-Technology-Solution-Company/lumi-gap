@@ -82,12 +82,26 @@ export function ProjectDetailPage() {
   const currentUser = useAuthStore(s => s.user);
   const { t } = useI18n();
   const { id } = useParams<{ id: string }>();
-  const { data: project, isLoading, isError, error, isFetching, refetch } = useProject(id);
-  const mentorFallback = Boolean(currentUser && (projectAccessDenied(error) || project?.isPublicSummary));
-  const mentorEntry = useMentorProjectEntry(id, mentorFallback);
   const [searchParams, setSearchParams] = useSearchParams();
+  const publicPreview = searchParams.get("preview") === "public";
+  const { data: project, isLoading, isError, error, isFetching, refetch } = useProject(id, publicPreview ? "public" : undefined);
+  const mentorFallback = Boolean(!publicPreview && currentUser && (projectAccessDenied(error) || project?.isPublicSummary));
+  const mentorEntry = useMentorProjectEntry(id, mentorFallback);
   const tabParam = searchParams.get("tab");
-  const activeTab = resolveProjectTab(tabParam);
+  const legacyCloseout = ["outcomes", "closeout"].includes(tabParam ?? "") && (
+    tabParam === "closeout" || ["closeout", "completion"].includes(searchParams.get("outcomeTab") ?? searchParams.get("outcome") ?? searchParams.get("view") ?? "")
+  );
+  const activeTab = legacyCloseout ? "members" : resolveProjectTab(tabParam);
+  useEffect(() => {
+    if (legacyCloseout) {
+      const params = new URLSearchParams(searchParams);
+      params.set("tab", "members");
+      params.set("team", "settings");
+      params.set("section", "lifecycle");
+      for (const key of ["outcomeTab", "outcome", "view"]) params.delete(key);
+      setSearchParams(params, { replace: true });
+    }
+  }, [legacyCloseout, searchParams, setSearchParams]);
   useEffect(() => {
     if (tabParam !== "reports") return;
     const params = new URLSearchParams(searchParams);
@@ -123,7 +137,7 @@ export function ProjectDetailPage() {
   if (mentorFallback && mentorEntry.isLoading) return <div className="project-page-width py-6" role="status"><Skeleton className="h-10 w-64" /><Skeleton className="mt-5 h-64 w-full" /><span className="sr-only">{t("Đang tải không gian cố vấn…")}</span></div>;
   if (mentorFallback && !mentorEntry.error && mentorEntry.data?.policies.some(p => p.mentorId === mentorEntry.data.viewerId && p.policy.effective)) return <MentorProjectWorkspace data={mentorEntry.data} />;
 
-  if (!project || projectAccessDenied(error)) {
+  if (!project || projectAccessDenied(error) || (project.isPublicSummary && isError)) {
     const status = (error as { response?: { status?: number } } | null)?.response?.status;
     const unavailable = status === 403 || status === 404;
     return (
@@ -141,7 +155,7 @@ export function ProjectDetailPage() {
               {isError && !unavailable ? <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>{t("Try again")}</Button> : null}
               {unavailable ? (
                 <Button asChild variant="outline" size="sm">
-                  <Link to="/academics/contributions">{t("View personal contribution history")}</Link>
+                  <Link to={`/profile?tab=contributions&contributionProjectId=${encodeURIComponent(id ?? "")}`}>{t("View personal contribution history")}</Link>
                 </Button>
               ) : null}
             </div>
@@ -149,6 +163,15 @@ export function ProjectDetailPage() {
         </div>
       </div>
     );
+  }
+
+  if (project.isPublicSummary) {
+    return <div className="project-workspace"><div className="project-page-width px-4 sm:px-6">
+      {publicPreview && currentUser && <div className="mx-auto max-w-3xl pt-3">
+        <Link to={"/projects/" + project._id} className="text-sm text-muted-foreground hover:underline">{t("Back to project")}</Link>
+      </div>}
+      <PublicProjectView project={project} />
+    </div></div>;
   }
 
   return (
@@ -211,10 +234,7 @@ export function ProjectDetailPage() {
           </p>
         ) : null}
 
-        {project.isPublicSummary ? (
-          <PublicProjectView project={project} />
-        ) : (
-          <>
+        <>
             {activeTab === "overview" && (
               <ProjectNextSteps
                 key={project._id}
@@ -332,7 +352,7 @@ export function ProjectDetailPage() {
                 />
               </Suspense>
             ) : null}
-          </>)}
+          </>
         </div>
       </div>
     </div>

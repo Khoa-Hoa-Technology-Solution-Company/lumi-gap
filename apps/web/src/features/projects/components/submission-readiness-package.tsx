@@ -52,7 +52,7 @@ export function SubmissionReadinessPackage({
   const { t } = useI18n();
   const queryClient = useQueryClient();
 
-  const [activeSubTab, setActiveSubTab] = useState<"authorship" | "credit" | "mentors" | "ai" | "citations" | "export">(section === "integrity" ? "citations" : "authorship");
+  const [activeSubTab, setActiveSubTab] = useState<"authorship" | "credit" | "mentors" | "ai" | "citations" | "export">(section === "integrity" ? "ai" : "authorship");
 
   // Dispute modal / prompt state
   const [disputeNote, setDisputeNote] = useState("");
@@ -600,12 +600,12 @@ export function SubmissionReadinessPackage({
           {/* AI Declarations List */}
           <div className="space-y-3">
             {overview.aiTransparency.items.length === 0 ? (
-              <div className="rounded-xl border border-dashed p-8 text-center text-xs text-muted-foreground">
+              <div className="rounded-lg border border-dashed border-border bg-muted/20 px-5 py-6 text-center text-xs text-muted-foreground">
                 Chưa có công cụ AI bên ngoài nào được khai báo cho nghiên cứu này.
               </div>
             ) : (
               overview.aiTransparency.items.map(item => (
-                <div key={item.id} className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-4 text-xs space-y-2 shadow-glass">
+                <div key={item.id} className="rounded-lg border border-border bg-background p-4 text-xs space-y-2">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Bot className="h-4 w-4 text-primary" />
@@ -658,7 +658,12 @@ export function SubmissionReadinessPackage({
             </div>
           </div>
 
-          <div className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] overflow-hidden shadow-glass">
+          {overview.citations.items.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-border bg-muted/20 px-5 py-6 text-center text-xs text-muted-foreground">
+              Chưa tìm thấy trích dẫn nào trong bản thảo LaTeX. Khi bản thảo có lệnh trích dẫn hoặc tệp <code className="font-mono">.bib</code>, danh mục đối soát sẽ hiển thị tại đây.
+            </div>
+          ) : (
+          <div className="rounded-lg border border-border bg-background overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-left text-xs">
                 <thead className="bg-muted/40 border-b text-muted-foreground font-semibold">
@@ -671,14 +676,7 @@ export function SubmissionReadinessPackage({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {overview.citations.items.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="py-8 text-center text-muted-foreground">
-                        Chưa tìm thấy trích dẫn nào trong bản thảo LaTeX.
-                      </td>
-                    </tr>
-                  ) : (
-                    overview.citations.items.map(citation => {
+                  {overview.citations.items.map(citation => {
                       const citKey = citation.citationKey ?? citation.key;
                       const citTitle = citation.title ?? citation.bibEntry?.title ?? "Chưa rõ nhan đề";
                       const citDoi = citation.doi ?? citation.bibEntry?.doi ?? null;
@@ -774,12 +772,12 @@ export function SubmissionReadinessPackage({
                           </td>
                         </tr>
                       );
-                    })
-                  )}
+                    })}
                 </tbody>
               </table>
             </div>
           </div>
+          )}
         </section>
       )}
 

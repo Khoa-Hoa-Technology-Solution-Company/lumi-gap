@@ -38,7 +38,8 @@ export function ProjectsWorkspacePage() {
   const [collapsed, toggleCollapse] = useSidebarCollapse();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
-  const { data: currentProject, error: projectError } = useProject(id);
+  const publicPreview = params.get("preview") === "public";
+  const { data: currentProject, error: projectError } = useProject(publicPreview ? undefined : id);
   const visibleProject = projectAccessDenied(projectError) ? undefined : currentProject;
   const activeTab = resolveProjectTab(params.get("tab"));
   const activeSectionLabel = t(projectSections.find(section => section.key === activeTab)?.label ?? "Overview");
@@ -67,7 +68,7 @@ export function ProjectsWorkspacePage() {
   }, [mobileNavOpen]);
 
   // Public summary links remain available without loading a personal project library.
-  if (!user || (user.systemRole !== "ADMIN" && !user.emailVerifiedAt)) return <Outlet />;
+  if (publicPreview || !user || (user.systemRole !== "ADMIN" && !user.emailVerifiedAt)) return <Outlet />;
   // Old links must not hide projects behind controls that no longer exist.
   if ((id || user.academicRole !== "LECTURER") && ["scope", "status", "sort"].some(key => params.has(key))) {
     const search = new URLSearchParams(params);

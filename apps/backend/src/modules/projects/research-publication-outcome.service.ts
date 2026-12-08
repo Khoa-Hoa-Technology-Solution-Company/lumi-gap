@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import { publicationStatusTransitions } from "@trend/shared-types";
 import { z } from "zod";
 import type {
   PublicationAttemptItem,
@@ -6,12 +8,14 @@ import type {
   PublicationAuthorshipComparison,
 } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
+import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { researchLedgerService } from "../audit/research-ledger.service.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { notificationText } from "../notifications/notification-messages.js";
 import { authorizeProjectTransaction, lockProjectAccounts } from "./project-transaction.js";
-import { workspaceId, workspacePeople } from "./workspace-access.js";
+import { jsonSnapshot, withWorkspace, workspaceId, workspacePeople, type WorkspaceContext } from "./workspace-access.js";
+import { normalizeResearchDoi, validateSafeExternalUrl } from "./research-output.service.js";
 
 export const PUBLICATION_OUTCOME_STATUSES = [
   "NOT_PLANNED",
@@ -49,45 +53,42 @@ export const recordPublicationOutcomeSchema = z
   })
   .strict();
 
-export const createPublicationAttemptSchema = z
-  .object({
-    manuscriptId: z.string().uuid().optional().nullable(),
-    snapshotId: z.string().uuid().optional().nullable(),
-    venueName: z.string().trim().min(2).max(300),
-    venueType: z.enum(["CONFERENCE", "JOURNAL", "PREPRINT", "WORKSHOP", "OTHER"]).optional().default("CONFERENCE"),
-    submittedAt: z.string().trim().max(60).optional(),
-    status: z.enum(PUBLICATION_ATTEMPT_STATUSES).optional().default("SUBMITTED"),
-    externalSubmissionId: z.string().trim().max(160).optional().nullable(),
-    externalUrl: z.string().trim().max(1000).optional().nullable(),
-    correspondingAuthorId: z.string().uuid().optional().nullable(),
-    revisionDeadline: z.string().trim().max(60).optional().nullable(),
-    publisherFeedback: z.string().trim().max(5000).optional().nullable(),
-    doi: z.string().trim().max(200).optional().nullable(),
-    publishedTitle: z.string().trim().max(400).optional().nullable(),
-    publishedAt: z.string().trim().max(60).optional().nullable(),
-    publishedAuthors: z.array(z.string().trim().min(1).max(200)).max(200).optional().default([]),
-    verificationState: z.enum(["SELF_DECLARED", "EXTERNAL_METADATA", "VERIFIED"]).optional().default("SELF_DECLARED"),
-    metadataSource: z.enum(["USER", "CROSSREF", "OPENALEX"]).optional().nullable(),
-  })
-  .strict();
+const dateValue = z.string().trim().refine(value => (z.string().date().safeParse(value).success || z.string().datetime({ offset: true }).safeParse(value).success));
+const attemptFields = {
+  snapshotId: z.string().uuid().nullable().optional(),
+  externalSubmissionId: z.string().trim().max(160).nullable().optional(),
+  externalUrl: z.string().trim().max(1000).nullable().optional(),
+  publicationUrl: z.string().trim().max(1000).nullable().optional(),
+  revisionDeadline: dateValue.nullable().optional(),
+  acceptedAt: dateValue.nullable().optional(),
+  publisherFeedback: z.string().trim().max(5000).nullable().optional(),
+  doi: z.string().trim().max(200).nullable().optional(),
+  publishedTitle: z.string().trim().max(400).nullable().optional(),
+  publishedAt: dateValue.nullable().optional(),
+  publishedAuthors: z.array(z.string().trim().min(1).max(200)).max(200).optional(),
+  evidenceVersionIds: z.array(z.string().uuid()).max(30).optional(),
+  occurredAt: dateValue.optional(),
+  clientKey: z.string().uuid().optional(),
+  checkDoiMetadata: z.boolean().optional(),
+};
+export const createPublicationAttemptSchema = z.object({
+  ...attemptFields,
+  manuscriptId: z.string().uuid().nullable().optional(),
+  venueName: z.string().trim().min(2).max(300),
+  venueType: z.enum(["CONFERENCE", "JOURNAL", "PREPRINT", "WORKSHOP", "OTHER"]).default("CONFERENCE"),
+  submittedAt: dateValue.optional(),
+  status: z.enum(PUBLICATION_ATTEMPT_STATUSES).default("SUBMITTED"),
+  correspondingAuthorId: z.string().uuid().nullable().optional(),
+}).strict();
 
-export const updatePublicationAttemptSchema = z
-  .object({
-    status: z.enum(PUBLICATION_ATTEMPT_STATUSES).optional(),
-    snapshotId: z.string().uuid().optional().nullable(),
-    externalSubmissionId: z.string().trim().max(160).optional().nullable(),
-    externalUrl: z.string().trim().max(1000).optional().nullable(),
-    revisionDeadline: z.string().trim().max(60).optional().nullable(),
-    publisherFeedback: z.string().trim().max(5000).optional().nullable(),
-    doi: z.string().trim().max(200).optional().nullable(),
-    publishedTitle: z.string().trim().max(400).optional().nullable(),
-    publishedAt: z.string().trim().max(60).optional().nullable(),
-    publishedAuthors: z.array(z.string().trim().min(1).max(200)).max(200).optional(),
-    verificationState: z.enum(["SELF_DECLARED", "EXTERNAL_METADATA", "VERIFIED"]).optional(),
-    metadataSource: z.enum(["USER", "CROSSREF", "OPENALEX"]).optional().nullable(),
-    note: z.string().trim().max(2000).optional(),
-  })
-  .strict();
+export const updatePublicationAttemptSchema = z.object({
+  ...attemptFields,
+  status: z.enum(PUBLICATION_ATTEMPT_STATUSES).optional(),
+  expectedVersion: z.number().int().positive().optional(),
+  correction: z.boolean().optional(),
+  note: z.string().trim().max(2000).optional(),
+  correspondingAuthorId: z.string().uuid().nullable().optional(),
+}).strict();
 
 export const lookupDoiSchema = z
   .object({
@@ -205,44 +206,241 @@ export function comparePublishedAuthorsWithAttribution(
   };
 }
 
-function normalizeDoi(raw: string): string {
-  const cleaned = raw.trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "").trim();
-  if (!/^10\.\d{4,9}\/[^\s]+$/.test(cleaned)) {
-    throw AppError.badRequest("Invalid DOI format. Expected format like 10.1145/1234567.1234568.");
-  }
-  return cleaned;
+type Db = WorkspaceContext["tx"];
+type CreateAttempt = z.infer<typeof createPublicationAttemptSchema>;
+type UpdateAttempt = z.infer<typeof updatePublicationAttemptSchema>;
+
+function safeStoredUrl(value: unknown): string | null {
+  if (typeof value !== "string" || !value) return null;
+  try { return validateSafeExternalUrl(value).url; } catch { return null; }
 }
 
-async function assertPublicationWriteAccess(projectId: string, actorId: string) {
-  const db = getPrisma();
-  const [project, member] = await Promise.all([
-    db.project.findUnique({ where: { id: projectId }, select: { id: true, ownerId: true, deletedAt: true } }),
-    db.projectMember.findUnique({ where: { projectId_userId: { projectId, userId: actorId } } }),
-  ]);
-  if (!project || project.deletedAt) throw AppError.notFound("Project not found");
-  // Allowed even when project is COMPLETED or ARCHIVED so teams can update publication/DOI after research completion!
-  if (project.ownerId !== actorId && member?.status !== "ACTIVE") {
-    throw AppError.forbidden("Only active project members or owner can record publication updates.");
-  }
-  return project;
-}
-
-async function loadDeclaredAuthorsForSnapshot(snapshotId: string | null | undefined): Promise<string[]> {
+async function loadDeclaredAuthorsForSnapshot(tx: Db, projectId: string, snapshotId?: string | null): Promise<string[]> {
   if (!snapshotId) return [];
-  const db = getPrisma();
-  const check = await db.manuscriptAttributionCheck.findFirst({
-    where: { snapshotId, status: { not: "SUPERSEDED" } },
-    orderBy: { version: "desc" },
-    select: { proposedAuthors: true },
+  const check = await tx.manuscriptAttributionCheck.findFirst({
+    where: { projectId, snapshotId, status: { not: "SUPERSEDED" } },
+    orderBy: { version: "desc" }, select: { proposedAuthors: true },
   });
   if (!check || !Array.isArray(check.proposedAuthors)) return [];
-  return (check.proposedAuthors as Array<{ displayName?: string; name?: string }>)
-    .map(a => (a.displayName || a.name || "").trim())
-    .filter(Boolean);
+  return (check.proposedAuthors as Array<{ displayName?: string; name?: string }>).map(a => (a.displayName || a.name || "").trim()).filter(Boolean);
+}
+
+const attemptEvents = (tx: Db, projectId: string, resourceId?: string) => tx.researchEvidenceEvent.findMany({
+  where: { projectId, resourceKind: "PUBLICATION_ATTEMPT", ...(resourceId ? { resourceId } : {}) },
+  orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+});
+
+async function readAttempts(tx: Db, projectId: string, actorId: string, isOwner: boolean, attemptId?: string): Promise<PublicationAttemptItem[]> {
+  const events = await attemptEvents(tx, projectId, attemptId);
+  const people = await workspacePeople(tx, events.flatMap(event => event.actorId ? [event.actorId] : []));
+  return reconstructPublicationAttempts(projectId, events, people, actorId, isOwner);
+}
+
+export function reconstructPublicationAttempts(
+  projectId: string,
+  events: Awaited<ReturnType<typeof attemptEvents>>,
+  people: Awaited<ReturnType<typeof workspacePeople>> = new Map(),
+  actorId = "",
+  isOwner = false,
+): PublicationAttemptItem[] {
+  const attempts = new Map<string, PublicationAttemptItem>();
+  for (const event of events) {
+    if (!event.resourceId) continue;
+    const metadata = (event.metadata ?? {}) as Partial<PublicationAttemptItem> & { occurredAt?: string; verificationVersion?: number };
+    const current = attempts.get(event.resourceId);
+    const actor = people.get(event.actorId ?? "") ?? { id: event.actorId ?? "", name: "Member" };
+    const recordedAt = event.createdAt.toISOString();
+    if (!current && event.eventType !== "PUBLICATION_ATTEMPT_RECORDED") continue;
+    const next: PublicationAttemptItem = {
+      id: event.resourceId, projectId, venueName: "Venue", submittedAt: recordedAt, status: "SUBMITTED",
+      verificationState: "SELF_DECLARED", recordedBy: actor, ...current, ...metadata,
+      updatedAt: recordedAt,
+      version: (current?.version ?? 0) + 1,
+      history: current?.history ?? [],
+    };
+    next.externalUrl = safeStoredUrl(next.externalUrl);
+    next.publicationUrl = safeStoredUrl(next.publicationUrl);
+    if (metadata.verificationState && metadata.verificationVersion !== 1) {
+      next.verificationState = "SELF_DECLARED";
+      next.metadataSource = "USER";
+    }
+    next.canManage = isOwner || next.correspondingAuthorId === actorId;
+    next.history!.push({
+      version: next.version!, status: next.status, snapshotId: next.snapshotId ?? null,
+      occurredAt: metadata.occurredAt ?? recordedAt, recordedAt, recordedBy: actor, note: event.reason,
+    });
+    // Construct the public shape explicitly: audit/idempotency data are server-only.
+    const { id, venueName, venueType, manuscriptId, snapshotId, submittedAt, status, externalSubmissionId, externalUrl,
+      correspondingAuthorId, revisionDeadline, publisherFeedback, doi, publishedTitle, publishedAt, publishedAuthors,
+      verificationState, metadataSource, authorshipComparison, recordedBy, updatedAt, version, history, canManage,
+      acceptedAt, publicationUrl, evidenceVersionIds } = next;
+    attempts.set(id, { id, projectId, venueName, venueType, manuscriptId, snapshotId, submittedAt, status, externalSubmissionId,
+      externalUrl, correspondingAuthorId, revisionDeadline, publisherFeedback, doi, publishedTitle, publishedAt,
+      publishedAuthors, verificationState, metadataSource, authorshipComparison, recordedBy, updatedAt, version, history,
+      canManage, acceptedAt, publicationUrl, evidenceVersionIds });
+  }
+  return [...attempts.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+type DoiMetadata = Awaited<ReturnType<typeof lookupDoiMetadata>>;
+function metadataMatches(record: PublicationAttemptItem, metadata?: DoiMetadata) {
+  return Boolean(metadata && record.doi === metadata.doi && metadata.title && record.publishedTitle &&
+    normalizeAuthorName(metadata.title) === normalizeAuthorName(record.publishedTitle) &&
+    (metadata.venue ? normalizeAuthorName(metadata.venue) === normalizeAuthorName(record.venueName) : record.venueType === "PREPRINT") &&
+    (record.venueType === "PREPRINT" ? metadata.documentType === "posted-content"
+      : ["journal-article", "proceedings-article", "book-chapter"].includes(metadata.documentType ?? "")) &&
+    metadata.authors.length > 0 && comparePublishedAuthorsWithAttribution(metadata.authors, record.publishedAuthors ?? []).status === "MATCHED");
+}
+
+async function saveAttempt(projectInput: string, actorInput: string, input: CreateAttempt | UpdateAttempt, existingId?: string): Promise<PublicationAttemptItem> {
+  return withWorkspace(projectInput, actorInput, {}, async context => {
+    const creating = "venueName" in input;
+    if (creating && context.role !== "OWNER") throw AppError.forbidden("Only the project owner can record a new submission");
+    if (!creating && context.role !== "OWNER") {
+      const existing = (await readAttempts(context.tx, context.project.id, context.actorId, false, existingId))[0];
+      if (!existing?.canManage) throw AppError.notFound("Publication attempt not found");
+    }
+    const { clientKey, checkDoiMetadata, ...fields } = input;
+    const request = jsonSnapshot(fields);
+    if (checkDoiMetadata && context.project.externalLookupPolicy === "LOCAL_CORPUS_ONLY") throw AppError.forbidden("External metadata lookup is disabled for this project");
+    const metadata = checkDoiMetadata && fields.doi ? await lookupDoiMetadata(fields.doi) : undefined;
+    const resourceId = existingId ?? clientKey ?? randomUUID();
+    const db = getPrisma();
+    return db.$transaction(async tx => {
+      const actorId = context.actorId, projectId = context.project.id;
+      await lockProjectAccounts(tx, [actorId], projectId);
+      const { role, project } = await authorizeProjectTransaction(tx, projectId, actorId);
+      const owner = role === "OWNER";
+      const current = (await readAttempts(tx, projectId, actorId, owner, resourceId))[0];
+      if (creating && !owner) throw AppError.forbidden("Only the project owner can record a new submission");
+      if (!creating && (!current || !current.canManage)) throw AppError.notFound("Publication attempt not found");
+      if (!creating && !owner && input.correspondingAuthorId !== undefined) throw AppError.forbidden("Only the project owner can delegate publication updates");
+      const retry = clientKey && (await attemptEvents(tx, projectId, resourceId)).find(event =>
+        event.actorId === actorId && (event.metadata as { clientKey?: string })?.clientKey === clientKey);
+      if (retry) {
+        if (!isDeepStrictEqual((retry.metadata as { request?: unknown }).request, request)) throw AppError.conflict("This request key was used with different data");
+        return current!;
+      }
+      if (creating && current) throw AppError.conflict("Publication attempt already exists");
+      if (!creating && input.expectedVersion !== undefined && input.expectedVersion !== current?.version) throw AppError.conflict("Publication record changed. Reload and try again.");
+      if (!creating && input.correction && (!owner || (input.note?.length ?? 0) < 5)) {
+        throw AppError.badRequest("An owner must explain a correction");
+      }
+
+      const now = new Date().toISOString();
+      const record = { projectId, status: "SUBMITTED", publishedAuthors: [], submittedAt: now, ...current, ...fields } as PublicationAttemptItem;
+      const snapshot = record.snapshotId ? await tx.manuscriptSnapshot.findFirst({ where: { id: record.snapshotId, projectId }, select: { workspaceId: true } }) : null;
+      if (record.snapshotId && (!snapshot || record.manuscriptId && record.manuscriptId !== snapshot.workspaceId)) {
+        throw AppError.badRequest("The snapshot must belong to the selected project manuscript");
+      }
+      record.manuscriptId = snapshot?.workspaceId ?? record.manuscriptId ?? null;
+      if (record.manuscriptId && !await tx.draftWorkspace.findFirst({
+        where: { id: record.manuscriptId, projectId, ...(creating ? { deletedAt: null } : {}) }, select: { id: true },
+      })) throw AppError.badRequest("Choose a manuscript from this project");
+      if (creating && !record.manuscriptId) throw AppError.badRequest("Choose the manuscript submitted to the venue");
+      if (record.correspondingAuthorId && (creating || input.correspondingAuthorId !== undefined) && record.correspondingAuthorId !== project.ownerId &&
+          !await tx.projectMember.findFirst({ where: { projectId, userId: record.correspondingAuthorId, status: "ACTIVE" }, select: { id: true } })) {
+        throw AppError.badRequest("The corresponding author must be an active project member");
+      }
+      if (creating || input.externalSubmissionId !== undefined) {
+        const others = await readAttempts(tx, projectId, actorId, owner);
+        const duplicate = others.some(item => item.id !== resourceId && item.venueName.toLowerCase() === record.venueName.toLowerCase() &&
+          (record.externalSubmissionId ? item.externalSubmissionId === record.externalSubmissionId :
+            creating && !item.externalSubmissionId && item.manuscriptId === record.manuscriptId &&
+            item.snapshotId === record.snapshotId && item.submittedAt.slice(0, 10) === record.submittedAt.slice(0, 10)));
+        if (duplicate) throw AppError.conflict("This submission is already recorded for the venue");
+      }
+
+      if (current && record.status !== current.status && (!creating && !input.correction) &&
+          (!publicationStatusTransitions[current.status].includes(record.status) && !(record.venueType === "PREPRINT" && current.status === "PUBLISHED" && record.status === "WITHDRAWN") ||
+           (current.status === "SUBMITTED" && record.status === "PUBLISHED" && record.venueType !== "PREPRINT"))) {
+        throw AppError.conflict("This publication status transition is unavailable");
+      }
+      if (record.venueType === "PREPRINT" && !["NOT_SUBMITTED", "SUBMITTED", "PUBLISHED", "WITHDRAWN"].includes(record.status)) {
+        throw AppError.badRequest("Preprints do not use journal peer-review statuses");
+      }
+      if (record.status === "RESUBMITTED" && record.status !== current?.status &&
+          (!record.snapshotId || record.snapshotId === current?.snapshotId)) throw AppError.badRequest("Select the new submitted manuscript snapshot");
+      if (record.status === "ACCEPTED" && record.status !== current?.status && !record.acceptedAt) {
+        throw AppError.badRequest("Enter the acceptance date");
+      }
+      if (record.status === "PUBLISHED" && !(record.publishedAt && record.publishedTitle &&
+          (record.doi || record.publicationUrl) && record.publishedAuthors?.length)) {
+        throw AppError.badRequest("Enter the published title, date, authors, and DOI or publication URL");
+      }
+      const submitted = Date.parse(record.submittedAt);
+      const occurredAt = input.occurredAt ?? (creating ? record.submittedAt : now);
+      if (Date.parse(occurredAt) < submitted ||
+          [record.acceptedAt, record.publishedAt, record.revisionDeadline].some(date => date && Date.parse(date) < submitted) ||
+          (record.acceptedAt && record.publishedAt && Date.parse(record.publishedAt) < Date.parse(record.acceptedAt))) {
+        throw AppError.badRequest("Publication dates must follow submission and acceptance order");
+      }
+      if (current && !creating && !input.correction && Date.parse(occurredAt) < Date.parse(current.history?.at(-1)?.occurredAt ?? current.submittedAt)) {
+        throw AppError.badRequest("Use an explained correction to record an earlier status");
+      }
+      record.externalUrl = record.externalUrl ? validateSafeExternalUrl(record.externalUrl).url : null;
+      record.publicationUrl = record.publicationUrl ? validateSafeExternalUrl(record.publicationUrl).url : null;
+      record.doi = record.doi ? normalizeResearchDoi(record.doi) : null;
+      const evidenceIds = [...new Set(record.evidenceVersionIds ?? [])];
+      if (evidenceIds.length && (creating || input.evidenceVersionIds !== undefined)) {
+        const evidence = await tx.researchEvidenceEvent.findMany({
+          where: { projectId, resourceKind: "RESEARCH_OUTPUT", eventType: { in: ["RESEARCH_OUTPUT_CREATED", "RESEARCH_OUTPUT_VERSION_ADDED"] } },
+          select: { id: true, metadata: true },
+        });
+        if (evidenceIds.some(id => !evidence.some(event => (event.metadata as { version?: { versionId?: string } })?.version?.versionId === id ||
+            (!(event.metadata as { version?: { versionId?: string } })?.version?.versionId && event.id === id)))) {
+          throw AppError.badRequest("Publication evidence must be an output version from this project");
+        }
+      }
+
+      const unchangedMetadata = current && current.doi === record.doi && current.publishedTitle === record.publishedTitle &&
+        current.venueType === record.venueType && current.venueName === record.venueName &&
+        isDeepStrictEqual(current.publishedAuthors, record.publishedAuthors);
+      const matched = metadataMatches(record, metadata);
+      const external = matched || Boolean(unchangedMetadata && current.verificationState === "EXTERNAL_METADATA");
+      const previousMetadata = unchangedMetadata && existingId
+        ? (await attemptEvents(tx, projectId, existingId)).at(-1)?.metadata as { externalDocumentType?: string; externalAuthorOrcids?: string[] } | undefined
+        : undefined;
+      const authorshipComparison = record.publishedAuthors?.length
+        ? comparePublishedAuthorsWithAttribution(await loadDeclaredAuthorsForSnapshot(tx, projectId, record.snapshotId), record.publishedAuthors)
+        : null;
+      const { status, manuscriptId, snapshotId, venueName, venueType, submittedAt, externalSubmissionId, externalUrl,
+        publicationUrl, correspondingAuthorId, revisionDeadline, publisherFeedback, doi, acceptedAt, publishedTitle, publishedAt, publishedAuthors } = record;
+      await tx.researchEvidenceEvent.create({ data: {
+        projectId, actorId, eventType: creating ? "PUBLICATION_ATTEMPT_RECORDED" : "PUBLICATION_ATTEMPT_UPDATED",
+        resourceKind: "PUBLICATION_ATTEMPT", resourceId, reason: !creating ? input.note : null,
+        retentionClass: "ATTRIBUTION_RECORD", visibility: "PROJECT_TEAM",
+        createdAt: new Date(Math.max(Date.now(), current ? Date.parse(current.updatedAt) + 1 : 0)),
+        metadata: jsonSnapshot({
+          status, manuscriptId, snapshotId, venueName, venueType, submittedAt, externalSubmissionId, externalUrl,
+          publicationUrl, correspondingAuthorId, revisionDeadline, publisherFeedback, doi, acceptedAt, publishedTitle,
+          publishedAt, publishedAuthors, authorshipComparison, evidenceVersionIds: evidenceIds,
+          verificationVersion: 1, verificationState: external ? "EXTERNAL_METADATA" : evidenceIds.length ? "EVIDENCE_ATTACHED" : "SELF_DECLARED",
+          metadataSource: external ? "CROSSREF" : "USER", occurredAt, clientKey, request,
+          ...(external ? {
+            externalDocumentType: matched ? metadata?.documentType : previousMetadata?.externalDocumentType,
+            externalAuthorOrcids: matched ? metadata?.authorOrcids : previousMetadata?.externalAuthorOrcids,
+          } : {}),
+        }),
+      } });
+      if (status === "PUBLISHED" && current?.status !== status) {
+        const members = await tx.projectMember.findMany({ where: { projectId, status: "ACTIVE" }, select: { userId: true } });
+        for (const userId of new Set([project.ownerId, ...members.map(item => item.userId)])) {
+          if (userId === actorId) continue;
+          await notificationService.create({
+            userId, type: "PUBLICATION_RECORDED",
+            ...notificationText("projects.publication_recorded", { project: project.title, venue: venueName }), targetKind: "project", targetId: projectId,
+            eventKey: `PUB_RECORDED:${resourceId}:${userId}`, emailStatus: "SKIPPED",
+          }, tx);
+        }
+      }
+      return (await readAttempts(tx, projectId, actorId, owner, resourceId))[0]!;
+    });
+  });
 }
 
 export const researchPublicationOutcomeService = {
-  async list(projectInput: string, actorInput: string, systemRole?: string): Promise<ResearchPublicationOutcomeRecord[]> {
+  async list(projectInput: string, actorInput: string, _systemRole?: string): Promise<ResearchPublicationOutcomeRecord[]> {
     const db = getPrisma();
     const [projectRow, actorRow] = await Promise.all([
       db.project.findUnique({ where: workspaceId(projectInput) }),
@@ -250,25 +448,7 @@ export const researchPublicationOutcomeService = {
     ]);
     if (!projectRow || !actorRow) throw AppError.notFound("Project not found");
 
-    const isAdmin = systemRole === "ADMIN";
-    if (!isAdmin) {
-      const [member, period, mentor] = await Promise.all([
-        db.projectMember.findUnique({
-          where: { projectId_userId: { projectId: projectRow.id, userId: actorRow.id } },
-        }),
-        db.projectMembershipPeriod.findFirst({
-          where: { projectId: projectRow.id, userId: actorRow.id },
-          select: { id: true },
-        }),
-        db.mentorRelationship.findFirst({
-          where: { projectId: projectRow.id, mentorUserId: actorRow.id },
-          select: { id: true },
-        }),
-      ]);
-      if (projectRow.ownerId !== actorRow.id && !member && !period && !mentor) {
-        throw AppError.notFound("Project not found");
-      }
-    }
+    await withWorkspace(projectInput, actorInput, {}, async () => undefined);
 
     const events = await db.researchEvidenceEvent.findMany({
       where: {
@@ -294,7 +474,7 @@ export const researchPublicationOutcomeService = {
         verificationState: meta.verificationState === "VERIFIED" ? "VERIFIED" : "SELF_DECLARED",
         venue: typeof meta.venue === "string" ? meta.venue : null,
         doi: typeof meta.doi === "string" ? meta.doi : null,
-        url: typeof meta.url === "string" ? meta.url : null,
+        url: safeStoredUrl(meta.url),
         publishedAt: typeof meta.publishedAt === "string" ? meta.publishedAt : null,
         closeoutSummary: typeof meta.closeoutSummary === "string" ? meta.closeoutSummary : null,
         note: ev.reason ?? null,
@@ -312,6 +492,8 @@ export const researchPublicationOutcomeService = {
     rawInput: z.infer<typeof recordPublicationOutcomeSchema>,
   ): Promise<ResearchPublicationOutcomeRecord> {
     const input = recordPublicationOutcomeSchema.parse(rawInput);
+    if (input.url) input.url = validateSafeExternalUrl(input.url).url;
+    if (input.doi) input.doi = normalizeResearchDoi(input.doi);
     const db = getPrisma();
     const [projectRow, actorRow] = await Promise.all([
       db.project.findUnique({ where: workspaceId(projectInput) }),
@@ -321,7 +503,8 @@ export const researchPublicationOutcomeService = {
 
     return db.$transaction(async tx => {
       await lockProjectAccounts(tx, [actorRow.id], projectRow.id);
-      await authorizeProjectTransaction(tx, projectRow.id, actorRow.id, "CONTRIBUTE");
+      const { role } = await authorizeProjectTransaction(tx, projectRow.id, actorRow.id);
+      if (role !== "OWNER") throw AppError.forbidden("Only the project owner can record publication outcomes");
 
       const openIntegrityCaseCount = await tx.researchIntegrityCase.count({
         where: {
@@ -375,270 +558,76 @@ export const researchPublicationOutcomeService = {
     });
   },
 
-  async listAttempts(
-    projectInput: string,
-    actorInput: string,
-    systemRole?: string,
-  ): Promise<PublicationAttemptItem[]> {
-    const db = getPrisma();
-    const [projectRow, actorRow] = await Promise.all([
-      db.project.findUnique({ where: workspaceId(projectInput) }),
-      db.user.findUnique({ where: workspaceId(actorInput), select: { id: true } }),
-    ]);
-    if (!projectRow || !actorRow) throw AppError.notFound("Project not found");
-
-    if (systemRole !== "ADMIN") {
-      const [member, period, mentor] = await Promise.all([
-        db.projectMember.findUnique({
-          where: { projectId_userId: { projectId: projectRow.id, userId: actorRow.id } },
-        }),
-        db.projectMembershipPeriod.findFirst({
-          where: { projectId: projectRow.id, userId: actorRow.id },
-          select: { id: true },
-        }),
-        db.mentorRelationship.findFirst({
-          where: { projectId: projectRow.id, mentorUserId: actorRow.id },
-          select: { id: true },
-        }),
+  async listAttempts(projectId: string, actorId: string, _systemRole?: string) {
+    return withWorkspace(projectId, actorId, {}, async context => {
+      const { tx, actorId } = context;
+      const attempts = await readAttempts(tx, context.project.id, actorId, context.role === "OWNER");
+      const dois = [...new Set(attempts.flatMap(attempt => attempt.status === "PUBLISHED" && attempt.doi ? [attempt.doi.toLowerCase()] : []))];
+      if (!dois.length) return attempts;
+      const [papers, identities] = await Promise.all([
+        tx.paper.findMany({ where: { doi: { in: dois, mode: "insensitive" }, dataStatus: "active" }, select: { id: true, legacyMongoId: true, doi: true } }),
+        tx.academicIdentityLink.findMany({ where: { userId: actorId, provider: "ORCID", verificationStatus: "PROVIDER_CONNECTED" }, select: { id: true } }),
       ]);
-      if (projectRow.ownerId !== actorRow.id && !member && !period && !mentor) {
-        throw AppError.notFound("Project not found");
-      }
-    }
-
-    const events = await db.researchEvidenceEvent.findMany({
-      where: {
-        projectId: projectRow.id,
-        resourceKind: "PUBLICATION_ATTEMPT",
-      },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    });
-
-    const people = await workspacePeople(
-      db,
-      events.map(e => e.actorId).filter((id): id is string => Boolean(id)),
-    );
-
-    const map = new Map<string, PublicationAttemptItem>();
-    for (const ev of events) {
-      if (!ev.resourceId) continue;
-      const meta = (ev.metadata && typeof ev.metadata === "object" ? ev.metadata : {}) as Record<string, unknown>;
-      const actor = (ev.actorId ? people.get(ev.actorId) : undefined) ?? { id: ev.actorId ?? "", name: "Member" };
-
-      if (ev.eventType === "PUBLICATION_ATTEMPT_RECORDED") {
-        map.set(ev.resourceId, {
-          id: ev.resourceId,
-          projectId: ev.projectId,
-          manuscriptId: (meta.manuscriptId as string | null) ?? null,
-          snapshotId: (meta.snapshotId as string | null) ?? null,
-          venueName: String(meta.venueName ?? "Venue"),
-          venueType: (meta.venueType as PublicationAttemptItem["venueType"]) ?? "CONFERENCE",
-          submittedAt: typeof meta.submittedAt === "string" ? meta.submittedAt : ev.createdAt.toISOString(),
-          status: (meta.status as PublicationAttemptStatus) ?? "SUBMITTED",
-          externalSubmissionId: (meta.externalSubmissionId as string | null) ?? null,
-          externalUrl: (meta.externalUrl as string | null) ?? null,
-          correspondingAuthorId: (meta.correspondingAuthorId as string | null) ?? null,
-          revisionDeadline: (meta.revisionDeadline as string | null) ?? null,
-          publisherFeedback: (meta.publisherFeedback as string | null) ?? null,
-          doi: (meta.doi as string | null) ?? null,
-          publishedTitle: (meta.publishedTitle as string | null) ?? null,
-          publishedAt: (meta.publishedAt as string | null) ?? null,
-          publishedAuthors: Array.isArray(meta.publishedAuthors) ? (meta.publishedAuthors as string[]) : [],
-          verificationState: (meta.verificationState as PublicationAttemptItem["verificationState"]) ?? "SELF_DECLARED",
-          metadataSource: (meta.metadataSource as PublicationAttemptItem["metadataSource"]) ?? "USER",
-          authorshipComparison: (meta.authorshipComparison as PublicationAuthorshipComparison | null) ?? null,
-          recordedBy: actor,
-          updatedAt: ev.createdAt.toISOString(),
-        });
-      } else if (ev.eventType === "PUBLICATION_ATTEMPT_UPDATED") {
-        const existing = map.get(ev.resourceId);
-        if (!existing) continue;
-        if (typeof meta.status === "string") existing.status = meta.status as PublicationAttemptStatus;
-        if (meta.snapshotId !== undefined) existing.snapshotId = (meta.snapshotId as string | null) ?? null;
-        if (meta.externalSubmissionId !== undefined) existing.externalSubmissionId = (meta.externalSubmissionId as string | null) ?? null;
-        if (meta.externalUrl !== undefined) existing.externalUrl = (meta.externalUrl as string | null) ?? null;
-        if (meta.revisionDeadline !== undefined) existing.revisionDeadline = (meta.revisionDeadline as string | null) ?? null;
-        if (meta.publisherFeedback !== undefined) existing.publisherFeedback = (meta.publisherFeedback as string | null) ?? null;
-        if (meta.doi !== undefined) existing.doi = (meta.doi as string | null) ?? null;
-        if (meta.publishedTitle !== undefined) existing.publishedTitle = (meta.publishedTitle as string | null) ?? null;
-        if (meta.publishedAt !== undefined) existing.publishedAt = (meta.publishedAt as string | null) ?? null;
-        if (Array.isArray(meta.publishedAuthors)) existing.publishedAuthors = meta.publishedAuthors as string[];
-        if (typeof meta.verificationState === "string") {
-          existing.verificationState = meta.verificationState as PublicationAttemptItem["verificationState"];
-        }
-        if (meta.metadataSource !== undefined) {
-          existing.metadataSource = meta.metadataSource as PublicationAttemptItem["metadataSource"];
-        }
-        if (meta.authorshipComparison !== undefined) {
-          existing.authorshipComparison = meta.authorshipComparison as PublicationAuthorshipComparison | null;
-        }
-        existing.updatedAt = ev.createdAt.toISOString();
-      }
-    }
-
-    return [...map.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  },
-
-  async createAttempt(
-    projectInput: string,
-    actorInput: string,
-    rawInput: z.infer<typeof createPublicationAttemptSchema>,
-  ): Promise<PublicationAttemptItem> {
-    const input = createPublicationAttemptSchema.parse(rawInput);
-    const db = getPrisma();
-    const [projectRow, actorRow] = await Promise.all([
-      db.project.findUnique({ where: workspaceId(projectInput) }),
-      db.user.findUnique({ where: workspaceId(actorInput), select: { id: true, fullName: true } }),
-    ]);
-    if (!projectRow || !actorRow) throw AppError.notFound("Project not found");
-    await assertPublicationWriteAccess(projectRow.id, actorRow.id);
-
-    const declaredAuthors = await loadDeclaredAuthorsForSnapshot(input.snapshotId);
-    const authorshipComparison =
-      input.publishedAuthors.length > 0 || input.status === "PUBLISHED"
-        ? comparePublishedAuthorsWithAttribution(declaredAuthors, input.publishedAuthors)
-        : null;
-
-    const attemptId = randomUUID();
-    const nowIso = new Date().toISOString();
-
-    await db.$transaction(async tx => {
-      await tx.researchEvidenceEvent.create({
-        data: {
-          projectId: projectRow.id,
-          actorId: actorRow.id,
-          eventType: "PUBLICATION_ATTEMPT_RECORDED",
-          resourceKind: "PUBLICATION_ATTEMPT",
-          resourceId: attemptId,
-          visibility: "PROJECT_TEAM",
-          retentionClass: "ATTRIBUTION_RECORD",
-          metadata: JSON.parse(
-            JSON.stringify({
-              ...input,
-              submittedAt: input.submittedAt ?? nowIso,
-              authorshipComparison,
-            }),
-          ),
-        },
-      });
-
-      if (input.status === "PUBLISHED") {
-        const [members, mentors] = await Promise.all([
-          tx.projectMember.findMany({ where: { projectId: projectRow.id, status: "ACTIVE" }, select: { userId: true } }),
-          tx.mentorRelationship.findMany({ where: { projectId: projectRow.id }, select: { mentorUserId: true } }),
-        ]);
-        const recipients = new Set([
-          projectRow.ownerId,
-          ...members.map(m => m.userId),
-          ...mentors.map(m => m.mentorUserId),
-        ]);
-        recipients.delete(actorRow.id);
-        for (const uid of recipients) {
-          await notificationService.create(
-            {
-              userId: uid,
-              type: "PUBLICATION_RECORDED",
-              ...notificationText("projects.publication_recorded", { venue: input.venueName, project: projectRow.title }),
-              targetKind: "project",
-              targetId: projectRow.id,
-              eventKey: `PUB_RECORDED:${attemptId}:${uid}`,
-              emailStatus: "SKIPPED",
-            },
-            tx,
-          );
-        }
-      }
-    });
-
-    const list = await this.listAttempts(projectRow.id, actorRow.id);
-    return list.find(a => a.id === attemptId)!;
-  },
-
-  async updateAttempt(
-    projectInput: string,
-    actorInput: string,
-    attemptId: string,
-    rawInput: z.infer<typeof updatePublicationAttemptSchema>,
-  ): Promise<PublicationAttemptItem> {
-    const input = updatePublicationAttemptSchema.parse(rawInput);
-    const db = getPrisma();
-    const [projectRow, actorRow] = await Promise.all([
-      db.project.findUnique({ where: workspaceId(projectInput) }),
-      db.user.findUnique({ where: workspaceId(actorInput), select: { id: true } }),
-    ]);
-    if (!projectRow || !actorRow) throw AppError.notFound("Project not found");
-    await assertPublicationWriteAccess(projectRow.id, actorRow.id);
-
-    const existingList = await this.listAttempts(projectRow.id, actorRow.id);
-    const existing = existingList.find(a => a.id === attemptId);
-    if (!existing) throw AppError.notFound("Publication attempt not found");
-
-    const effectiveSnapshotId = input.snapshotId !== undefined ? input.snapshotId : existing.snapshotId;
-    const effectivePublishedAuthors = input.publishedAuthors ?? existing.publishedAuthors ?? [];
-    const effectiveStatus = input.status ?? existing.status;
-
-    const declaredAuthors = await loadDeclaredAuthorsForSnapshot(effectiveSnapshotId);
-    const authorshipComparison =
-      effectivePublishedAuthors.length > 0 || effectiveStatus === "PUBLISHED"
-        ? comparePublishedAuthorsWithAttribution(declaredAuthors, effectivePublishedAuthors)
-        : existing.authorshipComparison ?? null;
-
-    await db.$transaction(async tx => {
-      await tx.researchEvidenceEvent.create({
-        data: {
-          projectId: projectRow.id,
-          actorId: actorRow.id,
-          eventType: "PUBLICATION_ATTEMPT_UPDATED",
-          resourceKind: "PUBLICATION_ATTEMPT",
-          resourceId: attemptId,
-          reason: input.note ?? null,
-          visibility: "PROJECT_TEAM",
-          retentionClass: "ATTRIBUTION_RECORD",
-          metadata: JSON.parse(
-            JSON.stringify({
-              ...input,
-              authorshipComparison,
-            }),
-          ),
-        },
+      const confirmed = identities.length ? await tx.orcidImportedRecord.findMany({
+        where: { userId: actorId, identityLinkId: { in: identities.map(item => item.id) }, environment: "PRODUCTION",
+          recordType: "WORK", doi: { in: dois, mode: "insensitive" }, withdrawnAt: null, removedByUserAt: null },
+        select: { doi: true },
+      }) : [];
+      return attempts.map(attempt => {
+        const doi = attempt.doi?.toLowerCase();
+        if (!doi || attempt.status !== "PUBLISHED") return attempt;
+        const paper = papers.find(item => item.doi?.toLowerCase() === doi);
+        const suggestAcademicProfile = confirmed.some(record => record.doi?.toLowerCase() === doi);
+        return { ...attempt, ...(paper ? { corpusPaperId: publicDatabaseId(paper) } : {}), suggestAcademicProfile };
       });
     });
-
-    const refreshed = await this.listAttempts(projectRow.id, actorRow.id);
-    return refreshed.find(a => a.id === attemptId)!;
   },
+  createAttempt(projectId: string, actorId: string, raw: unknown) {
+    return saveAttempt(projectId, actorId, createPublicationAttemptSchema.parse(raw));
+  },
+  updateAttempt(projectId: string, actorId: string, attemptId: string, raw: unknown) {
+    return saveAttempt(projectId, actorId, updatePublicationAttemptSchema.parse(raw), attemptId);
+  },
+  lookupDoiMetadata,
+};
 
-  async lookupDoiMetadata(rawDoi: string): Promise<{
+async function lookupDoiMetadata(rawDoi: string): Promise<{
     doi: string;
     title: string | null;
     venue: string | null;
     url: string;
     publishedAt: string | null;
     authors: string[];
+    authorOrcids: string[];
+    documentType: string | null;
     metadataSource: "CROSSREF";
     verificationState: "EXTERNAL_METADATA";
   }> {
-    const doi = normalizeDoi(rawDoi);
+    const doi = normalizeResearchDoi(rawDoi);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
     try {
       const res = await fetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`, {
         headers: { Accept: "application/json", "User-Agent": "LumiGap/1.0 (Academic Research Platform)" },
         signal: controller.signal,
+        redirect: "error",
       });
       if (!res.ok) {
         throw AppError.notFound(`Could not retrieve Crossref metadata for DOI ${doi} (HTTP ${res.status}).`);
       }
       const payload = (await res.json()) as {
         message?: {
+          DOI?: string;
+          type?: string;
           title?: string[];
           "container-title"?: string[];
           URL?: string;
           issued?: { "date-parts"?: number[][] };
-          author?: Array<{ given?: string; family?: string; name?: string }>;
+          author?: Array<{ given?: string; family?: string; name?: string; ORCID?: string }>;
         };
       };
       const msg = payload.message;
+      if (msg?.DOI?.toLowerCase() !== doi) throw AppError.badRequest("Crossref returned mismatched DOI metadata");
       const dateParts = msg?.issued?.["date-parts"]?.[0];
       const publishedAt = dateParts?.length
         ? dateParts.map(p => String(p).padStart(2, "0")).join("-")
@@ -651,9 +640,14 @@ export const researchPublicationOutcomeService = {
         doi,
         title: msg?.title?.[0] ?? null,
         venue: msg?.["container-title"]?.[0] ?? null,
-        url: msg?.URL ?? `https://doi.org/${doi}`,
+        url: safeStoredUrl(msg?.URL) ?? `https://doi.org/${encodeURI(doi)}`,
         publishedAt,
         authors,
+        authorOrcids: [...new Set((msg?.author ?? []).flatMap(author => {
+          const id = author.ORCID?.replace(/^https?:\/\/orcid\.org\//i, "").toUpperCase();
+          return id && /^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/.test(id) ? [id] : [];
+        }))],
+        documentType: msg?.type ?? null,
         metadataSource: "CROSSREF",
         verificationState: "EXTERNAL_METADATA",
       };
@@ -665,5 +659,4 @@ export const researchPublicationOutcomeService = {
     } finally {
       clearTimeout(timer);
     }
-  },
-};
+}

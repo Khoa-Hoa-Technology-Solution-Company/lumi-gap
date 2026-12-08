@@ -7,6 +7,7 @@ import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } fro
 import { getSignedUrl as presignS3Url } from "@aws-sdk/s3-request-presigner";
 import crypto from "node:crypto";
 import path from "node:path";
+import fs from "node:fs/promises";
 import { env } from "../config/env.js";
 import { AppError } from "../common/exceptions/app-error.js";
 
@@ -254,6 +255,67 @@ export function createDefaultFileStorageService(): FileStorageService {
 // unconfigured optional provider cannot prevent the entire API from starting.
 let defaultStorage: FileStorageService | undefined;
 const storage = () => defaultStorage ??= createDefaultFileStorageService();
+export type PrivateResearchFileLocation = "PRIVATE_LOCAL" | "PRIVATE_R2";
+
+function privateResearchPath(key: string) {
+  if (!/^research-outputs\/[a-f0-9-]{36}\/\d{4}\/\d{2}\/[a-f0-9-]{36}\.[a-z0-9]+$/i.test(key)) {
+    throw AppError.notFound("Research file not found");
+  }
+  return path.resolve(process.cwd(), "uploads", "private", key);
+}
+
+function privateBucket() {
+  const bucket = env.R2_PRIVATE_BUCKET;
+  if (bucket && bucket === env.R2_BUCKET) {
+    throw AppError.conflict("Research output storage requires a separate private bucket");
+  }
+  return bucket;
+}
+
+export const privateResearchFileStorage = {
+  async save(projectId: string, name: string, bytes: Buffer): Promise<{ key: string; location: PrivateResearchFileLocation }> {
+    const key = buildFileObjectKey(`research-outputs/${projectId}`, name);
+    const bucket = env.STORAGE_PROVIDER === "r2" ? privateBucket() : undefined;
+    if (bucket) {
+      await getR2Client().send(new PutObjectCommand({
+        Bucket: bucket, Key: key, Body: bytes, ContentType: "application/octet-stream",
+        ContentDisposition: "attachment", CacheControl: "private, no-store",
+      }));
+      return { key, location: "PRIVATE_R2" };
+    }
+    const file = privateResearchPath(key);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, bytes, { flag: "wx", mode: 0o600 });
+    return { key, location: "PRIVATE_LOCAL" };
+  },
+  async read(key: string, location?: PrivateResearchFileLocation): Promise<Buffer> {
+    const file = privateResearchPath(key);
+    if (location === "PRIVATE_LOCAL") {
+      return fs.readFile(file).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") throw AppError.notFound("Research file not found");
+        throw error;
+      });
+    }
+    const bucket = location === "PRIVATE_R2" ? privateBucket() : env.R2_BUCKET;
+    if (!bucket) throw AppError.notFound("Research file storage is unavailable");
+    const result = await getR2Client().send(new GetObjectCommand({ Bucket: bucket, Key: key }), {
+      abortSignal: AbortSignal.timeout(20_000),
+    });
+    if (!result.Body || result.ContentLength === undefined || result.ContentLength > 25 * 1024 * 1024) {
+      throw AppError.notFound("Research file is unavailable");
+    }
+    return Buffer.from(await result.Body.transformToByteArray());
+  },
+  async remove(key: string, location: PrivateResearchFileLocation) {
+    const file = privateResearchPath(key);
+    if (location === "PRIVATE_LOCAL") await fs.unlink(file);
+    else {
+      const bucket = privateBucket();
+      if (bucket) await getR2Client().send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    }
+  },
+};
+
 export const fileStorageService: FileStorageService = {
   async uploadFile(buffer, options) { return storage().uploadFile(buffer, options); },
   async deleteFile(urlOrKey) { return storage().deleteFile(urlOrKey); },

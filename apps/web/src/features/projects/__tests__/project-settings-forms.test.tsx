@@ -113,7 +113,7 @@ it("requires an explicit confirmation and a scoped privacy update to publish", a
   expect(document.querySelector('[role=dialog]')?.textContent).toContain("Publish project introduction?");
   const confirm = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === "Confirm publication")!;
   await act(async () => confirm.click());
-  expect(mocks.update).toHaveBeenCalledWith({ visibility: "PUBLIC", expectedVersion: 3 });
+  expect(mocks.update).toHaveBeenCalledWith({ visibility: "PUBLIC_SUMMARY", expectedVersion: 3 });
 });
 it("keeps the saved summary when privacy switches back to private", async () => {
   await render({ ...project, visibility: "PUBLIC_SUMMARY", publicSummary: "Saved introduction" }, "/projects/project?tab=members&team=settings&section=privacy");
@@ -122,15 +122,17 @@ it("keeps the saved summary when privacy switches back to private", async () => 
   await submit('form[aria-labelledby="project-privacy-heading"]');
   expect(mocks.update).toHaveBeenCalledWith({ visibility: "PRIVATE", expectedVersion: 3 });
 });
-it("auto-fills public description from General short description and previews README.md when switching to Public", async () => {
+it("requires an explicit choice to copy the short description and omits the internal README",  async () => {
   await render({ ...project, description: "LumiGap short overview", publicSummary: undefined, publicReadme: "# LumiGap\n\nFull README content" }, "/projects/project?tab=members&team=settings&section=privacy");
   await act(async () => container.querySelectorAll<HTMLInputElement>('input[type=radio]')[1]!.click());
+  expect(container.querySelector<HTMLTextAreaElement>("#project-public-summary")?.value).toBe("");
+  expect(container.textContent).not.toContain("README.md");
+  await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Use short description")!.click());
   expect(container.querySelector<HTMLTextAreaElement>("#project-public-summary")?.value).toBe("LumiGap short overview");
-  expect(container.textContent).toContain("README.md");
   await submit('form[aria-labelledby="project-privacy-heading"]');
   const confirm = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === "Confirm publication")!;
   await act(async () => confirm.click());
-  expect(mocks.update).toHaveBeenCalledWith({ visibility: "PUBLIC", publicSummary: "LumiGap short overview", expectedVersion: 3 });
+  expect(mocks.update).toHaveBeenCalledWith({ visibility: "PUBLIC_SUMMARY", publicSummary: "LumiGap short overview", expectedVersion: 3 });
 });
 it("supports keyboard selection, custom areas, the three-item limit and Escape", async () => {
   await render(); const combo = container.querySelector<HTMLInputElement>('[role=combobox]')!;

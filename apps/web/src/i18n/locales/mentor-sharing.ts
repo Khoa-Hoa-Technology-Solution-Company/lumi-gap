@@ -20,6 +20,8 @@ const sharedResourceCopy = {
   "Có thể góp ý": "Can comment",
   "Xem tất cả tài liệu": "View all resources",
   "Xem bài báo gốc": "View original paper",
+  "Mở trang bài báo": "Open paper page",
+  "Trang bài báo": "Paper page",
   "Không tìm thấy tài liệu phù hợp.": "No matching resources found.",
   "Truy cập bản thảo, báo cáo, bài báo tham khảo, kế hoạch và cơ hội nghiên cứu được chia sẻ từ các dự án bạn hướng dẫn.": "Access manuscripts, reports, reference papers, plans, and research gaps shared from the projects you mentor.",
   "Khi nhóm nghiên cứu chia sẻ tài liệu hoặc gửi bản thảo để phản biện, tài liệu sẽ xuất hiện tại đây.": "When a research team shares documents or submits manuscripts for review, they will appear here.",

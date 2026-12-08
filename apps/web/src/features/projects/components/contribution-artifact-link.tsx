@@ -30,14 +30,16 @@ export function ContributionArtifactReference({
   projectId,
   link,
   detail,
+  compactLabel = false,
 }: {
   projectId: string;
   link: ContributionArtifactLink | null;
   detail?: ResolvedContributionArtifactRef | null;
+  compactLabel?: boolean;
 }) {
   const { t } = useI18n();
   if (!link) return null;
-  if (["SUBMISSION", "SUBMISSION_REVISION", "HUMAN_REVIEW", "SYNTHESIS", "RESEARCH_DECISION", "PROJECT_ACTIVITY", "MENTOR_FEEDBACK"].includes(link.kind)) return <ResearchReviewReference projectId={projectId} link={link} />;
+  if (["SUBMISSION", "SUBMISSION_REVISION", "HUMAN_REVIEW", "SYNTHESIS", "RESEARCH_DECISION", "PROJECT_ACTIVITY", "MENTOR_FEEDBACK", "RESEARCH_OUTPUT_VERSION"].includes(link.kind)) return <ResearchReviewReference projectId={projectId} link={link} />;
   if (detail && !detail.available) {
     return (
       <span className="coord-chip coord-status-disputed" title={detail.label ?? t("Artifact unavailable or removed from project")}>
@@ -47,9 +49,13 @@ export function ContributionArtifactReference({
   }
   return link.kind === "TASK" ? (
     <Link className="coord-inline-link" to={projectSectionHref(projectId, "tasks", { task: link.id })}>
-      {t("Related task")}
+      {t(compactLabel ? "researchContribution.openEvidence" : "Related task")}
     </Link>
   ) : (
-    <WorkspaceArtifactLink projectId={projectId} link={link as import("@trend/shared-types").WorkspaceLink} />
+    <WorkspaceArtifactLink
+      projectId={projectId}
+      link={link as import("@trend/shared-types").WorkspaceLink}
+      label={compactLabel ? t("researchContribution.openEvidence") : undefined}
+    />
   );
 }

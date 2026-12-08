@@ -61,9 +61,11 @@ services:
     ports: !reset []
     working_dir: /app/apps/backend
     command: ["node", "dist/server.js"]
+    networks: [default, manuscript-isolated]
     environment:
       <<: *public-urls
       GITHUB_CALLBACK_URL: ${GITHUB_CALLBACK_URL:-https://${LUMIGAP_DOMAIN:?Set LUMIGAP_DOMAIN in .env}/integrations/github/callback}
+      MANUSCRIPT_COMPILER_URL: http://manuscript-compiler:8020
     mem_limit: 1g
 
   web:
@@ -108,7 +110,66 @@ services:
 
   worker-ai-jobs:
     <<: *node-worker
+    networks: [default, manuscript-isolated]
+    environment:
+      <<: *public-urls
+      MANUSCRIPT_COMPILER_URL: http://manuscript-compiler:8020
     command: ["node", "dist/workers/ai-jobs.worker.js"]
+
+  # --- Isolated LaTeX PDF compiler (single TeX Live 2022 release for VPS RAM/disk efficiency). ---
+  manuscript-compiler:
+    image: lumigap-tex:2022
+    build:
+      context: .
+      dockerfile: apps/backend/compiler/Dockerfile
+    restart: unless-stopped
+    environment:
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Set INTERNAL_SERVICE_KEY in .env}
+    networks: [manuscript-isolated]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=128m,mode=1777"]
+    mem_limit: ${MANUSCRIPT_COMPILER_MEM_LIMIT:-768m}
+    cpus: 1
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8020/health',timeout=5)"]
+      interval: 20s
+      timeout: 6s
+      retries: 3
+      start_period: 15s
+
+  worker-manuscript-compile:
+    image: lumigap-backend:local
+    pull_policy: never
+    env_file: .env
+    working_dir: /app/apps/backend
+    command: ["node", "dist/workers/manuscript-compile.worker.js"]
+    environment:
+      <<: *public-urls
+      NODE_ENV: production
+      PERSISTENCE_PROVIDER: postgresql
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://default:${REDIS_PASSWORD}@redis:6379
+      JWT_PRIVATE_KEY_PATH: /run/secrets/jwt-private.pem
+      JWT_PUBLIC_KEY_PATH: /run/secrets/jwt-public.pem
+      MANUSCRIPT_COMPILER_URL: http://manuscript-compiler:8020
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Set INTERNAL_SERVICE_KEY in .env}
+    volumes:
+      - jwt-keys:/run/secrets:ro
+    networks: [default, manuscript-isolated]
+    depends_on:
+      backend:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      manuscript-compiler:
+        condition: service_healthy
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: ${WORKER_MEM_LIMIT:-512m}
 
   worker-notifications:
     <<: *node-worker
@@ -117,11 +178,6 @@ services:
   worker-community-summary:
     <<: *node-worker
     command: ["node", "dist/workers/community-summary.worker.js"]
-
-  # Weekly statistical trend forecast (TREND_FORECAST_CRON); idle between runs.
-  worker-trend-forecast:
-    <<: *node-worker
-    command: ["node", "dist/workers/trend-forecast.worker.js"]
 
   # --- Admin-started jobs (campaigns, backfill, validation). Safe to stop on a 4 GB machine. ---
   worker-topic-backfill:
@@ -157,6 +213,10 @@ services:
       backend:
         condition: service_healthy
     mem_limit: 128m
+
+networks:
+  manuscript-isolated:
+    internal: true
 
 volumes:
   caddy-data:

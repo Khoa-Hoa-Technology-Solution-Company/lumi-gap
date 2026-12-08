@@ -8,6 +8,7 @@ export const manuscriptContributionKey = z.string().regex(/^(DRAFT|SUBMISSION):[
 export const researchContributionsQuerySchema = z.object({
   grouped: z.enum(["true", "false"]).optional(),
   view: z.literal("WORK").optional(),
+  includeProfiles: z.enum(["true", "false"]).optional(),
   q: z.string().trim().max(200).optional(),
   mine: z.enum(["true", "false"]).optional(),
   origin: z.enum(["SYSTEM", "DECLARED"]).optional(),
@@ -32,7 +33,7 @@ export const contributionFieldsSchema = z.object({
   category: z.enum(contributionCategories).optional(),
   source: z.enum(["MANUAL", "WORKSPACE"]), workDate: z.string().datetime({ offset: true }),
   participants: z.array(z.object({ userId: z.string().uuid(), roles: z.array(z.enum(creditRoles)).max(14).refine(unique, "Duplicate roles"), participation: z.record(z.enum(creditRoles), z.enum(["LEAD", "EQUAL", "SUPPORTING", "UNSPECIFIED"])).optional() }).strict().refine(p => Object.keys(p.participation ?? {}).every(role => p.roles.includes(role as typeof creditRoles[number])), "Participation needs its declared CRediT role")).min(1).max(100).refine(p => unique(p.map(v => v.userId)), "Duplicate participants"),
-  evidence: z.string().trim().max(5000), evidenceRefs: z.array(z.union([workspaceLinkSchema.unwrap(), z.object({ kind: z.enum(["TASK", "SUBMISSION", "SUBMISSION_REVISION", "HUMAN_REVIEW", "SYNTHESIS", "RESEARCH_DECISION", "PROJECT_ACTIVITY"]), id: z.string().uuid() }).strict()])).max(20),
+  evidence: z.string().trim().max(5000), evidenceRefs: z.array(z.union([workspaceLinkSchema.unwrap(), z.object({ kind: z.enum(["RESEARCH_OUTPUT_VERSION", "TASK", "SUBMISSION", "SUBMISSION_REVISION", "HUMAN_REVIEW", "SYNTHESIS", "RESEARCH_DECISION", "PROJECT_ACTIVITY"]), id: z.string().uuid() }).strict()])).max(20),
 }).strict();
 export const createWorkContributionSchema = contributionFieldsSchema.extend({ clientKey: z.string().uuid() }).strict();
 export const editWorkContributionSchema = contributionFieldsSchema.extend({ expectedVersion: z.number().int().positive(), correctionReason: z.string().trim().min(10).max(1000) }).strict();

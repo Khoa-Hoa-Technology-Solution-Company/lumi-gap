@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { IProject, ResearchApproach, ResearchClassificationInput, UpdateProjectRequest } from "@trend/shared-types";
 import { normalizeResearchTerm } from "@trend/shared-types";
-import { ArrowUpRight, FileText, Globe, Lock } from "lucide-react";
+import { ArrowUpRight, Globe, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { authApi } from "@/features/auth/api/auth.api";
 import { ResearchClassificationFields } from "@/features/academic-profile/components/research-classification-fields";
@@ -25,6 +25,7 @@ import {
 } from "./keyword-tag-input";
 import { RESEARCH_APPROACHES } from "./project-research-fields";
 import { ResearchAreaSelect } from "./research-area-select";
+import { defaultPublicSettings, ProjectPublicSettingsFields } from "./project-public-settings-fields";
 import { canLeaveWorkspace, projectSectionHref, useUnsavedWorkspace } from "./workspace-common";
 
 const toClassificationInput = (p: IProject): ResearchClassificationInput => classificationInput({
@@ -40,7 +41,7 @@ const generalValue = (p: IProject) => ({
   keywords: p.keywords ?? [],
   classification: toClassificationInput(p),
 });
-const privacyValue = (p: IProject) => ({ visibility: p.visibility, summary: p.publicSummary ?? "" });
+const privacyValue = (p: IProject) => ({ visibility: p.visibility, summary: p.publicSummary ?? "", publicSettings: p.publicSettings ?? defaultPublicSettings });
 const isPublic = (visibility: string) => ["PUBLIC", "PUBLIC_SUMMARY"].includes(visibility);
 
 // Refetches may update a clean form. A dirty form keeps its original version and input until explicitly reloaded.
@@ -284,11 +285,10 @@ export function ProjectGeneralSettings({ project }: { project: IProject }) {
   );
 }
 
-/** Mirrors the explicit public DTO: title, summary, README.md, areas, lifecycle status and record dates. */
+/** Preview the draft introduction before it is published. */
 export function ProjectPublicPreview({ project, summary }: { project: IProject; summary: string }) {
   const { t, language } = useI18n();
   const status = { PLANNING: "Planning", ACTIVE: "Active", ON_HOLD: "On hold", COMPLETED: "Completed", ARCHIVED: "Archived" };
-  const hasReadme = Boolean(project.publicReadme?.trim());
   return (
     <section
       aria-label={t("Public preview")}
@@ -297,35 +297,30 @@ export function ProjectPublicPreview({ project, summary }: { project: IProject; 
       <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("Public preview")}</h4>
       <p className="font-semibold">{project.title}</p>
       <p className="whitespace-pre-wrap">{summary || t("No public description yet.")}</p>
-      {hasReadme ? (
-        <p className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-card px-2.5 py-1 text-xs text-foreground">
-          <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="font-mono font-medium">README.md</span>
-          <span className="text-muted-foreground">· {t("Included on the public project page.")}</span>
-        </p>
-      ) : null}
       <p className="text-muted-foreground">
         {(project.researchAreas ?? (project.researchField ? [project.researchField] : [])).map(area => t(area)).join(" · ") || t("No research areas selected")}
       </p>
       <p>{t("Project status")}: {t(status[project.status])}</p>
       <p className="text-xs text-muted-foreground">
-        {t("Created")}: {new Date(project.createdAt).toLocaleDateString(language)} · {t("Updated")}: {new Date(project.updatedAt).toLocaleDateString(language)}
+        {t("Created")} {new Date(project.createdAt).toLocaleDateString(language)}
       </p>
     </section>
   );
 }
 
 export function ProjectPrivacySettings({ project }: { project: IProject }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const state = useSettingsDraft(project, privacyValue);
   const update = useUpdateProject(project._id);
   const lock = useRef(false);
   const { draft, setDraft, baseline } = state;
   const [error, setError] = useState("");
   const [confirm, setConfirm] = useState(false);
-  const writable = project.accessRole === "OWNER" && project.status !== "ARCHIVED";
+  const archived = project.status === "ARCHIVED";
+  const writable = project.accessRole === "OWNER" && (!archived || isPublic(project.visibility));
   const publicDraft = isPublic(draft.visibility);
-  const publishing = publicDraft && !isPublic(baseline.visibility);
+  const publishing = publicDraft && draft.visibility !== baseline.visibility;
+  const vi = language === "vi";
   const generalDescription = researchContextText(project.description)?.trim() ?? "";
   const usingGeneralDescription = Boolean(generalDescription) && draft.summary.trim() === generalDescription;
 
@@ -338,6 +333,13 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
     const patch: UpdateProjectRequest = { expectedVersion: baseline.version };
     if (draft.visibility !== baseline.visibility) patch.visibility = draft.visibility;
     if (draft.summary !== (baseline.publicSummary ?? "")) patch.publicSummary = draft.summary.trim();
+    if (JSON.stringify(draft.publicSettings) !== JSON.stringify(privacyValue(baseline).publicSettings)) {
+      const clean = (items: string[]) => items.map(item => item.trim()).filter(Boolean);
+      patch.publicSettings = {
+        ...draft.publicSettings, keywords: clean(draft.publicSettings.keywords), objectives: clean(draft.publicSettings.objectives),
+        questions: clean(draft.publicSettings.questions), outcomes: draft.publicSettings.outcomes.trim(),
+      };
+    }
     lock.current = true;
     setError("");
     try {
@@ -346,7 +348,10 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
       setConfirm(false);
       toast.success(t("Privacy settings saved"));
     } catch (failure) {
-      setError(t(settingsSaveError(failure)));
+      const status = (failure as { response?: { status?: number } }).response?.status;
+      setError(status === 400 && patch.publicSettings
+        ? (vi ? "Kiểm tra lại lựa chọn sản phẩm, công bố hoặc ngày hiển thị rồi lưu lại." : "Check the selected outputs, publications or release dates and save again.")
+        : t(settingsSaveError(failure)));
       setConfirm(false);
     } finally {
       lock.current = false;
@@ -373,7 +378,7 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
           {t("Privacy")}
         </h3>
         <p className="text-sm text-muted-foreground">
-          {t("Public visitors can only see the project title, public description, README.md, research areas, and status. Team chat, manuscripts, library, evidence matrix, screening, files, and private reviews always stay private.")}
+          {vi ? "Chọn thông tin xuất hiện trên trang giới thiệu dự án." : "Choose what appears on the public project page."}
         </p>
       </div>
 
@@ -381,9 +386,9 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
 
       <fieldset disabled={!writable || update.isPending} className="min-w-0 space-y-4">
         <legend className="sr-only">{t("Project visibility")}</legend>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {([false, true] as const).map(value => {
-            const Icon = value ? Globe : Lock;
+        <div className="grid gap-3 md:grid-cols-3">
+          {(["PRIVATE", "PUBLIC_SUMMARY", "PUBLIC"] as const).map(value => {
+            const Icon = value === "PRIVATE" ? Lock : Globe;
             return (
               <label
                 key={String(value)}
@@ -393,27 +398,25 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
                   type="radio"
                   name="project-visibility"
                   className="mt-1 accent-primary shrink-0"
-                  checked={publicDraft === value}
+                  checked={draft.visibility === value || (value === "PRIVATE" && !publicDraft)}
+                  disabled={archived && value !== "PRIVATE"}
                   onChange={() => {
                     setError("");
                     setDraft(current => ({
                       ...current,
-                      visibility: value ? "PUBLIC" : "PRIVATE",
-                      summary: value && !current.summary.trim() && generalDescription ? generalDescription : current.summary,
+                      visibility: value,
                     }));
                   }}
                 />
                 <span className="min-w-0 text-sm">
                   <strong className="flex items-center gap-1.5 font-medium text-foreground">
                     <Icon className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-                    <span>{t(value ? "Public" : "Private")}</span>
+                    <span>{value === "PUBLIC_SUMMARY" ? (vi ? "Công khai tóm tắt" : "Public summary") : t(value === "PUBLIC" ? "Public" : "Private")}</span>
                   </strong>
                   <span className="mt-1 block text-xs leading-5 text-muted-foreground">
-                    {t(
-                      value
-                        ? "Others can see the information selected for the project introduction."
-                        : "Only people with permission can view internal project content.",
-                    )}
+                    {value === "PRIVATE" ? (vi ? "Chỉ người có quyền mới xem được dự án." : "Only authorized people can see the project.")
+                      : value === "PUBLIC_SUMMARY" ? (vi ? "Hiện tiêu đề, mô tả công khai, lĩnh vực và trạng thái." : "Show the title, public description, fields and status.")
+                        : (vi ? "Hiện thêm nội dung bạn chọn bên dưới." : "Include the public details you select below.")}
                   </span>
                 </span>
               </label>
@@ -426,7 +429,7 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label htmlFor="project-public-summary">{t("Public description")}</Label>
-                {generalDescription ? (
+                {generalDescription && !archived ? (
                   usingGeneralDescription ? (
                     <span className="text-xs text-muted-foreground">{t("Using short description")}</span>
                   ) : (
@@ -445,6 +448,7 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
               </div>
               <textarea
                 id="project-public-summary"
+                disabled={archived}
                 className="project-form-textarea"
                 rows={3}
                 value={draft.summary}
@@ -454,17 +458,14 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
                 onChange={event => setDraft({ ...draft, summary: event.target.value })}
               />
               <p id="public-summary-help" className="text-xs text-muted-foreground">
-                {t(
-                  generalDescription
-                    ? "Auto-filled from General short description. Keep as-is or customize for public visitors."
-                    : "This text appears on the project introduction page.",
-                )}
+                {t("This text appears on the project introduction page.")}
               </p>
             </div>
-            <ProjectPublicPreview project={project} summary={draft.summary} />
-            <p className="text-xs leading-5 text-muted-foreground">
-              {t("Papers, files, team details, evidence, tasks, manuscripts, contributions and mentor feedback stay private.")}
-            </p>
+            {draft.visibility === "PUBLIC" && !archived && <ProjectPublicSettingsFields projectId={project._id} value={draft.publicSettings}
+              onChange={publicSettings => { setError(""); setDraft(current => ({ ...current, publicSettings })); }} />}
+            {isPublic(project.visibility) && <Link to={"/projects/" + project._id + "?preview=public"} className="inline-block text-sm font-medium text-primary hover:underline">
+              {vi ? "Xem trang công khai đã lưu" : "View saved public page"}
+            </Link>}
           </div>
         ) : null}
       </fieldset>

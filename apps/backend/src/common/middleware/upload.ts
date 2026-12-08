@@ -21,6 +21,8 @@ export const uploadSinglePdf = (multer as any)({
   },
 }).single("pdf");
 
+export const uploadResearchOutput = multer({ storage, limits: { fileSize: 25 * 1024 * 1024, files: 1, fields: 1, fieldSize: 64 * 1024, parts: 3 } }).single("file");
+
 export const uploadPrivateProjectPdf = (multer as any)({
   storage,
   limits: {

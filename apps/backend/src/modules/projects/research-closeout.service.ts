@@ -13,12 +13,13 @@ import { notificationText } from "../notifications/notification-messages.js";
 import { publishMemberRevoked } from "../workspaces/manuscript-events.js";
 import { terminateMentorRelationshipTx } from "./mentor-offboarding.js";
 import { getProjectPurgeHoldStatus } from "./project-purge.js";
-import { lockProjectAccounts } from "./project-transaction.js";
+import { assertActiveProjectAccount, authorizeProjectTransaction, lockProjectAccounts } from "./project-transaction.js";
 import { researchOutputService } from "./research-output.service.js";
 import { researchPublicationOutcomeService } from "./research-publication-outcome.service.js";
-import { workspaceId, workspacePeople } from "./workspace-access.js";
+import { jsonSnapshot, workspaceId, workspacePeople } from "./workspace-access.js";
 
 const COMPLETION_OUTCOMES = [
+  "COMPLETED",
   "COMPLETED_PUBLISHED",
   "COMPLETED_UNDER_REVIEW",
   "COMPLETED_UNPUBLISHED",
@@ -32,6 +33,9 @@ export const completeProjectSchema = z
     outcome: z.enum(COMPLETION_OUTCOMES),
     summary: z.string().trim().min(5).max(4000),
     archiveImmediately: z.boolean().optional().default(false),
+    limitations: z.string().trim().max(4000).optional(),
+    expectedVersion: z.number().int().positive().optional(),
+    clientKey: z.string().uuid().optional(),
   })
   .strict();
 
@@ -52,33 +56,15 @@ export const researchCloseoutService = {
   async getCompletionReadiness(
     projectInput: string,
     actorInput: string,
-    systemRole?: string,
+    _systemRole?: string,
   ): Promise<ResearchCompletionReadiness> {
     const db = getPrisma();
     const [projectRow, actorRow] = await Promise.all([
       db.project.findUnique({ where: workspaceId(projectInput) }),
       db.user.findUnique({ where: workspaceId(actorInput), select: { id: true } }),
     ]);
-    if (!projectRow || !actorRow) throw AppError.notFound("Project not found");
-
-    if (systemRole !== "ADMIN") {
-      const [member, period, mentor] = await Promise.all([
-        db.projectMember.findUnique({
-          where: { projectId_userId: { projectId: projectRow.id, userId: actorRow.id } },
-        }),
-        db.projectMembershipPeriod.findFirst({
-          where: { projectId: projectRow.id, userId: actorRow.id },
-          select: { id: true },
-        }),
-        db.mentorRelationship.findFirst({
-          where: { projectId: projectRow.id, mentorUserId: actorRow.id },
-          select: { id: true },
-        }),
-      ]);
-      if (projectRow.ownerId !== actorRow.id && !member && !period && !mentor) {
-        throw AppError.notFound("Project not found");
-      }
-    }
+    if (!projectRow || projectRow.deletedAt || !actorRow || projectRow.ownerId !== actorRow.id) throw AppError.notFound("Project not found");
+    await authorizeProjectTransaction(db, projectRow.id, actorRow.id);
 
     const [
       outputs,
@@ -88,20 +74,22 @@ export const researchCloseoutService = {
       verifiedAttributionCount,
       contributionCount,
       pendingContributionCount,
+      incompleteTaskCount,
       mentorships,
       openIntegrityCaseCount,
       purgeHold,
       completionEvents,
     ] = await Promise.all([
-      researchOutputService.list(projectRow.id, actorRow.id, {}, systemRole),
-      researchPublicationOutcomeService.listAttempts(projectRow.id, actorRow.id, systemRole),
+      researchOutputService.list(projectRow.id, actorRow.id),
+      researchPublicationOutcomeService.listAttempts(projectRow.id, actorRow.id),
       db.draftWorkspace.count({ where: { projectId: projectRow.id, writingMode: "LATEX", deletedAt: null } }),
       db.manuscriptSnapshot.count({ where: { projectId: projectRow.id } }),
       db.manuscriptAttributionCheck.count({ where: { projectId: projectRow.id, status: "VERIFIED" } }),
       db.projectContributionProposal.count({ where: { projectId: projectRow.id } }),
       db.projectContributionProposal.count({
-        where: { projectId: projectRow.id, status: { in: ["PENDING", "NEEDS_CHANGES", "DISPUTED"] } },
+        where: { projectId: projectRow.id, status: { in: ["PENDING", "PENDING_CONFIRMATION", "SUBMITTED", "NEEDS_CHANGES", "DISPUTED"] } },
       }),
+      db.projectTask.count({ where: { projectId: projectRow.id, deletedAt: null, status: { not: "DONE" } } }),
       db.mentorRelationship.findMany({ where: { projectId: projectRow.id }, select: { status: true } }),
       db.researchIntegrityCase.count({
         where: {
@@ -116,7 +104,7 @@ export const researchCloseoutService = {
           eventType: { in: ["RESEARCH_COMPLETION_RECORDED", "RESEARCH_PROJECT_REOPENED"] },
         },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        take: 10,
+        take: 100,
       }),
     ]);
 
@@ -124,40 +112,37 @@ export const researchCloseoutService = {
     const completedMentorshipCount = mentorships.filter(m => m.status !== "ACTIVE").length;
     const publishedCount = attempts.filter(a => a.status === "PUBLISHED").length;
 
-    const latestCompletionEv = completionEvents.find(e => e.eventType === "RESEARCH_COMPLETION_RECORDED");
-    const latestReopenEv = completionEvents.find(
-      e =>
-        e.eventType === "RESEARCH_PROJECT_REOPENED" &&
-        (!latestCompletionEv || e.createdAt.getTime() >= latestCompletionEv.createdAt.getTime()),
-    );
-
-    let latestCompletionRecord: ResearchCompletionRecordView | null = null;
-    if (latestCompletionEv) {
-      const meta = (latestCompletionEv.metadata ?? {}) as Record<string, unknown>;
-      const people = await workspacePeople(
-        db,
-        [latestCompletionEv.actorId, latestReopenEv?.actorId].filter((id): id is string => Boolean(id)),
-      );
-      const recorder = latestCompletionEv.actorId ? people.get(latestCompletionEv.actorId) : undefined;
-      const reopener = latestReopenEv?.actorId ? people.get(latestReopenEv.actorId) : undefined;
-      latestCompletionRecord = {
-        id: String(meta.recordId ?? latestCompletionEv.id),
-        projectId: projectRow.id,
+    const people = await workspacePeople(db, completionEvents.flatMap(event => event.actorId ? [event.actorId] : []));
+    const completionHistory: ResearchCompletionRecordView[] = [];
+    let reopen: typeof completionEvents[number] | undefined;
+    for (const event of completionEvents) {
+      if (event.eventType === "RESEARCH_PROJECT_REOPENED") {
+        reopen = event;
+        continue;
+      }
+      const meta = (event.metadata ?? {}) as Record<string, unknown>;
+      const recorder = event.actorId ? people.get(event.actorId) : undefined;
+      const reopener = reopen?.actorId ? people.get(reopen.actorId) : undefined;
+      completionHistory.push({
+        id: String(meta.recordId ?? event.id), projectId: projectRow.id,
         outcome: (meta.outcome as ResearchCompletionOutcome) ?? "COMPLETED_UNPUBLISHED",
-        summary: String(meta.summary ?? latestCompletionEv.reason ?? ""),
-        recordedBy: { id: latestCompletionEv.actorId ?? "", name: recorder?.name ?? "Owner" },
-        recordedAt: latestCompletionEv.createdAt.toISOString(),
+        summary: String(meta.summary ?? event.reason ?? ""),
+        limitations: typeof meta.limitations === "string" ? meta.limitations : null,
+        recordedBy: { id: event.actorId ?? "", name: recorder?.name ?? "Owner" },
+        recordedAt: event.createdAt.toISOString(),
         projectStatusAfter: String(meta.projectStatusAfter ?? projectRow.status),
         outputCount: Number(meta.outputCount ?? outputs.length),
         finalizedSnapshotCount: Number(meta.finalizedSnapshotCount ?? finalizedSnapshotCount),
         openIntegrityCaseCountAtRecord: Number(meta.openIntegrityCaseCountAtRecord ?? 0),
         pendingContributionCountAtRecord: Number(meta.pendingContributionCountAtRecord ?? 0),
         publicationStatusSummary: String(meta.publicationStatusSummary ?? "Not published"),
-        reopenedAt: latestReopenEv?.createdAt.toISOString() ?? null,
-        reopenedBy: reopener ? { id: reopener.id, name: reopener.name } : null,
-        reopenReason: latestReopenEv?.reason ?? null,
-      };
+        reopenedAt: reopen?.createdAt.toISOString() ?? null,
+        reopenedBy: reopener ?? null,
+        reopenReason: reopen?.reason ?? null,
+      });
+      reopen = undefined;
     }
+    const latestCompletionRecord = completionHistory[0] ?? null;
 
     const notices: string[] = [];
     if (pendingContributionCount > 0) {
@@ -184,6 +169,7 @@ export const researchCloseoutService = {
       verifiedAttributionCount,
       contributionCount,
       pendingContributionCount,
+      incompleteTaskCount,
       activeMentorshipCount,
       completedMentorshipCount,
       publicationAttemptCount: attempts.length,
@@ -191,6 +177,7 @@ export const researchCloseoutService = {
       openIntegrityCaseCount,
       purgeHoldBlocked: purgeHold.blocked,
       latestCompletionRecord,
+      completionHistory,
       notices,
     };
   },
@@ -212,12 +199,10 @@ export const researchCloseoutService = {
     }
 
     const readiness = await this.getCompletionReadiness(projectRow.id, actorRow.id);
-    const nextStatus = input.archiveImmediately
-      ? "ARCHIVED"
-      : input.outcome === "PAUSED"
-        ? "ON_HOLD"
-        : "COMPLETED";
-    const recordId = randomUUID();
+    if (input.archiveImmediately || input.outcome === "PAUSED") throw AppError.conflict("Pause or archive the project separately in project management");
+    const outcome: ResearchCompletionOutcome = input.outcome === "ENDED_INCOMPLETE" ? "ENDED_INCOMPLETE" : "COMPLETED";
+    const nextStatus = "COMPLETED";
+    const recordId = input.clientKey ?? randomUUID();
     const now = new Date();
     const pubSummary =
       readiness.publishedCount > 0
@@ -226,53 +211,51 @@ export const researchCloseoutService = {
           ? `${readiness.publicationAttemptCount} submission attempt(s) in progress`
           : "Not published";
 
-    await db.$transaction(async tx => {
+    const retryRecord = await db.$transaction(async tx => {
       await lockProjectAccounts(tx, [actorRow.id], projectRow.id);
-      await tx.project.update({
-        where: { id: projectRow.id },
-        data: {
-          status: nextStatus,
-          ...(nextStatus === "ARCHIVED" ? { archivedAt: now, mentorshipDiscovery: "CLOSED" } : {}),
-          version: { increment: 1 },
-        },
-      });
+      const { project, role } = await authorizeProjectTransaction(tx, projectRow.id, actorRow.id);
+      if (role !== "OWNER") throw AppError.forbidden("Only the project owner can record completion");
+      if (input.clientKey) {
+        const prior = await tx.researchEvidenceEvent.findFirst({ where: {
+          projectId: project.id, actorId: actorRow.id, eventType: "RESEARCH_COMPLETION_RECORDED",
+          metadata: { path: ["recordId"], equals: recordId },
+        } });
+        if (prior) {
+          const meta = prior.metadata as Omit<ResearchCompletionRecordView, "id" | "recordedAt" | "recordedBy" | "projectId">;
+          if (meta.summary !== input.summary || meta.outcome !== outcome || meta.limitations !== (input.limitations || null)) {
+            throw AppError.conflict("This completion request key was used with different data");
+          }
+          return { ...meta, id: recordId, projectId: project.id, recordedAt: prior.createdAt.toISOString(), recordedBy: { id: actorRow.id, name: actorRow.fullName } };
+        }
+      }
+      if (input.expectedVersion !== undefined && input.expectedVersion !== project.version) throw AppError.conflict("Project status has changed");
+      if (!["ACTIVE", "PLANNING", "ON_HOLD"].includes(project.status)) throw AppError.conflict("Reopen the project before recording another completion");
+      await tx.project.update({ where: { id: project.id }, data: { status: nextStatus, version: { increment: 1 } } });
 
       await tx.projectActivity.create({
         data: {
           projectId: projectRow.id,
           actorId: actorRow.id,
-          type: "PROJECT_COMPLETED",
+          type: outcome === "ENDED_INCOMPLETE" ? "PROJECT_ENDED_EARLY" : "PROJECT_COMPLETED",
           metadata: {
             recordId,
-            outcome: input.outcome,
+            outcome,
             projectStatusAfter: nextStatus,
           },
         },
       });
 
-      // Immutable Research Completion Record — NEVER closes open integrity cases or deletes pending contributions!
-      await researchLedgerService.record({
-        tx,
-        projectId: projectRow.id,
-        actorId: actorRow.id,
-        eventType: "RESEARCH_COMPLETION_RECORDED",
-        resourceKind: "PROJECT",
-        resourceId: projectRow.id,
-        reason: input.summary,
-        visibility: "PROJECT_TEAM",
-        retentionClass: "ATTRIBUTION_RECORD",
-        metadata: {
-          recordId,
-          outcome: input.outcome,
-          summary: input.summary,
-          projectStatusAfter: nextStatus,
-          outputCount: readiness.outputCount,
-          finalizedSnapshotCount: readiness.finalizedSnapshotCount,
-          openIntegrityCaseCountAtRecord: readiness.openIntegrityCaseCount,
-          pendingContributionCountAtRecord: readiness.pendingContributionCount,
+      await tx.researchEvidenceEvent.create({ data: {
+        projectId: projectRow.id, actorId: actorRow.id, eventType: "RESEARCH_COMPLETION_RECORDED",
+        resourceKind: "PROJECT", resourceId: projectRow.id, visibility: "PROJECT_TEAM", retentionClass: "ATTRIBUTION_RECORD",
+        createdAt: now,
+        metadata: jsonSnapshot({
+          recordId, outcome, summary: input.summary, limitations: input.limitations || null, projectStatusAfter: nextStatus,
+          outputCount: readiness.outputCount, finalizedSnapshotCount: readiness.finalizedSnapshotCount,
+          openIntegrityCaseCountAtRecord: readiness.openIntegrityCaseCount, pendingContributionCountAtRecord: readiness.pendingContributionCount,
           publicationStatusSummary: pubSummary,
-        },
-      });
+        }),
+      } });
 
       const members = await tx.projectMember.findMany({
         where: { projectId: projectRow.id, status: "ACTIVE" },
@@ -284,7 +267,7 @@ export const researchCloseoutService = {
           {
             userId: m.userId,
             type: "PROJECT_COMPLETED",
-            ...notificationText("projects.research_closed", { project: projectRow.title, status: nextStatus, outcome: input.outcome }),
+            ...notificationText("projects.research_closed", { project: projectRow.title, status: nextStatus, outcome }),
             targetKind: "project",
             targetId: projectRow.id,
             eventKey: `PROJ_COMPLETED:${recordId}:${m.userId}`,
@@ -295,11 +278,13 @@ export const researchCloseoutService = {
       }
     });
 
+    if (retryRecord) return retryRecord;
     return {
       id: recordId,
       projectId: projectRow.id,
-      outcome: input.outcome,
+      outcome,
       summary: input.summary,
+      limitations: input.limitations || null,
       recordedBy: { id: actorRow.id, name: actorRow.fullName },
       recordedAt: now.toISOString(),
       projectStatusAfter: nextStatus,
@@ -326,15 +311,16 @@ export const researchCloseoutService = {
     if (projectRow.ownerId !== actorRow.id) {
       throw AppError.forbidden("Only the project owner can reopen a completed or archived project.");
     }
-    if (!["COMPLETED", "ARCHIVED", "ON_HOLD"].includes(projectRow.status)) {
-      throw AppError.conflict("Only completed, paused, or archived projects can be reopened.");
-    }
-
     const now = new Date();
     await db.$transaction(async tx => {
       await lockProjectAccounts(tx, [actorRow.id], projectRow.id);
+      const { project, role } = await authorizeProjectTransaction(tx, projectRow.id, actorRow.id);
+      if (role !== "OWNER") throw AppError.forbidden("Only the project owner can reopen the project");
+      if (!["COMPLETED", "ON_HOLD"].includes(project.status)) {
+        throw AppError.conflict("Only completed or paused projects can be reopened. Restore an archived project first.");
+      }
       await tx.project.update({
-        where: { id: projectRow.id },
+        where: { id: project.id },
         data: { status: "ACTIVE", archivedAt: null, version: { increment: 1 } },
       });
       await tx.projectActivity.create({
@@ -342,7 +328,7 @@ export const researchCloseoutService = {
           projectId: projectRow.id,
           actorId: actorRow.id,
           type: "PROJECT_REOPENED",
-          metadata: { previousStatus: projectRow.status, reason: input.reason },
+          metadata: { previousStatus: project.status, reason: input.reason },
         },
       });
       // Preserves all prior completion records, official snapshots, and publication records!
@@ -356,7 +342,7 @@ export const researchCloseoutService = {
         reason: input.reason,
         visibility: "PROJECT_TEAM",
         retentionClass: "ATTRIBUTION_RECORD",
-        metadata: { previousStatus: projectRow.status },
+        metadata: { previousStatus: project.status },
       });
     });
 
@@ -389,24 +375,34 @@ export const researchCloseoutService = {
 
     const now = new Date();
     const result = await db.$transaction(async tx => {
-      const rel = await tx.mentorRelationship.findFirst({
-        where: { id: relationshipId, projectId: projectRow.id },
-      });
-      if (!rel) throw AppError.notFound("Mentorship relationship not found");
+      const where = { id: relationshipId, projectId: projectRow.id };
+      const candidate = await tx.mentorRelationship.findFirst({ where, select: { mentorUserId: true } });
+      if (!candidate) throw AppError.notFound("Mentorship relationship not found");
+      await lockProjectAccounts(tx, [actorRow.id, candidate.mentorUserId, projectRow.ownerId], projectRow.id);
+      await assertActiveProjectAccount(tx, actorRow.id);
+      const [rel, liveProject] = await Promise.all([
+        tx.mentorRelationship.findFirst({ where }),
+        tx.project.findUnique({ where: { id: projectRow.id } }),
+      ]);
+      if (!rel || !liveProject || liveProject.deletedAt) throw AppError.notFound("Mentorship relationship not found");
       if (rel.status !== "ACTIVE") {
         throw AppError.conflict("This mentorship relationship is already closed.");
       }
 
-      const isOwner = projectRow.ownerId === actorRow.id;
+      const isOwner = liveProject.ownerId === actorRow.id;
       const isMentor = rel.mentorUserId === actorRow.id;
       if (!isOwner && !isMentor) {
         throw AppError.forbidden("Only the project owner or assigned mentor can close out mentorship.");
       }
 
-      const [feedbackCount, agreementCount, access] = await Promise.all([
-        tx.mentorFeedback.count({ where: { projectId: projectRow.id, authorId: rel.mentorUserId } }),
-        tx.mentorAgreement.count({ where: { projectId: projectRow.id } }),
-        tx.mentorAccess.findFirst({ where: { projectId: projectRow.id, mentorUserId: rel.mentorUserId } }),
+      const access = await tx.mentorAccess.findFirst({
+        where: { projectId: projectRow.id, mentorUserId: rel.mentorUserId,
+          OR: [{ relationshipId: rel.id }, { relationshipId: null, requestId: rel.sourceRequestId }] },
+      });
+      const [feedbackCount, agreementCount] = await Promise.all([
+        tx.mentorFeedback.count({ where: { projectId: projectRow.id, authorId: rel.mentorUserId,
+          accessId: { in: access ? [access.id] : [] } } }),
+        tx.mentorAgreement.count({ where: { projectId: projectRow.id, accessId: { in: access ? [access.id] : [] } } }),
       ]);
 
       const reasonPrefix =
@@ -414,9 +410,6 @@ export const researchCloseoutService = {
           ? "Mentorship scope completed"
           : "Mentorship ended early";
       const fullReason = input.finalNote ? `${reasonPrefix}: ${input.finalNote}` : reasonPrefix;
-
-      await lockProjectAccounts(tx, [actorRow.id, rel.mentorUserId, projectRow.ownerId], projectRow.id);
-      const liveProject = await tx.project.findUniqueOrThrow({ where: { id: projectRow.id } });
 
       await terminateMentorRelationshipTx({
         tx,

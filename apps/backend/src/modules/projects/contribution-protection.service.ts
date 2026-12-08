@@ -35,6 +35,7 @@ import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { researchLedgerService } from "../audit/research-ledger.service.js";
 import { declarationSource, isMeaningfulResearchActivity } from "./research-contribution.rules.js";
 import { effectiveMentorAccess } from "./mentor-access.service.js";
+import { mentorshipHistoryStatuses } from "./mentorship-history.js";
 import { assertActiveProjectAccount, lockProjectAccounts } from "./project-transaction.js";
 import { workspaceId, workspacePeople } from "./workspace-access.js";
 import { meaningfulActivity, suggestedCreditRoles } from "./research-contribution.rules.js";
@@ -428,11 +429,13 @@ export const contributionProtectionService = {
 
       const isOwner = project.ownerId === actorRow.id;
       const isActiveMember = !projectDeleted && !accountRestricted && (isOwner || membership?.status === "ACTIVE");
-      const isActiveMentor =
-        !projectDeleted &&
-        !accountRestricted &&
-        mentorRelationships.some(r => r.status === "ACTIVE") &&
-        (await Promise.all(mentorAccesses.filter(access => access.permissions.includes("CONTRIBUTIONS_VIEW")).map(access => effectiveMentorAccess(tx, access)))).some(Boolean);
+      const activeMentorAccessIds = new Set<string>();
+      if (!projectDeleted && !accountRestricted && mentorRelationships.some(row => row.status === "ACTIVE")) {
+        const effective = await Promise.all(mentorAccesses.filter(access => access.permissions.includes("CONTRIBUTIONS_VIEW"))
+          .map(async access => await effectiveMentorAccess(tx, access) ? access.id : undefined));
+        for (const id of effective) if (id) activeMentorAccessIds.add(id);
+      }
+      const isActiveMentor = activeMentorAccessIds.size > 0;
 
       const hasHistoricalLink =
         isOwner ||
@@ -468,6 +471,12 @@ export const contributionProtectionService = {
       const canDeclareInProject =
         (isActiveMember || isActiveMentor) && project.status !== "ARCHIVED" && !projectDeleted;
       const canFileReviewRequest = !accountRestricted;
+
+      const mentorshipStatuses = await mentorshipHistoryStatuses(tx, mentorRelationships);
+      const mentorships = mentorRelationships.map(row => ({
+        status: mentorshipStatuses.get(row.id) ?? "ENDED" as const,
+        startedAt: row.startedAt.toISOString(), endedAt: row.endedAt?.toISOString(),
+      }));
 
       const myParticipantByProposal = new Map(myParticipantRows.map(p => [p.proposalId, p]));
       const myProposals = allProjectProposals.filter(
@@ -623,10 +632,7 @@ export const contributionProtectionService = {
           kind: f.kind,
           creditRoles: f.creditRoles as CreditRole[],
           status: f.status,
-          acknowledgementOrSummary:
-            isActiveMember || isActiveMentor
-              ? f.body.slice(0, 500)
-              : `Recorded ${f.kind.toLowerCase()} guidance (${f.status.toLowerCase()})`,
+          acknowledgementOrSummary: f.body,
           resultingRevisionRef: f.resultingRevisionRef ?? null,
           createdAt: f.createdAt.toISOString(),
         })),
@@ -637,7 +643,7 @@ export const contributionProtectionService = {
         id: rev.id,
         assignmentId: rev.assignmentId,
         submissionId: rev.submissionId,
-        submissionTitle: submissionMap.get(rev.submissionId)?.title ?? "Bản thảo nghiên cứu",
+        submissionTitle: (!privacyRedacted && submissionMap.get(rev.submissionId)?.title) || "Bản thảo nghiên cứu",
         roundNumber: rev.roundNumber,
         status: rev.status,
         overallAssessment: rev.overallAssessment ?? null,
@@ -692,7 +698,7 @@ export const contributionProtectionService = {
         manuscriptAttributions.push({
           checkId: chk.id,
           manuscriptId: chk.workspaceId,
-          manuscriptTitle: draftMap.get(chk.workspaceId) ?? "Bản thảo nghiên cứu",
+          manuscriptTitle: (!privacyRedacted && draftMap.get(chk.workspaceId)) || "Bản thảo nghiên cứu",
           snapshotId: chk.snapshotId,
           snapshotLabel: snapshotMap.get(chk.snapshotId) ?? `v${chk.version}`,
           version: chk.version,
@@ -728,9 +734,9 @@ export const contributionProtectionService = {
         updatedAt: c.updatedAt.toISOString(),
       }));
 
-      const publicationOutcomes: PersonalPublicationOutcomeItem[] = projectSubmissions.map(s => ({
+      const publicationOutcomes: PersonalPublicationOutcomeItem[] = privacyRedacted ? [] : projectSubmissions.map(s => ({
         submissionId: s.id,
-        title: privacyRedacted ? `Bản thảo nghiên cứu (#${s.currentRevisionNumber})` : s.title,
+        title: s.title,
         status: s.status,
         revisionCount: s.currentRevisionNumber,
         updatedAt: s.updatedAt.toISOString(),
@@ -999,11 +1005,16 @@ export const contributionProtectionService = {
         const rawAgreement = isAgreement ? agreementById.get(adv.id) : undefined;
         const rawFeedback = !isAgreement ? feedbackById.get(adv.id) : undefined;
         const sharedResource = rawFeedback?.shareId ? mentorShareMap.get(rawFeedback.shareId) : undefined;
+        const canOpenAdvisorSource = isActiveMember || Boolean(
+          (rawFeedback ? activeMentorAccessIds.has(rawFeedback.accessId) : rawAgreement && activeMentorAccessIds.has(rawAgreement.accessId)) &&
+          !sharedResource?.revokedAt,
+        );
 
         const agreementNeedsMyAction = Boolean(
           isAgreement &&
             rawAgreement &&
             rawAgreement.status === "PROPOSED" &&
+            canOpenAdvisorSource &&
             rawAgreement.proposedById !== actorRow.id &&
             !projectDeleted &&
             !accountRestricted &&
@@ -1067,12 +1078,12 @@ export const contributionProtectionService = {
             kind: "MENTOR_AGREEMENT",
             id: rawAgreement.id,
             label: "Bản ghi thỏa thuận hướng dẫn",
-            accessible: canViewWorkspace,
+            accessible: canOpenAdvisorSource,
             recordedAt: rawAgreement.createdAt.toISOString(),
             excerpt: rawAgreement.acknowledgement.slice(0, 220),
             relationship: "PRIMARY_SOURCE",
-            destinationKind: canViewWorkspace ? "SHARED_RESOURCE" : "METADATA_ONLY",
-            ...(canViewWorkspace
+            destinationKind: canOpenAdvisorSource ? "SHARED_RESOURCE" : "METADATA_ONLY",
+            ...(canOpenAdvisorSource
               ? { href: `/mentor-workspace?view=project&projectId=${encodeURIComponent(project.id)}&tab=contributions` }
               : {}),
           });
@@ -1080,16 +1091,16 @@ export const contributionProtectionService = {
           evidenceSources.push({
             kind: "MENTOR_FEEDBACK",
             id: rawFeedback.id,
-            label: sharedResource?.title
+            label: canOpenAdvisorSource && sharedResource?.title
               ? `${advisorFeedbackTitle(rawFeedback.kind)} · ${sharedResource.title}`
               : `${advisorFeedbackTitle(rawFeedback.kind)} (kênh cố vấn)`,
-            accessible: canViewWorkspace,
+            accessible: canOpenAdvisorSource,
             versionLabel: `v${rawFeedback.version}`,
             recordedAt: rawFeedback.createdAt.toISOString(),
-            excerpt: canViewWorkspace ? rawFeedback.body.slice(0, 220) : null,
+            excerpt: rawFeedback.body.slice(0, 220),
             relationship: "RELATED_CONVERSATION",
-            destinationKind: canViewWorkspace ? "RELATED_CONVERSATION" : "METADATA_ONLY",
-            ...(canViewWorkspace
+            destinationKind: canOpenAdvisorSource ? "RELATED_CONVERSATION" : "METADATA_ONLY",
+            ...(canOpenAdvisorSource
               ? {
                   href: `/mentor-workspace?view=project&projectId=${encodeURIComponent(project.id)}&tab=chat&channel=mentors&feedbackId=${encodeURIComponent(rawFeedback.id)}`,
                 }
@@ -1100,11 +1111,11 @@ export const contributionProtectionService = {
               kind: "RESULTING_REVISION",
               id: rawFeedback.resultingRevisionRef.trim(),
               label: `Phiên bản cập nhật sau góp ý: ${rawFeedback.resultingRevisionRef.trim()}`,
-              accessible: canViewWorkspace,
+              accessible: canOpenAdvisorSource,
               versionLabel: rawFeedback.resultingRevisionRef.trim(),
               relationship: "RESULTING_ARTIFACT",
-              destinationKind: canViewWorkspace ? "SHARED_RESOURCE" : "METADATA_ONLY",
-              ...(canViewWorkspace
+              destinationKind: canOpenAdvisorSource ? "SHARED_RESOURCE" : "METADATA_ONLY",
+              ...(canOpenAdvisorSource
                 ? { href: `/mentor-workspace?view=project&projectId=${encodeURIComponent(project.id)}&tab=overview` }
                 : {}),
             });
@@ -1127,7 +1138,7 @@ export const contributionProtectionService = {
             ? "Thỏa thuận ghi nhận vai trò hướng dẫn"
             : advisorFeedbackTitle(adv.kind),
           summary: adv.acknowledgementOrSummary,
-          outcome: rawFeedback?.response?.trim() || null,
+          outcome: !privacyRedacted ? rawFeedback?.response?.trim() || null : null,
           contributorName: actorDisplayName,
           recordedByName: rawAgreement
             ? (peopleMap.get(rawAgreement.proposedById)?.name ?? null)
@@ -1150,7 +1161,7 @@ export const contributionProtectionService = {
           evidenceCount: evidenceSources.length,
           accessibleEvidenceCount,
           evidenceSources,
-          evidenceAccessRestricted: !canViewWorkspace && evidenceSources.length > 0,
+          evidenceAccessRestricted: !canOpenAdvisorSource && evidenceSources.length > 0,
           acknowledgements,
           ...(rawFeedback
             ? {
@@ -1158,11 +1169,11 @@ export const contributionProtectionService = {
                   kind: rawFeedback.kind,
                   status: rawFeedback.status,
                   shareId: rawFeedback.shareId ?? null,
-                  shareTitle: sharedResource?.title ?? null,
+                  shareTitle: canOpenAdvisorSource ? sharedResource?.title ?? null : null,
                   resultingRevisionRef: rawFeedback.resultingRevisionRef ?? null,
                   response: !privacyRedacted && rawFeedback.response?.trim() ? rawFeedback.response.trim() : null,
                   handledAt: rawFeedback.handledAt?.toISOString() ?? null,
-                  handledByName: rawFeedback.handledById
+                  handledByName: !privacyRedacted && rawFeedback.handledById
                     ? (peopleMap.get(rawFeedback.handledById)?.name ?? null)
                     : null,
                 },
@@ -1200,24 +1211,16 @@ export const contributionProtectionService = {
         const revision = rawReview ? reviewRevisionMap.get(rawReview.revisionId) : undefined;
         const revisionNumber = revision?.revisionNumber ?? null;
         const isMentorshipCoupledReview = Boolean(assignment?.mentorAccessId || assignment?.anonymousCode?.startsWith("mentor-"));
-        const canOpenReview = !projectDeleted && !accountRestricted && (!isMentorshipCoupledReview || isActiveMentor);
+        const canOpenReview = !projectDeleted && !accountRestricted && (!isMentorshipCoupledReview || Boolean(assignment?.mentorAccessId && activeMentorAccessIds.has(assignment.mentorAccessId)));
         const exactReviewHref = canOpenReview
           ? assignment?.reviewRequestId
             ? `/mentor-workspace?view=review-request&requestId=${encodeURIComponent(assignment.reviewRequestId)}&round=${rev.roundNumber}`
             : `/mentor-workspace?view=review&assignmentId=${encodeURIComponent(rev.assignmentId)}`
           : undefined;
-        const commentExcerpt =
-          canOpenReview && rawReview?.overallComment?.trim()
-            ? rawReview.overallComment.trim().slice(0, 600)
-            : null;
-        const keyStrengths =
-          canOpenReview && rawReview?.keyStrengths?.trim()
-            ? rawReview.keyStrengths.trim().slice(0, 400)
-            : null;
-        const keyConcerns =
-          canOpenReview && rawReview?.keyConcerns?.trim()
-            ? rawReview.keyConcerns.trim().slice(0, 400)
-            : null;
+        const overallComment = rawReview?.overallComment?.trim() || null;
+        const commentExcerpt = overallComment?.slice(0, 600) ?? null;
+        const keyStrengths = rawReview?.keyStrengths?.trim() || null;
+        const keyConcerns = rawReview?.keyConcerns?.trim() || null;
         const assessmentText = assessmentSummaryVi(rev.overallAssessment);
         const reviewEvidence: PersonalContributionEvidenceItem[] = [
           {
@@ -1283,7 +1286,7 @@ export const contributionProtectionService = {
           acknowledgements: [],
           manuscriptContext: {
             title: privacyRedacted ? "Bản thảo nghiên cứu" : rev.submissionTitle,
-            publicationStatus: submissionMap.get(rev.submissionId)?.status,
+            publicationStatus: !privacyRedacted ? submissionMap.get(rev.submissionId)?.status : undefined,
           },
           reviewContext: {
             assignmentId: rev.assignmentId,
@@ -1296,6 +1299,8 @@ export const contributionProtectionService = {
             recommendation: rawReview?.recommendation ?? null,
             reviewStatus: rev.status,
             commentExcerpt,
+            overallComment,
+            weightedScore: rawReview?.weightedScore ?? null,
             keyStrengths,
             keyConcerns,
             submittedAt: rev.submittedAt ?? new Date().toISOString(),
@@ -1484,6 +1489,7 @@ export const contributionProtectionService = {
         allocations,
         advisorContributions,
         academicReviews,
+        mentorships,
         manuscriptAttributions,
         integrityCases,
         publicationOutcomes,
@@ -1532,6 +1538,7 @@ export const contributionProtectionService = {
   async getGlobalPersonalContributions(
     actorInput: string,
     query: GlobalPersonalContributionsQuery = {},
+    fullExport = false,
   ): Promise<GlobalPersonalContributionsView> {
     const db = getPrisma();
     const actorRow = await db.user.findUnique({ where: workspaceId(actorInput) });
@@ -1608,8 +1615,8 @@ export const contributionProtectionService = {
     for (const pid of candidateIds) {
       try {
         histories.push(await this.getMyContributionHistory(pid, actorRow.id));
-      } catch {
-        // Ignore projects where link vanished concurrently
+      } catch (error) {
+        if (!(error instanceof AppError && error.statusCode === 404)) throw error;
       }
     }
 
@@ -1626,6 +1633,7 @@ export const contributionProtectionService = {
         recordCount: records.length,
         pendingCount: records.filter(r => r.needsMyAction).length,
         publicationStatus: h.publicationOutcomes?.[0]?.status ?? null,
+        mentorships: h.mentorships,
       };
     });
 
@@ -1708,7 +1716,7 @@ export const contributionProtectionService = {
           }
         : undefined;
 
-    const pageSize = Math.min(50, Math.max(1, Number(query.pageSize) || 20));
+    const pageSize = fullExport ? Math.max(1, filtered.length) : Math.min(50, Math.max(1, Number(query.pageSize) || 20));
     const total = filtered.length;
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
     const page = Math.min(totalPages, Math.max(1, Number(query.page) || 1));
@@ -1741,11 +1749,7 @@ export const contributionProtectionService = {
     actorInput: string,
     query: GlobalPersonalContributionsQuery = {},
   ): Promise<GlobalPersonalContributionsView> {
-    const view = await this.getGlobalPersonalContributions(actorInput, {
-      ...query,
-      page: 1,
-      pageSize: 50,
-    });
+    const view = await this.getGlobalPersonalContributions(actorInput, { ...query, page: 1 }, true);
     const integrityDigestSha256 = createHash("sha256").update(JSON.stringify(view)).digest("hex");
     return {
       ...view,

@@ -401,7 +401,27 @@ describe("Result-Centric Research Integrity Screening & Human Review UX", () => 
     });
     await renderWithValue(currentValue);
     expect(document.body.textContent).toContain("1/8 tiêu chí đã nhận định");
-    expect(document.querySelector('[data-ai-suggestion-section="data"]')?.textContent).toContain("Bạn đã có nhận định");
+    const updatedDataSection = document.querySelector('[data-ai-suggestion-section="data"]')!;
+    expect(updatedDataSection.textContent).toContain("Bạn đã có nhận định");
+    expect(updatedDataSection.textContent).not.toContain("không tự động ghi đè nhận định của bạn");
+    expect(updatedDataSection.textContent).toContain("Đã áp dụng đề xuất");
+    expect(updatedDataSection.textContent).not.toContain("Cập nhật theo đề xuất");
+    expect(updatedDataSection.textContent).not.toContain("Bỏ qua đề xuất");
+    expect(updatedDataSection.textContent).toContain("Đã tạo yêu cầu làm rõ");
+    expect(updatedDataSection.querySelector('[data-ai-suggestion-id="sug-data-1"]')?.getAttribute("data-applied")).toBe("true");
+
+    // If the mentor manually edits the explanation, the suggestion diverges and offers "Cập nhật theo đề xuất" again
+    const noteTextarea = document.getElementById("integrity-note-data") as HTMLTextAreaElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+      setter.call(noteTextarea, "Nhận định đã chỉnh sửa bởi giảng viên để kiểm tra.");
+      noteTextarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await renderWithValue(currentValue);
+    const divergedSection = document.querySelector('[data-ai-suggestion-section="data"]')!;
+    expect(divergedSection.textContent).toContain("Cập nhật theo đề xuất");
+    expect(divergedSection.textContent).toContain("không tự động ghi đè nhận định của bạn");
+    expect(divergedSection.querySelector('[data-ai-suggestion-id="sug-data-1"]')?.getAttribute("data-applied")).toBeNull();
 
     // Dismiss AI suggestion on `sources` -> persists DISMISS, NEVER marks CHECKED, progress stays 1/8
     const sourcesTitleBtn = document.querySelector("#integrity-row-sources .rw-integrity-title-btn") as HTMLButtonElement;

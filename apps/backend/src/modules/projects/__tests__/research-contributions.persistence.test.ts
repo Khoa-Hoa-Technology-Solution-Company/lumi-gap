@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { getPrisma, disconnectPostgres } from "../../../infrastructure/database/prisma.js";
 import { createProjectFixture } from "../../../test-utils/project-fixture.js";
-import { researchContributions as read, manuscriptContributionStatement as statement, researchContributionArtifact } from "../research-contribution-projection.js";
+import { researchContributions as read, manuscriptContributionStatement as statement, researchContributionArtifact, researchContributionPeople } from "../research-contribution-projection.js";
 import { researchContributionsQuerySchema as query, activitySchema, createWorkContributionSchema, contributionReviewSchema, contributionsPageSchema } from "../dto/project-contributions.schema.js";
 import { workContributionsService as work } from "../work-contributions.service.js";
 import { contributionActivityService } from "../contribution-activity.service.js";
@@ -421,6 +421,34 @@ describe.skipIf(!enabled).sequential("research contributions from real PostgreSQ
     const result=await read(f.projectId,f.mentor,query.parse({}));expect(result.mentorScoped).toBe(true);expect(result.items).toHaveLength(1);expect(result.items[0]?.sourceId).toBe(r.hr.id);expect(result.manuscripts.map(m=>m.kind)).toEqual(["SUBMISSION"]);expect(JSON.stringify(result)).not.toContain("Private manuscript");
     await db.mentorAccess.update({where:{id:f.access.id},data:{revokedAt:new Date()}});await expect(read(f.projectId,f.mentor,query.parse({}))).rejects.toMatchObject({statusCode:404});
   });
+  it("keeps the contributor filter independent of page results and includes members who left or were removed", async () => {
+    const f = await fixture();
+    const historicalMember = await user();
+    await db.projectMembershipPeriod.create({ data: {
+      projectId: f.projectId, userId: historicalMember, joinedAt: new Date(0), leftAt: new Date(), provenance: "LEGACY",
+    } });
+    await db.projectActivity.createMany({ data: [f.member, f.peer].map(actorId => ({
+      projectId: f.projectId, actorId, type: "PLAN_UPDATED", entityKind: "PLAN", entityId: randomUUID(),
+    })) });
+    await db.projectMember.update({ where: { projectId_userId: { projectId: f.projectId, userId: f.member } }, data: { status: "LEFT" } });
+    await db.projectMember.update({ where: { projectId_userId: { projectId: f.projectId, userId: f.peer } }, data: { status: "REMOVED" } });
+
+    const people = await researchContributionPeople(f.projectId, f.owner);
+    expect(people.filter(person => person.formerMember).map(person => person.id).sort())
+      .toEqual([f.member, f.peer, historicalMember].sort());
+    for (const memberId of [f.member, f.peer]) {
+      const results = await read(f.projectId, f.owner, query.parse({ view: "WORK", includeProfiles: "false", memberId }));
+      expect(results.profiles).toEqual([]);
+      expect(results.total).toBe(1);
+      expect(results.items.map(item => item.actor.id)).toEqual([memberId]);
+    }
+    const outOfRange = await read(f.projectId, f.owner, query.parse({ view: "WORK", includeProfiles: "false", page: 2 }));
+    expect(outOfRange).toMatchObject({ items: [], total: 2, hasNext: false });
+    expect(await researchContributionPeople(f.projectId, f.mentor)).toMatchObject([{ id: f.mentor, formerMember: false }]);
+    await expect(researchContributionPeople(f.projectId, f.member)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(researchContributionPeople(f.projectId, await user())).rejects.toMatchObject({ statusCode: 404 });
+  });
+
   it("retains history after departure/archive, blocks outsiders and soft-deleted projects",async()=>{
     const f=await fixture();await db.projectActivity.create({data:{projectId:f.projectId,actorId:f.member,type:"PLAN_UPDATED"}});
     await db.projectMember.update({where:{projectId_userId:{projectId:f.projectId,userId:f.member}},data:{status:"LEFT"}});expect((await read(f.projectId,f.owner,query.parse({}))).items[0]?.actor.id).toBe(f.member);
@@ -491,6 +519,8 @@ describe.skipIf(!enabled).sequential("research contributions from real PostgreSQ
     try {
       expect((await fetch(`${base}/research`)).status).toBe(401);
       expect((await fetch(`${base}/research`,{headers})).status).toBe(200);
+      expect((await fetch(`${base}/research-people`)).status).toBe(401);
+      expect((await fetch(`${base}/research-people`, { headers })).status).toBe(200);
       expect((await fetch(`${base}/research?actorId=${f.owner}`,{headers})).status).toBe(400);
       expect((await fetch(`${base}/evaluation/runs`,{headers,method:"POST",body:"{}"})).status).toBe(409);
       expect((await fetch(`${base}/periods`,{headers,method:"POST",body:"{}"})).status).toBe(409);

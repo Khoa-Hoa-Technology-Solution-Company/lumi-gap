@@ -94,23 +94,32 @@ export function WorkspacePeoplePicker({ projectId, value, onChange, multiple = f
 }
 export function WorkspaceArtifactPicker({ projectId, value, onChange, allowedKinds, onSelectItem }: { projectId: string; value: WorkspaceLink | null; onChange: (link: WorkspaceLink | null) => void; allowedKinds?: WorkspaceLink["kind"][]; onSelectItem?: (item: WorkspaceLink | null) => void }) {
   const { t } = useI18n(); const inputId = useId(); const [q, setQ] = useState("");
-  const [kind, setKind] = useState<WorkspaceLink["kind"] | "">(value?.kind ?? "");
+  const singleKind = allowedKinds?.length === 1 ? allowedKinds[0]! : undefined;
+  const [kind, setKind] = useState<WorkspaceLink["kind"] | "">(value?.kind ?? singleKind ?? "");
+  useEffect(() => {
+    if (singleKind && kind !== singleKind) {
+      setKind(singleKind);
+      setQ("");
+    }
+  }, [singleKind, kind]);
   const choices = useWorkspaceResource(projectId, "artifacts", () => workspaceApi.artifacts(projectId, kind as WorkspaceLink["kind"], q), { kind, q }, Boolean(kind));
   useEffect(() => { if (choices.isError && value) { onChange(null); onSelectItem?.(null); } }, [choices.isError, value, onChange, onSelectItem]);
-  return <fieldset className="coord-artifact-picker"><legend><Link2 size={14} aria-hidden="true" />{t("Linked research artifact")}</legend><div className="coord-form-pair">
-    <label>{t("Resource type")}<select value={kind} onChange={e => { setKind(e.target.value as typeof kind); setQ(""); onChange(null); onSelectItem?.(null); }}><option value="">{t("No linked artifact")}</option>{Object.entries(linkLabels).filter(([key]) => !allowedKinds || allowedKinds.includes(key as WorkspaceLink["kind"])).map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}</select></label>
+  return <fieldset className="coord-artifact-picker"><legend><Link2 size={14} aria-hidden="true" />{singleKind ? t(linkLabels[singleKind]) : t("Linked research artifact")}</legend><div className="coord-form-pair">
+    {!singleKind && <label>{t("Resource type")}<select value={kind} onChange={e => { setKind(e.target.value as typeof kind); setQ(""); onChange(null); onSelectItem?.(null); }}><option value="">{t("No linked artifact")}</option>{Object.entries(linkLabels).filter(([key]) => !allowedKinds || allowedKinds.includes(key as WorkspaceLink["kind"])).map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}</select></label>}
     {kind && <div><label htmlFor={inputId}>{t("Find an artifact")}<input id={inputId} type="search" value={q} onChange={e => setQ(e.target.value)} maxLength={200} /></label><select aria-label={t("Select an artifact")} disabled={choices.isError} value={value?.id ?? ""} onChange={e => { const item = !choices.isError ? choices.data?.find(choice => choice.id === e.target.value) : undefined; onChange(item ? { kind: item.kind, id: item.id } : null); onSelectItem?.(item ?? null); }}><option value="">{t("Choose an artifact")}</option>{value && !choices.isError && !choices.data?.some(item => item.id === value.id) && <option value={value.id}>{t("Current linked artifact")}</option>}{!choices.isError && choices.data?.map(item => <option key={item.id} value={item.id}>{item.label ?? t(linkLabels[item.kind])}</option>)}</select>{!choices.isLoading && !choices.isError && choices.data?.length === 0 && <small>{t("No matching artifacts in this project.")}</small>}</div>}
     </div>{choices.isError && <WorkspaceError error={choices.error} retry={() => void choices.refetch()} />}</fieldset>;
 }
 export function WorkspaceArtifactLink({
   projectId,
   link,
+  label,
   openInNewTab = false,
   popup = false,
   onOpenArtifact,
 }: {
   projectId: string;
   link: WorkspaceLink | null;
+  label?: string;
   openInNewTab?: boolean;
   popup?: boolean;
   onOpenArtifact?: (link: WorkspaceLink, href: string) => boolean | void;
@@ -119,6 +128,7 @@ export function WorkspaceArtifactLink({
   const needsResolution = Boolean(link && ["MANUSCRIPT_SNAPSHOT", "MENTOR_FEEDBACK"].includes(link.kind));
   const resolved = useWorkspaceResource(projectId, "artifact-href", () => workspaceApi.artifactHref(projectId, link!), link, needsResolution);
   if (!link) return null;
+  const linkLabel = label ?? t(linkLabels[link.kind]);
   const linkTargetProps = popup
     ? { "data-artifact-popup": "true" as const }
     : openInNewTab
@@ -133,11 +143,11 @@ export function WorkspaceArtifactLink({
   };
   if (needsResolution) {
     return resolved.data
-      ? <Link className="coord-inline-link" to={resolved.data.href} {...linkTargetProps} onClick={event => handleClick(event, resolved.data!.href)}><Link2 size={14} aria-hidden="true" />{t(linkLabels[link.kind])}</Link>
+      ? <Link className="coord-inline-link" to={resolved.data.href} {...linkTargetProps} onClick={event => handleClick(event, resolved.data!.href)}><Link2 size={14} aria-hidden="true" />{linkLabel}</Link>
       : <span className="coord-muted">{t(resolved.isError ? "Linked artifact is unavailable" : "Loading linked artifact…")}</span>;
   }
   const url = link.kind === "TEAM_MESSAGE" ? projectSectionHref(projectId, "chat", { channel: "team-chat", message: link.id }) : link.kind === "PLAN" ? projectSectionHref(projectId, "plan") : link.kind === "MANUSCRIPT" ? `/projects/${encodeURIComponent(projectId)}/manuscripts/${encodeURIComponent(link.id)}` : link.kind === "EVIDENCE" ? projectSectionHref(projectId, "papers", { view: "evidence", evidence: link.id }) : link.kind === "PAPER" ? projectSectionHref(projectId, "papers", { paper: link.id }) : link.kind === "REPORT" ? `/reports/${encodeURIComponent(link.id)}` : link.kind === "TREND" ? projectSectionHref(projectId, "overview", { trend: link.id }) + `#trend-${link.id}` : link.kind === "REVIEW_REQUEST" ? `/review-requests/${encodeURIComponent(link.id)}` : link.kind === "QUESTION" ? projectSectionHref(projectId, "plan", { question: link.id }) + `#question-${link.id}` : link.kind === "PLAN_REVISION" ? projectSectionHref(projectId, "plan", { revision: link.id }) : projectSectionHref(projectId, link.kind === "GAP" ? "gaps" : link.kind === "SCREENING" ? "papers" : "manuscripts");
-  return <Link className="coord-inline-link" to={url} {...linkTargetProps} onClick={event => handleClick(event, url)}><Link2 size={14} aria-hidden="true" />{t(linkLabels[link.kind])}</Link>;
+  return <Link className="coord-inline-link" to={url} {...linkTargetProps} onClick={event => handleClick(event, url)}><Link2 size={14} aria-hidden="true" />{linkLabel}</Link>;
 }
 export function WorkspaceComments({ projectId, targetKind, targetId, readOnly, mentor = false }: { projectId: string; targetKind: "TASK" | "PLAN_REVISION"; targetId: string; readOnly: boolean; mentor?: boolean }) {
   const { t } = useI18n(); const [page, setPage] = useState(1);

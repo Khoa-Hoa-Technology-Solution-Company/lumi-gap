@@ -41,6 +41,7 @@ export function useAcademicIdentityLinks(enabled = true) {
 function refreshAcademicIdentityQueries(queryClient: ReturnType<typeof useQueryClient>) {
   queryClient.invalidateQueries({ queryKey: ["academic-profile", "academic-identities"] });
   queryClient.invalidateQueries({ queryKey: ["academic-profile", "orcid"] });
+  queryClient.invalidateQueries({ queryKey: ["academic-profile", "portfolio"] });
   queryClient.invalidateQueries({ queryKey: ["academic-profile", "me"] });
   queryClient.invalidateQueries({ queryKey: ["academic-profile", "public"] });
   queryClient.invalidateQueries({ queryKey: ["academic-profile", "handle"] });
@@ -285,16 +286,20 @@ export function useVerifyInstitutionalEmail() {
 }
 
 export function usePublicAcademicProfile(userId: string, preview?: "public") {
+  const actorId = useAuthStore(state => state.user?.id ?? "guest");
   return useQuery({
-    queryKey: ["academic-profile", "public", userId, preview ?? "default"],
+    queryKey: ["academic-profile", "public", userId, preview ?? "default", actorId],
+    staleTime: 0, gcTime: 0, refetchOnMount: "always",
     queryFn: () => academicProfileApi.publicProfile(userId, preview ? { preview } : undefined),
     enabled: Boolean(userId),
   });
 }
 
 export function usePublicAcademicProfileByHandle(handle: string, preview?: "public") {
+  const actorId = useAuthStore(state => state.user?.id ?? "guest");
   return useQuery({
-    queryKey: ["academic-profile", "handle", handle, preview ?? "default"],
+    queryKey: ["academic-profile", "handle", handle, preview ?? "default", actorId],
+    staleTime: 0, gcTime: 0, refetchOnMount: "always",
     queryFn: () => academicProfileApi.publicProfileByHandle(handle, preview ? { preview } : undefined),
     enabled: Boolean(handle),
   });

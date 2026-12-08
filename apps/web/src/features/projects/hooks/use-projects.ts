@@ -18,6 +18,8 @@ import type {
 function refreshProject(client: QueryClient, id: string) {
   return Promise.all([
     client.invalidateQueries({ queryKey: ["projects"] }),
+    client.invalidateQueries({ predicate: query => query.queryKey[0] === "academic-profile" &&
+      ["me", "public", "handle", "portfolio"].includes(String(query.queryKey[1])) }),
     client.invalidateQueries({ predicate: query => query.queryKey[0] === "project" &&
       (query.queryKey[1] === id || query.queryKey[2] === id || (query.state.data as { _id?: string } | undefined)?._id === id) }),
     client.invalidateQueries({ predicate: query => ["project-research", "project-workspace"].includes(String(query.queryKey[0])) && query.queryKey[2] === id }),
@@ -48,11 +50,14 @@ export function useProjects(options?: { enabled?: boolean }) {
   });
 }
 
-export function useProject(id: string | undefined) {
+export function useProject(id: string | undefined, preview?: "public") {
   const actorId = useAuthStore(s => s.user?.id ?? "guest");
   return useQuery({
-    queryKey: ["project", actorId, id],
-    queryFn: () => projectsApi.detail(id!),
+    queryKey: preview ? ["project", actorId, id, preview] : ["project", actorId, id],
+    queryFn: () => projectsApi.detail(id!, preview),
+    staleTime: 0,
+    refetchOnMount: "always",
+    gcTime: preview ? 0 : undefined,
     enabled: !!id,
     retry: (failureCount, error) => ![401, 403, 404].includes((error as { response?: { status?: number } })?.response?.status ?? 0) && failureCount < 2,
   });
@@ -75,6 +80,14 @@ export function useCreateProject() {
       void queryClient.invalidateQueries({ queryKey: ["projects"] });
       void queryClient.invalidateQueries({ queryKey: ["projects", "trash"] });
     },
+  });
+}
+
+export function useSetPublicParticipation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, allowed }: { id: string; allowed: boolean }) => projectsApi.setPublicParticipation(id, allowed),
+    onSuccess: (_, { id }) => refreshProject(client, id),
   });
 }
 

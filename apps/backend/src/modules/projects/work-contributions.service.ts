@@ -27,6 +27,7 @@ import { effectiveMentorAccess } from "./mentor-access.service.js";
 import { readableReviewAssignments } from "../reviews/mentor-review-access.js";
 import { contributionAcknowledgement, declarationSource, isMeaningfulResearchActivity, meaningfulActivity } from "./research-contribution.rules.js";
 import { verifyGithubContributionEvidence } from "./github-contribution-evidence.js";
+import { resolveOutputVersion } from "./research-output.service.js";
 
 type WritingEvidence = NonNullable<WorkContribution["writingEvidence"]>;
 function retainedWritingEvidence(entries: ProjectContributionHistory[]): WritingEvidence | undefined {
@@ -79,7 +80,10 @@ export async function resolveContributionArtifactRefs(
       }
       // Resolve names only after the existing source authorization succeeded.
       if (available && includeLabels) {
-        if (link.kind === "TASK") label = (await context.tx.projectTask.findUnique({ where: { id: link.id }, select: { title: true } }))?.title ?? null;
+        if (link.kind === "RESEARCH_OUTPUT_VERSION") {
+          const { item, version } = await resolveOutputVersion(context, link.id);
+          label = `${item.title} · ${version.versionLabel}`;
+        } else if (link.kind === "TASK") label = (await context.tx.projectTask.findUnique({ where: { id: link.id }, select: { title: true } }))?.title ?? null;
         else if (link.kind === "PAPER") label = (await context.tx.paper.findUnique({ where: { id: link.id }, select: { title: true } }))?.title ?? null;
         else if (link.kind === "MANUSCRIPT") label = (await context.tx.draftWorkspace.findUnique({ where: { id: link.id }, select: { name: true } }))?.name ?? null;
         else if (link.kind === "MANUSCRIPT_SNAPSHOT") { const snapshot = await context.tx.manuscriptSnapshot.findUnique({ where: { id: link.id }, select: { label: true, sourceVersion: true } }); label = snapshot ? `${snapshot.label} · v${snapshot.sourceVersion}` : null; }
@@ -101,6 +105,10 @@ export async function resolveContributionArtifactRefs(
 
 export async function assertContributionLink(context: WorkspaceContext, link: ContributionArtifactLink) {
   const { tx, project } = context;
+  if (link.kind === "RESEARCH_OUTPUT_VERSION") {
+    await resolveOutputVersion(context, link.id);
+    return;
+  }
   if (link.kind === "PROJECT_ACTIVITY") {
     if (!context.role) throw AppError.notFound("Activity evidence unavailable");
     const activity = await tx.projectActivity.findFirst({ where: { id: link.id, projectId: project.id, actorId: { not: null }, type: { in: Object.values(meaningfulActivity).flat() } } });
@@ -195,9 +203,11 @@ async function present(context: WorkspaceContext, row: ProjectContributionPropos
   const reviewActions: WorkContribution["reviewActions"] = [];
   const priorChallenge = contributionAcknowledgement(row.proposedById, row.version, participants, reviews, history).affected.has(context.actorId);
   if (context.project.status !== "ARCHIVED" && row.source !== "LEGACY" && ["SUBMITTED", "ACCEPTED", "SELF_RECORDED"].includes(row.status)) {
-    if (participants.some(p => p.userId === context.actorId) || priorChallenge) reviewActions.push("ACKNOWLEDGE");
-    else if (context.role && row.proposedById !== context.actorId) reviewActions.push("ACCEPT");
-    if (row.proposedById !== context.actorId) reviewActions.push("NEEDS_CHANGES", "DISPUTE", "INSUFFICIENT_INFORMATION");
+    if (row.proposedById !== context.actorId) {
+      if (participants.some(p => p.userId === context.actorId) || priorChallenge) reviewActions.push("ACKNOWLEDGE");
+      else if (context.role) reviewActions.push("ACCEPT");
+      reviewActions.push("NEEDS_CHANGES", "DISPUTE", "INSUFFICIENT_INFORMATION");
+    }
   }
   const visibleEvidenceRefs = context.role || ownMentorRecord ? (row.evidenceRefs as unknown as ContributionInput["evidenceRefs"]) : [];
   const evidenceRefDetails = (context.role || ownMentorRecord) && Array.isArray(visibleEvidenceRefs)
@@ -369,7 +379,15 @@ export const workContributionsService = {
   },
   async list(projectId: string, actorId: string, query: z.infer<typeof contributionsPageSchema>) {
     return withResearchContributions(projectId, actorId, async context => {
-      const own = query.filter === "MINE" || !context.role ? (await context.tx.$queryRaw<{ proposalId: string }[]>`SELECT p.proposal_id AS "proposalId" FROM contribution_participants p JOIN project_contribution_proposals c ON c.id=p.proposal_id WHERE p.user_id=${context.actorId}::uuid AND c.project_id=${context.project.id}::uuid`).map(p => p.proposalId) : undefined;
+      const own = query.filter === "MINE" || !context.role
+        ? (await context.tx.$queryRaw<{ proposalId: string }[]>`
+            SELECT DISTINCT c.id AS "proposalId"
+            FROM project_contribution_proposals c
+            LEFT JOIN contribution_participants p ON p.proposal_id=c.id
+            WHERE c.project_id=${context.project.id}::uuid
+              AND (p.user_id=${context.actorId}::uuid OR (${Boolean(context.role)} AND c.proposed_by_id=${context.actorId}::uuid))
+          `).map(p => p.proposalId)
+        : undefined;
       const pending = query.filter === "PENDING" ? (await context.tx.$queryRaw<{ id: string }[]>`
         SELECT c.id FROM project_contribution_proposals c
         WHERE c.project_id=${context.project.id}::uuid AND c.status='SUBMITTED'
@@ -488,7 +506,7 @@ export const workContributionsService = {
       const correctingChallenge = contributionAcknowledgement(row.proposedById, row.version, participants, allReviews, priorHistory).affected.has(context.actorId);
       if (input.decision === "ACCEPT" && (!context.role || named || correctingChallenge || row.proposedById === context.actorId)) throw AppError.forbidden("Independent reviewers must be current peers outside the named contributors");
       if (input.decision === "ACKNOWLEDGE" && !named && !correctingChallenge) throw AppError.forbidden("Only named participants or affected correction reviewers can acknowledge");
-      if (context.actorId === row.proposedById && input.decision !== "ACKNOWLEDGE") throw AppError.forbidden("Record creators cannot independently verify their own work");
+      if (context.actorId === row.proposedById && input.decision !== "ACKNOWLEDGE") throw AppError.forbidden("Record creators cannot review or challenge their own submission");
       if (input.decision === "ACCEPT" && !(row.evidence?.trim() || (row.evidenceRefs as unknown[]).length || (row.externalEvidence as unknown[]).length)) throw AppError.conflict("Add evidence before independent verification");
       await context.tx.contributionReview.create({ data: { proposalId: id, version: row.version, userId: context.actorId, decision: input.decision, note: input.note } });
       const reviews = await context.tx.contributionReview.findMany({ where: { proposalId: id, version: row.version } });

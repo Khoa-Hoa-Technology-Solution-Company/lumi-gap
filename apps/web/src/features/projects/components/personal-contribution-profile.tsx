@@ -44,6 +44,8 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SectionErrorState } from "@/components/loading";
 import { useI18n } from "@/i18n";
+import { useAuthStore } from "@/stores/auth-store";
+import { mentorshipHistoryLabel } from "./public-research-presentation";
 import { contributionsApi } from "../api/contributions.api";
 import { ContributionEditor, WorkContributionsPanel } from "./work-contributions";
 import { contributionSupplement } from "../utils/contribution-supplement";
@@ -95,6 +97,7 @@ function normalizeProjectHistory(history: PersonalContributionHistoryExport) {
       recordCount: items.length,
       pendingCount: items.filter(i => i.needsMyAction).length,
       publicationStatus: history.publicationOutcomes?.[0]?.status ?? null,
+      mentorships: history.mentorships,
     },
   ];
   return {
@@ -118,6 +121,7 @@ function normalizeProjectHistory(history: PersonalContributionHistoryExport) {
     attributionLimitations: history.attributionLimitations ?? [],
     membershipStatus: history.membershipStatus,
     privacyRedacted: history.privacyRedacted,
+    canFileProjectReview: history.canFileReviewRequest === true,
     projectDeleted: Boolean(history.projectDeleted),
     integrityDigestSha256: history.integrityDigestSha256,
   };
@@ -127,6 +131,7 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
   const { language, t } = useI18n();
   const isVi = language === "vi";
   const queryClient = useQueryClient();
+  const actorId = useAuthStore(state => state.user?.id ?? "guest");
 
   // Single non-overlapping status tab strip + focused toolbar filters
   const [activeTab, setActiveTab] = useState<StatusTab>("all");
@@ -147,7 +152,7 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
   const [exportOpen, setExportOpen] = useState(false);
   const [exportScope, setExportScope] = useState<PersonalContributionExportScope>("FULL_HISTORY");
   const [exporting, setExporting] = useState(false);
-  const [reviewRequestRecord, setReviewRequestRecord] = useState<PersonalContributionRecord | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<{ projectId: string; projectTitle: string; record?: PersonalContributionRecord } | null>(null);
   const [caseResponseId, setCaseResponseId] = useState<string | null>(null);
   const [caseResponseText, setCaseResponseText] = useState("");
 
@@ -167,13 +172,15 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
   const [externalAuthors, setExternalAuthors] = useState("");
 
   const projectQuery = useQuery({
-    queryKey: ["my-contribution-history", projectId],
+    queryKey: ["my-contribution-history", projectId, actorId],
+    staleTime: 0, gcTime: 0,
     queryFn: () => contributionsApi.myHistory(projectId!),
     enabled: scope === "project" && Boolean(projectId),
   });
 
   const globalQuery = useQuery({
-    queryKey: ["my-global-contributions"],
+    queryKey: ["my-global-contributions", actorId],
+    staleTime: 0, gcTime: 0,
     queryFn: () => contributionsApi.myGlobal({ page: 1, pageSize: 50 }),
     enabled: scope === "global",
   });
@@ -190,6 +197,7 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
       ...globalQuery.data,
       membershipStatus: undefined,
       privacyRedacted: false,
+      canFileProjectReview: false,
       projectDeleted: false,
     };
   }, [scope, projectQuery.data, globalQuery.data]);
@@ -206,7 +214,8 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
         isConfirmedRecord(i) ||
         i.reconciliationState === "HISTORICAL" ||
         i.projectDeleted ||
-        ["LEFT", "REMOVED", "HISTORICAL"].includes(i.membershipStatus),
+        ["LEFT", "REMOVED", "HISTORICAL"].includes(i.membershipStatus) ||
+        (i.membershipStatus === "ADVISOR" && !i.canViewWorkspace),
     ).length;
     return {
       all: items.length,
@@ -236,7 +245,8 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
           isConfirmedRecord(item) ||
           item.reconciliationState === "HISTORICAL" ||
           item.projectDeleted ||
-          ["LEFT", "REMOVED", "HISTORICAL"].includes(item.membershipStatus)
+          ["LEFT", "REMOVED", "HISTORICAL"].includes(item.membershipStatus) ||
+          (item.membershipStatus === "ADVISOR" && !item.canViewWorkspace)
         )
       ) {
         return false;
@@ -325,11 +335,12 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
 
   const createCaseMutation = useMutation({
     mutationFn: async () => {
-      if (!reviewRequestRecord) throw new Error("No target record");
+      if (!reviewTarget) throw new Error("No review target");
+      const record = reviewTarget.record;
       const targetKind: IntegrityTargetKind =
-        reviewRequestRecord.recordKind === "WORK_CONTRIBUTION"
+        record?.recordKind === "WORK_CONTRIBUTION"
           ? "WORK_CONTRIBUTION"
-          : reviewRequestRecord.recordKind === "MANUSCRIPT_ATTRIBUTION"
+          : record?.recordKind === "MANUSCRIPT_ATTRIBUTION"
             ? "MANUSCRIPT_ATTRIBUTION"
             : "PROJECT";
       const fullDescription = caseDesiredOutcome.trim()
@@ -338,14 +349,14 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
       const hasExternalPub = Boolean(
         externalDoi.trim() || externalUrl.trim() || externalVenue.trim() || externalAuthors.trim(),
       );
-      return contributionsApi.createIntegrityCase(reviewRequestRecord.projectId, {
+      return contributionsApi.createIntegrityCase(reviewTarget.projectId, {
         kind: caseKind,
         violationSubtype: caseSubtype,
         targetKind,
-        targetId: reviewRequestRecord.sourceRecordId,
+        targetId: targetKind === "PROJECT" ? reviewTarget.projectId : record?.sourceRecordId,
         title: caseTitle.trim(),
         description: fullDescription,
-        evidenceRefs: reviewRequestRecord.evidenceSources.slice(0, 10).map(e => ({
+        evidenceRefs: (record?.evidenceSources ?? []).slice(0, 10).map(e => ({
           kind: e.kind,
           id: e.id,
           label: e.label,
@@ -368,7 +379,7 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
           ? "Đã gửi yêu cầu xem xét. Minh chứng hiện tại đã được bảo toàn."
           : "Review request submitted. Existing evidence has been preserved.",
       );
-      setReviewRequestRecord(null);
+      setReviewTarget(null);
       setCaseTitle("");
       setCaseDescription("");
       setCaseDesiredOutcome("");
@@ -424,21 +435,19 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
     setDeclareOpen(true);
   };
 
-  const handleOpenReviewRequest = (record: PersonalContributionRecord) => {
-    setReviewRequestRecord(record);
-    setCaseKind(
-      record.recordKind === "MANUSCRIPT_ATTRIBUTION"
-        ? "ATTRIBUTION_DISPUTE"
-        : "CONTRIBUTION_DISPUTE",
-    );
-    setCaseTitle(
-      isVi
-        ? `Yêu cầu xem xét ghi nhận: ${record.title.slice(0, 120)}`
-        : `Review request for record: ${record.title.slice(0, 120)}`,
-    );
+  function openReviewRequest(target: NonNullable<typeof reviewTarget>) {
+    setReviewTarget(target);
+    const isAttribution = target.record?.recordKind === "MANUSCRIPT_ATTRIBUTION";
+    setCaseKind(isAttribution ? "ATTRIBUTION_DISPUTE" : "CONTRIBUTION_DISPUTE");
+    setCaseSubtype(isAttribution ? "FALSE_ATTRIBUTION" : "CONTRIBUTION_DISPUTE");
+    setCaseTitle(target.record ? (isVi ? "Yêu cầu xem xét ghi nhận: " : "Review request for record: ") + target.record.title.slice(0, 120) : "");
     setCaseDescription("");
     setCaseDesiredOutcome("");
-  };
+    setExternalDoi("");
+    setExternalUrl("");
+    setExternalVenue("");
+    setExternalAuthors("");
+  }
 
   const handleConfirmExport = async () => {
     setExporting(true);
@@ -659,6 +668,13 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
             <Download className="mr-1.5 h-4 w-4" aria-hidden="true" />
             {isVi ? "Xuất hồ sơ" : "Export portfolio"}
           </Button>
+          {normalized.canFileProjectReview && normalized.projects[0] && <Button type="button" variant="outline" size="sm"
+            onClick={() => {
+              const project = normalized.projects[0]!;
+              openReviewRequest({ projectId: project.projectId, projectTitle: project.title });
+            }}>
+            {isVi ? "Yêu cầu xem xét ghi nhận" : "Request attribution review"}
+          </Button>}
           {canAddContribution ? (
             <Button type="button" size="sm" onClick={handleOpenDeclare}>
               <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />
@@ -667,6 +683,20 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
           ) : null}
         </div>
       </header>
+
+      {scope === "project" && !!normalized.projects[0]?.mentorships?.length && (
+        <section className="border-y border-border/70 py-3" aria-label={isVi ? "Lịch sử hướng dẫn" : "Mentorship history"}>
+          <h3 className="mb-2 text-sm font-medium">{isVi ? "Lịch sử hướng dẫn" : "Mentorship history"}</h3>
+          <ul className="space-y-1.5 text-sm text-muted-foreground">
+            {normalized.projects[0].mentorships.map(period => (
+              <li key={period.startedAt + (period.endedAt ?? "")}>
+                {mentorshipHistoryLabel(period.status, language)}{" · "}
+                {formatShortDate(period.startedAt, isVi)} – {period.endedAt ? formatShortDate(period.endedAt, isVi) : (isVi ? "nay" : "present")}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* Preservation context notice (only when project deleted / departed / restricted) */}
       {normalized.projectDeleted || normalized.accountRestricted || normalized.privacyRedacted ? (
@@ -1132,7 +1162,7 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
         reviewPending={reviewWorkMutation.isPending}
         onClose={() => setSelectedRecord(null)}
         onRespondWork={payload => reviewWorkMutation.mutate(payload)}
-        onOpenReviewRequest={handleOpenReviewRequest}
+        onOpenReviewRequest={record => openReviewRequest({ projectId: record.projectId, projectTitle: record.projectTitle, record })}
         onSupplementRecord={handleSupplementRecord}
       />
 
@@ -1152,8 +1182,8 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
 
       {/* Dialog: Review Request (Integrity Case) */}
       <Dialog
-        open={Boolean(reviewRequestRecord)}
-        onOpenChange={open => !open && setReviewRequestRecord(null)}
+        open={Boolean(reviewTarget)}
+        onOpenChange={open => !open && setReviewTarget(null)}
       >
         <DialogContent className="max-w-lg" data-no-i18n>
           <DialogHeader>
@@ -1173,8 +1203,8 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
             }}
           >
             <div className="rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground space-y-1">
-              <p className="font-medium text-foreground">{reviewRequestRecord?.projectTitle}</p>
-              <p>{reviewRequestRecord?.title}</p>
+              <p className="font-medium text-foreground">{reviewTarget?.projectTitle}</p>
+              {reviewTarget?.record && <p>{reviewTarget.record.title}</p>}
             </div>
 
             <div className="space-y-1.5">
@@ -1204,6 +1234,7 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
                     ? "Đóng góp hướng dẫn không được ghi nhận"
                     : "Uncredited mentor / advisor contribution"}
                 </option>
+                <option value="FALSE_ATTRIBUTION">{isVi ? "Ghi nhận vai trò hoặc tác giả sai" : "Incorrect attribution or authorship"}</option>
                 <option value="UNAPPROVED_AUTHORSHIP">
                   {isVi
                     ? "Thay đổi danh sách tác giả chưa được đồng thuận"
@@ -1311,7 +1342,7 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
               <Button
                 type="button"
                 variant="ghost"
-                onClick={() => setReviewRequestRecord(null)}
+                onClick={() => setReviewTarget(null)}
               >
                 {isVi ? "Hủy" : "Cancel"}
               </Button>

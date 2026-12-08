@@ -134,9 +134,10 @@ export function MentorResearchGuidance({ projectId, entry, actorId, section = "p
     ].filter(Boolean);
     return parts[0] ?? "";
   };
-  const isSplitLayout = Boolean(root);
+  const isTaskProposalThread = Boolean(root?.guidance?.taskProposal);
+  const isSplitLayout = Boolean(root && !isTaskProposalThread);
   const fmtDate = (iso?: string | null) => iso ? new Date(iso).toLocaleDateString(vi ? "vi-VN" : "en-US") : "—";
-  const canReplyThread = canWrite && !sourceReadOnly && !sourceUnavailable && root && !["RESOLVED", "REJECTED", "WITHDRAWN"].includes(root.status);
+  const canReplyThread = canWrite && !sourceReadOnly && !sourceUnavailable && root && !isTaskProposalThread && !["RESOLVED", "REJECTED", "WITHDRAWN"].includes(root.status);
   const canProposeFromThread = Boolean(!team && canWrite && root?.guidance && !root.guidance.taskProposal && !sourceUnavailable);
   const shares = entry.shares.filter(share => !share.revokedAt && (share.kind !== "PAPER"
     ? entry.policy.permissions.includes(viewPermission[share.kind])
@@ -660,7 +661,7 @@ export function MentorResearchGuidance({ projectId, entry, actorId, section = "p
             ) : (
               <>
                 {renderLeftContext(root)}
-                {renderRightActions()}
+                {!isTaskProposalThread && renderRightActions()}
               </>
             )
           )}
@@ -728,7 +729,7 @@ export function MentorResearchGuidance({ projectId, entry, actorId, section = "p
                             {(item.relatedTasks?.[0]?.dueAt ?? item.guidance?.taskProposal?.suggestedDueAt) && <>{" · "}{fmtDate(item.relatedTasks?.[0]?.dueAt ?? item.guidance?.taskProposal?.suggestedDueAt)}</>}
                             {item.resultReports?.[0] && <>{" · "}{item.resultReports[0].review?.outcome === "CONFIRMED" ? t("mentorGuidance.resultConfirmed") : item.resultReports[0].review?.outcome === "NEEDS_SUPPLEMENT" ? t("mentorGuidance.supplementRequested") : t("mentorGuidance.resultPending")}</>}
                         </small>}
-                        {item.replyCount !== undefined && item.replyCount > 0 && <small>{item.replyCount} {vi ? "phản hồi" : "replies"}</small>}
+                        {!item.guidance?.taskProposal && item.replyCount !== undefined && item.replyCount > 0 && <small>{item.replyCount} {vi ? "phản hồi" : "replies"}</small>}
                       </span>
                       <span data-resolved={["RESOLVED", "REJECTED"].includes(item.status)}>{status(item)}</span>
                     </button>

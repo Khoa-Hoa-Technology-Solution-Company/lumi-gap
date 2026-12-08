@@ -5,6 +5,7 @@ import type {
   AllocationPeriodView,
   AllocationRevisionView,
   ContributionArtifactLink,
+  ContributionFilterPerson,
   ContributionInput,
   ContributionPage,
   ContributionStatement,
@@ -22,6 +23,7 @@ async function get<T>(id: string, resource: string, params?: Record<string, unkn
 async function write<T>(id: string, resource: string, data: unknown, edit = false) { return (await apiClient[edit ? "patch" : "post"]<{ data: T }>(path(id, resource), data)).data.data; }
 export const contributionsApi = {
   research: (id: string, query: Record<string, unknown>) => get<ResearchContributionResult>(id, "research", query),
+  researchPeople: (id: string) => get<ContributionFilterPerson[]>(id, "research-people"),
   statement: (id: string, scopeKey: string) => get<ContributionStatement>(id, "manuscript-statement", { scopeKey }),
   artifact: (id: string, link: ContributionArtifactLink) => get<{ href?: string; title?: string; content?: string }>(id, "research-artifact", { ...link }),
   overview: (id: string) => get<import("@trend/shared-types").ContributionOverview>(id, "overview"),

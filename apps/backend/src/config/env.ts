@@ -63,6 +63,7 @@ export const EnvSchema = z.object({
   R2_ACCESS_KEY_ID: optionalEnvString,
   R2_SECRET_ACCESS_KEY: optionalEnvString,
   R2_BUCKET: optionalEnvString,
+  R2_PRIVATE_BUCKET: optionalEnvString,
   R2_PUBLIC_URL: optionalEnvUrl,
   R2_SIGNED_URL_TTL_SECONDS: z.coerce.number().int().positive().default(300),
   CLOUDINARY_CLOUD_NAME: optionalEnvString,

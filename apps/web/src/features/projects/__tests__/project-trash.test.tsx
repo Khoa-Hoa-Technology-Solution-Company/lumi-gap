@@ -34,6 +34,7 @@ vi.mock("react-router-dom", async () => {
 });
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("../components/project-research-completion", () => ({ ProjectResearchCompletion: () => null }));
 
 vi.mock("../hooks/use-projects", () => ({
   useTrashedProjects: mocks.trashList,
@@ -41,8 +42,8 @@ vi.mock("../hooks/use-projects", () => ({
   useRestoreProject: () => ({ mutateAsync: mocks.restore, isPending: false }),
   useDeleteProject: () => ({ mutateAsync: mocks.softDelete, isPending: false }),
   usePermanentDeleteProject: () => ({ mutateAsync: mocks.permanentDelete, isPending: false }),
-  useProjectLeaveImpact: () => ({ data: undefined, isLoading: false }),
   useLeaveProject: () => ({ mutateAsync: mocks.leave, isPending: false }),
+  useProjectLeaveImpact: () => ({ data: undefined, isLoading: false, isError: false }),
   useUpdateProject: () => ({ mutateAsync: mocks.update, isPending: false }),
 }));
 

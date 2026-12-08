@@ -52,14 +52,18 @@ export const projectsApi = {
     const res = await api.get(API_ROUTES.projects.trash);
     return res.data.data;
   },
-  async detail(id: string): Promise<IProject> {
-    const res = await api.get(API_ROUTES.projects.detail(id));
+  async detail(id: string, preview?: "public"): Promise<IProject> {
+    const res = await api.get(API_ROUTES.projects.detail(id), { params: preview ? { preview } : undefined });
     return res.data.data;
   },
   async create(data: CreateProjectRequest): Promise<IProject> {
     const res = await api.post(API_ROUTES.projects.create, data);
     return res.data.data;
   },
+  async setPublicParticipation(id: string, allowed: boolean): Promise<void> {
+    await api.put(API_ROUTES.projects.detail(id) + "/public-participation", { allowed });
+  },
+
   async update(id: string, data: UpdateProjectRequest): Promise<IProject> {
     const res = await api.put(API_ROUTES.projects.update(id), data);
     return res.data.data;

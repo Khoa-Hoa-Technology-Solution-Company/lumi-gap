@@ -18,6 +18,7 @@ import {
 } from "../hooks/use-projects";
 import { ChangedNotice, settingsSaveError, useSettingsDraft } from "./project-settings-form";
 import { canLeaveWorkspace } from "./workspace-common";
+import { ProjectResearchCompletion } from "./project-research-completion";
 
 type LifecycleAction = "archive" | "restore" | "delete" | "leave";
 
@@ -151,7 +152,7 @@ export function ProjectLifecycleSection({ project }: { project: IProject }) {
             </p>
           </div>
 
-          {!archived ? (
+          {!archived && !["COMPLETED", "ON_HOLD"].includes(project.status) ? (
             <form onSubmit={saveStatus} className="space-y-3 rounded-lg border border-border/70 bg-background p-4">
               <ChangedNotice visible={statusState.latest} reload={statusState.reload} />
               <div className="space-y-1.5">
@@ -169,7 +170,6 @@ export function ProjectLifecycleSection({ project }: { project: IProject }) {
                     PLANNING: "Planning",
                     ACTIVE: "Active",
                     ON_HOLD: "On hold",
-                    COMPLETED: "Completed",
                   }).map(([key, label]) => (
                     <option key={key} value={key}>
                       {t(label)}
@@ -202,6 +202,8 @@ export function ProjectLifecycleSection({ project }: { project: IProject }) {
               </div>
             </form>
           ) : null}
+
+          <ProjectResearchCompletion key={project._id} project={project} />
 
           <div className="space-y-2">
             <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">

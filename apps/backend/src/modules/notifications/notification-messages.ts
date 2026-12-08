@@ -368,6 +368,14 @@ const CATALOG = {
     title: { en: "Research guidance update", vi: "Cập nhật hướng dẫn nghiên cứu" },
     message: { en: "A conversation or its resolution has been updated. Open the topic to view it.", vi: "Có trao đổi hoặc kết quả xử lý mới. Mở chủ đề để xem." },
   },
+  "mentor.progress_submitted": {
+    title: { en: "New research progress report", vi: "Báo cáo tiến độ mới" },
+    message: { en: "The research team submitted a progress report for your review.", vi: "Nhóm nghiên cứu vừa gửi báo cáo tiến độ cần thầy/cô xem xét." },
+  },
+  "mentor.progress_reviewed": {
+    title: { en: "Mentor reviewed your progress report", vi: "Cố vấn đã phản hồi báo cáo tiến độ" },
+    message: { en: "Your mentor left feedback or acknowledged the progress report.", vi: "Cố vấn vừa góp ý hoặc xác nhận báo cáo tiến độ của nhóm." },
+  },
   "mentor.resource_shared": {
     title: { en: "Shared resources", vi: "Tài liệu được chia sẻ" },
     message: { en: "Your team shared a paper or updated its access.", vi: "Nhóm đã chia sẻ hoặc cập nhật quyền một bài báo." },

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   CheckCircle2,
@@ -59,6 +59,11 @@ export function ContributionDetailDrawer({
   const [moreActionsOpen, setMoreActionsOpen] = useState(false);
   const [reviewNote, setReviewNote] = useState("");
   const isVi = language === "vi";
+
+  useEffect(() => {
+    setMoreActionsOpen(false);
+    setReviewNote("");
+  }, [record?.id, record?.version]);
 
   const handleClose = () => {
     setMoreActionsOpen(false);
@@ -184,14 +189,18 @@ export function ContributionDetailDrawer({
                                       : "No categorical assessment recorded")}
                                 </dd>
                               </div>
+                              {record.reviewContext.weightedScore != null && <div>
+                                <dt>{isVi ? "Điểm trọng số" : "Weighted score"}</dt>
+                                <dd className="tabular-nums">{new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(record.reviewContext.weightedScore)}</dd>
+                              </div>}
                             </dl>
 
-                            {record.reviewContext.commentExcerpt ? (
+                            {(record.reviewContext.overallComment || record.reviewContext.commentExcerpt) ? (
                               <div className="pcp-subblock">
                                 <span className="pcp-subblock-label">
                                   {isVi ? "Nhận xét phản biện đã nộp" : "Submitted review feedback"}
                                 </span>
-                                <p className="pcp-prose">{record.reviewContext.commentExcerpt}</p>
+                                <p className="pcp-prose">{record.reviewContext.overallComment || record.reviewContext.commentExcerpt}</p>
                               </div>
                             ) : null}
 
@@ -589,6 +598,13 @@ export function ContributionDetailDrawer({
                               value={reviewNote}
                               onChange={e => setReviewNote(e.target.value)}
                             />
+                            {reviewNote.trim().length > 0 && reviewNote.trim().length < 10 ? (
+                              <p className="text-xs text-muted-foreground">
+                                {isVi
+                                  ? `Cần thêm ${10 - reviewNote.trim().length} ký tự để gửi yêu cầu chỉnh sửa.`
+                                  : `${10 - reviewNote.trim().length} more character(s) required to request edits.`}
+                              </p>
+                            ) : null}
                             <div className="flex flex-wrap gap-2">
                               <Button
                                 type="button"

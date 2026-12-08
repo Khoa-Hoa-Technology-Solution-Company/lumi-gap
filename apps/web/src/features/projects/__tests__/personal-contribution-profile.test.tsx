@@ -520,7 +520,7 @@ describe("PersonalContributionProfile", () => {
     expect(host.querySelector(".pcp-summary-strip")).toBeNull();
   });
 
-  it("displays preserved historical banner for soft-deleted projects in project scope", async () => {
+  it("preserves history and allows an attribution request without an existing contribution record",  async () => {
     const deletedProjectHistory: PersonalContributionHistoryExport = {
       schemaVersion: "LUMIGAP_CONTRIBUTION_EVIDENCE_V1",
       projectId: "proj-del",
@@ -532,7 +532,8 @@ describe("PersonalContributionProfile", () => {
       canFileReviewRequest: true,
       userId: "user-1",
       userName: "Trần An",
-      membershipStatus: "REMOVED",
+      membershipStatus: "ADVISOR",
+      mentorships: [{ status: "ENDED_EARLY", startedAt: "2026-01-01T00:00:00Z", endedAt: "2026-06-01T00:00:00Z" }],
       membershipIntervals: [{ joinedAt: "2026-01-01T00:00:00Z", leftAt: "2026-06-01T00:00:00Z" }],
       workContributions: [],
       allocations: [],
@@ -547,5 +548,12 @@ describe("PersonalContributionProfile", () => {
     await renderProfile({ scope: "project", projectId: "proj-del" });
 
     expect(host.textContent).toContain("hồ sơ ghi nhận công lao cá nhân của bạn vẫn được bảo toàn");
+    expect(host.textContent).toContain("Hướng dẫn kết thúc sớm");
+    const action = [...host.querySelectorAll("button")].find(button => button.textContent?.trim() === "Yêu cầu xem xét ghi nhận");
+    expect(action).toBeDefined();
+    await act(async () => action?.click());
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain(deletedProjectHistory.projectTitle);
+    expect(dialog.querySelector('option[value="FALSE_ATTRIBUTION"]')).not.toBeNull();
   });
 });
