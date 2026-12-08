@@ -9,6 +9,7 @@ import { useProject } from "@/features/projects/hooks/use-projects";
 import { useGaps } from "@/features/gaps";
 import { gapSourceQuery, type GapAssessmentFilter, type GapSourceFilter } from "@/features/projects/components/gap-list-filters";
 import { resolveProjectTab, projectSections, type ProjectTab } from "@/features/projects/components/project-section-nav";
+import { BriefGapAnalysisCard } from "@/features/projects/components/brief-gap-analysis-card";
 import { WorkspaceOverviewPanel } from "@/features/projects/components/workspace-overview";
 import { canLeaveWorkspace } from "@/features/projects/components/workspace-common";
 import { ProjectSectionContent } from "@/features/projects/components/project-section-content";
@@ -405,6 +406,7 @@ function GapsTab({
 
   return (
     <div className="space-y-4 mt-2">
+      <BriefGapAnalysisCard projectId={projectId} />
       {analysisSetId ? <AnalysisSetDiscovery key={`${projectId}:${analysisSetId}`} projectId={projectId} setId={analysisSetId} readOnly={readOnly} onAnalysisChange={setLatestAnalysis} /> : <ProjectGapDiscovery key={projectId} projectId={projectId} defaultTopic={defaultTopic} readOnly={readOnly} onAnalysisChange={setLatestAnalysis} />}
       {latestAnalysis?.analysisMode === "DRAFT" && latestAnalysis.status === "ready" && <p className="screening-notice" data-no-i18n>{t("Verify preliminary results from draft paper sets before using them in research.")}</p>}
       <ProjectGapList

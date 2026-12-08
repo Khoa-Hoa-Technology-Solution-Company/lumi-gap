@@ -37,6 +37,7 @@ export const UpdateResearchBriefSchema = z.object({
 
 const carryOverSchema = z.object({
   attachSeedPapers: z.boolean().default(true),
+  attachGapPapers: z.boolean().default(true),
   followTopic: z.boolean().default(false),
 }).strict();
 
@@ -45,8 +46,8 @@ const carryOverSchema = z.object({
  * plus what to carry over from the brief.
  */
 export const CreateProjectFromBriefSchema = z.record(z.unknown()).transform((raw, ctx) => {
-  const { attachSeedPapers, followTopic, ...rest } = raw;
-  const carry = carryOverSchema.safeParse({ attachSeedPapers, followTopic });
+  const { attachSeedPapers, attachGapPapers, followTopic, ...rest } = raw;
+  const carry = carryOverSchema.safeParse({ attachSeedPapers, attachGapPapers, followTopic });
   const project = createProjectSchema.safeParse(rest);
   for (const result of [carry, project]) {
     if (!result.success) for (const issue of result.error.issues) ctx.addIssue(issue);

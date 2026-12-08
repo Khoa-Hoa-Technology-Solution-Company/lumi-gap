@@ -27,6 +27,9 @@ import { cachedGenerateJSON } from "../llm/llm.run.js";
 import { aiModel, withUserAi } from "../user-ai/user-ai.runtime.js";
 import { retrieve } from "../retrieval/retriever.js";
 import { projectService } from "../projects/project.service.js";
+import { screeningService } from "../projects/screening.service.js";
+import { briefGapEvidencePaperIds } from "../gaps/brief-gap-evidence.js";
+import { scheduleProjectAutoExtraction } from "../projects/project-auto-extraction.service.js";
 import { projectTasksService } from "../projects/project-tasks.service.js";
 import { projectTrendsService } from "../projects/project-trends.service.js";
 import { trendFollowService } from "../trends/trend-follow.service.js";
@@ -38,6 +41,8 @@ import type { CreateProjectFromBriefBody, CreateResearchBriefBody, ListResearchB
 import {
   buildSourceSnapshot,
   buildTemplateQuestions,
+  gapEvidenceInclusionComment,
+  gapEvidencePaperReason,
   isUniqueViolation,
   planFromBrief,
   seedPaperReason,
@@ -128,6 +133,21 @@ async function loadSeedPapers(ids: readonly string[]): Promise<ResearchBriefSeed
     const row = byId.get(id);
     return row ? [{ id: publicDatabaseId(row), title: row.title, publicationYear: row.publicationYear ?? null, citationCount: row.citationCount ?? 0, doi: row.doi ?? null }] : [];
   });
+}
+
+/**
+ * Marks a paper just added to a new project as included through the normal screening flow (a recorded
+ * INCLUDE decision by the owner), so the decision is audited like any other. Returns whether it is included.
+ */
+async function includeApprovedPaper(projectUuid: string, paperId: string, userSub: string, comment: string): Promise<boolean> {
+  const prisma = getPrisma();
+  const round = await prisma.screeningRound.findFirst({ where: { projectId: projectUuid, paperId, active: true }, orderBy: { number: "desc" }, select: { id: true, status: true } });
+  if (!round) return false;
+  if (round.status !== "INCLUDED") {
+    await screeningService.submit(projectUuid, userSub, round.id, { decision: "INCLUDE", exclusionReason: "", comment, expectedRevision: 1, confirmed: true, clientKey: randomUUID() });
+  }
+  const link = await prisma.projectPaper.findUnique({ where: { projectId_paperId: { projectId: projectUuid, paperId } }, select: { screeningStatus: true } });
+  return link?.screeningStatus === "INCLUDED";
 }
 
 type BriefRow = NonNullable<Awaited<ReturnType<ReturnType<typeof getPrisma>["researchBrief"]["findFirst"]>>>;
@@ -471,17 +491,37 @@ export const researchBriefService = {
 
     // Everything below is best effort: the project exists, so a failure is reported rather than rolled back.
     const skippedPaperIds: string[] = [];
-    if (body.attachSeedPapers && brief.seedPaperIds.length) {
-      const papers = await loadSeedPapers(brief.seedPaperIds);
-      for (const paper of papers) {
-        try {
-          await projectService.addPaperToProject(projectId, paper.id, userSub, seedPaperReason(language));
-        } catch (err) {
-          logger.warn({ err, briefId: brief.id, paperId: paper.id }, "research brief: could not add seed paper to project");
-          skippedPaperIds.push(paper.id);
-        }
+    const includedPaperIds: string[] = [];
+    const notIncludedPaperIds: string[] = [];
+    // Evidence papers approved in the brief's gap analysis come first, then the seed papers not already among them.
+    const gapPaperIds = body.attachGapPapers ? await briefGapEvidencePaperIds(ownerId, brief.gapAnalysisId) : [];
+    const gapSet = new Set(gapPaperIds);
+    const seedIds = body.attachSeedPapers ? brief.seedPaperIds.filter((paperId) => !gapSet.has(paperId)) : [];
+    const wanted = [...gapPaperIds, ...seedIds];
+    const rows = wanted.length ? await getPrisma().paper.findMany({ where: { id: { in: wanted } }, select: { id: true, legacyMongoId: true } }) : [];
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const papers = wanted.flatMap((paperUuid) => { const row = byId.get(paperUuid); return row ? [{ uuid: paperUuid, id: publicDatabaseId(row) }] : []; });
+    for (const paper of papers) {
+      const paperUuid = paper.uuid;
+      const isEvidence = gapSet.has(paperUuid);
+      try {
+        await projectService.addPaperToProject(projectId, paper.id, userSub, isEvidence ? gapEvidencePaperReason(language) : seedPaperReason(language));
+      } catch (err) {
+        logger.warn({ err, briefId: brief.id, paperId: paper.id }, "research brief: could not add paper to project");
+        skippedPaperIds.push(paper.id);
+        continue;
+      }
+      if (!isEvidence) continue;
+      try {
+        if (await includeApprovedPaper(projectUuid, paperUuid, userSub, gapEvidenceInclusionComment(language))) includedPaperIds.push(paper.id);
+        else notIncludedPaperIds.push(paper.id);
+      } catch (err) {
+        logger.warn({ err, briefId: brief.id, paperId: paper.id }, "research brief: could not include evidence paper");
+        notIncludedPaperIds.push(paper.id);
       }
     }
+    // Screening writes made from here do not go through the HTTP hook that schedules extraction.
+    if (includedPaperIds.length) await scheduleProjectAutoExtraction(projectUuid);
     let tasksCreated = 0;
     for (const title of starterTaskTitles(language)) {
       try {
@@ -507,6 +547,6 @@ export const researchBriefService = {
         logger.warn({ err, briefId: brief.id }, "research brief: could not follow topic");
       }
     }
-    return { projectId, skippedPaperIds, tasksCreated, followed, trendSnapshotSaved };
+    return { projectId, skippedPaperIds, includedPaperIds, notIncludedPaperIds, tasksCreated, followed, trendSnapshotSaved };
   },
 };

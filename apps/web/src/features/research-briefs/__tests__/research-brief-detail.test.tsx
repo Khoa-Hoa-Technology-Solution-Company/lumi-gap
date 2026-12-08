@@ -98,6 +98,17 @@ describe("ResearchBriefDetail", () => {
     const body = hooks.createProject.mock.calls[0]![0] as Record<string, unknown>;
     expect(body).toMatchObject({ title: "Does it transfer?", researchField: "Artificial Intelligence", keywords: ["Federated learning"], attachSeedPapers: true, followTopic: false });
     expect(typeof body.idempotencyKey).toBe("string");
+    expect(body).not.toHaveProperty("attachGapPapers");
+    done();
+  });
+
+  it("offers the gap evidence papers and sends the choice when the analysis is ready", async () => {
+    hooks.createProject.mockClear();
+    const question = { question: "Does it transfer?", scope: "One method", evidenceToSeek: "x", whyNow: "", paperIds: [], kind: "transfer", edited: false } as never;
+    const { container, done } = await mount(makeBrief({ selectedQuestion: question, gapAnalysis: { id: "a1", status: "ready", gapCount: 3 } as never }));
+    expect(container.textContent).toContain("Add the gap analysis evidence papers to the project (marked as included)");
+    act(() => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    expect(hooks.createProject.mock.calls[0]![0]).toMatchObject({ attachGapPapers: true });
     done();
   });
 

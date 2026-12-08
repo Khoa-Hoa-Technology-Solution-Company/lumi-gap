@@ -281,11 +281,30 @@ export interface ProjectGapDiscoveryResult {
   papers: DiscoveryPaperResult[];
   synthesis?: import("./project-research.js").SynthesisContent;
 }
+/**
+ * The gap analysis run from the research brief this project was created from. It stays a personal analysis
+ * (it is not moved into the project), so it is only returned to the brief's owner, read only.
+ */
+export interface ProjectBriefGapAnalysis {
+  briefId: string;
+  analysisId: string;
+  topic: string;
+  researchQuestion?: string;
+  status: GapAnalysisStatus;
+  createdAt: string;
+  /** Number of the analysis's evidence papers that are in the project's included set. */
+  includedPaperCount: number;
+  evidencePaperCount: number;
+  gaps: Array<{ id: string; title: string }>;
+}
+
 export interface ProjectGapDiscoveryOverview {
   eligibleCount: number;
   maxPapers: number;
   minPapers: number;
   latestAnalysis: GapAnalysisResult | null;
+  /** Present only for the owner of the brief the project was created from, when that brief has a gap analysis. */
+  briefAnalysis?: ProjectBriefGapAnalysis | null;
 }
 
 export interface ListGapsResponse {

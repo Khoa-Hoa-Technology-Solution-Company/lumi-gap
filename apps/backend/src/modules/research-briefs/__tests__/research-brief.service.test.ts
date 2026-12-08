@@ -15,7 +15,12 @@ const mocks = vi.hoisted(() => ({
     project: { findUnique: vi.fn() },
     gapAnalysis: { findUnique: vi.fn() },
     researchGap: { count: vi.fn() },
+    screeningRound: { findFirst: vi.fn() },
+    projectPaper: { findUnique: vi.fn() },
   },
+  submitScreening: vi.fn(),
+  scheduleExtraction: vi.fn(),
+  gapEvidenceIds: vi.fn(),
   createProject: vi.fn(),
   addPaper: vi.fn(),
   saveTask: vi.fn(),
@@ -35,6 +40,9 @@ vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => 
 vi.mock("../../trends/trend.service.js", () => ({ findUserId: (id: string) => Promise.resolve(id) }));
 vi.mock("../../retrieval/retriever.js", () => ({ retrieve: vi.fn().mockResolvedValue([]) }));
 vi.mock("../../projects/project.service.js", () => ({ projectService: { createProject: mocks.createProject, addPaperToProject: mocks.addPaper } }));
+vi.mock("../../projects/screening.service.js", () => ({ screeningService: { submit: mocks.submitScreening } }));
+vi.mock("../../projects/project-auto-extraction.service.js", () => ({ scheduleProjectAutoExtraction: mocks.scheduleExtraction }));
+vi.mock("../../gaps/brief-gap-evidence.js", () => ({ briefGapEvidencePaperIds: mocks.gapEvidenceIds }));
 vi.mock("../../projects/project-tasks.service.js", () => ({ projectTasksService: { save: mocks.saveTask } }));
 vi.mock("../../projects/project-trends.service.js", () => ({ projectTrendsService: { create: mocks.createSnapshot } }));
 vi.mock("../../trends/trend-follow.service.js", () => ({ trendFollowService: { create: mocks.follow } }));
@@ -110,7 +118,8 @@ describe("researchBriefService", () => {
   });
 
   describe("createProject", () => {
-    const body = { project: { title: "T", researchAreas: ["AI"] }, attachSeedPapers: true, followTopic: false } as never;
+    const body = { project: { title: "T", researchAreas: ["AI"] }, attachSeedPapers: true, attachGapPapers: true, followTopic: false } as never;
+    beforeEach(() => { mocks.gapEvidenceIds.mockResolvedValue([]); });
 
     it("returns 409 with the project id when the brief is already converted", async () => {
       mocks.prisma.researchBrief.findFirst.mockResolvedValue(row({ status: "CONVERTED", projectId: PROJECT }));
@@ -145,8 +154,48 @@ describe("researchBriefService", () => {
       const result = await researchBriefService.createProject(OWNER, BRIEF, body);
       expect(tx.researchBrief.updateMany).toHaveBeenCalledWith({ where: { id: BRIEF, ownerId: OWNER, status: "DRAFT" }, data: { status: "CONVERTED", projectId: PROJECT } });
       expect(tx.researchPlan.update).toHaveBeenCalledWith(expect.objectContaining({ where: { projectId: PROJECT }, data: expect.objectContaining({ scope: "scope", searchStrategy: "Graph learning" }) }));
-      expect(result).toEqual({ projectId: PROJECT, skippedPaperIds: ["55555555-5555-4555-8555-555555555555"], tasksCreated: 3, followed: false, trendSnapshotSaved: true });
+      expect(result).toEqual({ projectId: PROJECT, skippedPaperIds: ["55555555-5555-4555-8555-555555555555"], includedPaperIds: [], notIncludedPaperIds: [], tasksCreated: 3, followed: false, trendSnapshotSaved: true });
       expect(mocks.follow).not.toHaveBeenCalled();
+    });
+
+    it("adds the gap analysis evidence papers first, marks them included through screening, then the other seed papers", async () => {
+      const GAP_A = "66666666-6666-4666-8666-666666666666", GAP_B = "77777777-7777-4777-8777-777777777777", SEED = "55555555-5555-4555-8555-555555555555";
+      const ANALYSIS = "88888888-8888-4888-8888-888888888888";
+      mocks.prisma.researchBrief.findFirst.mockResolvedValue(row({ selectedQuestion: selected, seedPaperIds: [SEED, GAP_A], gapAnalysisId: ANALYSIS }));
+      mocks.gapEvidenceIds.mockResolvedValue([GAP_A, GAP_B]);
+      mocks.prisma.paper.findMany.mockResolvedValue([GAP_A, GAP_B, SEED].map((id) => ({ id, legacyMongoId: null })));
+      const tx = { researchBrief: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) }, researchPlan: { update: vi.fn() }, projectActivity: { create: vi.fn() } };
+      mocks.createProject.mockImplementation(async (_data: unknown, _owner: string, after: (t: unknown, p: { id: string }, o: string) => Promise<void>) => { await after(tx, { id: PROJECT }, OWNER); return { _id: PROJECT }; });
+      mocks.addPaper.mockResolvedValue(undefined);
+      mocks.prisma.screeningRound.findFirst.mockImplementation(async ({ where }: { where: { paperId: string } }) => ({ id: `round-${where.paperId}`, status: "NOT_REVIEWED" }));
+      mocks.submitScreening.mockImplementation(async (_p: string, _a: string, roundId: string) => { if (roundId === `round-${GAP_B}`) throw new Error("screening closed"); });
+      mocks.prisma.projectPaper.findUnique.mockResolvedValue({ screeningStatus: "INCLUDED" });
+      mocks.saveTask.mockResolvedValue({});
+      mocks.createSnapshot.mockResolvedValue({});
+
+      const result = await researchBriefService.createProject(OWNER, BRIEF, body);
+
+      expect(mocks.gapEvidenceIds).toHaveBeenCalledWith(OWNER, ANALYSIS);
+      // Evidence first, and the seed paper that is also evidence is added once.
+      expect(mocks.addPaper.mock.calls.map((call) => call[1])).toEqual([GAP_A, GAP_B, SEED]);
+      expect(mocks.addPaper.mock.calls[0]![3]).toContain("phân tích khoảng trống");
+      expect(mocks.submitScreening).toHaveBeenCalledTimes(2);
+      expect(mocks.submitScreening).toHaveBeenCalledWith(PROJECT, OWNER, `round-${GAP_A}`, expect.objectContaining({ decision: "INCLUDE", expectedRevision: 1, confirmed: true }));
+      expect(result).toMatchObject({ skippedPaperIds: [], includedPaperIds: [GAP_A], notIncludedPaperIds: [GAP_B] });
+      expect(mocks.scheduleExtraction).toHaveBeenCalledWith(PROJECT);
+    });
+
+    it("does not read the gap analysis when attachGapPapers is false", async () => {
+      mocks.prisma.researchBrief.findFirst.mockResolvedValue(row({ selectedQuestion: selected, gapAnalysisId: "88888888-8888-4888-8888-888888888888" }));
+      const tx = { researchBrief: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) }, researchPlan: { update: vi.fn() }, projectActivity: { create: vi.fn() } };
+      mocks.createProject.mockImplementation(async (_data: unknown, _owner: string, after: (t: unknown, p: { id: string }, o: string) => Promise<void>) => { await after(tx, { id: PROJECT }, OWNER); return { _id: PROJECT }; });
+      mocks.saveTask.mockResolvedValue({});
+      mocks.createSnapshot.mockResolvedValue({});
+      const result = await researchBriefService.createProject(OWNER, BRIEF, { project: { title: "T" }, attachSeedPapers: true, attachGapPapers: false, followTopic: false } as never);
+      expect(mocks.gapEvidenceIds).not.toHaveBeenCalled();
+      expect(mocks.submitScreening).not.toHaveBeenCalled();
+      expect(mocks.scheduleExtraction).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ includedPaperIds: [], notIncludedPaperIds: [] });
     });
   });
 
