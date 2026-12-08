@@ -9,8 +9,11 @@ import { MentorProjectWorkspace } from "../components/mentor-project-workspace";
 
 const canLeave = vi.hoisted(() => vi.fn());
 const feedback = vi.hoisted(() => vi.fn());
+const mentorshipEndImpact = vi.hoisted(() => vi.fn());
+const endMentorship = vi.hoisted(() => vi.fn());
 vi.mock("../api/mentor-access.api", () => ({ mentorAccessApi: { feedback } }));
-vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+vi.mock("../api/projects.api", () => ({ projectsApi: { mentorshipEndImpact, endMentorship } }));
+vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string) => key, language: "vi" }) }));
 vi.mock("../components/workspace-common", () => ({ stageLabels: { DESIGN: "Research design" }, canLeaveWorkspace: canLeave, WorkspaceDate: ({ value }: { value: string }) => <time>{value}</time> }));
 vi.mock("../components/mentor-access-workspace", () => ({
   MentorAccessWorkspace: ({ mode }: { mode?: string }) => <p>Existing workspace mode: {mode}</p>,
@@ -33,14 +36,26 @@ const data: MentorAccessWorkspace = {
 };
 let host: HTMLDivElement, root: Root, client: QueryClient;
 function Location() { const location = useLocation(); return <output>{location.pathname}{location.search}</output>; }
-async function mount(workspace = data, tab = "overview") {
-  await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter key={tab} initialEntries={[`/mentor-workspace?view=project&projectId=project&tab=${tab}`]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><MentorProjectWorkspace data={workspace} standalone embedded /><Location /></MemoryRouter></QueryClientProvider>));
+async function mount(workspace = data, tab = "overview", returnTo?: string) {
+  const qs = returnTo ? `&returnTo=${encodeURIComponent(returnTo)}` : "";
+  await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter key={tab} initialEntries={[`/mentor-workspace?view=project&projectId=project&tab=${tab}${qs}`]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><MentorProjectWorkspace data={workspace} standalone embedded /><Location /></MemoryRouter></QueryClientProvider>));
 }
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); canLeave.mockResolvedValue(true);
   feedback.mockImplementation(async (_project, _policy, _page, _share, filters) => ({
     items: filters.section === "progress" ? [{ id: "report", body: "Latest report", createdAt: "2026-12-01T08:00:00.000Z" }] : [],
   }));
+  mentorshipEndImpact.mockResolvedValue({
+    relationshipId: "relationship",
+    mentorUserId: "mentor",
+    pendingReviewRequests: 1,
+    unrespondedProgressReports: 2,
+    pendingTaskProposals: 0,
+    openAssignedTasks: 1,
+    activeSharesCount: 3,
+    permissionsToRevoke: ["MENTOR_CHAT"],
+  });
+  endMentorship.mockResolvedValue({ id: "relationship", status: "ENDED" });
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
@@ -121,4 +136,32 @@ it("keeps legacy resource deep links in the project shell even when an older tab
   await vi.waitFor(() => expect(host.querySelector('#project-panel-papers')?.textContent).toContain("Shared library for project"));
   await mount(data, "papers&mentorAccess=access&mentorShare=share");
   expect(host.querySelector('#project-panel-papers')?.textContent).toContain("Existing workspace mode: documents");
+});
+
+it("lets a mentor review offboarding impact, confirm leaving the mentored project, and return to returnTo", async () => {
+  await mount(data, "overview", "/mentor-workspace?view=projects");
+  const leaveBtn = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(btn => btn.textContent?.includes("Rời nhóm hướng dẫn"));
+  expect(leaveBtn).toBeDefined();
+  await act(async () => leaveBtn!.click());
+
+  const dialog = document.querySelector('[role="dialog"]');
+  expect(dialog).not.toBeNull();
+  expect(dialog?.textContent).toContain("Rời khỏi nhóm hướng dẫn?");
+  await vi.waitFor(() => {
+    expect(mentorshipEndImpact).toHaveBeenCalledWith("project", "relationship");
+    expect(dialog?.textContent).toContain("Yêu cầu đánh giá đang chờ sẽ hủy: 1");
+  });
+  expect(dialog?.textContent).toContain("Báo cáo tiến độ chưa phản hồi: 2");
+  expect(dialog?.textContent).toContain("Công việc được giao chưa hoàn thành: 1");
+
+  const reasonInput = dialog!.querySelector<HTMLInputElement>("#mentor-self-offboard-reason")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(reasonInput, "Hoàn tất giai đoạn hỗ trợ");
+    reasonInput.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  const confirmBtn = Array.from(dialog!.querySelectorAll<HTMLButtonElement>("button")).find(btn => btn.textContent?.includes("Xác nhận rời nhóm"))!;
+  await act(async () => confirmBtn.click());
+  expect(endMentorship).toHaveBeenCalledWith("project", "relationship", { note: "Hoàn tất giai đoạn hỗ trợ" });
+  expect(host.querySelector("output")?.textContent).toBe("/mentor-workspace?view=projects");
 });

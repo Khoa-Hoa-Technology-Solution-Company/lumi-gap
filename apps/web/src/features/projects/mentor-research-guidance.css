@@ -4,10 +4,61 @@
 .project-conversation.has-research-guidance .project-mentor-channel,
 .project-conversation.has-research-guidance .project-mentor-channel .mentor-conversation-workspace { flex: 0 0 auto; height: auto; overflow: visible; }
 .has-research-guidance .research-guidance { padding: 16px; }
-.research-guidance-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
-.research-guidance-heading h2 { font-size: 18px; font-weight: 650; }
-.research-guidance-heading p, .research-guidance-meta, .research-guidance-context { font-size: 12px; line-height: 1.65; color: hsl(var(--muted-foreground)); }
-.research-guidance-heading p { max-width: 65ch; margin-top: 5px; }
+.research-guidance-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid hsl(var(--border) / 0.65);
+}
+.research-guidance-heading h2 {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+.research-guidance-heading p, .research-guidance-meta, .research-guidance-context {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: hsl(var(--muted-foreground));
+}
+.research-guidance-heading p {
+  max-width: 65ch;
+  margin: 3px 0 0;
+}
+.research-guidance-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-bottom: 16px;
+}
+.research-guidance-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: hsl(var(--muted-foreground));
+}
+.research-guidance-filter > span {
+  white-space: nowrap;
+}
+.research-guidance .research-guidance-filter select {
+  width: auto;
+  min-width: 156px;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  border-radius: 7px;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+}
 .research-guidance-compose { margin-block: 18px; padding-block: 16px; border-block: 1px solid hsl(var(--border)); }
 .research-guidance-compose fieldset { display: grid; gap: 14px; border: 0; padding: 0; min-width: 0; }
 .research-guidance-compose label { display: grid; gap: 6px; font-size: 13px; font-weight: 500; }
@@ -21,6 +72,42 @@
 .research-guidance-compose .research-guidance-check { display: flex; align-items: center; justify-content: flex-start; gap: 8px; cursor: pointer; }
 .research-guidance-compose input[type="checkbox"] { width: 16px; height: 16px; margin: 0; flex-shrink: 0; accent-color: hsl(var(--primary)); }
 .research-guidance-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.research-guidance-attention-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  border: 1px solid hsl(var(--primary) / 0.28);
+  background: hsl(var(--primary) / 0.06);
+  color: hsl(var(--foreground));
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.research-guidance-attention-banner[data-tone="action"] {
+  border-color: hsl(var(--warning) / 0.42);
+  background: hsl(var(--warning) / 0.1);
+}
+.research-guidance-attention-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+  background: hsl(var(--primary) / 0.14);
+  color: hsl(var(--primary));
+}
+.research-guidance-attention-banner[data-tone="action"] .research-guidance-attention-icon {
+  background: hsl(var(--warning) / 0.2);
+  color: hsl(34 86% 32%);
+}
+.dark .research-guidance-attention-banner[data-tone="action"] .research-guidance-attention-icon {
+  color: hsl(44 92% 68%);
+}
 .research-guidance-topics { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
 .research-guidance-replies { list-style: none; padding: 0; margin: 0; }
 .research-guidance-topics > li {
@@ -30,13 +117,40 @@
   box-shadow: 0 1px 2px hsl(var(--foreground) / 0.04);
   transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
 }
-.research-guidance-topics > li:hover {
-  border-color: hsl(var(--primary) / 0.4);
-  box-shadow: 0 2px 6px hsl(var(--foreground) / 0.06);
+.research-guidance-topics > li[data-attention="action"] {
+  border-color: hsl(var(--warning) / 0.45);
+  border-left: 3.5px solid hsl(var(--warning));
+  background: hsl(var(--warning) / 0.04);
 }
-.research-guidance-topics > li > button { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; width: 100%; text-align: left; padding: 14px 16px; }
-.research-guidance-topics strong { display: block; font-size: 14px; font-weight: 600; color: hsl(var(--foreground)); overflow-wrap: anywhere; }
-.research-guidance-topics small { display: block; margin-top: 5px; color: hsl(var(--muted-foreground)); font-size: 12px; line-height: 1.5; }
+.research-guidance-topics > li[data-attention="update"] {
+  border-color: hsl(var(--primary) / 0.32);
+  border-left: 3.5px solid hsl(var(--primary));
+  background: hsl(var(--primary) / 0.03);
+}
+.research-guidance-topics > li:hover {
+  border-color: hsl(var(--primary) / 0.45);
+  box-shadow: 0 2px 8px hsl(var(--foreground) / 0.06);
+}
+.research-guidance-topics > li > button { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; width: 100%; text-align: left; padding: 15px 18px; }
+.research-guidance-topics strong { display: block; font-size: 14.5px; font-weight: 600; color: hsl(var(--foreground)); overflow-wrap: anywhere; }
+.research-guidance-topics .research-guidance-topic-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.research-guidance-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+  background: hsl(var(--primary));
+  box-shadow: 0 0 0 3px hsl(var(--primary) / 0.18);
+}
+.research-guidance-dot[data-tone="action"] {
+  background: hsl(var(--warning));
+  box-shadow: 0 0 0 3px hsl(var(--warning) / 0.22);
+}
+.research-guidance-topics small { display: block; margin-top: 5px; color: hsl(var(--muted-foreground)); font-size: 12.5px; line-height: 1.5; }
 .research-guidance-topic-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 12px; }
 .research-guidance-topic-heading h3 { font-size: 18px; font-weight: 650; letter-spacing: -0.01em; }
 .research-guidance [data-resolved] {
@@ -69,7 +183,29 @@
 .research-guidance-body, .research-guidance-response { margin-block: 12px; }
 .research-guidance-task { display: block; margin-block: 10px; font-size: 13px; color: hsl(var(--primary)); text-decoration: underline; text-underline-offset: 3px; }
 .research-guidance-replies > li { padding-block: 12px; border-top: 1px solid hsl(var(--border)); }
-.research-guidance-empty { color: hsl(var(--muted-foreground)); font-size: 13px; line-height: 1.7; padding-block: 20px; }
+.research-guidance-empty-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 28px 16px;
+  border: 1px dashed hsl(var(--border));
+  border-radius: 10px;
+  background: hsl(var(--muted) / 0.16);
+  text-align: center;
+}
+.research-guidance-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: hsl(var(--muted));
+  color: hsl(var(--muted-foreground));
+}
+.research-guidance-empty { color: hsl(var(--muted-foreground)); font-size: 13px; line-height: 1.6; padding-block: 0; margin: 0; }
 
 /* Minimal Academic Workspace — 60/40 Desktop Split for Progress Reports & Task Proposals */
 .research-guidance-split {
@@ -126,4 +262,6 @@
 @media (max-width: 640px) {
   .research-check-in-fields { grid-template-columns: minmax(0, 1fr); }
   .research-guidance-topics > li > button { flex-wrap: wrap; gap: 6px; }
+  .research-guidance-filter { width: 100%; justify-content: space-between; }
+  .research-guidance .research-guidance-filter select { flex: 1 1 auto; min-width: 0; }
 }

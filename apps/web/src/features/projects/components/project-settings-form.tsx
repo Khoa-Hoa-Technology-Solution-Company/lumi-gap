@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n";
-import { useUpdateProject } from "../hooks/use-projects";
+import { useSetPublicParticipation, useUpdateProject } from "../hooks/use-projects";
 import {
   DEFAULT_MAX_KEYWORD_LENGTH,
   DEFAULT_MAX_KEYWORDS,
@@ -312,10 +312,12 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
   const { t, language } = useI18n();
   const state = useSettingsDraft(project, privacyValue);
   const update = useUpdateProject(project._id);
+  const setParticipation = useSetPublicParticipation();
   const lock = useRef(false);
   const { draft, setDraft, baseline } = state;
   const [error, setError] = useState("");
   const [confirm, setConfirm] = useState(false);
+  const [showOnProfile, setShowOnProfile] = useState(true);
   const archived = project.status === "ARCHIVED";
   const writable = project.accessRole === "OWNER" && (!archived || isPublic(project.visibility));
   const publicDraft = isPublic(draft.visibility);
@@ -344,6 +346,13 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
     setError("");
     try {
       const saved = await update.mutateAsync(patch);
+      if (publishing && showOnProfile) {
+        try {
+          await setParticipation.mutateAsync({ id: project._id, allowed: true });
+        } catch {
+          // Project visibility was saved; owner can also toggle profile display from Portfolio.
+        }
+      }
       state.accept(saved);
       setConfirm(false);
       toast.success(t("Privacy settings saved"));
@@ -463,9 +472,16 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
             </div>
             {draft.visibility === "PUBLIC" && !archived && <ProjectPublicSettingsFields projectId={project._id} value={draft.publicSettings}
               onChange={publicSettings => { setError(""); setDraft(current => ({ ...current, publicSettings })); }} />}
-            {isPublic(project.visibility) && <Link to={"/projects/" + project._id + "?preview=public"} className="inline-block text-sm font-medium text-primary hover:underline">
-              {vi ? "Xem trang công khai đã lưu" : "View saved public page"}
-            </Link>}
+            {isPublic(project.visibility) && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
+                <Link to={"/projects/" + project._id + "?preview=public"} className="font-medium text-primary hover:underline">
+                  {vi ? "Xem trang công khai đã lưu" : "View saved public page"}
+                </Link>
+                <Link to="/profile?tab=portfolio" className="text-muted-foreground hover:text-foreground hover:underline">
+                  {vi ? "Quản lý hiển thị trên hồ sơ cá nhân" : "Manage display on your profile"}
+                </Link>
+              </div>
+            )}
           </div>
         ) : null}
       </fieldset>
@@ -502,6 +518,19 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
             </DialogDescription>
           </DialogHeader>
           <ProjectPublicPreview project={project} summary={draft.summary} />
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border/80 bg-muted/20 px-3 py-2.5 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+              checked={showOnProfile}
+              onChange={event => setShowOnProfile(event.target.checked)}
+            />
+            <span className="leading-snug text-foreground">
+              {vi
+                ? "Đồng thời hiển thị dự án này trên hồ sơ học thuật công khai của tôi"
+                : "Also show this project on my public academic profile"}
+            </span>
+          </label>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={update.isPending} onClick={() => setConfirm(false)}>
               {t("Cancel")}

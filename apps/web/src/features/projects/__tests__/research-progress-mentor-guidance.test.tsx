@@ -563,17 +563,17 @@ describe("Research Progress Report Composer & Mentor Feedback", () => {
     );
   });
 
-  it("renders clean empty state without stray list or pagination and hides mentor-directory link on Progress tab", async () => {
+  it("renders clean empty state without stray list or pagination and shows only Progress and Tasks tabs in guidance mode", async () => {
     api.feedback.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 20, hasNext: false });
 
     await act(async () => {
       root.render(
         <QueryClientProvider client={client}>
           <MemoryRouter
-            initialEntries={["/projects/proj-1?tab=chat&channel=mentors&guidance=1&guidanceSection=progress&mentorAccess=access-a"]}
+            initialEntries={["/projects/proj-1?tab=support&view=mentors&guidance=0&guidanceSection=messages&mentorAccess=access-a"]}
             future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
           >
-            <MentorAccessWorkspace projectId="proj-1" mode="conversation" />
+            <MentorAccessWorkspace projectId="proj-1" mode="guidance" embedded hideMentorHeader />
           </MemoryRouter>
         </QueryClientProvider>,
       );
@@ -585,8 +585,102 @@ describe("Research Progress Report Composer & Mentor Feedback", () => {
     expect(host.textContent).not.toContain("Next");
     expect(host.textContent).not.toContain("Tìm cố vấn và quản lý lời mời");
     const sectionLabels = [...host.querySelectorAll('[role="group"] button')].map(button => button.textContent);
-    expect(sectionLabels).toEqual(["Progress", "Tasks", "Messages"]);
+    expect(sectionLabels).toEqual(["Progress", "Tasks"]);
+    expect(host.textContent).not.toContain("Messages");
     expect(host.textContent).not.toContain("Research discussion");
+  });
+
+  it("shows attention badge on tabs and highlight banner when a progress report awaits mentor response", async () => {
+    const pendingCheckIn: MentorFeedback = {
+      id: "rep-pending-1",
+      authorId: "student-1",
+      authorName: "Nguyễn Đình Thanh",
+      mentor: false,
+      kind: "MESSAGE",
+      body: "Completed literature screening.",
+      shareId: null,
+      replyToId: null,
+      status: "PENDING",
+      creditRoles: [],
+      version: 1,
+      handledById: null,
+      handledAt: null,
+      response: "",
+      createdAt: new Date().toISOString(),
+      awaitingResponse: true,
+      replyCount: 0,
+      guidance: {
+        type: "CHECK_IN",
+        title: "Progress update 01/12 – 08/12/2026",
+        responseRequested: true,
+        checkIn: {
+          completed: "Completed literature screening.",
+          difficulties: "",
+          questions: "",
+          nextSteps: "",
+        },
+      },
+    };
+    setActor("mentor-a");
+    api.workspace.mockResolvedValue({
+      viewerId: "mentor-a",
+      projectId: "proj-1",
+      title: "LumiGap Study",
+      canManage: false,
+      readOnly: false,
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      hasNext: false,
+      policies: [entryA],
+    });
+    api.feedback.mockImplementation(async (_projectId: string, _accessId: string, _page: number, _shareId?: string, opts?: { section?: string }) => {
+      if (opts?.section === "progress") {
+        return { items: [pendingCheckIn], total: 1, page: 1, pageSize: 20, hasNext: false };
+      }
+      return { items: [], total: 0, page: 1, pageSize: 20, hasNext: false };
+    });
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <MemoryRouter
+            initialEntries={["/mentor-workspace?view=project&projectId=proj-1&tab=chat&guidance=1&guidanceSection=progress"]}
+            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+          >
+            <MentorAccessWorkspace projectId="proj-1" mentorView mode="guidance" embedded hideMentorHeader />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    });
+
+    await vi.waitFor(() => expect(host.querySelector(".research-guidance-attention-banner")).not.toBeNull());
+    expect(host.querySelector('.mentor-guidance-tab-badge[data-tone="action"]')?.textContent).toBe("1");
+    expect(host.querySelector('ol.research-guidance-topics > li[data-attention="action"]')).not.toBeNull();
+    expect(host.querySelector('.research-guidance-dot[data-tone="action"]')).not.toBeNull();
+  });
+
+  it("hides Progress and Tasks tabs in team mentor conversation channel (?tab=chat&channel=mentors)", async () => {
+    api.feedback.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 20, hasNext: false });
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <MemoryRouter
+            initialEntries={["/projects/proj-1?tab=chat&channel=mentors&guidanceSection=messages&guidance=0&mentorAccess=access-a"]}
+            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+          >
+            <MentorAccessWorkspace projectId="proj-1" mode="conversation" />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    });
+
+    await vi.waitFor(() => expect(host.textContent).toContain("Dr. Research Mentor"));
+    expect(host.querySelector(".mentor-guidance-subnav")).toBeNull();
+    const buttonLabels = [...host.querySelectorAll("button")].map(button => button.textContent ?? "");
+    expect(buttonLabels.some(label => label.includes("Progress") || label.includes("Tiến độ"))).toBe(false);
+    expect(buttonLabels.some(label => label.includes("Tasks") || label.includes("Công việc"))).toBe(false);
   });
 
   it("preserves dedicated composer and filtered list for proposals", async () => {
@@ -768,6 +862,8 @@ describe("Research Progress Report Composer & Mentor Feedback", () => {
     expect(host.textContent).not.toContain("Related Replies");
     expect(host.textContent).not.toContain("Trao đổi liên quan");
     expect(host.querySelector(".research-guidance-action-col")).toBeNull();
+    expect(host.textContent).not.toContain("Decline proposal");
+    expect(host.textContent).not.toContain("Không tiếp nhận");
 
     const acceptBtn = [...host.querySelectorAll("button")].find(b => b.textContent === mentorWorkspaceEn["mentorGuidance.acceptAndAssign"])!;
     expect(acceptBtn).toBeTruthy();

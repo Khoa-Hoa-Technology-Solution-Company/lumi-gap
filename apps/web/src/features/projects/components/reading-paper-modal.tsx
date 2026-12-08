@@ -435,6 +435,7 @@ export function ReadingPaperModal({
                 onSubmittedAdvance={advanceToNextAfterSubmit}
                 onFooterControlChange={setFooterControl}
                 onHistoryTriggerChange={setHistoryMeta}
+                onOpenNotes={() => setShowNotes(true)}
                 hideInlineSubmitFooter
               />
 
@@ -460,8 +461,11 @@ export function ReadingPaperModal({
                     className="h-9 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
                     onClick={() => setShowNotes(true)}
                   >
-                    <StickyNote size={14} aria-hidden="true" />
-                    <span>Ghi chú tài liệu</span>
+                    <StickyNote size={14} className={focused.notes?.trim() ? "text-amber-600 dark:text-amber-400" : undefined} aria-hidden="true" />
+                    <span>{focused.notes?.trim() ? "Sửa ghi chú tài liệu" : "Ghi chú tài liệu"}</span>
+                    {focused.notes?.trim() && (
+                      <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />
+                    )}
                   </Button>
                   {canOpenEvidence && (
                     <Button
@@ -485,6 +489,9 @@ export function ReadingPaperModal({
 
                 {footerControl && (
                   <div className="flex flex-wrap items-center justify-end gap-2 ml-auto">
+                    {!footerControl.canSubmit && !footerControl.isPending && footerControl.disabledReason && (
+                      <span className="text-xs text-muted-foreground mr-1">{footerControl.disabledReason}</span>
+                    )}
                     {footerControl.cancelEdit && (
                       <Button
                         type="button"

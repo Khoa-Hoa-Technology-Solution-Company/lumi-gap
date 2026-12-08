@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, useEffect } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { Archive, PanelLeftOpen } from "lucide-react";
+import { Archive, ArrowLeft, Eye, PanelLeftOpen } from "lucide-react";
 import type { GapAnalysisResult, ResearchGapItem } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -81,7 +81,7 @@ function ProjectTabFallback() {
 
 export function ProjectDetailPage() {
   const currentUser = useAuthStore(s => s.user);
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { id } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const publicPreview = searchParams.get("preview") === "public";
@@ -167,12 +167,33 @@ export function ProjectDetailPage() {
   }
 
   if (project.isPublicSummary) {
-    return <div className="project-workspace"><div className="project-page-width px-4 sm:px-6">
-      {publicPreview && currentUser && <div className="mx-auto max-w-3xl pt-3">
-        <Link to={"/projects/" + project._id} className="text-sm text-muted-foreground hover:underline">{t("Back to project")}</Link>
-      </div>}
-      <PublicProjectView project={project} />
-    </div></div>;
+    return (
+      <div className="project-workspace">
+        {publicPreview && currentUser && (
+          <div className="border-b border-border bg-muted/40" data-no-i18n>
+            <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs sm:px-6">
+              <div className="flex items-center gap-2 text-foreground">
+                <Eye className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                <span>
+                  {language === "vi"
+                    ? "Bạn đang xem trước trang công khai của dự án — các tài liệu nội bộ vẫn được giữ riêng tư."
+                    : "You are previewing the public project page — internal workspace records remain private."}
+                </span>
+              </div>
+              <Button asChild variant="outline" size="sm" className="h-7 gap-1.5 text-xs">
+                <Link to={"/projects/" + project._id}>
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{language === "vi" ? "Quay lại dự án" : t("Back to project")}</span>
+                </Link>
+              </Button>
+            </div>
+          </div>
+        )}
+        <div className="project-page-width px-4 sm:px-6">
+          <PublicProjectView project={project} />
+        </div>
+      </div>
+    );
   }
 
   return (

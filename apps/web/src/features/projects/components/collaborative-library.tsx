@@ -5,7 +5,7 @@ import { ScreeningStatus } from "./screening-common";
 import { useState, useEffect, useRef } from "react";
 import { useLatest } from "@/hooks/use-latest";
 import { Link, useSearchParams } from "react-router-dom";
-import { BookOpen, Plus, Search, ArrowRight, SlidersHorizontal, ArrowUpDown, X, Filter, RotateCcw, LayoutGrid, List, ChevronRight, ChevronLeft } from "lucide-react";
+import { BookOpen, Plus, Search, ArrowRight, SlidersHorizontal, ArrowUpDown, X, Filter, RotateCcw, LayoutGrid, List, ChevronRight, ChevronLeft, StickyNote } from "lucide-react";
 import type { ScreeningPaperRow, ScreeningBoard, ScreeningClaimResult } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -660,13 +660,17 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
           <Button size="sm" variant="outline" disabled={navigating || position < 0 || (position === (board?.items.length ?? 0) - 1 && !board?.hasNext)} onClick={() => void navigatePaper(1)}>{t("Next paper")} <ChevronRight className="h-4 w-4" aria-hidden="true" /></Button>
         </nav>
         <ScreeningError error={navigationError} />
-        <ScreeningPaperDetail settings={board?.settings} collaborative={board?.settings.reviewMode === "COLLABORATIVE"} key={`detail-${focused.paperId}`} projectId={projectId} paper={focused} people={board?.people ?? []} readOnly={readOnly} />
+        <ScreeningPaperDetail settings={board?.settings} collaborative={board?.settings.reviewMode === "COLLABORATIVE"} key={`detail-${focused.paperId}`} projectId={projectId} paper={focused} people={board?.people ?? []} readOnly={readOnly} onOpenNotes={() => setNotesPaper(focused)} />
         <PaperMentorComments key={`mentor-comments-${focused.paperId}`} projectId={projectId} paperId={focused.paperId} />
         <ResearchAttribution projectId={projectId} kind="PAPER" resourceId={focused.paperId} />
         <footer className="library-dialog-footer">
           <div className="screening-actions">
             {!readOnly && <MentorPaperSharing projectId={projectId} paperId={focused.paperId} />}
-            <Button size="sm" variant="outline" onClick={() => setNotesPaper(focused)}>{t("Ghi chú tài liệu")}</Button>
+            <Button size="sm" variant="outline" onClick={() => setNotesPaper(focused)} className={focused.notes?.trim() ? "library-notes-btn--saved" : undefined}>
+              <StickyNote size={14} aria-hidden="true" />
+              {focused.notes?.trim() ? t("Sửa ghi chú tài liệu") : t("Ghi chú tài liệu")}
+              {focused.notes?.trim() && <span className="library-notes-saved-dot" aria-hidden="true" />}
+            </Button>
             {(focused.manuscriptCitationCount ?? 0) > 0 && (() => {
               const citedBody = (focused.citedInManuscripts ?? []).filter(m => m.citedInTex !== false);
               return citedBody[0] ? (
@@ -693,18 +697,23 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
         </footer>
       </>}
     </DialogContent></Dialog>}
-    {notesPaper && (
-      <PaperNotesDialog
-        projectId={projectId}
-        paperId={notesPaper.paperId}
-        paperTitle={notesPaper.title}
-        initialNotes={notesPaper.notes}
-        updatedAt={notesPaper.updatedAt}
-        open={Boolean(notesPaper)}
-        onClose={() => setNotesPaper(null)}
-        readOnly={readOnly}
-      />
-    )}
+    {notesPaper && (() => {
+      const liveNotesPaper =
+        board?.items.find(item => item.paperId === notesPaper.paperId) ??
+        (focused?.paperId === notesPaper.paperId ? focused : notesPaper);
+      return (
+        <PaperNotesDialog
+          projectId={projectId}
+          paperId={liveNotesPaper.paperId}
+          paperTitle={liveNotesPaper.title}
+          initialNotes={liveNotesPaper.notes}
+          updatedAt={liveNotesPaper.updatedAt}
+          open={Boolean(notesPaper)}
+          onClose={() => setNotesPaper(null)}
+          readOnly={readOnly}
+        />
+      );
+    })()}
     {makingSet && <CreateAnalysisSet projectId={projectId} selected={selected} canConfirm={Boolean(board?.canManage)} onClose={() => setMakingSet(false)} onCreated={id => { setMakingSet(false); setSelected(new Map()); analyzeSet(id, true); }} />}
   </section>;
 }

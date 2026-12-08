@@ -1,8 +1,9 @@
 import { MentoringScopeSummary } from "./mentoring-scope";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueries } from "@tanstack/react-query";
-import { ArrowRight, Building2, Calendar, ChevronRight, Lock, ShieldCheck, Users, ArrowLeft } from "lucide-react";
+import { AlertTriangle, ArrowRight, Building2, Calendar, ChevronRight, Lock, LogOut, ShieldCheck, Users, ArrowLeft } from "lucide-react";
+import { toast } from "sonner";
 import {
   mentorRoleLabelKeys,
   type GuidanceTaskState,
@@ -14,13 +15,17 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { AvatarImage } from "@/components/ui/user-avatar";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { canLeaveWorkspace, stageLabels, WorkspaceDate } from "./workspace-common";
 import { MentorAccessWorkspace, MentorAdjudicationTasks, MentorSubmissionTasks } from "./mentor-access-workspace";
 import { ProjectSectionNav, type ProjectTab } from "./project-section-nav";
 import { ProjectHorizontalTabs } from "./project-horizontal-tabs";
 import { MentorProjectTasks } from "./mentor-project-tasks";
-import { canonicalMentorProjectQuery, mentorProjectDocumentsHref, mentorWorkspaceDestination, withMentorWorkReturn } from "../utils/mentor-workspace-navigation";
+import { canonicalMentorProjectQuery, mentorProjectDocumentsHref, mentorWorkspaceDestination, safeMentorWorkReturn, withMentorWorkReturn } from "../utils/mentor-workspace-navigation";
+import { useMentorOffboardingImpact, useRespondToProjectMentorship } from "../hooks/use-projects";
 import { UnifiedContributionList } from "./unified-contribution-list";
 import { PersonalContributionProfile } from "./personal-contribution-profile";
 import { MentorRoleAssignments } from "./mentor-role-assignments";
@@ -155,6 +160,15 @@ function MentorProjectAttention({ data, policy, embedded }: { data: Workspace; p
   </section>;
 }
 
+function readMutationErrorMessage(error: unknown, fallback: string): string {
+  const apiMessage = (error as { response?: { data?: { error?: { message?: string }; message?: string } } } | null)
+    ?.response?.data?.error?.message
+    ?? (error as { response?: { data?: { message?: string } } } | null)?.response?.data?.message;
+  if (typeof apiMessage === "string" && apiMessage.trim()) return apiMessage.trim();
+  if (error instanceof Error && error.message.trim()) return error.message.trim();
+  return fallback;
+}
+
 export function MentorProjectWorkspace({
   data,
   standalone = false,
@@ -166,12 +180,15 @@ export function MentorProjectWorkspace({
 }) {
   const { t, language } = useI18n();
   const isVi = language !== "en";
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const projectParams = canonicalMentorProjectQuery(params);
   useEffect(() => {
     if (canonicalMentorProjectQuery(params) !== params) setParams(canonicalMentorProjectQuery, { replace: true });
   }, [params, setParams]);
   const [selectedMember, setSelectedMember] = useState<MentorProjectTeamMember | null>(null);
+  const [endDialogOpen, setEndDialogOpen] = useState(false);
+  const [endReason, setEndReason] = useState("");
 
   const href = (path: string) => (embedded ? mentorWorkspaceDestination(path) : path);
   const activeTab: ProjectTab = params.get("section") === "resources" || params.get("view") === "resources" ? "papers" : ["contributions", "chat", "tasks", "papers", "submissions"].includes(projectParams.get("tab") ?? "")
@@ -179,6 +196,35 @@ export function MentorProjectWorkspace({
 
   const ownPolicy = data.policies.find(p => p.mentorId === data.viewerId && p.policy.effective);
   const contributionAccess = Boolean(ownPolicy?.policy.permissions.includes("CONTRIBUTIONS_VIEW"));
+  const ownRelationshipId = ownPolicy?.policy.relationshipId ?? null;
+  const endImpact = useMentorOffboardingImpact(data.projectId, ownRelationshipId, endDialogOpen && Boolean(ownRelationshipId));
+  const endMentorship = useRespondToProjectMentorship(data.projectId, "end");
+  const returnDestination = safeMentorWorkReturn(params.get("returnTo")) ?? (embedded ? "/mentor-workspace?view=projects" : "/academic-support?view=history");
+  const closeEndDialog = () => {
+    if (endMentorship.isPending) return;
+    setEndDialogOpen(false);
+    setEndReason("");
+    endMentorship.reset();
+  };
+  const confirmEndMentorship = async () => {
+    if (!ownRelationshipId || endMentorship.isPending) return;
+    try {
+      await endMentorship.mutateAsync({
+        relationshipId: ownRelationshipId,
+        data: endReason.trim() ? { note: endReason.trim() } : {},
+      });
+      setEndDialogOpen(false);
+      setEndReason("");
+      toast.success(
+        isVi
+          ? "Đã rời khỏi nhóm hướng dẫn. Các góp ý và đóng góp trước đây vẫn được bảo toàn."
+          : "Mentorship ended. Prior feedback and recorded contributions remain preserved.",
+      );
+      navigate(returnDestination, { replace: true });
+    } catch {
+      // Inline alert renders error details inside the confirmation dialog.
+    }
+  };
   const panelProps = (tab: ProjectTab) =>
     standalone && embedded
       ? { role: "tabpanel" as const, id: `project-panel-${tab}`, "aria-labelledby": `project-content-tab-${tab === "tasks" || tab === "contributions" ? "overview" : tab}` }
@@ -391,6 +437,29 @@ export function MentorProjectWorkspace({
                           ))}
                         </div>
                       ) : null}
+                      {ownRelationshipId ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-border/60 pt-3">
+                          <p className="text-xs text-muted-foreground">
+                            {isVi
+                              ? "Rời nhóm hướng dẫn sẽ thu hồi quyền truy cập workspace nhưng giữ nguyên lịch sử góp ý và đóng góp."
+                              : "Leaving revokes workspace access while preserving your feedback and contribution history."}
+                          </p>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="shrink-0 gap-1.5 border-destructive/35 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                            onClick={() => {
+                              setEndReason("");
+                              endMentorship.reset();
+                              setEndDialogOpen(true);
+                            }}
+                          >
+                            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{isVi ? "Rời nhóm hướng dẫn" : "Leave mentorship"}</span>
+                          </Button>
+                        </div>
+                      ) : null}
                     </section>
                   ) : null}
 
@@ -475,6 +544,107 @@ export function MentorProjectWorkspace({
           )}
         </div>
       </div>
+
+      {/* Confirmation Dialog for Mentor Leaving / Ending Mentorship */}
+      <Dialog open={endDialogOpen} onOpenChange={open => { if (!open) closeEndDialog(); }}>
+        <DialogContent className="max-w-md space-y-4" closeLabel={t("Close")} data-no-i18n>
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+              <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div className="min-w-0 space-y-1 pr-6">
+              <DialogTitle className="text-base leading-snug">
+                {isVi ? "Rời khỏi nhóm hướng dẫn?" : "Leave this mentored team?"}
+              </DialogTitle>
+              <DialogDescription className="text-xs leading-5">
+                {isVi
+                  ? "Bạn sẽ kết thúc vai trò cố vấn cho dự án này và không còn truy cập tài nguyên nội bộ. Mọi góp ý, phản biện đã nộp và đóng góp CRediT trước đây vẫn được bảo toàn."
+                  : "You will end your mentoring role for this project and lose access to internal workspace resources. Prior feedback, submitted reviews, and recorded contributions remain preserved."}
+              </DialogDescription>
+            </div>
+          </div>
+
+          <div
+            className="space-y-1.5 rounded-lg border border-border/80 bg-muted/25 px-3.5 py-2.5 text-xs leading-5 text-muted-foreground"
+            role="region"
+            aria-label={isVi ? "Tóm tắt ảnh hưởng khi rời nhóm hướng dẫn" : "Mentorship offboarding impact summary"}
+          >
+            {endImpact.isLoading ? (
+              <p role="status">
+                {isVi ? "Đang kiểm tra các công việc và yêu cầu đánh giá liên quan…" : "Checking pending reviews and assigned work…"}
+              </p>
+            ) : endImpact.isError ? (
+              <p>
+                {isVi
+                  ? "Không thể tải số liệu ảnh hưởng lúc này. Bạn vẫn có thể rời nhóm hướng dẫn an toàn."
+                  : "Could not load impact counts right now. You can still end mentorship safely."}
+              </p>
+            ) : endImpact.data ? (
+              <ul className="list-disc space-y-1 pl-4">
+                <li>
+                  {isVi ? "Yêu cầu đánh giá đang chờ sẽ hủy:" : "Pending review requests to cancel:"}{" "}
+                  {endImpact.data.pendingReviewRequests}
+                </li>
+                <li>
+                  {isVi ? "Báo cáo tiến độ chưa phản hồi:" : "Unresponded progress reports:"}{" "}
+                  {endImpact.data.unrespondedProgressReports}
+                </li>
+                <li>
+                  {isVi ? "Công việc được giao chưa hoàn thành:" : "Open assigned tasks to unassign:"}{" "}
+                  {endImpact.data.openAssignedTasks}
+                </li>
+                <li>
+                  {isVi ? "Quyền cố vấn sẽ được thu hồi:" : "Mentor permissions to revoke:"}{" "}
+                  {endImpact.data.permissionsToRevoke.length}
+                </li>
+              </ul>
+            ) : (
+              <ul className="list-disc space-y-1 pl-4">
+                <li>
+                  {isVi ? "Thu hồi quyền truy cập tài liệu chia sẻ và kênh trao đổi của nhóm." : "Revokes access to shared documents and mentor channels."}
+                </li>
+                <li>
+                  {isVi ? "Giữ nguyên toàn bộ góp ý và đóng góp học thuật trước đây." : "Preserves all prior feedback and recorded academic contributions."}
+                </li>
+              </ul>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="mentor-self-offboard-reason" className="text-xs font-medium">
+              {isVi ? "Lý do rời nhóm hướng dẫn (tùy chọn)" : "Reason for leaving mentorship (optional)"}
+            </Label>
+            <Input
+              id="mentor-self-offboard-reason"
+              value={endReason}
+              disabled={endMentorship.isPending}
+              maxLength={500}
+              placeholder={isVi ? "VD: Hoàn tất giai đoạn hỗ trợ hoặc đổi lịch công tác" : "e.g. Completed mentoring scope or schedule change"}
+              onChange={e => setEndReason(e.target.value)}
+            />
+          </div>
+
+          {endMentorship.isError ? (
+            <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              {readMutationErrorMessage(
+                endMentorship.error,
+                isVi ? "Không thể kết thúc hướng dẫn lúc này. Vui lòng thử lại." : "Could not end mentorship right now. Please try again.",
+              )}
+            </p>
+          ) : null}
+
+          <div className="flex justify-end gap-2 pt-1">
+            <Button type="button" variant="outline" size="sm" disabled={endMentorship.isPending} onClick={closeEndDialog}>
+              {isVi ? "Hủy" : "Cancel"}
+            </Button>
+            <Button type="button" variant="destructive" size="sm" disabled={endMentorship.isPending} onClick={() => void confirmEndMentorship()}>
+              {endMentorship.isPending
+                ? (isVi ? "Đang xử lý…" : "Leaving…")
+                : (isVi ? "Xác nhận rời nhóm" : "Confirm leave mentorship")}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Compact Authorized Academic Profile Preview Drawer for Clicked Team Member */}
       <Sheet open={Boolean(selectedMember)} onOpenChange={open => { if (!open) setSelectedMember(null); }}>

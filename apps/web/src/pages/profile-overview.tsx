@@ -1,4 +1,5 @@
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
@@ -6,12 +7,16 @@ import { PageSkeleton, SectionErrorState } from "@/components/loading";
 import { useCurrentUser } from "@/features/auth";
 import { AcademicProfileView, useAcademicProfile } from "@/features/academic-profile";
 import type { EditSection } from "@/features/academic-profile/components/academic-profile-inline-editor";
+import {
+  resolveAcademicProfilePath,
+  resolveProfileEditSection,
+} from "@/features/academic-profile/utils/profile-route";
 import { useI18n } from "@/i18n";
-
-const editSections: EditSection[] = ["basic", "academic", "research", "links", "works", "availability", "cover", "intro", "affiliation", "link"];
 
 export function ProfilePage() {
   const { t } = useI18n();
+  const location = useLocation();
+  const navigate = useNavigate();
   const { data: currentUser, isLoading: userLoading } = useCurrentUser();
   const [searchParams, setSearchParams] = useSearchParams();
   const user = currentUser?.user;
@@ -23,17 +28,19 @@ export function ProfilePage() {
     error,
     refetch,
   } = useAcademicProfile(hasAcademicProfile);
-  const requestedSection = searchParams.get("edit");
-  const editingSection =
-    requestedSection === "1" || requestedSection === "about"
-      ? "basic"
-      : editSections.find(section => section === requestedSection) ?? null;
+  const editingSection = resolveProfileEditSection(searchParams.get("edit"));
   const setEditing = (section: EditSection | null) => setSearchParams(current => {
     const next = new URLSearchParams(current);
     if (section) next.set("edit", section);
     else next.delete("edit");
     return next;
   }, { replace: true });
+
+  useEffect(() => {
+    if (!profile || location.pathname !== "/profile") return;
+    const canonicalPath = resolveAcademicProfilePath(profile);
+    navigate(`${canonicalPath}${location.search}${location.hash}`, { replace: true });
+  }, [profile, location.pathname, location.search, location.hash, navigate]);
 
   if (userLoading || (hasAcademicProfile && profileLoading)) {
     return (

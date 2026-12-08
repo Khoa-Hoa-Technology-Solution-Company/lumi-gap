@@ -16,9 +16,7 @@ import {
   BriefcaseBusiness,
   Building2,
   Camera,
-  CheckCircle2,
   ExternalLink,
-  FileText,
   GraduationCap,
   HandHeart,
   Link2,
@@ -55,6 +53,7 @@ import {
 import type { EditSection } from "./academic-profile-inline-editor";
 import { AcademicIdentityManager } from "./academic-identity-manager";
 import { profileIdentity } from "./academic-identity-summary";
+import { resolveAcademicProfilePath } from "../utils/profile-route";
 import { ProfileAvatarDialog } from "./profile-avatar-dialog";
 import { MentorActivationPrompt } from "./mentor-activation-prompt";
 import { lecturerWorkspaceEntry } from "@/features/auth/utils/lecturer-workspace-entry";
@@ -233,7 +232,7 @@ export function AcademicProfileView({
   );
 
   // Verification & Availability states (strictly separated; configured vs effective)
-  const publicPath = profile.publicHandle ? `/u/${profile.publicHandle}` : `/academics/${profile.userId}`;
+  const publicPath = resolveAcademicProfilePath(profile);
   const publicPreviewPath = `${publicPath}?preview=public`;
   const publicUrl = `${window.location.origin}${publicPath}`;
   const cleanNameForInitials = profile.displayName

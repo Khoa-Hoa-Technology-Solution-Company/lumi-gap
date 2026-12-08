@@ -265,17 +265,17 @@ function SupervisorInvitationFormInner({ project, mentor, initialMessage, onClos
           </div>
         </fieldset>
         {context?.details && context.detailsToken && <section className="space-y-3 border-t pt-4" data-no-i18n>
-          <label className="flex items-start gap-2 text-sm font-medium">
-            <input type="checkbox" className="mt-0.5 accent-primary" checked={shareProjectDetails} disabled={send.isPending}
+          <label className="flex cursor-pointer items-start gap-2.5 text-sm font-medium leading-snug">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-primary" checked={shareProjectDetails} disabled={send.isPending}
               onChange={event => update("shareProjectDetails", event.target.checked)} />
-            {isVi ? "Đính kèm thông tin chung và nhu cầu của nhóm" : "Include project information and team needs"}
+            <span>{isVi ? "Đính kèm thông tin chung và nhu cầu của nhóm" : "Include project information and team needs"}</span>
           </label>
           {shareProjectDetails && <>
             <MentorInvitationProjectDetails details={{ ...context.details, sharedNeeds: undefined, supportTypes: undefined }} summary={draft.summary} />
             {contextualNeeds.length > 0 && <fieldset className="space-y-2 text-sm">
               <legend className="font-medium">{isVi ? "Nhu cầu cụ thể đính kèm" : "Specific needs to include"}</legend>
-              {contextualNeeds.map(need => <label key={need.scopeId} className="flex items-start gap-2">
-                <input type="checkbox" className="mt-1 accent-primary" checked={selectedSharedNeedIds.includes(need.scopeId)}
+              {contextualNeeds.map(need => <label key={need.scopeId} className="flex cursor-pointer items-start gap-2.5">
+                <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-primary" checked={selectedSharedNeedIds.includes(need.scopeId)}
                   onChange={event => update("sharedNeedScopeIds", event.target.checked
                     ? [...selectedSharedNeedIds, need.scopeId] : selectedSharedNeedIds.filter(id => id !== need.scopeId))} />
                 <span>{need.title}<span className="block text-xs text-muted-foreground">{need.description}</span></span>

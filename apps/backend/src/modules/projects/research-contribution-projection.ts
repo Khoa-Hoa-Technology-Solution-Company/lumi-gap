@@ -5,6 +5,7 @@ import { creditRoles } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { withWorkspace, type WorkspaceContext } from "./workspace-access.js";
 import { effectiveMentorAccess } from "./mentor-access.service.js";
+import { mentorChatMessage } from "./mentor-chat-query.js";
 import type { researchContributionsQuerySchema } from "./dto/project-contributions.schema.js";
 import { activityCategory, contributionAcknowledgement, meaningfulActivity, suggestedCreditRoles } from "./research-contribution.rules.js";
 import { contributionEvidenceChanged } from "./contribution-evidence.js";
@@ -95,6 +96,7 @@ export function researchContributionSql(c: ResearchContext) {
         WHERE share.project_id=f.project_id AND (share.kind='MANUSCRIPT' AND scope.kind='DRAFT' OR share.kind='SUBMISSION' AND scope.kind='SUBMISSION') AND share.resource_id=scope.resource_id),
       NULL::text,f.version,NULL::text,NULL::text,'SYSTEM_RECORDED',f.status,f.credit_roles,''
     FROM mentor_feedback f WHERE f.project_id=${c.project.id}::uuid AND f.kind IN ('COMMENT','SUGGESTION','REVIEW','MESSAGE') AND length(trim(f.body))>=20
+      AND NOT (${mentorChatMessage} AND cardinality(f.credit_roles)=0 AND f.status='PENDING' AND f.handled_by_id IS NULL AND COALESCE(trim(f.resulting_revision_ref),'')='')
       AND EXISTS (SELECT 1 FROM mentor_access access WHERE access.id=f.access_id AND access.mentor_user_id=f.author_id)
       AND (${!mentorOnly} OR f.author_id=${c.actorId}::uuid)
     UNION ALL

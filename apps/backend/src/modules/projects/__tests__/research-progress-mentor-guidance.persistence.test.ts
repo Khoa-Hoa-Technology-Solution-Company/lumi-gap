@@ -571,7 +571,7 @@ describe.skipIf(!enabled).sequential("Research Progress & Mentor Guidance Postgr
     expect(teamTaskAfterRevoke.task.mentorOrigin?.mentorAccessEffective).toBe(false);
   });
 
-  it("filters guidance before pagination and supports decline, withdrawal and concurrent task acceptance", async () => {
+  it("filters guidance before pagination, blocks team decline, and supports mentor withdrawal and concurrent task acceptance", async () => {
     const f = await createFixture();
     const post = (actor: string, guidance?: object) =>
       access.comment(f.projectId, actor, f.accessA, mentorFeedbackSchema.parse({ kind: "MESSAGE", body: "Compare baseline evidence", clientKey: randomUUID(), ...(guidance ? { guidance } : {}) }));
@@ -581,18 +581,20 @@ describe.skipIf(!enabled).sequential("Research Progress & Mentor Guidance Postgr
       type: "SUGGESTION", title: "Baseline work", responseRequested: true,
       taskProposal: { title: "Baseline work", expectedOutcome: "Gather comparative evidence", sourceFeedbackId },
     });
-    const declined = await makeProposal(question.id);
+    const required = await makeProposal(question.id);
     const withdrawn = await makeProposal();
     const race = await makeProposal();
     const read = (section: "discussion" | "proposals" | "messages") => access.feedback(f.projectId, f.mentorA, f.accessA, 1, undefined, { section });
     expect((await read("discussion")).items.map(item => item.id)).toEqual([question.id]);
     expect((await read("messages")).items.map(item => item.id)).toEqual([chat.id]);
     expect((await read("proposals")).total).toBe(3);
-    expect((await access.feedback(f.projectId, f.mentorA, f.accessA, 1, undefined, { threadId: question.id })).items[0]?.linkedProposals?.[0]?.id).toBe(declined.id);
-    await access.handle(f.projectId, f.owner, f.accessA, declined.id, mentorFeedbackStatusSchema.parse({ expectedVersion: 1, status: "REJECTED", response: "" }));
+    expect((await access.feedback(f.projectId, f.mentorA, f.accessA, 1, undefined, { threadId: question.id })).items[0]?.linkedProposals?.[0]?.id).toBe(required.id);
+    await expect(
+      access.handle(f.projectId, f.owner, f.accessA, required.id, mentorFeedbackStatusSchema.parse({ expectedVersion: 1, status: "REJECTED", response: "" })),
+    ).rejects.toMatchObject({ statusCode: 403 });
     await access.handle(f.projectId, f.mentorA, f.accessA, withdrawn.id, mentorFeedbackStatusSchema.parse({ expectedVersion: 1, status: "WITHDRAWN", response: "" }));
     const closed = (await read("proposals")).items;
-    expect(closed.find(item => item.id === declined.id)).toMatchObject({ status: "REJECTED" });
+    expect(closed.find(item => item.id === required.id)).toMatchObject({ status: "PENDING" });
     expect(closed.find(item => item.id === withdrawn.id)).toMatchObject({ status: "REJECTED", proposalWithdrawn: true });
     const accept = (actor: string) => access.acceptTaskProposal(f.projectId, actor, f.accessA, race.id, acceptTaskProposalSchema.parse({
       expectedVersion: 1, clientKey: randomUUID(), title: "Baseline work", response: "Accepted by the team",

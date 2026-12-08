@@ -10,7 +10,7 @@ import { ScreeningPacketPreview } from "./screening-adjudication";
 import { LibraryAssessment } from "./library-assessment";
 import { LegacyScreeningRepair } from "./screening-legacy-repair";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CheckCircle2, AlertTriangle, Edit3, RotateCcw, History, UserPlus, ShieldCheck, Lock, Settings2, Plus, Users } from "lucide-react";
+import { CheckCircle2, AlertTriangle, Clock, Edit3, RotateCcw, History, UserPlus, ShieldCheck, Lock, Settings2, Plus, StickyNote, Users } from "lucide-react";
 import { toast } from "sonner";
 import { hasMeaningfulResearchText, type ScreeningChoice, type ScreeningPaperRow, type ScreeningPhase, type ScreeningRescreenReasonCategory, type ScreeningRescreenRestrictionReason, type ScreeningRoundView, type ScreeningSettings, type WorkspacePerson } from "@trend/shared-types";
 import { AssessmentContextFields, initialAssessmentContext, ReviewContextSummary } from "./assessment-context";
@@ -28,6 +28,7 @@ import { PaperReadingPanel, type AssessmentReferencePayload } from "./paper-read
 
 export interface ScreeningFooterControl {
   canSubmit: boolean;
+  disabledReason?: string;
   isPending: boolean;
   isEditing?: boolean;
   submitOnly: () => void;
@@ -61,6 +62,7 @@ export function ScreeningPaperDetail({
   onSubmittedAdvance,
   onFooterControlChange,
   onHistoryTriggerChange,
+  onOpenNotes,
   hideInlineSubmitFooter = false,
 }: {
   onBack?: () => void;
@@ -80,6 +82,7 @@ export function ScreeningPaperDetail({
   onSubmittedAdvance?: () => void;
   onFooterControlChange?: (control: ScreeningFooterControl | null) => void;
   onHistoryTriggerChange?: (meta: { count: number; open: () => void } | null) => void;
+  onOpenNotes?: () => void;
   hideInlineSubmitFooter?: boolean;
 }) {
   const overviewRef = useRef<HTMLDivElement>(null);
@@ -149,13 +152,6 @@ export function ScreeningPaperDetail({
         </span>
       </div>
 
-      {paper.notes && (
-        <div className="text-xs text-foreground/90 border-l-2 border-amber-500/50 pl-2.5 py-0.5 whitespace-pre-wrap">
-          <span className="font-medium text-muted-foreground">Ghi chú nội bộ: </span>
-          {paper.notes}
-        </div>
-      )}
-
       {blindActive ? (
         <details className="text-xs">
           <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
@@ -211,6 +207,32 @@ export function ScreeningPaperDetail({
             <div className="paper-reading-header-block">
               <h3 className="paper-reading-title">{paper.title}</h3>
             </div>
+          )}
+          {paper.notes?.trim() && (
+            <section
+              aria-label="Ghi chú tài liệu"
+              className="mb-3 rounded-lg border border-amber-500/35 bg-amber-500/8 px-3.5 py-2.5 text-xs space-y-1.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-amber-900 dark:text-amber-300">
+                  <StickyNote className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Ghi chú tài liệu</span>
+                </span>
+                {!readOnly && onOpenNotes && (
+                  <button
+                    type="button"
+                    onClick={onOpenNotes}
+                    className="inline-flex items-center gap-1 text-[11.5px] font-medium text-amber-900/80 hover:text-amber-950 dark:text-amber-200/80 dark:hover:text-amber-100 underline-offset-2 hover:underline"
+                  >
+                    <Edit3 className="h-3 w-3" aria-hidden="true" />
+                    <span>Chỉnh sửa</span>
+                  </button>
+                )}
+              </div>
+              <p className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-foreground/90">
+                {paper.notes}
+              </p>
+            </section>
           )}
           {metadataWarning && <p className="screening-notice" role="status">{metadataWarning}</p>}
           <PaperReadingPanel
@@ -347,7 +369,12 @@ function ConservativeAdvance({ projectId, round, readOnly }: { projectId: string
   const [reason, setReason] = useState(""), [version, setVersion] = useState(round.version), [confirmed, setConfirmed] = useState(false);
   const command = useScreeningCommand(projectId); useUnsavedWorkspace(Boolean(reason) || command.isPending);
   if (!round.canAdvanceConservatively && !reason) return null;
-  return <details><summary>Đọc toàn văn để làm rõ bất đồng</summary><form className="screening-form mt-3" onSubmit={async e => { e.preventDefault(); if (!round.canAdvanceConservatively || !confirmed || version !== round.version) return; const payload = { reason, confirmed: true, expectedVersion: version }; if (await command.run({ roundId: round.id, ...payload }, clientKey => screeningApi.advanceConservatively(projectId, round.id, { ...payload, clientKey }))) { setReason(""); setConfirmed(false); } }}><p>Quy trình cho phép chuyển bước vì chưa có người phân xử đủ điều kiện. Hai phiếu và bất đồng ở vòng tóm tắt vẫn được lưu; bài chưa được chọn cho phân tích.</p><label>Lý do cần đọc toàn văn<textarea value={reason} minLength={10} maxLength={2000} required onChange={e => { if (!reason) setVersion(round.version); setReason(e.target.value); setConfirmed(false); }} /></label><label className="screening-check"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Tôi hiểu bước này không xác nhận đã giải quyết bất đồng.</label>{version !== round.version && <Button type="button" variant="outline" onClick={() => { setVersion(round.version); setConfirmed(false); }}>Tôi đã kiểm tra vòng hiện tại</Button>}<Button disabled={readOnly || !round.canAdvanceConservatively || command.isPending || !confirmed || version !== round.version || reason.trim().length < 10}>Chuyển sang đọc toàn văn</Button><ScreeningError error={command.error} /></form></details>;
+  const conservativeHint = reason.trim().length < 10
+    ? `Nhập lý do tối thiểu 10 ký tự (còn thiếu ${10 - reason.trim().length} ký tự).`
+    : !confirmed
+      ? "Tick vào ô xác nhận bên trên để bật nút chuyển bước."
+      : undefined;
+  return <details><summary>Đọc toàn văn để làm rõ bất đồng</summary><form className="screening-form mt-3" onSubmit={async e => { e.preventDefault(); if (!round.canAdvanceConservatively || !confirmed || version !== round.version) return; const payload = { reason, confirmed: true, expectedVersion: version }; if (await command.run({ roundId: round.id, ...payload }, clientKey => screeningApi.advanceConservatively(projectId, round.id, { ...payload, clientKey }))) { setReason(""); setConfirmed(false); } }}><p>Quy trình cho phép chuyển bước vì chưa có người phân xử đủ điều kiện. Hai phiếu và bất đồng ở vòng tóm tắt vẫn được lưu; bài chưa được chọn cho phân tích.</p><label>Lý do cần đọc toàn văn<textarea value={reason} minLength={10} maxLength={2000} required onChange={e => { if (!reason) setVersion(round.version); setReason(e.target.value); setConfirmed(false); }} /></label><label className="screening-check"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Tôi hiểu bước này không xác nhận đã giải quyết bất đồng.</label>{version !== round.version && <Button type="button" variant="outline" onClick={() => { setVersion(round.version); setConfirmed(false); }}>Tôi đã kiểm tra vòng hiện tại</Button>}<div className="flex flex-wrap items-center gap-2"><Button disabled={readOnly || !round.canAdvanceConservatively || command.isPending || !confirmed || version !== round.version || reason.trim().length < 10}>Chuyển sang đọc toàn văn</Button>{conservativeHint && !readOnly && round.canAdvanceConservatively && <span className="text-xs text-muted-foreground">{conservativeHint}</span>}</div><ScreeningError error={command.error} /></form></details>;
 }
 
 function legacyLabel(status: string) { return status === "INCLUDED" ? "Phù hợp" : status === "EXCLUDED" ? "Không phù hợp" : status === "BACKGROUND" ? "Tài liệu tham khảo nền" : status === "MAYBE" ? "Đang xem xét" : "Chưa xem xét"; }
@@ -739,6 +766,29 @@ function RoundContentInner({
                                     ? "Chế độ chỉ xem"
                                     : "Bạn chưa giữ suất đánh giá."}
                     </span>
+                    {!round.finalDecision && !readOnly && round.active && !round.unblindedAt && myAssignment && myAssignment.active && !myAssignment.completed && myAssignment.dueAt && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 gap-1 px-2.5 text-xs font-medium text-foreground"
+                        disabled={claimCommand.isPending}
+                        onClick={async () => {
+                          const ok = await claimCommand.run(
+                            { roundId: round.id, action: "extend" },
+                            clientKey => screeningApi.extend(projectId, round.id, { clientKey }),
+                          );
+                          if (ok) {
+                            toast.success("Đã gia hạn thêm 24 giờ.");
+                            void queryClient.invalidateQueries({ queryKey: ["project-research"] });
+                            void data.refetch();
+                          }
+                        }}
+                      >
+                        <Clock size={12} aria-hidden="true" />
+                        {claimCommand.isPending ? "Đang gia hạn…" : "Gia hạn +24h"}
+                      </Button>
+                    )}
                     {!round.finalDecision && !readOnly && !round.myAssignmentId && round.canClaim && !round.roundRecovery && (
                       <Button
                         type="button"
@@ -1518,6 +1568,16 @@ function ReviewForm({
     unsureValid &&
     fullTextValid;
 
+  const disabledReason = !decision
+    ? "Chọn Phù hợp hoặc Không phù hợp để lưu đánh giá."
+    : !excludeValid
+      ? "Chọn hoặc nhập lý do loại (tối thiểu 3 ký tự) để lưu."
+      : !fullTextValid
+        ? "Nhập nguồn toàn văn / vị trí đối chiếu (tối thiểu 10 ký tự) để lưu."
+        : !unsureValid
+          ? "Nhập ghi chú tối thiểu 3 ký tự để lưu."
+          : undefined;
+
   const usingOtherReason = decision === "EXCLUDE" && selectedCriterion === OTHER_EXCLUSION_VALUE;
 
   // Coordinate Sticky Footer CTAs in ReadingPaperModal
@@ -1529,6 +1589,7 @@ function ReviewForm({
     }
     onFooterControlChange({
       canSubmit,
+      disabledReason,
       isPending: command.isPending,
       isEditing: Boolean(initialDecision),
       submitOnly: () => {
@@ -1542,7 +1603,7 @@ function ReviewForm({
       cancelEdit: onCancel,
     });
     return () => onFooterControlChange(null);
-  }, [onFooterControlChange, assignment, isSoloDirect, canSubmit, command.isPending, initialDecision, onCancel]);
+  }, [onFooterControlChange, assignment, isSoloDirect, canSubmit, disabledReason, command.isPending, initialDecision, onCancel]);
 
   if (!assignment && !isSoloDirect) return null;
 
@@ -1649,6 +1710,11 @@ function ReviewForm({
               onChange={e => setNote(e.target.value)}
               rows={2}
             />
+            <small className="block text-xs text-muted-foreground">
+              {!decision
+                ? "Ghi chú này sẽ lưu cùng quyết định đánh giá — hãy chọn Phù hợp hoặc Không phù hợp ở trên để bật nút Lưu đánh giá."
+                : "Ghi chú này sẽ được lưu kèm cùng quyết định đánh giá bên dưới."}
+            </small>
           </label>
         ) : (
           <button
@@ -1668,7 +1734,10 @@ function ReviewForm({
 
       {/* Inline submit buttons ONLY for standalone usage outside ReadingPaperModal */}
       {!hideInlineSubmitFooter && (
-        <div className="screening-review-sticky-footer">
+        <div className="screening-review-sticky-footer space-y-1.5">
+          {!canSubmit && disabledReason && !command.isPending && (
+            <p className="text-xs text-muted-foreground">{disabledReason}</p>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="submit"
@@ -1779,7 +1848,7 @@ function LegacyOwnerActions({ projectId, round, people, readOnly }: { projectId:
       <label>Lý do (ít nhất 10 ký tự)<textarea value={reason} onChange={e => { setReason(e.target.value); if (baseVersion === null) setBaseVersion(round.version); }} minLength={10} maxLength={2000} required rows={3} placeholder="Nêu rõ lý do loại hoặc đưa vào phân tích dựa trên tiêu chí nghiên cứu…" /></label>
       <p>{action === "unblind" ? "Công bố không thể thu hồi; vòng này sẽ không được dùng tính độ đồng ý độc lập." : action === "reopen" ? "Phiếu và quyết định cũ được giữ trong lịch sử. Reviewer sẽ gửi phiên bản mới." : "Mọi thao tác đều ghi người thực hiện, thời gian và lý do vào lịch sử."}</p>
       <label className="screening-check"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} required />Tôi hiểu tác động và xác nhận thao tác.</label></fieldset>
-    <ScreeningError error={command.error} />{command.isError && baseVersion !== round.version && <Button type="button" variant="outline" onClick={() => { setBaseVersion(round.version); setConfirmed(false); }}>Tôi đã kiểm tra phiếu mới, dùng phiên bản hiện tại</Button>}<Button disabled={command.isPending || !available || !confirmed || reason.trim().length < 10}>Xác nhận và lưu lịch sử</Button>
+    <ScreeningError error={command.error} />{command.isError && baseVersion !== round.version && <Button type="button" variant="outline" onClick={() => { setBaseVersion(round.version); setConfirmed(false); }}>Tôi đã kiểm tra phiếu mới, dùng phiên bản hiện tại</Button>}<div className="flex flex-wrap items-center gap-2"><Button disabled={command.isPending || !available || !confirmed || reason.trim().length < 10}>Xác nhận và lưu lịch sử</Button>{available && (reason.trim().length < 10 || !confirmed) && <span className="text-xs text-muted-foreground">{reason.trim().length < 10 ? `Nhập lý do tối thiểu 10 ký tự (còn thiếu ${10 - reason.trim().length}).` : "Tick vào ô xác nhận bên trên để lưu."}</span>}</div>
   </form></details>;
 }
 
@@ -1810,7 +1879,10 @@ function ProposalReason({ projectId, paper, readOnly }: { projectId: string; pap
     {!canEdit && <p role="status">Quyền sửa đề xuất đã thay đổi. Bản nháp vẫn ở đây để bạn sao chép.</p>}
     <label>Bài này liên quan câu hỏi nghiên cứu nào?<textarea disabled={command.isPending} rows={2} minLength={3} maxLength={2000} value={reason} onChange={e => setReason(e.target.value)} required placeholder="Ví dụ: Bài cung cấp phương pháp đo lường cho câu hỏi nghiên cứu thứ nhất." /></label>
     <ScreeningError error={command.error} />{stale && canEdit && <Button type="button" variant="outline" disabled={command.isPending} onClick={() => setBase(paper.updatedAt)}>Tôi đã kiểm tra thay đổi, dùng phiên bản hiện tại</Button>}
-    <Button disabled={command.isPending || !canEdit || !dirty || stale || reason.trim().length < 3}>Lưu lý do đề xuất</Button>
+    <div className="flex flex-wrap items-center gap-2">
+      <Button disabled={command.isPending || !canEdit || !dirty || stale || reason.trim().length < 3}>Lưu lý do đề xuất</Button>
+      {canEdit && !stale && dirty && reason.trim().length < 3 && <span className="text-xs text-muted-foreground">Nhập tối thiểu 3 ký tự để lưu.</span>}
+    </div>
   </form></details>;
 }
 

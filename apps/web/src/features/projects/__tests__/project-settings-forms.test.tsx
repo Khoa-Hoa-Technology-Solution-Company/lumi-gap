@@ -8,7 +8,7 @@ import type { IProject } from "@trend/shared-types";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ProjectTeamSettings } from "../components/project-team-settings";
 
-const mocks = vi.hoisted(() => ({ update: vi.fn(), retry: vi.fn(), catalog: vi.fn() }));
+const mocks = vi.hoisted(() => ({ update: vi.fn(), setParticipation: vi.fn(), retry: vi.fn(), catalog: vi.fn() }));
 vi.mock("@/services/api-client", () => ({ api: { get: (...args: unknown[]) => mocks.catalog(...args) } }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "en", t: (key: string) => key }) }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (state: { user: { id: string } }) => unknown) => select({ user: { id: "owner" } }) }));
@@ -16,6 +16,7 @@ vi.mock("@/features/auth/api/auth.api", () => ({ authApi: { academicOnboardingOp
 vi.mock("../hooks/use-projects", () => ({
   useProjectTeam: () => ({ isLoading: false, isError: true, refetch: mocks.retry }),
   useUpdateProject: () => ({ mutateAsync: mocks.update, isPending: false }),
+  useSetPublicParticipation: () => ({ mutateAsync: mocks.setParticipation, isPending: false }),
   useArchiveProject: () => ({ isPending: false }), useRestoreProject: () => ({ isPending: false }),
   useDeleteProject: () => ({ isPending: false }), useLeaveProject: () => ({ isPending: false }),
 }));
@@ -114,6 +115,7 @@ it("requires an explicit confirmation and a scoped privacy update to publish", a
   const confirm = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === "Confirm publication")!;
   await act(async () => confirm.click());
   expect(mocks.update).toHaveBeenCalledWith({ visibility: "PUBLIC_SUMMARY", expectedVersion: 3 });
+  expect(mocks.setParticipation).toHaveBeenCalledWith({ id: "project", allowed: true });
 });
 it("keeps the saved summary when privacy switches back to private", async () => {
   await render({ ...project, visibility: "PUBLIC_SUMMARY", publicSummary: "Saved introduction" }, "/projects/project?tab=members&team=settings&section=privacy");

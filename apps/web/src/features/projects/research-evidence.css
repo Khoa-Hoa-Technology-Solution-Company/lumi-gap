@@ -793,7 +793,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 8px 12px;
 }
 
 .evidence-composer-header h3 {
@@ -801,6 +801,34 @@
   font-size: .95rem;
   font-weight: 600;
   color: hsl(var(--foreground));
+}
+
+.evidence-composer-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.evidence-header-ai-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid hsl(var(--primary) / .24);
+  background: hsl(var(--primary) / .06);
+  color: hsl(var(--primary));
+  font-size: .75rem;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.evidence-header-ai-btn:hover,
+.evidence-header-ai-btn.is-active {
+  background: hsl(var(--primary) / .13);
+  border-color: hsl(var(--primary) / .42);
 }
 
 .evidence-inline-link {
@@ -821,10 +849,16 @@
 .evidence-field-label {
   display: grid;
   gap: 5px;
-  font-size: .8rem;
-  font-weight: 500;
-  color: hsl(var(--foreground));
+  font-size: .78rem;
+  font-weight: 550;
+  color: hsl(var(--foreground) / .88);
   min-width: 0;
+}
+
+.evidence-field-label input,
+.evidence-field-label select {
+  height: 36px;
+  min-height: 36px;
 }
 
 .evidence-field-label textarea,
@@ -837,32 +871,42 @@
   border-radius: 8px;
   background: hsl(var(--background));
   color: hsl(var(--foreground));
-  padding: 8px 10px;
-  font-size: .875rem;
-  line-height: 1.55;
+  padding: 7px 10px;
+  font-size: .84rem;
+  line-height: 1.5;
   resize: vertical;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.evidence-field-label textarea:focus-visible,
+.evidence-field-label select:focus-visible {
+  outline: none;
+  border-color: hsl(var(--primary));
+  box-shadow: 0 0 0 2px hsl(var(--primary) / .14);
 }
 
 .evidence-primary-field textarea {
-  min-height: 76px;
+  min-height: 82px;
+  font-size: .875rem;
 }
 
-/* Compact Single-Row Composer Toolbar (Replaces multi-line 7-chip bar & 3 competing expanders) */
+/* Compact Single-Row Composer Toolbar */
 .evidence-compact-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .evidence-kind-select {
-  height: 30px;
-  border-radius: 6px;
+  height: 32px;
+  border-radius: 7px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--background));
   color: hsl(var(--foreground));
-  padding: 0 8px;
-  font-size: .76rem;
+  padding: 0 10px;
+  font-size: .78rem;
   font-weight: 500;
   cursor: pointer;
 }
@@ -876,37 +920,46 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 30px;
-  padding: 0 9px;
-  border-radius: 6px;
-  border: 1px solid hsl(var(--border));
-  background: hsl(var(--background));
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
   color: hsl(var(--muted-foreground));
-  font-size: .76rem;
+  font-size: .78rem;
   font-weight: 500;
   cursor: pointer;
   transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
 }
 
 .evidence-toolbar-chip:hover {
-  border-color: hsl(var(--primary) / .4);
+  background: hsl(var(--muted) / .65);
   color: hsl(var(--foreground));
 }
 
 .evidence-toolbar-chip.is-active {
-  background: hsl(var(--primary) / .1);
-  border-color: hsl(var(--primary) / .4);
-  color: hsl(var(--foreground));
+  background: hsl(var(--primary) / .09);
+  border-color: hsl(var(--primary) / .28);
+  color: hsl(var(--primary));
   font-weight: 600;
 }
 
 .evidence-disclosure-panel {
   display: grid;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid hsl(var(--border));
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid hsl(var(--border) / .85);
   background: hsl(var(--muted) / .2);
+}
+
+.evidence-disclosure-section-title {
+  margin: 0;
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: hsl(var(--muted-foreground));
 }
 
 .evidence-structured-toggle-row {
@@ -1103,12 +1156,12 @@
   display: grid;
   gap: 12px;
   padding-top: 10px;
-  border-top: 1px solid hsl(var(--border));
+  border-top: 1px solid hsl(var(--border) / .75);
 }
 
 .evidence-structured-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 
@@ -1595,87 +1648,4 @@
     flex-wrap: wrap;
     justify-content: flex-start;
   }
-}
-/* Quick extraction list: claim, source passage and one-click check on one row. */
-.evidence-quick-list {
-  list-style: none;
-  margin: .6rem 0 0;
-  padding: 0;
-}
-
-.evidence-quick-record {
-  border-top: 1px solid hsl(var(--border));
-  padding: .75rem 0;
-}
-
-.evidence-quick-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.evidence-quick-main {
-  flex: 1;
-  min-width: 0;
-  font-size: .86rem;
-}
-
-.evidence-quick-main .evidence-record-claim {
-  -webkit-line-clamp: 4;
-}
-
-.evidence-quick-quote {
-  margin: .4rem 0 0;
-  padding-left: .7rem;
-  border-left: 2px solid hsl(var(--border));
-  color: hsl(var(--muted-foreground));
-  font-size: .8rem;
-  line-height: 1.55;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.evidence-quick-quote cite {
-  font-style: normal;
-  opacity: .8;
-}
-
-.evidence-quick-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: .35rem;
-  flex-shrink: 0;
-}
-
-.evidence-quick-record>.evidence-detail {
-  border-top: 0;
-  margin-top: .25rem;
-}
-
-@media (max-width: 720px) {
-  .evidence-quick-row {
-    flex-direction: column;
-  }
-
-  .evidence-quick-actions {
-    justify-content: flex-start;
-  }
-}
-
-.evidence-check-link {
-  font-size: .8rem;
-  font-weight: 500;
-  color: hsl(var(--primary));
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  background: none;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-  text-align: left;
 }

@@ -113,6 +113,121 @@
   border-radius: 6px;
 }
 
+/* Structured Guidance Panel inside Research Mentoring & Mentor Workspace */
+.mentor-guidance-panel {
+  border: 1px solid hsl(var(--border));
+  border-radius: 10px;
+  background: hsl(var(--card));
+  overflow: hidden;
+}
+
+.mentor-guidance-panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 10px 16px;
+  border-bottom: 1px solid hsl(var(--border) / 0.75);
+  background: hsl(var(--muted) / 0.24);
+}
+
+.mentor-guidance-subnav.is-segmented {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid hsl(var(--border) / 0.7);
+  background: hsl(var(--muted) / 0.55);
+}
+
+.mentor-guidance-subnav.is-segmented .mentor-guidance-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: hsl(var(--muted-foreground));
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.mentor-guidance-subnav.is-segmented .mentor-guidance-tab:hover:not(.is-active) {
+  color: hsl(var(--foreground));
+}
+
+.mentor-guidance-subnav.is-segmented .mentor-guidance-tab.is-active {
+  background: hsl(var(--background));
+  border-color: hsl(var(--border) / 0.8);
+  color: hsl(var(--foreground));
+  font-weight: 600;
+  box-shadow: 0 1px 2px hsl(var(--foreground) / 0.05);
+}
+
+.mentor-guidance-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  background: hsl(var(--primary) / 0.14);
+  color: hsl(var(--primary));
+}
+
+.mentor-guidance-tab-badge[data-tone="action"] {
+  background: hsl(var(--warning) / 0.22);
+  color: hsl(34 86% 30%);
+}
+
+.dark .mentor-guidance-tab-badge[data-tone="action"] {
+  background: hsl(var(--warning) / 0.26);
+  color: hsl(44 92% 70%);
+}
+
+.mentor-guidance-mentor-select {
+  display: inline-flex;
+  align-items: center;
+}
+
+.mentor-guidance-mentor-select select {
+  height: 32px;
+  max-width: 240px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 12.5px;
+}
+
+.mentor-guidance-panel-body {
+  padding: 18px 20px;
+}
+
+.mentor-guidance-panel-chat {
+  min-width: 0;
+}
+
+.mentor-guidance-legacy-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 14px;
+  border-bottom: 1px solid hsl(var(--border) / 0.75);
+  background: hsl(var(--muted) / 0.25);
+}
+
 .mentor-chat-picker select {
   height: 32px;
   padding: 0 10px;
@@ -351,6 +466,14 @@
 
   .mentor-guidance-subnav {
     padding: 5px 12px;
+  }
+
+  .mentor-guidance-panel-header {
+    padding: 10px 12px;
+  }
+
+  .mentor-guidance-panel-body {
+    padding: 14px 12px;
   }
 
   .mentor-message-chat button.mentor-message-reply-context,

@@ -8,7 +8,6 @@ import {
   ChevronRight,
   ExternalLink,
   FileText,
-  HelpCircle,
   Layers,
   Loader2,
   MapPin,
@@ -96,15 +95,6 @@ function parsePdfPageFromLocator(locator?: string | null): number | null {
   const page = Number(match[1]);
   return Number.isInteger(page) && page >= 1 && page <= 1000 ? page : null;
 }
-
-const CRITICAL_THINKING_PROMPTS = [
-  "Phương pháp này có phù hợp với câu hỏi nghiên cứu của nhóm không?",
-  "Kết luận của tác giả có được hỗ trợ đầy đủ bởi dữ liệu và kết quả thực nghiệm không?",
-  "Những giả định quan trọng nào nằm sau thiết kế hoặc mô hình này?",
-  "Có giới hạn nào về mẫu, bối cảnh hoặc dữ liệu ảnh hưởng đến khả năng áp dụng không?",
-  "Kết quả có thể khái quát sang bối cảnh hoặc tập dữ liệu khác không?",
-  "Nhóm có thể tái sử dụng hoặc đối chiếu thiết kế thực nghiệm này như thế nào?",
-] as const;
 
 const PAPER_AI_QUICK_PROMPTS = [
   "Giải thích phương pháp nghiên cứu của bài báo này.",
@@ -682,7 +672,7 @@ const renderStructuredField = (
   <label key={key} className="evidence-field-label">
     <span>{label}</span>
     <textarea
-      rows={3}
+      rows={2}
       maxLength={key === "locator" ? 500 : 5000}
       placeholder={placeholder}
       value={content[key]}
@@ -1094,19 +1084,32 @@ return (
                 >
                   <div className="evidence-composer-header">
                     <h3>{editingItem ? `Chỉnh sửa minh chứng (v${editingItem.version})` : "Tạo minh chứng mới"}</h3>
-                    {editingItem ? (
-                      <button type="button" className="evidence-inline-link" onClick={resetComposerForNew}>
-                        Hủy sửa · Tạo mới
-                      </button>
-                    ) : savedList.length > 0 ? (
-                      <button
-                        type="button"
-                        className="evidence-inline-link"
-                        onClick={() => setComposerOpen(false)}
-                      >
-                        Thu gọn biểu mẫu
-                      </button>
-                    ) : null}
+                    <div className="evidence-composer-header-actions">
+                      {!editingItem && paperId && (
+                        <button
+                          type="button"
+                          className={`evidence-header-ai-btn ${showSuggestions ? "is-active" : ""}`}
+                          aria-pressed={showSuggestions}
+                          onClick={() => setShowSuggestions(v => !v)}
+                        >
+                          <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                          <span>Gợi ý AI</span>
+                        </button>
+                      )}
+                      {editingItem ? (
+                        <button type="button" className="evidence-inline-link" onClick={resetComposerForNew}>
+                          Hủy sửa · Tạo mới
+                        </button>
+                      ) : savedList.length > 0 ? (
+                        <button
+                          type="button"
+                          className="evidence-inline-link"
+                          onClick={() => setComposerOpen(false)}
+                        >
+                          Thu gọn
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
 
                   {!editingItem && paperId && selectedSource.isSuccess && !isEligibleToCreate && (
@@ -1206,34 +1209,23 @@ return (
                       }}
                     >
                       <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{advancedOpen || structuredMode ? "Thu gọn" : "Mở rộng"}</span>
+                      <span>{advancedOpen || structuredMode ? "Ẩn chi tiết" : "Thêm nguồn & chi tiết"}</span>
                       {optionalFilledCount > 0 && (
                         <span className="evidence-disclosure-count">{optionalFilledCount}</span>
                       )}
                     </button>
-
-                    {!editingItem && paperId && (
-                      <button
-                        type="button"
-                        className={`evidence-toolbar-chip ${showSuggestions ? "is-active" : ""}`}
-                        aria-pressed={showSuggestions}
-                        onClick={() => setShowSuggestions(v => !v)}
-                      >
-                        <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                        <span>Gợi ý AI</span>
-                      </button>
-                    )}
                   </div>
 
-                  {/* Unified Progressive Disclosure Drawer (Provenance + Optional Structured Analysis + Prompts) */}
+                  {/* Unified Progressive Disclosure Drawer (Provenance + Optional Structured Analysis) */}
                   {(advancedOpen || structuredMode) && (
                     <div className="evidence-disclosure-panel" role="region" aria-label="Thông tin mở rộng của minh chứng">
+                      <p className="evidence-disclosure-section-title">Nguồn đối chiếu &amp; phân loại</p>
                       <div className="evidence-locator-row">
                         <label className="evidence-field-label">
                           <span>Vị trí nguồn</span>
                           <Input
                             maxLength={500}
-                            placeholder="PDF p. 4, Table 2, Abstract…"
+                            placeholder="VD: PDF p. 4, Table 2…"
                             value={content.locator}
                             onChange={event => setContent(value => ({ ...value, locator: event.target.value }))}
                           />
@@ -1345,18 +1337,6 @@ return (
                           )}
                         </div>
                       )}
-
-                      <details className="evidence-critical-prompts">
-                        <summary>
-                          <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Gợi ý câu hỏi phản biện</span>
-                        </summary>
-                        <ul>
-                          {CRITICAL_THINKING_PROMPTS.map(prompt => (
-                            <li key={prompt}>{prompt}</li>
-                          ))}
-                        </ul>
-                      </details>
                     </div>
                   )}
 

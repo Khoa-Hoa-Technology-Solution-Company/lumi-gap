@@ -1336,7 +1336,8 @@ export const mentorAccessService = {
       }
       if (withdraw || intent?.taskProposal) {
         if (!intent?.taskProposal || feedback.authorId !== row.mentorUserId || !row.permissions.includes("MENTOR_CHAT") || !await effectiveMentorAccess(c.tx, row)) throw AppError.forbidden("The mentor proposal is unavailable.");
-        if (feedback.status !== "PENDING" || !withdraw && input.status !== "REJECTED") throw AppError.conflict("Only a pending proposal may be declined or withdrawn. Accept using the project task workflow.");
+        if (!withdraw) throw AppError.forbidden("Công việc hướng dẫn từ giảng viên cần được nhóm tiếp nhận, không thể từ chối.");
+        if (feedback.status !== "PENDING") throw AppError.conflict("Only a pending proposal may be withdrawn. Accept using the project task workflow.");
       } else if (input.response.length < 3) {
         throw AppError.badRequest("Describe how the feedback was handled.");
       }

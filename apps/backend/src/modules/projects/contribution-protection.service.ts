@@ -83,6 +83,44 @@ function advisorFeedbackTitle(kind: string): string {
   }
 }
 
+function extractGuidanceFeedbackIds(events: Array<{ details: unknown }>): Set<string> {
+  const ids = new Set<string>();
+  for (const event of events) {
+    if (!event.details || typeof event.details !== "object") continue;
+    const details = event.details as Record<string, unknown>;
+    const feedbackId = typeof details.feedbackId === "string" ? details.feedbackId : null;
+    if (feedbackId && ("guidance" in details || "guidanceRootId" in details)) {
+      ids.add(feedbackId);
+    }
+  }
+  return ids;
+}
+
+/**
+ * Plain mentor chat messages (kind=MESSAGE, no shared resource, no CRediT roles,
+ * no structured guidance, never handled/linked to a revision) belong in chat history,
+ * not as research contribution records awaiting team confirmation.
+ */
+function isSubstantiveAdvisorFeedback(
+  f: {
+    id: string;
+    kind: string;
+    shareId: string | null;
+    creditRoles: string[];
+    status: string;
+    resultingRevisionRef: string | null;
+    handledById: string | null;
+  },
+  guidanceFeedbackIds: ReadonlySet<string>,
+): boolean {
+  if (f.kind !== "MESSAGE") return true;
+  if (f.shareId) return true;
+  if (f.creditRoles.length > 0) return true;
+  if (f.resultingRevisionRef?.trim()) return true;
+  if (f.handledById || f.status !== "PENDING") return true;
+  return guidanceFeedbackIds.has(f.id);
+}
+
 function assessmentSummaryVi(assessment: string | null | undefined): string | null {
   switch (assessment) {
     case "READY":
@@ -552,7 +590,7 @@ export const contributionProtectionService = {
         });
 
       const accessIds = mentorAccesses.map(a => a.id);
-      const [mentorFeedbackRows, mentorAgreementRows, mentorShareRows] = accessIds.length
+      const [allMentorFeedbackRows, mentorAgreementRows, mentorShareRows, mentorFeedbackEvents] = accessIds.length
         ? await Promise.all([
             tx.mentorFeedback.findMany({
               where: { accessId: { in: accessIds }, authorId: actorRow.id },
@@ -566,8 +604,18 @@ export const contributionProtectionService = {
               where: { accessId: { in: accessIds } },
               select: { id: true, kind: true, resourceId: true, title: true, revokedAt: true },
             }),
+            tx.mentorAccessEvent?.findMany
+              ? tx.mentorAccessEvent.findMany({
+                  where: { accessId: { in: accessIds }, type: "FEEDBACK_CREATED" },
+                  select: { details: true },
+                })
+              : Promise.resolve([]),
           ])
-        : [[], [], []];
+        : [[], [], [], []];
+      const guidanceFeedbackIds = extractGuidanceFeedbackIds(mentorFeedbackEvents);
+      const mentorFeedbackRows = allMentorFeedbackRows.filter(f =>
+        isSubstantiveAdvisorFeedback(f, guidanceFeedbackIds),
+      );
       const mentorShareMap = new Map(mentorShareRows.map(s => [s.id, s]));
 
       const allPeopleIds = [
@@ -592,7 +640,10 @@ export const contributionProtectionService = {
       const decisionRefIds = [...new Set(allWorkEvidenceRefs.filter(r => r.kind === "RESEARCH_DECISION").map(r => r.id))];
       const evidenceRefIds = [...new Set(allWorkEvidenceRefs.filter(r => r.kind === "EVIDENCE").map(r => r.id))];
       const snapshotRefIds = [...new Set(allWorkEvidenceRefs.filter(r => r.kind === "MANUSCRIPT_SNAPSHOT").map(r => r.id))];
-      const [refTasks, refGaps, refDecisions, refEvidenceItems, refSnapshots] = await Promise.all([
+      const mentorFeedbackRefIds = [...new Set(allWorkEvidenceRefs.filter(r => r.kind === "MENTOR_FEEDBACK").map(r => r.id))];
+      const knownMentorFeedbackById = new Map(allMentorFeedbackRows.map(f => [f.id, f]));
+      const missingMentorFeedbackRefIds = mentorFeedbackRefIds.filter(id => !knownMentorFeedbackById.has(id));
+      const [refTasks, refGaps, refDecisions, refEvidenceItems, refSnapshots, extraRefFeedbacks] = await Promise.all([
         taskRefIds.length
           ? tx.projectTask.findMany({ where: { id: { in: taskRefIds }, projectId: project.id, deletedAt: null }, select: { id: true, title: true, updatedAt: true } })
           : [],
@@ -608,12 +659,21 @@ export const contributionProtectionService = {
         snapshotRefIds.length
           ? tx.manuscriptSnapshot.findMany({ where: { id: { in: snapshotRefIds }, projectId: project.id }, select: { id: true, label: true, sourceVersion: true, createdAt: true } })
           : [],
+        missingMentorFeedbackRefIds.length
+          ? tx.mentorFeedback.findMany({
+              where: { id: { in: missingMentorFeedbackRefIds }, projectId: project.id },
+              select: { id: true, accessId: true, authorId: true, kind: true, body: true, version: true, createdAt: true },
+            })
+          : [],
       ]);
       const refTaskMap = new Map(refTasks.map(r => [r.id, r]));
       const refGapMap = new Map(refGaps.map(r => [r.id, r]));
       const refDecisionMap = new Map(refDecisions.map(r => [r.id, r]));
       const refEvidenceMap = new Map(refEvidenceItems.map(r => [r.id, r]));
       const refSnapshotMap = new Map(refSnapshots.map(r => [r.id, r]));
+      const refMentorFeedbackMap = new Map(
+        [...allMentorFeedbackRows, ...extraRefFeedbacks].map(r => [r.id, r]),
+      );
 
       const advisorContributions: PersonalAdvisorContributionItem[] = [
         ...mentorAgreementRows.map(a => ({
@@ -848,9 +908,35 @@ export const contributionProtectionService = {
             availableInProject = Boolean(ev);
             if (ev && !privacyRedacted) label = ev.claim.slice(0, 120);
             if (ev) recordedAt = ev.createdAt.toISOString();
+          } else if (ref.kind === "MENTOR_FEEDBACK") {
+            const fb = refMentorFeedbackMap.get(ref.id);
+            availableInProject = Boolean(fb);
+            if (fb) {
+              if (!privacyRedacted) {
+                const snippet = fb.body.trim().slice(0, 80);
+                label = snippet ? `${advisorFeedbackTitle(fb.kind)} · ${snippet}` : advisorFeedbackTitle(fb.kind);
+              }
+              versionLabel = `v${fb.version}`;
+              recordedAt = fb.createdAt.toISOString();
+              if (isActiveMember) {
+                href = `/projects/${encodeURIComponent(project.id)}?tab=support&view=mentors`;
+              } else if (isActiveMentor && (fb.authorId === actorRow.id || activeMentorAccessIds.has(fb.accessId))) {
+                href = `/mentor-workspace?view=project&projectId=${encodeURIComponent(project.id)}&tab=chat&channel=mentors&feedbackId=${encodeURIComponent(fb.id)}`;
+              }
+            }
           }
 
-          const accessible = isActiveMember && availableInProject;
+          const accessible =
+            ref.kind === "MENTOR_FEEDBACK"
+              ? availableInProject &&
+                (isActiveMember ||
+                  Boolean(
+                    isActiveMentor &&
+                      refMentorFeedbackMap.get(ref.id) &&
+                      (refMentorFeedbackMap.get(ref.id)!.authorId === actorRow.id ||
+                        activeMentorAccessIds.has(refMentorFeedbackMap.get(ref.id)!.accessId)),
+                  ))
+              : isActiveMember && availableInProject;
           return {
             kind: ref.kind,
             id: ref.id,
@@ -1021,9 +1107,11 @@ export const contributionProtectionService = {
             project.status !== "ARCHIVED",
         );
         const waitingOnOthers = Boolean(
-          !agreementNeedsMyAction &&
+          isAgreement &&
+            !agreementNeedsMyAction &&
             !projectDeleted &&
-            (adv.status === "PROPOSED" || adv.status === "PENDING"),
+            canOpenAdvisorSource &&
+            adv.status === "PROPOSED",
         );
 
         // Distinguish accepted scholarly agreement/feedback from resolved activity (RESOLVED != independent scholarly credit)
@@ -1791,7 +1879,7 @@ export const contributionProtectionService = {
       if (!mentorIds.length) return [];
 
       const accessIds = mentorAccessRows.map(r => r.id);
-      const [users, relationships, agreements, feedbackRows, shares] = await Promise.all([
+      const [users, relationships, agreements, rawFeedbackRows, shares, feedbackEvents] = await Promise.all([
         tx.user.findMany({
           where: { id: { in: mentorIds } },
           select: { id: true, fullName: true },
@@ -1811,7 +1899,15 @@ export const contributionProtectionService = {
           where: { accessId: { in: accessIds } },
           select: { id: true, title: true },
         }),
+        tx.mentorAccessEvent?.findMany
+          ? tx.mentorAccessEvent.findMany({
+              where: { accessId: { in: accessIds }, type: "FEEDBACK_CREATED" },
+              select: { details: true },
+            })
+          : Promise.resolve([]),
       ]);
+      const advisorGuidanceIds = extractGuidanceFeedbackIds(feedbackEvents);
+      const feedbackRows = rawFeedbackRows.filter(f => isSubstantiveAdvisorFeedback(f, advisorGuidanceIds));
 
       const userMap = new Map(users.map(u => [u.id, u.fullName || "Advisor"]));
       const shareTitleMap = new Map(shares.map(s => [s.id, s.title]));
