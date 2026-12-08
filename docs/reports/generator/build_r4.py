@@ -11,8 +11,22 @@ REPO_DIR = r"D:\K9\lumi-gap-base"  # worktree checked out at the baseline commit
 F = lambda n: os.path.join(FIG, n)
 D = json.load(open(os.path.join(HERE, "r3_data.json"), encoding="utf8"))
 CLS = json.load(open(os.path.join(HERE, "r4_classes.json"), encoding="utf8"))
+for _r in CLS[1]:
+    if _r[0] == "gapValidationService":
+        _r[2] = "Optional expert validation (FR-20): " + _r[2][0].lower() + _r[2][1:]
+    if _r[0] == "Prisma models":
+        _r[2] = _r[2].rstrip(".") + "; ResearchPlan, ProjectWorkspaceRevision, ProjectFeasibilityAssessment, ProjectActivity (team assessment and research questions)."
+_i = next(k for k, _r in enumerate(CLS[1]) if _r[0] == "Prisma models")
+CLS[1][_i:_i] = [
+    ["projectGapResearchService", "modules/projects/project-gap-research.service.ts",
+     "Team assessment of a project gap: assess() records PROPOSED, IN_REVIEW, NEEDS_MORE_EVIDENCE, TEAM_SUPPORTED or REJECTED and allows TEAM_SUPPORTED only under BR-95; derive() adds a research question to the research plan from a TEAM_SUPPORTED gap (BR-96); revise() and link() return the assessment to PROPOSED (BR-97).",
+     "assess(), derive(), revise(), link()"],
+    ["gap support rules (literature.rules, closure-scope, gap-revision)", "modules/projects/literature.rules.ts, gap-closure/closure-scope.ts, projects/gap-revision.ts",
+     "Feasibility guard for team support, closure guard, and NEEDS_MORE_EVIDENCE when a linked source or extraction changes.",
+     "assertFeasibleForSupport(), assertGapNotClosed(), invalidateSourceAssessments()"],
+]
 BASE = "main 471cffb1"
-BASE2 = "main 35f91428"  # module, worker, migration and model counts (lumi-gap-base checked out at 35f91428 on 06/12/2026)
+BASE2 = "main 63a7ea51"  # module, worker, migration and model counts (lumi-gap-base checked out at 63a7ea51 on 07/12/2026)
 TODAY = "06/12/2026"
 
 # ---------- generated package listing (counted from the code)
@@ -40,6 +54,9 @@ b.record_of_changes([
     ["05/12/2026", "M", "Nguyen Duc Hoang", "Code re-checked on main a81873c5 (PR #179, section excerpts for mentor reviews): no new table, migration or endpoint; POST /submissions/mentor-feedback/preview also accepts selected sections. The UI design section states that no Figma file was produced."],
     ["05/12/2026", "M", "Nguyen Duc Hoang", "Diagrams aligned with the Report 4 guideline: conceptual ERD redrawn in crow's foot notation; logical ERD redrawn in crow's foot as one diagram per domain (D1..D8, 47 tables with the 6 junction tables, 114 foreign keys; columns, keys and constraints measured on PostgreSQL 16 after prisma migrate deploy of main a81873c5); flowcharts added for A1 and A2 and A2 lines 1, 5 and 7 corrected to the code (no-evidence return, lowSample from minParentPapers, global veto only for a sample that is not low); 3.2 keeps five sequence diagrams for the four riskiest interactions, the LumiGap Agent sequence moved to 3.6."],
     ["06/12/2026", "M", "Nguyen Duc Hoang", "Code re-checked on main 35f91428 (204 migrations, 264 models): review_requests.template_version_id is now optional (mentor guidance without a template) with a CHECK that requires it for formal reviews, and human_reviews adds mentor_action, feedback_only and feedback_integrity_checks; conceptual and logical ERD D5 redrawn (ReviewTemplateVersion to ReviewRequest is now zero or one), logical measurement repeated (940 columns, 144 foreign keys, 111 CHECK, 5 UNIQUE, 79 unique indexes). PayOS sync, cancel and expiry sweep, the administrator write tools of the agent and the ops monitor added to 3.2, the API table and 3.6. The two WF-01 report worker sequences merged into one figure; 3.2 now has four sequence figures and the agent sequence is in 3.6. Generated counts taken on main 35f91428."],
+    ["07/12/2026", "M", "Nguyen Duc Hoang", "Code re-checked on main 63a7ea51 (215 migrations, 269 models): the 11 new migrations were read from SQL; they add account_invitations, mentor_chat_reads, trend_forecast_runs, trend_forecast_topics and research_briefs and the nullable columns gap_analyses.research_question, gap_analyses.brief_id and mentorship_requests.accepted_scope, and change no drawn key or relationship. Modules research-briefs and academic-safety added to the package table; trend forecast and research brief routes added to the API table; trend forecast and research brief questions added to 3.6; capabilityService now grants GAP_VALIDATION to verified lecturers; API table adds the routes of FR-17, FR-24, FR-27, FR-36, FR-56, FR-68, FR-77, FR-87, FR-88 and FR-89. Generated counts taken on main 63a7ea51."],
+    ["08/12/2026", "M", "Nguyen Duc Hoang", "Code re-checked on main 85fd442e (PRs #204 to #210, no new migrations, schema unchanged): Crossref added to the external services of the component and deployment diagrams; endpoints of FR-90 (re-screening proposals) and FR-91 (review integrity tools) added to the API table."],
+    ["08/12/2026", "M", "Nguyen Duc Hoang", "Code re-checked on main 03a03b5c: WF-02 is Discover and assess research gaps; the project team records team support before a research question is derived (Report 3, FR-92, FR-93, BR-95..BR-97) and expert validation is optional (FR-20); projectGapResearchService and its rules added to the WF-02 classes, the project research endpoints to the API table, and FR-92 and FR-93 to the design traceability in place of FR-20, which is now Should."],
     ["05/12/2026", "M", "Nguyen Duc Hoang", "Logical ERD pages D1..D8 re-laid out for readability: straight lines without bends, no line passing through a table, tables spaced so that markers and FK labels do not overlap; 0 line crossings on D1, D2, D4..D8 and 1 on D3. Tables, columns, foreign keys and cardinalities are unchanged."],
 ])
 b.fill("II. Software Design Description", []) if "II. Software Design Description" in b.headings() else None
@@ -133,17 +150,17 @@ GROUP = {"auth": "Identity", "academic-profiles": "Identity", "identity": "Ident
          "llm": "AI analysis", "mcp": "AI analysis", "reports": "AI analysis (WF-01)", "gaps": "AI analysis (WF-02)", "gap-closure": "AI analysis (WF-02)", "quality": "AI analysis", "ai-jobs": "AI analysis",
          "projects": "Collaboration", "workspaces": "Collaboration", "communities": "Collaboration", "forum": "Collaboration", "recruitment": "Collaboration", "personalization": "Collaboration",
          "submissions": "Submission and review (WF-03)", "reviews": "Submission and review (WF-03)", "credits": "Operations (credits)", "notifications": "Operations", "audit": "Operations",
-         "admin": "Operations", "api-keys": "Operations", "files": "Operations", "pipeline": "Operations", "evaluation": "Operations", "analytics": "Operations", "home": "Operations", "agent": "AI assistant", "admin-ops": "Operations", "community-posts": "Operations"}
+         "admin": "Operations", "api-keys": "Operations", "files": "Operations", "pipeline": "Operations", "evaluation": "Operations", "analytics": "Operations", "home": "Operations", "agent": "AI assistant", "admin-ops": "Operations", "community-posts": "Operations", "academic-safety": "Identity", "research-briefs": "Collaboration"}
 from collections import defaultdict
 grp = defaultdict(list)
 for m in mods:
     grp[GROUP.get(m, "Other")].append(m)
-RESP = {"Identity": "Registration, login, token rotation, Google OIDC, ORCID linking and public-record import, academic profiles and lecturer verification (WF-04), capabilities, personal AI connections, GitHub connection.",
-        "Corpus": "Papers, search and retrieval, embeddings, RAG chunks, scoring, literature corpora, bookmarks, OpenAlex sync and ingestion, taxonomy, tags and tag suggestions, topic backfill, trends, conference calls for papers and discovery.",
+RESP = {"Identity": "Registration, login, token rotation, Google OIDC, ORCID linking and public-record import, academic profiles and lecturer verification (WF-04), academic profile reports and appeals, capabilities, personal AI connections, GitHub connection.",
+        "Corpus": "Papers, search and retrieval, embeddings, RAG chunks, scoring, literature corpora, bookmarks, OpenAlex sync and ingestion, taxonomy, tags and tag suggestions, topic backfill, trends and the weekly trend forecast (FR-86), conference calls for papers and discovery.",
         "AI analysis": "LLM providers and cache, MCP tools for deep reports, quality evaluation, AI run tracking.",
         "AI analysis (WF-01)": "Report creation, RAG pipeline, evidence collection, artifact status.",
-        "AI analysis (WF-02)": "Gap analysis pipeline, directions, expert validation, Gap Closure Protocol.",
-        "Collaboration": "Research projects (members, mentorship, screening, contribution evaluation, integrity cases, chat), manuscript workspaces, communities, forum, recruitment, For you feed.",
+        "AI analysis (WF-02)": "Gap analysis pipeline, directions, optional expert validation (FR-20), Gap Closure Protocol; the team assessment, team support and research questions of a project gap (FR-92, FR-93) are in the projects module.",
+        "Collaboration": "Research briefs (FR-85), research projects (members, mentorship, screening, contribution evaluation, integrity cases, chat), manuscript workspaces, communities, forum, recruitment, For you feed.",
         "Submission and review (WF-03)": "Submissions and revisions, AI pre-review queueing, review requests, assignments, human reviews, templates, peer-review access rules.",
         "Operations (credits)": "Credit ledger, credit policy, PayOS top-up (supporting flow).",
         "Operations": "Notifications, audit log, admin user management, platform API key pool, file uploads, pipeline status, evaluation, analytics, home dashboard, AI operations early warnings (FR-82), scheduled AI community posts (FR-84).",
@@ -175,8 +192,8 @@ b.fill("2.1 Conceptual Data Model", [
         ["VerificationEvidence", "Evidence submitted to verify a lecturer position or affiliation.", "status, revision, decision"],
         ["Paper", "A scholarly work in the corpus.", "title, abstract, year, DOI"],
         ["Report", "An analytical report generated from evidence.", "question, depth, status"],
-        ["GapAnalysis / ResearchGap", "An analysis run and the candidate gaps it produced.", "topic, status; title, rationale, validation status"],
-        ["GapValidation", "One expert's vote on a gap.", "decision"],
+        ["GapAnalysis / ResearchGap", "An analysis run and the candidate gaps it produced; a project gap also carries the team's assessment.", "topic, status; title, rationale, validation status, assessment status"],
+        ["GapValidation", "One expert's vote on a gap (optional expert validation).", "decision"],
         ["Project", "A research team workspace.", "title, status, visibility"],
         ["Submission / SubmissionRevision", "An artefact submitted for review and its immutable versions.", "status; revision number, file"],
         ["ReviewRequest / HumanReview", "An invitation to review and the review rounds.", "status, due date; outcome, responses"],
@@ -184,12 +201,12 @@ b.fill("2.1 Conceptual Data Model", [
         ["CreditTransaction / PaymentOrder", "Credit ledger entries and PayOS top-up orders.", "amount, action; order code, status"],
         ["Community / ForumPost / ForumComment", "Academic groups and their discussions.", "name; thread type, content"],
     ], [26, 44, 30], 9),
-    ("p", "Business rules that govern relationships: BR-09 (two distinct experts validate a gap), BR-10 (members join a project only through invitations), BR-12 (a formal review needs a verified lecturer and a published template version; a mentor guidance request needs no template, BR-79), BR-13 (one pending verification request per user), BR-16 (a paid order credits once)."),
+    ("p", "Business rules that govern relationships: BR-09 (when expert validation is requested, two distinct experts decide it), BR-95 (team support needs reviewed supporting evidence and a feasibility assessment), BR-10 (members join a project only through invitations), BR-12 (a formal review needs a verified lecturer and a published template version; a mentor guidance request needs no template, BR-79), BR-13 (one pending verification request per user), BR-16 (a paid order credits once)."),
 ])
 
 b.fill("2.2 Logical Data Model", [
-    ("p", "The logical model has 264 application tables on main 35f91428; more than 25, so it is drawn as one crow's foot diagram per domain (D1 to D8, the same domains as the conceptual model). The eight diagrams show the 41 business tables and the 6 junction tables that realise the N:M relationships (report_papers, gap_analysis_papers, research_gap_papers, project_members, project_papers, community_memberships), with 114 foreign keys. "
-          "Columns, types, NOT NULL, primary keys, foreign keys, single-column UNIQUE and the CHECK and UNIQUE constraints on the shown columns were measured from PostgreSQL 16 after prisma migrate deploy of main 35f91428 (204 migrations): 940 columns, 144 foreign keys, 111 CHECK and 5 UNIQUE constraints, 79 unique indexes on the 47 tables. Each table shows its key, the foreign keys of the drawn relationships and the business attributes of the Entity Dictionary; the count of other constraints is given in the table and the full list is in the physical schema (2.3). "
+    ("p", "The logical model has 269 application tables on main 63a7ea51, unchanged on main 85fd442e (264 on main 35f91428); more than 25, so it is drawn as one crow's foot diagram per domain (D1 to D8, the same domains as the conceptual model). The eight diagrams show the 41 business tables and the 6 junction tables that realise the N:M relationships (report_papers, gap_analysis_papers, research_gap_papers, project_members, project_papers, community_memberships), with 114 foreign keys. "
+          "Columns, types, NOT NULL, primary keys, foreign keys, single-column UNIQUE and the CHECK and UNIQUE constraints on the shown columns were measured from PostgreSQL 16 after prisma migrate deploy of main 35f91428 (204 migrations): 940 columns, 144 foreign keys, 111 CHECK and 5 UNIQUE constraints, 79 unique indexes on the 47 tables. The 11 migrations from main 35f91428 to main 63a7ea51 were read from their SQL instead of measured again: they add 5 tables that are not drawn (account_invitations, mentor_chat_reads, trend_forecast_runs, trend_forecast_topics, research_briefs) and, on the drawn tables, the nullable columns gap_analyses.research_question, gap_analyses.brief_id (foreign key to research_briefs) and mentorship_requests.accepted_scope (jsonb); no drawn key or relationship changed. Each table shows its key, the foreign keys of the drawn relationships and the business attributes of the Entity Dictionary; the count of other constraints is given in the table and the full list is in the physical schema (2.3). "
           "Tables of another domain are drawn grey and dashed with their primary key only; tables with many foreign keys are drawn larger so that the line ends stay apart. Source: docs/diagrams/LumiGap_ERD_Logical_CrowsFoot.drawio (one page per domain). The agent_* and community_post_* tables are outside the 47 drawn tables and are described in the table below."),
     ("fig", F("R4_Logical_ERD_D1_identity.png"), "Logical ERD D1: identity and academic verification (crow's foot)", 16),
     ("fig", F("R4_Logical_ERD_D2_corpus.png"), "Logical ERD D2: scholarly corpus (crow's foot)", 16),
@@ -209,7 +226,7 @@ b.fill("2.2 Logical Data Model", [
         ["community_post_runs, community_post_images", "One run of a schedule and the stored illustration (FR-84)", "id (UUID)", "scheduleId -> community_post_schedules (ON DELETE CASCADE); postId -> forum_posts, imageId -> community_post_images (ON DELETE SET NULL)", "CHECK status in (QUEUED, RUNNING, PUBLISHED, SKIPPED, FAILED); CHECK trigger in (SCHEDULE, MANUAL); CHECK mime_type in (image/png, image/jpeg, image/webp)"],
         ["agent_ai_connections", "AI connections used only by the agent (FR-83)", "id (UUID)", "createdById -> users (ON DELETE SET NULL)", "partial unique index: at most one active; CHECK provider in (gemini, openai-compatible); key stored encrypted"],
         ["reports", "Analytical reports (WF-01)", "id", "userId -> users; projectId -> projects; creditTransactionId -> credit_transactions", "status queued / generating / ready / failed (no CHECK)"],
-        ["gap_analyses, research_gaps", "Gap analysis runs and candidate gaps (WF-02)", "id", "userId, projectId, analysisId", "validation_status default CANDIDATE"],
+        ["gap_analyses, research_gaps", "Gap analysis runs and candidate gaps (WF-02)", "id", "userId, projectId, analysisId", "validation_status default CANDIDATE; assessment_status default PROPOSED (gap_assessment_check)"],
         ["submissions, submission_revisions", "Submissions and immutable revisions (WF-03)", "id", "projectId; submissionId; currentRevisionId (not unique)", "revision number per submission"],
         ["review_requests, reviewer_assignments, human_reviews", "Review workflow (WF-03)", "id", "submission, revision, reviewer, template version", "status CHECK on review_requests"],
         ["verification_evidence", "Lecturer and affiliation verification (WF-04)", "id", "userId; institutionId; previousRequestId", "status CHECK"],
@@ -236,7 +253,7 @@ b.fill("2.3 Physical Schema", [
 TYPE = lambda n: ("Controller / router" if re.search(r"Router|Controller", n) else "Worker" if "worker" in n.lower() else "Entity (Prisma models)" if n.startswith("Prisma") else
                   "Domain rules" if re.search(r"rules|helpers|policy|access", n) else "Client / adapter" if re.search(r"[Cc]lient|provider|Storage", n) else "UI" if re.search(r"Page|page|UI|ui|Api\b|api", n) else "Service")
 BRMAP = [("reportService", "BR-03, BR-06"), ("creditService", "BR-04"), ("ragService", "BR-07"), ("report.worker", "BR-07"), ("gapsService", "BR-03, BR-06, BR-08"),
-         ("gap evidence", "BR-08"), ("gapValidation", "BR-09"), ("gap-validation.rules", "BR-09"), ("capabilityService", "BR-09, BR-12"), ("reviewRequestService", "BR-12"),
+         ("gap evidence", "BR-08"), ("gapValidation", "BR-09"), ("gap-validation.rules", "BR-09"), ("projectGapResearchService", "BR-95, BR-96, BR-97"), ("gap support rules", "BR-95, BR-97"), ("capabilityService", "BR-09, BR-12"), ("reviewRequestService", "BR-12"),
          ("reviewService", "BR-12"), ("peer-review-access", "BR-12"), ("academicProfileService", "BR-13"), ("lecturerVerificationService", "BR-13"), ("payosService", "BR-04, BR-16")]
 cls_rows = []
 for wf, tb in enumerate(CLS, 1):
@@ -313,7 +330,9 @@ API = [["POST", "/api/v1/auth/register", "Create an account", "FR-01", "Guest"],
        ["POST", "/api/v1/reports/evidence-preview", "Preview report evidence (free)", "FR-14", "User (verified e-mail)"],
        ["POST", "/api/v1/reports", "Create a queued report and charge credits", "FR-15", "User (verified e-mail)"],
        ["POST", "/api/v1/gaps/analyze, /gaps/analyze/:id/retry", "Start or retry a gap analysis", "FR-17, FR-18", "User"],
-       ["POST", "/api/v1/gaps/:id/request-validation, /gaps/:id/validations", "Request validation and vote", "FR-20", "Owner; expert (GAP_VALIDATION)"],
+       ["POST", "/api/v1/gaps/:id/request-validation, /gaps/:id/validations", "Request optional expert validation and vote", "FR-20", "Owner; expert (GAP_VALIDATION: verified lecturer or manual grant)"],
+       ["POST", "/api/v1/projects/:id/research/gaps/:itemId/assessment, /gaps/:itemId/evidence", "Record the team's assessment and team support; link reviewed evidence", "FR-92", "Project member (write access)"],
+       ["POST", "/api/v1/projects/:id/research/gaps/:itemId/questions", "Derive a research question from a team-supported gap", "FR-93", "Project member (write access)"],
        ["POST", "/api/v1/submissions, /submissions/:id/ai-pre-review", "Create a submission; request AI pre-review", "FR-48", "Author (project member)"],
        ["POST", "/api/v1/review-requests; accept / decline", "Request a review and answer it", "FR-49", "Author; verified lecturer"],
        ["PUT / POST", "/api/v1/reviews/:assignmentId, /reviews/:assignmentId/submit", "Save and submit a review round", "FR-50", "Assigned reviewer"],
@@ -344,6 +363,23 @@ API += [
 API += [
     ["GET, POST, PUT, DELETE", "/api/v1/admin/community-posts, /targets, /:id, /:id/runs, /:id/run", "Manage schedules of AI community posts, last runs, post now", "FR-84", "Administrator"],
     ["GET", "/api/v1/community-post-images/:id", "Public illustration of a published post", "FR-84", "Public"],
+    ["GET", "/api/v1/trends/forecast?lang&limit&includeFlagged", "Latest stored trend forecast (null before the first run)", "FR-86", "Guest, User"],
+    ["POST", "/api/v1/trends/forecast/refresh", "Queue a forecast run (HTTP 202; one job per hour)", "FR-86", "Administrator"],
+    ["GET, POST, PATCH", "/api/v1/research-briefs, /:id", "Create, list, open and edit own research briefs (60 writes per hour)", "FR-85", "User (verified e-mail)"],
+    ["PATCH, GET", "/api/v1/gaps/:id/candidate, /gaps/:id/evidence-options", "Revise a personal candidate gap; list linkable evidence of INCLUDED papers", "FR-17", "Gap owner"],
+    ["POST", "/api/v1/admin/users, /users/invite-admin, /users/:id/invitations/resend|revoke, /users/:id/confirm-admin-invitation", "Create users, invite administrators, manage invitations", "FR-36", "Administrator"],
+    ["POST, GET", "/api/v1/admin/users/:id/email-change, /send-password-reset, /send-email-verification, /sessions, /sessions/:sessionId/revoke, /audit-logs", "Account recovery, sessions and audit log of a user", "FR-36", "Administrator"],
+    ["POST", "/api/v1/auth/invitations/inspect, /auth/invitations/activate", "Check an invitation link and activate the account", "FR-87", "Guest"],
+    ["GET, POST", "/api/v1/projects/:id/leave/impact, /:id/leave, /:id/transfer-ownership, /:id/members/history, /:id/members/:memberId/impact", "Leave a project, transfer ownership, member history and offboarding impact", "FR-24", "Project member / owner"],
+    ["GET, POST, PATCH", "/api/v1/projects/:id/research-outputs[/:outputId[/versions|/download]], /publication-attempts[/:attemptId], /publication-outcomes[/lookup-doi]", "Versioned research outputs, publication attempts, DOI lookup on Crossref", "FR-88", "Project member"],
+       ["POST", "/api/v1/projects/:id/research/screening-v2/rounds/:roundId/rescreen-proposals[/:proposalId/respond]", "Propose a re-screening of a finalized round; the project owner approves or declines it", "FR-90", "Assigned screening reviewer; project owner"],
+       ["GET, POST", "/api/v1/reviews/:assignmentId/integrity-tools[/run|/suggestions/decision], /reviews/:assignmentId/similarity-report", "Reference checker (Crossref, OpenAlex), AI integrity suggestions and similarity report on a review assignment", "FR-91", "Assigned reviewer"],
+    ["GET, POST", "/api/v1/projects/:id/completion-readiness, /:id/complete, /:id/reopen", "Completion readiness, record completion, reopen", "FR-89", "Project owner"],
+    ["POST", "/api/v1/projects/:id/integrity-cases/:caseId/appeal; /api/v1/admin/integrity-cases/:caseId/appeals/:appealId/decide", "Appeal an integrity decision and decide the appeal", "FR-56", "Involved party; Administrator"],
+    ["POST, PUT", "/api/v1/projects/:id/mentor-access/:accessId/assignments, /feedback/:itemId/withdraw-assignment, /feedback/:itemId/result-review, /chat-read; GET /api/v1/projects/academic-support/messages", "Mentor task assignment, result review, chat read markers and inbox", "FR-68", "Mentor; project team"],
+    ["POST", "/api/v1/projects/:id/mentorships/:relationshipId/closeout", "Close out a mentorship", "FR-77", "Project owner or mentor"],
+    ["PUT, DELETE, GET, POST", "/api/v1/projects/:projectId/manuscripts/:id/remote, /sync-preview, /sync-source, /research-sources, /research-sources/adopt, /files/:fileId/writing-attribution", "GitHub binding and synchronization, verified research sources, writing attribution", "FR-27", "Project member (GitHub: owner)"],
+    ["POST", "/api/v1/research-briefs/:id/coverage, /:id/questions, /:id/project", "Coverage by lens, AI questions (5 credits, 10 per hour), start a project", "FR-85", "User (owner)"],
 ]
 b.fill("3.4 Interface / API Contract", [
     ("p", "The OpenAPI 3.0 document is served at /openapi.json and as Swagger UI at /api-docs (apps/backend/src/openapi.ts). It is hand-maintained, not generated from the code, and there are no automated contract checks; generating it from the Zod schemas is an open improvement. The table lists the endpoints of the core workflows; full request and response bodies are in the OpenAPI document."),
@@ -374,6 +410,8 @@ b.fill("3.6 AI Component Design", [
         ["Models and where they run", "Google Gemini by default (fast and deep models set by GEMINI_MODEL_FAST / GEMINI_MODEL_DEEP; 768-dimension embeddings), cloud API; optional Ollama (self-hosted, LLM_PROVIDER=ollama); per-user Gemini or OpenAI-compatible endpoints (keys encrypted with AES-256-GCM, base URLs restricted by AI_ALLOWED_BASE_URLS); AI reviewer uses AI_PROVIDER (Gemini or OpenAI)."],
         ["Prompts and parameters", "Prompt templates are versioned (promptVersion stored with each report); evidence papers are numbered so the model must cite [n]; deep reports may call MCP tools (search_papers, get_trends, count_papers) but cite only the same evidence list."],
         ["LumiGap Agent (FR-79..FR-83)", "One answer per user message: the model is called with the conversation (last 14 messages), the user's rules, instructions and recalled memories (pgvector similarity at least 0.55, plus important and explicit memories) and a tool list; up to 6 model turns. Read tools call the existing services with the user's identity; write tools only store a PENDING agent_actions row, and the action runs after the user confirms it, within 30 minutes, through the same service and access check as its own route. Administrators get extra operations tools: read tools (platform overview, early warnings, recent failures, activity trend, worker and queue status, failed jobs, stuck work, AI operations, audit logs, moderation queue, find users) and, since main 35f91428, write tools (retry or clean failed jobs, pause or resume a queue, start a backlog run, retry or cancel an AI run, lock or unlock an account, revoke sessions) that follow the same confirm-before-write rule; the administrator role is checked again from the database on confirmation (BR-83) and the report, gaps, ai-jobs and community-posts queues are never retried (BR-84). Messages and memories pass redactSensitive (passwords, keys, tokens, card-like numbers) first. The model is the active agent AI connection, otherwise the platform AI connection, never a personal one. A background job (agent_memory, ai-jobs worker) extracts memories every third user message. Early-warning alerts use fixed rules, not a model; an ops monitor job evaluates them every 5 minutes and notifies administrators of changes (BR-85)."],
+        ["Trend forecast (FR-86)", "The trend-forecast worker (TREND_FORECAST_CRON, default Monday 05:00 UTC) builds a topic-by-year panel, keeps topics with at least TREND_FORECAST_MIN_PAPERS papers, trains a logistic model on up to seven signals with the label 'share growth among the fastest 10% of topics from the last complete year to the end of the year after the decision year', checks it with a walk-forward backtest and calibrates probabilities with isotonic regression on the last 3 years; level-shift topics are set aside. The LLM only explains the top TREND_FORECAST_EXPLAIN_TOP topics and writes a field summary (TREND_FORECAST_LANGUAGES); the probabilities come from the model, not from the LLM. Stored in trend_forecast_runs and trend_forecast_topics."],
+        ["Research brief questions (FR-85)", "POST /research-briefs/:id/questions charges 5 credits, claims the brief (questionsStatus queued) and queues a job on the ai-jobs queue; the worker generates questions from the topic, direction and seed papers and refunds the charge once on a cache hit or a failure. No job and no charge without seed papers."],
         ["Scheduled community posts (FR-84)", "A minute tick on the community-posts queue (community-summary worker) claims each due schedule with a compare-and-set on next_run_at and queues one run; a run is never retried and a slot more than 30 minutes late is skipped. The run collects up to 12 sources (papers of the last 21 days by full-text match, shareable gaps, RSS items of the last 3 days fetched only from public HTTPS addresses), skips sources used by the last 30 published posts, asks the model for a JSON digest that cites the numbered sources, optionally generates an illustration, and publishes a forum post as the schedule's administrator with the source list and an AI-disclosure line. The model is the agent AI connection, otherwise the platform AI connection."],
         ["Guardrails", "Input: schema validation, scope limits, rate limits (10 reports and 10 gap analyses per hour), at most 2 reports in progress. Output: markdown length check, citation range check, source-locator and gap-reference assertions, under-explored statistical test for gaps, expert validation before a gap is trusted, human-only formal review."],
         ["Fallback on error or slowness", "Retries with exponential backoff (5 attempts for reports and gaps, 3 for pre-review, 1 for other AI jobs); deep mode falls back to the classic prompt on truncation; re-rank falls back to vector order with refund; timeouts 60 s / 180 s for the AI reviewer; stuck jobs are failed by sweeps; failed paid jobs are refunded once."],
@@ -387,11 +425,13 @@ TR = {"FR-01": ("authService.register", "User, AcademicProfile"), "FR-02": ("aut
       "FR-04": ("googleOidcService, oauthExchangeService", "User"), "FR-05": ("authService (e-mail, password reset)", "User"),
       "FR-14": ("reportController.previewEvidence, reportEvidence", "Report, Paper"), "FR-15": ("reportService.create, creditService", "Report, CreditTransaction"),
       "FR-16": ("ragService.markReportFailed, creditService.refundCreditsOnce", "Report, CreditTransaction"), "FR-17": ("gapsService.enqueue / runGapPipeline", "GapAnalysis, ResearchGap, CreditTransaction"),
-      "FR-18": ("gapsService.retryAnalysis", "GapAnalysis"), "FR-19": ("gapsService (directions)", "ResearchGap"), "FR-20": ("gapValidationService, gap-validation.rules", "ResearchGap, GapValidation"),
+      "FR-18": ("gapsService.retryAnalysis", "GapAnalysis"), "FR-19": ("gapsService (directions)", "ResearchGap"), 
       "FR-31": ("creditService", "CreditTransaction, PaymentOrder"), "FR-32": ("payosService.createPaymentLink", "PaymentOrder"), "FR-33": ("payosService.handleWebhook, syncOrder, cancelOrder, expireStaleOrders, creditService", "PaymentOrder, CreditTransaction"),
       "FR-43": ("lecturerVerificationService", "VerificationEvidence, AcademicProfile"), "FR-44": ("academicProfileService (profile update)", "VerificationEvidence"),
       "FR-45": ("academicProfileService.decideVerification, capabilityService", "VerificationEvidence, AcademicProfile"), "FR-48": ("submissionService, ai-jobs.worker", "Submission, SubmissionRevision, AiPreReview"),
-      "FR-49": ("reviewRequestService", "ReviewRequest, ReviewerAssignment"), "FR-50": ("reviewService, academic-review.rules", "HumanReview, ReviewRequest"), "FR-51": ("review template service", "ReviewTemplate, ReviewTemplateVersion")}
+      "FR-49": ("reviewRequestService", "ReviewRequest, ReviewerAssignment"), "FR-50": ("reviewService, academic-review.rules", "HumanReview, ReviewRequest"), "FR-51": ("review template service", "ReviewTemplate, ReviewTemplateVersion"),
+      "FR-92": ("projectGapResearchService.assess, assertFeasibleForSupport, assertGapNotClosed", "ResearchGap, GapEvidenceRecord, ProjectWorkspaceRevision, ProjectFeasibilityAssessment"),
+      "FR-93": ("projectGapResearchService.derive", "ResearchGap, ResearchPlan, GapEvidenceRecord, ProjectActivity")}
 FR_UI = {}
 for row in D["screens"]:
     uid = f"UI-{int(row[0]):02d}"
@@ -400,6 +440,8 @@ for row in D["screens"]:
             FR_UI.setdefault(f"FR-{i:02d}", set()).add(uid)
     for x in re.findall(r"FR-(\d+)", row[3]):
         FR_UI.setdefault(f"FR-{int(x):02d}", set()).add(uid)
+for _f in ("FR-92", "FR-93"):
+    FR_UI.setdefault(_f, set()).add("UI-20")
 tr_rows = [[f, ", ".join(sorted(FR_UI.get(f, []))) or "– (non-screen)", TR[f][0], TR[f][1]] for f in sorted(TR, key=lambda x: int(x[3:]))]
 b.fill("4. Design Traceability", [
     ("p", "The matrix extends Report 3, section 9, with the class or service and the entity for every Must requirement. Empty UI cells are non-screen functions (FR-16 is run by the report worker, FR-33 by the PayOS webhook, FR-44 by a profile update)."),

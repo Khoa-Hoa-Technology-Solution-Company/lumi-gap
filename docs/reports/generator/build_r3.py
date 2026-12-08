@@ -96,6 +96,60 @@ for k, (extra, acs) in FR_EXT7.items():
 D["brs"] = D["brs"] + NEW_BR7
 D["nsf"] = D["nsf"] + NEW_NS7
 D["msgs"] = D["msgs"] + NEW_MSG4
+from r3_new8 import FR_FIX8, FR_EXT8, BRX_FIX8, ACTOR_FIX8, UC14_PRE_FIX8
+for k, fld, o, n in FR_FIX8:
+    v = FR[k][fld]
+    assert (o in v) if isinstance(v, str) else any(o in x for x in v), (k, fld, o[:40])
+    FR[k] = dict(FR[k], **{fld: (v.replace(o, n) if isinstance(v, str) else [x.replace(o, n) for x in v])})
+from r3_new8 import NEW_FR8, BR_FIX8, NEW_BR8, NEW_BRX8, NEW_BR_FR8, NEW_UC8, NEW_UI8, UI_FIX8, NEW_NS8, NEW_MSG8, NEW_AUTH8
+for k, v in NEW_FR8.items():
+    FR[k] = dict(v, id=k, desc="", rules=[], normal=[], abnormal=[], data=[])
+for k, (extra, acs) in FR_EXT8.items():
+    FR[k] = dict(FR[k], summary=FR[k]["summary"].rstrip() + extra, ac=list(FR[k]["ac"]) + acs)
+for b, o, n in BR_FIX8:
+    assert any(r[0] == b and o in r[1] for r in D["brs"]), (b, o)
+    D["brs"] = [[r[0], r[1].replace(o, n)] + list(r[2:]) if r[0] == b else r for r in D["brs"]]
+for u, o, n in UI_FIX8:
+    assert any(r[0] == u and o in r[3] for r in D["screens"]), (u, o)
+    D["screens"] = [r[:3] + [r[3].replace(o, n)] + r[4:] if r[0] == u else r for r in D["screens"]]
+D["brs"] = D["brs"] + NEW_BR8
+D["ucs"] = D["ucs"] + NEW_UC8
+D["screens"] = D["screens"] + NEW_UI8
+D["nsf"] = D["nsf"] + NEW_NS8
+D["msgs"] = D["msgs"] + NEW_MSG8
+from r3_new9 import FR_EXT9, NEW_FR9, NEW_BR9, NEW_BRX9, NEW_BR_FR9, NEW_UC9, NEW_UI9, NEW_MSG9, NEW_AUTH9
+for k, v in NEW_FR9.items():
+    FR[k] = dict(v, id=k, desc="", rules=[], normal=[], abnormal=[], data=[])
+for k, (extra, acs) in FR_EXT9.items():
+    FR[k] = dict(FR[k], summary=FR[k]["summary"].rstrip() + extra, ac=list(FR[k]["ac"]) + acs)
+D["brs"] = D["brs"] + NEW_BR9
+D["ucs"] = D["ucs"] + NEW_UC9
+D["screens"] = D["screens"] + NEW_UI9
+D["msgs"] = D["msgs"] + NEW_MSG9
+from r3_new10 import FR_EXT10, NEW_FR10, NEW_BR10, NEW_BRX10, NEW_BR_FR10, NEW_UC10, NEW_AUTH10
+for k, v in NEW_FR10.items():
+    FR[k] = dict(v, id=k, desc="", rules=[], normal=[], abnormal=[], data=[])
+for k, (extra, acs) in FR_EXT10.items():
+    FR[k] = dict(FR[k], summary=FR[k]["summary"].rstrip() + extra, ac=list(FR[k]["ac"]) + acs)
+D["brs"] = D["brs"] + NEW_BR10
+D["ucs"] = D["ucs"] + NEW_UC10
+from r3_new11 import (NEW_FR11, GWT11, FR_FIX11, FR_EXT11, NEW_BR11, NEW_BRX11, NEW_BR_FR11, BR_FIX11, BR09_EXC11, NEW_UC11,
+                      UC_FIX11, NEW_AUTH11, GAP_LIFECYCLE11, GAP_FORBIDDEN11)
+for k, fld, o, n in FR_FIX11:
+    assert o in FR[k][fld], (k, fld, o)
+    FR[k] = dict(FR[k], **{fld: FR[k][fld].replace(o, n)})
+for k, v in NEW_FR11.items():
+    FR[k] = dict(v, id=k, desc="", rules=[], normal=[], abnormal=[], data=[])
+for k, (extra, acs) in FR_EXT11.items():
+    FR[k] = dict(FR[k], summary=FR[k]["summary"].rstrip() + extra, ac=list(FR[k]["ac"]) + acs)
+for b_, o, n in BR_FIX11:
+    assert any(r[0] == b_ and o in r[1] for r in D["brs"]), (b_, o)
+    D["brs"] = [[r[0], r[1].replace(o, n)] + list(r[2:]) if r[0] == b_ else r for r in D["brs"]]
+for u, o, n in UC_FIX11:
+    assert any(r and r[0] == u and o in r for r in D["ucs"]), (u, o)
+    D["ucs"] = [[c.replace(o, n) if isinstance(c, str) else c for c in r] if r and r[0] == u else r for r in D["ucs"]]
+D["brs"] = D["brs"] + NEW_BR11
+D["ucs"] = D["ucs"] + NEW_UC11
 F = lambda n: os.path.join(FIG, n)
 
 
@@ -117,7 +171,7 @@ def ids(s):
 
 
 # ---------------- workflow and priority
-WF = {"WF-01": ["FR-14", "FR-15", "FR-16"], "WF-02": ["FR-17", "FR-18", "FR-19", "FR-20"],
+WF = {"WF-01": ["FR-14", "FR-15", "FR-16"], "WF-02": ["FR-17", "FR-18", "FR-19", "FR-92", "FR-93"],
       "WF-03": ["FR-48", "FR-49", "FR-50", "FR-51"], "WF-04": ["FR-43", "FR-44", "FR-45"]}
 SUPPORT = ["FR-31", "FR-32", "FR-33"]
 FR_WF = {f: w for w, fs in WF.items() for f in fs}
@@ -146,6 +200,13 @@ BR_FR.update(NEW_BR_FR3)
 BR_FR.update(NEW_BR_FR4)
 BR_FR.update(NEW_BR_FR6)
 BR_FR.update(NEW_BR_FR7)
+BR_FR.update(NEW_BR_FR8)
+BR_FR.update(NEW_BR_FR9)
+BR_FR.update(NEW_BR_FR10)
+BR_FR.update(NEW_BR_FR11)
+BR_FR["BR-27"] = BR_FR["BR-27"] + ["FR-92"]
+BR_FR["BR-01"] = BR_FR["BR-01"] + ["FR-85"]
+BR_FR["BR-03"] = BR_FR["BR-03"] + ["FR-85"]
 BR_FR.update({k: BR_FR["BR-11"] for k in ("BR-47", "BR-48", "BR-49")})
 BR_FR.update({k: BR_FR["BR-12"] for k in ("BR-50", "BR-51", "BR-52")})
 BR_FR.update({k: BR_FR["BR-14"] for k in ("BR-53", "BR-54", "BR-55", "BR-56", "BR-57")})
@@ -169,6 +230,9 @@ for row in D["screens"]:
     UI_FR[uid] = frnums(row[3]) | set(_UI_EXTRA.get(uid, []))
     for f in UI_FR[uid]:
         FR_UI.setdefault(f, set()).add(uid)
+UI_FR["UI-20"] |= {"FR-92", "FR-93"}  # project workspace, Research gaps tab
+for f in ("FR-92", "FR-93"):
+    FR_UI.setdefault(f, set()).add("UI-20")
 
 # ---------------- requirement statements
 IRREG = {"Lists,": "list,", "Proposes,": "propose,", "Approves,": "approve,"}
@@ -213,7 +277,7 @@ GWT = {
     "FR-17": "Given enough credits, when the user starts a gap analysis, then 30 credits are debited and the analysis is queued (AC-17.1). Given 10 analyses in the last hour, when an 11th is started, then HTTP 429 is returned (AC-17.2). Given selected mode with 2 papers, when the analysis is started, then HTTP 400 is returned (AC-17.3).",
     "FR-18": "Given an analysis with status ready, when the owner retries it, then the request is rejected and the status is unchanged (AC-18.1).",
     "FR-19": "Given directions already cached for a gap, when the user requests them again, then the balance is unchanged (AC-19.1).",
-    "FR-20": "Given a gap under validation, when two experts vote VALIDATE without a blocking vote, then the gap is VALIDATED (AC-20.1); when two vote REJECT, then it is REJECTED (AC-20.2). Given a user without GAP_VALIDATION, when they vote, then HTTP 403 is returned and no vote is stored (AC-20.3).",
+    "FR-20": "Given a gap under validation, when two experts vote VALIDATE without a blocking vote, then the gap is VALIDATED (AC-20.1); when two vote REJECT, then it is REJECTED (AC-20.2). Given a user without GAP_VALIDATION, when they vote, then HTTP 403 is returned and no vote is stored (AC-20.3). Given a verified lecturer with no conflict with the project, when they open the validation queue and vote, then the vote is stored without any manual grant (AC-20.4).",
     "FR-31": "Given users A and B, when B requests credit data, then A's balance and transactions are never returned (AC-31.1). Given a new user, when the balance is read, then it is 1000 credits (AC-31.2).",
     "FR-32": "Given a top-up of 9,900 VND, when the link is requested, then it is rejected; given 10,000 VND, then a pending order with 100 credits is created (AC-32.1). Given 10,050 VND, when the link is requested, then it is rejected (AC-32.2).",
     "FR-33": "Given a webhook with a forged signature, when it arrives, then HTTP 400 is returned and no balance changes (AC-33.1). Given the same valid webhook twice, when both are processed, then credits are added once (AC-33.2).",
@@ -225,6 +289,7 @@ GWT = {
     "FR-51": "Given a review template, when a rubric criterion without levels is saved, then HTTP 400 is returned (AC-51.1).",
     "FR-50": "Given an accepted request, when the reviewer saves a draft, then it is IN_REVIEW (AC-50.1). When they submit MAJOR_REVISION, then it is REVISION_REQUESTED; when they submit STRONG, then it is COMPLETED (AC-50.2). Given REVISION_REQUESTED, when the author resubmits, then it is RESUBMITTED (AC-50.3).",
 }
+GWT.update(GWT11)
 for k in MUST:
     if k not in GWT:
         GWT[k] = " ".join(FR[k]["ac"])
@@ -255,6 +320,9 @@ b.record_of_changes([
     ["05 Dec 2026", "M", "Nguyen Duc Hoang", "Diagrams aligned with the Report 3 guideline: one use case overview of the eight subsystems added and the use cases regrouped into at most one diagram per subsystem (the former diagram 5 of UC-57..UC-68 is split by subsystem; UC-52..UC-56, UC-69 and UC-75, which were on no diagram, are drawn, so all 75 use cases are on a diagram); one screen flow overview of the web application added, the eight detailed web screen flows are labelled as its enlargements."],
     ["05 Dec 2026", "M", "Nguyen Duc Hoang", "Section 4.1 aligned with the guideline (one overall flow and one activity diagram per core workflow): WF-01..WF-04 redrawn as one swimlane activity diagram each from the code on main a81873c5, replacing eight figures drawn at main 38bd889; the two credit top-up activity figures removed, the supporting flow stays as text."],
     ["06 Dec 2026", "M", "Nguyen Duc Hoang", "Code re-checked on main 35f91428 (2 new migrations): FR-69 adds mentor guidance without a template, the three feedback outcomes and the formal assessment purpose (AC-69.9..AC-69.12); FR-32 and FR-33 add the link expiry, sync and cancel of an order and the expiry sweep (AC-32.3, AC-33.3..AC-33.5), UC-26 updated; FR-80 adds the confirm-first administrator operations (AC-80.5, AC-80.6); FR-82 adds the extra read tools of the operations assistant and the alert notifications (AC-82.5); BR-79..BR-85 and NS-24..NS-25 added. The unified contribution list of the project workspace changes the screen only; no requirement changed. Tests were not re-run for this baseline."],
+    ["07 Dec 2026", "A, M", "Nguyen Duc Hoang", "Code re-checked on main 63a7ea51 (11 new migrations): verified lecturers receive GAP_VALIDATION, so FR-20 changes from Partial to Implemented (AC-20.4, conflict-of-interest rule) and BR-09, the gap validation expert actor and UC-14 are updated; research briefs added as FR-85, UC-76, UI-74..UI-75, BR-86..BR-87, NS-27, MSG52..MSG53; the trend forecast added as FR-86, UC-77, BR-88, NS-26, with FR-11 (three tabs) and UI-04 extended; BR-03 adds research brief questions (5 credits); account invitations and activation (FR-36 extended, FR-87), research outputs and publication attempts (FR-88), project completion and reopening (FR-89), leaving a project and ownership transfer (FR-24), mentor task assignment, chat inbox and mentorship closeout (FR-68, FR-77), integrity appeals (FR-56), gap revision, research question and scope-bound closure checks (FR-17, FR-20, FR-21) and manuscript GitHub binding and research sources (FR-27) added as UC-78..UC-81, UI-76..UI-77, BR-89..BR-92, MSG54..MSG55; seven rows of the role x function matrix added."],
+    ["08 Dec 2026", "A, M", "Nguyen Duc Hoang", "Code re-checked on main 85fd442e (PRs #204 to #210, no new migrations): FR-90 (re-screening proposals) and FR-91 (integrity tools on a review assignment), UC-82..UC-83, BR-93..BR-94 and two rows of the role x function matrix added; FR-62 extended with tool-assisted DOI checks; Crossref added to the external interfaces (already called for DOI lookup since FR-88; the former note that no code used it was wrong)."],
+    ["08 Dec 2026", "A, M", "Nguyen Duc Hoang", "Code re-checked on main 03a03b5c: WF-02 renamed Discover and assess research gaps; the project team records team support before a research question is derived, and expert validation is optional. Added FR-92 (assess a gap candidate and record team support), FR-93 (derive a research question), UC-84..UC-85, BR-95..BR-97, two rows of the role x function matrix and the ResearchGap assessment lifecycle (section 4.4); FR-20 and UC-14 marked optional and FR-20 moved from Must to Should (still Implemented); BR-08, BR-09, the glossary and AI-02 updated; Figures 1 and 3 redrawn. Checklist fixes: BR-89 and BR-90 written as one sentence each; Crossref and push services added to the actor table; the external interfaces table aligned with the context diagram of Report 1 (client applications and internal services moved to a note); the note on screens without an FR completed; source of C-01 given; the false statement that further state diagrams are kept in docs/diagrams/report4 removed; AI use declared (section 1)."],
 ])
 b.fill("II. Software Requirement Specification", [])
 
@@ -262,8 +330,9 @@ GLOSS = [
     ["Corpus", "The set of scholarly papers stored in LumiGap, imported from OpenAlex and enriched with embeddings and analyses."],
     ["Evidence", "Papers or excerpts from the corpus that support or contradict a claim in a report or a research gap."],
     ["Analytical report", "A report generated from evidence papers for a research question; every claim must link to its evidence."],
-    ["Research gap", "A candidate under-explored research question, shown with supporting and counter evidence; advisory until validated."],
-    ["Gap validation", "Voting by at least two qualified experts that turns a candidate gap into VALIDATED, REFINED or REJECTED."],
+    ["Research gap", "A candidate under-explored research question, shown with supporting and counter evidence; advisory until the project team supports it."],
+    ["Team support", "The project team's recorded assessment TEAM_SUPPORTED, allowed only after members reviewed the supporting evidence and assessed feasibility; a research question can be derived only from a team-supported gap."],
+    ["Gap validation", "Optional voting by at least two qualified experts that turns a candidate gap into VALIDATED, REFINED or REJECTED; team support does not need it."],
     ["Gap Closure Protocol", "A check that searches and screens newer literature that may already close a validated gap."],
     ["Credit", "The platform currency charged for AI work (for example 50 credits for a standard report); 1 credit = 100 VND when bought."],
     ["Top-up", "Buying credits through a PayOS payment link."],
@@ -281,8 +350,9 @@ GLOSS = [
 ]
 b.fill("1. Introduction", [
     ("p", "**Purpose.** This document specifies what LumiGap must do: its actors, business rules, business flows, use cases, functional requirements, entity lifecycles, AI behaviour, user interface, external interfaces, quality requirements and constraints. It is the input for the design in Report 4 and the tests in Report 5."),
-    ("p", "**Scope.** The scope, feature groups and core workflows WF-01..WF-04 and the supporting credit top-up flow (former WF-05) are defined in Report 1, section 5. FR-01..FR-59 were verified against the source code up to main 38bd889 (05/11/2026); FR-60..FR-65 and the team screening mode of FR-54 were added on 17/11/2026 after checking the code on main 0be3737; FR-66..FR-71 were added on 25/11/2026 after checking main 40b22ffc; FR-68 and FR-69 were extended on 28/11/2026 after checking main 8f638288; FR-72..FR-77 were added and FR-05, FR-22, FR-25, FR-39, FR-55, FR-57 and FR-69 were extended on 30/11/2026 after checking main 15d04066; FR-78 was added on 03/12/2026 after checking main 471cffb1; FR-79..FR-83 (LumiGap Agent and the AI operations center) were added on 04/12/2026 after checking main fc7b4d98; FR-84 (scheduled AI community posts) was added and FR-11 extended on 04/12/2026 after checking main 2d16e2b5; UC-75 is not drawn in a use case diagram; FR-32, FR-33, FR-69, FR-80 and FR-82 were extended on 06/12/2026 after checking main 35f91428."),
+    ("p", "**Scope.** The scope, feature groups and core workflows WF-01..WF-04 and the supporting credit top-up flow (former WF-05) are defined in Report 1, section 5. FR-01..FR-59 were verified against the source code up to main 38bd889 (05/11/2026); FR-60..FR-65 and the team screening mode of FR-54 were added on 17/11/2026 after checking the code on main 0be3737; FR-66..FR-71 were added on 25/11/2026 after checking main 40b22ffc; FR-68 and FR-69 were extended on 28/11/2026 after checking main 8f638288; FR-72..FR-77 were added and FR-05, FR-22, FR-25, FR-39, FR-55, FR-57 and FR-69 were extended on 30/11/2026 after checking main 15d04066; FR-78 was added on 03/12/2026 after checking main 471cffb1; FR-79..FR-83 (LumiGap Agent and the AI operations center) were added on 04/12/2026 after checking main fc7b4d98; FR-84 (scheduled AI community posts) was added and FR-11 extended on 04/12/2026 after checking main 2d16e2b5; UC-75 is not drawn in a use case diagram; FR-32, FR-33, FR-69, FR-80 and FR-82 were extended on 06/12/2026 after checking main 35f91428; FR-85 (research briefs) and FR-86 (trend forecast) were added, FR-11 extended and FR-20 changed from Partial to Implemented on 07/12/2026 after checking main 63a7ea51; FR-87..FR-89 were added and FR-17, FR-20, FR-21, FR-23, FR-24, FR-27, FR-36, FR-56, FR-68 and FR-77 extended on the same day from the same check; UC-76..UC-81 are not drawn in a use case diagram. FR-90 and FR-91 were added on 08/12/2026 after checking main 85fd442e; FR-92 and FR-93 (team support and research questions in WF-02) were added and FR-20 made optional on 08/12/2026 after checking main 03a03b5c; UC-82..UC-85 are not drawn in a use case diagram."),
     ("p", "**Context.** The context diagram in Report 1, Figure 1, shows the system boundary, the four user roles and the external systems."),
+    ("p", "**AI use (Report 2, section 8).** Claude was used to draft the wording of requirements, acceptance criteria, diagram sources and other text of this report. The documentation lead, with the technical owner of each area, checked every requirement against the code on the commit named in the Record of Changes (main 03a03b5c for this version); identifiers, numbers, messages and limits are taken from the code, not from the AI."),
     ("table", "Business glossary", ["Term", "Definition"], GLOSS, [24, 76]),
 ])
 
@@ -292,7 +362,7 @@ b.fill("2. Actors & User Classes", [
         ["Guest", "User", "Unauthenticated visitor.", "Search the corpus, view papers, trends, the public forum and public profiles; register or sign in.", "Occasional (expected)"],
         ["Researcher / Student", "User", "Registered account with system role USER and profile type student or researcher; research workflows need a verified e-mail.", "Generate reports and gap analyses, run projects, write manuscripts, submit for review, buy credits.", "Several times a week during a project (expected)"],
         ["Lecturer", "User", "A user with academic role LECTURER; after administrator verification receives the review and mentoring capabilities.", "Get verified, mentor projects, review submissions with rubrics.", "Weekly (expected)"],
-        ["Gap validation expert", "User", "A user holding the capability GAP_VALIDATION.", "Vote on candidate research gaps.", "When validation is requested"],
+        ["Gap validation expert", "User", ACTOR_FIX8[1], "Vote on candidate research gaps.", "When validation is requested"],
         ["Project owner / member / author", "User (object-scoped)", "Membership roles inside a project; authors of a submission are project members.", "Collaborate on literature, manuscripts and submissions.", "Daily to weekly during a project (expected)"],
         ["Community moderator", "User (object-scoped)", "Owner or moderator of a community.", "Moderate reports and members of the community.", "When reports arrive"],
         ["External reviewer", "User (invited)", "A person invited by an e-mail token (valid 14 days) to review an artefact.", "Accept the invitation and review.", "Per invitation"],
@@ -301,7 +371,7 @@ b.fill("2. Actors & User Classes", [
         ["OpenAlex", "External system", "Scholarly metadata API.", "Provide works, authors and topics.", "On sync and ingestion"],
         ["LLM providers", "External system", "Google Gemini (default), optional Ollama, user-supplied Gemini or OpenAI-compatible providers.", "Generate text and embeddings.", "On every AI job"],
         ["PayOS", "External system", "Payment provider for VND top-ups.", "Create payment links and send signed webhooks.", "Per top-up"],
-        ["Google OIDC, ORCID, SMTP, LibreTranslate, object storage, GitHub, ccf-deadlines dataset", "External systems", "Sign-in, account linking and ORCID public record, e-mail, translation, file storage, manuscript sync, conference calls for papers.", "Support the functions in section 6.", "As used"],
+        ["Google OIDC, ORCID, Crossref, SMTP, push services (FCM, Expo), LibreTranslate, object storage, GitHub, ccf-deadlines dataset", "External systems", "Sign-in, account linking and ORCID public record, DOI and retraction lookup, e-mail, push notifications, translation, file storage, manuscript sync, conference calls for papers.", "Support the functions in section 6.", "As used"],
     ], [16, 11, 29, 28, 16]),
     ("p", "Stakeholders who are not actors: the supervisor and the university's research community, who benefit from traceable research work but do not use the system as a role of their own."),
 ])
@@ -339,6 +409,12 @@ BRX.update({x[0]: x[3] for x in BR_SPLIT})
 BRX.update({k: tuple(v) for k, v in NEW_BRX4.items()})
 BRX.update({k: tuple(v) for k, v in NEW_BRX6.items()})
 BRX.update({k: tuple(v) for k, v in NEW_BRX7.items()})
+BRX.update({k: tuple(v) for k, v in NEW_BRX8.items()})
+BRX.update({k: tuple(v) for k, v in NEW_BRX9.items()})
+BRX.update({k: tuple(v) for k, v in NEW_BRX10.items()})
+BRX.update(BRX_FIX8)
+BRX.update({k: tuple(v) for k, v in NEW_BRX11.items()})
+BRX["BR-09"] = BRX["BR-09"][:3] + (BRX["BR-09"][3] + BR09_EXC11,)
 br_rows = [[r[0], r[1], *BRX[r[0]]] for r in D["brs"]]
 b.fill("3. Business Rules", [
     ("p", "Each rule is written once and referenced by ID from use cases, functional requirements, state transitions and tests. Types follow Wiegers: fact, constraint, action enabler, computation, inference. "
@@ -360,12 +436,12 @@ b.fill("3. Business Rules", [
 
 b.fill("4. Functional Requirements", [])
 b.fill("4.1 Business Flows", [
-    ("p", "The first figure below shows the overall business flow; each of the next four figures shows one core workflow WF-01..WF-04 as a UML activity diagram with swimlanes, drawn from the code on main a81873c5 (04/12/2026). Each flow starts from a person's action, and decisions carry the business rule that decides them. The supporting credit top-up flow is described in text only; its webhook processing is drawn as a sequence diagram in Report 4, section 3.2."),
+    ("p", "The first figure below shows the overall business flow; each of the next four figures shows one core workflow WF-01..WF-04 as a UML activity diagram with swimlanes, drawn from the code on main a81873c5 (04/12/2026); the overall flow and WF-02 were redrawn from main 03a03b5c (08/12/2026). Each flow starts from a person's action, and decisions carry the business rule that decides them. The supporting credit top-up flow is described in text only; its webhook processing is drawn as a sequence diagram in Report 4, section 3.2."),
     ("fig", F("R3_Overall_Business_Flow.png"), "Overall business flow of LumiGap (UML activity diagram with swimlanes)", 16),
     ("p", "**WF-01 Generate an evidence-grounded analytical report.** Trigger: a researcher asks a question and previews evidence (FR-14). Result: a ready report whose claims link to evidence papers (FR-15). Exceptions: insufficient credits or rate limits block creation (BR-03, BR-06); a permanent failure refunds the credits once (FR-16, BR-04, BR-07)."),
     ("fig", F("R3_WF01_Activity.png"), "WF-01 activity: evidence preview, report creation, generation by the worker and failure handling", 16),
-    ("p", "**WF-02 Analyze research gaps and validate them with experts.** Trigger: a researcher runs gap analysis on a scope (FR-17). Result: candidate gaps with supporting and counter evidence (BR-08) that experts validate with a quorum of two (FR-20, BR-09). Exceptions: a failed analysis can be retried as a new analysis (FR-18); editing a gap resets it to CANDIDATE."),
-    ("fig", F("R3_WF02_Activity.png"), "WF-02 activity: gap analysis and expert validation", 14),
+    ("p", "**WF-02 Discover and assess research gaps.** Trigger: a project team runs gap analysis on a scope (FR-17). Result: a candidate gap that the team supports after reviewing its evidence and feasibility (FR-92, BR-95), and a research question derived from it in the research plan (FR-93, BR-96). Exceptions: a failed analysis is refunded and can be retried as a new analysis (FR-18, BR-07); revising the gap or linking new evidence returns it to PROPOSED and a changed source sets NEEDS_MORE_EVIDENCE (BR-97). Expert validation with a quorum of two (FR-20, BR-09) is optional and not part of this workflow."),
+    ("fig", F("R3_WF02_Activity.png"), "WF-02 activity: gap analysis, team assessment and team support, and research question", 14),
     ("p", "**WF-03 Submit a manuscript for peer review and revise it.** Trigger: an author creates a submission (FR-48). Result: a completed review round on an immutable revision (FR-50). Exceptions: reviewer eligibility (BR-12), expiry after 14 days, revision requests that loop back to resubmission."),
     ("fig", F("R3_WF03_Activity.png"), "WF-03 activity: submission, review request, review rounds and revision", 15),
     ("p", "**WF-04 Verify a lecturer's academic position.** Trigger: a lecturer submits position evidence (FR-43). Result: an administrator decision VERIFIED, NEEDS_MORE_INFORMATION or REJECTED (FR-45, BR-13). Exception: changing position or institution invalidates pending evidence, while changing the institutional e-mail only resets the e-mail verification (FR-44)."),
@@ -387,7 +463,7 @@ def ucspec(uid, name, actor, trigger, pre, post, normal, alt, exc, brs):
 
 
 b.fill("4.2 Use Cases", [
-    ("p", "The use cases are named from the actor's point of view. All " + str(len(uc_rows)) + " use cases are listed below; full specifications are given for the use cases of the core workflows and of the supporting credit top-up flow. After the table, one overview diagram shows the actors and the eight subsystems, followed by one diagram per subsystem; together the eight subsystem diagrams cover all " + str(len(uc_rows)) + " use cases."),
+    ("p", "The use cases are named from the actor's point of view. All " + str(len(uc_rows)) + " use cases are listed below; full specifications are given for the use cases of the core workflows and of the supporting credit top-up flow. After the table, one overview diagram shows the actors and the eight subsystems, followed by one diagram per subsystem; together the eight subsystem diagrams cover UC-01..UC-75, and UC-76..UC-85 are not yet drawn."),
     ("table", "Use cases", ["ID", "Use case", "Actor", "Description", "Core workflow"], uc_rows, [8, 20, 20, 41, 11], 9),
     ("fig", F("R3_UseCase_0_Overview.png"), "Use case overview: actors and the eight LumiGap subsystems (an actor is linked to a subsystem only when no actor it specialises is already linked)", 10),
     ("fig", F("R3_UseCase_1a_Account_Credits.png"), "Use case diagram 1: account, profile and credits", 12),
@@ -411,8 +487,20 @@ b.fill("4.2 Use Cases", [
            "4a. Analysis failed: user retries, which creates a new analysis (FR-18).",
            "E1 Selected mode with fewer than 3 papers: HTTP 400. E2 Limit reached: MSG15 (BR-06). E3 Insufficient credits: MSG12.",
            "BR-01, BR-03, BR-06, BR-07, BR-08"),
-    ucspec("UC-14", "Validate Research Gap (WF-02)", "Gap validation expert; gap owner", "The gap owner requests validation; the gap appears in the validation queue.",
-           "Gap is CANDIDATE, REFINED or DRAFT; the expert holds GAP_VALIDATION and is not the creator or a project member.", "Gap is VALIDATED, REFINED, REJECTED or still UNDER_VALIDATION.",
+    ucspec("UC-84", "Assess Research Gap Candidate (WF-02)", "Project member (write access)", "A member opens a candidate in the Research gaps tab of the project workspace.",
+           "The gap belongs to the project; the member has write access.", "The assessment is recorded with its rationale and the evidence packet of the gap version is frozen; with team support the gap is TEAM_SUPPORTED and its validation status is unchanged.",
+           "1. Member links reviewed SUPPORTING and COUNTER evidence from included papers. 2. Members record their feasibility assessments; the team verdict is computed (BR-27). 3. Member records the assessment TEAM_SUPPORTED with a rationale and confirms the reviewed AI-suggested evidence (FR-92). 4. System checks BR-95 and records the status.",
+           "3a. Member records IN_REVIEW, NEEDS_MORE_EVIDENCE, REJECTED or PROPOSED instead; no evidence confirmation is needed. 4a. The gap is later revised or new evidence is linked: the status returns to PROPOSED (BR-97).",
+           "E1 Unconfirmed AI-suggested evidence: HTTP 409. E2 No feasibility assessment or a NOT_FEASIBLE verdict: HTTP 400 (BR-95). E3 No reviewed SUPPORTING evidence: HTTP 400 (BR-95). E4 Gap found CLOSED by a closure check: HTTP 409. E5 Stale version: HTTP 409.",
+           "BR-27, BR-95, BR-97"),
+    ucspec("UC-85", "Derive Research Question (WF-02)", "Project member (write access)", "A member derives a question from a team-supported gap.",
+           "The gap is TEAM_SUPPORTED and not CLOSED, with current SUPPORTING evidence.", "The research plan holds the new question with the gap version and the evidence revisions it rests on.",
+           "1. Member writes the question text. 2. System checks BR-96 and the plan version. 3. System adds the question to the research plan (FR-93).",
+           "2a. The same request is sent again with the same client key and text: the existing question is returned.",
+           "E1 Gap not TEAM_SUPPORTED: HTTP 400 (BR-96). E2 Plan already holds 20 questions: HTTP 400 (BR-96). E3 Client key reused with another text: HTTP 409. E4 Supporting evidence changed: HTTP 409.",
+           "BR-96"),
+    ucspec("UC-14", "Validate Research Gap (optional)", "Gap validation expert; gap owner", "The gap owner requests validation; the gap appears in the validation queue.",
+           "Gap is CANDIDATE, REFINED or DRAFT; " + UC14_PRE_FIX8[1], "Gap is VALIDATED, REFINED, REJECTED or still UNDER_VALIDATION.",
            "1. Owner requests validation. 2. System sets UNDER_VALIDATION. 3. Expert opens the queue and reads the evidence. 4. Expert votes VALIDATE, REJECT, REFINE_SCOPE, CHALLENGE or REQUEST_EVIDENCE. 5. System recomputes the status with quorum 2 (FR-20).",
            "4a. REFINE_SCOPE: gap becomes REFINED and the owner edits it, which resets it to CANDIDATE.",
            "E1 User without the capability: HTTP 403, no vote stored (BR-09).", "BR-09"),
@@ -442,10 +530,11 @@ for fid in sorted(FR, key=key):
     f = FR[fid]
     fr_rows.append([fid, f"**{f['title']}.** {shall(fid)}", f["actors"], ids(FR_UC.get(fid, set())), ids(FR_BR.get(fid, set())), priority(fid), acceptance(fid)])
 counts = {p: sum(1 for x in fr_rows if x[5] == p) for p in ("Must", "Should", "Could")}
-auth_rows = AUTH_FULL + NEW_AUTH3 + NEW_AUTH4 + NEW_AUTH6
+auth_rows = AUTH_FULL + NEW_AUTH3 + NEW_AUTH4 + NEW_AUTH6 + NEW_AUTH8 + NEW_AUTH9 + NEW_AUTH10 + NEW_AUTH11
 b.fill("4.3 Functional Requirements", [
     ("p", f"Priority (MoSCoW): Must = requirements of the core workflows WF-01..WF-04, of the supporting credit top-up flow and of account access ({counts['Must']}); Should = other implemented requirements ({counts['Should']}); Could = requirements verified as Partial in the code ({counts['Could']}). "
-          "Must requirements have Given/When/Then criteria; the others keep their verified acceptance criteria. Implementation status per requirement (Implemented or Partial) is unchanged from the verified version."),
+          "Must requirements have Given/When/Then criteria; the others keep their verified acceptance criteria. Implementation status per requirement (Implemented or Partial) is unchanged from the verified version, except FR-20, which became Implemented on main 63a7ea51 when verified lecturers started to receive GAP_VALIDATION. "
+          "On 08/12/2026 FR-20 moved from Must to Should because WF-02 no longer needs expert validation in the code on main 03a03b5c (team support, FR-92, and research questions, FR-93, do not depend on it); its status stays Implemented."),
     ("table", "Functional requirements", ["ID", "Requirement", "Actor", "UC", "BR", "Priority", "Acceptance criteria"], fr_rows, [8, 27, 12, 7, 7, 8, 31], 9),
     ("p", "**Common requirements.** Success and error responses use one envelope ({success, data} / {success:false, error:{code, message}}); every write route validates its input with strict schemas; identifiers are UUIDs; list endpoints are paginated (page size at most 50, 30 for the forum, 100 for admin lists); asynchronous AI work charges with an idempotency key, runs as a queued job with retries and is refunded on failure; sensitive actions are written to the audit log; web text goes through the i18n dictionaries (11 locales). Application messages MSG01..MSG45 are listed in the table at the end of this section."),
     ("p", "**Role x function matrix.** X = allowed; C = conditional (project membership or ownership, assignment, capability, verified lecturer status or community role); blank = not allowed."),
@@ -457,7 +546,11 @@ b.fill("4.3 Functional Requirements", [
 ])
 
 b.fill("4.4 Entity Lifecycle", [
-    ("p", "Three entities have lifecycles that matter to the core workflows: ReviewRequest and Submission (WF-03) and VerificationEvidence (WF-04). Each allowed and each forbidden transition below needs a test in Report 5. State diagrams for the other entities (Report, GapAnalysis, ResearchGap validation, AiPreReview, PaymentOrder, ContentReport, Project) are kept in docs/diagrams/report4."),
+    ("p", "Four entities have lifecycles that matter to the core workflows: the assessment of a ResearchGap (WF-02), ReviewRequest and Submission (WF-03) and VerificationEvidence (WF-04). Each allowed and each forbidden transition below needs a test in Report 5. The ResearchGap assessment is specified by its transition table only; no state diagram is drawn for it."),
+    ("h4", "ResearchGap assessment"),
+    ("p", "States: PROPOSED (default for a new project gap), IN_REVIEW, NEEDS_MORE_EVIDENCE, TEAM_SUPPORTED, REJECTED (database check gap_assessment_check on research_gaps.assessment_status). The assessment is separate from the expert validation status (GapValidationStatus: DRAFT, CANDIDATE, UNDER_VALIDATION, REFINED, VALIDATED, REJECTED, ARCHIVED); recording an assessment keeps REFINED and otherwise sets the validation status to CANDIDATE."),
+    ("table", "ResearchGap assessment transitions", ["From", "Event", "Guard (BR)", "To", "Actor"], GAP_LIFECYCLE11, [16, 30, 24, 16, 14]),
+    ("p", GAP_FORBIDDEN11),
     ("h4", "ReviewRequest"),
     ("p", "States: REQUESTED (sent, waiting for the reviewer), ACCEPTED, IN_REVIEW (draft saved), REVISION_REQUESTED, RESUBMITTED, COMPLETED, DECLINED, CANCELLED, EXPIRED. SUBMITTED exists in the database check but is never written."),
     ("fig", F("R4_State_ReviewRequest_a.png"), "State machine: ReviewRequest (a) request and answer", 13),
@@ -533,7 +626,11 @@ TRIG[24] = "Schedule: OPS_MONITOR_INTERVAL_MS (default 5 minutes) and OPS_DIGEST
 IO[24] = ("Live metrics, previous alert state in Redis, worker heartbeats", "Admin notifications for alert changes, worker loss and the daily digest")
 TRIG[25] = "Timer: maintenance tick of the notification worker every minute"
 IO[25] = ("Pending PayOS orders older than the expiry plus 2 minutes (oldest first)", "Orders credited, cancelled or expired")
-NSBR = {24: "BR-85", 25: "BR-81, BR-82", 21: "BR-37", 20: "BR-46", 19: "BR-29", 18: "BR-28", 1: "BR-04, BR-07", 2: "BR-07, BR-08", 9: "BR-07, BR-18", 13: "BR-16", 12: "BR-03"}
+TRIG[26] = "Schedule: TREND_FORECAST_CRON (default Monday 05:00 UTC) or administrator refresh (at most one job per hour)"
+IO[26] = ("Topic-by-year panel of the corpus", "Forecast run, ranked and flagged topics, AI explanations in TREND_FORECAST_LANGUAGES")
+TRIG[27] = "Event: user asks for research brief questions (job on the ai-jobs queue)"
+IO[27] = ("Brief topic, direction and seed papers", "Suggested research questions, or failure with a one-time refund")
+NSBR = {26: "BR-88", 27: "BR-86", 24: "BR-85", 25: "BR-81, BR-82", 21: "BR-37", 20: "BR-46", 19: "BR-29", 18: "BR-28", 1: "BR-04, BR-07", 2: "BR-07, BR-08", 9: "BR-07, BR-18", 13: "BR-16", 12: "BR-03"}
 for row in D["nsf"]:
     n = int(row[0])
     ns_rows.append([f"NS-{n:02d}", f"{row[2]} ({row[1]}): {row[3]}", TRIG[n], IO[n][0], IO[n][1], NSBR.get(n, "–")])
@@ -543,7 +640,9 @@ b.fill("4.5 Non-Screen Functions", [
 
 
 def aitab(rows):
-    return ("table", "AI feature requirement " + rows[0][1].split(" ")[0], ["Field", "Content"], rows, [24, 76])
+    aid = rows[0][1].split(" ")[0]
+    rows = [[f, c.replace("TBD", f"TBD [CẦN SỐ LIỆU: ngưỡng {aid} do nhóm chốt]", 1) if f == "Acceptance threshold" else c] for f, c in rows]
+    return ("table", "AI feature requirement " + aid, ["Field", "Content"], rows, [24, 76])
 
 
 b.fill("4.6 AI Feature Requirements", [
@@ -558,7 +657,7 @@ b.fill("4.6 AI Feature Requirements", [
     aitab([["AI feature ID and name", "AI-02 Research-gap analysis and directions"], ["Input / output", "Input: scope (topic or selected papers) and evidence. Output: candidate gaps with supporting and counter evidence, and research directions."],
            ["Acceptance threshold", "Every candidate passes the observed/expected test (GAP_UNDEREXPLORED_MAX_RATIO) and has external evidence (BR-08); quality threshold: TBD."],
            ["On error / uncertainty / timeout", "Not enough evidence: analysis failed and refunded; stuck jobs are failed after 5 min (analyzing) or 30 min (queued)."],
-           ["Human role", "Candidates need expert validation with quorum 2 (FR-20, BR-09)."], ["Data sent outside", "Scope text and paper excerpts to the LLM provider."]]),
+           ["Human role", "Candidates stay advisory until the project team reviews their evidence and records team support (FR-92, BR-95); expert validation with quorum 2 is optional (FR-20, BR-09)."], ["Data sent outside", "Scope text and paper excerpts to the LLM provider."]]),
     ("h4", "AI-03 Search re-ranking (FR-07)"),
     aitab([["AI feature ID and name", "AI-03 Opt-in LLM re-rank"], ["Input / output", "Input: query and a fixed pool of 20 candidates. Output: re-scored order."],
            ["Acceptance threshold", "TBD (ranking quality); cost 5 credits only on a cache miss (BR-05)."],
@@ -622,7 +721,7 @@ b.fill("5. User Interface Requirements", [
     ("p", "**General.** Two applications: the web application for desktop browsers and a Flutter mobile app for Android and iOS (apps/flutter_mobile) with Vietnamese and English text. The web application has 11 interface languages (de, en, es, fr, id, ja, ko, pt, ru, vi, zh); private pages need sign-in, a verified e-mail and completed onboarding; /admin is limited to administrators. "
           "Prototype: the running system at https://lumigap.io.vn is the reference; the team did not produce a Figma file. Screenshots of the main screens are in Report 4 (UI design) and Report 6, not here."),
     ("table", "Screens", ["UI ID", "Screen", "Actor", "Linked FR"], ui_rows, [8, 62, 14, 16], 9),
-    ("p", "UI-05 (Docs), UI-10 (Dashboard), UI-21 (plan review, allocation, contribution review) and UI-35 (Not found) link to no FR: they are informational or not yet specified."),
+    ("p", "UI-01 (Home), UI-05 (Docs), UI-10 (Dashboard), UI-35 (Not found) and the mobile UI-39 (Home tab) link to no FR: they are navigation or information screens that change no data. UI-21 (plan review, allocation, contribution review) is not yet specified screen by screen. UI-62 was withdrawn on main 471cffb1."),
     ("p", "**Web application.** The screen flow below is the one flow of the web application: each box is a group of screens and each arrow a link between screens of two groups. The figures after it are enlargements of the boxes, one per box, with every screen, route and route-guard condition."),
     ("fig", F("R3_ScreenFlow_0_Web_Overview.png"), "Screen flow of the web application (overview)", 16),
     ("fig", F("R3_ScreenFlow_1a_Public.png"), "Screen flow 1(a), enlargement of the web overview: public discovery and academic profiles", 11),
@@ -638,20 +737,26 @@ b.fill("5. User Interface Requirements", [
     ("fig", F("R3_ScreenFlow_Mobile.png"), "Screen flow of the mobile app", 15),
 ])
 
-ext_rows = []
-for r in D["ext"]:
-    name, proto, direc = r[0], r[1], r[2]
-    if name.startswith("Semantic Scholar"):
-        continue
-    ext_rows.append([name, proto.split(":")[0] if ":" in proto[:30] else proto.split(";")[0], proto, direc, ""])
-ext_rows.insert(0, ["Mobile app (internal client)", "HTTPS REST /api/v1 JSON; SSE for team chat", "Same requests and responses as the web client, with a JWT bearer token", "App to API", "API_BASE_URL set at build time"])
-ext_rows.insert(5, ["ORCID", "OAuth 2.0 authorization code (HTTPS); public record API", "Authorization request; ORCID iD for account linking; works, education and employment for the public-record import", "Browser and API", "Specified as FR-60 and FR-75 (section 4.3)"])
-ext_rows.append(["Push services (FCM, Expo)", "HTTPS: FCM HTTP v1 with a service account; Expo push for tokens of the former Expo app", "Push notifications to registered mobile devices", "Outbound", "Skipped when FCM_SERVICE_ACCOUNT_JSON_BASE64 is unset (FR-34)"])
-ext_rows.insert(2, ["ccf-deadlines dataset", "HTTPS GET of a YAML file (CONFERENCE_DISCOVERY_URL)", "Conference calls for papers with deadlines and CORE / CCF ranks", "Outbound", "Daily discovery in the sync worker (FR-73)"])
+# One row per external system of the context diagram (Report 1, Figure 1); "Data exchanged" uses its arrow labels.
+ext_rows = [
+    ["OpenAlex", "HTTPS REST api.openalex.org (OPENALEX_API_KEY, OPENALEX_MAILTO)", "Out: metadata queries. In: works, authors and topics metadata.", "Outbound", "Sync, ingestion, trends and gap evidence"],
+    ["ccf-deadlines dataset", "HTTPS GET of a YAML file (CONFERENCE_DISCOVERY_URL)", "In: conference deadlines and CORE / CCF ranks.", "Outbound", "Daily discovery in the sync worker (FR-73)"],
+    ["Crossref", "HTTPS GET api.crossref.org/works (polite pool, CROSSREF_MAILTO)", "Out: DOIs and references. In: work metadata and retraction notices.", "Outbound", "DOI lookup for research outputs (FR-88), manuscript integrity checks (FR-62) and the review reference checker (FR-91); off under LOCAL_CORPUS_ONLY"],
+    ["LLM providers (Gemini, Ollama, user-supplied)", "LLM and embedding APIs (gemini-embedding-2, 768 dimensions; LLM_PROVIDER gemini or ollama)", "Out: prompts and paper excerpts. In: generated text and embeddings.", "Outbound", "Per-user keys encrypted with AES-256-GCM"],
+    ["PayOS", "HTTPS API; webhook with HMAC signature to /credits/payos/webhook", "Out: payment-link request. In: signed payment-status webhook.", "Outbound and inbound", "FR-32, FR-33"],
+    ["Google OAuth / OIDC", "OAuth 2.0 / OIDC authorization code flow", "Out: sign-in request. In: identity token.", "Browser and API", "FR-04"],
+    ["ORCID", "OAuth 2.0 authorization code (HTTPS); public record API", "Out: authorization request. In: ORCID iD and public record (works, education, employment).", "Browser and API", "FR-60 and FR-75"],
+    ["SMTP e-mail server", "SMTP (EMAIL_DELIVERY_MODE disabled, log or smtp)", "Out: notification e-mails (verification, reset, invitations, mentorship and review).", "Outbound", "–"],
+    ["Push services (FCM, Expo)", "HTTPS: FCM HTTP v1 with a service account; Expo push for tokens of the former Expo app", "Out: push notifications to registered mobile devices.", "Outbound", "Skipped when FCM_SERVICE_ACCOUNT_JSON_BASE64 is unset (FR-34)"],
+    ["GitHub (optional)", "OAuth; repository sync for manuscripts", "Out and in: manuscript files.", "Outbound and inbound", "Manuscript repository sync (FR-27)"],
+    ["LibreTranslate (optional)", "HTTP API (TRANSLATION_PROVIDER disabled, libretranslate or gemini)", "Out: titles and abstracts. In: translated text.", "Outbound", "FR-09; Gemini can be used instead"],
+    ["Object storage: R2 / Cloudinary (optional)", "Cloudflare R2 (S3 API, signed URL TTL 300 s default) or Cloudinary; local disk otherwise", "Out: uploaded files. In: stored files.", "Outbound", "PDFs and evidence files"],
+]
 b.fill("6. External Interfaces", [
-    ("p", "Each row matches an arrow on the context diagram (Report 1, Figure 1), except the internal services, which are inside the system boundary."),
-    ("table", "External interfaces", ["System / device", "Interface type", "Data exchanged", "Direction", "Notes"], ext_rows, [16, 18, 40, 12, 14], 9),
-    ("p", "Semantic Scholar and Crossref API keys exist in the configuration but no application code uses them."),
+    ("p", "Each row matches one external system and its arrows on the context diagram (Report 1, Figure 1); the data column repeats the arrow labels."),
+    ("table", "External interfaces", ["System / device", "Interface type", "Data exchanged", "Direction", "Notes"], ext_rows, [16, 20, 34, 12, 18], 9),
+    ("p", "Not external interfaces: the web client (HTTPS REST /api/v1 JSON with a 1 MB body limit, 8 MB for the GitHub repository route; SSE for chat; WebSocket (Yjs) for the manuscript editor) and the mobile app (the same REST API with a JWT bearer token, API_BASE_URL set at build time) are LumiGap's own clients inside the system boundary. The AI Reviewer (FastAPI, header X-Internal-Key, timeouts 5 s for presets, 60 s for the format check and 180 s for review and pre-review) and the LaTeX compiler sidecar are internal services."),
+    ("p", "A Semantic Scholar API key exists in the configuration but no application code calls the Semantic Scholar API; papers only keep a Semantic Scholar identifier when OpenAlex provides one."),
 ])
 
 b.fill("7. Quality Requirements", [
@@ -671,7 +776,7 @@ b.fill("7. Quality Requirements", [
 
 b.fill("8. Constraints", [
     ("table", "Constraints", ["ID", "Constraint", "Source"], [
-        ["C-01", "The product is a web application with a companion mobile app for Android and iOS.", "Approved Capstone Project Register (to confirm in Report 1, section 10)"],
+        ["C-01", "The product is a web application with a companion mobile app for Android and iOS.", "Approved capstone register FA26SE004 (17/08/2026) as changed in Report 1, section 10 (one web application and a Flutter mobile app, agreed 12/09/2026, commit 3085ebbd)"],
         ["C-02", "The project is delivered in one semester (12 weeks) by five students.", "SEP490 course rules"],
         ["C-03", "Documentation follows the SEP490 templates based on ISO/IEC 29110-5-1-2:2025.", "SEP490 course rules"],
         ["C-04", "OpenAlex use follows its API policy: polite access with OPENALEX_MAILTO and an optional API key, within its rate limits.", "OpenAlex API terms"],
@@ -696,7 +801,7 @@ must_no_uc = sorted(f for f in MUST if not FR_UC.get(f))
 b.fill("9. Requirements Traceability", [
     ("p", "Every business rule traces to at least one use case and functional requirement, and to a screen where the rule has one. The columns Class/Service and Entity are added in Report 4, and the test cases in Report 5."),
     ("table", "Traceability BR -> UC -> FR -> UI", ["BR", "UC", "FR", "UI"], tr_rows, [10, 26, 34, 30], 9),
-    ("p", "Empty UI cells: BR-16 is enforced by a non-screen function (NS-13, PayOS webhook); FR-55 and FR-56 run inside the project workspace pages (UI-20, UI-21), which are not yet specified screen by screen."),
+    ("p", "Empty UI cells: BR-16 and BR-82 are enforced by non-screen functions (NS-13, PayOS webhook, and NS-25, PayOS order sweep); BR-93 (FR-90) works in the screening pages of the project workspace, which are not yet listed as their own screen; FR-55 and FR-56 run inside the project workspace pages (UI-20, UI-21), which are not yet specified screen by screen."),
     ("p", f"Functional requirements governed by no business rule ({len(uncovered_fr)}): {', '.join(uncovered_fr)}. They are traced through their use cases and screens in section 4.3 and section 5. "
           + ("Every Must requirement has a use case." if not must_no_uc else f"Must requirements without a use case: {', '.join(must_no_uc)}.")),
 ])
