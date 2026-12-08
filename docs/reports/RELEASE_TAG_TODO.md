@@ -41,7 +41,27 @@ Fill in when the tag exists:
 
 No slide mentions the tag or a repository link. Slides 21, 24, 27, 30, 36 (`main c7e109ae`), 37-45 (`main 8c530090`) and 32 (`main f6580fa7`) give the commit each figure was measured on. These are provenance and stay as they are. If you want the tag on a slide, the natural place is the footer of slide 32 or the closing slide.
 
-## 5. After editing
+## 5. Android APK (attach to the GitHub Release, do not commit it)
+
+Measured on 08/12/2026 from `C:\Users\hoang\Downloads\app-release.apk` (aapt2 and apksigner from build-tools 37.0.0):
+
+| Field | Value |
+|---|---|
+| Package / version | `com.lumigap.flutter_mobile` 1.0.0, versionCode 1 |
+| SDK | min 24 (Android 7.0), target and compile 36 |
+| ABIs | arm64-v8a, armeabi-v7a, x86_64 |
+| API built in | `https://api.lumigap.io.vn/api/v1` (production) |
+| Signature | V2, certificate `CN=Android Debug` (debug key) |
+| Size / SHA-256 | 72,049,726 bytes / `9f13c18884b393b1344316ec9be2fbdbb6f64e8a89dd4669ad807ba83bb1b9ac` |
+
+Steps when the tag exists:
+
+1. Create the GitHub Release from tag `release-1.0` and attach the APK as an asset, for example under the name `LumiGap-1.0.0-android.apk`. Put the SHA-256 above in the release notes. The file is 72 MB, so keep it out of the repository.
+2. If the APK is rebuilt before the tag, measure the new file again: `aapt2 dump badging <apk>`, `apksigner verify --print-certs <apk>`, `sha256sum <apk>`. Then update this table and `build_r6.py` line 45 (section 1, Mobile app row).
+3. Optional: sign with a release key instead of the debug key. Then update the signature in R6 (section 1 and section 2.2 C).
+4. After the release exists, add the release asset link to R6 section 1 (Mobile app row, link column) and rebuild R6 and then R7.
+
+## 6. After editing
 
 1. Rebuild in this order: R1, R2, R6, then R7 (R7 collects R1-R6): `python build_rN.py ../<Report file>.docx`.
 2. In Word, update fields and the table of contents, then export the PDF.
