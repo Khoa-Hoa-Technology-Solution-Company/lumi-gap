@@ -350,6 +350,6 @@ it('filters by specialization and technology on the backend without inventing a 
 });
 it('loads matching evidence only after a member requests it and never sends an invitation', async () => {
   mocks.mentorEvidence.mockResolvedValue({ method:'STRUCTURED_TERMS_V1',profileVisible:true,verifiedLecturer:true,topics:[],methodologies:[],mentoringNeeds:[],publications:[],identities:[],missing:['No matching evidence available.'],requestedTopics:[],requestedMethodologies:[] });
-  await mountMentorFinder(); expect(mocks.mentorEvidence).not.toHaveBeenCalled(); await click('Assess & prepare');
+  await mountMentorFinder(); expect(mocks.mentorEvidence).not.toHaveBeenCalled(); await click('View details');
   expect(mocks.mentorEvidence).toHaveBeenCalledWith('project','mentor-0','en'); expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Lecturer 1'); expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Direct evidence is insufficient to assess these needs.'); expect(document.querySelector('[role="dialog"]')?.textContent).toContain('No linked publications.'); expect(mocks.request).not.toHaveBeenCalled();
 });
