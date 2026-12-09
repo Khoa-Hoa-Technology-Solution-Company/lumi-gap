@@ -18,6 +18,8 @@ import 'package:flutter_mobile/features/home/presentation/widgets/home_header.da
 import 'package:flutter_mobile/features/home/presentation/widgets/home_recommended_list.dart';
 import 'package:flutter_mobile/features/home/presentation/widgets/home_section_frame.dart';
 import 'package:flutter_mobile/features/home/presentation/widgets/home_trend_list.dart';
+import 'package:flutter_mobile/features/mentor_workspace/data/mentor_workspace_api.dart';
+import 'package:flutter_mobile/features/mentor_workspace/presentation/mentor_home_card.dart';
 import 'package:flutter_mobile/features/trends/data/trends_api.dart';
 import 'package:flutter_mobile/features/trends/presentation/trends_screen.dart' show trendsDefaultParams;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -38,7 +40,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final trendsProvider = trendsOverviewProvider(trendsDefaultParams);
     ref
       ..invalidate(trendsProvider)
-      ..invalidate(homeResearchProvider);
+      ..invalidate(homeResearchProvider)
+      // The Lecturer Workspace card; harmless when it is not shown.
+      ..invalidate(mentorWorkspaceProvider);
     Future<bool> settle(Future<Object?> f) =>
         f.then((_) => true, onError: (Object _) => false);
     final results = await Future.wait([
@@ -165,6 +169,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           padding: const EdgeInsets.only(bottom: 24),
           children: [
             HomeHeader(name: name, go: go),
+            // Lecturers reach their workspace from the first screen.
+            const MentorHomeCard(),
             _section<HomeResearchOverview, List<HomeAttentionItem>>(
               title: context.t('To do'),
               async: research,

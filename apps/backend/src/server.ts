@@ -3,6 +3,7 @@ import { enforcePostgresOnlyRuntime } from "./infrastructure/database/postgres-o
 import { createApp } from "./app.js";
 import { connectPostgres, disconnectPostgres } from "./infrastructure/database/prisma.js";
 import { connectRedis, disconnectRedis } from "./infrastructure/redis.js";
+import { stopNotificationListener } from "./modules/notifications/notification-events.js";
 import { logger } from "./infrastructure/logger.js";
 import { cleanupVerificationEvidence } from "./modules/academic-profiles/verification-evidence-retention.service.js";
 import { getSharedHomeOverview } from "./modules/home/home.postgres.js";
@@ -66,6 +67,7 @@ async function main() {
     clearInterval(evidenceCleanupTimer);
     await disconnectPostgres();
     logger.info("postgres disconnected");
+    await stopNotificationListener();
     await disconnectRedis();
     process.exit(0);
   };

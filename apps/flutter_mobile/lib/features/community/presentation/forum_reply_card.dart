@@ -11,6 +11,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/features/academic_profiles/presentation/author_link.dart';
 import 'package:flutter_mobile/features/community/data/forum_api.dart';
 import 'package:flutter_mobile/features/community/presentation/forum_markdown.dart';
+import 'package:flutter_mobile/features/community/presentation/forum_sources.dart';
 import 'package:flutter_mobile/features/community/presentation/forum_widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -182,9 +183,11 @@ class ForumReplyCard extends StatelessWidget {
               ],
               ForumMarkdownText(
                 reply.content,
+                references: reply.references,
                 style: theme.textTheme.bodyMedium,
                 selectable: false,
               ),
+              ForumReferenceList(content: reply.content, references: reply.references, compact: true),
               const SizedBox(height: 8),
               ForumReactionBar(subjectId: reply.id, comment: true, initial: reply.reactions, enabled: !readOnly),
               if (canReply || (canAccept && !readOnly))

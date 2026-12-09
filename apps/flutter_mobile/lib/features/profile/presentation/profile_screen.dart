@@ -17,6 +17,7 @@ import 'package:flutter_mobile/core/widgets/notification_bell.dart';
 import 'package:flutter_mobile/features/auth/data/auth_models.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_mobile/features/bookmarks/data/bookmarks_api.dart';
+import 'package:flutter_mobile/features/mentor_workspace/data/mentor_workspace_api.dart';
 import 'package:flutter_mobile/features/notifications/data/notifications_api.dart';
 import 'package:flutter_mobile/features/papers/data/papers_models.dart';
 import 'package:flutter_mobile/features/profile/presentation/email_verification_banner.dart';
@@ -84,6 +85,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
     final user = authState.value;
+    final lecturerWorkspace =
+        ref.watch(lecturerWorkspaceEligibleProvider).value ?? false;
     final bookmarks = ref.watch(bookmarksProvider).value ?? [];
     final unreadNotifications = ref.watch(notificationsProvider).maybeWhen(
           data: (items) => items.where((item) => !item.isRead).length,
@@ -359,6 +362,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               : null,
                           onTap: () => unawaited(context.push('/notifications')),
                         ),
+                        // Web: the Lecturer Workspace, for verified
+                        // lecturers only (isLecturerWorkspaceEligible).
+                        if (lecturerWorkspace)
+                          LumiListRow(
+                            icon: LucideIcons.graduationCap,
+                            title: context.t('Lecturer Workspace'),
+                            onTap: () =>
+                                unawaited(context.push('/mentor-workspace')),
+                          ),
                         // Web: Workspace → Review Center.
                         LumiListRow(
                           icon: LucideIcons.clipboardPen,

@@ -57,12 +57,14 @@ final List<(String, String, String)> forumNotificationLevels = [
 ];
 
 /// The ten reactions of the web (forum-reactions.ts), in its order.
+/// Love is 😍 where the web has 🥰: 🥰 is Unicode 11, which Android 8.1
+/// cannot draw (it shows an empty box).
 final List<(String, String, String)> forumReactions = [
   ('LIKE', '❤️', tk('Like')),
   ('INSIGHTFUL', '💡', tk('Insightful')),
   ('CELEBRATE', '🎉', tk('Celebrate')),
   ('CURIOUS', '🤔', tk('Curious')),
-  ('LOVE', '🥰', tk('Love')),
+  ('LOVE', '😍', tk('Love')),
   ('LAUGH', '😂', tk('Laugh')),
   ('SURPRISED', '😮', tk('Surprised')),
   ('SAD', '😢', tk('Sad')),
@@ -117,6 +119,83 @@ class ForumPlace {
   final String slug;
 }
 
+/// The paper, research gap or project a discussion is about.
+class ForumLinkedItem {
+  const ForumLinkedItem({required this.id, required this.title, this.year});
+  static ForumLinkedItem? fromJson(Object? value) {
+    final j = jMap(value);
+    final id = jId(j);
+    final title = jStr(j['title']);
+    if (id.isEmpty || title == null) return null;
+    final year = jInt(j['publicationYear']);
+    return ForumLinkedItem(id: id, title: title, year: year > 0 ? year : null);
+  }
+
+  final String id;
+  final String title;
+  final int? year;
+}
+
+/// A source attached to a discussion or a reply.
+class ForumReference {
+  const ForumReference({
+    this.paperId,
+    this.doi,
+    this.url,
+    this.title,
+    this.authors = const [],
+    this.year,
+    this.venue,
+  });
+  factory ForumReference.fromJson(Json j) {
+    final year = jInt(j['year']);
+    return ForumReference(
+      paperId: jStr(j['paperId']),
+      doi: jStr(j['doi']),
+      url: jStr(j['url']),
+      title: jStr(j['title']),
+      authors: jStrings(j['authors']),
+      year: year > 0 ? year : null,
+      venue: jStr(j['venue']),
+    );
+  }
+
+  /// Null when the source is not a paper in LumiGap, or no longer is.
+  final String? paperId;
+  final String? doi;
+  final String? url;
+  final String? title;
+  final List<String> authors;
+  final int? year;
+  final String? venue;
+
+  /// Authors, year and venue on one line; null when none is known.
+  String? get details {
+    final parts = [
+      if (authors.isNotEmpty) authors.join(', '),
+      if (year != null) '$year',
+      ?venue,
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
+  /// The paper's page, otherwise its DOI or address; null when it has none.
+  String? get href {
+    if (paperId != null) return '/papers/${Uri.encodeComponent(paperId!)}';
+    if (doi != null) {
+      final bare = doi!.replaceFirst(RegExp(r'^https?://(dx\.)?doi\.org/', caseSensitive: false), '');
+      // `#` and `?` can be part of a DOI; encodeFull keeps them.
+      return 'https://doi.org/${Uri.encodeFull(bare).replaceAll('#', '%23').replaceAll('?', '%3F')}';
+    }
+    return url;
+  }
+}
+
+List<ForumReference> _references(Object? value) => [
+      if (value is List)
+        for (final r in value) ForumReference.fromJson(jMap(r)),
+    ];
+
 class ForumPost {
   const ForumPost({
     required this.id,
@@ -141,6 +220,10 @@ class ForumPost {
     this.acceptedCommentId,
     this.lastActivityAt,
     this.reactions = const ReactionState(),
+    this.linkedPaper,
+    this.linkedGap,
+    this.linkedProject,
+    this.references = const [],
   });
 
   factory ForumPost.fromJson(Json j) => ForumPost(
@@ -169,6 +252,10 @@ class ForumPost {
         lastActivityAt: jDate(j['lastActivityAt']),
         createdAt: jDate(j['createdAt']) ?? DateTime.fromMillisecondsSinceEpoch(0),
         reactions: ReactionState.fromJson(j),
+        linkedPaper: ForumLinkedItem.fromJson(j['linkedPaper']),
+        linkedGap: ForumLinkedItem.fromJson(j['linkedResearchGap']),
+        linkedProject: ForumLinkedItem.fromJson(j['linkedProject']),
+        references: _references(j['references']),
       );
 
   final String id;
@@ -200,6 +287,10 @@ class ForumPost {
   final DateTime? lastActivityAt;
   final DateTime createdAt;
   final ReactionState reactions;
+  final ForumLinkedItem? linkedPaper;
+  final ForumLinkedItem? linkedGap;
+  final ForumLinkedItem? linkedProject;
+  final List<ForumReference> references;
 
   bool get isLocked => locked || status == 'locked';
   bool get isUnavailable => status == 'hidden' || status == 'deleted';
@@ -225,6 +316,7 @@ class ForumReply {
     this.parentCommentId,
     this.postNumber,
     this.reactions = const ReactionState(),
+    this.references = const [],
   });
   factory ForumReply.fromJson(Json j) => ForumReply(
         id: jId(j),
@@ -237,6 +329,7 @@ class ForumReply {
         postNumber: j['postNumber'] == null ? null : jInt(j['postNumber']),
         createdAt: jDate(j['createdAt']) ?? DateTime.fromMillisecondsSinceEpoch(0),
         reactions: ReactionState.fromJson(j),
+        references: _references(j['references']),
       );
   final String id;
   final String? parentCommentId;
@@ -250,6 +343,7 @@ class ForumReply {
   final DateTime? editedAt;
   final DateTime createdAt;
   final ReactionState reactions;
+  final List<ForumReference> references;
 }
 
 class ForumCategory {

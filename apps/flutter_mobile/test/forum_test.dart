@@ -76,6 +76,24 @@ class _HostState extends State<_Host> {
 }
 
 void main() {
+  group('reactions', () {
+    test('the ten web reactions, in order, with Love shown as 😍', () {
+      expect(forumReactions.map((r) => r.$1), [
+        'LIKE', 'INSIGHTFUL', 'CELEBRATE', 'CURIOUS', 'LOVE',
+        'LAUGH', 'SURPRISED', 'SAD', 'AGREE', 'DISAGREE',
+      ]);
+      expect(forumReactions.firstWhere((r) => r.$1 == 'LOVE').$2, '😍');
+    });
+
+    test('only glyphs that Android 8.1 can draw (Unicode 8 or older)', () {
+      // Checked on an Android 8.1 phone. 🥰 (U+1F970, Unicode 11) was drawn
+      // as an empty box there; a new glyph must be checked the same way.
+      expect(forumReactions.map((r) => r.$2), [
+        '❤️', '💡', '🎉', '🤔', '😍', '😂', '😮', '😢', '👍', '👎',
+      ]);
+    });
+  });
+
   group('rules of the backend schemas', () {
     test('tags: trimmed, spaces collapsed, no duplicates', () {
       expect(parseForumTags(' NLP , nlp,  deep   learning ,, '), ['NLP', 'deep learning']);

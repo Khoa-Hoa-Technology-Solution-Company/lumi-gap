@@ -16,9 +16,9 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/academic_profiles/presentation/author_link.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_mobile/features/community/data/forum_api.dart';
-import 'package:flutter_mobile/features/community/presentation/forum_markdown.dart';
 import 'package:flutter_mobile/features/community/presentation/forum_post_actions.dart';
 import 'package:flutter_mobile/features/community/presentation/forum_reply_card.dart';
+import 'package:flutter_mobile/features/community/presentation/forum_sources.dart';
 import 'package:flutter_mobile/features/community/presentation/forum_widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -426,11 +426,7 @@ class _ForumPostScreenState extends ConsumerState<ForumPostScreen> {
                   style: secondary,
                 ),
                 const SizedBox(height: 16),
-                ForumMarkdownText(post.content, style: theme.textTheme.bodyLarge),
-                if (post.tags.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Wrap(spacing: 8, runSpacing: 6, children: [for (final t in post.tags) LumiChip(label: '#$t')]),
-                ],
+                ForumPostBody(post: post),
                 const SizedBox(height: 12),
                 ForumReactionBar(subjectId: post.id, comment: false, initial: post.reactions, enabled: !post.readOnly),
                 if (!canReply) ...[

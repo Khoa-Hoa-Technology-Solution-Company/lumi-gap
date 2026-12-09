@@ -65,6 +65,20 @@ String? mapWebHref(String href) {
       if (segments.length == 1) return '/conferences';
     case 'invitations':
       if (segments.length == 2) return '/invitations/${id(segments[1])}';
+    case 'mentor-workspace':
+      // The work queue, guided teams and invitations have a screen; the
+      // other views (messages, documents, reviews, templates) are web pages.
+      if (segments.length == 1) {
+        final q = uri.queryParameters;
+        final view = q['view'] ?? 'overview';
+        if (!_mentorAppViews.contains(view)) return null;
+        final args = {
+          'view': view,
+          if (q['status'] != null) 'status': q['status']!,
+          if (q['projectId'] != null) 'projectId': q['projectId']!,
+        };
+        return Uri(path: '/mentor-workspace', queryParameters: args).toString();
+      }
     case 'academics':
       // `/academics/:userId/summary` and `/activity` stay web pages.
       if (segments.length == 2) return '/academics/${id(segments[1])}';
@@ -96,6 +110,9 @@ Uri? webUrlFor(String href, {String origin = AppConfig.webOrigin}) {
       : origin;
   return Uri.tryParse('$base$href');
 }
+
+/// Lecturer Workspace views with a mobile screen.
+const _mentorAppViews = {'overview', 'work', 'projects', 'incoming'};
 
 /// Forum paths that are web pages, not posts.
 const _forumWebOnly = {'new', 'categories', 'moderation', 'copyright'};
@@ -157,6 +174,48 @@ Future<void> openWebHref(
   await _openInBrowser(context, ref, href);
 }
 
+/// Opens a link written by a user (a forum post or a source). A LumiGap
+/// address opens like the same path ([openWebHref]); any other http(s)
+/// address opens in the browser. Other schemes are refused.
+///
+/// Paths sent by the API (notifications, Home) keep using [openWebHref],
+/// which never opens another host.
+Future<void> openContentLink(
+  BuildContext context,
+  WidgetRef ref,
+  String href,
+) async {
+  final uri = Uri.tryParse(href.trim());
+  final isWeb =
+      uri != null &&
+      (uri.isScheme('https') || uri.isScheme('http')) &&
+      uri.host.isNotEmpty;
+  if (!isWeb) return openWebHref(context, ref, href);
+  final own = Uri.parse(AppConfig.webOrigin);
+  if (uri.port == own.port &&
+      uri.scheme == own.scheme &&
+      (uri.host == own.host || uri.host == 'www.${own.host}')) {
+    final path = Uri(
+      path: uri.path.isEmpty ? '/' : uri.path,
+      query: uri.hasQuery ? uri.query : null,
+      fragment: uri.hasFragment ? uri.fragment : null,
+    );
+    return openWebHref(context, ref, path.toString());
+  }
+  var opened = false;
+  try {
+    opened = await ref.read(urlOpenerProvider)(uri);
+  } on Object catch (_) {
+    opened = false;
+  }
+  if (!opened && context.mounted) _sayNotOpened(context);
+}
+
+void _sayNotOpened(BuildContext context) =>
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(context.t('Could not open the link.'))),
+    );
+
 Future<void> _openInBrowser(
   BuildContext context,
   WidgetRef ref,
@@ -172,11 +231,7 @@ Future<void> _openInBrowser(
     }
   }
   if (opened) webHandOffs.value++;
-  if (!opened && context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.t('Could not open the link.'))),
-    );
-  }
+  if (!opened && context.mounted) _sayNotOpened(context);
 }
 
 /// Route for a link that opened the app (`https://lumigap.io.vn/...`): web

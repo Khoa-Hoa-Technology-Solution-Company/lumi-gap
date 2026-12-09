@@ -6,6 +6,8 @@ import 'package:flutter_mobile/core/config/app_config.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/web_href.dart';
+import 'package:flutter_mobile/features/community/data/forum_api.dart';
+import 'package:flutter_mobile/features/community/data/forum_citations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -29,12 +31,16 @@ Uri? communityPostImageUrl(Uri uri) =>
 class ForumMarkdownText extends ConsumerWidget {
   const ForumMarkdownText(
     this.content, {
+    this.references = const [],
     this.style,
     this.selectable = true,
     super.key,
   });
 
   final String content;
+
+  /// The body's sources: an inline citation links to one of them.
+  final List<ForumReference> references;
 
   /// False where a long-press already opens the item's actions (a reply's
   /// sheet has "Copy"): selection would take the gesture.
@@ -46,7 +52,7 @@ class ForumMarkdownText extends ConsumerWidget {
   void _open(BuildContext context, WidgetRef ref, String? href) {
     final target = href?.trim() ?? '';
     if (target.isEmpty) return;
-    unawaited(openWebHref(context, ref, target));
+    unawaited(openContentLink(context, ref, target));
   }
 
   @override
@@ -61,6 +67,7 @@ class ForumMarkdownText extends ConsumerWidget {
       data: content,
       selectable: selectable,
       softLineBreak: true,
+      inlineSyntaxes: [ForumCitationSyntax(references)],
       onTapLink: (_, href, _) => _open(context, ref, href),
       imageBuilder: (uri, _, alt) {
         final label = (alt ?? '').trim();

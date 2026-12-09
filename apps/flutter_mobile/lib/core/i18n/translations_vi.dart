@@ -2228,4 +2228,254 @@ const Map<String, String> viTranslations = {
       'Đang chờ bạn chuyển khoản. Trang này tự cập nhật.',
   'Expires in {{time}}':
       'Hết hạn sau {{time}}',
+  'Linked research context': 'Bối cảnh nghiên cứu liên kết',
+  'Linked Paper': 'Bài báo liên kết',
+  'Linked Candidate Research Gap': 'Khoảng trống nghiên cứu ứng viên liên kết',
+  'Linked Project': 'Dự án liên kết',
+  'References': 'Tài liệu tham khảo',
+  'Academic Reference': 'Tài liệu học thuật',
+  'Needs action':
+      'Cần xử lý',
+  'Overdue':
+      'Quá hạn',
+  'Waiting for team':
+      'Chờ nhóm',
+  'Needs prerequisites':
+      'Cần bổ sung điều kiện',
+  'Not started':
+      'Chưa bắt đầu',
+  'Needs attention':
+      'Cần chú ý',
+  'No action needed from you':
+      'Chưa cần bạn xử lý',
+  'Team name A–Z':
+      'Tên nhóm A–Z',
+  'Needs action first':
+      'Cần xử lý trước',
+  'Progress update':
+      'Báo cáo tiến độ',
+  'Task proposal':
+      'Đề xuất công việc',
+  'Manuscript feedback':
+      'Góp ý bản thảo',
+  'Proposal feedback':
+      'Góp ý đề cương',
+  'Question on a shared proposal':
+      'Câu hỏi từ nhóm',
+  'Assigned task':
+      'Công việc được giao',
+  'Track revisions':
+      'Theo dõi phản hồi',
+  'View submitted feedback':
+      'Xem kết quả',
+  'View request':
+      'Xem yêu cầu',
+  'Continue feedback':
+      'Tiếp tục góp ý',
+  'Review revised manuscript':
+      'Rà soát bản chỉnh sửa',
+  'Review proposal':
+      'Góp ý đề cương',
+  'Start feedback':
+      'Bắt đầu góp ý',
+  'View discussion':
+      'Xem trao đổi',
+  'Contact the team':
+      'Trao đổi với nhóm',
+  'View blocker':
+      'Xem trở ngại',
+  'Open manuscript':
+      'Mở bản thảo',
+  'View work':
+      'Xem công việc',
+  'Could not load this workspace. Check your access and try again.':
+      'Chưa tải được không gian cố vấn. Kiểm tra quyền truy cập và thử lại.',
+  'Manage your guided teams and the work waiting for your feedback.':
+      'Quản lý nhóm nghiên cứu và các việc cần bạn phản hồi.',
+  'Work queue':
+      'Việc cần xử lý',
+  'Teams':
+      'Nhóm',
+  'Invitations':
+      'Lời mời',
+  'Lecturer Workspace':
+      'Không gian giảng viên',
+  'Selected team':
+      'Nhóm đã chọn',
+  'Remove project filter':
+      'Bỏ bộ lọc nhóm',
+  'No requests waiting for you right now':
+      'Hiện không có yêu cầu nào đang chờ bạn',
+  'No work items':
+      'Không có công việc nào',
+  'Only tasks and requests assigned to you appear here. Team tasks and notifications stay separate.':
+      'Chỉ hiển thị công việc và yêu cầu được giao cho bạn. Công việc nội bộ của nhóm và thông báo được tách riêng.',
+  'Sort teams':
+      'Sắp xếp nhóm',
+  "You're not mentoring any research team yet.":
+      'Bạn chưa hướng dẫn nhóm nghiên cứu nào.',
+  'No matching teams found.':
+      'Không tìm thấy nhóm phù hợp.',
+  'Teams appear here after a mentorship is set up.':
+      'Các nhóm sẽ xuất hiện tại đây sau khi quan hệ hướng dẫn được thiết lập.',
+  'No incoming mentorship invitations':
+      'Chưa có lời mời hướng dẫn nào',
+  'Teams can invite you from your profile when you are accepting new teams.':
+      'Các nhóm có thể mời bạn từ hồ sơ khi bạn đang nhận nhóm mới.',
+  'Waiting on team':
+      'Chờ nhóm phản hồi',
+  'Mentored projects':
+      'Dự án hướng dẫn',
+  'Invitations & connections':
+      'Lời mời & kết nối',
+  '{{count}} overdue requests':
+      '{{count}} yêu cầu đã quá hạn',
+  '{{count}} blocked items to check':
+      '{{count}} công việc đang bị chặn cần xem lại',
+  'Previous':
+      'Trang trước',
+  'Next':
+      'Trang sau',
+  'Page {{page}} / {{total}}':
+      'Trang {{page}} / {{total}}',
+  'Version {{version}}':
+      'Phiên bản {{version}}',
+  'Sent by {{name}}':
+      'Gửi bởi {{name}}',
+  'Requested by: {{name}}':
+      'Người yêu cầu: {{name}}',
+  'Created {{date}}':
+      'Tạo lúc {{date}}',
+  'Sent {{date}}':
+      'Gửi lúc {{date}}',
+  'Blocked':
+      'Đang bị chặn',
+  'Overdue {{days}}d':
+      'Quá hạn {{days}} ngày',
+  'Blocker: {{reason}}':
+      'Trở ngại: {{reason}}',
+  'This feedback task is assigned to you, but the team has not enabled access to this manuscript. You cannot read or review it yet.':
+      'Bạn đã được giao góp ý, nhưng nhóm chưa cấp quyền xem bản thảo này. Hiện bạn chưa thể đọc hoặc đánh giá nội dung.',
+  'Historical work in a closed project. No action is required.':
+      'Công việc lịch sử trong dự án đã kết thúc. Bạn không cần thao tác thêm.',
+  'Team led by {{name}} · {{count}} members':
+      'Nhóm của {{name}} · {{count}} thành viên',
+  'Updated {{date}}':
+      'Cập nhật {{date}}',
+  '1 item to handle':
+      '1 việc cần xử lý',
+  '{{count}} items to handle':
+      '{{count}} việc cần xử lý',
+  '{{count}} overdue':
+      '{{count}} quá hạn',
+  '{{count}} waiting for the team':
+      '{{count}} việc chờ nhóm phản hồi',
+  'No pending requests':
+      'Không có yêu cầu chờ',
+  'Open team':
+      'Mở nhóm',
+  'Guidance requested':
+      'Mong muốn hỗ trợ',
+  'Could not verify the current invitation. Your note is kept.':
+      'Chưa kiểm tra được lời mời hiện tại. Ghi chú của bạn vẫn được giữ.',
+  'This invitation can no longer be accepted. It may have expired, been withdrawn or lost its available position.':
+      'Không thể nhận lời mời này nữa. Lời mời có thể đã hết hạn, bị rút lại hoặc vị trí cố vấn đã thay đổi.',
+  'The invitation has changed. Review the updated introduction and permissions before confirming.':
+      'Lời mời đã thay đổi. Hãy xem lại phần giới thiệu và quyền truy cập mới trước khi xác nhận.',
+  'Accept mentorship':
+      'Chấp thuận hướng dẫn',
+  'Project access starts after acceptance':
+      'Quyền dự án chỉ có hiệu lực sau khi chấp nhận',
+  "Before acceptance, only this shared introduction, the sender's basic profile and explicitly attached files are available.":
+      'Trước khi chấp nhận, giảng viên chỉ xem được phần giới thiệu này, thông tin cơ bản của người gửi và tệp được chủ động đính kèm.',
+  'After acceptance, you can view and comment only on resources the owner shares and permissions they grant. The paper library, LaTeX source and confidential data are not automatically opened.':
+      'Sau khi chấp nhận, giảng viên chỉ được xem và góp ý trên nội dung chủ dự án chia sẻ, theo quyền được cấp. Thư viện bài báo, nguồn LaTeX và dữ liệu mật không tự động được mở.',
+  'Optional note':
+      'Ghi chú tùy chọn',
+  'Mentorship accepted':
+      'Đã nhận hướng dẫn dự án',
+  'This invitation could not be accepted':
+      'Chưa nhận được lời mời này',
+  'Decline mentorship':
+      'Từ chối hướng dẫn',
+  'Mentorship remains separate from formal academic review.':
+      'Hướng dẫn và phản biện học thuật chính thức là hai quan hệ riêng.',
+  'Mentorship declined':
+      'Đã từ chối lời mời hướng dẫn',
+  'This invitation can no longer be declined':
+      'Không thể từ chối lời mời này nữa',
+  'This invitation could not be declined':
+      'Chưa từ chối được lời mời này',
+  'Direct assignment':
+      'Giao trực tiếp',
+  'Withdrawn':
+      'Đã thu hồi',
+  'Awaiting acceptance':
+      'Chờ tiếp nhận',
+  'Needs response':
+      'Cần phản hồi',
+  'Responded':
+      'Đã có phản hồi',
+  'Informational':
+      'Cập nhật thông tin',
+  'Thread':
+      'Trao đổi',
+  'Reviewed and acknowledged progress report.':
+      'Đã xem và ghi nhận báo cáo tiến độ.',
+  'No access':
+      'Không có quyền truy cập',
+  'You no longer have mentoring access to this project.':
+      'Bạn không còn quyền hướng dẫn dự án này.',
+  'No messages yet':
+      'Chưa có tin nhắn',
+  'Start the conversation with the team.':
+      'Hãy bắt đầu trao đổi với nhóm.',
+  'You can read this conversation but not write.':
+      'Bạn có thể xem cuộc trò chuyện nhưng không thể gửi tin nhắn.',
+  'Load older messages':
+      'Xem tin nhắn cũ hơn',
+  'This item changed in the meantime. The latest version is shown.':
+      'Nội dung này vừa thay đổi. Đã hiển thị phiên bản mới nhất.',
+  'You can no longer write in this project.':
+      'Bạn không còn quyền gửi nội dung trong dự án này.',
+  '{{count}} need your response':
+      '{{count}} việc cần bạn phản hồi',
+  '{{count}} invitations':
+      '{{count}} lời mời',
+  'Guided team':
+      'Nhóm hướng dẫn',
+  'Team work':
+      'Việc của nhóm',
+  'Mentorship ended. You can read the history but not write.':
+      'Quan hệ hướng dẫn đã kết thúc. Bạn vẫn xem được lịch sử nhưng không thể gửi nội dung mới.',
+  'Team lead':
+      'Trưởng nhóm',
+  '1 member':
+      '1 thành viên',
+  'Reply sent.':
+      'Đã gửi trả lời.',
+  'Progress report marked as complete.':
+      'Đã xác nhận hoàn tất báo cáo tiến độ.',
+  'Discussion not found':
+      'Không tìm thấy trao đổi',
+  'This discussion was removed or is no longer visible to you.':
+      'Trao đổi này đã bị xoá hoặc bạn không còn quyền xem.',
+  'No replies yet':
+      'Chưa có phản hồi',
+  '1 reply':
+      '1 trả lời',
+  'Feedback for the next period (optional when acknowledging)…':
+      'Ghi nhận kết quả, góp ý cho kỳ tới (không bắt buộc nếu chỉ xác nhận đã xem)…',
+  'Write a reply…':
+      'Viết phản hồi…',
+  'Acknowledge & complete':
+      'Xác nhận đã xem & hoàn tất',
+  'You can read this discussion but not reply.':
+      'Bạn có thể xem trao đổi này nhưng không thể phản hồi.',
+  'The team answers task proposals. You can follow the result here.':
+      'Nhóm sẽ phản hồi đề xuất công việc. Bạn theo dõi kết quả tại đây.',
+  'Replies on shared documents are written on the web.':
+      'Phản hồi trên tài liệu được chia sẻ thực hiện trên web.',
+  'This discussion is closed.':
+      'Trao đổi này đã đóng.',
 };

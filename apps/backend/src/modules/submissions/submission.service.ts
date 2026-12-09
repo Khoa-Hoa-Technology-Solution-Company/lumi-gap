@@ -34,6 +34,7 @@ import { lockProjectAccounts } from "../projects/project-transaction.js";
 import { mentorManuscriptService } from "./mentor-manuscript.service.js";
 import { assertVerifiedAttributionForPublish } from "../workspaces/manuscript-attribution.service.js";
 import type { MentorManuscriptSendInput } from "@trend/shared-types";
+import { announceNotification } from "../notifications/notification-events.js";
 
 type UploadedPdf = { buffer: Buffer; originalname: string; size: number };
 /** Job name on the ai-jobs queue that runs one AI pre-review. */
@@ -534,13 +535,14 @@ async function syncRevisionWithMentorWorkflow(
       },
     });
     try {
-      await tx.notification.create({
+      const row = await tx.notification.create({
         data: {
           userId: mentorId,
           type: "SUBMISSION_REVISED",
           ...notificationText("submissions.revised", { revision: newRevision.revisionNumber, title: submission.title }),
         },
       });
+      await announceNotification(tx, row);
     } catch {
       // Non-fatal
     }
