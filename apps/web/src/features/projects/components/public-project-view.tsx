@@ -35,6 +35,13 @@ export function PublicProjectView({ project }: { project: IProject }) {
       ? [project.researchField]
       : [];
   const date = new Intl.DateTimeFormat(language, { dateStyle: "medium" });
+  const formatPublicDate = (value?: string | null) => {
+    if (!value) return null;
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? date.format(new Date(parsed)) : null;
+  };
+  const createdDateLabel = formatPublicDate(project.createdAt);
+  const completedDateLabel = formatPublicDate(research?.completedAt);
   const rosterGroups = research
     ? [
         {
@@ -97,19 +104,23 @@ export function PublicProjectView({ project }: { project: IProject }) {
               <span className="project-status-tag" data-status={project.status}>
                 {t(PROJECT_STATUS_LABELS[project.status] ?? project.status)}
               </span>
-              <span aria-hidden>·</span>
-              <span className="inline-flex items-center gap-1 tabular-nums">
-                <CalendarDays className="size-3.5" aria-hidden />
-                <time dateTime={project.createdAt}>{date.format(new Date(project.createdAt))}</time>
-                {research?.completedAt && (
-                  <>
-                    <span aria-hidden>–</span>
-                    <time dateTime={research.completedAt}>
-                      {date.format(new Date(research.completedAt))}
-                    </time>
-                  </>
-                )}
-              </span>
+              {createdDateLabel && (
+                <>
+                  <span aria-hidden>·</span>
+                  <span className="inline-flex items-center gap-1 tabular-nums">
+                    <CalendarDays className="size-3.5" aria-hidden />
+                    <time dateTime={project.createdAt}>{createdDateLabel}</time>
+                    {completedDateLabel && research?.completedAt && (
+                      <>
+                        <span aria-hidden>–</span>
+                        <time dateTime={research.completedAt}>
+                          {completedDateLabel}
+                        </time>
+                      </>
+                    )}
+                  </span>
+                </>
+              )}
             </div>
 
             <Button
