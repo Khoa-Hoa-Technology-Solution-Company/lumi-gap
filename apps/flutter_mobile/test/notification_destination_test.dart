@@ -11,6 +11,7 @@ AppNotification _n(
   String? paperId,
   String? mentorAccessId,
   String? mentorFeedbackId,
+  String? mentorChatRecipient,
   String? mentorshipRequestId,
   String? verificationRequestId,
   String? orcidRecoveryRequestId,
@@ -35,6 +36,7 @@ AppNotification _n(
   paperId: paperId,
   mentorAccessId: mentorAccessId,
   mentorFeedbackId: mentorFeedbackId,
+  mentorChatRecipient: mentorChatRecipient,
   mentorshipRequestId: mentorshipRequestId,
   verificationRequestId: verificationRequestId,
   orcidRecoveryRequestId: orcidRecoveryRequestId,
@@ -55,6 +57,135 @@ String? _d(AppNotification n, {bool admin = false}) =>
 /// The cases of the web `notification-destination.test.ts`, same inputs and
 /// expected paths, so both clients send a notification to the same place.
 void main() {
+  test('a lecturer chat message opens the lecturer chat, not the project', () {
+    final n = _n(
+      'MENTOR_CHAT_MESSAGE',
+      kind: 'project',
+      target: 'p1',
+      mentorAccessId: 'a1',
+      mentorFeedbackId: 'f1',
+      mentorChatRecipient: 'mentor',
+    );
+    final href = _d(n)!;
+    expect(
+      Uri.parse('http://localhost$href').queryParameters,
+      {'view': 'messages', 'projectId': 'p1', 'mentorAccess': 'a1'},
+    );
+    expect(notificationAppRoute(href), '/mentor-workspace/projects/p1/chat');
+  });
+
+  test('a team chat message opens the project mentor channel', () {
+    final href = _d(
+      _n(
+        'MENTOR_CHAT_MESSAGE',
+        kind: 'project',
+        target: 'p1',
+        mentorAccessId: 'a1',
+        mentorFeedbackId: 'f1',
+        mentorChatRecipient: 'team',
+      ),
+    )!;
+    final uri = Uri.parse('http://localhost$href');
+    expect(uri.path, '/projects/p1');
+    expect(uri.queryParameters, {
+      'tab': 'chat',
+      'channel': 'mentors',
+      'mentorAccess': 'a1',
+      'guidance': '0',
+      'guidanceSection': 'messages',
+    });
+    expect(notificationAppRoute(href), '/project/p1');
+  });
+
+  group('for the person who opens it', () {
+    AppNotification guidance({
+      String type = 'MENTOR_GUIDANCE_UPDATED',
+      String? recipient,
+    }) => _n(
+      type,
+      kind: 'project',
+      target: 'p1',
+      mentorAccessId: 'a1',
+      mentorFeedbackId: 'f1',
+      mentorChatRecipient: recipient,
+    );
+    Future<String?> open(
+      AppNotification n,
+      Future<bool> Function(String) guides,
+    ) => notificationDestinationFor(n, isAdmin: false, guides: guides);
+
+    test('a lecturer guiding the project opens their view of it', () async {
+      final href = await open(guidance(), (id) async => id == 'p1');
+      expect(href, '/mentor-workspace?view=project&projectId=p1');
+      expect(notificationAppRoute(href!), '/mentor-workspace/projects/p1');
+    });
+
+    test('an older chat message opens the lecturer chat', () async {
+      final href = await open(
+        guidance(type: 'MENTOR_CHAT_MESSAGE'),
+        (_) async => true,
+      );
+      expect(notificationAppRoute(href!), '/mentor-workspace/projects/p1/chat');
+    });
+
+    test('a team member keeps the web destination', () async {
+      final n = guidance();
+      expect(await open(n, (_) async => false), _d(n));
+    });
+
+    test('a failed lookup keeps the web destination', () async {
+      final n = guidance();
+      expect(await open(n, (_) async => throw Exception('offline')), _d(n));
+    });
+
+    test(
+      'no lookup when the recipient is known or the type is not guidance',
+      () async {
+        var asked = 0;
+        Future<bool> guides(String _) async {
+          asked++;
+          return true;
+        }
+
+        await open(
+          guidance(type: 'MENTOR_CHAT_MESSAGE', recipient: 'team'),
+          guides,
+        );
+        await open(
+          guidance(type: 'MENTOR_CHAT_MESSAGE', recipient: 'mentor'),
+          guides,
+        );
+        await open(_n('PROJECT_UPDATE', kind: 'project', target: 'p1'), guides);
+        expect(asked, 0);
+      },
+    );
+  });
+
+  test(
+    'the chat recipient is read from the API and unknown values ignored',
+    () {
+      Map<String, dynamic> json(Object? r) => {
+        'id': 'n1',
+        'title': 't',
+        'message': 'm',
+        'mentorChatRecipient': r,
+      };
+      expect(
+        AppNotification.fromJson(json('mentor')).mentorChatRecipient,
+        'mentor',
+      );
+      expect(
+        AppNotification.fromJson(json('team')).mentorChatRecipient,
+        'team',
+      );
+      expect(
+        AppNotification.fromJson(json('admin')).mentorChatRecipient,
+        isNull,
+      );
+      expect(AppNotification.fromJson(json(null)).mentorChatRecipient, isNull);
+    },
+  );
+
   test('guidance thread and mentor', () {
     final href = _d(
       _n(

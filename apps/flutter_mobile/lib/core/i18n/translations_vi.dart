@@ -2478,4 +2478,17 @@ const Map<String, String> viTranslations = {
       'Phản hồi trên tài liệu được chia sẻ thực hiện trên web.',
   'This discussion is closed.':
       'Trao đổi này đã đóng.',
+  'Public': 'Công khai',
+  'Private': 'Riêng tư',
+  'Profile visibility': 'Quyền hiển thị',
+  'LumiGap members': 'Thành viên LumiGap',
+  'Academic Biography': 'Tiểu sử học thuật',
+  'Edit academic profile': 'Sửa hồ sơ học thuật',
+  'Show in researcher search': 'Hiển thị trong tìm kiếm nhà nghiên cứu',
+  'Allow collaboration requests': 'Cho phép yêu cầu hợp tác',
+  'Biography is too long.': 'Tiểu sử quá dài.',
+  '{{count}} / {{max}} words': '{{count}} / {{max}} từ',
+  'Visibility only determines who can view this profile.': 'Quyền hiển thị chỉ quyết định ai được xem hồ sơ này.',
+  'Let other members contact you about collaboration.': 'Cho phép thành viên khác liên hệ với bạn để hợp tác.',
+  'Affiliation, research focus, links and availability are edited on the web.': 'Đơn vị, hướng nghiên cứu, liên kết và lịch nhận hướng dẫn được chỉnh trên web.',
 };

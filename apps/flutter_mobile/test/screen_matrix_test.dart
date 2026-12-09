@@ -5,7 +5,9 @@ import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/router/web_only_page_screen.dart';
 import 'package:flutter_mobile/core/theme/app_theme.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
+import 'package:flutter_mobile/features/academic_profiles/data/my_academic_profile_api.dart';
 import 'package:flutter_mobile/features/academic_profiles/data/public_profile_api.dart';
+import 'package:flutter_mobile/features/academic_profiles/presentation/academic_profile_edit_screen.dart';
 import 'package:flutter_mobile/features/academic_profiles/presentation/public_profile_screen.dart';
 import 'package:flutter_mobile/features/admin/data/admin_api.dart';
 import 'package:flutter_mobile/features/admin/presentation/admin_sync_screen.dart';
@@ -518,6 +520,21 @@ final List<_Case> _cases = [
     () => const ConferencesScreen(),
     user: _user(),
     overrides: [conferencesApiProvider.overrideWithValue(_ConferencesApi())],
+  ),
+  _Case(
+    'edit academic profile',
+    () => const AcademicProfileEditScreen(),
+    user: _user(),
+    overrides: [
+      myAcademicBasicsProvider.overrideWith(
+        (ref) async => const MyAcademicBasics(
+          biography: 'Giảng viên Kỹ thuật phần mềm, quan tâm kiểm thử tự động.',
+          visibility: ProfileVisibility.membersOnly,
+          showInResearcherSearch: true,
+          allowCollaborationRequests: false,
+        ),
+      ),
+    ],
   ),
   _Case(
     'public academic profile',

@@ -137,6 +137,14 @@ String? notificationDestination(AppNotification n, {required bool isAdmin}) {
       mentorFeedback != null) {
     return '/projects/${e(target)}?${query({'tab': 'chat', 'channel': 'mentors', 'guidance': '1', 'mentorAccess': mentorAccess, 'feedback': mentorFeedback})}';
   }
+  if (type == 'MENTOR_CHAT_MESSAGE' && target != null && mentorAccess != null) {
+    if (n.mentorChatRecipient == 'mentor') {
+      return '/mentor-workspace?${query({'view': 'messages', 'projectId': target, 'mentorAccess': mentorAccess})}';
+    }
+    if (n.mentorChatRecipient == 'team') {
+      return '/projects/${e(target)}?${query({'tab': 'chat', 'channel': 'mentors', 'mentorAccess': mentorAccess, 'guidance': '0', 'guidanceSection': 'messages'})}';
+    }
+  }
   if (type == 'MENTORSHIP_APPLICATION_UPDATE') {
     return '/academic-support?view=outgoing';
   }
@@ -258,6 +266,37 @@ String? notificationDestination(AppNotification n, {required bool isAdmin}) {
 
 /// The app screen for a destination, or null when it is a web page.
 String? notificationAppRoute(String destination) => mapWebHref(destination);
+
+/// [notificationDestination] for the person who opens it. A lecturer
+/// guiding the project is sent to their Lecturer Workspace view of it (the
+/// web project page shows guides a mentor view; the phone's project screen
+/// is for team members only and would not load). [guides] asks whether the
+/// signed-in user guides a project; it is only called for guidance and chat
+/// notifications that do not already say who they were sent to. If it
+/// fails, the web destination is kept.
+Future<String?> notificationDestinationFor(
+  AppNotification n, {
+  required bool isAdmin,
+  required Future<bool> Function(String projectId) guides,
+}) async {
+  final destination = notificationDestination(n, isAdmin: isAdmin);
+  final type = n.type ?? '';
+  final project = _present(n.targetId);
+  if ((type != 'MENTOR_GUIDANCE_UPDATED' && type != 'MENTOR_CHAT_MESSAGE') ||
+      n.targetKind != 'project' ||
+      project == null ||
+      _present(n.mentorAccessId) == null ||
+      n.mentorChatRecipient != null) {
+    return destination;
+  }
+  try {
+    if (!await guides(project)) return destination;
+  } on Object catch (_) {
+    return destination;
+  }
+  final view = type == 'MENTOR_CHAT_MESSAGE' ? 'messages' : 'project';
+  return '/mentor-workspace?${Uri(queryParameters: {'view': view, 'projectId': project}).query}';
+}
 
 String? _present(String? value) =>
     value == null || value.trim().isEmpty ? null : value;

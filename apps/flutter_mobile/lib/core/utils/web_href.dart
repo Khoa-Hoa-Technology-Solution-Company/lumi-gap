@@ -67,10 +67,20 @@ String? mapWebHref(String href) {
       if (segments.length == 2) return '/invitations/${id(segments[1])}';
     case 'mentor-workspace':
       // The work queue, guided teams and invitations have a screen; the
-      // other views (messages, documents, reviews, templates) are web pages.
+      // other views (documents, reviews, templates) are web pages.
       if (segments.length == 1) {
         final q = uri.queryParameters;
         final view = q['view'] ?? 'overview';
+        // One guided team, and its chat with the lecturer, have a screen.
+        final project = q['projectId'];
+        if (project != null && project.isNotEmpty) {
+          if (view == 'messages') {
+            return '/mentor-workspace/projects/${id(project)}/chat';
+          }
+          if (view == 'project') {
+            return '/mentor-workspace/projects/${id(project)}';
+          }
+        }
         if (!_mentorAppViews.contains(view)) return null;
         final args = {
           'view': view,
