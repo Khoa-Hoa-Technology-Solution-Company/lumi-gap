@@ -65,6 +65,20 @@ String? mapWebHref(String href) {
       if (segments.length == 1) return '/conferences';
     case 'invitations':
       if (segments.length == 2) return '/invitations/${id(segments[1])}';
+    case 'mentor-workspace':
+      // The work queue, guided teams and invitations have a screen; the
+      // other views (messages, documents, reviews, templates) are web pages.
+      if (segments.length == 1) {
+        final q = uri.queryParameters;
+        final view = q['view'] ?? 'overview';
+        if (!_mentorAppViews.contains(view)) return null;
+        final args = {
+          'view': view,
+          if (q['status'] != null) 'status': q['status']!,
+          if (q['projectId'] != null) 'projectId': q['projectId']!,
+        };
+        return Uri(path: '/mentor-workspace', queryParameters: args).toString();
+      }
     case 'academics':
       // `/academics/:userId/summary` and `/activity` stay web pages.
       if (segments.length == 2) return '/academics/${id(segments[1])}';
@@ -96,6 +110,9 @@ Uri? webUrlFor(String href, {String origin = AppConfig.webOrigin}) {
       : origin;
   return Uri.tryParse('$base$href');
 }
+
+/// Lecturer Workspace views with a mobile screen.
+const _mentorAppViews = {'overview', 'work', 'projects', 'incoming'};
 
 /// Forum paths that are web pages, not posts.
 const _forumWebOnly = {'new', 'categories', 'moderation', 'copyright'};

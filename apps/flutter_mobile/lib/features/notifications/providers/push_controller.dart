@@ -10,6 +10,7 @@ import 'package:flutter_mobile/features/notifications/data/notifications_api.dar
 import 'package:flutter_mobile/features/notifications/data/push_messaging.dart';
 import 'package:flutter_mobile/features/notifications/data/push_registration.dart';
 import 'package:flutter_mobile/features/notifications/domain/notification_destination.dart';
+import 'package:flutter_mobile/features/notifications/providers/live_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -136,6 +137,13 @@ class PushController extends Notifier<PushState> {
         // Offline: the push data alone still leads somewhere sensible.
       }
     }
+    await openStored(item);
+  }
+
+  /// Opens what a notification is about and marks it read: a tapped push,
+  /// or the banner of a live notification.
+  Future<void> openStored(AppNotification item) async {
+    final user = ref.read(currentUserProvider);
     final destination = notificationDestination(item, isAdmin: user?.role == UserRole.admin);
     final route = destination == null ? '/notifications' : notificationAppRoute(destination) ?? destination;
     unawaited(ref.read(routerProvider).push(route));
@@ -148,6 +156,8 @@ class PushController extends Notifier<PushState> {
   void _showForeground(PushMessage message) {
     ref.invalidate(notificationsProvider);
     final title = message.title;
+    // The live stream may have shown this one already.
+    if (!ref.read(liveNotificationsProvider.notifier).markShown(message.data['notificationId'] ?? '')) return;
     final messenger = appScaffoldMessengerKey.currentState;
     final context = appScaffoldMessengerKey.currentContext;
     if (title == null || title.isEmpty || messenger == null || context == null) return;

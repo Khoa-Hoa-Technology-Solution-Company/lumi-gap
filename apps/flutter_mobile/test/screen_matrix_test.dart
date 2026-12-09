@@ -35,6 +35,12 @@ import 'package:flutter_mobile/features/gaps/presentation/gaps_screen.dart';
 import 'package:flutter_mobile/features/home/data/home_api.dart';
 import 'package:flutter_mobile/features/home/data/home_models.dart';
 import 'package:flutter_mobile/features/home/presentation/home_screen.dart';
+import 'package:flutter_mobile/features/mentor_workspace/data/mentor_access_api.dart';
+import 'package:flutter_mobile/features/mentor_workspace/data/mentor_workspace_api.dart';
+import 'package:flutter_mobile/features/mentor_workspace/presentation/mentor_chat_screen.dart';
+import 'package:flutter_mobile/features/mentor_workspace/presentation/mentor_project_screen.dart';
+import 'package:flutter_mobile/features/mentor_workspace/presentation/mentor_thread_screen.dart';
+import 'package:flutter_mobile/features/mentor_workspace/presentation/mentor_workspace_screen.dart';
 import 'package:flutter_mobile/features/notifications/data/notifications_api.dart';
 import 'package:flutter_mobile/features/notifications/presentation/notifications_screen.dart';
 import 'package:flutter_mobile/features/papers/data/papers_api.dart';
@@ -225,6 +231,134 @@ List<Override> _common(
     (ref) async => HomeResearchOverview.fromJson(const {}),
   ),
 ];
+
+/// A lecturer with overdue, blocked and long-titled work (web data shape).
+final Map<String, dynamic> _mentorWorkspace = {
+  'items': [
+    for (final (kind, status, guidance) in [
+      ('MENTOR_QUESTION', 'TODO', 'CHECK_IN'),
+      ('MANUSCRIPT_REVIEW', 'IN_PROGRESS', null),
+      ('TASK', 'BLOCKED', null),
+    ])
+      {
+        'id': '$kind:1',
+        'kind': kind,
+        'title': _longTitle,
+        'description':
+            'Kết quả đạt được: đã thu thập dữ liệu · Khó khăn: cần góp ý phương pháp đánh giá',
+        'projectId': 'p1',
+        'projectTitle': _longTitle,
+        'sender': 'Nguyễn Thị Phương Thảo',
+        'status': status,
+        'needsAction': true,
+        'overdue': status == 'BLOCKED',
+        'blocked': status == 'BLOCKED',
+        'blockedReason': status == 'BLOCKED'
+            ? 'Nhóm chưa chia sẻ bản thảo'
+            : null,
+        'dueAt': '2026-12-01T00:00:00.000Z',
+        'sentAt': '2026-12-07T16:01:00.000Z',
+        'version': 2,
+        'href': '/projects/p1?tab=tasks',
+        'action': 'RESPOND',
+        'guidanceType': guidance,
+      },
+  ],
+  'facets': {
+    'ALL': 120,
+    'ACTIONABLE': 45,
+    'OVERDUE': 3,
+    'WAITING': 12,
+    'DONE': 60,
+  },
+  'meta': {'page': 1, 'pageSize': 20, 'total': 45, 'totalPages': 3},
+  'projects': [
+    {
+      'id': 'p1',
+      'title': _longTitle,
+      'researchField': 'Mạng máy tính và truyền thông dữ liệu',
+      'teamLead': 'Nguyễn Thị Phương Thảo',
+      'teamSize': 5,
+      'pendingCount': 12,
+      'overdueCount': 3,
+      'waitingCount': 4,
+      'updatedAt': '2026-12-07T10:00:00.000Z',
+    },
+  ],
+  'projectFacets': {'ALL': 14, 'ATTENTION': 9, 'NO_PENDING': 5},
+  'projectMeta': {'page': 1, 'pageSize': 20, 'total': 14, 'totalPages': 1},
+  'projectOptions': [
+    {'id': 'p1', 'title': _longTitle},
+  ],
+  'summary': {
+    'projects': 14,
+    'needsResponse': 45,
+    'overdue': 3,
+    'blocked': 2,
+    'invitations': 2,
+    'waiting': 12,
+  },
+};
+
+final MentorAccess _mentorAccess = MentorAccess.fromWorkspace({
+  'viewerId': 'm1',
+  'projectId': 'p9',
+  'title': _longTitle,
+  'basics': {
+    'summary':
+        'Đánh giá hiệu năng cơ chế xác thực khi chuyển từ môi trường thử nghiệm sang triển khai thực tế với nhiều thiết bị.',
+    'researchField': 'Computer Networks and Communications',
+    'team': [
+      {'name': 'Nguyễn Thị Phương Thảo Trần Lê', 'role': 'OWNER'},
+      {'name': 'Lê Anh Hòa', 'role': 'MEMBER'},
+    ],
+  },
+  'policies': [
+    {
+      'mentorId': 'm1',
+      'policy': {
+        'id': 'a1',
+        'effective': true,
+        'permissions': ['MENTOR_CHAT'],
+      },
+    },
+  ],
+})!;
+
+MentorFeedback _mentorMessage(
+  String id, {
+  bool mentor = false,
+  String? reply,
+}) => MentorFeedback.fromJson({
+  'id': id,
+  'replyToId': reply,
+  'kind': 'MESSAGE',
+  'body': mentor
+      ? 'Nhóm nên bổ sung số liệu đo độ trễ ở cả hai môi trường trước buổi họp tuần sau, kèm giải thích các khác biệt.'
+      : 'Báo cáo tiến độ 07/12/2026\n\nKết quả đạt được: hoàn thành khảo sát tài liệu và dựng môi trường thử nghiệm.\n\nKhó khăn: thiếu thiết bị thật để đo.',
+  'status': 'PENDING',
+  'version': 1,
+  'createdAt': '2026-12-07T16:01:47.067Z',
+  'authorName': mentor ? 'Nguyễn Đức Hoàng' : 'Nguyễn Thị Phương Thảo Trần Lê',
+  'mentor': mentor,
+  'awaitingResponse': !mentor,
+  if (!mentor && reply == null)
+    'guidance': {
+      'type': 'CHECK_IN',
+      'title': 'Báo cáo tiến độ 07/12/2026 của nhóm nghiên cứu xác thực',
+    },
+});
+
+final Map<String, dynamic> _mentorInvitation = {
+  'id': 'r1',
+  'projectId': 'p9',
+  'project': {'title': _longTitle},
+  'requestedBy': {'fullName': 'Nguyễn Thị Phương Thảo'},
+  'message': 'Nhóm mong thầy/cô góp ý phương pháp đánh giá và phạm vi đề tài.',
+  'createdAt': '2026-12-08T10:00:00.000Z',
+  'expiresAt': '2026-12-22T10:00:00.000Z',
+  'actions': {'accept': true, 'decline': true},
+};
 
 class _Case {
   const _Case(
@@ -441,7 +575,12 @@ final List<_Case> _cases = [
     overrides: [
       creditsApiProvider.overrideWithValue(
         FakeCreditsApi(
-          summaryValue: const CreditSummary(balance: 1234567, spent: 98765, purchased: 1000000, rewardsAndRefunds: 4321),
+          summaryValue: const CreditSummary(
+            balance: 1234567,
+            spent: 98765,
+            purchased: 1000000,
+            rewardsAndRefunds: 4321,
+          ),
           pages: {
             CreditFilter.all: [
               [
@@ -570,6 +709,61 @@ final List<_Case> _cases = [
     ),
     user: _user(),
     overrides: [forumApiProvider.overrideWithValue(FakeForumApi())],
+  ),
+  for (final view in MentorView.values)
+    _Case(
+      'lecturer workspace (${view.name})',
+      () => MentorWorkspaceScreen(initialView: view),
+      user: _user(),
+      overrides: [
+        mentorWorkspaceProvider.overrideWith(
+          (ref, q) async => MentorWorkspaceData.fromJson(_mentorWorkspace),
+        ),
+        mentorInvitationsProvider.overrideWith(
+          (ref) async => [MentorshipInvitation.fromJson(_mentorInvitation)],
+        ),
+      ],
+    ),
+  _Case(
+    'lecturer guidance thread',
+    () => const MentorThreadScreen(projectId: 'p9', rootId: 'f1'),
+    user: _user(),
+    overrides: [
+      mentorThreadProvider.overrideWith(
+        (ref, k) async => (
+          access: _mentorAccess,
+          thread: MentorThread(
+            root: _mentorMessage('f1'),
+            replies: [_mentorMessage('r1', mentor: true, reply: 'f1')],
+          ),
+        ),
+      ),
+    ],
+  ),
+  _Case(
+    'lecturer team chat',
+    () => const MentorChatScreen(projectId: 'p9'),
+    user: _user(),
+    overrides: [
+      mentorChatProvider.overrideWith(
+        (ref, k) async => (
+          access: _mentorAccess,
+          items: [
+            _mentorMessage('x1', reply: 'none'),
+            _mentorMessage('x2', mentor: true),
+          ],
+          hasMore: true,
+        ),
+      ),
+    ],
+  ),
+  _Case(
+    'lecturer guided team',
+    () => const MentorProjectScreen(projectId: 'p9'),
+    user: _user(),
+    overrides: [
+      mentorAccessProvider.overrideWith((ref, id) async => _mentorAccess),
+    ],
   ),
   _Case(
     'review center',

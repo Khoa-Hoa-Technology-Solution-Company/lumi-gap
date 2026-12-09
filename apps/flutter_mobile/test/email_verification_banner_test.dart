@@ -8,6 +8,7 @@ import 'package:flutter_mobile/features/auth/data/auth_api.dart';
 import 'package:flutter_mobile/features/auth/data/auth_models.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_mobile/features/bookmarks/data/bookmarks_api.dart';
+import 'package:flutter_mobile/features/mentor_workspace/data/mentor_workspace_api.dart';
 import 'package:flutter_mobile/features/notifications/data/notifications_api.dart';
 import 'package:flutter_mobile/features/profile/presentation/email_verification_banner.dart';
 import 'package:flutter_mobile/features/profile/presentation/profile_screen.dart';
@@ -100,7 +101,7 @@ void main() {
     testWidgets('ProfileScreen shows the banner only for an unverified user', (
       tester,
     ) async {
-      Future<void> pumpProfile(User user) async {
+      Future<void> pumpProfile(User user, {bool lecturer = false}) async {
         await tester.pumpWidget(const SizedBox());
         await tester.pumpWidget(
           ProviderScope(
@@ -115,6 +116,9 @@ void main() {
               bookmarksProvider.overrideWith((ref) async => <Bookmark>[]),
               reportsProvider.overrideWith(
                 (ref, params) async => const ReportsList(reports: [], total: 0),
+              ),
+              lecturerWorkspaceEligibleProvider.overrideWith(
+                (ref) async => lecturer,
               ),
             ],
             child: MaterialApp(
@@ -139,7 +143,7 @@ void main() {
     testWidgets('ProfileScreen hides My papers from administrators, as the web does', (
       tester,
     ) async {
-      Future<void> pumpProfile(User user) async {
+      Future<void> pumpProfile(User user, {bool lecturer = false}) async {
         await tester.pumpWidget(const SizedBox());
         await tester.pumpWidget(
           ProviderScope(
@@ -154,6 +158,9 @@ void main() {
               bookmarksProvider.overrideWith((ref) async => <Bookmark>[]),
               reportsProvider.overrideWith(
                 (ref, params) async => const ReportsList(reports: [], total: 0),
+              ),
+              lecturerWorkspaceEligibleProvider.overrideWith(
+                (ref) async => lecturer,
               ),
             ],
             child: MaterialApp(
@@ -173,6 +180,14 @@ void main() {
       expect(find.text('My papers', skipOffstage: false), findsOneWidget);
       await pumpProfile(verified.copyWith(role: UserRole.admin));
       expect(find.text('My papers', skipOffstage: false), findsNothing);
+      // The Lecturer Workspace row is for eligible lecturers only.
+      expect(find.text('Lecturer Workspace', skipOffstage: false), findsNothing);
+      await pumpProfile(verified, lecturer: true);
+      await tester.pump();
+      expect(
+        find.text('Lecturer Workspace', skipOffstage: false),
+        findsOneWidget,
+      );
     });
   });
 

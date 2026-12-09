@@ -23,6 +23,10 @@ import 'package:flutter_mobile/features/explore/presentation/explore_screen.dart
 import 'package:flutter_mobile/features/gaps/presentation/gaps_screen.dart';
 import 'package:flutter_mobile/features/home/presentation/app_shell_screen.dart';
 import 'package:flutter_mobile/features/home/presentation/home_screen.dart';
+import 'package:flutter_mobile/features/mentor_workspace/presentation/mentor_chat_screen.dart';
+import 'package:flutter_mobile/features/mentor_workspace/presentation/mentor_project_screen.dart';
+import 'package:flutter_mobile/features/mentor_workspace/presentation/mentor_thread_screen.dart';
+import 'package:flutter_mobile/features/mentor_workspace/presentation/mentor_workspace_screen.dart';
 import 'package:flutter_mobile/features/notifications/presentation/notifications_screen.dart';
 import 'package:flutter_mobile/features/papers/presentation/my_papers_screen.dart';
 import 'package:flutter_mobile/features/papers/presentation/paper_detail_screen.dart';
@@ -357,6 +361,45 @@ PublicProfileScreen(
         name: 'community_detail',
         builder: (context, state) =>
             CommunityDetailScreen(slug: state.pathParameters['slug']!),
+      ),
+      GoRoute(
+        path: '/mentor-workspace',
+        name: 'mentor_workspace',
+        builder: (context, state) {
+          final q = state.uri.queryParameters;
+          return MentorWorkspaceScreen(
+            key: ValueKey(state.uri.query),
+            initialView: mentorViewFrom(q['view']),
+            initialStatus: q['status'],
+            initialProjectId: q['projectId'],
+          );
+        },
+        routes: [
+          GoRoute(
+            path: 'projects/:projectId',
+            name: 'mentor_project',
+            builder: (context, state) => MentorProjectScreen(
+              projectId: state.pathParameters['projectId']!,
+            ),
+            routes: [
+              GoRoute(
+                path: 'chat',
+                name: 'mentor_chat',
+                builder: (context, state) => MentorChatScreen(
+                  projectId: state.pathParameters['projectId']!,
+                ),
+              ),
+              GoRoute(
+                path: 'threads/:rootId',
+                name: 'mentor_thread',
+                builder: (context, state) => MentorThreadScreen(
+                  projectId: state.pathParameters['projectId']!,
+                  rootId: state.pathParameters['rootId']!,
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
       GoRoute(
         path: '/reviews',

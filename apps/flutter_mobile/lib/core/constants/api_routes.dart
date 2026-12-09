@@ -72,6 +72,7 @@ class ApiRoutes {
 
   // Notifications
   static const String notificationsList = '/notifications';
+  static const String notificationsEvents = '/notifications/events';
   static const String notificationsRegisterDeviceToken =
       '/notifications/device-token';
   static String notificationsMarkRead(String id) => '/notifications/$id/read';
@@ -163,6 +164,17 @@ class ApiRoutes {
   static String communityRelatedPapers(String id) => '${community(id)}/related-papers';
   static String communityRelatedGaps(String id) => '${community(id)}/related-gaps';
   static String communitySummary(String id) => '${community(id)}/summary';
+
+  // Lecturer Workspace (web mentor-workspace.tsx, academic-support.tsx)
+  static const String mentorWorkspace = '/projects/academic-support/workspace';
+  static const String academicSupportMine = '/projects/academic-support/mine';
+  static String mentorship(String projectId, String requestId) =>
+      '/projects/${Uri.encodeComponent(projectId)}/mentorships/${Uri.encodeComponent(requestId)}';
+  static String mentorshipAction(
+    String projectId,
+    String requestId,
+    String action,
+  ) => '${mentorship(projectId, requestId)}/$action';
 
   // Admin
   static const String adminSync = '/admin/sync';
