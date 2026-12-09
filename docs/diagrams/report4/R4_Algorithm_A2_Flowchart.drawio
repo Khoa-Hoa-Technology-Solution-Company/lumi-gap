@@ -1,2 +1,142 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<mxfile host="app.diagrams.net" agent="LumiGap documentation generator"><diagram id="A2" name="A2 under-explored test"><mxGraphModel grid="0" page="1" pageWidth="1100" pageHeight="1486" background="#FFFFFF"><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="t" value="A2 Under-explored test for a candidate gap - flowchart" style="text;html=1;align=left;fontSize=22;fontStyle=1;fontFamily=Helvetica;" vertex="1" parent="1"><mxGeometry x="40" y="20" width="1100" height="34" as="geometry"/></mxCell><mxCell id="s" value="Draws the numbered pseudocode of section 3.3 (gap-evidence.ts computeGapEvidence, observedVsExpected). [n] = pseudocode line. Defaults maxRatio = 0.5, alpha = 0.05." style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontSize=13;fontColor=#444444;fontFamily=Helvetica;" vertex="1" parent="1"><mxGeometry x="40" y="58" width="1100" height="40" as="geometry"/></mxCell><mxCell id="i1" value="[1] input N, nA, nB, nAB, k probes; thresholds minParentPapers, maxRatio, alpha" style="shape=parallelogram;perimeter=parallelogramPerimeter;fixedSize=1;size=18;fillColor=#E1D5E7;strokeColor=#9673A6;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="260.0" y="120" width="320" height="62" as="geometry"/></mxCell><mxCell id="d0" value="[1] N &amp;gt; 0 and min(nA, nB) &amp;gt; 0?" style="rhombus;fillColor=#FFF2CC;strokeColor=#D6B656;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="295.0" y="216" width="250" height="104" as="geometry"/></mxCell><mxCell id="x0" value="no evidence: lowSample, not under-explored, confidence 0" style="rounded=1;arcSize=50;fillColor=#F8CECC;strokeColor=#B85450;fontStyle=1;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="705.0" y="243" width="230" height="50" as="geometry"/></mxCell><mxCell id="l2" value="[2] E &amp;lt;- nA * nB / N" style="rounded=0;fillColor=#DAE8FC;strokeColor=#6C8EBF;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="270.0" y="350" width="300" height="62" as="geometry"/></mxCell><mxCell id="l3" value="[3] R &amp;lt;- nAB / E" style="rounded=0;fillColor=#DAE8FC;strokeColor=#6C8EBF;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="270.0" y="442" width="300" height="62" as="geometry"/></mxCell><mxCell id="l4" value="[4] p &amp;lt;- PoissonCDF(nAB; E)" style="rounded=0;fillColor=#DAE8FC;strokeColor=#6C8EBF;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="270.0" y="534" width="300" height="62" as="geometry"/></mxCell><mxCell id="l5" value="[5] lowSample &amp;lt;- min(nA, nB) &amp;lt; minParentPapers" style="rounded=0;fillColor=#DAE8FC;strokeColor=#6C8EBF;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="270.0" y="626" width="300" height="62" as="geometry"/></mxCell><mxCell id="d6" value="[6] not lowSample and R &amp;lt;= maxRatio and p &amp;lt;= alpha / k?" style="rhombus;fillColor=#FFF2CC;strokeColor=#D6B656;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="295.0" y="718" width="250" height="104" as="geometry"/></mxCell><mxCell id="n6" value="local result: not under-explored" style="rounded=0;fillColor=#DAE8FC;strokeColor=#6C8EBF;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="670.0" y="739" width="300" height="62" as="geometry"/></mxCell><mxCell id="d7" value="[7] global OpenAlex counts available and not lowSample?" style="rhombus;fillColor=#FFF2CC;strokeColor=#D6B656;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="295.0" y="852" width="250" height="104" as="geometry"/></mxCell><mxCell id="d7b" value="[7] global test (lines 2-6) under-explored?" style="rhombus;fillColor=#FFF2CC;strokeColor=#D6B656;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="295.0" y="986" width="250" height="104" as="geometry"/></mxCell><mxCell id="v7" value="[7] vetoed by the global result: not under-explored" style="rounded=0;fillColor=#DAE8FC;strokeColor=#6C8EBF;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="670.0" y="1007" width="300" height="62" as="geometry"/></mxCell><mxCell id="u7" value="under-explored; evidence confidence 0.5 + 0.5 * (1 - R)" style="rounded=0;fillColor=#DAE8FC;strokeColor=#6C8EBF;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="270.0" y="1120" width="300" height="62" as="geometry"/></mxCell><mxCell id="d8" value="[8] gap grounded in the evidence pack and not answered by a corpus paper found with its own text?" style="rhombus;fillColor=#FFF2CC;strokeColor=#D6B656;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="295.0" y="1216" width="250" height="104" as="geometry"/></mxCell><mxCell id="w8" value="not under-explored; confidence 0.25 * (1 - R)" style="rounded=0;fillColor=#DAE8FC;strokeColor=#6C8EBF;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="670.0" y="1120" width="300" height="62" as="geometry"/></mxCell><mxCell id="drop" value="[8] drop or narrow the gap" style="rounded=1;arcSize=50;fillColor=#F8CECC;strokeColor=#B85450;fontStyle=1;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="25.0" y="1376" width="230" height="50" as="geometry"/></mxCell><mxCell id="keep" value="[8] keep the gap with its evidence result" style="rounded=1;arcSize=50;fillColor=#D5E8D4;strokeColor=#82B366;fontStyle=1;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="305.0" y="1366" width="230" height="50" as="geometry"/></mxCell><mxCell id="e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="i1" target="d0"><mxGeometry relative="1" as="geometry"></mxGeometry></mxCell><mxCell id="e2" value="no" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="d0" target="x0"><mxGeometry relative="1" as="geometry"></mxGeometry></mxCell><mxCell id="e3" value="yes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="d0" target="l2"><mxGeometry relative="1" as="geometry"></mxGeometry></mxCell><mxCell id="e4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="l2" target="l3"><mxGeometry relative="1" as="geometry"></mxGeometry></mxCell><mxCell id="e5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="l3" target="l4"><mxGeometry relative="1" as="geometry"></mxGeometry></mxCell><mxCell id="e6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="l4" target="l5"><mxGeometry relative="1" as="geometry"></mxGeometry></mxCell><mxCell id="e7" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="l5" target="d6"><mxGeometry relative="1" as="geometry"></mxGeometry></mxCell><mxCell id="e8" value="no" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="d6" target="n6"><mxGeometry relative="1" as="geometry"></mxGeometry></mxCell><mxCell id="e9" value="yes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="d6" target="d7"><mxGeometry relative="1" as="geometry"></mxGeometry></mxCell><mxCell id="e10" value="no" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="d7" target="u7"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="210" y="904"/><mxPoint x="210" y="1151"/></Array></mxGeometry></mxCell><mxCell id="e11" value="yes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="d7" target="d7b"><mxGeometry relative="1" as="geometry"></mxGeometry></mxCell><mxCell id="e12" value="no" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="d7b" target="v7"><mxGeometry relative="1" as="geometry"></mxGeometry></mxCell><mxCell id="e13" value="yes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="d7b" target="u7"><mxGeometry relative="1" as="geometry"></mxGeometry></mxCell><mxCell id="e14" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="n6" target="w8"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1010" y="770"/><mxPoint x="1010" y="1151"/></Array></mxGeometry></mxCell><mxCell id="e15" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="v7" target="w8"><mxGeometry relative="1" as="geometry"></mxGeometry></mxCell><mxCell id="e16" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="u7" target="d8"><mxGeometry relative="1" as="geometry"></mxGeometry></mxCell><mxCell id="e17" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="w8" target="d8"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="820" y="1268"/></Array></mxGeometry></mxCell><mxCell id="e18" value="no" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="d8" target="drop"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="140" y="1268"/></Array></mxGeometry></mxCell><mxCell id="e19" value="yes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="d8" target="keep"><mxGeometry relative="1" as="geometry"></mxGeometry></mxCell></root></mxGraphModel></diagram></mxfile>
+<mxfile host="Electron" agent="Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) draw.io/29.3.6 Chrome/140.0.7339.249 Electron/38.8.0 Safari/537.36" version="29.3.6">
+  <diagram id="A2" name="A2 under-explored test">
+    <mxGraphModel dx="1042" dy="626" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="1486" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="t" parent="1" style="text;html=1;align=left;fontSize=22;fontStyle=1;fontFamily=Helvetica;fontColor=#000000;" value="A2 Under-explored test for a candidate gap - flowchart" vertex="1">
+          <mxGeometry height="34" width="1100" x="40" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="s" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontSize=13;fontColor=#000000;fontFamily=Helvetica;" value="Draws the numbered pseudocode of section 3.3 (gap-evidence.ts computeGapEvidence, observedVsExpected). [n] = pseudocode line. Defaults maxRatio = 0.5, alpha = 0.05." vertex="1">
+          <mxGeometry height="40" width="1100" x="40" y="58" as="geometry" />
+        </mxCell>
+        <mxCell id="i1" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;fixedSize=1;size=18;fillColor=#E1D5E7;strokeColor=#9673A6;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;fontColor=#000000;" value="[1] input N, nA, nB, nAB, k probes; thresholds minParentPapers, maxRatio, alpha" vertex="1">
+          <mxGeometry height="62" width="320" x="260" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="d0" parent="1" style="rhombus;fillColor=#FFF2CC;strokeColor=#D6B656;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;fontColor=#000000;" value="[1] N &amp;gt; 0 and min(nA, nB) &amp;gt; 0?" vertex="1">
+          <mxGeometry height="104" width="250" x="295" y="216" as="geometry" />
+        </mxCell>
+        <mxCell id="x0" parent="1" style="rounded=1;arcSize=50;fillColor=#F8CECC;strokeColor=#B85450;fontStyle=1;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;fontColor=#000000;" value="no evidence: lowSample, not under-explored, confidence 0" vertex="1">
+          <mxGeometry height="50" width="230" x="705" y="243" as="geometry" />
+        </mxCell>
+        <mxCell id="l2" parent="1" style="rounded=0;fillColor=#DAE8FC;strokeColor=#6C8EBF;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;fontColor=#000000;" value="[2] E &amp;lt;- nA * nB / N" vertex="1">
+          <mxGeometry height="62" width="300" x="270" y="350" as="geometry" />
+        </mxCell>
+        <mxCell id="l3" parent="1" style="rounded=0;fillColor=#DAE8FC;strokeColor=#6C8EBF;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;fontColor=#000000;" value="[3] R &amp;lt;- nAB / E" vertex="1">
+          <mxGeometry height="62" width="300" x="270" y="442" as="geometry" />
+        </mxCell>
+        <mxCell id="l4" parent="1" style="rounded=0;fillColor=#DAE8FC;strokeColor=#6C8EBF;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;fontColor=#000000;" value="[4] p &amp;lt;- PoissonCDF(nAB; E)" vertex="1">
+          <mxGeometry height="62" width="300" x="270" y="534" as="geometry" />
+        </mxCell>
+        <mxCell id="l5" parent="1" style="rounded=0;fillColor=#DAE8FC;strokeColor=#6C8EBF;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;fontColor=#000000;" value="[5] lowSample &amp;lt;- min(nA, nB) &amp;lt; minParentPapers" vertex="1">
+          <mxGeometry height="62" width="300" x="270" y="626" as="geometry" />
+        </mxCell>
+        <mxCell id="d6" parent="1" style="rhombus;fillColor=#FFF2CC;strokeColor=#D6B656;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;fontColor=#000000;" value="[6] not lowSample and R &amp;lt;= maxRatio and p &amp;lt;= alpha / k?" vertex="1">
+          <mxGeometry height="104" width="250" x="295" y="718" as="geometry" />
+        </mxCell>
+        <mxCell id="n6" parent="1" style="rounded=0;fillColor=#DAE8FC;strokeColor=#6C8EBF;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;fontColor=#000000;" value="local result: not under-explored" vertex="1">
+          <mxGeometry height="62" width="300" x="670" y="739" as="geometry" />
+        </mxCell>
+        <mxCell id="d7" parent="1" style="rhombus;fillColor=#FFF2CC;strokeColor=#D6B656;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;fontColor=#000000;" value="[7] global OpenAlex counts available and not lowSample?" vertex="1">
+          <mxGeometry height="104" width="250" x="295" y="852" as="geometry" />
+        </mxCell>
+        <mxCell id="d7b" parent="1" style="rhombus;fillColor=#FFF2CC;strokeColor=#D6B656;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;fontColor=#000000;" value="[7] global test (lines 2-6) under-explored?" vertex="1">
+          <mxGeometry height="104" width="250" x="295" y="986" as="geometry" />
+        </mxCell>
+        <mxCell id="v7" parent="1" style="rounded=0;fillColor=#DAE8FC;strokeColor=#6C8EBF;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;fontColor=#000000;" value="[7] vetoed by the global result: not under-explored" vertex="1">
+          <mxGeometry height="62" width="300" x="670" y="1007" as="geometry" />
+        </mxCell>
+        <mxCell id="u7" parent="1" style="rounded=0;fillColor=#DAE8FC;strokeColor=#6C8EBF;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;fontColor=#000000;" value="under-explored; evidence confidence 0.5 + 0.5 * (1 - R)" vertex="1">
+          <mxGeometry height="62" width="300" x="270" y="1120" as="geometry" />
+        </mxCell>
+        <mxCell id="d8" parent="1" style="rhombus;fillColor=#FFF2CC;strokeColor=#D6B656;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;fontColor=#000000;" value="[8] gap grounded in the evidence pack and not answered by a corpus paper found with its own text?" vertex="1">
+          <mxGeometry height="104" width="250" x="295" y="1216" as="geometry" />
+        </mxCell>
+        <mxCell id="w8" parent="1" style="rounded=0;fillColor=#DAE8FC;strokeColor=#6C8EBF;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;fontColor=#000000;" value="not under-explored; confidence 0.25 * (1 - R)" vertex="1">
+          <mxGeometry height="62" width="300" x="670" y="1120" as="geometry" />
+        </mxCell>
+        <mxCell id="drop" parent="1" style="rounded=1;arcSize=50;fillColor=#F8CECC;strokeColor=#B85450;fontStyle=1;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;fontColor=#000000;" value="[8] drop or narrow the gap" vertex="1">
+          <mxGeometry height="50" width="230" x="25" y="1376" as="geometry" />
+        </mxCell>
+        <mxCell id="keep" parent="1" style="rounded=1;arcSize=50;fillColor=#D5E8D4;strokeColor=#82B366;fontStyle=1;fontFamily=Helvetica;fontSize=13;html=1;whiteSpace=wrap;fontColor=#000000;" value="[8] keep the gap with its evidence result" vertex="1">
+          <mxGeometry height="50" width="230" x="305" y="1366" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" edge="1" parent="1" source="i1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;fontColor=#000000;" target="d0" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" edge="1" parent="1" source="d0" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;fontColor=#000000;" target="x0" value="no">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" edge="1" parent="1" source="d0" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;fontColor=#000000;" target="l2" value="yes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" edge="1" parent="1" source="l2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;fontColor=#000000;" target="l3" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" edge="1" parent="1" source="l3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;fontColor=#000000;" target="l4" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" edge="1" parent="1" source="l4" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;fontColor=#000000;" target="l5" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" edge="1" parent="1" source="l5" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;fontColor=#000000;" target="d6" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" edge="1" parent="1" source="d6" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;fontColor=#000000;" target="n6" value="no">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" edge="1" parent="1" source="d6" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;fontColor=#000000;" target="d7" value="yes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" edge="1" parent="1" source="d7" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;fontColor=#000000;" target="u7" value="no">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="210" y="904" />
+              <mxPoint x="210" y="1151" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e11" edge="1" parent="1" source="d7" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;fontColor=#000000;" target="d7b" value="yes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e12" edge="1" parent="1" source="d7b" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;fontColor=#000000;" target="v7" value="no">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e13" edge="1" parent="1" source="d7b" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;fontColor=#000000;" target="u7" value="yes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e14" edge="1" parent="1" source="n6" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;fontColor=#000000;" target="w8" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1010" y="770" />
+              <mxPoint x="1010" y="1151" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e15" edge="1" parent="1" source="v7" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;fontColor=#000000;" target="w8" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e16" edge="1" parent="1" source="u7" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;fontColor=#000000;" target="d8" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e17" edge="1" parent="1" source="w8" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;fontColor=#000000;" target="d8" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="820" y="1268" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e18" edge="1" parent="1" source="d8" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;fontColor=#000000;" target="drop" value="no">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="140" y="1268" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e19" edge="1" parent="1" source="d8" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4D4D4D;fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#FFFFFF;fontColor=#000000;" target="keep" value="yes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
