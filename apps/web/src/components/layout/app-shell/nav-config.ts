@@ -7,6 +7,7 @@ import {
   FileText,
   FolderKanban,
   House,
+  Lightbulb,
   MessagesSquare,
   Search,
   Sparkles,
@@ -44,6 +45,7 @@ export const APP_NAV_GROUPS: readonly AppNavGroup[] = [
     items: [
       { to: "/trends", label: "Trends", icon: TrendingUp },
       { to: "/research-gaps", label: "Research Gaps", icon: Telescope },
+      { to: "/research-briefs", label: "Saved research directions", icon: Lightbulb },
       { to: "/research-gap/discover", label: "Gap Discovery", icon: Compass },
       { to: "/conferences", label: "Conferences", icon: CalendarDays },
       { to: "/docs", label: "Docs", icon: BookOpen },
