@@ -10,7 +10,7 @@ import { ScreeningPacketPreview } from "./screening-adjudication";
 import { LibraryAssessment } from "./library-assessment";
 import { LegacyScreeningRepair } from "./screening-legacy-repair";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CheckCircle2, AlertTriangle, Clock, Edit3, RotateCcw, History, UserPlus, ShieldCheck, Lock, Settings2, Plus, StickyNote, Users } from "lucide-react";
+import { CheckCircle2, AlertTriangle, Clock, Edit3, Info, RotateCcw, History, UserPlus, ShieldCheck, Lock, Settings2, Plus, StickyNote, Users } from "lucide-react";
 import { toast } from "sonner";
 import { hasMeaningfulResearchText, type ScreeningChoice, type ScreeningPaperRow, type ScreeningPhase, type ScreeningRescreenReasonCategory, type ScreeningRescreenRestrictionReason, type ScreeningRoundView, type ScreeningSettings, type WorkspacePerson } from "@trend/shared-types";
 import { AssessmentContextFields, initialAssessmentContext, ReviewContextSummary } from "./assessment-context";
@@ -1219,6 +1219,8 @@ function RoundRecoveryBanner({
   if (!recovery) return null;
 
   const isUnsubmitted = recovery.kind === "UNSUBMITTED_MISMATCH";
+  const isUnderstaffed = isUnsubmitted && recovery.requiredReviewers > recovery.eligibleReviewerCount;
+  const isSettingsOutdated = isUnsubmitted && !isUnderstaffed;
   const isConflictMissing = recovery.kind === "CONFLICT_MISSING_REVIEWER";
   const isOneStepSolo = Boolean(recovery.canAdoptSoloWorkflow);
   const mismatchCount = recovery.unsubmittedMismatchCount ?? 1;
@@ -1228,28 +1230,40 @@ function RoundRecoveryBanner({
       role="status"
       aria-label="Phục hồi cấu hình vòng sàng lọc"
       data-screening-section="round-recovery"
-      className="rounded-lg border border-amber-500/40 bg-amber-500/[0.06] p-4 space-y-3 text-xs"
+      className={
+        isSettingsOutdated
+          ? "rounded-lg border border-primary/30 bg-primary/[0.04] p-4 space-y-3 text-xs"
+          : "rounded-lg border border-amber-500/40 bg-amber-500/[0.06] p-4 space-y-3 text-xs"
+      }
     >
       <div className="flex items-start gap-2.5">
-        <AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+        {isSettingsOutdated ? (
+          <Info size={16} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
+        ) : (
+          <AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+        )}
         <div className="space-y-1 min-w-0">
           <h5 className="text-sm font-semibold text-foreground">
             {isOneStepSolo
               ? "Dự án hiện có 1 thành viên — chưa thể hoàn tất vòng 2 reviewer"
-              : isUnsubmitted
-                ? `Vòng chưa có phiếu chưa khớp quy mô nhóm (${recovery.eligibleReviewerCount} thành viên / yêu cầu ${recovery.requiredReviewers})`
-                : isConflictMissing
-                  ? "Vòng bất đồng thiếu reviewer đang hoạt động"
-                  : `Vòng đang đánh giá thiếu người hoàn tất (${round.completed}/${recovery.requiredReviewers} phiếu)`}
+              : isSettingsOutdated
+                ? `Vòng chưa có phiếu đang dùng cấu hình cũ (${recovery.requiredReviewers} reviewer)`
+                : isUnderstaffed
+                  ? `Vòng chưa có phiếu chưa khớp quy mô nhóm (${recovery.eligibleReviewerCount} thành viên / yêu cầu ${recovery.requiredReviewers})`
+                  : isConflictMissing
+                    ? "Vòng bất đồng thiếu reviewer đang hoạt động"
+                    : `Vòng đang đánh giá thiếu người hoàn tất (${round.completed}/${recovery.requiredReviewers} phiếu)`}
           </h5>
           <p className="text-muted-foreground leading-relaxed">
             {isOneStepSolo
               ? "Vòng này chưa có phiếu gửi. Chuyển sang đánh giá cá nhân (1 reviewer) sẽ cập nhật cấu hình tương lai và thay thế vòng chưa có phiếu có lưu lịch sử."
-              : isUnsubmitted
-                ? "Vòng chưa có phiếu gửi; có thể thay thế theo cấu hình hiện hành có lưu vết kiểm toán."
-                : isConflictMissing
-                  ? "Reviewer đã rời dự án. Phiếu cũ được giữ nguyên; chủ dự án không chốt thay reviewer và cần mở vòng phục hồi mới có lý do."
-                  : "Phiếu đã gửi được bảo toàn nguyên vẹn. Hệ thống không tự giảm số reviewer yêu cầu hoặc chuyển phiếu cũ thành phiếu độc lập mới."}
+              : isSettingsOutdated
+                ? "Dự án đã cập nhật sang quy trình đánh giá mới. Vì vòng này chưa có phiếu gửi nào, bạn có thể thay thế theo cấu hình hiện hành (có lưu vết kiểm toán)."
+                : isUnderstaffed
+                  ? "Vòng chưa có phiếu gửi; có thể thay thế theo cấu hình hiện hành có lưu vết kiểm toán."
+                  : isConflictMissing
+                    ? "Reviewer đã rời dự án. Phiếu cũ được giữ nguyên; chủ dự án không chốt thay reviewer và cần mở vòng phục hồi mới có lý do."
+                    : "Phiếu đã gửi được bảo toàn nguyên vẹn. Hệ thống không tự giảm số reviewer yêu cầu hoặc chuyển phiếu cũ thành phiếu độc lập mới."}
           </p>
           {!isOneStepSolo && recovery.requiresConfigConfirmation && (
             <p className="font-medium text-amber-900 dark:text-amber-200">

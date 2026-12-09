@@ -744,3 +744,91 @@ it("renders RoundRecoveryBanner for an unsubmitted mismatched 0/2 solo round and
     confirmRescreen: true,
   }));
 });
+
+it("shows a calm outdated-settings notice instead of an understaffed error when team size exceeds old round requirement", async () => {
+  mocks.start.mockResolvedValue({ roundIds: ["round-2"] });
+  const outdated: ScreeningRoundView = {
+    ...round,
+    completed: 0,
+    assigned: 0,
+    assignments: [],
+    myAssignmentId: null,
+    canReview: false,
+    canManage: true,
+    settings: { ...settings, reviewMode: "SIMPLE", requiredReviewers: 1 },
+    roundRecovery: {
+      kind: "UNSUBMITTED_MISMATCH",
+      eligibleReviewerCount: 3,
+      requiredReviewers: 1,
+      requiresConfigConfirmation: false,
+      canReplaceUnsubmitted: true,
+      canOpenRecoveryRound: false,
+    },
+  };
+  mocks.detail.mockResolvedValue(outdated);
+  mocks.board.mockResolvedValue({ ...board, canManage: true, items: [{ ...board.items[0]!, round: outdated }] });
+  await render(<CollaborativeLibrary projectId="p" readOnly={false} />);
+  const banner = document.querySelector('[data-screening-section="round-recovery"]');
+  expect(banner).not.toBeNull();
+  expect(banner?.textContent).toContain("Vòng chưa có phiếu đang dùng cấu hình cũ (1 reviewer)");
+  expect(banner?.textContent).not.toContain("chưa khớp quy mô nhóm (3 thành viên / yêu cầu 1)");
+  await click("Thay thế vòng theo cấu hình mới");
+  expect(mocks.start).toHaveBeenCalledWith("p", expect.objectContaining({
+    paperIds: ["paper"],
+    phase: "TITLE_ABSTRACT",
+    confirmRescreen: true,
+  }));
+});
+
+it("offers bulk replacement of unsubmitted outdated rounds in ScreeningWorkspace and opt-in replacement when saving workflow changes", async () => {
+  mocks.start.mockResolvedValue({ roundIds: ["r-a2", "r-b2"] });
+  mocks.configure.mockResolvedValue({ version: 2, replacedUnsubmittedCount: 2 });
+  const outdatedRound = (id: string, paperId: string): ScreeningRoundView => ({
+    ...round,
+    id,
+    paperId,
+    completed: 0,
+    assigned: 0,
+    assignments: [],
+    myAssignmentId: null,
+    canReview: false,
+    canManage: true,
+    settings: { ...settings, reviewMode: "SIMPLE", requiredReviewers: 1 },
+    roundRecovery: {
+      kind: "UNSUBMITTED_MISMATCH",
+      eligibleReviewerCount: 3,
+      requiredReviewers: 1,
+      requiresConfigConfirmation: false,
+      canReplaceUnsubmitted: true,
+      canOpenRecoveryRound: false,
+    },
+  });
+  mocks.board.mockResolvedValue({
+    ...board,
+    canManage: true,
+    settings: { ...settings, version: 2, reviewMode: "INDEPENDENT", requiredReviewers: 2 },
+    items: [
+      { ...board.items[0]!, paperId: "paper-a", title: "Paper A", round: outdatedRound("r-a", "paper-a") },
+      { ...board.items[0]!, paperId: "paper-b", title: "Paper B", round: outdatedRound("r-b", "paper-b") },
+    ],
+  });
+  await render(<ScreeningWorkspace projectId="p" readOnly={false} />);
+  expect(document.body.textContent).toContain("Có 2 bài chưa có phiếu đánh giá đang dùng cấu hình cũ.");
+  await click("Cập nhật 2 bài theo cấu hình mới");
+  expect(mocks.start).toHaveBeenCalledWith("p", expect.objectContaining({
+    paperIds: ["paper-a", "paper-b"],
+    phase: "TITLE_ABSTRACT",
+    confirmRescreen: true,
+  }));
+
+  await render(<ScreeningSettingsForm projectId="p" settings={{ ...settings, reviewMode: "SIMPLE", requiredReviewers: 1 }} />);
+  const select = [...document.querySelectorAll("label")].find(l => l.textContent?.startsWith("Phương thức đánh giá"))!.querySelector("select")!;
+  await act(async () => { select.value = "INDEPENDENT"; select.dispatchEvent(new Event("change", { bubbles: true })); }); await settle();
+  expect(document.body.textContent).toContain("Áp dụng luôn cho các bài chưa có phiếu đánh giá");
+  await click("Lưu cấu hình cho vòng mới");
+  expect(mocks.configure).toHaveBeenCalledWith("p", expect.objectContaining({
+    reviewMode: "INDEPENDENT",
+    requiredReviewers: 2,
+    applyToUnsubmittedRounds: true,
+  }));
+});
