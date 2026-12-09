@@ -226,11 +226,84 @@ export const screeningService = {
         for (const policy of policies) if (await effectiveMentorAccess(c.tx, policy)) eligible.add(policy.mentorUserId);
         if ([...input.authorizedAdjudicatorIds, ...input.preferredAdjudicatorId ? [input.preferredAdjudicatorId] : [], ...input.adjudicationCoordinatorIds].some(id => !eligible.has(id))) throw AppError.badRequest("Chỉ chọn thành viên hiện tại hoặc giảng viên đã nhận lời và có quyền phù hợp");
       }
-      const { clientKey: _key, expectedVersion: _version, workflowKind: _kind, ...data } = input;
+      const { clientKey: _key, expectedVersion: _version, workflowKind: _kind, applyToUnsubmittedRounds, ...data } = input;
       const row = await c.tx.screeningSettings.upsert({ where: { projectId: c.project.id }, create: { projectId: c.project.id, ...data }, update: { ...data, version: { increment: 1 } } });
       // Legacy votes have no round snapshot. Never unblind them by changing future-round settings.
       await c.tx.project.update({ where: { id: c.project.id }, data: { screeningMode: "INDEPENDENT", screeningBlinded: data.reviewMode === "INDEPENDENT" ? true : data.blindReview, inclusionCriteria: data.inclusionCriteria, exclusionCriteria: data.exclusionCriteria, version: { increment: 1 } } });
-      return { result: { version: row.version }, details: { ...data, version: row.version, appliesTo: "FUTURE_ROUNDS" } };
+      let replacedUnsubmittedCount = 0;
+      if (applyToUnsubmittedRounds && data.reviewMode !== "COLLABORATIVE") {
+        const [nextSettings, livePeople] = await Promise.all([screeningSettings(c), screeningPeople(c)]);
+        if (nextSettings.requiredReviewers <= livePeople.length) {
+          const activeRounds = await c.tx.screeningRound.findMany({
+            where: {
+              projectId: c.project.id,
+              active: true,
+              legacyNeedsAudit: false,
+              status: { in: ["NOT_REVIEWED", "IN_REVIEW"] },
+            },
+            orderBy: { createdAt: "asc" },
+          });
+          for (const previous of activeRounds) {
+            const prevSettings = roundSettings(previous.settings);
+            const mismatched =
+              prevSettings.reviewMode !== nextSettings.reviewMode ||
+              prevSettings.requiredReviewers !== nextSettings.requiredReviewers ||
+              (prevSettings.screeningMode ?? "SINGLE_STAGE") !== (nextSettings.screeningMode ?? "SINGLE_STAGE");
+            if (!mismatched) continue;
+            const prevSubmitted = await c.tx.screeningAssignment.count({
+              where: { projectId: c.project.id, roundId: previous.id, submittedAt: { not: null } },
+            });
+            if (prevSubmitted > 0) continue;
+            const targetPhase = nextSettings.stages?.includes(previous.phase as "TITLE_ABSTRACT" | "FULL_TEXT")
+              ? (previous.phase as "TITLE_ABSTRACT" | "FULL_TEXT")
+              : (nextSettings.stages?.[0] ?? "TITLE_ABSTRACT");
+            if (targetPhase === "FULL_TEXT" && nextSettings.screeningMode && !(await screeningFullTextAvailable(c, previous.paperId))) {
+              continue;
+            }
+            await c.tx.screeningAssignment.updateMany({
+              where: { projectId: c.project.id, roundId: previous.id, active: true, submittedAt: null },
+              data: { active: false, dueAt: null },
+            });
+            await c.tx.screeningRound.update({
+              where: { id: previous.id },
+              data: { active: false, version: { increment: 1 } },
+            });
+            const created = await c.tx.screeningRound.create({
+              data: {
+                projectId: c.project.id,
+                paperId: previous.paperId,
+                phase: targetPhase,
+                number: previous.number + 1,
+                settings: jsonSnapshot(nextSettings),
+                createdById: c.actorId,
+              },
+            });
+            await c.tx.screeningAudit.create({
+              data: {
+                projectId: c.project.id,
+                roundId: created.id,
+                actorId: c.actorId,
+                type: "ROUND_REPLACED_MISCONFIGURED",
+                details: jsonSnapshot({
+                  previousRoundId: previous.id,
+                  previousRoundNumber: previous.number,
+                  previousSettings: prevSettings,
+                  newSettings: nextSettings,
+                  eligibleReviewerCount: livePeople.length,
+                  submittedReviewsPreserved: 0,
+                  triggeredBy: "CONFIGURE_SETTINGS",
+                }),
+              },
+            });
+            await projectScreeningStatus(c, created, "NOT_REVIEWED");
+            replacedUnsubmittedCount += 1;
+          }
+        }
+      }
+      return {
+        result: { version: row.version, ...(replacedUnsubmittedCount > 0 ? { replacedUnsubmittedCount } : {}) },
+        details: { ...data, version: row.version, appliesTo: replacedUnsubmittedCount > 0 ? "FUTURE_AND_UNSUBMITTED_ROUNDS" : "FUTURE_ROUNDS", replacedUnsubmittedCount },
+      };
     });
   },
   async start(project: string, actor: string, input: z.infer<typeof s.screeningStartSchema>) {

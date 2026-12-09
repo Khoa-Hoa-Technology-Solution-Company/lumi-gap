@@ -27,12 +27,17 @@ export function ScreeningSettingsForm({
   const [stages, setStages] = useState<ScreeningPhase[]>(settings.stages ?? ["TITLE_ABSTRACT"]);
   const [screeningMode, setScreeningMode] = useState<"SINGLE_STAGE" | "TWO_STAGE">(settings.screeningMode ?? "SINGLE_STAGE");
   const [questions, setQuestions] = useState(settings.researchQuestions.join("\n")), [include, setInclude] = useState(settings.inclusionCriteria.join("\n")), [exclude, setExclude] = useState(settings.exclusionCriteria.join("\n"));
-  const command = useScreeningCommand(projectId), [saved, setSaved] = useState(false), [baseVersion, setBaseVersion] = useState(settings.version);
+  const command = useScreeningCommand(projectId), [saved, setSaved] = useState(false), [replacedCount, setReplacedCount] = useState(0), [baseVersion, setBaseVersion] = useState(settings.version);
+  const [applyToUnsubmitted, setApplyToUnsubmitted] = useState(true);
   const lines = (text: string) => text.split("\n").map(s => s.trim()).filter(Boolean);
   const [reminderHours, setReminderHours] = useState(settings.adjudicationReminderHours ?? 72), [reassignHours, setReassignHours] = useState(settings.adjudicationReassignHours ?? 168);
   const effectiveScreeningMode: "SINGLE_STAGE" | "TWO_STAGE" = reviewMode === "SIMPLE" ? "SINGLE_STAGE" : screeningMode;
   const effectiveWorkflowKind = effectiveScreeningMode === "TWO_STAGE" ? "SYSTEMATIC_REVIEW" as const : "TEAM_SCREENING" as const;
   const effectiveStages: ScreeningPhase[] = effectiveScreeningMode === "TWO_STAGE" ? ["TITLE_ABSTRACT", "FULL_TEXT"] : [stages[0] ?? "TITLE_ABSTRACT"];
+  const workflowChanged =
+    effectiveScreeningMode !== (settings.screeningMode ?? "SINGLE_STAGE") ||
+    reviewMode !== settings.reviewMode ||
+    required !== settings.requiredReviewers;
   const payload = {
     workflowKind: effectiveWorkflowKind,
     consensusWindowHours: hours,
@@ -55,6 +60,7 @@ export function ScreeningSettingsForm({
     inclusionCriteria: lines(include),
     exclusionCriteria: lines(exclude),
     stages: effectiveStages,
+    ...(workflowChanged ? { applyToUnsubmittedRounds: applyToUnsubmitted } : {}),
   };
   const dirty = effectiveScreeningMode !== (settings.screeningMode ?? "SINGLE_STAGE") || reminderHours !== (settings.adjudicationReminderHours ?? 72) || reassignHours !== (settings.adjudicationReassignHours ?? 168) || preferred !== (settings.preferredAdjudicatorId ?? "") || hours !== (settings.consensusWindowHours ?? 48) || JSON.stringify(coordinators) !== JSON.stringify(settings.adjudicationCoordinatorIds ?? []) || JSON.stringify(authorized) !== JSON.stringify(settings.authorizedAdjudicatorIds ?? []) || conservative !== (settings.allowConservativeFullText ?? false) || JSON.stringify(effectiveStages) !== JSON.stringify(settings.stages ?? ["TITLE_ABSTRACT"]) || reviewMode !== settings.reviewMode || blindReview !== settings.blindReview || resolutionPolicy !== settings.resolutionPolicy || required !== settings.requiredReviewers || policy !== settings.consensusPolicy || assisted !== settings.aiAssisted || questions !== settings.researchQuestions.join("\n") || include !== settings.inclusionCriteria.join("\n") || exclude !== settings.exclusionCriteria.join("\n");
   useUnsavedWorkspace(dirty || command.isPending);
@@ -70,7 +76,7 @@ export function ScreeningSettingsForm({
     }
   };
 
-  return <form className="screening-form" onSubmit={async e => { e.preventDefault(); setSaved(false); let version = baseVersion; if (await command.run(payload, async clientKey => { const result = await screeningApi.configure(projectId, { ...payload, clientKey }) as { version: number }; version = result.version; return result; })) { setSaved(true); setBaseVersion(version); } }}>
+  return <form className="screening-form" onSubmit={async e => { e.preventDefault(); setSaved(false); setReplacedCount(0); let version = baseVersion; let replaced = 0; if (await command.run(payload, async clientKey => { const result = await screeningApi.configure(projectId, { ...payload, clientKey }) as { version: number; replacedUnsubmittedCount?: number }; version = result.version; replaced = result.replacedUnsubmittedCount ?? 0; return result; })) { setSaved(true); setReplacedCount(replaced); setBaseVersion(version); } }}>
     <p>Cấu hình v{settings.version}. Thay đổi chỉ áp dụng cho vòng bắt đầu sau khi lưu; snapshot vòng cũ và phiếu đã gửi được bảo toàn. Mỗi tiêu chí hoặc câu hỏi nằm trên một dòng.</p>
     {teamGuidance?.mismatchKind && (
       <div role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs space-y-2">
@@ -147,7 +153,18 @@ export function ScreeningSettingsForm({
     <label>Ghi chú câu hỏi cho quy trình (tùy chọn)<textarea value={questions} onChange={e => setQuestions(e.target.value)} rows={2} maxLength={30000} /></label>
     <label>Tiêu chí đưa vào<textarea value={include} onChange={e => setInclude(e.target.value)} rows={3} maxLength={15000} /></label>
     <label>Tiêu chí loại ra<textarea value={exclude} onChange={e => setExclude(e.target.value)} rows={3} maxLength={15000} /></label></details>
-    <label className="screening-check"><input type="checkbox" checked={assisted} onChange={e => setAssisted(e.target.checked)} />Cho phép xem phân tích hỗ trợ đọc trước khi gửi phiếu</label></fieldset>
+    <label className="screening-check"><input type="checkbox" checked={assisted} onChange={e => setAssisted(e.target.checked)} />Cho phép xem phân tích hỗ trợ đọc trước khi gửi phiếu</label>
+    {workflowChanged && reviewMode !== "COLLABORATIVE" && (
+      <label className="screening-check">
+        <input
+          type="checkbox"
+          checked={applyToUnsubmitted}
+          onChange={e => setApplyToUnsubmitted(e.target.checked)}
+        />
+        Áp dụng luôn cho các bài chưa có phiếu đánh giá (thay thế vòng 0 phiếu theo cấu hình mới, giữ nguyên bài đã có phiếu và lịch sử)
+      </label>
+    )}
+    </fieldset>
     {settings.version !== baseVersion && <><p role="status">Cấu hình đã thay đổi. Bản nháp của bạn vẫn được giữ; tải cấu hình hiện tại trước khi lưu.</p><Button type="button" variant="outline" disabled={command.isPending} onClick={async () => { if (!(await canLeaveWorkspace())) return; setPreferred(settings.preferredAdjudicatorId ?? ""); setCoordinators(settings.adjudicationCoordinatorIds ?? []); setHours(settings.consensusWindowHours ?? 48); setReminderHours(settings.adjudicationReminderHours ?? 72); setReassignHours(settings.adjudicationReassignHours ?? 168); setAuthorized(settings.authorizedAdjudicatorIds ?? []); setConservative(settings.allowConservativeFullText ?? false); setScreeningMode(settings.screeningMode ?? "SINGLE_STAGE"); setStages(settings.stages ?? ["TITLE_ABSTRACT"]); setReviewMode(settings.reviewMode); setBlindReview(settings.blindReview); setResolutionPolicy(settings.resolutionPolicy); setRequired(settings.requiredReviewers); setPolicy(settings.consensusPolicy); setAssisted(settings.aiAssisted); setQuestions(settings.researchQuestions.join("\n")); setInclude(settings.inclusionCriteria.join("\n")); setExclude(settings.exclusionCriteria.join("\n")); setBaseVersion(settings.version); }}>Tải cấu hình hiện tại</Button></>}
     <ScreeningError error={command.error} />
     <div className="flex flex-wrap items-center gap-2">
@@ -158,7 +175,13 @@ export function ScreeningSettingsForm({
         </Button>
       )}
     </div>
-    {saved && <p role="status">Đã lưu cấu hình cho vòng mới (snapshot và phiếu lịch sử được giữ nguyên).</p>}
+    {saved && (
+      <p role="status">
+        {replacedCount > 0
+          ? `Đã lưu cấu hình mới và cập nhật ${replacedCount} bài chưa có phiếu sang quy trình hiện hành (snapshot và phiếu lịch sử được giữ nguyên).`
+          : "Đã lưu cấu hình cho vòng mới (snapshot và phiếu lịch sử được giữ nguyên)."}
+      </p>
+    )}
   </form>;
 }
 
