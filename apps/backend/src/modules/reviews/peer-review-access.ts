@@ -55,7 +55,17 @@ export async function assertReviewAdmission(tx: Prisma.TransactionClient, submis
     tx.mentorRelationship.findFirst({ where: { projectId: submission.projectId, mentorUserId: reviewerId, status: { in: ["ACTIVE", "ENDED"] } }, select: { status: true } }),
     tx.reviewerAssignment.findFirst({ where: { submissionId, reviewerId, status: { in: ["assigned", "accepted"] }, ...(options.excludeAssignmentId ? { id: { not: options.excludeAssignmentId } } : {}) } }),
     tx.academicProfile.findUnique({ where: { userId: reviewerId } }),
-    tx.reviewerAssignment.count({ where: { reviewerId, status: { in: ["assigned", "accepted"] }, ...(options.excludeAssignmentId ? { id: { not: options.excludeAssignmentId } } : {}) } }),
+    options.mentorGuidance
+      ? Promise.resolve(0)
+      : tx.$queryRaw<Array<{ count: number }>>`
+          SELECT count(*)::int AS count
+          FROM reviewer_assignments a
+          LEFT JOIN review_requests r ON r.id = a.review_request_id
+          WHERE a.reviewer_id = ${reviewerId}::uuid
+            AND a.status IN ('assigned', 'accepted')
+            AND (${options.excludeAssignmentId ?? null}::uuid IS NULL OR a.id <> ${options.excludeAssignmentId ?? null}::uuid)
+            AND (r.id IS NULL OR (r.origin <> 'MENTOR_GUIDANCE' AND r.status NOT IN ('REVISION_REQUESTED', 'COMPLETED', 'CANCELLED', 'DECLINED', 'EXPIRED')))
+        `.then(rows => rows[0]?.count ?? 0),
   ]);
   if (["ARCHIVED", "COMPLETED"].includes(project.status) || Boolean(project.deletedAt) || ["withdrawn", "accepted", "rejected"].includes(submission.status)) throw AppError.conflict("This research no longer accepts reviews");
   if (!options.mentorGuidance && pastOrActiveMentor?.status === "ACTIVE") throw AppError.conflict("Use the assigned mentor guidance workflow for an active project mentor");
@@ -66,11 +76,13 @@ export async function assertReviewAdmission(tx: Prisma.TransactionClient, submis
   if (duplicate) throw AppError.conflict("This reviewer already has an active assignment for this research");
   if (options.mentorGuidance) await acceptedMentorReviewPolicy(tx, submission.projectId, reviewerId);
   if (profile?.positionStatus !== "VERIFIED" || !eligiblePeerReviewer(profile?.academicRole, profile?.roleVerificationStatus)) throw AppError.forbidden("Lecturer position verification is required");
-  const availability = profile?.reviewAvailability as { enabled?: boolean; maximumActiveReviews?: number; temporarilyUnavailableUntil?: string } | null;
-  const issue = reviewCapacityIssue({ availableForReview: options.requireAvailable ? availability?.enabled === true : true,
-    maximumActiveReviews: availability?.maximumActiveReviews ?? 3, activeReviewCount: workload,
-    temporarilyUnavailableUntil: availability?.temporarilyUnavailableUntil, acceptedFields: [], acceptedTopics: [], acceptedSubmissionTypes: [], autoRecommendationEnabled: true });
-  if (issue) throw AppError.conflict(issue);
+  if (!options.mentorGuidance) {
+    const availability = profile?.reviewAvailability as { enabled?: boolean; maximumActiveReviews?: number; temporarilyUnavailableUntil?: string } | null;
+    const issue = reviewCapacityIssue({ availableForReview: options.requireAvailable ? availability?.enabled === true : true,
+      maximumActiveReviews: availability?.maximumActiveReviews ?? 3, activeReviewCount: workload,
+      temporarilyUnavailableUntil: availability?.temporarilyUnavailableUntil, acceptedFields: [], acceptedTopics: [], acceptedSubmissionTypes: [], autoRecommendationEnabled: true });
+    if (issue) throw AppError.conflict(issue);
+  }
   return submission;
 }
 

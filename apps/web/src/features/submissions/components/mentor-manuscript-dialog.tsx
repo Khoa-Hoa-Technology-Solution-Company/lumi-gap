@@ -1046,9 +1046,24 @@ function MentorManuscriptForm(props: Props) {
               {source === "SNAPSHOT" && <option value="EXCERPT">{t("Share a PDF excerpt")}</option>}
             </select></label>
             {mode === "FOCUSED" && (
-              <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-foreground">
-                {t("The lecturer receives the full PDF. Selected sections indicate feedback focus only.")}
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-foreground">
+                <span>{t("The lecturer receives the full PDF. Selected sections indicate feedback focus only.")}</span>
+                {source === "SNAPSHOT" && (
+                  <button
+                    type="button"
+                    className="font-medium text-primary underline underline-offset-2 hover:text-primary/80"
+                    onClick={() => {
+                      autoPreviewRevision.current = false;
+                      scopeInitialized.current = true;
+                      setMode("EXCERPT");
+                      setFormalReviewRequired(false);
+                      setPageInputTouched(false);
+                    }}
+                  >
+                    {t("Share a PDF excerpt")}
+                  </button>
+                )}
+              </div>
             )}
             {source === "SNAPSHOT" && mode !== "FULL" && <>
               {!sectionSnapshot && manuscript && (
