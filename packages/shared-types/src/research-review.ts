@@ -311,12 +311,13 @@ export function mentorFeedbackIssue(
 ) {
   const items = input.requiredRevisions ?? [];
   const hasRequiredItem = items.some(item => feedbackRequiresAction(item) && isFeedbackItemComplete(item));
+  const hasOverallComment = Boolean(input.overallComment?.trim());
   if (previous.awaitingVerification) return "verifyPrevious";
   if (action !== "RESUBMIT" && previous.unresolved) return "unresolvedPrevious";
-  if (action === "RESUBMIT" && !hasRequiredItem && !previous.unresolved) return "resubmitNeedsItem";
+  if (action === "RESUBMIT" && !hasRequiredItem && !previous.unresolved && !hasOverallComment) return "resubmitNeedsItem";
   if (action === "SELF_REVISE" && !hasRequiredItem) return "selfReviseNeedsItem";
   const hasClarification = Object.keys(input.feedbackIntegrityChecks ?? {}).some(key => hasIntegrityExplanation({ integrityChecks: input.feedbackIntegrityChecks, requiredRevisions: items }, key));
-  if (!input.overallComment?.trim() && !items.some(isFeedbackItemComplete) && !hasClarification && !previous.unresolved && !previous.verified) return "missingComment";
+  if (!hasOverallComment && !items.some(isFeedbackItemComplete) && !hasClarification && !previous.unresolved && !previous.verified) return "missingComment";
   return null;
 }
 

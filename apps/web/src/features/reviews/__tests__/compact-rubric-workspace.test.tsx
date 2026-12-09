@@ -539,4 +539,64 @@ describe("Compact Rubric Review Workspace", () => {
       expect.arrayContaining(["low_score_comment", "integrity", "revisions"]),
     );
   });
+
+  it("hides the rubric tab when no template is attached and template selection is unavailable", async () => {
+    mocks.workspace = makeWorkspace({
+      templateVersion: undefined,
+      criteria: [],
+      templateSelection: {
+        canChangeTemplate: false,
+        mandatoryProjectTemplate: false,
+        hasDraftResponses: false,
+        draftResponseCount: 0,
+        submittedRoundCount: 0,
+      },
+    });
+    await mountWorkspace();
+    const tabs = [...host.querySelectorAll(".rw-segmented button")].map(button => button.textContent ?? "");
+    expect(tabs).toHaveLength(1);
+    expect(tabs[0]).toContain("reviewWorkspace.modeTab.feedback");
+    expect(tabs.join(" ")).not.toContain("reviewTemplates.mode.GUIDED_FEEDBACK");
+  });
+
+  it("labels the template-selection tab as rubric assessment instead of guided feedback when no template is attached", async () => {
+    mocks.workspace = makeWorkspace({
+      templateVersion: undefined,
+      criteria: [],
+      templateSelection: {
+        canChangeTemplate: true,
+        mandatoryProjectTemplate: false,
+        hasDraftResponses: false,
+        draftResponseCount: 0,
+        submittedRoundCount: 0,
+      },
+    });
+    await mountWorkspace();
+    const tabs = [...host.querySelectorAll(".rw-segmented button")].map(button => button.textContent ?? "");
+    expect(tabs).toHaveLength(2);
+    expect(tabs[0]).toContain("reviewWorkspace.modeTab.feedback");
+    expect(tabs[1]).toContain("reviewWorkspace.modeTab.rubric");
+    expect(tabs[1]).not.toContain("reviewTemplates.mode.GUIDED_FEEDBACK");
+  });
+
+  it("preserves scored rubric responses when requesting resubmission in rubric mode", async () => {
+    mocks.workspace = makeWorkspace({ responses: [] });
+    await mountWorkspace("/mentor-workspace?view=review&assignmentId=assign-1");
+    await clickButtonContaining("reviewWorkspace.modeTab.rubric");
+    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label^="Problem & Gap: 4"]')!.click());
+    await clickButtonContaining("reviewWorkspace.subTab.summary");
+    await act(async () => host.querySelector<HTMLInputElement>('input[value="CHANGES"]')!.click());
+    await setTextareaValue(host.querySelector<HTMLTextAreaElement>("#review-overall-comment")!, "Good framing, please refine section 3.");
+    await clickButtonContaining("reviewWorkspace.submitReview");
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    const confirm = [...dialog.querySelectorAll("button")].find(button => button.textContent?.includes("reviewWorkspace.confirmSubmit"))!;
+    await act(async () => confirm.click());
+    expect(mocks.submit).toHaveBeenCalledWith(expect.objectContaining({
+      mentorAction: "RESUBMIT",
+      overallComment: "Good framing, please refine section 3.",
+      responses: expect.arrayContaining([
+        expect.objectContaining({ criterionKey: "problem", performanceLevelId: "p-4" }),
+      ]),
+    }));
+  });
 });

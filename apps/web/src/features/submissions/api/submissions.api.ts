@@ -76,6 +76,7 @@ export interface SubmissionRevision {
   responseToReview?: string;
   checksumSha256?: string;
   sizeBytes: number;
+  originalFileName?: string | null;
   createdAt: string;
 }
 

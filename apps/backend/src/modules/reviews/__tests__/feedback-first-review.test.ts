@@ -3,6 +3,7 @@ import {
   SCIENTIFIC_REVIEW_POLICY,
   SCIENTIFIC_REVIEW_POLICY_V2,
   SYSTEM_RUBRIC_V2_CATALOG,
+  mentorFeedbackIssue,
   requiresScientificIntegrity,
 } from "@trend/shared-types";
 import { decodeFeedbackItem, encodeFeedbackPriority, isSuggestionRevisionItem, reviewOutcome, weightedRubricScore } from "../academic-review.rules.js";
@@ -60,5 +61,16 @@ describe("feedback-first priority encoding & review outcomes", () => {
       expect(tpl.versionNumber).toBe(2);
       expect(tpl.criteria.reduce((sum, item) => sum + item.weight, 0)).toBe(100);
     }
+  });
+
+  it("allows comment-only mentor RESUBMIT while still rejecting empty RESUBMIT", () => {
+    const cleanPrev = { unresolved: 0, awaitingVerification: 0, verified: 0 };
+    expect(
+      mentorFeedbackIssue({ overallComment: "Please explain the sample selection.", requiredRevisions: [] }, "RESUBMIT", cleanPrev),
+    ).toBeNull();
+    expect(
+      mentorFeedbackIssue({ overallComment: "   ", requiredRevisions: [] }, "RESUBMIT", cleanPrev),
+    ).toBe("resubmitNeedsItem");
+    expect(reviewOutcome("MINOR_REVISION", 0).requestStatus).toBe("REVISION_REQUESTED");
   });
 });
