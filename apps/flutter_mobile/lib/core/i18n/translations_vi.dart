@@ -2228,4 +2228,10 @@ const Map<String, String> viTranslations = {
       'Đang chờ bạn chuyển khoản. Trang này tự cập nhật.',
   'Expires in {{time}}':
       'Hết hạn sau {{time}}',
+  'Linked research context': 'Bối cảnh nghiên cứu liên kết',
+  'Linked Paper': 'Bài báo liên kết',
+  'Linked Candidate Research Gap': 'Khoảng trống nghiên cứu ứng viên liên kết',
+  'Linked Project': 'Dự án liên kết',
+  'References': 'Tài liệu tham khảo',
+  'Academic Reference': 'Tài liệu học thuật',
 };
