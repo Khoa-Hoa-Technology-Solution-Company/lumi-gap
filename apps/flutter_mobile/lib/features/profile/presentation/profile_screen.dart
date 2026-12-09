@@ -327,6 +327,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         // other members see, never the private fields.
                         if (user != null)
                           LumiListRow(
+                            icon: LucideIcons.userPen,
+                            title: context.t('Edit academic profile'),
+                            onTap: () => unawaited(
+                              context.push('/academic-profile/edit'),
+                            ),
+                          ),
+                        if (user != null)
+                          LumiListRow(
                             icon: LucideIcons.idCard,
                             title: context.t('Preview public profile'),
                             onTap: () => unawaited(

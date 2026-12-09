@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/router/web_only_page_screen.dart';
 import 'package:flutter_mobile/core/utils/web_href.dart';
+import 'package:flutter_mobile/features/academic_profiles/presentation/academic_profile_edit_screen.dart';
 import 'package:flutter_mobile/features/academic_profiles/presentation/public_profile_screen.dart';
 import 'package:flutter_mobile/features/admin/presentation/admin_sync_screen.dart';
 import 'package:flutter_mobile/features/auth/data/auth_models.dart';
@@ -361,6 +362,11 @@ PublicProfileScreen(
         name: 'community_detail',
         builder: (context, state) =>
             CommunityDetailScreen(slug: state.pathParameters['slug']!),
+      ),
+      GoRoute(
+        path: '/academic-profile/edit',
+        name: 'academic_profile_edit',
+        builder: (context, state) => const AcademicProfileEditScreen(),
       ),
       GoRoute(
         path: '/mentor-workspace',
