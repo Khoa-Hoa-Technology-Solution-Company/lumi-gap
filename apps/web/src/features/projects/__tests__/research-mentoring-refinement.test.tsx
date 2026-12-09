@@ -262,7 +262,7 @@ describe("Research Mentoring & Academic Support UI/UX Refinement", () => {
     // Clean academic candidate card action hierarchy
     const card = host.querySelector(".mentor-result")!;
     expect(card.className).not.toContain("has-topic-match");
-    expect(card.textContent).toContain("Đánh giá & chuẩn bị");
+    expect(card.textContent).toContain("Xem chi tiết");
     const profileLink = card.querySelector<HTMLAnchorElement>('a[href="/academics/lect-1"]');
     expect(profileLink?.textContent).toContain("Nguyễn Quang Minh");
     expect(profileLink?.getAttribute("href")).toBe("/academics/lect-1");
@@ -453,10 +453,18 @@ describe("Research Mentoring & Academic Support UI/UX Refinement", () => {
     mocks.changePlan.mockResolvedValue({});
 
     await mountPanel("/projects/proj-1?tab=support&view=find");
-    const saveBtn = findButton("Lưu cân nhắc");
-    expect(saveBtn).toBeDefined();
+    const moreBtn1 = host.querySelector<HTMLButtonElement>('.mentor-result button[aria-haspopup="menu"]');
+    expect(moreBtn1).toBeTruthy();
+    await act(async () => {
+      moreBtn1!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    await tick();
+    const saveItem = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(item =>
+      item.textContent?.includes("Lưu cân nhắc"),
+    );
+    expect(saveItem).toBeDefined();
 
-    await act(async () => saveBtn!.click());
+    await act(async () => saveItem!.click());
     await tick();
     expect(mocks.changePlan).toHaveBeenCalledWith("proj-1", {
       action: "add",
@@ -494,10 +502,20 @@ describe("Research Mentoring & Academic Support UI/UX Refinement", () => {
 
     expect(host.textContent).toContain("Giảng viên đã lưu");
     expect(host.textContent).toContain("1/4");
-    const savedBtn = findButton("Đã lưu");
-    expect(savedBtn).toBeDefined();
+    const card = host.querySelector(".mentor-result")!;
+    expect(card.textContent).toContain("Đã lưu");
+    const moreBtn2 = card.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');
+    expect(moreBtn2).toBeTruthy();
+    await act(async () => {
+      moreBtn2!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    await tick();
+    const removeItem = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(item =>
+      item.textContent?.includes("Bỏ khỏi danh sách đã lưu"),
+    );
+    expect(removeItem).toBeDefined();
 
-    await act(async () => savedBtn!.click());
+    await act(async () => removeItem!.click());
     await tick();
     expect(mocks.changePlan).toHaveBeenCalledWith("proj-1", {
       action: "remove",

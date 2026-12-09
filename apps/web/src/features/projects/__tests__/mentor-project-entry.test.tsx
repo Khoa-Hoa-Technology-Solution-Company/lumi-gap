@@ -50,7 +50,7 @@ it("opens the mentor conversation at the original project link despite member de
   expect(host.textContent).toContain(data.title);
   expect(host.querySelector('aside [aria-current="page"]')?.textContent).toContain("mentorGuidance.projectGuidance");
   await vi.waitFor(() => expect(host.querySelector('.mentor-access-workspace .mentor-message-chat')).not.toBeNull());
-  expect(host.querySelector('.mentor-guidance-subnav [aria-pressed="true"]')?.textContent).toBe("Tin nhắn");
+  expect(host.querySelector('.mentor-guidance-subnav')).toBeNull();
   expect(host.querySelector('.project-chat-channels')).toBeNull();
   expect(host.querySelector(".mentor-conversation-workspace ul")).toBeNull();
   await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("3 người tham gia"))!.click());
@@ -70,7 +70,8 @@ it("opens the mentor conversation at the original project link despite member de
 });
 it("keeps mentor chat visible when an internal team or AI channel is requested", async () => {
   await mount("/projects/project?tab=chat&channel=team-ai");
-  expect(host.querySelector('.mentor-guidance-subnav [aria-pressed="true"]')?.textContent).toBe("Tin nhắn");
+  await vi.waitFor(() => expect(host.querySelector('.mentor-access-workspace .mentor-message-chat')).not.toBeNull());
+  expect(host.querySelector('.mentor-guidance-subnav')).toBeNull();
   expect(host.querySelector('.mentor-collab-composer textarea')).not.toBeNull();
   expect(host.querySelector('.project-chat-channels')).toBeNull();
 });
