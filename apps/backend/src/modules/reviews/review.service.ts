@@ -77,60 +77,60 @@ export async function buildScopedIntegrityEvidence(params: {
   // Check whether an active mentor grant explicitly includes CONTRIBUTIONS_VIEW
   const mentorAccess = assignment.mentorAccessId
     ? await prisma.mentorAccess.findFirst({
-        where: { id: assignment.mentorAccessId, revokedAt: null },
-        select: { permissions: true },
-      })
+      where: { id: assignment.mentorAccessId, revokedAt: null },
+      select: { permissions: true },
+    })
     : null;
   const canViewContributions = Boolean(mentorAccess?.permissions.includes("CONTRIBUTIONS_VIEW"));
 
   const [snapshotRecords, attributionCheck, declaredConflictCount, aiPreReviews, researchOutputEvents, reviewToolEvents] = await Promise.all([
     reviewScopeMode === "FULL" && revision.manuscriptSnapshotId
       ? prisma.manuscriptIntegrityRecord.findMany({
-          where: {
-            projectId: submission.projectId,
-            snapshotId: revision.manuscriptSnapshotId,
-            kind: { in: ["CITATION_AUDIT", "AI_DECLARATION", "RIGHTS_DECLARATION", "ETHICS_DECLARATION", "SIMILARITY_REPORT", "TOOL_CHECK_RUN"] },
-          },
-          orderBy: [{ kind: "asc" }, { version: "desc" }],
-          select: { id: true, kind: true, version: true, content: true, createdAt: true },
-        })
+        where: {
+          projectId: submission.projectId,
+          snapshotId: revision.manuscriptSnapshotId,
+          kind: { in: ["CITATION_AUDIT", "AI_DECLARATION", "RIGHTS_DECLARATION", "ETHICS_DECLARATION", "SIMILARITY_REPORT", "TOOL_CHECK_RUN"] },
+        },
+        orderBy: [{ kind: "asc" }, { version: "desc" }],
+        select: { id: true, kind: true, version: true, content: true, createdAt: true },
+      })
       : Promise.resolve([]),
     revision.attributionCheckId && (canViewContributions || isMentorGuidance)
       ? prisma.manuscriptAttributionCheck.findUnique({
-          where: { id: revision.attributionCheckId },
-          select: { id: true, status: true, createdAt: true },
-        })
+        where: { id: revision.attributionCheckId },
+        select: { id: true, status: true, createdAt: true },
+      })
       : Promise.resolve(null),
     prisma.submissionDeclaredConflict.count({ where: { submissionId: submission.id } }),
     reviewScopeMode === "FULL" && typeof prisma.aiPreReview?.findMany === "function"
       ? prisma.aiPreReview.findMany({
-      where: { submissionId: submission.id, status: "COMPLETED" },
-      orderBy: { completedAt: "desc" },
-          take: 5,
-          select: { id: true, citationIssues: true, unsupportedClaims: true, reviewFocusAreas: true, rawStructuredOutput: true, completedAt: true },
-        })
+        where: { submissionId: submission.id, status: "COMPLETED" },
+        orderBy: { completedAt: "desc" },
+        take: 5,
+        select: { id: true, citationIssues: true, unsupportedClaims: true, reviewFocusAreas: true, rawStructuredOutput: true, completedAt: true },
+      })
       : Promise.resolve([]),
     // Scoped, privacy-safe Research Output metadata (counts, types, immutable refs/DOIs only — never private storage keys)
     (isMentorGuidance || Boolean(revision.manuscriptSnapshotId)) && typeof prisma.researchEvidenceEvent?.findMany === "function"
       ? prisma.researchEvidenceEvent.findMany({
-          where: { projectId: submission.projectId, resourceKind: "RESEARCH_OUTPUT" },
-          orderBy: { createdAt: "desc" },
-          take: 50,
-          select: { id: true, resourceId: true, checksumSha256: true, createdAt: true, metadata: true },
-        })
+        where: { projectId: submission.projectId, resourceKind: "RESEARCH_OUTPUT" },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+        select: { id: true, resourceId: true, checksumSha256: true, createdAt: true, metadata: true },
+      })
       : Promise.resolve([]),
     // Revision-pinned mentor tool results (AI Integrity Assistant, Citation Checker, External Similarity Report)
     typeof prisma.researchEvidenceEvent?.findMany === "function"
       ? prisma.researchEvidenceEvent.findMany({
-          where: {
-            projectId: submission.projectId,
-            resourceId: revision.id,
-            resourceKind: { in: ["REVIEW_SIMILARITY_REPORT", "REVIEW_CITATION_CHECK", "REVIEW_AI_INTEGRITY_ANALYSIS"] },
-          },
-          orderBy: { createdAt: "desc" },
-          take: 10,
-          select: { id: true, resourceKind: true, createdAt: true, metadata: true },
-        })
+        where: {
+          projectId: submission.projectId,
+          resourceId: revision.id,
+          resourceKind: { in: ["REVIEW_SIMILARITY_REPORT", "REVIEW_CITATION_CHECK", "REVIEW_AI_INTEGRITY_ANALYSIS"] },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 10,
+        select: { id: true, resourceKind: true, createdAt: true, metadata: true },
+      })
       : Promise.resolve([]),
   ]);
 
@@ -604,16 +604,16 @@ async function buildPriorSubmittedFeedback(params: {
       : Promise.resolve([]),
     priorTemplateVersionIds.length && typeof prisma.reviewTemplateVersion?.findMany === "function"
       ? prisma.reviewTemplateVersion.findMany({
-          where: { id: { in: priorTemplateVersionIds } },
-          select: { id: true, versionNumber: true, reviewMode: true, guidelines: true },
-        })
+        where: { id: { in: priorTemplateVersionIds } },
+        select: { id: true, versionNumber: true, reviewMode: true, guidelines: true },
+      })
       : Promise.resolve([]),
     priorTemplateVersionIds.length && typeof prisma.reviewCriterion?.findMany === "function"
       ? prisma.reviewCriterion.findMany({
-          where: { versionId: { in: priorTemplateVersionIds } },
-          orderBy: { order: "asc" },
-          select: { id: true, versionId: true, key: true, label: true, weight: true, order: true },
-        })
+        where: { versionId: { in: priorTemplateVersionIds } },
+        orderBy: { order: "asc" },
+        select: { id: true, versionId: true, key: true, label: true, weight: true, order: true },
+      })
       : Promise.resolve([]),
   ]);
 
@@ -622,15 +622,15 @@ async function buildPriorSubmittedFeedback(params: {
   const [priorItemResponses, priorLevels] = await Promise.all([
     priorItemIds.length
       ? prisma.reviewRevisionResponse.findMany({
-          where: { revisionItemId: { in: priorItemIds }, status: { not: "DRAFT" } },
-          orderBy: { createdAt: "desc" },
-        })
+        where: { revisionItemId: { in: priorItemIds }, status: { not: "DRAFT" } },
+        orderBy: { createdAt: "desc" },
+      })
       : Promise.resolve([]),
     priorCriterionIds.length && typeof prisma.reviewCriterionLevel?.findMany === "function"
       ? prisma.reviewCriterionLevel.findMany({
-          where: { criterionId: { in: priorCriterionIds } },
-          select: { id: true, criterionId: true, label: true, score: true },
-        })
+        where: { criterionId: { in: priorCriterionIds } },
+        select: { id: true, criterionId: true, label: true, score: true },
+      })
       : Promise.resolve([]),
   ]);
 
@@ -642,9 +642,9 @@ async function buildPriorSubmittedFeedback(params: {
   ];
   const referencedRevisions = referencedRevisionIds.length
     ? await prisma.submissionRevision.findMany({
-        where: { submissionId, id: { in: referencedRevisionIds } },
-        orderBy: { revisionNumber: "asc" },
-      })
+      where: { submissionId, id: { in: referencedRevisionIds } },
+      orderBy: { revisionNumber: "asc" },
+    })
     : [];
   const revisionNumberById = new Map(referencedRevisions.map(v => [v.id, v.revisionNumber]));
 
@@ -713,7 +713,7 @@ async function buildPriorSubmittedFeedback(params: {
         const cleanKey = r.criterionKey.replace(/^rubric:/, "");
         const cMeta = item.templateVersionId
           ? criterionMetaByKey.get(`${item.templateVersionId}:${cleanKey}`) ??
-            criterionMetaByKey.get(`${item.templateVersionId}:${r.criterionKey}`)
+          criterionMetaByKey.get(`${item.templateVersionId}:${r.criterionKey}`)
           : undefined;
         const level = r.performanceLevelId ? levelById.get(r.performanceLevelId) : undefined;
         return {
@@ -879,15 +879,21 @@ export const reviewService = {
     if (submit && !input.feedbackOnly && input.commentOnly && (input.overallAssessment || input.requiredRevisions?.length)) {
       throw AppError.badRequest("Comments do not include readiness approval or required changes; choose the corresponding outcome");
     }
+    const keepMentorResubmitRubric = Boolean(
+      isMentorFeedbackOnly &&
+      isFeedbackResubmit &&
+      version &&
+      input.responses.some(response => response.comment?.trim() || response.assessment || response.performanceLevelId || response.notApplicable),
+    );
     const feedbackIntegrityChecks = sanitizeIntegrityChecks(input.feedbackIntegrityChecks);
     validateScientificIntegrity({ ...input, overallAssessment: undefined, integrityChecks: feedbackIntegrityChecks }, [], request?.origin, submit && isMentorFeedbackOnly, true);
-    const cleanedIntegrityChecks = submit && isMentorFeedbackOnly ? feedbackIntegrityChecks : sanitizeIntegrityChecks(
+    const cleanedIntegrityChecks = submit && isMentorFeedbackOnly && !keepMentorResubmitRubric ? feedbackIntegrityChecks : sanitizeIntegrityChecks(
       submit && isMentor ? { ...feedbackIntegrityChecks, ...input.integrityChecks } : input.integrityChecks,
     );
     if (!submit || !isMentorFeedbackOnly) validateScientificIntegrity({ ...input, integrityChecks: cleanedIntegrityChecks }, version?.guidelines ?? [], request?.origin, submit, false,
       isMentor ? { formalReviewRequired: request?.formalReviewRequired, internalApproval: input.overallAssessment === "STRONG" } : undefined);
     if (!version && isMentor && input.responses.length > 0) throw AppError.badRequest("Select a review template before assessing criteria");
-    const reviewResponses = submit && isMentorFeedbackOnly ? [] : input.responses.map(response => response.assessment === "NOT_APPLICABLE" ? { ...response, notApplicable: true } : response);
+    const reviewResponses = submit && isMentorFeedbackOnly && !keepMentorResubmitRubric ? [] : input.responses.map(response => response.assessment === "NOT_APPLICABLE" ? { ...response, notApplicable: true } : response);
     const criteria = version
       ? await prisma.reviewCriterion.findMany({ where: { versionId: version.id }, orderBy: { order: "asc" } })
       : defaultReviewCriteria.map(([key, label, description], order) => ({ id: key, key, label, description, order, required: true, allowNotApplicable: false, weight: null }));
@@ -1005,7 +1011,7 @@ export const reviewService = {
         if (item.integrityCheckKey && !scientificIntegrityChecks.some(check => check.key === item.integrityCheckKey)) throw AppError.badRequest("Feedback item references an unknown integrity check");
         if (item.quotation && (!revision.contentSnapshot || !revision.contentSnapshot.includes(item.quotation))) throw AppError.badRequest("Quoted excerpt must match this exact manuscript revision; use a page/section locator for PDFs");
       }
-      const selectedVersion = submit && isMentorFeedbackOnly ? null : version;
+      const selectedVersion = submit && isMentorFeedbackOnly && !keepMentorResubmitRubric ? null : version;
       const reviewData = { reviewerAcademicRole: submit ? liveProfile.academicRole : undefined, reviewerId: reviewer.id, submissionId: assignment.submissionId, revisionId, templateId: selectedVersion?.templateId ?? null, templateVersionId: selectedVersion?.id ?? null, overallComment: input.overallComment ?? null, keyStrengths: input.keyStrengths ?? null, keyConcerns: input.keyConcerns ?? null, overallAssessment: effectiveAssessment ?? null, recommendation: effectiveRecommendation, weightedScore: weightedScore ?? null, status: submit ? "SUBMITTED" : "DRAFT", submittedAt: submit ? now : null };
       // Keep the explicit comment-only or feedback-first choice in the existing recommendation field,
       // including drafts, without treating it as a readiness assessment.
@@ -1017,28 +1023,34 @@ export const reviewService = {
       }
       await tx.reviewResponse.deleteMany({ where: { reviewId: saved.id, criterionKey: { notIn: persistable.map((response) => response.criterionKey) } } });
       await tx.reviewRevisionItem.deleteMany({ where: { reviewId: saved.id } });
-      if (input.requiredRevisions?.length) await tx.reviewRevisionItem.createMany({ data: input.requiredRevisions.map((item, position) => {
-        const encoded = encodeFeedbackPriority(item.priority, item.criterionKey);
-        const integrityCheckKey = item.integrityCheckKey && (!submit || cleanedIntegrityChecks?.[item.integrityCheckKey]) ? item.integrityCheckKey : undefined;
-        return { reviewId: saved.id, position, priority: encoded.priority, description: item.description.trim(), criterionKey: encoded.criterionKey, integrityCheckKey, requiresAction: item.requiresAction, locator: item.locator, quotation: item.quotation };
-      }) });
+      if (input.requiredRevisions?.length) await tx.reviewRevisionItem.createMany({
+        data: input.requiredRevisions.map((item, position) => {
+          const encoded = encodeFeedbackPriority(item.priority, item.criterionKey);
+          const integrityCheckKey = item.integrityCheckKey && (!submit || cleanedIntegrityChecks?.[item.integrityCheckKey]) ? item.integrityCheckKey : undefined;
+          return { reviewId: saved.id, position, priority: encoded.priority, description: item.description.trim(), criterionKey: encoded.criterionKey, integrityCheckKey, requiresAction: item.requiresAction, locator: item.locator, quotation: item.quotation };
+        })
+      });
       if (liveRequest && !submit && ["ACCEPTED", "RESUBMITTED"].includes(liveRequest.status)) await tx.reviewRequest.update({ where: { id: liveRequest.id }, data: { status: "IN_REVIEW" } });
       if (submit) {
         const blockingRevisionCount = (isMentorFeedbackOnly && !isFeedbackResubmit) || effectiveAssessment === "COMPLETE" ? 0 : mandatoryNewRevisionCount + pendingRevisionCount;
         outcome = reviewOutcome(effectiveAssessment, blockingRevisionCount);
         await tx.reviewerAssignment.update({ where: { id: assignment.id }, data: { status: outcome.assignmentStatus, decision: effectiveAssessment?.toLowerCase(), reviewText: input.overallComment ?? input.keyConcerns ?? input.requiredRevisions?.[0]?.description, completedAt: outcome.requestStatus === "COMPLETED" ? now : null } });
-        if (request) await tx.reviewRequest.update({ where: { id: request.id }, data: {
-          status: outcome.requestStatus,
-          completedAt: outcome.requestStatus === "COMPLETED" ? now : null,
-        } });
+        if (request) await tx.reviewRequest.update({
+          where: { id: request.id }, data: {
+            status: outcome.requestStatus,
+            completedAt: outcome.requestStatus === "COMPLETED" ? now : null,
+          }
+        });
         await refreshSubmissionReviewStatus(tx, submission.id);
         if (liveRequest?.origin === "MENTOR_GUIDANCE") await tx.projectActivity.upsert({
           where: { projectId_idempotencyKey: { projectId: submission.projectId, idempotencyKey: `research:review:${saved.id}` } },
-          create: { projectId: submission.projectId, actorId: reviewer.id, type: "MENTOR_REVIEW_SUBMITTED", entityKind: "HUMAN_REVIEW", entityId: saved.id,
+          create: {
+            projectId: submission.projectId, actorId: reviewer.id, type: "MENTOR_REVIEW_SUBMITTED", entityKind: "HUMAN_REVIEW", entityId: saved.id,
             sourceModule: "REVIEW", idempotencyKey: `research:review:${saved.id}`, artifactVersion: roundNumber,
-            metadata: { submissionId: submission.id, revisionId, reviewId: saved.id, roundNumber, feedbackOnly: isMentorFeedbackOnly, mentorAction: feedbackAction ?? null }, createdAt: now }, update: {},
+            metadata: { submissionId: submission.id, revisionId, reviewId: saved.id, roundNumber, feedbackOnly: isMentorFeedbackOnly, mentorAction: feedbackAction ?? null }, createdAt: now
+          }, update: {},
         });
-        if (liveRequest?.origin === "MENTOR_GUIDANCE") await tx.projectTask.updateMany({where:{projectId:submission.projectId,targetKind:"submission",targetId:submission.id,assigneeId:reviewer.id,title:{startsWith:"Cần góp ý bản thảo"},status:{not:"DONE"}},data:{status:"DONE",completedAt:now,completedById:reviewer.id}});
+        if (liveRequest?.origin === "MENTOR_GUIDANCE") await tx.projectTask.updateMany({ where: { projectId: submission.projectId, targetKind: "submission", targetId: submission.id, assigneeId: reviewer.id, title: { startsWith: "Cần góp ý bản thảo" }, status: { not: "DONE" } }, data: { status: "DONE", completedAt: now, completedById: reviewer.id } });
         if (liveRequest?.origin === "MENTOR_GUIDANCE" && outcome.requestStatus === "COMPLETED" && input.overallAssessment === "STRONG") {
           await tx.submission.updateMany({ where: { id: submission.id, currentRevisionId: revisionId, status: "completed" }, data: { status: "READY_TO_ADVANCE" } });
         }
@@ -1205,7 +1217,8 @@ export const reviewService = {
       const submission = row.submissionId ? submissions.get(row.submissionId) : undefined;
       // A PUBLIC contribution never publishes its underlying private artifact.
       if ((row.projectId && !project) || (row.submissionId && !submission)) return [];
-      return [{ id: publicDatabaseId(row), contributorId: publicDatabaseId(user), contributionType: row.contributionType,
+      return [{
+        id: publicDatabaseId(row), contributorId: publicDatabaseId(user), contributionType: row.contributionType,
         provenance: row.provenance, verificationStatus: row.verificationStatus, visibility: row.visibility,
         verifiedAt: row.verifiedAt, createdAt: row.createdAt, updatedAt: row.updatedAt, projectId: project, submissionId: submission,
         ...(viewerId === user.id ? { description: row.description, evidence: row.evidence } : {}),

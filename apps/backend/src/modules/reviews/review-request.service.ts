@@ -813,7 +813,7 @@ export const reviewRequestService = {
       }
       if (!revised || revised.revisionNumber <= previous.revisionNumber) throw AppError.badRequest("Select a newer artifact revision");
       if (revised.checksumSha256 && revised.checksumSha256 === previous.checksumSha256) throw AppError.badRequest("The revised manuscript must differ from the reviewed version");
-      const submittedReviews = await tx.humanReview.findMany({ where: { assignmentId: assignment.id, status: "SUBMITTED" }, orderBy: { roundNumber: "desc" }, select: { id: true, feedbackOnly: true } });
+      const submittedReviews = await tx.humanReview.findMany({ where: { assignmentId: assignment.id, status: "SUBMITTED" }, orderBy: { roundNumber: "desc" }, select: { id: true, feedbackOnly: true, templateVersionId: true } });
       if (!submittedReviews.length) throw AppError.conflict("No submitted review exists");
       const items = await tx.reviewRevisionItem.findMany({ where: { reviewId: { in: submittedReviews.map((review) => review.id) }, status: { in: ["OPEN", "REOPENED"] } } });
       const responseMap = new Map(input.responses.map((item) => [item.revisionItemId, item.responseText.trim()]));
@@ -830,7 +830,7 @@ export const reviewRequestService = {
         await tx.reviewRevisionResponse.upsert({where:{revisionItemId_submissionRevisionId:{revisionItemId:item.id,submissionRevisionId:revised.id}}, create:{revisionItemId:item.id,submissionRevisionId:revised.id,responseText:text!,status:"ADDRESSED"},update:{responseText:text!,status:"ADDRESSED"}});
         await tx.reviewRevisionItem.update({ where: { id: item.id }, data: { status: "ADDRESSED" } });
       }
-      await tx.reviewRequest.update({ where: { id: request.id }, data: { status: "RESUBMITTED", artifactRevisionId: revised.id, ...(current.origin === "MENTOR_GUIDANCE" && !current.formalReviewRequired && submittedReviews[0]?.feedbackOnly ? { templateVersionId: null } : {}) } });
+      await tx.reviewRequest.update({ where: { id: request.id }, data: { status: "RESUBMITTED", artifactRevisionId: revised.id, ...(current.origin === "MENTOR_GUIDANCE" && !current.formalReviewRequired && submittedReviews[0]?.feedbackOnly && !submittedReviews[0]?.templateVersionId ? { templateVersionId: null } : {}) } });
       await tx.reviewerAssignment.update({ where: { id: assignment.id }, data: { status: "accepted", completedAt: null, artifactRevisionId: revised.id } });
       await tx.submission.updateMany({ where: { id: submission.id, currentRevisionNumber: { lt: revised.revisionNumber } }, data: { currentRevisionId: revised.id, currentRevisionNumber: revised.revisionNumber } });
       await refreshSubmissionReviewStatus(tx, submission.id);

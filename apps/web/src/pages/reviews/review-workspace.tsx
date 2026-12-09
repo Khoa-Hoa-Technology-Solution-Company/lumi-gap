@@ -196,6 +196,7 @@ export function ReviewWorkspacePage() {
     : undefined;
 
   const initialized = useRef<string>();
+  const pendingRubricSwitchRef = useRef(false);
   const lastEditedMode = useRef<WorkspaceMode>("rubric");
   const sending = useRef(false);
   const editGeneration = useRef(0);
@@ -313,7 +314,10 @@ export function ReviewWorkspacePage() {
       (query.data.review?.feedbackOnly === true || query.data.review?.recommendation === "COMMENT_ONLY" ||
         (query.data.review?.status === "SUBMITTED" && !query.data.review.overallAssessment));
 
-    const initialMode: WorkspaceMode = !isGuidance || query.data.request?.formalReviewRequired
+    const switchedFromTemplatePicker = pendingRubricSwitchRef.current && Boolean(query.data.templateVersion);
+    if (query.data.templateVersion) pendingRubricSwitchRef.current = false;
+
+    const initialMode: WorkspaceMode = !isGuidance || query.data.request?.formalReviewRequired || switchedFromTemplatePicker
       ? "rubric"
       : customChosenTemplate && templateMode !== "GUIDED_FEEDBACK" && !wasCommentOnly
         ? "rubric"
@@ -436,7 +440,11 @@ export function ReviewWorkspacePage() {
     const feedbackMode = canGiveFeedback && mode === "feedback";
     const resubmit = isMentorGuidance && (feedbackMode ? mentorAction === "RESUBMIT" : isRevisionAssessment);
     const feedbackOnly = feedbackMode || (resubmit && canGiveFeedback);
-    const omitRubric = feedbackOnly && (submittingReview || !templateVersionId);
+    const hasRubricAssessment = !feedbackMode && Boolean(templateVersionId) && (query.data?.criteria ?? []).some(criterion => {
+      const entry = responses[criterion.key];
+      return Boolean(entry?.comment?.trim() || entry?.assessment || entry?.performanceLevelId || entry?.notApplicable);
+    });
+    const omitRubric = feedbackOnly && (feedbackMode || !templateVersionId || (submittingReview && !hasRubricAssessment));
     const draft = modeDrafts[mode];
     const cleanedIntegrityChecks = Object.fromEntries(
       Object.entries(integrityChecks).map(([key, entry]) => [
@@ -831,10 +839,15 @@ export function ReviewWorkspacePage() {
     readiness.missingRequiredCriteria.length + readiness.lowScoreMissingCommentCriteria.length;
   const nonCriteriaIssueCount = readiness.issues.length - criteriaIssueCount;
 
+  const canOpenTemplatePicker = Boolean(workspace.templateSelection?.canChangeTemplate && workspace.request && !completed);
+  const canUseRubricTab = Boolean(workspace.templateVersion || canOpenTemplatePicker);
+
   function switchWorkspaceMode(mode: WorkspaceMode) {
     if (mode === "feedback" && !canGiveFeedback) return;
     if (mode === "rubric" && isMentorGuidance && !workspace.templateVersion) {
-      if (workspace.templateSelection?.canChangeTemplate) setTemplateSelectorOpen(true);
+      if (canOpenTemplatePicker) {
+        setTemplateSelectorOpen(true);
+      }
       return;
     }
     if (workspaceMode !== mode) {
@@ -1532,7 +1545,7 @@ export function ReviewWorkspacePage() {
                           <MessageSquareText size={14} aria-hidden="true" />
                           <span>{t("reviewWorkspace.modeTab.feedback")}</span>
                         </button>}
-                        <button
+                        {canUseRubricTab && <button
                           type="button"
                           role="tab"
                           aria-selected={workspaceMode === "rubric" && roundPanel === "current"}
@@ -1542,11 +1555,11 @@ export function ReviewWorkspacePage() {
                         >
                           <ClipboardCheck size={14} aria-hidden="true" />
                           <span>
-                            {mode === "RUBRIC_ASSESSMENT"
+                            {!workspace.templateVersion || mode === "RUBRIC_ASSESSMENT"
                               ? t("reviewWorkspace.modeTab.rubric")
                               : modeLabel(mode, t)}
                           </span>
-                        </button>
+                        </button>}
                       </>
                     ) : (
                       <button
@@ -3132,13 +3145,14 @@ export function ReviewWorkspacePage() {
         </DialogContent>
       </Dialog>
 
-      {workspace.templateSelection?.canChangeTemplate && workspace.request && !completed ? (
+      {canOpenTemplatePicker && workspace.request ? (
         <ReviewTemplateSelectorDialog
           open={templateSelectorOpen}
           onOpenChange={setTemplateSelectorOpen}
           requestId={workspace.request.id}
           artifactType={workspace.assignment.submissionId.submissionType}
           onChanged={() => {
+            pendingRubricSwitchRef.current = true;
             void query.refetch();
           }}
         />

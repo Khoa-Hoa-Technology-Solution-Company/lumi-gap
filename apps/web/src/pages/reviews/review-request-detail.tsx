@@ -3,7 +3,7 @@ import { RevisionResponseText } from "@/features/reviews/components/revision-res
 import { useReviewPageNavigation } from "@/features/reviews/hooks/use-review-page-navigation";
 import { isMentorReviewReady } from "@/features/reviews/mentor-follow-up-helpers";
 import { resolveManuscriptDestination } from "@/features/projects/utils/mentor-workspace-navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
@@ -28,6 +28,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { FormRequiredLegend, RequiredMark } from "@/components/ui/required-mark";
 import { useReviewRequest, useReviewRequestAction } from "@/features/reviews";
 import { useSubmissionRevisions } from "@/features/submissions";
+import { submissionsApi } from "@/features/submissions/api/submissions.api";
+
+const ResubmitPdfPreview = lazy(() => import("@/features/academic-profile/components/private-evidence-pdf-preview"));
 import { ReviewIntegrityChecklist } from "@/features/reviews/components/review-integrity-checklist";
 import { reviewsApi } from "@/features/reviews/api/reviews.api";
 import { internalAssessmentLabel } from "@/features/reviews/scientific-review-model";
@@ -129,6 +132,8 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
   const submissionId = query.data?.artifact.submissionId ?? "";
   const revisions = useSubmissionRevisions(submissionId, query.data?.artifact.revisionId);
   const [selectedVersion, setSelectedVersion] = useState("");
+  const [selectedVersionBlob, setSelectedVersionBlob] = useState<Blob | null>(null);
+  const [selectedVersionBlobLoading, setSelectedVersionBlobLoading] = useState(false);
   const [responses, setResponses] = useState<Record<string, string>>({});
   const responseScope = useRef("");
   const [responseDirty, setResponseDirty] = useState(false);
@@ -172,6 +177,29 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
     window.addEventListener("beforeunload", guard);
     return () => window.removeEventListener("beforeunload", guard);
   }, [responseDirty]);
+
+  useEffect(() => {
+    setSelectedVersionBlob(null);
+    if (!submissionId || !selectedVersion || typeof submissionsApi?.revisionBlob !== "function") {
+      setSelectedVersionBlobLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setSelectedVersionBlobLoading(true);
+    submissionsApi
+      .revisionBlob(submissionId, selectedVersion, controller.signal)
+      .then((blob) => {
+        if (controller.signal.aborted) return;
+        setSelectedVersionBlob(blob instanceof Blob ? blob : new Blob([blob], { type: "application/pdf" }));
+        setSelectedVersionBlobLoading(false);
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setSelectedVersionBlob(null);
+        setSelectedVersionBlobLoading(false);
+      });
+    return () => controller.abort();
+  }, [submissionId, selectedVersion]);
 
   if (query.isLoading) {
     return (
@@ -255,7 +283,7 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
     : new Date(new Date(detail.createdAt).getTime() + DEFAULT_REVIEW_WINDOW_DAYS * 24 * 60 * 60 * 1000);
   const acceptedNotOverdue = !readyForFeedback && ["ACCEPTED", "IN_REVIEW"].includes(detail.status) && deadline.getTime() >= Date.now();
   const canCancel = isRequester && (readyForFeedback || detail.status === "REQUESTED" || (["ACCEPTED", "IN_REVIEW"].includes(detail.status) && !acceptedNotOverdue));
-  const canResubmit = (detail.canRespond ?? isRequester) && detail.status === "REVISION_REQUESTED" && openItems.length > 0;
+  const canResubmit = (detail.canRespond ?? isRequester) && detail.status === "REVISION_REQUESTED";
   const pdfOptions = revisions.data?.filter((item) => item.revisionNumber > detail.artifact.revisionNumber) ?? [];
 
   const statusMeta = REQUEST_STATUS_META[readyForFeedback ? "ACCEPTED" : detail.status] ?? {
@@ -704,11 +732,28 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
                 <option value="">Chọn phiên bản mới</option>
                 {pdfOptions.map((revision) => (
                   <option key={revision._id} value={revision._id}>
-                    Phiên bản v{revision.revisionNumber} · {new Date(revision.createdAt).toLocaleDateString("vi-VN")}
+                    Phiên bản v{revision.revisionNumber}
+                    {revision.originalFileName ? ` · ${revision.originalFileName}` : ""} · {new Date(revision.createdAt).toLocaleDateString("vi-VN")}
                   </option>
                 ))}
               </select>
             </label>
+            {selectedVersion && (selectedVersionBlobLoading || selectedVersionBlob) ? (
+              <details className="rounded-lg border border-border bg-background p-3 text-xs" open>
+                <summary className="cursor-pointer font-semibold text-foreground">
+                  {t("Preview PDF to be shared")}
+                </summary>
+                <div className="mt-2">
+                  {selectedVersionBlobLoading ? (
+                    <p role="status" className="text-muted-foreground">{t("Loading private PDF…")}</p>
+                  ) : selectedVersionBlob ? (
+                    <Suspense fallback={<p role="status">{t("Loading private PDF…")}</p>}>
+                      <ResubmitPdfPreview blob={selectedVersionBlob} compact zoomable />
+                    </Suspense>
+                  ) : null}
+                </div>
+              </details>
+            ) : null}
             <Link to={projectSubmissionHref ?? `/submissions/${submissionId}`} className="inline-block text-xs font-medium text-primary hover:underline">
               Quản lý phiên bản / tải lên bản thảo mới
             </Link>

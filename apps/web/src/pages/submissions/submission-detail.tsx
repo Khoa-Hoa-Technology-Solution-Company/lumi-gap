@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import type { ResearchVersion } from "@trend/shared-types";
 import { MANUSCRIPT_PDF_MAX_BYTES, MANUSCRIPT_PDF_MAX_MB } from "@trend/shared-types";
@@ -32,6 +32,8 @@ import { SubmissionIntroductionView } from "@/features/submissions/components/su
 import { MentorManuscriptDialog } from "@/features/submissions/components/mentor-manuscript-dialog";
 import { MentorReviewScopeNote } from "@/features/submissions/components/mentor-review-scope";
 import { SubmissionDocumentViewer } from "@/features/submissions/components/submission-document-viewer";
+
+const RevisionPdfPreview = lazy(() => import("@/features/academic-profile/components/private-evidence-pdf-preview"));
 import {
   ReviewStatusBadge,
   SubmissionFeedbackPanel,
@@ -639,20 +641,34 @@ export function SubmissionDetailPage({
             </label>
 
             {revisionMode === "PDF" ? (
-              <label className="mt-3 block text-sm font-medium">
-                {t("PDF file")}
-                <RequiredMark />
-                <input
-                  type="file"
-                  accept="application/pdf,.pdf"
-                  required
-                  className="mt-1.5 block w-full text-xs text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-primary-foreground hover:file:bg-primary/90"
-                  onChange={(e) => setRevisionFile(e.target.files?.[0])}
-                />
-                <span className="mt-1 block text-xs font-normal text-muted-foreground">
-                  {t("PDF · tối đa {{max}} MB (khuyến nghị dưới {{rec}} MB)", { max: MANUSCRIPT_PDF_MAX_MB, rec: 10 })}
-                </span>
-              </label>
+              <div className="mt-3 space-y-3">
+                <label className="block text-sm font-medium">
+                  {t("PDF file")}
+                  <RequiredMark />
+                  <input
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    required
+                    className="mt-1.5 block w-full text-xs text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-primary-foreground hover:file:bg-primary/90"
+                    onChange={(e) => setRevisionFile(e.target.files?.[0])}
+                  />
+                  <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                    {t("PDF · tối đa {{max}} MB (khuyến nghị dưới {{rec}} MB)", { max: MANUSCRIPT_PDF_MAX_MB, rec: 10 })}
+                  </span>
+                </label>
+                {revisionFile && (
+                  <details className="rounded-lg border border-border bg-muted/15 p-3 text-xs" open>
+                    <summary className="cursor-pointer font-semibold text-foreground">
+                      {t("Preview PDF to be shared")} · {revisionFile.name}
+                    </summary>
+                    <div className="mt-2">
+                      <Suspense fallback={<p role="status">{t("Loading private PDF…")}</p>}>
+                        <RevisionPdfPreview blob={revisionFile} compact zoomable />
+                      </Suspense>
+                    </div>
+                  </details>
+                )}
+              </div>
             ) : (
               <label className="mt-3 block text-sm font-medium">
                 {t("Nội dung bản thảo mới")}

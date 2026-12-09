@@ -346,18 +346,19 @@ function MentorManuscriptForm(props: Props) {
     const current = context.data?.submission;
     if (!threadSubmissionId || !current) return;
     setThreadMode(current.reviewScope?.mode ?? "FULL");
-    if (sourceTouched.current) return;
+    if (sourceTouched.current || file) return;
     if (current.sourceManuscriptId) { setSource("SNAPSHOT"); setChoice(current.sourceManuscriptId); }
     else setSource("PDF");
     if (!scopeInitialized.current && current.reviewScope) {
       scopeInitialized.current = true;
       setMode(current.reviewScope.mode);
+      if (current.reviewScope.mode === "EXCERPT") setFormalReviewRequired(false);
       setExcerptBySection(current.reviewScope.mode === "EXCERPT" && Boolean(current.reviewScope.sections?.length));
       setPageInput(current.reviewScope.pages?.join(", ") ?? "");
       setLocator(current.reviewScope.locator ?? "");
       setSectionKeys(current.reviewScope.sections?.map(mentorReviewSectionKey) ?? []);
     }
-  }, [context.data, threadSubmissionId]);
+  }, [context.data, file, threadSubmissionId]);
   const hasCachedFullPreview = Boolean(prepared && fullPreviewCache?.compilationId === prepared.compilationId);
   const referencePdf = useQuery({
     queryKey: ["mentor-send-reference-pdf", userId, projectId, prepared?.manuscriptId, prepared?.compilationId],
@@ -578,6 +579,7 @@ function MentorManuscriptForm(props: Props) {
       return;
     }
     setMode("EXCERPT");
+    setFormalReviewRequired(false);
     setExcerptBySection(true);
     setShowFocusPages(false);
     setAppliedScope(requestedScope);
@@ -645,6 +647,7 @@ function MentorManuscriptForm(props: Props) {
       setFile(undefined);
       return;
     }
+    sourceTouched.current = true;
     if (next.size <= 0) {
       const msg = t("Tệp PDF không có dữ liệu.");
       setFileError(msg);
@@ -1019,11 +1022,26 @@ function MentorManuscriptForm(props: Props) {
                   {fileError}
                 </p>
               )}
+              {source === "PDF" && blob ? (
+                <details className="mentor-send-preview" ref={focusPreviewRef} open>
+                  <summary className="flex flex-wrap items-center gap-2">
+                    <span>{t("Preview PDF to be shared")}</span>
+                    {file?.name ? (
+                      <Badge variant="outline" className="max-w-[260px] truncate text-[11px] font-normal">
+                        {file.name}
+                      </Badge>
+                    ) : null}
+                  </summary>
+                  <Suspense fallback={<p role="status">{t("Loading private PDF…")}</p>}>
+                    <PdfPreview blob={blob} compact zoomable onValidation={validatePreview} onPageCount={handlePreviewPageCount} />
+                  </Suspense>
+                </details>
+              ) : null}
             </div>
           )}
 
           <section className="mentor-send-review-scope" aria-label={t("Review scope")}>
-            <label><span>{t("Review scope")}</span><select value={mode} onChange={event => { const nextMode = event.target.value as MentorReviewScope["mode"]; autoPreviewRevision.current = false; scopeInitialized.current = true; setMode(nextMode); if (nextMode === "EXCERPT") setPageInputTouched(false); }}>
+            <label><span>{t("Review scope")}</span><select value={mode} onChange={event => { const nextMode = event.target.value as MentorReviewScope["mode"]; autoPreviewRevision.current = false; scopeInitialized.current = true; setMode(nextMode); if (nextMode === "EXCERPT") { setFormalReviewRequired(false); setPageInputTouched(false); } }}>
               <option value="FULL">{t("Entire manuscript")}</option><option value="FOCUSED">{t("Full manuscript, selected feedback focus")}</option>
               {source === "SNAPSHOT" && <option value="EXCERPT">{t("Share a PDF excerpt")}</option>}
             </select></label>
@@ -1319,7 +1337,7 @@ function MentorManuscriptForm(props: Props) {
               </Suspense>
             </div>
           ) : null}
-          {blob ? (
+          {source === "SNAPSHOT" && blob ? (
             <details className="mentor-send-preview" ref={focusPreviewRef} open>
               <summary className="flex flex-wrap items-center gap-2">
                 <span>{t(focusPages ? "Preview focus pages" : "Preview PDF to be shared")}</span>
@@ -1388,18 +1406,27 @@ function MentorManuscriptForm(props: Props) {
             <p className="mentor-send-hint">{t("Only accepted mentors with valid access can receive this version.")}</p>
           )}
           {canChoosePurpose ? (
-            <label className="block space-y-1 text-sm font-medium">
-              <span>{t("reviewWorkspace.purpose.label")}</span>
-              <select
-                className="block w-full rounded-md border bg-background px-3 py-2 text-sm"
-                value={formalReviewRequired ? "assessment" : "feedback"}
-                onChange={event => setFormalReviewRequired(event.target.value === "assessment")}
-                disabled={editingLocked}
-              >
-                <option value="feedback">{t("reviewWorkspace.modeTab.feedback")}</option>
-                <option value="assessment" disabled={mode === "EXCERPT"}>{t("reviewWorkspace.modeTab.academic")}</option>
-              </select>
-            </label>
+            <div className="space-y-1">
+              <label className="block space-y-1 text-sm font-medium">
+                <span>{t("reviewWorkspace.purpose.label")}</span>
+                <select
+                  className="block w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  value={formalReviewRequired && mode !== "EXCERPT" ? "assessment" : "feedback"}
+                  onChange={event => setFormalReviewRequired(event.target.value === "assessment")}
+                  disabled={editingLocked}
+                >
+                  <option value="feedback">{t("reviewWorkspace.modeTab.feedback")}</option>
+                  <option value="assessment" disabled={mode === "EXCERPT"}>{t("reviewWorkspace.modeTab.academic")}</option>
+                </select>
+              </label>
+              <p className="mentor-send-hint">
+                {mode === "EXCERPT"
+                  ? t("reviewWorkspace.purpose.fullRequired")
+                  : formalReviewRequired
+                    ? t("reviewWorkspace.purpose.academicHint")
+                    : t("reviewWorkspace.purpose.feedbackHint")}
+              </p>
+            </div>
           ) : null}
           {context.error ? (
             <p role="alert">
@@ -1572,6 +1599,17 @@ function MentorManuscriptForm(props: Props) {
         ) : null}
 
         <footer>
+          {!submitDisabled && !send.isPending && (
+            <div className="basis-full text-xs text-muted-foreground" role="status">
+              <span className="font-medium text-foreground">
+                {source === "PDF" && file
+                  ? t("reviewWorkspace.sendSummary.pdf", { name: file.name })
+                  : manuscript?.title
+                    ? t("reviewWorkspace.sendSummary.latex", { name: manuscript.title })
+                    : null}
+              </span>
+            </div>
+          )}
           {submitDisabled && !send.isPending && (
             <div className="basis-full text-xs text-muted-foreground" role="status">
               {sectionExcerpt && (preparing || savedSnapshot.isFetching) ? t("Loading manuscript sections…")

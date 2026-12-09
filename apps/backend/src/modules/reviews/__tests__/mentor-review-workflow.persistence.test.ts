@@ -535,7 +535,7 @@ describe.skipIf(!enabled).sequential("scoped mentor delivery and revision workfl
     };
     const submit = (payload: AcademicReviewInput) => fetch(`${base}/reviews/${task.id}/submit`, { method: "POST", headers: headers(reviewer), body: JSON.stringify(payload) });
     expect((await submit({ ...feedback, requiredRevisions: [] })).status).toBe(400);
-    expect((await submit({ ...feedback, requiredRevisions: [], mentorAction: "RESUBMIT", overallComment: "Please revise." })).status).toBe(400);
+    expect((await submit({ ...feedback, requiredRevisions: [], mentorAction: "RESUBMIT", overallComment: "   " })).status).toBe(400);
     const draft = await reviews.saveReview(task.id, reviewer, {
       ...feedback,
       expectedDraftUpdatedAt: null,
@@ -570,5 +570,37 @@ describe.skipIf(!enabled).sequential("scoped mentor delivery and revision workfl
     expect((await requests.detail(task.reviewRequestId!, coauthor)).reviews[0]?.mentorAction).toBe("SELF_REVISE");
     expect(await db.notification.count({ where: { userId: coauthor, targetUuid: task.reviewRequestId, type: "REVIEW_SUBMITTED" } })).toBe(1);
     expect((await db.submission.findUniqueOrThrow({ where: { id: sent.submission.id } })).status).toBe("completed");
+  });
+
+  it("allows comment-only mentor RESUBMIT without requiredRevisions items", async () => {
+    const reviewer = await user(true);
+    const fixture = await createProjectFixture({ data: { ownerId: owner, title: "Comment-only resubmit project", status: "ACTIVE", mentorshipSummary: "A reproducible study of feedback workflows.", mentorshipNeeds: "Methodology", mentorshipDiscovery: "SEEKING_MENTOR" } });
+    const invitation = await consent.request(fixture.id, owner, { mentorUserId: reviewer, message: "Please review our draft", idempotencyKey: randomUUID() });
+    await consent.accept(fixture.id, invitation.id, reviewer, "Accepted", invitation.accessPolicy?.version);
+    const sent = await submissions.create({ projectId: fixture.id, title: "Draft needing clarification", submissionType: "RESEARCH_PAPER", mentorId: reviewer, authorIds: [owner], contentSnapshot: "# Draft\nNeeds clearer methodology." }, undefined, owner, "user");
+    const task = await db.reviewerAssignment.findFirstOrThrow({ where: { submissionId: sent.submission.id, reviewerId: reviewer } });
+    await requests.accept(task.reviewRequestId!, reviewer);
+
+    const payload: AcademicReviewInput = {
+      expectedRevisionId: sent.revision.id,
+      expectedRoundNumber: 1,
+      feedbackOnly: true,
+      mentorAction: "RESUBMIT",
+      overallAssessment: "MINOR_REVISION",
+      overallComment: "Please explain how the evaluation sample was chosen before resubmitting.",
+      responses: [],
+      requiredRevisions: [],
+      clientKey: randomUUID(),
+    };
+    const response = await fetch(`${base}/reviews/${task.id}/submit`, { method: "POST", headers: headers(reviewer), body: JSON.stringify(payload) });
+    expect(response.status).toBe(200);
+    const detail = await requests.detail(task.reviewRequestId!, owner);
+    expect(detail.status).toBe("REVISION_REQUESTED");
+    expect(detail.reviews[0]).toMatchObject({
+      overallComment: payload.overallComment,
+      feedbackOnly: true,
+      mentorAction: "RESUBMIT",
+      requiredRevisions: [],
+    });
   });
 });
