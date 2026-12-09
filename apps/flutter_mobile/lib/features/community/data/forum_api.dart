@@ -57,12 +57,14 @@ final List<(String, String, String)> forumNotificationLevels = [
 ];
 
 /// The ten reactions of the web (forum-reactions.ts), in its order.
+/// Love is 😍 where the web has 🥰: 🥰 is Unicode 11, which Android 8.1
+/// cannot draw (it shows an empty box).
 final List<(String, String, String)> forumReactions = [
   ('LIKE', '❤️', tk('Like')),
   ('INSIGHTFUL', '💡', tk('Insightful')),
   ('CELEBRATE', '🎉', tk('Celebrate')),
   ('CURIOUS', '🤔', tk('Curious')),
-  ('LOVE', '🥰', tk('Love')),
+  ('LOVE', '😍', tk('Love')),
   ('LAUGH', '😂', tk('Laugh')),
   ('SURPRISED', '😮', tk('Surprised')),
   ('SAD', '😢', tk('Sad')),
