@@ -42,6 +42,7 @@ class AppNotification {
     this.mentorshipRequestId,
     this.mentorAccessId,
     this.mentorFeedbackId,
+    this.mentorChatRecipient,
     this.screeningRoundId,
     this.allocationRevisionId,
     this.workContributionId,
@@ -69,6 +70,11 @@ class AppNotification {
       mentorshipRequestId: _text(json['mentorshipRequestId']),
       mentorAccessId: _text(json['mentorAccessId']),
       mentorFeedbackId: _text(json['mentorFeedbackId']),
+      mentorChatRecipient: switch (json['mentorChatRecipient']) {
+        'mentor' => 'mentor',
+        'team' => 'team',
+        _ => null,
+      },
       screeningRoundId: _text(json['screeningRoundId']),
       allocationRevisionId: _text(json['allocationRevisionId']),
       workContributionId: _text(json['workContributionId']),
@@ -97,6 +103,10 @@ class AppNotification {
   final String? mentorshipRequestId;
   final String? mentorAccessId;
   final String? mentorFeedbackId;
+
+  /// Who a `MENTOR_CHAT_MESSAGE` was sent to: `mentor` (the lecturer) or
+  /// `team`; null for other types.
+  final String? mentorChatRecipient;
   final String? screeningRoundId;
   final String? allocationRevisionId;
   final String? workContributionId;

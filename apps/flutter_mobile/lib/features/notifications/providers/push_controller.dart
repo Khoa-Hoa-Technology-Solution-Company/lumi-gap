@@ -6,6 +6,7 @@ import 'package:flutter_mobile/core/i18n/locale_provider.dart';
 import 'package:flutter_mobile/core/router/app_router.dart';
 import 'package:flutter_mobile/features/auth/data/auth_models.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
+import 'package:flutter_mobile/features/mentor_workspace/data/mentor_access_api.dart';
 import 'package:flutter_mobile/features/notifications/data/notifications_api.dart';
 import 'package:flutter_mobile/features/notifications/data/push_messaging.dart';
 import 'package:flutter_mobile/features/notifications/data/push_registration.dart';
@@ -144,7 +145,7 @@ class PushController extends Notifier<PushState> {
   /// or the banner of a live notification.
   Future<void> openStored(AppNotification item) async {
     final user = ref.read(currentUserProvider);
-    final destination = notificationDestination(item, isAdmin: user?.role == UserRole.admin);
+    final destination = await notificationDestinationFor(item, isAdmin: user?.role == UserRole.admin, guides: (id) async => await ref.read(mentorAccessApiProvider).access(id) != null);
     final route = destination == null ? '/notifications' : notificationAppRoute(destination) ?? destination;
     unawaited(ref.read(routerProvider).push(route));
     if (item.id.isNotEmpty && user != null) {

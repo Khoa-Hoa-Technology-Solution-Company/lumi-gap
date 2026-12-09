@@ -14,6 +14,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_swipe_action.dart';
 import 'package:flutter_mobile/features/auth/data/auth_models.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
+import 'package:flutter_mobile/features/mentor_workspace/data/mentor_access_api.dart';
 import 'package:flutter_mobile/features/notifications/data/notifications_api.dart';
 import 'package:flutter_mobile/features/notifications/domain/notification_destination.dart';
 import 'package:flutter_mobile/features/notifications/presentation/push_permission_card.dart';
@@ -132,7 +133,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   Future<void> _open(AppNotification item) async {
     // Open first: a failed "mark as read" must not keep the user from the
     // thing the notification is about.
-    final destination = _destination(item);
+    final destination = await notificationDestinationFor(
+      item,
+      isAdmin: ref.read(currentUserProvider)?.role == UserRole.admin,
+      guides: (id) async =>
+          await ref.read(mentorAccessApiProvider).access(id) != null,
+    );
+    if (!mounted) return;
     if (destination != null) unawaited(openWebHref(context, ref, destination));
     await _markRead(item);
   }
