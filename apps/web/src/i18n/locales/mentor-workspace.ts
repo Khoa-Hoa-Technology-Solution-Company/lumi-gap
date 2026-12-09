@@ -1456,7 +1456,7 @@ export const mentorWorkspaceVi: Record<keyof typeof mentorWorkspaceEn, string> =
   "The section PDF compiler is unavailable. Please try again.": "Trình biên dịch PDF trích đang bận hoặc chưa khả dụng. Vui lòng thử lại.",
   "The selected sections could not compile on their own. Check references to custom commands or assets.": "Chưa tạo được PDF cho các phần đã chọn. Hãy kiểm tra lệnh LaTeX riêng hoặc tệp đính kèm được tham chiếu.",
   "The excerpt preview expired or changed. Preview the selected sections again.": "Bản xem trước đã hết hạn hoặc thay đổi. Hãy tạo lại PDF trích trước khi gửi.",
-  "Send full PDF": "Gửi toàn bộ PDF",
+  "Send full PDF": "Gửi toàn bộ PDF (kèm mục trọng tâm)",
   "Send PDF excerpt": "Gửi bản PDF trích",
   "Could not locate the full page range for {{sections}}.": "Chưa xác định được đầy đủ các trang của {{sections}}.",
   "Show full PDF": "Xem PDF đầy đủ",
