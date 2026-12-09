@@ -3,6 +3,7 @@ import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { notificationQueue } from "../../infrastructure/queue.js";
 import type { RegisterDeviceTokenInput } from "./dto/device-token.schema.js";
 import type { Prisma } from "../../generated/prisma/client.js";
+import { announceNotification } from "./notification-events.js";
 import { renderNotification, type NotificationLocale, type NotificationTextFields } from "./notification-messages.js";
 
 function verificationRequestId(row: { type: string; emailPayload: Prisma.JsonValue | null }) {
@@ -86,8 +87,12 @@ export const notificationService = {
     const data = { userId: recipient?.id, role: input.role, title: input.title, message: input.message, messageKey: input.messageKey, messageParams: input.messageParams as Prisma.InputJsonObject | undefined, type: input.type, paperId: paper?.id, targetKind: kind, targetLegacyMongoId: resolved?.legacyMongoId, targetUuid: resolved?.id, eventKey: input.eventKey, emailPayload: input.emailPayload, emailStatus: input.emailStatus };
     const db = transaction ?? getPrisma();
     const row = input.eventKey ? await db.notification.upsert({ where: { eventKey: input.eventKey }, create: data, update: {} }) : await db.notification.create({ data });
+    // Live clients hear about it once it is committed (pg_notify waits for the transaction).
+    await announceNotification(db, row);
     if (!transaction && row.userId) await notificationService.dispatch(row); return row;
   },
+  /** The stored user behind a token subject (uuid or legacy id). */
+  async owner(userId: string) { const row = await user(userId); return row ? { id: row.id } : null; },
   async dispatch(row: { id: string; legacyMongoId: string | null; userId: string | null }) {
     if (row.userId) {
       await notificationQueue.add("send-push", { notificationId: publicDatabaseId(row) }, { jobId: publicDatabaseId(row) });
