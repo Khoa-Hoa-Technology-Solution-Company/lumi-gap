@@ -7,7 +7,7 @@ import {
   AlertCircle,
   Info,
   CheckCircle2,
-  FileCheck2,
+  Send,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -28,7 +28,8 @@ import { AttributionAuthorFields } from "./attribution-author-fields";
 import { CreditStatement } from "./credit-statement";
 import { AttributionReviewDocument } from "./attribution-review-document";
 import { attributionReadinessItems } from "./attribution-readiness";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { SubmitReviewDialog } from "@/features/reviews/components/submit-review-dialog";
 import type {
   SaveManuscriptAttributionInput,
 } from "@trend/shared-types";
@@ -40,7 +41,7 @@ interface Props {
   snapshotLabel: string;
   sourceVersion: number;
   canWrite: boolean;
-  onPublished?: (sealed: { submissionId: string; revisionId: string }) => void;
+  onDismissReview?: () => void;
   defaultOpen?: boolean;
   inline?: boolean;
 }
@@ -59,14 +60,16 @@ export function ManuscriptAttributionDialog({
   snapshotLabel,
   sourceVersion,
   canWrite,
-  onPublished,
+  onDismissReview,
   defaultOpen = false,
   inline = false,
 }: Props) {
   const { t, language } = useI18n();
   const isVi = language === "vi";
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(defaultOpen || inline);
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(defaultOpen || inline || Boolean(onDismissReview));
+  const [requestOpen, setRequestOpen] = useState(Boolean(onDismissReview));
   const [shareOwnOrcid, setShareOwnOrcid] = useState(false);
 
   const queryKey = ["manuscript-attribution-check", projectId, manuscriptId, snapshotId];
@@ -149,20 +152,6 @@ export function ManuscriptAttributionDialog({
     onError: (err: unknown) => {
       const apiMsg = (err as { response?: { data?: { error?: { message?: string } } }; message?: string })?.response?.data?.error?.message;
       toast.error(apiMsg || (err instanceof Error ? err.message : "") || t("Could not record decision."));
-    },
-  });
-
-  const publishMutation = useMutation({
-    mutationFn: (authorIds: string[]) =>
-      manuscriptsApi.publish(projectId, manuscriptId, snapshotId, authorIds),
-    onSuccess: (sealed) => {
-      toast.success(t("Version sealed and submitted for review."));
-      setOpen(false);
-      onPublished?.(sealed);
-    },
-    onError: (err: unknown) => {
-      const apiMsg = (err as { response?: { data?: { error?: { message?: string } } }; message?: string })?.response?.data?.error?.message;
-      toast.error(apiMsg || (err instanceof Error ? err.message : "") || t("Could not seal version for review."));
     },
   });
 
@@ -255,11 +244,28 @@ export function ManuscriptAttributionDialog({
     }, { onSettled: () => { actionLock.current = false; } });
   };
 
-  const handlePublish = () => {
-    if (dirty || actionLock.current) return; actionLock.current = true;
-    const authorIds = check!.proposedAuthors.map((a) => a.userId);
-    publishMutation.mutate(authorIds, { onSettled: () => { actionLock.current = false; } });
-  };
+  const ready = Boolean(check?.canRequestIndependentReview && check.readyForInternalSubmission && check.checkId && !check.sealed && canWrite);
+  if (requestOpen && ready && check?.checkId && !dirty) {
+    return <SubmitReviewDialog
+      manuscript={{
+        projectId: check.projectId, manuscriptId, snapshotId, checkId: check.checkId,
+        authorIds: check.proposedAuthors.map(author => author.userId),
+      }}
+      artifactTitle={check.snapshotLabel + " · v" + check.sourceVersion}
+      artifactType={check.documentType}
+      onDismiss={() => { setRequestOpen(false); onDismissReview?.(); }}
+      onSubmitted={submissionId => {
+        setRequestOpen(false);
+        setOpen(false);
+        onDismissReview?.();
+        void queryClient.invalidateQueries({ queryKey });
+        void queryClient.invalidateQueries({ queryKey: ["manuscript-integrity"] });
+        void queryClient.invalidateQueries({ queryKey: ["integrity-snapshots"] });
+        void queryClient.invalidateQueries({ queryKey: ["manuscript"] });
+        navigate("/submissions/" + encodeURIComponent(submissionId));
+      }}
+    />;
+  }
 
   const body = query.isLoading ? (
     <div className="space-y-4 py-6">
@@ -272,6 +278,13 @@ export function ManuscriptAttributionDialog({
     </div>
   ) : (
     <div className="space-y-6">
+      {check.officialSubmissionId && (
+        <Button asChild variant="outline" size="sm">
+          <Link to={"/submissions/" + encodeURIComponent(check.officialSubmissionId)}>
+            {isVi ? "Mở bản đã gửi phản biện" : "Open submitted version"}
+          </Link>
+        </Button>
+      )}
             {/* Legal Notice */}
             <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
               <Info className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
@@ -507,10 +520,10 @@ export function ManuscriptAttributionDialog({
 
             <AttributionAuthorFields authors={proposedAuthors} onAuthors={values => { setProposedAuthors(values); setDirty(true); }} acknowledgements={acks} onAcknowledgements={values => { setAcks(values); setDirty(true); }} policy={policy} onPolicy={value => { setPolicy(value); setDirty(true); }} disabled={!canWrite || !check.viewerCanManage || saveMutation.isPending || decideMutation.isPending} />
             {canWrite && check.viewerCanManage && <Button disabled={!dirty || saveMutation.isPending} onClick={handleSaveDeclaration}>{t("Save Attribution Declaration")}</Button>}
-            {dirty && <p role="status" className="text-sm text-muted-foreground">{t("Save changes before confirming or sealing. Material changes require new individual approvals.")}</p>}
-            {Boolean(saveMutation.error || decideMutation.error || publishMutation.error) && (
+            {dirty && <p role="status" className="text-sm text-muted-foreground">{isVi ? "Lưu thay đổi trước khi xác nhận hoặc gửi phản biện. Thay đổi quan trọng cần từng người xác nhận lại." : "Save before confirming or requesting review. Material changes require new individual approvals."}</p>}
+            {Boolean(saveMutation.error || decideMutation.error) && (
               <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
-                <span>{extractAttributionError(saveMutation.error || decideMutation.error || publishMutation.error, t("Could not save attribution declaration."))}</span>
+                <span>{extractAttributionError(saveMutation.error || decideMutation.error, t("Could not save attribution declaration."))}</span>
                 <Button variant="outline" size="sm" onClick={() => { setDirty(false); void query.refetch(); }}>
                   {t("Reload saved declaration")}
                 </Button>
@@ -706,32 +719,15 @@ export function ManuscriptAttributionDialog({
               );
             })()}
 
-            {/* Section 4: Final Seal Button */}
-            {canWrite && (
-              <div className="border-t pt-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="text-xs text-muted-foreground">
-                  {check.readyForInternalSubmission ? (
-                    <span className="text-emerald-600 font-medium">
-                      <CheckCircle2 className="mr-1 inline h-4 w-4 align-[-3px]" aria-hidden="true" />{t("All contributors reviewed and verified. Revision ready for seal.")}
-                    </span>
-                  ) : (
-                    <span>
-                      {t(
-                        "Resolve unreviewed contributors, author confirmations, and disputes to enable seal.",
-                      )}
-                    </span>
-                  )}
-                </div>
-
-                <Button
-                  size="sm"
-                  disabled={dirty || check.sealed || !check.readyForInternalSubmission || publishMutation.isPending}
-                  onClick={handlePublish}
-                >
-                  <FileCheck2 className="h-4 w-4 mr-1.5" />
-                  {publishMutation.isPending
-                    ? t("Sealing revision…")
-                    : t("Seal Version for Academic Review")}
+            {canWrite && check.canRequestIndependentReview && !check.sealed && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                <p className="max-w-prose text-xs text-muted-foreground">
+                  {ready
+                    ? (isVi ? "Đã đủ xác nhận. Phiên bản sẽ được chốt khi gửi phản biện." : "Confirmations complete. Sending the request finalizes this version.")
+                    : (isVi ? "Hoàn tất xác nhận tác giả và giải quyết các mục còn thiếu trước khi gửi." : "Complete author confirmations and resolve outstanding issues before sending.")}
+                </p>
+                <Button size="sm" disabled={!ready || dirty || saveMutation.isPending || decideMutation.isPending} onClick={() => setRequestOpen(true)}>
+                  <Send className="mr-1.5 h-4 w-4" />{isVi ? "Gửi phản biện độc lập" : "Request independent review"}
                 </Button>
               </div>
             )}
@@ -754,13 +750,13 @@ export function ManuscriptAttributionDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
+    <Dialog open={open} onOpenChange={next => { setOpen(next); if (!next) onDismissReview?.(); }}>
+      {!onDismissReview && <DialogTrigger asChild>
         <Button variant="outline" size="sm" className="gap-2">
           <ShieldCheck className="h-4 w-4 text-primary" />
           {t("Pre-Submission Attribution Check")}
         </Button>
-      </DialogTrigger>
+      </DialogTrigger>}
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto space-y-6" closeLabel={t("Close")} data-no-i18n>
         <DialogHeader className="space-y-1 pr-10 text-left">
           <div className="flex min-w-0 items-start gap-2">

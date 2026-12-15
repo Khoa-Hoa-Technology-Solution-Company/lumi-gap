@@ -312,9 +312,12 @@ describe.skipIf(!enabled).sequential("supervisor discovery and invitation", () =
 
     const brief = await briefInput(f);
     const input = { ...brief, expectedPreviewToken: baseline.invitationContext.detailsToken,
-      dossier: { ...brief.dossier, shareProjectDetails: true, expectations: { supportAreas: preview.needs.supportTypes } } };
+      dossier: { ...brief.dossier, shareProjectDetails: true, sharedNeedScopeIds: [sharedNeed.scopeId], expectations: { supportAreas: preview.needs.supportTypes } } };
     const invitationPreview = await service.previewDossier(f.p.id, f.owner.id, input);
     expect(invitationPreview.project.details?.sharedNeeds).toEqual([sharedNeed]);
+    expect(invitationPreview.project.details).not.toHaveProperty("mentoringNeeds");
+    expect(invitationPreview.project.details).not.toHaveProperty("supportUndecided");
+    expect(invitationPreview.project.details).not.toHaveProperty("ongoingSupport");
     const invitation = await service.request(f.p.id, f.owner.id, input);
     const detail = await service.requestDetail(f.p.id, invitation.id, f.mentor.id);
     expect(detail.dossier?.project.details?.sharedNeeds).toEqual([sharedNeed]);
@@ -374,7 +377,9 @@ describe.skipIf(!enabled).sequential("supervisor discovery and invitation", () =
     await db.project.update({ where: { id: f.p.id }, data: { description: "PRIVATE LATER DESCRIPTION", mentorshipNeeds: "Later private note" } });
     const received = await service.requestDetail(f.p.id, request.id, f.mentor.id);
     expect(received.dossier?.project.details).toEqual(preview.project.details);
-    expect(received.dossier?.project.details?.mentoringNeeds).toBe("Help with data analysis");
+    expect(received.dossier?.project.details).not.toHaveProperty("mentoringNeeds");
+    expect(received.dossier?.project.details).not.toHaveProperty("supportUndecided");
+    expect(received.dossier?.project.details).not.toHaveProperty("ongoingSupport");
     expect(JSON.stringify(received)).not.toMatch(/PRIVATE (ORIGINAL GOAL|LATER DESCRIPTION)/);
   });
   it("keeps proposals internal until the owner explicitly sends, then links one invitation and one accepted mentor", async () => {
@@ -404,6 +409,41 @@ describe.skipIf(!enabled).sequential("supervisor discovery and invitation", () =
     const final = await db.mentorshipRequest.findUniqueOrThrow({ where: { id: request.id } });
     expect(["ACCEPTED", "CANCELED_BY_PROJECT"]).toContain(final.status);
     expect(await db.mentorRelationship.count({ where: { sourceRequestId: request.id } })).toBe(final.status === "ACCEPTED" ? 1 : 0);
+  });
+
+  it("accepts a project overview invitation without requested needs or an automatically confirmed scope", async () => {
+    const f = await fixture();
+    await db.project.update({ where: { id: f.p.id }, data: { mentorshipNeeds: "PRIVATE TEAM NEED", mentorshipSupportTypes: ["RESEARCH_METHODOLOGY"] } });
+    const settings = await service.settings(f.p.id, f.owner.id);
+    const brief = await briefInput(f);
+    const input = {
+      ...brief,
+      expectedPreviewToken: settings.invitationContext.detailsToken,
+      dossier: { ...brief.dossier, shareProjectDetails: true, sharedNeedScopeIds: [] },
+    };
+    const preview = await service.previewDossier(f.p.id, f.owner.id, input);
+    expect(preview.expectations.supportAreas).toEqual([]);
+    expect(preview.project.details).not.toHaveProperty("sharedNeeds");
+    expect(preview.project.details).not.toHaveProperty("mentoringNeeds");
+    expect(preview.project.details).not.toHaveProperty("supportTypes");
+
+    const request = await service.request(f.p.id, f.owner.id, input);
+    expect(await canAccessProjectAsMentor(f.p.id, f.mentor.id)).toBe(false);
+    const incoming = await service.requestDetail(f.p.id, request.id, f.mentor.id);
+    expect(incoming.actions).toMatchObject({ accept: true, decline: true });
+    expect(incoming.dossier?.expectations.supportAreas).toEqual([]);
+    expect(incoming.dossier?.project.details).not.toHaveProperty("sharedNeeds");
+    expect(incoming.dossier?.project.details).not.toHaveProperty("mentoringNeeds");
+
+    await service.accept(f.p.id, request.id, f.mentor.id);
+    const accepted = await service.requestDetail(f.p.id, request.id, f.owner.id);
+    const row = await db.mentorshipRequest.findUniqueOrThrow({ where: { id: request.id } });
+    expect(accepted.status).toBe("ACCEPTED");
+    expect(accepted.initialAgreement?.supportAreas ?? []).toEqual([]);
+    expect(accepted.initialAgreement?.needConfirmations ?? []).toEqual([]);
+    expect(row.acceptedScope).toBeNull();
+    expect(await canAccessProjectAsMentor(f.p.id, f.mentor.id)).toBe(true);
+    expect(await db.mentorRelationship.count({ where: { sourceRequestId: request.id, status: "ACTIVE" } })).toBe(1);
   });
 
   it("derives sender/recipient/team views from the authenticated account and separates the two snapshot fields", async () => {

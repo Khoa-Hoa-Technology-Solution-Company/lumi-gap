@@ -113,14 +113,22 @@
 .research-candidate strong{font-size:15px;line-height:1.45;font-weight:600;color:hsl(var(--foreground))}.research-candidate p{max-width:75ch;font-size:13.5px;line-height:1.55;color:hsl(var(--muted-foreground))}.research-candidate .research-state{justify-self:start}
 
 /* Keep Literature Clusters filter toolbar controls uniformly aligned regardless of legacy .research-workflow label/select overrides */
-.research-workflow .literature-clusters-toolbar label,
-.literature-clusters-toolbar label {
+.research-workflow .literature-clusters-groupby label,
+.literature-clusters-groupby label {
   display: inline-flex;
   align-items: center;
   margin: 0;
   gap: 0;
   font-size: 0.75rem;
   line-height: 1.2;
+}
+.research-workflow .literature-clusters-toolbar [role="dialog"] label,
+.literature-clusters-toolbar [role="dialog"] label {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.3;
 }
 .research-workflow .literature-clusters-toolbar select,
 .literature-clusters-toolbar select {

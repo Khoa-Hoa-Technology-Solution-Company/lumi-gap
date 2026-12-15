@@ -1,3 +1,4 @@
+import { notificationText } from "../notifications/notification-messages.js";
 import { publishedScreeningRounds } from "./screening-effective.js";
 import { getDiscussionTiming } from "./screening-context.js";
 import { evidenceEligibility } from "./evidence-eligibility.js";
@@ -14,6 +15,7 @@ import { screeningClassification, validateResolutionEvidence, notifyScreeningPar
 import { checkProposerEligibility, assertScreeningCapacity, occupiedScreeningSlot, claimScreeningSlot, screeningQueue, expireScreeningClaims, claimGraceEndsAt, CLAIM_HOURS, CLAIM_GRACE_HOURS, MAX_ACTIVE_QUEUE_CLAIMS, countActiveTimedQueueClaims } from "./screening-slots.js";
 import { evaluateRescreenGovernance, describeRescreenRestrictions, loadPendingRescreenProposal, listPendingRescreenProposals, RESCREEN_PROPOSAL_CREATED_AUDIT, RESCREEN_PROPOSAL_APPROVED_AUDIT, RESCREEN_PROPOSAL_DECLINED_AUDIT } from "./screening-rescreen-policy.js";
 import { initializePaperScreening } from "./screening-bootstrap.js";
+import { notifyAssignedReviewers, notifyReviewSubmitted } from "./screening-assignments.js";
 import { randomUUID } from "node:crypto";
 import { screeningAgreement } from "./screening-agreement-context.js";
 import type { ScreeningBoard, ScreeningMetrics, ScreeningChoice } from "@trend/shared-types";
@@ -29,7 +31,6 @@ import type { ScreeningWorkspaceSummary, ScreeningPhase, ScreeningState } from "
 import { adjudicationPacket, adjudicationSection, screeningAdjudicatorPool, screeningAdjudicators, screeningDiscussionReady, screeningEscalationReady, sharedAdjudicationPacket, adjudicationTeamRequirement } from "./screening-adjudication-context.js";
 import { effectiveMentorAccess, publishMentorShare } from "./mentor-access.service.js";
 import { notificationService } from "../notifications/notification.service.js";
-import { notificationText } from "../notifications/notification-messages.js";
 import * as s from "./dto/screening.schema.js";
 import { assessmentContext, meaningfulLegacyScreening } from "./screening-review-context.js";
 import { reviewedProposalPapers } from "./screening-proposal.js";
@@ -496,6 +497,36 @@ export const screeningService = {
     const candidates = input.mode === "AUTO" ? await withWorkspace(project, actor, {}, screeningPeople) : input.reviewerIds.map(id => ({ id, name: "" }));
     return screeningCommand(project, actor, "ASSIGNED", input, { owner: true, accounts: candidates.map(p => p.id) }, async c => {
       await expireScreeningClaims(c);
+      // Queue assignments only fill free slots. Recheck under the project lock
+      // so a concurrent claim cannot be displaced by an older queue card.
+      if (input.mode === "ADD") {
+        const [roundId] = input.roundIds;
+        if (!roundId || input.roundIds.length !== 1 || input.dueAt || !input.reviewerIds.length
+          || new Set(input.reviewerIds).size !== input.reviewerIds.length) {
+          throw AppError.badRequest("Chọn một bài báo và người đánh giá khác nhau");
+        }
+        const [slot] = await screeningQueue(c, { includeAssignable: true, roundId });
+        const round = await screeningRound(c, roundId);
+        if (!slot || input.reviewerIds.length + slot.occupiedCount > roundSettings(round.settings).requiredReviewers
+          || input.reviewerIds.some(id => !slot.assignableReviewerIds?.includes(id))) {
+          throw AppError.conflict("Suất đánh giá hoặc danh sách thành viên đã thay đổi. Hãy kiểm tra lại hàng đợi");
+        }
+        const people = new Set((await screeningPeople(c)).map(p => p.id));
+        await c.tx.screeningAssignment.updateMany({
+          where: { projectId: c.project.id, roundId, active: true, submittedAt: null, reviewerId: { notIn: [...people] } },
+          data: { active: false },
+        });
+        for (const reviewerId of input.reviewerIds) {
+          await assertWorkspaceAssignee(c, reviewerId);
+          const old = await c.tx.screeningAssignment.findUnique({ where: { roundId_reviewerId: { roundId, reviewerId } } });
+          if (old?.submittedAt || old?.active) throw AppError.conflict("Thành viên đã nhận đánh giá bài này");
+          if (old) await c.tx.screeningAssignment.update({ where: { id: old.id }, data: { active: true, dueAt: null } });
+          else await c.tx.screeningAssignment.create({ data: { projectId: c.project.id, roundId, reviewerId } });
+        }
+        await recomputeScreening(c, round);
+        await notifyAssignedReviewers(c, round, input.reviewerIds, input.clientKey);
+        return { result: { roundIds: input.roundIds }, roundAudits: [{ roundId, details: { mode: input.mode, reviewerIds: input.reviewerIds } }] };
+      }
       const livePeople = new Set((await screeningPeople(c)).map(p => p.id)), eligible = candidates.map(p => p.id).filter(id => livePeople.has(id));
       if (input.mode === "MANUAL" && eligible.length !== input.reviewerIds.length) throw AppError.badRequest("Chỉ phân công thành viên đang hoạt động");
       const activeRounds = await c.tx.screeningRound.findMany({ where: { projectId: c.project.id, active: true }, select: { id: true } });
@@ -529,6 +560,8 @@ export const screeningService = {
           else await c.tx.screeningAssignment.create({ data: { projectId: c.project.id, roundId, reviewerId, dueAt } });
         }
         await recomputeScreening(c, round);
+        const newlyAssigned = selected.filter(id => !all.some(a => a.reviewerId === id && (a.active || a.submittedAt)));
+        await notifyAssignedReviewers(c, round, newlyAssigned, input.clientKey);
       }
       return { result: { roundIds: input.roundIds }, roundAudits };
     });
@@ -587,6 +620,9 @@ export const screeningService = {
       const review = await c.tx.screeningReview.create({ data: { projectId: c.project.id, assignmentId: assignment.id, revision: assignment.revision, decision: input.decision, exclusionReason: input.decision === "EXCLUDE" ? input.exclusionReason : "", comment: input.comment, ...context } });
       await c.tx.screeningAssignment.update({ where: { id: assignment.id }, data: { submittedAt: review.submittedAt } });
       const next = await recomputeScreening(c, row);
+      if (!assignment.submittedAt) {
+        await notifyReviewSubmitted(c, row, review.id, occupied.filter(a => a.submittedAt).length + 1, settings.requiredReviewers);
+      }
       return { roundId, result: { roundId, version: next.version }, details: { assignmentId: assignment.id, reviewId: review.id, reviewerId: c.actorId, revision: review.revision } };
     });
   },
@@ -791,13 +827,17 @@ export const screeningService = {
       const roundIds = mine ? new Set(mine.map(a => a.roundId)) : null;
       let paperIds: string[] | null = null;
       let queueSummary: ScreeningBoard["queueSummary"];
+      const queueReviewers = new Map<string, string[]>();
       if (query.filter === "CONFLICT") {
         paperIds = rounds.filter(r => ["CONSENSUS_REQUIRED", "CONSENSUS_IN_PROGRESS", "NEEDS_RESOLUTION", "ADJUDICATING"].includes(r.status)).map(r => r.paperId);
       } else if (query.filter === "PROPOSED_BY_ME") {
         paperIds = allLinks.filter(l => l.addedById === c.actorId).map(l => l.paperId);
       } else if (query.filter === "QUEUE") {
-        const queue = await screeningQueue(c);
+        const includeAssignable = query.includeAssignable === "1" && c.role === "OWNER";
+        const queue = await screeningQueue(c, { includeAssignable });
+        for (const row of queue) if (row.assignableReviewerIds) queueReviewers.set(row.roundId, row.assignableReviewerIds);
         queueSummary = {
+          ...(includeAssignable ? { claimable: queue.filter(r => r.claimable).length } : {}),
           available: queue.length, unclaimed: queue.filter(r => r.occupiedCount === 0).length,
           lastSlot: queue.filter(r => r.occupiedCount === 1).length, awaitingSecondReview: queue.filter(r => r.completedCount === 1).length
         };
@@ -905,6 +945,7 @@ export const screeningService = {
           projectFileCount,
         });
         return {
+          ...(round && queueReviewers.has(round.id) ? { assignableReviewerIds: queueReviewers.get(round.id) } : {}),
           tags: l.tags, notes: l.notes, importSource: l.importSource,
           proposer: l.addedById ? { id: l.addedById, name: proposers.find(p => p.id === l.addedById)?.fullName || "Thành viên" } : null,
           proposedAt: l.createdAt.toISOString(), proposalReason: l.proposalReason, updatedAt: l.updatedAt.toISOString(),

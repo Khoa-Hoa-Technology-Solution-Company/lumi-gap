@@ -361,6 +361,7 @@ export interface ProfilePortfolioProject {
   topics?: string[];
   teamCounts?: import("./project.js").PublicProjectTeamCounts;
   workspaceResults?: { publications: number; outputs: number };
+  members?: { name: string; href?: string; role?: ProfileProjectRole }[];
   mentors?: { name: string; href?: string }[];
   projectResultsPreview?: { publications: string[]; outputs: string[] };
   publicProjectHref?: string;

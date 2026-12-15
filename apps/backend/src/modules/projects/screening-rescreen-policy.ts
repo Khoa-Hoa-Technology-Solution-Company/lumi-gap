@@ -146,7 +146,7 @@ export async function isPaperUsedDownstream(
 
 export async function evaluateRescreenGovernance(
   c: WorkspaceContext,
-  row: Pick<ScreeningRound, "id" | "paperId" | "number" | "status" | "unblindedAt" | "createdAt">,
+  row: Pick<ScreeningRound, "id" | "paperId" | "number" | "status" | "unblindedAt" | "createdAt"> & Partial<Pick<ScreeningRound, "phase">>,
   finalDecisionCreatedAt: Date | null,
   isOwner: boolean,
   isAssignedReviewer: boolean,
@@ -157,7 +157,8 @@ export async function evaluateRescreenGovernance(
   }
 
   let priorRescreenCount = 0;
-  if (row.number <= 1 && typeof c.tx.screeningRound?.findMany === "function") {
+  const firstFullTextStage = row.number === 2 && row.phase === "FULL_TEXT";
+  if ((row.number <= 1 || firstFullTextStage) && typeof c.tx.screeningRound?.findMany === "function") {
     const paperRounds = await c.tx.screeningRound.findMany({
       where: { projectId: c.project.id, paperId: row.paperId },
       select: { id: true },
@@ -187,7 +188,7 @@ export async function evaluateRescreenGovernance(
 
   const downstreamUsed = await isPaperUsedDownstream(c, row.paperId);
   const restrictionReasons = evaluateRescreenRestrictions({
-    roundNumber: row.number,
+    roundNumber: firstFullTextStage ? 1 : row.number,
     priorRescreenCount,
     downstreamUsed,
     finalizedAt,

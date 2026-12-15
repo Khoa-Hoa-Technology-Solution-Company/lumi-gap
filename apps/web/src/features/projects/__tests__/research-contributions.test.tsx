@@ -45,7 +45,10 @@ it("shows former contributors before the work feed loads and keeps the contribut
 
   await mount(<ProjectContributionsWorkspace projectId="p" currentUserId="me" isOwner readOnly={false}/>,
     "/projects/p?tab=contributions&memberId=left");
-  const select = host.querySelector<HTMLSelectElement>(".contribution-feed-filters label:nth-child(2) select")!;
+  expect(host.querySelector(".contribution-active-chips")?.textContent).toContain("Former researcher (former member)");
+  const filterBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("Filters"))!;
+  await act(async () => filterBtn.click());
+  const select = host.querySelector<HTMLSelectElement>(".contribution-filter-popover label:nth-of-type(2) select")!;
   expect(select.value).toBe("left");
   expect(select.textContent).toContain("Removed researcher (former member)");
   expect(host.querySelector(".coord-loading")).not.toBeNull();
@@ -133,7 +136,7 @@ it("links open attribution cases and clarification requests to their existing re
   expect(host.querySelector('a[href*="section=audit"]')?.getAttribute("href")).toContain("#integrity-case-open");
   expect(host.querySelector('a[href*="contributionId=work"]')).not.toBeNull();
 });
-it("supports switching to Mine and toggling Declared only with semantic status badges", async () => {
+it("supports switching to Mine and filtering Declared records via the collapsible filter popover with semantic status badges", async () => {
   data = {
     ...data,
     items: [
@@ -154,10 +157,16 @@ it("supports switching to Mine and toggling Declared only with semantic status b
   await settle();
   expect(mocks.research).toHaveBeenLastCalledWith("p", expect.objectContaining({ view: "WORK", mine: "true" }));
   expect(host.querySelector(".contribution-status-pill--pending")).not.toBeNull();
-  const declaredOnlyBtn = [...host.querySelectorAll<HTMLButtonElement>(".contribution-feed-views button")].find(b => b.textContent === "Declared only")!;
-  await act(async () => declaredOnlyBtn.click());
+  const filterBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("Filters"))!;
+  await act(async () => filterBtn.click());
+  const originSelect = host.querySelector<HTMLSelectElement>(".contribution-filter-popover select")!;
+  await act(async () => {
+    originSelect.value = "DECLARED";
+    originSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  });
   await settle();
   expect(mocks.research).toHaveBeenLastCalledWith("p", expect.objectContaining({ view: "WORK", mine: "true", origin: "DECLARED" }));
+  expect(host.querySelector(".contribution-active-chips")?.textContent).toContain("Member declaration");
 });
 it("has complete Vietnamese translations with the same interpolation keys",()=>{
   for(const key of Object.keys(researchContributionEn) as (keyof typeof researchContributionEn)[]){expect(researchContributionVi[key]).toBeTruthy();expect([...researchContributionVi[key].matchAll(/{{([^}]+)}}/g)].map(x=>x[1])).toEqual([...researchContributionEn[key].matchAll(/{{([^}]+)}}/g)].map(x=>x[1]));}

@@ -137,7 +137,7 @@ export function useReviewRequest(requestId?: string) {
   const actor = useAuthStore(state => state.user?.id);
   return useQuery({ queryKey: ["review-requests", requestId, actor], queryFn: () => reviewsApi.requestDetail(requestId!), enabled: Boolean(requestId && actor), retry: false, refetchOnWindowFocus: "always", refetchInterval: 15000 });
 }
-export function useReviewerCandidates(query = "", scope: { reportId?: string; submissionId?: string } = {}) { return useQuery({ queryKey: ["review-reviewers", query, scope.reportId ?? null, scope.submissionId ?? null], queryFn: () => reviewsApi.reviewerCandidates(query || undefined, scope), staleTime: 30_000 }); }
+export function useReviewerCandidates(query = "", scope: { reportId?: string; submissionId?: string; projectId?: string } = {}) { const actor = useAuthStore(state => state.user?.id); return useQuery({ queryKey: ["review-reviewers", actor, query, scope.reportId ?? null, scope.submissionId ?? null, scope.projectId ?? null], queryFn: () => reviewsApi.reviewerCandidates(query || undefined, scope), staleTime: 30_000 }); }
 export function useCreateReviewRequest() {
   const client = useQueryClient();
   return useMutation({ mutationFn: (input: CreateReviewRequestInput) => reviewsApi.createRequest(input), onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: ["mentor-workspace"] }), client.invalidateQueries({ queryKey: ["workspace-tasks"] }), client.invalidateQueries({ queryKey: ["review-center"] }), client.invalidateQueries({ queryKey: ["reports"] }), client.invalidateQueries({ queryKey: ["submissions"] }), client.invalidateQueries({ queryKey: ["review-opportunities"] })]) });

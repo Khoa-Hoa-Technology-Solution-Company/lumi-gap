@@ -572,13 +572,12 @@ export function ManuscriptContributionsContentTab({
             )}
           </div>
 
-          {/* Tracked Suggestions: Proposer vs Reviewer */}
-          <div className="mc-file-block">
-            <h4>
-              <GitPullRequest className="h-3.5 w-3.5" aria-hidden="true" />
-              {t("Tracked edit suggestions")} ({activeFileItem.suggestions.total})
-            </h4>
-            {activeFileItem.suggestions.total > 0 ? (
+          {activeFileItem.suggestions.total > 0 ? (
+            <div className="mc-file-block">
+              <h4>
+                <GitPullRequest className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("Past edit proposals")} ({activeFileItem.suggestions.total})
+              </h4>
               <div className="mc-small-stack">
                 <p className="mc-small-note">
                   {t("Accepted")}: <strong>{activeFileItem.suggestions.accepted}</strong> ·{" "}
@@ -598,10 +597,8 @@ export function ManuscriptContributionsContentTab({
                   </p>
                 ) : null}
               </div>
-            ) : (
-              <p className="mc-small-note">{t("No tracked suggestions in this file.")}</p>
-            )}
-          </div>
+            </div>
+          ) : null}
 
           {/* File comments */}
           <div className="mc-file-block">

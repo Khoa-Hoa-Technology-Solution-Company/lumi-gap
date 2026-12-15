@@ -72,7 +72,7 @@ function TaskDetail({ projectId, selected, readOnly, onClose, onSaved, onSelect,
             <span className="text-muted-foreground font-normal">· {task.mentorOrigin.mentorName}</span>
           </div>
           <Link
-            to={`/projects/${projectId}?tab=chat&channel=mentors&guidance=1&guidanceSection=proposals&mentorAccess=${task.mentorOrigin.accessId}&feedback=${task.mentorOrigin.feedbackId}`}
+            to={`/projects/${projectId}?tab=support&view=mentors&guidance=1&guidanceSection=proposals&mentorAccess=${task.mentorOrigin.accessId}&feedback=${task.mentorOrigin.feedbackId}`}
             className="font-semibold text-primary hover:underline"
           >
             {t(task.mentorOrigin.proposalStatus === "ASSIGNED" ? "mentorGuidance.discussAssignment" : "mentorGuidance.thread")} →
@@ -95,7 +95,7 @@ function TaskDetail({ projectId, selected, readOnly, onClose, onSaved, onSelect,
           <p className="text-muted-foreground">
             {vi ? "Trao đổi hoặc báo cáo nguồn" : "Source discussion or report"} ·{" "}
             <Link
-              to={`/projects/${projectId}?tab=chat&channel=mentors&guidance=1&mentorAccess=${task.mentorOrigin.accessId}&feedback=${task.mentorOrigin.sourceReportId}`}
+              to={`/projects/${projectId}?tab=support&view=mentors&guidance=1&mentorAccess=${task.mentorOrigin.accessId}&feedback=${task.mentorOrigin.sourceReportId}`}
               className="text-primary underline underline-offset-2"
             >
               {task.mentorOrigin.sourceReportTitle ?? t("mentorGuidance.progressReportLabel")}
@@ -114,14 +114,14 @@ function TaskDetail({ projectId, selected, readOnly, onClose, onSaved, onSelect,
         )}
         {!readOnly && task.mentorOrigin.mentorAccessEffective && (["ACCEPTED", "RESOLVED"].includes(task.mentorOrigin.proposalStatus) ||
           task.mentorOrigin.canReportResult && task.mentorOrigin.latestResultReview !== "PENDING") && task.mentorOrigin.latestResultReview !== "CONFIRMED" && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span className="text-[11px] text-muted-foreground">{t("mentorGuidance.resultStatusNotice")}</span>
-            <Button type="button" size="sm" variant="outline" className="h-7 text-xs gap-1.5 border-primary/35 text-primary" onClick={() => setReportResultOpen(true)}>
-              <Send className="h-3 w-3" />
-              {task.mentorOrigin.latestResultReview === "NEEDS_SUPPLEMENT" ? (vi ? "Gửi kết quả bổ sung" : "Submit an updated result") : t("mentorGuidance.sendResultToMentor")}
-            </Button>
-          </div>
-        )}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span className="text-[11px] text-muted-foreground">{t("mentorGuidance.resultStatusNotice")}</span>
+              <Button type="button" size="sm" variant="outline" className="h-7 text-xs gap-1.5 border-primary/35 text-primary" onClick={() => setReportResultOpen(true)}>
+                <Send className="h-3 w-3" />
+                {task.mentorOrigin.latestResultReview === "NEEDS_SUPPLEMENT" ? (vi ? "Gửi kết quả bổ sung" : "Submit an updated result") : t("mentorGuidance.sendResultToMentor")}
+              </Button>
+            </div>
+          )}
         <ReportTaskResultDialog
           projectId={projectId}
           accessId={task.mentorOrigin.accessId}
@@ -186,10 +186,10 @@ function TaskEditor({ projectId, task, readOnly, onSaved, initialStatus, parentT
         </section>
         {!readOnly && task?.mentorOrigin?.proposalStatus !== "ASSIGNED" && <WorkspaceArtifactPicker projectId={projectId} value={form.link} onChange={value => field("link", value)} />}
       </div><aside className="task-properties"><h3>{t("Properties")}</h3><label>{t("Status")}<select value={form.status} onChange={e => field("status", e.target.value as SaveWorkspaceTask["status"])}>{Object.entries(taskLabels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label><label>{t("Priority")}<select value={form.priority ?? "MEDIUM"} onChange={e => field("priority", e.target.value as SaveWorkspaceTask["priority"])}>{Object.entries(taskPriorities).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label>
-        {!readOnly ? <WorkspacePeoplePicker projectId={projectId} value={form.assigneeId ? [form.assigneeId] : []} onChange={ids => field("assigneeId", ids[0] ?? null)} /> : <label>{t("Assignee")}<input value={task?.assignee?.name ?? t("Unassigned")} readOnly /></label>}
-        <label>{t("Deadline, optional")}<input type="date" value={dateValue(form.dueAt)} onChange={e => field("dueAt", fromDate(e.target.value))} /><small>{t("Deadlines use the UTC calendar date.")}</small></label>
-        {form.parentTaskId && <button type="button" className="task-expand" onClick={() => field("parentTaskId", null)}>{t("Detach from parent task")}</button>}
-      </aside></div></>}
+          {!readOnly ? <WorkspacePeoplePicker projectId={projectId} value={form.assigneeId ? [form.assigneeId] : []} onChange={ids => field("assigneeId", ids[0] ?? null)} /> : <label>{t("Assignee")}<input value={task?.assignee?.name ?? t("Unassigned")} readOnly /></label>}
+          <label>{t("Deadline, optional")}<input type="date" value={dateValue(form.dueAt)} onChange={e => field("dueAt", fromDate(e.target.value))} /><small>{t("Deadlines use the UTC calendar date.")}</small></label>
+          {form.parentTaskId && <button type="button" className="task-expand" onClick={() => field("parentTaskId", null)}>{t("Detach from parent task")}</button>}
+        </aside></div></>}
     </fieldset>
     {save.error && <WorkspaceError error={save.error} />}{!readOnly && <div className="task-editor-actions"><span role="status">{dirty ? t("Unsaved changes") : saved ? t("Saved") : t("A clear next step helps the whole team.")}</span><Button disabled={save.isPending || !form.title.trim() || form.status === "BLOCKED" && !form.blockedReason.trim()}>{t(save.isPending ? "Saving…" : "Save task")}</Button></div>}
   </form>;

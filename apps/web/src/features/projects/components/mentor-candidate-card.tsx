@@ -126,7 +126,7 @@ export function MentorCandidateCard({
   const initials = getLecturerInitials(mentor.fullName);
   const avatarThemeClass = getAvatarThemeClass(mentor._id || mentor.fullName || "");
   const isDemo = isDemoLecturer(mentor);
-  const rec = mentor.recommendation;
+  const rec = mentor.academicRelevance ? undefined : mentor.recommendation;
   const availabilityState =
     rec || mentor.acceptingMentorships !== undefined || mentor.capacityReached || mentor.inCooldown || mentor.mentorshipStatus || mentor.verifiedLecturer === false
       ? comparisonAvailability(mentor)
@@ -215,6 +215,29 @@ export function MentorCandidateCard({
     : undefined;
 
   const needsFit = rec?.needs?.length ? summarizeNeedsFit(rec.needs, isVi) : null;
+  const academicRelevance = mentor.academicRelevance;
+  const academicMatchLabel = academicRelevance
+    ? academicRelevance.relevanceClass === "DIRECTLY_RELATED"
+      ? (isVi ? "Khớp chủ đề" : "Topic match")
+      : academicRelevance.relevanceClass === "CLOSELY_RELATED"
+        ? (isVi ? "Chung chuyên ngành" : "Shared subfield")
+        : academicRelevance.relevanceClass === "SAME_FIELD"
+          ? (isVi ? "Cùng lĩnh vực" : "Same field")
+          : (isVi ? "Chưa đủ căn cứ đối chiếu" : "No clear taxonomy match")
+    : undefined;
+  const academicMatchDetail = academicRelevance
+    ? academicRelevance.relevanceClass === "DIRECTLY_RELATED"
+      ? academicRelevance.matchedTopics.map(topic => topic.name).join(" · ")
+      : academicRelevance.relevanceClass === "CLOSELY_RELATED"
+        ? academicRelevance.matchedSubfields.map(item => item.name).join(" · ") || academicRelevance.matchedTopics.map(topic => topic.name).join(" · ")
+        : academicRelevance.matchedFields.map(field => {
+            const kind = field.matchType === "PRIMARY_FIELD_MATCH"
+              ? (isVi ? "Chính" : "Primary")
+              : (isVi ? "Liên quan" : "Related");
+            return `${kind}: ${field.name}`;
+          }).join(" · ")
+    : "";
+  const hasLinkedTopicEvidence = Boolean(academicRelevance?.matchedTopics.some(topic => topic.sources.includes("LINKED_PUBLICATION")));
   const allPubs = mentor.representativePublications ?? [];
   const topPub = allPubs[0];
   const extraPubCount = Math.max(0, allPubs.length - 1);
@@ -315,6 +338,15 @@ export function MentorCandidateCard({
 
       {/* B & C. Aligned Body: Needs Alignment + Expertise + Support + Provenance */}
       <div className="mentor-card-body">
+        {academicRelevance && (
+          <div
+            className={`mentor-card-fit-summary ${academicRelevance.relevanceClass === "INSUFFICIENT_EVIDENCE" ? "is-neutral" : "is-aligned"}`}
+            aria-label={isVi ? "Căn cứ taxonomy" : "Taxonomy evidence"}
+          >
+            <span className="mentor-card-fit-lead">{academicMatchLabel}</span>
+            {academicMatchDetail && <span className="mentor-card-fit-matched">{academicMatchDetail}</span>}
+          </div>
+        )}
         {needsFit && (
           <div
             className={`mentor-card-fit-summary is-${needsFit.tone}`}
@@ -347,7 +379,7 @@ export function MentorCandidateCard({
 
         <div className="mentor-card-evidence-bar">
           {visibleChips.length > 0 && (
-            <div className="mentor-card-chips" aria-label={isVi ? "Chuyên môn & lĩnh vực" : "Expertise & areas"}>
+            <div className="mentor-card-chips" aria-label={isVi ? "Chuyên môn khai báo" : "Declared expertise"}>
               {visibleChips.map(label => {
                 const isMatched = matchedTermSet.has(label.trim().toLocaleLowerCase("vi-VN"));
                 return (
@@ -364,8 +396,9 @@ export function MentorCandidateCard({
 
           {showSeparateSupportLine && (
             <p className="mentor-card-support-line">
-              <span className="mentor-card-support-label">{isVi ? "Hỗ trợ:" : "Support:"}</span>{" "}
+              <span className="mentor-card-support-label">{academicRelevance ? (isVi ? "Hỗ trợ tự khai:" : "Declared support:") : (isVi ? "Hỗ trợ:" : "Support:")}</span>{" "}
               <span className="mentor-card-support-value">{visibleSupportText}</span>
+              {academicRelevance && <span className="text-xs text-muted-foreground"> · {isVi ? "chưa xác nhận cho dự án này" : "not confirmed for this project"}</span>}
             </p>
           )}
 
@@ -409,8 +442,14 @@ export function MentorCandidateCard({
             <p className="mentor-card-provenance">
               {[
                 ...conditionParts,
-                isVi ? "Hồ sơ tự khai" : "Self-declared profile",
-                isVi ? "Chưa có công trình liên kết" : "No linked publications yet",
+                ...(academicRelevance
+                  ? [
+                      isVi ? "Thông tin chuyên môn do giảng viên khai báo" : "Lecturer-declared expertise",
+                      hasLinkedTopicEvidence
+                        ? (isVi ? "Chủ đề trong công trình gắn với danh tính xác minh" : "Topic in identity-linked work")
+                        : (isVi ? "Chưa có chủ đề công trình khớp" : "No matching linked publication topics"),
+                    ]
+                  : [isVi ? "Hồ sơ tự khai" : "Self-declared profile", isVi ? "Chưa có công trình liên kết" : "No linked publications yet"]),
               ].join(" · ")}
             </p>
           )}

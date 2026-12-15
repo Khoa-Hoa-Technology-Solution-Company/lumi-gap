@@ -20,7 +20,9 @@ function formatNotificationTime(createdAt: string) {
   return days < 7 ? `${days}d ago` : new Date(createdAt).toLocaleDateString();
 }
 
-export default function NotificationMenu({ notifications, isLoading, unreadCount, isAdmin }: { notifications?: NotificationItem[]; isLoading: boolean; unreadCount: number; isAdmin: boolean }) {
+export default function NotificationMenu({ notifications, isLoading, unreadCount, isAdmin, onOpen }: {
+  notifications?: NotificationItem[]; isLoading: boolean; unreadCount: number; isAdmin: boolean; onOpen?: () => void;
+}) {
   const navigate = useNavigate();
   const { t } = useI18n();
   const markRead = useMarkNotificationRead();
@@ -33,7 +35,7 @@ export default function NotificationMenu({ notifications, isLoading, unreadCount
   };
 
   return (
-    <DropdownMenu modal={false}>
+    <DropdownMenu modal={false} onOpenChange={open => { if (open) onOpen?.(); }}>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" className="relative rounded-full text-slate-500 hover:bg-primary/15 hover:text-primary dark:text-slate-400 dark:hover:bg-primary/15 dark:hover:text-primary" aria-label={t("Notifications")}>
           <Bell className="h-5 w-5" />

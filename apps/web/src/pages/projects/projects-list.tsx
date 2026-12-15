@@ -208,6 +208,18 @@ export function ProjectsListPage({ compact = false, invitationsOnly = false, tra
     </div> : invitationSection ?? <p className="rounded-xl border p-5 text-muted-foreground">{t("No pending project invitations for this account.")}</p>}
   </div>;
 
+  const trashLink = (
+    <Button variant={compact ? "ghost" : "outline"} asChild className={compact ? "w-full justify-start px-2.5 text-[13px]" : "gap-2"}>
+      <Link to="/projects?view=trash">
+        <Trash2 className="h-4 w-4" aria-hidden="true" />
+        <span>{t("Trash")}</span>
+        {trashedProjects.length > 0 ? (
+          <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs font-medium">{number.format(trashedProjects.length)}</span>
+        ) : null}
+      </Link>
+    </Button>
+  );
+
   return (
     <div className={compact ? "projects-page project-switcher" : "projects-page project-page-width project-directory-page"} data-no-i18n>
       <header className="project-directory-heading">
@@ -218,17 +230,7 @@ export function ProjectsListPage({ compact = false, invitationsOnly = false, tra
             {!compact ? <p>{t("Review your research projects and pick up where you left off.")}</p> : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {!compact ? (
-              <Button variant="outline" asChild className="gap-2">
-                <Link to="/projects?view=trash">
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  <span>{t("Trash")}</span>
-                  {trashedProjects.length > 0 ? (
-                    <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs font-medium">{number.format(trashedProjects.length)}</span>
-                  ) : null}
-                </Link>
-              </Button>
-            ) : null}
+            {!compact && trashLink}
             <Dialog open={isDialogOpen} onOpenChange={next => { if (!createBusy) setIsDialogOpen(next); }}>
             <DialogTrigger asChild>
               <Button variant={compact ? "outline" : "default"} className={compact ? "project-switcher-create" : "project-primary-action h-11 px-5 text-base"} aria-label={t("New project")} title={compact ? t("New project") : undefined}>
@@ -341,6 +343,7 @@ export function ProjectsListPage({ compact = false, invitationsOnly = false, tra
           {hasFilters ? <button type="button" onClick={clearFilters}>{t("Clear filters")}<X aria-hidden="true" /></button> : null}
         </div> : null}
       </section>
+      {compact && selectedId && <div className="mt-2 border-t pt-1">{trashLink}</div>}
     </div>
   );
 }

@@ -307,7 +307,7 @@ test.describe.serial("LumiGap Manuscript Editor — Real End-to-End Workflows (E
     }
   });
 
-  test("E2E 04 & E2E 06: Visual editor preserves protected LaTeX, plus comments, tracked edits, and snapshots", async ({ browser }) => {
+  test("E2E 04 & E2E 06: Direct editing preserves protected LaTeX and feedback belongs to snapshots", async ({ browser }) => {
     const { context, page, pageErrors } = await openAuthedContext(browser, seed.authorA, { language: "en" });
     try {
       await page.goto(`/projects/${seed.projectId}/manuscripts/${manuscriptId}`);
@@ -322,11 +322,10 @@ test.describe.serial("LumiGap Manuscript Editor — Real End-to-End Workflows (E
       expect(sourceAfterVisual).toContain("\\begin{equation}\\label{eq:fidelity}");
       expect(sourceAfterVisual).toContain("\\bibliographystyle{plain}");
 
-      // E2E 06a: Create comment + reply
-      await page.getByRole("button", { name: "Comments", exact: true }).click();
-      await page.getByLabel("Add comment", { exact: true }).fill("Please verify Equation 1 notation.");
-      await page.getByRole("button", { name: "Post comment", exact: true }).click();
-      await expect(page.getByText("Please verify Equation 1 notation.", { exact: true })).toBeVisible({ timeout: 15_000 });
+      // E2E 06a: Live drafts have no comment panel or selection tool.
+      await expect(page.getByRole("button", { name: "Comments", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Comment on selection", exact: true })).toHaveCount(0);
+      await expect(page.locator('#writing-context-panel option[value="comments"]')).toHaveCount(0);
 
       // E2E 06b: Create snapshot in Version history
       await page.getByRole("button", { name: "Version history", exact: true }).click();
@@ -334,11 +333,18 @@ test.describe.serial("LumiGap Manuscript Editor — Real End-to-End Workflows (E
       await page.getByRole("button", { name: "Create snapshot", exact: true }).click();
       await expect(page.getByText("QA Verified Checkpoint v1", { exact: true })).toBeVisible({ timeout: 15_000 });
 
-      // E2E 06c: Open Track changes, modify proposal without touching canonical source, then close cleanly
-      await page.getByRole("button", { name: "Track changes", exact: true }).click();
-      await expect(page.locator(".writing-tracked-editing")).toBeVisible({ timeout: 15_000 });
-      await page.locator(".writing-tracked-editing").getByRole("button", { name: "Exit tracking", exact: true }).click();
-      await expect(page.locator(".writing-tracked-editing")).toHaveCount(0);
+      // E2E 06c: Only direct editing modes remain, with no proposal panel.
+      await expect(page.locator(".writing-editor-modes button")).toHaveText(["Source", "Visual writing"]);
+      await expect(page.getByRole("button", { name: "Track changes", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Suggested edits", exact: true })).toHaveCount(0);
+      await expect(page.locator('#writing-context-panel option[value="suggestions"]')).toHaveCount(0);
+
+      const version = page.locator("article").filter({ has: page.getByText("QA Verified Checkpoint v1", { exact: true }) });
+      await version.getByRole("link", { name: "View version" }).click();
+      await page.getByRole("button", { name: "Comments", exact: true }).click();
+      await page.getByLabel("Add comment", { exact: true }).fill("Please verify Equation 1 notation.");
+      await page.getByRole("button", { name: "Post comment", exact: true }).click();
+      await expect(page.getByText("Please verify Equation 1 notation.", { exact: true })).toBeVisible({ timeout: 15_000 });
 
       expect(pageErrors).toEqual([]);
     } finally {

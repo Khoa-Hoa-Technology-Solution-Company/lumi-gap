@@ -57,7 +57,7 @@ afterEach(async () => {
 });
 
 describe("Accepted Papers workflow (P0)", () => {
-  it("opens reading context on Xem bài báo, preserves history action, renders dynamic CTAs and distinguishes body vs bib-only citations", async () => {
+  it("opens reading context on Xem bài báo without duplicating Lịch sử đánh giá, renders dynamic CTAs and distinguishes body vs bib-only citations", async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     const summary: ScreeningWorkspaceSummary = {
       myActiveClaims: [],
@@ -155,15 +155,11 @@ describe("Accepted Papers workflow (P0)", () => {
     await act(async () => { analyzeBtn.click(); });
     expect(onOpenEvidence).toHaveBeenCalledWith("p-not-started", "NOT_STARTED");
 
-    // Xem bài báo opens section: "reading" (NOT "history")
+    // Xem bài báo opens section: "reading" and does not render a duplicate Lịch sử đánh giá button
     const viewPaperBtn = [...articles[0]!.querySelectorAll("button")].find(b => b.textContent?.includes("Xem bài báo"))!;
     await act(async () => { viewPaperBtn.click(); });
     expect(onOpenPaper).toHaveBeenCalledWith("p-not-started", { roundId: "r-1", section: "reading" });
-
-    // Lịch sử đánh giá opens section: "history" preserving roundId
-    const historyBtn = [...articles[0]!.querySelectorAll("button")].find(b => b.textContent?.includes("Lịch sử đánh giá"))!;
-    await act(async () => { historyBtn.click(); });
-    expect(onOpenPaper).toHaveBeenCalledWith("p-not-started", { roundId: "r-1", section: "history" });
+    expect([...articles[0]!.querySelectorAll("button")].some(b => b.textContent?.includes("Lịch sử đánh giá"))).toBe(false);
 
     // Card 2: COMPLETED -> Xem minh chứng + verified count + body citation + usage
     expect(articles[1]!.textContent).toContain("Minh chứng đã kiểm chứng: 2/3");

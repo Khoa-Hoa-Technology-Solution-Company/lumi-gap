@@ -429,6 +429,7 @@ describe("writing evidence and manuscript contributions panel", () => {
     await act(async () => fileOption!.click());
 
     expect(host.textContent).toContain("File-level");
+    expect(host.textContent).toContain("Past edit proposals");
     expect(host.textContent).toContain("Proposed by");
     expect(host.textContent).toContain("Reviewed by");
     expect(host.textContent).toContain("Navigation only");

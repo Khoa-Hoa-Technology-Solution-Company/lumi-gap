@@ -2,60 +2,11 @@ import { ArrowRight, CalendarDays, Folder, Globe2, Lock } from "lucide-react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import type { AcademicProfileVisibility, CreditRole, ProfilePortfolioProject, ProjectStatus } from "@trend/shared-types";
-import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
-import { useSetPublicParticipation } from "@/features/projects/hooks/use-projects";
 import { mentorshipHistoryLabel, ResearchTeamCounts, researchRoleLabel } from "@/features/projects/components/public-research-presentation";
 import { formatCreditRole } from "@/features/projects/components/personal-contribution-helpers";
+import { useSetPublicParticipation } from "@/features/projects/hooks/use-projects";
 import { PROJECT_STATUS_LABELS } from "@/features/projects/utils/project-directory";
-
-function ProjectSharingSettings({ project, profileVisibility }: {
-  project: ProfilePortfolioProject;
-  profileVisibility?: AcademicProfileVisibility;
-}) {
-  const { language } = useI18n();
-  const vi = language === "vi";
-  const change = useSetPublicParticipation();
-  const open = project.visibility !== "PRIVATE";
-  const summary = project.visibility === "PUBLIC_SUMMARY";
-  const profilePrivate = profileVisibility === "PRIVATE";
-  const publicProfile = profileVisibility === "PUBLIC";
-  const audience = profileVisibility === "MEMBERS_ONLY"
-    ? (vi ? "Người đã đăng nhập LumiGap" : "Signed-in LumiGap members")
-    : (vi ? "Khách truy cập hồ sơ" : "Profile visitors");
-
-  return <details className="text-sm">
-    <summary className="cursor-pointer rounded text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
-      {vi ? "Cài đặt chia sẻ" : "Sharing settings"}
-    </summary>
-    <div className="mt-2 space-y-2 border-t border-border/70 pt-2.5 text-xs leading-relaxed">
-      {!open ? <p>{vi ? "Chỉ bạn thấy dự án này trên hồ sơ của mình. Chủ dự án quản lý quyền công khai." : "Only you see this project in your portfolio. The project owner manages public visibility."}</p>
-        : <>
-          <p>{summary
-            ? (vi ? "Hồ sơ có thể hiển thị tên dự án, tóm tắt công khai, vai trò và thời gian tham gia." : "Your profile can show the project title, public summary, role and participation dates.")
-            : (vi ? "Hồ sơ có thể hiển thị vai trò, thời gian tham gia và CRediT đã xác nhận." : "Your profile can show your role, dates and confirmed CRediT roles.")}</p>
-          {!summary && <p className="text-muted-foreground">{publicProfile
-            ? (vi ? "Trang dự án có thể hiện tên và liên kết hồ sơ của bạn. Portfolio có thể hiện sản phẩm đã được dự án duyệt và gắn với đóng góp đã xác nhận của bạn."
-              : "The project page can show your name and profile link. Your portfolio can show approved outputs tied to your confirmed work.")
-            : (vi ? "Tên, liên kết hồ sơ và tên người đóng góp trên trang dự án công khai cần hồ sơ ở chế độ Công khai."
-              : "Names, profile links and contributor credits on the project page require a public profile.")}</p>}
-          <p className="text-muted-foreground">{profilePrivate
-            ? (vi ? "Hồ sơ đang riêng tư. Lựa chọn chia sẻ chỉ có hiệu lực khi hồ sơ mở cho người xem phù hợp." : "Your profile is private. Sharing takes effect when the profile is open to eligible visitors.")
-            : (vi ? `${audience} xem trong phạm vi dự án và tài nguyên đã duyệt.` : `${audience} can see details within the project and resource sharing policy.`)}</p>
-        </>}
-      <p className="text-muted-foreground">{vi
-        ? "Minh chứng, nội dung góp ý riêng, tập tin và dữ liệu của người khác giữ quyền truy cập riêng."
-        : "Evidence, private feedback, files and other participants’ data keep their own access rules."}</p>
-      {(open || project.sharingParticipation) && project.canShareParticipation && <Button type="button" size="sm" variant="outline"
-        disabled={change.isPending} onClick={() => change.mutate({ id: project.projectId, allowed: !project.sharingParticipation })}>
-        {project.sharingParticipation ? (vi ? "Thu hồi chia sẻ trên hồ sơ" : "Revoke portfolio sharing")
-          : (vi ? "Cho phép hiển thị trên hồ sơ" : "Allow portfolio sharing")}
-      </Button>}
-      {change.isSuccess && <p role="status">{vi ? "Đã lưu quyền chia sẻ." : "Sharing preference saved."}</p>}
-      {change.isError && <p role="alert" className="text-destructive">{vi ? "Không lưu được quyền chia sẻ." : "Could not save sharing preferences."}</p>}
-    </div>
-  </details>;
-}
 
 function ResultCount({ value, label, href, titles }: { value: number; label: string; href?: string; titles?: string[] }) {
   const content = <><strong className="block text-base tabular-nums text-foreground">{value}</strong>{label}</>;
@@ -122,10 +73,16 @@ export function ResearchProjectCard({ project, owner, profileVisibility }: {
     </header>
 
     {project.description && <p className={compact ? "mt-2 line-clamp-2 text-sm text-muted-foreground" : "mt-2 whitespace-pre-wrap text-sm leading-relaxed"}>{project.description}</p>}
-    {!!project.mentors?.length && <p className="mt-2 break-words text-xs text-muted-foreground">
+    {!!project.members?.length && <p className="mt-2 break-words text-xs text-muted-foreground">
+      <span className="font-medium">{vi ? "Thành viên" : "Members"}</span>
+      {project.members.map((person, index) => <span key={index}>
+        {" · "}{person.href ? <Link to={person.href} className="text-foreground/90 underline-offset-2 hover:text-primary hover:underline">{person.name}</Link> : person.name}
+      </span>)}
+    </p>}
+    {!!project.mentors?.length && <p className="mt-1.5 break-words text-xs text-muted-foreground">
       <span className="font-medium">{vi ? "Cố vấn" : "Mentors"}</span>
       {project.mentors.map((person, index) => <span key={index}>
-        {" · "}{person.href ? <Link to={person.href} className="hover:underline">{person.name}</Link> : person.name}
+        {" · "}{person.href ? <Link to={person.href} className="text-foreground/90 underline-offset-2 hover:text-primary hover:underline">{person.name}</Link> : person.name}
       </span>)}
     </p>}
     {compact ? <p className="mt-2 text-xs text-muted-foreground">
@@ -206,25 +163,17 @@ export function ResearchProjectCard({ project, owner, profileVisibility }: {
         ) : null}
       </div>
     )}
-    {owner || project.href ? <footer className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-      {owner && <div className="min-w-0 space-y-2 sm:min-w-44 sm:flex-1">
-        <ProjectSharingSettings project={project} profileVisibility={profileVisibility} />
-        {project.canManageProjectVisibility && <Link to={`/projects/${project.projectId}?tab=members&team=settings&section=privacy`} className="text-xs text-muted-foreground hover:underline">
-          {vi ? "Quyền riêng tư dự án" : "Project privacy"}
-        </Link>}
-      </div>}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs sm:max-w-[55%] sm:justify-end">
-        {owner && <Link to={`/profile?tab=contributions&contributionProjectId=${encodeURIComponent(project.projectId)}`} className="text-muted-foreground hover:underline">
-          {vi ? "Hồ sơ đóng góp riêng" : "Private contribution record"}
-        </Link>}
-        {owner && project.workspaceResults && project.publicProjectHref && <Link to={project.publicProjectHref} className="text-muted-foreground hover:underline">
-          {vi ? "Trang công khai" : "Public page"}
-        </Link>}
-        {project.href && <Link to={project.href} className="inline-flex items-center gap-1 font-medium hover:underline">
-          {project.workspaceResults ? (vi ? "Mở dự án" : "Open project") : (vi ? "Xem trang dự án" : "View project page")}
-          <ArrowRight className="size-3.5" aria-hidden />
-        </Link>}
-      </div>
+    {owner || project.href ? <footer className="mt-3 flex flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-border/60 pt-2.5 text-xs">
+      {owner && <Link to={`/profile?tab=contributions&contributionProjectId=${encodeURIComponent(project.projectId)}`} className="text-muted-foreground hover:underline">
+        {vi ? "Hồ sơ đóng góp riêng" : "Private contribution record"}
+      </Link>}
+      {owner && project.workspaceResults && project.publicProjectHref && <Link to={project.publicProjectHref} className="text-muted-foreground hover:underline">
+        {vi ? "Trang công khai" : "Public page"}
+      </Link>}
+      {project.href && <Link to={project.href} className="inline-flex items-center gap-1 font-medium hover:underline">
+        {project.workspaceResults ? (vi ? "Mở dự án" : "Open project") : (vi ? "Xem trang dự án" : "View project page")}
+        <ArrowRight className="size-3.5" aria-hidden />
+      </Link>}
     </footer> : null}
   </article>;
 }

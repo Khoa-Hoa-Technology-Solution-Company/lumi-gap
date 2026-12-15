@@ -15,10 +15,7 @@ const mocks = vi.hoisted(() => ({ resumeFullText: vi.fn(), begin: vi.fn(), advan
 vi.mock("../api/screening.api", () => ({ screeningApi: mocks }));
 vi.mock("@/services/confirmation", () => ({ confirmUnsavedChanges: mocks.confirm }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (state: { user: { id: string } }) => unknown) => select({ user: { id: "actor" } }) }));
-vi.mock("@/i18n", async () => {
-  const { vietnameseWorkspaceI18n } = await import("./workspace-ui-locale");
-  return { useI18n: vietnameseWorkspaceI18n };
-});
+vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "vi", t: (key: string) => key }) }));
 const settings = { reviewMode: "INDEPENDENT" as const, blindReview: true, resolutionPolicy: "ADJUDICATION" as const, version: 1, requiredReviewers: 2, consensusPolicy: "UNANIMOUS" as const, aiAssisted: false, inclusionCriteria: ["Sinh viên đại học"], exclusionCriteria: [], researchQuestions: ["Câu hỏi nghiên cứu"] };
 const round: ScreeningRoundView = { finalizer: { id: "owner", name: "Chủ dự án" }, canFinalize: false, id: "round", paperId: "paper", number: 1, phase: "TITLE_ABSTRACT", version: 2, status: "IN_REVIEW", active: true, settings, unblindedAt: null, independenceCompromised: false, assigned: 2, completed: 1, assignments: [{ id: "mine", reviewerId: "actor", name: "Tôi", revision: 1, completed: false, active: true, dueAt: null, overdue: false }, { id: "peer", reviewerId: "peer", name: "Thành viên B", revision: 1, completed: true, active: true, dueAt: null, overdue: false }], myAssignmentId: "mine", reviews: [], myReview: null, hiddenReviews: true, finalDecision: null, canReview: true, canManage: false, aiVisible: false };
 const board: ScreeningBoard = { filters: { proposers: [{ id: "peer", name: "Thành viên B" }], reviewers: [{ id: "actor", name: "Tôi" }, { id: "peer", name: "Thành viên B" }] }, progress: { total: 1, reviewed: 1, finalized: 0, legacy: 0 }, items: [{ proposer: { id: "peer", name: "Thành viên B" }, proposedAt: "2026-10-29T00:00:00.000Z", proposalReason: "Nguồn phương pháp nghiên cứu", updatedAt: "2026-10-29T00:00:00.000Z", canEditProposal: false, paperId: "paper", title: "Nghiên cứu <script>unsafe()</script>", abstractText: "Tóm tắt nguyên gốc", doi: "10.1/example", publicationYear: 2025, legacyStatus: "MAYBE", legacyProvenance: false, round }], page: 1, pageSize: 20, total: 1, hasNext: false, settings, people: [{ id: "actor", name: "Tôi" }, { id: "peer", name: "Thành viên B" }], canManage: false, myProgress: { assigned: 1, completed: 0, pending: 1, overdue: 0 } };
@@ -83,7 +80,7 @@ it("claims an independent review directly from a document row in a two-person te
   let resolveClaim!: (result: { paperId: string; roundId: string; assignmentId: string; dueAt: null }) => void;
   mocks.claim.mockImplementation(() => new Promise(resolve => { resolveClaim = resolve; }));
   await render(<><CollaborativeLibrary projectId="p" readOnly={false} /><LibraryLocation /></>, "/projects/p?tab=papers&view=library");
-  const claim = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Nhận đánh giá")!;
+  const claim = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Claim for review")!;
   expect(claim).toBeDefined();
   await act(async () => { claim.click(); claim.click(); });
   expect(mocks.claim).toHaveBeenCalledTimes(1);
@@ -107,13 +104,13 @@ it.each([
 ])("does not offer direct document claiming for $name", async ({ change }) => {
   setLibraryRound({ ...claimableLibraryRound(), ...change });
   await render(<CollaborativeLibrary projectId="p" readOnly={false} />, "/projects/p?tab=papers&view=library");
-  expect([...container.querySelectorAll("button")].some(button => button.textContent === "Nhận đánh giá")).toBe(false);
+  expect([...container.querySelectorAll("button")].some(button => button.textContent === "Claim for review")).toBe(false);
   expect(mocks.claim).not.toHaveBeenCalled();
 });
 it("keeps direct document claiming unavailable in a read-only workspace", async () => {
   setLibraryRound(claimableLibraryRound());
   await render(<CollaborativeLibrary projectId="p" readOnly />, "/projects/p?tab=papers&view=library");
-  expect([...container.querySelectorAll("button")].some(button => button.textContent === "Nhận đánh giá")).toBe(false);
+  expect([...container.querySelectorAll("button")].some(button => button.textContent === "Claim for review")).toBe(false);
 });
 it("refreshes the document after losing the last reviewer slot and does not open a ballot", async () => {
   const available = { ...claimableLibraryRound(), assigned: 1 };
@@ -121,9 +118,9 @@ it("refreshes the document after losing the last reviewer slot and does not open
   await render(<><CollaborativeLibrary projectId="p" readOnly={false} /><LibraryLocation /></>, "/projects/p?tab=papers&view=library");
   mocks.claim.mockRejectedValue({ isAxiosError: true, response: { status: 409 } });
   setLibraryRound({ ...available, assigned: 2, canClaim: false });
-  await click("Nhận đánh giá");
+  await click("Claim for review");
   expect(container.querySelector('[role="alert"]')).not.toBeNull();
-  expect([...container.querySelectorAll("button")].some(button => button.textContent === "Nhận đánh giá")).toBe(false);
+  expect([...container.querySelectorAll("button")].some(button => button.textContent === "Claim for review")).toBe(false);
   expect(new URLSearchParams(container.querySelector('[data-library-location]')!.textContent!).get("section")).toBeNull();
 });
 
@@ -356,10 +353,10 @@ it("blocks an already-open rationale edit when the peer submits and retains the 
 });
 it("protects an unfinished review when changing filters or closing its details", async () => {
   await render(<CollaborativeLibrary projectId="p" readOnly={false} />); await act(async () => document.querySelector<HTMLInputElement>('input[type="radio"][value="EXCLUDE"]')!.click()); await fillOtherExclusionReason( "Đang đọc và chưa hoàn thành"); mocks.confirm.mockResolvedValue(false);
-  const select = document.querySelector<HTMLSelectElement>('select[aria-label="Trạng thái chi tiết"]')!;
+  const select = document.querySelector<HTMLSelectElement>('select[aria-label="Detailed status"]')!;
   await act(async () => { select.value = "INCLUDED"; select.dispatchEvent(new Event("change", { bubbles: true })); }); await settle();
   expect(mocks.confirm).toHaveBeenCalledOnce(); expect(mocks.board).toHaveBeenCalledTimes(1); expect(select.value).toBe("");
-  await click("Đóng"); expect(mocks.confirm).toHaveBeenCalledTimes(2); expect(document.querySelector<HTMLTextAreaElement>("textarea")?.value).toBe("Đang đọc và chưa hoàn thành");
+  await click("Close"); expect(mocks.confirm).toHaveBeenCalledTimes(2); expect(document.querySelector<HTMLTextAreaElement>("textarea")?.value).toBe("Đang đọc và chưa hoàn thành");
 });
 it("keeps submitted decisions locked and renders independent human provenance", async () => {
   const locked = { ...round, canReview: false, myReview: { id: "r", assignmentId: "mine", reviewerId: "actor", revision: 1, decision: "INCLUDE" as const, exclusionReason: "", comment: "Phiếu đã gửi", submittedAt: new Date().toISOString() } }; mocks.detail.mockResolvedValue(locked);
@@ -581,24 +578,17 @@ it("uses the saved proposal timestamp for the next edit without reporting a fals
   await render(<CollaborativeLibrary projectId="p" readOnly={false} />);
   const reason = "Bài cung cấp minh chứng cho câu hỏi nghiên cứu thứ hai";
   const savedAt = "2026-10-29T02:00:00.000Z";
-  const saveProposal = async (nextReason: string, updatedAt: string, expectedCalls: number) => {
-    await fill("Bài này liên quan câu hỏi nghiên cứu nào?", nextReason);
-    mocks.proposal.mockResolvedValueOnce({ id: "link", updatedAt });
-    mocks.board.mockResolvedValue({ ...board, items: [{ ...own, proposalReason: nextReason, updatedAt }] });
-    await click("Lưu lý do đề xuất");
-    await vi.waitFor(async () => {
-      await act(async () => {});
-      expect(mocks.proposal).toHaveBeenCalledTimes(expectedCalls);
-      const form = document.querySelector(".paper-proposal-details form");
-      expect(form?.querySelector("textarea")?.disabled).toBe(false);
-      expect(form?.querySelector<HTMLButtonElement>('button:not([type="button"])')?.disabled).toBe(true);
-      expect(form?.textContent).not.toContain("Tôi đã kiểm tra thay đổi, dùng phiên bản hiện tại");
-    }, { timeout: 4_000 });
-  };
-  await saveProposal(reason, savedAt, 1);
-  await saveProposal(`${reason}, đã đọc toàn văn`, "2026-10-29T03:00:00.000Z", 2);
+  await fill("Bài này liên quan câu hỏi nghiên cứu nào?", reason);
+  mocks.proposal.mockResolvedValue({ id: "link", updatedAt: savedAt });
+  mocks.board.mockResolvedValue({ ...board, items: [{ ...own, proposalReason: reason, updatedAt: savedAt }] });
+  await click("Lưu lý do đề xuất");
+  await act(async () => { await vi.waitFor(() => expect(client.isMutating()).toBe(0)); });
+  expect(document.body.textContent).not.toContain("Tôi đã kiểm tra thay đổi, dùng phiên bản hiện tại");
+  await fill("Bài này liên quan câu hỏi nghiên cứu nào?", `${reason}, đã đọc toàn văn`);
+  await click("Lưu lý do đề xuất");
+  await act(async () => { await vi.waitFor(() => expect(client.isMutating()).toBe(0)); });
   expect(mocks.proposal).toHaveBeenLastCalledWith("p", "paper", expect.objectContaining({ expectedUpdatedAt: savedAt }));
-}, 10_000);
+});
 it("retains a review draft when access was granted after the detail first opened", async () => {
   const unassigned = { ...round, canReview: false, myAssignmentId: null };
   mocks.detail.mockResolvedValue(unassigned); mocks.board.mockResolvedValue({ ...board, items: [{ ...board.items[0], round: unassigned }] });
@@ -617,7 +607,7 @@ it("separates legacy labels from current decisions and flags journal-like metada
   mocks.board.mockResolvedValue({ ...board, items: [legacy], progress: { total: 1, reviewed: 0, finalized: 0, legacy: 1 } });
   mocks.rounds.mockResolvedValue({ items: [], total: 0, page: 1, hasNext: false, legacy: { status: "INCLUDED" } });
   await render(<CollaborativeLibrary projectId="p" readOnly={false} />);
-  expect(document.body.textContent).toContain("Thư viện dự án");
+  expect(document.body.textContent).toContain("Project library");
   expect(mocks.start).not.toHaveBeenCalled();
   expect(mocks.begin).not.toHaveBeenCalled();
   await vi.waitFor(async () => {

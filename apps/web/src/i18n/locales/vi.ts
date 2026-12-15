@@ -1,3 +1,4 @@
+import { researchWorkspaceUpdatesVi } from "./research-workspace-updates";
 import { mentorWorkspaceUpdatesVi } from "./mentor-workspace-updates";
 import { portfolioCoverageVi } from "./portfolio-coverage";
 import { authIdentityVi } from "./auth-identity";
@@ -2594,5 +2595,6 @@ export const vi: Record<keyof typeof en, string> = {
   ...conferencesVi,
   ...portfolioCoverageVi,
   ...researchBriefViDomFixes,
+  ...researchWorkspaceUpdatesVi,
 };
 import { creditAttributionVi } from "./credit-attribution";

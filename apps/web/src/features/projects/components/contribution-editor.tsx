@@ -93,7 +93,13 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
             <h3 id="contribution-work-heading">{t("Work performed")}</h3>
             {sourceRecord && <p className="contribution-field-hint">{t("Based on an existing research activity. Review the description and choose the actual roles.")}</p>}
             <label>{t("Title")}<input required minLength={3} maxLength={240} value={title} onChange={event => setTitle(event.target.value)} /></label>
-            <label>{t("Description")}<textarea aria-label={t("Description")} required minLength={20} maxLength={5000} rows={3} value={description} onChange={event => setDescription(event.target.value)} /></label>
+            <label>
+              {t("Description")}
+              <textarea aria-label={t("Description")} required minLength={20} maxLength={5000} rows={3} value={description} onChange={event => setDescription(event.target.value)} />
+              <span className={`text-right text-[11px] font-normal tabular-nums ${description.trim().length >= 20 ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"}`}>
+                {description.trim().length >= 20 ? `${description.trim().length} ${language === "vi" ? "ký tự" : "chars"}` : `${description.trim().length}/20+`}
+              </span>
+            </label>
             <div className="contribution-work-meta"><label>{t("Work date")}<input type="date" required max={contributionDate()} value={date} onChange={event => setDate(event.target.value)} /></label><div><span className="contribution-field-hint">{t("Contribution category")}</span><p>{resolvedCategory ? t(CONTRIBUTION_CATEGORY_META[resolvedCategory].title) : t("Category follows the selected roles")}</p><button type="button" className="contribution-text-action" aria-expanded={adjustCategory} onClick={() => setAdjustCategory(value => !value)}>{t("Adjust category or source")}</button></div></div>
             {adjustCategory && <div className="coord-form-pair"><label>{t("Contribution category")}<select value={category ?? ""} onChange={event => setCategory(event.target.value ? event.target.value as ContributionCategoryKey : undefined)}><option value="">{t("Infer from selected CRediT roles")}</option>{contributionCategories.map(value => <option key={value} value={value}>{t(CONTRIBUTION_CATEGORY_META[value].title)}</option>)}</select></label><label>{t("Source")}<select value={source} onChange={event => setSource(event.target.value as ContributionInput["source"])}><option value="MANUAL">{t("Offline or external work")}</option><option value="WORKSPACE">{t("Work in LumiGap")}</option></select></label></div>}
             {isCorrection && <label>{t("Correction reason")}<textarea aria-label={t("Correction reason")} required minLength={10} maxLength={1000} rows={2} value={reason} onChange={event => setReason(event.target.value)} /></label>}
@@ -171,10 +177,11 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
                 />
               </div>
             )}
-            {!canSelfRecord && !refs.length && !externalEvidence.length && !evidence.trim() && !existing?.writingEvidence && (
+            {!canSelfRecord && !refs.length && !externalEvidence.length && !evidence.trim() && !existing?.writingEvidence ? (
               <p className="contribution-field-hint">{t("contributionEditor.evidenceRequiredForIndependent")}</p>
+            ) : (
+              <p className="contribution-field-hint">{t("Evidence supports review; choosing work in LumiGap does not verify a declaration.")}</p>
             )}
-            <p className="contribution-field-hint">{t("Evidence supports review; choosing work in LumiGap does not verify a declaration.")}</p>
             <details className="contribution-optional" onToggle={event => setAdvanced(event.currentTarget.open)}><summary>{t("Outcome, milestone and additional information (optional)")}</summary><label>{t("Research outcome")}<textarea maxLength={5000} rows={2} value={outcome} onChange={event => setOutcome(event.target.value)} /></label>{!mentorView && <label>{t("Research milestone")}<select value={milestoneId} onChange={event => setMilestoneId(event.target.value)}><option value="">{t("No milestone selected")}</option>{!milestones.isError && milestones.data?.items.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}{milestones.isError && <WorkspaceError error={milestones.error} retry={() => void milestones.refetch()} />}</details>
           </section>
           {localError && <p role="alert" className="text-sm text-destructive">{localError}</p>}

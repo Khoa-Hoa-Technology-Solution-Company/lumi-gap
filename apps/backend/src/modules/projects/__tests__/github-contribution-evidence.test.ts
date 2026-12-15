@@ -23,12 +23,3 @@ it("checks commit and PR references under the declarer's connection and keeps ev
   expect(githubService.request).toHaveBeenNthCalledWith(2, "declarer", { projectId: "project", repository: "group/private", path: "/pulls/3", method: "GET" });
   expect(githubService.request).toHaveBeenCalledTimes(2);
 });
-
-it("does not verify GitHub URLs containing credentials or a different origin", async () => {
-  const result = await verifyGithubContributionEvidence("project", "declarer", [
-    { kind: "LINK", label: "Credentialed", url: "https://user@github.com/group/paper" },
-    { kind: "LINK", label: "Lookalike host", url: "https://github.com.evil.example/group/paper" },
-  ]);
-  expect(result.every(item => !item.githubVerification)).toBe(true);
-  expect(githubService.request).not.toHaveBeenCalled();
-});

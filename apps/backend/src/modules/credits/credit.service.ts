@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
+import type { Prisma } from "../../generated/prisma/client.js";
 import type { CreditAction } from "./credit-policy.js";
 import { deferredAnalysisCredit } from "./deferred-analysis-credit.js";
 
@@ -15,12 +16,43 @@ async function user(value: string) { const parsed = parseDatabaseId(value); if (
 async function target(kind: string | undefined, value: string) { const parsed = parseDatabaseId(value); if (!parsed || !kind) return null; const where = parsed.kind === "uuid" ? { id: parsed.value } : { legacyMongoId: parsed.value }; if (kind === "paper") return getPrisma().paper.findUnique({ where, select: { id: true, legacyMongoId: true } }); if (kind === "report") return getPrisma().report.findUnique({ where, select: { id: true, legacyMongoId: true } }); if (kind === "gap") return getPrisma().researchGap.findUnique({ where, select: { id: true, legacyMongoId: true } }); if (kind === "project") return getPrisma().project.findUnique({ where, select: { id: true, legacyMongoId: true } }); if (kind === "payment_order") return getPrisma().paymentOrder.findUnique({ where, select: { id: true, legacyMongoId: true } }); return null; }
 function dto(transaction: { id: string; legacyMongoId: string | null; targetLegacyMongoId: string | null; targetUuid: string | null; [key: string]: unknown }): CreditTransactionDoc { const publicId = publicDatabaseId(transaction); const safe = transaction.action === "mentor_assessment" ? { ...transaction, metadata: undefined } : transaction; return { ...safe, id: publicId, _id: { toString: () => publicId }, targetId: transaction.targetLegacyMongoId ?? transaction.targetUuid ?? undefined }; }
 
+/** The conditional charge update serializes replays, including concurrent deliveries. */
+export async function refundCreditsInTransaction(tx: Prisma.TransactionClient, { transactionId, reason }: RefundParams) {
+  const parsed = parseDatabaseId(transactionId);
+  if (!parsed) return false;
+  const original = await tx.creditTransaction.findUnique({
+    where: parsed.kind === "uuid" ? { id: parsed.value } : { legacyMongoId: parsed.value },
+  });
+  if (!original || original.type !== "charge") return false;
+  if (original.status !== "applied") return original.status === "refunded";
+  const claimed = await tx.creditTransaction.updateMany({
+    where: { id: original.id, type: "charge", status: "applied" },
+    data: { status: "refunded" },
+  });
+  if (!claimed.count) {
+    const current = await tx.creditTransaction.findUnique({ where: { id: original.id }, select: { status: true } });
+    return current?.status === "refunded";
+  }
+  const owner = await tx.user.update({
+    where: { id: original.userId }, data: { credits: { increment: original.amount } }, select: { credits: true },
+  });
+  await tx.creditTransaction.create({ data: {
+    userId: original.userId, type: "refund", action: original.action, amount: original.amount,
+    balanceAfter: owner.credits, targetKind: original.targetKind, targetLegacyMongoId: original.targetLegacyMongoId,
+    targetUuid: original.targetUuid, idempotencyKey: `refund:${original.id}`, status: "applied",
+    refundedTransactionId: original.id, metadata: reason ? { reason } : undefined,
+  } });
+  return true;
+}
+
 export const creditService = {
   ...deferredAnalysisCredit,
   async rewardCreditsOnce({ userId, amount, targetId, idempotencyKey, action = "paper_upload_reward", targetKind = "paper", metadata }: RewardParams): Promise<CreditTransactionDoc | null> { if (amount <= 0) return null; const prisma = getPrisma(); const owner = await user(userId); if (!owner) throw AppError.notFound("User not found"); const existing = await prisma.creditTransaction.findUnique({ where: { idempotencyKey } }); if (existing?.status === "applied") return dto(existing); const resolved = await target(targetKind, targetId); try { const transaction = await prisma.$transaction(async (tx) => { const updated = await tx.user.update({ where: { id: owner.id }, data: { credits: { increment: amount } } }); return tx.creditTransaction.create({ data: { id: randomUUID(), userId: owner.id, type: "reward", action, amount, balanceAfter: updated.credits, targetKind, targetLegacyMongoId: resolved?.legacyMongoId, targetUuid: resolved?.id, idempotencyKey, status: "applied", metadata: action === "paper_upload_reward" ? { ...metadata, uploaderName: updated.fullName } as never : metadata as never } }); }, { isolationLevel: "Serializable" }); return dto(transaction); } catch (error) { if ((error as { code?: string }).code === "P2002") { const concurrent = await prisma.creditTransaction.findUnique({ where: { idempotencyKey } }); if (concurrent) return dto(concurrent); } throw error; } },
   async chargeCreditsCheckedOwned({ userId, action, amount, targetKind, targetId, idempotencyKey, metadata }: ChargeParams): Promise<OwnedChargeResult> { if (amount <= 0) return { transaction: null, created: false }; const prisma = getPrisma(); const owner = await user(userId); if (!owner) throw AppError.notFound("User not found"); const existing = await prisma.creditTransaction.findUnique({ where: { idempotencyKey } }); if (existing?.status === "applied") return { transaction: dto(existing), created: false }; const resolved = targetId ? await target(targetKind, targetId) : null; try { const transaction = await prisma.$transaction(async (tx) => { const charged = await tx.user.updateMany({ where: { id: owner.id, credits: { gte: amount } }, data: { credits: { decrement: amount } } }); if (!charged.count) { const current = await tx.user.findUnique({ where: { id: owner.id }, select: { credits: true } }); throw AppError.badRequest(`Insufficient credits. Required: ${amount}, available: ${current?.credits ?? 0}`, { required: amount, available: current?.credits ?? 0, action }); } const current = await tx.user.findUniqueOrThrow({ where: { id: owner.id }, select: { credits: true } }); return tx.creditTransaction.create({ data: { id: randomUUID(), userId: owner.id, type: "charge", action, amount, balanceAfter: current.credits, targetKind, targetLegacyMongoId: resolved?.legacyMongoId, targetUuid: resolved?.id, idempotencyKey, status: "applied", metadata: metadata as never } }); }, { isolationLevel: "Serializable" }); return { transaction: dto(transaction), created: true }; } catch (error) { if ((error as { code?: string }).code === "P2002") { const concurrent = await prisma.creditTransaction.findUnique({ where: { idempotencyKey } }); if (concurrent) return { transaction: dto(concurrent), created: false }; } throw error; } },
   async chargeCreditsChecked(params: ChargeParams) { return (await this.chargeCreditsCheckedOwned(params)).transaction; },
-  async refundCreditsOnce({ transactionId, reason }: RefundParams) { const parsed = parseDatabaseId(transactionId); if (!parsed) return; await getPrisma().$transaction(async (tx) => { const original = await tx.creditTransaction.findUnique({ where: parsed.kind === "uuid" ? { id: parsed.value } : { legacyMongoId: parsed.value } }); if (!original || original.type !== "charge" || original.status !== "applied") return; const claimed = await tx.creditTransaction.updateMany({ where: { id: original.id, type: "charge", status: "applied" }, data: { status: "refunded" } }); if (!claimed.count) return; const owner = await tx.user.update({ where: { id: original.userId }, data: { credits: { increment: original.amount } }, select: { credits: true } }); await tx.creditTransaction.create({ data: { userId: original.userId, type: "refund", action: original.action, amount: original.amount, balanceAfter: owner.credits, targetKind: original.targetKind, targetLegacyMongoId: original.targetLegacyMongoId, targetUuid: original.targetUuid, idempotencyKey: `refund:${original.id}`, status: "applied", refundedTransactionId: original.id, metadata: reason ? { reason } : undefined } }); }, { isolationLevel: "Serializable" }); },
+  async refundCreditsOnce(params: RefundParams) {
+    await getPrisma().$transaction(tx => refundCreditsInTransaction(tx, params), { isolationLevel: "Serializable" });
+  },
   async getBalance(userId: string) { const owner = await user(userId); if (!owner) throw AppError.notFound("User not found"); return owner.credits; },
   async getSummary(userId: string) {
     const owner = await user(userId);

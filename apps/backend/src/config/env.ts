@@ -162,6 +162,7 @@ export const EnvSchema = z.object({
   // Embeddings use their own model; changing these preserves existing vectors.
   GEMINI_MODEL_FAST: z.string().default("gemini-3.1-flash-lite"),
   GEMINI_MODEL_DEEP: z.string().default("gemini-3.1-flash-lite"),
+  GEMINI_MODEL_FALLBACK: optionalEnvString,
   GEMINI_EMBEDDING_MODEL: z.string().default("gemini-embedding-2"),
   /** Image model for the illustrations of scheduled community posts (Gemini image output through generateContent). */
   GEMINI_IMAGE_MODEL: z.string().min(1).default("gemini-2.5-flash-image"),

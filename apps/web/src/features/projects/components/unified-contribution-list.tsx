@@ -1,7 +1,7 @@
-import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { ArrowUpRight } from "lucide-react";
-import { contributionCategories, inferContributionCategoryFromRoles, type ResearchContributionRecord, type WorkContribution } from "@trend/shared-types";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { ArrowUpRight, Filter, Search, X } from "lucide-react";
+import { contributionCategories, creditRoleMetadata, inferContributionCategoryFromRoles, type CreditRole, type ResearchContributionRecord, type WorkContribution } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -30,15 +30,34 @@ export function UnifiedContributionList({ projectId, currentUserId, readOnly, me
   const memberId = params.get("memberId") ?? "";
   const origin = params.get("contributionOrigin") ?? (tab === "declarations" && !mentorView ? "DECLARED" : "");
   const [filters, setFilters] = useState(emptyFilters);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterPopoverRef = useRef<HTMLDivElement | null>(null);
   const search = useDebouncedValue(filters.q.trim(), 250);
   const [page, setPage] = useState(1);
   const [selectedActivity, setSelectedActivity] = useState<ResearchContributionRecord | null>(null);
   const [supplement, setSupplement] = useState<ResearchContributionRecord | null>(null);
   const [correction, setCorrection] = useState<WorkContribution | null>(null);
   const create = !readOnly && params.get("newContribution") === "1";
-  const projectCode = encodeURIComponent(projectId);
   const dateFormatter = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
   const dateOnlyFormatter = new Intl.DateTimeFormat(language, { dateStyle: "medium" });
+
+  useEffect(() => {
+    if (!filtersOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (filterPopoverRef.current && !filterPopoverRef.current.contains(event.target as Node)) {
+        setFiltersOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setFiltersOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [filtersOpen]);
 
   const showPersonFilter = !pending && !mine;
   const query = {
@@ -72,9 +91,19 @@ export function UnifiedContributionList({ projectId, currentUserId, readOnly, me
 
   function selectView(view: string) {
     setPage(1);
+    setFiltersOpen(false);
     changeParams(next => {
       next.set("contributionTab", view);
       ["memberId", "creditRole", "contributionOrigin", "contributionId", "editContribution", "artifactKind", "artifactId"].forEach(key => next.delete(key));
+    });
+  }
+
+  function resetAllFilters() {
+    setFilters(current => ({ ...current, category: "", state: "" }));
+    setPage(1);
+    changeParams(next => {
+      if (next.get("contributionTab") === "declarations") next.set("contributionTab", mine ? "my" : "work");
+      ["memberId", "creditRole", "contributionOrigin"].forEach(key => next.delete(key));
     });
   }
 
@@ -129,68 +158,190 @@ export function UnifiedContributionList({ projectId, currentUserId, readOnly, me
     changeParams(next => { next.delete("contributionId"); next.delete("editContribution"); }, true);
   };
 
-  return <section className="contribution-feed space-y-4" data-no-i18n>
-    {!pending && pendingCount > 0 && <div className="flex flex-wrap items-center justify-between gap-x-3 border-b pb-2">
-      <p className="text-sm font-medium">{t("contributionFlow.pendingNotice", { count: pendingCount })}</p>
-      <Button type="button" variant="ghost" size="sm" className="px-2 text-primary" onClick={() => selectView("pending")}>{t("contributionFlow.reviewQueue")}</Button>
-    </div>}
-    <nav className="contribution-feed-views" aria-label={t("contributionFlow.views")}>
-      <button type="button" aria-current={!mine && !pending ? "page" : undefined} onClick={() => selectView("work")}>{t("All")}</button>
-      <button type="button" aria-current={mine ? "page" : undefined} onClick={() => selectView("my")}>{t("contributionFlow.mine")}</button>
-      {!readOnly && <button type="button" aria-current={pending ? "page" : undefined} onClick={() => selectView("pending")}>{t("contributionFlow.pending")}{pendingCount > 0 ? " (" + pendingCount + ")" : ""}</button>}
-      {!pending && !mentorView && (
-        <button
-          type="button"
-          className="ml-auto text-xs"
-          aria-pressed={origin === "DECLARED"}
-          onClick={() => {
-            setPage(1);
-            changeParams(next => {
-              next.set("contributionTab", mine ? "my" : "work");
-              if (origin === "DECLARED") next.delete("contributionOrigin");
-              else next.set("contributionOrigin", "DECLARED");
-            });
-          }}
-        >
-          {t("contributionFlow.declarationsOnly")}
-        </button>
-      )}
-      {mentorView && !readOnly && <Button type="button" size="sm" onClick={() => changeParams(next => next.set("newContribution", "1"))}>{t("contributionFlow.create")}</Button>}
-    </nav>
-    <div className="contribution-feed-filters">
-      <label className="contribution-feed-search">{t("Search contributions")}<input type="search" maxLength={200} value={filters.q} onChange={e => { setFilters({ ...filters, q: e.target.value }); setPage(1); }} /></label>
-      {showPersonFilter && <label>{t("contributionFlow.person")}
-        <select value={memberId} aria-busy={contributorRoster.isLoading} onChange={event => {
-          const selected = event.target.value;
+  const selectedPerson = memberId ? people.find(person => person.id === memberId) : undefined;
+  const selectedPersonLabel = selectedPerson
+    ? (selectedPerson.formerMember ? t("contributionFlow.formerPerson", { name: selectedPerson.name }) : selectedPerson.name)
+    : t("Current selection");
+  const creditRoleMeta = creditRole ? creditRoleMetadata[creditRole as CreditRole] : undefined;
+  const creditRoleLabel = creditRoleMeta ? (language === "vi" ? creditRoleMeta.nameVi : creditRoleMeta.name) : creditRole;
+
+  const activeChips: Array<{ key: string; label: string; onClear: () => void }> = [];
+  if (!pending) {
+    if (origin) {
+      activeChips.push({
+        key: "origin",
+        label: `${t("contributionFlow.sourceFilter")}: ${t(origin === "SYSTEM" ? "researchContribution.SYSTEM_RECORDED" : "contributionFlow.declared")}`,
+        onClear: () => {
           setPage(1);
           changeParams(next => {
-            if (selected) next.set("memberId", selected);
-            else next.delete("memberId");
+            next.set("contributionTab", mine ? "my" : "work");
+            next.delete("contributionOrigin");
           });
-        }}>
-          <option value="">{t(contributorRoster.isLoading ? "contributionFlow.loadingPeople" : "All")}</option>
-          {memberId && !people.some(person => person.id === memberId) && <option value={memberId}>{t("Current selection")}</option>}
-          {people.map(person => <option key={person.id} value={person.id}>
-            {person.formerMember ? t("contributionFlow.formerPerson", { name: person.name }) : person.name}
-          </option>)}
-        </select>
-      </label>}
-      {showPersonFilter && contributorRoster.isError && (
-        <Button type="button" variant="ghost" size="sm" className="self-end" onClick={() => void contributorRoster.refetch()}>{t("contributionFlow.retryPeople")}</Button>
-      )}
-      {!pending && <label>{t("contributionFlow.workType")}<select value={filters.category} onChange={e => { setFilters({ ...filters, category: e.target.value }); setPage(1); }}>
-        <option value="">{t("All")}</option>{contributionCategories.map(category => <option key={category} value={category}>{t(CONTRIBUTION_CATEGORY_META[category].title)}</option>)}
-      </select></label>}
-      {!pending && <label>{t("Status")}<select value={filters.state} onChange={e => { setFilters({ ...filters, state: e.target.value }); setPage(1); }}>
-        <option value="">{t("All")}</option>{states.map(state => <option key={state} value={state}>{t(state === "RECORDED" ? "contributionFlow.recorded" : (contributionStatusLabels[state] ?? state))}</option>)}
-      </select></label>}
-      {!pending && <label>{t("contributionFlow.sourceFilter")}<select value={origin} onChange={e => { setPage(1); changeParams(next => { next.set("contributionTab", mine ? "my" : "work"); if (e.target.value) next.set("contributionOrigin", e.target.value); else next.delete("contributionOrigin"); }); }}>
-        <option value="">{t("All")}</option><option value="SYSTEM">{t("researchContribution.SYSTEM_RECORDED")}</option><option value="DECLARED">{t("contributionFlow.declared")}</option>
-      </select></label>}
+        },
+      });
+    }
+    if (showPersonFilter && memberId) {
+      activeChips.push({
+        key: "memberId",
+        label: `${t("contributionFlow.person")}: ${selectedPersonLabel}`,
+        onClear: () => {
+          setPage(1);
+          changeParams(next => next.delete("memberId"));
+        },
+      });
+    }
+    if (filters.category) {
+      const catMeta = CONTRIBUTION_CATEGORY_META[filters.category as keyof typeof CONTRIBUTION_CATEGORY_META];
+      activeChips.push({
+        key: "category",
+        label: `${t("contributionFlow.workType")}: ${t(catMeta?.title ?? filters.category)}`,
+        onClear: () => {
+          setFilters(current => ({ ...current, category: "" }));
+          setPage(1);
+        },
+      });
+    }
+    if (filters.state) {
+      activeChips.push({
+        key: "state",
+        label: `${t("Status")}: ${t(filters.state === "RECORDED" ? "contributionFlow.recorded" : (contributionStatusLabels[filters.state] ?? filters.state))}`,
+        onClear: () => {
+          setFilters(current => ({ ...current, state: "" }));
+          setPage(1);
+        },
+      });
+    }
+    if (creditRole) {
+      activeChips.push({
+        key: "creditRole",
+        label: creditRoleLabel || t("contributionFlow.clearRole"),
+        onClear: () => {
+          setPage(1);
+          changeParams(next => next.delete("creditRole"));
+        },
+      });
+    }
+  }
+  const activeFilterCount = (origin ? 1 : 0) + (showPersonFilter && memberId ? 1 : 0) + (filters.category ? 1 : 0) + (filters.state ? 1 : 0);
+
+  return <section className="contribution-feed space-y-3.5" data-no-i18n>
+    <div className="contribution-feed-toolbar">
+      <nav className="contribution-feed-views" aria-label={t("contributionFlow.views")}>
+        <button type="button" aria-current={!mine && !pending ? "page" : undefined} onClick={() => selectView("work")}>{t("All")}</button>
+        <button type="button" aria-current={mine ? "page" : undefined} onClick={() => selectView("my")}>{t("contributionFlow.mine")}</button>
+        {!readOnly && (
+          <button type="button" aria-current={pending ? "page" : undefined} onClick={() => selectView("pending")}>
+            <span>{t("contributionFlow.pending")}</span>
+            {pendingCount > 0 && <span className="contribution-pending-badge">{pendingCount}</span>}
+          </button>
+        )}
+      </nav>
+      <div className="contribution-feed-controls">
+        <label className="contribution-feed-search-box">
+          <span className="sr-only">{t("Search contributions")}</span>
+          <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <input
+            type="search"
+            maxLength={200}
+            placeholder={t("Search contributions")}
+            value={filters.q}
+            onChange={e => { setFilters({ ...filters, q: e.target.value }); setPage(1); }}
+          />
+        </label>
+        {!pending && (
+          <div className="relative" ref={filterPopoverRef}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 gap-1.5 px-3 text-xs font-medium"
+              aria-expanded={filtersOpen}
+              aria-haspopup="dialog"
+              onClick={() => setFiltersOpen(open => !open)}
+            >
+              <Filter className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+              <span>{t("contributionFlow.filters")}</span>
+              {activeFilterCount > 0 && <span className="contribution-filter-badge">{activeFilterCount}</span>}
+            </Button>
+            {filtersOpen && (
+              <div className="contribution-filter-popover" role="dialog" aria-label={t("contributionFlow.filters")}>
+                <div className="flex items-center justify-between gap-2 pb-1">
+                  <span className="text-xs font-semibold text-foreground">{t("contributionFlow.filters")}</span>
+                  {activeFilterCount > 0 && (
+                    <button type="button" className="text-xs text-primary hover:underline" onClick={resetAllFilters}>
+                      {t("contributionFlow.resetFilters")}
+                    </button>
+                  )}
+                </div>
+                <label>{t("contributionFlow.sourceFilter")}
+                  <select value={origin} onChange={e => { setPage(1); changeParams(next => { next.set("contributionTab", mine ? "my" : "work"); if (e.target.value) next.set("contributionOrigin", e.target.value); else next.delete("contributionOrigin"); }); }}>
+                    <option value="">{t("All")}</option>
+                    <option value="SYSTEM">{t("researchContribution.SYSTEM_RECORDED")}</option>
+                    <option value="DECLARED">{t("contributionFlow.declared")}</option>
+                  </select>
+                </label>
+                {showPersonFilter && <label>{t("contributionFlow.person")}
+                  <select value={memberId} aria-busy={contributorRoster.isLoading} onChange={event => {
+                    const selected = event.target.value;
+                    setPage(1);
+                    changeParams(next => {
+                      if (selected) next.set("memberId", selected);
+                      else next.delete("memberId");
+                    });
+                  }}>
+                    <option value="">{t(contributorRoster.isLoading ? "contributionFlow.loadingPeople" : "All")}</option>
+                    {memberId && !people.some(person => person.id === memberId) && <option value={memberId}>{t("Current selection")}</option>}
+                    {people.map(person => <option key={person.id} value={person.id}>
+                      {person.formerMember ? t("contributionFlow.formerPerson", { name: person.name }) : person.name}
+                    </option>)}
+                  </select>
+                </label>}
+                {showPersonFilter && contributorRoster.isError && (
+                  <Button type="button" variant="ghost" size="sm" className="justify-start px-0 text-xs" onClick={() => void contributorRoster.refetch()}>{t("contributionFlow.retryPeople")}</Button>
+                )}
+                <label>{t("contributionFlow.workType")}
+                  <select value={filters.category} onChange={e => { setFilters({ ...filters, category: e.target.value }); setPage(1); }}>
+                    <option value="">{t("All")}</option>
+                    {contributionCategories.map(category => <option key={category} value={category}>{t(CONTRIBUTION_CATEGORY_META[category].title)}</option>)}
+                  </select>
+                </label>
+                <label>{t("Status")}
+                  <select value={filters.state} onChange={e => { setFilters({ ...filters, state: e.target.value }); setPage(1); }}>
+                    <option value="">{t("All")}</option>
+                    {states.map(state => <option key={state} value={state}>{t(state === "RECORDED" ? "contributionFlow.recorded" : (contributionStatusLabels[state] ?? state))}</option>)}
+                  </select>
+                </label>
+                <div className="flex justify-end pt-1">
+                  <Button type="button" size="sm" className="h-8 px-3 text-xs" onClick={() => setFiltersOpen(false)}>
+                    {t("contributionFlow.done")}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+        {mentorView && !readOnly && (
+          <Button type="button" size="sm" className="h-9" onClick={() => changeParams(next => next.set("newContribution", "1"))}>
+            {t("contributionFlow.create")}
+          </Button>
+        )}
+      </div>
     </div>
-    {!pending && creditRole && <div className="flex flex-wrap items-center gap-2">
-      <Button type="button" size="sm" variant="ghost" onClick={() => changeParams(next => next.delete("creditRole"))}>{t("contributionFlow.clearRole")}</Button>
-    </div>}
+    {activeChips.length > 0 && (
+      <div className="contribution-active-chips">
+        {activeChips.map(chip => (
+          <button key={chip.key} type="button" className="contribution-active-chip" onClick={chip.onClear}>
+            <span>{chip.label}</span>
+            <X className="h-3 w-3 shrink-0" aria-hidden="true" />
+          </button>
+        ))}
+        {activeChips.length > 1 && (
+          <button type="button" className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onClick={resetAllFilters}>
+            {t("contributionFlow.clearAllFilters")}
+          </button>
+        )}
+      </div>
+    )}
     {loadingResults ? <WorkspaceLoading /> : data.isError ? <WorkspaceError error={data.error} retry={() => void data.refetch()} /> : !data.data?.items.length ? (
       <p className="contribution-empty">{t(pending ? "contributionFlow.noPending" : filters.q || filters.state || filters.category || memberId || origin || creditRole ? "contributionFlow.noMatches" : "contributionFlow.noWork")}</p>
     ) : <ul className="contribution-feed-list">
@@ -207,10 +358,6 @@ export function UnifiedContributionList({ projectId, currentUserId, readOnly, me
       )}
     </ul>}
     <WorkspacePager data={loadingResults || data.isError ? undefined : data.data} page={page} onPage={setPage} />
-    {!mentorView && <nav className="flex flex-wrap gap-x-4 gap-y-2 pt-2 text-sm" aria-label={t("researchContribution.more")}>
-      <Link className="coord-inline-link" to={"/projects/" + projectCode + "?tab=contributions&contributionTab=activity"}>{t("researchContribution.activity")}</Link>
-      <Link className="coord-inline-link" to={"/projects/" + projectCode + "?tab=contributions&contributionTab=history"}>{t("contributionFlow.personalHistory")}</Link>
-    </nav>}
 
     {dialogOpen && <Dialog open onOpenChange={open => { if (!open) void dismissDetail(); }}>
       <DialogContent className="w-[calc(100%-1.5rem)] max-w-2xl" closeLabel={t("Close")} data-no-i18n>

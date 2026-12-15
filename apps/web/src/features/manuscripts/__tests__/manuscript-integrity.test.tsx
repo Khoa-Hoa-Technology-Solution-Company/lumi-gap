@@ -36,6 +36,23 @@ async function mount(suffix = '') {
 async function tab(label: string) { await act(async () => button(label).click()); await tick(); }
 it('selects a real saved snapshot and separates evidence completeness from scientific certification', async () => {
   await mount(); expect(mocks.overview).toHaveBeenCalledWith('project', 'manuscript', 'snapshot'); expect(host.textContent).toContain('Author consent is missing'); expect(host.textContent).toContain('Blocks internal submission'); expect(host.textContent).not.toContain('100%');
+  expect(host.querySelector('nav [aria-current="page"]')?.textContent).toBe('Pre-submission review');
+  expect(button('Overview')).toBeUndefined();
+  expect(button('Generate integrity report')).toBeDefined();
+});
+it('opens legacy Overview links on the selected snapshot and runs checks there only on request', async () => {
+  mocks.snapshots.mockResolvedValue([
+    { id: 'newer', label: 'New version', sourceVersion: 4 },
+    { id: 'snapshot', label: 'Saved study', sourceVersion: 3 },
+  ]);
+  await mount('?snapshot=snapshot&panel=Overview');
+  expect(host.querySelector('nav [aria-current="page"]')?.textContent).toBe('Pre-submission review');
+  expect(host.querySelector<HTMLSelectElement>('select[aria-label="Saved snapshot"]')?.value).toBe('snapshot');
+  expect(mocks.command).not.toHaveBeenCalled();
+  await act(async () => button('Run integrity checks').click());
+  await tick();
+  expect(mocks.command).toHaveBeenCalledTimes(1);
+  expect(mocks.command).toHaveBeenCalledWith('project', 'manuscript', 'snapshot', expect.objectContaining({ kind: 'TOOL_CHECK_RUN' }));
 });
 it('clearly identifies a historical snapshot and offers the existing attribution workflow', async () => {
   data.currentSnapshot = false; data.state = 'STALE'; await mount(); expect(host.textContent).toContain('The working manuscript has changed'); await tab('Authorship and contributions'); expect(button('Existing attribution workflow')).toBeDefined();

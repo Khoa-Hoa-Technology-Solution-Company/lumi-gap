@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ScreeningBoard, ScreeningPaperRow } from "@trend/shared-types";
 import { ScreeningQueueView } from "../components/screening-queue-view";
 import { MyWorkView } from "../components/my-work-view";
-const api = vi.hoisted(() => ({ board: vi.fn(), claim: vi.fn(), claimNext: vi.fn(), workspaceSummary: vi.fn(), success: vi.fn(), info: vi.fn(), error: vi.fn() }));
+const api = vi.hoisted(() => ({ board: vi.fn(), assign: vi.fn(), claim: vi.fn(), claimNext: vi.fn(), workspaceSummary: vi.fn(), success: vi.fn(), info: vi.fn(), error: vi.fn() }));
 vi.mock("../api/screening.api", () => ({ screeningApi: api }));
 vi.mock("sonner", () => ({ toast: { success: api.success, info: api.info, error: api.error } }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: any) => select({ user: { id: "viewer" } }) }));
@@ -79,6 +79,60 @@ it("lets the second reviewer claim the remaining independent slot before opening
   expect(container.querySelector('article')).toBeNull();
 });
 
+function ownerQueue(occupied = 0) {
+  const item = paper(occupied);
+  item.round!.canClaim = false;
+  item.round!.canAssignReviewers = true;
+  item.assignableReviewerIds = ["a", "b"];
+  const data = board([item]);
+  data.queueSummary!.claimable = 0;
+  data.canManage = true;
+  data.people = [{ id: "a", name: "An" }, { id: "b", name: "Binh" }, { id: "viewer", name: "Proposer" }];
+  return data;
+}
+it("assigns an eligible reviewer without claiming or replacing a held slot", async () => {
+  api.board.mockResolvedValue(ownerQueue(1));
+  await render();
+  expect(button("Nhận đánh giá")).toBeUndefined();
+  expect(button("Nhận bài tiếp theo")).toBeUndefined();
+  await act(async () => button("Phân công đánh giá").click());
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog.textContent).not.toContain("Proposer");
+  const confirm = [...dialog.querySelectorAll("button")].find(b => b.textContent === "Xác nhận phân công")!;
+  expect(confirm.disabled).toBe(true);
+  const options = dialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+  await act(async () => options[0]!.click());
+  expect(options[1]!.disabled).toBe(true);
+  api.board.mockResolvedValue({ ...ownerQueue(), items: [], total: 0 });
+  await act(async () => confirm.click());
+  await settle();
+  expect(api.assign).toHaveBeenCalledWith("project", { mode: "ADD", roundIds: ["r1"], reviewerIds: ["a"], dueAt: null, clientKey: expect.any(String) });
+  expect(api.claim).not.toHaveBeenCalled();
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(container.querySelector("article")).toBeNull();
+});
+it("blocks a stale selection when someone takes the final slot while the dialog is open", async () => {
+  api.board.mockResolvedValue(ownerQueue(1));
+  await render();
+  await act(async () => button("Phân công đánh giá").click());
+  const dialog = document.querySelector('[role="dialog"]')!;
+  await act(async () => dialog.querySelector<HTMLInputElement>("input")!.click());
+  api.board.mockResolvedValue({ ...ownerQueue(), items: [], total: 0 });
+  await act(async () => { await client.invalidateQueries(); });
+  await settle();
+  expect(dialog.textContent).toContain("Bài báo này không còn suất đánh giá phù hợp.");
+  expect([...dialog.querySelectorAll("button")].find(b => b.textContent === "Xác nhận phân công")?.disabled).toBe(true);
+  expect(api.assign).not.toHaveBeenCalled();
+});
+it.each([[false, false], [true, true]])("hides assignment for non-owners and read-only views", async (canManage, readOnly) => {
+  const data = ownerQueue();
+  data.canManage = canManage;
+  data.items[0]!.round!.canClaim = true;
+  api.board.mockResolvedValue(data);
+  await render(readOnly);
+  expect(button("Xem trước")).toBeDefined();
+  expect(button("Phân công đánh giá")).toBeUndefined();
+});
 it("opens a preview of the exact round without claiming", async () => {
   await render(); await act(async () => button("Xem trước").click());
   expect(open).toHaveBeenCalledWith("p1", { roundId: "r1", section: "source" });

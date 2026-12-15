@@ -176,7 +176,11 @@ function sanitizeSharedIntegrityChecks(raw: unknown): Record<string, { status: s
   return Object.keys(out).length > 0 ? out : null;
 }
 
+const SUBMISSION_PDF_MAX_BYTES = 10 * 1024 * 1024;
 async function persistFile(file: UploadedPdf) {
+  if (file.buffer.length > SUBMISSION_PDF_MAX_BYTES || file.size > SUBMISSION_PDF_MAX_BYTES) {
+    throw new AppError(400, "PDF_TOO_LARGE", "Submission PDFs must be 10 MB or smaller.");
+  }
   const checksumSha256 = crypto.createHash("sha256").update(file.buffer).digest("hex");
   const stored = await pdfStorageService.savePdf(file.buffer, file.originalname);
   return { checksumSha256, stored };

@@ -995,7 +995,7 @@ export function evaluateCandidateRecommendation(
  */
 export async function batchLoadLecturerPublications(
   lecturerIds: string[],
-  options: { includeEmbeddings?: boolean; maxPapersPerLecturer?: number } = {},
+  options: { includeEmbeddings?: boolean; maxPapersPerLecturer?: number; matchTopicIds?: string[]; topicMatchesOnly?: boolean } = {},
 ): Promise<Map<string, CandidatePublicationInput[]>> {
   const result = new Map<string, CandidatePublicationInput[]>();
   if (!lecturerIds.length) return result;
@@ -1031,7 +1031,7 @@ export async function batchLoadLecturerPublications(
     .map(p => p.id);
 
   // 1. Self-declared public featured PAPER works
-  const loadedFeaturedWorks = publicProfileIds.length
+  const loadedFeaturedWorks = !options.topicMatchesOnly && publicProfileIds.length
     ? await db.academicFeaturedWork.findMany({
         where: { profileId: { in: publicProfileIds }, kind: "PAPER" },
         orderBy: { position: "asc" },
@@ -1039,7 +1039,7 @@ export async function batchLoadLecturerPublications(
       })
     : [];
 
-  const featuredWorks = await visibleOrcidFeaturedWorks(db, loadedFeaturedWorks, profiles);
+  const featuredWorks = options.topicMatchesOnly ? [] : await visibleOrcidFeaturedWorks(db, loadedFeaturedWorks, profiles);
   const userIdByProfileId = new Map(profiles.map(p => [p.id, p.userId]));
   const featuredPaperIds = [...new Set(featuredWorks.map(w => w.paperId).filter((id): id is string => Boolean(id)))];
 
@@ -1107,6 +1107,48 @@ export async function batchLoadLecturerPublications(
     if (entries.length) userAttributionByAuthorId.set(author.id, entries);
   }
 
+  const matchTopicIds = [...new Set(options.matchTopicIds ?? [])];
+  const linkedAuthorIds = [...new Set(
+    [...userAttributionByAuthorId.entries()]
+      .filter(([, entries]) => entries.some(entry => entry.status === "LINKED_IDENTITY"))
+      .map(([authorId]) => authorId),
+  )];
+
+  // Project Support needs only exact structured topic IDs with trusted identity attribution.
+  // Keep this narrow path free of publication titles, abstracts, and full text.
+  if (options.topicMatchesOnly) {
+    if (!matchTopicIds.length || !linkedAuthorIds.length) return result;
+    const matchingTopics = await db.$queryRaw<Array<{ authorId: string; paperId: string; topicId: string }>>(Prisma.sql`
+      SELECT DISTINCT pa.author_id::text AS "authorId", pa.paper_id::text AS "paperId", pt.topic_id::text AS "topicId"
+      FROM paper_authors pa
+      JOIN papers p ON p.id = pa.paper_id AND p.data_status = 'active'
+      JOIN paper_topics pt ON pt.paper_id = p.id
+      WHERE pa.author_id = ANY(${linkedAuthorIds}::uuid[])
+        AND pt.topic_id = ANY(${matchTopicIds}::uuid[])
+    `);
+    for (const match of matchingTopics) {
+      for (const attribution of userAttributionByAuthorId.get(match.authorId) ?? []) {
+        if (attribution.status !== "LINKED_IDENTITY") continue;
+        const bucket = result.get(attribution.userId);
+        if (!bucket) continue;
+        const existing = bucket.find(item => item.paperId === match.paperId);
+        if (existing) {
+          if (!existing.topicIds?.includes(match.topicId)) existing.topicIds = [...(existing.topicIds ?? []), match.topicId];
+          continue;
+        }
+        bucket.push({
+          id: match.paperId,
+          paperId: match.paperId,
+          title: "",
+          source: "structured-paper-topic",
+          topicIds: [match.topicId],
+          attributionStatus: "LINKED_IDENTITY",
+        });
+      }
+    }
+    return result;
+  }
+
   const authorIds = [...userAttributionByAuthorId.keys()];
   const authorships = authorIds.length
     ? await db.paperAuthor.findMany({
@@ -1116,6 +1158,21 @@ export async function batchLoadLecturerPublications(
         orderBy: { paperId: "asc" },
       })
     : [];
+  const matchingTopicAuthorships = matchTopicIds.length && linkedAuthorIds.length
+    ? await db.$queryRaw<Array<{ authorId: string; paperId: string }>>(Prisma.sql`
+        SELECT DISTINCT pa.author_id::text AS "authorId", pa.paper_id::text AS "paperId"
+        FROM paper_authors pa
+        JOIN papers p ON p.id = pa.paper_id AND p.data_status = 'active'
+        JOIN paper_topics pt ON pt.paper_id = p.id
+        WHERE pa.author_id = ANY(${linkedAuthorIds}::uuid[])
+          AND pt.topic_id = ANY(${matchTopicIds}::uuid[])
+      `)
+    : [];
+  const authorshipKeys = new Set(authorships.map(row => row.authorId + ":" + row.paperId));
+  const completeTopicAuthorships = [
+    ...matchingTopicAuthorships,
+    ...authorships.filter(row => !authorshipKeys.has(row.authorId + ":" + row.paperId)),
+  ];
 
   const verifiedOrcidUserIds = [...new Set(
     identityLinks
@@ -1155,7 +1212,7 @@ export async function batchLoadLecturerPublications(
     : [];
 
   const importedPaperIds = [...new Set(importedOrcidWorks.map(w => w.matchedPaperId).filter((id): id is string => Boolean(id)))];
-  const allPaperIds = [...new Set([...featuredPaperIds, ...importedPaperIds, ...authorships.map(a => a.paperId)])];
+  const allPaperIds = [...new Set([...featuredPaperIds, ...importedPaperIds, ...completeTopicAuthorships.map(a => a.paperId)])];
   if (allPaperIds.length) {
     const [papers, paperAuthorsAll, paperTopics, paperKeywords] = await Promise.all([
       db.paper.findMany({
@@ -1245,14 +1302,15 @@ export async function batchLoadLecturerPublications(
     }
 
     // Attach linked-identity / uncertain-attribution papers
-    for (const auth of authorships) {
+    for (const auth of completeTopicAuthorships) {
       if (!auth.authorId) continue;
       const paper = paperById.get(auth.paperId);
       if (!paper) continue;
       const linkedUsers = userAttributionByAuthorId.get(auth.authorId) ?? [];
       for (const { userId, status } of linkedUsers) {
         const bucket = result.get(userId);
-        if (!bucket || bucket.length >= maxPerLecturer) continue;
+        const supportsProjectTopic = matchTopicIds.some(topicId => topicIdsByPaper.get(paper.id)?.includes(topicId));
+        if (!bucket || (bucket.length >= maxPerLecturer && !supportsProjectTopic)) continue;
         if (bucket.some(item => item.paperId === paper.id)) continue;
         bucket.push({
           id: paper.id,

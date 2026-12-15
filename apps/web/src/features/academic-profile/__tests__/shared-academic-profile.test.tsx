@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AcademicProfile } from "@trend/shared-types";
 import { AcademicProfileView } from "../components/academic-profile-view";
 import { AcademicProfileInlineEditor } from "../components/academic-profile-inline-editor";
+import { ResearchProjectCard } from "../components/research-project-card";
 import { ProfilePage } from "@/pages/profile-overview";
 import { ConfirmationDialog } from "@/components/confirmation-dialog";
 
@@ -556,5 +557,40 @@ describe("shared academic profile presentation and editing", () => {
     expect(mocks.save).toHaveBeenCalledWith({
       featuredWorks: [{ kind: "PROJECT", projectId: "project-2", source: "LUMIGAP" }],
     });
+  });
+
+  it("renders clickable profile links for project members and mentors while keeping private profiles unlinked", async () => {
+    await render(
+      <ResearchProjectCard
+        owner
+        profileVisibility="PUBLIC"
+        project={{
+          projectId: "project-1",
+          title: "Federated Learning Study",
+          role: "OWNER",
+          status: "ACTIVE",
+          visibility: "PRIVATE",
+          href: "/projects/project-1",
+          canManageProjectVisibility: true,
+          canShareParticipation: true,
+          members: [
+            { name: "Thanh Dinh", href: "/u/thanh-dinh", role: "OWNER" },
+            { name: "Minh Anh", href: "/academics/member-2", role: "MEMBER" },
+            { name: "Private Teammate", role: "MEMBER" },
+          ],
+          mentors: [
+            { name: "Dr. Lan", href: "/u/dr-lan" },
+          ],
+        }}
+      />,
+    );
+    expect(container.querySelector('a[href="/u/thanh-dinh"]')?.textContent).toBe("Thanh Dinh");
+    expect(container.querySelector('a[href="/academics/member-2"]')?.textContent).toBe("Minh Anh");
+    expect(container.querySelector('a[href="/u/dr-lan"]')?.textContent).toBe("Dr. Lan");
+    expect(container.textContent).toContain("Private Teammate");
+    expect([...container.querySelectorAll("a")].some(link => link.textContent === "Private Teammate")).toBe(false);
+    expect(container.textContent).not.toContain("Sharing settings");
+    expect(container.textContent).not.toContain("Project privacy");
+    expect(container.querySelector('a[href*="section=privacy"]')).toBeNull();
   });
 });

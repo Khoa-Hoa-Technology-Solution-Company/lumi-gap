@@ -5,7 +5,6 @@ import { createProjectFixture } from "../../../test-utils/project-fixture.js";
 import { projectMentorshipService as service } from "../project-mentorship.service.js";
 import { normalizeProspectiveAccessForSave } from "../mentorship-two-way.js";
 import { mentorPlanService } from "../mentor-plan.service.js";
-import { HYBRID_RERANK_POOL_LIMIT } from "../mentorship-discovery.service.js";
 
 vi.mock("../../../infrastructure/queue.js", () => {
   const queue = () => ({ add: vi.fn().mockResolvedValue({}), getJob: vi.fn().mockResolvedValue(null) });
@@ -217,6 +216,59 @@ describe.skipIf(!enabled).sequential("mentor discovery eligibility, ranking, pag
     expect(afterRevoke.meta.total).toBe(1);
   });
 
+  it("uses exact active taxonomy matches, keeps sibling topics at field level, and excludes private expertise from suggestions", async () => {
+    const tag = `taxonomy-${randomUUID().slice(0, 8)}`;
+    const domain = await db.researchTopic.create({ data: { level: "domain", topicName: `${tag} Domain` } });
+    const field = await db.researchTopic.create({ data: { level: "field", topicName: `${tag} Field`, parentTopicId: domain.id } });
+    const subfield = await db.researchTopic.create({ data: { level: "subfield", topicName: `${tag} Subfield`, parentTopicId: field.id, aliases: [`${tag} subfield alias`] } });
+    const siblingSubfield = await db.researchTopic.create({ data: { level: "subfield", topicName: `${tag} Sibling Subfield`, parentTopicId: field.id } });
+    const topicAlias = `${tag} exact alias`;
+    const topic = await db.researchTopic.create({ data: { level: "topic", topicName: `${tag} Topic`, parentTopicId: subfield.id, aliases: [topicAlias] } });
+    const siblingTopic = await db.researchTopic.create({ data: { level: "topic", topicName: `${tag} Sibling Topic`, parentTopicId: siblingSubfield.id } });
+    const owner = await createUserWithProfile({ lecturer: false, name: `${tag} Owner` });
+    const project = await createProjectFixture({ data: {
+      ownerId: owner.id,
+      title: `${tag} Project without a research plan requirement`,
+      researchField: field.topicName,
+      researchKeywords: [topicAlias],
+      researchClassification: { nodeIds: [], keywordIds: [], skillIds: [] },
+      visibility: "PRIVATE",
+      status: "ACTIVE",
+    } });
+
+    const direct = await createUserWithProfile({ name: `${tag} Direct topic`, researchKeywords: [topic.topicName] });
+    const close = await createUserWithProfile({ name: `${tag} Shared subfield` });
+    const sibling = await createUserWithProfile({ name: `${tag} Sibling topic` });
+    const privateExact = await createUserWithProfile({ name: `${tag} Private exact`, researchKeywords: [topic.topicName] });
+    await Promise.all([
+      db.academicProfile.update({ where: { userId: close.id }, data: { researchSpecializations: [subfield.topicName] } }),
+      db.academicProfile.update({ where: { userId: sibling.id }, data: { researchClassification: { nodeIds: [siblingTopic.id], keywordIds: [], skillIds: [] } } }),
+      db.academicProfile.update({ where: { userId: privateExact.id }, data: {
+        researchClassification: { nodeIds: [topic.id], keywordIds: [], skillIds: [] },
+        privacySettings: { expertise: "PRIVATE" },
+      } }),
+    ]);
+
+    const suggestions = await service.mentors(project.id, owner.id, { pageSize: 10 });
+    const byId = new Map(suggestions.items.map(item => [item._id, item]));
+    expect(suggestions.meta.total).toBe(3);
+    expect(byId.get(direct.id)?.academicRelevance).toMatchObject({
+      relevanceClass: "DIRECTLY_RELATED",
+      matchedTopics: [{ id: topic.id, sources: ["PROFILE_DECLARATION"] }],
+    });
+    expect(byId.get(close.id)?.academicRelevance?.relevanceClass).toBe("CLOSELY_RELATED");
+    expect(byId.get(sibling.id)?.academicRelevance?.relevanceClass).toBe("SAME_FIELD");
+    expect(byId.has(privateExact.id)).toBe(false);
+
+    const manualPrivate = await service.mentors(project.id, owner.id, { q: privateExact.fullName, availability: "all" });
+    expect(manualPrivate.items[0]?.academicRelevance).toMatchObject({ relevanceClass: "INSUFFICIENT_EVIDENCE", matchedTopics: [] });
+
+    await db.researchTopic.create({ data: { level: "topic", topicName: `${tag} Ambiguous Topic`, parentTopicId: siblingSubfield.id, aliases: [topicAlias] } });
+    const ambiguousKeyword = await service.mentors(project.id, owner.id, { q: `${tag} `, availability: "all", pageSize: 20 });
+    expect(ambiguousKeyword.items.find(item => item._id === direct.id)?.academicRelevance?.relevanceClass).toBe("SAME_FIELD");
+    expect(ambiguousKeyword.items.some(item => item.academicRelevance?.relevanceClass === "DIRECTLY_RELATED")).toBe(false);
+  });
+
   it("finds and invites a lecturer who mentors two teams without a capacity limit and has collaboration turned off", async () => {
     const owner = await createUserWithProfile({ lecturer: false });
     const mentor = await createUserWithProfile({ allowCollaborationRequests: false });
@@ -230,8 +282,8 @@ describe.skipIf(!enabled).sequential("mentor discovery eligibility, ranking, pag
     expect(results.items.find(item => item._id === mentor.id)).toMatchObject({
       activeProjectCount: 2,
       maxActiveProjects: null,
-      recommendation: { eligibility: { canInvite: true } },
     });
+    expect(results.items.find(item => item._id === mentor.id)?.academicRelevance?.eligibleForSuggestion).toBe(true);
     const evidence = await service.mentorEvidence(project.id, owner.id, mentor.id);
     expect(evidence.recommendation.eligibility.canInvite).toBe(true);
     const request = await service.request(project.id, owner.id, inviteInput(mentor.id));
@@ -272,7 +324,7 @@ describe.skipIf(!enabled).sequential("mentor discovery eligibility, ranking, pag
     const acceptingOnly = await service.mentors(project.id, owner.id, { q: tag, availability: "accepting", pageSize: 30 });
     expect(acceptingOnly.items.map(i => i._id)).toEqual([acceptingMentor.id]);
     expect(acceptingOnly.meta.total).toBe(1);
-    expect(acceptingOnly.items[0]?.recommendation?.eligibility.canInvite).toBe(true);
+    expect(acceptingOnly.items[0]?.academicRelevance?.eligibleForSuggestion).toBe(true);
     expect(acceptingOnly.items[0]?.remainingSlots).toBe(2);
 
     // 2. All eligible scope includes all 4, placing invitable first and marking statuses accurately
@@ -284,12 +336,11 @@ describe.skipIf(!enabled).sequential("mentor discovery eligibility, ranking, pag
     const activeDto = allEligible.items.find(i => i._id === activeMentor.id)!;
     expect(fullDto.capacityReached).toBe(true);
     expect(fullDto.remainingSlots).toBe(0);
-    expect(fullDto.recommendation?.eligibility.currentAvailability).toBe("CAPACITY_REACHED");
-    expect(fullDto.recommendation?.eligibility.canInvite).toBe(false);
+    expect(fullDto.academicRelevance?.eligibleForSuggestion).toBe(false);
     expect(pendingDto.mentorshipStatus).toBe("PENDING");
-    expect(pendingDto.recommendation?.eligibility.canInvite).toBe(false);
+    expect(pendingDto.academicRelevance?.eligibleForSuggestion).toBe(false);
     expect(activeDto.mentorshipStatus).toBe("ACTIVE");
-    expect(activeDto.recommendation?.eligibility.canInvite).toBe(false);
+    expect(activeDto.academicRelevance?.eligibleForSuggestion).toBe(false);
 
     // Never fabricate percentage scores in explanations
     expect(JSON.stringify(allEligible.items)).not.toMatch(/\b\d{1,3}%\b/);
@@ -331,7 +382,7 @@ describe.skipIf(!enabled).sequential("mentor discovery eligibility, ranking, pag
     expect(await db.mentorRelationship.count({ where: { projectId: project.id, mentorUserId: activeMentor.id, status: "ACTIVE" } })).toBe(1);
   });
 
-  it("paginates >120 candidates with zero duplicates, zero skips, exact totalCount, and stable order across page sizes and filters", async () => {
+  it("paginates the complete candidate set with zero duplicates, zero skips, exact totalCount, and stable order across page sizes and filters", async () => {
     const tag = `pg120-${randomUUID().slice(0, 8)}`;
     const owner = await createUserWithProfile({ lecturer: false, name: `${tag} Owner` });
     const otherOwner = await createUserWithProfile({ lecturer: false, name: `${tag} Other Owner` });
@@ -346,8 +397,8 @@ describe.skipIf(!enabled).sequential("mentor discovery eligibility, ranking, pag
       },
     });
 
-    // Create 135 accepting + 25 capacity-reached = 160 eligible candidates (> HYBRID_RERANK_POOL_LIMIT = 120)
-    const acceptingCount = HYBRID_RERANK_POOL_LIMIT + 15; // 135
+    // Create 135 accepting + 25 capacity-reached = 160 candidates.
+    const acceptingCount = 135;
     const fullCount = 25;
     const totalEligible = acceptingCount + fullCount; // 160
 
@@ -455,22 +506,22 @@ describe.skipIf(!enabled).sequential("mentor discovery eligibility, ranking, pag
       return { items, ids, total, totalPages };
     }
 
-    // 1. Accepting scope with pageSize=25 (straddles the 120 boundary on page 5: items 100..124, page 6: 125..134)
+    // 1. Accepting scope returns every eligible candidate across all pages.
     const acc25 = await collectAllPages({ q: tag, availability: "accepting", pageSize: 25 });
     expect(acc25.total).toBe(acceptingCount);
     expect(acc25.totalPages).toBe(Math.ceil(acceptingCount / 25));
-    expect(acc25.items.every(item => !item.capacityReached && item.recommendation?.eligibility.canInvite === true)).toBe(true);
+    expect(acc25.items.every(item => !item.capacityReached && item.academicRelevance?.eligibleForSuggestion === true)).toBe(true);
 
     // 2. Accepting scope with pageSize=12 must produce the EXACT same full ordering (100% stable across page sizes!)
     const acc12 = await collectAllPages({ q: tag, availability: "accepting", pageSize: 12 });
     expect(acc12.total).toBe(acceptingCount);
     expect(acc12.ids).toEqual(acc25.ids);
 
-    // 3. All-eligible scope with pageSize=25 returns all 160 with all 135 accepting BEFORE all 25 capacity-reached
+    // 3. All-eligible scope keeps the available lecturers first, followed by capacity-reached candidates.
     const all25 = await collectAllPages({ q: tag, availability: "all", pageSize: 25 });
     expect(all25.total).toBe(totalEligible);
-    expect(all25.items.slice(0, acceptingCount).every(item => item.recommendation?.eligibility.canInvite === true)).toBe(true);
-    expect(all25.items.slice(acceptingCount).every(item => item.capacityReached === true && item.recommendation?.eligibility.canInvite === false)).toBe(true);
+    expect(all25.items.slice(0, acceptingCount).every(item => item.academicRelevance?.eligibleForSuggestion === true)).toBe(true);
+    expect(all25.items.slice(acceptingCount).every(item => item.capacityReached === true && item.academicRelevance?.eligibleForSuggestion === false)).toBe(true);
 
     // 4. Changing area filter updates counts accurately in both modes
     const expectedStrongAccepting = createdUsers.filter(u => !u.isFull && u.isStrongTopic).length;

@@ -549,6 +549,9 @@ export interface ManuscriptAuthorReconciliation {
 }
 
 export interface ManuscriptAttributionCheckView {
+  canRequestIndependentReview?: boolean;
+  officialSubmissionId?: string;
+  documentType?: string;
   viewerId?: string;
   checkId: string | null;
   projectId: string;

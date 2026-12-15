@@ -17,7 +17,8 @@ import type {
 } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
-
+import { parseDatabaseId } from "../../infrastructure/database/database-id.js";
+import { assertMentorReviewAccess } from "./mentor-review-access.js";
 import { mentorReviewScopeView } from "../submissions/mentor-review-artifact.js";
 import { analyzeSnapshotCitations, integrityDigest, type CitationMetadata } from "../workspaces/integrity-citations.js";
 import { isValidDoiSyntax, lookupExternalDois } from "../workspaces/integrity-doi-lookup.js";
@@ -26,7 +27,7 @@ import { jsonSnapshot } from "../projects/workspace-access.js";
 import { extractPdfPagesLocal, readStoredPdf } from "../knowledge/knowledge.source.js";
 import { runPdfReferenceChecker, type ExtractedDocumentPage } from "./pdf-reference-checker.js";
 import { runAiIntegrityAnalysis } from "./review-ai-integrity.js";
-import { buildScopedIntegrityEvidence, loadAuthorizedReviewAssignment } from "./review.service.js";
+import { buildScopedIntegrityEvidence } from "./review.service.js";
 
 export const runReviewIntegrityToolsSchema = z.object({
   tools: z.array(z.enum(["references", "ai_assistant"])).min(1).max(2).optional(),
@@ -60,6 +61,11 @@ export const attachReviewSimilarityReportSchema = z.object({
   notes: z.string().trim().max(2000).optional(),
 }).strict();
 
+function idWhere(value: string): { id?: string; legacyMongoId?: string } {
+  const parsed = parseDatabaseId(value);
+  if (!parsed) throw AppError.badRequest("Invalid database identifier");
+  return parsed.kind === "uuid" ? { id: parsed.value } : { legacyMongoId: parsed.value };
+}
 
 /** Extract unique syntactically valid DOIs from plain text / PDF extracted text (never fabricates DOIs). */
 export function extractDoisFromArtifactText(text: string | null | undefined, maxCount = 25): string[] {
@@ -191,21 +197,108 @@ async function extractAuthorizedRevisionPages(revision: {
 }
 
 async function resolveAuthorizedAssignment(assignmentInput: string, actorInput: string) {
-  const { prisma, reviewer, assignment, submission, request, revision, project } =
-    await loadAuthorizedReviewAssignment(assignmentInput, actorInput);
-  const authorCount = await prisma.submissionAuthor.count({ where: { submissionId: submission.id } });
+  const prisma = getPrisma();
+  const actor = await prisma.user.findFirst({
+    where: idWhere(actorInput),
+    select: { id: true, fullName: true, isActive: true },
+  });
+  if (!actor || !actor.isActive) throw AppError.unauthorized();
+
+  const assignment = await prisma.reviewerAssignment.findFirst({
+    where: idWhere(assignmentInput),
+    select: {
+      id: true,
+      submissionId: true,
+      reviewerId: true,
+      reviewRequestId: true,
+      mentorAccessId: true,
+      artifactRevisionId: true,
+      status: true,
+      conflictChecks: true,
+    },
+  });
+  if (!assignment || assignment.reviewerId !== actor.id) {
+    throw AppError.forbidden("You are not authorized to access integrity tools for this review assignment.");
+  }
+
+  const [submission, request] = await Promise.all([
+    prisma.submission.findUnique({
+      where: { id: assignment.submissionId },
+      select: {
+        id: true,
+        projectId: true,
+        title: true,
+        submissionType: true,
+        methodology: true,
+        sourceReportId: true,
+        currentRevisionId: true,
+      },
+    }),
+    assignment.reviewRequestId
+      ? prisma.reviewRequest.findUnique({
+          where: { id: assignment.reviewRequestId },
+          select: { id: true, origin: true, status: true, artifactRevisionId: true },
+        })
+      : Promise.resolve(null),
+  ]);
+  if (!submission) throw AppError.notFound("Submission not found");
+
+  if (request?.origin === "MENTOR_GUIDANCE") {
+    await assertMentorReviewAccess(prisma, submission.projectId, actor.id, submission.id, assignment.id);
+  }
+
+  const revisionId = request?.artifactRevisionId ?? assignment.artifactRevisionId ?? submission.currentRevisionId;
+  if (!revisionId) throw AppError.conflict("No manuscript revision is pinned to this review assignment.");
+
+  const [revision, project, authorCount] = await Promise.all([
+    prisma.submissionRevision.findFirst({
+      where: { id: revisionId, submissionId: submission.id },
+      select: {
+        id: true,
+        revisionNumber: true,
+        contentType: true,
+        storageUri: true,
+        contentSnapshot: true,
+        checksumSha256: true,
+        manuscriptSnapshotId: true,
+        attributionCheckId: true,
+        integrityReportId: true,
+        reviewScope: true,
+      },
+    }),
+    prisma.project.findUnique({
+      where: { id: submission.projectId },
+      select: {
+        id: true,
+        status: true,
+        deletedAt: true,
+        externalLookupPolicy: true,
+        aiDataPolicy: true,
+      },
+    }),
+    prisma.submissionAuthor.count({ where: { submissionId: submission.id } }),
+  ]);
+
+  if (!revision || !project || project.deletedAt) {
+    throw AppError.notFound("Assigned revision or project is unavailable.");
+  }
+
   const scopeView = mentorReviewScopeView(revision.reviewScope);
+  const reviewScopeMode: "FULL" | "EXCERPT" =
+    scopeView.mode === "EXCERPT" || scopeView.mode === "FOCUSED" ? "EXCERPT" : "FULL";
+  const sharedSectionTitles = (scopeView.sections ?? []).map(s => s.title).filter(Boolean);
+
   return {
     prisma,
-    actor: reviewer,
+    actor,
     assignment,
     submission,
     request,
     revision,
     project,
     authorCount,
-    reviewScopeMode: scopeView.mode === "EXCERPT" ? "EXCERPT" as const : "FULL" as const,
-    sharedSectionTitles: (scopeView.sections ?? []).map(section => section.title).filter(Boolean),
+    reviewScopeMode,
+    sharedSectionTitles,
   };
 }
 
@@ -226,10 +319,10 @@ export async function getAssignmentIntegrityToolsState(params: {
   project: { status: string; externalLookupPolicy?: string | null; aiDataPolicy?: string | null };
   integrityEvidence?: ReviewIntegrityEvidenceMap;
 }): Promise<ReviewIntegrityWorkspaceState> {
-  const { prisma, assignment, request, submission, revision, project } = params;
+  const { prisma, assignment, submission, revision, project } = params;
   const scopeView = mentorReviewScopeView(revision.reviewScope);
   const reviewScopeMode: "FULL" | "EXCERPT" =
-    scopeView.mode === "EXCERPT" ? "EXCERPT" : "FULL";
+    scopeView.mode === "EXCERPT" || scopeView.mode === "FOCUSED" ? "EXCERPT" : "FULL";
   const sharedSectionTitles = (scopeView.sections ?? []).map(s => s.title).filter(Boolean);
   const isReadOnlyProject = ["ARCHIVED", "COMPLETED"].includes(project.status);
   const canRunChecks = !isReadOnlyProject && assignment.status === "accepted";
@@ -255,7 +348,7 @@ export async function getAssignmentIntegrityToolsState(params: {
           select: { id: true, actorId: true, resourceKind: true, createdAt: true, metadata: true },
         })
       : Promise.resolve([]),
-    reviewScopeMode === "FULL" && revision.manuscriptSnapshotId && typeof prisma.manuscriptIntegrityRecord?.findMany === "function"
+    revision.manuscriptSnapshotId && typeof prisma.manuscriptIntegrityRecord?.findMany === "function"
       ? prisma.manuscriptIntegrityRecord.findMany({
           where: {
             projectId: submission.projectId,
@@ -268,7 +361,7 @@ export async function getAssignmentIntegrityToolsState(params: {
           select: { id: true, kind: true, version: true, content: true, createdAt: true },
         })
       : Promise.resolve([]),
-    reviewScopeMode === "FULL" && typeof prisma.aiPreReview?.findMany === "function"
+    typeof prisma.aiPreReview?.findMany === "function"
       ? prisma.aiPreReview.findMany({
           where: { submissionId: submission.id },
           orderBy: { createdAt: "desc" },
@@ -621,9 +714,7 @@ export const reviewIntegrityToolsService = {
     let extractedDoc: Awaited<ReturnType<typeof extractAuthorizedRevisionPages>> | null = null;
     const ensureExtracted = async () => {
       if (!extractedDoc) {
-        extractedDoc = await extractAuthorizedRevisionPages(
-          ctx.reviewScopeMode === "EXCERPT" ? { ...ctx.revision, contentSnapshot: null } : ctx.revision,
-        );
+        extractedDoc = await extractAuthorizedRevisionPages(ctx.revision);
       }
       return extractedDoc;
     };

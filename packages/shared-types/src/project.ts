@@ -896,6 +896,8 @@ export interface AvailableMentor extends MentorshipPerson {
   mentorshipStatus?: "PENDING" | "ACTIVE";
   pendingRequestId?: string;
   pendingRequestDirection?: "PROJECT_TO_LECTURER" | "LECTURER_TO_PROJECT";
+  /** Project Support Find ordinal rule match; absent on generic and legacy clients. */
+  academicRelevance?: import("./mentor-recommendation.js").MentorAcademicRelevance;
   matchExplanation?: { relevance: "HIGHLY_RELEVANT" | "RELEVANT" | "POTENTIAL"; topics: string[]; subfields: string[]; fields: string[]; skills: string[]; interests: string[]; supervisionTopics?: string[]; support: string[]; gaps: string[] };
   recommendation?: import("./mentor-recommendation.js").MentorRecommendationSummary;
   /** Need-linked public profile/publication evidence from the existing batched search. */

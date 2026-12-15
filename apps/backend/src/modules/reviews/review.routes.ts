@@ -133,11 +133,16 @@ const reviewDueAtSchema = z.string().datetime()
   .refine((value) => new Date(value).getTime() > Date.now(), "The due date must be in the future")
   .refine((value) => new Date(value).getTime() <= Date.now() + MAX_REVIEW_DUE_DAYS * 24 * 60 * 60 * 1000, `The due date must be within ${MAX_REVIEW_DUE_DAYS} days`);
 const createRequestSchema = z.object({
+  manuscript: z.object({
+    projectId: z.string().uuid(), manuscriptId: z.string().uuid(), snapshotId: z.string().uuid(),
+    checkId: z.string().uuid(), authorIds: z.array(z.string().uuid()).min(1).max(200),
+  }).strict().optional(),
   revisionId: objectIdSchema.optional(),
   purpose: z.enum(["MENTOR_GUIDANCE", "PEER_REVIEW"]).optional(),
   submissionId: objectIdSchema.optional(), reportId: objectIdSchema.optional(), reviewerId: objectIdSchema,
   templateVersionId: objectIdSchema, message: z.string().trim().max(3000).optional(), dueAt: reviewDueAtSchema,
-}).strict().refine((value) => Boolean(value.submissionId) !== Boolean(value.reportId), "Select exactly one artifact source");
+}).strict().refine(value => [value.submissionId, value.reportId, value.manuscript].filter(Boolean).length === 1, "Select exactly one artifact source")
+  .refine(value => !value.manuscript || (!value.revisionId && value.purpose === "PEER_REVIEW"), "Manuscript snapshots require independent review");
 const createExternalInvitationSchema = z.object({
   submissionId: objectIdSchema.optional(), reportId: objectIdSchema.optional(),
   reviewerEmail: z.string().trim().email().max(320),
@@ -146,7 +151,8 @@ const createExternalInvitationSchema = z.object({
 const requestParamsSchema = z.object({ requestId: objectIdSchema }).strict();
 const externalInvitationTokenParamsSchema = z.object({ token: z.string().min(32).max(256).regex(/^[A-Za-z0-9_-]+$/) }).strict();
 const declineRequestSchema = z.object({ reason: z.string().trim().max(2000).optional() }).strict();
-const reviewerQuerySchema = z.object({ q: z.string().trim().max(120).optional(), reportId: objectIdSchema.optional(), submissionId: objectIdSchema.optional() }).strict();
+const reviewerQuerySchema = z.object({ q: z.string().trim().max(120).optional(), reportId: objectIdSchema.optional(), submissionId: objectIdSchema.optional(), projectId: z.string().uuid().optional() }).strict()
+  .refine(value => !value.projectId || (!value.submissionId && !value.reportId), "Select a single reviewer scope");
 const resubmitSchema = z.object({
   revisionId: objectIdSchema.optional(), reportId: objectIdSchema.optional(),
   responses: z.array(z.object({ revisionItemId: objectIdSchema, responseText: z.string().trim().min(3).max(10000) }).strict()).max(30),
@@ -278,7 +284,7 @@ reviewRequestRouter.post("/external-invitations/:token/accept", validate(externa
   res.json({ success: true, data });
 });
 reviewRequestRouter.get("/reviewers", validate(reviewerQuerySchema, "query"), async (req, res) => {
-  res.json({ success: true, data: await reviewRequestService.reviewerCandidates(req.user!.sub, String(req.query.q ?? "") || undefined, { reportId: req.query.reportId ? String(req.query.reportId) : undefined, submissionId: req.query.submissionId ? String(req.query.submissionId) : undefined }) });
+  res.json({ success: true, data: await reviewRequestService.reviewerCandidates(req.user!.sub, String(req.query.q ?? "") || undefined, { reportId: req.query.reportId ? String(req.query.reportId) : undefined, submissionId: req.query.submissionId ? String(req.query.submissionId) : undefined, projectId: req.query.projectId ? String(req.query.projectId) : undefined }) });
 });
 reviewRequestRouter.get("/", async (req, res) => {
   res.json({ success: true, data: await reviewRequestService.listCenter(req.user!.sub) });

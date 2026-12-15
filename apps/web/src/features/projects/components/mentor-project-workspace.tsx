@@ -619,7 +619,7 @@ export function MentorProjectWorkspace({
               value={endReason}
               disabled={endMentorship.isPending}
               maxLength={500}
-              placeholder={isVi ? "VD: Hoàn tất giai đoạn hỗ trợ hoặc đổi lịch công tác" : "e.g. Completed mentoring scope or schedule change"}
+              placeholder={isVi ? "VD: Hoàn tất giai đoạn hướng dẫn hoặc đổi lịch công tác" : "e.g. Completed mentoring scope or schedule change"}
               onChange={e => setEndReason(e.target.value)}
             />
           </div>

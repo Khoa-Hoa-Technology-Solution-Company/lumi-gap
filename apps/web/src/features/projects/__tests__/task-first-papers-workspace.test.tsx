@@ -156,10 +156,10 @@ describe("Task-First Papers Workspace Views", () => {
     // Verify advice banner
     expect(container.textContent).not.toContain("Tiến độ sàng lọc đang duy trì đều đặn.");
 
-    // Verify active claim card & countdown
+    // Verify active claim card & countdown (extend action moved into ReadingPaperModal)
     expect(container.textContent).toContain("Generative AI in Education");
     expect(container.textContent).toContain("Tiếp tục đánh giá");
-    expect(container.textContent).toContain("Gia hạn +24h");
+    expect(container.textContent).not.toContain("Gia hạn +24h");
     expect(container.textContent).toContain("Trả lại hàng đợi");
 
     // Verify discovery goal and sidebar widgets removed to stretch workspace full width

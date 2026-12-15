@@ -1,6 +1,12 @@
 import type { NotificationItem } from "@trend/shared-types";
 import { getTopicTrendTarget } from "@/features/trends/trend-navigation";
 
+const screeningSections = new Map([
+  ["SCREENING_DISCUSSION_MESSAGE", "discussion"],
+  ["SCREENING_REVIEW_ASSIGNED", "review"],
+  ["SCREENING_REVIEW_SUBMITTED", "history"],
+]);
+
 export function getNotificationDestination(
   notification: Pick<NotificationItem, "type" | "targetKind" | "targetId"> & Partial<Pick<NotificationItem, "mentorAccessId" | "mentorFeedbackId" | "mentorChatRecipient" | "workspaceTaskId" | "mentorGuidanceSection" | "paperId" | "title" | "screeningRoundId" | "mentorshipRequestId" | "verificationRequestId" | "allocationRevisionId" | "workContributionId" | "contributionEvaluationId" | "manuscriptId" | "manuscriptSnapshotId" | "integrityRecordId" | "trendTopic" | "trendTopicId">>,
   isAdmin: boolean,
@@ -22,8 +28,11 @@ export function getNotificationDestination(
   if (notification.type.startsWith("MENTOR_ROLE_") && notification.targetKind === "project" && notification.targetId) return `/projects/${encodeURIComponent(notification.targetId)}?tab=support`;
   if (notification.type.startsWith("MANUSCRIPT_ATTRIBUTION_") && notification.targetId && notification.manuscriptId && notification.manuscriptSnapshotId) return `/projects/${encodeURIComponent(notification.targetId)}/manuscripts/${encodeURIComponent(notification.manuscriptId)}/attribution/${encodeURIComponent(notification.manuscriptSnapshotId)}`;
   if (notification.type === "MANUSCRIPT_INTEGRITY_DECLARATION" && notification.targetId && notification.manuscriptId && notification.manuscriptSnapshotId && notification.integrityRecordId) return `/projects/${encodeURIComponent(notification.targetId)}/manuscripts/${encodeURIComponent(notification.manuscriptId)}/integrity?snapshot=${encodeURIComponent(notification.manuscriptSnapshotId)}&declaration=${encodeURIComponent(notification.integrityRecordId)}`;
-  if (notification.type === "SCREENING_DISCUSSION_MESSAGE" && notification.targetKind === "project" && notification.targetId && notification.paperId && notification.screeningRoundId) return `/projects/${encodeURIComponent(notification.targetId)}?tab=papers&view=my-work&paper=${encodeURIComponent(notification.paperId)}&round=${encodeURIComponent(notification.screeningRoundId)}&section=discussion`;
-  if (["SCREENING_REVIEW_ASSIGNED", "SCREENING_ACTION_REQUIRED", "SCREENING_STAGE_COMPLETED"].includes(notification.type) && notification.targetId) return `/projects/${encodeURIComponent(notification.targetId)}?tab=papers${notification.paperId ? `&paper=${encodeURIComponent(notification.paperId)}` : ""}`;
+  const section = screeningSections.get(notification.type);
+  if (section && notification.targetKind === "project" && notification.targetId && notification.paperId && notification.screeningRoundId) {
+    return `/projects/${encodeURIComponent(notification.targetId)}?tab=papers&view=my-work&paper=${encodeURIComponent(notification.paperId)}&round=${encodeURIComponent(notification.screeningRoundId)}&section=${section}`;
+  }
+  if (["SCREENING_REVIEW_ASSIGNED", "SCREENING_REVIEW_SUBMITTED", "SCREENING_ACTION_REQUIRED", "SCREENING_STAGE_COMPLETED"].includes(notification.type) && notification.targetId) return `/projects/${encodeURIComponent(notification.targetId)}?tab=papers${notification.paperId ? `&paper=${encodeURIComponent(notification.paperId)}` : ""}`;
   if (notification.type === "SCREENING_ADJUDICATION_ASSIGNED" && notification.targetId && notification.screeningRoundId) return `/academic-support/projects/${encodeURIComponent(notification.targetId)}/screening/${encodeURIComponent(notification.screeningRoundId)}`;
   if (notification.type === "PROJECT_CONTRIBUTION_UPDATE" && notification.targetId && notification.contributionEvaluationId) return `/projects/${encodeURIComponent(notification.targetId)}/contribution-review?evaluation=${encodeURIComponent(notification.contributionEvaluationId)}`;
   if (notification.type === "MANUSCRIPT_FEEDBACK_REQUEST" && notification.targetId && notification.manuscriptId && notification.manuscriptSnapshotId) return `/projects/${encodeURIComponent(notification.targetId)}/manuscripts/${encodeURIComponent(notification.manuscriptId)}?snapshot=${encodeURIComponent(notification.manuscriptSnapshotId)}`;
@@ -85,8 +94,6 @@ export function getNotificationDestination(
   }
   if (notification.type.startsWith("affiliation_")) return "/settings/academic";
   if (isAdmin && ["submission_pending", "paper_submission"].includes(notification.type)) return "/admin/papers";
-  // Operations monitor alerts and the daily digest open the admin dashboard, which shows the live alerts and the operations assistant.
-  if (notification.type.startsWith("ADMIN_OPS_")) return isAdmin ? "/admin" : null;
   const adminReviewRoutes: Record<string, string> = {
     FORUM_REPORT_REVIEW: "/admin/trust-safety?tab=reports&status=all",
     FORUM_REPORT_ESCALATED: "/admin/trust-safety?tab=reports&status=escalated",

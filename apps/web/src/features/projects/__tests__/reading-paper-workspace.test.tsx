@@ -20,6 +20,7 @@ const screeningMocks = vi.hoisted(() => ({
   history: vi.fn(),
   action: vi.fn(),
   claim: vi.fn(),
+  extend: vi.fn(),
   proposal: vi.fn(),
   ai: vi.fn(),
   requestAi: vi.fn(),
@@ -738,6 +739,46 @@ describe("Paper Reading & Assessment Workspace", () => {
       "p1",
       "round-1",
       expect.objectContaining({ expectedVersion: 1, applyToFutureRounds: true, replaceAllUnsubmitted: true }),
+    );
+  });
+
+  it("shows Gia hạn +24h inside the reading modal for an active timed claim and extends via screeningApi.extend", async () => {
+    const claimedRound: ScreeningRoundView = {
+      ...baseRound,
+      myAssignmentId: "assign-1",
+      canClaim: false,
+      canReview: true,
+      assigned: 1,
+      assignments: [
+        {
+          id: "assign-1",
+          reviewerId: "user-1",
+          name: "Reviewer 1",
+          revision: 1,
+          completed: false,
+          active: true,
+          dueAt: "2026-12-09T12:00:00.000Z",
+          overdue: false,
+        },
+      ],
+    };
+    screeningMocks.detail.mockResolvedValue(claimedRound);
+    screeningMocks.board.mockResolvedValue(makeBoard({ ...basePaper, round: claimedRound }));
+    screeningMocks.extend.mockResolvedValue({ roundId: "round-1", dueAt: "2026-12-10T12:00:00.000Z" });
+
+    await renderModal(<ReadingPaperModal projectId="p1" paperId="paper-1" readOnly={false} onClose={vi.fn()} />);
+
+    const extendBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b =>
+      b.textContent?.includes("Gia hạn +24h"),
+    );
+    expect(extendBtn).toBeDefined();
+    await act(async () => extendBtn!.click());
+    await settle();
+
+    expect(screeningMocks.extend).toHaveBeenCalledWith(
+      "p1",
+      "round-1",
+      expect.objectContaining({ clientKey: expect.any(String) }),
     );
   });
 });

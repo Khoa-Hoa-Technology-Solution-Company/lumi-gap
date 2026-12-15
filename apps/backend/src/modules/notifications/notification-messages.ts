@@ -547,6 +547,10 @@ const CATALOG = {
     title: { en: "A paper is waiting for your review", vi: "Bài báo đang chờ bạn đánh giá" },
     message: { en: "You were assigned an independent review in the project library.", vi: "Bạn được phân công đánh giá độc lập trong thư viện dự án." },
   },
+  "screening.review_submitted": {
+    title: { en: "Paper review submitted", vi: "Đã nhận phiếu đánh giá bài báo" },
+    message: { en: "Round {round} has received {submitted}/{required} reviews for “{title}”.", vi: "Vòng {round} đã nhận {submitted}/{required} phiếu đánh giá cho bài “{title}”." },
+  },
   "screening.peer_updated": {
     title: { en: "The other reviewer updated their review", vi: "Reviewer còn lại đã cập nhật đánh giá" },
     message: { en: "Open the paper to see the new review and its grounds in the discussion.", vi: "Mở bài báo để xem đánh giá mới và căn cứ trong cuộc thảo luận." },

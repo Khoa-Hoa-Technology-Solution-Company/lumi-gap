@@ -66,6 +66,21 @@ describe("notification navigation", () => {
       expect(view.container.querySelector('[data-location]')?.textContent).toBe('/mentor-workspace?view=incoming&invitationProjectId=project&requestId=request');
     } finally { Object.assign(notification, original); delete notification.mentorshipRequestId; await view.close(); }
   });
+  it.each([
+    ["SCREENING_REVIEW_ASSIGNED", "review"],
+    ["SCREENING_REVIEW_SUBMITTED", "history"],
+  ])("refreshes the bell and opens the exact round for %s", async (type, section) => {
+    const onOpen = vi.fn();
+    const item = { ...notification, type, targetKind: "project" as const, targetId: "project", paperId: "paper", screeningRoundId: "round" };
+    const view = await mount(<NotificationMenu notifications={[item]} isLoading={false} unreadCount={1} isAdmin={false} onOpen={onOpen} />);
+    try {
+      await openMenu(view.container);
+      expect(onOpen).toHaveBeenCalledOnce();
+      await act(async () => document.querySelector<HTMLElement>('[role="menuitem"]')!.click());
+      expect(view.container.querySelector("[data-location]")!.textContent).toBe(`/projects/project?tab=papers&view=my-work&paper=paper&round=round&section=${section}`);
+      expect(mocks.markRead).toHaveBeenCalledWith(item.id);
+    } finally { await view.close(); }
+  });
   it("opens a reviewer message without marking it read before the conversation loads", async () => {
     const item = { ...notification, type: "SCREENING_DISCUSSION_MESSAGE", targetKind: "project" as const, targetId: "project", paperId: "paper", screeningRoundId: "round" };
     const view = await mount(<NotificationMenu notifications={[item]} isLoading={false} unreadCount={1} isAdmin={false} />);

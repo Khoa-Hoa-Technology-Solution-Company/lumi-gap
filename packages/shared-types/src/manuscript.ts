@@ -82,6 +82,7 @@ export interface ManuscriptCompilerAvailability {
   configuredVersions?: ManuscriptTexLive[];
 }
 export interface ManuscriptDetail extends ManuscriptSummary {
+  canRequestIndependentReview?: boolean;
   canManageGithub?: boolean;
   compilerSettings?: { engine: ManuscriptEngine; texLiveVersion: ManuscriptTexLive; revision: number };
   files: ManuscriptFile[]; collaborators: Array<{ id: string; name: string }>;

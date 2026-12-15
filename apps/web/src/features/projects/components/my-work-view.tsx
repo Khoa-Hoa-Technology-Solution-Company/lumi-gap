@@ -1,7 +1,7 @@
 import { useI18n } from "@/i18n";
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, BookOpen, CheckCircle2, FileText, History, Library, Search } from "lucide-react";
+import { ArrowRight, BookOpen, CheckCircle2, FileText, Library, Search } from "lucide-react";
 import { toast } from "sonner";
 import type { ScreeningEvaluationStatus, ScreeningClaimNextResult } from "@trend/shared-types";
 import { useResearchResource } from "../hooks/use-project-research";
@@ -282,10 +282,6 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
             onSequenceChange?.(acceptedSequence);
             onOpenPaper(item.paperId, { roundId: item.roundId, section: "reading" });
           };
-          const openHistory = () => {
-            onSequenceChange?.(acceptedSequence);
-            onOpenPaper(item.paperId, { roundId: item.roundId, section: "history" });
-          };
 
           const citedBody = (item.citedInManuscripts ?? []).filter(m => m.citedInTex !== false);
           const bibOnly = (item.citedInManuscripts ?? []).filter(m => m.citedInTex === false && m.inBib);
@@ -300,10 +296,6 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
             onOpen={openReading}
             actions={
               <>
-                <Button size="sm" variant="ghost" className="text-xs text-muted-foreground" onClick={openHistory}>
-                  <History size={13} aria-hidden="true" className="mr-1" />
-                  {t("Review history")}
-                </Button>
                 <Button size="sm" variant="outline" onClick={openReading}>
                   <BookOpen size={13} aria-hidden="true" className="mr-1.5" />
                   {t("Xem bài báo")}

@@ -49,11 +49,14 @@ it.each(["SENDER", "RECIPIENT"] as const)("shows the saved brief's attachments t
 it("gives the recipient the snapshot and explicit acceptance actions while keeping duplicate clicks single-flight", async () => {
   mocks.actor = "mentor"; const recipient = { ...item, viewer: "RECIPIENT", actions: { ...item.actions, accept: true, decline: true, cancel: false } };
   mocks.detail.mockResolvedValue(recipient); await mount(); expect(document.body.textContent).toContain("Supervision invitation"); expect(document.body.textContent).toContain("If you accept"); expect(button("Withdraw")).toBeUndefined();
+  expect(document.body.textContent).not.toContain("Choices are saved when you accept");
+  expect(button("Can support")).toBeUndefined(); expect(button("Needs discussion")).toBeUndefined(); expect(button("Outside scope")).toBeUndefined();
   for (const text of ["We study comparative clinical evaluation.", "Study design", "Evaluation methods", "Empirical research", "Designing the study", "Help refining the evaluation protocol."]) {
     expect(document.body.textContent).toContain(text);
   }
   let finish!: (value: unknown) => void; mocks.respond.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
   await act(async () => { button("Accept supervision")!.click(); button("Accept supervision")!.click(); }); expect(mocks.respond).toHaveBeenCalledTimes(1);
+  expect(mocks.respond).toHaveBeenCalledWith(recipient, "accept", "");
   const accepted = { ...recipient, status: "ACCEPTED", actions: { ...recipient.actions, accept: false, decline: false, openProject: true } }; mocks.detail.mockResolvedValue(accepted);
   await act(async () => finish(accepted)); await tick(); expect(document.body.textContent).toContain("You are now supervising this project"); expect(button("Accept supervision")).toBeUndefined();
 });

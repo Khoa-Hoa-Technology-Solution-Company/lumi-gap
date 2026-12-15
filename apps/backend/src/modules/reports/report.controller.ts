@@ -81,8 +81,10 @@ export const reportController = {
       return;
     }
 
-    await reportService.deleteBatch(req.user!.sub, parsed.data.ids);
-    res.json({ success: true, message: "Reports deleted successfully" });
+    const data = await reportService.deleteBatch(req.user!.sub, parsed.data.ids);
+    res.json({ success: true, data, message: data.retainedIds.length
+      ? "Eligible reports deleted. Reports sent for review were kept."
+      : "Report deletion completed." });
   },
 
   /** GET /api/v1/reports/paper/:paperId/count — public, no auth. */

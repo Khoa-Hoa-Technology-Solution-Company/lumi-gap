@@ -219,6 +219,7 @@ export interface EligibleReviewTemplatesPayload extends ReviewTemplateSelectionS
 }
 
 export interface CreateReviewRequestInput {
+  manuscript?: { projectId: string; manuscriptId: string; snapshotId: string; checkId: string; authorIds: string[] };
   revisionId?: string;
   purpose?: "MENTOR_GUIDANCE" | "PEER_REVIEW";
   submissionId?: string;

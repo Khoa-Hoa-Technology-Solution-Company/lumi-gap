@@ -253,6 +253,92 @@ function reportContent(view: IntegrityReadiness) {
     authors: view.authorship.proposedAuthors.map(author => ({ userId: author.userId, name: author.name, order: author.order, creditRoles: author.creditRoles, confirmed: author.confirmed, ...(author.orcid ? { orcid: author.orcid, orcidSource: author.orcidSource ?? "MANUAL", orcidSharingConsent: author.orcidSharingConsent === true } : {}) })), authorOrcidEvidence: view.authorOrcidEvidence ?? [], contributors: view.authorship.detectedContributors.map(person => ({ userId: person.userId, name: person.name, creditRoles: person.creditRoles, sources: person.sources, attributionState: person.attributionState })), omittedContributors: view.authorship.omittedContributors, acknowledgements: view.authorship.acknowledgements, acknowledgementText: view.authorship.acknowledgementText, attributionCheckId: view.authorship.checkId,
     confirmationTimes: view.authorship.decisions.map(decision => ({ userId: decision.userId, decision: decision.decision, createdAt: decision.createdAt })), mentors: view.mentors, cases: view.cases, notice };
 }
+async function runSnapshotAudit(
+  c: WorkspaceContext, manuscriptId: string, snapshotId: string, view: IntegrityReadiness,
+  input: Extract<z.infer<typeof integrityCommandSchema>, { kind: "CITATION_AUDIT" | "TOOL_CHECK_RUN" }>,
+) {
+  let content: unknown, digest: string;
+  const { snapshot, manifest } = await scope(c, manuscriptId, snapshotId);
+  const [liveMeta, policyMap, excludedEvents] = await Promise.all([
+    metadata(c.tx, c.project.id, manifest),
+    evaluateProjectPaperCitationPolicy(c.tx, c.project.id),
+    typeof c.tx.researchEvidenceEvent?.findMany === "function"
+      ? c.tx.researchEvidenceEvent.findMany({
+          where: { projectId: c.project.id, eventType: "MANUSCRIPT_EXCLUDED_CITATION_RECORDED", resourceId: manuscriptId },
+          orderBy: { createdAt: "desc" },
+          take: 200,
+          select: { metadata: true },
+        })
+      : Promise.resolve([]),
+  ]);
+  const projectPaperIds = [...policyMap.keys()];
+  const [projPapers, projAuthors] = projectPaperIds.length
+    ? await Promise.all([
+        c.tx.paper.findMany({ where: { id: { in: projectPaperIds } }, select: { id: true, doi: true, publicationYear: true } }),
+        c.tx.paperAuthor.findMany({ where: { paperId: { in: projectPaperIds } }, orderBy: { position: "asc" }, select: { paperId: true, displayName: true } }),
+      ])
+    : [[], []];
+  const excludedByPaper = new Map<string, string>();
+  for (const ev of excludedEvents) {
+    const m = (ev.metadata ?? {}) as Record<string, unknown>;
+    if (typeof m.paperId === "string" && !excludedByPaper.has(m.paperId)) {
+      excludedByPaper.set(m.paperId, typeof m.reason === "string" ? m.reason : "");
+    }
+  }
+  const screeningCtx: ProjectCitationScreeningContext[] = projPapers.map(p => {
+    const pol = policyMap.get(p.id)!;
+    const names = projAuthors.filter(a => a.paperId === p.id).map(a => a.displayName);
+    return {
+      paperId: p.id,
+      doi: p.doi,
+      citationKey: citationKey(p, names),
+      screeningStatus: pol.effectiveScreeningStatus,
+      citationPolicy: pol.citationPolicy,
+      eligibilityReason: pol.eligibilityReason,
+      rescreening: pol.rescreening,
+      excludedExceptionRecorded: excludedByPaper.has(p.id),
+      excludedExceptionReason: excludedByPaper.get(p.id) ?? null,
+    };
+  });
+  if (input.kind === "CITATION_AUDIT") {
+    const audit = analyzeSnapshotCitations(manifest, liveMeta, screeningCtx);
+    content = audit;
+    digest = audit.metadataDigest;
+  } else {
+    const { run, citationAudit } = await runToolAssistedIntegrityChecks({
+      tx: c.tx,
+      projectId: c.project.id,
+      manuscriptId,
+      snapshotId,
+      snapshotVersion: snapshot.sourceVersion,
+      snapshotChecksum: snapshot.checksum,
+      snapshotCreatedAt: snapshot.createdAt,
+      manifest,
+      view,
+      localMetadata: liveMeta,
+      screeningContext: screeningCtx,
+      externalLookupPolicy: c.project.externalLookupPolicy,
+      includeExternalLookups: input.includeExternalLookups ?? true,
+    });
+    // Also keep latest CITATION_AUDIT aligned with the enriched audit if none or stale
+    if (!view.records.CITATION_AUDIT || view.records.CITATION_AUDIT.evidenceDigest !== citationAudit.metadataDigest) {
+      await append(c, manuscriptId, snapshotId, "CITATION_AUDIT", citationAudit, citationAudit.metadataDigest, randomUUID(), { triggeredByToolRun: input.clientKey });
+    }
+    content = run;
+    digest = view.evidenceDigest;
+  }
+  return { content, digest };
+}
+
+export async function checkIndependentReviewIntegrity(c: WorkspaceContext, manuscriptId: string, snapshotId: string) {
+  // The invitation transaction uses local evidence only. External DOI lookups remain opt-in.
+  const view = await gather(c, manuscriptId, snapshotId);
+  const input = { kind: "TOOL_CHECK_RUN" as const, clientKey: randomUUID(), includeExternalLookups: false };
+  const { content, digest } = await runSnapshotAudit(c, manuscriptId, snapshotId, view, input);
+  await append(c, manuscriptId, snapshotId, input.kind, content, digest, input.clientKey, input);
+  return assertIntegrityForSubmission(c, manuscriptId, snapshotId);
+}
+
 /** Called under the existing publication transaction and project lock, after authoritative authorship checks. */
 export async function assertIntegrityForSubmission(c: WorkspaceContext, manuscriptId: string, snapshotId: string) {
   const view = await gather(c, manuscriptId, snapshotId);
@@ -279,75 +365,7 @@ export const manuscriptIntegrityService = {
       if ("expectedVersion" in input && input.expectedVersion !== (current?.version ?? 0)) throw AppError.conflict("The integrity declaration changed. Reload before saving.");
       let content: unknown, digest: string;
       if (input.kind === "CITATION_AUDIT" || input.kind === "TOOL_CHECK_RUN") {
-        const { snapshot, manifest } = await scope(c, manuscriptId, snapshotId);
-        const [liveMeta, policyMap, excludedEvents] = await Promise.all([
-          metadata(c.tx, c.project.id, manifest),
-          evaluateProjectPaperCitationPolicy(c.tx, c.project.id),
-          typeof c.tx.researchEvidenceEvent?.findMany === "function"
-            ? c.tx.researchEvidenceEvent.findMany({
-                where: { projectId: c.project.id, eventType: "MANUSCRIPT_EXCLUDED_CITATION_RECORDED", resourceId: manuscriptId },
-                orderBy: { createdAt: "desc" },
-                take: 200,
-                select: { metadata: true },
-              })
-            : Promise.resolve([]),
-        ]);
-        const projectPaperIds = [...policyMap.keys()];
-        const [projPapers, projAuthors] = projectPaperIds.length
-          ? await Promise.all([
-              c.tx.paper.findMany({ where: { id: { in: projectPaperIds } }, select: { id: true, doi: true, publicationYear: true } }),
-              c.tx.paperAuthor.findMany({ where: { paperId: { in: projectPaperIds } }, orderBy: { position: "asc" }, select: { paperId: true, displayName: true } }),
-            ])
-          : [[], []];
-        const excludedByPaper = new Map<string, string>();
-        for (const ev of excludedEvents) {
-          const m = (ev.metadata ?? {}) as Record<string, unknown>;
-          if (typeof m.paperId === "string" && !excludedByPaper.has(m.paperId)) {
-            excludedByPaper.set(m.paperId, typeof m.reason === "string" ? m.reason : "");
-          }
-        }
-        const screeningCtx: ProjectCitationScreeningContext[] = projPapers.map(p => {
-          const pol = policyMap.get(p.id)!;
-          const names = projAuthors.filter(a => a.paperId === p.id).map(a => a.displayName);
-          return {
-            paperId: p.id,
-            doi: p.doi,
-            citationKey: citationKey(p, names),
-            screeningStatus: pol.effectiveScreeningStatus,
-            citationPolicy: pol.citationPolicy,
-            eligibilityReason: pol.eligibilityReason,
-            rescreening: pol.rescreening,
-            excludedExceptionRecorded: excludedByPaper.has(p.id),
-            excludedExceptionReason: excludedByPaper.get(p.id) ?? null,
-          };
-        });
-        if (input.kind === "CITATION_AUDIT") {
-          const audit = analyzeSnapshotCitations(manifest, liveMeta, screeningCtx);
-          content = audit;
-          digest = audit.metadataDigest;
-        } else {
-          const { run, citationAudit } = await runToolAssistedIntegrityChecks({
-            tx: c.tx,
-            projectId: c.project.id,
-            manuscriptId,
-            snapshotId,
-            snapshotVersion: snapshot.sourceVersion,
-            snapshotChecksum: snapshot.checksum,
-            snapshotCreatedAt: snapshot.createdAt,
-            manifest,
-            view,
-            localMetadata: liveMeta,
-            screeningContext: screeningCtx,
-            externalLookupPolicy: c.project.externalLookupPolicy,
-            includeExternalLookups: input.includeExternalLookups ?? true,
-          });
-          // Also keep latest CITATION_AUDIT aligned with the enriched audit if none or stale
-          if (!view.records.CITATION_AUDIT || view.records.CITATION_AUDIT.evidenceDigest !== citationAudit.metadataDigest) {
-            await append(c, manuscriptId, snapshotId, "CITATION_AUDIT", citationAudit, citationAudit.metadataDigest, randomUUID(), { triggeredByToolRun: input.clientKey });
-          }
-          content = run;
-          digest = view.evidenceDigest;
-        }
+        ({ content, digest } = await runSnapshotAudit(c, manuscriptId, snapshotId, view, input));
       } else if (input.kind === "SIMILARITY_REPORT") {
         // Never allow user-submitted reports to be self-marked PROVIDER_VERIFIED; keep provenance honest.
         const sanitizedProvenance =

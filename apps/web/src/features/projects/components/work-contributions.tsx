@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { ChevronDown } from "lucide-react";
 import {
   creditRoleMetadata,
   inferContributionCategoryFromRoles,
@@ -24,18 +25,47 @@ export { ContributionEditor, type ContributionEditorInitialScope } from "./contr
 import { ContributionEditor } from "./contribution-editor";
 
 export function WorkDetail({ projectId, item, currentUserId, readOnly, edit }: { projectId: string; item: WorkContribution; currentUserId: string; readOnly: boolean; edit?: () => void }) {
-  const { t } = useI18n(); const [note, setNote] = useState("");
+  const { t } = useI18n();
+  const [note, setNote] = useState("");
+  const [feedbackMenuOpen, setFeedbackMenuOpen] = useState(false);
+  const [selectedFeedback, setSelectedFeedback] = useState<"INSUFFICIENT_INFORMATION" | "NEEDS_CHANGES" | "DISPUTE" | null>(null);
+  const feedbackMenuRef = useRef<HTMLDivElement | null>(null);
   const submit = useWorkspaceCommand(projectId, () => contributionsApi.submit(projectId, item.id, item.version));
   const review = useWorkspaceCommand(projectId, (decision: string) => contributionsApi.review(projectId, item.id, { expectedVersion: item.version, decision, note }));
   useUnsavedWorkspace(Boolean(note.trim()) || review.isPending);
+
+  useEffect(() => {
+    if (!feedbackMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (feedbackMenuRef.current && !feedbackMenuRef.current.contains(event.target as Node)) {
+        setFeedbackMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setFeedbackMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [feedbackMenuOpen]);
+
   const viewer = item.viewerId || currentUserId;
   const creator = item.createdBy.id === viewer;
   const myPositiveReview = item.reviews.find(r => r.version === item.version && r.userId === viewer && ["ACKNOWLEDGE", "ACCEPT"].includes(r.decision));
   const responded = Boolean(myPositiveReview);
   const acknowledge = item.reviewActions.includes("ACKNOWLEDGE"), accept = item.reviewActions.includes("ACCEPT");
+  const secondaryActions = (["INSUFFICIENT_INFORMATION", "NEEDS_CHANGES", "DISPUTE"] as const).filter(action => item.reviewActions.includes(action));
+  const secondaryActionLabel = (action: "INSUFFICIENT_INFORMATION" | "NEEDS_CHANGES" | "DISPUTE") =>
+    action === "INSUFFICIENT_INFORMATION" ? t("contributionFlow.needsInfo")
+      : action === "NEEDS_CHANGES" ? t("Request changes")
+        : t("contributionFlow.disagree");
   const hasEvidence = Boolean(item.evidence.trim() || item.evidenceRefs.length > 0 || (item.externalEvidence?.length ?? 0) > 0 || item.writingEvidence);
   const needsEvidenceForAccept = !acknowledge && accept && !hasEvidence;
   const trimmedNoteLen = note.trim().length;
+  const requiresNote = selectedFeedback === "NEEDS_CHANGES" || selectedFeedback === "DISPUTE";
   const resolvedCategory = item.category ?? inferContributionCategoryFromRoles(item.participants.flatMap(p => p.roles));
   return <article className="contribution-detail"><header><h3>{item.title}</h3><Badge variant="outline">{t(CONTRIBUTION_CATEGORY_META[resolvedCategory]?.title ?? resolvedCategory)}</Badge><Badge variant="outline">{t(item.confirmation ? "contributionFlow.independent" : item.status === "ACCEPTED" ? "contributionFlow.declared" : contributionStatusLabels[item.status] ?? "contributionFlow.declared")}</Badge></header>
     <p className="contribution-prose">{item.description}</p><p>{t("Source")}: {t(item.source === "MANUAL" ? "Offline or external work" : item.source === "WORKSPACE" ? "Work in LumiGap" : "Legacy academic record")} · {contributionDate(item.workDate)}</p>
@@ -97,7 +127,7 @@ export function WorkDetail({ projectId, item, currentUserId, readOnly, edit }: {
       </p>
     )}
     {!readOnly && creator && item.canManage && <div className="contribution-actions">{edit && <Button variant="outline" onClick={async () => { if (await canLeaveWorkspace()) edit?.(); }}>{t(item.status === "DRAFT" ? "Edit draft" : "Create a visible correction")}</Button>}{item.status === "DRAFT" && <Button disabled={submit.isPending} onClick={() => submit.mutate()}>{t("Submit for acknowledgement")}</Button>}</div>}
-    {!readOnly && item.reviewActions.length > 0 && <div className="contribution-response space-y-2">
+    {!readOnly && item.reviewActions.length > 0 && <div className="contribution-response space-y-2.5">
       {responded && (
         <p role="status" className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
           {t("contributionFlow.alreadyAcknowledged", { version: item.version })}
@@ -108,24 +138,92 @@ export function WorkDetail({ projectId, item, currentUserId, readOnly, edit }: {
           {t("contributionFlow.evidenceRequiredBeforeAccept")}
         </p>
       )}
-      <label>{t("Review feedback")}<textarea value={note} disabled={review.isPending} maxLength={2000} placeholder={t("contributionFlow.reviewNotePlaceholder")} onChange={e => setNote(e.target.value)} /></label>
-      {(item.reviewActions.includes("NEEDS_CHANGES") || item.reviewActions.includes("DISPUTE")) && trimmedNoteLen < 10 && (
-        <p className="text-xs text-muted-foreground">
-          {trimmedNoteLen > 0
-            ? t("contributionFlow.noteCharsRemaining", { remaining: 10 - trimmedNoteLen })
-            : t("contributionFlow.noteRequiredHint")}
-        </p>
-      )}
       <div className="contribution-actions">
         {!responded && (acknowledge || accept) && (
-          <Button disabled={review.isPending || item.evidenceChanged || needsEvidenceForAccept} onClick={() => review.mutate(acknowledge ? "ACKNOWLEDGE" : "ACCEPT", { onSuccess: () => setNote("") })}>
+          <Button disabled={review.isPending || item.evidenceChanged || needsEvidenceForAccept} onClick={() => review.mutate(acknowledge ? "ACKNOWLEDGE" : "ACCEPT", { onSuccess: () => { setNote(""); setSelectedFeedback(null); } })}>
             {t(acknowledge ? "contributionFlow.ackMine" : "contributionFlow.ackIndependent")}
           </Button>
         )}
-        {item.reviewActions.includes("INSUFFICIENT_INFORMATION") && <Button variant="outline" disabled={review.isPending} onClick={() => review.mutate("INSUFFICIENT_INFORMATION", { onSuccess: () => setNote("") })}>{t("contributionFlow.needsInfo")}</Button>}
-        {item.reviewActions.includes("NEEDS_CHANGES") && <Button variant="outline" disabled={review.isPending || trimmedNoteLen < 10} onClick={() => review.mutate("NEEDS_CHANGES", { onSuccess: () => setNote("") })}>{t("Request changes")}</Button>}
-        {item.reviewActions.includes("DISPUTE") && <Button variant="outline" disabled={review.isPending || trimmedNoteLen < 10} onClick={() => review.mutate("DISPUTE", { onSuccess: () => setNote("") })}>{t("contributionFlow.disagree")}</Button>}
+        {secondaryActions.length > 0 && (
+          <div className="relative" ref={feedbackMenuRef}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={review.isPending}
+              aria-expanded={feedbackMenuOpen}
+              aria-haspopup="menu"
+              onClick={() => setFeedbackMenuOpen(open => !open)}
+            >
+              <span>{t("contributionFlow.otherFeedback")}</span>
+              <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+            </Button>
+            {feedbackMenuOpen && (
+              <div className="contribution-feedback-menu" role="menu">
+                {secondaryActions.map(action => (
+                  <button
+                    key={action}
+                    type="button"
+                    role="menuitem"
+                    className={action === "DISPUTE" ? "contribution-feedback-item contribution-feedback-item--danger" : "contribution-feedback-item"}
+                    onClick={() => {
+                      setSelectedFeedback(action);
+                      setFeedbackMenuOpen(false);
+                    }}
+                  >
+                    {secondaryActionLabel(action)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
+      {selectedFeedback && (
+        <div className="contribution-feedback-box">
+          <div className="flex items-center justify-between gap-2">
+            <strong className="text-sm font-medium">{secondaryActionLabel(selectedFeedback)}</strong>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs text-muted-foreground"
+              disabled={review.isPending}
+              onClick={() => { setSelectedFeedback(null); setNote(""); }}
+            >
+              {t("Cancel")}
+            </Button>
+          </div>
+          <label>
+            <span className="sr-only">{t("Review feedback")}</span>
+            <textarea
+              value={note}
+              disabled={review.isPending}
+              maxLength={2000}
+              rows={3}
+              placeholder={t("contributionFlow.reviewNotePlaceholder")}
+              onChange={e => setNote(e.target.value)}
+            />
+          </label>
+          {requiresNote && trimmedNoteLen < 10 && (
+            <p className="text-xs text-muted-foreground">
+              {trimmedNoteLen > 0
+                ? t("contributionFlow.noteCharsRemaining", { remaining: 10 - trimmedNoteLen })
+                : t("contributionFlow.noteRequiredHint")}
+            </p>
+          )}
+          <div className="flex justify-end">
+            <Button
+              type="button"
+              size="sm"
+              variant={selectedFeedback === "DISPUTE" ? "destructive" : "default"}
+              disabled={review.isPending || (requiresNote && trimmedNoteLen < 10)}
+              onClick={() => review.mutate(selectedFeedback, { onSuccess: () => { setNote(""); setSelectedFeedback(null); } })}
+            >
+              {t("contributionFlow.submitFeedback")}
+            </Button>
+          </div>
+        </div>
+      )}
     </div>}
     {(submit.isError || review.isError) && <WorkspaceError error={submit.error ?? review.error} />}
     <h4>{t("Review feedback")}</h4><ul>{item.reviews.map((r, i) => <li key={`${r.userId}:${r.version}:${i}`}><strong>{r.name}</strong> · v{r.version} · {t(r.decision === "ACKNOWLEDGE" ? "Roles acknowledged" : r.decision === "ACCEPT" ? "Acknowledged by a peer" : r.decision === "DISPUTE" ? "Disputed" : r.decision === "INSUFFICIENT_INFORMATION" ? "Not enough information" : "Changes requested")}<p>{r.note}</p><time dateTime={r.createdAt}>{r.createdAt.slice(0, 10)}</time></li>)}</ul>

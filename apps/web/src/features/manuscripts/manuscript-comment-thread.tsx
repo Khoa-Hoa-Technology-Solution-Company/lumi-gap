@@ -1,16 +1,14 @@
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import * as Y from "yjs";
 import type { ManuscriptComment } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/i18n";
 import { useUnsavedWorkspace } from "@/features/projects/components/workspace-common";
 import { workspaceApi } from "@/features/projects/api/workspace.api";
-import type { ManuscriptProvider } from "./collaboration-provider";
 
-export function ManuscriptCommentThread({ projectId, userId, thread, provider, hidden, canResolve, canReply, onNavigate, onReply, onResolve }: {
-  projectId: string; userId: string; thread: ManuscriptComment; provider?: ManuscriptProvider;
+export function ManuscriptCommentThread({ projectId, userId, thread, hidden, canResolve, canReply, onNavigate, onReply, onResolve }: {
+  projectId: string; userId: string; thread: ManuscriptComment;
   hidden?: boolean;
   canResolve: boolean; canReply: boolean; onNavigate: (file: string) => void;
   onReply: (body: string, key: string) => Promise<boolean>;
@@ -57,20 +55,12 @@ export function ManuscriptCommentThread({ projectId, userId, thread, provider, h
     } catch { setMutationFailed(true); }
     finally { operation.current = false; setPending(null); }
   };
-  let anchored = false;
-  if (!hidden && provider && provider.fileId === thread.context.fileId && thread.context.start && thread.context.end) {
-    try {
-      const start = Y.createAbsolutePositionFromRelativePosition(Y.createRelativePositionFromJSON(thread.context.start as Parameters<typeof Y.createRelativePositionFromJSON>[0]), provider.doc);
-      const end = Y.createAbsolutePositionFromRelativePosition(Y.createRelativePositionFromJSON(thread.context.end as Parameters<typeof Y.createRelativePositionFromJSON>[0]), provider.doc);
-      anchored = Boolean(start && end && start.type === provider.text && end.type === provider.text && end.index > start.index && provider.text.toString().slice(start.index, end.index).slice(0, 1000) === thread.context.quote);
-    } catch { /* Removed text keeps its historical quote. */ }
-  }
   const messages = allReplies ? conversation.data?.messages.items ?? [] : thread.messages;
   return <article className="writing-comment" hidden={hidden}>
     <div><strong>{thread.author.name}</strong><span>{t(status === "OPEN" ? "Open" : "Resolved")}</span></div>
     <p>{thread.body}</p>
     {status === "RESOLVED" && resolution ? <div className="writing-reply"><strong>{t("Resolution summary")}</strong><p>{resolution}</p></div> : null}
-    {thread.context.quote ? <blockquote>{thread.context.quote}<small>{t(anchored ? "Selection anchor available" : "Historical quote; verify current context")}</small></blockquote> : null}
+    {thread.context.quote ? <blockquote>{thread.context.quote}<small>{t("Historical quote; verify current context")}</small></blockquote> : null}
     {thread.context.fileId ? <button onClick={() => onNavigate(thread.context.fileId!)}>{t("Open commented file")}</button> : null}
     {thread.hasMoreMessages || allReplies ? <Button size="sm" variant="ghost" onClick={() => setAllReplies(value => !value)}>{t(allReplies ? "Latest replies" : "View all replies")}</Button> : null}
     {allReplies && conversation.isLoading ? <p role="status">{t("Loading…")}</p> : null}

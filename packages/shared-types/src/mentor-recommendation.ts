@@ -236,6 +236,42 @@ export type MentorEvidenceSourceKind =
 
 export type PublicationEvidenceScope = "TITLE" | "METADATA" | "ABSTRACT" | "FULLTEXT_EXCERPT";
 
+/** Ordinal, evidence-based class used by the Project Support Find list. */
+export type MentorAcademicRelevanceClass =
+  | "DIRECTLY_RELATED"
+  | "CLOSELY_RELATED"
+  | "SAME_FIELD"
+  | "INSUFFICIENT_EVIDENCE";
+
+export type MentorAcademicEvidenceSource = "PROFILE_DECLARATION" | "LINKED_PUBLICATION";
+
+export type MentorAcademicMatchReasonCode =
+  | "DIRECT_PROFILE_TOPIC"
+  | "DIRECT_LINKED_PUBLICATION_TOPIC"
+  | "SHARED_SUBFIELD"
+  | "PROJECT_TOPIC_IN_DECLARED_SUBFIELD"
+  | "PRIMARY_FIELD_MATCH"
+  | "RELATED_FIELD_MATCH"
+  | "NO_SUPPORTED_RELATIONSHIP";
+
+export interface MentorAcademicRelevance {
+  relevanceClass: MentorAcademicRelevanceClass;
+  reasonCodes: MentorAcademicMatchReasonCode[];
+  matchedTopics: Array<{
+    id: string;
+    name: string;
+    sources: MentorAcademicEvidenceSource[];
+  }>;
+  matchedSubfields: Array<{ id: string; name: string }>;
+  matchedFields: Array<{
+    id: string;
+    name: string;
+    matchType: "PRIMARY_FIELD_MATCH" | "RELATED_FIELD_MATCH";
+  }>;
+  /** True only when all current hard eligibility checks pass at list-read time. */
+  eligibleForSuggestion: boolean;
+}
+
 export type PublicationAttributionStatus =
   | "LINKED_IDENTITY"
   | "SELF_DECLARED"

@@ -15,6 +15,7 @@ import {
   type ComparisonRow, type ComparisonValue, type SharedComparisonNote,
 } from "./mentor-comparison-model";
 import { comparisonOriginLabel, comparisonTermKey, relevanceLabel, type ComparisonTerm } from "./mentor-comparison-relevance";
+import "../mentor-discovery.css";
 
 interface MentorComparisonDialogProps {
   mentors: AvailableMentor[];
@@ -69,8 +70,10 @@ function DataRow({ row, mentors, isVi }: { row: ComparisonRow; mentors: Availabl
   })) };
   return <tr data-comparison-row={row.id} className={row.shared ? "mentor-comparison-shared-row" : "mentor-comparison-different-row"}>
     <th scope="row" className="mentor-comparison-label">
-      {row.priority && <span className="mentor-comparison-priority">{NEED_PRIORITY_LABELS[row.priority][isVi ? "vi" : "en"]}</span>}
-      {row.label}
+      <div className="mentor-comparison-label-inner">
+        {row.priority && <span className="mentor-comparison-priority">{NEED_PRIORITY_LABELS[row.priority][isVi ? "vi" : "en"]}</span>}
+        <span>{row.label}</span>
+      </div>
     </th>
     {row.shared ? <td colSpan={mentors.length}>
       <span className="sr-only">{isVi ? "Giống nhau giữa các ứng viên: " : "Same across candidates: "}</span>
@@ -159,7 +162,7 @@ export function MentorComparisonDialog({ mentors, canInvite, onRemove, onAssess,
             })}
           </tr></tbody>
           {groups.map((group, index) => <tbody key={group.id} data-comparison-group={group.id}>
-            <tr className="mentor-comparison-group"><th colSpan={mentors.length + 1} scope="rowgroup"><span>{String(index + 1).padStart(2, "0")}</span>{group.title}{group.id === "expertise" && <p className="mentor-comparison-group-note">{isVi ? "Thông tin do giảng viên khai báo; chỉ tô màu thuật ngữ có liên kết với nhu cầu dự án." : "Lecturer-declared information; only terms linked to project needs are highlighted."}</p>}</th></tr>
+            <tr className="mentor-comparison-group"><th colSpan={mentors.length + 1} scope="rowgroup"><div className="mentor-comparison-group-title"><span>{String(index + 1).padStart(2, "0")}</span><strong>{group.title}</strong></div>{group.id === "expertise" && <p className="mentor-comparison-group-note">{isVi ? "Thông tin do giảng viên khai báo; chỉ tô màu thuật ngữ có liên kết với nhu cầu dự án." : "Lecturer-declared information; only terms linked to project needs are highlighted."}</p>}</th></tr>
             {group.rows.map(row => <DataRow key={row.id} row={row} mentors={mentors} isVi={isVi} />)}
             {group.id === "decision" && <>
               {renderNotes("shared-uncertainties", isVi ? "Điểm cần xác nhận chung" : "Shared uncertainties", sharedUncertainties)}

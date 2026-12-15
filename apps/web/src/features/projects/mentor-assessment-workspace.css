@@ -130,4 +130,30 @@
 }
 
 .mentor-first-dialog .mentor-first-header { text-align: left; }
+.mentor-first-overview { gap: 0; }
+.mentor-first-banner-note { margin-bottom: 16px !important; padding: 0 0 12px; border: 0; border-bottom: 1px solid hsl(var(--border)); border-radius: 0; background: transparent; font-size: 12px; }
+.mentor-first-section { min-width: 0; padding: 16px 0; border-bottom: 1px solid hsl(var(--border)); }
+.mentor-first-section:last-child { border-bottom: 0; }
+.mentor-first-expertise { padding-top: 0; }
+.mentor-first-expertise-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 20px; }
+.mentor-first-expertise-group { min-width: 0; }
+.mentor-first-expertise-group h4 { margin-bottom: 8px; font-size: 12px; font-weight: 550; color: hsl(var(--muted-foreground)); }
+.mentor-first-terms { gap: 6px; }
+.mentor-first-terms li { padding: 3px 8px; border-radius: 6px; background: transparent; font-size: 12px; }
+.mentor-first-terms li.is-relevant { background: hsl(var(--primary) / 0.08); }
+.mentor-first-conditions-grid { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 24px; border-bottom: 1px solid hsl(var(--border)); }
+.mentor-first-conditions-grid > .mentor-first-section { border-bottom: 0; }
+.mentor-first-conditions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; }
+.mentor-first-conditions > div { padding: 7px 0; border: 0; border-bottom: 1px solid hsl(var(--border) / 0.65); border-radius: 0; background: transparent; }
+.mentor-first-conditions dt { font-size: 11px; }
+.mentor-first-conditions dd { margin-top: 2px; font-size: 13px; }
+.mentor-first-publications > li { padding: 8px 0; border: 0; border-bottom: 1px solid hsl(var(--border) / 0.65); border-radius: 0; background: transparent; }
+.mentor-first-project-bridge { align-items: center; }
+@media(max-width: 767px) {
+  .mentor-first-expertise-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mentor-first-conditions-grid { grid-template-columns: 1fr; gap: 0; }
+}
+@media(max-width: 479px) {
+  .mentor-first-expertise-grid, .mentor-first-conditions { grid-template-columns: 1fr; }
+}
 .mentor-first-ai-profile { display: grid; gap: 12px; list-style: none; padding: 0; }

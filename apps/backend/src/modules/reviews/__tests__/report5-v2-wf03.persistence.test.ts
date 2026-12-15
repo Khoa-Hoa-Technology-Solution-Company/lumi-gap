@@ -76,6 +76,25 @@ describe.skipIf(!report5Enabled).sequential("Report 5 v2 added WF-03 cases", () 
     expect(atLimit.status, JSON.stringify(atLimit.body).slice(0, 200)).toBe(201);
     const over = await upload(w.A, w.project.id, pdfOfSize(10 * 1024 * 1024 + 1));
     expect(over.status, JSON.stringify(over.body).slice(0, 200)).toBe(400);
+    expect(over.body.error.code).toBe("PDF_TOO_LARGE");
+    expect(await h.db.submission.count({ where: { projectId: w.project.id } })).toBe(1);
+  });
+
+  it("IT-324 rejects an oversized revision without changing the current version", async () => {
+    const w = await world("revision-limit");
+    const before = await h.db.submission.findUniqueOrThrow({ where: { id: w.submissionId } });
+    const form = new FormData();
+    form.set("responseToReview", "Updated the method and evidence sections.");
+    form.set("pdf", new Blob([pdfOfSize(10 * 1024 * 1024 + 1)], { type: "application/pdf" }), "revision.pdf");
+    const res = await fetch(`${h.origin}/api/v1/submissions/${w.submissionId}/revisions`, {
+      method: "POST", headers: { Authorization: `Bearer ${w.A.token}` }, body: form,
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: { code: "PDF_TOO_LARGE" } });
+    expect(await h.db.submissionRevision.count({ where: { submissionId: w.submissionId } })).toBe(1);
+    expect(await h.db.submission.findUniqueOrThrow({ where: { id: w.submissionId } })).toMatchObject({
+      currentRevisionId: before.currentRevisionId, currentRevisionNumber: before.currentRevisionNumber,
+    });
   });
 
   it("TC-F07-06 a file named .pdf without a %PDF header is rejected", async () => {

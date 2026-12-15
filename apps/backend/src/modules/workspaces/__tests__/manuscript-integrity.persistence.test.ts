@@ -7,6 +7,8 @@ import { getPrisma, disconnectPostgres } from "../../../infrastructure/database/
 import { createProjectFixture } from "../../../test-utils/project-fixture.js";
 import { manuscriptService as writing } from "../manuscript.service.js";
 import { manuscriptIntegrityService as integrity } from "../manuscript-integrity.service.js";
+import { reviewRequestService } from "../../reviews/review-request.service.js";
+import { reviewTemplateService } from "../../reviews/review-template.service.js";
 import { manuscriptAttributionService as attribution } from "../manuscript-attribution.service.js";
 import { projectMentorshipService as mentorship } from "../../projects/project-mentorship.service.js";
 import { mentorAccessService } from "../../projects/mentor-access.service.js";
@@ -55,6 +57,85 @@ describe.skipIf(!enabled).sequential("snapshot research integrity on PostgreSQL"
     await writing.applyUpdate(f.project, actor, f.manuscript, f.file, { clientSessionId: randomUUID(), clientSequence: 1, update: Buffer.from(Y.encodeStateAsUpdate(doc, vector)).toString("base64") }); doc.destroy();
     return writing.fileContent(f.project, actor, f.manuscript, f.file);
   }
+  it("invites an independent reviewer only when the exact snapshot, authors and integrity pass together", async () => {
+    const f = await fixture();
+    const template = await reviewTemplateService.create({
+      name: "Independent manuscript assessment", source: "PERSONAL", reviewMode: "RUBRIC_ASSESSMENT", guidelines: [], publish: true,
+      criteria: [
+        { key: "method", title: "Method", weight: 2, required: true, levels: [{ label: "Low", score: 2 }, { label: "High", score: 4 }] },
+        { key: "evidence", title: "Evidence", weight: 1, required: true, levels: [{ label: "Low", score: 1 }, { label: "High", score: 3 }] },
+      ],
+    }, owner, "USER");
+    for (const userId of [member, outsider]) {
+      await db.academicProfile.update({ where: { userId }, data: { academicRole: "LECTURER", roleVerificationStatus: "VERIFIED", positionStatus: "VERIFIED", reviewAvailability: { enabled: true } } });
+      await db.userCapability.create({ data: { userId, capability: "STRUCTURED_REVIEW", source: "TEST", status: "ACTIVE" } });
+    }
+    const manuscript = { projectId: f.project, manuscriptId: f.manuscript, snapshotId: f.snapshot, checkId: randomUUID(), authorIds: [owner, member] };
+    const input = { manuscript, reviewerId: outsider, purpose: "PEER_REVIEW" as const, templateVersionId: template.activeVersion!.id };
+    const invite = (actor = owner) => reviewRequestService.create(input, actor);
+    const reviewerName = `Independent reviewer ${randomUUID()}`;
+    await db.user.update({ where: { id: outsider }, data: { fullName: reviewerName } });
+    const candidates = await reviewRequestService.reviewerCandidates(owner, reviewerName, { projectId: f.project });
+    expect(candidates.map(person => person.id)).toContain(outsider);
+    expect(candidates.map(person => person.id)).not.toContain(member);
+    await expect(invite(member)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(invite()).rejects.toMatchObject({ statusCode: 409 });
+    await verified(f);
+    await expect(invite()).rejects.toMatchObject({ statusCode: 409 });
+    manuscript.checkId = (await view(f)).authorship.checkId!;
+    await expect(reviewRequestService.create({ ...input, reviewerId: member }, owner)).rejects.toMatchObject({ statusCode: 409 });
+    expect(await db.submission.count({ where: { projectId: f.project } })).toBe(0);
+    expect(await db.manuscriptIntegrityRecord.count({ where: { snapshotId: f.snapshot } })).toBe(0);
+    await command(f, { kind: "POLICY", content: policy, clientKey: randomUUID(), expectedVersion: 0 });
+    await expect(invite()).rejects.toMatchObject({ statusCode: 409 });
+    expect(await db.submission.count({ where: { projectId: f.project } })).toBe(0);
+    await command(f, { kind: "POLICY", content: { ...policy, requireAiAcknowledgement: false, requireRightsAcknowledgement: false }, clientKey: randomUUID(), expectedVersion: 1 });
+    // A prior mentor-feedback revision of the same text must stay separate and editable.
+    const feedback = await db.submission.create({ data: {
+      projectId: f.project, createdById: owner, title: "Mentor feedback", submissionType: "RESEARCH_PAPER", status: "draft",
+    } });
+    await db.submissionRevision.create({ data: {
+      submissionId: feedback.id, revisionNumber: 1, uploadedById: owner, manuscriptSnapshotId: f.snapshot,
+      contentType: "LATEX", contentSnapshot: "Methods", sizeBytes: 7, checksumSha256: f.checksum,
+    } });
+    const sent = await invite();
+    expect(sent.artifact.submissionId).not.toBe(feedback.id);
+    expect((await writing.snapshots(f.project, owner, f.manuscript)).find(row => row.id === f.snapshot)?.submissionId).toBe(sent.artifact.submissionId);
+    expect(sent).toMatchObject({ status: "REQUESTED", origin: "DIRECT_INVITATION", reviewer: { id: outsider } });
+    const revision = await db.submissionRevision.findUniqueOrThrow({ where: { id: sent.artifact.revisionId } });
+    const result = await view(f);
+    expect(await attribution.getAttributionCheck(f.project, owner, f.manuscript, f.snapshot)).toMatchObject({ sealed: true, officialSubmissionId: sent.artifact.submissionId });
+    expect(result.toolCheckRun?.snapshotId).toBe(f.snapshot);
+    expect(revision).toMatchObject({ manuscriptSnapshotId: f.snapshot, attributionCheckId: manuscript.checkId, integrityReportId: result.records.READINESS_REPORT!.id });
+    await expect(invite()).rejects.toMatchObject({ statusCode: 409 });
+    expect(await db.reviewRequest.count({ where: { projectId: f.project } })).toBe(1);
+    expect(await db.notification.count({ where: { userId: outsider, type: "REVIEW_REQUESTED" } })).toBe(1);
+  });
+  it("persists a tool check and its citation audit once and returns both on refresh", async () => {
+    const f = await fixture();
+    const input = { kind: "TOOL_CHECK_RUN", clientKey: randomUUID(), includeExternalLookups: true };
+    const record = await command(f, input);
+    expect((await command(f, input)).id).toBe(record.id);
+    const result = await view(f);
+    expect(result.records.TOOL_CHECK_RUN).toMatchObject({ id: record.id, version: 1 });
+    expect(result.records.CITATION_AUDIT).toMatchObject({ version: 1 });
+    expect(result.toolCheckRun?.snapshotId).toBe(f.snapshot);
+    expect(result.toolCheckRun?.coverage.totalChecks).toBeGreaterThan(0);
+  });
+  it("persists ethics and similarity records for the selected snapshot", async () => {
+    const f = await fixture();
+    await command(f, {
+      kind: "ETHICS_DECLARATION", clientKey: randomUUID(), expectedVersion: 0,
+      content: { status: "NOT_APPLICABLE", involvesHumanSubjects: false, involvesAnimals: false, involvesSensitiveData: false },
+    });
+    await command(f, {
+      kind: "SIMILARITY_REPORT", clientKey: randomUUID(), expectedVersion: 0,
+      content: { toolName: "Turnitin", similarityPercent: 12, checkedAt: "2026-12-14", snapshotVersionChecked: 1 },
+    });
+    const result = await view(f);
+    expect(result.ethicsDeclaration?.status).toBe("NOT_APPLICABLE");
+    expect(result.similarityReport).toMatchObject({ similarityPercent: 12, provenance: "USER_DECLARED" });
+  });
   it("reuses authoritative authorship without turning owners, mentors or writing statistics into authors", async () => {
     const f = await fixture(), result = await view(f);
     expect(result.authorship.proposedAuthors).toEqual([]); expect(result.maySubmit).toBe(false);

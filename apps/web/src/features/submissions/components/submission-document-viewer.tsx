@@ -1,7 +1,7 @@
 import { useI18n } from "@/i18n";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import type { ResearchVersion } from "@trend/shared-types";
-import { AlertCircle, Download, FileCode2, FileText, Loader2, Maximize2, Minimize2, RefreshCw } from "lucide-react";
+import { AlertCircle, Download, FileText, Loader2, Maximize2, Minimize2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -45,7 +45,6 @@ function SubmissionDocumentReader({
   const { t } = useI18n();
   const userId = useAuthStore((state) => state.user?.id ?? "anonymous");
   const [downloading, setDownloading] = useState(false);
-  const [viewMode, setViewMode] = useState<"PDF" | "TEXT">(version.hasPdf ? "PDF" : "TEXT");
   const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
   const [pdfLoading, setPdfLoading] = useState(false);
   const [pdfError, setPdfError] = useState(false);
@@ -53,13 +52,9 @@ function SubmissionDocumentReader({
   const failPreview = useCallback(() => setPdfError(true), []);
 
   useEffect(() => {
-    setViewMode(version.hasPdf ? "PDF" : "TEXT");
-  }, [version.id, version.hasPdf]);
-
-  useEffect(() => {
     setPdfBlob(null);
     setPdfError(false);
-    if (!submissionId || !version.id || !version.hasPdf || historyLoading || viewMode !== "PDF") {
+    if (!submissionId || !version.id || !version.hasPdf || historyLoading) {
       setPdfLoading(false);
       return;
     }
@@ -78,7 +73,7 @@ function SubmissionDocumentReader({
         setPdfLoading(false);
       });
     return () => controller.abort();
-  }, [userId, submissionId, version.id, version.hasPdf, historyLoading, viewMode, retryCount]);
+  }, [userId, submissionId, version.id, version.hasPdf, historyLoading, retryCount]);
 
   const paragraphs = useMemo(
     () =>
@@ -113,8 +108,6 @@ function SubmissionDocumentReader({
     }
   }
 
-  const canToggleMode = Boolean(version.hasPdf && version.contentSnapshot?.trim());
-
   return (
     <section className="submission-viewer-card rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-xs overflow-hidden">
       {/* Slim Single-Line Viewer Toolbar */}
@@ -137,34 +130,6 @@ function SubmissionDocumentReader({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {canToggleMode && (
-            <div className="inline-flex rounded-lg border border-border bg-background p-0.5 text-xs" role="group" aria-label={t("Chế độ xem bản thảo")}>
-              <button
-                type="button"
-                aria-pressed={viewMode === "PDF"}
-                onClick={() => setViewMode("PDF")}
-                className={`rounded-md px-2 py-0.5 text-[11.5px] font-medium transition-colors ${
-                  viewMode === "PDF"
-                    ? "bg-primary/10 text-primary"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                PDF
-              </button>
-              <button
-                type="button"
-                aria-pressed={viewMode === "TEXT"}
-                onClick={() => setViewMode("TEXT")}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11.5px] font-medium transition-colors ${
-                  viewMode === "TEXT"
-                    ? "bg-primary/10 text-primary"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <FileCode2 className="h-3 w-3" aria-hidden="true" /> {t("Văn bản")} </button>
-            </div>
-          )}
-
           {!historyLoading && version.hasPdf && (
             <Button
               size="sm"
@@ -208,7 +173,7 @@ function SubmissionDocumentReader({
             <Loader2 className="h-6 w-6 animate-spin text-primary" />
             <span>{t("Đang tải thông tin bản thảo…")}</span>
           </div>
-        ) : version.hasPdf && viewMode === "PDF" ? (
+        ) : version.hasPdf ? (
           pdfLoading ? (
             <div className="flex h-[560px] flex-col items-center justify-center gap-3 p-8 text-sm text-muted-foreground" role="status">
               <Loader2 className="h-6 w-6 animate-spin text-primary" />

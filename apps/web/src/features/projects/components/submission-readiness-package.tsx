@@ -333,28 +333,49 @@ export function SubmissionReadinessPackage({
       </section>}
 
       {/* Navigation Tabs */}
-      <div className="flex flex-wrap border-b border-border/80 gap-2">
-        {[
-          { key: "authorship", label: `Danh sách tác giả (${overview.contributions.authors.length})` },
-          { key: "credit", label: `Vai trò CRediT (${overview.contributions.members.length})` },
-          { key: "mentors", label: `Ghi nhận Cố vấn (${mentors.length})` },
-          { key: "ai", label: `Minh bạch AI (${overview.aiTransparency.manualDeclarationsCount})` },
-          { key: "citations", label: `Kiểm chứng trích dẫn (${overview.citations.totalCount})` },
-        ].filter(tab => !section || ["ai", "citations"].includes(tab.key)).map(tab => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setActiveSubTab(tab.key as any)}
-            className={`px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors ${
-              activeSubTab === tab.key
+      {section === "integrity" ? (
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-border/70 bg-muted/50 p-1">
+          {[
+            { key: "ai" as const, label: `Minh bạch AI (${overview.aiTransparency.manualDeclarationsCount})`, Icon: Bot },
+            { key: "citations" as const, label: `Kiểm chứng trích dẫn (${overview.citations.totalCount})`, Icon: FileCheck },
+          ].map(({ key, label, Icon }) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setActiveSubTab(key)}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${activeSubTab === key
+                ? "bg-background text-foreground shadow-2xs ring-1 ring-border/70 font-semibold"
+                : "text-muted-foreground hover:text-foreground"
+                }`}
+            >
+              <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="flex flex-wrap border-b border-border/80 gap-2">
+          {[
+            { key: "authorship", label: `Danh sách tác giả (${overview.contributions.authors.length})` },
+            { key: "credit", label: `Vai trò CRediT (${overview.contributions.members.length})` },
+            { key: "mentors", label: `Ghi nhận Cố vấn (${mentors.length})` },
+            { key: "ai", label: `Minh bạch AI (${overview.aiTransparency.manualDeclarationsCount})` },
+            { key: "citations", label: `Kiểm chứng trích dẫn (${overview.citations.totalCount})` },
+          ].map(tab => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setActiveSubTab(tab.key as any)}
+              className={`px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors ${activeSubTab === tab.key
                 ? "border-primary text-primary"
                 : "border-transparent text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+                }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Tab 1: Authorship Registry & Order */}
       {activeSubTab === "authorship" && (
@@ -485,9 +506,8 @@ export function SubmissionReadinessPackage({
             {overview.contributions.members.map(member => (
               <div
                 key={member.userId}
-                className={`rounded-xl border p-4 bg-card space-y-3 ${
-                  member.userId === currentUserId ? "border-primary/40 ring-1 ring-primary/20" : "border-border"
-                }`}
+                className={`rounded-xl border p-4 bg-card space-y-3 ${member.userId === currentUserId ? "border-primary/40 ring-1 ring-primary/20" : "border-border"
+                  }`}
               >
                 <div className="flex items-center justify-between">
                   <div>
@@ -663,20 +683,20 @@ export function SubmissionReadinessPackage({
               Chưa tìm thấy trích dẫn nào trong bản thảo LaTeX. Khi bản thảo có lệnh trích dẫn hoặc tệp <code className="font-mono">.bib</code>, danh mục đối soát sẽ hiển thị tại đây.
             </div>
           ) : (
-          <div className="rounded-lg border border-border bg-background overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] text-left text-xs">
-                <thead className="bg-muted/40 border-b text-muted-foreground font-semibold">
-                  <tr>
-                    <th className="py-3 px-4 whitespace-nowrap w-[24%]">Khóa trích dẫn (BibTeX Key)</th>
-                    <th className="py-3 px-4 whitespace-nowrap w-[32%]">Nhan đề &amp; ghi chú đối soát</th>
-                    <th className="py-3 px-4 whitespace-nowrap w-[18%]">DOI / Nguồn</th>
-                    <th className="py-3 px-4 whitespace-nowrap w-[14%]">Trạng thái</th>
-                    <th className="py-3 px-4 whitespace-nowrap text-right w-[12%]">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {overview.citations.items.map(citation => {
+            <div className="rounded-lg border border-border bg-background overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[760px] text-left text-xs">
+                  <thead className="bg-muted/40 border-b text-muted-foreground font-semibold">
+                    <tr>
+                      <th className="py-3 px-4 whitespace-nowrap w-[24%]">Khóa trích dẫn (BibTeX Key)</th>
+                      <th className="py-3 px-4 whitespace-nowrap w-[32%]">Nhan đề &amp; ghi chú đối soát</th>
+                      <th className="py-3 px-4 whitespace-nowrap w-[18%]">DOI / Nguồn</th>
+                      <th className="py-3 px-4 whitespace-nowrap w-[14%]">Trạng thái</th>
+                      <th className="py-3 px-4 whitespace-nowrap text-right w-[12%]">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {overview.citations.items.map(citation => {
                       const citKey = citation.citationKey ?? citation.key;
                       const citTitle = citation.title ?? citation.bibEntry?.title ?? "Chưa rõ nhan đề";
                       const citDoi = citation.doi ?? citation.bibEntry?.doi ?? null;
@@ -773,10 +793,10 @@ export function SubmissionReadinessPackage({
                         </tr>
                       );
                     })}
-                </tbody>
-              </table>
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </div>
           )}
         </section>
       )}
@@ -784,81 +804,81 @@ export function SubmissionReadinessPackage({
       {/* Modal: Add AI Declaration */}
       {showAiModal && (
         <Dialog open onOpenChange={value => { if (!value && !declareAiMutation.isPending) setShowAiModal(false); }}><DialogContent className="max-w-lg space-y-4">
-            <DialogHeader><DialogTitle>Khai báo công cụ AI sử dụng trong nghiên cứu</DialogTitle><DialogDescription>Công cụ, mục đích và phạm vi hỗ trợ được lưu như thông tin khai báo của bạn.</DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle>Khai báo công cụ AI sử dụng trong nghiên cứu</DialogTitle><DialogDescription>Công cụ, mục đích và phạm vi hỗ trợ được lưu như thông tin khai báo của bạn.</DialogDescription></DialogHeader>
 
-            <div className="space-y-3 text-xs">
-              <div>
-                <label htmlFor="contribution-ai-tool" className="font-semibold block mb-1">Tên công cụ AI</label>
-                <Input
-                  id="contribution-ai-tool" maxLength={120}
-                  className="text-xs h-9"
-                  placeholder="Nhập tên công cụ..."
-                  value={aiToolName}
-                  onChange={e => setAiToolName(e.target.value)}
-                />
-              </div>
-
-              <div>
-                <label htmlFor="contribution-ai-purpose" className="font-semibold block mb-1">Mục đích sử dụng chính</label>
-                <select
-                  id="contribution-ai-purpose"
-                  className="w-full rounded-md border border-input bg-background p-2 text-xs"
-                  value={aiPurpose}
-                  onChange={e => setAiPurpose(e.target.value as DeclareExternalAiInput["purpose"])}
-                >
-                  <option value="LANGUAGE_POLISH">Hiệu đính và trau chuốt ngôn ngữ (Language Polish)</option>
-                  <option value="SUMMARY">Tóm tắt và tổng hợp tài liệu (Literature Summary)</option>
-                  <option value="ANALYSIS">Hỗ trợ phân tích dữ liệu</option>
-                  <option value="CODE_ASSISTANCE">Hỗ trợ viết mã / thuật toán (Code Assistance)</option>
-                  <option value="OUTLINE">Gợi ý dàn ý nghiên cứu (Outline)</option>
-                  <option value="SEARCH">Tìm kiếm tài liệu sơ bộ (Search)</option>
-                  <option value="OTHER">Mục đích khác</option>
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor="contribution-ai-description" className="font-semibold block mb-1">Mô tả cụ thể cách thức sử dụng</label>
-                <textarea
-                  id="contribution-ai-description" maxLength={2000}
-                  className="w-full rounded-md border border-input bg-background p-2 text-xs min-h-20"
-                  placeholder="Mô tả phạm vi văn bản hoặc mã nguồn mà AI tham gia hỗ trợ..."
-                  value={aiDescription}
-                  onChange={e => setAiDescription(e.target.value)}
-                />
-              </div>
-
-              <div>
-                <label htmlFor="contribution-ai-oversight" className="font-semibold block mb-1">Ghi chú về kiểm soát của con người (Human Oversight)</label>
-                <textarea
-                  id="contribution-ai-oversight" maxLength={2000}
-                  className="w-full rounded-md border border-input bg-background p-2 text-xs min-h-16"
-                  placeholder="Tác giả đã trực tiếp đọc lại, đối chiếu dữ liệu và chịu toàn bộ trách nhiệm về nội dung..."
-                  value={aiHumanOversightNote}
-                  onChange={e => setAiHumanOversightNote(e.target.value)}
-                />
-              </div>
-              <label htmlFor="contribution-ai-scope" className="block font-semibold">Phạm vi nội dung hoặc phiên bản liên quan<Input id="contribution-ai-scope" maxLength={500} value={aiScope} onChange={event => setAiScope(event.target.value)} /></label>
-              <label className="flex items-start gap-2"><input type="checkbox" checked={aiOversightVerified} onChange={event => setAiOversightVerified(event.target.checked)} />Tôi đã kiểm tra phần nội dung được AI hỗ trợ trong phạm vi khai báo.</label>
+          <div className="space-y-3 text-xs">
+            <div>
+              <label htmlFor="contribution-ai-tool" className="font-semibold block mb-1">Tên công cụ AI</label>
+              <Input
+                id="contribution-ai-tool" maxLength={120}
+                className="text-xs h-9"
+                placeholder="Nhập tên công cụ..."
+                value={aiToolName}
+                onChange={e => setAiToolName(e.target.value)}
+              />
             </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t">
-              <Button variant="outline" size="sm" onClick={() => setShowAiModal(false)}>Hủy</Button>
-              <Button
-                size="sm"
-                onClick={() => declareAiMutation.mutate({
-                  toolName: aiToolName.trim(),
-                  purpose: aiPurpose,
-                  purposeDescription: aiDescription.trim(),
-                  affectedScope: aiScope.trim() || undefined,
-                  humanOversightVerified: aiOversightVerified,
-                  humanOversightNote: aiHumanOversightNote.trim() || undefined,
-                })}
-                disabled={declareAiMutation.isPending || aiToolName.trim().length < 2 || aiDescription.trim().length < 3}
+            <div>
+              <label htmlFor="contribution-ai-purpose" className="font-semibold block mb-1">Mục đích sử dụng chính</label>
+              <select
+                id="contribution-ai-purpose"
+                className="w-full rounded-md border border-input bg-background p-2 text-xs"
+                value={aiPurpose}
+                onChange={e => setAiPurpose(e.target.value as DeclareExternalAiInput["purpose"])}
               >
-                Lưu khai báo
-              </Button>
+                <option value="LANGUAGE_POLISH">Hiệu đính và trau chuốt ngôn ngữ (Language Polish)</option>
+                <option value="SUMMARY">Tóm tắt và tổng hợp tài liệu (Literature Summary)</option>
+                <option value="ANALYSIS">Hỗ trợ phân tích dữ liệu</option>
+                <option value="CODE_ASSISTANCE">Hỗ trợ viết mã / thuật toán (Code Assistance)</option>
+                <option value="OUTLINE">Gợi ý dàn ý nghiên cứu (Outline)</option>
+                <option value="SEARCH">Tìm kiếm tài liệu sơ bộ (Search)</option>
+                <option value="OTHER">Mục đích khác</option>
+              </select>
             </div>
-          </DialogContent></Dialog>
+
+            <div>
+              <label htmlFor="contribution-ai-description" className="font-semibold block mb-1">Mô tả cụ thể cách thức sử dụng</label>
+              <textarea
+                id="contribution-ai-description" maxLength={2000}
+                className="w-full rounded-md border border-input bg-background p-2 text-xs min-h-20"
+                placeholder="Mô tả phạm vi văn bản hoặc mã nguồn mà AI tham gia hỗ trợ..."
+                value={aiDescription}
+                onChange={e => setAiDescription(e.target.value)}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="contribution-ai-oversight" className="font-semibold block mb-1">Ghi chú về kiểm soát của con người (Human Oversight)</label>
+              <textarea
+                id="contribution-ai-oversight" maxLength={2000}
+                className="w-full rounded-md border border-input bg-background p-2 text-xs min-h-16"
+                placeholder="Tác giả đã trực tiếp đọc lại, đối chiếu dữ liệu và chịu toàn bộ trách nhiệm về nội dung..."
+                value={aiHumanOversightNote}
+                onChange={e => setAiHumanOversightNote(e.target.value)}
+              />
+            </div>
+            <label htmlFor="contribution-ai-scope" className="block font-semibold">Phạm vi nội dung hoặc phiên bản liên quan<Input id="contribution-ai-scope" maxLength={500} value={aiScope} onChange={event => setAiScope(event.target.value)} /></label>
+            <label className="flex items-start gap-2"><input type="checkbox" checked={aiOversightVerified} onChange={event => setAiOversightVerified(event.target.checked)} />Tôi đã kiểm tra phần nội dung được AI hỗ trợ trong phạm vi khai báo.</label>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t">
+            <Button variant="outline" size="sm" onClick={() => setShowAiModal(false)}>Hủy</Button>
+            <Button
+              size="sm"
+              onClick={() => declareAiMutation.mutate({
+                toolName: aiToolName.trim(),
+                purpose: aiPurpose,
+                purposeDescription: aiDescription.trim(),
+                affectedScope: aiScope.trim() || undefined,
+                humanOversightVerified: aiOversightVerified,
+                humanOversightNote: aiHumanOversightNote.trim() || undefined,
+              })}
+              disabled={declareAiMutation.isPending || aiToolName.trim().length < 2 || aiDescription.trim().length < 3}
+            >
+              Lưu khai báo
+            </Button>
+          </div>
+        </DialogContent></Dialog>
       )}
 
       {/* Modal: Dispute */}
