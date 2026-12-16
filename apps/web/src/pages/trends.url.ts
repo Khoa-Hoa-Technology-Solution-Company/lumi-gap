@@ -66,6 +66,8 @@ export interface TrendsPageUrlState {
   selectedTopics: string[];
   /** `?scope=all`: the reader chose the whole IT scope. Absent = their own fields, when they are signed in. */
   scopeChoice?: TrendListScope;
+  /** `?field=`: one field of the reader's profile; empty for all of them. */
+  personalField?: string;
 }
 
 export function parseScopeChoice(raw: string | null | undefined): TrendListScope {
@@ -82,6 +84,7 @@ const LIST_KEYS = [
 export function buildTrendsPageParams(state: TrendsPageUrlState): URLSearchParams {
   const params = new URLSearchParams();
   if (state.scopeChoice === "all") params.set("scope", "all");
+  else if (state.personalField) params.set("field", state.personalField);
   if (state.yearFrom !== DEFAULT_TREND_YEAR_FROM) params.set("yearFrom", String(state.yearFrom));
   if (state.yearTo !== DEFAULT_TREND_YEAR_TO) params.set("yearTo", String(state.yearTo));
   if (state.sortBy !== DEFAULT_TREND_SORT) params.set("sortBy", state.sortBy);

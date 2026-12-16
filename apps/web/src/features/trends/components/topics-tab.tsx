@@ -127,6 +127,7 @@ export function TopicsTab({
       : `/reports?create=true&topic=${encodeURIComponent(topic)}&query=${encodeURIComponent(`Analyze research trends and gaps for ${topic}`)}`;
   };
 
+  const personal = data.listScope === "mine";
   const strongestTopic = useMemo(() => getTopRisingTopic(data.topics ?? []), [data.topics]);
 
   const earlyKeyword = useMemo(() => {
@@ -216,7 +217,7 @@ export function TopicsTab({
         </div>
 
         {/* 2. Top section: What should I read next? */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className={`grid grid-cols-1 gap-6 ${personal ? "" : "md:grid-cols-3"}`}>
           {/* Card 1: Strongest Topic */}
           <div className="relative overflow-hidden bg-primary-soft border border-border rounded-xl p-5 flex flex-col justify-between shadow-[0_4px_12px_rgba(0,0,0,0.02)] hover:shadow-md transition-all duration-300 group select-none">
             <div className="space-y-3.5 relative z-10">
@@ -258,6 +259,8 @@ export function TopicsTab({
             )}
           </div>
 
+          {/* Cards 2 and 3 are keywords of all of Computer Science: the same for every reader, so not shown for "my fields". */}
+          {!personal && <>
           {/* Card 2: Early Keyword */}
           <div className="relative overflow-hidden bg-sage-soft border border-border rounded-xl p-5 flex flex-col justify-between shadow-[0_4px_12px_rgba(0,0,0,0.02)] hover:shadow-md transition-all duration-300 group select-none">
             <div className="space-y-3.5 relative z-10">
@@ -333,6 +336,7 @@ export function TopicsTab({
               </button>
             )}
           </div>
+          </>}
         </div>
 
         <TrendIntro className="rounded-xl border border-border bg-surface-2 px-4 py-2" />
@@ -556,7 +560,7 @@ export function TopicsTab({
             <div className="p-5 pb-4 border-b border-border select-none">
               <h3 className="text-base font-medium text-foreground">Emerging Keywords</h3>
               <p className="text-xs text-muted-foreground mt-0.5 font-medium">
-                {t("Keywords whose share of papers changed between two periods. Click icons to act.")}{data.listScope === "mine" ? ` ${t("Trends scope keywords note")}` : ""}
+                {t("Keywords whose share of papers changed between two periods. Click icons to act.")}{personal ? ` ${t("Trends scope keywords note")}` : ""}
               </p>
             </div>
 

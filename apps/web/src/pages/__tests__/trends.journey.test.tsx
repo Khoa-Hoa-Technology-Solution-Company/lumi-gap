@@ -234,7 +234,7 @@ describe("trends page journey", () => {
 });
 
 describe("trends for the reader's own fields", () => {
-  const MATCHED = { status: "matched", fields: ["Cybersecurity", "Code Review"], unmatched: ["Chemistry"], topicIds: ["T10400"] };
+  const MATCHED = { status: "matched", fields: ["Cybersecurity", "Code Review"], unmatched: ["Chemistry"], topicIds: ["T10400"], groups: [{ name: "Cybersecurity", topicIds: ["T10400"] }, { name: "Code Review", topicIds: ["T10260"] }] };
   const signIn = () => useAuthStore.setState({ user: { id: "u1", role: "user" } as never });
   const bar = () => container.querySelector<HTMLElement>('[data-testid="trends-scope-bar"]');
   const radio = (label: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="radio"]')).find((el) => el.textContent === label)!;
@@ -263,6 +263,24 @@ describe("trends for the reader's own fields", () => {
     await act(async () => { radio("My fields").click(); });
     expect(requestedScope()).toBe("mine");
     expect(params().has("scope")).toBe(false);
+  });
+
+  it("narrows every tab to one field, keeps it in the URL, and drops a field that left the profile", async () => {
+    signIn();
+    mocks.personal.mockReturnValue({ data: MATCHED });
+    await open("/trends?tab=topics");
+    const chip = (label: string) => Array.from(bar()!.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")).find((el) => el.textContent === label)!;
+    expect(chip("All my fields").getAttribute("aria-pressed")).toBe("true");
+    await act(async () => { chip("Code Review").click(); });
+    expect(mocks.overview.mock.lastCall?.[0]).toMatchObject({ scope: "mine", field: "Code Review" });
+    expect(params().get("field")).toBe("Code Review");
+    await act(async () => { radio("All IT").click(); });
+    expect(params().has("field")).toBe(false);
+    await act(async () => { root.unmount(); });
+    root = createRoot(container);
+    await open("/trends?tab=topics&field=Chemistry");
+    expect(mocks.overview.mock.lastCall?.[0].field).toBeUndefined();
+    expect(params().has("field")).toBe(false);
   });
 
   it("follows the filter of a link instead of the profile, until the reader picks their fields", async () => {

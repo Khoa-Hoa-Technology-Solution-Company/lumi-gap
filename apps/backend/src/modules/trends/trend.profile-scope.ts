@@ -1,4 +1,4 @@
-import { normalizeResearchTerm, type TrendPersonalScope } from "@trend/shared-types";
+import { normalizeResearchTerm, type TrendPersonalGroup, type TrendPersonalScope } from "@trend/shared-types";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
 import { readResearchClassification } from "../taxonomy/research-classification.service.js";
@@ -76,12 +76,13 @@ export function resolvePersonalTopics(profile: ProfileResearchTerms, scopeTopics
     topicIds = collect(used);
   }
   const fields = used.map((group) => group.name);
-  if (topicIds.length < MIN_PERSONAL_TOPICS) return { status: "too_few", fields, unmatched, topicIds: [] };
-  return { status: "matched", fields, unmatched, topicIds };
+  if (topicIds.length < MIN_PERSONAL_TOPICS) return { status: "too_few", fields, groups: [], unmatched, topicIds: [] };
+  const groups: TrendPersonalGroup[] = used.map((group) => ({ name: group.name, topicIds: [...new Set(group.ids)].sort() }));
+  return { status: "matched", fields, groups, unmatched, topicIds };
 }
 
 function emptyScope(status: TrendPersonalScope["status"]): TrendPersonalScope {
-  return { status, fields: [], unmatched: [], topicIds: [] };
+  return { status, fields: [], groups: [], unmatched: [], topicIds: [] };
 }
 
 async function loadProfile(subject: string): Promise<ProfileResearchTerms | null> {

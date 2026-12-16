@@ -430,6 +430,12 @@ export interface TrendScopeNotice {
 /** Whose topics a trends list shows: every topic of the IT scope, or those of the caller's academic profile. */
 export type TrendListScope = "all" | "mine";
 
+export interface TrendPersonalGroup {
+  /** The profile entry, as the user wrote it. */
+  name: string;
+  topicIds: string[];
+}
+
 /** GET /trends/my-fields: the trend topics the caller's academic profile stands for. */
 export interface TrendPersonalScope {
   /** Only "matched" narrows a list. too_few: the profile has fewer matching IT topics than the minimum;
@@ -437,6 +443,8 @@ export interface TrendPersonalScope {
   status: "matched" | "too_few" | "no_profile" | "anonymous" | "unavailable";
   /** Profile entries the topics come from, as the user wrote them. */
   fields: string[];
+  /** The topics of each entry of `fields`, in the same order; a topic can belong to several. Empty unless matched. */
+  groups: TrendPersonalGroup[];
   /** Profile entries with no topic in the IT scope. */
   unmatched: string[];
   /** OpenAlex ids of the topics; empty unless matched. */
@@ -885,7 +893,18 @@ export interface TrendForecastResearchDirection {
   lensMedianCoverage?: number | null;
 }
 
+/** The strongest forecasts of one field of the caller's profile. */
+export interface TrendForecastHighlight {
+  field: string;
+  /** Best scope-wide rank first; empty when the run has no topic of the field. */
+  topics: TrendForecastTopic[];
+}
+
 export interface TrendForecastResponse {
+  /** Set when listScope is "mine": the strongest topics of each profile field, so that no field hides the others. */
+  highlights?: TrendForecastHighlight[];
+  /** Names of the topics fieldSummary refers to, by id: they need not be in `topics`. */
+  summaryTopicNames?: Record<string, string>;
   /** Same as TrendsOverview.listScope. Narrows topics and researchDirections; ranks, subfields and fieldSummary stay scope-wide. */
   listScope?: TrendListScope;
   runId: string;

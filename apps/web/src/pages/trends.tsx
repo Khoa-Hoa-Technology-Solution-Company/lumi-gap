@@ -113,8 +113,12 @@ export function TrendsPage() {
   const hasTaxonomyFilter = subfieldIds.length + topicIds.length + subfields.length + topicsFilter.length > 0;
   const listScope: TrendListScope = signedIn && scopeChoice === "mine" && !hasTaxonomyFilter ? "mine" : "all";
   const personalScope = useTrendPersonalScope(signedIn).data;
+  const [fieldChoice, setFieldChoice] = useState(() => searchParams.get("field")?.trim() ?? "");
+  // A field that is no longer in the profile is dropped once the profile is known.
+  const personalField = listScope === "mine" && (!personalScope || personalScope.groups?.some((group) => group.name === fieldChoice)) ? fieldChoice : "";
   const changeListScope = (next: TrendListScope) => {
     setScopeChoice(next);
+    setFieldChoice("");
     if (next === "mine") {
       setSubfieldIds([]); setTopicIds([]); setSubfields([]); setTopicsFilter([]);
     }
@@ -171,21 +175,21 @@ export function TrendsPage() {
       domains: [], fields: [], subfields, topicsFilter,
       domainIds: [], fieldIds: [], subfieldIds, topicIds,
       paperKinds, openAccessStatuses, providers, sources, languages, citationBands, sizeBands,
-      selectedTopics, scopeChoice,
+      selectedTopics, scopeChoice, personalField,
     }), { replace: true });
   }, [
     yearFrom, yearTo, sortBy, minPapers, activeTab, verdictFilter, focusTopic, focusTopicId,
     subfields, topicsFilter,
     subfieldIds, topicIds,
     paperKinds, openAccessStatuses, providers, sources, languages, citationBands, sizeBands,
-    selectedTopics, scopeChoice, setSearchParams
+    selectedTopics, scopeChoice, personalField, setSearchParams
   ]);
 
   // Hook query: Trends Overview with all active filters. The chosen order applies to the Compare candidates here; on
   // the Topics tab the table sorts its own request, and the cards above it keep the verdict order.
   const overviewSortBy: TrendSortKey = activeTab === "compare" ? sortBy : "trend";
   const overviewParams = useMemo<TrendsOverviewParams>(() => ({
-    ...(listScope === "mine" ? { scope: listScope } : {}),
+    ...(listScope === "mine" ? { scope: listScope, ...(personalField ? { field: personalField } : {}) } : {}),
     yearFrom,
     yearTo,
     sortBy: overviewSortBy,
@@ -202,7 +206,7 @@ export function TrendsPage() {
     citationBands,
     sizeBands,
   }), [
-    listScope, yearFrom, yearTo, overviewSortBy, minPapers, subfields, topicsFilter,
+    listScope, personalField, yearFrom, yearTo, overviewSortBy, minPapers, subfields, topicsFilter,
     subfieldIds, topicIds, paperKinds, openAccessStatuses, providers, sources, languages, citationBands, sizeBands,
   ]);
   const { data, isLoading, isFetching, isError, isPlaceholderData } = useTrendsOverview(overviewParams, { enabled: !showingForecast || dataMethodOpen });
@@ -255,11 +259,11 @@ export function TrendsPage() {
       parts.push(topicsFilter[0]);
     }
 
-    if (data?.listScope === "mine" && listScope === "mine" && personalScope?.fields.length) return personalScope.fields.join(", ");
+    if (data?.listScope === "mine" && listScope === "mine" && personalScope?.fields.length) return personalField || personalScope.fields.join(", ");
 
     // Without a filter the page covers the whole IT scope the backend tests (trend.scope.ts), not all of OpenAlex.
     return parts.length > 0 ? parts.join(" → ") : t("Information Technology scope");
-  }, [data, subfieldIds, subfields, topicIds, topicsFilter, listScope, personalScope, t]);
+  }, [data, subfieldIds, subfields, topicIds, topicsFilter, listScope, personalScope, personalField, t]);
 
   // Hook queries for sub-features
   const compareQuery = useTrendCompare(
@@ -559,7 +563,7 @@ export function TrendsPage() {
 
   const forecastContent = (
     <div className="space-y-5">
-      <ForecastTab scope={listScope} onViewEvidence={viewEvidence} compareTopics={selectedTopics} onToggleCompare={toggleForecastCompare} />
+      <ForecastTab scope={listScope} field={personalField} onFieldChange={setFieldChoice} onViewEvidence={viewEvidence} compareTopics={selectedTopics} onToggleCompare={toggleForecastCompare} />
       <EarlySignalsSection
         open={earlySignalsOpen}
         onOpenChange={setEarlySignalsOpen}
@@ -690,7 +694,7 @@ export function TrendsPage() {
       {header}
       {!showingForecast && <ScopeNotice notice={data?.scopeNotice} className="mb-4" />}
       <div className="space-y-6">
-        {signedIn && <PersonalScopeBar value={listScope} onChange={changeListScope} personal={personalScope} />}
+        {signedIn && <PersonalScopeBar value={listScope} onChange={changeListScope} personal={personalScope} field={personalField} onFieldChange={setFieldChoice} />}
         <Tabs items={tabItems} value={activeTab} onValueChange={setActiveTab} label={t("Trend analysis sections")} idBase="trends" />
         <div id="trends-tab-panels" className="w-full scroll-mt-24">
           <TabPanel idBase="trends" value={activeTab}>{content}</TabPanel>

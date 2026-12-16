@@ -26,6 +26,8 @@ import { API_ROUTES } from "@/constants";
 export interface TrendsOverviewParams {
   /** "mine" = only the topics of the caller's academic profile. */
   scope?: TrendListScope;
+  /** With scope "mine": only this field of the profile. */
+  field?: string;
   yearFrom?: number;
   yearTo?: number;
   limit?: number;
@@ -76,6 +78,7 @@ export interface TrendForecastParams {
   lang: TrendForecastLanguage;
   limit?: number;
   scope?: TrendListScope;
+  field?: string;
 }
 
 export interface TrendTopicCandidatesParams extends Omit<TrendsOverviewParams, "sortBy" | "verdict" | "offset"> {

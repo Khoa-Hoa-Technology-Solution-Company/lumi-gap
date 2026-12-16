@@ -39,6 +39,7 @@ describe("resolvePersonalTopics", () => {
     const result = resolvePersonalTopics(profile({ areas: ["cybersecurity"], interests: ["Code Review"] }), SCOPE);
     expect(result.status).toBe("matched");
     expect(result.fields).toEqual(["cybersecurity", "Code Review"]);
+    expect(result.groups).toEqual([{ name: "cybersecurity", topicIds: [...rule("Cybersecurity").topicIds!].sort() }, { name: "Code Review", topicIds: [...rule("Code Review").topicIds!].sort() }]);
     expect(result.topicIds).toEqual([...new Set([...rule("Cybersecurity").topicIds!, ...rule("Code Review").topicIds!])].sort());
   });
 
@@ -69,7 +70,7 @@ describe("resolvePersonalTopics", () => {
   });
 
   it("narrows nothing below the minimum and reports fields outside IT", () => {
-    expect(resolvePersonalTopics(profile({ areas: ["Chemistry"] }), SCOPE)).toEqual({ status: "too_few", fields: [], unmatched: ["Chemistry"], topicIds: [] });
+    expect(resolvePersonalTopics(profile({ areas: ["Chemistry"] }), SCOPE)).toEqual({ status: "too_few", fields: [], groups: [], unmatched: ["Chemistry"], topicIds: [] });
     expect(resolvePersonalTopics(profile({ areas: ["Agricultural and Biological Sciences"] }), SCOPE)).toMatchObject({ status: "too_few", topicIds: [] });
     expect(resolvePersonalTopics(profile({}), SCOPE).status).toBe("no_profile");
   });
