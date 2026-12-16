@@ -283,7 +283,7 @@ export const trendForecastService = {
     return { runId: run.id, directions: directions.length, computed, skipped, budgetExhausted: false };
   },
 
-  async latest(language: TrendForecastLanguage, limit: number, includeFlagged = true): Promise<TrendForecastResponse | null> {
+  async latest(language: TrendForecastLanguage, limit: number, includeFlagged = true, onlyTopicIds?: readonly string[]): Promise<TrendForecastResponse | null> {
     const prisma = getPrisma();
     const run = await prisma.trendForecastRun.findFirst({ where: { status: "completed" }, orderBy: { createdAt: "desc" } });
     if (!run) return null;
@@ -295,7 +295,10 @@ export const trendForecastService = {
     const options = (run.options ?? {}) as { labelTop?: number };
     const labelTop = typeof options.labelTop === "number" ? options.labelTop : 0.1;
     const track = (run.trackRecord ?? {}) as Partial<TrendForecastTrackRecord>;
-    const topics: TrendForecastTopic[] = [...ranked.slice(0, take), ...flagged].map((topic) => {
+    // Ranks and probabilities are those of the whole scope; a personal list only leaves topics out.
+    const only = onlyTopicIds ? new Set(onlyTopicIds) : null;
+    const listed = (rows: typeof ranked) => (only ? rows.filter((row) => only.has(row.topicId.toUpperCase())) : rows);
+    const topics: TrendForecastTopic[] = [...listed(ranked).slice(0, take), ...listed(flagged)].map((topic) => {
       const stored = (topic.explanations ?? {}) as Partial<Record<TrendForecastLanguage, TrendForecastExplanation>>;
       return {
         rank: topic.rank,
@@ -329,7 +332,7 @@ export const trendForecastService = {
       },
       subfields: (Array.isArray(run.subfieldStats) ? run.subfieldStats : []) as unknown as TrendForecastSubfieldStat[],
       fieldSummary: ((run.fieldSummary ?? {}) as Partial<Record<TrendForecastLanguage, TrendForecastFieldSummary>>)[language] ?? null,
-      researchDirections: directionsWithCoverage(ranked, language),
+      researchDirections: directionsWithCoverage(ranked, language, only ? listed(ranked) : ranked),
       topics,
       generatedAt: (run.completedAt ?? run.createdAt).toISOString(),
     };
@@ -346,10 +349,13 @@ async function pruneOldRuns(currentRunId: string): Promise<void> {
 
 type StoredForecastTopic = { topicId: string; topicName: string; subfieldName: string | null; flagged: boolean; probability: number; outlook: string; signals: unknown; coverage: unknown };
 
-/** Research directions of a run with the topic's probability, the lens coverage, the lens median and the two-axis label. */
-export function directionsWithCoverage(ranked: readonly StoredForecastTopic[], language: TrendForecastLanguage): TrendForecastResearchDirection[] {
+/**
+ * Research directions of a run with the topic's probability, the lens coverage, the lens median and the two-axis label.
+ * `listed` narrows the topics that get a direction; the medians always come from the directions of the whole run.
+ */
+export function directionsWithCoverage(ranked: readonly StoredForecastTopic[], language: TrendForecastLanguage, listed: readonly StoredForecastTopic[] = ranked): TrendForecastResearchDirection[] {
   const byTopic = new Map(ranked.map((topic) => [topic.topicId, topic]));
-  const base = buildForecastResearchDirections(ranked.map((topic) => ({ ...topic, signals: topic.signals as unknown as TrendForecastSignals })), language).map((direction) => {
+  const build = (topics: readonly StoredForecastTopic[]) => buildForecastResearchDirections(topics.map((topic) => ({ ...topic, signals: topic.signals as unknown as TrendForecastSignals })), language).map((direction) => {
     const topic = byTopic.get(direction.topicId);
     return {
       ...direction,
@@ -358,8 +364,9 @@ export function directionsWithCoverage(ranked: readonly StoredForecastTopic[], l
       coverage: (topic ? storedCoverage(topic.coverage)[direction.kind] : undefined) ?? null,
     };
   });
+  const base = build(ranked);
   const medians = lensMedians(base);
-  return base.map((direction) => {
+  return (listed === ranked ? base : build(listed)).map((direction) => {
     const lensMedianCoverage = medians.get(direction.kind) ?? null;
     return { ...direction, lensMedianCoverage, opportunity: opportunityLabel(direction.outlook, direction.coverage, lensMedianCoverage) };
   });

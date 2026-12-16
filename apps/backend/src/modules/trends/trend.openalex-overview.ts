@@ -65,7 +65,7 @@ const FACET_GROUP_BY = {
 /** Facet limits, the same as the local overview. */
 const LIMITS = { paperKinds: 30, openAccessStatuses: 30, topSources: 20, languages: 30, domains: 50, fields: 50, subfields: 50, topics: 100 };
 
-export async function getOpenAlexTrendsOverview(query: TrendsOverviewQuery): Promise<TrendsOverview> {
+export async function getOpenAlexTrendsOverview(query: TrendsOverviewQuery, onlyTopicIds?: readonly string[]): Promise<TrendsOverview> {
   const now = new Date();
   const yearTo = query.yearTo ?? now.getFullYear();
   const yearFrom = query.yearFrom ?? yearTo - FULL_WINDOW_YEARS;
@@ -109,7 +109,7 @@ export async function getOpenAlexTrendsOverview(query: TrendsOverviewQuery): Pro
 
   // Topics compared with each other over the whole scope, before any filter, so their labels do not depend on it.
   const cross = analyseCrossTopics(scopeTopics);
-  const topics = listTopics(scopeTopics, query, listed, cross?.labelsOf);
+  const topics = listTopics(onlyTopicIds ? scopeTopics.filter((topic) => onlyTopicIds.includes(topic.id)) : scopeTopics, query, listed, cross?.labelsOf);
 
   return {
     dataSource: "openalex",

@@ -11,6 +11,7 @@ const overview = vi.hoisted(() => vi.fn(() => ({ data: undefined, isError: true 
 
 vi.mock("@/features/trends/hooks/use-trends", () => ({
   useTrendsOverview: overview,
+  useTrendPersonalScope: () => ({}),
   useTrendCompare: () => ({}),
   useTrendRelationships: () => ({}),
   useExplainTrend: () => ({}),

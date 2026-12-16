@@ -331,6 +331,15 @@ describe("trend entry points on a research direction", () => {
   });
 });
 
+it("says which parts of a forecast for the reader's own fields still cover all of IT", () => {
+  const render = (forecast: TrendForecastResponse) => renderToStaticMarkup(<MemoryRouter><ForecastPanel {...vietnamese} data={forecast} /></MemoryRouter>);
+  expect(render(makeForecast([makeTopic()]))).not.toContain("not only your fields");
+  const mine = render(makeForecast([makeTopic()], { listScope: "mine" }));
+  expect(mine).toContain("This overview covers all of IT, not only your fields.");
+  expect(mine).not.toContain("The latest forecast has no topics in your fields.");
+  expect(render(makeForecast([], { listScope: "mine" }))).toContain("The latest forecast has no topics in your fields.");
+});
+
 it("uses French interface labels while requesting the English forecast", async () => {
   await loadDictionary("fr");
   window.localStorage.setItem("lumigap.uiLanguage", "fr");
@@ -348,7 +357,7 @@ it("uses French interface labels while requesting the English forecast", async (
   try {
     await act(async () => root.render(<MemoryRouter><I18nProvider><ForecastTab /></I18nProvider></MemoryRouter>));
 
-    expect(forecastHooks.useTrendForecast).toHaveBeenCalledWith("en");
+    expect(forecastHooks.useTrendForecast).toHaveBeenCalledWith("en", "all");
     expect(container.querySelector('table[aria-label="Tableau des prévisions de tendance"]')).toBeTruthy();
     expect(container.textContent).toContain("Fiabilité du modèle");
     expect(container.textContent).toContain("62 % des 10 premiers sujets");

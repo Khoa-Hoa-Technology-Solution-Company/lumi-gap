@@ -7,10 +7,13 @@ import { parseTopicNames } from "@trend/shared-types";
 import { getTopicActionTargets } from "@/features/trends/trend-navigation";
 import { I18nProvider } from "@/i18n";
 import { loadDictionary } from "@/i18n/locales";
+import { useAuthStore } from "@/stores/auth-store";
 import { TrendsPage } from "../trends";
 
 const mocks = vi.hoisted(() => ({
   overview: vi.fn(),
+  personal: vi.fn(),
+  forecastScope: vi.fn(),
   emergingMounted: vi.fn(),
 }));
 
@@ -22,6 +25,7 @@ const OVERVIEW = {
 
 vi.mock("@/features/trends/hooks/use-trends", () => ({
   useTrendsOverview: mocks.overview,
+  useTrendPersonalScope: mocks.personal,
   useTrendCompare: () => ({}),
   useTrendRelationships: () => ({}),
   useExplainTrend: () => ({}),
@@ -29,8 +33,9 @@ vi.mock("@/features/trends/hooks/use-trends", () => ({
 }));
 
 vi.mock("@/features/trends/components/forecast-tab", () => ({
-  ForecastTab: (props: { onViewEvidence: (topic: string, id: string) => void; onToggleCompare: (topic: string) => void; compareTopics: string[] }) => (
+  ForecastTab: (props: { scope?: string; onViewEvidence: (topic: string, id: string) => void; onToggleCompare: (topic: string) => void; compareTopics: string[] }) => (
     <div>
+      {mocks.forecastScope(props.scope)}
       <button type="button" onClick={() => props.onViewEvidence("Graph learning", "T10012")}>evidence</button>
       {["A", "B", "C", "D"].map((name) => <button key={name} type="button" onClick={() => props.onToggleCompare(name)}>toggle {name}</button>)}
       <output data-testid="picked">{props.compareTopics.join(",")}</output>
@@ -106,11 +111,14 @@ beforeEach(() => {
   mocks.overview.mockReset();
   mocks.overview.mockReturnValue({ data: OVERVIEW, isLoading: false, isFetching: false, isError: false, isPlaceholderData: false });
   mocks.emergingMounted.mockReset();
+  mocks.forecastScope.mockReset().mockReturnValue(null);
+  mocks.personal.mockReset().mockReturnValue({ data: undefined });
 });
 
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  useAuthStore.setState({ user: null });
   window.localStorage.removeItem("lumigap.uiLanguage");
 });
 
@@ -222,5 +230,66 @@ describe("trends page journey", () => {
     await open("/trends?tab=topics");
     await click("compare row");
     expect(params().get("tab")).toBe("compare");
+  });
+});
+
+describe("trends for the reader's own fields", () => {
+  const MATCHED = { status: "matched", fields: ["Cybersecurity", "Code Review"], unmatched: ["Chemistry"], topicIds: ["T10400"] };
+  const signIn = () => useAuthStore.setState({ user: { id: "u1", role: "user" } as never });
+  const bar = () => container.querySelector<HTMLElement>('[data-testid="trends-scope-bar"]');
+  const radio = (label: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="radio"]')).find((el) => el.textContent === label)!;
+  const requestedScope = () => mocks.overview.mock.lastCall?.[0]?.scope;
+
+  it("starts signed-in readers on their fields, names them, and keeps the URL clean", async () => {
+    signIn();
+    mocks.personal.mockReturnValue({ data: MATCHED });
+    await open("/trends");
+    expect(radio("My fields").getAttribute("aria-checked")).toBe("true");
+    expect(bar()!.textContent).toContain("Cybersecurity, Code Review");
+    expect(bar()!.textContent).toContain("Chemistry");
+    expect(bar()!.querySelector("a")!.getAttribute("href")).toBe("/profile");
+    expect(mocks.forecastScope).toHaveBeenLastCalledWith("mine");
+    expect(requestedScope()).toBe("mine");
+    expect(search()).toBe("");
+  });
+
+  it("switches to all of IT and keeps that choice in the URL", async () => {
+    signIn();
+    mocks.personal.mockReturnValue({ data: MATCHED });
+    await open("/trends?tab=topics");
+    await act(async () => { radio("All IT").click(); });
+    expect(requestedScope()).toBeUndefined();
+    expect(params().get("scope")).toBe("all");
+    await act(async () => { radio("My fields").click(); });
+    expect(requestedScope()).toBe("mine");
+    expect(params().has("scope")).toBe(false);
+  });
+
+  it("follows the filter of a link instead of the profile, until the reader picks their fields", async () => {
+    signIn();
+    mocks.personal.mockReturnValue({ data: MATCHED });
+    await open("/trends?tab=topics&subfieldIds=1702");
+    expect(radio("All IT").getAttribute("aria-checked")).toBe("true");
+    expect(requestedScope()).toBeUndefined();
+    await act(async () => { radio("My fields").click(); });
+    expect(requestedScope()).toBe("mine");
+    expect(params().has("subfieldIds")).toBe(false);
+  });
+
+  it("says why all of IT is shown when the profile has no IT topics", async () => {
+    signIn();
+    mocks.personal.mockReturnValue({ data: { status: "too_few", fields: [], unmatched: ["Chemistry"], topicIds: [] } });
+    await open("/trends");
+    expect(radio("All IT").getAttribute("aria-checked")).toBe("true");
+    expect(radio("My fields").disabled).toBe(true);
+    expect(bar()!.textContent).toContain("Trends covers IT only");
+  });
+
+  it("shows no switch to anonymous readers and asks for the whole scope", async () => {
+    await open("/trends");
+    expect(bar()).toBeNull();
+    expect(mocks.personal).toHaveBeenLastCalledWith(false);
+    expect(mocks.forecastScope).toHaveBeenLastCalledWith("all");
+    expect(requestedScope()).toBeUndefined();
   });
 });

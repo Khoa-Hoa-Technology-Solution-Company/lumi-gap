@@ -1,4 +1,4 @@
-import { joinTopicNames } from "@trend/shared-types";
+import { joinTopicNames, type TrendListScope } from "@trend/shared-types";
 import { DEFAULT_TREND_SORT, DEFAULT_TREND_YEAR_FROM, DEFAULT_TREND_YEAR_TO, type TrendSortKey } from "./trends.insights";
 
 /** Default of the "Min papers" control; the URL omits it. */
@@ -64,6 +64,12 @@ export interface TrendsPageUrlState {
   citationBands: string[];
   sizeBands: string[];
   selectedTopics: string[];
+  /** `?scope=all`: the reader chose the whole IT scope. Absent = their own fields, when they are signed in. */
+  scopeChoice?: TrendListScope;
+}
+
+export function parseScopeChoice(raw: string | null | undefined): TrendListScope {
+  return raw === "all" ? "all" : "mine";
 }
 
 const LIST_KEYS = [
@@ -75,6 +81,7 @@ const LIST_KEYS = [
 /** URL search params of the trends page; values equal to their defaults are left out. */
 export function buildTrendsPageParams(state: TrendsPageUrlState): URLSearchParams {
   const params = new URLSearchParams();
+  if (state.scopeChoice === "all") params.set("scope", "all");
   if (state.yearFrom !== DEFAULT_TREND_YEAR_FROM) params.set("yearFrom", String(state.yearFrom));
   if (state.yearTo !== DEFAULT_TREND_YEAR_TO) params.set("yearTo", String(state.yearTo));
   if (state.sortBy !== DEFAULT_TREND_SORT) params.set("sortBy", state.sortBy);

@@ -56,6 +56,14 @@ describe("trend overview: a computed page is reused, a fallback or failure is no
     expect(trendOverviewCacheKey({ ...mobileQuery, yearFrom: undefined })).toBe(trendOverviewCacheKey((({ yearFrom: _omit, ...rest }) => rest)(mobileQuery) as typeof mobileQuery));
   });
 
+  it("a personal list has its own page, shared by people with the same topics", async () => {
+    await trendService.overview(mobileQuery);
+    await trendService.overview(mobileQuery, ["T1", "T2"]);
+    await trendService.overview(mobileQuery, ["T1", "T2"]);
+    await trendService.overview(mobileQuery, ["T1"]);
+    expect(mocks.openAlex.mock.calls.map((call) => call[1])).toEqual([undefined, ["T1", "T2"], ["T1"]]);
+  });
+
   it("the key moves with the year: the default window and last complete year depend on it", () => {
     expect(trendOverviewCacheKey(mobileQuery, new Date("2026-12-31T00:00:00Z"))).not.toBe(trendOverviewCacheKey(mobileQuery, new Date("2027-01-02T00:00:00Z")));
   });

@@ -209,7 +209,7 @@ function AcademicProfileOnboardingForm({ user, accessToken, requestedPath }: { u
         {draft.step === 3 && <div className="onboarding-focus">
           <section id="onboarding-fields" aria-labelledby="onboarding-fields-label" className="space-y-4">
           <div className="onboarding-field-heading"><Label id="onboarding-fields-label" htmlFor="area-search">{t(questions?.areas ?? "Research Areas")}</Label><span className="onboarding-required">{t("Required")}</span></div>
-          {(fieldsExpanded || !areasValid) && <p className="text-sm leading-6 text-muted-foreground">{t("Choose between 1 and {{limit}} primary fields.", { limit: MAX_ONBOARDING_RESEARCH_AREAS })}</p>}
+          {(fieldsExpanded || !areasValid) && <p className="text-sm leading-6 text-muted-foreground">{t("Choose between 1 and {{limit}} primary fields.", { limit: MAX_ONBOARDING_RESEARCH_AREAS })} {t("Onboarding fields trends note")}</p>}
           {draft.researchAreas.length > 0 && <div className="flex flex-wrap gap-2">{draft.researchAreas.map(area => <button type="button" key={area} className="onboarding-area-chip" onClick={() => updateFocus({ researchAreas: draft.researchAreas.filter(value => value !== area) })}>{displayArea(area)}<X aria-hidden="true" /><span className="sr-only">{t("Remove")}</span></button>)}</div>}
           <div id="onboarding-field-choices" hidden={!fieldsExpanded && areasValid} className="space-y-3">
           <OnboardingAreaPicker options={options.data?.researchAreas ?? []} values={draft.researchAreas} max={MAX_ONBOARDING_RESEARCH_AREAS}
