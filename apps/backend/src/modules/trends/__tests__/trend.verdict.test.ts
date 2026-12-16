@@ -317,7 +317,7 @@ describe("buildRecommendedComparisons", () => {
     ];
     const [recommendation] = buildRecommendedComparisons(list);
     expect(recommendation!.topics).toEqual(["r2", "r1", "r3"]);
-    expect(recommendation!.metrics[0]).toMatchObject({ topic: "r2", relativeChangePct: 9 });
+    expect(recommendation!.metrics[0]).toMatchObject({ topic: "r2", relativeChangePct: 9, classification: { verdict: "rising" } });
   });
 
   it("recommends nothing with fewer than two rising topics", () => {

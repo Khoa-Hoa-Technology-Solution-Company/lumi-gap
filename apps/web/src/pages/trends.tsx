@@ -2,7 +2,7 @@ import { useMemo, useState, useEffect, type Dispatch, type SetStateAction } from
 import { Sparkles, Loader2, AlertCircle, Database } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { TREND_CITATION_BANDS, type TrendCitationBand, type TrendSizeBand } from "@trend/shared-types";
+import { TREND_CITATION_BANDS, parseTopicNames, type TrendCitationBand, type TrendSizeBand } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { FacetChip } from "@/components/ui/pill";
@@ -120,7 +120,7 @@ export function TrendsPage() {
   const [dataMethodOpen, setDataMethodOpen] = useState(initialTab.openDataMethod);
   const [earlySignalsOpen, setEarlySignalsOpen] = useState(initialTab.openEarlySignals);
   const showingForecast = activeTab === "forecast";
-  const [selectedTopics, setSelectedTopics] = useState<string[]>(() => parseArrayParam(searchParams, "compare").slice(0, 5));
+  const [selectedTopics, setSelectedTopics] = useState<string[]>(() => parseTopicNames(searchParams.get("compare")).slice(0, 5));
   const [focusTopic, setFocusTopic] = useState<string>(() => searchParams.get("focus")?.trim() ?? "");
   // OpenAlex id of the focus topic when a topic page linked here; dropped as soon as the user picks another topic.
   const [focusTopicId, setFocusTopicId] = useState<string>(() => searchParams.get("focusTopicId")?.trim() ?? "");
@@ -166,11 +166,13 @@ export function TrendsPage() {
     selectedTopics, setSearchParams
   ]);
 
-  // Hook query: Trends Overview with all active filters
+  // Hook query: Trends Overview with all active filters. The chosen order applies to the Compare candidates here; on
+  // the Topics tab the table sorts its own request, and the cards above it keep the verdict order.
+  const overviewSortBy: TrendSortKey = activeTab === "compare" ? sortBy : "trend";
   const overviewParams = useMemo<TrendsOverviewParams>(() => ({
     yearFrom,
     yearTo,
-    sortBy,
+    sortBy: overviewSortBy,
     minPapers,
     subfields,
     topics: topicsFilter,
@@ -184,7 +186,7 @@ export function TrendsPage() {
     citationBands,
     sizeBands,
   }), [
-    yearFrom, yearTo, sortBy, minPapers, subfields, topicsFilter,
+    yearFrom, yearTo, overviewSortBy, minPapers, subfields, topicsFilter,
     subfieldIds, topicIds, paperKinds, openAccessStatuses, providers, sources, languages, citationBands, sizeBands,
   ]);
   const { data, isLoading, isFetching, isError, isPlaceholderData } = useTrendsOverview(overviewParams, { enabled: !showingForecast || dataMethodOpen });
@@ -601,6 +603,7 @@ export function TrendsPage() {
             barChartData={barChartData}
             keywordsData={keywordsData}
             sortBy={sortBy}
+            setSortBy={setSortBy}
             navigate={navigate}
             getTopicTrendTarget={openTopicTarget}
             getRisingKeywordTarget={getRisingKeywordTarget}

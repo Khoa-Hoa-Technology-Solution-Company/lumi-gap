@@ -80,6 +80,7 @@ export interface RecommendedTrendComparison {
     totalPapers: number;
     /** Verdict-based ranking metric: TrendClassification.relativeChangePct. */
     relativeChangePct: number | null;
+    classification: TrendClassification;
   }>;
 }
 
@@ -169,6 +170,19 @@ export interface TrendingTopic {
 export type TrendSizeBand = "small" | "medium" | "large";
 
 export const TREND_SIZE_BANDS = ["small", "medium", "large"] as const satisfies readonly TrendSizeBand[];
+
+/**
+ * Topic names as one comma-separated parameter (`/trends/compare?topics=`, `/trends?compare=`). Names can contain commas
+ * ("FinTech, Crowdfunding, Digital Finance"), so a comma inside a name is written %2C, and % is written %25.
+ */
+export function joinTopicNames(names: readonly string[]): string {
+  return names.map((name) => name.trim()).filter(Boolean).map((name) => name.replace(/%/g, "%25").replace(/,/g, "%2C")).join(",");
+}
+
+/** Reads a joinTopicNames value; a plain comma-separated list from an older link or client still works. */
+export function parseTopicNames(value: string | null | undefined): string[] {
+  return (value ?? "").split(",").map((name) => name.replace(/%(2C|25)/gi, (_, code: string) => (code === "25" ? "%" : ",")).trim()).filter(Boolean);
+}
 
 /** Where a topic stands among the topics of its size band. */
 export interface TrendTopicCrossLabels {
@@ -531,6 +545,8 @@ export interface TopicComparisonItem {
   totalPapers: number;
   yearlyBreakdown: YearlyCount[];
   citationTrend: YearlyCitationMetric[];
+  /** The verdict the overview gives this topic; absent when the topic is outside the tested scope or could not be tested. */
+  classification?: TrendClassification;
 }
 
 export interface TrendCompareResponse {

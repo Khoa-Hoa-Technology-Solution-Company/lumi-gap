@@ -3,6 +3,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { parseTopicNames } from "@trend/shared-types";
+import { getTopicActionTargets } from "@/features/trends/trend-navigation";
 import { I18nProvider } from "@/i18n";
 import { loadDictionary } from "@/i18n/locales";
 import { TrendsPage } from "../trends";
@@ -200,6 +202,20 @@ describe("trends page journey", () => {
     await click("Clear focus");
     expect(container.querySelector('[data-testid="topic-focus-panel"]')).toBeNull();
     expect(params().get("focus")).toBeNull();
+  });
+
+  it("opens a topic whose name contains commas as one compared topic, and keeps it in the URL", async () => {
+    const name = "FinTech, Crowdfunding, Digital Finance";
+    await open(getTopicActionTargets(name).compare);
+    expect(container.querySelector('[data-testid="compare-topics"]')?.textContent).toBe(name);
+    expect(parseTopicNames(params().get("compare"))).toEqual([name]);
+  });
+
+  it("applies the chosen sort to the Compare candidates but keeps the Topics cards in verdict order", async () => {
+    await open("/trends?tab=topics&sortBy=total");
+    expect(mocks.overview).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: "trend" }), expect.any(Object));
+    await click("compare row");
+    expect(mocks.overview).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: "total" }), expect.any(Object));
   });
 
   it("the Topics tab compare action still opens Compare", async () => {

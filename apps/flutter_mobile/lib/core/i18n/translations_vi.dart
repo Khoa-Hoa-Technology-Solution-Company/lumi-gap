@@ -603,8 +603,8 @@ const Map<String, String> viTranslations = {
   'No taxonomy scope metadata found.':
       'Không tìm thấy siêu dữ liệu phạm vi phân loại.',
   'No trend data yet.': 'Chưa có dữ liệu xu hướng.',
-  'No verdict: this topic is not in the overview list':
-      'Chưa có kết luận: chủ đề này không nằm trong danh sách tổng quan',
+  'No verdict: this topic was not tested for a trend':
+      'Chưa có kết luận: chủ đề này chưa được kiểm định xu hướng',
   'Normal': 'Bình thường',
   'Not checked': 'Chưa kiểm tra',
   'Not enough yearly data to draw a line.':

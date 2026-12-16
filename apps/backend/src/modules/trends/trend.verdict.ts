@@ -289,7 +289,7 @@ export function buildRecommendedComparisons(topics: TrendingTopic[]): Recommende
     {
       topics: top.map((topic) => topic.topic),
       reason: "Topics whose share of their field is rising significantly (Mann–Kendall, BH-adjusted).",
-      metrics: top.map(({ topic, totalPapers, classification }) => ({ topic, totalPapers, relativeChangePct: classification.relativeChangePct })),
+      metrics: top.map(({ topic, totalPapers, classification }) => ({ topic, totalPapers, relativeChangePct: classification.relativeChangePct, classification })),
     },
   ];
 }

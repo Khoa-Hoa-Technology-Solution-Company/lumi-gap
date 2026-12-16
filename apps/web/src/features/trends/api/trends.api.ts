@@ -1,3 +1,4 @@
+import { joinTopicNames } from "@trend/shared-types";
 import type {
   PublicationTrend,
   TrendExplanationHistoryResponse,
@@ -150,7 +151,7 @@ export const trendsApi = {
   },
   async compare(params: TrendCompareParams): Promise<TrendCompareResponse> {
     const res = await api.get("/trends/compare", {
-      params: { ...params, topics: params.topics.join(",") },
+      params: { ...params, topics: joinTopicNames(params.topics) },
       paramsSerializer: { serialize: serializeTrendParams },
     });
     return res.data.data;

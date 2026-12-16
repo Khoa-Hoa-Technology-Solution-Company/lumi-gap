@@ -1,3 +1,4 @@
+import { joinTopicNames } from "@trend/shared-types";
 import { DEFAULT_TREND_SORT, DEFAULT_TREND_YEAR_FROM, DEFAULT_TREND_YEAR_TO, type TrendSortKey } from "./trends.insights";
 
 /** Default of the "Min papers" control; the URL omits it. */
@@ -85,6 +86,6 @@ export function buildTrendsPageParams(state: TrendsPageUrlState): URLSearchParam
   const focusTopicId = state.focusTopicId?.trim();
   if (focus && focusTopicId) params.set("focusTopicId", focusTopicId);
   for (const key of LIST_KEYS) if (state[key].length > 0) params.set(key, state[key].join(","));
-  if (state.selectedTopics.length > 0) params.set("compare", state.selectedTopics.join(","));
+  if (state.selectedTopics.length > 0) params.set("compare", joinTopicNames(state.selectedTopics));
   return params;
 }
