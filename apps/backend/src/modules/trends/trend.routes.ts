@@ -42,6 +42,8 @@ trendRouter.get("/compare", ...throttledRead, trendController.compare);
 trendRouter.get("/topic-candidates", ...throttledRead, trendController.topicCandidates);
 trendRouter.get("/relationships", ...throttledRead, trendController.relationships);
 trendRouter.get("/emerging", ...throttledRead, trendController.emerging);
+// Public like the lists it narrows: an anonymous caller gets status "anonymous", not a 401.
+trendRouter.get("/my-fields", ...throttledRead, trendController.myFields);
 trendRouter.get("/forecast", ...throttledRead, trendController.forecast);
 trendRouter.post("/forecast/refresh", requireAuth, requireRole("admin"), trendController.refreshForecast);
 trendRouter.get("/explain/history", requireAuth, trendController.explainHistory);

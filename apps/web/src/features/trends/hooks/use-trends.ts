@@ -1,5 +1,5 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
-import type { TrendForecastLanguage } from "@trend/shared-types";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, keepPreviousData, type QueryClient } from "@tanstack/react-query";
+import type { TrendForecastLanguage, TrendListScope } from "@trend/shared-types";
 import {
   trendsApi,
   type ProjectTrendSnapshotInput,
@@ -12,6 +12,16 @@ import {
   type TrendTopicCandidatesParams,
   type TrendsOverviewParams,
 } from "../api/trends.api";
+
+/** The trend topics of the signed-in user's academic profile. */
+export function useTrendPersonalScope(enabled = true) {
+  return useQuery({ queryKey: ["trendPersonalScope"], queryFn: () => trendsApi.myFields(), enabled });
+}
+
+/** Call after the academic profile changed: lists narrowed to "my fields" depend on it. */
+export function invalidatePersonalTrends(queryClient: QueryClient) {
+  for (const key of ["trendPersonalScope", "trendsOverview", "trendsOverviewPages", "trendForecast"]) void queryClient.invalidateQueries({ queryKey: [key] });
+}
 
 export function useTrendsOverview(params?: TrendsOverviewParams, options?: { enabled?: boolean }) {
   return useQuery({
@@ -81,11 +91,10 @@ export function useTrendEmerging(params: TrendEmergingParams, enabled = true) {
 }
 
 /** Latest forecast run in the given language; null data means no run yet. */
-export function useTrendForecast(lang: TrendForecastLanguage, enabled = true) {
+export function useTrendForecast(lang: TrendForecastLanguage, scope: TrendListScope = "all", field = "") {
   return useQuery({
-    queryKey: ["trendForecast", lang],
-    queryFn: () => trendsApi.getForecast({ lang, limit: 50 }),
-    enabled,
+    queryKey: ["trendForecast", lang, scope, field],
+    queryFn: () => trendsApi.getForecast({ lang, limit: 50, ...(scope === "mine" ? { scope, ...(field ? { field } : {}) } : {}) }),
     staleTime: 10 * 60 * 1000,
   });
 }

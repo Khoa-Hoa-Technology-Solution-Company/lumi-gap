@@ -45,3 +45,9 @@ it("routes /emerging to its own handler, not to a topic named emerging, and thro
   await get("user-emerging");
   expect((await get("user-emerging")).status).toBe(429);
 });
+
+it("routes /my-fields to its own handler, not to a topic of that name", async () => {
+  mocks.handlers.length = 0;
+  expect((await fetch(origin + "/my-fields", { headers: { "x-test-user": "user-fields" } })).status).toBe(200);
+  expect(mocks.handlers).toEqual(["myFields"]);
+});

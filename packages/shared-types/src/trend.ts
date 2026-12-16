@@ -80,6 +80,7 @@ export interface RecommendedTrendComparison {
     totalPapers: number;
     /** Verdict-based ranking metric: TrendClassification.relativeChangePct. */
     relativeChangePct: number | null;
+    classification: TrendClassification;
   }>;
 }
 
@@ -169,6 +170,19 @@ export interface TrendingTopic {
 export type TrendSizeBand = "small" | "medium" | "large";
 
 export const TREND_SIZE_BANDS = ["small", "medium", "large"] as const satisfies readonly TrendSizeBand[];
+
+/**
+ * Topic names as one comma-separated parameter (`/trends/compare?topics=`, `/trends?compare=`). Names can contain commas
+ * ("FinTech, Crowdfunding, Digital Finance"), so a comma inside a name is written %2C, and % is written %25.
+ */
+export function joinTopicNames(names: readonly string[]): string {
+  return names.map((name) => name.trim()).filter(Boolean).map((name) => name.replace(/%/g, "%25").replace(/,/g, "%2C")).join(",");
+}
+
+/** Reads a joinTopicNames value; a plain comma-separated list from an older link or client still works. */
+export function parseTopicNames(value: string | null | undefined): string[] {
+  return (value ?? "").split(",").map((name) => name.replace(/%(2C|25)/gi, (_, code: string) => (code === "25" ? "%" : ",")).trim()).filter(Boolean);
+}
 
 /** Where a topic stands among the topics of its size band. */
 export interface TrendTopicCrossLabels {
@@ -413,7 +427,34 @@ export interface TrendScopeNotice {
 }
 
 /** Response shape of GET /api/v1/trends. */
+/** Whose topics a trends list shows: every topic of the IT scope, or those of the caller's academic profile. */
+export type TrendListScope = "all" | "mine";
+
+export interface TrendPersonalGroup {
+  /** The profile entry, as the user wrote it. */
+  name: string;
+  topicIds: string[];
+}
+
+/** GET /trends/my-fields: the trend topics the caller's academic profile stands for. */
+export interface TrendPersonalScope {
+  /** Only "matched" narrows a list. too_few: the profile has fewer matching IT topics than the minimum;
+   *  no_profile: no research area yet; unavailable: the scope topics could not be loaded. All of these show the whole scope. */
+  status: "matched" | "too_few" | "no_profile" | "anonymous" | "unavailable";
+  /** Profile entries the topics come from, as the user wrote them. */
+  fields: string[];
+  /** The topics of each entry of `fields`, in the same order; a topic can belong to several. Empty unless matched. */
+  groups: TrendPersonalGroup[];
+  /** Profile entries with no topic in the IT scope. */
+  unmatched: string[];
+  /** OpenAlex ids of the topics; empty unless matched. */
+  topicIds: string[];
+}
+
 export interface TrendsOverview {
+  /** Set when the request asked for scope=mine: "all" means the profile could not narrow the list. Only the topics
+   *  and what is derived from them are narrowed; totals, facets and keywords stay those of the whole scope. */
+  listScope?: TrendListScope;
   /** Where every count of this response comes from. */
   dataSource?: TrendDataSource;
   /** Version of the IT scope the topics were tested in (backend trend.scope.ts);
@@ -531,6 +572,8 @@ export interface TopicComparisonItem {
   totalPapers: number;
   yearlyBreakdown: YearlyCount[];
   citationTrend: YearlyCitationMetric[];
+  /** The verdict the overview gives this topic; absent when the topic is outside the tested scope or could not be tested. */
+  classification?: TrendClassification;
 }
 
 export interface TrendCompareResponse {
@@ -850,7 +893,20 @@ export interface TrendForecastResearchDirection {
   lensMedianCoverage?: number | null;
 }
 
+/** The strongest forecasts of one field of the caller's profile. */
+export interface TrendForecastHighlight {
+  field: string;
+  /** Best scope-wide rank first; empty when the run has no topic of the field. */
+  topics: TrendForecastTopic[];
+}
+
 export interface TrendForecastResponse {
+  /** Set when listScope is "mine": the strongest topics of each profile field, so that no field hides the others. */
+  highlights?: TrendForecastHighlight[];
+  /** Names of the topics fieldSummary refers to, by id: they need not be in `topics`. */
+  summaryTopicNames?: Record<string, string>;
+  /** Same as TrendsOverview.listScope. Narrows topics and researchDirections; ranks, subfields and fieldSummary stay scope-wide. */
+  listScope?: TrendListScope;
   runId: string;
   scopeVersion: string;
   decisionYear: number;

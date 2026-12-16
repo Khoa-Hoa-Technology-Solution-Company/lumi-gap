@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { TREND_CITATION_BANDS, TREND_SIZE_BANDS } from "@trend/shared-types";
+import { TREND_CITATION_BANDS, TREND_SIZE_BANDS, parseTopicNames } from "@trend/shared-types";
 
 const csvListSchema = z.preprocess(
   (value) => {
@@ -32,6 +32,12 @@ const topicPageSchema = {
   /** Only topics whose name, field or subfield contains this text (case-insensitive). */
   q: z.string().trim().max(100).optional(),
 };
+
+/** With scope=mine: one field of the profile instead of all of them (a name from GET /trends/my-fields). */
+const personalFieldSchema = z.string().trim().min(1).max(200).optional();
+
+/** "mine" lists only the topics of the caller's academic profile (trend.profile-scope.ts). */
+const listScopeSchema = z.enum(["all", "mine"]).optional();
 
 const trendFacetFiltersSchema = {
   paperKinds: csvListSchema,
@@ -69,6 +75,8 @@ export const TrendsOverviewQuerySchema = z
       },
       z.array(z.enum(TREND_SIZE_BANDS)).max(3).optional(),
     ),
+    scope: listScopeSchema,
+    field: personalFieldSchema,
     ...topicPageSchema,
     ...trendFacetFiltersSchema,
   })
@@ -110,20 +118,21 @@ export type TopicTrendQuery = z.infer<typeof TopicTrendQuerySchema>;
 
 const { topics: _compareTopicsFilter, ...compareFacetFilters } = trendFacetFiltersSchema;
 
-export const TrendCompareQuerySchema = TopicTrendQuerySchema.and(
-  z.object({
+/** `topics` is the list being compared (joinTopicNames), not the taxonomy filter of the other queries, so this is not an intersection with TopicTrendQuerySchema. */
+export const TrendCompareQuerySchema = z
+  .object({
+    topicId: z.string().trim().min(1).max(80).optional(),
+    yearFrom: z.coerce.number().int().min(1900).max(2100).optional(),
+    yearTo: z.coerce.number().int().min(1900).max(2100).optional(),
+    ...compareFacetFilters,
     topics: z
       .string()
-      .transform((s) =>
-        s
-          .split(",")
-          .map((x) => x.trim())
-          .filter(Boolean),
-      )
+      .transform((value) => parseTopicNames(value))
       .pipe(z.array(z.string().min(1)).min(2).max(5)),
-    ...compareFacetFilters,
-  }),
-);
+  })
+  .refine((q) => q.yearFrom === undefined || q.yearTo === undefined || q.yearFrom <= q.yearTo, {
+    message: "yearFrom must be <= yearTo",
+  });
 
 export type TrendCompareQuery = z.infer<typeof TrendCompareQuerySchema>;
 
@@ -212,6 +221,8 @@ export const TrendForecastQuerySchema = z.object({
   lang: z.enum(["vi", "en"]).default("vi"),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   includeFlagged: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
+  scope: listScopeSchema,
+  field: personalFieldSchema,
 });
 
 export type TrendForecastQuery = z.infer<typeof TrendForecastQuerySchema>;

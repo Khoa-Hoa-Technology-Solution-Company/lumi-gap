@@ -1,5 +1,5 @@
 import type { TrendCandidateStrata, TrendClassification, TrendGranularity, TrendPeriodWindow, TrendTopicTaxonomy } from "@trend/shared-types";
-import { openAlexGet, openAlexGroupBy, shortId, type OpenAlexGroup } from "./trend.openalex-client.js";
+import { isOpenAlexRefreshing, openAlexGet, openAlexGroupBy, shortId, type OpenAlexGroup } from "./trend.openalex-client.js";
 import { datesClause, withScope, type OpenAlexScope } from "./trend.openalex-scope.js";
 import { isItScopeSubfield, itScopeApplicationChunks, itScopeTopics, itScopeWorkClauses, itScopeYearCounts, scopeLayerOf, topicYearCounts } from "./trend.scope.js";
 import { benjaminiHochberg } from "./trend.statistics.js";
@@ -289,9 +289,24 @@ export async function buildShareTopics(plainFilter: string, periods: AnalysisPer
  *
  * `plainFilter` is the non-taxonomy part of the Data Scope (work types, ...).
  * Requests: one yearly series per topic and one per subfield chunk of the scope,
- * over a fixed span, so the cached series serve every window.
+ * over a fixed span, so the cached series serve every window. The overview and
+ * the comparison of one page ask for the same topics at the same time, so
+ * concurrent calls share one computation (a cache refresh always runs its own).
  */
-export async function buildScopeShareTopics(plainFilter: string, periods: AnalysisPeriod[]): Promise<ShareTopic[]> {
+export function buildScopeShareTopics(plainFilter: string, periods: AnalysisPeriod[]): Promise<ShareTopic[]> {
+  if (isOpenAlexRefreshing()) return computeScopeShareTopics(plainFilter, periods);
+  const key = JSON.stringify([plainFilter, periods.map((period) => [period.key, period.complete])]);
+  let pending = scopeShareInFlight.get(key);
+  if (!pending) {
+    pending = computeScopeShareTopics(plainFilter, periods).finally(() => scopeShareInFlight.delete(key));
+    scopeShareInFlight.set(key, pending);
+  }
+  return pending;
+}
+
+const scopeShareInFlight = new Map<string, Promise<ShareTopic[]>>();
+
+async function computeScopeShareTopics(plainFilter: string, periods: AnalysisPeriod[]): Promise<ShareTopic[]> {
   const topics = await itScopeTopics();
   const [population, series] = await Promise.all([itScopeYearCounts(plainFilter), topicYearCounts(topics.map((topic) => topic.id), plainFilter)]);
   const totals = periods.map((period) => population.get(Number(period.key)) ?? 0);

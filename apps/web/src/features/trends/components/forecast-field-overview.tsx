@@ -19,7 +19,7 @@ export interface ForecastFieldOverviewProps {
 export function ForecastFieldOverview({ data, t, canFocusTopic, onFocusTopic, canExploreSubfield, onExploreSubfield }: ForecastFieldOverviewProps) {
   // Runs stored before the field overview existed (or an older API) have neither field.
   const summary = data.fieldSummary ?? null;
-  const names = new Map(data.topics.map((topic) => [topic.topicId, topic.topicName]));
+  const names = new Map([...Object.entries(data.summaryTopicNames ?? {}), ...data.topics.map((topic) => [topic.topicId, topic.topicName] as const)]);
   return (
     <section aria-labelledby="forecast-overview-heading" className="space-y-4 rounded-xl border border-border bg-card p-5 shadow-sm" data-testid="forecast-overview">
       <h3 id="forecast-overview-heading" className="text-base font-medium text-foreground">{t("forecast.overviewTitle")}</h3>

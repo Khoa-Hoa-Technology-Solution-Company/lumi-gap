@@ -51,6 +51,7 @@ import { trendScopeStrings } from "./trend-scope";
 import { trendVerdictStrings } from "./trend-verdict";
 import { trendResearchLinkStrings } from "./trend-research-links";
 import { researchBriefStrings } from "./research-briefs";
+import { trendPersonalStrings } from "./trend-personal";
 import { trendPeriodsStrings } from "./trend-periods";
 import { redesignShellStrings } from "./redesign-shell";
 import { redesignTrendsStrings } from "./redesign-trends";
@@ -122,6 +123,7 @@ export const en = {
   ...trendScopeStrings,
   ...trendResearchLinkStrings,
   ...researchBriefStrings,
+  ...trendPersonalStrings,
   ...trendPeriodsStrings,
   ...redesignShellStrings,
   ...redesignTrendsStrings,

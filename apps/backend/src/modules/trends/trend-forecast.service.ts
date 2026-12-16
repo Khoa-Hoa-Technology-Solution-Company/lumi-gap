@@ -5,7 +5,7 @@
  * no OpenAlex or LLM call. See docs/superpowers/specs/2026-12-07-trend-forecast-design.md.
  */
 import type { Prisma } from "../../generated/prisma/client.js";
-import type { TrendForecastExplanation, TrendForecastFieldSummary, TrendForecastLanguage, TrendForecastResearchDirection, TrendForecastResponse, TrendForecastSignals, TrendForecastSubfieldStat, TrendForecastTopic, TrendForecastTrackRecord } from "@trend/shared-types";
+import type { TrendForecastExplanation, TrendForecastFieldSummary, TrendForecastLanguage, TrendForecastResearchDirection, TrendForecastResponse, TrendForecastSignals, TrendForecastSubfieldStat, TrendForecastTopic, TrendPersonalGroup, TrendForecastTrackRecord } from "@trend/shared-types";
 import { env } from "../../config/env.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
@@ -283,7 +283,7 @@ export const trendForecastService = {
     return { runId: run.id, directions: directions.length, computed, skipped, budgetExhausted: false };
   },
 
-  async latest(language: TrendForecastLanguage, limit: number, includeFlagged = true): Promise<TrendForecastResponse | null> {
+  async latest(language: TrendForecastLanguage, limit: number, includeFlagged = true, onlyTopicIds?: readonly string[], groups?: readonly TrendPersonalGroup[]): Promise<TrendForecastResponse | null> {
     const prisma = getPrisma();
     const run = await prisma.trendForecastRun.findFirst({ where: { status: "completed" }, orderBy: { createdAt: "desc" } });
     if (!run) return null;
@@ -295,7 +295,10 @@ export const trendForecastService = {
     const options = (run.options ?? {}) as { labelTop?: number };
     const labelTop = typeof options.labelTop === "number" ? options.labelTop : 0.1;
     const track = (run.trackRecord ?? {}) as Partial<TrendForecastTrackRecord>;
-    const topics: TrendForecastTopic[] = [...ranked.slice(0, take), ...flagged].map((topic) => {
+    // Ranks and probabilities are those of the whole scope; a personal list only leaves topics out.
+    const only = onlyTopicIds ? new Set(onlyTopicIds) : null;
+    const listed = (rows: typeof ranked) => (only ? rows.filter((row) => only.has(row.topicId.toUpperCase())) : rows);
+    const toTopic = (topic: (typeof ranked)[number]): TrendForecastTopic => {
       const stored = (topic.explanations ?? {}) as Partial<Record<TrendForecastLanguage, TrendForecastExplanation>>;
       return {
         rank: topic.rank,
@@ -309,7 +312,10 @@ export const trendForecastService = {
         flagged: topic.flagged,
         explanation: stored[language] ?? null,
       };
-    });
+    };
+    const topics = [...listed(ranked).slice(0, take), ...listed(flagged)].map(toTopic);
+    const fieldSummary = ((run.fieldSummary ?? {}) as Partial<Record<TrendForecastLanguage, TrendForecastFieldSummary>>)[language] ?? null;
+    const summaryIds = new Set((fieldSummary?.themes ?? []).flatMap((theme) => theme.topicIds));
     return {
       runId: run.id,
       scopeVersion: run.scopeVersion,
@@ -328,13 +334,35 @@ export const trendForecastService = {
         eceCalibrated: track.eceCalibrated ?? null,
       },
       subfields: (Array.isArray(run.subfieldStats) ? run.subfieldStats : []) as unknown as TrendForecastSubfieldStat[],
-      fieldSummary: ((run.fieldSummary ?? {}) as Partial<Record<TrendForecastLanguage, TrendForecastFieldSummary>>)[language] ?? null,
-      researchDirections: directionsWithCoverage(ranked, language),
+      fieldSummary,
+      summaryTopicNames: Object.fromEntries([...ranked, ...flagged].filter((row) => summaryIds.has(row.topicId)).map((row) => [row.topicId, row.topicName])),
+      ...(groups ? { highlights: pickHighlights(groups, ranked).map(({ field, rows }) => ({ field, topics: rows.map(toTopic) })) } : {}),
+      researchDirections: directionsWithCoverage(ranked, language, only ? listed(ranked) : ranked),
       topics,
       generatedAt: (run.completedAt ?? run.createdAt).toISOString(),
     };
   },
 };
+
+const HIGHLIGHTS_PER_FIELD = 3;
+
+/**
+ * The best-ranked topics of each field. A topic of several fields goes to the smallest one, where it says most;
+ * a field left with nothing that way still shows its own best topics. `ranked` is in rank order.
+ */
+export function pickHighlights<T extends { topicId: string }>(groups: readonly TrendPersonalGroup[], ranked: readonly T[]): Array<{ field: string; rows: T[] }> {
+  const taken = new Set<string>();
+  const picked = new Map<TrendPersonalGroup, T[]>();
+  for (const group of [...groups].sort((a, b) => a.topicIds.length - b.topicIds.length)) {
+    const ids = new Set(group.topicIds);
+    const own = ranked.filter((row) => ids.has(row.topicId.toUpperCase()));
+    const free = own.filter((row) => !taken.has(row.topicId));
+    const rows = (free.length > 0 ? free : own).slice(0, HIGHLIGHTS_PER_FIELD);
+    for (const row of rows) taken.add(row.topicId);
+    picked.set(group, rows);
+  }
+  return groups.map((group) => ({ field: group.name, rows: picked.get(group) ?? [] }));
+}
 
 /** Keeps the latest FORECAST_RUNS_KEPT runs (and the one just written); a run still "running" elsewhere is left alone. */
 async function pruneOldRuns(currentRunId: string): Promise<void> {
@@ -346,10 +374,13 @@ async function pruneOldRuns(currentRunId: string): Promise<void> {
 
 type StoredForecastTopic = { topicId: string; topicName: string; subfieldName: string | null; flagged: boolean; probability: number; outlook: string; signals: unknown; coverage: unknown };
 
-/** Research directions of a run with the topic's probability, the lens coverage, the lens median and the two-axis label. */
-export function directionsWithCoverage(ranked: readonly StoredForecastTopic[], language: TrendForecastLanguage): TrendForecastResearchDirection[] {
+/**
+ * Research directions of a run with the topic's probability, the lens coverage, the lens median and the two-axis label.
+ * `listed` narrows the topics that get a direction; the medians always come from the directions of the whole run.
+ */
+export function directionsWithCoverage(ranked: readonly StoredForecastTopic[], language: TrendForecastLanguage, listed: readonly StoredForecastTopic[] = ranked): TrendForecastResearchDirection[] {
   const byTopic = new Map(ranked.map((topic) => [topic.topicId, topic]));
-  const base = buildForecastResearchDirections(ranked.map((topic) => ({ ...topic, signals: topic.signals as unknown as TrendForecastSignals })), language).map((direction) => {
+  const build = (topics: readonly StoredForecastTopic[]) => buildForecastResearchDirections(topics.map((topic) => ({ ...topic, signals: topic.signals as unknown as TrendForecastSignals })), language).map((direction) => {
     const topic = byTopic.get(direction.topicId);
     return {
       ...direction,
@@ -358,8 +389,9 @@ export function directionsWithCoverage(ranked: readonly StoredForecastTopic[], l
       coverage: (topic ? storedCoverage(topic.coverage)[direction.kind] : undefined) ?? null,
     };
   });
+  const base = build(ranked);
   const medians = lensMedians(base);
-  return base.map((direction) => {
+  return (listed === ranked ? base : build(listed)).map((direction) => {
     const lensMedianCoverage = medians.get(direction.kind) ?? null;
     return { ...direction, lensMedianCoverage, opportunity: opportunityLabel(direction.outlook, direction.coverage, lensMedianCoverage) };
   });

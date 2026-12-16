@@ -54,6 +54,11 @@ export function withOpenAlexRefresh<T>(fn: () => Promise<T>): Promise<T> {
   return refreshScope.run(true, fn);
 }
 
+/** Whether the caller runs inside withOpenAlexRefresh. */
+export function isOpenAlexRefreshing(): boolean {
+  return refreshScope.getStore() === true;
+}
+
 export function isOpenAlexBudgetAvailable(): boolean {
   return Date.now() >= budgetExhaustedUntil;
 }

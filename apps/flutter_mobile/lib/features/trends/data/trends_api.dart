@@ -350,8 +350,8 @@ class TrendingTopic {
   final TrendTopicTaxonomy? taxonomy;
 
   /// The API's verdict; ranking and labels come from here only.
-  /// [TrendClassification.none] when the API sent none (compare items and
-  /// topic candidates are not tested).
+  /// [TrendClassification.none] when the API sent none (topic candidates are
+  /// not tested; compare items use [TopicComparisonItem.testedClassification]).
   final TrendClassification classification;
 
   /// Where the topic stands among topics of its size; null when the API sent none.
@@ -890,6 +890,7 @@ class TopicComparisonItem extends TrendingTopic {
     required super.yearlyBreakdown,
     super.taxonomy,
     this.citationTrend = const [],
+    this.testedClassification,
   });
 
   factory TopicComparisonItem.fromJson(Map<String, dynamic> json) =>
@@ -909,9 +910,15 @@ class TopicComparisonItem extends TrendingTopic {
             .whereType<Map<String, dynamic>>()
             .map(YearlyCitationMetric.fromJson)
             .toList(),
+        testedClassification: json['classification'] is Map<String, dynamic>
+            ? TrendClassification.fromJson(json['classification'])
+            : null,
       );
 
   final List<YearlyCitationMetric> citationTrend;
+
+  /// The verdict the compare API sent; null when the topic was not tested.
+  final TrendClassification? testedClassification;
 }
 
 class TrendTopicCandidatesResponse {
@@ -1188,10 +1195,7 @@ class TrendsApi {
     TrendScopeFilters scopeFilters = const TrendScopeFilters(),
   }) async {
     final queryParameters = <String, dynamic>{
-      'topics': topics
-          .map((topic) => topic.trim())
-          .where((topic) => topic.isNotEmpty)
-          .join(','),
+      'topics': joinTopicNames(topics),
       ...scopeFilters.toQuery(),
     };
     if (yearFrom != null) queryParameters['yearFrom'] = yearFrom;
@@ -1318,6 +1322,15 @@ class TrendsApi {
         .toList();
   }
 }
+
+/// Topic names as one comma-separated parameter. A comma inside a name
+/// ("FinTech, Crowdfunding, Digital Finance") is written %2C and % is written
+/// %25, as in `joinTopicNames` of packages/shared-types/src/trend.ts.
+String joinTopicNames(List<String> names) => names
+    .map((name) => name.trim())
+    .where((name) => name.isNotEmpty)
+    .map((name) => name.replaceAll('%', '%25').replaceAll(',', '%2C'))
+    .join(',');
 
 String? _csv(List<String> values) {
   final cleaned = values

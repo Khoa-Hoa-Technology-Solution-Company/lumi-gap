@@ -197,9 +197,9 @@ const overviewInFlight = new Map<string, Promise<TrendsOverviewResult>>();
  * unset fields, the topic scope version, and the current year, which moves the default window and the last
  * complete year.
  */
-export function trendOverviewCacheKey(query: TrendsOverviewQuery, now = new Date()): string {
+export function trendOverviewCacheKey(query: TrendsOverviewQuery, now = new Date(), onlyTopicIds?: readonly string[]): string {
   const normalized = Object.fromEntries(Object.entries(query).filter(([, value]) => value !== undefined).sort(([a], [b]) => a.localeCompare(b)));
-  return `trends:overview:${IT_SCOPE_VERSION}:v2:${hashKey({ query: normalized, year: now.getFullYear() })}`;
+  return `trends:overview:${IT_SCOPE_VERSION}:v3:${hashKey({ query: normalized, year: now.getFullYear(), ...(onlyTopicIds ? { onlyTopicIds } : {}) })}`;
 }
 
 /** Internal user id of a token subject (UUID or migrated legacy id), or null when there is no such user. */
@@ -216,14 +216,16 @@ export const trendService = {
    * TREND_OVERVIEW_CACHE_TTL_SECONDS and concurrent misses share one computation. A local fallback (OpenAlex out of
    * budget or down) and a failure are not cached, so the next request tries OpenAlex again. Without Redis every
    * request computes, as before.
+   * `onlyTopicIds` (sorted) keeps only these topics in the list, after every topic was tested. It sends no further
+   * OpenAlex request, and people with the same fields share one cached page.
    */
-  async overview(query: TrendsOverviewQuery): Promise<TrendsOverviewResult> {
-    const key = trendOverviewCacheKey(query);
+  async overview(query: TrendsOverviewQuery, onlyTopicIds?: readonly string[]): Promise<TrendsOverviewResult> {
+    const key = trendOverviewCacheKey(query, new Date(), onlyTopicIds);
     const cached = await cache.get<TrendsOverviewResult>(key);
     if (cached) return cached;
     let pending = overviewInFlight.get(key);
     if (!pending) {
-      pending = preferOpenAlex("overview", () => getOpenAlexTrendsOverview(query), () => getPostgresTrendsOverview(query))
+      pending = preferOpenAlex("overview", () => getOpenAlexTrendsOverview(query, onlyTopicIds), () => getPostgresTrendsOverview(query, { onlyTopicIds }))
         .then(async (result) => {
           // The shape a cached answer has (and the response always had): dates as strings, no undefined fields.
           const plain = JSON.parse(JSON.stringify(result)) as TrendsOverviewResult;

@@ -1,4 +1,4 @@
-import type { TrendForecastResearchDirection } from "@trend/shared-types";
+import { joinTopicNames, type TrendForecastResearchDirection } from "@trend/shared-types";
 
 export interface TrendYearWindow {
   yearFrom?: number;
@@ -32,7 +32,7 @@ export function getTopicActionTargets(topic: string, window?: TrendYearWindow, o
     trends: build("/trends", {}),
     search: build("/home", { q: topic }),
     gaps: build("/research-gaps", { topic, ...id }),
-    compare: build("/trends", { tab: "compare", compare: topic }),
+    compare: build("/trends", { tab: "compare", compare: joinTopicNames([topic]) }),
     explain: build("/trends", { tab: "topics", focus: topic, ...(openalexTopicId ? { focusTopicId: openalexTopicId } : {}) }),
     report: build("/reports", { topic, create: "true" }),
   };

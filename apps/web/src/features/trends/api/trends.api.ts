@@ -1,3 +1,4 @@
+import { joinTopicNames } from "@trend/shared-types";
 import type {
   PublicationTrend,
   TrendExplanationHistoryResponse,
@@ -9,6 +10,8 @@ import type {
   TrendForecastLanguage,
   TrendForecastResponse,
   TrendGranularity,
+  TrendListScope,
+  TrendPersonalScope,
   TrendPeriodWindow,
   TrendPeriodsOverview,
   TrendSizeBand,
@@ -21,6 +24,10 @@ import { api } from "@/services/api-client";
 import { API_ROUTES } from "@/constants";
 
 export interface TrendsOverviewParams {
+  /** "mine" = only the topics of the caller's academic profile. */
+  scope?: TrendListScope;
+  /** With scope "mine": only this field of the profile. */
+  field?: string;
   yearFrom?: number;
   yearTo?: number;
   limit?: number;
@@ -70,6 +77,8 @@ export interface TrendEmergingParams {
 export interface TrendForecastParams {
   lang: TrendForecastLanguage;
   limit?: number;
+  scope?: TrendListScope;
+  field?: string;
 }
 
 export interface TrendTopicCandidatesParams extends Omit<TrendsOverviewParams, "sortBy" | "verdict" | "offset"> {
@@ -148,9 +157,14 @@ export const trendsApi = {
     });
     return res.data.data;
   },
+  /** The trend topics the caller's academic profile stands for. */
+  async myFields(): Promise<TrendPersonalScope> {
+    const res = await api.get(API_ROUTES.trends.myFields);
+    return res.data.data;
+  },
   async compare(params: TrendCompareParams): Promise<TrendCompareResponse> {
     const res = await api.get("/trends/compare", {
-      params: { ...params, topics: params.topics.join(",") },
+      params: { ...params, topics: joinTopicNames(params.topics) },
       paramsSerializer: { serialize: serializeTrendParams },
     });
     return res.data.data;

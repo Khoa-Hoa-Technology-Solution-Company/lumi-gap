@@ -3,12 +3,17 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { parseTopicNames } from "@trend/shared-types";
+import { getTopicActionTargets } from "@/features/trends/trend-navigation";
 import { I18nProvider } from "@/i18n";
 import { loadDictionary } from "@/i18n/locales";
+import { useAuthStore } from "@/stores/auth-store";
 import { TrendsPage } from "../trends";
 
 const mocks = vi.hoisted(() => ({
   overview: vi.fn(),
+  personal: vi.fn(),
+  forecastScope: vi.fn(),
   emergingMounted: vi.fn(),
 }));
 
@@ -20,6 +25,7 @@ const OVERVIEW = {
 
 vi.mock("@/features/trends/hooks/use-trends", () => ({
   useTrendsOverview: mocks.overview,
+  useTrendPersonalScope: mocks.personal,
   useTrendCompare: () => ({}),
   useTrendRelationships: () => ({}),
   useExplainTrend: () => ({}),
@@ -27,8 +33,9 @@ vi.mock("@/features/trends/hooks/use-trends", () => ({
 }));
 
 vi.mock("@/features/trends/components/forecast-tab", () => ({
-  ForecastTab: (props: { onViewEvidence: (topic: string, id: string) => void; onToggleCompare: (topic: string) => void; compareTopics: string[] }) => (
+  ForecastTab: (props: { scope?: string; onViewEvidence: (topic: string, id: string) => void; onToggleCompare: (topic: string) => void; compareTopics: string[] }) => (
     <div>
+      {mocks.forecastScope(props.scope)}
       <button type="button" onClick={() => props.onViewEvidence("Graph learning", "T10012")}>evidence</button>
       {["A", "B", "C", "D"].map((name) => <button key={name} type="button" onClick={() => props.onToggleCompare(name)}>toggle {name}</button>)}
       <output data-testid="picked">{props.compareTopics.join(",")}</output>
@@ -104,11 +111,14 @@ beforeEach(() => {
   mocks.overview.mockReset();
   mocks.overview.mockReturnValue({ data: OVERVIEW, isLoading: false, isFetching: false, isError: false, isPlaceholderData: false });
   mocks.emergingMounted.mockReset();
+  mocks.forecastScope.mockReset().mockReturnValue(null);
+  mocks.personal.mockReset().mockReturnValue({ data: undefined });
 });
 
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  useAuthStore.setState({ user: null });
   window.localStorage.removeItem("lumigap.uiLanguage");
 });
 
@@ -202,9 +212,102 @@ describe("trends page journey", () => {
     expect(params().get("focus")).toBeNull();
   });
 
+  it("opens a topic whose name contains commas as one compared topic, and keeps it in the URL", async () => {
+    const name = "FinTech, Crowdfunding, Digital Finance";
+    await open(getTopicActionTargets(name).compare);
+    expect(container.querySelector('[data-testid="compare-topics"]')?.textContent).toBe(name);
+    expect(parseTopicNames(params().get("compare"))).toEqual([name]);
+  });
+
+  it("applies the chosen sort to the Compare candidates but keeps the Topics cards in verdict order", async () => {
+    await open("/trends?tab=topics&sortBy=total");
+    expect(mocks.overview).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: "trend" }), expect.any(Object));
+    await click("compare row");
+    expect(mocks.overview).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: "total" }), expect.any(Object));
+  });
+
   it("the Topics tab compare action still opens Compare", async () => {
     await open("/trends?tab=topics");
     await click("compare row");
     expect(params().get("tab")).toBe("compare");
+  });
+});
+
+describe("trends for the reader's own fields", () => {
+  const MATCHED = { status: "matched", fields: ["Cybersecurity", "Code Review"], unmatched: ["Chemistry"], topicIds: ["T10400"], groups: [{ name: "Cybersecurity", topicIds: ["T10400"] }, { name: "Code Review", topicIds: ["T10260"] }] };
+  const signIn = () => useAuthStore.setState({ user: { id: "u1", role: "user" } as never });
+  const bar = () => container.querySelector<HTMLElement>('[data-testid="trends-scope-bar"]');
+  const radio = (label: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="radio"]')).find((el) => el.textContent === label)!;
+  const requestedScope = () => mocks.overview.mock.lastCall?.[0]?.scope;
+
+  it("starts signed-in readers on their fields, names them, and keeps the URL clean", async () => {
+    signIn();
+    mocks.personal.mockReturnValue({ data: MATCHED });
+    await open("/trends");
+    expect(radio("My fields").getAttribute("aria-checked")).toBe("true");
+    expect(bar()!.textContent).toContain("Cybersecurity, Code Review");
+    expect(bar()!.textContent).toContain("Chemistry");
+    expect(bar()!.querySelector("a")!.getAttribute("href")).toBe("/profile");
+    expect(mocks.forecastScope).toHaveBeenLastCalledWith("mine");
+    expect(requestedScope()).toBe("mine");
+    expect(search()).toBe("");
+  });
+
+  it("switches to all of IT and keeps that choice in the URL", async () => {
+    signIn();
+    mocks.personal.mockReturnValue({ data: MATCHED });
+    await open("/trends?tab=topics");
+    await act(async () => { radio("All IT").click(); });
+    expect(requestedScope()).toBeUndefined();
+    expect(params().get("scope")).toBe("all");
+    await act(async () => { radio("My fields").click(); });
+    expect(requestedScope()).toBe("mine");
+    expect(params().has("scope")).toBe(false);
+  });
+
+  it("narrows every tab to one field, keeps it in the URL, and drops a field that left the profile", async () => {
+    signIn();
+    mocks.personal.mockReturnValue({ data: MATCHED });
+    await open("/trends?tab=topics");
+    const chip = (label: string) => Array.from(bar()!.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")).find((el) => el.textContent === label)!;
+    expect(chip("All my fields").getAttribute("aria-pressed")).toBe("true");
+    await act(async () => { chip("Code Review").click(); });
+    expect(mocks.overview.mock.lastCall?.[0]).toMatchObject({ scope: "mine", field: "Code Review" });
+    expect(params().get("field")).toBe("Code Review");
+    await act(async () => { radio("All IT").click(); });
+    expect(params().has("field")).toBe(false);
+    await act(async () => { root.unmount(); });
+    root = createRoot(container);
+    await open("/trends?tab=topics&field=Chemistry");
+    expect(mocks.overview.mock.lastCall?.[0].field).toBeUndefined();
+    expect(params().has("field")).toBe(false);
+  });
+
+  it("follows the filter of a link instead of the profile, until the reader picks their fields", async () => {
+    signIn();
+    mocks.personal.mockReturnValue({ data: MATCHED });
+    await open("/trends?tab=topics&subfieldIds=1702");
+    expect(radio("All IT").getAttribute("aria-checked")).toBe("true");
+    expect(requestedScope()).toBeUndefined();
+    await act(async () => { radio("My fields").click(); });
+    expect(requestedScope()).toBe("mine");
+    expect(params().has("subfieldIds")).toBe(false);
+  });
+
+  it("says why all of IT is shown when the profile has no IT topics", async () => {
+    signIn();
+    mocks.personal.mockReturnValue({ data: { status: "too_few", fields: [], unmatched: ["Chemistry"], topicIds: [] } });
+    await open("/trends");
+    expect(radio("All IT").getAttribute("aria-checked")).toBe("true");
+    expect(radio("My fields").disabled).toBe(true);
+    expect(bar()!.textContent).toContain("Trends covers IT only");
+  });
+
+  it("shows no switch to anonymous readers and asks for the whole scope", async () => {
+    await open("/trends");
+    expect(bar()).toBeNull();
+    expect(mocks.personal).toHaveBeenLastCalledWith(false);
+    expect(mocks.forecastScope).toHaveBeenLastCalledWith("all");
+    expect(requestedScope()).toBeUndefined();
   });
 });

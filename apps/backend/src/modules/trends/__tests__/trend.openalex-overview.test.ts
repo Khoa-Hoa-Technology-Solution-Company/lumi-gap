@@ -1,3 +1,4 @@
+import { joinTopicNames } from "@trend/shared-types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const client = vi.hoisted(() => ({
@@ -14,12 +15,13 @@ vi.mock("../trend.openalex-client.js", async (importOriginal) => ({
 const evidence = vi.hoisted(() => ({ openAlexKeywordCounts: vi.fn() }));
 vi.mock("../trend.evidence.js", () => evidence);
 
-const prisma = vi.hoisted(() => ({ paperTopic: { findMany: vi.fn(async () => []) } }));
+const prisma = vi.hoisted(() => ({ paperTopic: { findFirst: vi.fn(async () => null), findMany: vi.fn(async () => []) } }));
 vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => prisma }));
 
+import { getOpenAlexCompare } from "../trend.openalex-detail.js";
 import { getOpenAlexTrendsOverview } from "../trend.openalex-overview.js";
 import { IT_SCOPE_VERSION, itScopeWorkClauses } from "../trend.scope.js";
-import { TrendsOverviewQuerySchema } from "../dto/trends.schema.js";
+import { TrendCompareQuerySchema, TrendsOverviewQuerySchema } from "../dto/trends.schema.js";
 
 const YEARS = [2016, 2017, 2018, 2019, 2020, 2021];
 const each = (value: number) => new Map(YEARS.map((year) => [year, value]));
@@ -149,6 +151,16 @@ describe("getOpenAlexTrendsOverview", () => {
     expect(flat!.classification.verdict).toBe("stable");
     // BH runs over every tested topic of the scope (T3 too), so q ≥ p.
     expect(rising!.classification.qValue!).toBeGreaterThanOrEqual(rising!.classification.mannKendall!.pValue);
+  });
+
+  it("a personal topic list leaves topics out without changing their verdicts, the totals or the requests", async () => {
+    const full = await getOpenAlexTrendsOverview(query());
+    const fullRequests = allFilters().sort();
+    vi.clearAllMocks();
+    const mine = await getOpenAlexTrendsOverview(query(), ["T2"]);
+    expect(mine.topics).toEqual([full.topics.find((topic) => topic.topic === "Flat topic")]);
+    expect(mine).toMatchObject({ testedTopicCount: 1, fastestRising: null, verdictCounts: { rising: 0, stable: 1 }, totalPapersInWindow: full.totalPapersInWindow, facets: full.facets });
+    expect(allFilters().sort()).toEqual(fullRequests);
   });
 
   it("lists small topics when minPapers allows them", async () => {
@@ -303,5 +315,56 @@ describe("getOpenAlexTrendsOverview", () => {
   it("lets OpenAlex errors propagate so the caller can fall back to local data", async () => {
     client.openAlexGroupBy.mockRejectedValue(new Error("OpenAlex 503"));
     await expect(getOpenAlexTrendsOverview(query())).rejects.toThrow("OpenAlex 503");
+  });
+});
+
+describe("getOpenAlexCompare verdicts", () => {
+  const outside = { ...entity("T9"), display_name: "Outside topic", subfield: { id: "https://openalex.org/subfields/9999", display_name: "Elsewhere" } };
+  const compare = (topics: string[]) => getOpenAlexCompare(TrendCompareQuerySchema.parse({ topics: joinTopicNames(topics), yearFrom: "2016", yearTo: "2021" }));
+
+  beforeEach(() => {
+    client.openAlexGet.mockImplementation(async (_path: string, params: Record<string, string>) => {
+      const search = params.filter!.startsWith("display_name.search:") ? params.filter!.slice("display_name.search:".length) : null;
+      if (search !== null) return { results: [...["T1", "T2", "T3", "T4"].map(entity), outside].filter((row) => row.display_name === search) };
+      return { results: params.filter!.includes("1702") ? ["T1", "T2", "T3", "T4"].map(entity) : [] };
+    });
+  });
+
+  it("gives a compared topic the same verdict as the overview, whatever page the overview lists", async () => {
+    const overview = await getOpenAlexTrendsOverview(query());
+    const result = (await compare(["Flat topic", "Rising topic"]))!;
+    expect(result.topics.map((topic) => topic.classification?.verdict)).toEqual(["stable", "rising"]);
+    for (const topic of overview.topics) expect(result.topics.find((row) => row.topic === topic.topic)!.classification).toEqual(topic.classification);
+  });
+
+  it("gives no verdict to a topic outside the scope, and tests nothing when every topic is outside", async () => {
+    const mixed = (await compare(["Rising topic", "Outside topic"]))!;
+    expect(mixed.topics[0]!.classification?.verdict).toBe("rising");
+    expect(mixed.topics[1]).not.toHaveProperty("classification");
+
+    const scopeSeries = () => client.openAlexYearCounts.mock.calls.filter((call) => String(call[0]).endsWith(SPAN)).length;
+    client.openAlexYearCounts.mockClear();
+    client.openAlexGet.mockImplementation(async (_path: string, params: Record<string, string>) => ({
+      results: [outside, { ...outside, id: "https://openalex.org/T8", display_name: "Outside two" }].filter((row) => params.filter!.endsWith(row.display_name!)),
+    }));
+    const none = (await compare(["Outside topic", "Outside two"]))!;
+    expect(none.topics.every((topic) => topic.classification === undefined)).toBe(true);
+    expect(scopeSeries()).toBe(0);
+  });
+
+  it("still compares when the verdicts cannot be computed", async () => {
+    client.openAlexYearCounts.mockImplementation(async (filter: string) => {
+      if (filter.endsWith(SPAN)) throw new Error("OpenAlex 503");
+      return yearCounts(filter);
+    });
+    const result = (await compare(["Rising topic", "Flat topic"]))!;
+    expect(result.topics).toHaveLength(2);
+    expect(result.topics[0]).not.toHaveProperty("classification");
+  });
+
+  it("shares one test run between an overview and a comparison requested together", async () => {
+    await Promise.all([getOpenAlexTrendsOverview(query()), compare(["Rising topic", "Flat topic"])]);
+    const series = client.openAlexYearCounts.mock.calls.map((call) => String(call[0])).filter((filter) => filter.endsWith(SPAN));
+    expect(series).toHaveLength(new Set(series).size);
   });
 });

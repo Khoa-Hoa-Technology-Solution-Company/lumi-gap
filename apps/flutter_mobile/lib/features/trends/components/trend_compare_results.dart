@@ -26,8 +26,8 @@ class TrendCompareResults extends StatefulWidget {
   final TrendCompareResponse result;
 
   /// The verdict of a topic from the overview list, by name; null when the
-  /// topic is not in it. The compare API itself sends no verdict, as on the
-  /// web, so none is assumed.
+  /// topic is not in it. Only used when the compare API sent no verdict for
+  /// the topic.
   final TrendClassification? Function(String topic) classificationOf;
   final ValueChanged<String> onSearch;
   final ValueChanged<String> onExplain;
@@ -217,7 +217,8 @@ class _TrendCompareResultsState extends State<TrendCompareResults> {
             padding: const EdgeInsets.only(bottom: 12),
             child: _TopicCard(
               topic: topics[i],
-              classification: widget.classificationOf(topics[i].topic),
+              classification: topics[i].testedClassification ??
+                  widget.classificationOf(topics[i].topic),
               color: LumiChart.seriesAt(i),
               onSearch: () => widget.onSearch(topics[i].topic),
               onExplain: () => widget.onExplain(topics[i].topic),
@@ -317,7 +318,7 @@ class _TopicCard extends StatelessWidget {
           if (classification == null) ...[
             const SizedBox(height: 8),
             Text(
-              context.t('No verdict: this topic is not in the overview list'),
+              context.t('No verdict: this topic was not tested for a trend'),
               style: theme.textTheme.bodySmall
                   ?.copyWith(color: lumi.foregroundSecondary),
             ),

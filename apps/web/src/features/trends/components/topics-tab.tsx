@@ -1,8 +1,8 @@
-import React, { useMemo, useState, type ReactNode } from "react";
+import React, { useMemo, type ReactNode } from "react";
 import { ResponsiveContainer, Area, AreaChart } from "recharts";
 import type { TrendSizeBand, TrendingTopic, TrendsOverview, YearlyCount } from "@trend/shared-types";
 import { type RisingKeywordRow, type TrendBarChartDatum } from "./trends-shared.components";
-import { formatSigned, getTopRisingTopic, sortTopics, type TrendSortKey } from "../../../pages/trends.insights";
+import { formatSigned, getTopRisingTopic, type TrendSortKey } from "../../../pages/trends.insights";
 import { SizeBandFilter, TopicCrossLabels } from "./size-band-filter";
 import { TrendIntro, TrendVerdictBadge, formatRelativeChange } from "./trend-verdict-badge";
 import { formatNumber } from "@/utils";
@@ -43,7 +43,9 @@ interface TopicsTabProps {
   data: TrendsOverview;
   barChartData: TrendBarChartDatum[];
   keywordsData: RisingKeywordRow[];
+  /** Order of the topic table; the server sorts every tested topic, not only the loaded pages. */
   sortBy: TrendSortKey;
+  setSortBy: (value: TrendSortKey) => void;
   navigate: (path: string) => void;
   getTopicTrendTarget: (topic: string) => string;
   getRisingKeywordTarget: (keyword: string) => string;
@@ -81,6 +83,7 @@ export function TopicsTab({
   barChartData,
   keywordsData,
   sortBy,
+  setSortBy,
   navigate,
   getTopicTrendTarget,
   selectedTopics,
@@ -99,6 +102,7 @@ export function TopicsTab({
   const verdictCaption = useVerdictListCaption();
   const topicPages = useTrendsOverviewPages({
     ...overviewParams,
+    sortBy,
     limit: VERDICT_PAGE_SIZE,
     ...(verdictFilter === "all" ? {} : { verdict: verdictFilter }),
   });
@@ -123,6 +127,7 @@ export function TopicsTab({
       : `/reports?create=true&topic=${encodeURIComponent(topic)}&query=${encodeURIComponent(`Analyze research trends and gaps for ${topic}`)}`;
   };
 
+  const personal = data.listScope === "mine";
   const strongestTopic = useMemo(() => getTopRisingTopic(data.topics ?? []), [data.topics]);
 
   const earlyKeyword = useMemo(() => {
@@ -139,15 +144,10 @@ export function TopicsTab({
     return [...weak].sort((a, b) => b.shift.z - a.shift.z)[0];
   }, [keywordsData]);
 
-  // 2. State & Logic cho Quick Sort nội bộ
-  const [localSortBy, setLocalSortBy] = useState<TrendSortKey>(sortBy);
-
-  // Before the first page arrives, show the overview's own top topics.
-  const sortedTopics = useMemo(() => {
-    const rows: Array<Pick<TrendingTopic, "topic" | "taxonomy" | "totalPapers" | "classification" | "crossTopic">> =
-      topicPages.data ? pagedTopics : verdictFilter === "all" ? barChartData : [];
-    return sortTopics(rows, localSortBy);
-  }, [topicPages.data, pagedTopics, barChartData, verdictFilter, localSortBy]);
+  // Rows keep the server order. Before the first page arrives, show the overview's own top topics; they are in
+  // verdict order, so they only stand in for that sort.
+  const sortedTopics: Array<Pick<TrendingTopic, "topic" | "taxonomy" | "totalPapers" | "classification" | "crossTopic">> =
+    topicPages.data ? pagedTopics : verdictFilter === "all" && sortBy === "trend" ? barChartData : [];
 
   // 3. Logic cho các nút hành động
   const handleCompare = (topic: string) => {
@@ -217,7 +217,7 @@ export function TopicsTab({
         </div>
 
         {/* 2. Top section: What should I read next? */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className={`grid grid-cols-1 gap-6 ${personal ? "" : "md:grid-cols-3"}`}>
           {/* Card 1: Strongest Topic */}
           <div className="relative overflow-hidden bg-primary-soft border border-border rounded-xl p-5 flex flex-col justify-between shadow-[0_4px_12px_rgba(0,0,0,0.02)] hover:shadow-md transition-all duration-300 group select-none">
             <div className="space-y-3.5 relative z-10">
@@ -259,6 +259,8 @@ export function TopicsTab({
             )}
           </div>
 
+          {/* Cards 2 and 3 are keywords of all of Computer Science: the same for every reader, so not shown for "my fields". */}
+          {!personal && <>
           {/* Card 2: Early Keyword */}
           <div className="relative overflow-hidden bg-sage-soft border border-border rounded-xl p-5 flex flex-col justify-between shadow-[0_4px_12px_rgba(0,0,0,0.02)] hover:shadow-md transition-all duration-300 group select-none">
             <div className="space-y-3.5 relative z-10">
@@ -334,6 +336,7 @@ export function TopicsTab({
               </button>
             )}
           </div>
+          </>}
         </div>
 
         <TrendIntro className="rounded-xl border border-border bg-surface-2 px-4 py-2" />
@@ -355,7 +358,7 @@ export function TopicsTab({
                   </p>
                 </div>
                 <span className="text-[9px] bg-primary-soft text-primary border border-border px-2 py-1 rounded font-medium uppercase tracking-wider">
-                  {t("Active sort")}: {localSortBy === "total" ? t("Total papers") : t("Trend")}
+                  {t("Active sort")}: {sortBy === "total" ? t("Total papers") : t("Trend")}
                 </span>
               </div>
               <VerdictFilterChips
@@ -368,7 +371,7 @@ export function TopicsTab({
               <SizeBandFilter className="mt-2" value={sizeBands} onChange={setSizeBands} cutoffs={data.crossTopic?.bandCutoffs} />
             </div>
 
-            <div id="trend-topic-table" className="flex-1 overflow-x-auto select-text scroll-mt-24">
+            <div id="trend-topic-table" aria-busy={topicPages.isPlaceholderData} className={`flex-1 overflow-x-auto select-text scroll-mt-24 transition-opacity ${topicPages.isPlaceholderData ? "opacity-50" : ""}`}>
               <table className="w-full min-w-[880px] text-sm text-left">
                 <thead className="text-xs text-muted-foreground uppercase bg-surface-2 border-b border-border select-none">
                   <tr>
@@ -376,12 +379,12 @@ export function TopicsTab({
                     <th className="px-4 py-3 font-semibold min-w-[260px] whitespace-nowrap">Topic</th>
                     <th
                       className="px-3 py-3 font-semibold cursor-pointer transition-colors hover:text-primary dark:hover:text-blue-400 text-left whitespace-nowrap min-w-[190px]"
-                      onClick={() => setLocalSortBy("trend")}
-                      aria-sort={localSortBy === "trend" ? "descending" : "none"}
+                      onClick={() => setSortBy("trend")}
+                      aria-sort={sortBy === "trend" ? "descending" : "none"}
                     >
                       <span className="inline-flex items-center gap-1 whitespace-nowrap">
                         {t("Trend")}
-                        {localSortBy === "trend" ? (
+                        {sortBy === "trend" ? (
                           <ArrowDown className="w-3.5 h-3.5 text-primary" />
                         ) : (
                           <ArrowUpDown className="w-3.5 h-3.5 text-foreground-2" />
@@ -403,12 +406,12 @@ export function TopicsTab({
                     </th>
                     <th
                       className="px-3 py-3 font-semibold cursor-pointer transition-colors hover:text-primary dark:hover:text-blue-400 text-right whitespace-nowrap min-w-[90px]"
-                      onClick={() => setLocalSortBy("total")}
-                      aria-sort={localSortBy === "total" ? "descending" : "none"}
+                      onClick={() => setSortBy("total")}
+                      aria-sort={sortBy === "total" ? "descending" : "none"}
                     >
                       <span className="inline-flex items-center gap-1 justify-end w-full whitespace-nowrap">
                         {t("Papers")}
-                        {localSortBy === "total" ? (
+                        {sortBy === "total" ? (
                           <ArrowDown className="w-3.5 h-3.5 text-primary" />
                         ) : (
                           <ArrowUpDown className="w-3.5 h-3.5 text-foreground-2" />
@@ -557,7 +560,7 @@ export function TopicsTab({
             <div className="p-5 pb-4 border-b border-border select-none">
               <h3 className="text-base font-medium text-foreground">Emerging Keywords</h3>
               <p className="text-xs text-muted-foreground mt-0.5 font-medium">
-                {t("Keywords whose share of papers changed between two periods. Click icons to act.")}
+                {t("Keywords whose share of papers changed between two periods. Click icons to act.")}{personal ? ` ${t("Trends scope keywords note")}` : ""}
               </p>
             </div>
 

@@ -4,10 +4,10 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
   type TrendForecastLanguage,
-  type TrendForecastOutlook,
   type TrendForecastResponse,
   type TrendForecastSignalKey,
   type TrendForecastTopic,
+  type TrendListScope,
 } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { useI18n, type UiLanguageCode } from "@/i18n";
@@ -15,36 +15,22 @@ import type { TranslateForecast } from "@/i18n/locales/trend-forecast/en";
 import { useAuthStore } from "@/stores/auth-store";
 import { formatNumber } from "@/utils";
 import { ForecastFieldOverview } from "./forecast-field-overview";
+import { ForecastHighlights } from "./forecast-highlights";
 import { useCreateResearchBrief } from "@/features/research-briefs/hooks/use-research-briefs";
 import { englishCoverageTranslate } from "../coverage-format";
-import { TIE_NOTE_MIN_GROUP, probabilityTies, tiedWithOthers } from "../forecast-format";
+import { OUTLOOK_LABELS, OUTLOOK_STYLE, TIE_NOTE_MIN_GROUP, formatForecastProbability, formatSignedPct, probabilityTies, tiedWithOthers } from "../forecast-format";
 import { ForecastResearchDirections, briefPendingKey, type CoverageTranslate, type ForecastBriefActions, type ForecastTrendActions } from "./forecast-research-directions";
 import { TextList } from "./forecast-text-list";
 import { useRefreshTrendForecast, useTrendForecast } from "../hooks/use-trends";
 
-/** Probability as a whole percent, kept inside 1-99 so the model never claims certainty. */
-export function formatForecastProbability(probability: number): string {
-  return `${Math.min(99, Math.max(1, Math.round(probability * 100)))}%`;
-}
-
-export function formatSignedPct(value: number): string {
-  const rounded = Math.round(value);
-  return `${rounded > 0 ? "+" : ""}${rounded}%`;
-}
-
-const OUTLOOK_LABELS = {
-  likely: "forecast.outlookLikely",
-  possible: "forecast.outlookPossible",
-  unlikely: "forecast.outlookUnlikely",
-} as const;
-
-const OUTLOOK_STYLE: Record<TrendForecastOutlook, string> = {
-  likely: "bg-verdict-rising/15 text-verdict-rising",
-  possible: "bg-verdict-saturated/15 text-verdict-saturated",
-  unlikely: "bg-surface-3 text-foreground-2",
-};
+export { formatForecastProbability, formatSignedPct };
 
 export interface ForecastTabProps {
+  /** "mine" lists only the topics of the reader's academic profile. */
+  scope?: TrendListScope;
+  /** With scope "mine": the one profile field shown; empty for all of them. */
+  field?: string;
+  onFieldChange?: (field: string) => void;
   /** Opens the Topics tab on a direction's topic. */
   onViewEvidence?: (topicName: string, topicId: string) => void;
   /** Topic names picked for the comparison. */
@@ -53,11 +39,11 @@ export interface ForecastTabProps {
 }
 
 /** "Forecast" tab: statistical forecast of which topics will grow fastest. Mounted only while the tab is open. */
-export function ForecastTab({ onViewEvidence, compareTopics, onToggleCompare }: ForecastTabProps = {}) {
+export function ForecastTab({ scope = "all", field = "", onFieldChange, onViewEvidence, compareTopics, onToggleCompare }: ForecastTabProps = {}) {
   const { language, t } = useI18n();
   const lang: TrendForecastLanguage = language === "vi" ? "vi" : "en";
   const isAdmin = useAuthStore((state) => state.user?.role === "admin");
-  const query = useTrendForecast(lang);
+  const query = useTrendForecast(lang, scope, field);
   const refresh = useRefreshTrendForecast();
   const navigate = useNavigate();
   const createBrief = useCreateResearchBrief();
@@ -109,6 +95,7 @@ export function ForecastTab({ onViewEvidence, compareTopics, onToggleCompare }: 
       queued={refresh.isSuccess}
       brief={brief}
       trend={trend}
+      onFieldChange={onFieldChange}
     />
   );
 }
@@ -131,10 +118,12 @@ export interface ForecastPanelProps {
   brief?: ForecastBriefActions;
   /** Present when the page can open a topic's evidence or comparison. */
   trend?: ForecastTrendActions;
+  /** Present when the page can narrow the list to one field of the profile. */
+  onFieldChange?: (field: string) => void;
 }
 
 /** Presentational part of the tab, without the request, so it can be rendered with a given response. */
-export function ForecastPanel({ language, t, tc, data, isLoading, isError, onRetry, onRefresh, refreshing, queued, brief, trend }: ForecastPanelProps) {
+export function ForecastPanel({ language, t, tc, data, isLoading, isError, onRetry, onRefresh, refreshing, queued, brief, trend, onFieldChange }: ForecastPanelProps) {
   return (
     <div className="space-y-5" data-testid="forecast-tab" data-no-i18n>
       {onRefresh && (
@@ -161,7 +150,7 @@ export function ForecastPanel({ language, t, tc, data, isLoading, isError, onRet
           <span>{t("forecast.loading")}</span>
         </div>
       ) : data ? (
-        <ForecastContent data={data} t={t} tc={tc} language={language} brief={brief} trend={trend} />
+        <ForecastContent data={data} t={t} tc={tc} language={language} brief={brief} trend={trend} onFieldChange={onFieldChange} />
       ) : data === null ? (
         <p role="status" className="rounded-xl border border-border bg-surface-2 p-4 text-sm text-foreground-2">{t("forecast.empty")}</p>
       ) : null}
@@ -175,7 +164,8 @@ function formatDate(iso: string, language: UiLanguageCode, timeZone?: string): s
   return date.toLocaleDateString(language, { year: "numeric", month: "short", day: "numeric", timeZone });
 }
 
-function ForecastContent({ data, t, tc, language, brief, trend }: { data: TrendForecastResponse; t: TranslateForecast; tc?: CoverageTranslate; language: UiLanguageCode; brief?: ForecastBriefActions; trend?: ForecastTrendActions }) {
+function ForecastContent({ data, t, tc, language, brief, trend, onFieldChange }: { data: TrendForecastResponse; t: TranslateForecast; tc?: CoverageTranslate; language: UiLanguageCode; brief?: ForecastBriefActions; trend?: ForecastTrendActions; onFieldChange?: (field: string) => void }) {
+  const personal = data.listScope === "mine";
   const ranked = data.topics.filter((topic) => !topic.flagged);
   const flagged = data.topics.filter((topic) => topic.flagged);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -190,6 +180,23 @@ function ForecastContent({ data, t, tc, language, brief, trend }: { data: TrendF
     setOpenId(topicId);
     setTimeout(() => document.getElementById(`forecast-topic-${topicId}`)?.scrollIntoView?.({ behavior: "smooth", block: "center" }), 0);
   };
+  const translate = tc ?? englishCoverageTranslate;
+  const highlights = personal ? data.highlights ?? [] : [];
+  const overview = (
+    <ForecastFieldOverview
+      data={data}
+      t={t}
+      canFocusTopic={(id) => rankedIds.has(id)}
+      onFocusTopic={focusTopic}
+      canExploreSubfield={(name) => researchSubfields.has(name)}
+      onExploreSubfield={(name) => exploreSubfield(name)}
+    />
+  );
+  const rankedTable = personal && ranked.length === 0 ? (
+    <p role="status" className="rounded-xl border border-border bg-surface-2 p-4 text-sm text-foreground-2">{translate("Trends scope forecast empty")}</p>
+  ) : (
+    <RankedTable topics={ranked} t={t} tc={translate} language={language} openId={openId} onOpenChange={setOpenId} brief={brief} />
+  );
   const exploreSubfield = (subfield: string) => {
     setResearchSubfield(subfield);
     const section = document.getElementById("forecast-research-directions");
@@ -211,14 +218,19 @@ function ForecastContent({ data, t, tc, language, brief, trend }: { data: TrendF
           </p>
         </div>
       </div>
-      <ForecastFieldOverview
-        data={data}
-        t={t}
-        canFocusTopic={(id) => rankedIds.has(id)}
-        onFocusTopic={focusTopic}
-        canExploreSubfield={(name) => researchSubfields.has(name)}
-        onExploreSubfield={exploreSubfield}
-      />
+      {/* The overview is about all of IT: first for the whole scope, folded away below the reader's own fields. */}
+      {!personal && overview}
+      {highlights.some((item) => item.topics.length > 0) && (
+        <ForecastHighlights
+          highlights={highlights}
+          t={t}
+          tc={translate}
+          canFocusTopic={(id) => rankedIds.has(id)}
+          onFocusTopic={focusTopic}
+          onFieldChange={highlights.length > 1 ? onFieldChange : undefined}
+        />
+      )}
+      {personal && rankedTable}
       <ForecastResearchDirections
         key={data.runId}
         directions={researchDirections}
@@ -233,8 +245,20 @@ function ForecastContent({ data, t, tc, language, brief, trend }: { data: TrendF
         horizonEndYear={data.decisionYear + data.horizon}
       />
       <TrackRecordCard data={data} t={t} />
-      <RankedTable topics={ranked} t={t} tc={tc ?? englishCoverageTranslate} language={language} openId={openId} onOpenChange={setOpenId} brief={brief} />
+      {!personal && rankedTable}
       {flagged.length > 0 && <FlaggedSection topics={flagged} t={t} />}
+      {personal && (
+        <details className="group space-y-3" data-testid="forecast-all-it">
+          <summary className="flex cursor-pointer list-none items-start gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+            <ChevronRight className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden="true" />
+            <span className="min-w-0">
+              <span className="block text-base font-medium text-foreground">{translate("Trends overview all IT title")}</span>
+              <span className="block text-xs text-muted-foreground">{translate("Trends overview all IT hint")}</span>
+            </span>
+          </summary>
+          {overview}
+        </details>
+      )}
     </>
   );
 }
