@@ -91,10 +91,10 @@ export function useTrendEmerging(params: TrendEmergingParams, enabled = true) {
 }
 
 /** Latest forecast run in the given language; null data means no run yet. */
-export function useTrendForecast(lang: TrendForecastLanguage, scope: TrendListScope = "all") {
+export function useTrendForecast(lang: TrendForecastLanguage, scope: TrendListScope = "all", field = "") {
   return useQuery({
-    queryKey: ["trendForecast", lang, scope],
-    queryFn: () => trendsApi.getForecast({ lang, limit: 50, ...(scope === "mine" ? { scope } : {}) }),
+    queryKey: ["trendForecast", lang, scope, field],
+    queryFn: () => trendsApi.getForecast({ lang, limit: 50, ...(scope === "mine" ? { scope, ...(field ? { field } : {}) } : {}) }),
     staleTime: 10 * 60 * 1000,
   });
 }

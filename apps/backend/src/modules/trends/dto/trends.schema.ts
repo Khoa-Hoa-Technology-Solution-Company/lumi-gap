@@ -33,6 +33,9 @@ const topicPageSchema = {
   q: z.string().trim().max(100).optional(),
 };
 
+/** With scope=mine: one field of the profile instead of all of them (a name from GET /trends/my-fields). */
+const personalFieldSchema = z.string().trim().min(1).max(200).optional();
+
 /** "mine" lists only the topics of the caller's academic profile (trend.profile-scope.ts). */
 const listScopeSchema = z.enum(["all", "mine"]).optional();
 
@@ -73,6 +76,7 @@ export const TrendsOverviewQuerySchema = z
       z.array(z.enum(TREND_SIZE_BANDS)).max(3).optional(),
     ),
     scope: listScopeSchema,
+    field: personalFieldSchema,
     ...topicPageSchema,
     ...trendFacetFiltersSchema,
   })
@@ -218,6 +222,7 @@ export const TrendForecastQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   includeFlagged: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
   scope: listScopeSchema,
+  field: personalFieldSchema,
 });
 
 export type TrendForecastQuery = z.infer<typeof TrendForecastQuerySchema>;

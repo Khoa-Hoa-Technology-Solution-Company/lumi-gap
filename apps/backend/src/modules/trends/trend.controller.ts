@@ -1,4 +1,4 @@
-import type { TrendListScope } from "@trend/shared-types";
+import type { TrendListScope, TrendPersonalGroup } from "@trend/shared-types";
 import type { NextFunction, Request, Response } from "express";
 import { TREND_FORECAST_JOB, trendForecastQueue } from "../../infrastructure/queue.js";
 import { trendForecastService } from "./trend-forecast.service.js";
@@ -21,10 +21,13 @@ import {
 } from "./dto/trends.schema.js";
 
 /** Topics to keep for scope=mine, and the scope the answer really has; nothing for a request that did not ask. */
-async function personalList(scope: TrendListScope | undefined, subject: string | undefined): Promise<{ onlyTopicIds?: string[]; listScope?: TrendListScope }> {
+async function personalList(scope: TrendListScope | undefined, field: string | undefined, subject: string | undefined): Promise<{ onlyTopicIds?: string[]; groups?: TrendPersonalGroup[]; listScope?: TrendListScope }> {
   if (scope !== "mine") return {};
   const personal = await getPersonalScope(subject);
-  return personal.status === "matched" ? { onlyTopicIds: personal.topicIds, listScope: "mine" } : { listScope: "all" };
+  if (personal.status !== "matched") return { listScope: "all" };
+  // A field that left the profile since the page was opened shows all of the caller's fields again.
+  const group = field ? personal.groups.find((item) => item.name === field) : undefined;
+  return { onlyTopicIds: group?.topicIds ?? personal.topicIds, groups: group ? [group] : personal.groups, listScope: "mine" };
 }
 
 /**
@@ -40,8 +43,8 @@ export const trendController = {
       return;
     }
 
-    const { scope, ...query } = parsed.data;
-    const { onlyTopicIds, listScope } = await personalList(scope, req.user?.sub);
+    const { scope, field, ...query } = parsed.data;
+    const { onlyTopicIds, listScope } = await personalList(scope, field, req.user?.sub);
     const data = await trendService.overview(query, onlyTopicIds);
     res.json({ success: true, data: listScope ? { ...data, listScope } : data });
   },
@@ -187,8 +190,8 @@ export const trendController = {
       return;
     }
 
-    const { onlyTopicIds, listScope } = await personalList(parsed.data.scope, req.user?.sub);
-    const data = await trendForecastService.latest(parsed.data.lang, parsed.data.limit, parsed.data.includeFlagged, onlyTopicIds);
+    const { onlyTopicIds, groups, listScope } = await personalList(parsed.data.scope, parsed.data.field, req.user?.sub);
+    const data = await trendForecastService.latest(parsed.data.lang, parsed.data.limit, parsed.data.includeFlagged, onlyTopicIds, groups);
     res.json({ success: true, data: data && listScope ? { ...data, listScope } : data });
   },
 

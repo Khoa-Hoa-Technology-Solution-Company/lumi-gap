@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 const db = vi.hoisted(() => ({ trendForecastRun: { findFirst: vi.fn() }, trendForecastTopic: { findMany: vi.fn() } }));
 vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => db }));
 
-import { trendForecastService } from "../trend-forecast.service.js";
+import { pickHighlights, trendForecastService } from "../trend-forecast.service.js";
 
 const row = (rank: number, flagged = false) => ({
   topicId: `T${rank}`, topicName: `Topic ${rank}`, subfieldName: "Software", rank, flagged, probability: 1 - rank / 100, rawProbability: 0.5, outlook: "likely", explanations: {},
@@ -33,4 +33,24 @@ it("gives the caller's topics their own research directions, against the medians
   expect(full.researchDirections.length).toBeGreaterThan(0);
   expect(mine.researchDirections.map((direction) => direction.topicId)).toEqual(["T7", "T8"]);
   expect(mine.researchDirections[0]!.lensMedianCoverage).toBe(full.researchDirections[0]!.lensMedianCoverage);
+});
+
+it("gives every field its own strongest topics, so that one field cannot fill the list", async () => {
+  const groups = [{ name: "AI", topicIds: ["T1", "T2", "T3", "T4", "T7"] }, { name: "SE", topicIds: ["T7", "T8"] }, { name: "None", topicIds: ["T99"] }];
+  const mine = (await trendForecastService.latest("en", 2, true, ["T1", "T2", "T3", "T4", "T7", "T8"], groups))!;
+  // T7 belongs to both and goes to the smaller field; T8 is listed although the limit cut it from the table.
+  expect(mine.highlights!.map(({ field, topics }) => [field, topics.map((topic) => topic.topicId)])).toEqual([["AI", ["T1", "T2", "T3"]], ["SE", ["T7", "T8"]], ["None", []]]);
+  expect((await trendForecastService.latest("en", 50))!.highlights).toBeUndefined();
+});
+
+it("repeats a topic rather than leaving a field empty", () => {
+  const picked = pickHighlights([{ name: "A", topicIds: ["T1"] }, { name: "B", topicIds: ["T1"] }], [{ topicId: "T1" }]);
+  expect(picked.map(({ rows }) => rows.length)).toEqual([1, 1]);
+});
+
+it("names the topics of the field summary, also those outside the caller's list", async () => {
+  const run = await db.trendForecastRun.findFirst();
+  db.trendForecastRun.findFirst.mockResolvedValue({ ...run, fieldSummary: { en: { language: "en", themes: [{ title: "x", text: "y", topicIds: ["T2", "T20", "T404"] }] } } });
+  const mine = (await trendForecastService.latest("en", 50, true, ["T7"], []))!;
+  expect(mine.summaryTopicNames).toEqual({ T2: "Topic 2", T20: "Topic 20" });
 });

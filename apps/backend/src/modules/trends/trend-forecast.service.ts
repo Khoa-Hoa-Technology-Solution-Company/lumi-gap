@@ -5,7 +5,7 @@
  * no OpenAlex or LLM call. See docs/superpowers/specs/2026-12-07-trend-forecast-design.md.
  */
 import type { Prisma } from "../../generated/prisma/client.js";
-import type { TrendForecastExplanation, TrendForecastFieldSummary, TrendForecastLanguage, TrendForecastResearchDirection, TrendForecastResponse, TrendForecastSignals, TrendForecastSubfieldStat, TrendForecastTopic, TrendForecastTrackRecord } from "@trend/shared-types";
+import type { TrendForecastExplanation, TrendForecastFieldSummary, TrendForecastLanguage, TrendForecastResearchDirection, TrendForecastResponse, TrendForecastSignals, TrendForecastSubfieldStat, TrendForecastTopic, TrendPersonalGroup, TrendForecastTrackRecord } from "@trend/shared-types";
 import { env } from "../../config/env.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
@@ -283,7 +283,7 @@ export const trendForecastService = {
     return { runId: run.id, directions: directions.length, computed, skipped, budgetExhausted: false };
   },
 
-  async latest(language: TrendForecastLanguage, limit: number, includeFlagged = true, onlyTopicIds?: readonly string[]): Promise<TrendForecastResponse | null> {
+  async latest(language: TrendForecastLanguage, limit: number, includeFlagged = true, onlyTopicIds?: readonly string[], groups?: readonly TrendPersonalGroup[]): Promise<TrendForecastResponse | null> {
     const prisma = getPrisma();
     const run = await prisma.trendForecastRun.findFirst({ where: { status: "completed" }, orderBy: { createdAt: "desc" } });
     if (!run) return null;
@@ -298,7 +298,7 @@ export const trendForecastService = {
     // Ranks and probabilities are those of the whole scope; a personal list only leaves topics out.
     const only = onlyTopicIds ? new Set(onlyTopicIds) : null;
     const listed = (rows: typeof ranked) => (only ? rows.filter((row) => only.has(row.topicId.toUpperCase())) : rows);
-    const topics: TrendForecastTopic[] = [...listed(ranked).slice(0, take), ...listed(flagged)].map((topic) => {
+    const toTopic = (topic: (typeof ranked)[number]): TrendForecastTopic => {
       const stored = (topic.explanations ?? {}) as Partial<Record<TrendForecastLanguage, TrendForecastExplanation>>;
       return {
         rank: topic.rank,
@@ -312,7 +312,10 @@ export const trendForecastService = {
         flagged: topic.flagged,
         explanation: stored[language] ?? null,
       };
-    });
+    };
+    const topics = [...listed(ranked).slice(0, take), ...listed(flagged)].map(toTopic);
+    const fieldSummary = ((run.fieldSummary ?? {}) as Partial<Record<TrendForecastLanguage, TrendForecastFieldSummary>>)[language] ?? null;
+    const summaryIds = new Set((fieldSummary?.themes ?? []).flatMap((theme) => theme.topicIds));
     return {
       runId: run.id,
       scopeVersion: run.scopeVersion,
@@ -331,13 +334,35 @@ export const trendForecastService = {
         eceCalibrated: track.eceCalibrated ?? null,
       },
       subfields: (Array.isArray(run.subfieldStats) ? run.subfieldStats : []) as unknown as TrendForecastSubfieldStat[],
-      fieldSummary: ((run.fieldSummary ?? {}) as Partial<Record<TrendForecastLanguage, TrendForecastFieldSummary>>)[language] ?? null,
+      fieldSummary,
+      summaryTopicNames: Object.fromEntries([...ranked, ...flagged].filter((row) => summaryIds.has(row.topicId)).map((row) => [row.topicId, row.topicName])),
+      ...(groups ? { highlights: pickHighlights(groups, ranked).map(({ field, rows }) => ({ field, topics: rows.map(toTopic) })) } : {}),
       researchDirections: directionsWithCoverage(ranked, language, only ? listed(ranked) : ranked),
       topics,
       generatedAt: (run.completedAt ?? run.createdAt).toISOString(),
     };
   },
 };
+
+const HIGHLIGHTS_PER_FIELD = 3;
+
+/**
+ * The best-ranked topics of each field. A topic of several fields goes to the smallest one, where it says most;
+ * a field left with nothing that way still shows its own best topics. `ranked` is in rank order.
+ */
+export function pickHighlights<T extends { topicId: string }>(groups: readonly TrendPersonalGroup[], ranked: readonly T[]): Array<{ field: string; rows: T[] }> {
+  const taken = new Set<string>();
+  const picked = new Map<TrendPersonalGroup, T[]>();
+  for (const group of [...groups].sort((a, b) => a.topicIds.length - b.topicIds.length)) {
+    const ids = new Set(group.topicIds);
+    const own = ranked.filter((row) => ids.has(row.topicId.toUpperCase()));
+    const free = own.filter((row) => !taken.has(row.topicId));
+    const rows = (free.length > 0 ? free : own).slice(0, HIGHLIGHTS_PER_FIELD);
+    for (const row of rows) taken.add(row.topicId);
+    picked.set(group, rows);
+  }
+  return groups.map((group) => ({ field: group.name, rows: picked.get(group) ?? [] }));
+}
 
 /** Keeps the latest FORECAST_RUNS_KEPT runs (and the one just written); a run still "running" elsewhere is left alone. */
 async function pruneOldRuns(currentRunId: string): Promise<void> {

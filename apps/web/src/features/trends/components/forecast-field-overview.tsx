@@ -6,8 +6,6 @@ import { TextList } from "./forecast-text-list";
 const LIFT_BAR_CAP = 4;
 
 export interface ForecastFieldOverviewProps {
-  /** Shown under the title, e.g. that the overview is wider than the list below it. */
-  scopeNote?: string;
   data: TrendForecastResponse;
   t: TranslateForecast;
   /** True when the topic has a row in the ranked table that a chip can open. */
@@ -18,14 +16,13 @@ export interface ForecastFieldOverviewProps {
 }
 
 /** Field-level overview: AI synthesis (when present) and the per-subfield table. */
-export function ForecastFieldOverview({ data, t, scopeNote, canFocusTopic, onFocusTopic, canExploreSubfield, onExploreSubfield }: ForecastFieldOverviewProps) {
+export function ForecastFieldOverview({ data, t, canFocusTopic, onFocusTopic, canExploreSubfield, onExploreSubfield }: ForecastFieldOverviewProps) {
   // Runs stored before the field overview existed (or an older API) have neither field.
   const summary = data.fieldSummary ?? null;
-  const names = new Map(data.topics.map((topic) => [topic.topicId, topic.topicName]));
+  const names = new Map([...Object.entries(data.summaryTopicNames ?? {}), ...data.topics.map((topic) => [topic.topicId, topic.topicName] as const)]);
   return (
     <section aria-labelledby="forecast-overview-heading" className="space-y-4 rounded-xl border border-border bg-card p-5 shadow-sm" data-testid="forecast-overview">
       <h3 id="forecast-overview-heading" className="text-base font-medium text-foreground">{t("forecast.overviewTitle")}</h3>
-      {scopeNote && <p className="text-xs text-muted-foreground">{scopeNote}</p>}
       {summary ? (
         <div className="space-y-4">
           <p className="text-lg font-semibold leading-snug text-foreground" lang={summary.language}>{summary.headline}</p>

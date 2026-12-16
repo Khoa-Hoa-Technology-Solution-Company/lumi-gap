@@ -331,13 +331,25 @@ describe("trend entry points on a research direction", () => {
   });
 });
 
-it("says which parts of a forecast for the reader's own fields still cover all of IT", () => {
-  const render = (forecast: TrendForecastResponse) => renderToStaticMarkup(<MemoryRouter><ForecastPanel {...vietnamese} data={forecast} /></MemoryRouter>);
-  expect(render(makeForecast([makeTopic()]))).not.toContain("not only your fields");
-  const mine = render(makeForecast([makeTopic()], { listScope: "mine" }));
-  expect(mine).toContain("This overview covers all of IT, not only your fields.");
-  expect(mine).not.toContain("The latest forecast has no topics in your fields.");
-  expect(render(makeForecast([], { listScope: "mine" }))).toContain("The latest forecast has no topics in your fields.");
+it("opens a forecast for the reader's own fields with each field's strongest topics and folds the overview of all IT", () => {
+  const render = (forecast: TrendForecastResponse) => renderToStaticMarkup(<MemoryRouter><ForecastPanel {...vietnamese} data={forecast} onFieldChange={() => undefined} /></MemoryRouter>);
+  const all = render(makeForecast([makeTopic()]));
+  expect(all).not.toContain("forecast-highlights");
+  expect(all).not.toContain("<details");
+  const se = makeTopic({ topicId: "T9", topicName: "Software Testing", rank: 40 });
+  const mine = render(makeForecast([makeTopic(), se], { listScope: "mine", highlights: [{ field: "AI", topics: [makeTopic()] }, { field: "Software Engineering", topics: [se] }] }));
+  const at = (text: string) => mine.indexOf(text);
+  expect(at("Highlights in your fields")).toBeGreaterThan(0);
+  expect(at("Software Testing")).toBeLessThan(at('data-testid="forecast-all-it"'));
+  expect(at('data-testid="forecast-highlights"')).toBeLessThan(at("<table"));
+  expect(at('data-testid="forecast-overview"')).toBeGreaterThan(at("<details"));
+  expect(mine).toContain("View only Software Engineering");
+  expect(render(makeForecast([], { listScope: "mine", highlights: [{ field: "AI", topics: [] }] }))).toContain("The latest forecast has no topics in your fields.");
+});
+
+it("shows the name of a summary topic that is not in the list", () => {
+  const html = renderToStaticMarkup(<MemoryRouter><ForecastPanel {...vietnamese} data={makeForecast([], { listScope: "mine", summaryTopicNames: { T1: "Outside Topic" } })} /></MemoryRouter>);
+  expect(html).toContain("Outside Topic");
 });
 
 it("uses French interface labels while requesting the English forecast", async () => {
@@ -357,7 +369,7 @@ it("uses French interface labels while requesting the English forecast", async (
   try {
     await act(async () => root.render(<MemoryRouter><I18nProvider><ForecastTab /></I18nProvider></MemoryRouter>));
 
-    expect(forecastHooks.useTrendForecast).toHaveBeenCalledWith("en", "all");
+    expect(forecastHooks.useTrendForecast).toHaveBeenCalledWith("en", "all", "");
     expect(container.querySelector('table[aria-label="Tableau des prévisions de tendance"]')).toBeTruthy();
     expect(container.textContent).toContain("Fiabilité du modèle");
     expect(container.textContent).toContain("62 % des 10 premiers sujets");
