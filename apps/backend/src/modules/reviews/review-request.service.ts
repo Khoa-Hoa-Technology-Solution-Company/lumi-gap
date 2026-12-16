@@ -3,6 +3,8 @@ import { notificationText } from "../notifications/notification-messages.js";
 import { resolveCanonicalAvatarMap, resolveCanonicalAvatarUrl } from "../academic-profiles/canonical-avatar.js";
 import { createReviewNotification, dispatchReviewNotifications, reviewTeamRecipients } from "./review-notifications.js";
 import crypto from "node:crypto";
+import { withWorkspace } from "../projects/workspace-access.js";
+import { pdfStorageService } from "../../infrastructure/pdf-storage.service.js";
 import { assertAcademicRelationshipManager } from "../projects/academic-relationship-access.js";
 import { env } from "../../config/env.js";
 import type { AcademicReviewMode, ChangeReviewTemplateInput, CreateReviewRequestInput, ResubmitReviewRequestInput } from "@trend/shared-types";
@@ -358,27 +360,36 @@ export const reviewRequestService = {
     return { id: invitation.id, token, expiresAt: expiresAt.toISOString(), reviewerEmail };
   },
 
-  async reviewerCandidates(actorInput: string, query?: string, scope: { reportId?: string; submissionId?: string } = {}) {
+  async reviewerCandidates(actorInput: string, query?: string, scope: { reportId?: string; submissionId?: string; projectId?: string } = {}) {
     const actor = await resolveUser(actorInput);
     // Owners and active members of the artifact's project are rejected at request time, so do not offer them.
+    if (scope.projectId) await projectAccess(scope.projectId, actor.id);
     const scopedProjectId = scope.reportId
       ? (await getPrisma().report.findFirst({ where: whereId(scope.reportId), select: { projectId: true } }))?.projectId
-      : scope.submissionId ? (await getPrisma().submission.findFirst({ where: whereId(scope.submissionId), select: { projectId: true } }))?.projectId : null;
+      : scope.submissionId ? (await getPrisma().submission.findFirst({ where: whereId(scope.submissionId), select: { projectId: true } }))?.projectId : scope.projectId;
     const contributorIds = new Set<string>();
     if (scopedProjectId) {
       const [project, members, pastPeriods, endedMentors] = await Promise.all([
         getPrisma().project.findUnique({ where: { id: scopedProjectId }, select: { ownerId: true } }),
         getPrisma().projectMember.findMany({ where: { projectId: scopedProjectId, status: { in: ["ACTIVE", "REMOVED", "LEFT"] } }, select: { userId: true } }),
         getPrisma().projectMembershipPeriod.findMany({ where: { projectId: scopedProjectId }, select: { userId: true } }),
-        getPrisma().mentorRelationship.findMany({ where: { projectId: scopedProjectId, status: "ENDED" }, select: { mentorUserId: true } }),
+        getPrisma().mentorRelationship.findMany({ where: { projectId: scopedProjectId, status: scope.projectId ? { in: ["ACTIVE", "ENDED"] } : "ENDED" }, select: { mentorUserId: true } }),
       ]);
       if (project) contributorIds.add(project.ownerId);
       for (const member of members) contributorIds.add(member.userId);
       for (const period of pastPeriods) contributorIds.add(period.userId);
       for (const mentor of endedMentors) contributorIds.add(mentor.mentorUserId);
     }
+    const matchingUserIds = query
+      ? (await getPrisma().user.findMany({
+          where: { isActive: true, accountStatus: "ACTIVE", OR: [{ fullName: { contains: query, mode: "insensitive" } }, { institution: { contains: query, mode: "insensitive" } }] },
+          select: { id: true },
+        })).map(user => user.id)
+      : undefined;
     const capabilities = await getPrisma().academicProfile.findMany({
-      where: { academicRole: "LECTURER", roleVerificationStatus: "VERIFIED", positionStatus: "VERIFIED", academicRestrictionCaseId: null },
+      where: { academicRole: "LECTURER", roleVerificationStatus: "VERIFIED", positionStatus: "VERIFIED", academicRestrictionCaseId: null,
+        userId: { notIn: [actor.id, ...contributorIds], ...(matchingUserIds ? { in: matchingUserIds } : {}) },
+      },
       select: { userId: true }, take: 100,
     });
     const users = await getPrisma().user.findMany({
@@ -401,28 +412,21 @@ export const reviewRequestService = {
 
   async create(input: CreateReviewRequestInput, actorInput: string) {
     const actor = await resolveUser(actorInput);
-    const [submission, reviewer, version] = await Promise.all([
-      resolveSubmission(input, actor.id), resolveUser(input.reviewerId),
+    const source = input.manuscript;
+    if (source && (input.submissionId || input.revisionId || input.reportId || input.purpose !== "PEER_REVIEW")) {
+      throw AppError.badRequest("Select a single snapshot for independent review");
+    }
+    if (source) await projectAccess(source.projectId, actor.id);
+    const [reviewer, version] = await Promise.all([
+      resolveUser(input.reviewerId),
       getPrisma().reviewTemplateVersion.findFirst({ where: { ...whereId(input.templateVersionId), status: "PUBLISHED" } }),
     ]);
     if (!version) throw AppError.badRequest("Select a published review template version");
-    await assertTemplateAccess(version.templateId, actor.id, submission.projectId);
     if (reviewer.id === actor.id) throw AppError.conflict("You cannot review your own artifact");
     await assertPeerReviewer(reviewer.id);
-    await expireReviewRequests((await getPrisma().reviewRequest.findMany({ where: { submissionId: submission.id, status: "REQUESTED" }, select: { id: true } })).map(r => r.id));
-    const [membership, owned, duplicate] = await Promise.all([
-      getPrisma().projectMember.findUnique({ where: { projectId_userId: { projectId: submission.projectId, userId: reviewer.id } } }),
-      getPrisma().project.findFirst({ where: { id: submission.projectId, ownerId: reviewer.id } }),
-      getPrisma().reviewRequest.findFirst({
-        where: {
-          submissionId: submission.id, status: { in: ACTIVE_REQUEST_STATUSES },
-          id: { in: (await getPrisma().reviewerAssignment.findMany({ where: { reviewerId: reviewer.id, reviewRequestId: { not: null } }, select: { reviewRequestId: true } })).flatMap((item) => item.reviewRequestId ? [item.reviewRequestId] : []) },
-        },
-      }),
-    ]);
-    if (membership?.status === "ACTIVE" || owned) throw AppError.conflict("Project contributors cannot review this artifact");
-    if (duplicate) throw AppError.conflict("This reviewer already has an active request for this artifact");
-    const created = await getPrisma().$transaction(async (tx) => {
+
+    type Submission = Awaited<ReturnType<typeof resolveSubmission>>;
+    const invite = async (tx: Prisma.TransactionClient, submission: Submission, revisionId?: string) => {
       await lockReviewerAndSubmission(tx, reviewer.id, submission.id);
       await tx.$queryRaw`SELECT id FROM projects WHERE id = ${submission.projectId}::uuid FOR UPDATE`;
       await assertAcademicRelationshipManager(submission.projectId, actor.id, tx);
@@ -430,11 +434,11 @@ export const reviewRequestService = {
       if (await tx.reviewRequest.count({ where: { requesterId: actor.id, createdAt: { gt: new Date(Date.now() - 3600000) } } }) >= env.ACADEMIC_RELATIONSHIP_REQUEST_LIMIT) throw AppError.conflict("Academic review request limit reached; try later");
       const priorIds = (await tx.reviewerAssignment.findMany({ where: { submissionId: submission.id, reviewerId: reviewer.id, reviewRequestId: { not: null } }, select: { reviewRequestId: true } })).flatMap(r => r.reviewRequestId ? [r.reviewRequestId] : []);
       if (await tx.reviewRequest.findFirst({ where: { id: { in: priorIds }, status: { in: ["DECLINED", "CANCELLED"] }, updatedAt: { gt: cutoff } } })) throw AppError.conflict("Wait before requesting this reviewer again");
-      const mentorGuidance = input.purpose === "MENTOR_GUIDANCE" || Boolean(await tx.mentorRelationship.findFirst({where:{projectId:submission.projectId,mentorUserId:reviewer.id,status:"ACTIVE"}}));
+      const mentorGuidance = !source && (input.purpose === "MENTOR_GUIDANCE" || Boolean(await tx.mentorRelationship.findFirst({ where: { projectId: submission.projectId, mentorUserId: reviewer.id, status: "ACTIVE" } })));
       const legacy = mentorGuidance ? await tx.reviewerAssignment.findFirst({ where: { submissionId: submission.id, reviewerId: reviewer.id, reviewRequestId: null, anonymousCode: { startsWith: "mentor-" }, status: { in: ["assigned", "accepted"] } } }) : null;
       const liveSubmission = await assertReviewAdmission(tx, submission.id, reviewer.id, { mentorGuidance, excludeAssignmentId: legacy?.id });
       const mentorPolicy = mentorGuidance ? await acceptedMentorReviewPolicy(tx, submission.projectId, reviewer.id) : null;
-      const revision = await tx.submissionRevision.findFirst({ where: { id: input.revisionId ?? liveSubmission.currentRevisionId ?? "", submissionId: submission.id } });
+      const revision = await tx.submissionRevision.findFirst({ where: { id: revisionId ?? liveSubmission.currentRevisionId ?? "", submissionId: submission.id } });
       if (!revision) throw AppError.badRequest("Select a saved manuscript revision before requesting review");
       const formalReviewRequired = mentorGuidance && input.purpose !== "MENTOR_GUIDANCE";
       if (formalReviewRequired && mentorReviewScopeView(revision.reviewScope).mode === "EXCERPT") throw AppError.badRequest("Formal assessment requires the full manuscript");
@@ -476,9 +480,49 @@ export const reviewRequestService = {
         },
       }, tx);
       return { request, assignment, notification };
-    });
+    };
+
+    const send = async () => {
+      if (source) {
+        await assertTemplateAccess(version.templateId, actor.id, source.projectId);
+        const { sealManuscriptTx } = await import("../workspaces/manuscript.service.js");
+        let pdfUri: string | undefined;
+        try {
+          return await withWorkspace(source.projectId, actor.id, {
+            write: true, owner: true, accounts: [reviewer.id, ...source.authorIds], timeoutMs: 30000,
+          }, async context => {
+            const sealed = await sealManuscriptTx(context, source.manuscriptId, source.snapshotId, source.authorIds, {
+              checkId: source.checkId, onPdfStored: uri => { pdfUri = uri; },
+            });
+            const submission = await context.tx.submission.findUniqueOrThrow({ where: { id: sealed.submissionId } });
+            return invite(context.tx, submission, sealed.revisionId);
+          });
+        } catch (error) {
+          // Database rollback cannot discard the newly stored private PDF.
+          if (pdfUri) await pdfStorageService.deletePdf(pdfUri).catch(() => undefined);
+          throw error;
+        }
+      }
+      const submission = await resolveSubmission(input, actor.id);
+      await assertTemplateAccess(version.templateId, actor.id, submission.projectId);
+      await expireReviewRequests((await getPrisma().reviewRequest.findMany({ where: { submissionId: submission.id, status: "REQUESTED" }, select: { id: true } })).map(r => r.id));
+      const [membership, owned, duplicate] = await Promise.all([
+        getPrisma().projectMember.findUnique({ where: { projectId_userId: { projectId: submission.projectId, userId: reviewer.id } } }),
+        getPrisma().project.findFirst({ where: { id: submission.projectId, ownerId: reviewer.id } }),
+        getPrisma().reviewRequest.findFirst({
+          where: {
+            submissionId: submission.id, status: { in: ACTIVE_REQUEST_STATUSES },
+            id: { in: (await getPrisma().reviewerAssignment.findMany({ where: { reviewerId: reviewer.id, reviewRequestId: { not: null } }, select: { reviewRequestId: true } })).flatMap((item) => item.reviewRequestId ? [item.reviewRequestId] : []) },
+          },
+        }),
+      ]);
+      if (membership?.status === "ACTIVE" || owned) throw AppError.conflict("Project contributors cannot review this artifact");
+      if (duplicate) throw AppError.conflict("This reviewer already has an active request for this artifact");
+      return getPrisma().$transaction(tx => invite(tx, submission, input.revisionId));
+    };
+    const created = await send();
     await Promise.all([
-      auditService.log("REVIEW_REQUEST_CREATED", { userId: actor.id, targetTableName: "review_requests", targetRecordId: created.request.id, details: { submissionId: submission.id, reviewerId: reviewer.id, templateVersionId: version.id, mentorAccessId: created.assignment.mentorAccessId, revisionId: created.request.artifactRevisionId } }),
+      auditService.log("REVIEW_REQUEST_CREATED", { userId: actor.id, targetTableName: "review_requests", targetRecordId: created.request.id, details: { submissionId: created.request.submissionId, reviewerId: reviewer.id, templateVersionId: version.id, mentorAccessId: created.assignment.mentorAccessId, revisionId: created.request.artifactRevisionId } }),
       dispatchReviewNotifications([created.notification]),
     ]);
     return summary(created.request);

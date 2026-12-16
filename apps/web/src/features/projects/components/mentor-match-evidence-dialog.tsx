@@ -34,7 +34,61 @@ type Tab = typeof tabs[number];
 
 export function MentorMatchEvidenceDialog(props: MentorMatchEvidenceDialogProps) {
   const actor = useAuthStore(state => state.user?.id);
+  if (props.mentor.academicRelevance) return <RuleBasedMentorDetails {...props} />;
   return <MentorAssessment key={`${actor}:${props.projectId}:${props.mentor._id}`} {...props} />;
+}
+
+function RuleBasedMentorDetails({ mentor, canInvite = false, isShortlisted = false, shortlistFull = false, shortlistBusy = false, onToggleShortlist, onInvite, onClose }: MentorMatchEvidenceDialogProps) {
+  const { t, language } = useI18n();
+  const isVi = language === "vi";
+  const relevance = mentor.academicRelevance!;
+  const availability = comparisonAvailability(mentor);
+  const inviteAllowed = Boolean(onInvite) && comparisonCanInvite(mentor, canInvite);
+  const relevanceTitle = relevance.relevanceClass === "DIRECTLY_RELATED"
+    ? (isVi ? "Khớp chủ đề nghiên cứu" : "Research topic match")
+    : relevance.relevanceClass === "CLOSELY_RELATED"
+      ? (isVi ? "Chung chuyên ngành" : "Shared subfield")
+      : relevance.relevanceClass === "SAME_FIELD"
+        ? (isVi ? "Cùng lĩnh vực" : "Same field")
+        : (isVi ? "Chưa đủ căn cứ đối chiếu" : "No clear taxonomy match");
+  const linkedWorkSource = isVi ? "Chủ đề trong công trình gắn với danh tính xác minh" : "Topic in identity-linked work";
+  const profileSource = isVi ? "Giảng viên khai báo" : "Lecturer-declared profile";
+  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+    <DialogContent className="mentor-first-dialog" data-no-i18n>
+      <DialogHeader className="mentor-first-header">
+        <div className={`mentor-first-avatar ${getAvatarThemeClass(mentor._id)}`} aria-hidden="true"><AvatarImage src={mentor.avatarUrl} fallback={getLecturerInitials(mentor.fullName)} /></div>
+        <div className="mentor-first-identity">
+          <div className="mentor-first-name-row"><DialogTitle>{mentor.fullName}</DialogTitle>{mentor.verifiedLecturer && !isDemoLecturer(mentor) && <span className="mentor-first-verified"><BadgeCheck size={15} aria-hidden="true" />{t("Verified Lecturer")}</span>}</div>
+          <DialogDescription>{[mentor.positionTitle, mentor.institutionName].filter(Boolean).join(" · ") || (isVi ? "Chưa chia sẻ vị trí và đơn vị" : "Position and institution not shared")}</DialogDescription>
+          <div className="mentor-first-identity-meta"><span className="mentor-first-availability" data-state={availability}><span aria-hidden="true" />{comparisonAvailabilityLabel(availability, isVi)}</span>{isDemoLecturer(mentor) && <span>{isVi ? "Dữ liệu mẫu" : "Demo profile"}</span>}
+            <Link target="_blank" rel="noopener noreferrer" to={`/academics/${encodeURIComponent(mentor._id)}`}>{isVi ? "Xem hồ sơ học thuật" : "View academic profile"}<ArrowUpRight size={13} aria-hidden="true" /></Link>
+          </div>
+        </div>
+      </DialogHeader>
+      <section className="mentor-first-body space-y-5" aria-label={isVi ? "Căn cứ đối chiếu học thuật" : "Academic match evidence"}>
+        <div className="space-y-1.5">
+          <h3 className="text-sm font-semibold text-foreground">{isVi ? "Đối chiếu taxonomy" : "Taxonomy match"}</h3>
+          <p className="text-sm font-medium text-foreground">{relevanceTitle}</p>
+          {relevance.relevanceClass === "INSUFFICIENT_EVIDENCE" && <p className="text-sm leading-6 text-muted-foreground">{isVi ? "Chưa tìm thấy chủ đề, chuyên ngành hoặc lĩnh vực taxonomy khớp với dữ liệu chuyên môn hiện có." : "No matching taxonomy topic, subfield, or field was found in the available expertise data."}</p>}
+        </div>
+        {relevance.matchedTopics.length > 0 && <section className="space-y-2">
+          <h4 className="text-xs font-medium text-muted-foreground">{t("Matched topics")}</h4>
+          <ul className="space-y-2">{relevance.matchedTopics.map(topic => <li key={topic.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm"><span className="font-medium">{topic.name}</span><span className="text-xs text-muted-foreground">{[
+            ...(topic.sources.includes("PROFILE_DECLARATION") ? [profileSource] : []),
+            ...(topic.sources.includes("LINKED_PUBLICATION") ? [linkedWorkSource] : []),
+          ].join(" · ")}</span></li>)}</ul>
+        </section>}
+        {relevance.matchedSubfields.length > 0 && <section className="space-y-2"><h4 className="text-xs font-medium text-muted-foreground">{isVi ? "Chuyên ngành khớp" : "Matched subfields"}</h4><ul className="flex flex-wrap gap-2">{relevance.matchedSubfields.map(item => <li key={item.id} className="rounded-full border border-border px-3 py-1.5 text-sm">{item.name}</li>)}</ul></section>}
+        {relevance.matchedFields.length > 0 && <section className="space-y-2"><h4 className="text-xs font-medium text-muted-foreground">{isVi ? "Lĩnh vực khớp" : "Matched fields"}</h4><ul className="space-y-2">{relevance.matchedFields.map(field => <li key={field.id} className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm"><span>{field.name}</span><span className="text-xs text-muted-foreground">{field.matchType === "PRIMARY_FIELD_MATCH" ? (isVi ? "Lĩnh vực chính của dự án" : "Project primary field") : (isVi ? "Lĩnh vực liên quan của dự án" : "Related project field")}</span></li>)}</ul></section>}
+        <p className="border-t border-border pt-3 text-xs leading-5 text-muted-foreground">{isVi ? "Đây là đối chiếu giữa các mục taxonomy đã khai báo và chủ đề PaperTopic có gắn danh tính xác minh. Kết quả không đánh giá năng lực giảng dạy." : "This compares declared taxonomy entries and structured PaperTopic records with verified identity attribution. It does not rate teaching ability."}</p>
+      </section>
+      <footer className="mentor-first-footer">
+        {onToggleShortlist && <Button variant="ghost" size="sm" className="mentor-first-shortlist" disabled={shortlistBusy || (!isShortlisted && (shortlistFull || !comparisonCanInvite(mentor, true)))} onClick={() => onToggleShortlist(mentor)}>{isShortlisted ? <BookmarkCheck size={15} aria-hidden="true" /> : <Bookmark size={15} aria-hidden="true" />}{isVi ? (isShortlisted ? "Đã lưu cân nhắc" : "Lưu cân nhắc") : (isShortlisted ? "Saved" : "Save to shortlist")}</Button>}
+        <Button variant="outline" onClick={onClose}>{t("Close")}</Button>
+        {inviteAllowed && <Button onClick={() => { onClose(); onInvite?.(mentor); }}><Send size={15} aria-hidden="true" />{isVi ? "Mời hướng dẫn" : "Invite mentor"}</Button>}
+      </footer>
+    </DialogContent>
+  </Dialog>;
 }
 
 function MentorAssessment({ projectId, mentor, canInvite = false, isShortlisted = false, shortlistFull = false, shortlistBusy = false, onToggleShortlist, onInvite, onClose }: MentorMatchEvidenceDialogProps) {

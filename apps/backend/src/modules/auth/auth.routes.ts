@@ -1,4 +1,5 @@
 import { Router, type Request, type Response } from "express";
+import { AppError } from "../../common/exceptions/app-error.js";
 import { createRateLimiter } from "../../common/middleware/rate-limit.js";
 import { optionalAuth, requireAuth, requireVerifiedAuth } from "../../common/middleware/auth.js";
 import { validate } from "../../common/middleware/validate.js";
@@ -112,12 +113,16 @@ authRouter.get("/search", requireVerifiedAuth, async (req: Request, res: Respons
   });
 });
 
+const rankingPreviewSize = 20;
+
 /**
- * GET /auth/rankings/top?page=1&limit=20 — Paginated public leaderboard by points.
+ * GET /auth/rankings/top?page=1&limit=20 — Guests may read the first page only.
  * Returns the standard { success, data, meta } envelope (§6).
  */
 authRouter.get("/rankings/top", optionalAuth, validate(RankingsQuerySchema, "query"), async (req: Request, res: Response) => {
-  const { page, limit } = req.query as unknown as RankingsQueryInput;
+  const { page, limit: requestedLimit } = req.query as unknown as RankingsQueryInput;
+  if (!req.user && page > 1) throw AppError.unauthorized("Sign in to see the full rankings");
+  const limit = req.user ? requestedLimit : Math.min(requestedLimit, rankingPreviewSize);
 
   const prisma = getPrisma();
   const total = await prisma.user.count({ where: RANKED_USERS_WHERE });
@@ -263,7 +268,8 @@ authRouter.get("/rankings/me", requireVerifiedAuth, async (req: Request, res: Re
  * @deprecated Use /auth/rankings/top instead.
  */
 authRouter.get("/rankings", optionalAuth, async (req: Request, res: Response) => {
-  const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
+  if (!req.user && Number(req.query.page) > 1) throw AppError.unauthorized("Sign in to see the full rankings");
+  const limit = Math.min(req.user ? 50 : rankingPreviewSize, Math.max(1, Number(req.query.limit) || 20));
   const users = await getPrisma().user.findMany({
     where: RANKED_USERS_WHERE,
     select: {

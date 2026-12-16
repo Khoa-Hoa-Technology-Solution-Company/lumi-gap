@@ -164,6 +164,7 @@ export async function batchWorkspacePortfolioFacts(
     team: NonNullable<PublicResearchProject["teamCounts"]>;
     publications: number;
     outputs: number;
+    members: NonNullable<ProfilePortfolioProject["members"]>;
     mentors: NonNullable<ProfilePortfolioProject["mentors"]>;
     preview: NonNullable<ProfilePortfolioProject["projectResultsPreview"]>;
     completedAt?: string;
@@ -174,7 +175,7 @@ export async function batchWorkspacePortfolioFacts(
   const [events, members, periods, mentors, completions] = await Promise.all([
     resourceEvents(tx, ids),
     tx.projectMember.findMany({ where: { projectId: { in: ids }, status: { in: ["ACTIVE", "LEFT", "REMOVED"] } },
-      select: { projectId: true, userId: true, status: true } }),
+      select: { projectId: true, userId: true, status: true, role: true } }),
     tx.projectMembershipPeriod.findMany({ where: { projectId: { in: ids }, leftAt: { not: null } }, select: { projectId: true, userId: true } }),
     tx.mentorRelationship.findMany({ where: { projectId: { in: ids }, OR: [{ status: "ACTIVE" }, { endedAt: { not: null } }] },
       select: { projectId: true, mentorUserId: true, status: true } }),
@@ -187,11 +188,37 @@ export async function batchWorkspacePortfolioFacts(
   const roster = groupBy(members, row => row.projectId);
   const previousMembers = groupBy(periods, row => row.projectId);
   const mentorRoster = groupBy(mentors, row => row.projectId);
-  const activeMentorIds = [...new Set(mentors.filter(row => row.status === "ACTIVE").map(row => row.mentorUserId))];
-  const mentorNames = new Map((activeMentorIds.length ? await tx.user.findMany({
-    where: { id: { in: activeMentorIds }, isActive: true, accountStatus: "ACTIVE" },
-    select: { id: true, fullName: true },
-  }) : []).map(row => [row.id, row.fullName]));
+  const activePersonIds = [...new Set([
+    ...projects.map(row => row.ownerId),
+    ...members.filter(row => row.status === "ACTIVE").map(row => row.userId),
+    ...mentors.filter(row => row.status === "ACTIVE").map(row => row.mentorUserId),
+  ])];
+  const [activeUsers, activeProfiles] = activePersonIds.length
+    ? await Promise.all([
+        tx.user.findMany({
+          where: { id: { in: activePersonIds }, isActive: true, accountStatus: "ACTIVE" },
+          select: { id: true, legacyMongoId: true, fullName: true },
+        }),
+        tx.academicProfile.findMany({
+          where: { userId: { in: activePersonIds } },
+          select: { userId: true, publicHandle: true, profileVisibility: true },
+        }),
+      ])
+    : [[], []];
+  const userById = new Map(activeUsers.map(row => [row.id, row]));
+  const profileByUserId = new Map(activeProfiles.map(row => [row.userId, row]));
+  const personLink = (id: string) => {
+    const account = userById.get(id);
+    if (!account) return null;
+    const profile = profileByUserId.get(id);
+    const canOpenProfile = id === actorId || profile?.profileVisibility !== "PRIVATE";
+    const href = canOpenProfile
+      ? profile?.publicHandle
+        ? "/u/" + encodeURIComponent(profile.publicHandle)
+        : "/academics/" + publicDatabaseId(account)
+      : undefined;
+    return { name: account.fullName, ...(href ? { href } : {}) };
+  };
   const finishedAt = new Map(completions.map(row => [row.projectId, row.createdAt]));
   for (const project of projects) {
     const projectEvents = byProject.get(project.id) ?? [];
@@ -204,6 +231,7 @@ export async function batchWorkspacePortfolioFacts(
       return record ? [record] : [];
     }));
     const memberRows = roster.get(project.id) ?? [];
+    const collaborators = new Set(memberRows.filter(row => row.status === "ACTIVE" && row.role === "COLLABORATOR").map(row => row.userId));
     const people = new Set([project.ownerId, ...memberRows.filter(row => row.status === "ACTIVE").map(row => row.userId)]);
     const former = new Set([...(previousMembers.get(project.id) ?? []).map(row => row.userId),
       ...memberRows.filter(row => row.status !== "ACTIVE").map(row => row.userId)]);
@@ -216,9 +244,15 @@ export async function batchWorkspacePortfolioFacts(
     const projectPublications = normalized.filter(row => isScholarlyPublication(row.type));
     result.set(project.id, {
       team: { members: people.size, mentors: mentorIds.size, formerMembers: former.size, formerMentors: formerMentors.size },
+      members: [...people].flatMap(id => {
+        const person = personLink(id);
+        if (!person) return [];
+        const role = id === project.ownerId ? "OWNER" as const : collaborators.has(id) ? "COLLABORATOR" as const : "MEMBER" as const;
+        return [{ ...person, role }];
+      }),
       mentors: [...mentorIds].flatMap(id => {
-        const name = mentorNames.get(id);
-        return name ? [{ name }] : [];
+        const person = personLink(id);
+        return person ? [person] : [];
       }),
       outputs: projectOutputs.length,
       publications: projectPublications.length,

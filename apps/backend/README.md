@@ -76,6 +76,14 @@ src/
 6. `<name>.routes.ts` — Express Router
 7. Mount in `routes/index.ts`
 
+## Report 5 unit regression tests
+
+Run `pnpm --filter backend test:report5:unit` from the repository root to execute
+the 291 maintained Report 5 cases. Use `test:report5:unit:watch` while editing and
+`typecheck:report5:unit` to check the test code. These files are also discovered by
+the regular backend test command and CI. See the [case inventory and maintenance
+guide](../../docs/testing/report5-unit-tests.md) for case IDs and JSON results.
+
 ## Env vars
 
 See [root .env.example](../../.env.example) — `config/env.ts` will refuse to boot if anything required is missing.

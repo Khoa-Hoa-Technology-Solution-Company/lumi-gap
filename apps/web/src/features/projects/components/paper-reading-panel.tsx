@@ -258,6 +258,7 @@ export function PaperReadingPanel({
     setShowTranslation(false);
     setTranslationData(null);
     setTranslationError(null);
+    setSearchOpen(false);
     setSearchQuery("");
     setSelectedPassageQuote("");
     setSelectedSourceId(null);

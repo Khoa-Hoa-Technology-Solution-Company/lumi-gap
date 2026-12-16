@@ -223,6 +223,7 @@ async function readPortfolio(
       joinedAt: (isOwner ? row.createdAt : isMember || role === "FORMER_MEMBER" ? period?.joinedAt ?? member?.joinedAt : mentor?.startedAt)?.toISOString(),
       leftAt: (role === "FORMER_MEMBER" ? period?.leftAt : role === "FORMER_MENTOR" ? mentor?.endedAt : undefined)?.toISOString(),
       teamCounts: workspace?.team ?? publicView?.teamCounts, creditRoles: [...new Set(records.flatMap(record => record.people.flatMap(person => person.roles)))],
+      members: workspace?.members ?? publicView?.team.filter(person => person.role !== "MENTOR" && person.role !== "FORMER_MENTOR").map(({ name, href, role }) => ({ name, href, role })),
       mentors: workspace?.mentors ?? publicView?.team.filter(person => person.role === "MENTOR").map(({ name, href }) => ({ name, href })),
       projectResultsPreview: workspace?.preview ?? (publicView && {
         outputs: publicOutputs?.slice(0, 2).map(output => output.title) ?? [],

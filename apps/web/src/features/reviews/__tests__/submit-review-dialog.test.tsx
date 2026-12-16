@@ -30,6 +30,25 @@ beforeEach(async () => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 
+it("sends the reviewed snapshot and ordered declaration together only after explicit submission", async () => {
+  const manuscript = { projectId: "project", manuscriptId: "draft", snapshotId: "snapshot", checkId: "check", authorIds: ["B", "A"] };
+  const onSubmitted = vi.fn();
+  mocks.create.mockResolvedValueOnce({ artifact: { submissionId: "official" } });
+  await act(async () => root.render(<SubmitReviewDialog key="draft" manuscript={manuscript} artifactTitle="Draft v2"
+    artifactType="RESEARCH_PAPER" onDismiss={vi.fn()} onSubmitted={onSubmitted} />));
+  expect(button("Send review request").disabled).toBe(true);
+  await act(async () => button("Feedback template").click());
+  await act(async () => button("Verified lecturer").click());
+  expect(mocks.create).not.toHaveBeenCalled();
+  await act(async () => button("Send review request").click());
+  expect(mocks.create).toHaveBeenCalledTimes(1);
+  expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({
+    manuscript, purpose: "PEER_REVIEW", reviewerId: "lecturer", templateVersionId: "version",
+    submissionId: undefined, reportId: undefined, revisionId: undefined,
+  }));
+  expect(onSubmitted).toHaveBeenCalledWith("official");
+});
+
 it("adds editable feedback suggestions without replacing the author's message or sending a request", async () => {
   await writeMessage("Please focus on section 3.");
   await act(async () => button("Research methods").click());

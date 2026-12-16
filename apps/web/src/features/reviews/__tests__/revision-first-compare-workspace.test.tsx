@@ -392,8 +392,7 @@ describe("ReviewWorkspacePage — 3-PDF fix, Compare Mode, Revision-First & Stat
       el.textContent?.includes("Đánh giá theo tiêu chí"),
     ) as HTMLButtonElement;
     await act(async () => rubricTab.click());
-    await act(async () => host.querySelector<HTMLButtonElement>(".rw-matrix-title-btn")!.click());
-    expect(host.querySelector("#rw-criterion-detail-methodology")?.textContent).toContain("3/5");
+    expect(document.body.textContent).toContain("Vòng trước: 3/5");
 
     const score4Btn = Array.from(document.querySelectorAll<HTMLButtonElement>(".rw-matrix-score-btn")).find(
       b => b.textContent?.trim() === "4",
@@ -451,7 +450,6 @@ describe("ReviewWorkspacePage — 3-PDF fix, Compare Mode, Revision-First & Stat
       b.textContent?.includes("Đánh giá theo tiêu chí"),
     )!;
     await act(async () => rubricTab.click());
-    await act(async () => host.querySelector<HTMLButtonElement>(".rw-matrix-title-btn")!.click());
     const score4 = Array.from(host.querySelectorAll<HTMLButtonElement>(".rw-matrix-score-btn")).find(b => b.textContent?.trim() === "4")!;
     await act(async () => score4.click());
     const previousTab = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(b => b.textContent?.includes("Rà soát chỉnh sửa"))!;
@@ -473,9 +471,6 @@ describe("ReviewWorkspacePage — 3-PDF fix, Compare Mode, Revision-First & Stat
     expect([...item.querySelectorAll("button")].map(button => button.textContent?.trim())).not.toContain("Đạt yêu cầu");
     expect(mocks.verifyRevision).toHaveBeenCalledTimes(1);
     await act(async () => rubricTab.click());
-    if (!host.querySelector(".rw-matrix-score-btn")) {
-      await act(async () => host.querySelector<HTMLButtonElement>(".rw-matrix-title-btn")!.click());
-    }
     const restoredScore4 = Array.from(host.querySelectorAll<HTMLButtonElement>(".rw-matrix-score-btn")).find(b => b.textContent?.trim() === "4")!;
     expect(restoredScore4.getAttribute("aria-pressed")).toBe("true");
   });

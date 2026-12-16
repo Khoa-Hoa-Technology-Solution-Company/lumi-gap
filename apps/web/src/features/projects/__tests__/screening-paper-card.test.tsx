@@ -184,17 +184,10 @@ it("uses backend deadlines for countdown, refreshes on expiry and keeps an overd
   expect(container.querySelector('[role="tab"]')?.textContent).toBe('Cần xử lý1');
   expect(mocks.workspaceSummary.mock.calls.length).toBeGreaterThan(1);
 });
-it("refreshes claim operations through the shared cache and reports failed extensions", async () => {
+it("keeps lease extension inside the reading modal and handles queue release with confirmation", async () => {
   data.myActiveClaims = [claim];
-  mocks.extend.mockImplementationOnce(async () => { data.myActiveClaims[0]!.dueAt = '2026-11-05T00:00:00Z'; return {}; });
   await render();
-  await act(async () => button('Gia hạn +24h').click()); await settle();
-  expect(container.textContent).toContain('48:00:00');
-  expect(mocks.extend).toHaveBeenCalledWith('project', 'round', { clientKey: expect.any(String) });
-  mocks.extend.mockRejectedValueOnce(new Error('Network failed'));
-  await act(async () => button('Gia hạn +24h').click()); await settle();
-  expect(container.querySelector('[role="alert"]')).not.toBeNull();
-  expect(mocks.success).toHaveBeenCalledTimes(1);
+  expect(button('Gia hạn +24h')).toBeUndefined();
   mocks.release.mockImplementationOnce(async () => { data.myActiveClaims = []; return {}; });
   await act(async () => button('Trả lại hàng đợi').click()); await settle();
   expect(mocks.release).not.toHaveBeenCalled();

@@ -1,3 +1,4 @@
+import { notificationText } from "../notifications/notification-messages.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type {
@@ -9,7 +10,6 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { researchLedgerService } from "../audit/research-ledger.service.js";
 import { notificationService } from "../notifications/notification.service.js";
-import { notificationText } from "../notifications/notification-messages.js";
 import { publishMemberRevoked } from "../workspaces/manuscript-events.js";
 import { terminateMentorRelationshipTx } from "./mentor-offboarding.js";
 import { getProjectPurgeHoldStatus } from "./project-purge.js";

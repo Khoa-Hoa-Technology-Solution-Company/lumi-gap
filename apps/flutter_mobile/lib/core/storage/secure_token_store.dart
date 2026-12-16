@@ -11,6 +11,7 @@ class SecureTokenStore {
 
   static const _keyTokens = 'auth_tokens';
   static const _keyUser = 'auth_user';
+  static const _readTimeout = Duration(seconds: 3);
   static int _sessionVersion = 0;
   static Future<void> _pending = Future<void>.value();
 
@@ -67,7 +68,7 @@ class SecureTokenStore {
 
   /// The user of the stored session, or null when none is kept or readable.
   Future<User?> readUser() => _serialize(() async {
-        final json = await _storage.read(key: _keyUser);
+        final json = await _storage.read(key: _keyUser).timeout(_readTimeout);
         if (json == null) return null;
         try {
           return User.fromJson(jsonDecode(json) as Map<String, dynamic>);
@@ -88,7 +89,7 @@ class SecureTokenStore {
 
   Future<AuthTokens?> _read() async {
     if (_loaded) return _memory;
-    final jsonString = await _storage.read(key: _keyTokens);
+    final jsonString = await _storage.read(key: _keyTokens).timeout(_readTimeout);
     AuthTokens? tokens;
     if (jsonString != null) {
       try {

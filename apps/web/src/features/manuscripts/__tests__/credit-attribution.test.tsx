@@ -22,6 +22,21 @@ async function render(node:ReactNode){await act(async()=>root.render(<QueryClien
 async function click(text:string){const button=[...document.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent?.includes(text));expect(button).toBeDefined();await act(async()=>button!.click());await settle();}
 const authors=[{userId:'A',order:1,creditRoles:['SOFTWARE' as const],displayName:'Student A',email:'a@example.invalid',affiliation:'QA University',corresponding:true},{userId:'B',order:2,creditRoles:['DATA_CURATION' as const],displayName:'Student B'}];
 const policy={name:'Venue policy',version:'1',requireAcknowledgementPermission:true};
+it("does not finalize or confirm a manuscript on behalf of a pending author", async () => {
+  mocks.get.mockResolvedValue({
+    checkId: "check-3", version: 3, status: "PENDING_CONFIRMATION", proposedAuthors: authors,
+    acknowledgements: [], omittedContributors: [], detectedContributors: [], decisions: [], blockingReasons: [],
+    readyForInternalSubmission: false, viewerCanManage: true, canRequestIndependentReview: true,
+    pendingAuthorIds: ["B"], viewerCanDecide: false, publicationPolicy: policy,
+  });
+  await render(<ManuscriptAttributionDialog projectId="p" manuscriptId="m" snapshotId="s"
+    snapshotLabel="Snapshot 1" sourceVersion={1} canWrite onDismissReview={vi.fn()} />);
+  const send = [...document.querySelectorAll("button")].find(b => b.textContent?.includes("Gửi phản biện độc lập"));
+  expect(send?.disabled).toBe(true);
+  expect(document.body.textContent).not.toContain("Seal Version for Academic Review");
+  expect(mocks.decide).not.toHaveBeenCalled();
+  expect(mocks.publish).not.toHaveBeenCalled();
+});
 it('shows exactly fourteen canonical roles with Vietnamese descriptions and official source links',async()=>{await render(<CreditRolePicker value={['SOFTWARE']} onChange={mocks.changed}/>);expect(document.querySelectorAll('input[type=checkbox]')).toHaveLength(14);expect(Object.keys(creditRoleMetadata)).toHaveLength(14);expect(document.body.textContent).toContain('Phát triển phần mềm');expect([...document.querySelectorAll('a')].every(a=>a.href.startsWith('https://credit.niso.org/contributor-roles/'))).toBe(true);});
 it('changes only a selected role and never assigns other roles from an example',async()=>{await render(<CreditRolePicker value={['SOFTWARE']} onChange={mocks.changed}/>);const labels=[...document.querySelectorAll('label')];const label=labels.find(l=>l.textContent?.includes('Thực hiện nghiên cứu'));await act(async()=>label!.querySelector('input')!.click());expect(mocks.changed).toHaveBeenCalledWith(['SOFTWARE','INVESTIGATION']);expect(creditRoles).toContain('WRITING_REVIEW_EDITING');});
 it('shows only declared roles as source links during read-only attribution review',async()=>{await render(<CreditRolePicker value={['SOFTWARE','INVESTIGATION']} disabled onChange={mocks.changed}/>);expect(document.querySelectorAll('input')).toHaveLength(0);expect(document.querySelectorAll('a')).toHaveLength(2);expect(document.body.textContent).toContain('Phát triển phần mềm');expect(document.body.textContent).not.toContain('Huy động kinh phí');expect(mocks.changed).not.toHaveBeenCalled();});

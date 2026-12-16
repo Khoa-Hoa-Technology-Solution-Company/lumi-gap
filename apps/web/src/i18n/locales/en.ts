@@ -1,3 +1,4 @@
+import { researchWorkspaceUpdatesEn } from "./research-workspace-updates";
 import { mentorWorkspaceUpdatesEn } from "./mentor-workspace-updates";
 import { portfolioCoverageEn } from "./portfolio-coverage";
 import { authIdentityEn } from "./auth-identity";
@@ -1923,5 +1924,6 @@ export const en = {
   ...mentorSharingEn,
   ...conferencesEn,
   ...portfolioCoverageEn,
+  ...researchWorkspaceUpdatesEn,
 };
 import { creditAttributionEn } from "./credit-attribution";

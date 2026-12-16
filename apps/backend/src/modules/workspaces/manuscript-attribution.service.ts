@@ -622,7 +622,14 @@ async function gatherScopeState(
         ? "VERIFIED"
         : "PENDING_CONFIRMATION";
 
+  // Mentor feedback is a draft and does not lock the author declaration.
+  const official = await tx.submissionRevision.findFirst({
+    where: { manuscriptSnapshotId: snapshotId, attributionCheckId: { not: null } },
+    select: { submissionId: true },
+  });
   return {
+    sealed: Boolean(official),
+    officialSubmissionId: official?.submissionId,
     project,
     draft,
     snapshot,
@@ -640,14 +647,6 @@ async function gatherScopeState(
     pendingAuthorIds,
     pendingAcknowledgementIds,
     publicationPolicy: modernPolicy ? publicationPolicy : undefined,
-    // Only official submissions (with a verified attributionCheckId) seal a snapshot's attribution;
-    // draft mentor-feedback snapshots (attributionCheckId = null) remain editable so the team can complete attribution.
-    sealed: Boolean(
-      await tx.submissionRevision.findFirst({
-        where: { manuscriptSnapshotId: snapshotId, attributionCheckId: { not: null } },
-        select: { id: true },
-      }),
-    ),
     unresolvedDisputes,
     blockingReasons,
     readyForInternalSubmission,
@@ -710,10 +709,14 @@ function buildView(
     verifiedAt: state.latestCheck?.verifiedAt?.toISOString() ?? null,
     createdAt: state.latestCheck?.createdAt?.toISOString() ?? null,
     viewerCanManage: writable,
+    canRequestIndependentReview: writable && state.project.ownerId === actorId && state.project.status !== "COMPLETED",
+    documentType: state.snapshot.manifest && typeof state.snapshot.manifest === "object" && "documentType" in state.snapshot.manifest
+      ? String(state.snapshot.manifest.documentType) : undefined,
     viewerCanDecide: Boolean(state.latestCheck) && !state.sealed && isInvolved && state.project.status !== "ARCHIVED",
     publicationPolicy: state.publicationPolicy,
     pendingAcknowledgementIds: state.pendingAcknowledgementIds,
     sealed: state.sealed,
+    officialSubmissionId: state.project.ownerId === actorId ? state.officialSubmissionId : undefined,
     authorReconciliation: state.authorReconciliation,
     externalSubmissionNotice: EXTERNAL_SUBMISSION_NOTICE,
   };

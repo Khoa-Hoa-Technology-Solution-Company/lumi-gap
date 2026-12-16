@@ -25,6 +25,7 @@ import { assertGapReferences, assertSourceLocators } from "../knowledge/knowledg
 import {
   buildReportPrompt,
   PROMPT_VERSION,
+  REPORT_RESPONSE_SCHEMA,
   REPORT_SYSTEM_PROMPT,
   resolveReportLanguage,
   type EvidencePaper,
@@ -240,7 +241,13 @@ export async function runRagPipeline(job: ReportJob): Promise<void> {
         );
         const fallback = await generateJSON<ReportLlmOutput>(
           prompt,
-          { model: routedModel, system: REPORT_SYSTEM_PROMPT, temperature: 0.3, maxOutputTokens: env.REPORT_MAX_OUTPUT_TOKENS },
+          {
+            model: routedModel,
+            system: REPORT_SYSTEM_PROMPT,
+            temperature: 0.3,
+            maxOutputTokens: env.REPORT_MAX_OUTPUT_TOKENS,
+            responseJsonSchema: REPORT_RESPONSE_SCHEMA,
+          },
         );
         if (!fallback || typeof fallback.markdown !== "string" || fallback.markdown.length < 50) {
           throw new LlmContentError("Fallback classic RAG also returned malformed report JSON");
@@ -255,6 +262,7 @@ export async function runRagPipeline(job: ReportJob): Promise<void> {
         system: REPORT_SYSTEM_PROMPT,
         temperature: 0.3,
         maxOutputTokens: env.REPORT_MAX_OUTPUT_TOKENS,
+        responseJsonSchema: REPORT_RESPONSE_SCHEMA,
       });
       if (!output || typeof output.markdown !== "string" || output.markdown.length < 50) {
         // Malformed JSON won't self-heal on retry → fail fast (LlmContentError).
@@ -364,19 +372,27 @@ function normalizeReportScopeFilters(scopeFilters: unknown) {
 export async function markReportFailed(reportId: string, message: string): Promise<void> {
   const parsed = parseDatabaseId(reportId);
   if (!parsed) return;
-  const current = await getPrisma().report.findUnique({ where: parsed.kind === "uuid" ? { id: parsed.value } : { legacyMongoId: parsed.value } });
-  if (!current || current.status === "ready") return;
-  const claimed = await getPrisma().report.updateMany({ where: { id: current.id, status: { not: "ready" }, creditRefundedAt: null }, data: { status: "failed", errorMessage: message.slice(0, 500), creditRefundedAt: new Date() } });
-
-  if (claimed.count && current.creditTransactionId) {
-    const { creditService } = await import("../credits/credit.service.js");
-    await creditService.refundCreditsOnce({
-      transactionId: current.creditTransactionId,
-      reason: `Report generation failed: ${message.slice(0, 100)}`,
+  const { refundCreditsInTransaction } = await import("../credits/credit.service.js");
+  // Commit the failure, wallet and ledger together. A replay also repairs a legacy
+  // failed report whose refund timestamp was set before its charge was refunded.
+  await getPrisma().$transaction(async tx => {
+    const where = parsed.kind === "uuid" ? { id: parsed.value } : { legacyMongoId: parsed.value };
+    const updated = await tx.report.updateMany({
+      where: { ...where, status: { not: "ready" } },
+      data: { status: "failed", errorMessage: message.slice(0, 500) },
     });
-  } else if (!claimed.count) {
-    await getPrisma().report.updateMany({ where: { id: current.id, status: { not: "ready" } }, data: { status: "failed", errorMessage: message.slice(0, 500) } });
-  }
+    if (!updated.count) return;
+    const report = await tx.report.findUniqueOrThrow({
+      where, select: { id: true, creditTransactionId: true, creditRefundedAt: true },
+    });
+    if (!report.creditTransactionId) return;
+    const refunded = await refundCreditsInTransaction(tx, {
+      transactionId: report.creditTransactionId, reason: `Report generation failed: ${message.slice(0, 100)}`,
+    });
+    if (refunded && !report.creditRefundedAt) {
+      await tx.report.update({ where: { id: report.id }, data: { creditRefundedAt: new Date() } });
+    }
+  }, { isolationLevel: "ReadCommitted" });
 }
 
 async function auditRagRun(

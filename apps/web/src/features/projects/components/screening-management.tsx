@@ -174,6 +174,9 @@ export function ScreeningSettingsForm({
           ← Quay lại bài đang đọc
         </Button>
       )}
+      {!dirty && settings.version > 0 && !saved && settings.version === baseVersion && (
+        <span className="text-xs text-muted-foreground">Chưa có thay đổi mới để lưu.</span>
+      )}
     </div>
     {saved && (
       <p role="status">

@@ -98,6 +98,31 @@ describe.skipIf(!report5Enabled).sequential("Report 5 v2 added API cases", () =>
     const request = await pending(l.id);
     await profiles.updateMine(l.id, { institutionalEmail: `new-${marker}@${domain}` } as never);
     expect(await evidenceStatus(request.id)).toBe("INVALIDATED");
+    expect(await h.db.academicProfile.findUniqueOrThrow({ where: { userId: l.id } })).toMatchObject({
+      positionStatus: "NOT_SUBMITTED", roleVerificationStatus: "SELF_DECLARED", verificationRequestedAt: null,
+    });
+    expect(await h.db.affiliation.findFirstOrThrow({ where: { userId: l.id, isCurrent: true } })).toMatchObject({ positionStatus: "NOT_SUBMITTED" });
+  });
+
+  it("IT-322 keeps the current request when only the letter case of the address changes", async () => {
+    const l = await lecturer("case");
+    await profiles.requestVerification(l.id, requestInput());
+    const request = await pending(l.id);
+    await profiles.updateMine(l.id, { affiliation: { institutionalEmail: `STAFF-CASE-${marker}@${domain}` } });
+    expect(await evidenceStatus(request.id)).toBe("PENDING");
+  });
+
+  it("IT-323 clearing the address retires only the owner's open request", async () => {
+    const a = await lecturer("clear");
+    const b = await lecturer("other");
+    await profiles.requestVerification(a.id, requestInput());
+    await profiles.requestVerification(b.id, requestInput());
+    const own = await pending(a.id);
+    const other = await pending(b.id);
+    await profiles.updateMine(a.id, { affiliation: { institutionalEmail: "" } });
+    expect(await evidenceStatus(own.id)).toBe("INVALIDATED");
+    expect(await evidenceStatus(other.id)).toBe("PENDING");
+    expect(await h.db.academicProfile.findUniqueOrThrow({ where: { userId: a.id } })).toMatchObject({ institutionalEmail: null, institutionalEmailVerifiedAt: null });
   });
 
   it("TC-F12-07 a rejected profile update (HTTP 400) leaves the evidence PENDING", async () => {

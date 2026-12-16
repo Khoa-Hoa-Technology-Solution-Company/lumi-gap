@@ -445,6 +445,8 @@ export interface ScreeningDisputeCase {
   canRespond: boolean; canStatement: boolean; canCoordinate: boolean; canReport: boolean; canResolve: boolean;
 }
 export interface ScreeningPaperRow {
+  /** Owner queue only. Excludes occupied slots and ineligible proposers. */
+  assignableReviewerIds?: string[];
   tags?: string[]; notes?: string | null; importSource?: string | null;
   proposer: WorkspacePerson | null; proposedAt: string; proposalReason: string; updatedAt: string; canEditProposal: boolean;
   paperId: string; title: string; abstractText: string | null; doi: string | null; publicationYear: number;
@@ -472,7 +474,7 @@ export interface ScreeningPaperRow {
 export interface ScreeningClaimResult { paperId: string; roundId: string; assignmentId: string; dueAt: string | null }
 export type ScreeningClaimNextResult = ScreeningClaimResult | { paperId: null; roundId: null; dueAt: null };
 export interface ScreeningBoard extends WorkspacePage<ScreeningPaperRow> {
-  queueSummary?: { available: number; unclaimed: number; lastSlot: number; awaitingSecondReview: number };
+  queueSummary?: { available: number; claimable?: number; unclaimed: number; lastSlot: number; awaitingSecondReview: number };
   adjudicatorOptions?: Array<WorkspacePerson & { mentor: boolean }>;
   librarySummary?: {
     selected: number;

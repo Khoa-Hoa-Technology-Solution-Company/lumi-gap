@@ -133,8 +133,8 @@ async function hydrateTemplate(
     ownerId: template.ownerId ?? undefined,
     projectId: template.projectId ?? undefined,
     canManage,
-    hasDraftVersion: Boolean(latestDraft),
-    draftVersionNumber: latestDraft?.versionNumber,
+    hasDraftVersion: Boolean(canManage && latestDraft),
+    draftVersionNumber: canManage ? latestDraft?.versionNumber : undefined,
     activeVersion,
     updatedAt: template.updatedAt,
   };
@@ -208,7 +208,9 @@ export const reviewTemplateService = {
       orderBy: [{ source: "asc" }, { name: "asc" }],
     });
     const ctx = { actorId: actor.id, systemRole: options.systemRole, manageableProjectIds };
-    return Promise.all(rows.map(row => hydrateTemplate(row, ctx)));
+    return Promise.all(rows
+      .filter(row => row.source !== "PROJECT" || row.status !== "DRAFT" || manageableProjectIds.has(row.projectId!))
+      .map(row => hydrateTemplate(row, ctx)));
   },
 
   async detail(templateInput: string, actorInput: string, systemRole?: SystemRole) {
@@ -243,9 +245,12 @@ export const reviewTemplateService = {
     if (template.source === "PROJECT" && template.projectId && await canManageProjectTemplate(template.projectId, actor.id)) {
       manageableProjectIds.add(template.projectId);
     }
+    if (template.source === "PROJECT" && template.status === "DRAFT" && !manageableProjectIds.has(template.projectId!)) {
+      throw AppError.notFound("Review template not found");
+    }
     const summary = await hydrateTemplate(template, { actorId: actor.id, systemRole, manageableProjectIds });
     const versions = await prisma.reviewTemplateVersion.findMany({
-      where: { templateId: template.id },
+      where: { templateId: template.id, ...(summary.canManage ? {} : { status: "PUBLISHED" }) },
       orderBy: { versionNumber: "desc" },
     });
     return { ...summary, versions: await Promise.all(versions.map((version) => hydrateVersion(version.id))) };

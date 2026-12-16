@@ -57,7 +57,43 @@ export const reportService = {
   async getById(userIdInput: string, id: string) { const [owner, row] = await Promise.all([user(userIdInput), report(id)]); if (row.projectId ? !await canAccessProject(row.projectId, owner.id) : row.userId !== owner.id) throw AppError.notFound("Report not found"); const result = await dto(row); result.groundingPapers = await paperService.getSummariesByIds(result.groundingPaperIds ?? []); return result; },
   async updateArtifactStatus(userIdInput: string, id: string, status: "DRAFT" | "REVIEWING" | "FINAL" | "ARCHIVED") { const [actor, row] = await Promise.all([user(userIdInput), report(id)]); if (!row.projectId) throw AppError.badRequest("Only project reports have an artifact workflow"); await requireCurrentProjectMembership(row.projectId, actor.id, true); const project = await getPrisma().project.findUnique({ where: { id: row.projectId } }); if (!project || (row.userId !== actor.id && project.ownerId !== actor.id)) throw AppError.forbidden("Only the artifact creator or project owner can update its status"); if (project.status === "ARCHIVED") throw AppError.conflict("Archived projects are read-only"); const transitionError = artifactStatusChangeError(status, await artifactReviewState(row.id)); if (transitionError) throw AppError.conflict(transitionError); const updated = await getPrisma().$transaction(async (tx) => { const next = await tx.report.update({ where: { id: row.id }, data: { artifactStatus: status } }); await tx.projectActivity.create({ data: { projectId: row.projectId!, actorId: actor.id, type: status === "FINAL" ? "REPORT_FINALIZED" : "REPORT_STATUS_CHANGED", entityKind: "REPORT", entityId: publicDatabaseId(row), metadata: { title: row.topic ?? row.query, artifactStatus: status } } }); return next; }); return dto(updated); },
   async deleteById(userIdInput: string, id: string) { const [owner, row] = await Promise.all([user(userIdInput), report(id)]); if (row.projectId) await requireCurrentProjectMembership(row.projectId, owner.id, true); if (row.userId !== owner.id) throw AppError.notFound("Report not found or not owned by you"); const deleteError = artifactDeleteError(await artifactReviewState(row.id)); if (deleteError) throw AppError.conflict(deleteError); await getPrisma().$transaction([getPrisma().bookmark.deleteMany({ where: { userId: owner.id, reportId: row.id } }), getPrisma().report.delete({ where: { id: row.id } })]); },
-  async deleteBatch(userIdInput: string, ids: string[]) { const owner = await user(userIdInput); const rows = (await Promise.all(ids.map((id) => getPrisma().report.findUnique({ where: whereId(id), select: { id: true, userId: true, projectId: true } })))).filter((row): row is NonNullable<typeof row> => Boolean(row && row.userId === owner.id)); for (const row of rows) { if (row.projectId) await requireCurrentProjectMembership(row.projectId, owner.id, true); } const reportIds = rows.map((row) => row.id); const reviewed = (await Promise.all(reportIds.map(async (reportId) => artifactDeleteError(await artifactReviewState(reportId))))).filter(Boolean).length; if (reviewed) throw AppError.conflict(`${reviewed} of the selected report(s) have been sent for review and cannot be deleted. Archive them instead.`); await getPrisma().$transaction([getPrisma().bookmark.deleteMany({ where: { userId: owner.id, reportId: { in: reportIds } } }), getPrisma().report.deleteMany({ where: { id: { in: reportIds }, userId: owner.id } })]); },
+  async deleteBatch(userIdInput: string, ids: string[]) {
+    const owner = await user(userIdInput);
+    const targets = [...new Set(ids)].map(whereId);
+    return getPrisma().$transaction(async (tx) => {
+      const rows = await tx.report.findMany({
+        where: { userId: owner.id, OR: targets },
+        select: { id: true, legacyMongoId: true, projectId: true },
+      });
+      for (const projectId of new Set(rows.map(row => row.projectId))) {
+        if (projectId) await requireCurrentProjectMembership(projectId, owner.id, true, tx);
+      }
+
+      // Protect only reports with an active or completed review. Keep their bookmarks too.
+      const submissions = await tx.submission.findMany({
+        where: { sourceReportId: { in: rows.map(row => row.id) } },
+        select: { id: true, sourceReportId: true },
+      });
+      const reviews = await tx.reviewRequest.findMany({
+        where: {
+          submissionId: { in: submissions.map(s => s.id) },
+          status: { in: [...ACTIVE_REVIEW_REQUEST_STATUSES, "COMPLETED"] },
+        },
+        select: { submissionId: true },
+        distinct: ["submissionId"],
+      });
+      const reviewed = new Set(reviews.map(r => r.submissionId));
+      const protectedIds = new Set(submissions.filter(s => reviewed.has(s.id)).map(s => s.sourceReportId));
+      const retainedIds = rows.filter(row => protectedIds.has(row.id)).map(row => publicDatabaseId(row));
+      const eligible = rows.filter(row => !protectedIds.has(row.id)).map(row => row.id);
+      if (!eligible.length && retainedIds.length) {
+        throw AppError.conflict("The selected reports have been sent for review. Archive them instead of deleting them.");
+      }
+      await tx.bookmark.deleteMany({ where: { userId: owner.id, reportId: { in: eligible } } });
+      const { count } = await tx.report.deleteMany({ where: { id: { in: eligible }, userId: owner.id } });
+      return { deletedCount: count, retainedIds };
+    }, { isolationLevel: "Serializable" });
+  },
   async countByPaper(paperId: string) { const paper = await getPrisma().paper.findUnique({ where: whereId(paperId), select: { id: true } }); if (!paper) return 0; const links = await getPrisma().reportPaper.findMany({ where: { paperId: paper.id }, select: { reportId: true } }); return getPrisma().report.count({ where: { id: { in: links.map((link) => link.reportId) }, status: "ready", projectId: null } }); },
 };
 

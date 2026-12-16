@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { ContributionArtifactLink, ContributionExternalEvidence, WorkspaceLink } from "@trend/shared-types";
+import { Check, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useI18n } from "@/i18n";
 import { researchOutcomesApi } from "../api/research-outcomes.api";
 import { contributionsApi } from "../api/contributions.api";
@@ -31,15 +33,23 @@ export function ContributionEvidenceComposer({
   onExternal: (item: ContributionExternalEvidence) => boolean | void;
   close: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const isVi = language === "vi";
   const [kind, setKind] = useState<Kind | "">(""), [search, setSearch] = useState(""), [page, setPage] = useState(1);
+  const debouncedSearch = useDebouncedValue(search.trim(), 220);
   const [selected, setSelected] = useState(""), [link, setLink] = useState<WorkspaceLink | null>(null);
   const [linkLabel, setLinkLabel] = useState("");
   const [url, setUrl] = useState(""), [label, setLabel] = useState(""), [revision, setRevision] = useState(""), [error, setError] = useState("");
   const [scope, setScope] = useState("");
   const [externalKind, setExternalKind] = useState<ContributionExternalEvidence["kind"]>("LINK");
   const outputs = useWorkspaceResource(projectId, "outcome-references", () => researchOutcomesApi.references(projectId), null, kind === "OUTPUT" && !mentorView);
-  const tasks = useWorkspaceResource(projectId, "contribution-task-choices", () => workspaceApi.tasks(projectId, { q: search, page, pageSize: 20 }), { search, page }, kind === "TASK" && !mentorView);
+  const tasks = useWorkspaceResource(
+    projectId,
+    "contribution-task-choices",
+    () => workspaceApi.tasks(projectId, { ...(debouncedSearch ? { q: debouncedSearch } : {}), page, pageSize: 20 }),
+    { search: debouncedSearch, page },
+    kind === "TASK" && !mentorView,
+  );
   const research = useWorkspaceResource(projectId, "contribution-evidence-choices", () => contributionsApi.research(projectId, { page, pageSize: 50 }), { page }, kind === "MANUSCRIPT" || kind === "REVIEW");
   const people = useWorkspaceResource(projectId, "contribution-people", () => contributionsApi.people(projectId), undefined, kind === "REVIEW");
   const reviewChoices = [...(people.isError ? [] : people.data?.feedbackReferences ?? []), ...(research.isError ? [] : research.data?.items.flatMap(record => record.link && ["HUMAN_REVIEW", "MENTOR_FEEDBACK"].includes(record.link.kind) ? [{ ...record.link, label: record.description || t("Academic feedback"), version: record.artifactVersion }] : []) ?? [])];
@@ -138,21 +148,79 @@ export function ContributionEvidenceComposer({
     </label>
 
     {kind === "OUTPUT" && (outputs.isLoading ? <WorkspaceLoading /> : outputs.isError ? <WorkspaceError error={outputs.error} retry={() => void outputs.refetch()} /> :
-      <label>{t("researchContribution.outputVersion")}
-        <select value={selected} onChange={event => { setSelected(event.target.value); setError(""); }}>
-          <option value="">{t("Choose evidence source")}</option>
-          {outputs.data?.outputVersions.map(item => <option key={item.id} value={item.id}>{item.title} · {item.versionLabel}</option>)}
-        </select>
-      </label>)}
+      outputs.data?.outputVersions.length ? (
+        <label>{t("researchContribution.outputVersion")}
+          <select value={selected} onChange={event => { setSelected(event.target.value); setError(""); }}>
+            <option value="">{t("Choose evidence source")}</option>
+            {outputs.data.outputVersions.map(item => <option key={item.id} value={item.id}>{item.title} · {item.versionLabel}</option>)}
+          </select>
+        </label>
+      ) : (
+        <p className="contribution-field-hint">
+          {isVi ? "Dự án chưa có sản phẩm nghiên cứu nào. Bạn có thể chuyển sang Liên kết bên ngoài." : "No research outputs in this project yet. You can switch to External evidence link."}
+        </p>
+      ))}
 
-    {kind === "TASK" && <>
-      <label>{t("Find a related task")}<input type="search" maxLength={200} value={search} onChange={event => { setSearch(event.target.value); setPage(1); setSelected(""); setError(""); }} /></label>
-      {tasks.isLoading ? <WorkspaceLoading /> : tasks.isError ? <WorkspaceError error={tasks.error} retry={() => void tasks.refetch()} /> : <>
-        <label>{t("Related task")}<select value={selected} onChange={event => { setSelected(event.target.value); setError(""); }}><option value="">{t("Choose a task")}</option>{tasks.data?.items.map(task => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label>
-        {!tasks.data?.items.length && <p>{t("No matching artifacts in this project.")}</p>}
-        <WorkspacePager data={tasks.data} page={page} onPage={setPage} />
-      </>}
-    </>}
+    {kind === "TASK" && (
+      <div className="space-y-2.5">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <input
+            type="search"
+            aria-label={t("Find a related task")}
+            maxLength={200}
+            value={search}
+            placeholder={isVi ? "Lọc công việc theo tiêu đề…" : "Filter tasks by title…"}
+            className="w-full pl-8"
+            onChange={event => { setSearch(event.target.value); setPage(1); setSelected(""); setError(""); }}
+          />
+        </div>
+        {tasks.isLoading ? (
+          <WorkspaceLoading />
+        ) : tasks.isError ? (
+          <WorkspaceError error={tasks.error} retry={() => void tasks.refetch()} />
+        ) : tasks.data?.items.length ? (
+          <>
+            <div className="max-h-44 overflow-y-auto rounded-lg border border-border bg-background divide-y divide-border/70" role="listbox" aria-label={t("Related task")}>
+              {tasks.data.items.map(task => {
+                const isSelected = selected === task.id;
+                return (
+                  <button
+                    key={task.id}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onClick={() => { setSelected(task.id); setError(""); }}
+                    className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors ${
+                      isSelected ? "bg-primary/10 text-primary font-medium" : "text-foreground hover:bg-muted/50"
+                    }`}
+                  >
+                    <span className="min-w-0 truncate">{task.title}</span>
+                    {isSelected && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </div>
+            <WorkspacePager data={tasks.data} page={page} onPage={setPage} />
+          </>
+        ) : (
+          <div className="rounded-lg border border-dashed border-border bg-background px-3 py-3 text-xs text-muted-foreground space-y-1.5">
+            <p>
+              {debouncedSearch
+                ? (isVi ? `Không tìm thấy công việc khớp "${debouncedSearch}".` : `No tasks matching "${debouncedSearch}".`)
+                : (isVi ? "Dự án chưa có công việc nào trong bảng Công việc." : "This project has no tasks yet.")}
+            </p>
+            <button
+              type="button"
+              className="font-medium text-primary hover:underline"
+              onClick={() => changeKind("EXTERNAL")}
+            >
+              {isVi ? "Chuyển sang dán liên kết bên ngoài →" : "Switch to external evidence link →"}
+            </button>
+          </div>
+        )}
+      </div>
+    )}
 
     {kind === "RESEARCH" && <WorkspaceArtifactPicker projectId={projectId} value={link} onChange={next => { setLink(next); setError(""); }} onSelectItem={item => setLinkLabel(item?.label ?? "")} allowedKinds={["PAPER", "EVIDENCE", "GAP", "QUESTION", "PLAN", "PLAN_REVISION", "REPORT", "SCREENING"]} />}
 
@@ -163,27 +231,40 @@ export function ContributionEvidenceComposer({
 
     {kind === "MANUSCRIPT" && <>
       <p className="contribution-field-hint">{t("Link only the manuscript this work concerns. Other manuscripts are not included.")}</p>
-      {research.isError ? <WorkspaceError error={research.error} retry={() => void research.refetch()} /> : research.isLoading ? <WorkspaceLoading /> : <label>{t("researchContribution.manuscript")}<select value={selected} onChange={event => { setSelected(event.target.value); setError(""); }}><option value="">{t("researchContribution.chooseManuscript")}</option>{research.data?.manuscripts.map(scopeItem => <option key={scopeItem.key} value={scopeItem.key}>{scopeItem.title}</option>)}</select></label>}
+      {research.isError ? <WorkspaceError error={research.error} retry={() => void research.refetch()} /> : research.isLoading ? <WorkspaceLoading /> : (
+        research.data?.manuscripts.length ? (
+          <label>{t("researchContribution.manuscript")}<select value={selected} onChange={event => { setSelected(event.target.value); setError(""); }}><option value="">{t("researchContribution.chooseManuscript")}</option>{research.data.manuscripts.map(scopeItem => <option key={scopeItem.key} value={scopeItem.key}>{scopeItem.title}</option>)}</select></label>
+        ) : (
+          <p className="contribution-field-hint">{isVi ? "Dự án chưa có bản thảo nào." : "No manuscripts in this project yet."}</p>
+        )
+      )}
     </>}
 
     {kind === "REVIEW" && <>
       {research.isError || people.isError ? <WorkspaceError error={research.error ?? people.error} retry={() => { void research.refetch(); void people.refetch(); }} /> : research.isLoading || people.isLoading ? <WorkspaceLoading /> : <>
-        <label>{t("Choose feedback evidence")}<select value={selected} onChange={event => { setSelected(event.target.value); setError(""); }}><option value="">{t("Choose feedback evidence")}</option>{reviewChoices.filter((item, index, items) => items.findIndex(other => other.id === item.id && other.kind === item.kind) === index).map(item => <option key={`${item.kind}:${item.id}`} value={`${item.kind}:${item.id}`}>{item.label}</option>)}</select></label>
-        {!reviewChoices.length && <p className="contribution-field-hint">{t("No permitted feedback on this page.")}</p>}
+        {reviewChoices.length > 0 ? (
+          <label>{t("Choose feedback evidence")}<select value={selected} onChange={event => { setSelected(event.target.value); setError(""); }}><option value="">{t("Choose feedback evidence")}</option>{reviewChoices.filter((item, index, items) => items.findIndex(other => other.id === item.id && other.kind === item.kind) === index).map(item => <option key={`${item.kind}:${item.id}`} value={`${item.kind}:${item.id}`}>{item.label}</option>)}</select></label>
+        ) : (
+          <p className="contribution-field-hint">{t("No permitted feedback on this page.")}</p>
+        )}
         <WorkspacePager data={research.data} page={page} onPage={setPage} />
       </>}
     </>}
 
     {kind === "EXTERNAL" && <>
-      <label>{t("Evidence type")}<select value={externalKind} onChange={event => { setExternalKind(event.target.value as ContributionExternalEvidence["kind"]); setError(""); }}>{["LINK", "REPOSITORY", "COMMIT", "PULL_REQUEST", "DATASET", "EXPERIMENT_REPORT"].map(value => <option key={value} value={value}>{t(`recognition.evidence.${value}`)}</option>)}</select></label>
-      <label>{t("Evidence label")}<input maxLength={240} value={label} onChange={event => { setLabel(event.target.value); setError(""); }} /></label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label>{t("Evidence type")}<select value={externalKind} onChange={event => { setExternalKind(event.target.value as ContributionExternalEvidence["kind"]); setError(""); }}>{["LINK", "REPOSITORY", "COMMIT", "PULL_REQUEST", "DATASET", "EXPERIMENT_REPORT"].map(value => <option key={value} value={value}>{t(`recognition.evidence.${value}`)}</option>)}</select></label>
+        <label>{t("Evidence label")}<input maxLength={240} value={label} onChange={event => { setLabel(event.target.value); setError(""); }} placeholder={isVi ? "VD: Notebook phân tích dữ liệu" : "e.g., Data analysis notebook"} /></label>
+      </div>
       <label>{t("Evidence URL")}<input type="url" maxLength={2000} value={url} onChange={event => { setUrl(event.target.value); setError(""); }} placeholder="https://…" /></label>
-      <label>{t("Commit or source version (optional)")}<input maxLength={160} value={revision} onChange={event => setRevision(event.target.value)} /></label>
-      {["REPOSITORY", "COMMIT", "PULL_REQUEST"].includes(externalKind) && <label>{t("Files or changes covered (optional)")}<input maxLength={240} value={scope} onChange={event => setScope(event.target.value)} /></label>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label>{t("Commit or source version (optional)")}<input maxLength={160} value={revision} onChange={event => setRevision(event.target.value)} /></label>
+        {["REPOSITORY", "COMMIT", "PULL_REQUEST"].includes(externalKind) && <label>{t("Files or changes covered (optional)")}<input maxLength={240} value={scope} onChange={event => setScope(event.target.value)} /></label>}
+      </div>
     </>}
 
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    <div className="flex gap-2">
+    <div className="flex items-center gap-2 pt-1">
       <Button type="button" variant="outline" size="sm" disabled={!canAdd} onClick={add}>{t("Add evidence")}</Button>
       <Button type="button" variant="ghost" size="sm" onClick={close}>{t("Cancel evidence selection")}</Button>
     </div>

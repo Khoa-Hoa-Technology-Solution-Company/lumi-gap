@@ -140,8 +140,10 @@ export async function reconcileScreeningObligations(c: WorkspaceContext) {
     const previous = old.find(row => matches(row, d));
     const status = d.status ?? "TODO", reason = d.reason ?? "";
     if (previous && open(previous.status)) { await change(previous, status, reason, d.dueAt ?? null); continue; }
-    // Never reopen completed obligations. Recurring discussion/coordination gets a new episode.
-    const recurring = ["DISCUSSION", "COORDINATION"].includes(d.kind);
+    // Reassigning a released slot reuses the assignment id, but needs a new
+    // obligation. Preserve the previous cancellation and all completed work.
+    const recurring = ["DISCUSSION", "COORDINATION"].includes(d.kind)
+      || (d.kind === "REVIEW" && (previous?.status === "CANCELLED" || previous?.status === "EXPIRED"));
     if (previous && (!recurring || status === "DONE")) continue;
     const row = await c.tx.screeningObligation.create({ data: { projectId: c.project.id, paperId: d.round.paperId, roundId: d.round.id, assigneeId: d.actor, actionType: d.kind, workflowInstanceId: previous ? `${d.instance}|${previous.id}` : d.instance, status, reason, dueAt: d.dueAt, endedAt: open(status) ? null : d.completedAt ?? now } });
     await c.tx.screeningObligationEvent.create({ data: { obligationId: row.id, status, reason } });

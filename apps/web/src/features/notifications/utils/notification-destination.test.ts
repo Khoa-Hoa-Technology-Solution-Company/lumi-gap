@@ -132,13 +132,6 @@ describe("getNotificationDestination", () => {
     expect(getNotificationDestination({ type, targetKind: null, targetId: null }, false)).toBeNull();
   });
 
-  it("opens the admin dashboard for operations alerts and digests, for admins only", () => {
-    for (const type of ["ADMIN_OPS_ALERT", "ADMIN_OPS_RESOLVED", "ADMIN_OPS_DIGEST"]) {
-      expect(getNotificationDestination({ type, targetKind: null, targetId: null }, true)).toBe("/admin");
-      expect(getNotificationDestination({ type, targetKind: null, targetId: null }, false)).toBeNull();
-    }
-  });
-
   it("routes a personal appeal update to decisions even for an admin", () => {
     for (const isAdmin of [false, true]) {
       expect(getNotificationDestination({ type: "FORUM_MODERATION", title: "Appeal reviewed", targetKind: null, targetId: null }, isAdmin)).toBe("/forum/moderation");
@@ -168,8 +161,8 @@ it("routes adjudicators to the scoped screening packet", () => {
   expect(getNotificationDestination({ type: "SCREENING_ADJUDICATION_ASSIGNED", targetKind: "project", targetId: "p", screeningRoundId: "r" }, false)).toBe("/academic-support/projects/p/screening/r");
 });
 
-it("opens the exact project paper for screening assignment and consensus notifications", () => {
-  for (const type of ["SCREENING_REVIEW_ASSIGNED", "SCREENING_ACTION_REQUIRED"]) {
+it("opens the exact project paper for screening notifications without a round", () => {
+  for (const type of ["SCREENING_REVIEW_ASSIGNED", "SCREENING_REVIEW_SUBMITTED", "SCREENING_ACTION_REQUIRED"]) {
     expect(getNotificationDestination({ type, targetKind: "project", targetId: "project", paperId: "paper" }, false)).toBe("/projects/project?tab=papers&paper=paper");
   }
 });

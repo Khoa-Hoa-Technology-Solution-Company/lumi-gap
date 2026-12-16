@@ -26,9 +26,9 @@
 
 /* Sidebar Project Switcher */
 .project-switcher .project-directory-breadcrumb { margin-bottom: 6px; font-size: 13px; font-weight: 500; color: var(--workspace-muted); }
-.project-switcher .project-directory-heading-row { flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
-.project-switcher .project-directory-heading-title { display: flex; align-items: center; gap: 8px; }
-.project-switcher .project-directory-heading-title h2 { font-size: 20px; font-weight: 700; line-height: 1.25; letter-spacing: -.02em; color: hsl(var(--foreground)); }
+.project-switcher .project-directory-heading-row { flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; min-width: 0; }
+.project-switcher .project-directory-heading-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.project-switcher .project-directory-heading-title h2 { font-size: 14px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; color: hsl(var(--foreground)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .project-switcher .project-directory-heading-title > span {
   display: inline-flex; align-items: center; justify-content: center;
   background: color-mix(in oklch, var(--workspace-accent) 12%, transparent);
@@ -54,8 +54,9 @@
   transform: none;
 }
 .project-switcher .project-directory-heading-row > button { flex: 0 0 auto; width: auto; }
-.project-switcher .project-directory-search { position: relative; }
+.project-switcher .project-directory-search { position: relative; width: 100%; min-width: 0; }
 .project-switcher .project-directory-search input {
+  width: 100%; min-width: 0;
   padding-right: 32px; padding-left: 32px; font-size: 13px;
   height: 34px; border-radius: 7px;
   border-color: var(--workspace-line); background: var(--workspace-surface);
@@ -129,14 +130,14 @@
 .project-switcher .project-directory-results { font-size: 13px; flex-wrap: wrap; gap: 0; padding-top: 10px; }
 .project-switcher .project-directory-results button { min-height: 36px; }
 /* Compact, flat empty state inside the sidebar switcher. */
-.project-switcher .project-directory-empty { padding: 20px 8px 8px; min-height: 0; border: 0; }
+.project-switcher .project-directory-empty { padding: 18px 6px 8px; min-height: 0; border: 0; max-width: 100%; }
 .project-switcher .project-directory-empty::before { content: none; }
-.project-switcher .project-directory-empty > svg { width: 40px; height: 40px; margin-bottom: 8px; animation: none; filter: none; }
-.project-switcher .project-directory-empty h2 { font-size: 15px; background: none; -webkit-text-fill-color: currentColor; color: hsl(var(--foreground)); }
-.project-switcher .project-directory-empty p { margin-top: 4px; font-size: 13px; line-height: 1.55; }
+.project-switcher .project-directory-empty > svg { width: 36px; height: 36px; margin-bottom: 8px; animation: none; filter: none; }
+.project-switcher .project-directory-empty h2 { font-size: 14px; background: none; -webkit-text-fill-color: currentColor; color: hsl(var(--foreground)); }
+.project-switcher .project-directory-empty p { margin-top: 4px; font-size: 12.5px; line-height: 1.5; overflow-wrap: break-word; }
 .project-switcher .project-directory-empty .project-primary-action {
-  width: auto; height: 36px; margin-top: 14px; padding-inline: 14px;
-  border-radius: 8px; font-size: 13.5px; box-shadow: none;
+  width: 100%; max-width: 100%; min-height: 36px; height: auto; margin-top: 12px; padding: 7px 12px;
+  border-radius: 8px; font-size: 13px; white-space: normal; text-align: center; box-shadow: none;
 }
 .project-switcher .project-directory-empty .project-primary-action:hover { transform: none; box-shadow: none; }
 .project-switcher .project-switcher-no-matches { padding: 12px 0 20px; min-height: 0; align-items: flex-start; text-align: left; }

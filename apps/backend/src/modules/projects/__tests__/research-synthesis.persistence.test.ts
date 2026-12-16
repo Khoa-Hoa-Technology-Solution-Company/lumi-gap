@@ -117,7 +117,22 @@ describe.skipIf(!isolated).sequential("reviewed project research flow (isolated 
     const links = await db.gapEvidenceRecord.findMany({ where: { gapId: gap.id } }); expect(links).toHaveLength(3);
     expect(links.every(link => accepted.sources.some(source => source.revisionId === link.evidenceRevisionId))).toBe(true);
     await feasibility.save(project.id, member, "GAP", gap.id, { dataAvailability: 4, expertise: 4, resources: 4, timeline: 4, risk: 4, notes: "" });
-    const assessed = await gaps.assess(project.id, member, gap.id, { expectedVersion: gap.version, status: "TEAM_SUPPORTED", rationale: "Evidence supports testing replication, not a global absence claim" });
+    const derive = async (expectedVersion: number) => gaps.derive(project.id, owner, gap.id, {
+      expectedVersion, expectedPlanVersion: (await db.researchPlan.findUniqueOrThrow({ where: { projectId: project.id } })).version,
+      text: "Can learners replicate these outcomes?", clientKey: crypto.randomUUID(),
+    });
+    const support = (expectedVersion: number) => gaps.assess(project.id, member, gap.id, {
+      expectedVersion, status: "TEAM_SUPPORTED", rationale: "The reviewed evidence supports testing replication across institutions",
+    });
+    await expect(derive(gap.version)).rejects.toMatchObject({ statusCode: 400 });
+    await db.researchGap.update({ where: { id: gap.id }, data: { closureStatus: "CLOSED" } });
+    await expect(support(gap.version)).rejects.toMatchObject({ statusCode: 409 });
+    await db.researchGap.update({ where: { id: gap.id }, data: { closureStatus: "OPEN_CERTIFIED" } });
+    const assessed = await support(gap.version);
+    await db.researchGap.update({ where: { id: gap.id }, data: { closureStatus: "CLOSED" } });
+    await expect(derive(assessed.version)).rejects.toMatchObject({ statusCode: 409 });
+    expect(await synthesis.questions(project.id, member)).toHaveLength(0);
+    await db.researchGap.update({ where: { id: gap.id }, data: { closureStatus: "OPEN_CERTIFIED" } });
     const plan = await db.researchPlan.findUniqueOrThrow({ where: { projectId: project.id } });
     await gaps.derive(project.id, owner, gap.id, { expectedVersion: assessed.version, expectedPlanVersion: plan.version, text: "Do these outcomes replicate across institutions?", clientKey: crypto.randomUUID() });
     const questions = await synthesis.questions(project.id, member); expect(questions).toHaveLength(1); expect(questions[0]).toMatchObject({ sourceGapId: gap.id, evidenceCount: 3, needsReview: false });
@@ -158,7 +173,7 @@ describe.skipIf(!isolated).sequential("reviewed project research flow (isolated 
     const { project, sources } = await pack(), paperId = sources[0]!.paperId;
     const paper = await db.paper.update({ where: { id: paperId }, data: { aiAnalysis: { findings: ["AI finding"], methods: "Interviews", dataset: "Students", limitations: ["Small sample"], keyTerms: [] } } });
     await db.paperDocument.create({ data: { paperId, sourceHash: sourceFingerprint(paper), indexVersion: RAG_INDEX_VERSION, status: "ready" } });
-    const suggestion = (await evidence.suggestions(project.id, member, paperId)).find(item => item.analysisHash)!;
+    const suggestion = (await evidence.suggestions(project.id, member, paperId)).find(item => item.analysisHash && item.evidenceKind === "FINDING")!;
     expect(suggestion.content.claim).toBe("AI finding");
     const created = await evidence.create(project.id, member, { ...suggestion.content, paperId, origin: "AI_SUGGESTED", analysisHash: suggestion.analysisHash, clientKey: crypto.randomUUID() });
     expect(created.reviewState).toBe("PENDING"); expect(created.origin).toBe("AI_SUGGESTED");
@@ -210,7 +225,7 @@ describe.skipIf(!isolated).sequential("reviewed project research flow (isolated 
       expect((await fetch(url)).status).toBe(401);
       expect((await fetch(url, { method: "PUT", headers, body: JSON.stringify({ ...summary, expectedVersion: 0, evidence: [] }) })).status).toBe(400);
       const saved = await fetch(url, { method: "PUT", headers, body: JSON.stringify({ ...summary, expectedVersion: 0, evidence: selection }) }); expect(saved.status).toBe(200);
-      expect((await saved.json()).data.status).toBe("DRAFT");
+      expect(await saved.json()).toMatchObject({ data: { status: "DRAFT" } });
       await db.projectMember.update({ where: { projectId_userId: { projectId: project.id, userId: member } }, data: { status: "REMOVED" } });
       expect((await fetch(url, { headers })).status).toBe(404);
     } finally { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }

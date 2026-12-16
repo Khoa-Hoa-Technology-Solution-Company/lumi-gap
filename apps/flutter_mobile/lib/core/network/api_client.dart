@@ -42,10 +42,22 @@ class ApiClient {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
+          if (_publicAuthPaths.contains(options.path)) {
+            return handler.next(options);
+          }
           final version =
               options.extra['_authSession'] as int? ??
               _tokenStore.sessionVersion;
-          final tokens = await _tokenStore.read();
+          final AuthTokens? tokens;
+          try {
+            tokens = await _tokenStore.read();
+          } on Object catch (error, stackTrace) {
+            return handler.reject(DioException(
+              requestOptions: options,
+              error: error,
+              stackTrace: stackTrace,
+            ));
+          }
           if (version != _tokenStore.sessionVersion) {
             return handler.reject(
               DioException(
@@ -168,6 +180,13 @@ class ApiClient {
     );
   }
   late final Dio _dio;
+  static const _publicAuthPaths = {
+    ApiRoutes.authLogin,
+    ApiRoutes.authRegister,
+    ApiRoutes.authRefresh,
+    ApiRoutes.authOAuthExchange,
+    ApiRoutes.authPasswordForgot,
+  };
   final SecureTokenStore _tokenStore;
   Future<String?>? _refreshFuture;
   int? _refreshVersion;

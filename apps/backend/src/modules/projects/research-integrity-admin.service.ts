@@ -1,3 +1,4 @@
+import { notificationText } from "../notifications/notification-messages.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type {
@@ -14,7 +15,6 @@ import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { auditService } from "../audit/audit.service.js";
 import { researchLedgerService } from "../audit/research-ledger.service.js";
 import { notificationService } from "../notifications/notification.service.js";
-import { notificationText } from "../notifications/notification-messages.js";
 import { getProjectPurgeHoldStatus } from "./project-purge.js";
 import { lockProjectAccounts } from "./project-transaction.js";
 import { jsonSnapshot, workspaceId } from "./workspace-access.js";

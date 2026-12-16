@@ -478,6 +478,28 @@ describe("Mentor Decision Workspace UI", () => {
     expect(onClearFilters).toHaveBeenCalledTimes(1);
   });
 
+  it("shows rule-based taxonomy evidence without calling legacy assessment or AI endpoints", async () => {
+    const mentor = buildRichMentor("rule-mentor", "TS. Rule Based Lecturer");
+    delete mentor.recommendation;
+    delete mentor.recommendationEvidence;
+    mentor.academicRelevance = {
+      relevanceClass: "DIRECTLY_RELATED",
+      reasonCodes: ["DIRECT_LINKED_PUBLICATION_TOPIC"],
+      matchedTopics: [{ id: "topic-1", name: "Large Language Models", sources: ["LINKED_PUBLICATION"] }],
+      matchedSubfields: [],
+      matchedFields: [],
+      eligibleForSuggestion: true,
+    };
+    act(() => root.render(<QueryClientProvider client={qc}><MemoryRouter><MentorMatchEvidenceDialog projectId="proj-test" mentor={mentor} onClose={vi.fn()} /></MemoryRouter></QueryClientProvider>));
+    await flush();
+    expect(document.body.textContent).toContain("Khớp chủ đề nghiên cứu");
+    expect(document.body.textContent).toContain("Large Language Models");
+    expect(document.body.textContent).toContain("Chủ đề trong công trình gắn với danh tính xác minh");
+    expect(document.getElementById("mentor-assessment-tab-ai")).toBeNull();
+    expect(mocks.mentorEvidence).not.toHaveBeenCalled();
+    expect(mocks.explainMentor).not.toHaveBeenCalled();
+  });
+
   it("renders MentorCandidateCard with direct need alignment, concise non-duplicated sparse note, comparison toggle, and disabled capacity/unauthorized CTAs", async () => {
     const onToggleCompare = vi.fn();
     const sparseMentor: AvailableMentor = {

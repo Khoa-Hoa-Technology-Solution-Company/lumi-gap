@@ -765,14 +765,32 @@ export function LegacyScreeningConflictResolution({ projectId, round, people, re
                 <p className="text-[11px] text-muted-foreground mt-0.5">Tối thiểu 5 ký tự để ghi nhận lý do khoa học minh bạch.</p>
               </div>
 
-              <DialogFooter>
-                <Button type="button" variant="outline" size="sm" onClick={() => setIsReassessOpen(false)}>
-                  Hủy
-                </Button>
-                <Button type="submit" size="sm" disabled={command.isPending || !newDecision || !round.settings.screeningMode && newDecision === myReview?.decision || reassessReason.trim().length < 5 || round.phase === "FULL_TEXT" && fullTextReference.trim().length < 10 || newDecision === "EXCLUDE" && Boolean(round.settings.exclusionCriteria?.length) && !exclusionReason.trim()}>
-                  {command.isPending ? "Đang lưu..." : "Lưu đánh giá mới"}
-                </Button>
-              </DialogFooter>
+              {(() => {
+                const reassessHint = !newDecision
+                  ? "Chọn quyết định mới để bật nút lưu."
+                  : !round.settings.screeningMode && newDecision === myReview?.decision
+                    ? "Hãy chọn quyết định khác với đánh giá trước."
+                    : newDecision === "EXCLUDE" && Boolean(round.settings.exclusionCriteria?.length) && !exclusionReason.trim()
+                      ? "Chọn tiêu chí loại để bật nút lưu."
+                      : round.phase === "FULL_TEXT" && fullTextReference.trim().length < 10
+                        ? `Nhập nguồn toàn văn (tối thiểu 10 ký tự, còn thiếu ${10 - fullTextReference.trim().length}).`
+                        : reassessReason.trim().length < 5
+                          ? `Nhập lý do tối thiểu 5 ký tự (còn thiếu ${5 - reassessReason.trim().length}).`
+                          : undefined;
+                return (
+                  <DialogFooter className="sm:items-center">
+                    {reassessHint && !command.isPending && (
+                      <span className="mr-auto text-xs text-muted-foreground">{reassessHint}</span>
+                    )}
+                    <Button type="button" variant="outline" size="sm" onClick={() => setIsReassessOpen(false)}>
+                      Hủy
+                    </Button>
+                    <Button type="submit" size="sm" disabled={command.isPending || Boolean(reassessHint)}>
+                      {command.isPending ? "Đang lưu..." : "Lưu đánh giá mới"}
+                    </Button>
+                  </DialogFooter>
+                );
+              })()}
             </form>
           </DialogContent>
         </Dialog>

@@ -286,16 +286,17 @@ export async function checkProposerEligibility(
 }
 
 /** One eligibility and priority calculation shared by queue, claim-next and My Work. */
-export async function screeningQueue(c: WorkspaceContext) {
+export async function screeningQueue(c: WorkspaceContext, options: { includeAssignable?: boolean; roundId?: string } = {}) {
   if (["ARCHIVED", "COMPLETED"].includes(c.project.status)) return [];
-  const rounds = await c.tx.screeningRound.findMany({ where: { projectId: c.project.id, active: true,
+  const manage = options.includeAssignable && c.role === "OWNER";
+  const rounds = await c.tx.screeningRound.findMany({ where: { projectId: c.project.id, id: options.roundId, active: true,
     legacyNeedsAudit: false, unblindedAt: null, status: { in: ["NOT_REVIEWED", "IN_REVIEW"] } } });
   const [assignments, links, people, papers, audits] = await Promise.all([
     c.tx.screeningAssignment.findMany({ where: { projectId: c.project.id, roundId: { in: rounds.map(r => r.id) }, active: true } }),
-    c.tx.projectPaper.findMany({ where: { projectId: c.project.id }, select: { paperId: true, addedById: true } }),
+    c.tx.projectPaper.findMany({ where: { projectId: c.project.id, paperId: { in: rounds.map(r => r.paperId) } }, select: { paperId: true, addedById: true } }),
     screeningPeople(c),
     c.tx.paper.findMany({ where: { id: { in: rounds.map(r => r.paperId) } }, select: { id: true, title: true, journalName: true, paperKind: true } }),
-    c.tx.screeningAudit.findMany({ where: { projectId: c.project.id, roundId: { in: rounds.map(r => r.id) }, type: "PROPOSER_EXCEPTION_GRANTED" } }),
+    c.tx.screeningAudit.findMany({ where: { projectId: c.project.id, roundId: { in: rounds.map(r => r.id) }, type: "PROPOSER_EXCEPTION_GRANTED" }, orderBy: { createdAt: "desc" }, select: { roundId: true, details: true } }),
   ]);
   const live = new Set(people.map(p => p.id)), now = new Date();
   const byRound = new Map<string, ScreeningAssignment[]>();
@@ -304,26 +305,28 @@ export async function screeningQueue(c: WorkspaceContext) {
   }
   const byPaper = new Map(papers.map(p => [p.id, p]));
   const proposers = new Map(links.map(l => [l.paperId, l.addedById]));
-  const exceptionRounds = new Set(audits.map(a => a.roundId).filter(Boolean));
+  const exceptions = new Map(audits.reverse().map(a => [a.roundId, a.details as { proposerId?: string } | null]));
 
   return rounds.flatMap(r => {
     const s = r.settings as { reviewMode?: string; requiredReviewers: number }, occupied = byRound.get(r.id) ?? [];
     const paper = byPaper.get(r.paperId);
     if (!live.has(c.actorId) || !paper || invalidScreeningMetadata(paper) || s.reviewMode === "COLLABORATIVE" ||
         (s.reviewMode === "SIMPLE" ? s.requiredReviewers !== 1 : s.requiredReviewers !== 2) ||
-        occupied.length >= s.requiredReviewers || occupied.some(a => a.reviewerId === c.actorId)) return [];
+        occupied.length >= s.requiredReviewers) return [];
 
     const proposerId = proposers.get(r.paperId);
     const otherEligibleCount = proposerId ? people.filter(p => p.id !== proposerId).length : people.length;
     const isProposer = Boolean(proposerId && proposerId === c.actorId);
-    const hasException = exceptionRounds.has(r.id);
+    const exception = exceptions.get(r.id);
+    const hasException = exceptions.has(r.id) && (!exception?.proposerId || exception.proposerId === proposerId);
+    const eligible = (id: string) => !occupied.some(a => a.reviewerId === id)
+      && (id !== proposerId || otherEligibleCount < 2 || hasException);
+    // Managing a free slot does not grant the owner permission to claim it.
+    const claimable = eligible(c.actorId);
+    const assignableReviewerIds = manage ? people.map(p => p.id).filter(eligible) : undefined;
+    if (!claimable && !assignableReviewerIds?.length) return [];
 
-    // If actor is proposer and team has >= 2 other eligible reviewers, exclude unless exception granted
-    if (isProposer && otherEligibleCount >= 2 && !hasException) {
-      return [];
-    }
-
-    return [{ roundId: r.id, paperId: r.paperId, completedCount: occupied.filter(a => a.submittedAt).length,
+    return [{ roundId: r.id, paperId: r.paperId, claimable, assignableReviewerIds, completedCount: occupied.filter(a => a.submittedAt).length,
       occupiedCount: occupied.length, isOtherProposer: !isProposer, createdAt: r.createdAt }];
   }).sort((a, b) => b.completedCount - a.completedCount || b.occupiedCount - a.occupiedCount ||
     Number(b.isOtherProposer) - Number(a.isOtherProposer) || a.createdAt.getTime() - b.createdAt.getTime() || a.roundId.localeCompare(b.roundId));

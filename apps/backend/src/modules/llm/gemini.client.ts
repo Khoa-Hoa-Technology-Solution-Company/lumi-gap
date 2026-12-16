@@ -156,6 +156,17 @@ async function withGenerationRetry<T>(model: string, call: () => Promise<T>): Pr
   }
 }
 
+async function generatePlatformText<T>(model: string, call: (selectedModel: string) => Promise<T>, allowFallback = true) {
+  try {
+    return { model, result: await withGenerationRetry(model, () => call(model)) };
+  } catch (error) {
+    const fallback = env.GEMINI_MODEL_FALLBACK;
+    if (!allowFallback || !fallback || fallback === model || !(error instanceof LlmUnavailableError)) throw error;
+    logger.warn({ model, fallback, providerStatus: error.providerStatus }, "using the configured Gemini fallback model");
+    return { model: fallback, result: await withGenerationRetry(fallback, () => call(fallback)) };
+  }
+}
+
 export interface GenerateOptions {
   /** Override the default model. Default: GEMINI_MODEL_FAST. */
   model?: string;
@@ -165,6 +176,10 @@ export interface GenerateOptions {
   temperature?: number;
   /** Max output tokens. Default 1024. */
   maxOutputTokens?: number;
+  /** Enable native JSON output on the platform Gemini connection. */
+  responseMimeType?: "application/json";
+  /** Optional application schema for a native JSON response. */
+  responseJsonSchema?: object;
 }
 
 /**
@@ -196,7 +211,7 @@ export class LlmContentError extends Error {
 
 export async function generateText(prompt: string, opts: GenerateOptions = {}): Promise<string> {
   await refreshPlatformAi();
-  const model = personalAiRuntime()?.model ?? opts.model ?? aiModel();
+  let model = personalAiRuntime()?.model ?? opts.model ?? aiModel();
   // Personal connection, else the admin's platform connection; null = env Gemini key through the SDK.
   const personal = resolveAiConnection(model);
   const maxOutputTokens = opts.maxOutputTokens ?? 1024;
@@ -209,11 +224,16 @@ export async function generateText(prompt: string, opts: GenerateOptions = {}): 
         systemInstruction: opts.system,
         temperature: opts.temperature ?? 0.4,
         maxOutputTokens,
+        responseMimeType: opts.responseMimeType,
+        responseJsonSchema: opts.responseJsonSchema,
         httpOptions: { timeout: 60000 },
       },
     };
-    const result = await withGenerationRetry(model, () =>
-      personal ? personalGenerate(personal, prompt, { ...opts, maxOutputTokens }) : client.models.generateContent(request));
+    const generation = personal
+      ? { model, result: await withGenerationRetry(model, () => personalGenerate(personal, prompt, { ...opts, maxOutputTokens })) }
+      : await generatePlatformText(model, selectedModel => client.models.generateContent({ ...request, model: selectedModel }));
+    model = generation.model;
+    const result = generation.result;
     // result.text silently returns the PARTIAL text when the model ran out of
     // output budget — detect and fail fast rather than hand back broken JSON.
     const finishReason = String(result.candidates?.[0]?.finishReason ?? "");
@@ -237,6 +257,7 @@ export async function generateJSON<T = unknown>(
 ): Promise<T> {
   const raw = await generateText(prompt, {
     ...opts,
+    responseMimeType: "application/json",
     system: [
       opts.system ?? "",
       "Return ONLY valid JSON. No markdown fences, no commentary.",
@@ -303,7 +324,7 @@ export async function generateWithTools(
   opts: GenerateOptions & { maxTurns?: number } = {},
 ): Promise<string> {
   await refreshPlatformAi();
-  const model = personalAiRuntime()?.model ?? opts.model ?? aiModel("deep");
+  let model = personalAiRuntime()?.model ?? opts.model ?? aiModel("deep");
   const personal = resolveAiConnection(model);
   const maxOutputTokens = opts.maxOutputTokens ?? env.DEEP_ANALYSIS_MAX_OUTPUT_TOKENS;
   const maxTurns = opts.maxTurns ?? env.DEEP_ANALYSIS_MAX_TURNS;
@@ -320,17 +341,21 @@ export async function generateWithTools(
   const history: Turn[] = [{ role: "user", parts: [{ text: prompt }] }];
 
   for (let turn = 0; turn < maxTurns; turn++) {
-    // Only the model call is retried; tools already executed in earlier turns are not run again.
-    const result = await withGenerationRetry(model, () => personal ? personalGenerate(personal, history, { ...opts, maxOutputTokens }, tools) : client.models.generateContent({
-      model,
-      contents: history as unknown as Parameters<typeof client.models.generateContent>[0]["contents"],
-      config: {
-        systemInstruction: opts.system,
-        temperature: opts.temperature ?? 0.3,
-        maxOutputTokens,
-        tools: [{ functionDeclarations: tools as unknown as object[] }],
-      },
-    }));
+    // Keep one Gemini model after the first turn: its function calls may contain model-specific thought signatures.
+    const generation = personal
+      ? { model, result: await withGenerationRetry(model, () => personalGenerate(personal, history, { ...opts, maxOutputTokens }, tools)) }
+      : await generatePlatformText(model, selectedModel => client.models.generateContent({
+        model: selectedModel,
+        contents: history as unknown as Parameters<typeof client.models.generateContent>[0]["contents"],
+        config: {
+          systemInstruction: opts.system,
+          temperature: opts.temperature ?? 0.3,
+          maxOutputTokens,
+          tools: [{ functionDeclarations: tools as unknown as object[] }],
+        },
+      }), turn === 0);
+    model = generation.model;
+    const result = generation.result;
 
     const finishReason = String(result.candidates?.[0]?.finishReason ?? "");
     if (finishReason === "MAX_TOKENS") {

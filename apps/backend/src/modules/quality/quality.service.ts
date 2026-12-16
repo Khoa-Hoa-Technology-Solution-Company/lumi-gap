@@ -74,6 +74,9 @@ async function inputForTarget(kind: QualityTargetKind, row: Awaited<ReturnType<t
 async function prepareEvaluation(userId: string, request: EvaluateInput) {
   // Authorization must precede cache inspection, including legacy evaluations.
   const { owner, row } = await resolveQualityTarget(userId, request.targetKind, request.targetId);
+  if (request.targetKind === "report" && (!("userId" in row) || row.userId !== owner.id)) {
+    throw AppError.forbidden("Only the report owner can request a quality assessment");
+  }
   if (request.targetKind === "paper" && "abstractText" in row && !row.abstractText?.trim()) throw AppError.badRequest("Bài không đủ dữ liệu để AI đánh giá (thiếu tóm tắt).");
   if (request.targetKind === "report" && "markdown" in row && (row.status !== "ready" || !row.markdown?.trim())) throw AppError.badRequest("Report is not ready to evaluate yet");
   const current = await getPrisma().qualityEvaluation.findFirst({ where: targetWhere(request.targetKind, row.id) });

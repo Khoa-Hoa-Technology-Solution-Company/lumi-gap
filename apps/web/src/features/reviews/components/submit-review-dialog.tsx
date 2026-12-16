@@ -10,14 +10,18 @@ import { useCreateReviewRequest, useReviewerCandidates, useReviewTemplates } fro
 
 import { useI18n } from "@/i18n";
 
+import type { CreateReviewRequestInput } from "@trend/shared-types";
+
 interface SubmitReviewDialogProps {
+  manuscript?: CreateReviewRequestInput["manuscript"];
+  onDismiss?: () => void;
   reportId?: string;
   submissionId?: string;
   revisionId?: string;
   artifactTitle: string;
   artifactType?: string;
   trigger?: React.ReactNode;
-  onSubmitted?: () => void;
+  onSubmitted?: (submissionId: string) => void;
 }
 
 const sourceLabel = { SYSTEM: "LumiGap Templates", PERSONAL: "My Templates", PROJECT: "Project Templates" } as const;
@@ -25,10 +29,12 @@ const sourceLabel = { SYSTEM: "LumiGap Templates", PERSONAL: "My Templates", PRO
 const DEFAULT_DUE_DAYS = 14;
 const MAX_DUE_DAYS = 180; // backend limit
 
-export function SubmitReviewDialog({ reportId, submissionId, revisionId, artifactTitle, artifactType, trigger, onSubmitted }: SubmitReviewDialogProps) {
-  const { t } = useI18n();
+export function SubmitReviewDialog({ manuscript, onDismiss, reportId, submissionId, revisionId, artifactTitle, artifactType, trigger, onSubmitted }: SubmitReviewDialogProps) {
+  const { t, language } = useI18n();
+  const vi = language === "vi";
   const sending = useRef(false);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(onDismiss));
+  const [failure, setFailure] = useState("");
   const [templateVersionId, setTemplateVersionId] = useState("");
   const [reviewerId, setReviewerId] = useState("");
   const [search, setSearch] = useState("");
@@ -38,7 +44,7 @@ export function SubmitReviewDialog({ reportId, submissionId, revisionId, artifac
   const [preview, setPreview] = useState(false);
   const deferredSearch = useDeferredValue(search);
   const templates = useReviewTemplates();
-  const reviewers = useReviewerCandidates(deferredSearch, { reportId, submissionId });
+  const reviewers = useReviewerCandidates(deferredSearch, { reportId, submissionId, projectId: manuscript?.projectId });
   const create = useCreateReviewRequest();
   const grouped = useMemo(() => {
     const rows = (templates.data ?? []).filter((item) => item.status === "PUBLISHED" && item.activeVersion && (!artifactType || !item.artifactType || item.artifactType === artifactType || (item.artifactType === "MANUSCRIPT" && ["RESEARCH_PAPER", "THESIS_DRAFT", "SOFTWARE_RESEARCH_PROJECT"].includes(artifactType))));
@@ -68,20 +74,25 @@ export function SubmitReviewDialog({ reportId, submissionId, revisionId, artifac
     if (sending.current || create.isPending) return;
     if (!templateVersionId || !reviewerId) return toast.error("Select a review template and reviewer");
     if (!dueAt) return toast.error("Select a due date for the review");
+    if (manuscript && (!selectedReviewer || selectedReviewer.assignedMentor)) return;
+    setFailure("");
     sending.current = true;
     try {
-      await create.mutateAsync({
+      const sent = await create.mutateAsync({
+        ...(manuscript ? { manuscript } : {}),
         purpose: selectedReviewer?.assignedMentor ? "MENTOR_GUIDANCE" : "PEER_REVIEW",
         reportId, submissionId, revisionId, reviewerId, templateVersionId,
         message: message.trim() || undefined,
         dueAt: new Date(`${dueAt}T23:59:59`).toISOString(),
       });
-      toast.success("Review request sent");
+      toast.success(vi ? "Đã gửi yêu cầu phản biện" : "Review request sent");
       setOpen(false);
-      onSubmitted?.();
+      onSubmitted?.(sent.artifact.submissionId);
     } catch (error) {
       const message = (error as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message;
-      toast.error(message || "Could not send this review request");
+      const reason = message ? t(message) : (vi ? "Không thể gửi yêu cầu phản biện." : "Could not send this review request");
+      setFailure(reason);
+      toast.error(reason);
     } finally { sending.current = false; }
   }
 
@@ -90,21 +101,29 @@ export function SubmitReviewDialog({ reportId, submissionId, revisionId, artifac
   if (!reviewerId) readinessReasons.push(t("Chưa chọn người phản biện."));
   if (!dueAt) readinessReasons.push(t("Chưa chọn hạn phản hồi."));
 
-  return <Dialog open={open} onOpenChange={setOpen}>
-    <DialogTrigger asChild>{trigger ?? <Button><Send className="h-4 w-4" />Submit for Review</Button>}</DialogTrigger>
+  const changeOpen = (next: boolean) => {
+    if (sending.current) return;
+    setOpen(next);
+    if (!next) onDismiss?.();
+  };
+  return <Dialog open={open} onOpenChange={changeOpen}>
+    {!onDismiss && <DialogTrigger asChild>{trigger ?? <Button><Send className="h-4 w-4" />Submit for Review</Button>}</DialogTrigger>}
     <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
-      <DialogHeader><DialogTitle>Submit for Review</DialogTitle><DialogDescription>Invite a qualified reviewer to assess this exact artifact version.</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>{manuscript ? (vi ? "Gửi phản biện độc lập" : "Request independent review") : "Submit for Review"}</DialogTitle>
+        <DialogDescription>{manuscript
+          ? (vi ? "Khi gửi, hệ thống sẽ kiểm tra xác nhận của từng tác giả và liêm chính nghiên cứu. Nếu đủ điều kiện, hệ thống sẽ chốt phiên bản này và mời giảng viên bạn chọn." : "Sending checks each author’s confirmation and research integrity. If all requirements are met, this version is finalized and the selected lecturer is invited.")
+          : "Invite a qualified reviewer to assess this exact artifact version."}</DialogDescription></DialogHeader>
       <FormRequiredLegend className="-mt-1" />
       <div className="space-y-6 py-2">
-        <section className="rounded-xl border bg-muted/30 p-4"><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Artifact</p><p className="mt-1 font-semibold">{artifactTitle}</p>{artifactType ? <Badge variant="outline" className="mt-2">{artifactType.replaceAll("_", " ")}</Badge> : null}</section>
+        <section className="rounded-xl border bg-muted/30 p-4"><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{vi ? "Tài liệu" : "Artifact"}</p><p className="mt-1 font-semibold">{artifactTitle}</p>{artifactType ? <Badge variant="outline" className="mt-2">{artifactType.replaceAll("_", " ")}</Badge> : null}</section>
 
-        <fieldset><legend className="text-sm font-semibold">Review Template<RequiredMark /></legend>
-          {templates.isLoading ? <div className="mt-2 h-24 animate-pulse rounded-xl bg-muted" /> : grouped.length ? <div className="mt-3 space-y-4">{grouped.map((group) => <div key={group.source}><p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{group.label}</p><div className="grid gap-2 sm:grid-cols-2">{group.items.map((template) => <button type="button" key={template.id} onClick={() => { setTemplateVersionId(template.activeVersion!.id); setPreview(false); }} className={`rounded-xl border p-3 text-left transition-colors ${templateVersionId === template.activeVersion!.id ? "border-primary bg-primary/10 dark:bg-primary/20" : "hover:border-slate-300 hover:bg-muted/30"}`}><div className="flex items-start justify-between gap-2"><span className="text-sm font-medium">{template.name}</span>{templateVersionId === template.activeVersion!.id ? <Check className="h-4 w-4 text-blue-600" /> : null}</div><p className="mt-1 text-xs text-muted-foreground">{template.activeVersion!.reviewMode.replaceAll("_", " ")} · v{template.activeVersion!.versionNumber}</p></button>)}</div></div>)}</div> : <p className="mt-2 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">No published template matches this artifact type.</p>}
-          {selectedTemplate ? <div className="mt-3"><Button type="button" variant="ghost" size="sm" onClick={() => setPreview((value) => !value)}><BookOpenCheck className="h-4 w-4" />{preview ? "Hide preview" : "Preview Template"}</Button>{preview ? <div className="mt-2 rounded-xl border p-4"><p className="text-sm font-semibold">{selectedTemplate.name}</p><ol className="mt-3 space-y-2 text-sm">{selectedTemplate.activeVersion!.criteria.map((criterion, index) => <li key={criterion.id} className="flex gap-2"><span className="text-muted-foreground">{index + 1}.</span><span><span className="font-medium">{criterion.title}</span>{criterion.description ? <span className="block text-xs leading-5 text-muted-foreground">{criterion.description}</span> : null}</span></li>)}</ol></div> : null}</div> : null}
+        <fieldset><legend className="text-sm font-semibold">{vi ? "Mẫu phản biện" : "Review Template"}<RequiredMark /></legend>
+          {templates.isLoading ? <div className="mt-2 h-24 animate-pulse rounded-xl bg-muted" /> : grouped.length ? <div className="mt-3 space-y-4">{grouped.map((group) => <div key={group.source}><p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{group.label}</p><div className="grid gap-2 sm:grid-cols-2">{group.items.map((template) => <button type="button" key={template.id} onClick={() => { setTemplateVersionId(template.activeVersion!.id); setPreview(false); }} className={`rounded-xl border p-3 text-left transition-colors ${templateVersionId === template.activeVersion!.id ? "border-primary bg-primary/10 dark:bg-primary/20" : "hover:border-slate-300 hover:bg-muted/30"}`}><div className="flex items-start justify-between gap-2"><span className="text-sm font-medium">{template.name}</span>{templateVersionId === template.activeVersion!.id ? <Check className="h-4 w-4 text-blue-600" /> : null}</div><p className="mt-1 text-xs text-muted-foreground">{template.activeVersion!.reviewMode.replaceAll("_", " ")} · v{template.activeVersion!.versionNumber}</p></button>)}</div></div>)}</div> : <p className="mt-2 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{vi ? "Chưa có mẫu phản biện phù hợp với loại tài liệu này." : "No published template matches this artifact type."}</p>}
+          {selectedTemplate ? <div className="mt-3"><Button type="button" variant="ghost" size="sm" onClick={() => setPreview((value) => !value)}><BookOpenCheck className="h-4 w-4" />{preview ? (vi ? "Ẩn bản xem trước" : "Hide preview") : (vi ? "Xem trước mẫu" : "Preview Template")}</Button>{preview ? <div className="mt-2 rounded-xl border p-4"><p className="text-sm font-semibold">{selectedTemplate.name}</p><ol className="mt-3 space-y-2 text-sm">{selectedTemplate.activeVersion!.criteria.map((criterion, index) => <li key={criterion.id} className="flex gap-2"><span className="text-muted-foreground">{index + 1}.</span><span><span className="font-medium">{criterion.title}</span>{criterion.description ? <span className="block text-xs leading-5 text-muted-foreground">{criterion.description}</span> : null}</span></li>)}</ol></div> : null}</div> : null}
         </fieldset>
 
-        <fieldset><legend className="text-sm font-semibold">Reviewer<RequiredMark /></legend><div className="relative mt-2"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search qualified reviewers" /></div>
-          <div className="mt-2 max-h-52 divide-y overflow-y-auto rounded-xl border">{reviewers.isLoading ? <div className="h-20 animate-pulse bg-muted" /> : (reviewers.data ?? []).map((reviewer) => <button type="button" key={reviewer.id} onClick={() => setReviewerId(reviewer.id)} className={`flex w-full items-start gap-3 p-3 text-left transition-colors ${reviewerId === reviewer.id ? "bg-primary/10 dark:bg-primary/20" : "hover:bg-muted/40"}`}><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold dark:bg-slate-800">{reviewer.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("")}</div><div className="min-w-0 flex-1"><div className="flex items-center gap-2"><span className="truncate text-sm font-medium">{reviewer.name}</span>{reviewer.assignedMentor && <Badge variant="outline">{t("Assigned mentor")}</Badge>}{reviewer.availableForReview ? <Badge variant="secondary">Available</Badge> : null}</div><p className="mt-0.5 text-xs text-muted-foreground">{reviewer.institution || "Institution not listed"}</p><p className="mt-1 truncate text-xs text-muted-foreground">{reviewer.expertiseAreas.slice(0, 3).join(" · ") || "Expertise not listed"}</p></div>{reviewerId === reviewer.id ? <UserRoundCheck className="h-4 w-4 text-blue-600" /> : null}</button>)}{!reviewers.isLoading && reviewers.data?.length === 0 ? <p className="p-4 text-sm text-muted-foreground">No qualified reviewer matches this search.</p> : null}</div>
+        <fieldset><legend className="text-sm font-semibold">{vi ? "Người phản biện" : "Reviewer"}<RequiredMark /></legend><div className="relative mt-2"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={vi ? "Tìm người phản biện đủ điều kiện" : "Search qualified reviewers"} /></div>
+          <div className="mt-2 max-h-52 divide-y overflow-y-auto rounded-xl border">{reviewers.isLoading ? <div className="h-20 animate-pulse bg-muted" /> : (reviewers.data ?? []).map((reviewer) => <button type="button" key={reviewer.id} onClick={() => setReviewerId(reviewer.id)} className={`flex w-full items-start gap-3 p-3 text-left transition-colors ${reviewerId === reviewer.id ? "bg-primary/10 dark:bg-primary/20" : "hover:bg-muted/40"}`}><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold dark:bg-slate-800">{reviewer.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("")}</div><div className="min-w-0 flex-1"><div className="flex items-center gap-2"><span className="truncate text-sm font-medium">{reviewer.name}</span>{reviewer.assignedMentor && <Badge variant="outline">{t("Assigned mentor")}</Badge>}{reviewer.availableForReview ? <Badge variant="secondary">Available</Badge> : null}</div><p className="mt-0.5 text-xs text-muted-foreground">{reviewer.institution || "Institution not listed"}</p><p className="mt-1 truncate text-xs text-muted-foreground">{reviewer.expertiseAreas.slice(0, 3).join(" · ") || "Expertise not listed"}</p></div>{reviewerId === reviewer.id ? <UserRoundCheck className="h-4 w-4 text-blue-600" /> : null}</button>)}{!reviewers.isLoading && reviewers.data?.length === 0 ? <p className="p-4 text-sm text-muted-foreground">{vi ? "Chưa tìm thấy người phản biện đủ điều kiện." : "No qualified reviewer matches this search."}</p> : null}</div>
           {selectedReviewer?.assignedMentor && <p className="mt-2 text-xs text-muted-foreground">{t("mentorWorkspace.deliveryAccessHint")}</p>}
           {selectedReviewer && !selectedReviewer.availableForReview ? <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">This reviewer has the required capability but is not currently advertising open availability. They may still decline.</p> : null}
         </fieldset>
@@ -126,7 +145,19 @@ export function SubmitReviewDialog({ reportId, submissionId, revisionId, artifac
           {readinessReasons.join(" · ")}
         </div>
       )}
-      <DialogFooter><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button type="button" onClick={submit} disabled={!templateVersionId || !reviewerId || !dueAt || create.isPending}>{create.isPending ? "Sending…" : "Send review request"}</Button></DialogFooter>
+      {failure && <div role="alert" className="space-y-1 text-sm">
+        <p className="text-destructive">{failure}</p>
+        {manuscript && <a className="text-primary underline" target="_blank" rel="noopener noreferrer"
+          href={"/projects/" + encodeURIComponent(manuscript.projectId) + "/manuscripts/" + encodeURIComponent(manuscript.manuscriptId) + "/integrity?snapshot=" + encodeURIComponent(manuscript.snapshotId)}>
+          {vi ? "Xem điều kiện liêm chính của phiên bản này" : "View integrity requirements for this version"}
+        </a>}
+      </div>}
+      <DialogFooter>
+        <Button type="button" variant="ghost" disabled={create.isPending} onClick={() => changeOpen(false)}>{vi ? "Hủy" : "Cancel"}</Button>
+        <Button type="button" onClick={submit} disabled={!templateVersionId || !reviewerId || !dueAt || create.isPending || Boolean(manuscript && (!selectedReviewer || selectedReviewer.assignedMentor))}>
+          {create.isPending ? (vi ? "Đang gửi…" : "Sending…") : (vi ? "Gửi yêu cầu phản biện" : "Send review request")}
+        </Button>
+      </DialogFooter>
     </DialogContent>
   </Dialog>;
 }

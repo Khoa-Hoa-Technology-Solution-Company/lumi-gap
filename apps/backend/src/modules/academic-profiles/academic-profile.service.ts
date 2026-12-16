@@ -428,7 +428,7 @@ export const academicProfileService = {
     const positionChanged = positionInputProvided && (nextTitle !== profile.positionTitle || classification.category !== profile.positionCategory || classification.source !== profile.positionSource || (nextPrimaryPosition ?? null) !== (profile.primaryPosition ?? null));
     const institutionChanged = selectedInstitution !== null && selectedInstitution.id !== currentAffiliation?.institutionId;
     const positionVerificationTargetChanged = positionChanged || institutionChanged;
-    const emailChanged = requestedEmail !== undefined && requestedEmail.toLowerCase() !== profile.institutionalEmail?.toLowerCase();
+    const emailChanged = requestedEmail !== undefined && requestedEmail.toLowerCase() !== (profile.institutionalEmail ?? "").toLowerCase();
     const identities = await prisma.academicExternalIdentity.findMany({ where: { profileId: profile.id } });
     const incomingOrcid = input.externalIdentities?.find((item) => item.provider === "ORCID"), oldOrcid = identities.find((item) => item.provider === "ORCID");
     const orcidChanged = input.externalIdentities !== undefined && JSON.stringify(incomingOrcid ?? null) !== JSON.stringify(oldOrcid ? { provider: "ORCID", externalId: oldOrcid.externalId ?? undefined, profileUrl: oldOrcid.profileUrl ?? undefined } : null);
@@ -463,9 +463,11 @@ export const academicProfileService = {
         await assertVerifiedLecturer(tx, user.id);
       }
       if (selectedInstitution && !await tx.institution.findFirst({ where: { id: selectedInstitution.id, isActive: true, status: "ACTIVE" } })) throw AppError.badRequest("Selected institution is no longer available");
+      let resetOpenPosition = false;
       if (requestedEmail !== undefined) {
         const live = await tx.academicProfile.findUniqueOrThrow({ where: { id: profile.id } });
         if (live.institutionalEmail !== profile.institutionalEmail) throw AppError.conflict("Institutional email changed; refresh before saving");
+        resetOpenPosition = emailChanged && ["PENDING", "NEEDS_MORE_INFORMATION"].includes(live.positionStatus);
       }
       if (positionInputProvided || requestedInstitution !== undefined || requested.programId || requested.programName) {
         const liveProfile = await tx.academicProfile.findUnique({ where: { id: profile.id } });
@@ -503,7 +505,7 @@ export const academicProfileService = {
       await tx.academicProfile.update({ where: { id: profile.id }, data: {
         ...(nextPrimaryPosition !== undefined ? { primaryPosition: nextPrimaryPosition, academicRole: academicRoleForPosition(nextPrimaryPosition) } : {}),
         ...(positionInputProvided ? { positionTitle: nextTitle, positionCategory: classification.category, positionSource: classification.source } : {}),
-        ...(positionVerificationTargetChanged ? { positionStatus: "NOT_SUBMITTED", roleVerificationStatus: "SELF_DECLARED", roleVerificationMethod: null, roleVerifiedAt: null, roleVerifiedById: null, verificationStatus: "SELF_DECLARED", verificationRequestedAt: null, verifiedAt: null, verifiedById: null } : {}),
+        ...(positionVerificationTargetChanged || resetOpenPosition ? { positionStatus: "NOT_SUBMITTED", roleVerificationStatus: "SELF_DECLARED", roleVerificationMethod: null, roleVerifiedAt: null, roleVerifiedById: null, verificationStatus: "SELF_DECLARED", verificationRequestedAt: null, verifiedAt: null, verifiedById: null } : {}),
         ...(institutionChanged || recognition ? { affiliationStatus: recognition ? "VERIFIED" : "NOT_SUBMITTED" } : {}), ...(input.headline !== undefined ? { headline: input.headline || null } : {}),
         ...(input.profileVisibility !== undefined ? { profileVisibility: input.profileVisibility } : {}), ...(nextPrivacy ? { privacySettings: nextPrivacy as never } : {}),
         ...(input.discoverability?.showInResearcherSearch !== undefined ? { showInResearcherSearch: input.discoverability.showInResearcherSearch } : {}),
@@ -521,7 +523,10 @@ export const academicProfileService = {
       } });
       if (positionVerificationTargetChanged) {
         await tx.verificationEvidence.updateMany({ where: { userId: user.id, verificationType: "POSITION", status: "VERIFIED", invalidatedAt: null }, data: { invalidatedAt: now } });
-        await tx.verificationEvidence.updateMany({ where: { userId: user.id, verificationType: "POSITION", status: { in: ["PENDING", "NEEDS_MORE_INFORMATION"] } }, data: { status: "INVALIDATED", invalidatedAt: now } });
+      }
+      // Open requests depend on the submitted address. An email-only edit preserves past decisions.
+      if (positionVerificationTargetChanged || emailChanged) {
+        await tx.verificationEvidence.updateMany({ where: { userId: user.id, verificationType: "POSITION", status: { in: ["PENDING", "NEEDS_MORE_INFORMATION"] }, supersededAt: null }, data: { status: "INVALIDATED", invalidatedAt: now } });
       }
       if (institutionChanged) await tx.verificationEvidence.updateMany({ where: { userId: user.id, verificationType: "AFFILIATION", status: "PENDING" }, data: { status: "INVALIDATED", reviewedAt: now, rejectionReason: "Affiliation changed by profile owner" } });
       if (requestedInstitution !== undefined && requestedInstitution.trim() && !institutionChanged && currentAffiliation) {
@@ -529,6 +534,9 @@ export const academicProfileService = {
         await tx.affiliation.update({ where: { id: currentAffiliation.id }, data: { ...affiliationData, ...(recognition?.affiliationPatch ?? {}) } });
       } else if (positionChanged && currentAffiliation) await tx.affiliation.update({ where: { id: currentAffiliation.id }, data: { positionTitle: nextTitle, positionCategory: classification.category, positionSource: classification.source, positionStatus: "NOT_SUBMITTED", ...(recognition?.affiliationPatch ?? {}) } });
       else if (recognition && currentAffiliation && !institutionChanged) await tx.affiliation.update({ where: { id: currentAffiliation.id }, data: recognition.affiliationPatch });
+      if (resetOpenPosition && !institutionChanged) {
+        await tx.affiliation.updateMany({ where: { userId: user.id, isCurrent: true, isPrimary: true }, data: { positionStatus: "NOT_SUBMITTED" } });
+      }
       if (nextProgramId !== undefined && currentAffiliation && !institutionChanged) await tx.affiliation.update({ where: { id: currentAffiliation.id }, data: { programId: nextProgramId } });
       if (institutionChanged && selectedInstitution) {
         // Mark the previous affiliation as no longer primary/current without fabricating an end date.

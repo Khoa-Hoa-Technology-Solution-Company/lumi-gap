@@ -155,10 +155,10 @@ export function ScreeningTaskCard({ projectId, summary, task, onOpen, href, now,
     : isClarification ? "Làm rõ đánh giá"
     : task.kind === "DISCUSSION" ? "Thảo luận và giải quyết"
     : task.action;
-  const changeClaim = async (action: "extend" | "release") => {
-    if (action === "release" && !await confirmAction({ kind: "release", description: "Return this paper to the queue so another team member can review it?" })) return;
-    const ok = await command.run({ action, roundId: task.roundId }, key => screeningApi[action](projectId, task.roundId, { clientKey: key }));
-    if (ok) toast.success(action === "extend" ? "Đã gia hạn thêm 24 giờ." : "Đã trả bài lại hàng đợi.");
+  const releaseClaim = async () => {
+    if (!await confirmAction({ kind: "release", description: "Return this paper to the queue so another team member can review it?" })) return;
+    const ok = await command.run({ action: "release", roundId: task.roundId }, key => screeningApi.release(projectId, task.roundId, { clientKey: key }));
+    if (ok) toast.success("Đã trả bài lại hàng đợi.");
   };
   const expired = Boolean(task.deadline && new Date(task.deadline).getTime() <= now);
   const canAct = !readOnly && !summary.readOnly && (!expired || task.kind === "REVIEW");
@@ -172,7 +172,7 @@ export function ScreeningTaskCard({ projectId, summary, task, onOpen, href, now,
   const instruction = statement ? "Gửi quan điểm riêng và căn cứ của bạn trước hạn chung."
     : adjudication ? "Đọc hồ sơ hai bên và ghi kết luận có căn cứ."
     : task.kind === "COORDINATION" ? paper.caseStatus === "COI_REVIEW" ? "Xem xét báo cáo xung đột lợi ích để tiếp tục phân xử." : "Phân công người phân xử đủ điều kiện cho hồ sơ này."
-    : task.kind === "REVIEW" ? "Đọc bài báo và gửi phiếu đánh giá trước hạn."
+    : task.kind === "REVIEW" ? (task.deadline ? "Đọc bài báo và gửi phiếu đánh giá trước hạn." : "Đọc bài báo và gửi phiếu đánh giá.")
     : task.kind === "CONSENSUS" ? "Trao đổi dựa trên tiêu chí và cập nhật đánh giá của bạn trước hạn."
     : isClarification ? "Đối chiếu nguồn, bổ sung căn cứ hoặc cập nhật đánh giá của bạn."
     : task.kind === "DISCUSSION" && paper.classification === "EXCLUSION_REASON_MISMATCH" ? "Đối chiếu căn cứ loại và thống nhất tiêu chí với reviewer còn lại."
@@ -184,8 +184,7 @@ export function ScreeningTaskCard({ projectId, summary, task, onOpen, href, now,
     deadline={task.deadline ? { at: task.deadline, kind: task.kind === "REVIEW" ? "CLAIM" : task.kind === "CONSENSUS" || paper.consensusDeadline ? "CONSENSUS" : "STATEMENT" } : undefined}
     actions={canAct ? <>
       <CardAction onOpen={onOpen} href={href}>{action}</CardAction>
-      {task.kind === "REVIEW" && claim?.canExtend && <Button size="sm" variant="ghost" disabled={command.isPending} onClick={() => void changeClaim("extend")}>Gia hạn +24h</Button>}
-      {task.kind === "REVIEW" && claim?.canRelease && <Button size="sm" variant="ghost" disabled={command.isPending} onClick={() => void changeClaim("release")}>Trả lại hàng đợi</Button>}
+      {task.kind === "REVIEW" && claim?.canRelease && <Button size="sm" variant="ghost" disabled={command.isPending} onClick={() => void releaseClaim()}>Trả lại hàng đợi</Button>}
     </> : <CardAction onOpen={onOpen} href={href} secondary>Xem lại bài</CardAction>}>
     {!expired && <p className="screening-paper-card-next-step"><strong>{canAct ? "Việc của bạn" : "Bước tiếp theo"}</strong><span>{instruction}</span></p>}
     {expired && task.kind === "REVIEW" && claim?.graceEndsAt && (

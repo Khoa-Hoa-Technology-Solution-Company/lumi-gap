@@ -70,6 +70,39 @@ export interface ReportLlmOutput {
   }>;
 }
 
+/** Native decoder constraints for the report envelope; citations are validated separately. */
+export const REPORT_RESPONSE_SCHEMA = {
+  type: "object",
+  required: ["markdown", "gaps"],
+  properties: {
+    markdown: { type: "string" },
+    gaps: {
+      type: "array",
+      items: {
+        type: "object",
+        required: ["title", "description", "rationale", "supportingEvidence", "confidence"],
+        properties: {
+          title: { type: "string" },
+          description: { type: "string" },
+          rationale: { type: "string" },
+          supportingEvidence: { type: "array", items: { type: "integer" } },
+          confidence: { type: "number" },
+          probe: {
+            type: "object",
+            required: ["topicA", "topicB"],
+            properties: {
+              topicA: { type: "string" },
+              topicB: { type: "string" },
+              yearFrom: { type: "integer" },
+              yearTo: { type: "integer" },
+            },
+          },
+        },
+      },
+    },
+  },
+};
+
 export const REPORT_SYSTEM_PROMPT = [
   "You are a careful research-trend analyst for an academic publication platform.",
   "STRICT RULES:",

@@ -453,13 +453,14 @@ describe("Research Mentoring & Academic Support UI/UX Refinement", () => {
     mocks.changePlan.mockResolvedValue({});
 
     await mountPanel("/projects/proj-1?tab=support&view=find");
-    const moreBtn1 = host.querySelector<HTMLButtonElement>('.mentor-result button[aria-haspopup="menu"]');
+    const card1 = host.querySelector(".mentor-result")!;
+    const moreBtn1 = card1.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');
     expect(moreBtn1).toBeTruthy();
     await act(async () => {
       moreBtn1!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
     await tick();
-    const saveItem = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(item =>
+    const saveItem = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item =>
       item.textContent?.includes("Lưu cân nhắc"),
     );
     expect(saveItem).toBeDefined();
@@ -502,15 +503,15 @@ describe("Research Mentoring & Academic Support UI/UX Refinement", () => {
 
     expect(host.textContent).toContain("Giảng viên đã lưu");
     expect(host.textContent).toContain("1/4");
-    const card = host.querySelector(".mentor-result")!;
-    expect(card.textContent).toContain("Đã lưu");
-    const moreBtn2 = card.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');
+    const card2 = host.querySelector(".mentor-result")!;
+    expect(card2.textContent).toContain("Đã lưu");
+    const moreBtn2 = card2.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');
     expect(moreBtn2).toBeTruthy();
     await act(async () => {
       moreBtn2!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
     await tick();
-    const removeItem = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(item =>
+    const removeItem = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item =>
       item.textContent?.includes("Bỏ khỏi danh sách đã lưu"),
     );
     expect(removeItem).toBeDefined();

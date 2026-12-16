@@ -3,7 +3,8 @@ import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import { getPrisma, disconnectPostgres } from "../../../infrastructure/database/prisma.js";
 import { createProjectFixture } from "../../../test-utils/project-fixture.js";
 import { screeningService as service } from "../screening.service.js";
-import { screeningPageSchema } from "../dto/screening.schema.js";
+import { notificationService } from "../../notifications/notification.service.js";
+import { screeningAssignSchema, screeningPageSchema } from "../dto/screening.schema.js";
 vi.mock("../../../infrastructure/queue.js", () => ({ notificationQueue: { add: vi.fn().mockResolvedValue({}) } }));
 const enabled = process.env.SCREENING_INTEGRATION === "1";
 if (enabled && !new URL(process.env.DATABASE_URL!).pathname.endsWith("_test")) throw new Error("Isolated test database required");
@@ -27,18 +28,140 @@ describe.skipIf(!enabled).sequential("review queue end-to-end, PostgreSQL", () =
     const round = await service.begin(project, a, paper.id, { confirmRescreen: false, ...key() });
     return { id: project, paperId: paper.id, roundId: round.roundId!, doi: paper.doi! };
   }
-  async function fixture() {
+  async function fixture(members = [a, b, c]) {
     const project = await createProjectFixture({ data: { title: "Queue integration fixture", ownerId: owner, status: "ACTIVE" } });
-    await db.projectMember.createMany({ data: [a, b, c].map(userId => ({ projectId: project.id, userId })) });
+    await db.projectMember.createMany({ data: members.map(userId => ({ projectId: project.id, userId })) });
     await service.configure(project.id, owner, { reviewMode: "INDEPENDENT", requiredReviewers: 2, expectedVersion: 0, consensusPolicy: "UNANIMOUS", aiAssisted: false, screeningMode: "SINGLE_STAGE", inclusionCriteria: ["Research methods"], exclusionCriteria: ["Wrong population"], researchQuestions: [], ...key() });
     return add(project.id);
   }
   type Fixture = Awaited<ReturnType<typeof fixture>>;
+  const notices = (f: Fixture) => db.notification.findMany({
+    where: { targetUuid: f.id, paperId: f.paperId, type: "SCREENING_REVIEW_ASSIGNED" },
+  });
   const claim = (f: Fixture, actor: string, input = key()) => service.claim(f.id, actor, f.roundId, input);
-  async function vote(f: Fixture, actor: string, decision: "INCLUDE" | "EXCLUDE" = "INCLUDE") {
+  async function vote(f: Fixture, actor: string, decision: "INCLUDE" | "EXCLUDE" = "INCLUDE", command = key()) {
     const round = await service.detail(f.id, actor, f.roundId), assignment = round.assignments.find(x => x.id === round.myAssignmentId)!;
-    await service.submit(f.id, actor, f.roundId, { assignmentId: assignment.id, expectedRevision: assignment.revision, decision, comment: `Private reasoning from ${actor}`, exclusionReason: decision === "EXCLUDE" ? "Wrong population" : "", confirmed: true, ...key() });
+    await service.submit(f.id, actor, f.roundId, { assignmentId: assignment.id, expectedRevision: assignment.revision, decision, comment: `Private reasoning from ${actor}`, exclusionReason: decision === "EXCLUDE" ? "Wrong population" : "", confirmed: true, ...command });
   }
+  const submissions = (f: Fixture) => db.notification.findMany({
+    where: { targetUuid: f.id, paperId: f.paperId, type: "SCREENING_REVIEW_SUBMITTED" },
+    orderBy: { createdAt: "asc" },
+  });
+  it("notifies only the owner for each new ballot, without disclosing a blind review or duplicating retries and edits", async () => {
+    const f = await fixture(), command = key();
+    await service.assign(f.id, owner, screeningAssignSchema.parse({ mode: "ADD", reviewerIds: [a, b], roundIds: [f.roundId], ...key() }));
+    await vote(f, a, "EXCLUDE", command);
+    expect(await submissions(f)).toMatchObject([{
+      userId: owner, isRead: false, emailStatus: "SKIPPED", emailPayload: { screeningRoundId: f.roundId },
+      eventKey: expect.stringMatching(/^WORKSPACE:SCREENING_REVIEW_SUBMITTED:/),
+      title: "Paper review submitted", message: "Round 1 has received 1/2 reviews for “Queue research paper”.",
+    }]);
+    expect(await notificationService.list(owner, "user")).toContainEqual(expect.objectContaining({
+      type: "SCREENING_REVIEW_SUBMITTED", targetKind: "project", targetId: f.id, paperId: f.paperId, screeningRoundId: f.roundId,
+    }));
+    await vote(f, a, "EXCLUDE", command);
+    await vote(f, a, "INCLUDE");
+    expect(await submissions(f)).toHaveLength(1);
+    await vote(f, b, "EXCLUDE");
+    expect(await submissions(f)).toMatchObject([
+      { userId: owner, message: expect.stringContaining("1/2") },
+      { userId: owner, message: expect.stringContaining("2/2") },
+    ]);
+  });
+  it("does not notify the owner about their own ballot", async () => {
+    const f = await fixture([a]);
+    await claim(f, owner);
+    await vote(f, owner);
+    expect(await submissions(f)).toEqual([]);
+  });
+  it("lets only the owner fill open slots and completes each review on its own ballot", async () => {
+    const f = await fixture();
+    const manage = () => queue(f.id, owner, { includeAssignable: "1" });
+    const input = { roundIds: [f.roundId], mode: "ADD" as const, reviewerIds: [a], dueAt: null, ...key() };
+    const board = await manage();
+    expect(board.items[0]?.assignableReviewerIds?.sort()).toEqual([a, b, c].sort());
+    expect(board.items[0]?.round).toMatchObject({ canAssignReviewers: true, canClaim: false });
+    expect(board.queueSummary?.claimable).toBe(0);
+    expect((await queue(f.id, a, { includeAssignable: "1" })).items[0]?.assignableReviewerIds).toBeUndefined();
+    await expect(service.assign(f.id, b, input)).rejects.toMatchObject({ statusCode: 403 });
+    for (const id of [owner, outside]) {
+      await expect(service.assign(f.id, owner, { ...input, reviewerIds: [id], ...key() })).rejects.toMatchObject({ statusCode: 409 });
+    }
+    await service.assign(f.id, owner, input);
+    await service.assign(f.id, owner, input);
+    expect(await notices(f)).toMatchObject([{
+      userId: a, isRead: false, emailStatus: "SKIPPED", emailPayload: { screeningRoundId: f.roundId },
+      eventKey: expect.stringMatching(/^WORKSPACE:SCREENING_REVIEW_ASSIGNED:/),
+    }]);
+    expect(await notificationService.list(a, "user")).toContainEqual(expect.objectContaining({
+      type: "SCREENING_REVIEW_ASSIGNED", targetKind: "project", targetId: f.id, paperId: f.paperId, screeningRoundId: f.roundId,
+    }));
+    const work = (actor: string) => service.workspaceSummary(f.id, actor).then(s => s.automaticTasks);
+    expect(await work(a)).toMatchObject([{ actionType: "REVIEW", status: "TODO", endedAt: null, paperId: f.paperId }]);
+    expect(await work(b)).toEqual([]);
+    expect((await manage()).items[0]?.assignableReviewerIds?.sort()).toEqual([b, c].sort());
+    await vote(f, a);
+    expect(await work(a)).toMatchObject([{ actionType: "REVIEW", status: "DONE", endedAt: expect.any(String) }]);
+    await service.assign(f.id, owner, { ...input, reviewerIds: [b], ...key() });
+    await expect(service.assign(f.id, owner, { ...input, reviewerIds: [c], ...key() })).rejects.toMatchObject({ statusCode: 409 });
+    expect((await notices(f)).map(n => n.userId).sort()).toEqual([a, b].sort());
+    expect((await manage()).total).toBe(0);
+    expect(await work(b)).toMatchObject([{ actionType: "REVIEW", status: "TODO" }]);
+    await vote(f, b);
+    expect(await work(b)).toMatchObject([{ actionType: "REVIEW", status: "DONE" }]);
+    expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(2);
+  });
+
+  it("assigns both open slots together and keeps the two reviewers' tasks separate", async () => {
+    const f = await fixture();
+    await service.assign(f.id, owner, screeningAssignSchema.parse({ mode: "ADD", reviewerIds: [a, b], roundIds: [f.roundId], ...key() }));
+    expect((await notices(f)).map(n => n.userId).sort()).toEqual([a, b].sort());
+    await vote(f, a);
+    expect((await service.workspaceSummary(f.id, a)).automaticTasks).toMatchObject([{ status: "DONE", assigneeId: a }]);
+    expect((await service.workspaceSummary(f.id, b)).automaticTasks).toMatchObject([{ status: "TODO", assigneeId: b }]);
+    expect((await service.workspaceSummary(f.id, owner)).automaticTasks).toEqual([]);
+    expect((await service.detail(f.id, b, f.roundId)).reviews).toEqual([]);
+  });
+  it("notifies again only after a genuine reassignment and never on a self-claim", async () => {
+    const f = await fixture();
+    await claim(f, a);
+    expect(await notices(f)).toEqual([]);
+    const assign = (reviewerIds: string[]) => service.assign(f.id, owner, {
+      mode: "MANUAL", roundIds: [f.roundId], reviewerIds, dueAt: null, ...key(),
+    });
+    await assign([a, b]);
+    await assign([a, b]);
+    expect((await notices(f)).map(n => n.userId)).toEqual([b]);
+    await assign([a, c]);
+    await assign([a, b]);
+    expect((await notices(f)).map(n => n.userId).sort()).toEqual([b, b, c].sort());
+  });
+  it("serializes an owner assignment against a simultaneous claim on the last slot", async () => {
+    const f = await fixture();
+    await claim(f, a);
+    const results = await Promise.allSettled([
+      service.assign(f.id, owner, { mode: "ADD", reviewerIds: [b], roundIds: [f.roundId], dueAt: null, ...key() }),
+      claim(f, c),
+    ]);
+    expect(results.filter(result => result.status === "fulfilled")).toHaveLength(1);
+    const slots = await db.screeningAssignment.findMany({ where: { roundId: f.roundId, active: true } });
+    expect(slots).toHaveLength(2);
+    expect(slots.some(row => row.reviewerId === a)).toBe(true);
+    expect(await db.screeningObligation.count({ where: { roundId: f.roundId, endedAt: null } })).toBe(2);
+  });
+  it("keeps an existing claim and records a fresh task after a released slot is assigned again", async () => {
+    const f = await fixture();
+    await claim(f, a);
+    await service.release(f.id, a, f.roundId, key());
+    await claim(f, b);
+    const held = await db.screeningAssignment.findUniqueOrThrow({ where: { roundId_reviewerId: { roundId: f.roundId, reviewerId: b } } });
+    await service.assign(f.id, owner, { mode: "ADD", roundIds: [f.roundId], reviewerIds: [a], dueAt: null, ...key() });
+    expect(await db.screeningAssignment.findUnique({ where: { id: held.id } })).toEqual(held);
+    expect((await service.workspaceSummary(f.id, a)).automaticTasks?.map(t => t.status).sort()).toEqual(["CANCELLED", "TODO"]);
+    await vote(f, a);
+    expect((await service.workspaceSummary(f.id, a)).automaticTasks?.map(t => t.status).sort()).toEqual(["CANCELLED", "DONE"]);
+  });
+
   it("distinguishes empty, held, submitted and full slots without leaking decisions", async () => {
     const f = await fixture();
     expect((await queue(f.id)).items[0]!.round).toMatchObject({ assigned: 0, completed: 0, canClaim: true });

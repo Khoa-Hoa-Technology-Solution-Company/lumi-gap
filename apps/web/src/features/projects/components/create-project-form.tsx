@@ -19,7 +19,6 @@ import { academicSupportApi } from "../api/academic-support.api";
 import { projectsApi } from "../api/projects.api";
 import { useCreateProject } from "../hooks/use-projects";
 
-import { ResearchClassificationFields } from "@/features/academic-profile/components/research-classification-fields";
 import { classificationInput } from "@/features/academic-profile/utils/research-classification";
 import { ResearchAreaSelect } from "./research-area-select";
 import {
@@ -232,7 +231,6 @@ ${initialIdea.description}`),
     } : saved;
   });
   const draftRef = useRef(draft);
-  const [classificationOpen, setClassificationOpen] = useState(() => Boolean(draft.researchClassification?.nodeIds.length || draft.researchClassification?.keywordIds.length));
   draftRef.current = draft;
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<{ title?: string; researchField?: string; description?: string; keywords?: string }>({});
@@ -655,19 +653,6 @@ ${initialIdea.description}`),
                 errorId="project-keywords-error"
                 hint={t("Optional. Recommend 3–6 keywords to help discover relevant literature.")}
               />
-
-              <details className="project-form-optional rounded-xl border border-border/80 bg-muted/20 px-4 py-3" open={classificationOpen} onToggle={event => setClassificationOpen(event.currentTarget.open)}>
-                <summary className="cursor-pointer text-sm font-medium text-foreground">
-                  {t("Academic classification (optional)")}
-                </summary>
-                <div className="pt-4">
-                  {classificationOpen && <ResearchClassificationFields
-                    mode="project"
-                    value={draft.researchClassification}
-                    onChange={researchClassification => change({ researchClassification })}
-                  />}
-                </div>
-              </details>
 
               <fieldset className="space-y-2.5 pt-1">
                 <legend className="text-sm font-medium text-foreground">{t("Initial research approach")}</legend>

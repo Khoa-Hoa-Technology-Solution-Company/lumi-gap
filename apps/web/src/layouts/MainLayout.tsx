@@ -114,7 +114,8 @@ export function MainLayout() {
   const isAuthed = useAuthStore((s) => !!s.tokens?.accessToken);
   const user = useAuthStore((s) => s.user);
   const currentUserQuery = useCurrentUser();
-  const { data: notifications, isLoading: notificationsLoading } = useNotifications({ enabled: isAuthed && !currentUserQuery.isFetching && !!currentUserQuery.data?.user });
+  const notificationsEnabled = isAuthed && !currentUserQuery.isFetching && !!currentUserQuery.data?.user;
+  const { data: notifications, isLoading: notificationsLoading, refetch: refreshNotifications } = useNotifications({ enabled: notificationsEnabled });
   const currentUserData = currentUserQuery.data;
   const activeUser = currentUserData?.user ?? user;
   const { data: balanceData } = useCreditBalance({ enabled: isAuthed && !currentUserQuery.isFetching && !!currentUserData?.user });
@@ -206,7 +207,8 @@ export function MainLayout() {
               </Link>}
               {isAuthed && (
                 <Suspense fallback={<span className="h-9 w-9" aria-hidden="true" />}>
-                  <NotificationMenu notifications={notifications} isLoading={notificationsLoading} unreadCount={unreadCount} isAdmin={isAdminSystemRole(activeUser?.systemRole)} />
+                  <NotificationMenu notifications={notifications} isLoading={notificationsLoading} unreadCount={unreadCount} isAdmin={isAdminSystemRole(activeUser?.systemRole)}
+                    onOpen={notificationsEnabled ? () => void refreshNotifications({ cancelRefetch: false }) : undefined} />
                 </Suspense>
               )}
               <div className="hidden sm:block"><LanguageSwitcher /></div>

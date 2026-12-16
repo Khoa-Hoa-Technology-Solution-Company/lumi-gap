@@ -134,7 +134,7 @@ export const trendController = {
       return;
     }
 
-    const data = await trendService.explain(parsed.data, req.user?.sub);
+    const data = await trendService.explain(parsed.data, req.user?.emailVerified ? req.user.sub : undefined);
     res.json({ success: true, data });
   },
 

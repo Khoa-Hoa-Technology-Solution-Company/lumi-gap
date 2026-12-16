@@ -163,13 +163,17 @@ describe("contribution UI governance", () => {
     expect(container.textContent).toContain("Artifact unavailable or removed");
     expect(container.textContent).not.toContain("contributionFlow.ackIndependent");
     expect(container.textContent).not.toContain("contributionFlow.ackMine");
+    const otherMenuBtn = [...container.querySelectorAll("button")].find(b => b.textContent?.includes("contributionFlow.otherFeedback"))!;
+    await act(async () => otherMenuBtn.click());
+    const challengeOption = [...container.querySelectorAll('[role="menuitem"]')].find(b => b.textContent === "contributionFlow.disagree") as HTMLButtonElement;
+    await act(async () => challengeOption.click());
     const feedback = container.querySelector("textarea")!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(feedback, "The correction wrongly removes my work");
       feedback.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    const challenge = [...container.querySelectorAll("button")].find(b => b.textContent === "contributionFlow.disagree")!;
-    await act(async () => challenge.click());
+    const submitFeedback = [...container.querySelectorAll("button")].find(b => b.textContent === "contributionFlow.submitFeedback")!;
+    await act(async () => submitFeedback.click());
     expect(mocks.review).toHaveBeenCalledWith("p", "c", { expectedVersion: 2, decision: "DISPUTE", note: "The correction wrongly removes my work" });
     await render(<WorkDetail projectId="p" item={{ ...item, status: "DRAFT", viewerId: "owner", reviewActions: [] }} currentUserId="owner" readOnly={false} />);
     expect(container.textContent).not.toContain("Submit for acknowledgement");
@@ -441,6 +445,10 @@ describe("contribution UI governance", () => {
     const acceptBtn = [...container.querySelectorAll("button")].find(b => b.textContent === "contributionFlow.ackIndependent") as HTMLButtonElement;
     expect(acceptBtn.disabled).toBe(true);
     expect(container.textContent).toContain("contributionFlow.evidenceRequiredBeforeAccept");
+    const otherBtn = [...container.querySelectorAll("button")].find(b => b.textContent?.includes("contributionFlow.otherFeedback")) as HTMLButtonElement;
+    await act(async () => otherBtn.click());
+    const requestChanges = [...container.querySelectorAll('[role="menuitem"]')].find(b => b.textContent === "Request changes") as HTMLButtonElement;
+    await act(async () => requestChanges.click());
     expect(container.textContent).toContain("contributionFlow.noteRequiredHint");
 
     // Once evidence is attached, WorkDetail shows the resolved title without "No explanatory evidence provided" and enables ACCEPT

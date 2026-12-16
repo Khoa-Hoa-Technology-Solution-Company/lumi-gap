@@ -251,8 +251,15 @@ export function ReportsListPage() {
     try {
       if (itemToDelete === 'ALL') {
         if (!reports) return;
-        await deleteBatchReports.mutateAsync(reports.map(r => r.id));
-        toast.success("All reports deleted successfully");
+        const result = await deleteBatchReports.mutateAsync(reports.map(r => r.id));
+        const retained = new Set(result.retainedIds);
+        const kept = reports.filter(r => retained.has(r.id)).map(r => r.topic || r.query);
+        const summary = result.deletedCount === 1 ? "Deleted 1 report." : `Deleted ${result.deletedCount} reports.`;
+        if (kept.length) {
+          toast.info(`${summary} Kept ${kept.length} for review.`, { description: kept.join(" • ") });
+        } else {
+          toast.success(summary);
+        }
       } else {
         await deleteReport.mutateAsync(itemToDelete);
         toast.success("Report deleted successfully");

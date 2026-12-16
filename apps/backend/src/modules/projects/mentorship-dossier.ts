@@ -615,11 +615,11 @@ async function briefDossier(
   access?: MentorPolicyInput,
   expiresAt?: string,
 ): Promise<InvitationDossier> {
-  const selectedScope = input.sharedNeedScopeIds && new Set(input.sharedNeedScopeIds);
-  if (selectedScope?.size && (!input.shareProjectDetails || [...selectedScope].some(id => !context.details?.sharedNeeds?.some(need => need.scopeId === id)))) {
+  const selectedScope = new Set(input.sharedNeedScopeIds ?? []);
+  if (selectedScope.size && (!input.shareProjectDetails || [...selectedScope].some(id => !context.details?.sharedNeeds?.some(need => need.scopeId === id)))) {
     throw AppError.conflict("The selected shared research needs changed. Review the invitation again.");
   }
-  const sharedNeeds = context.details?.sharedNeeds?.filter(need => !selectedScope || selectedScope.has(need.scopeId));
+  const sharedNeeds = context.details?.sharedNeeds?.filter(need => selectedScope.has(need.scopeId));
   const wantsRep = input.shareRepresentativeProfile === true;
   const wantsTeam = input.shareTeamOverview === true;
   const teamOverviewNote = truncateText(input.teamOverviewNote, 400);
@@ -634,9 +634,16 @@ async function briefDossier(
     stage: project.status as ProjectStatus,
     teamMemberCount: context.memberCount,
     ...(input.shareProjectDetails && context.details ? { details: {
-      ...context.details,
-      sharedNeeds: sharedNeeds?.length ? sharedNeeds : undefined,
-      supportTypes: context.details.supportTypes?.filter(type => input.expectations?.supportAreas.includes(type)),
+      ...(context.details.discoveryTitle ? { discoveryTitle: context.details.discoveryTitle } : {}),
+      ...(context.details.description ? { description: context.details.description } : {}),
+      ...(context.details.keywords?.length ? { keywords: context.details.keywords } : {}),
+      ...(context.details.topics?.length ? { topics: context.details.topics } : {}),
+      ...(context.details.researchApproach ? { researchApproach: context.details.researchApproach } : {}),
+      ...(context.details.researchStage ? { researchStage: context.details.researchStage } : {}),
+      ...(sharedNeeds?.length ? { sharedNeeds } : {}),
+      ...(context.details.supportTypes?.some(type => input.expectations?.supportAreas.includes(type))
+        ? { supportTypes: context.details.supportTypes.filter(type => input.expectations?.supportAreas.includes(type)) }
+        : {}),
     } } : {}),
   };
   if (!wantsRep && !wantsTeam) {

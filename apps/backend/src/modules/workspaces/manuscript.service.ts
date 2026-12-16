@@ -8,7 +8,7 @@ import { manuscriptEvents } from "./manuscript-events.js";
 import { assertCanExportProjectSource, researchLedgerService } from "../audit/research-ledger.service.js";
 import { assertVerifiedAttributionForPublish } from "./manuscript-attribution.service.js";
 import { loadManuscriptGovernanceMap } from "./manuscript-governance.js";
-import { assertIntegrityForSubmission } from "./manuscript-integrity.service.js";
+import { assertIntegrityForSubmission, checkIndependentReviewIntegrity } from "./manuscript-integrity.service.js";
 import type { CreateManuscript, ManuscriptSummary, ManuscriptDetail, ManuscriptFile, ManuscriptManifest, ManuscriptSnapshot, ManuscriptContext, ManuscriptComment, ManuscriptFeedbackSummary } from "@trend/shared-types";
 import { Prisma } from "../../generated/prisma/client.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
@@ -128,6 +128,57 @@ async function latestFeedback(tx: Db, projectId: string, workspaceId?: string) {
   `;
   return new Map(rows.map(row => [row.workspaceId, { snapshotId: row.snapshotId, snapshotLabel: row.snapshotLabel, status: row.status, requestedAt: row.requestedAt.toISOString() }]));
 }
+export async function sealManuscriptTx(
+  context: WorkspaceContext, id: string, snapshotId: string, authorIds: string[],
+  review?: { checkId: string; onPdfStored: (uri: string) => void },
+) {
+  const resolvedProjectId = context.project.id, resolvedActorId = context.actorId;
+  await manuscript(context, id, true);
+  const snapshot = await context.tx.manuscriptSnapshot.findFirst({ where: { id: snapshotId, workspaceId: id, projectId: resolvedProjectId } });
+  if (!snapshot) throw AppError.notFound("Snapshot not found");
+  const prior = await context.tx.submissionRevision.findFirst({
+    where: { manuscriptSnapshotId: snapshotId, attributionCheckId: { not: null } },
+  });
+  if (prior) {
+    if (review) throw AppError.conflict("This version already has a submission. Open it to request another review.");
+    const authors = await context.tx.submissionAuthor.findMany({ where: { submissionId: prior.submissionId }, orderBy: { position: "asc" }, select: { userId: true } });
+    if (JSON.stringify(authors.map(a => a.userId)) !== JSON.stringify(authorIds)) throw AppError.conflict("This version is already sealed with a different declared author list");
+    return { submissionId: prior.submissionId, revisionId: prior.id };
+  }
+  const { checkId, eligibleAuthorIds } = await assertVerifiedAttributionForPublish(context.tx, resolvedProjectId, id, snapshotId, authorIds);
+  if (review && review.checkId !== checkId) throw AppError.conflict("The author declaration has changed. Review the latest confirmations.");
+  const integrityReport = review
+    ? await checkIndependentReviewIntegrity(context, id, snapshotId)
+    : await assertIntegrityForSubmission(context, id, snapshotId);
+  const manifest = snapshot.manifest as unknown as ManuscriptManifest;
+  const content = manifest.files.filter(f => f.kind === "TEXT").map(f => `=== ${f.path} ===\n${f.text}`).join("\n\n");
+  const compiled =
+    typeof context.tx.manuscriptCompilation?.findFirst === "function"
+      ? await context.tx.manuscriptCompilation.findFirst({
+          where: { snapshotId, status: "SUCCESS", pdfData: { not: null } },
+          orderBy: { createdAt: "desc" },
+          select: { pdfData: true },
+        })
+      : null;
+  let storedPdf: { uri: string; fileName: string; sizeBytes: number } | null = null;
+  if (compiled?.pdfData) {
+    const pdfBuffer = Buffer.from(compiled.pdfData);
+    const safeName = `${manifest.title.replace(/[^a-zA-Z0-9._-]+/g, "-").slice(0, 60) || "manuscript"}-v${snapshot.sourceVersion}.pdf`;
+    const saved = await pdfStorageService.savePdf(pdfBuffer, safeName);
+    review?.onPdfStored(saved.uri);
+    storedPdf = { uri: saved.uri, fileName: safeName, sizeBytes: pdfBuffer.length };
+  }
+  const submission = await context.tx.submission.create({ data: { projectId: resolvedProjectId, createdById: resolvedActorId, title: `${manifest.title.slice(0, 135)} (${snapshot.label})`, submissionType: manifest.documentType, status: "submitted" } });
+  const revision = await context.tx.submissionRevision.create({ data: { submissionId: submission.id, revisionNumber: 1, uploadedById: resolvedActorId, contentSnapshot: content, contentType: storedPdf ? "PDF" : "LATEX", ...(storedPdf ? { storageUri: storedPdf.uri, originalFileName: storedPdf.fileName } : {}), checksumSha256: hashBytes(content), sizeBytes: storedPdf ? storedPdf.sizeBytes : Buffer.byteLength(content), manuscriptSnapshotId: snapshotId, attributionCheckId: checkId, integrityReportId: integrityReport.id } });
+  await context.tx.submission.update({ where: { id: submission.id }, data: { currentRevisionId: revision.id } });
+  if (!authorIds.length || new Set(authorIds).size !== authorIds.length || authorIds.some(userId => !eligibleAuthorIds.has(userId))) throw AppError.badRequest("Choose declared authors from the project team or eligible contributors");
+  for (const userId of authorIds) await assertActiveProjectAccount(context.tx, userId);
+  await context.tx.submissionAuthor.createMany({ data: authorIds.map((userId, position) => ({ submissionId: submission.id, userId, position })) });
+  await workspaceEvent(context, "MANUSCRIPT_VERSION_SUBMITTED", "MANUSCRIPT", id, { snapshotId, revisionId: revision.id, attributionCheckId: checkId, attribution: "SUBMISSION_ACTOR_ONLY" }, `manuscript:publish:${snapshotId}`);
+  await researchLedgerService.record({ tx: context.tx, projectId: resolvedProjectId, actorId: resolvedActorId, eventType: "MANUSCRIPT_SUBMISSION_SNAPSHOT_CREATED", resourceKind: "SUBMISSION_REVISION", resourceId: revision.id, currentVersionRef: "1", checksumSha256: revision.checksumSha256 ?? null, visibility: "PROJECT_TEAM", retentionClass: "ATTRIBUTION_RECORD", metadata: { manuscriptId: id, snapshotId, attributionCheckId: checkId, submissionId: submission.id, authorIds } });
+  return { submissionId: submission.id, revisionId: revision.id };
+}
+
 export const manuscriptService = {
   async importZip(projectId: string, actorId: string, input: { title: string; mainFile: string; clientKey: string; engine?: ManuscriptEngine; github?: GithubManuscriptSource }, bytes: Uint8Array) {
     const exists = await withWorkspace(projectId, actorId, { write: true }, async context => input.github
@@ -401,7 +452,7 @@ export const manuscriptService = {
         loadManuscriptGovernanceMap(context.tx, context.project, context.actorId, context.role, [row]),
       ]);
       const evaluated = governanceMap.get(row.id);
-      return { ...draftDto(row, context.project.status !== "ARCHIVED"), canDelete: evaluated?.canDelete ?? false, governance: evaluated?.governance, canManageGithub: context.role === "OWNER" && context.project.status !== "ARCHIVED" && !row.archivedAt, files: files.map(fileDto), collaborators: [...people.values()], latestFeedback: feedback.get(id) ?? null, compiler, compilerSettings: { engine: (row.compilerEngine ?? "pdflatex") as ManuscriptEngine, texLiveVersion: (row.compilerRelease ?? compiler.versions?.[0] ?? "2022") as import("@trend/shared-types").ManuscriptTexLive, revision: row.compilerRevision } };
+      return { ...draftDto(row, context.project.status !== "ARCHIVED"), canDelete: evaluated?.canDelete ?? false, governance: evaluated?.governance, canRequestIndependentReview: context.role === "OWNER" && !["ARCHIVED", "COMPLETED"].includes(context.project.status) && !row.archivedAt, canManageGithub: context.role === "OWNER" && context.project.status !== "ARCHIVED" && !row.archivedAt, files: files.map(fileDto), collaborators: [...people.values()], latestFeedback: feedback.get(id) ?? null, compiler, compilerSettings: { engine: (row.compilerEngine ?? "pdflatex") as ManuscriptEngine, texLiveVersion: (row.compilerRelease ?? compiler.versions?.[0] ?? "2022") as import("@trend/shared-types").ManuscriptTexLive, revision: row.compilerRevision } };
     });
   },
   async compilerSettings(projectId: string, actorId: string, id: string, input: { engine: ManuscriptEngine; texLiveVersion: import("@trend/shared-types").ManuscriptTexLive; expectedRevision: number }) {
@@ -533,7 +584,7 @@ export const manuscriptService = {
       await manuscript(context, id);
       const rows = await context.tx.manuscriptSnapshot.findMany({ where: { workspaceId: id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 100 });
       const people = await workspacePeople(context.tx, rows.map(r => r.createdById));
-      const sealed = await context.tx.submissionRevision.findMany({ where: { manuscriptSnapshotId: { in: rows.map(r => r.id) } }, select: { manuscriptSnapshotId: true, submissionId: true } });
+      const sealed = await context.tx.submissionRevision.findMany({ where: { manuscriptSnapshotId: { in: rows.map(r => r.id) } }, orderBy: { attributionCheckId: { sort: "asc", nulls: "last" } }, select: { manuscriptSnapshotId: true, submissionId: true } });
       return rows.map(row => ({ id: row.id, label: row.label, sourceVersion: row.sourceVersion, checksum: row.checksum, collaboration: historySummary(row.collaborationState), createdAt: row.createdAt.toISOString(), createdBy: workspacePerson(people, row.createdById), submissionId: sealed.find(r => r.manuscriptSnapshotId === row.id)?.submissionId ?? null }));
     });
   },

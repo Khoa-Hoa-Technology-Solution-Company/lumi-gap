@@ -454,14 +454,14 @@ describe.skipIf(!enabled).sequential("complete mentorship consent, access and de
     const memberSearch = (await service.mentors(project, member, { q: prefix })).items.find(item => item._id === mentor);
     expect(ownerSearch?.inCooldown).toBe(true);
     expect(ownerSearch?.cooldownUntil).toBeTruthy();
-    expect(ownerSearch?.recommendation?.eligibility.currentAvailability).toBe("COOLDOWN");
-    expect(ownerSearch?.recommendation?.eligibility.canInvite).toBe(false);
+    expect(ownerSearch?.academicRelevance?.eligibleForSuggestion).toBe(false);
+    await expect(invite()).rejects.toMatchObject({ statusCode: 409 });
     expect(memberSearch?.inCooldown).toBe(true);
     await db.mentorshipRequest.update({ where: { id: request.id }, data: { respondedAt: new Date(Date.now() - (env.ACADEMIC_RELATIONSHIP_COOLDOWN_HOURS + 1) * 3600000) } });
     const restored = (await service.mentors(project, owner, { q: prefix })).items.find(item => item._id === mentor);
     expect(restored?.inCooldown).toBeUndefined();
-    expect(restored?.recommendation?.eligibility.currentAvailability).toBe("ACCEPTING");
-    expect(restored?.recommendation?.eligibility.canInvite).toBe(true);
+    expect(restored?.academicRelevance?.eligibleForSuggestion).toBe(true);
+    await expect(invite()).resolves.toMatchObject({ status: "PENDING" });
   });
   it.each(["PROJECT_TO_LECTURER", "LECTURER_TO_PROJECT"])("%s response notes are visible only to the consent parties", async direction => {
     await seeking();

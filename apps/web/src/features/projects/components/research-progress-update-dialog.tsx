@@ -871,7 +871,7 @@ function ProgressDialog({
                           onClick={() => {
                             resetAndClose();
                             navigate(
-                              `/projects/${projectId}?tab=chat&channel=mentors&guidance=1&guidanceSection=progress&mentorAccess=${item.accessId}&feedback=${item.feedbackId}`,
+                              `/projects/${projectId}?tab=support&view=mentors&guidance=1&guidanceSection=progress&mentorAccess=${item.accessId}&feedback=${item.feedbackId}`,
                             );
                           }}
                         >

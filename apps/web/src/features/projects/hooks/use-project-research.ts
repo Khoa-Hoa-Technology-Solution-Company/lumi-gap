@@ -3,7 +3,15 @@ import { isAxiosError } from "axios";
 import { useAuthStore } from "@/stores/auth-store";
 export function useResearchResource<T>(id: string, key: readonly unknown[], load: () => Promise<T>, enabled = true, pollWhile?: (data: T | undefined) => boolean, pollInterval = 2500) {
   const actorId = useAuthStore(state => state.user?.id);
-  return useQuery({ queryKey: ["project-research", actorId, id, ...key], queryFn: load, enabled: Boolean(actorId && id && enabled), refetchInterval: query => pollWhile?.(query.state.data) ? pollInterval : false });
+  // Another member may assign a review while the recipient is in a different tab.
+  const liveScreening = key[0] === "screening-workspace-summary" || key[0] === "screening-automatic-tasks-page" || key[0] === "screening-queue";
+  return useQuery({
+    queryKey: ["project-research", actorId, id, ...key],
+    queryFn: load,
+    enabled: Boolean(actorId && id && enabled),
+    refetchInterval: query => pollWhile?.(query.state.data) ? pollInterval : false,
+    ...(liveScreening ? { staleTime: 0, refetchOnWindowFocus: true } : {}),
+  });
 }
 /** True when the server rejected a write because the item changed since it was loaded. */
 export const isVersionConflict = (error: unknown) => isAxiosError(error) && error.response?.status === 409;

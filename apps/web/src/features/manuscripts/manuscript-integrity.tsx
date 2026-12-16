@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ShieldCheck, RefreshCw, Download } from "lucide-react";
 import type { IntegrityAiDeclarationInput, IntegrityEthicsDeclarationInput, IntegrityRightsInput, IntegrityReadiness, IntegritySimilarityReportInput, IntegrityStoredRecord, IntegrityPolicyInput, IntegrityEvidenceState, IntegrityToolCheckRun } from "@trend/shared-types";
 import { integrityAiCategories } from "@trend/shared-types";
@@ -14,7 +14,7 @@ import { manuscriptsApi, saveDownload } from "./manuscripts.api";
 import { ManuscriptAttributionDialog } from "./components/manuscript-attribution-dialog";
 import { canLeaveWorkspace, useUnsavedWorkspace } from "@/features/projects/components/workspace-common";
 
-const tabs = ["Overview", "Citation audit", "AI disclosure", "Authorship and contributions", "Mentorship and rights", "Pre-submission review", "Integrity history"] as const;
+const tabs = ["Pre-submission review", "Citation audit", "AI disclosure", "Authorship and contributions", "Mentorship and rights", "Integrity history"] as const;
 type Tab = typeof tabs[number];
 const integrityLabelKey = (value: string) => `integrity.${value}`;
 function readinessReason(reason: string, t: (key: string, values?: Record<string, string | number>) => string) {
@@ -443,7 +443,7 @@ function PolicyForm({ view, save, busy }: { view: IntegrityReadiness; save: Save
 }
 function SnapshotWorkspace({ projectId, manuscriptId, snapshotId }: { projectId: string; manuscriptId: string; snapshotId: string }) {
   const { t } = useI18n(), user = useAuthStore(state => state.user?.id), cache = useQueryClient();
-  const [params, setParams] = useSearchParams(), [findingLimit, setFindingLimit] = useState(20); const tab: Tab = tabs.find(label => label === params.get("panel")) ?? "Overview";
+  const [params, setParams] = useSearchParams(), [findingLimit, setFindingLimit] = useState(20); const tab: Tab = tabs.find(label => label === params.get("panel")) ?? tabs[0];
   const key = ["manuscript-integrity", user, projectId, manuscriptId, snapshotId];
   const query = useQuery({ queryKey: key, queryFn: () => api.overview(projectId, manuscriptId, snapshotId), retry: false, refetchInterval: 30000 });
   const mutation = useMutation({ mutationFn: (input: unknown) => api.command(projectId, manuscriptId, snapshotId, input), onSuccess: async () => { await cache.invalidateQueries({ queryKey: key }); } });
@@ -457,7 +457,7 @@ function SnapshotWorkspace({ projectId, manuscriptId, snapshotId }: { projectId:
     {!view.currentSnapshot && <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200">{t("The working manuscript has changed. This center describes the selected saved snapshot, not the latest draft.")}</p>}
     <nav aria-label={t("Research integrity sections")} className="flex gap-1 overflow-x-auto border-b">{tabs.map(label => <button key={label} className={`whitespace-nowrap border-b-2 px-3 py-3 text-sm ${tab === label ? "border-primary font-semibold text-primary" : "border-transparent text-muted-foreground"}`} aria-current={tab === label ? "page" : undefined} onClick={() => void canLeaveWorkspace().then(allowed => { if (allowed) setParams(current => { const next = new URLSearchParams(current); next.set("snapshot", snapshotId); next.set("panel", label); return next; }); })}>{t(label)}</button>)}</nav>
     {mutation.isError && <Failure error={mutation.error} />}
-    {(tab === "Overview" || tab === "Pre-submission review") && <div className="space-y-6">
+    {tab === "Pre-submission review" && <div className="space-y-6">
       <ToolCheckSummaryPanel
         run={view.toolCheckRun}
         busy={mutation.isPending}
@@ -465,7 +465,7 @@ function SnapshotWorkspace({ projectId, manuscriptId, snapshotId }: { projectId:
         onRun={() => void save({ kind: "TOOL_CHECK_RUN", clientKey: crypto.randomUUID(), includeExternalLookups: true }).catch(() => {})}
       />
       <ol className="divide-y">{view.checks.map(check => <li key={check.area} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between"><div className="max-w-prose space-y-2"><h3 className="text-base font-semibold">{t(integrityLabelKey(check.area))}</h3><p className="text-sm leading-6 text-muted-foreground">{readinessReason(check.reason, t)}</p><Link className="text-sm text-primary underline underline-offset-4" to={check.href}>{t("Open related workflow")}</Link></div><div className="flex shrink-0 items-center gap-2"><State state={check.state} />{check.blocking && <span className="text-xs font-medium text-destructive">{t("Blocks internal submission")}</span>}</div></li>)}</ol>
-      {tab === "Pre-submission review" && <section className="space-y-4 border-t pt-5"><h2 className="text-lg font-semibold">{t("Internal integrity report")}</h2><p className="max-w-prose text-sm leading-6">{t("The report records this snapshot and evaluated evidence. It is an accountability record, not a certificate.")}</p><div className="flex flex-wrap gap-3"><Button disabled={mutation.isPending || !view.permissions.canWrite} onClick={() => void save({ kind: "READINESS_REPORT", clientKey: crypto.randomUUID() }).catch(() => {})}>{t("Generate integrity report")}</Button>{record && <Button variant="outline" disabled={!view.permissions.canExport} onClick={() => { setExportError(undefined); void api.export(projectId, manuscriptId, snapshotId, record.id).then(blob => saveDownload(blob, "lumigap-integrity-report.json")).catch(setExportError); }}><Download size={15} />{t("Export internal report")}</Button>}</div>{record && <div className="flex flex-wrap items-center gap-2 text-sm"><span>{t("Report version")} {record.version}</span><State state={record.evidenceDigest === view.evidenceDigest ? "VERIFIED" : "STALE"} /></div>}{Boolean(exportError) && <Failure error={exportError} />}<ManuscriptAttributionDialog projectId={projectId} manuscriptId={manuscriptId} snapshotId={snapshotId} snapshotLabel={view.authorship.snapshotLabel} sourceVersion={view.snapshotVersion} canWrite={view.permissions.canWrite} /><PolicyForm view={view} save={save} busy={mutation.isPending} /></section>}
+      <section className="space-y-4 border-t pt-5"><h2 className="text-lg font-semibold">{t("Internal integrity report")}</h2><p className="max-w-prose text-sm leading-6">{t("The report records this snapshot and evaluated evidence. It is an accountability record, not a certificate.")}</p><div className="flex flex-wrap gap-3"><Button disabled={mutation.isPending || !view.permissions.canWrite} onClick={() => void save({ kind: "READINESS_REPORT", clientKey: crypto.randomUUID() }).catch(() => {})}>{t("Generate integrity report")}</Button>{record && <Button variant="outline" disabled={!view.permissions.canExport} onClick={() => { setExportError(undefined); void api.export(projectId, manuscriptId, snapshotId, record.id).then(blob => saveDownload(blob, "lumigap-integrity-report.json")).catch(setExportError); }}><Download size={15} />{t("Export internal report")}</Button>}</div>{record && <div className="flex flex-wrap items-center gap-2 text-sm"><span>{t("Report version")} {record.version}</span><State state={record.evidenceDigest === view.evidenceDigest ? "VERIFIED" : "STALE"} /></div>}{Boolean(exportError) && <Failure error={exportError} />}<ManuscriptAttributionDialog projectId={projectId} manuscriptId={manuscriptId} snapshotId={snapshotId} snapshotLabel={view.authorship.snapshotLabel} sourceVersion={view.snapshotVersion} canWrite={view.permissions.canWrite} /><PolicyForm view={view} save={save} busy={mutation.isPending} /></section>
       {(view.adoptedEvidence?.length ?? 0) > 0 && (
         <section className="space-y-3 border-t pt-5" aria-label={t("Adopted research evidence provenance")}>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -529,6 +529,11 @@ export function ManuscriptIntegrityPage() {
   const declaration = params.get("declaration"), requestedSnapshot = params.get("snapshot");
   const versions = useQuery({ queryKey: ["integrity-snapshots", user, projectId, id], queryFn: () => manuscriptsApi.snapshots(projectId, id), enabled: !declaration, retry: false });
   const snapshotId = requestedSnapshot ?? versions.data?.[0]?.id;
+  if (params.get("panel") === "Overview") {
+    const next = new URLSearchParams(params);
+    next.set("panel", tabs[0]);
+    return <Navigate replace to={{ search: next.toString() }} />;
+  }
   return <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8"><Link to={`/projects/${projectId}/manuscripts/${id}`} className="inline-flex items-center gap-2 text-sm text-muted-foreground"><ArrowLeft size={16} />{t("Back to manuscript")}</Link><header className="flex flex-wrap items-center justify-between gap-4"><div><p className="mb-2 flex items-center gap-2 text-sm font-medium text-primary"><ShieldCheck size={17} />LumiGap</p><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{t("Research Integrity Center")}</h1></div>{!declaration && versions.data?.length ? <label className="space-y-1 text-sm"><span className="block text-muted-foreground">{t("Saved snapshot")}</span><select aria-label={t("Saved snapshot")} className={control} value={snapshotId} onChange={event => { const snapshot = event.target.value; void canLeaveWorkspace().then(allowed => { if (allowed) setParams({ snapshot }); }); }}>{versions.data.map(snapshot => <option key={snapshot.id} value={snapshot.id}>{snapshot.label} · v{snapshot.sourceVersion}</option>)}</select></label> : null}</header>
     {declaration && snapshotId ? <DeclarationPacket key={`${user}:${declaration}`} projectId={projectId} manuscriptId={id} snapshotId={snapshotId} recordId={declaration} /> : versions.isLoading ? <Skeleton className="h-64" /> : versions.isError ? <div className="space-y-3"><Failure error={versions.error} /><Button onClick={() => void versions.refetch()}>{t("Try again")}</Button></div> : snapshotId ? <SnapshotWorkspace key={`${user}:${projectId}:${id}:${snapshotId}`} projectId={projectId} manuscriptId={id} snapshotId={snapshotId} /> : <p className="max-w-prose rounded-md border border-dashed p-6 text-sm leading-6 text-muted-foreground">{t("Create a saved snapshot from manuscript version history before checking research integrity.")}</p>}
   </main>;

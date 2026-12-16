@@ -2,7 +2,7 @@ import { useI18n } from "@/i18n";
 import { useId, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import type { SubmittedVersionRevisionItem } from "@trend/shared-types";
-import { feedbackRequiresAction, scientificIntegrityChecks } from "@trend/shared-types";
+import { scientificIntegrityChecks } from "@trend/shared-types";
 import {
   AlertCircle,
   CheckCircle2,
@@ -116,7 +116,7 @@ interface SubmissionFeedbackPanelProps {
 }
 
 function isSuggestionItem(item: SubmittedVersionRevisionItem): boolean {
-  return !feedbackRequiresAction(item);
+  return item.priority.toUpperCase() === "SUGGESTION";
 }
 
 function revisionLifecyclePresentation(
@@ -600,7 +600,6 @@ export function SubmissionFeedbackPanel({
                 {currentRevisions.length > 0 && (
                   <ul className="space-y-2.5">
                     {currentRevisions.map((item) => {
-                      const isSuggestion = isSuggestionItem(item);
                       const hasDraft = Boolean(drafts[item.id]?.trim());
                       const lifecycle = revisionLifecyclePresentation(item, hasDraft, t);
                       const priorityMeta = priorityPresentation(item.priority, t);

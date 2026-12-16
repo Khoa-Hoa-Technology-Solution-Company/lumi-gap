@@ -1,5 +1,4 @@
-import { useI18n } from "@/i18n";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowUpRight,
@@ -14,6 +13,7 @@ import {
   GitCompare,
   HelpCircle,
   Layers,
+  MoreHorizontal,
   Scale,
   Search,
   ShieldAlert,
@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { researchApi } from "../api/project-research.api";
 import { useResearchCommand, useResearchResource } from "../hooks/use-project-research";
 import { WorkspaceError, WorkspaceLoading } from "./workspace-common";
@@ -48,8 +49,6 @@ interface EnrichedPaperItem {
   questions: Array<{ id: string; text: string }>;
   verifiedCount: number;
   extractionCount: number;
-  /** The AI extractions of this paper are still being saved in the background. */
-  autoExtracting: boolean;
   hasFullTextEvidence: boolean;
 }
 
@@ -81,7 +80,6 @@ export function LiteratureTopicClustersView({
   readOnly: boolean;
   onOpenPaper?: (paperId: string) => void;
 }) {
-  const { t } = useI18n();
   const [searchParams] = useSearchParams();
   const initialCompareId = searchParams.get("compare");
 
@@ -98,6 +96,26 @@ export function LiteratureTopicClustersView({
   const [editingTagsPaperId, setEditingTagsPaperId] = useState<string | null>(null);
   const [tagDraft, setTagDraft] = useState("");
   const [collectionDraft, setCollectionDraft] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterPopoverRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!filtersOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (filterPopoverRef.current && !filterPopoverRef.current.contains(event.target as Node)) {
+        setFiltersOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setFiltersOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [filtersOpen]);
 
   const workspaceQuery = useResearchResource(
     projectId,
@@ -112,11 +130,7 @@ export function LiteratureTopicClustersView({
         for (const paper of page.items) items.set(paper.paperId, paper);
       }
       return { items: [...items.values()], questions: first.questions };
-    },
-    true,
-    // Papers are extracted automatically in the background; refresh until they all have their extractions.
-    data => Boolean(data?.items.some(paper => paper.autoExtraction === "RUNNING")),
-    15_000,
+    }
   );
   const questionsQuery = useResearchResource(
     projectId,
@@ -151,7 +165,6 @@ export function LiteratureTopicClustersView({
         questions: paper.questions,
         verifiedCount: paper.verifiedCount,
         extractionCount: paper.extractionCount,
-        autoExtracting: paper.autoExtraction === "RUNNING",
         hasFullTextEvidence: Boolean(details?.hasProjectFile || evidence.some(item => item.sourceScope === "FULL_TEXT")),
       };
     }), [workspaceQuery.data]);
@@ -344,12 +357,13 @@ export function LiteratureTopicClustersView({
     return <WorkspaceError error={workspaceQuery.error} retry={() => void workspaceQuery.refetch()} />;
   }
 
-  const hasActiveFilters =
-    searchQuery.trim().length > 0 ||
-    selectedTopic !== "ALL" ||
-    selectedMethod !== "ALL" ||
-    selectedQuestionId !== "ALL" ||
-    selectedTag !== "ALL";
+  const activeFilterCount =
+    (selectedTopic !== "ALL" ? 1 : 0) +
+    (selectedMethod !== "ALL" ? 1 : 0) +
+    (selectedQuestionId !== "ALL" ? 1 : 0) +
+    (selectedTag !== "ALL" ? 1 : 0);
+
+  const hasActiveFilters = searchQuery.trim().length > 0 || activeFilterCount > 0;
 
   const clearFilters = () => {
     setSearchQuery("");
@@ -359,141 +373,198 @@ export function LiteratureTopicClustersView({
     setSelectedTag("ALL");
   };
 
+  const activeChips: Array<{ key: string; label: string; onClear: () => void }> = [];
+  if (selectedTopic !== "ALL") activeChips.push({ key: "topic", label: `Chủ đề: ${selectedTopic}`, onClear: () => setSelectedTopic("ALL") });
+  if (selectedMethod !== "ALL") activeChips.push({ key: "method", label: `Phương pháp: ${selectedMethod}`, onClear: () => setSelectedMethod("ALL") });
+  if (selectedQuestionId !== "ALL") {
+    const rqText = allQuestions.find(rq => rq.id === selectedQuestionId)?.text ?? selectedQuestionId;
+    activeChips.push({ key: "question", label: `RQ: ${rqText.slice(0, 48)}`, onClear: () => setSelectedQuestionId("ALL") });
+  }
+  if (selectedTag !== "ALL") activeChips.push({ key: "tag", label: `#${selectedTag}`, onClear: () => setSelectedTag("ALL") });
+
   return (
     <div className="space-y-4" data-no-i18n>
-      {/* Compact Toolbar & Filters */}
-      <header className="literature-clusters-toolbar rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-3.5 shadow-xs space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Compact Single-Row Toolbar + Collapsible Filter Popover */}
+      <header className="literature-clusters-toolbar rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-3 space-y-2.5">
+        <div className="literature-clusters-filters flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
-              <FolderKanban className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+              <FolderKanban className="h-3.5 w-3.5 text-primary" />
               {hasActiveFilters
-                ? t("Accepted papers: {{count}}/{{total}}", { count: filteredPapers.length, total: papers.length })
-                : t("Accepted papers: {{count}}", { count: papers.length })}
+                ? `${filteredPapers.length}/${papers.length} tài liệu đã chấp nhận`
+                : `${papers.length} tài liệu đã chấp nhận`}
               {" · "}
-              {t("Clusters: {{count}}", { count: clusters.length })}
+              {clusters.length} cụm
             </span>
-            {hasActiveFilters && (
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 flex-1 sm:flex-initial justify-end min-w-0">
+            <div className="relative flex-1 sm:w-56 min-w-[160px]">
+              <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm tiêu đề, tác giả, phương pháp…"
+                className="h-9 w-full rounded-lg border border-border/80 bg-background pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground"
+                aria-label="Search literature clusters"
+              />
+            </div>
+
+            <div className="literature-clusters-groupby inline-flex items-center gap-1.5 shrink-0">
+              <label
+                htmlFor={`clusters-groupby-${projectId}`}
+                className="text-xs text-muted-foreground whitespace-nowrap font-medium"
+              >
+                Nhóm theo:
+              </label>
+              <select
+                id={`clusters-groupby-${projectId}`}
+                value={groupBy}
+                onChange={(e) => setGroupBy(e.target.value as GroupByMode)}
+                className="h-9 rounded-lg border border-border/80 bg-background px-2.5 text-xs font-medium text-foreground"
+                aria-label="Group literature by"
+              >
+                <option value="topic">Chủ đề</option>
+                <option value="methodology">Phương pháp</option>
+                <option value="question">Câu hỏi NC</option>
+                <option value="tag">Từ khóa / Tag</option>
+              </select>
+            </div>
+
+            <div className="relative" ref={filterPopoverRef}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 gap-1.5 px-3 text-xs font-medium"
+                aria-expanded={filtersOpen}
+                aria-haspopup="dialog"
+                onClick={() => setFiltersOpen(open => !open)}
+              >
+                <Filter className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                <span>Bộ lọc</span>
+                {activeFilterCount > 0 && (
+                  <span className="inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-primary px-1 text-[11px] font-semibold text-primary-foreground tabular-nums">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </Button>
+
+              {filtersOpen && (
+                <div
+                  role="dialog"
+                  aria-label="Lọc cụm tài liệu"
+                  className="absolute right-0 top-[calc(100%+6px)] z-40 w-[min(19rem,calc(100vw-2rem))] rounded-xl border border-border bg-popover p-3.5 text-popover-foreground shadow-float space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-foreground">Lọc tài liệu</span>
+                    {activeFilterCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={clearFilters}
+                        className="text-xs font-medium text-primary hover:underline"
+                      >
+                        Đặt lại
+                      </button>
+                    )}
+                  </div>
+
+                  <label className="grid gap-1 text-xs font-medium text-muted-foreground">
+                    <span>Chủ đề</span>
+                    <select
+                      value={selectedTopic}
+                      onChange={(e) => setSelectedTopic(e.target.value)}
+                      className="h-8 w-full rounded-md border border-border bg-background px-2 text-xs font-normal text-foreground"
+                      aria-label="Filter by topic"
+                    >
+                      <option value="ALL">Tất cả chủ đề ({allTopics.length})</option>
+                      {allTopics.map((topic) => (
+                        <option key={topic} value={topic}>{topic}</option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="grid gap-1 text-xs font-medium text-muted-foreground">
+                    <span>Phương pháp</span>
+                    <select
+                      value={selectedMethod}
+                      onChange={(e) => setSelectedMethod(e.target.value)}
+                      className="h-8 w-full rounded-md border border-border bg-background px-2 text-xs font-normal text-foreground"
+                      aria-label="Filter by methodology"
+                    >
+                      <option value="ALL">Tất cả phương pháp ({allMethods.length})</option>
+                      {allMethods.map((method) => (
+                        <option key={method} value={method}>{method}</option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="grid gap-1 text-xs font-medium text-muted-foreground">
+                    <span>Câu hỏi nghiên cứu</span>
+                    <select
+                      value={selectedQuestionId}
+                      onChange={(e) => setSelectedQuestionId(e.target.value)}
+                      className="h-8 w-full rounded-md border border-border bg-background px-2 text-xs font-normal text-foreground"
+                      aria-label="Filter by research question"
+                    >
+                      <option value="ALL">Tất cả câu hỏi ({allQuestions.length})</option>
+                      {allQuestions.map((rq) => (
+                        <option key={rq.id} value={rq.id}>{rq.text.slice(0, 60)}</option>
+                      ))}
+                    </select>
+                  </label>
+
+                  {allTags.length > 0 && (
+                    <label className="grid gap-1 text-xs font-medium text-muted-foreground">
+                      <span>Từ khóa / Tag</span>
+                      <select
+                        value={selectedTag}
+                        onChange={(e) => setSelectedTag(e.target.value)}
+                        className="h-8 w-full rounded-md border border-border bg-background px-2 text-xs font-normal text-foreground"
+                        aria-label="Filter by tag"
+                      >
+                        <option value="ALL">Tất cả từ khóa ({allTags.length})</option>
+                        {allTags.map((tag) => (
+                          <option key={tag} value={tag}>#{tag}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+
+                  <div className="flex justify-end pt-1">
+                    <Button type="button" size="sm" className="h-8 px-3 text-xs" onClick={() => setFiltersOpen(false)}>
+                      Xong
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {activeChips.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-border/50 text-xs">
+            {activeChips.map(chip => (
+              <button
+                key={chip.key}
+                type="button"
+                onClick={chip.onClear}
+                className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/65 px-2 py-0.5 text-xs text-foreground hover:bg-muted"
+              >
+                <span>{chip.label}</span>
+                <X className="h-3 w-3 shrink-0" aria-hidden="true" />
+              </button>
+            ))}
+            {activeChips.length > 1 && (
               <button
                 type="button"
                 onClick={clearFilters}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/10 transition-colors"
+                className="ml-1 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
               >
-                <X className="h-3 w-3" />
-                {t("Xóa bộ lọc")}
+                Xóa bộ lọc
               </button>
             )}
-          </div>
-
-        </div>
-
-        <div className="literature-clusters-filters flex flex-wrap items-center gap-2 pt-2.5 border-t border-border/60">
-          <div className="relative flex-1 min-w-[220px]">
-            <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t("Tìm tiêu đề, tác giả, từ khóa, phương pháp…")}
-              className="h-9 w-full rounded-lg border border-border/80 bg-background pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground"
-              aria-label={t("Search literature clusters")}
-            />
-          </div>
-
-          <div className="literature-clusters-groupby inline-flex items-center gap-1.5 shrink-0">
-            <label
-              htmlFor={`clusters-groupby-${projectId}`}
-              className="text-xs text-muted-foreground whitespace-nowrap font-medium"
-            >
-              {t("Nhóm theo:")}
-            </label>
-            <select
-              id={`clusters-groupby-${projectId}`}
-              value={groupBy}
-              onChange={(e) => setGroupBy(e.target.value as GroupByMode)}
-              className="h-9 rounded-lg border border-border/80 bg-background px-2.5 text-xs font-medium text-foreground"
-              aria-label="Group literature by"
-            >
-              <option value="topic">{t("Chủ đề")}</option>
-              <option value="methodology">{t("Phương pháp")}</option>
-              <option value="question">{t("Câu hỏi NC")}</option>
-              <option value="tag">{t("Từ khóa / Tag")}</option>
-            </select>
-          </div>
-
-          <select
-            value={selectedTopic}
-            onChange={(e) => setSelectedTopic(e.target.value)}
-            className="h-9 max-w-[190px] rounded-lg border border-border/80 bg-background px-2.5 text-xs text-foreground"
-            aria-label="Filter by topic"
-          >
-            <option value="ALL">{t("All topics ({{count}})", { count: allTopics.length })}</option>
-            {allTopics.map((topic) => (
-              <option key={topic} value={topic}>
-                {t("Chủ đề:")} {topic}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={selectedMethod}
-            onChange={(e) => setSelectedMethod(e.target.value)}
-            className="h-9 max-w-[200px] rounded-lg border border-border/80 bg-background px-2.5 text-xs text-foreground"
-            aria-label="Filter by methodology"
-          >
-            <option value="ALL">{t("All methods ({{count}})", { count: allMethods.length })}</option>
-            {allMethods.map((method) => (
-              <option key={method} value={method}>
-                {t("Phương pháp:")} {method}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={selectedQuestionId}
-            onChange={(e) => setSelectedQuestionId(e.target.value)}
-            className="h-9 max-w-[195px] rounded-lg border border-border/80 bg-background px-2.5 text-xs text-foreground"
-            aria-label="Filter by research question"
-          >
-            <option value="ALL">{t("All questions ({{count}})", { count: allQuestions.length })}</option>
-            {allQuestions.map((rq) => (
-              <option key={rq.id} value={rq.id}>
-                RQ: {rq.text.slice(0, 60)}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {allTags.length > 0 && (
-          <div className="pt-2 border-t border-border/50 flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1 mr-1">
-              <Filter className="h-3 w-3" /> {t("Từ khóa:")}
-            </span>
-            <button
-              type="button"
-              onClick={() => setSelectedTag("ALL")}
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
-                selectedTag === "ALL"
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {t("Tất cả")}
-            </button>
-            {allTags.map((tag) => (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => setSelectedTag(selectedTag === tag ? "ALL" : tag)}
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
-                  selectedTag === tag
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-primary/10 text-primary hover:bg-primary/20"
-                }`}
-              >
-                #{tag}
-              </button>
-            ))}
           </div>
         )}
       </header>
@@ -726,13 +797,13 @@ export function LiteratureTopicClustersView({
                         >
                           <Link
                             to={`/projects/${encodeURIComponent(projectId)}?${new URLSearchParams(
-                              readOnly || p.extractionCount > 0 || p.autoExtracting
+                              readOnly || p.extractionCount > 0
                                 ? { tab: "papers", view: "evidence", paper: p.paperId, from: "clusters" }
                                 : { tab: "papers", view: "evidence", extract: p.paperId, paper: p.paperId, from: "clusters" },
                             )}`}
                           >
                             <FileText className="mr-1 h-3 w-3" />
-                            {readOnly || p.extractionCount > 0 ? "View Evidence" : p.autoExtracting ? "AI extracting…" : "Extract Evidence"}
+                            {readOnly || p.extractionCount > 0 ? "View Evidence" : "Extract Evidence"}
                           </Link>
                         </Button>
                       </div>
@@ -752,12 +823,12 @@ export function LiteratureTopicClustersView({
             className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-xs"
           >
             <p className="text-foreground">
-              {t("Chưa có bằng chứng đã kiểm chứng. Hãy hoàn thành trích xuất và kiểm chứng tài liệu trước khi so sánh.")}
+              Chưa có bằng chứng đã kiểm chứng. Hãy hoàn thành trích xuất và kiểm chứng tài liệu trước khi so sánh.
             </p>
             <Button size="sm" variant="outline" className="h-7 shrink-0 text-xs" asChild>
               <Link to={`/projects/${encodeURIComponent(projectId)}?tab=gaps&research=evidence`}>
                 <FileText className="mr-1.5 h-3.5 w-3.5" />
-                {t("Go to extraction and verification")}
+                Đi tới trích xuất &amp; kiểm chứng
               </Link>
             </Button>
           </div>
@@ -768,22 +839,22 @@ export function LiteratureTopicClustersView({
         <div className="rounded-2xl border border-dashed border-border/80 bg-[hsl(var(--content-bg))] p-10 text-center space-y-3 shadow-glass">
           <BookOpen className="h-8 w-8 text-muted-foreground mx-auto" />
           <h3 className="text-base font-bold text-foreground">
-            {t("No accepted papers yet")}
+            Chưa có tài liệu được chấp nhận
           </h3>
-          <p className="text-sm text-muted-foreground">{t("Finish screening to include papers in the analysis.")}</p>
+          <p className="text-sm text-muted-foreground">Hoàn tất sàng lọc để đưa tài liệu vào phân tích.</p>
           <Button size="sm" variant="outline" asChild>
             <Link to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=queue`}>
               <BookOpen className="mr-1.5 h-3.5 w-3.5" />
-              {t("Open review queue")}
+              Mở hàng đợi đánh giá
             </Link>
           </Button>
         </div>
       ) : clusters.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border/80 bg-[hsl(var(--content-bg))] p-10 text-center space-y-2 shadow-glass">
           <BookOpen className="h-8 w-8 text-muted-foreground mx-auto" />
-          <h3 className="text-base font-bold text-foreground">{t("No matching papers")}</h3>
+          <h3 className="text-base font-bold text-foreground">Không có tài liệu phù hợp</h3>
           <p className="text-xs text-muted-foreground max-w-md mx-auto">
-            {t("Change your search or clear filters to see accepted papers.")}
+            Thử đổi từ khóa hoặc xóa bộ lọc để xem các tài liệu đã được chấp nhận.
           </p>
         </div>
       ) : (
@@ -878,37 +949,26 @@ export function LiteratureTopicClustersView({
                       </div>
 
                       {/* Tags & Themes */}
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {paper.themes.map((th) => (
-                          <span
-                            key={th}
-                            className="rounded-md bg-indigo-500/10 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:text-indigo-300"
-                          >
-                            {th}
-                          </span>
-                        ))}
-                        {paper.tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"
-                          >
-                            #{tag}
-                          </span>
-                        ))}
-                        {!readOnly && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingTagsPaperId(isEditingTags ? null : paper.paperId);
-                              setTagDraft(paper.tags.join(", "));
-                              setCollectionDraft(paper.collectionName ?? "");
-                            }}
-                            className="text-[11px] font-semibold text-muted-foreground hover:text-primary"
-                          >
-                            {isEditingTags ? "Cancel" : "+ Topic / Tag"}
-                          </button>
-                        )}
-                      </div>
+                      {(paper.themes.length > 0 || paper.tags.length > 0) && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {paper.themes.map((th) => (
+                            <span
+                              key={th}
+                              className="rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"
+                            >
+                              {th}
+                            </span>
+                          ))}
+                          {paper.tags.map((tag) => (
+                            <span
+                              key={tag}
+                              className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+                            >
+                              #{tag}
+                            </span>
+                          ))}
+                        </div>
+                      )}
 
                       {isEditingTags && !readOnly && (
                         <div className="rounded-lg border border-border/80 bg-muted/30 p-2.5 space-y-2 text-xs">
@@ -917,26 +977,37 @@ export function LiteratureTopicClustersView({
                               type="text"
                               value={collectionDraft}
                               onChange={(e) => setCollectionDraft(e.target.value)}
-                              placeholder="Topic cluster name (e.g. LLM Assessment)"
+                              placeholder="Tên cụm chủ đề (vd: LLM Assessment)"
                               className="h-7 rounded border bg-background px-2 text-xs"
                             />
                             <input
                               type="text"
                               value={tagDraft}
                               onChange={(e) => setTagDraft(e.target.value)}
-                              placeholder="Comma-separated tags (e.g. rag, rubric)"
+                              placeholder="Từ khóa cách nhau bởi dấu phẩy"
                               className="h-7 rounded border bg-background px-2 text-xs"
                             />
                           </div>
-                          <Button
-                            type="button"
-                            size="sm"
-                            className="h-7 text-xs"
-                            disabled={command.isPending}
-                            onClick={() => void savePaperOrganization(paper)}
-                          >
-                            Save Topic & Tags
-                          </Button>
+                          <div className="flex items-center gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="h-7 text-xs"
+                              disabled={command.isPending}
+                              onClick={() => void savePaperOrganization(paper)}
+                            >
+                              Lưu chủ đề &amp; từ khóa
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 text-xs"
+                              onClick={() => setEditingTagsPaperId(null)}
+                            >
+                              Hủy
+                            </Button>
+                          </div>
                         </div>
                       )}
 
@@ -965,63 +1036,74 @@ export function LiteratureTopicClustersView({
                         </div>
                       )}
 
-                      {/* Actions Footer */}
+                      {/* Actions Footer: 2 primary actions + discreet overflow menu */}
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/50">
-                        <div className="flex items-center gap-1.5">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={isSelected ? "default" : "outline"}
-                            className="h-7 px-2.5 text-xs gap-1"
-                            onClick={() => toggleComparePaper(paper.paperId)}
-                          >
-                            <GitCompare className="h-3 w-3" />
-                            <span>{isSelected ? "Comparing" : "Compare"}</span>
-                          </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={isSelected ? "default" : "outline"}
+                          className="h-7 px-2.5 text-xs gap-1"
+                          onClick={() => toggleComparePaper(paper.paperId)}
+                        >
+                          <GitCompare className="h-3 w-3" />
+                          <span>{isSelected ? "Đang so sánh" : "So sánh"}</span>
+                        </Button>
 
-                          {onOpenPaper && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              className="h-7 px-2.5 text-xs gap-1"
-                              onClick={() => onOpenPaper(paper.paperId)}
-                            >
-                              <BookOpen className="h-3 w-3" />
-                              <span>Read & Insight</span>
-                            </Button>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-1.5">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            className="h-7 px-2 text-xs gap-1 font-mono"
-                            onClick={() => void copyCitation(paper)}
-                            title={`Copy \\cite{${citeKey}}`}
-                          >
-                            {copiedCiteId === paper.paperId ? (
-                              <Check className="h-3 w-3 text-emerald-600" />
-                            ) : (
-                              <FileCode2 className="h-3 w-3" />
-                            )}
-                            <span>\cite&#123;{citeKey}&#125;</span>
-                          </Button>
-
+                        <div className="flex items-center gap-1">
                           <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" asChild>
                             <Link
                               to={`/projects/${encodeURIComponent(projectId)}?${new URLSearchParams(
-                                readOnly || paper.extractionCount > 0 || paper.autoExtracting
+                                readOnly || paper.extractionCount > 0
                                   ? { tab: "papers", view: "evidence", paper: paper.paperId, from: "clusters" }
                                   : { tab: "papers", view: "evidence", extract: paper.paperId, paper: paper.paperId, from: "clusters" },
                               )}`}
                             >
-                              {readOnly || paper.extractionCount > 0 ? "Evidence" : paper.autoExtracting ? "AI extracting…" : "Extract"}
+                              {readOnly || paper.extractionCount > 0 ? "Minh chứng" : "Trích xuất"}
                               <ArrowUpRight className="ml-0.5 h-3 w-3" />
                             </Link>
                           </Button>
+
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                                aria-label="Thao tác khác cho bài báo"
+                              >
+                                <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-52">
+                              {onOpenPaper && (
+                                <DropdownMenuItem onSelect={() => onOpenPaper(paper.paperId)}>
+                                  <BookOpen className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                                  <span>Đọc bài báo</span>
+                                </DropdownMenuItem>
+                              )}
+                              <DropdownMenuItem onSelect={() => void copyCitation(paper)}>
+                                {copiedCiteId === paper.paperId ? (
+                                  <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                                ) : (
+                                  <FileCode2 className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                                )}
+                                <span className="truncate font-mono text-xs">\cite&#123;{citeKey}&#125;</span>
+                              </DropdownMenuItem>
+                              {!readOnly && (
+                                <DropdownMenuItem
+                                  onSelect={() => {
+                                    setEditingTagsPaperId(isEditingTags ? null : paper.paperId);
+                                    setTagDraft(paper.tags.join(", "));
+                                    setCollectionDraft(paper.collectionName ?? "");
+                                  }}
+                                >
+                                  <Tag className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                                  <span>{isEditingTags ? "Đóng chỉnh sửa chủ đề" : "Chỉnh sửa chủ đề / từ khóa"}</span>
+                                </DropdownMenuItem>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </div>
                       </div>
                     </article>

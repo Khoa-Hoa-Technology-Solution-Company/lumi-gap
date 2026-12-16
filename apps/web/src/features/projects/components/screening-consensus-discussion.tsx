@@ -89,17 +89,28 @@ export function ScreeningConflictResolution({ projectId, round, people, readOnly
     </div>
     <div role="tabpanel" id={`${tabId}-reviews-panel`} aria-labelledby={`${tabId}-reviews`} hidden={activeTab !== "reviews"} tabIndex={0} className="screening-resolution-panel screening-reviews-panel">
       <div className="screening-reviews-scroll">
-        <div className="grid min-w-0 gap-2.5 sm:grid-cols-2">
+        <div className="screening-ballots-list">
           {round.assignments.filter(a => a.completed && !round.hiddenReviews).map((assignment, i) => {
             const current = round.reviews.find(r => r.assignmentId === assignment.id);
+            const commentText = current?.comment?.trim() ?? "";
+            const exclusionText = current?.exclusionReason?.trim() ?? "";
             const rationale = current?.comment || current?.exclusionReason || "";
-            return <article key={assignment.id} className="screening-ballot-card">
+            const hasMoreDetail = Boolean(
+              current && (
+                rationale.length > 220 ||
+                (commentText && exclusionText && exclusionText !== commentText)
+              ),
+            );
+            const isOwn = assignment.reviewerId === actorId;
+            return <article key={assignment.id} className={`screening-ballot-card${isOwn ? " is-own" : ""}`}>
               <div className="screening-ballot-card-head">
                 <div className="flex min-w-0 items-center gap-2">
                   <span aria-hidden="true" className="screening-ballot-avatar">{assignment.name.trim().charAt(0).toUpperCase()}</span>
-                  <h5 className="min-w-0 truncate text-xs font-semibold text-foreground">Reviewer {i + 1} · {assignment.name}{assignment.reviewerId === actorId ? " (Bạn)" : ""}</h5>
+                  <h5 className="min-w-0 truncate text-[12.5px] font-semibold text-foreground">
+                    Reviewer {i + 1} · {assignment.name}{isOwn ? " (Bạn)" : ""}
+                  </h5>
                 </div>
-                {current && <ScreeningStatusBadge tone={screeningChoiceTone(current.decision)}>{choiceLabels[current.decision]}</ScreeningStatusBadge>}
+                {current && <ScreeningStatusBadge className="shrink-0" tone={screeningChoiceTone(current.decision)}>{choiceLabels[current.decision]}</ScreeningStatusBadge>}
               </div>
               {current && <>
                 {rationale ? (
@@ -107,14 +118,20 @@ export function ScreeningConflictResolution({ projectId, round, people, readOnly
                 ) : (
                   <p className="text-xs italic text-muted-foreground">Chưa ghi chú căn cứ cụ thể.</p>
                 )}
-                {(current.comment.length > 240 || current.exclusionReason && current.exclusionReason !== current.comment) && <details className="text-xs"><summary className="cursor-pointer font-medium text-primary hover:underline">Xem đầy đủ căn cứ</summary><p className="mt-1.5 whitespace-pre-wrap leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">{current.comment}</p>{current.exclusionReason !== current.comment && <p className="mt-1 whitespace-pre-wrap leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">{current.exclusionReason}</p>}</details>}
+                {hasMoreDetail && (
+                  <details className="text-xs">
+                    <summary className="cursor-pointer font-medium text-primary hover:underline">Xem đầy đủ căn cứ</summary>
+                    {commentText && <p className="mt-1.5 whitespace-pre-wrap leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">{current.comment}</p>}
+                    {exclusionText && exclusionText !== commentText && <p className="mt-1 whitespace-pre-wrap leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">{current.exclusionReason}</p>}
+                  </details>
+                )}
                 <p className="screening-ballot-card-meta">Phiên bản {current.revision} · <time dateTime={current.submittedAt}>{new Date(current.submittedAt).toLocaleString("vi-VN")}</time></p>
               </>}
               {current && <ReviewVersionHistory round={round} assignmentId={assignment.id} beforeRevision={current.revision} />}
             </article>;
           })}
         </div>
-        {ai.data?.result && <details className="rounded-xl border bg-background p-3 text-xs"><summary className="cursor-pointer font-medium text-foreground">Gợi ý AI đã có (chỉ tham khảo)</summary><p className="mt-2 whitespace-pre-wrap leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">{ai.data.result.explanation}</p>{ai.data.result.evidence.map((item, i) => <blockquote className="mt-2 border-l border-border pl-2.5 text-muted-foreground [overflow-wrap:anywhere]" key={i}>{item.quote}</blockquote>)}</details>}
+        {ai.data?.result && <details className="rounded-lg border bg-background p-3 text-xs"><summary className="cursor-pointer font-medium text-foreground">Gợi ý AI đã có (chỉ tham khảo)</summary><p className="mt-2 whitespace-pre-wrap leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">{ai.data.result.explanation}</p>{ai.data.result.evidence.map((item, i) => <blockquote className="mt-2 border-l border-border pl-2.5 text-muted-foreground [overflow-wrap:anywhere]" key={i}>{item.quote}</blockquote>)}</details>}
         {canUpdate ? <form aria-label="Cập nhật đánh giá của tôi" className="screening-form screening-consensus-reassess-form" onSubmit={async e => {
           e.preventDefault();
           if (!canUpdate || stale || !decision || reason.trim().length < 5 || !baseRevision) return;
@@ -128,16 +145,27 @@ export function ScreeningConflictResolution({ projectId, round, people, readOnly
         }}>
           <ScreeningDecisionChoices legend="Đánh giá của tôi" value={decision} options={screeningReviewOptions.filter((o): o is typeof o & { value: "INCLUDE" | "EXCLUDE" } => o.value !== "UNSURE")} onChange={setDecision} disabled={command.isPending} required />
           <label className="screening-consensus-reason-field">
-            <span>Lý do cập nhật</span>
+            <span className="screening-consensus-reason-label">
+              <span>Lý do cập nhật</span>
+              <span className={`text-[11px] font-normal tabular-nums ${reason.trim().length >= 5 ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"}`}>
+                {reason.trim().length >= 5 ? `${reason.trim().length} ký tự` : `Tối thiểu 5 ký tự (${reason.trim().length}/5)`}
+              </span>
+            </span>
             <textarea required minLength={5} maxLength={2000} value={reason} onChange={e => setReason(e.target.value)} disabled={command.isPending} rows={2} placeholder="Nêu căn cứ hoặc điểm đã thống nhất sau trao đổi (tối thiểu 5 ký tự)…" />
           </label>
           {stale && <p role="alert" className="text-xs text-destructive">Phiếu của bạn đã đổi ở nơi khác. Đọc phiếu hiện hành trước khi tiếp tục. <Button type="button" size="sm" variant="link" className="h-auto p-0 text-xs" onClick={() => setBaseRevision(own?.revision)}>Tôi đã đọc phiếu hiện hành</Button></p>}
           <ScreeningError error={command.error} />
           <div className="screening-consensus-reassess-actions">
-            <p className="text-[11.5px] leading-snug text-muted-foreground">Mọi phiên bản được lưu. Hệ thống chốt khi hai đánh giá hiện hành trùng nhau.</p>
-            <Button size="sm" disabled={command.isPending || stale || !decision || reason.trim().length < 5}>Cập nhật đánh giá</Button>
+            <p className="text-[11.5px] leading-snug text-muted-foreground">
+              {!decision
+                ? "Chọn Phù hợp hoặc Không phù hợp để cập nhật."
+                : reason.trim().length < 5
+                  ? `Nhập thêm ${5 - reason.trim().length} ký tự lý do cập nhật để lưu.`
+                  : "Mọi phiên bản được lưu. Hệ thống chốt khi hai đánh giá hiện hành trùng nhau."}
+            </p>
+            <Button size="sm" className="h-8 px-3.5 text-xs" disabled={command.isPending || stale || !decision || reason.trim().length < 5}>Cập nhật đánh giá</Button>
           </div>
-        </form> : <p role="status" className="rounded-xl border bg-background px-3.5 py-2.5 text-xs text-muted-foreground">Chỉ hai reviewer được phân công mới được cập nhật đánh giá.</p>}
+        </form> : <p role="status" className="rounded-lg border bg-background px-3.5 py-2.5 text-xs text-muted-foreground">Chỉ hai reviewer được phân công mới được cập nhật đánh giá.</p>}
       </div>
     </div>
     {proposal && <section aria-label="Đề nghị kết thúc đánh giá" className="screening-consensus-proposal">
@@ -153,10 +181,10 @@ export function ScreeningConflictResolution({ projectId, round, people, readOnly
     <footer className="screening-consensus-footer">
       <div>
         {canUpdate && !proposal && (
-          <Button type="button" size="sm" variant="outline" className="screening-consensus-closure-btn" onClick={() => setClosureOpen(true)}>Đề nghị kết thúc do không đạt đồng thuận</Button>
+          <Button type="button" size="sm" variant="ghost" className="screening-consensus-closure-btn" onClick={() => setClosureOpen(true)}>Đề nghị kết thúc do không đạt đồng thuận</Button>
         )}
       </div>
-      <Button type="button" size="sm" variant="ghost" className="screening-consensus-back" onClick={async () => { if (await canLeaveWorkspace()) { if (onBack) onBack(); else navigate(`/projects/${encodeURIComponent(projectId)}?tab=papers&view=my-work`); } }}><ArrowLeft size={14} aria-hidden="true" />Quay lại</Button>
+      <Button type="button" size="sm" variant="ghost" className="screening-consensus-back" onClick={async () => { if (await canLeaveWorkspace()) { if (onBack) onBack(); else navigate(`/projects/${encodeURIComponent(projectId)}?tab=papers&view=my-work`); } }}><ArrowLeft size={13} aria-hidden="true" />Quay lại</Button>
     </footer>
     <Dialog open={closureOpen} onOpenChange={open => { if (!command.isPending) setClosureOpen(open); }}>
       <DialogContent className="max-w-md">
@@ -167,10 +195,20 @@ export function ScreeningConflictResolution({ projectId, round, people, readOnly
           const ok = await command.run({ roundId: round.id, decision: "CLOSED_UNRESOLVED", reason, reviewIds }, clientKey => screeningApi.proposeAgreement(projectId, round.id, { expectedVersion: round.version, decision: "CLOSED_UNRESOLVED", reason, reviewIds, confirmed: true, clientKey }));
           if (ok) { setClosureOpen(false); setClosureReason(""); toast.success("Đã gửi đề nghị cho người đánh giá còn lại."); }
         }}>
-          <label className="block space-y-2 text-sm"><span>Lý do chưa thể thống nhất</span><textarea className="min-h-28 w-full rounded-md border bg-background p-3" required minLength={10} maxLength={2000} value={closureReason} onChange={e => setClosureReason(e.target.value)} disabled={command.isPending} /></label>
+          <label className="block space-y-2 text-sm">
+            <span className="flex items-center justify-between gap-2">
+              <span>Lý do chưa thể thống nhất</span>
+              <span className="text-xs font-normal tabular-nums text-muted-foreground">{closureReason.trim().length}/10+</span>
+            </span>
+            <textarea className="min-h-28 w-full rounded-md border bg-background p-3" required minLength={10} maxLength={2000} value={closureReason} onChange={e => setClosureReason(e.target.value)} disabled={command.isPending} placeholder="Nêu rõ điểm bất đồng chính (tối thiểu 10 ký tự)…" />
+          </label>
           <p className="text-sm text-muted-foreground">Nếu đồng ý kết thúc, bài không được đưa vào tập nghiên cứu được chọn theo chính sách của nhóm. Phiếu và trao đổi vẫn được giữ.</p>
           <ScreeningError error={command.error} />
-          <DialogFooter><Button type="button" variant="outline" disabled={command.isPending} onClick={() => setClosureOpen(false)}>Hủy</Button><Button disabled={command.isPending || closureReason.trim().length < 10}>{command.isPending ? "Đang gửi…" : "Gửi đề nghị"}</Button></DialogFooter>
+          <DialogFooter className="items-center gap-2">
+            {closureReason.trim().length < 10 && <span className="mr-auto text-xs text-muted-foreground">Cần tối thiểu 10 ký tự lý do</span>}
+            <Button type="button" variant="outline" disabled={command.isPending} onClick={() => setClosureOpen(false)}>Hủy</Button>
+            <Button disabled={command.isPending || closureReason.trim().length < 10}>{command.isPending ? "Đang gửi…" : "Gửi đề nghị"}</Button>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
