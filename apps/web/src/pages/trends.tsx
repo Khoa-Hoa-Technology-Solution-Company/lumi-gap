@@ -2,13 +2,13 @@ import { useMemo, useState, useEffect, type Dispatch, type SetStateAction } from
 import { Sparkles, Loader2, AlertCircle, Database } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { TREND_CITATION_BANDS, parseTopicNames, type TrendCitationBand, type TrendSizeBand } from "@trend/shared-types";
+import { TREND_CITATION_BANDS, parseTopicNames, type TrendCitationBand, type TrendListScope, type TrendSizeBand } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { FacetChip } from "@/components/ui/pill";
 import { Panel } from "@/components/ui/panel";
 import { Tabs, TabPanel } from "@/components/ui/tabs";
-import { useTrendsOverview, useTrendCompare, useTrendRelationships, useExplainTrend, useTrendExplainHistory } from "@/features/trends/hooks/use-trends";
+import { useTrendsOverview, useTrendPersonalScope, useTrendCompare, useTrendRelationships, useExplainTrend, useTrendExplainHistory } from "@/features/trends/hooks/use-trends";
 import { getRisingKeywordTarget, getTopicTrendTarget } from "@/features/trends/trend-navigation";
 import { buildTopicRows, summarizeVerdicts } from "@/features/trends/trend-workspace";
 import { type RisingKeywordRow, type TrendBarChartDatum } from "@/features/trends/components/trends-shared.components";
@@ -19,6 +19,7 @@ import { EarlySignalsSection } from "@/features/trends/components/early-signals-
 import { DataMethodSheet } from "@/features/trends/components/data-method-sheet";
 import { ForecastCompareBar } from "@/features/trends/components/forecast-compare-bar";
 import { TopicFocusPanel } from "@/features/trends/components/topic-focus-panel";
+import { PersonalScopeBar } from "@/features/trends/components/personal-scope-bar";
 import { ForecastTab } from "@/features/trends/components/forecast-tab";
 import { AITab } from "@/features/trends/components/ai-tab";
 import { parseSizeBands } from "@/features/trends/cross-topic";
@@ -37,7 +38,7 @@ import {
   DEFAULT_TREND_YEAR_FROM,
   DEFAULT_TREND_YEAR_TO,
 } from "./trends.insights";
-import { buildTrendsPageParams, DEFAULT_TREND_MIN_PAPERS, parseTrendTab, type ParsedTrendTab, type TrendTabId } from "./trends.url";
+import { buildTrendsPageParams, DEFAULT_TREND_MIN_PAPERS, parseScopeChoice, parseTrendTab, type ParsedTrendTab, type TrendTabId } from "./trends.url";
 import { formatNumber } from "@/utils";
 import { formatLanguageName } from "@/utils/language";
 import { useI18n } from "@/i18n";
@@ -105,6 +106,20 @@ export function TrendsPage() {
   const [subfieldIds, setSubfieldIds] = useState<string[]>(() => parseArrayParam(searchParams, "subfieldIds"));
   const [topicIds, setTopicIds] = useState<string[]>(() => parseArrayParam(searchParams, "topicIds"));
 
+  // "My fields" (the academic profile) is the default of a signed-in reader. A subfield or topic filter replaces it:
+  // those filters, and the links that carry them, name topics of the whole scope.
+  const signedIn = useAuthStore((state) => Boolean(state.user));
+  const [scopeChoice, setScopeChoice] = useState<TrendListScope>(() => parseScopeChoice(searchParams.get("scope")));
+  const hasTaxonomyFilter = subfieldIds.length + topicIds.length + subfields.length + topicsFilter.length > 0;
+  const listScope: TrendListScope = signedIn && scopeChoice === "mine" && !hasTaxonomyFilter ? "mine" : "all";
+  const personalScope = useTrendPersonalScope(signedIn).data;
+  const changeListScope = (next: TrendListScope) => {
+    setScopeChoice(next);
+    if (next === "mine") {
+      setSubfieldIds([]); setTopicIds([]); setSubfields([]); setTopicsFilter([]);
+    }
+  };
+
   // Other metadata facets
   const [paperKinds, setPaperKinds] = useState<string[]>(() => parseArrayParam(searchParams, "paperKinds"));
   const [openAccessStatuses, setOpenAccessStatuses] = useState<string[]>(() => parseArrayParam(searchParams, "openAccessStatuses"));
@@ -156,20 +171,21 @@ export function TrendsPage() {
       domains: [], fields: [], subfields, topicsFilter,
       domainIds: [], fieldIds: [], subfieldIds, topicIds,
       paperKinds, openAccessStatuses, providers, sources, languages, citationBands, sizeBands,
-      selectedTopics,
+      selectedTopics, scopeChoice,
     }), { replace: true });
   }, [
     yearFrom, yearTo, sortBy, minPapers, activeTab, verdictFilter, focusTopic, focusTopicId,
     subfields, topicsFilter,
     subfieldIds, topicIds,
     paperKinds, openAccessStatuses, providers, sources, languages, citationBands, sizeBands,
-    selectedTopics, setSearchParams
+    selectedTopics, scopeChoice, setSearchParams
   ]);
 
   // Hook query: Trends Overview with all active filters. The chosen order applies to the Compare candidates here; on
   // the Topics tab the table sorts its own request, and the cards above it keep the verdict order.
   const overviewSortBy: TrendSortKey = activeTab === "compare" ? sortBy : "trend";
   const overviewParams = useMemo<TrendsOverviewParams>(() => ({
+    ...(listScope === "mine" ? { scope: listScope } : {}),
     yearFrom,
     yearTo,
     sortBy: overviewSortBy,
@@ -186,7 +202,7 @@ export function TrendsPage() {
     citationBands,
     sizeBands,
   }), [
-    yearFrom, yearTo, overviewSortBy, minPapers, subfields, topicsFilter,
+    listScope, yearFrom, yearTo, overviewSortBy, minPapers, subfields, topicsFilter,
     subfieldIds, topicIds, paperKinds, openAccessStatuses, providers, sources, languages, citationBands, sizeBands,
   ]);
   const { data, isLoading, isFetching, isError, isPlaceholderData } = useTrendsOverview(overviewParams, { enabled: !showingForecast || dataMethodOpen });
@@ -239,9 +255,11 @@ export function TrendsPage() {
       parts.push(topicsFilter[0]);
     }
 
+    if (data?.listScope === "mine" && listScope === "mine" && personalScope?.fields.length) return personalScope.fields.join(", ");
+
     // Without a filter the page covers the whole IT scope the backend tests (trend.scope.ts), not all of OpenAlex.
     return parts.length > 0 ? parts.join(" → ") : t("Information Technology scope");
-  }, [data, subfieldIds, subfields, topicIds, topicsFilter, t]);
+  }, [data, subfieldIds, subfields, topicIds, topicsFilter, listScope, personalScope, t]);
 
   // Hook queries for sub-features
   const compareQuery = useTrendCompare(
@@ -286,7 +304,6 @@ export function TrendsPage() {
 
   const explainMutation = useExplainTrend();
   // Explain history is per account; signed-out visitors would only get 401s.
-  const signedIn = useAuthStore((state) => Boolean(state.user));
   const explainHistoryQuery = useTrendExplainHistory({ topic: activeFocusTopic, limit: 5 }, signedIn && activeTab === "topics" && !!activeFocusTopic);
 
 
@@ -542,7 +559,7 @@ export function TrendsPage() {
 
   const forecastContent = (
     <div className="space-y-5">
-      <ForecastTab onViewEvidence={viewEvidence} compareTopics={selectedTopics} onToggleCompare={toggleForecastCompare} />
+      <ForecastTab scope={listScope} onViewEvidence={viewEvidence} compareTopics={selectedTopics} onToggleCompare={toggleForecastCompare} />
       <EarlySignalsSection
         open={earlySignalsOpen}
         onOpenChange={setEarlySignalsOpen}
@@ -575,7 +592,8 @@ export function TrendsPage() {
       <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
         {t("Try clearing the deepest filter first (e.g. Topic or Subfield) to broaden your scope, lowering \"Min Papers\", or expanding the year range.")}
       </p>
-      <div className="mt-6 flex gap-3">
+      <div className="mt-6 flex flex-wrap justify-center gap-3">
+        {listScope === "mine" && <Button type="button" onClick={() => changeListScope("all")}>{t("Trends scope show all")}</Button>}
         <Button
           type="button"
           variant="outline"
@@ -672,6 +690,7 @@ export function TrendsPage() {
       {header}
       {!showingForecast && <ScopeNotice notice={data?.scopeNotice} className="mb-4" />}
       <div className="space-y-6">
+        {signedIn && <PersonalScopeBar value={listScope} onChange={changeListScope} personal={personalScope} />}
         <Tabs items={tabItems} value={activeTab} onValueChange={setActiveTab} label={t("Trend analysis sections")} idBase="trends" />
         <div id="trends-tab-panels" className="w-full scroll-mt-24">
           <TabPanel idBase="trends" value={activeTab}>{content}</TabPanel>

@@ -23,6 +23,7 @@ import { buildRecommendedComparisons, classifyTrend, countVerdicts, fastestRisin
 import type { TrendPeriodsQuery, TrendsOverviewQuery } from "./dto/trends.schema.js";
 import type { TrendScopeFilters } from "./trend.openalex-scope.js";
 import { DEFAULT_PERIODS } from "./trend.openalex-periods.js";
+import { shortId } from "./trend.openalex-client.js";
 import { subYearPeriods } from "./trend.openalex-topics.js";
 
 const DEFAULT_WINDOW_YEARS = 5;
@@ -40,7 +41,7 @@ type PeriodRow = { period: string; count: number };
 type TopicPeriodRow = TrendTopicTaxonomy & { topic: string; period: string; count: number };
 
 /** `facets: false` leaves out the facets and the taxonomy coverage (eleven corpus scans) for callers that do not show them. */
-export async function getPostgresTrendsOverview(query: TrendsOverviewQuery, options: { facets?: boolean } = {}): Promise<TrendsOverview> {
+export async function getPostgresTrendsOverview(query: TrendsOverviewQuery, options: { facets?: boolean; onlyTopicIds?: readonly string[] } = {}): Promise<TrendsOverview> {
   const withFacets = options.facets !== false;
   const prisma = getPrisma();
   const now = new Date();
@@ -129,7 +130,9 @@ export async function getPostgresTrendsOverview(query: TrendsOverviewQuery, opti
     yearFrom,
     yearTo,
   );
-  const topics = buildTopics(topicRows, yearlyRows, yearFrom, yearTo, lastCompleteYear, query.minPapers, query.sortBy);
+  const only = options.onlyTopicIds ? new Set(options.onlyTopicIds) : null;
+  const topics = buildTopics(topicRows, yearlyRows, yearFrom, yearTo, lastCompleteYear, query.minPapers, query.sortBy)
+    .filter((topic) => !only || only.has(shortId(topic.taxonomy?.openalexTopicId ?? "").toUpperCase()));
   const risingKeywords = buildRisingKeywords(keywordRows, yearlyTotalPapers, yearFrom, yearTo, lastCompleteYear);
   const totalPapersInWindow = yearlyRows.reduce((sum, row) => sum + Number(row.count), 0);
 

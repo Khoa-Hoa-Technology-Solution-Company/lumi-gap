@@ -556,7 +556,7 @@ export function TopicsTab({
             <div className="p-5 pb-4 border-b border-border select-none">
               <h3 className="text-base font-medium text-foreground">Emerging Keywords</h3>
               <p className="text-xs text-muted-foreground mt-0.5 font-medium">
-                {t("Keywords whose share of papers changed between two periods. Click icons to act.")}
+                {t("Keywords whose share of papers changed between two periods. Click icons to act.")}{data.listScope === "mine" ? ` ${t("Trends scope keywords note")}` : ""}
               </p>
             </div>
 

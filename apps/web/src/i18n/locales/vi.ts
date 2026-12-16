@@ -55,6 +55,7 @@ import { trendScopeViStrings } from "./trend-scope";
 import { trendVerdictViStrings } from "./trend-verdict";
 import { trendResearchLinkViStrings } from "./trend-research-links";
 import { researchBriefViDomFixes, researchBriefViStrings } from "./research-briefs";
+import { trendPersonalViStrings } from "./trend-personal";
 import { trendPeriodsViStrings } from "./trend-periods";
 import { redesignShellViStrings } from "./redesign-shell";
 import { redesignTrendsViStrings } from "./redesign-trends";
@@ -109,6 +110,7 @@ export const vi: Record<keyof typeof en, string> = {
   ...trendScopeViStrings,
   ...trendResearchLinkViStrings,
   ...researchBriefViStrings,
+  ...trendPersonalViStrings,
   ...trendPeriodsViStrings,
   ...redesignShellViStrings,
   ...redesignTrendsViStrings,

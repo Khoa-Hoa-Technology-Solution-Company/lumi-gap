@@ -153,6 +153,16 @@ describe("getOpenAlexTrendsOverview", () => {
     expect(rising!.classification.qValue!).toBeGreaterThanOrEqual(rising!.classification.mannKendall!.pValue);
   });
 
+  it("a personal topic list leaves topics out without changing their verdicts, the totals or the requests", async () => {
+    const full = await getOpenAlexTrendsOverview(query());
+    const fullRequests = allFilters().sort();
+    vi.clearAllMocks();
+    const mine = await getOpenAlexTrendsOverview(query(), ["T2"]);
+    expect(mine.topics).toEqual([full.topics.find((topic) => topic.topic === "Flat topic")]);
+    expect(mine).toMatchObject({ testedTopicCount: 1, fastestRising: null, verdictCounts: { rising: 0, stable: 1 }, totalPapersInWindow: full.totalPapersInWindow, facets: full.facets });
+    expect(allFilters().sort()).toEqual(fullRequests);
+  });
+
   it("lists small topics when minPapers allows them", async () => {
     const overview = await getOpenAlexTrendsOverview(query({ minPapers: "1" }));
     expect(overview.topics.map((topic) => topic.topic)).toEqual(["Rising topic", "Flat topic", "Tiny topic"]);

@@ -1,4 +1,5 @@
 import { researchBriefStrings } from "@/i18n/locales/research-briefs";
+import { trendPersonalStrings } from "@/i18n/locales/trend-personal";
 import type { LensCoverage, OpportunityLabel, TrendForecastResearchDirection, TrendForecastResearchKind } from "@trend/shared-types";
 
 /** Translator for the coverage strings: English source strings in, text out (the global `t` from useI18n). */
@@ -6,7 +7,7 @@ export type CoverageTranslate = (key: string, values?: Record<string, string | n
 
 /** English fallback used when no translator is given: fills {{placeholders}} in the source string. */
 export const englishCoverageTranslate: CoverageTranslate = (key, values) =>
-  (researchBriefStrings[key as keyof typeof researchBriefStrings] ?? key).replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values?.[name] ?? ""));
+  (researchBriefStrings[key as keyof typeof researchBriefStrings] ?? trendPersonalStrings[key as keyof typeof trendPersonalStrings] ?? key).replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values?.[name] ?? ""));
 
 export const OPPORTUNITY_KEYS: Record<OpportunityLabel, string> = {
   rising_low_coverage: "Coverage opportunity rising low",

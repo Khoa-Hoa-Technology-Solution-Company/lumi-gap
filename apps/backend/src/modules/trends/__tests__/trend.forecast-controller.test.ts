@@ -19,7 +19,7 @@ it("returns data null before the first forecast run", async () => {
   mocks.latest.mockResolvedValue(null);
   const res = makeRes();
   await trendController.forecast({ query: {} } as any, res, vi.fn());
-  expect(mocks.latest).toHaveBeenCalledWith("vi", 50, true);
+  expect(mocks.latest).toHaveBeenCalledWith("vi", 50, true, undefined);
   expect(res.json).toHaveBeenCalledWith({ success: true, data: null });
 });
 

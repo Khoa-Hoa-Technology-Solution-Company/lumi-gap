@@ -427,7 +427,26 @@ export interface TrendScopeNotice {
 }
 
 /** Response shape of GET /api/v1/trends. */
+/** Whose topics a trends list shows: every topic of the IT scope, or those of the caller's academic profile. */
+export type TrendListScope = "all" | "mine";
+
+/** GET /trends/my-fields: the trend topics the caller's academic profile stands for. */
+export interface TrendPersonalScope {
+  /** Only "matched" narrows a list. too_few: the profile has fewer matching IT topics than the minimum;
+   *  no_profile: no research area yet; unavailable: the scope topics could not be loaded. All of these show the whole scope. */
+  status: "matched" | "too_few" | "no_profile" | "anonymous" | "unavailable";
+  /** Profile entries the topics come from, as the user wrote them. */
+  fields: string[];
+  /** Profile entries with no topic in the IT scope. */
+  unmatched: string[];
+  /** OpenAlex ids of the topics; empty unless matched. */
+  topicIds: string[];
+}
+
 export interface TrendsOverview {
+  /** Set when the request asked for scope=mine: "all" means the profile could not narrow the list. Only the topics
+   *  and what is derived from them are narrowed; totals, facets and keywords stay those of the whole scope. */
+  listScope?: TrendListScope;
   /** Where every count of this response comes from. */
   dataSource?: TrendDataSource;
   /** Version of the IT scope the topics were tested in (backend trend.scope.ts);
@@ -867,6 +886,8 @@ export interface TrendForecastResearchDirection {
 }
 
 export interface TrendForecastResponse {
+  /** Same as TrendsOverview.listScope. Narrows topics and researchDirections; ranks, subfields and fieldSummary stay scope-wide. */
+  listScope?: TrendListScope;
   runId: string;
   scopeVersion: string;
   decisionYear: number;

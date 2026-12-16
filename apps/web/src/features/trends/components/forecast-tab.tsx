@@ -8,6 +8,7 @@ import {
   type TrendForecastResponse,
   type TrendForecastSignalKey,
   type TrendForecastTopic,
+  type TrendListScope,
 } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { useI18n, type UiLanguageCode } from "@/i18n";
@@ -45,6 +46,8 @@ const OUTLOOK_STYLE: Record<TrendForecastOutlook, string> = {
 };
 
 export interface ForecastTabProps {
+  /** "mine" lists only the topics of the reader's academic profile. */
+  scope?: TrendListScope;
   /** Opens the Topics tab on a direction's topic. */
   onViewEvidence?: (topicName: string, topicId: string) => void;
   /** Topic names picked for the comparison. */
@@ -53,11 +56,11 @@ export interface ForecastTabProps {
 }
 
 /** "Forecast" tab: statistical forecast of which topics will grow fastest. Mounted only while the tab is open. */
-export function ForecastTab({ onViewEvidence, compareTopics, onToggleCompare }: ForecastTabProps = {}) {
+export function ForecastTab({ scope = "all", onViewEvidence, compareTopics, onToggleCompare }: ForecastTabProps = {}) {
   const { language, t } = useI18n();
   const lang: TrendForecastLanguage = language === "vi" ? "vi" : "en";
   const isAdmin = useAuthStore((state) => state.user?.role === "admin");
-  const query = useTrendForecast(lang);
+  const query = useTrendForecast(lang, scope);
   const refresh = useRefreshTrendForecast();
   const navigate = useNavigate();
   const createBrief = useCreateResearchBrief();
@@ -176,6 +179,7 @@ function formatDate(iso: string, language: UiLanguageCode, timeZone?: string): s
 }
 
 function ForecastContent({ data, t, tc, language, brief, trend }: { data: TrendForecastResponse; t: TranslateForecast; tc?: CoverageTranslate; language: UiLanguageCode; brief?: ForecastBriefActions; trend?: ForecastTrendActions }) {
+  const personal = data.listScope === "mine";
   const ranked = data.topics.filter((topic) => !topic.flagged);
   const flagged = data.topics.filter((topic) => topic.flagged);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -214,6 +218,7 @@ function ForecastContent({ data, t, tc, language, brief, trend }: { data: TrendF
       <ForecastFieldOverview
         data={data}
         t={t}
+        scopeNote={personal ? (tc ?? englishCoverageTranslate)("Trends scope forecast overview note") : undefined}
         canFocusTopic={(id) => rankedIds.has(id)}
         onFocusTopic={focusTopic}
         canExploreSubfield={(name) => researchSubfields.has(name)}
@@ -233,7 +238,11 @@ function ForecastContent({ data, t, tc, language, brief, trend }: { data: TrendF
         horizonEndYear={data.decisionYear + data.horizon}
       />
       <TrackRecordCard data={data} t={t} />
-      <RankedTable topics={ranked} t={t} tc={tc ?? englishCoverageTranslate} language={language} openId={openId} onOpenChange={setOpenId} brief={brief} />
+      {personal && ranked.length === 0 ? (
+        <p role="status" className="rounded-xl border border-border bg-surface-2 p-4 text-sm text-foreground-2">{(tc ?? englishCoverageTranslate)("Trends scope forecast empty")}</p>
+      ) : (
+        <RankedTable topics={ranked} t={t} tc={tc ?? englishCoverageTranslate} language={language} openId={openId} onOpenChange={setOpenId} brief={brief} />
+      )}
       {flagged.length > 0 && <FlaggedSection topics={flagged} t={t} />}
     </>
   );

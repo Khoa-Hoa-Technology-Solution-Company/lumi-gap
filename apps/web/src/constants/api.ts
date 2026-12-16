@@ -157,6 +157,7 @@ export const API_ROUTES = {
   },
   trends: {
     emerging: "/trends/emerging",
+    myFields: "/trends/my-fields",
     forecast: "/trends/forecast",
     forecastRefresh: "/trends/forecast/refresh",
     topic: (topic: string) => `/trends/${encodeURIComponent(topic)}`,
