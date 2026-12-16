@@ -330,8 +330,19 @@ export const mentorshipDiscoveryService = {
       cooldown_until: Date | null;
     };
 
+    const manualSearch = Boolean(
+      query.q?.trim() || query.institution?.trim() || query.position?.trim() || query.area?.trim()
+      || query.specialization?.trim() || query.technology?.trim() || query.interest?.trim()
+      || query.availability === "all",
+    );
+    const automaticSuggestions = Boolean(project && !manualSearch);
+    // Rank exact matches to saved mentor needs within each availability group in manual search only.
+    const manualTermOrder = manualSearch && configured.length
+      ? Prisma.sql`EXISTS(SELECT 1 FROM unnest(areas||interests||specializations||skills||methods||keywords) t WHERE LOWER(t)=ANY(${termsArray(wanted)})) DESC,`
+      : Prisma.empty;
     const projectOrderByClause = Prisma.sql`ORDER BY
       CASE WHEN (max_active_projects IS NULL OR active_project_count < max_active_projects) AND NOT has_project_relation AND cooldown_until IS NULL THEN 0 ELSE 1 END ASC,
+      ${manualTermOrder}
       LOWER(full_name) ASC, id ASC`;
     const generalOrderByClause = Prisma.sql`ORDER BY
       LEAST(3, (SELECT COUNT(DISTINCT node->>'id') FROM jsonb_array_elements(COALESCE(classification->'nodes','[]'::jsonb)) node WHERE node->>'level'='topic' AND node->>'id'=ANY(${termsArray(wantedNodeIds("topic"))}))) DESC,
@@ -418,13 +429,17 @@ export const mentorshipDiscoveryService = {
             supportMeta.enabled && !capacityReached && !activeMatch && !pendingMatch && !inCooldown,
           )
         : undefined;
-      const matchedTerms = academicRelevance
-        ? [...new Set([
+      // Free-text overlap explains manual results without promoting them to taxonomy-based suggestions.
+      const manualTerms = manualSearch || !academicRelevance
+        ? overlap([...r.areas, ...r.interests, ...r.specializations, ...r.skills, ...r.methods, ...r.keywords], wanted)
+        : [];
+      const matchedTerms = [...new Set(academicRelevance && !manualTerms.length
+        ? [
             ...academicRelevance.matchedTopics.map(item => item.name),
             ...academicRelevance.matchedSubfields.map(item => item.name),
             ...academicRelevance.matchedFields.map(item => item.name),
-          ])]
-        : [...new Set(overlap([...r.areas, ...r.interests, ...r.specializations, ...r.skills, ...r.methods, ...r.keywords], wanted))];
+          ]
+        : manualTerms)];
 
       return {
         lecturerId: r.id,
@@ -464,12 +479,6 @@ export const mentorshipDiscoveryService = {
     };
 
     const enriched = allRows.map(enrichRow);
-    const manualSearch = Boolean(
-      query.q?.trim() || query.institution?.trim() || query.position?.trim() || query.area?.trim()
-      || query.specialization?.trim() || query.technology?.trim() || query.interest?.trim()
-      || query.availability === "all",
-    );
-    const automaticSuggestions = Boolean(project && !manualSearch);
     const suggested = automaticSuggestions
       ? rankMentorAcademicCandidates(project!.id, enriched.flatMap(entry =>
           entry.academicRelevance?.eligibleForSuggestion
