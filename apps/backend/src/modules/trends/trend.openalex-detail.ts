@@ -3,6 +3,7 @@ import type {
   TopItem,
   TopicComparisonItem,
   TopicRelationshipResponse,
+  TrendClassification,
   TrendCompareResponse,
   TrendFacetBucket,
   TrendFacets,
@@ -19,6 +20,8 @@ import { fillMissingYears } from "./trend.formulas.js";
 import { FULL_WINDOW_YEARS } from "./trend.verdict.js";
 import { openAlexGet, openAlexGroupBy, openAlexYearCounts, shortId } from "./trend.openalex-client.js";
 import { buildOpenAlexScope, withScope, yearsClause, type TrendScopeFilters } from "./trend.openalex-scope.js";
+import { buildScopeShareTopics, yearPeriods } from "./trend.openalex-topics.js";
+import { isInItScope } from "./trend.scope.js";
 import { mapWithConcurrency } from "./trend.utils.js";
 
 /**
@@ -394,7 +397,8 @@ export async function getOpenAlexCompare(query: TrendCompareQuery): Promise<Tren
   if (resolved.some((entry) => !entry)) return null;
 
   const pairs = names.map((name, index) => ({ name, entry: resolved[index] as ResolvedOpenAlexTopic }));
-  const topics = await mapWithConcurrency(
+  const verdictsPending = scopeVerdicts(query, pairs.map(({ entry }) => entry), span);
+  const measured = await mapWithConcurrency(
     pairs,
     CONCURRENCY,
     async ({ name, entry }): Promise<TopicComparisonItem> => {
@@ -408,8 +412,30 @@ export async function getOpenAlexCompare(query: TrendCompareQuery): Promise<Tren
       };
     },
   );
+  const verdicts = await verdictsPending;
+  const topics = measured.map((item, index) => {
+    const classification = verdicts.get(pairs[index]!.entry.id);
+    return classification ? { ...item, classification } : item;
+  });
 
   return { dataSource: "openalex", ...span, topics, computedAt: new Date().toISOString() };
+}
+
+/**
+ * Verdicts by topic id, the same as in the overview: every topic of the IT scope is tested together (BH), so a compared
+ * topic cannot be tested alone. The overview's cached series are reused. Nothing is tested when no compared topic is in
+ * the scope, and a failure leaves the comparison without verdicts instead of failing it.
+ */
+async function scopeVerdicts(query: TrendCompareQuery, entries: ResolvedOpenAlexTopic[], span: Span): Promise<Map<string, TrendClassification>> {
+  if (!entries.some((entry) => isInItScope(entry.taxonomy.subfieldId, entry.id))) return new Map();
+  try {
+    const { nonTaxonomyFilter } = await buildOpenAlexScope({ ...query, topics: undefined });
+    const rows = await buildScopeShareTopics(nonTaxonomyFilter, yearPeriods(span.yearFrom, span.yearTo, span.lastCompleteYear));
+    return new Map(rows.map((row) => [row.id, row.classification]));
+  } catch (err) {
+    logger.warn({ err }, "trend verdicts unavailable for the comparison");
+    return new Map();
+  }
 }
 
 /**

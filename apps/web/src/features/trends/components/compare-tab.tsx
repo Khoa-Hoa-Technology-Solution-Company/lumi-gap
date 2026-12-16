@@ -223,13 +223,14 @@ export function CompareTab({
     return minVol > 0 && maxVol / minVol > 5;
   }, [compareQuery.data]);
 
-  // Verdicts exist only for the topics of the overview list, so the compare
-  // response (which can hold any searched topic) is joined to them by name.
+  // The compare response carries the verdict of every tested topic. The overview
+  // list only fills in for it, by name, when the response has none.
   const classificationByTopic = React.useMemo(() => {
     const map = new Map<string, TrendingTopic["classification"]>();
     for (const topic of data.topics ?? []) map.set(topic.topic.toLowerCase(), topic.classification);
+    for (const topic of comparedTopics ?? []) if (topic.classification) map.set(topic.topic.toLowerCase(), topic.classification);
     return map;
-  }, [data.topics]);
+  }, [data.topics, comparedTopics]);
   const classificationOf = React.useCallback(
     (topic: string) => classificationByTopic.get(topic.toLowerCase()),
     [classificationByTopic],
@@ -593,7 +594,8 @@ export function CompareTab({
 
                     <div className="flex flex-wrap gap-1.5 mb-3">
                       {rec.topics.map(tName => {
-                        const info = data.topics?.find(tp => tp.topic === tName);
+                        // Not data.topics: the recommended topics need not be among the ones listed.
+                        const info = rec.metrics.find(metric => metric.topic === tName);
                         const volumeText = info ? t("{{count}} papers", { count: formatNumber(info.totalPapers) }) : t("No papers");
                         const trendText = info
                           ? `${verdictLabel(info.classification.verdict, t)}${formatRelativeChange(info.classification, t) ? `, ${formatRelativeChange(info.classification, t)}` : ""}`
@@ -911,7 +913,7 @@ export function CompareTab({
                           {rowClassification ? (
                             <TrendVerdictBadge classification={rowClassification} size="sm" />
                           ) : (
-                            <span className="text-[11px] text-muted-foreground">{tr("No verdict: this topic is not in the overview list")}</span>
+                            <span className="text-[11px] text-muted-foreground">{tr("No verdict: this topic was not tested for a trend")}</span>
                           )}
                         </td>
                         <td className="px-6 py-4 align-top">

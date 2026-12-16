@@ -295,10 +295,12 @@ void main() {
     }
   });
 
-  testWidgets('compare: verdicts come from the overview, none is assumed', (
+  testWidgets('compare: verdicts come from the API, then the overview, none is assumed', (
     tester,
   ) async {
-    TopicComparisonItem item(String name) => TopicComparisonItem(
+    TopicComparisonItem item(String name, [TrendClassification? tested]) =>
+        TopicComparisonItem(
+      testedClassification: tested,
       topic: name,
       totalPapers: 10,
       yearlyBreakdown: const [
@@ -311,7 +313,17 @@ void main() {
       SingleChildScrollView(
         child: TrendCompareResults(
           result: TrendCompareResponse(
-            topics: [item('Listed'), item('Not listed')],
+            topics: [
+              item('Listed'),
+              item('Not listed'),
+              item(
+                'Tested by the API',
+                const TrendClassification(
+                  verdict: TrendVerdict.declining,
+                  relativeChangePct: -2,
+                ),
+              ),
+            ],
           ),
           classificationOf: (t) => t == 'Listed'
               ? const TrendClassification(
@@ -327,8 +339,9 @@ void main() {
     );
     expect(find.text('Rising'), findsOneWidget);
     expect(find.text('+3.0% per year'), findsOneWidget);
+    expect(find.text('Declining'), findsOneWidget);
     expect(
-      find.text('No verdict: this topic is not in the overview list'),
+      find.text('No verdict: this topic was not tested for a trend'),
       findsOneWidget,
     );
     expect(find.text('Insufficient data'), findsNothing);

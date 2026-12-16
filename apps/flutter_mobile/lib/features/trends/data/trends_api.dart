@@ -350,8 +350,8 @@ class TrendingTopic {
   final TrendTopicTaxonomy? taxonomy;
 
   /// The API's verdict; ranking and labels come from here only.
-  /// [TrendClassification.none] when the API sent none (compare items and
-  /// topic candidates are not tested).
+  /// [TrendClassification.none] when the API sent none (topic candidates are
+  /// not tested; compare items use [TopicComparisonItem.testedClassification]).
   final TrendClassification classification;
 
   /// Where the topic stands among topics of its size; null when the API sent none.
@@ -890,6 +890,7 @@ class TopicComparisonItem extends TrendingTopic {
     required super.yearlyBreakdown,
     super.taxonomy,
     this.citationTrend = const [],
+    this.testedClassification,
   });
 
   factory TopicComparisonItem.fromJson(Map<String, dynamic> json) =>
@@ -909,9 +910,15 @@ class TopicComparisonItem extends TrendingTopic {
             .whereType<Map<String, dynamic>>()
             .map(YearlyCitationMetric.fromJson)
             .toList(),
+        testedClassification: json['classification'] is Map<String, dynamic>
+            ? TrendClassification.fromJson(json['classification'])
+            : null,
       );
 
   final List<YearlyCitationMetric> citationTrend;
+
+  /// The verdict the compare API sent; null when the topic was not tested.
+  final TrendClassification? testedClassification;
 }
 
 class TrendTopicCandidatesResponse {

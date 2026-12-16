@@ -80,6 +80,7 @@ export interface RecommendedTrendComparison {
     totalPapers: number;
     /** Verdict-based ranking metric: TrendClassification.relativeChangePct. */
     relativeChangePct: number | null;
+    classification: TrendClassification;
   }>;
 }
 
@@ -544,6 +545,8 @@ export interface TopicComparisonItem {
   totalPapers: number;
   yearlyBreakdown: YearlyCount[];
   citationTrend: YearlyCitationMetric[];
+  /** The verdict the overview gives this topic; absent when the topic is outside the tested scope or could not be tested. */
+  classification?: TrendClassification;
 }
 
 export interface TrendCompareResponse {
