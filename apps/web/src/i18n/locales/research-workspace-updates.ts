@@ -17,7 +17,6 @@ const labels: ReadonlyArray<readonly [string, string]> = [
   ["Edit topics", "Chỉnh sửa chủ đề"],
   ["Edit topics / keywords", "Chỉnh sửa chủ đề / từ khóa"],
   ["Select 1 more lecturer to open the comparison.", "Chọn thêm 1 giảng viên để mở bảng so sánh."],
-  ["Matched topics", "Chủ đề khớp"],
   ["Project topics and fields", "Chủ đề và lĩnh vực của dự án"],
   ["Complete author confirmations and resolve outstanding issues before sending.", "Hoàn tất xác nhận tác giả và giải quyết các mục còn thiếu trước khi gửi."],
   ["Confirmations complete. Sending the request finalizes this version.", "Đã đủ xác nhận. Phiên bản sẽ được chốt khi gửi phản biện."],

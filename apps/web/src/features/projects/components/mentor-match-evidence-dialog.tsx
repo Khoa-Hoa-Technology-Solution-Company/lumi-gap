@@ -72,7 +72,7 @@ function RuleBasedMentorDetails({ mentor, canInvite = false, isShortlisted = fal
           {relevance.relevanceClass === "INSUFFICIENT_EVIDENCE" && <p className="text-sm leading-6 text-muted-foreground">{isVi ? "Chưa tìm thấy chủ đề, chuyên ngành hoặc lĩnh vực taxonomy khớp với dữ liệu chuyên môn hiện có." : "No matching taxonomy topic, subfield, or field was found in the available expertise data."}</p>}
         </div>
         {relevance.matchedTopics.length > 0 && <section className="space-y-2">
-          <h4 className="text-xs font-medium text-muted-foreground">{isVi ? "Chủ đề khớp" : "Matched topics"}</h4>
+          <h4 className="text-xs font-medium text-muted-foreground">{t("Matched topics")}</h4>
           <ul className="space-y-2">{relevance.matchedTopics.map(topic => <li key={topic.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm"><span className="font-medium">{topic.name}</span><span className="text-xs text-muted-foreground">{[
             ...(topic.sources.includes("PROFILE_DECLARATION") ? [profileSource] : []),
             ...(topic.sources.includes("LINKED_PUBLICATION") ? [linkedWorkSource] : []),
