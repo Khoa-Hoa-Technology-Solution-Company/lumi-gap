@@ -52,7 +52,7 @@ const mocks = vi.hoisted(() => {
     findUnique: vi.fn(async ({ where }: any) => state.requests.find((request) => matches(request, where)) ?? null),
     findMany: vi.fn(async ({ where }: any = {}) => state.requests.filter((request) => matches(request, where))),
     create: vi.fn(async ({ data }: any) => {
-      const row = { id: `00000000-0000-4000-8000-${String(state.requests.length + 1).padStart(12, "0")}`, submittedAt: new Date(), reviewedAt: null, reviewedById: null, rejectionReason: null, invalidatedAt: null, ...data };
+      const row = { id: `00000000-0000-4000-8000-${String(state.requests.length + 1).padStart(12, "0")}`, submittedAt: new Date(), reviewedAt: null, reviewedById: null, rejectionReason: null, invalidatedAt: null, supersededAt: null, ...data };
       state.requests.push(row);
       return row;
     }),
