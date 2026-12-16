@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { TREND_CITATION_BANDS, TREND_SIZE_BANDS } from "@trend/shared-types";
+import { TREND_CITATION_BANDS, TREND_SIZE_BANDS, parseTopicNames } from "@trend/shared-types";
 
 const csvListSchema = z.preprocess(
   (value) => {
@@ -110,20 +110,21 @@ export type TopicTrendQuery = z.infer<typeof TopicTrendQuerySchema>;
 
 const { topics: _compareTopicsFilter, ...compareFacetFilters } = trendFacetFiltersSchema;
 
-export const TrendCompareQuerySchema = TopicTrendQuerySchema.and(
-  z.object({
+/** `topics` is the list being compared (joinTopicNames), not the taxonomy filter of the other queries, so this is not an intersection with TopicTrendQuerySchema. */
+export const TrendCompareQuerySchema = z
+  .object({
+    topicId: z.string().trim().min(1).max(80).optional(),
+    yearFrom: z.coerce.number().int().min(1900).max(2100).optional(),
+    yearTo: z.coerce.number().int().min(1900).max(2100).optional(),
+    ...compareFacetFilters,
     topics: z
       .string()
-      .transform((s) =>
-        s
-          .split(",")
-          .map((x) => x.trim())
-          .filter(Boolean),
-      )
+      .transform((value) => parseTopicNames(value))
       .pipe(z.array(z.string().min(1)).min(2).max(5)),
-    ...compareFacetFilters,
-  }),
-);
+  })
+  .refine((q) => q.yearFrom === undefined || q.yearTo === undefined || q.yearFrom <= q.yearTo, {
+    message: "yearFrom must be <= yearTo",
+  });
 
 export type TrendCompareQuery = z.infer<typeof TrendCompareQuerySchema>;
 

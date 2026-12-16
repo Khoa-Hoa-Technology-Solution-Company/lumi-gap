@@ -1188,10 +1188,7 @@ class TrendsApi {
     TrendScopeFilters scopeFilters = const TrendScopeFilters(),
   }) async {
     final queryParameters = <String, dynamic>{
-      'topics': topics
-          .map((topic) => topic.trim())
-          .where((topic) => topic.isNotEmpty)
-          .join(','),
+      'topics': joinTopicNames(topics),
       ...scopeFilters.toQuery(),
     };
     if (yearFrom != null) queryParameters['yearFrom'] = yearFrom;
@@ -1318,6 +1315,15 @@ class TrendsApi {
         .toList();
   }
 }
+
+/// Topic names as one comma-separated parameter. A comma inside a name
+/// ("FinTech, Crowdfunding, Digital Finance") is written %2C and % is written
+/// %25, as in `joinTopicNames` of packages/shared-types/src/trend.ts.
+String joinTopicNames(List<String> names) => names
+    .map((name) => name.trim())
+    .where((name) => name.isNotEmpty)
+    .map((name) => name.replaceAll('%', '%25').replaceAll(',', '%2C'))
+    .join(',');
 
 String? _csv(List<String> values) {
   final cleaned = values

@@ -1,3 +1,4 @@
+import { parseTopicNames } from "@trend/shared-types";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_TREND_SORT, DEFAULT_TREND_YEAR_FROM, DEFAULT_TREND_YEAR_TO } from "../trends.insights";
 import { parseSizeBands } from "../../features/trends/cross-topic";
@@ -50,6 +51,11 @@ describe("trends page URL", () => {
     expect(build({ fieldIds: ["17", "22"], topicsFilter: ["NLP"], citationBands: ["100-499"], selectedTopics: ["A", "B"], minPapers: 5 })).toBe(
       "minPapers=5&topicsFilter=NLP&fieldIds=17%2C22&citationBands=100-499&compare=A%2CB",
     );
+  });
+
+  it("keeps a compared topic whose name contains commas as one topic", () => {
+    const selectedTopics = ["FinTech, Crowdfunding, Digital Finance", "Topic Modeling"];
+    expect(parseTopicNames(new URLSearchParams(build({ selectedTopics })).get("compare"))).toEqual(selectedTopics);
   });
 
   it("keeps the size groups in the URL and reads them back", () => {
