@@ -264,14 +264,11 @@ export function pageTopics<T extends PageableTopic>(
   return { topics: matched.slice(query.offset, query.offset + query.limit), matchedTopicCount: matched.length };
 }
 
-/** The rising topic with the largest Sen's slope among all tested topics; null when none rises. */
-export function fastestRising(topics: Array<{ topic: string; classification: TrendClassification }>): { topic: string; senSlope: number } | null {
-  let best: { topic: string; senSlope: number } | null = null;
-  for (const { topic, classification } of topics) {
-    if (classification.verdict !== "rising" || classification.senSlope === null) continue;
-    if (!best || classification.senSlope > best.senSlope) best = { topic, senSlope: classification.senSlope };
-  }
-  return best;
+/** The first rising topic in trend order among all tested topics, so the page names the topic that heads its list; null when none rises. */
+export function fastestRising(topics: SortableTopic[]): { topic: string; relativeChangePct: number } | null {
+  const best = topics.filter((topic) => topic.classification.verdict === "rising").sort(compareByTrend)[0];
+  const relativeChangePct = best?.classification.relativeChangePct ?? null;
+  return best && relativeChangePct !== null ? { topic: best.topic, relativeChangePct } : null;
 }
 
 /** Number of topics per verdict, every verdict present (0 when none). */

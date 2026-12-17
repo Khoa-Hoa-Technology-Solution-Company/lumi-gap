@@ -35,11 +35,11 @@ describe("buildTopicRows", () => {
 describe("summarizeVerdicts", () => {
   it("prefers the counts of the response and names the fastest riser", () => {
     const rows = buildTopicRows(
-      [topic("A", [1, 2, 3, 4], { verdict: "rising", senSlope: 0.5 }), topic("B", [1, 2, 3, 4], { verdict: "rising", senSlope: 1.2 })],
+      [topic("A", [1, 2, 3, 4], { verdict: "rising", senSlope: 1.2, relativeChangePct: 3 }), topic("B", [1, 2, 3, 4], { verdict: "rising", senSlope: 0.5, relativeChangePct: 9 })],
       totals,
     );
     const summary = summarizeVerdicts(rows, { rising: 7, saturated: 1, stable: 0, past_peak: 2, declining: 3, insufficient: 0 });
-    expect(summary).toMatchObject({ rising: 7, saturated: 1, falling: 5, fastest: { topic: "B", slope: 1.2 } });
+    expect(summary).toMatchObject({ rising: 7, saturated: 1, falling: 5, fastest: { topic: "B", relativeChangePct: 9 } });
   });
 });
 

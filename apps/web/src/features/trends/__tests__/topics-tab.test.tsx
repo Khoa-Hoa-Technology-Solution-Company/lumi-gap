@@ -22,11 +22,11 @@ let root: Root;
 let container: HTMLElement;
 const setSortBy = vi.fn();
 
-async function render(sortBy: "trend" | "total") {
+async function render(sortBy: "trend" | "total", data = DATA) {
   await act(async () => root.render(
     <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><I18nProvider>
       <TopicsTab
-        data={DATA} barChartData={[]} keywordsData={[]} sortBy={sortBy} setSortBy={setSortBy} navigate={vi.fn()}
+        data={data} barChartData={[]} keywordsData={[]} sortBy={sortBy} setSortBy={setSortBy} navigate={vi.fn()}
         getTopicTrendTarget={(name) => name} getRisingKeywordTarget={(name) => name}
         selectedTopics={[]} setSelectedTopics={vi.fn()} setActiveTab={vi.fn()} setFocusTopic={vi.fn()}
         verdictFilter="all" setVerdictFilter={vi.fn()} sizeBands={[]} setSizeBands={vi.fn()}
@@ -79,4 +79,12 @@ describe("topics tab sorting", () => {
     await act(async () => header(2).click());
     expect(setSortBy).toHaveBeenLastCalledWith("trend");
   });
+});
+
+it("shows the keywords of all Computer Science only for the whole IT scope", async () => {
+  await render("trend");
+  for (const text of ["Emerging Keywords", "Significant Rising Keyword", "Not Significant Keyword"]) expect(container.textContent).toContain(text);
+  await render("trend", { ...DATA, listScope: "mine" });
+  for (const text of ["Emerging Keywords", "Significant Rising Keyword", "Not Significant Keyword", "early keywords"]) expect(container.textContent).not.toContain(text);
+  expect(table().querySelectorAll("tbody tr")).toHaveLength(2);
 });

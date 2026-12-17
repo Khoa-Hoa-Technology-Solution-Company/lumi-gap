@@ -283,6 +283,19 @@ describe("trends for the reader's own fields", () => {
     expect(params().has("field")).toBe(false);
   });
 
+  it("names in the header the topic that heads the trend order, as the top card does", async () => {
+    const rising = (topic: string, relativeChangePct: number, senSlope: number) => ({ topic, totalPapers: 10, yearlyBreakdown: [], classification: { verdict: "rising", senSlope, relativeChangePct } });
+    const answer = (extra: object) => mocks.overview.mockReturnValue({ data: { ...OVERVIEW, topics: [rising("Large and slow", 8, 0.3), rising("Small and fast", 63.5, 0.01)], ...extra }, isLoading: false, isFetching: false, isError: false, isPlaceholderData: false });
+    answer({});
+    await open("/trends?tab=topics");
+    expect(container.textContent).toContain("Small and fast grows fastest: its share rises by 63.5% a year.");
+    await act(async () => { root.unmount(); });
+    root = createRoot(container);
+    answer({ fastestRising: { topic: "Beyond the page", relativeChangePct: 90 } });
+    await open("/trends?tab=topics");
+    expect(container.textContent).toContain("Beyond the page grows fastest: its share rises by 90.0% a year.");
+  });
+
   it("follows the filter of a link instead of the profile, until the reader picks their fields", async () => {
     signIn();
     mocks.personal.mockReturnValue({ data: MATCHED });
