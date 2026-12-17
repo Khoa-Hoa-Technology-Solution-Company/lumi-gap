@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/app_theme.dart';
 import 'package:flutter_mobile/features/trends/components/trends_scope_tab.dart';
+import 'package:flutter_mobile/features/trends/data/trend_personal_scope.dart';
 import 'package:flutter_mobile/features/trends/data/trends_api.dart';
 import 'package:flutter_mobile/features/trends/presentation/trends_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,6 +18,10 @@ Future<List<TrendsOverviewParams>> _pump(WidgetTester tester) async {
     ProviderScope(
       key: UniqueKey(),
       overrides: [
+        trendPersonalScopeProvider.overrideWith(
+          (ref) async =>
+              const TrendPersonalScope(status: TrendPersonalStatus.noProfile),
+        ),
         trendsOverviewProvider.overrideWith((ref, p) async {
           asked.add(p);
           return const TrendsOverview(topics: []);

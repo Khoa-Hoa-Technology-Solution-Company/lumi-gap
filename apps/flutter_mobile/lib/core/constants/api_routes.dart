@@ -42,6 +42,8 @@ class ApiRoutes {
   static const String trendsTopicCandidates = '/trends/topic-candidates';
   static const String trendsRelationships = '/trends/relationships';
   static const String trendsEmerging = '/trends/emerging';
+  static const String trendsMyFields = '/trends/my-fields';
+  static const String trendsForecast = '/trends/forecast';
   static const String trendsExplain = '/trends/explain';
   static const String trendsExplainHistory = '/trends/explain/history';
   static String trendsTopic(String topic) =>

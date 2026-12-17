@@ -71,6 +71,9 @@ import 'package:flutter_mobile/features/reviews/presentation/review_request_scre
 import 'package:flutter_mobile/features/search/presentation/search_screen.dart';
 import 'package:flutter_mobile/features/submissions/data/submissions_api.dart';
 import 'package:flutter_mobile/features/submissions/presentation/submissions_screen.dart';
+import 'package:flutter_mobile/features/trends/components/trends_forecast_tab.dart';
+import 'package:flutter_mobile/features/trends/data/trend_forecast.dart';
+import 'package:flutter_mobile/features/trends/data/trend_personal_scope.dart';
 import 'package:flutter_mobile/features/trends/data/trends_api.dart';
 import 'package:flutter_mobile/features/trends/presentation/trends_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -82,6 +85,7 @@ import 'auth_test_support.dart';
 import 'support/community_fakes.dart';
 import 'support/credits_fakes.dart';
 import 'support/readable_text.dart';
+import 'support/trend_forecast_fakes.dart';
 
 /// Every screen, with data that looks real (long Vietnamese names, several
 /// items, a rising and an untested topic), in light and dark, English and
@@ -361,6 +365,12 @@ final Map<String, dynamic> _mentorInvitation = {
   'expiresAt': '2026-12-22T10:00:00.000Z',
   'actions': {'accept': true, 'decline': true},
 };
+
+const _trendScope = TrendPersonalScope(
+  status: TrendPersonalStatus.matched,
+  fields: ['Computer Science Education', 'Computer Vision'],
+  unmatched: ['Marine Biology'],
+);
 
 class _Case {
   const _Case(
@@ -945,6 +955,7 @@ final List<_Case> _cases = [
     () => const TrendsScreen(),
     user: _user(),
     overrides: [
+      trendPersonalScopeProvider.overrideWith((ref) async => _trendScope),
       trendsOverviewProvider.overrideWith(
         (ref, p) async => TrendsOverview(
           topics: [
@@ -975,6 +986,26 @@ final List<_Case> _cases = [
       ),
     ],
   ),
+  for (final mine in [true, false])
+    _Case(
+      'trends forecast: ${mine ? 'my fields' : 'all IT'}',
+      () => Scaffold(
+        body: TrendsForecastTab(
+          mine: mine,
+          field: '',
+          onFieldChanged: (_) {},
+          onExplainTopic: (_) {},
+          onOpenEmerging: () {},
+        ),
+      ),
+      user: _user(),
+      overrides: [
+        trendPersonalScopeProvider.overrideWith((ref) async => _trendScope),
+        trendForecastProvider.overrideWith(
+          (ref, p) async => sampleForecast(mine: p.mine),
+        ),
+      ],
+    ),
   _Case(
     'reports',
     () => const ReportsScreen(),
