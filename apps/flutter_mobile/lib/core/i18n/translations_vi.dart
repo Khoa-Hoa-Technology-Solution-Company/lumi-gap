@@ -18,6 +18,7 @@ const Map<String, String> viTranslations = {
       'Dàn ý đề xuất nghiên cứu nhằm giải quyết khoảng trống: {{gap}}',
   'AI analyzable': 'AI có thể phân tích',
   'AI explain': 'AI giải thích',
+  'AI explanation': 'Giải thích của AI',
   'AI is generating your report...': 'AI đang tạo báo cáo của bạn...',
   'AI reasoning & grounding': 'Lập luận và căn cứ của AI',
   'AI answer copied': 'Đã sao chép câu trả lời của AI',
@@ -32,17 +33,22 @@ const Map<String, String> viTranslations = {
       'Đánh giá bằng AI tạm thời không khả dụng. Vui lòng thử lại.',
   'AI quality review': 'Đánh giá chất lượng bằng AI',
   'AI summary': 'Tóm tắt của AI',
+  'AI summary and growth by subfield. Not specific to your fields.':
+      'Tóm tắt của AI và mức tăng theo lĩnh vực con, không riêng lĩnh vực của bạn.',
   'AI-only last': 'Chỉ có AI xếp cuối',
   'APA style:': 'Kiểu APA:',
   'AUTHORS': 'TÁC GIẢ',
   'About': 'Giới thiệu',
   'About this community': 'Về cộng đồng này',
   'About this evaluation': 'Về đánh giá này',
+  'Above ×1: more topics likely to grow fast than the IT average.':
+      'Trên ×1: có nhiều chủ đề dễ tăng nhanh hơn mức trung bình của ngành CNTT.',
   'Abstract': 'Tóm tắt',
   'Abstract & description': 'Tóm tắt và mô tả',
   'Abstract must be between 50 and 350 words.':
       'Tóm tắt phải có từ 50 đến 350 từ.',
   'Academic search, Trend analysis': 'Tìm kiếm học thuật, phân tích xu hướng',
+  'Acceleration': 'Gia tốc',
   'Accept': 'Chấp nhận',
   'Accept and open': 'Chấp nhận và mở',
   'Accept invitation': 'Chấp nhận lời mời',
@@ -67,6 +73,8 @@ const Map<String, String> viTranslations = {
   'Add publications to power grounding reports, chat, and gap detection.':
       'Thêm công bố để làm căn cứ cho báo cáo, trò chuyện và phát hiện khoảng trống.',
   'Add reaction': 'Thêm cảm xúc',
+  'Add research interests to see the trends closest to your work.':
+      'Thêm chủ đề nghiên cứu quan tâm để xem các xu hướng gần với bạn nhất.',
   'Add the publication details': 'Nhập thông tin công bố',
   'Add this paper to a project to ask questions about it, write with it and look for research gaps.':
       'Thêm bài báo này vào một dự án để đặt câu hỏi, viết bài và tìm khoảng trống nghiên cứu.',
@@ -79,6 +87,7 @@ const Map<String, String> viTranslations = {
   'Agree': 'Đồng ý',
   'All': 'Tất cả',
   'All ({{totalCount}})': 'Tất cả ({{totalCount}})',
+  'All IT': 'Toàn ngành CNTT',
   'All authors': 'Tất cả tác giả',
   'All kinds': 'Tất cả loại',
   'All categories': 'Tất cả danh mục',
@@ -139,12 +148,14 @@ const Map<String, String> viTranslations = {
   'Bound': 'Cận',
   'Browse communities': 'Xem các cộng đồng',
   'Build background': 'Xây dựng kiến thức nền',
+  'By subfield': 'Theo lĩnh vực con',
   'Cancel': 'Hủy',
   'Cancel request': 'Huỷ yêu cầu',
   'Cancel this review request?': 'Huỷ yêu cầu phản biện này?',
   'Cancelled': 'Đã huỷ',
   'Cannot send messages': 'Không thể gửi tin nhắn',
   'Category': 'Danh mục',
+  'Cautions': 'Lưu ý',
   'Cautions & limitations': 'Lưu ý và hạn chế',
   'Celebrate': 'Chúc mừng',
   'Change': 'Thay đổi',
@@ -182,6 +193,58 @@ const Map<String, String> viTranslations = {
   'Communities': 'Cộng đồng',
   'Community': 'Cộng đồng',
   'Community activity': 'Hoạt động cộng đồng',
+  'Data up to {{date}}': 'Dữ liệu đến {{date}}',
+  'Edit interests': 'Sửa chủ đề quan tâm',
+  'First half {{change}}': 'Nửa đầu năm {{change}}',
+  'Forecast': 'Dự đoán',
+  'Forecast ranking': 'Xếp hạng dự đoán',
+  'Generated on {{date}}': 'Tạo ngày {{date}}',
+  'Highlights in your fields': 'Nổi bật trong lĩnh vực của bạn',
+  'In past years, {{p}}% of the top {{k}} topics the model selected grew fast, compared with {{b}}% for a random pick.':
+      'Trong các năm trước, {{p}}% trong top {{k}} chủ đề mô hình chọn thực sự tăng nhanh, so với {{b}}% nếu chọn ngẫu nhiên.',
+  'Likely': 'Khả năng cao',
+  'Long-term trend per year': 'Xu hướng dài hạn mỗi năm',
+  'Lowers the forecast probability': 'Làm giảm xác suất dự đoán',
+  'Main themes': 'Các xu hướng chính',
+  'Model reliability': 'Độ tin cậy của mô hình',
+  'My fields': 'Lĩnh vực của tôi',
+  'Neighbouring topics change': 'Các chủ đề lân cận thay đổi',
+  'New keywords growing fast in all of IT':
+      'Từ khoá mới đang tăng nhanh trên toàn ngành CNTT',
+  'No AI explanation for this topic yet':
+      'Chưa có phần giải thích AI cho chủ đề này',
+  'No AI synthesis for this forecast yet':
+      'Chưa có phần tổng hợp AI cho lần dự đoán này',
+  'No forecast has been run yet.': 'Chưa có kết quả dự đoán nào.',
+  'Not linked to any Trends topic yet: {{fields}}.':
+      'Chưa liên kết được với chủ đề nào của trang này: {{fields}}.',
+  'Numbers are ranks in all of IT. Several topics can share the same probability.':
+      'Số thứ tự là hạng trên toàn ngành CNTT. Nhiều chủ đề có thể cùng một xác suất.',
+  'OpenAlex may have reassigned papers. These topics are excluded from the ranking.':
+      'OpenAlex có thể đã phân loại lại các bài báo. Các chủ đề này được loại khỏi bảng xếp hạng.',
+  'Outlook by subfield': 'Triển vọng theo lĩnh vực con',
+  'Overall picture': 'Bức tranh chung',
+  'Papers last year': 'Số bài năm trước',
+  'Possible': 'Có thể',
+  'Possible drivers (unverified hypotheses)':
+      'Nguyên nhân có thể (giả thuyết chưa kiểm chứng)',
+  'Raises the forecast probability': 'Làm tăng xác suất dự đoán',
+  'Rank {{rank}} in all of IT': 'Hạng {{rank}} trên toàn ngành CNTT',
+  'Reasons': 'Lý do',
+  'Secondary attention change': 'Mức quan tâm thứ cấp thay đổi',
+  'Share change, first half': 'Tỷ trọng nửa đầu năm thay đổi',
+  'Share change, last year': 'Tỷ trọng năm gần nhất thay đổi',
+  'Show all {{count}} topics': 'Xem cả {{count}} chủ đề',
+  'Statistical forecast. Actual outcomes may differ.':
+      'Đây là dự đoán thống kê. Kết quả thực tế có thể khác.',
+  'Strongest signals': 'Tín hiệu ảnh hưởng nhất',
+  'Suggestions': 'Gợi ý',
+  'The latest forecast has no topics in this field.':
+      'Lần dự đoán gần nhất không có chủ đề nào thuộc lĩnh vực này.',
+  'The latest forecast has no topics in your fields.':
+      'Lần dự đoán gần nhất không có chủ đề nào thuộc lĩnh vực của bạn.',
+  'The whole IT field': 'Bức tranh toàn ngành CNTT',
+  'Topics to show': 'Chủ đề cần hiện',
   'Topics whose share of their field is rising significantly (Mann–Kendall, BH-adjusted).':
       'Các chủ đề có tỷ trọng trong lĩnh vực của mình tăng có ý nghĩa thống kê (Mann–Kendall, hiệu chỉnh BH).',
   'Not available for administrators': 'Không dành cho quản trị viên',
@@ -306,7 +369,6 @@ const Map<String, String> viTranslations = {
   'Embedding coverage': 'Nhúng phạm vi bảo hiểm',
   'Embedding calculation started.': 'Đã bắt đầu tính toán embedding.',
   'Embeddings': 'Embedding',
-  'Emerging': 'Mới nổi',
   'Emerging keywords': 'Từ khóa mới nổi',
   'Emerging signals need OpenAlex keyword counts; the local corpus cannot compute them.':
       'Tín hiệu mới nổi cần số đếm từ khoá của OpenAlex; kho dữ liệu cục bộ không tính được.',
@@ -1086,9 +1148,13 @@ const Map<String, String> viTranslations = {
   'Trend': 'Xu hướng',
   'Trend verdicts among the {{count}} topics tested':
       'Kết luận xu hướng của {{count}} chủ đề đã kiểm định',
+  'Trend verdicts and forecasts are still measured across all of IT.':
+      'Kết luận xu hướng và dự đoán vẫn tính trên toàn ngành CNTT.',
   'Trend verdicts in this scope': 'Kết luận xu hướng trong phạm vi này',
   'Trending topics': 'Xu hướng nổi bật',
   'Trends': 'Xu hướng',
+  'Trends covers IT only and has too few topics for your fields, so all IT topics are shown.':
+      'Xu hướng chỉ phủ ngành CNTT và có quá ít chủ đề thuộc lĩnh vực của bạn, nên đang hiện toàn ngành CNTT.',
   'Trigger embedding job': 'Kích hoạt tác vụ embedding',
   'Try a broader keyword or clear one of the filters.':
       'Thử từ khoá rộng hơn hoặc bỏ bớt bộ lọc.',
@@ -1108,11 +1174,15 @@ const Map<String, String> viTranslations = {
   'Unknown error': 'Lỗi không xác định',
   'Unknown paper': 'Bài báo không rõ',
   'Unknown topic': 'Chủ đề không rõ',
+  'Unlikely': 'Khả năng thấp',
   'Unnamed researcher': 'Nhà nghiên cứu chưa đặt tên',
   'Unread': 'Chưa đọc',
   'Until {{year}}': 'Đến {{year}}',
   'Untitled paper': 'Bài báo chưa có tiêu đề',
   'Untitled project': 'Dự án chưa đặt tên',
+  'Unusual jump, needs checking': 'Biến động bất thường, cần kiểm tra',
+  'Up to 3 topics per field with the best chance of fast growth. A topic shared by several fields is listed under one of them.':
+      'Mỗi lĩnh vực có tối đa 3 chủ đề có khả năng tăng nhanh nhất. Chủ đề thuộc nhiều lĩnh vực chỉ hiện ở một lĩnh vực.',
   'Update failed: {{e}}': 'Cập nhật thất bại: {{e}}',
   'Update the artifact first, then explain how each required revision was addressed.':
       'Hãy cập nhật tài liệu trước, rồi giải thích cách bạn xử lý từng yêu cầu chỉnh sửa.',
@@ -1145,7 +1215,9 @@ const Map<String, String> viTranslations = {
   'View all ({{length}})': 'Xem tất cả ({{length}})',
   'View detailed assessment': 'Xem chi tiết đánh giá',
   'View gaps': 'Xem khoảng trống',
+  'View only {{field}}': 'Chỉ xem {{field}}',
   'View scoring rubric': 'Xem thang đánh giá',
+  'View this field': 'Chỉ xem lĩnh vực này',
   'Waiting: {{waiting}} · Active: {{active}} · Failed: {{failed}}':
       'Đang chờ: {{waiting}} · Đang chạy: {{active}} · Thất bại: {{failed}}',
   'Watching': 'Theo dõi sát',
@@ -1215,6 +1287,8 @@ const Map<String, String> viTranslations = {
   'You withdrew from this review': 'Bạn đã rút khỏi lần phản biện này',
   'Your criteria': 'Tiêu chí của bạn',
   'Your email is still not verified.': 'Email vẫn chưa được xác minh.',
+  'Your fields could not be matched right now, so all IT topics are shown.':
+      'Hiện chưa xác định được chủ đề theo lĩnh vực của bạn, nên đang hiện toàn ngành CNTT.',
   'Your institution or academic position changed. Submit evidence for your current claim.':
       'Cơ quan hoặc vị trí học thuật của bạn đã thay đổi. Hãy nộp minh chứng cho thông tin hiện tại.',
   'Your paper will stay pending until an admin completes the review.':
@@ -1229,6 +1303,7 @@ const Map<String, String> viTranslations = {
   'as': 'với vai trò',
   'e.g. LLM in education...': 'ví dụ: LLM trong giáo dục...',
   'e.g. Nature, IEEE': 'ví dụ: Nature, IEEE',
+  'faster': 'tăng tốc',
   'https://…': 'https://…',
   'is a partial year (still in progress)':
       'là năm chưa trọn vẹn (đang diễn ra)',
@@ -1237,6 +1312,8 @@ const Map<String, String> viTranslations = {
   'ratings': 'lượt đánh giá',
   'recently': 'gần đây',
   'requests': 'yêu cầu',
+  'slower': 'chậm lại',
+  'unchanged': 'giữ nguyên',
   '{{count}} / 350 words': '{{count}} / 350 từ',
   '{{count}} Citation': '{{count}} lượt trích dẫn',
   '{{count}} Citations': '{{count}} lượt trích dẫn',
@@ -1278,6 +1355,8 @@ const Map<String, String> viTranslations = {
       '{{found}} tín hiệu trong {{tested}} từ khoá đã kiểm định',
   '{{length}} papers match your question.':
       '{{length}} bài báo khớp với câu hỏi của bạn.',
+  '{{likely}} of {{topics}} topics likely':
+      '{{likely}} trong {{topics}} chủ đề có khả năng cao',
   '{{name}} invited you to collaborate': '{{name}} mời bạn cộng tác',
   '{{name}}: message deleted, {{time}}':
       '{{name}}: tin nhắn đã bị xóa, {{time}}',

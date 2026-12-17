@@ -22,12 +22,16 @@ class TrendsSignalsTab extends StatelessWidget {
     required this.overview,
     required this.params,
     required this.onExplainTopic,
+    this.note,
     super.key,
   });
 
   final TrendsOverview overview;
   final TrendsOverviewParams params;
   final void Function(String) onExplainTopic;
+
+  /// Says what the list covers, above everything else.
+  final Widget? note;
 
   void _open(BuildContext context, TrendingTopic topic) => unawaited(
     showTrendTopicSheet(context, topic: topic, onExplain: onExplainTopic),
@@ -49,6 +53,7 @@ class TrendsSignalsTab extends StatelessWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(0, 20, 0, 32),
       children: [
+        ?note,
         if (strongest != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
@@ -57,7 +62,9 @@ class TrendsSignalsTab extends StatelessWidget {
               onOpen: () => _open(context, strongest),
             ),
           ),
-        if (overview.risingKeywords.isNotEmpty) ...[
+        // These keywords are of all of Computer Science, the same for every
+        // reader: not part of "my fields".
+        if (!overview.mine && overview.risingKeywords.isNotEmpty) ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: LumiSectionHeader(title: context.t('Emerging keywords')),

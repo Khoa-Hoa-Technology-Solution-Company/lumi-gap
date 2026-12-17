@@ -3,12 +3,20 @@ import 'package:flutter_mobile/core/constants/api_routes.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/network/api_client.dart';
 import 'package:flutter_mobile/core/utils/provider_cache.dart';
+import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_mobile/features/trends/data/trend_classification.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:meta/meta.dart';
 
 export 'package:flutter_mobile/features/trends/data/trend_classification.dart';
+
+/// Who the personal lists are for: a new value (another account, or research
+/// interests edited in Account) asks for them again.
+final Provider<String> trendReaderProvider = Provider<String>((ref) {
+  final user = ref.watch(currentUserProvider);
+  return [user?.id ?? '', ...?user?.researchInterests].join('\n');
+});
 
 final trendsApiProvider = Provider<TrendsApi>((ref) {
   return TrendsApi(ref.watch(apiClientProvider).dio);
@@ -17,7 +25,13 @@ final trendsApiProvider = Provider<TrendsApi>((ref) {
 final FutureProviderFamily<TrendsOverview, TrendsOverviewParams>
 trendsOverviewProvider = FutureProvider.autoDispose
     .family<TrendsOverview, TrendsOverviewParams>((ref, params) {
-      return keepForAWhile(ref, ref.watch(trendsApiProvider).overview(params));
+      final api = ref.watch(trendsApiProvider);
+      if (params.mine) {
+        // One answer per account, and the profile behind it can change: not kept.
+        ref.watch(trendReaderProvider);
+        return api.overview(params);
+      }
+      return keepForAWhile(ref, api.overview(params));
     });
 
 /// Emerging keyword signals for a scope (subfield / topic filters only; the window is fixed by the API).
@@ -55,6 +69,8 @@ class TrendsOverviewParams {
     this.sortBy,
     this.sizeBands = const [],
     this.scopeFilters = const TrendScopeFilters(),
+    this.mine = false,
+    this.field = '',
   });
 
   final int? yearFrom;
@@ -66,6 +82,21 @@ class TrendsOverviewParams {
   /// Size bands to list (`small`, `medium`, `large`); empty = all.
   final List<String> sizeBands;
   final TrendScopeFilters scopeFilters;
+
+  /// List only the topics of the reader's academic profile. The API lists all
+  /// of IT when the profile has no IT topics.
+  final bool mine;
+
+  /// With [mine]: one field of the profile; empty = all of them.
+  final String field;
+
+  /// The overview request: [toQuery] plus the personal scope, which no other
+  /// trends request takes.
+  Map<String, dynamic> toOverviewQuery() => {
+    ...toQuery(),
+    if (mine) 'scope': 'mine',
+    if (mine && field.isNotEmpty) 'field': field,
+  };
 
   Map<String, dynamic> toQuery() => {
     if (yearFrom != null) 'yearFrom': yearFrom,
@@ -86,7 +117,9 @@ class TrendsOverviewParams {
         other.minPapers == minPapers &&
         other.sortBy == sortBy &&
         _listEquals(other.sizeBands, sizeBands) &&
-        other.scopeFilters == scopeFilters;
+        other.scopeFilters == scopeFilters &&
+        other.mine == mine &&
+        other.field == field;
   }
 
   @override
@@ -98,6 +131,8 @@ class TrendsOverviewParams {
     sortBy,
     Object.hashAll(sizeBands),
     scopeFilters,
+    mine,
+    field,
   );
 }
 
@@ -241,6 +276,7 @@ class TrendsOverview {
     this.scopeVersion,
     this.bandCutoffs,
     this.computedAt,
+    this.mine = false,
   });
 
   factory TrendsOverview.fromJson(Map<String, dynamic> json) {
@@ -284,6 +320,7 @@ class TrendsOverview {
       scopeVersion: json['scopeVersion']?.toString(),
       bandCutoffs: _bandCutoffs(json['crossTopic']),
       computedAt: json['computedAt']?.toString(),
+      mine: json['listScope'] == 'mine',
     );
   }
 
@@ -313,6 +350,10 @@ class TrendsOverview {
   /// null when the API sent no cross-topic analysis.
   final ({double smallMax, double mediumMax})? bandCutoffs;
   final String? computedAt;
+
+  /// The topics are those of the reader's own fields. [risingKeywords] still
+  /// covers all of Computer Science.
+  final bool mine;
 }
 
 class TrendingTopic {
@@ -1163,7 +1204,7 @@ class TrendsApi {
   Future<TrendsOverview> overview(TrendsOverviewParams params) async {
     final res = await _dio.get<Map<String, dynamic>>(
       ApiRoutes.trendsOverview,
-      queryParameters: params.toQuery(),
+      queryParameters: params.toOverviewQuery(),
     );
     return TrendsOverview.fromJson(
       (res.data?['data'] as Map<String, dynamic>?) ?? {},
