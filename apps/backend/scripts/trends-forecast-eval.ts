@@ -52,7 +52,7 @@ import { writeFile } from "node:fs/promises";
 import { disconnectPostgres } from "../src/infrastructure/database/prisma.js";
 import { disconnectRedis } from "../src/infrastructure/redis.js";
 import { estimateForecastRequests, loadForecastPanel, representativePapers } from "../src/modules/trends/trend-forecast.data.js";
-import { forecastDecisionYear, forecastHalfYears, resolveEngineOptions, runForecastEngine } from "../src/modules/trends/trend-forecast.engine.js";
+import { forecastDecisionYear, forecastHalfYears, forecastSignals, resolveEngineOptions, runForecastEngine } from "../src/modules/trends/trend-forecast.engine.js";
 import { OUTLOOK_WORDS, type ForecastExplainInput, type ForecastExplanation, type ForecastLanguage, type ForecastRepresentativePaper } from "../src/modules/trends/trend-forecast.prompt.js";
 import { explainForecastTopic } from "../src/modules/trends/trend-forecast.service.js";
 import {
@@ -244,7 +244,7 @@ async function main(): Promise<void> {
           return [];
         });
         const subfieldName = subfieldNames.get(row.topicId);
-        const input: ForecastExplainInput = { row, probability, model, horizon, trackRecord, language, papers, ...(subfieldName ? { subfieldName } : {}) };
+        const input: ForecastExplainInput = { topic: { topicId: row.topicId, topicName: row.topicName, year: row.year, signals: forecastSignals(model, row) }, probability, horizon, trackRecord, language, papers, ...(subfieldName ? { subfieldName } : {}) };
         const { explanation, attempts } = await explainForecastTopic(input);
         explanations.push({ explanation, papers, attempts });
         log(`\n${explanationMarkdown(explanation, papers)}`);

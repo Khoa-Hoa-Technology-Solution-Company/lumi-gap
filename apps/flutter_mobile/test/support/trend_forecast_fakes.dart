@@ -55,6 +55,7 @@ TrendForecast sampleForecast({bool mine = true, int extraTopics = 0}) {
     },
   );
   return TrendForecast.fromJson({
+    'runId': 'run-1',
     'listScope': mine ? 'mine' : 'all',
     'question': 'Will this topic be among the fastest growing in 2027?',
     'decisionYear': 2026,

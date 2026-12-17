@@ -20,8 +20,9 @@ import { useCreateResearchBrief } from "@/features/research-briefs/hooks/use-res
 import { englishCoverageTranslate } from "../coverage-format";
 import { OUTLOOK_LABELS, OUTLOOK_STYLE, TIE_NOTE_MIN_GROUP, formatForecastProbability, formatSignedPct, probabilityTies, tiedWithOthers } from "../forecast-format";
 import { ForecastResearchDirections, briefPendingKey, type CoverageTranslate, type ForecastBriefActions, type ForecastTrendActions } from "./forecast-research-directions";
+import { ExplainForecastTopic } from "./forecast-explain-topic";
 import { TextList } from "./forecast-text-list";
-import { useRefreshTrendForecast, useTrendForecast } from "../hooks/use-trends";
+import { useExplainForecastTopic, useRefreshTrendForecast, useTrendForecast } from "../hooks/use-trends";
 
 export { formatForecastProbability, formatSignedPct };
 
@@ -45,6 +46,7 @@ export function ForecastTab({ scope = "all", field = "", onFieldChange, onViewEv
   const isAdmin = useAuthStore((state) => state.user?.role === "admin");
   const query = useTrendForecast(lang, scope, field);
   const refresh = useRefreshTrendForecast();
+  const explain = useExplainForecastTopic();
   const navigate = useNavigate();
   const createBrief = useCreateResearchBrief();
   const [pendingKey, setPendingKey] = useState<string | null>(null);
@@ -96,6 +98,7 @@ export function ForecastTab({ scope = "all", field = "", onFieldChange, onViewEv
       brief={brief}
       trend={trend}
       onFieldChange={onFieldChange}
+      onExplain={async (topicId) => { if (query.data) await explain.mutateAsync({ runId: query.data.runId, topicId, lang }); }}
     />
   );
 }
@@ -120,10 +123,12 @@ export interface ForecastPanelProps {
   trend?: ForecastTrendActions;
   /** Present when the page can narrow the list to one field of the profile. */
   onFieldChange?: (field: string) => void;
+  /** Present when a missing AI explanation can be requested; rejects when it could not be written. */
+  onExplain?: (topicId: string) => Promise<void>;
 }
 
 /** Presentational part of the tab, without the request, so it can be rendered with a given response. */
-export function ForecastPanel({ language, t, tc, data, isLoading, isError, onRetry, onRefresh, refreshing, queued, brief, trend, onFieldChange }: ForecastPanelProps) {
+export function ForecastPanel({ language, t, tc, data, isLoading, isError, onRetry, onRefresh, refreshing, queued, brief, trend, onFieldChange, onExplain }: ForecastPanelProps) {
   return (
     <div className="space-y-5" data-testid="forecast-tab" data-no-i18n>
       {onRefresh && (
@@ -150,7 +155,7 @@ export function ForecastPanel({ language, t, tc, data, isLoading, isError, onRet
           <span>{t("forecast.loading")}</span>
         </div>
       ) : data ? (
-        <ForecastContent data={data} t={t} tc={tc} language={language} brief={brief} trend={trend} onFieldChange={onFieldChange} />
+        <ForecastContent data={data} t={t} tc={tc} language={language} brief={brief} trend={trend} onFieldChange={onFieldChange} onExplain={onExplain} />
       ) : data === null ? (
         <p role="status" className="rounded-xl border border-border bg-surface-2 p-4 text-sm text-foreground-2">{t("forecast.empty")}</p>
       ) : null}
@@ -164,7 +169,7 @@ function formatDate(iso: string, language: UiLanguageCode, timeZone?: string): s
   return date.toLocaleDateString(language, { year: "numeric", month: "short", day: "numeric", timeZone });
 }
 
-function ForecastContent({ data, t, tc, language, brief, trend, onFieldChange }: { data: TrendForecastResponse; t: TranslateForecast; tc?: CoverageTranslate; language: UiLanguageCode; brief?: ForecastBriefActions; trend?: ForecastTrendActions; onFieldChange?: (field: string) => void }) {
+function ForecastContent({ data, t, tc, language, brief, trend, onFieldChange, onExplain }: { data: TrendForecastResponse; t: TranslateForecast; tc?: CoverageTranslate; language: UiLanguageCode; brief?: ForecastBriefActions; trend?: ForecastTrendActions; onFieldChange?: (field: string) => void; onExplain?: ForecastPanelProps["onExplain"] }) {
   const personal = data.listScope === "mine";
   const ranked = data.topics.filter((topic) => !topic.flagged);
   const flagged = data.topics.filter((topic) => topic.flagged);
@@ -195,7 +200,7 @@ function ForecastContent({ data, t, tc, language, brief, trend, onFieldChange }:
   const rankedTable = personal && ranked.length === 0 ? (
     <p role="status" className="rounded-xl border border-border bg-surface-2 p-4 text-sm text-foreground-2">{translate("Trends scope forecast empty")}</p>
   ) : (
-    <RankedTable topics={ranked} t={t} tc={translate} language={language} openId={openId} onOpenChange={setOpenId} brief={brief} />
+    <RankedTable topics={ranked} t={t} tc={translate} language={language} openId={openId} onOpenChange={setOpenId} brief={brief} onExplain={onExplain} />
   );
   const exploreSubfield = (subfield: string) => {
     setResearchSubfield(subfield);
@@ -296,7 +301,7 @@ function TrackRecordCard({ data, t }: { data: TrendForecastResponse; t: Translat
   );
 }
 
-function RankedTable({ topics, t, tc, language, openId, onOpenChange: setOpenId, brief }: { topics: TrendForecastTopic[]; t: TranslateForecast; tc: CoverageTranslate; language: UiLanguageCode; openId: string | null; onOpenChange: (id: string | null) => void; brief?: ForecastBriefActions }) {
+function RankedTable({ topics, t, tc, language, openId, onOpenChange: setOpenId, brief, onExplain }: { topics: TrendForecastTopic[]; t: TranslateForecast; tc: CoverageTranslate; language: UiLanguageCode; openId: string | null; onOpenChange: (id: string | null) => void; brief?: ForecastBriefActions; onExplain?: ForecastPanelProps["onExplain"] }) {
   const ties = probabilityTies(topics, formatForecastProbability);
   const scoreFormat = new Intl.NumberFormat(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return (
@@ -382,7 +387,7 @@ function RankedTable({ topics, t, tc, language, openId, onOpenChange: setOpenId,
                   {open && (
                     <tr className="border-b border-border/60 bg-surface-2/50">
                       <td colSpan={brief ? 12 : 11} className="px-5 py-4">
-                        <TopicDetail topic={topic} t={t} />
+                        <TopicDetail topic={topic} t={t} onExplain={onExplain} />
                       </td>
                     </tr>
                   )}
@@ -402,7 +407,7 @@ function RankedTable({ topics, t, tc, language, openId, onOpenChange: setOpenId,
   );
 }
 
-function TopicDetail({ topic, t }: { topic: TrendForecastTopic; t: TranslateForecast }) {
+function TopicDetail({ topic, t, onExplain }: { topic: TrendForecastTopic; t: TranslateForecast; onExplain?: ForecastPanelProps["onExplain"] }) {
   const { explanation } = topic;
   return (
     <div className="space-y-4 text-sm" data-testid="forecast-detail">
@@ -428,7 +433,10 @@ function TopicDetail({ topic, t }: { topic: TrendForecastTopic; t: TranslateFore
             <TextList title={t("forecast.cautions")} language={explanation.language} items={explanation.cautions} />
           </div>
         ) : (
-          <p className="mt-1.5 text-muted-foreground">{t("forecast.noExplanation")}</p>
+          <>
+            <p className="mt-1.5 text-muted-foreground">{t("forecast.noExplanation")}</p>
+            {onExplain && <ExplainForecastTopic topicName={topic.topicName} t={t} onExplain={() => onExplain(topic.topicId)} />}
+          </>
         )}
       </div>
     </div>

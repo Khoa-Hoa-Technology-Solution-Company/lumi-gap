@@ -51,3 +51,12 @@ it("routes /my-fields to its own handler, not to a topic of that name", async ()
   expect((await fetch(origin + "/my-fields", { headers: { "x-test-user": "user-fields" } })).status).toBe(200);
   expect(mocks.handlers).toEqual(["myFields"]);
 });
+
+it("limits forecast explanations with the same budget as /explain", async () => {
+  mocks.handlers.length = 0;
+  const post = (path: string) => fetch(origin + path, { method: "POST", headers: { "x-test-user": "user-forecast" } });
+  for (let i = 0; i < 4; i++) expect((await post("/forecast/explain")).status).toBe(200);
+  expect((await post("/explain")).status).toBe(200);
+  expect(mocks.handlers).toEqual(["explainForecast", "explainForecast", "explainForecast", "explainForecast", "explain"]);
+  expect((await post("/forecast/explain")).status).toBe(429);
+});

@@ -8,7 +8,8 @@
  */
 import { LlmContentError } from "../llm/gemini.client.js";
 import { collectAllowedNumbers, findUnsupportedNumbers, formatEvidence, sanitizeIds, UNTRUSTED_DATA_PREAMBLE } from "../llm/grounding.js";
-import { signalContributions, type ForecastFeature, type ForecastRow, type LogisticModel } from "./trend.forecast.js";
+import type { TrendForecastSignals } from "@trend/shared-types";
+import type { ForecastFeature } from "./trend.forecast.js";
 
 export const TREND_FORECAST_PROMPT_VERSION = "trend-forecast-v3";
 
@@ -61,9 +62,9 @@ export interface ForecastRepresentativePaper {
 }
 
 export interface ForecastExplainInput {
-  row: ForecastRow;
+  /** The topic with its display signals, as stored with the run, so a write-up can also be made after the run. */
+  topic: { topicId: string; topicName: string; year: number; signals: TrendForecastSignals };
   probability: number;
-  model: LogisticModel;
   horizon: number;
   trackRecord: ForecastTrackRecord;
   subfieldName?: string;
@@ -77,13 +78,13 @@ export const OUTLOOK_WORDS: Record<ForecastLanguage, Record<ForecastOutlook, str
   en: { likely: "likely", possible: "possible", unlikely: "unlikely" },
 };
 
-const pctChange = (logRatio: number) => Math.round((Math.exp(logRatio) - 1) * 100);
+const ACCELERATION_WORDS: Record<TrendForecastSignals["acceleration"], string> = { faster: "faster than last year", slower: "slower than last year", same: "about the same pace" };
 const pct = (fraction: number) => Math.round(fraction * 100);
 
 /** The only figures the model is given; the same object feeds the prompt and the number check. */
 export function buildForecastMetrics(input: ForecastExplainInput) {
-  const { row, probability, model, horizon, trackRecord } = input;
-  const f = row.features;
+  const { topic: row, probability, horizon, trackRecord } = input;
+  const { signals } = row;
   return {
     topic: row.topicName,
     topicId: row.topicId,
@@ -95,13 +96,13 @@ export function buildForecastMetrics(input: ForecastExplainInput) {
     outlook: forecastOutlook(probability),
     outlookInOutputLanguage: OUTLOOK_WORDS[input.language][forecastOutlook(probability)],
     signals: {
-      firstHalfShareChangePct: pctChange(row.raw.h1Growth),
-      lastYearShareChangePct: pctChange(row.raw.prevYearGrowth),
-      longTrendPctPerYear: pct(f.longTrend),
-      neighborShareChangePct: pctChange(f.neighborGrowth),
-      secondaryAttentionChangePct: pctChange(f.attentionGrowth),
-      acceleration: f.acceleration > 0.05 ? "faster than last year" : f.acceleration < -0.05 ? "slower than last year" : "about the same pace",
-      papersLastYear: row.volume,
+      firstHalfShareChangePct: signals.firstHalfShareChangePct,
+      lastYearShareChangePct: signals.lastYearShareChangePct,
+      longTrendPctPerYear: signals.longTrendPctPerYear,
+      neighborShareChangePct: signals.neighborShareChangePct,
+      secondaryAttentionChangePct: signals.secondaryAttentionChangePct,
+      acceleration: ACCELERATION_WORDS[signals.acceleration],
+      papersLastYear: signals.papersLastYear,
     },
     signalMeaning: {
       firstHalfShareChangePct: `change of the topic's share of IT papers, Jan–Jun ${row.year} vs Jan–Jun ${row.year - 1}`,
@@ -111,9 +112,7 @@ export function buildForecastMetrics(input: ForecastExplainInput) {
       secondaryAttentionChangePct: "works of any field that mention the topic as a secondary topic, first half vs the year before (attention from other areas)",
       papersLastYear: "volume only: a control, never evidence of a trend",
     },
-    strongestSignals: signalContributions(model, row)
-      .slice(0, 3)
-      .map((item) => ({ signal: FORECAST_SIGNAL_KEYS_BY_FEATURE[item.feature], pushes: item.contribution >= 0 ? "up" : "down" })),
+    strongestSignals: signals.strongest.map(({ signal, pushes }) => ({ signal, pushes })),
     modelTrackRecord: {
       backtestYears: trackRecord.years,
       topK: trackRecord.k,
@@ -246,8 +245,8 @@ export function validateForecastExplanation(out: unknown, input: ForecastExplain
 
   const metrics = buildForecastMetrics(input);
   return {
-    topicId: input.row.topicId,
-    topic: input.row.topicName,
+    topicId: input.topic.topicId,
+    topic: input.topic.topicName,
     language,
     probabilityPct: metrics.probabilityPct,
     outlook: metrics.outlook,

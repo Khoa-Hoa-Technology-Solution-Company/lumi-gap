@@ -6,10 +6,13 @@
  */
 import type { Prisma } from "../../generated/prisma/client.js";
 import type { TrendForecastExplanation, TrendForecastFieldSummary, TrendForecastLanguage, TrendForecastResearchDirection, TrendForecastResponse, TrendForecastSignals, TrendForecastSubfieldStat, TrendForecastTopic, TrendPersonalGroup, TrendForecastTrackRecord } from "@trend/shared-types";
+import { AppError } from "../../common/exceptions/app-error.js";
 import { env } from "../../config/env.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
+import { LlmContentError } from "../llm/gemini.client.js";
 import { cachedGenerateJSON } from "../llm/llm.run.js";
+import { withPlatformAi } from "../user-ai/user-ai.runtime.js";
 import { generateTrendExplanationWithRetry } from "./trend-explain.prompt.js";
 import { loadForecastPanel, representativePapers } from "./trend-forecast.data.js";
 import { forecastDecisionYear, forecastHalfYears, forecastSignals, resolveEngineOptions, runForecastEngine, type ForecastEngineOptions } from "./trend-forecast.engine.js";
@@ -57,7 +60,7 @@ export async function explainForecastTopic(input: ForecastExplainInput): Promise
       return cachedGenerateJSON<ForecastExplanation>({
         task: "trend",
         promptVersion: TREND_FORECAST_PROMPT_VERSION,
-        keyParts: { topicId: input.row.topicId, year: input.row.year, horizon: input.horizon, language: input.language, metrics: buildForecastMetrics(input), paperIds: input.papers.map((paper) => paper.id) },
+        keyParts: { topicId: input.topic.topicId, year: input.topic.year, horizon: input.horizon, language: input.language, metrics: buildForecastMetrics(input), paperIds: input.papers.map((paper) => paper.id) },
         prompt,
         bypassCache,
         options: { system, temperature: 0.2, maxOutputTokens: 1400 },
@@ -95,6 +98,9 @@ const QUESTION: Record<TrendForecastLanguage, (labelTopPct: number, fromYear: nu
 function toStoredExplanation(item: ForecastExplanation): TrendForecastExplanation {
   return { language: item.language, summary: item.summary, reasons: item.reasons, possibleDrivers: item.possibleDrivers, suggestions: item.suggestions, cautions: item.cautions };
 }
+
+/** Write-ups being made now, so that readers who ask for the same one at the same time share one LLM call. */
+const explaining = new Map<string, Promise<TrendForecastExplanation>>();
 
 export interface ForecastRunOptions {
   triggeredById?: string | null;
@@ -165,7 +171,7 @@ export const trendForecastService = {
           const papers = await representativePapers(row.topicId, decisionYear).catch(() => []);
           const subfieldName = subfieldNames.get(row.topicId);
           for (const language of languages) {
-            const input: ForecastExplainInput = { row, probability, model: result.model, horizon: engineOptions.horizon, trackRecord, language, papers, ...(subfieldName ? { subfieldName } : {}) };
+            const input: ForecastExplainInput = { topic: { topicId: row.topicId, topicName: row.topicName, year: row.year, signals: forecastSignals(result.model, row) }, probability, horizon: engineOptions.horizon, trackRecord, language, papers, ...(subfieldName ? { subfieldName } : {}) };
             try {
               const { explanation } = await explainForecastTopic(input);
               explanations.set(row.topicId, { ...explanations.get(row.topicId), [language]: toStoredExplanation(explanation) });
@@ -241,7 +247,6 @@ export const trendForecastService = {
     }
   },
 
-  /** Latest completed run, in the given language; null when none exists yet. */
   /**
    * Fills the literature coverage of every research direction of a run (default: the latest completed run), skipping
    * lenses already computed unless `force`. Stops early, keeping what it wrote, when the OpenAlex budget runs out.
@@ -283,6 +288,50 @@ export const trendForecastService = {
     return { runId: run.id, directions: directions.length, computed, skipped, budgetExhausted: false };
   },
 
+  /**
+   * The AI write-up of one ranked topic of a run, made on a reader's request when the run itself did not write it
+   * (it covers the top topics only) and stored with the run for every later reader.
+   */
+  async explainTopic(runId: string, topicId: string, language: TrendForecastLanguage): Promise<TrendForecastExplanation> {
+    const prisma = getPrisma();
+    const topic = await prisma.trendForecastTopic.findUnique({ where: { runId_topicId: { runId, topicId } }, include: { run: true } });
+    if (!topic || topic.run.status !== "completed") throw AppError.notFound("Forecast topic not found");
+    if (topic.flagged) throw AppError.badRequest("A topic with an unusual jump has no forecast to explain");
+    const stored = ((topic.explanations ?? {}) as Partial<Record<TrendForecastLanguage, TrendForecastExplanation>>)[language];
+    if (stored) return stored;
+    const trackRecord = topic.run.trackRecord as unknown as Partial<TrendForecastTrackRecord> | null;
+    if (!trackRecord?.years) throw AppError.badRequest("This forecast has no track record to explain it with");
+
+    const key = `${runId}:${topicId}:${language}`;
+    const running = explaining.get(key);
+    if (running) return running;
+    const write = async (): Promise<TrendForecastExplanation> => {
+      const papers = await representativePapers(topicId, topic.run.decisionYear).catch(() => []);
+      const input: ForecastExplainInput = {
+        topic: { topicId, topicName: topic.topicName, year: topic.run.decisionYear, signals: topic.signals as unknown as TrendForecastSignals },
+        probability: topic.probability,
+        horizon: topic.run.horizon,
+        trackRecord: trackRecord as TrendForecastTrackRecord,
+        language,
+        papers,
+        ...(topic.subfieldName ? { subfieldName: topic.subfieldName } : {}),
+      };
+      // Platform key on purpose: every reader gets this text, so it must not come from one reader's own AI endpoint.
+      const { explanation } = await withPlatformAi(() => explainForecastTopic(input)).catch((error: unknown) => {
+        if (error instanceof LlmContentError) throw AppError.badGateway("The AI could not write a reliable explanation. Try again later.");
+        throw error;
+      });
+      const result = toStoredExplanation(explanation);
+      // Merged in SQL: another language of the same topic may be written at the same time.
+      await prisma.$executeRaw`UPDATE trend_forecast_topics SET explanations = explanations || ${JSON.stringify({ [language]: result })}::jsonb WHERE id = ${topic.id}::uuid`;
+      return result;
+    };
+    const promise = write().finally(() => explaining.delete(key));
+    explaining.set(key, promise);
+    return promise;
+  },
+
+  /** Latest completed run, in the given language; null when none exists yet. */
   async latest(language: TrendForecastLanguage, limit: number, includeFlagged = true, onlyTopicIds?: readonly string[], groups?: readonly TrendPersonalGroup[]): Promise<TrendForecastResponse | null> {
     const prisma = getPrisma();
     const run = await prisma.trendForecastRun.findFirst({ where: { status: "completed" }, orderBy: { createdAt: "desc" } });

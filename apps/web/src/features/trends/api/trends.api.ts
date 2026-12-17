@@ -7,6 +7,7 @@ import type {
   TopicRelationshipResponse,
   TrendCompareResponse,
   TrendEmergingResponse,
+  TrendForecastExplanation,
   TrendForecastLanguage,
   TrendForecastResponse,
   TrendGranularity,
@@ -187,6 +188,11 @@ export const trendsApi = {
   /** Admin only: queue a new forecast run (takes several minutes). */
   async refreshForecast(): Promise<{ jobId: string; queued: boolean }> {
     const res = await api.post(API_ROUTES.trends.forecastRefresh);
+    return res.data.data;
+  },
+  /** The AI explanation of one forecast topic, written now when the run has none; takes several seconds. */
+  async explainForecast(input: { runId: string; topicId: string; lang: TrendForecastLanguage }): Promise<TrendForecastExplanation> {
+    const res = await api.post(API_ROUTES.trends.forecastExplain, input);
     return res.data.data;
   },
   async topicCandidates(params: TrendTopicCandidatesParams): Promise<TrendTopicCandidatesResponse> {

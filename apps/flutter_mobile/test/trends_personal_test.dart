@@ -274,6 +274,53 @@ void main() {
     );
   });
 
+  testWidgets('a topic without an explanation gets one on request', (
+    tester,
+  ) async {
+    final asked = <String>[];
+    var fail = true;
+    await pumpScreen(
+      tester,
+      const TrendsScreen(),
+      size: const Size(412, 4000),
+      overrides: [
+        trendPersonalScopeProvider.overrideWith((ref) async => _twoFields),
+        trendsOverviewProvider.overrideWith(
+          (ref, p) async => const TrendsOverview(topics: []),
+        ),
+        trendForecastProvider.overrideWith((ref, p) async {
+          asked.add('list');
+          return sampleForecast();
+        }),
+        explainForecastTopicProvider.overrideWithValue(({
+          required runId,
+          required topicId,
+          required lang,
+        }) async {
+          asked.add('$runId $topicId $lang');
+          if (fail) throw Exception('down');
+          return const TrendForecastExplanation(summary: 'A fresh explanation');
+        }),
+      ],
+    );
+    await _tap(tester, find.text('Forecast'));
+    await _tap(tester, find.text('Human Pose and Action Recognition'));
+    expect(find.text('No AI explanation for this topic yet'), findsOneWidget);
+    expect(asked, ['list'], reason: 'the AI is only asked on request');
+    expect(find.text('Explain trend with AI'), findsNothing);
+
+    await _tap(tester, find.text('Explain this forecast with AI'));
+    expect(
+      find.text('Something went wrong. Please try again.'),
+      findsOneWidget,
+    );
+    fail = false;
+    await _tap(tester, find.text('Explain this forecast with AI'));
+    expect(find.text('A fresh explanation'), findsOneWidget);
+    expect(find.text('Explain this forecast with AI'), findsNothing);
+    expect(asked, ['list', 'run-1 T-57 en', 'run-1 T-57 en', 'list']);
+  });
+
   testWidgets('no forecast yet: says so and still leads to the keywords', (
     tester,
   ) async {

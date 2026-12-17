@@ -45,6 +45,8 @@ trendRouter.get("/emerging", ...throttledRead, trendController.emerging);
 // Public like the lists it narrows: an anonymous caller gets status "anonymous", not a 401.
 trendRouter.get("/my-fields", ...throttledRead, trendController.myFields);
 trendRouter.get("/forecast", ...throttledRead, trendController.forecast);
+// Same budget as /explain: a topic without a write-up costs one LLM call.
+trendRouter.post("/forecast/explain", optionalAuth, explainLimiter, trendController.explainForecast);
 trendRouter.post("/forecast/refresh", requireAuth, requireRole("admin"), trendController.refreshForecast);
 trendRouter.get("/explain/history", requireAuth, trendController.explainHistory);
 trendRouter.get("/follows", requireAuth, trendController.listFollows);

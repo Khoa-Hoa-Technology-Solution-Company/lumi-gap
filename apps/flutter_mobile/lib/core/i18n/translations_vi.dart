@@ -195,6 +195,7 @@ const Map<String, String> viTranslations = {
   'Community activity': 'Hoạt động cộng đồng',
   'Data up to {{date}}': 'Dữ liệu đến {{date}}',
   'Edit interests': 'Sửa chủ đề quan tâm',
+  'Explain this forecast with AI': 'Giải thích dự đoán này bằng AI',
   'First half {{change}}': 'Nửa đầu năm {{change}}',
   'Forecast': 'Dự đoán',
   'Forecast ranking': 'Xếp hạng dự đoán',
@@ -1247,6 +1248,8 @@ const Map<String, String> viTranslations = {
   'Write a reply first.': 'Hãy viết nội dung trả lời.',
   'Write a short review': 'Viết đánh giá ngắn',
   'Write the discussion first.': 'Hãy viết nội dung thảo luận.',
+  'Writing the explanation. This can take about 10 seconds.':
+      'Đang viết phần giải thích, có thể mất khoảng 10 giây.',
   'Year': 'Năm',
   'Year from': 'Từ năm',
   'Year: {{year}}': 'Năm: {{year}}',
