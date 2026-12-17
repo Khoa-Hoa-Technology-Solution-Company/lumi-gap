@@ -994,7 +994,6 @@ final List<_Case> _cases = [
           mine: mine,
           field: '',
           onFieldChanged: (_) {},
-          onExplainTopic: (_) {},
           onOpenEmerging: () {},
         ),
       ),

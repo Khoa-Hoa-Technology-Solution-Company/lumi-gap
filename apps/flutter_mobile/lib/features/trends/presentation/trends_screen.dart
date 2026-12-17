@@ -210,7 +210,6 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
                     mine: _mine,
                     field: _mine ? _field : '',
                     onFieldChanged: (f) => _chooseFields(mine: true, field: f),
-                    onExplainTopic: _explain,
                     onOpenEmerging: _openEmerging,
                   )
                 else

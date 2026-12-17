@@ -9,6 +9,7 @@ import {
   CreateTrendFollowSchema,
   TrendExplainHistoryQuerySchema,
   TrendFollowCheckQuerySchema,
+  TrendForecastExplainBodySchema,
   TrendForecastQuerySchema,
   TopicTrendQuerySchema,
   TrendCompareQuerySchema,
@@ -193,6 +194,17 @@ export const trendController = {
     const { onlyTopicIds, groups, listScope } = await personalList(parsed.data.scope, parsed.data.field, req.user?.sub);
     const data = await trendForecastService.latest(parsed.data.lang, parsed.data.limit, parsed.data.includeFlagged, onlyTopicIds, groups);
     res.json({ success: true, data: data && listScope ? { ...data, listScope } : data });
+  },
+
+  /** POST /api/v1/trends/forecast/explain { runId, topicId, lang } — the stored AI write-up of a topic, written now if missing. */
+  async explainForecast(req: Request, res: Response, next: NextFunction) {
+    const parsed = TrendForecastExplainBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      next(parsed.error);
+      return;
+    }
+    const { runId, topicId, lang } = parsed.data;
+    res.json({ success: true, data: await trendForecastService.explainTopic(runId, topicId, lang) });
   },
 
   /** POST /api/v1/trends/forecast/refresh — admin: queue a forecast run; repeated clicks within the hour dedupe. */

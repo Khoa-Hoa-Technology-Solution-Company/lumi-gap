@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
+import { AxiosError, type AxiosResponse } from "axios";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { TrendForecastFieldSummary, TrendForecastResearchDirection, TrendForecastResponse, TrendForecastSubfieldStat, TrendForecastTopic } from "@trend/shared-types";
@@ -19,6 +20,7 @@ vi.mock("@/features/research-briefs/hooks/use-research-briefs", () => ({
 
 vi.mock("../hooks/use-trends", () => ({
   useTrendForecast: forecastHooks.useTrendForecast,
+  useExplainForecastTopic: () => ({ mutateAsync: vi.fn() }),
   useRefreshTrendForecast: () => ({ isPending: false, isSuccess: false }),
 }));
 
@@ -132,6 +134,28 @@ describe("ForecastPanel", () => {
     expect(container.textContent).toContain("Chủ đề đang tăng rất nhanh.");
     click("No expl");
     expect(container.textContent).toContain("Chưa có phần giải thích AI cho chủ đề này");
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it("asks for a missing explanation on request, and says when the limit is reached", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const onExplain = vi.fn<(topicId: string) => Promise<void>>().mockRejectedValueOnce(new AxiosError("x", "ERR", undefined, undefined, { status: 429 } as AxiosResponse)).mockRejectedValueOnce(new Error("down")).mockResolvedValue(undefined);
+    const button = (label: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+    await act(async () => root.render(<ForecastPanel {...vietnamese} onExplain={onExplain} data={makeForecast([makeTopic(), makeTopic({ rank: 2, topicId: "T2", topicName: "No expl", explanation: null })])} />));
+    await act(async () => button("Large language models")!.click());
+    expect(container.textContent).not.toContain("Giải thích dự đoán này bằng AI");
+    await act(async () => button("No expl")!.click());
+    expect(onExplain).not.toHaveBeenCalled();
+    await act(async () => button("Giải thích dự đoán này bằng AI: No expl")!.click());
+    expect(onExplain).toHaveBeenCalledWith("T2");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("quá nhiều giải thích");
+    await act(async () => button("Giải thích dự đoán này bằng AI: No expl")!.click());
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("Không viết được");
+    await act(async () => button("Giải thích dự đoán này bằng AI: No expl")!.click());
+    expect(container.querySelector('[role="alert"]')).toBeNull();
     act(() => root.unmount());
     container.remove();
   });

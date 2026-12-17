@@ -10,6 +10,7 @@ import {
   type ForecastExplainInput,
   type ForecastLanguage,
 } from "../trend-forecast.prompt.js";
+import { forecastSignals } from "../trend-forecast.engine.js";
 import { FORECAST_FEATURES, type ForecastRow, type LogisticModel } from "../trend.forecast.js";
 
 const makeRow = (overrides: Partial<ForecastRow> = {}): ForecastRow => ({
@@ -37,9 +38,8 @@ const model: LogisticModel = {
 };
 
 const makeInput = (language: ForecastLanguage = "vi", overrides: Partial<ForecastExplainInput> = {}): ForecastExplainInput => ({
-  row: makeRow(),
+  topic: { topicId: "T10456", topicName: "Multi-Agent Systems and Negotiation", year: 2026, signals: forecastSignals(model, makeRow()) },
   probability: 0.734,
-  model,
   horizon: 1,
   trackRecord: { years: 7, k: 20, precisionAtK: 0.814, baseRate: 0.1, auc: 0.945 },
   language,

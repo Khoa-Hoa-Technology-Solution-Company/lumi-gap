@@ -27,7 +27,6 @@ class TrendsForecastTab extends ConsumerWidget {
     required this.mine,
     required this.field,
     required this.onFieldChanged,
-    required this.onExplainTopic,
     required this.onOpenEmerging,
     super.key,
   });
@@ -37,7 +36,6 @@ class TrendsForecastTab extends ConsumerWidget {
   /// The one field listed; empty = all of them.
   final String field;
   final ValueChanged<String> onFieldChanged;
-  final ValueChanged<String> onExplainTopic;
   final VoidCallback onOpenEmerging;
 
   @override
@@ -80,7 +78,6 @@ class TrendsForecastTab extends ConsumerWidget {
                       key: ValueKey((mine, field)),
                       forecast: forecast,
                       onFieldChanged: onFieldChanged,
-                      onExplainTopic: onExplainTopic,
                     ),
             ),
             Padding(
@@ -109,13 +106,11 @@ class _ForecastContent extends StatefulWidget {
   const _ForecastContent({
     required this.forecast,
     required this.onFieldChanged,
-    required this.onExplainTopic,
     super.key,
   });
 
   final TrendForecast forecast;
   final ValueChanged<String> onFieldChanged;
-  final ValueChanged<String> onExplainTopic;
 
   @override
   State<_ForecastContent> createState() => _ForecastContentState();
@@ -128,8 +123,8 @@ class _ForecastContentState extends State<_ForecastContent> {
   void _open(TrendForecastTopic topic) => unawaited(
     showForecastTopicSheet(
       context,
+      runId: widget.forecast.runId,
       topic: topic,
-      onExplain: widget.onExplainTopic,
     ),
   );
 

@@ -166,6 +166,7 @@ typedef ForecastSubfield = ({
 
 class TrendForecast {
   const TrendForecast({
+    required this.runId,
     required this.question,
     required this.decisionYear,
     required this.topics,
@@ -184,6 +185,7 @@ class TrendForecast {
   factory TrendForecast.fromJson(Map<String, dynamic> json) {
     final record = _map(json['trackRecord']);
     return TrendForecast(
+      runId: json['runId']?.toString() ?? '',
       question: json['question']?.toString() ?? '',
       decisionYear: (json['decisionYear'] as num?)?.toInt() ?? 0,
       mine: json['listScope'] == 'mine',
@@ -221,6 +223,9 @@ class TrendForecast {
       baseRate: (record['baseRate'] as num?)?.toDouble() ?? 0,
     );
   }
+
+  /// The run these figures belong to; an explanation is asked for by run.
+  final String runId;
 
   /// What each probability answers, in the language asked for.
   final String question;
@@ -281,6 +286,27 @@ trendForecastProvider = FutureProvider.autoDispose
           );
       final data = res.data?['data'];
       return data is Map<String, dynamic> ? TrendForecast.fromJson(data) : null;
+    });
+
+/// Asks for the AI explanation of a topic the run did not explain itself. The
+/// API writes it once and keeps it for every reader; takes several seconds.
+typedef ExplainForecastTopic =
+    Future<TrendForecastExplanation> Function({
+      required String runId,
+      required String topicId,
+      required String lang,
+    });
+
+final Provider<ExplainForecastTopic> explainForecastTopicProvider =
+    Provider<ExplainForecastTopic>((ref) {
+      final dio = ref.watch(apiClientProvider).dio;
+      return ({required runId, required topicId, required lang}) async {
+        final res = await dio.post<Map<String, dynamic>>(
+          ApiRoutes.trendsForecastExplain,
+          data: {'runId': runId, 'topicId': topicId, 'lang': lang},
+        );
+        return TrendForecastExplanation.fromJson(_map(res.data?['data']));
+      };
     });
 
 Map<String, dynamic> _map(Object? raw) =>

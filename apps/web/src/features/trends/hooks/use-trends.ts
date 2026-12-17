@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, keepPreviousData, type QueryClient } from "@tanstack/react-query";
-import type { TrendForecastLanguage, TrendListScope } from "@trend/shared-types";
+import type { TrendForecastLanguage, TrendForecastResponse, TrendForecastTopic, TrendListScope } from "@trend/shared-types";
 import {
   trendsApi,
   type ProjectTrendSnapshotInput,
@@ -96,6 +96,20 @@ export function useTrendForecast(lang: TrendForecastLanguage, scope: TrendListSc
     queryKey: ["trendForecast", lang, scope, field],
     queryFn: () => trendsApi.getForecast({ lang, limit: 50, ...(scope === "mine" ? { scope, ...(field ? { field } : {}) } : {}) }),
     staleTime: 10 * 60 * 1000,
+  });
+}
+
+/** Asks for the AI explanation of a forecast topic and puts it into every loaded forecast of that run. */
+export function useExplainForecastTopic() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { runId: string; topicId: string; lang: TrendForecastLanguage }) => trendsApi.explainForecast(input),
+    onSuccess: (explanation, { runId, topicId, lang }) => {
+      const fill = (topic: TrendForecastTopic) => (topic.topicId === topicId ? { ...topic, explanation } : topic);
+      queryClient.setQueriesData<TrendForecastResponse | null>({ queryKey: ["trendForecast", lang] }, (data) =>
+        data?.runId === runId ? { ...data, topics: data.topics.map(fill), ...(data.highlights ? { highlights: data.highlights.map((item) => ({ ...item, topics: item.topics.map(fill) })) } : {}) } : data,
+      );
+    },
   });
 }
 

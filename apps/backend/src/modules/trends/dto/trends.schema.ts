@@ -226,3 +226,12 @@ export const TrendForecastQuerySchema = z.object({
 });
 
 export type TrendForecastQuery = z.infer<typeof TrendForecastQuerySchema>;
+
+/** POST /trends/forecast/explain: the write-up of one topic of the run the reader is looking at. */
+export const TrendForecastExplainBodySchema = z.object({
+  runId: z.string().uuid(),
+  topicId: z.string().trim().min(1).max(64),
+  lang: z.enum(["vi", "en"]).default("vi"),
+}).strict();
+
+export type TrendForecastExplainBody = z.infer<typeof TrendForecastExplainBodySchema>;

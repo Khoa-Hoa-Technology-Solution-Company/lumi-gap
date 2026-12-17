@@ -160,6 +160,7 @@ export const API_ROUTES = {
     myFields: "/trends/my-fields",
     forecast: "/trends/forecast",
     forecastRefresh: "/trends/forecast/refresh",
+    forecastExplain: "/trends/forecast/explain",
     topic: (topic: string) => `/trends/${encodeURIComponent(topic)}`,
   },
   reports: {

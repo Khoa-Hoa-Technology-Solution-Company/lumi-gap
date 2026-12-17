@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/number_format.dart';
+import 'package:flutter_mobile/features/trends/components/forecast_explanation.dart';
 import 'package:flutter_mobile/features/trends/components/forecast_topic_row.dart';
 import 'package:flutter_mobile/features/trends/data/trend_forecast.dart';
 import 'package:go_router/go_router.dart';
@@ -16,8 +17,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 /// first, and its own context is gone by the time they navigate.
 Future<void> showForecastTopicSheet(
   BuildContext context, {
+  required String runId,
   required TrendForecastTopic topic,
-  required ValueChanged<String> onExplain,
 }) {
   final router = GoRouter.maybeOf(context);
   return showModalBottomSheet<void>(
@@ -34,12 +35,12 @@ Future<void> showForecastTopicSheet(
 
       final q = Uri.encodeComponent(topic.topicName);
       return _ForecastTopicSheet(
+        runId: runId,
         topic: topic,
         onSearch: () =>
             closeThen(() => unawaited(router?.push('/search?q=$q'))),
         onReport: () =>
             closeThen(() => unawaited(router?.push('/reports?topic=$q'))),
-        onExplain: () => closeThen(() => onExplain(topic.topicName)),
       );
     },
   );
@@ -81,22 +82,21 @@ String forecastSignalText(
 
 class _ForecastTopicSheet extends StatelessWidget {
   const _ForecastTopicSheet({
+    required this.runId,
     required this.topic,
     required this.onSearch,
     required this.onReport,
-    required this.onExplain,
   });
 
+  final String runId;
   final TrendForecastTopic topic;
   final VoidCallback onSearch;
   final VoidCallback onReport;
-  final VoidCallback onExplain;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final lumi = context.lumi;
-    final e = topic.explanation;
     final sub = theme.textTheme.bodySmall?.copyWith(
       color: lumi.foregroundSecondary,
     );
@@ -159,21 +159,7 @@ class _ForecastTopicSheet extends StatelessWidget {
           const SizedBox(height: 16),
           Text(context.t('AI explanation'), style: theme.textTheme.titleSmall),
           const SizedBox(height: 6),
-          if (e == null)
-            Text(context.t('No AI explanation for this topic yet'), style: sub)
-          else ...[
-            Text(e.summary, style: theme.textTheme.bodyMedium),
-            ForecastTextList(title: context.t('Reasons'), items: e.reasons),
-            ForecastTextList(
-              title: context.t('Possible drivers (unverified hypotheses)'),
-              items: e.drivers,
-            ),
-            ForecastTextList(
-              title: context.t('Suggestions'),
-              items: e.suggestions,
-            ),
-            ForecastTextList(title: context.t('Cautions'), items: e.cautions),
-          ],
+          ForecastExplanation(runId: runId, topic: topic),
           const SizedBox(height: 24),
           Row(
             children: [
@@ -193,15 +179,6 @@ class _ForecastTopicSheet extends StatelessWidget {
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: onExplain,
-              icon: const Icon(LucideIcons.notepadText, size: 18),
-              label: Text(context.t('Explain trend with AI')),
-            ),
           ),
         ],
       ),
