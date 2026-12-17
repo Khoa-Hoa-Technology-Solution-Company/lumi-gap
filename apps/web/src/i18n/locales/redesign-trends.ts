@@ -2,7 +2,7 @@
 // Add each new t() key to the list AND to the vi map (other locales fall back to English).
 const redesignTrendsKeys = [
   "{{rising}} of {{tested}} topics are rising and {{falling}} are falling or past their peak.",
-  "{{topic}} grows fastest, adding {{slope}} percentage points a year.",
+  "{{topic}} grows fastest: its share rises by {{change}}% a year.",
   "Years",
   "Verdicts for {{count}} topics: Mann-Kendall test on the yearly share. Metrics use complete years through {{year}}.",
   "Publication activity in the selected dataset.",
@@ -67,7 +67,7 @@ export const redesignTrendsStrings: Record<string, string> = Object.fromEntries(
 
 export const redesignTrendsViStrings: Record<(typeof redesignTrendsKeys)[number], string> = {
   "{{rising}} of {{tested}} topics are rising and {{falling}} are falling or past their peak.": "{{rising}} trong {{tested}} chủ đề đang lên và {{falling}} đang giảm hoặc đã qua đỉnh.",
-  "{{topic}} grows fastest, adding {{slope}} percentage points a year.": "{{topic}} tăng nhanh nhất, thêm {{slope}} điểm phần trăm mỗi năm.",
+  "{{topic}} grows fastest: its share rises by {{change}}% a year.": "{{topic}} tăng nhanh nhất, thị phần tăng {{change}}% mỗi năm.",
   "Years": "Năm",
   "Verdicts for {{count}} topics: Mann-Kendall test on the yearly share. Metrics use complete years through {{year}}.": "Kết luận cho {{count}} chủ đề: kiểm định Mann-Kendall trên tỷ trọng theo năm. Số liệu dùng các năm đã kết thúc đến {{year}}.",
   "Publication activity in the selected dataset.": "Hoạt động công bố trong tập dữ liệu đã chọn.",

@@ -30,7 +30,6 @@ import { StaleDataNotice } from "@/features/trends/components/stale-data-notice"
 import { TrendsFilterPopover } from "@/features/trends/components/trends-filter-popover";
 import {
   formatMetricValue,
-  formatSigned,
   getTopicMetric,
   parseTrendSortKey,
   sortTopics,
@@ -419,10 +418,10 @@ export function TrendsPage() {
       tested: formatNumber(tested),
       falling: formatNumber(summary.falling),
     });
-    // The server picks the fastest riser among all tested topics; the page holds only the first few (older cached answers lack the field).
-    const fastest = data.fastestRising !== undefined ? (data.fastestRising ? { topic: data.fastestRising.topic, slope: data.fastestRising.senSlope } : null) : summary.fastest;
+    // The same topic as the "Top rising topic" card. The server picks it among all tested topics; the page holds only the first few.
+    const fastest = data.fastestRising !== undefined ? data.fastestRising : summary.fastest;
     return fastest
-      ? `${counts} ${t("{{topic}} grows fastest, adding {{slope}} percentage points a year.", { topic: fastest.topic, slope: formatSigned(fastest.slope, 2) })}`
+      ? `${counts} ${t("{{topic}} grows fastest: its share rises by {{change}}% a year.", { topic: fastest.topic, change: fastest.relativeChangePct.toFixed(1) })}`
       : counts;
   }, [data, topicRows, t]);
 

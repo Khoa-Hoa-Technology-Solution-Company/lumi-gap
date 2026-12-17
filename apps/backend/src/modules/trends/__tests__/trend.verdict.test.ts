@@ -331,14 +331,15 @@ function withSlope(name: string, verdict: TrendClassification["verdict"], senSlo
 }
 
 describe("fastestRising", () => {
-  it("picks the largest Sen slope among rising topics only, over the whole list", () => {
+  it("names the rising topic that heads the trend order, whatever the order of the list and the slope in points", () => {
     const topics = [
-      withSlope("rising small slope", "rising", 0.1, 100),
-      withSlope("declining", "declining", 0.9, 100),
-      withSlope("rising big slope", "rising", 0.26, 50),
-      withSlope("saturated", "saturated", 0.5, 100),
+      topic("stable", "stable", 90, 900),
+      { ...withSlope("large and slow", "rising", 0.26, 500), classification: { ...topic("x", "rising", 8, 500).classification, senSlope: 0.26 } },
+      topic("small and fast", "rising", 63.5, 50),
+      topic("saturated", "saturated", 70, 100),
     ];
-    expect(fastestRising(topics)).toEqual({ topic: "rising big slope", senSlope: 0.26 });
+    expect(fastestRising(topics)).toEqual({ topic: "small and fast", relativeChangePct: 63.5 });
+    expect(fastestRising(topics)!.topic).toBe([...topics].sort(compareByTrend)[0]!.topic);
   });
 
   it("is null when no topic rises", () => {

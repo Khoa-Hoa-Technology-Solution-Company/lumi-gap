@@ -199,7 +199,7 @@ const overviewInFlight = new Map<string, Promise<TrendsOverviewResult>>();
  */
 export function trendOverviewCacheKey(query: TrendsOverviewQuery, now = new Date(), onlyTopicIds?: readonly string[]): string {
   const normalized = Object.fromEntries(Object.entries(query).filter(([, value]) => value !== undefined).sort(([a], [b]) => a.localeCompare(b)));
-  return `trends:overview:${IT_SCOPE_VERSION}:v3:${hashKey({ query: normalized, year: now.getFullYear(), ...(onlyTopicIds ? { onlyTopicIds } : {}) })}`;
+  return `trends:overview:${IT_SCOPE_VERSION}:v4:${hashKey({ query: normalized, year: now.getFullYear(), ...(onlyTopicIds ? { onlyTopicIds } : {}) })}`;
 }
 
 /** Internal user id of a token subject (UUID or migrated legacy id), or null when there is no such user. */

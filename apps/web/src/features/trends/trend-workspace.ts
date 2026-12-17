@@ -55,13 +55,13 @@ export function buildTopicRows(topics: readonly TrendingTopic[], yearlyTotals: r
 export function summarizeVerdicts(rows: readonly TrendTopicRow[], counts?: Record<TrendVerdict, number>) {
   const count = (verdict: TrendVerdict) => counts?.[verdict] ?? rows.filter((row) => row.verdict === verdict).length;
   const fastest = rows
-    .filter((row) => row.verdict === "rising" && row.slope !== null)
-    .sort((a, b) => (b.slope ?? 0) - (a.slope ?? 0))[0];
+    .filter((row) => row.verdict === "rising" && row.relativeChangePct !== null)
+    .sort((a, b) => (b.relativeChangePct ?? 0) - (a.relativeChangePct ?? 0) || b.totalPapers - a.totalPapers)[0];
   return {
     rising: count("rising"),
     saturated: count("saturated"),
     falling: count("declining") + count("past_peak"),
-    fastest: fastest ? { topic: fastest.topic, slope: fastest.slope as number } : null,
+    fastest: fastest ? { topic: fastest.topic, relativeChangePct: fastest.relativeChangePct as number } : null,
   };
 }
 

@@ -204,7 +204,7 @@ export function TopicsTab({
               <h3 className="text-sm font-medium text-foreground">Signal Discovery Workflow</h3>
             </div>
             <p className="text-xs text-slate-555 dark:text-muted-foreground leading-relaxed max-w-3xl">
-              Uncover promising research directions inside the current dataset. Review the strongest topics, discover early keywords inside papers, and move directly to comparative plotting or AI reports.
+              {personal ? t("Trends scope workflow note") : "Uncover promising research directions inside the current dataset. Review the strongest topics, discover early keywords inside papers, and move directly to comparative plotting or AI reports."}
             </p>
           </div>
           <div className="flex items-center gap-1.5 text-[10px] font-medium text-slate-455">
@@ -344,8 +344,8 @@ export function TopicsTab({
         {/* 3. Main Data Area: Ranked Topics vs. Emerging Keywords */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
 
-          {/* Left: Ranked Topics Table (7 columns) */}
-          <div className="lg:col-span-7 bg-card border border-border rounded-xl p-0 shadow-sm overflow-hidden flex flex-col">
+          {/* Left: Ranked Topics Table (7 columns; the whole width without the keywords) */}
+          <div className={`${personal ? "lg:col-span-12" : "lg:col-span-7"} bg-card border border-border rounded-xl p-0 shadow-sm overflow-hidden flex flex-col`}>
             <div className="p-5 pb-4 border-b border-border select-none">
               <div className="flex items-center justify-between gap-4 flex-wrap">
                 <div>
@@ -555,12 +555,13 @@ export function TopicsTab({
             )}
           </div>
 
-          {/* Right: Emerging Keywords Table (5 columns) */}
+          {/* Right: Emerging Keywords Table (5 columns), of all of Computer Science like the keyword cards above */}
+          {!personal && (
           <div className="lg:col-span-5 bg-card border border-border rounded-xl p-0 shadow-sm overflow-hidden flex flex-col">
             <div className="p-5 pb-4 border-b border-border select-none">
               <h3 className="text-base font-medium text-foreground">Emerging Keywords</h3>
               <p className="text-xs text-muted-foreground mt-0.5 font-medium">
-                {t("Keywords whose share of papers changed between two periods. Click icons to act.")}{personal ? ` ${t("Trends scope keywords note")}` : ""}
+                {t("Keywords whose share of papers changed between two periods. Click icons to act.")}
               </p>
             </div>
 
@@ -670,6 +671,7 @@ export function TopicsTab({
               </table>
             </div>
           </div>
+          )}
 
         </div>
 
