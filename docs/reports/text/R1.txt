@@ -1,0 +1,138 @@
+Capstone Project Report
+Report 1 – Project Introduction
+– Ho Chi Minh, November 2026 –
+## I. Record of Changes
+Date | A* / M, D | In charge | Change Description
+23–24 Sep 2026 | A, M | Nguyen Duc Hoang | Completed Report 1 for LumiGap based on the confirmed target scope, current implementation baseline and product requirements. Refined the Major Features section and consolidated the target scope into eight traceable feature groups.
+21 Oct – 05 Nov 2026 | A, M, D | Nguyen Duc Hoang | Review 2 update: added four implemented sub-features to the feature map and redrew it as PlantUML diagrams; corrected the product-naming statement; limitations LI-01..LI-09 renumbered. Feature map and scope updated with collaborative screening, contribution evaluation, mentor access and the tag catalog (main 925f1ba). Feature map updated with the For you feed (main 38bd889).
+16 Nov 2026 | A, M, D | Nguyen Duc Hoang | Restructured to the SEP490 Report 1 template v2 (ISO/IEC 29110-5-1-2:2025): added problems PB-01..PB-03 with a data-flow context diagram, solution mapping, functional scope with core workflows WF-01..WF-04 (credit top-up through PayOS, WF-05 in the Review 2 commitment, is now a supporting flow), quality summary, objectives OBJ-01..OBJ-04, deliverables, work packages WP1..WP6, applied theory and the register-changes section. The Existing Systems review moved to section 4 (summary) and to the Research Component literature review. Code baseline: main 019749f. Core workflows reduced to WF-01..WF-04; credit top-up through PayOS (former WF-05) is a supporting flow.
+17–18 Nov 2026 | M | Nguyen Duc Hoang | Mobile app added to the project: software type, scope (section 5.1), limitation LI-10, deliverables and the context diagram note; Ho Dinh Anh leads the mobile app. Code re-checked on main 0be3737: feature groups G3-G5 list ORCID linking, mentorship applications, literature matrix and feasibility, manuscript integrity records and topic watches (specified in Report 3 as FR-60..FR-65). Mobile scope updated for main 59f3fe4 (PR #97): community tab and forum, project invitations, review center, lecturer verification status; LI-10 narrowed.
+25–28 Nov 2026 | M | Nguyen Duc Hoang | Code re-checked on main 40b22ffc: feature groups G1, G2 and G5 list trend analysis phase 2, mentor scientific reviews, the mentor workspace, the Kanban task board and the Trash (Report 3, FR-66..FR-71). Team main areas rewritten from each member's commits on main 8f638288. Code re-checked on main 8f638288: running system moved to https://lumigap.io.vn (Azure virtual machine); deployment package lists deploy/vps and the deploy workflow.
+30 Nov – 03 Dec 2026 | M | Nguyen Duc Hoang | Code re-checked on main 15d04066: feature groups G1, G3, G4 and G5 list conferences, ORCID import and recovery, suggested tags, the platform API key pool and two-way mentorship (Report 3, FR-72..FR-77); team main areas updated from the new commits. Code re-checked on main 7e66d811: mobile scope and LI-10 updated (Google sign-in, onboarding, conferences, submissions list, public profiles, credits, push notifications); context diagram adds the push services (FCM). Context diagram redrawn in the Wiegers style: the system is one ellipse. Code re-checked on main 471cffb1: ORCID recovery was removed from the code and from feature group G3. Checklist review: class FA26SE004_GFA61 filled; OBJ-04 uses the Critical / Major scale of Reports 2 and 5; LI-10 no longer lists credit top-up (the mobile app tops up through PayOS since main 471cffb1).
+*A - Added M - Modified D - Deleted
+## II. Project Introduction
+## 1. Project Information
+Table 1. Project information
+Field | Value
+Project name (English) | LumiGap - An Intelligent Research Gap Discovery and Academic Management System for Undergraduate Researchers
+Project name (Vietnamese) | LumiGap - Hệ thống quản lý học thuật và phát hiện khoảng trống nghiên cứu thông minh dành cho sinh viên
+Project code | FA26SE004
+Group name / Class / Semester | GFA26SE61 / FA26SE004_GFA61 / Fall 2026 (FA26)
+Software type (web, mobile, desktop, AI-enabled) | Web application and mobile app (Flutter, Android and iOS), AI-enabled
+Repository link | https:​/​/​github.​com/​Khoa-Hoa-Technology-Solution-Company/​lumi-gap
+Running system link | https://lumigap.io.vn (API: https://api.lumigap.io.vn)
+Document folder link | https:​/​/​github.​com/​Khoa-Hoa-Technology-Solution-Company/​lumi-gap/​tree/​main/​docs (diagram sources in docs/diagrams)
+## 2. Project Team
+Table 2. Project team and main areas
+Full name | Student code | Role | Email | Main area
+Truong Long | – | Supervisor | longt5@fpt.edu.vn | Supervision and milestone reviews
+Le Anh Hoa | SE181702 | Team leader | hoalase181702@fpt.edu.vn | Planning and integration; gap analysis and Gap Closure Protocol, AI connections and the platform API key pool, conferences, paper-analysis and embedding workers, web redesign, environment setup, deployment to the Azure VM
+Nguyen Dinh Thanh | SE182854 | Member | thanhndse182854@fpt.edu.vn | Backend and database; project workspace (Kanban, screening), manuscripts, mentorship (two-way proposals) and mentor review, academic profiles and ORCID import, e-mail verification, credits
+Ho Dinh Anh | SE180670 | Member | anhhdse180670@fpt.edu.vn | Flutter mobile app (parity with the web, Google sign-in, push notifications); communities, personalization and forum; AI grounding and hybrid retrieval
+Phan Ly Van Khoa | SE181656 | Member | khoaplv181656@fpt.edu.vn | Trend analysis; OpenAlex sync and ingestion, taxonomy, tagging and tag suggestions, reports, paper quality evaluation, API key import
+Nguyen Duc Hoang | SE181655 | Member | hoangndse181655@fpt.edu.vn | Requirements, documentation (Reports 1-7, Research Component), diagrams, acceptance evidence
+Main areas are taken from each member's commits on main 471cffb1 (files changed and commit subjects). Detailed responsibilities per work item are given in Report 2, section 4.
+## 3. Context & Problem Statement
+Current situation. Undergraduate research at a university usually starts with a broad topic and a large, fragmented body of scholarly literature. Students search for papers, try to understand how studies relate, look for limitations or contradictory findings, and then turn those observations into a research question, usually inside a small team supervised by a lecturer. Each stage is done in a different tool: academic search engines for discovery, literature-mapping tools for connections, AI assistants for synthesis, chat and spreadsheets for team coordination, and writing platforms for manuscripts and review. The people affected most are undergraduate students with little research experience, and the lecturers who supervise and review their work.
+Table 3. Problems
+ID | Problem | Cause | Impact | Evidence
+PB-01 | The research workflow is fragmented across separate tools. | Each existing tool covers one stage only (search, mapping, synthesis or writing); none links literature evidence to the later project and review work. | Students lose the path from a source paper to the gap, the project decision and the review outcome; supervisors cannot see why a direction was chosen. | Review of four tools in section 4 (Semantic Scholar, Elicit, ResearchRabbit, Overleaf). Student and lecturer interview or survey evidence: TBD.
+PB-02 | Research gaps are claimed from incomplete reading. | Inexperienced students have no systematic view of the literature and no check of supporting and counter evidence before choosing a gap. | Research questions are weak or not novel, and the problem is often found late, at supervisor review. | TBD (team to attach interview, survey or supervisor feedback records).
+PB-03 | Supervision, collaboration and review happen informally. | Finding a qualified lecturer or collaborators, and reviewing manuscripts, runs through personal contacts, chat and e-mail with no shared record. | Lecturer positions and reviewer qualifications are not verified, review decisions and contributions are not traceable, and students wait for help. | TBD (team to attach interview, survey or process records).
+Figure 1. Context diagram: LumiGap exchanges research data with four user roles and eleven external systems (data flows only; LumiGap is one black box). Source: docs/diagrams/report1/R1_Context_Diagram.drawio
+The diagram source is kept in the repository as docs/diagrams/report1/R1_Context_Diagram.drawio, with a rendered .svg.
+## 4. Proposed Solution
+LumiGap is a web platform with a companion mobile app that keeps the research path in one place: scholarly discovery over an OpenAlex-based corpus, evidence-grounded analytical reports, research-gap analysis with supporting and counter evidence and expert validation, research project workspaces with a collaborative manuscript editor, academic communities, verified lecturer profiles for mentoring and review, and structured human review of submissions. AI is an assistive layer for retrieval, summarisation and analysis; final academic decisions stay with researchers, lecturers and assigned reviewers.
+Table 4. Problem to solution mapping
+Problem | Solution | Expected value
+PB-01 | One platform where search, reports, gaps, projects, manuscripts and submissions are linked records: a gap keeps its evidence papers, a project links its gaps and papers, a submission keeps every revision and review (WF-01, WF-03). | The path from evidence to review outcome can be followed inside one system.
+PB-02 | Evidence-grounded reports and gap analysis that show supporting and counter evidence for each gap, followed by expert validation and the Gap Closure Protocol (WF-01, WF-02). | Gaps are checked against evidence and by a qualified person before they become a project.
+PB-03 | Lecturer position verification with evidence, mentor discovery and project recruitment, structured human review with versioned rubrics and blind access, and a contribution record (WF-03, WF-04). | Supervision and review are done by verified people and leave a traceable record.
+Difference from current practice. The table below summarises the reviewed tools. Each is strong at one stage; LumiGap's difference is the link between stages, not a better search engine or editor.
+Table 5. Existing tools compared with LumiGap
+System | Strongest overlap with LumiGap | What LumiGap adds
+Semantic Scholar | Search, paper discovery, recommendations, topic exploration | Links discovery to evidence-backed gaps, projects, collaboration and review.
+Elicit | Evidence synthesis, reports, screening, traceable citations | Extends synthesis into gap-to-project work, collaboration, academic identity and review.
+ResearchRabbit | Literature mapping, collections, discovery of connections | Turns discovered relationships into gap evidence, project scope and validation.
+Overleaf | Collaborative academic writing, review, version history | Connects manuscripts and reviews with literature evidence, project context and verified reviewers.
+## 5. Scope
+## 5.1 Functional Scope
+The scope is grouped into five feature groups. The core workflows WF-01..WF-04 are the ones demonstrated and verified end to end. The Review 2 commitment listed a fifth workflow, WF-05 Top up credits through PayOS; on 16/11/2026 the team made it a supporting flow, because it serves the paid AI features rather than the research process. It is still specified and tested (Report 3, Report 5). A group is marked MVP when it contains a core workflow or supports all of them (accounts and credits); groups marked Extension are implemented beyond the core workflows and are accepted after them. Details are specified in Report 3.
+Table 6. Functional scope
+Feature group | Actor | Core workflow | MVP / Extension
+G1 Research discovery and intelligence: keyword and semantic search, paper detail, publication trends, evidence-grounded reports, research gaps, expert validation, Gap Closure Protocol, trend verdicts with emerging keywords and followed topics, conference calls for papers with submission advice | Guest, Researcher / Student, Gap validation expert | WF-01 Generate an evidence-grounded analytical report / WF-02 Analyze research gaps and validate them with experts | MVP
+G2 Submissions and human review: submissions with immutable revisions, review requests, versioned rubrics, blind review, author responses, mentor scientific reviews | Researcher / Student (author), Lecturer / Reviewer, External reviewer | WF-03 Submit a manuscript for peer review and revise it | MVP
+G3 Academic identity and community: academic profiles, institutional e-mail and lecturer position verification, ORCID linking with public-record import, communities and forum, moderation | Researcher / Student, Lecturer, Community moderator, Administrator | WF-04 Verify a lecturer's academic position | MVP
+G4 Account, credits and administration: registration and Google sign-in, notifications, PayOS credit top-up, user and corpus administration, OpenAlex ingestion and topic watches, suggested tags, conference catalogue, platform API key pool, pipeline monitoring | Researcher / Student, Administrator | Supporting: credit top-up through PayOS (former WF-05) | MVP
+G5 Research projects and AI paper support: project workspace with a Kanban task board and Trash, membership and recruitment, mentor access, mentor workspace and supervision roles, two-way mentorship proposals, collaborative screening, mentorship applications, literature matrix with limitations and feasibility, collaborative LaTeX manuscript editor with integrity records, AI format check and pre-review | Project owner / member, Lecturer (mentor) | – | Extension
+The three figures below show the sub-features of each group as implemented (feature map drawn from main 38bd889; features added later, such as ORCID linking, mentorship applications, manuscript integrity records, the literature matrix, topic watches, the mentor workspace, mentor reviews, trend analysis phase 2, the Kanban board and the Trash, conferences, the API key pool, ORCID public-record import, suggested tags and two-way mentorship, are specified in Report 3 as FR-60..FR-77).
+Mobile app. The Flutter app for Android and iOS uses the same REST API and covers sign-in and registration, home, search and paper detail, trends, reports, research gaps, projects with team chat and invitations, communities and the forum, the review center (accept or decline review requests), bookmarks, notifications with push notifications, rankings, profile with lecturer verification status, paper requests, Google sign-in with academic onboarding, conferences with AI advice, the submissions list, public academic profiles, credits and usage, and the administrator sync screen; links to features it does not have open the web app. Report 3, section 5, lists its screens.
+Figure 2. Feature map, part 1: research discovery and intelligence. Source: docs/diagrams/report1/R1_FeatureMap_Part1a_Discovery_Intelligence.drawio
+Figure 3. Feature map, part 2: AI paper support and research projects. Source: docs/diagrams/report1/R1_FeatureMap_Part1b_AI_Support_Projects.drawio
+Figure 4. Feature map, part 3: community, account and administration. Source: docs/diagrams/report1/R1_FeatureMap_Part2_Community.drawio
+## 5.2 Quality Requirements Summary
+The quality attributes below (ISO/IEC 25010) matter most for LumiGap. Metrics and thresholds are written in Report 3, section 7.
+Table 7. Most important quality attributes
+Quality attribute | Why it matters for LumiGap
+Security (confidentiality, authenticity) | Private manuscripts, blind review identities, personal AI keys and payment callbacks must be protected; a leak breaks trust in the review process.
+Functional correctness of AI output | Reports and research gaps are only useful if every claim is grounded in real papers of the corpus; unsupported citations mislead students.
+Reliability (fault tolerance, recoverability) | Core workflows depend on external services (LLM providers, OpenAlex, PayOS, SMTP); failures must degrade safely, and credit balances must not change twice.
+Performance efficiency | Search and report generation run over a large corpus with vector retrieval; slow responses make the discovery workflow unusable.
+## 5.3 Limitations & Exclusions
+Table 8. Limitations and exclusions
+ID | Limitation or exclusion | Reason
+LI-01 | AI-generated reports, gaps, recommendations, summaries and review assistance are advisory only. | Academic judgement belongs to researchers, lecturers, supervisors and assigned reviewers.
+LI-02 | No guarantee of exhaustive literature coverage or that a suggested gap is globally novel. | Results depend on the configured scholarly-data providers and the selected analysis scope.
+LI-03 | Evaluation focuses on software and computing research. | Cross-domain papers are searchable, but equal validation quality is not guaranteed for every discipline.
+LI-04 | Not a journal publishing platform, institutional repository, plagiarism-certification service or formal peer-review replacement. | Outside the project domain and legal mandate.
+LI-05 | Lecturers, reviewers and project supporters are not assigned automatically. | Participation requires explicit consent or an authorised assignment; private access follows object-scoped policy.
+LI-06 | An ORCID, GitHub, Google Scholar or other profile URL does not by itself verify identity, position or expertise. | Verification comes only from platform evidence or an approved workflow.
+LI-07 | No general social network, entertainment feed, unrestricted private messaging or non-academic marketplace. | Outside the academic purpose of the product.
+LI-08 | Payments are limited to buying platform credits through PayOS. | Peer-to-peer payments, research-service payouts and a financial marketplace are outside the product purpose.
+LI-09 | Features that use external scholarly, AI, translation, storage or payment services can be limited by their outages, quotas or policy changes. | These services are not under the team's control.
+LI-10 | The mobile app does not cover every feature: the manuscript editor, creating a submission, writing a structured review, submitting lecturer verification evidence, personal AI connections, the Gap Closure Protocol, the literature matrix, the mentor workspace and recruitment openings are used through the web app. | These screens exist only in the web client; the mobile app opens the web app for them.
+## 6. Project Objectives
+Targets marked TBD must be agreed by the team and the supervisor before they are measured; the Final Report (section VIII.1) checks each objective against measured results. The 0 Critical / Major defect gate and the acceptance-criteria gate come from the quality targets in Report 2.
+Table 9. Project objectives
+ID | Objective | Linked problem | Metric | Target | How measured
+OBJ-01 | Reports and research gaps are grounded in corpus evidence. | PB-01, PB-02 | Share of report claims and generated gaps that link to at least one source paper in the corpus; share of gaps showing both supporting and counter evidence | TBD | Evaluation on a labelled set of gold cases (planned in Report 5 and in the Research Component Report); evidence links checked by a member
+OBJ-02 | A manuscript goes from submission to human review and revision with blind access preserved. | PB-01, PB-03 | Pass rate of WF-03 acceptance test cases; number of reviewer or author identity leaks | 100% of mandatory WF-03 cases pass; 0 leaks | System and acceptance tests on the release candidate (Report 5)
+OBJ-03 | Only lecturers with a verified position can mentor and review. | PB-03 | Share of mentoring and review actions performed by accounts with a verified position; WF-04 acceptance pass rate | 100% (no unverified account can act); 100% of mandatory WF-04 cases pass | Access-denial integration tests and WF-04 acceptance tests
+OBJ-04 | The release is stable and credit payments are applied exactly once. | PB-01 | Open Critical / Major defects at release; duplicate-webhook test result of the credit top-up flow | 0 open Critical / Major defects; 0 double credits | Issue tracker (Jira TORI) at release; PayOS replay integration test
+## 7. Deliverables
+Calendar dates are relative to the project kick-off until the official course deadlines are confirmed (see Report 2, section 3).
+Table 10. Deliverables
+Deliverable | Format | Location | Due
+LumiGap web application (web client, API, background workers) | Running system | https://lumigap.io.vn | Week 12, final defence
+AI reviewer service and LaTeX compiler sidecar | Source code and Docker images | https:​/​/​github.​com/​Khoa-Hoa-Technology-Solution-Company/​lumi-gap (apps/ai-reviewer, apps/backend/compiler) | Week 12
+Source code (monorepo) | Git repository | https:​/​/​github.​com/​Khoa-Hoa-Technology-Solution-Company/​lumi-gap | Week 12, tagged release
+Reports 1-7 and Research Component Report | .docx and PDF | Course submission system; copies in the document folder | Per Report 2 schedule
+Automated test suites (Vitest, Playwright, pytest, flutter_test) | Source code and CI reports | https:​/​/​github.​com/​Khoa-Hoa-Technology-Solution-Company/​lumi-gap (tests folders, GitHub Actions) | Week 12
+Deployment package (Docker Compose files, deploy/vps scripts and Caddyfile, GitHub Actions deploy workflow, environment template) | Configuration files | https:​/​/​github.​com/​Khoa-Hoa-Technology-Solution-Company/​lumi-gap | Week 12
+LumiGap mobile app (Android, iOS) | Flutter source code; release build TBD | https:​/​/​github.​com/​Khoa-Hoa-Technology-Solution-Company/​lumi-gap (apps/flutter_mobile) | Week 12
+Database schema and migrations | Prisma schema and SQL migrations | https:​/​/​github.​com/​Khoa-Hoa-Technology-Solution-Company/​lumi-gap (apps/backend/prisma) | Week 12
+## 8. Work Packages
+Table 11. Work packages
+Package | Goal | Output | Lead
+WP1 Platform and operations | Monorepo, schema and migrations, authorisation, CI, Docker deployment, administration and OpenAlex ingestion. | Running platform with CI and deployment; corpus ingestion and pipeline monitoring. | Nguyen Dinh Thanh
+WP2 Research discovery and intelligence | Search, trends, evidence-grounded reports, gap analysis and validation. | WF-01 and WF-02 running end to end. | Phan Ly Van Khoa
+WP3 Submissions, human review and academic identity | Submission lifecycle, review requests, rubrics, blind review, lecturer verification. | WF-03 and WF-04 running end to end. | Le Anh Hoa
+WP4 Account and credits | Registration and sign-in, notifications, PayOS orders and credit ledger. | Credit top-up flow (supporting) running end to end. | Nguyen Dinh Thanh
+WP5 Projects, community and AI paper support | Project workspace, recruitment, mentor access, screening, manuscript editor, communities, AI format check and pre-review. | Extension features of group G5 and the community part of G3. | TBD (team to confirm)
+WP6 Requirements, documentation and acceptance | Reports 1-7, traceability, acceptance checklist and evidence. | Reports and the acceptance evidence package. | Nguyen Duc Hoang
+The web user interface for every package is built by Ho Dinh Anh. The mobile app (Flutter) is led by Ho Dinh Anh and covers the features listed in section 5.1. Report 2 breaks the packages into tasks and estimates.
+## 9. Applied Theory & Practice
+The list below is derived from the implemented system; the team must check it against the Applied Theory declared in the approved register.
+•  Apply retrieval-augmented generation (vector embeddings in PostgreSQL pgvector plus keyword search) to evidence-grounded reports and gap analysis.
+•  Apply relational data modelling (Chen ERD, normalised schema with foreign keys and unique constraints) to the LumiGap database.
+•  Apply finite state machines to the lifecycles of submissions, review requests and verification requests.
+•  Apply asynchronous job queues (Redis and BullMQ, retries, heartbeats) to OpenAlex ingestion, AI runs and manuscript compilation.
+•  Apply OAuth 2.0 / OpenID Connect to Google sign-in and ORCID account linking.
+•  Apply signed webhooks and idempotent transactions to PayOS credit top-ups.
+•  Apply conflict-free replicated data types (Yjs) to real-time collaborative manuscript editing.
+•  Apply ISO/IEC 29110 work products and ISO/IEC 25010 quality characteristics to project documentation and requirements.
+## 10. Changes from Approved Register
+The team must compare this report with the approved register of FA26SE004 and fill in the rows below; the supervisor agreement date is required for every change. Candidate items to check: the project title, the feature groups added during development (collaborative manuscript editor, GitHub connection, Gap Closure Protocol, ORCID linking, mentorship applications, literature matrix and feasibility, manuscript integrity records), and the technology stack.
+Table 12. Changes from the approved register
+Register item | Original content | New content | Reason | Agreed with supervisor on
+TBD

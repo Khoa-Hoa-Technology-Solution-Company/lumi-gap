@@ -4,14 +4,14 @@ const mocks = vi.hoisted(() => ({
   db: { paper: { findUnique: vi.fn() }, paperTopic: { findMany: vi.fn(), findFirst: vi.fn() }, $queryRaw: vi.fn() },
   cache: { get: vi.fn(), set: vi.fn() },
   neighbours: vi.fn(),
-  topicDetailOnly: vi.fn(),
+  topicSeriesOnly: vi.fn(),
   topic: vi.fn(),
 }));
 vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => mocks.db }));
 vi.mock("../../../infrastructure/cache.js", () => ({ cache: mocks.cache, hashKey: (value: unknown) => JSON.stringify(value) }));
 vi.mock("../../../infrastructure/database/postgres-paper-search.js", () => ({ findPaperEmbeddingNeighbours: mocks.neighbours }));
 vi.mock("../../../infrastructure/logger.js", () => ({ logger: { warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
-vi.mock("../../trends/trend.service.js", () => ({ trendService: { topicDetailOnly: mocks.topicDetailOnly, topic: mocks.topic } }));
+vi.mock("../../trends/trend.service.js", () => ({ trendService: { topicSeriesOnly: mocks.topicSeriesOnly, topic: mocks.topic } }));
 import { AppError } from "../../../common/exceptions/app-error.js";
 import { fillFromTopicPeers, getPaperReadingContext, pickRelatedPapers, READING_CONTEXT_TTL_SECONDS, trendFigures } from "../quality.reading-context.js";
 
@@ -28,21 +28,21 @@ beforeEach(() => {
   mocks.db.paperTopic.findFirst.mockResolvedValue(null);
   mocks.db.$queryRaw.mockResolvedValue([]);
   mocks.neighbours.mockResolvedValue([neighbour(1, 2023, 5, 0.91), neighbour(2, 2018, 400, 0.88), neighbour(3, 2015, 50, 0.8), neighbour(4, 2024, 1, 0.95), neighbour(5, 2021, 2, 0.7), neighbour(6, 2019, 3, 0.6)]);
-  mocks.topicDetailOnly.mockResolvedValue({ totalPapers: 42, growthRatePct: 12.5, cagr3yPct: 8.1, momentum: 1.2, yearlyBreakdown: [{ year: 2019, count: 3, extra: 1 }, { year: 2020, count: 5 }] });
+  mocks.topicSeriesOnly.mockResolvedValue({ totalPapers: 42, lastCompleteYear: 2020, yearlyBreakdown: [{ year: 2019, count: 3, extra: 1 }, { year: 2020, count: 5 }] });
 });
 
 describe("paper reading context", () => {
   it("places the paper on its own top topic and suggests what to read next", async () => {
     const result = await getPaperReadingContext(paperId, {});
     // The 2019 base year has 3 papers, so the 3-year CAGR is withheld.
-    expect(result).toMatchObject({ paperId, requestedTopic: null, trend: { topic: "Writing Feedback", source: "paper_topic", totalPapers: 42, growthRatePct: 12.5, cagr3yPct: null, momentum: 1.2, paperYear: 2020, partialYear: null, yearlyBreakdown: [{ year: 2019, count: 3 }, { year: 2020, count: 5 }] } });
+    expect(result).toMatchObject({ paperId, requestedTopic: null, trend: { topic: "Writing Feedback", source: "paper_topic", totalPapers: 42, growthRatePct: 66.7, cagr3yPct: null, momentum: 2, paperYear: 2020, partialYear: null, yearlyBreakdown: [{ year: 2019, count: 3 }, { year: 2020, count: 5 }] } });
     expect(result.trend?.yearlyBreakdown[0]).not.toHaveProperty("extra");
     expect(result.related.map((item) => [item.title, item.reason])).toEqual([
       ["Paper 1", "same_topic_newer"], ["Paper 2", "same_topic_most_cited"], ["Paper 3", "same_topic_most_cited"],
       ["Paper 4", "semantic_neighbor"], ["Paper 5", "semantic_neighbor"],
     ]);
     expect(result.related[0]?.sharedTopics).toEqual(["Writing Feedback"]);
-    expect(mocks.topicDetailOnly).toHaveBeenCalledWith("Writing Feedback", {});
+    expect(mocks.topicSeriesOnly).toHaveBeenCalledWith("Writing Feedback");
     expect(mocks.topic).not.toHaveBeenCalled();
     expect(mocks.cache.set).toHaveBeenCalledWith(expect.stringContaining(paperId), result, READING_CONTEXT_TTL_SECONDS);
   });
@@ -73,10 +73,10 @@ describe("paper reading context", () => {
     mocks.db.paperTopic.findMany.mockResolvedValue([]);
     mocks.neighbours.mockResolvedValue([]);
     expect(await getPaperReadingContext(paperId, {})).toMatchObject({ trend: null, related: [] });
-    expect(mocks.topicDetailOnly).not.toHaveBeenCalled();
+    expect(mocks.topicSeriesOnly).not.toHaveBeenCalled();
   });
   it("returns no trend when the topic has no papers in the window", async () => {
-    mocks.topicDetailOnly.mockRejectedValue(AppError.notFound("No papers found"));
+    mocks.topicSeriesOnly.mockRejectedValue(AppError.notFound("No papers found"));
     expect((await getPaperReadingContext(paperId, {})).trend).toBeNull();
   });
 });
@@ -135,6 +135,24 @@ describe("related paper selection", () => {
     const picked = pickRelatedPapers(2020, Array.from({ length: 9 }, (_, index) => candidate(`p${index}`, 2021 + index, index, 0.9 - index / 100, ["T"])));
     expect(picked).toHaveLength(5);
     expect(new Set(picked.map((item) => item.id)).size).toBe(5);
+  });
+  it("suggests one work only once when it is indexed twice under different ids and years", () => {
+    const bert = (id: string, year: number, title: string) => ({ id, title, publicationYear: year, citationCount: 100, similarity: 0, sharedTopics: ["T"] });
+    const fallback = {
+      newer: [],
+      mostCited: [
+        bert("bert-2019", 2019, "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding"),
+        bert("bert-2018", 2018, "BERT: pre-training of deep bidirectional transformers for language understanding."),
+        bert("other", 2017, "Attention Is All You Need"),
+      ],
+    };
+    expect(fillFromTopicPeers([], fallback).map((item) => item.id)).toEqual(["bert-2019", "other"]);
+    const picked = pickRelatedPapers(2010, fallback.mostCited.map((item, index) => ({ ...item, similarity: 0.9 - index / 10 })));
+    expect(picked.map((item) => item.id)).toEqual(["bert-2019", "other"]);
+  });
+  it("keeps different papers that share a short generic title", () => {
+    const generic = (id: string) => ({ id, title: "Introduction", publicationYear: 2020, citationCount: 1, similarity: 0, sharedTopics: ["T"] });
+    expect(fillFromTopicPeers([], { newer: [], mostCited: [generic("a"), generic("b")] }).map((item) => item.id)).toEqual(["a", "b"]);
   });
   it("labels only semantic neighbours when nothing shares a topic or the year is unknown", () => {
     expect(pickRelatedPapers(null, [candidate("a", 2024, 10, 0.9)]).map((item) => item.reason)).toEqual(["semantic_neighbor"]);

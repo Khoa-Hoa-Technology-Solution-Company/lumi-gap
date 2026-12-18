@@ -1,0 +1,85 @@
+{
+  "total_count": 46,
+  "incomplete_results": false,
+  "items": [
+    {
+      "url": "https://api.github.com/repos/Khoa-Hoa-Technology-Solution-Company/lumi-gap/issues/179",
+      "repository_url": "https://api.github.com/repos/Khoa-Hoa-Technology-Solution-Company/lumi-gap",
+      "labels_url": "https://api.github.com/repos/Khoa-Hoa-Technology-Solution-Company/lumi-gap/issues/179/labels{/name}",
+      "comments_url": "https://api.github.com/repos/Khoa-Hoa-Technology-Solution-Company/lumi-gap/issues/179/comments",
+      "events_url": "https://api.github.com/repos/Khoa-Hoa-Technology-Solution-Company/lumi-gap/issues/179/events",
+      "html_url": "https://github.com/Khoa-Hoa-Technology-Solution-Company/lumi-gap/pull/179",
+      "id": 6796896285,
+      "node_id": "PR_kwDOUXu4l88AAAABUMyhvw",
+      "number": 179,
+      "title": "fix: share selected manuscript sections with mentors",
+      "user": {
+        "login": "nguyendinhthanhh",
+        "id": 155085542,
+        "node_id": "U_kgDOCT5q5g",
+        "avatar_url": "https://avatars.githubusercontent.com/u/155085542?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/nguyendinhthanhh",
+        "html_url": "https://github.com/nguyendinhthanhh",
+        "followers_url": "https://api.github.com/users/nguyendinhthanhh/followers",
+        "following_url": "https://api.github.com/users/nguyendinhthanhh/following{/other_user}",
+        "gists_url": "https://api.github.com/users/nguyendinhthanhh/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/nguyendinhthanhh/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/nguyendinhthanhh/subscriptions",
+        "organizations_url": "https://api.github.com/users/nguyendinhthanhh/orgs",
+        "repos_url": "https://api.github.com/users/nguyendinhthanhh/repos",
+        "events_url": "https://api.github.com/users/nguyendinhthanhh/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/nguyendinhthanhh/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "labels": [
+
+      ],
+      "state": "closed",
+      "locked": false,
+      "assignees": [
+
+      ],
+      "milestone": null,
+      "comments": 0,
+      "created_at": "2026-12-04T16:48:02Z",
+      "updated_at": "2026-12-04T16:59:12Z",
+      "closed_at": "2026-12-04T16:59:12Z",
+      "assignee": null,
+      "author_association": "CONTRIBUTOR",
+      "issue_field_values": [
+
+      ],
+      "type": null,
+      "active_lock_reason": null,
+      "draft": false,
+      "pull_request": {
+        "url": "https://api.github.com/repos/Khoa-Hoa-Technology-Solution-Company/lumi-gap/pulls/179",
+        "html_url": "https://github.com/Khoa-Hoa-Technology-Solution-Company/lumi-gap/pull/179",
+        "diff_url": "https://github.com/Khoa-Hoa-Technology-Solution-Company/lumi-gap/pull/179.diff",
+        "patch_url": "https://github.com/Khoa-Hoa-Technology-Solution-Company/lumi-gap/pull/179.patch",
+        "merged_at": "2026-12-04T16:59:12Z"
+      },
+      "body": null,
+      "reactions": {
+        "url": "https://api.github.com/repos/Khoa-Hoa-Technology-Solution-Company/lumi-gap/issues/179/reactions",
+        "total_count": 0,
+        "+1": 0,
+        "-1": 0,
+        "laugh": 0,
+        "hooray": 0,
+        "confused": 0,
+        "heart": 0,
+        "rocket": 0,
+        "eyes": 0
+      },
+      "timeline_url": "https://api.github.com/repos/Khoa-Hoa-Technology-Solution-Company/lumi-gap/issues/179/timeline",
+      "performed_via_github_app": null,
+      "state_reason": null,
+      "score": 1.0
+    }
+  ],
+  "search_type": "lexical"
+}

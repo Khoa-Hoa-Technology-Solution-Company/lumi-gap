@@ -1,0 +1,854 @@
+{
+  "id": "5f298727-f9a4-4596-9379-3c62c2fa23e6",
+  "legacyMongoId": null,
+  "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+  "projectId": null,
+  "title": "vision transformers for medical image segmentation",
+  "topic": "vision transformers for medical image segmentation",
+  "query": "How do vision transformers compare with convolutional networks for medical image segmentation?",
+  "status": "ready",
+  "artifactType": "GENERAL_REPORT",
+  "artifactStatus": "DRAFT",
+  "isAiGenerated": true,
+  "markdown": "### Overview\nMedical image segmentation has traditionally been dominated by convolutional neural networks (CNNs), particularly U-shaped architectures like U-Net, which excel at capturing local spatial details [1, 2, 6]. Recently, Vision Transformers (ViTs) have emerged as a powerful alternative, leveraging global self-attention mechanisms to model long-range dependencies that CNNs often struggle to capture due to the intrinsic locality of convolution operations [2, 5, 8].\n\n### Key trends\n* **Hybridization:** To mitigate the limitations of pure ViTs—such as insufficient low-level detail and a lack of inductive bias—researchers are increasingly adopting Hybrid Vision Transformers (HVTs) [1, 5]. These models combine the global context modeling of Transformers with the high-resolution spatial feature extraction of CNNs [2, 8].\n* **Performance Optimization:** Current trends focus on integrating multi-stage designs and skip connections to enhance boundary refinement and localization accuracy, which are critical for medical tasks [5, 8].\n* **Data Efficiency:** A noted challenge is that pure Transformers often require large-scale pre-training and struggle with small medical datasets; hybrid architectures are being developed to improve performance in data-limited scenarios [5, 8].\n\n### Notable papers\n* **TransUNet [2]:** A foundational hybrid framework that integrates Transformer encoders with a U-Net decoder to balance global context and local spatial precision (PDF p. 1-2, chunk 4415498b-dbdb-440b-8e95-c48288581eb6).\n* **CS-Unet [5]:** A compact network design that incorporates convolutions into a multi-stage Transformer architecture to improve local modeling.\n* **MAViT-UNet [8]:** Demonstrates the integration of multi-head attention with U-Net skip connections to achieve state-of-the-art results on medical datasets.\n\n### Evidence limitations\nMost evidence provided consists of abstracts only [1, 3, 5, 6, 7, 8]. While TransUNet [2] provides detailed technical context, comprehensive comparative benchmarks across diverse medical modalities (e.g., MRI vs. CT vs. histopathology) are not fully detailed in the provided text. Furthermore, the long-term clinical deployment challenges of these hybrid models remain under-documented in the current literature set.",
+  "researchGapSnapshots": [
+    {
+      "probe": {
+        "topicA": "Vision Transformers",
+        "topicB": "Medical Image Modalities"
+      },
+      "title": "Cross-Modality Robustness of Hybrid Transformers",
+      "rationale": "Existing literature focuses on specific tasks or general performance, but lacks a comparative analysis of how inductive bias requirements change across distinct medical image modalities.",
+      "confidence": 0,
+      "description": "Systematic evaluation of how hybrid ViT-CNN architectures perform across different medical imaging modalities (e.g., ultrasound vs. MRI) compared to standard U-Net.",
+      "supportingPaperIds": [
+        "a26a6fd4-a6a2-467c-b3d4-4e822eef8c73",
+        "84627b9a-5369-47aa-8205-c96e7f55bab0",
+        "3efc6747-54ee-43b4-9977-462f31c7bc1c"
+      ]
+    },
+    {
+      "probe": {
+        "topicA": "Vision Transformers",
+        "topicB": "Small Data Learning"
+      },
+      "title": "Data-Efficient Training for Small-Scale Medical Datasets",
+      "rationale": "The evidence notes that Transformers struggle with small datasets and lack inductive bias, yet current solutions are mostly ad-hoc hybrid designs rather than standardized data-efficient frameworks.",
+      "confidence": 0,
+      "description": "Investigating specific architectural modifications that allow Transformers to perform effectively without massive pre-training on small, annotated medical datasets.",
+      "supportingPaperIds": [
+        "dfab7ece-aea6-4876-b6cb-c35a3a3047c9",
+        "0980a7c1-eb17-450f-bedc-581ab63ea1aa"
+      ]
+    }
+  ],
+  "evidenceSnapshot": [
+    {
+      "id": "a26a6fd4-a6a2-467c-b3d4-4e822eef8c73",
+      "score": 0.9363074546594335,
+      "title": "A Recent Survey of Vision Transformers for Medical Image Segmentation",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "Asifullah Khan",
+        "Zunaira Rauf",
+        "Abdul Rehman Khan",
+        "Saima Rathore",
+        "Saddam Hussain Khan",
+        "Najamus Saher Shah",
+        "Umair Farooq",
+        "Hifsa Asif",
+        "Aqsa Asif",
+        "Umme Zahoora",
+        "Rafi Ullah Khalil",
+        "Suleman Qamar",
+        "Umme Hani Tayyab",
+        "Faiza Babar Khan",
+        "Abdul Majid",
+        "Jeonghwan Gwak"
+      ],
+      "journalName": "IEEE Access",
+      "abstractText": "Medical image segmentation plays a crucial role in various healthcare applications, enabling accurate diagnosis, treatment planning, and disease monitoring. Convolutional Neural Networks (CNNs) demonstrated exceptional performance in this domain for their proficiency in learning complex patterns from raw data. In recent years, Vision Transformers (ViTs) have gained significant attention as an effective approach for various challenges in image analysis. However, they may lack image-related inductive bias and translational invariance that may affect their performance. To address this, Hybrid Vision Transformers (HVTs) have been introduced, combining CNNs and Transformer layers to effectively analyze features at both local and global scales. Building on the success of ViTs and HVTs, this paper reviews recent advancements in these architectures for medical image segmentation. We classify approaches based on architectural design and review state-of-the-art models for different imaging modalities, analyzing their limitations and potential solutions. Additionally, we highlight key challenges, discuss current trends and propose future research directions in the field. This review aims to provide valuable insights for researchers and professionals working on ViT-based medical image segmentation.",
+      "citationCount": 150,
+      "publicationYear": 2025
+    },
+    {
+      "id": "84627b9a-5369-47aa-8205-c96e7f55bab0",
+      "score": 0.9118242211237444,
+      "title": "TransUNet: Transformers Make Strong Encoders for Medical Image Segmentation",
+      "source": "retrieved",
+      "aiAnalysis": {
+        "dataset": "Multi-organ segmentation datasets; Cardiac segmentation datasets; Synapse multi-organ segmentation dataset; Automated cardiac diagnosis challenge (ACDC); Synapse CT dataset; ACDC MR dataset",
+        "methods": "Hybrid CNN-Transformer encoder; Cascaded upsampler (CUP); Multi-head self-attention (MSA); Patch embedding; Skip-connections; Hybrid encoder (ResNet-50 and Vision Transformer); Cascaded Upsampling (CUP) decoder; Skip-connections; Data augmentation (random rotation and flipping); SGD optimizer; Slice-by-slice inference for 3D volumes; TransUNet; Transformer-based encoder; U-Net-like skip-connections; Hybrid architectural design",
+        "summary": "TransUNet is a medical image segmentation framework that combines the global context modeling capabilities of Transformers with the high-resolution spatial detail retention of CNN-based U-Net architectures. It utilizes a hybrid CNN-Trans...; TransUNet is a medical image segmentation framework that combines the global context modeling capabilities of Transformers with the high-resolution spatial detail preservation of CNN-based U-Net architectures. By utilizing a hybrid encod...; TransUNet is a hybrid medical image segmentation architecture that combines the global context-encoding capabilities of Transformers with the precise localization and low-level detail preservation of U-Net-like skip-connections. It is ev...",
+        "findings": [
+          "TransUNet achieves superior performance compared to competing methods on multi-organ and cardiac segmentation tasks.",
+          "Pure Transformer architectures result in low-resolution features that lack detailed localization information.",
+          "Hybrid CNN-Transformer encoders perform better than pure Transformer encoders for segmentation.",
+          "Intensive incorporation of low-level features leads to better segmentation accuracy.",
+          "TransUNet outperforms prior state-of-the-art models like V-Net, DARR, U-Net, and AttnUNet on the Synapse dataset.",
+          "The CUP decoder provides a better decoding strategy than direct upsampling, improving average DSC by 6.36%.",
+          "The hybrid encoder design (R50-ViT) improves average DSC by 3.43% compared to pure ViT encoders.",
+          "Adding more skip-connections generally leads to better segmentation performance, particularly for smaller organs.",
+          "Increasing input resolution from 224x224 to 512x512 improves average DSC by 6.88%.",
+          "Smaller patch sizes (longer sequence lengths) generally yield higher segmentation performance.",
+          "TransUNet achieves superior performance compared to pure CNN-based methods and other Transformer-based baselines.",
+          "TransUNet predicts fewer false positives and preserves finer boundary and shape information compared to R50-ViT-CUP.",
+          "Transformer-based models have stronger power to encode global contexts and distinguish semantics compared to pure CNN-based methods.",
+          "TransUNet demonstrates consistent generalization improvements across different imaging modalities (CT and MR)."
+        ],
+        "keyTerms": [
+          "transunet",
+          "transformers",
+          "u-net",
+          "medical image segmentation",
+          "self-attention",
+          "hybrid architecture",
+          "cascaded upsampler",
+          "vision transformer",
+          "hybrid encoder",
+          "cascaded upsampling",
+          "skip-connections",
+          "global context"
+        ],
+        "warnings": [],
+        "futureWork": [],
+        "sourceKind": "open_access_pdf",
+        "contentHash": "fbe9f8dc2a83c5afb9cac1487dc623771698941a23bb67f538362b18c3583ea5",
+        "extractedAt": "2026-12-05T10:01:04.383Z",
+        "extractedBy": "llm",
+        "limitations": [
+          "Pure Transformer architectures result in low-resolution features that lack detailed localization information.",
+          "Naive usage of Transformers (direct upsampling) cannot produce satisfactory segmentation results.",
+          "High computational cost associated with high-resolution inputs (e.g., 512x512).",
+          "GPU memory constraints when applying Transformers in skip-connections."
+        ],
+        "contributions": [
+          "Proposed TransUNet, the first Transformer-based medical image segmentation framework.",
+          "Introduced a hybrid CNN-Transformer architecture to leverage both global context and high-resolution spatial information.",
+          "Developed a cascaded upsampler (CUP) to enable precise localization via skip-connections.",
+          "Introduction of TransUNet, a hybrid architecture for medical image segmentation.",
+          "Development of a Cascaded Upsampling (CUP) decoder to recover spatial resolution.",
+          "Demonstration that combining Transformers with CNNs enables learning both high-level semantic features and low-level details.",
+          "Proposed TransUNet as the first study to investigate the usage of Transformers for general medical image segmentation.",
+          "Introduced a hybrid architecture that integrates U-Net-like skip-connections into the Transformer design to enable precise localization.",
+          "Demonstrated that TransUNet effectively leverages both high-level global contextual information and low-level details."
+        ],
+        "researchQuestions": [],
+        "analysisPromptVersion": "full-text-rag-v1-questions-v3"
+      },
+      "authorNames": [
+        "Jieneng Chen",
+        "Yongyi Lu",
+        "Qihang Yu",
+        "Xiangde Luo",
+        "Ehsan Adeli",
+        "Yan Wang",
+        "Le Lü",
+        "Alan Yuille",
+        "Yuyin Zhou"
+      ],
+      "journalName": "arXiv",
+      "abstractText": "Medical image segmentation is an essential prerequisite for developing healthcare systems, especially for disease diagnosis and treatment planning. On various medical image segmentation tasks, the u-shaped architecture, also known as U-Net, has become the de-facto standard and achieved tremendous success. However, due to the intrinsic locality of convolution operations, U-Net generally demonstrates limitations in explicitly modeling long-range dependency. Transformers, designed for sequence-to-sequence prediction, have emerged as alternative architectures with innate global self-attention mechanisms, but can result in limited localization abilities due to insufficient low-level details. In this paper, we propose TransUNet, which merits both Transformers and U-Net, as a strong alternative for medical image segmentation. On one hand, the Transformer encodes tokenized image patches from a convolution neural network (CNN) feature map as the input sequence for extracting global contexts. On the other hand, the decoder upsamples the encoded features which are then combined with the high-resolution CNN feature maps to enable precise localization. We argue that Transformers can serve as strong encoders for medical image segmentation tasks, with the combination of U-Net to enhance finer details by recovering localized spatial information. TransUNet achieves superior performances to various competing methods on different medical applications including multi-organ segmentation and cardiac segmentation. Code and models are available at https://github.com/Beckschen/TransUNet.",
+      "citationCount": 10819,
+      "publicationYear": 2021,
+      "knowledgeEvidence": {
+        "passages": [
+          {
+            "id": "4415498b-dbdb-440b-8e95-c48288581eb6",
+            "text": "TransUNet: Transformers Make Strong Encoders for Medical Image Segmentation Jieneng Chen1, Yongyi Lu1, Qihang Yu1, Xiangde Luo 2, Ehsan Adeli3, Yan Wang4, Le Lu 5, Alan L. Yuille 1, and Yuyin Zhou 3 1Johns Hopkins University 2University of Electronic Science and Technology of China 3Stanford University 4 East China Normal University 5PAII Inc. Abstract. Medical image segmentation is an essential prerequisite for developing healthcare systems, especially for disease diagnosis and treat- ment planning. On various medical image segmentation tasks, the u- shaped architecture, also known as U-Net, has become the de-facto stan- dard and achieved tremendous success. However, due to the intrinsic locality of convolution operations, U-Net generally demonstrates limi- tations in explicitly modeling long-range dependency. Transformers, de- signed for sequence-to-sequence prediction, have emerged as alternative architectures with innate global self-attention mechanisms, but can re- sult in limited localization abilities due to insuﬃcient low-level details. In this paper, we propose T ransUNet, which merits both Transformers and U-Net, as a strong alternative for medical image segmentation. On one hand, the Transformer encodes tokenized image patches from a con- volution neural network (CNN) feature map as the input sequence for extracting global contexts. On the other hand, the decoder upsamples the encoded features which are then combined with the high-resolution CNN feature maps to enable precise localization. We argue that Transformers can serve as strong encoders for medical im- age segmentation tasks, with the combination of U-Net to enhance ﬁner details by recovering localized spatial information. TransUNet achieves superior performances to various competing methods on diﬀerent medical applications including multi-organ segmentation and cardiac segmenta- tion. Code and models are available athttps://github.com/Beckschen/ TransUNet. 1 Introduction Convolutional neural networks (CNNs), especially fully convolutional networks (FCNs) [8], have become dominant in medical image segmentation. Among dif- ferent variants, U-Net [12], which consists of a symmetric encoder-decoder net- work with skip-connections to enhance detail retention, has become the de-facto choice. Based on this line of approach, tremendous success has been achieved in a wide range of medical",
+            "relations": [],
+            "pageNumber": 1
+          },
+          {
+            "id": "f16e3b6d-c6cc-4019-ac45-3e242a388495",
+            "text": "2 J. Chen et al. magnetic resonance (MR) [16], organ segmentation from computed tomography (CT) [7,17,19] and polyp segmentation [20] from colonoscopy videos. In spite of their exceptional representational power, CNN-based approaches generally exhibit limitations for modeling explicit long-range relation, due to the intrinsic locality of convolution operations. Therefore, these architectures gen- erally yield weak performances especially for target structures that show large inter-patient variation in terms of texture, shape and size. To overcome this lim- itation, existing studies propose to establish self-attention mechanisms based on CNN features [13,15]. On the other hand, Transformers, designed for sequence- to-sequence prediction, have emerged as alternative architectures which employ dispense convolution operators entirely and solely rely on attention mechanisms instead [14]. Unlike prior CNN-based methods, Transformers are not only power- ful at modeling global contexts but also demonstrate superior transferability for downstream tasks under large-scale pre-training. The success has been widely witnessed in the ﬁeld of machine translation and natural language processing (NLP) [3,14]. More recently, attempts have also matched or even exceeded state- of-the-art performances for various image recognition tasks [4,18]. In this paper, we present the ﬁrst study which explores the potential of trans- formers in the context of medical image segmentation. However, interestingly, we found that a naive usage ( i.e., use a transformer for encoding the tokenized image patches, and then directly upsamples the hidden feature representations into a dense output of full resolution) cannot produce a satisfactory result. This is due to that Transformers treat the input as 1D sequences and ex- clusively focus on modeling the global context at all stages, therefore result in low-resolution features which lack detailed localization information. And this information cannot be eﬀectively recovered by direct upsampling to the full res- olution, therefore leads to a coarse segmentation outcome. On the other hand, CNN architectures ( e.g., U-Net [12]) provide an avenue for extracting low-level visual cues which can well remedy such ﬁne spatial details. To this end, we propose TransUNet, the ﬁrst medical image segmentation framework, which establishes self-attention mechanisms",
+            "relations": [],
+            "pageNumber": 2
+          },
+          {
+            "id": "c261f3e6-b891-4d86-861c-f9b35f23838d",
+            "text": "ting low-level visual cues which can well remedy such ﬁne spatial details. To this end, we propose TransUNet, the ﬁrst medical image segmentation framework, which establishes self-attention mechanisms from the perspective of sequence-to-sequence prediction. To compensate for the loss of feature resolu- tion brought by Transformers, TransUNet employs a hybrid CNN-Transformer architecture to leverage both detailed high-resolution spatial information from CNN features and the global context encoded by Transformers. Inspired by the u-shaped architectural design, the self-attentive feature encoded by Transformers is then upsampled to be combined with diﬀerent high-resolution CNN features skipped from the encoding path, for enabling precise localization. We show that such a design allows our framework to preserve the advantages of Transformers and also beneﬁt medical image segmentation. Empirical results suggest that our Transformer-based architecture presents a better way to leverage self-attention compared with previous CNN-based self-attention methods. Additionally, we ob- serve that more intensive incorporation of low-level features generally leads to a better segmentation accuracy. Extensive experiments demonstrate the superi-",
+            "relations": [],
+            "pageNumber": 2
+          }
+        ],
+        "warnings": [],
+        "sourceKind": "open_access_pdf",
+        "contentHash": "fbe9f8dc2a83c5afb9cac1487dc623771698941a23bb67f538362b18c3583ea5"
+      }
+    },
+    {
+      "id": "47ef0569-72de-41b8-954c-047c8ad1604f",
+      "score": 0.9312098097271817,
+      "title": "Automatic Medical Image Segmentation with Vision Transformer",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "Jie Zhang",
+        "Fan Li",
+        "Xin Zhang",
+        "Huaijun Wang",
+        "Xinhong Hei"
+      ],
+      "journalName": "Applied Sciences",
+      "abstractText": "Automatic image segmentation is vital for the computer-aided determination of treatment directions, particularly in terms of labelling lesions or infected areas. However, the manual labelling of disease regions is inconsistent and a time-consuming assignment. Meanwhile, radiologists’ comments are exceedingly subjective, regularly impacted by personal clinical encounters. To address these issues, we proposed a transformer learning strategy to automatically recognize infected areas in medical images. We firstly utilize a parallel partial decoder to aggregate high-level features and then generate a global feature map. Explicit edge attention and implicit reverse attention are applied to demonstrate boundaries and enhance their expression. Additionally, to alleviate the need for extensive labeled data, we propose a segmentation network combining propagation and transformer architectures that requires only a small amount of labeled data while leveraging fundamentally unlabeled images. The attention mechanisms are integrated within convolutional networks, keeping their global structures intact. Standalone transformers connected straightforwardly and receiving image patches can also achieve impressive segmentation performance. Our network enhanced the learning ability and attained a higher quality execution. We conducted a variety of ablation studies to demonstrate the adequacy of each modelling component. Experiments conducted across various medical imaging modalities illustrate that our model beats the most popular segmentation models. The comprehensive results also show that our transformer architecture surpasses established frameworks in accuracy while better preserving the natural variations in anatomy. Both quantitatively and qualitatively, our model achieves a higher overlap with ground truth segmentations and improved boundary adhesion.",
+      "citationCount": 34,
+      "publicationYear": 2024
+    },
+    {
+      "id": "29672b4b-3187-4d59-b77e-23a3ebcb6276",
+      "score": 0.8178541879591954,
+      "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+      "source": "retrieved",
+      "aiAnalysis": {
+        "dataset": "Wikipedia (December 2018 dump); Natural Questions (NQ); TriviaQA (TQA); WebQuestions (WQ); CuratedTrec (CT); MS-MARCO; Jeopardy question generation; FEVER; MSMARCO; SearchQA; FEVER; Natural Questions (NQ); TriviaQA (TQA); WebQuestions (WQ); CuratedTrec (CT); Wikipedia; Wikipedia; Wikipedia; MS MARCO; Jeopardy; Natural Questions; TriviaQA; WebQuestions; CuratedTrec; Jeopardy Question Generation; MS-MARCO; FEVER",
+        "methods": "Retrieval-Augmented Generation (RAG); RAG-Sequence; RAG-Token; Dense Passage Retriever (DPR); BART-large; Maximum Inner Product Search (MIPS); End-to-end fine-tuning; Thorough Decoding; Fast Decoding; Retrieval-Augmented Generation (RAG); BART; DPR (Dense Passage Retrieval); BM25; Pairwise comparative human evaluation; Q-BLEU-1 metric; Hybrid generation models with parametric and non-parametric memory; Learned retrieval module; Dense vector index of raw text; End-to-end training of retrieval and generation components; RAG-Token model; RAG-Sequence model; Maximum Inner Product Search (MIPS); FAISS; Thorough Decoding; Fast Decoding; Greedy decoding; Mixed precision training; BART-large baseline; Retrieval-Augmented Generation (RAG); DPR (Dense Passage Retrieval); BART-large; Null document mechanism; Regex-based preprocessing for CuratedTrec",
+        "summary": "Retrieval-Augmented Generation (RAG) is a framework that combines pre-trained parametric seq2seq models (BART) with a non-parametric dense vector index of Wikipedia (retrieved via DPR) to improve performance on knowledge-intensive NLP ta...; The paper introduces Retrieval-Augmented Generation (RAG), a model architecture that combines parametric memory (a pre-trained seq2seq model) with non-parametric memory (a dense vector index of Wikipedia) to perform knowledge-intensive N...; The paper introduces Retrieval-Augmented Generation (RAG), a hybrid architecture that combines parametric memory (a pre-trained generative language model) with non-parametric memory (a dense vector index of raw text, such as Wikipedia)....; The paper introduces Retrieval-Augmented Generation (RAG) models, which combine a pre-trained parametric memory (a sequence-to-sequence model) with a non-parametric memory (a dense vector index of Wikipedia) to improve performance on kno...; The paper introduces Retrieval-Augmented Generation (RAG), a hybrid model combining parametric (BART) and non-parametric (DPR-based retrieval) components for knowledge-intensive NLP tasks. By retrieving relevant documents from a large co...",
+        "findings": [
+          "RAG models set the state of the art on three open-domain QA tasks (Natural Questions, WebQuestions, and CuratedTrec).",
+          "RAG models outperform parametric seq2seq models and task-specific retrieve-and-extract architectures.",
+          "For language generation tasks, RAG models generate more specific, diverse, and factual language than a state-of-the-art parametric-only seq2seq baseline.",
+          "Unconstrained generation outperforms previous extractive approaches on knowledge-intensive tasks.",
+          "Updating the document encoder during training is not necessary for strong performance; keeping it fixed is sufficient.",
+          "RAG models achieve results within 4.3% of state-of-the-art pipeline models on FEVER fact verification.",
+          "RAG sets a new state of the art on all four open-domain QA tasks tested.",
+          "RAG models hallucinate less and generate factually correct text more often than BART.",
+          "RAG can generate correct answers even when the correct answer is not in any retrieved document.",
+          "RAG's world knowledge can be updated at test time by replacing its non-parametric memory index.",
+          "Learned retrieval improves results for all tasks compared to frozen retrieval.",
+          "RAG-Sequence generations are more diverse than RAG-Token's, and both are more diverse than BART.",
+          "RAG models obtain state-of-the-art results on open-domain QA.",
+          "Human evaluators prefer RAG’s generation over purely parametric BART, finding it more factual and specific.",
+          "The retrieval index can be hot-swapped to update the model without requiring retraining.",
+          "The learned retrieval component is effective for grounding generation.",
+          "RAG models effectively utilize retrieved documents to improve performance on knowledge-intensive tasks.",
+          "Greedy decoding was sufficient for open-domain QA as beam search did not improve results.",
+          "Thorough Decoding is preferred for short-answer tasks like QA, while Fast Decoding is used for generation tasks.",
+          "Document index compression using FAISS can reduce CPU memory requirements from ~100 GB to 36 GB.",
+          "RAG models can be trained using mixed precision arithmetic on 8 NVIDIA V100 GPUs.",
+          "RAG-Sequence achieves 44.5 EM on Natural Questions, outperforming T5-large (28.9 EM).",
+          "Hybrid parametric/non-parametric models require fewer trainable parameters than purely parametric models for strong open-domain QA performance.",
+          "Null document mechanisms did not improve performance for RAG.",
+          "Retrieval collapse can occur in tasks like story generation where the retriever learns to ignore input and retrieve the same documents regardless of the query."
+        ],
+        "keyTerms": [
+          "retrieval-augmented generation",
+          "parametric memory",
+          "non-parametric memory",
+          "seq2seq",
+          "dense passage retriever",
+          "bart",
+          "knowledge-intensive nlp tasks",
+          "open-domain question answering",
+          "fact verification",
+          "dense passage retrieval",
+          "index hot-swapping",
+          "dense retrieval",
+          "dense vector index",
+          "faiss",
+          "open-domain qa",
+          "retrieval collapse"
+        ],
+        "warnings": [],
+        "futureWork": [
+          "Investigate joint pre-training of the two components from scratch.",
+          "Explore RAG techniques in retrieve-and-edit settings.",
+          "Further research on the interaction between parametric and non-parametric memories.",
+          "Addressing the evidence extraction sub-task of FEVER."
+        ],
+        "sourceKind": "open_access_pdf",
+        "contentHash": "7f7ec9355c47e4e2517547fc94984614be3071c22a26deff6ab533578e810c26",
+        "extractedAt": "2026-12-05T10:01:04.350Z",
+        "extractedBy": "llm",
+        "limitations": [
+          "Updating the document index is costly if the document encoder is updated during training.",
+          "Thorough decoding for RAG-Sequence can be computationally expensive for long output sequences due to the number of forward passes required.",
+          "Some MSMARCO questions cannot be answered using Wikipedia alone.",
+          "Performance on MSMARCO is lower without access to gold passages for certain questions.",
+          "BM25 performs better than dense retrieval on FEVER, likely due to the entity-centric nature of the claims.",
+          "External knowledge sources like Wikipedia are not entirely factual and may contain bias.",
+          "Potential for misuse in generating abuse, faked or misleading content, or spam/phishing.",
+          "Two human annotators were excluded from the evaluation due to poor performance on gold standard examples.",
+          "Directly tackling the evidence extraction sub-task of FEVER is not straightforward due to different Wikipedia dump versions.",
+          "Retrieval collapse in certain tasks where the generator learns to ignore retrieved documents."
+        ],
+        "contributions": [
+          "Introduced RAG, a general-purpose fine-tuning recipe for combining parametric and non-parametric memory.",
+          "Proposed two RAG formulations: RAG-Sequence and RAG-Token.",
+          "Demonstrated that non-parametric memory can be replaced to update model knowledge as the world changes.",
+          "Open-sourced the implementation as part of the HuggingFace Transformers Library.",
+          "Introduction of the RAG architecture for knowledge-intensive NLP tasks.",
+          "Demonstration that RAG achieves state-of-the-art performance without specialized pre-training like salient span masking.",
+          "Evidence that RAG models can effectively combine parametric and non-parametric memories.",
+          "Demonstration of index hot-swapping to update model knowledge without retraining.",
+          "Introduction of a unified retrieval-augmented architecture for various NLP tasks.",
+          "Demonstration of improved factual grounding and interpretability compared to purely parametric models.",
+          "Provision of a human-readable and human-writable memory via raw text indexing.",
+          "Introduction of RAG-Token and RAG-Sequence architectures.",
+          "Implementation of RAG models using Fairseq and subsequent porting to HuggingFace Transformers.",
+          "Development of a human evaluation framework for assessing the factuality of generated text.",
+          "Optimization of document indexing and retrieval using FAISS for large-scale knowledge sources like Wikipedia.",
+          "Introduction of the RAG architecture for knowledge-intensive NLP.",
+          "Demonstration that hybrid models are more parameter-efficient than large-scale parametric models for open-domain QA.",
+          "Provision of scripts and demos for RAG implementation."
+        ],
+        "researchQuestions": [],
+        "analysisPromptVersion": "full-text-rag-v1-questions-v3"
+      },
+      "authorNames": [
+        "Patrick Lewis",
+        "Ethan Perez",
+        "Aleksandra Piktus",
+        "Fabio Petroni",
+        "Vladimir Karpukhin",
+        "Naman Goyal",
+        "Heinrich Küttler",
+        "Mike Lewis",
+        "Wen-tau Yih",
+        "Tim Rocktäschel",
+        "Sebastian Riedel",
+        "Douwe Kiela"
+      ],
+      "journalName": "arXiv",
+      "abstractText": "Large pre-trained language models have been shown to store factual knowledge in their parameters, and achieve state-of-the-art results when fine-tuned on downstream NLP tasks. However, their ability to access and precisely manipulate knowledge is still limited, and hence on knowledge-intensive tasks, their performance lags behind task-specific architectures. Additionally, providing provenance for their decisions and updating their world knowledge remain open research problems. Pre-trained models with a differentiable access mechanism to explicit non-parametric memory can overcome this issue, but have so far been only investigated for extractive downstream tasks. We explore a general-purpose fine-tuning recipe for retrieval-augmented generation (RAG) -- models which combine pre-trained parametric and non-parametric memory for language generation. We introduce RAG models where the parametric memory is a pre-trained seq2seq model and the non-parametric memory is a dense vector index of Wikipedia, accessed with a pre-trained neural retriever. We compare two RAG formulations, one which conditions on the same retrieved passages across the whole generated sequence, the other can use different passages per token. We fine-tune and evaluate our models on a wide range of knowledge-intensive NLP tasks and set the state-of-the-art on three open domain QA tasks, outperforming parametric seq2seq models and task-specific retrieve-and-extract architectures. For language generation tasks, we find that RAG models generate more specific, diverse and factual language than a state-of-the-art parametric-only seq2seq baseline.",
+      "citationCount": 10218,
+      "publicationYear": 2020,
+      "knowledgeEvidence": {
+        "passages": [
+          {
+            "id": "e6fe3da9-d750-473f-9a5a-0e6c6e23ebbb",
+            "text": "ge base [51, 52]. While this development is exciting, such models do have down- sides: They cannot easily expand or revise their memory, can’t straightforwardly provide insight into their predictions, and may produce “hallucinations” [38]. Hybrid models that combine parametric memory with non-parametric (i.e., retrieval-based) memories [20, 26, 48] can address some of these issues because knowledge can be directly revised and expanded, and accessed knowledge can be inspected and interpreted. REALM [ 20] and ORQA [ 31], two recently introduced models that combine masked language models [8] with a differentiable retriever, have shown promising results, arXiv:2005.11401v4 [cs.CL] 12 Apr 2021",
+            "relations": [],
+            "pageNumber": 1
+          },
+          {
+            "id": "9fa8b4d4-c7b4-461b-90c5-fd8a2781ecd6",
+            "text": "Appendices for Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks A Implementation Details For Open-domain QA we report test numbers using 15 retrieved documents for RAG-Token models. For RAG-Sequence models, we report test results using 50 retrieved documents, and we use the Thorough Decoding approach since answers are generally short. We use greedy decoding for QA as we did not ﬁnd beam search improved results. For Open-MSMarco and Jeopardy question generation, we report test numbers using ten retrieved documents for both RAG-Token and RAG-Sequence, and we also train a BART-large model as a baseline. We use a beam size of four, and use the Fast Decoding approach for RAG-Sequence models, as Thorough Decoding did not improve performance. B Human Evaluation Figure 4: Annotation interface for human evaluation of factuality. A pop-out for detailed instructions and a worked example appear when clicking \"view tool guide\". Figure 4 shows the user interface for human evaluation. To avoid any biases for screen position, which model corresponded to sentence A and sentence B was randomly selected for each example. Annotators were encouraged to research the topic using the internet, and were given detailed instruc- tions and worked examples in a full instructions tab. We included some gold sentences in order to assess the accuracy of the annotators. Two annotators did not perform well on these examples and their annotations were removed from the results. C Training setup Details We train all RAG models and BART baselines using Fairseq [45].2 We train with mixed precision ﬂoating point arithmetic [40], distributing training across 8, 32GB NVIDIA V100 GPUs, though training and inference can be run on one GPU. We ﬁnd that doing Maximum Inner Product Search with FAISS is sufﬁciently fast on CPU, so we store document index vectors on CPU, requiring∼ 100 GB of CPU memory for all of Wikipedia. After submission, We have ported our code to HuggingFace Transformers [66]3, which achieves equivalent performance to the previous version but is a cleaner and easier to use implementation. This version is also open-sourced. We also compress the document index using FAISS’s compression tools, reducing the CPU memory requirement to 36GB. Scripts to run experiments with RAG can be found athttps://github.com/huggingface/transformers/ blob/master/examples/rag/README.md and an",
+            "relations": [
+              "REPORTS_FINDING → Decoding strategy performance; source quote: We use greedy decoding for QA as we did not ﬁnd beam search improved results.",
+              "REPORTS_FINDING → Index compression; source quote: We also compress the document index using FAISS’s compression tools, reducing the CPU memory requirement to 36GB.",
+              "USES_METHOD → FAISS; source quote: We ﬁnd that doing Maximum Inner Product Search with FAISS is sufﬁciently fast on CPU, so we store document index vectors on CPU, requiring∼ 100 GB of CPU memory for all of Wikipedia.",
+              "USES_DATASET → Wikipedia; source quote: We ﬁnd that doing Maximum Inner Product Search with FAISS is sufﬁciently fast on CPU, so we store document index vectors on CPU, requiring∼ 100 GB of CPU memory for all of Wikipedia."
+            ],
+            "pageNumber": 17
+          },
+          {
+            "id": "23ea0026-4aec-47a2-acfa-66ad5148df59",
+            "text": "ompression tools, reducing the CPU memory requirement to 36GB. Scripts to run experiments with RAG can be found athttps://github.com/huggingface/transformers/ blob/master/examples/rag/README.md and an interactive demo of a RAG model can be found at https://huggingface.co/rag/ 2https://github.com/pytorch/fairseq 3https://github.com/huggingface/transformers 17",
+            "relations": [],
+            "pageNumber": 17
+          }
+        ],
+        "warnings": [],
+        "sourceKind": "open_access_pdf",
+        "contentHash": "7f7ec9355c47e4e2517547fc94984614be3071c22a26deff6ab533578e810c26"
+      }
+    },
+    {
+      "id": "dfab7ece-aea6-4876-b6cb-c35a3a3047c9",
+      "score": 0.9286183289007387,
+      "title": "Optimizing Vision Transformers for Medical Image Segmentation",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "Qianying Liu",
+        "Chaitanya Kaul",
+        "Jun Wang",
+        "Christos B. Anagnostopoulos",
+        "Roderick Murray‐Smith",
+        "Fani Deligianni"
+      ],
+      "journalName": "IEEE International Conference on Acoustics Speech and Signal Processing",
+      "abstractText": "For medical image semantic segmentation (MISS), Vision Transformers have emerged as strong alternatives to convolutional neural networks thanks to their inherent ability to capture long-range correlations. However, existing research uses off-the-shelf vision Transformer blocks based on linear projections and feature processing which lack spatial and local context to refine organ boundaries. Furthermore, Transformers do not generalize well on small medical imaging datasets and rely on large-scale pre-training due to limited inductive biases. To address these problems, we demonstrate the design of a compact and accurate Transformer network for MISS, CS-Unet, which introduces convolutions in a multi-stage design for hierarchically enhancing spatial and local modeling ability of Transformers. This is mainly achieved by our well-designed Convolutional Swin Transformer (CST) block which merges convolutions with Multi-Head Self-Attention and Feed-Forward Networks for providing inherent localized spatial context and inductive biases. Experiments demonstrate CS-Unet without pre-training outperforms other counterparts by large margins on multi-organ and cardiac datasets with fewer parameters and achieves state-of-the-art performance. Our code is available at Github1.",
+      "citationCount": 59,
+      "publicationYear": 2023
+    },
+    {
+      "id": "16ba5f4c-d8e8-4ed5-aea2-20e62c4b8230",
+      "score": 0.9263773394148407,
+      "title": "Advantages of transformer and its application for medical image segmentation: a survey",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "Qiumei Pu",
+        "Zuoxin Xi",
+        "Shuai Yin",
+        "Zhe Zhao",
+        "Lina Zhao"
+      ],
+      "journalName": "BioMedical Engineering OnLine",
+      "abstractText": "PURPOSE: Convolution operator-based neural networks have shown great success in medical image segmentation over the past decade. The U-shaped network with a codec structure is one of the most widely used models. Transformer, a technology used in natural language processing, can capture long-distance dependencies and has been applied in Vision Transformer to achieve state-of-the-art performance on image classification tasks. Recently, researchers have extended transformer to medical image segmentation tasks, resulting in good models. METHODS: This review comprises publications selected through a Web of Science search. We focused on papers published since 2018 that applied the transformer architecture to medical image segmentation. We conducted a systematic analysis of these studies and summarized the results. RESULTS: To better comprehend the benefits of convolutional neural networks and transformers, the construction of the codec and transformer modules is first explained. Second, the medical image segmentation model based on transformer is summarized. The typically used assessment markers for medical image segmentation tasks are then listed. Finally, a large number of medical segmentation datasets are described. CONCLUSION: Even if there is a pure transformer model without any convolution operator, the sample size of medical picture segmentation still restricts the growth of the transformer, even though it can be relieved by a pretraining model. More often than not, researchers are still designing models using transformer and convolution operators.",
+      "citationCount": 201,
+      "publicationYear": 2024
+    },
+    {
+      "id": "3efc6747-54ee-43b4-9977-462f31c7bc1c",
+      "score": 0.9261495359155787,
+      "title": "Vision Transformers in Medical Imaging: A Review",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "Emerald U. Henry",
+        "Onyeka Emebob",
+        "Conrad Asotie Omonhinmin"
+      ],
+      "journalName": "arXiv",
+      "abstractText": "Transformer, a model comprising attention-based encoder-decoder architecture, have gained prevalence in the field of natural language processing (NLP) and recently influenced the computer vision (CV) space. The similarities between computer vision and medical imaging, reviewed the question among researchers if the impact of transformers on computer vision be translated to medical imaging? In this paper, we attempt to provide a comprehensive and recent review on the application of transformers in medical imaging by; describing the transformer model comparing it with a diversity of convolutional neural networks (CNNs), detailing the transformer based approaches for medical image classification, segmentation, registration and reconstruction with a focus on the image modality, comparing the performance of state-of-the-art transformer architectures to best performing CNNs on standard medical datasets.",
+      "citationCount": 141,
+      "publicationYear": 2022
+    },
+    {
+      "id": "0980a7c1-eb17-450f-bedc-581ab63ea1aa",
+      "score": 0.9250750668369573,
+      "title": "Vision Transformer based UNet with Multi-Head Attention for Medical Image Segmentation",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "Huina Yu",
+        "Lingyan Gao",
+        "Huitao Yu",
+        "Anguo Zhang"
+      ],
+      "journalName": "Chinese Control and Decision Conference (CCDC)",
+      "abstractText": "In recent years, deep learning models, such as the UNet architecture, have shown great potential in medical image segmentation tasks. However, these models often require large amounts of annotated data to achieve high performance. In this paper, we propose a novel approach that combines the UNet architecture with the Vision Transformer with Multi-Head Attention model (MAViT-UNet) for medical image segmentation. Our method leverages the ability of ViT to capture long-range dependencies in images, while still benefitting from the UNet’s skip connections for local feature extraction. Through extensive experiments on various medical datasets, we demonstrate that our proposed Vision Transformer based UNet achieves state-of-the-art performance in medical image segmentation tasks, even with limited annotated data. The results suggest the potential of transformer-based models in the field of medical image analysis.",
+      "citationCount": 6,
+      "publicationYear": 2024
+    }
+  ],
+  "modelVersion": "gemini-3.1-flash-lite",
+  "promptVersion": "report-v8-trend-verdict",
+  "cacheKey": "llm:report:report-v8-trend-verdict:b65eaa2c86e1fc39e9cfeea7112d821f",
+  "groundingChecks": {
+    "version": 1,
+    "citationCoverage": {
+      "pct": 100,
+      "cited": 8,
+      "paragraphs": 8
+    },
+    "unsupportedPercents": [],
+    "trendMetricsProvided": false
+  },
+  "yearFrom": 2019,
+  "yearTo": 2025,
+  "scopeFilters": {},
+  "language": "en",
+  "deepAnalysis": false,
+  "fast": false,
+  "errorMessage": null,
+  "completedAt": "2026-12-06T04:53:13.741Z",
+  "creditTransactionId": "9221a431-d205-4a72-93b0-4b5fa7512347",
+  "creditCost": 50,
+  "creditAction": "standard_report",
+  "creditRefundedAt": null,
+  "createdAt": "2026-12-06T04:53:07.485Z",
+  "updatedAt": "2026-12-06T04:53:13.741Z",
+  "groundingPaperIds": [
+    "a26a6fd4-a6a2-467c-b3d4-4e822eef8c73",
+    "84627b9a-5369-47aa-8205-c96e7f55bab0",
+    "47ef0569-72de-41b8-954c-047c8ad1604f",
+    "29672b4b-3187-4d59-b77e-23a3ebcb6276",
+    "dfab7ece-aea6-4876-b6cb-c35a3a3047c9",
+    "16ba5f4c-d8e8-4ed5-aea2-20e62c4b8230",
+    "3efc6747-54ee-43b4-9977-462f31c7bc1c",
+    "0980a7c1-eb17-450f-bedc-581ab63ea1aa"
+  ],
+  "selectedPaperIds": [],
+  "researchGaps": [
+    {
+      "probe": {
+        "topicA": "Vision Transformers",
+        "topicB": "Medical Image Modalities"
+      },
+      "title": "Cross-Modality Robustness of Hybrid Transformers",
+      "rationale": "Existing literature focuses on specific tasks or general performance, but lacks a comparative analysis of how inductive bias requirements change across distinct medical image modalities.",
+      "confidence": 0,
+      "description": "Systematic evaluation of how hybrid ViT-CNN architectures perform across different medical imaging modalities (e.g., ultrasound vs. MRI) compared to standard U-Net.",
+      "supportingPaperIds": [
+        "a26a6fd4-a6a2-467c-b3d4-4e822eef8c73",
+        "84627b9a-5369-47aa-8205-c96e7f55bab0",
+        "3efc6747-54ee-43b4-9977-462f31c7bc1c"
+      ]
+    },
+    {
+      "probe": {
+        "topicA": "Vision Transformers",
+        "topicB": "Small Data Learning"
+      },
+      "title": "Data-Efficient Training for Small-Scale Medical Datasets",
+      "rationale": "The evidence notes that Transformers struggle with small datasets and lack inductive bias, yet current solutions are mostly ad-hoc hybrid designs rather than standardized data-efficient frameworks.",
+      "confidence": 0,
+      "description": "Investigating specific architectural modifications that allow Transformers to perform effectively without massive pre-training on small, annotated medical datasets.",
+      "supportingPaperIds": [
+        "dfab7ece-aea6-4876-b6cb-c35a3a3047c9",
+        "0980a7c1-eb17-450f-bedc-581ab63ea1aa"
+      ]
+    }
+  ],
+  "groundingPapers": [
+    {
+      "id": "a26a6fd4-a6a2-467c-b3d4-4e822eef8c73",
+      "title": "A Recent Survey of Vision Transformers for Medical Image Segmentation",
+      "publicationYear": 2025,
+      "authors": [
+        {
+          "displayName": "Asifullah Khan",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Zunaira Rauf",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Abdul Rehman Khan",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Saima Rathore",
+          "position": 3,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Saddam Hussain Khan",
+          "position": 4,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Najamus Saher Shah",
+          "position": 5,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Umair Farooq",
+          "position": 6,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Hifsa Asif",
+          "position": 7,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Aqsa Asif",
+          "position": 8,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Umme Zahoora",
+          "position": 9,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Rafi Ullah Khalil",
+          "position": 10,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Suleman Qamar",
+          "position": 11,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Umme Hani Tayyab",
+          "position": 12,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Faiza Babar Khan",
+          "position": 13,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Abdul Majid",
+          "position": 14,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Jeonghwan Gwak",
+          "position": 15,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.1109/access.2025.3618215"
+    },
+    {
+      "id": "84627b9a-5369-47aa-8205-c96e7f55bab0",
+      "title": "TransUNet: Transformers Make Strong Encoders for Medical Image Segmentation",
+      "publicationYear": 2021,
+      "authors": [
+        {
+          "displayName": "Jieneng Chen",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Yongyi Lu",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Qihang Yu",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Xiangde Luo",
+          "position": 3,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Ehsan Adeli",
+          "position": 4,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Yan Wang",
+          "position": 5,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Le Lü",
+          "position": 6,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Alan Yuille",
+          "position": 7,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Yuyin Zhou",
+          "position": 8,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.48550/arxiv.2102.04306"
+    },
+    {
+      "id": "47ef0569-72de-41b8-954c-047c8ad1604f",
+      "title": "Automatic Medical Image Segmentation with Vision Transformer",
+      "publicationYear": 2024,
+      "authors": [
+        {
+          "displayName": "Jie Zhang",
+          "position": 0,
+          "isCorresponding": true
+        },
+        {
+          "displayName": "Fan Li",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Xin Zhang",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Huaijun Wang",
+          "position": 3,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Xinhong Hei",
+          "position": 4,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.3390/app14072741"
+    },
+    {
+      "id": "29672b4b-3187-4d59-b77e-23a3ebcb6276",
+      "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+      "publicationYear": 2020,
+      "authors": [
+        {
+          "displayName": "Patrick Lewis",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Ethan Perez",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Aleksandra Piktus",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Fabio Petroni",
+          "position": 3,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Vladimir Karpukhin",
+          "position": 4,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Naman Goyal",
+          "position": 5,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Heinrich Küttler",
+          "position": 6,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Mike Lewis",
+          "position": 7,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Wen-tau Yih",
+          "position": 8,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Tim Rocktäschel",
+          "position": 9,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Sebastian Riedel",
+          "position": 10,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Douwe Kiela",
+          "position": 11,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.48550/arxiv.2005.11401"
+    },
+    {
+      "id": "dfab7ece-aea6-4876-b6cb-c35a3a3047c9",
+      "title": "Optimizing Vision Transformers for Medical Image Segmentation",
+      "publicationYear": 2023,
+      "authors": [
+        {
+          "displayName": "Qianying Liu",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Chaitanya Kaul",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Jun Wang",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Christos B. Anagnostopoulos",
+          "position": 3,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Roderick Murray‐Smith",
+          "position": 4,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Fani Deligianni",
+          "position": 5,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.1109/icassp49357.2023.10096379"
+    },
+    {
+      "id": "16ba5f4c-d8e8-4ed5-aea2-20e62c4b8230",
+      "title": "Advantages of transformer and its application for medical image segmentation: a survey",
+      "publicationYear": 2024,
+      "authors": [
+        {
+          "displayName": "Qiumei Pu",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Zuoxin Xi",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Shuai Yin",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Zhe Zhao",
+          "position": 3,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Lina Zhao",
+          "position": 4,
+          "isCorresponding": true
+        }
+      ],
+      "doi": "10.1186/s12938-024-01212-4"
+    },
+    {
+      "id": "3efc6747-54ee-43b4-9977-462f31c7bc1c",
+      "title": "Vision Transformers in Medical Imaging: A Review",
+      "publicationYear": 2022,
+      "authors": [
+        {
+          "displayName": "Emerald U. Henry",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Onyeka Emebob",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Conrad Asotie Omonhinmin",
+          "position": 2,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.48550/arxiv.2211.10043"
+    },
+    {
+      "id": "0980a7c1-eb17-450f-bedc-581ab63ea1aa",
+      "title": "Vision Transformer based UNet with Multi-Head Attention for Medical Image Segmentation",
+      "publicationYear": 2024,
+      "authors": [
+        {
+          "displayName": "Huina Yu",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Lingyan Gao",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Huitao Yu",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Anguo Zhang",
+          "position": 3,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.1109/ccdc62350.2024.10587821"
+    }
+  ]
+}

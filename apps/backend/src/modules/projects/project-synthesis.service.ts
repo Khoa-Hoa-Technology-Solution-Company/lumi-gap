@@ -1,13 +1,15 @@
 import type { ProjectResearchQuestion, ProjectSynthesis, SaveSynthesis, SynthesisContent, SynthesisSource } from "@trend/shared-types";
 import { isDeepStrictEqual } from "node:util";
 import { AppError } from "../../common/exceptions/app-error.js";
+import { evidenceEligibility } from "./evidence-eligibility.js";
+import { evidenceSourceChanged } from "./evidence-presentation.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { gapsQueue, hasLiveJob } from "../../infrastructure/queue.js";
 import { logger } from "../../infrastructure/logger.js";
 import { creditService } from "../credits/credit.service.js";
 import { getAiActionCost } from "../credits/credit-policy.js";
 import { cachedGenerateJSON } from "../llm/llm.run.js";
-import { aiModel } from "../user-ai/user-ai.runtime.js";
+import { aiModel, withProjectAi } from "../user-ai/user-ai.runtime.js";
 import { synthesisContentSchema } from "./dto/project-research.schema.js";
 import { expectWorkspaceVersion, jsonSnapshot, withWorkspace, type WorkspaceContext, type WorkspaceDb } from "./workspace-access.js";
 import { assertSynthesisCitations, buildSynthesisPrompt, SYNTHESIS_JOB, SYNTHESIS_PROMPT_VERSION, SYNTHESIS_SYSTEM, synthesisJobId, type SynthesisJob } from "./research-synthesis.js";
@@ -26,16 +28,18 @@ export async function synthesisSources(context: { tx: WorkspaceDb; project: { id
   if (selection.length < 3 || selection.length > 30 || new Set(selection.map(item => item.id)).size !== selection.length) throw AppError.badRequest("Choose 3 to 30 distinct accepted extractions");
   const { tx, project } = context;
   const rows = await tx.projectEvidenceItem.findMany({ where: { projectId: project.id, id: { in: selection.map(item => item.id) } } });
-  const [papers, links, revisions] = await Promise.all([
-    tx.paper.findMany({ where: { id: { in: rows.map(row => row.paperId) }, dataStatus: "active" }, select: { id: true, title: true, updatedAt: true } }),
+  const eligibility = await evidenceEligibility(tx, project.id, rows.map(row => row.paperId));
+  const [papers, links, revisions, documents] = await Promise.all([
+    tx.paper.findMany({ where: { id: { in: rows.map(row => row.paperId) }, dataStatus: "active" }, select: { id: true, title: true, updatedAt: true, abstractText: true, pdfPath: true, openAccessUrl: true, uploadedAt: true } }),
     tx.projectPaper.findMany({ where: { projectId: project.id, paperId: { in: rows.map(row => row.paperId) }, screeningStatus: "INCLUDED" } }),
     tx.projectWorkspaceRevision.findMany({ where: { projectId: project.id, entityKind: "EXTRACTION", entityId: { in: rows.map(row => row.id) } } }),
+    tx.paperDocument.findMany({ where: { paperId: { in: rows.map(row => row.paperId) } }, select: { paperId: true, status: true, contentHash: true, sourceHash: true } }),
   ]);
   const sources = selection.map(selected => {
     const row = rows.find(item => item.id === selected.id);
     const paper = papers.find(item => item.id === row?.paperId), link = links.find(item => item.paperId === row?.paperId);
     const revision = revisions.find(item => item.entityId === row?.id && item.version === selected.version);
-    if (!row || row.version !== selected.version || row.reviewState !== "ACCEPTED" || !paper || !link || !revision) {
+    if (!row || row.version !== selected.version || row.reviewState !== "ACCEPTED" || !paper || !link || !revision || !eligibility.get(row.paperId)?.eligible || evidenceSourceChanged(row.sourceSnapshot as Record<string, unknown>, paper, documents.find(document => document.paperId === row.paperId))) {
       throw AppError.conflict("Evidence changed or is no longer accepted. Review the current included sources");
     }
     return { id: row.id, version: row.version, revisionId: revision.id, paperId: row.paperId, projectPaperId: link.id,
@@ -115,6 +119,7 @@ export const projectSynthesisService = {
   },
   async generate(projectId: string, actorId: string, input: Pick<SaveSynthesis, "expectedVersion" | "evidence">) {
     const row = await withWorkspace(projectId, actorId, { write: true }, async context => {
+      if (context.project.aiDataPolicy === "DISABLED") throw AppError.forbidden("External AI processing is disabled by this project's security policy");
       const current = await latest(context.tx, context.project.id);
       expectWorkspaceVersion(current?.version ?? 0, input.expectedVersion);
       if (current && stored(current).status === "QUEUED") throw AppError.conflict("A synthesis is already queued");
@@ -147,11 +152,11 @@ export const projectSynthesisService = {
     });
     if (!input) return;
     let cacheHit = false;
-    const content = await cachedGenerateJSON<SynthesisContent>({ task: "extract", promptVersion: SYNTHESIS_PROMPT_VERSION,
+    const content = await withProjectAi(job.projectId, job.userId, () => cachedGenerateJSON<SynthesisContent>({ task: "extract", promptVersion: SYNTHESIS_PROMPT_VERSION,
       model: aiModel(), keyParts: { projectId: job.projectId, sources: input.value.sources },
       prompt: buildSynthesisPrompt(input.title, input.value.sources),
       validate: raw => { const parsed = synthesisContentSchema.parse(raw); assertSynthesisCitations(parsed, input.value.sources.length); return parsed; },
-      options: { system: SYNTHESIS_SYSTEM, temperature: 0, maxOutputTokens: 4096 }, onCacheHit: () => { cacheHit = true; } });
+      options: { system: SYNTHESIS_SYSTEM, temperature: 0, maxOutputTokens: 4096 }, onCacheHit: () => { cacheHit = true; } }));
     await withWorkspace(job.projectId, job.userId, { write: true }, async context => {
       const live = await latest(context.tx, context.project.id);
       // Duplicate delivery must not overwrite a human revision.
@@ -193,10 +198,10 @@ export const projectSynthesisService = {
     return withWorkspace(projectId, actorId, {}, async context => {
       const plan = await context.tx.researchPlan.findUnique({ where: { projectId: context.project.id } });
       const questions = (Array.isArray(plan?.questions) ? plan.questions : []) as unknown as Array<{ id: string; text: string; sourceGapId?: string; sourceGapVersion?: number; sourceEvidenceRevisionIds?: string[] }>;
-      const gaps = await context.tx.researchGap.findMany({ where: { projectId: context.project.id, id: { in: questions.flatMap(item => item.sourceGapId ? [item.sourceGapId] : []) } }, select: { id: true, title: true, version: true, assessmentStatus: true } });
+      const gaps = await context.tx.researchGap.findMany({ where: { projectId: context.project.id, id: { in: questions.flatMap(item => item.sourceGapId ? [item.sourceGapId] : []) } }, select: { id: true, title: true, version: true, assessmentStatus: true, closureStatus: true } });
       return questions.map(item => { const gap = gaps.find(g => g.id === item.sourceGapId); return { id: item.id, text: item.text, sourceGapId: item.sourceGapId,
         sourceGapVersion: item.sourceGapVersion, sourceGapTitle: gap?.title, evidenceCount: item.sourceEvidenceRevisionIds?.length ?? 0,
-        needsReview: Boolean(item.sourceGapId && (!gap || gap.version !== item.sourceGapVersion || gap.assessmentStatus !== "TEAM_SUPPORTED")) }; });
+        needsReview: Boolean(item.sourceGapId && (!gap || gap.version !== item.sourceGapVersion || gap.assessmentStatus !== "TEAM_SUPPORTED" || gap.closureStatus === "CLOSED")) }; });
     });
   },
 };

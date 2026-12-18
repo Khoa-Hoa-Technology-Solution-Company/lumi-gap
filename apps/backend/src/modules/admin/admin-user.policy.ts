@@ -1,18 +1,38 @@
 import type { SystemRole } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
 
-export type UserManagementAction = "UPDATE_PROFILE" | "UPDATE_ROLE" | "UPDATE_STATUS" | "REVOKE_SESSIONS";
+export type UserManagementAction =
+  | "UPDATE_PROFILE"
+  | "UPDATE_ROLE"
+  | "UPDATE_STATUS"
+  | "REVOKE_SESSIONS"
+  | "MANAGE_INVITATION"
+  | "ACCOUNT_RECOVERY"
+  | "REQUEST_EMAIL_CHANGE";
+
+function assertActiveAdminActor(actor: { systemRole: string; accountStatus?: string; isActive?: boolean }): void {
+  if (actor.systemRole !== "ADMIN") throw AppError.forbidden();
+  if (actor.accountStatus !== undefined && actor.accountStatus !== "ACTIVE") throw AppError.forbidden();
+  if (actor.isActive === false) throw AppError.forbidden();
+}
 
 export function assertCanCreateUser(
-  actor: { systemRole: string },
+  actor: { systemRole: string; accountStatus?: string; isActive?: boolean },
   requestedRole: SystemRole,
 ): void {
-  if (actor.systemRole === "ADMIN" && requestedRole === "USER") return;
+  assertActiveAdminActor(actor);
+  if (requestedRole === "USER") return;
   throw AppError.forbidden();
 }
 
+export function assertCanInviteAdmin(
+  actor: { systemRole: string; accountStatus?: string; isActive?: boolean },
+): void {
+  assertActiveAdminActor(actor);
+}
+
 export function assertCanManageUser(
-  actor: { id: string; systemRole: string },
+  actor: { id: string; systemRole: string; accountStatus?: string; isActive?: boolean },
   target: { id: string; systemRole: string },
   action: UserManagementAction,
 ): void {
@@ -20,7 +40,7 @@ export function assertCanManageUser(
     throw AppError.badRequest(`You cannot change your own ${action === "UPDATE_ROLE" ? "system role" : "account status"}`);
   }
 
-  if (actor.systemRole !== "ADMIN") throw AppError.forbidden();
+  assertActiveAdminActor(actor);
 }
 
 export function legacyRole(systemRole: SystemRole): "admin" | "user" {

@@ -5,6 +5,7 @@
   flex-wrap: wrap;
 }
 .coord-chat-tools { flex-shrink: 0; }
+.coord-chat-tools--bar { justify-content: flex-end; margin-bottom: 10px; }
 .coord-chat-tools button, .coord-chat-tool-heading button { gap: 6px; }
 .coord-chat-tools button[aria-pressed="true"] {
   color: var(--coord-accent);

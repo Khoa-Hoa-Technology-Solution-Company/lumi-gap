@@ -1,4 +1,4 @@
-import { createProjectFixture } from "../../../test-utils/project-fixture.js";
+import { createProjectFixture, purgeProjectFixture } from "../../../test-utils/project-fixture.js";
 import { forumCitationToken, forumCitationPaperIds } from "@trend/shared-types";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import express, { type NextFunction, type Request, type Response } from "express";
@@ -82,10 +82,10 @@ describe.sequential("research forum persistence and authorization", () => {
     }
     if (corpusId) await prisma.corpusPaper.deleteMany({ where: { corpusId } });
     await prisma.projectActivity.deleteMany({ where: { projectId: { in: [publicProjectId, privateProjectId].filter(Boolean) } } });
-    await prisma.projectPaper.deleteMany({ where: { projectId: { in: [publicProjectId, privateProjectId].filter(Boolean) } } });
+
     if (gapId) await prisma.researchGap.deleteMany({ where: { id: gapId } });
     if (corpusId) await prisma.literatureCorpus.deleteMany({ where: { id: corpusId } });
-    await prisma.project.deleteMany({ where: { id: { in: [publicProjectId, privateProjectId].filter(Boolean) } } });
+    for (const id of [publicProjectId, privateProjectId].filter(Boolean)) await purgeProjectFixture(id);
     if (paperId) await prisma.paperAuthor.deleteMany({ where: { paperId } });
     if (citationSecondPaperId) await prisma.paper.deleteMany({ where: { id: citationSecondPaperId } });
     if (paperId) await prisma.paper.deleteMany({ where: { id: paperId } });
@@ -110,7 +110,7 @@ describe.sequential("research forum persistence and authorization", () => {
   it("allocates readable collision-safe slugs, retains aliases and keeps URLs stable on edits", async () => {
     const title = `Readable collision ${marker}`;
     const before = await getPrisma().community.findUniqueOrThrow({ where: { id: communityId } });
-    const topics = await Promise.all([1, 2].map(() => forumService.createPost({ communityId, title, content: "Concurrent submissions" }, authorId)));
+    const topics = await Promise.all([1, 2].map((index) => forumService.createPost({ communityId, title, content: `Concurrent submissions ${index}` }, authorId)));
     postIds.push(...topics.map((topic) => topic.id));
     const base = topics.map((topic) => topic.publicSlug!).sort((a, b) => a.length - b.length);
     expect(base[1]).toBe(`${base[0]}-2`);
@@ -166,8 +166,8 @@ describe.sequential("research forum persistence and authorization", () => {
   });
 
   it("does not use a now-private academic context as the reason for a recommendation", async () => {
-    const source = await forumService.createPost({ communityId, title: "Public source about methodological limitations", linkedResearchGapId: gapId, linkedProjectId: publicProjectId, content: "Source" }, authorId);
-    const candidate = await forumService.createPost({ communityId, title: "A different public source", linkedResearchGapId: gapId, content: "Candidate" }, authorId);
+    const source = await forumService.createPost({ communityId, title: "Public source about methodological limitations", linkedResearchGapId: gapId, linkedProjectId: publicProjectId, content: `Source ${marker}` }, authorId);
+    const candidate = await forumService.createPost({ communityId, title: "A different public source", linkedResearchGapId: gapId, content: `Candidate ${marker}` }, authorId);
     postIds.push(source.id, candidate.id);
     try {
       await getPrisma().researchGap.update({ where: { id: gapId }, data: { forumShareable: false } });
@@ -182,23 +182,16 @@ describe.sequential("research forum persistence and authorization", () => {
     }
   });
 
-  it("filters private/archived recommendations and protects discovery source aliases", async () => {
+  it("filters archived recommendations", async () => {
     const tag = `privacy-${marker}`;
-    const source = await getPrisma().forumPost.create({ data: { authorId, title: "Private recommendation boundary source", tags: [tag], body: "Legacy public source" } });
-    const related = await forumService.createPost({ communityId, title: "Restricted recommendation candidate", tags: [tag], content: "Member-only" }, authorId);
+    const source = await getPrisma().forumPost.create({ data: { authorId, title: "Archived recommendation boundary source", tags: [tag], body: "Legacy public source" } });
+    const related = await forumService.createPost({ communityId, title: "Archived recommendation candidate", tags: [tag], content: "Category content" }, authorId);
     postIds.push(source.id, related.id);
-    const alias = `restricted-${marker}-000000000000`;
-    await getPrisma().forumPost.update({ where: { id: related.id }, data: { publicSlugAliases: [alias] } });
     try {
-      await getPrisma().community.update({ where: { id: communityId }, data: { visibility: "private", isForumCategory: false } });
-      expect((await forumService.postDiscovery(source.id)).related.map((topic) => topic.id)).not.toContain(related.id);
-      expect((await forumService.postDiscovery(source.id, outsiderId, "user")).related.map((topic) => topic.id)).not.toContain(related.id);
-      expect((await forumService.postDiscovery(source.id, authorId, "user")).related.map((topic) => topic.id)).not.toContain(related.id);
-      expect((await forumService.postDiscovery(source.id, adminId, "admin")).related.map((topic) => topic.id)).not.toContain(related.id);
-      for (const locator of [related.id, related.publicSlug!, alias]) await expect(forumService.postDiscovery(locator)).rejects.toMatchObject({ statusCode: 403 });
+      expect((await forumService.postDiscovery(source.id, outsiderId, "user")).related.map((topic) => topic.id)).toContain(related.id);
       await getPrisma().community.update({ where: { id: communityId }, data: { status: "ARCHIVED" } });
       expect((await forumService.postDiscovery(source.id, adminId, "admin")).related.map((topic) => topic.id)).not.toContain(related.id);
-    } finally { await getPrisma().community.update({ where: { id: communityId }, data: { visibility: "public", status: "ACTIVE", isForumCategory: true } }); }
+    } finally { await getPrisma().community.update({ where: { id: communityId }, data: { status: "ACTIVE" } }); }
   });
 
   it("persists all four thread types and rejects private research context", async () => {
@@ -228,7 +221,7 @@ describe.sequential("research forum persistence and authorization", () => {
     const discussion = await forumService.createPost({ communityId, type: "RESEARCH_GAP_DISCUSSION", title: "Could a newer paper challenge this gap?", content: "Please review newer literature before changing the gap.", linkedResearchGapId: gapId }, authorId);
     postIds.push(discussion.id);
     const response = await forumService.addComment(discussion.id, { content: "This paper may be relevant, but it needs formal screening.", references: [{ paperId }] }, responderId);
-    await forumService.vote("post", discussion.id, 1, responderId, "user");
+    await forumService.react("post", discussion.id, "LIKE", true, responderId, "user");
 
     const activity = await forumService.gapDiscussionContext(gapId, authorId, "user");
     expect(activity.summary.threadCount).toBeGreaterThanOrEqual(1);
@@ -245,7 +238,17 @@ describe.sequential("research forum persistence and authorization", () => {
     await expect(forumService.reviewCitationAsEvidence(gapId, { referenceId: citation!.id!, projectId: publicProjectId, relation: "COUNTER", confirmRelation: true, explanation: "This should not skip screening." }, authorId)).resolves.toMatchObject({ status: "PAPER_ADDED_TO_PROJECT" });
     expect(await getPrisma().gapEvidenceRecord.count({ where: { gapId } })).toBe(0);
 
-    await expect(forumService.reviewCitationAsEvidence(gapId, { referenceId: citation!.id!, projectId: publicProjectId, screeningStatus: "INCLUDED", relation: "COUNTER", confirmRelation: true, explanation: "The paper is included, but extraction must happen first." }, authorId)).resolves.toMatchObject({ status: "EVIDENCE_EXTRACTION_REQUIRED" });
+    // The forum cannot bypass screening: once the paper has a screening round, a screeningStatus sent here is ignored.
+    await expect(forumService.reviewCitationAsEvidence(gapId, { referenceId: citation!.id!, projectId: publicProjectId, screeningStatus: "INCLUDED", relation: "COUNTER", confirmRelation: true, explanation: "The forum must not include the paper on its own." }, authorId)).resolves.toMatchObject({ status: "SCREENING_REQUIRED" });
+    expect(await getPrisma().gapEvidenceRecord.count({ where: { gapId } })).toBe(0);
+
+    // Simulate the screening workflow finalizing the paper; each gate below is checked against that outcome.
+    const setScreening = (screeningStatus: "INCLUDED" | "EXCLUDED" | "UNDECIDED") => getPrisma().projectPaper.update({
+      where: { projectId_paperId: { projectId: publicProjectId, paperId } },
+      data: { screeningStatus },
+    });
+    await setScreening("INCLUDED");
+    await expect(forumService.reviewCitationAsEvidence(gapId, { referenceId: citation!.id!, projectId: publicProjectId, relation: "COUNTER", confirmRelation: true, explanation: "The paper is included, but extraction must happen first." }, authorId)).resolves.toMatchObject({ status: "EVIDENCE_EXTRACTION_REQUIRED" });
     expect(await getPrisma().gapEvidenceRecord.count({ where: { gapId } })).toBe(0);
 
     const projectPaper = await getPrisma().projectPaper.findUniqueOrThrow({ where: { projectId_paperId: { projectId: publicProjectId, paperId } } });
@@ -279,6 +282,7 @@ describe.sequential("research forum persistence and authorization", () => {
     }, authorId)).resolves.toMatchObject({ status: "EVIDENCE_SELECTION_REQUIRED" });
     expect(await getPrisma().gapEvidenceRecord.count({ where: { gapId } })).toBe(0);
 
+    await setScreening("EXCLUDED");
     await expect(forumService.reviewCitationAsEvidence(gapId, {
       referenceId: citation!.id!,
       projectId: publicProjectId,
@@ -291,6 +295,7 @@ describe.sequential("research forum persistence and authorization", () => {
     }, authorId)).resolves.toMatchObject({ status: "SCREENING_REQUIRED" });
     expect(await getPrisma().gapEvidenceRecord.count({ where: { gapId } })).toBe(0);
 
+    await setScreening("UNDECIDED");
     await expect(forumService.reviewCitationAsEvidence(gapId, {
       referenceId: citation!.id!,
       projectId: publicProjectId,
@@ -302,6 +307,7 @@ describe.sequential("research forum persistence and authorization", () => {
     }, authorId)).resolves.toMatchObject({ status: "SCREENING_REQUIRED" });
     expect(await getPrisma().gapEvidenceRecord.count({ where: { gapId } })).toBe(0);
 
+    await setScreening("INCLUDED");
     await expect(forumService.reviewCitationAsEvidence(gapId, {
       referenceId: citation!.id!,
       projectId: publicProjectId,
@@ -374,13 +380,6 @@ describe.sequential("research forum persistence and authorization", () => {
     expect(removed.reactors.DISAGREE).toBeUndefined();
     expect(await getPrisma().gapEvidenceRecord.count({ where: { gapId } })).toBe(evidenceBefore);
     expect(await getPrisma().researchGap.findUniqueOrThrow({ where: { id: gapId } })).toMatchObject({ confidence: gapBefore.confidence, validationStatus: gapBefore.validationStatus });
-    await getPrisma().community.update({ where: { id: communityId }, data: { visibility: "private", isForumCategory: false } });
-    try {
-      await expect(forumService.react("post", topic.id, "LOVE", true, outsiderId, "user")).rejects.toMatchObject({ statusCode: 403 });
-      await expect(forumService.react("comment", response.id, "LOVE", true, outsiderId, "user")).rejects.toMatchObject({ statusCode: 403 });
-    } finally {
-      await getPrisma().community.update({ where: { id: communityId }, data: { visibility: "public", isForumCategory: true } });
-    }
     await forumService.moderateComment(response.id, "RESPONSE_HIDDEN", "Policy review", adminId, "admin");
     await expect(forumService.react("comment", response.id, "LOVE", true, authorId, "user")).rejects.toMatchObject({ statusCode: 404 });
     await forumService.moderatePost(topic.id, "THREAD_HIDDEN", "Policy review", adminId, "admin");
@@ -408,9 +407,11 @@ describe.sequential("research forum persistence and authorization", () => {
     const question = await forumService.createPost({ communityId, type: "QUESTION", title: "Question lifecycle", content: "Please cite evidence" }, authorId);
     postIds.push(question.id);
     const response = await forumService.addComment(question.id, { content: "A focused answer" }, responderId);
-    await forumService.vote("comment", response.id, 1, authorId, "user");
-    await forumService.vote("comment", response.id, 1, authorId, "user");
-    expect(await getPrisma().forumVote.count({ where: { commentId: response.id, userId: authorId } })).toBe(1);
+    // A repeated LIKE is one reaction, and the stored Helpful count follows it.
+    await forumService.react("comment", response.id, "LIKE", true, authorId, "user");
+    await forumService.react("comment", response.id, "LIKE", true, authorId, "user");
+    expect(await getPrisma().forumReaction.count({ where: { targetType: "comment", targetId: response.id, userId: authorId } })).toBe(1);
+    expect((await getPrisma().forumComment.findUniqueOrThrow({ where: { id: response.id } })).voteScore).toBe(1);
     await forumService.react("comment", response.id, "INSIGHTFUL", true, authorId, "user");
     const reacted = await forumService.getPost(question.id, authorId, "user");
     const listedResponse = (await forumService.listComments(question.id, 1, 20, authorId, "user")).data.find((item) => item.id === response.id);
@@ -459,7 +460,10 @@ describe.sequential("research forum persistence and authorization", () => {
     expect(await prisma.notification.findFirst({ where: { targetUuid: topic.id, userId: authorId }, orderBy: { createdAt: "desc" } })).toMatchObject({ type: "FORUM_REPLY_CREATED" });
     const listed = await forumService.listComments(topic.id, 1, 100, authorId, "user");
     expect(listed.data.map((comment) => comment.id)).toEqual([parent.id, child.id, reply.id]);
-    await forumService.vote("comment", reply.id, 1, authorId, "user");
+    await forumService.react("comment", reply.id, "LIKE", true, authorId, "user");
+    expect((await forumService.listComments(topic.id, 1, 100)).data[2].helpfulCount).toBe(1);
+    // The author's own LIKE never raises the count.
+    await forumService.react("comment", reply.id, "LIKE", true, responderId, "user");
     expect((await forumService.listComments(topic.id, 1, 100)).data[2].helpfulCount).toBe(1);
     expect((await forumService.getPost(topic.id)).helpfulCount).toBe(0);
   });
@@ -534,8 +538,8 @@ describe.sequential("research forum persistence and authorization", () => {
     await forumService.addComment(discussion.id, { content: "Second response" }, adminId);
     const third = await forumService.addComment(discussion.id, { content: "Additional methodological point" }, responderId);
     await forumService.moderateComment(third.id, "RESPONSE_HIDDEN", "Repeated argument", adminId, "admin");
-    await forumService.vote("post", discussion.id, 1, responderId, "user");
-    await forumService.vote("comment", (await forumService.listComments(discussion.id, 1, 20, responderId, "user")).data[0].id, 1, adminId, "admin");
+    await forumService.react("post", discussion.id, "LIKE", true, responderId, "user");
+    await forumService.react("comment", (await forumService.listComments(discussion.id, 1, 20, responderId, "user")).data[0].id, "LIKE", true, adminId, "admin");
 
     const first = await forumService.getPost(discussion.id, responderId, "user", "test-viewer");
     const second = await forumService.getPost(discussion.id, responderId, "user", "test-viewer");
@@ -550,7 +554,7 @@ describe.sequential("research forum persistence and authorization", () => {
     expect(listed.content).toBe(content.slice(0, 240));
     expect(first.content).toBe(content);
     const activityBeforeVote = listed.lastActivityAt;
-    await forumService.vote("post", discussion.id, 1, adminId, "admin");
+    await forumService.react("post", discussion.id, "LIKE", true, adminId, "admin");
     const afterVote = (await forumService.listPosts({ query: "Metrics semantics" }, 1, 10, authorId, "user")).data[0];
     expect(afterVote.lastActivityAt).toEqual(activityBeforeVote);
   });
@@ -609,15 +613,11 @@ describe.sequential("research forum persistence and authorization", () => {
       expect(pages[0]!.meta).toMatchObject({ total: 7, totalPages: 3 });
       expect((await forumService.reactionPeople("comment", visible.id, undefined)).counts.CURIOUS).toBe(1);
       await expect(forumService.reactionPeople("comment", hidden.id, undefined)).rejects.toMatchObject({ statusCode: 404 });
-      await prisma.community.update({ where: { id: communityId }, data: { visibility: "private", isForumCategory: false } });
-      await expect(forumService.reactionPeople("topic", topic.id, undefined)).rejects.toMatchObject({ statusCode: 403 });
-      await expect(forumService.recentViews(topic.publicSlug!)).rejects.toMatchObject({ statusCode: 403 });
       expect((await forumService.reactionPeople("topic", topic.id, undefined, 1, 20, authorId, "user")).meta.total).toBe(9);
       await forumService.moderatePost(topic.id, "THREAD_HIDDEN", "Policy review", adminId, "admin");
       await expect(forumService.recentViews(topic.id, adminId, "admin")).rejects.toMatchObject({ statusCode: 404 });
       await expect(forumService.reactionPeople("topic", topic.id, undefined, 1, 20, adminId, "admin")).rejects.toMatchObject({ statusCode: 404 });
     } finally {
-      await prisma.community.update({ where: { id: communityId }, data: { visibility: "public", isForumCategory: true } });
       await prisma.forumReaction.deleteMany({ where: { userId: { in: users.map((user) => user.id) } } });
       await prisma.user.deleteMany({ where: { id: { in: users.map((user) => user.id) } } });
     }
@@ -660,7 +660,7 @@ describe.sequential("research forum persistence and authorization", () => {
     const list = () => forumService.listPosts({ query: `Activity sorting ${marker}` }, 1, 10);
     const before = (await list()).data;
     expect(before[0].id).toBe(old.id);
-    await forumService.vote("comment", reply.id, 1, authorId, "user");
+    await forumService.react("comment", reply.id, "LIKE", true, authorId, "user");
     const after = (await list()).data;
     expect(after.map((post) => post.id)).toEqual(before.map((post) => post.id));
     expect(after[0].lastActivityAt).toEqual(before[0].lastActivityAt);
@@ -676,7 +676,7 @@ describe.sequential("research forum persistence and authorization", () => {
     const types = ["QUESTION", "DISCUSSION", "PAPER_DISCUSSION", "RESEARCH_GAP_DISCUSSION"] as const;
     const ids: string[] = [];
     for (const type of types) {
-      const topic = await forumService.createPost({ communityId, type, title: `${query} ${type}`, content: "Opening topic, not a reply", linkedPaperId: type === "PAPER_DISCUSSION" ? paperId : undefined, linkedResearchGapId: type === "RESEARCH_GAP_DISCUSSION" ? gapId : undefined }, authorId);
+      const topic = await forumService.createPost({ communityId, type, title: `${query} ${type}`, content: `Opening topic, not a reply ${type}`, linkedPaperId: type === "PAPER_DISCUSSION" ? paperId : undefined, linkedResearchGapId: type === "RESEARCH_GAP_DISCUSSION" ? gapId : undefined }, authorId);
       postIds.push(topic.id); ids.push(topic.id);
     }
     const byId = await forumService.listPosts({ communityId, query, sort: "unanswered" }, 1, 20);
@@ -759,45 +759,18 @@ describe.sequential("research forum persistence and authorization", () => {
     expect(await forumService.getPost(topic.id)).toMatchObject({ readingTimeMinutes: 2, likeCount: 0 });
   });
 
-  it("does not leak private or archived communities through discovery, any feed, search or a slug", async () => {
+  it("does not leak archived categories through discovery, any feed, search or a slug", async () => {
     const prisma = getPrisma();
     const community = await prisma.community.findUniqueOrThrow({ where: { id: communityId } });
-    const query = `Sidebar private ${marker}`;
-    const topic = await forumService.createPost({ communityId, title: query, content: "Private scope" }, authorId);
+    const query = `Sidebar archived ${marker}`;
+    const topic = await forumService.createPost({ communityId, title: query, content: "Archived scope" }, authorId);
     postIds.push(topic.id);
-    await forumService.follow(topic.id, outsiderId, true);
-    await prisma.community.update({ where: { id: communityId }, data: { visibility: "private", isForumCategory: false } });
+    await prisma.community.update({ where: { id: communityId }, data: { status: "ARCHIVED" } });
     try {
-      for (const sort of ["latest", "popular", "unanswered", "following"] as const) {
-        expect((await forumService.listPosts({ query, sort }, 1, 20, outsiderId, "user")).data).toEqual([]);
-        expect((await forumService.listPosts({ query, sort }, 1, 20)).data).toEqual([]);
-      }
-      await expect(forumService.listPosts({ communityId: community.slug }, 1, 20, outsiderId, "user")).rejects.toMatchObject({ statusCode: 404 });
-      await expect(forumService.follow(topic.id, outsiderId, true)).rejects.toMatchObject({ statusCode: 403 });
-      await expect(forumService.follow(topic.id, outsiderId, true, "admin")).resolves.toEqual({ following: true });
-      expect((await listCommunities(undefined, 1, 100)).data.some((row) => row.id === communityId)).toBe(false);
-      expect((await listCommunities(outsiderId, 1, 100, "user")).data.some((row) => row.id === communityId)).toBe(false);
-      expect((await listCommunities(authorId, 1, 100, "user")).data.some((row) => row.id === communityId)).toBe(true);
-      await prisma.community.update({ where: { id: communityId }, data: { status: "ARCHIVED" } });
       expect((await forumService.listPosts({ query }, 1, 20, authorId, "user")).data).toEqual([]);
       await expect(forumService.listPosts({ communityId: community.slug }, 1, 20, adminId, "admin")).rejects.toMatchObject({ statusCode: 404 });
       expect((await listCommunities(adminId, 1, 100, "admin", true)).data.some((row) => row.id === communityId)).toBe(false);
-    } finally { await prisma.community.update({ where: { id: communityId }, data: { status: "ACTIVE", visibility: "public", isForumCategory: true } }); }
-  });
-
-  it("fails closed on an unknown community visibility instead of exposing its posts", async () => {
-    const prisma = getPrisma();
-    const topic = await forumService.createPost({ communityId, title: `Unknown visibility ${marker}`, content: "Scope check" }, authorId);
-    postIds.push(topic.id);
-    await prisma.$executeRaw`UPDATE communities SET is_forum_category = false, visibility = 'weird' WHERE id = ${communityId}::uuid`;
-    try {
-      await expect(forumService.getPost(topic.id, outsiderId, "user")).rejects.toMatchObject({ statusCode: 403 });
-      // A non-category community is not addressable as a forum category, so listing must not surface its posts either.
-      const query = `Unknown visibility ${marker}`;
-      expect((await forumService.listPosts({ query }, 1, 20, outsiderId, "user")).data).toEqual([]);
-      expect((await forumService.listPosts({ query }, 1, 20)).data).toEqual([]);
-      expect((await forumService.getPost(topic.id, authorId, "user")).id).toBe(topic.id);
-    } finally { await prisma.community.update({ where: { id: communityId }, data: { visibility: "public", isForumCategory: true } }); }
+    } finally { await prisma.community.update({ where: { id: communityId }, data: { status: "ACTIVE" } }); }
   });
 
   it("ranks Popular by existing engagement deterministically without evidence/confidence inputs", async () => {
@@ -838,25 +811,14 @@ describe.sequential("research forum persistence and authorization", () => {
     expect(await prisma.forumPostView.count({ where: { postId: topic.id } })).toBe(2);
   });
 
-  it("does not expose or count unauthorized private and hidden topic reads", async () => {
+  it("does not expose or count hidden topic reads", async () => {
     const prisma = getPrisma();
-    const topic = await forumService.createPost({ communityId, title: `Private metrics ${marker}`, content: "Private root" }, authorId);
+    const topic = await forumService.createPost({ communityId, title: `Hidden metrics ${marker}`, content: "Root" }, authorId);
     postIds.push(topic.id);
-    const reply = await forumService.addComment(topic.id, { content: "Private response history" }, responderId);
-    await forumService.updatePost(topic.id, { content: "Updated private root" }, authorId);
-    await forumService.updateComment(reply.id, { content: "Updated private reply" }, responderId);
-    await prisma.community.update({ where: { id: communityId }, data: { visibility: "private", isForumCategory: false } });
-    try {
-      await expect(forumService.getPost(topic.id, undefined, undefined, "anon:forbidden")).rejects.toMatchObject({ statusCode: 403 });
-      await expect(forumService.getPost(topic.id, outsiderId, "user", "user:forbidden")).rejects.toMatchObject({ statusCode: 403 });
-      expect((await forumService.listPosts({ query: `Private metrics ${marker}` }, 1, 10)).data).toHaveLength(0);
-      expect(await prisma.forumPostView.count({ where: { postId: topic.id } })).toBe(0);
-      await expect(forumService.listPostRevisions(topic.id)).rejects.toMatchObject({ statusCode: 403 });
-      await expect(forumService.listCommentRevisions(reply.id, outsiderId, "user")).rejects.toMatchObject({ statusCode: 403 });
-      expect(await forumService.listCommentRevisions(reply.id, responderId, "user")).toHaveLength(1);
-    } finally {
-      await prisma.community.update({ where: { id: communityId }, data: { visibility: "public", isForumCategory: true } });
-    }
+    const reply = await forumService.addComment(topic.id, { content: "Response history" }, responderId);
+    await forumService.updatePost(topic.id, { content: "Updated root" }, authorId);
+    await forumService.updateComment(reply.id, { content: "Updated reply" }, responderId);
+    expect(await forumService.listCommentRevisions(reply.id, responderId, "user")).toHaveLength(1);
     await forumService.moderatePost(topic.id, "THREAD_HIDDEN", "Policy review", adminId, "admin");
     await expect(forumService.getPost(topic.id, undefined, undefined, "anon:forbidden")).rejects.toMatchObject({ statusCode: 404 });
     expect((await prisma.forumPost.findUniqueOrThrow({ where: { id: topic.id } })).viewCount).toBe(0);
@@ -1018,16 +980,6 @@ describe.sequential("research forum persistence and authorization", () => {
         expect((await fetch(`${base}/${invalid}/discovery`)).status).toBe(400);
       }
       // Slugs use exactly the same visibility boundary as UUIDs.
-      await getPrisma().community.update({ where: { id: communityId }, data: { visibility: "private", isForumCategory: false } });
-      try {
-        for (const locator of [topic.id, topic.publicSlug]) {
-          expect((await fetch(`${base}/${locator}`)).status).toBe(403);
-          expect((await fetch(`${base}/${locator}/views`)).status).toBe(403);
-          expect((await fetch(`${base}/${locator}/reactions?scope=topic`)).status).toBe(403);
-          expect((await fetch(`${base}/${locator}/comments`)).status).toBe(403);
-          expect((await fetch(`${base}/${locator}/discovery`)).status).toBe(403);
-        }
-      } finally { await getPrisma().community.update({ where: { id: communityId }, data: { visibility: "public", isForumCategory: true } }); }
       await forumService.moderatePost(topic.id, "THREAD_HIDDEN", "Policy review", adminId, "admin");
       expect((await fetch(`${base}/${topic.id}`, { headers: { Cookie: cookie.split(";")[0] } })).status).toBe(404);
       expect((await fetch(`${base}/${topic.publicSlug}`)).status).toBe(404);
@@ -1188,10 +1140,18 @@ describe.sequential("research forum persistence and authorization", () => {
     expect(report).toBeTruthy();
     await expect(forumService.moderatePost(post.id, "THREAD_HIDDEN", "Member cannot hide", authorId, "user")).rejects.toMatchObject({ statusCode: 403 });
     await forumService.moderatePost(post.id, "THREAD_HIDDEN", "Confirmed spam", adminId, "admin");
-    await forumService.reviewReport(report!.id, { status: "resolved", moderationNote: "Spam removed" }, adminId, "admin");
+    // Hiding the discussion is the decision on its report, so the report is resolved with it.
+    expect(await getPrisma().contentReport.findFirstOrThrow({ where: { postId: post.id, commentId: null } })).toMatchObject({ status: "resolved", reviewedById: adminId, resolutionNote: "Confirmed spam" });
+    await expect(forumService.reviewReport(report!.id, { status: "resolved", moderationNote: "Spam removed" }, adminId, "admin")).rejects.toMatchObject({ statusCode: 409 });
+    // A report decided without touching the content is still resolved through the review endpoint.
+    const other = await forumService.createPost({ communityId, title: "Moderation review target", content: "Forum policy review" }, authorId);
+    postIds.push(other.id);
+    await forumService.report("post", other.id, { reason: "OFF_TOPIC" }, responderId);
+    const otherReport = (await forumService.listReports(undefined, "open", adminId, "admin")).find((item) => item.postId === other.id);
+    await forumService.reviewReport(otherReport!.id, { status: "resolved", moderationNote: "Reviewed in context" }, adminId, "admin");
     const history = await forumService.listModerationActions(undefined, adminId, "admin");
     expect(history.some((action) => action.action === "THREAD_HIDDEN" && action.targetId === post.id)).toBe(true);
-    expect(history.some((action) => action.action === "REPORT_RESOLVED" && action.targetId === report!.id)).toBe(true);
+    expect(history.some((action) => action.action === "REPORT_RESOLVED" && action.targetId === otherReport!.id)).toBe(true);
   });
   it("persists scholarly citation links in body order with authoritative metadata and removes deleted references", async () => {
     const prisma = getPrisma();

@@ -1,6 +1,7 @@
 import type { ProjectActivityType } from "@trend/shared-types";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
+import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
 
 export interface RecordProjectActivityInput {
   projectId: string;
@@ -38,10 +39,11 @@ export const projectActivityService = {
           select: { id: true, legacyMongoId: true, fullName: true, avatarUrl: true },
         })
       : [];
+    const avatarById = await resolveCanonicalAvatarMap(actors, { authenticatedViewer: true });
     const actorById = new Map(actors.map((actor) => [actor.id, {
       _id: publicDatabaseId(actor),
       fullName: actor.fullName,
-      avatarUrl: actor.avatarUrl ?? undefined,
+      avatarUrl: avatarById.get(actor.id),
     }]));
     return rows.map((row) => ({
       id: row.id,

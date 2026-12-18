@@ -3,8 +3,9 @@ import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { Activity, ArrowLeft, BadgeCheck, BookOpen, CheckCircle2, Heart, List, MessageSquare, Reply, Settings2, UserRound } from "lucide-react";
 import type { ForumActivityFilter, PublicForumActivityItem } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
+import { AvatarImage } from "@/components/ui/user-avatar";
 import { academicProfileApi } from "@/features/academic-profile/api/academic-profile.api";
-import { useAcademicAvatar, useAcademicCover, usePublicAcademicProfile, usePublicAcademicProfileByHandle } from "@/features/academic-profile/hooks/use-academic-profile";
+import { useAcademicCover, usePublicAcademicProfile, usePublicAcademicProfileByHandle } from "@/features/academic-profile/hooks/use-academic-profile";
 import { stripMarkdown } from "@/features/forum/utils/forum-helpers";
 import { FORUM_REACTIONS } from "@/features/forum/utils/forum-reactions";
 import { useAuthStore } from "@/stores/auth-store";
@@ -48,7 +49,6 @@ export function ForumActivityPage({ summary = false }: { summary?: boolean }) {
   const byId = usePublicAcademicProfile(handle ? "" : userId);
   const profileQuery = handle ? byHandle : byId;
   const profile = profileQuery.data;
-  const avatar = useAcademicAvatar(profile?.avatarUrl);
   const cover = useAcademicCover(profile?.coverUrl);
   const selectedFilter = filters.find((entry) => entry.value === searchParams.get("filter"))?.value ?? "all";
   const rawPage = Number(searchParams.get("page") ?? 1);
@@ -81,7 +81,7 @@ export function ForumActivityPage({ summary = false }: { summary?: boolean }) {
           {cover ? <img src={cover} alt="" /> : <BookOpen aria-hidden="true" />}
         </div>
         <div className="profile-forum-identity">
-          <div className="profile-forum-avatar">{avatar ? <img src={avatar} alt={profile.displayName} /> : <span>{profile.displayName.split(/\s+/).slice(0, 2).map((word) => word[0]).join("")}</span>}</div>
+          <div className="profile-forum-avatar"><AvatarImage src={profile.avatarUrl} alt={profile.displayName} fallback={<span>{profile.displayName.split(/\s+/).slice(0, 2).map((word) => word[0]).join("")}</span>} /></div>
           <div className="min-w-0 flex-1">
             <h1>{profile.displayName}{profile.verificationStatus === "VERIFIED" ? <BadgeCheck className="h-5 w-5 text-emerald-600" aria-label={t("Academic identity verified")} /> : null}</h1>
             {profile.publicHandle ? <p className="profile-forum-handle">@{profile.publicHandle}</p> : null}

@@ -7,7 +7,14 @@ import { withWorkspace, workspaceEvent, expectWorkspaceVersion, jsonSnapshot, wo
 import { evidenceItem, researchPaper, reviewEvidenceInContext, discoveryEvidenceIsCurrent } from "./project-evidence.service.js";
 
 import { recordGapPacket } from "./gap-revision.js";
+import { feasibilitySummary, feasibilitySummaries } from "./feasibility-summary.js";
+import { assertFeasibleForSupport, distinctPaperCount } from "./literature.rules.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
+import { importedGapSource, importGapCandidateWithSources } from "./project-gap-import.js";
+import { effectiveMentorAccess } from "./mentor-access.service.js";
+import { assertGapNotClosed, clearGapClosure, gapScopeHash, WITNESS_EVIDENCE_TYPE } from "../gap-closure/closure-scope.js";
+import { validationAfterLinkingEvidence } from "../gaps/gap-revision-request.js";
 
 export async function projectGap(context: WorkspaceContext, id: string) {
   const row = await context.tx.researchGap.findFirst({ where: { ...workspaceId(id), projectId: context.project.id } });
@@ -30,7 +37,20 @@ async function eligibleEvidence(context: WorkspaceContext, gapId: string) {
   if (links.some(link => link.evidenceItemId && !checked.some(item => item.id === link.id))) throw AppError.conflict("A linked extraction changed. Review and relink all current evidence revisions");
   return checked;
 }
+/** Links one human-accepted extraction (exact revision) to a gap. The caller bumps the gap version and records packets. */
+export async function linkEvidenceInContext(context: WorkspaceContext, gapId: string, item: Awaited<ReturnType<typeof evidenceItem>>, kind: "SUPPORTING" | "COUNTER", explanation: string) {
+  const source = await researchPaper(context, item.paperId);
+  if (item.reviewState !== "ACCEPTED" || source.screeningStatus !== "INCLUDED") throw AppError.badRequest("Link a human-reviewed extraction from an included project paper");
+  const revision = await context.tx.projectWorkspaceRevision.findFirst({ where: { projectId: context.project.id, entityKind: "EXTRACTION", entityId: item.id, version: item.version } });
+  if (!revision) throw AppError.conflict("The accepted evidence revision is unavailable");
+  const evidenceType = `EXTRACTION:${item.id}`;
+  const values = { evidenceItemId: item.id, evidenceRevisionId: revision.id, excerpt: item.quotation || item.claim, sourceLocation: item.locator || "Human interpretation, see source", projectPaperId: source.id, explanation, addedById: context.actorId };
+  const link = await context.tx.gapEvidenceRecord.upsert({ where: { gapId_paperId_evidenceKind_evidenceType: { gapId, paperId: item.paperId, evidenceKind: kind, evidenceType } }, create: { ...values, gapId, paperId: item.paperId, evidenceKind: kind, evidenceType }, update: values });
+  await context.tx.researchGapPaper.upsert({ where: { gapId_paperId_kind: { gapId, paperId: item.paperId, kind: kind === "SUPPORTING" ? "supporting" : "evidence" } }, create: { gapId, paperId: item.paperId, kind: kind === "SUPPORTING" ? "supporting" : "evidence", position: 0 }, update: {} });
+  return { link, revision };
+}
 export const projectGapResearchService = {
+  importCandidate: importGapCandidateWithSources,
   async guidance(projectId: string, actorId: string, gapId: string, input: { note: string; expectedVersion: number; clientKey: string }) {
     return withWorkspace(projectId, actorId, { write: true, mentor: true }, async context => {
       const gap = await projectGap(context, gapId);
@@ -43,14 +63,21 @@ export const projectGapResearchService = {
       expectWorkspaceVersion(gap.version, input.expectedVersion);
       await captureGapRevision(context, gap.id);
       const note = await workspaceEvent(context, "MENTOR_GUIDANCE", "GAP", gap.id, { note: input.note, gapVersion: gap.version, attribution: context.role ? "TEAM" : "MENTOR", clientKey: input.clientKey });
-      const recipients = context.role ? (await context.tx.mentorRelationship.findMany({ where: { projectId: context.project.id, status: "ACTIVE" }, select: { mentorUserId: true } })).map(row => row.mentorUserId) : [context.project.ownerId];
-      for (const userId of new Set(recipients.filter(id => id !== context.actorId))) await notificationService.create({ userId, type: context.role ? "PROJECT_WORKSPACE_GAP_GUIDANCE" : "PROJECT_WORKSPACE_MENTOR_FEEDBACK", title: "Research feedback", message: "A gap candidate has a new feedback request or comment.", targetKind: "project", targetId: context.project.id, eventKey: `WORKSPACE:GAP_GUIDANCE:${note.id}:${userId}`, emailStatus: "SKIPPED" }, context.tx);
+      // Legacy notes remain in history. Never broadcast private gap context to every mentor.
+      const sharedAccess = context.role ? await context.tx.mentorResourceShare.findMany({ where: { projectId: context.project.id, kind: "GAP", resourceId: gap.id, revokedAt: null }, select: { accessId: true } }) : [];
+      const grants = context.role ? await context.tx.mentorAccess.findMany({ where: { id: { in: sharedAccess.map(share => share.accessId) }, projectId: context.project.id, revokedAt: null, permissions: { has: "GAPS_VIEW" } } }) : [];
+      const recipients = context.role ? (await Promise.all(grants.map(async grant => await effectiveMentorAccess(context.tx, grant) ? grant.mentorUserId : null))).filter((id): id is string => Boolean(id)) : [context.project.ownerId];
+      for (const userId of new Set(recipients.filter(id => id !== context.actorId))) await notificationService.create({ userId, type: context.role ? "PROJECT_WORKSPACE_GAP_GUIDANCE" : "PROJECT_WORKSPACE_MENTOR_FEEDBACK", ...notificationText("workspace.gap_feedback"), targetKind: "project", targetId: context.project.id, eventKey: `WORKSPACE:GAP_GUIDANCE:${note.id}:${userId}`, emailStatus: "SKIPPED" }, context.tx);
       return { id: note.id };
     });
   },
   async detail(projectId: string, actorId: string, gapId: string): Promise<GapResearchView> {
     return withWorkspace(projectId, actorId, { mentor: true }, async context => {
       const gap = await projectGap(context, gapId); gapId = gap.id;
+      const importedFrom = importedGapSource(gap.projectEvidence);
+      const original = importedFrom ? await context.tx.researchGap.findUnique({ where: { id: importedFrom.gapId }, select: { version: true, updatedAt: true, userId: true, projectId: true } }) : null;
+      const referencedPapers = importedFrom ? await context.tx.paper.findMany({ where: { id: { in: importedFrom.paperReferences.map(ref => ref.paperId) } }, select: { id: true, updatedAt: true, dataStatus: true } }) : [];
+      const importSourceChanged = Boolean(importedFrom && (!original || original.version !== importedFrom.version || original.updatedAt.toISOString() !== importedFrom.sourceUpdatedAt || importedFrom.paperReferences.some(ref => { const paper = referencedPapers.find(row => row.id === ref.paperId); return !paper || paper.dataStatus !== "active" || paper.updatedAt.toISOString() !== ref.updatedAt; })));
       const [evidence, history, plan] = await Promise.all([
         context.tx.gapEvidenceRecord.findMany({ where: { gapId }, orderBy: { createdAt: "asc" } }),
         context.tx.projectWorkspaceRevision.findMany({ where: { projectId: context.project.id, entityKind: "GAP", entityId: gapId }, orderBy: { version: "desc" }, take: 100 }),
@@ -69,7 +96,23 @@ export const projectGapResearchService = {
       const relatedLiterature = await context.tx.paper.findMany({ where: { id: { in: relatedSources.map(row => row.paperId) } }, select: { id: true, title: true, publicationYear: true } });
       const currentItems = new Set<string>();
       for (const item of items) if (await discoveryEvidenceIsCurrent(context, item)) currentItems.add(item.id);
-      return { gap: jsonSnapshot(gap), relatedLiterature: relatedLiterature.map(row => ({ paperId: row.id, title: row.title, publicationYear: row.publicationYear || null, suggestedSupport: relatedLinks.some(link => link.paperId === row.id && link.kind === "supporting") })), canContribute: context.project.status !== "ARCHIVED", canRequestExpertReview: context.role === "OWNER" && context.project.status !== "ARCHIVED", discussions, guidance: feedback.map(row => ({ id: row.id, author: authors.find(user => user.id === row.actorId)?.fullName ?? "Researcher", createdAt: row.createdAt.toISOString(), ...(row.metadata as { note: string; gapVersion: number; attribution: string }) })), questions, history: jsonSnapshot(history), evidence: evidence.map(row => {
+      const promoted = await context.tx.projectLimitation.findMany({ where: { projectId: context.project.id, gapId: gap.id }, select: { id: true, statement: true } });
+      const promotedSources = await context.tx.projectLimitationSource.findMany({ where: { limitationId: { in: promoted.map(row => row.id) } }, select: { limitationId: true, evidenceItemId: true } });
+      const promotedItems = await context.tx.projectEvidenceItem.findMany({ where: { id: { in: promotedSources.map(row => row.evidenceItemId) } }, select: { id: true, paperId: true } });
+      const limitations = promoted.map(row => ({ id: row.id, statement: row.statement, paperCount: distinctPaperCount(promotedItems.filter(item => promotedSources.some(source => source.limitationId === row.id && source.evidenceItemId === item.id))) }));
+      const feasibility = (await feasibilitySummaries(context.tx, context.project.id, "GAP", [gap.id])).get(gap.id);
+      const shareImport = context.role ? importedFrom : importedFrom && {
+        ...importedFrom, evidenceReferences: importedFrom.evidenceReferences.map(({ excerpt: _excerpt, explanation: _explanation, ...reference }) => reference),
+      };
+      const importedPaperIdsInProject = importedFrom && context.role
+        ? (await context.tx.projectPaper.findMany({ where: { projectId: context.project.id, paperId: { in: importedFrom.paperReferences.map(ref => ref.paperId) } }, select: { paperId: true } })).map(item => item.paperId)
+        : undefined;
+      const { projectEvidence: _discovery, ...mentorGap } = gap;
+      const historyView = context.role ? history : history.map(row => {
+        const { projectEvidence: _source, ...snapshot } = row.snapshot as Record<string, unknown>;
+        return { ...row, snapshot };
+      });
+      return { importedFrom: shareImport, importedPaperIdsInProject, importSourceChanged, canOpenImportSource: Boolean(original && !original.projectId && original.userId === context.actorId), feasibility, limitations, gap: jsonSnapshot(context.role ? gap : mentorGap), relatedLiterature: relatedLiterature.map(row => ({ paperId: row.id, title: row.title, publicationYear: row.publicationYear || null, suggestedSupport: relatedLinks.some(link => link.paperId === row.id && link.kind === "supporting") })), canContribute: context.project.status !== "ARCHIVED", canRequestExpertReview: context.role === "OWNER" && context.project.status !== "ARCHIVED", discussions, guidance: feedback.map(row => ({ id: row.id, author: authors.find(user => user.id === row.actorId)?.fullName ?? "Researcher", createdAt: row.createdAt.toISOString(), ...(row.metadata as { note: string; gapVersion: number; attribution: string }) })), questions, history: jsonSnapshot(historyView), evidence: evidence.map(row => {
         const item = items.find(candidate => candidate.id === row.evidenceItemId), revision = revisions.find(candidate => candidate.id === row.evidenceRevisionId);
         const snapshot = revision?.snapshot as { reviewState?: string } | undefined;
         return { ...row, sourceTitle: papers.find(paper => paper.id === row.paperId)?.title ?? "", reviewed: snapshot?.reviewState === "ACCEPTED", evidenceVersion: item?.version, reviewState: item?.reviewState, discovery: Boolean((item?.sourceSnapshot as { analysisId?: string } | undefined)?.analysisId), claim: item?.claim, methodology: item?.methodology, limitations: item?.limitations, sourceChanged: Boolean(item && (item.version !== revision?.version || !currentItems.has(item.id) || sources.find(source => source.paperId === row.paperId)?.screeningStatus !== "INCLUDED")) };
@@ -79,8 +122,17 @@ export const projectGapResearchService = {
   async revise(projectId: string, actorId: string, gapId: string, input: z.infer<typeof reviseGapSchema>) {
     return withWorkspace(projectId, actorId, { write: true }, async context => {
       const gap = await projectGap(context, gapId); gapId = gap.id; expectWorkspaceVersion(gap.version, input.expectedVersion); await captureGapRevision(context, gapId);
-      const { expectedVersion: _version, ...content } = input;
-      const next = await context.tx.researchGap.update({ where: { id: gapId }, data: { ...content, observedLimitation: content.description, significanceExplanation: content.rationale, version: { increment: 1 }, assessmentStatus: "PROPOSED", assessmentRationale: "", validationStatus: "CANDIDATE" } });
+      const { expectedVersion: _version, questionFacets, suggestedResearchQuestion, ...content } = input;
+      const revisedScope = gapScopeHash({ ...gap, ...content, suggestedResearchQuestion: suggestedResearchQuestion ?? gap.suggestedResearchQuestion, questionFacets: questionFacets ?? gap.questionFacets }) !== gapScopeHash(gap);
+      if (!revisedScope && content.title === gap.title && content.rationale === gap.rationale) throw AppError.badRequest("Change the candidate before saving a new revision");
+      if (revisedScope) await context.tx.gapEvidenceRecord.deleteMany({ where: { gapId, evidenceType: WITNESS_EVIDENCE_TYPE } });
+      const next = await context.tx.researchGap.update({ where: { id: gapId }, data: {
+        ...content, suggestedResearchQuestion, questionFacets: questionFacets && jsonSnapshot(questionFacets),
+        observedLimitation: content.description, significanceExplanation: content.rationale,
+        version: { increment: 1 }, assessmentStatus: "PROPOSED", assessmentRationale: "",
+        validationStatus: !revisedScope && gap.validationStatus === "REFINED" ? "REFINED" : "CANDIDATE",
+        ...(revisedScope ? clearGapClosure : {}),
+      } });
       await captureGapRevision(context, gapId); await workspaceEvent(context, "GAP_REVISED", "GAP", gapId); return next;
     });
   },
@@ -88,22 +140,17 @@ export const projectGapResearchService = {
     return withWorkspace(projectId, actorId, { write: true }, async context => {
       const gap = await projectGap(context, gapId); gapId = gap.id; const item = await evidenceItem(context, input.evidenceItemId);
       expectWorkspaceVersion(gap.version, input.expectedVersion); expectWorkspaceVersion(item.version, input.expectedEvidenceVersion);
-      const source = await researchPaper(context, item.paperId);
-      if (item.reviewState !== "ACCEPTED" || source.screeningStatus !== "INCLUDED") throw AppError.badRequest("Link a human-reviewed extraction from an included project paper");
-      const revision = await context.tx.projectWorkspaceRevision.findFirst({ where: { projectId: context.project.id, entityKind: "EXTRACTION", entityId: item.id, version: item.version } });
-      if (!revision) throw AppError.conflict("The accepted evidence revision is unavailable");
       await captureGapRevision(context, gapId);
-      const evidenceType = `EXTRACTION:${item.id}`;
-      const values = { evidenceItemId: item.id, evidenceRevisionId: revision.id, excerpt: item.quotation || item.claim, sourceLocation: item.locator || "Human interpretation, see source", projectPaperId: source.id, explanation: input.explanation, addedById: context.actorId };
-      const link = await context.tx.gapEvidenceRecord.upsert({ where: { gapId_paperId_evidenceKind_evidenceType: { gapId, paperId: item.paperId, evidenceKind: input.kind, evidenceType } }, create: { ...values, gapId, paperId: item.paperId, evidenceKind: input.kind, evidenceType }, update: values });
-      await context.tx.researchGapPaper.upsert({ where: { gapId_paperId_kind: { gapId, paperId: item.paperId, kind: input.kind === "SUPPORTING" ? "supporting" : "evidence" } }, create: { gapId, paperId: item.paperId, kind: input.kind === "SUPPORTING" ? "supporting" : "evidence", position: 0 }, update: {} });
-      await context.tx.researchGap.update({ where: { id: gapId }, data: { version: { increment: 1 }, assessmentStatus: "PROPOSED", assessmentRationale: "", validationStatus: "CANDIDATE" } });
+      const { link, revision } = await linkEvidenceInContext(context, gapId, item, input.kind, input.explanation);
+      const validationStatus = await validationAfterLinkingEvidence(context.tx, gap);
+      await context.tx.researchGap.update({ where: { id: gapId }, data: { version: { increment: 1 }, assessmentStatus: "PROPOSED", assessmentRationale: "", validationStatus } });
       await captureGapRevision(context, gapId); await workspaceEvent(context, "EVIDENCE_LINKED", "GAP", gapId, { kind: input.kind, revisionId: revision.id }); return link;
     });
   },
   async assess(projectId: string, actorId: string, gapId: string, input: z.infer<typeof assessGapSchema>) {
     return withWorkspace(projectId, actorId, { write: true }, async context => {
       const gap = await projectGap(context, gapId); gapId = gap.id; expectWorkspaceVersion(gap.version, input.expectedVersion);
+      if (input.status === "TEAM_SUPPORTED") assertGapNotClosed(gap);
       if (input.reviewedEvidence?.length) {
         if (new Set(input.reviewedEvidence.map(item => item.id)).size !== input.reviewedEvidence.length) throw AppError.badRequest("Select each evidence revision once");
         if (input.status !== "TEAM_SUPPORTED") throw AppError.badRequest("Evidence confirmation is only used when recording team support");
@@ -118,8 +165,9 @@ export const projectGapResearchService = {
         }
       }
       if (input.status === "TEAM_SUPPORTED" && !(await eligibleEvidence(context, gapId)).some(row => row.evidenceKind === "SUPPORTING")) throw AppError.badRequest("Review and link supporting evidence before recording team support");
+      if (input.status === "TEAM_SUPPORTED") assertFeasibleForSupport(await feasibilitySummary(context.tx, context.project.id, "GAP", gapId));
       await captureGapRevision(context, gapId);
-      const next = await context.tx.researchGap.update({ where: { id: gapId }, data: { assessmentStatus: input.status, assessmentRationale: input.rationale, version: { increment: 1 }, validationStatus: "CANDIDATE" } });
+      const next = await context.tx.researchGap.update({ where: { id: gapId }, data: { assessmentStatus: input.status, assessmentRationale: input.rationale, version: { increment: 1 }, validationStatus: gap.validationStatus === "REFINED" ? "REFINED" : "CANDIDATE" } });
       await captureGapRevision(context, gapId); await workspaceEvent(context, "GAP_ASSESSED", "GAP", gapId, { status: input.status, rationale: input.rationale }); return next;
     });
   },
@@ -129,6 +177,7 @@ export const projectGapResearchService = {
       const prior = await context.tx.projectActivity.findFirst({ where: { projectId: context.project.id, type: "QUESTION_DERIVED", entityId: input.clientKey } });
       if (prior) { const payload = prior.metadata as { gapId: string; text: string; questionId: string }; if (payload.gapId !== gapId || payload.text !== input.text) throw AppError.conflict("This request key belongs to another question"); return { questionId: payload.questionId }; }
       expectWorkspaceVersion(gap.version, input.expectedVersion); expectWorkspaceVersion(plan.version, input.expectedPlanVersion);
+      assertGapNotClosed(gap);
       if (gap.assessmentStatus !== "TEAM_SUPPORTED") throw AppError.badRequest("Record team support before deriving a research question");
       const links = await eligibleEvidence(context, gapId);
       if (!links.some(row => row.evidenceKind === "SUPPORTING")) throw AppError.conflict("The supporting evidence changed. Review the candidate before deriving a question");

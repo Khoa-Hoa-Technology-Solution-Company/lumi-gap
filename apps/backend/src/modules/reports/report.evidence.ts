@@ -134,44 +134,6 @@ async function fetchTextEvidencePapers(
   }));
 }
 
-function buildTextEvidenceMatch(
-  filters: CollectReportEvidenceInput["scopeFilters"] & {
-    yearFrom?: number;
-    yearTo?: number;
-  },
-): Record<string, unknown> {
-  const f = filters ?? {};
-  const match: Record<string, unknown> = { dataStatus: "active" };
-
-  if (f.yearFrom !== undefined || f.yearTo !== undefined) {
-    match.publicationYear = {
-      ...(f.yearFrom !== undefined ? { $gte: f.yearFrom } : {}),
-      ...(f.yearTo !== undefined ? { $lte: f.yearTo } : {}),
-    };
-  }
-  if (f.paperKinds && f.paperKinds.length > 0) match.paperKind = { $in: f.paperKinds };
-  if (f.openAccessStatuses && f.openAccessStatuses.length > 0) {
-    match.openAccessStatus = { $in: normalizeLowercase(f.openAccessStatuses) };
-  }
-  if (f.providers && f.providers.length > 0) match.primaryProvider = { $in: normalizeLowercase(f.providers) };
-  if (f.sources && f.sources.length > 0) match.journalName = { $in: uniqueStrings(f.sources) };
-  if (f.languages && f.languages.length > 0) match.language = { $in: normalizeLowercase(f.languages) };
-
-  const citationClauses = uniqueStrings(f.citationBands).map(citationBandToMatch).filter(Boolean);
-  if (citationClauses.length === 1) {
-    Object.assign(match, citationClauses[0]);
-  } else if (citationClauses.length > 1) {
-    match.$or = citationClauses;
-  }
-
-  const topicElemMatch = buildTopicElementMatch(f);
-  if (Object.keys(topicElemMatch).length > 0) {
-    match.topics = { $elemMatch: topicElemMatch };
-  }
-
-  return match;
-}
-
 async function fetchSelectedEvidencePapers(
   ids: string[],
 ): Promise<{ papers: ReportEvidencePaper[]; missingIds: string[] }> {
@@ -218,43 +180,6 @@ function dedupeIds(ids: string[]): string[] {
   return deduped;
 }
 
-function buildTopicElementMatch(filters: NonNullable<CollectReportEvidenceInput["scopeFilters"]>): Record<string, unknown> {
-  const match: Record<string, unknown> = {};
-  const nameFilters = [
-    ["topics", "topicName"],
-    ["domains", "domainName"],
-    ["fields", "fieldName"],
-    ["subfields", "subfieldName"],
-  ] as const;
-  const idFilters = [
-    ["topicIds", "openalexTopicId"],
-    ["domainIds", "domainId"],
-    ["fieldIds", "fieldId"],
-    ["subfieldIds", "subfieldId"],
-  ] as const;
-
-  for (const [filterKey, topicField] of nameFilters) {
-    const values = uniqueStrings(filters[filterKey]);
-    if (values.length > 0) match[topicField] = { $in: values };
-  }
-  for (const [filterKey, topicField] of idFilters) {
-    const values = expandOpenAlexIds(uniqueStrings(filters[filterKey]));
-    if (values.length > 0) match[topicField] = { $in: values };
-  }
-
-  return match;
-}
-
-function citationBandToMatch(band: string): Record<string, unknown> | null {
-  if (band === "0-9") return { citationCount: { $gte: 0, $lte: 9 } };
-  if (band === "10-49") return { citationCount: { $gte: 10, $lte: 49 } };
-  if (band === "50-99") return { citationCount: { $gte: 50, $lte: 99 } };
-  if (band === "100-499") return { citationCount: { $gte: 100, $lte: 499 } };
-  if (band === "500-999") return { citationCount: { $gte: 500, $lte: 999 } };
-  if (band === "1000+") return { citationCount: { $gte: 1000 } };
-  return null;
-}
-
 function normalizeLowercase(values: unknown): string[] {
   return uniqueStrings(values).map((value) => value.toLowerCase());
 }
@@ -262,17 +187,4 @@ function normalizeLowercase(values: unknown): string[] {
 function uniqueStrings(values: unknown): string[] {
   if (!Array.isArray(values)) return [];
   return Array.from(new Set(values.map(String).map((value) => value.trim()).filter(Boolean)));
-}
-
-function expandOpenAlexIds(values: string[]): string[] {
-  const expanded = new Set<string>();
-  for (const value of values) {
-    expanded.add(value);
-    const lastSegment = value.split("/").filter(Boolean).at(-1);
-    if (lastSegment) {
-      expanded.add(lastSegment);
-      expanded.add(lastSegment.toUpperCase());
-    }
-  }
-  return Array.from(expanded);
 }

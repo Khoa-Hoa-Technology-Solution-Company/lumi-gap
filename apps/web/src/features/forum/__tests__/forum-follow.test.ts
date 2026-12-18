@@ -71,24 +71,25 @@ describe("Forum follow persistence and cache", () => {
     expect(mocks.setData).toHaveBeenCalledTimes(1);
   });
   it("isolates private citation context, member emails and moderator data on account change", () => {
-    const keys: unknown[][] = [];
-    for (const viewer of ["user-a", "user-b", null]) {
+    // useQuery is mocked, so the hooks run as plain calls; one custom hook per viewer keeps their call order fixed.
+    function useKeysAs(viewer: string | null) {
       mocks.viewer = viewer;
       useForumContext(); useCommunityMembers("community"); useForumReports(); useForumModerationActions();
-      keys.push(mocks.useQuery.mock.calls.slice(-4).map((call) => call[0].queryKey));
+      return mocks.useQuery.mock.calls.slice(-4).map((call) => call[0].queryKey);
     }
+    const keys = [useKeysAs("user-a"), useKeysAs("user-b"), useKeysAs(null)];
     expect(keys[0]).not.toEqual(keys[1]); expect(keys[1]).not.toEqual(keys[2]);
     expect(mocks.useQuery.mock.calls.slice(-4).every((call) => !call[0].enabled)).toBe(true);
   });
   it("separates viewer-specific list/detail/community cache after account change or logout", () => {
-    const keys: unknown[][] = [];
-    for (const viewer of ["user-a", "user-b", null]) {
+    function useKeysAs(viewer: string | null) {
       mocks.viewer = viewer;
       useForumPosts({ sort: "following" }, Boolean(viewer));
       useForumPost("topic-id");
       useCommunities();
-      keys.push(mocks.useQuery.mock.calls.slice(-3).map((call) => call[0].queryKey));
+      return mocks.useQuery.mock.calls.slice(-3).map((call) => call[0].queryKey);
     }
+    const keys = [useKeysAs("user-a"), useKeysAs("user-b"), useKeysAs(null)];
     expect(keys[0]).not.toEqual(keys[1]);
     expect(keys[1]).not.toEqual(keys[2]);
     expect(mocks.useQuery.mock.calls.at(-3)![0].enabled).toBe(false);

@@ -28,7 +28,7 @@ function useCheckStatusNames(): Record<GapClosureCheckStatus, string> {
 }
 
 /** Closure check of one gap: start form, search log, document screening, decision and dossier export. */
-export function GapClosurePanel({ gap }: { gap: ResearchGapItem }) {
+export function GapClosurePanel({ gap, projectId, readOnly = false }: { gap: ResearchGapItem; projectId?: string; readOnly?: boolean }) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const statusNames = useCheckStatusNames();
@@ -38,7 +38,7 @@ export function GapClosurePanel({ gap }: { gap: ResearchGapItem }) {
 
   const list = checks.data ?? [];
   const selectedId = selection === "new" ? undefined : (selection ?? list[0]?.id);
-  const showForm = selection === "new" || (checks.isSuccess && list.length === 0);
+  const showForm = !readOnly && (selection === "new" || (checks.isSuccess && list.length === 0));
   const check = useGapClosureCheck(selectedId);
   const view = check.data;
 
@@ -57,7 +57,7 @@ export function GapClosurePanel({ gap }: { gap: ResearchGapItem }) {
     });
   }, [view]);
 
-  const canReview = view?.status === "SCREENING" || view?.status === "DECIDED";
+  const canReview = !readOnly && (view?.status === "SCREENING" || view?.status === "DECIDED");
 
   return (
     <div className="space-y-4">
@@ -103,10 +103,10 @@ export function GapClosurePanel({ gap }: { gap: ResearchGapItem }) {
             {selection === "new" && <option value="">{t("New check")}</option>}
             {list.map((item) => <option key={item.id} value={item.id}>{checkOptionLabel(item, statusNames)}</option>)}
           </select>
-          <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={() => setSelection("new")} disabled={selection === "new"}>
+          {!readOnly && <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={() => setSelection("new")} disabled={selection === "new"}>
             <Plus className="h-3.5 w-3.5" />
             {t("New check")}
-          </Button>
+          </Button>}
         </div>
       )}
 
@@ -148,7 +148,7 @@ export function GapClosurePanel({ gap }: { gap: ResearchGapItem }) {
               </h4>
               <ul className="space-y-2.5">
                 {documents.slice(0, visibleDocuments).map((doc) => (
-                  <ClosureDocumentCard key={doc.id} checkId={view.id} doc={doc} facets={view.facets} queries={view.queries} canReview={canReview} />
+                  <ClosureDocumentCard key={doc.id} checkId={view.id} doc={doc} facets={view.facets} queries={view.queries} canReview={canReview} projectId={projectId} />
                 ))}
               </ul>
               {documents.length > visibleDocuments && (
@@ -162,7 +162,7 @@ export function GapClosurePanel({ gap }: { gap: ResearchGapItem }) {
           {(view.status === "SCREENING" || view.status === "DECIDED") && (
             <section className="space-y-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">{t("Decision")}</h4>
-              <ClosureDecisionSection check={view} gap={gap} />
+              <ClosureDecisionSection key={view.id} check={view} gap={gap} projectId={projectId} readOnly={readOnly} />
             </section>
           )}
         </div>

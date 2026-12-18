@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Paper, PaperRef } from "@trend/shared-types";
+import { Prisma } from "../../generated/prisma/client.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { normalizeAcademicTitle } from "../../common/text/academic-text.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
@@ -8,12 +9,14 @@ import { pdfStorageService } from "../../infrastructure/pdf-storage.service.js";
 import { creditService } from "../credits/credit.service.js";
 import { getAiActionCost } from "../credits/credit-policy.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import { tokenService } from "../auth/token.service.js";
+import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
 import type { CreatePaperInput } from "./dto/create-paper.schema.js";
 import type { SearchSortKey } from "./dto/paper-filters.schema.js";
 import type { PaperFilterInput } from "./paper-filter.match.js";
 import { calculatePaperQuality } from "./paper-quality.js";
-import { isAllowedAdminPaperStatusChange, isCancellablePaperRequest, type PaperRequestStatus } from "./paper-workflow.js";
+import { isAiAnalyzableAbstract, isAllowedAdminPaperStatusChange, isCancellablePaperRequest, type PaperRequestStatus } from "./paper-workflow.js";
 import { presentPaperDetail, type PaperDetailDto } from "./paper.presenter.js";
 
 export interface ListPapersParams extends PaperFilterInput { q?: string; page: number; pageSize: number; sort?: SearchSortKey }
@@ -50,6 +53,40 @@ export function normalizeDoiSearchQuery(query: string): string | undefined {
   return /^10\.\d{4,9}\/\S+$/i.test(value) ? value : undefined;
 }
 
+const AUTHOR_TRANSLATE_FROM = "àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ–‐‑−—.";
+const AUTHOR_TRANSLATE_TO   = "aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd      ";
+
+/** Normalize an author query into accent-free, punctuation-free lowercase tokens for flexible author matching. */
+export function tokenizeAuthorSearchQuery(query: string): string[] {
+  const normalized = query
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "d")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  if (!normalized) return [];
+  const tokens = normalized.split(/\s+/).filter(Boolean);
+  return tokens.length >= 1 && tokens.length <= 6 ? tokens : [];
+}
+
+async function findPaperIdsByAuthorQuery(query: string): Promise<string[]> {
+  const tokens = tokenizeAuthorSearchQuery(query);
+  if (!tokens.length) return [];
+  const normalizedCol = Prisma.sql`translate(lower(display_name), ${AUTHOR_TRANSLATE_FROM}, ${AUTHOR_TRANSLATE_TO})`;
+  const conditions = tokens.map((token) => {
+    const escaped = token.replace(/[\\%_]/g, "\\$&");
+    return Prisma.sql`${normalizedCol} LIKE ${`%${escaped}%`} ESCAPE '\\'`;
+  });
+  const rows = await getPrisma().$queryRaw<Array<{ paper_id: string }>>(Prisma.sql`
+    SELECT DISTINCT paper_id::text AS paper_id
+    FROM paper_authors
+    WHERE ${Prisma.join(conditions, " AND ")}
+    LIMIT 500
+  `);
+  return rows.map((row) => row.paper_id);
+}
+
 function publicUser(user: Awaited<ReturnType<typeof resolveUser>>) {
   return { _id: publicDatabaseId(user), fullName: user.fullName, email: user.email, university: user.institution ?? undefined, role: user.role, avatarUrl: user.avatarUrl };
 }
@@ -66,7 +103,8 @@ async function hydratePapers(rows: Array<NonNullable<Awaited<ReturnType<typeof r
   ]);
   const group = <T>(items: T[], key: (item: T) => string) => { const map = new Map<string, T[]>(); for (const item of items) { const k = key(item); const list = map.get(k) ?? []; list.push(item); map.set(k, list); } return map; };
   const authorMap = group(authors, (row) => row.paperId), keywordMap = group(keywords, (row) => row.paperId), topicMap = group(topics, (row) => row.paperId);
-  const journalMap = new Map(journals.map((row) => [row.id, row])); const userMap = new Map(users.map((row) => [row.id, row]));
+  const avatarById = workflow ? await resolveCanonicalAvatarMap(users, { authenticatedViewer: true, db: prisma }) : new Map<string, string | undefined>();
+  const journalMap = new Map(journals.map((row) => [row.id, row])); const userMap = new Map(users.map((row) => [row.id, { ...row, avatarUrl: avatarById.get(row.id) ?? null }]));
   return rows.map((row) => {
     const id = publicDatabaseId(row); const requestedBy = row.requestedById ? userMap.get(row.requestedById) : undefined; const uploadedBy = row.uploadedById ? userMap.get(row.uploadedById) : undefined;
     const raw = { ...row, _id: id, externalIds: { doi: row.doi ?? undefined, openalexId: row.openalexId ?? undefined, semanticScholarId: row.semanticScholarId ?? undefined, arxivId: row.arxivId ?? undefined, pubmedId: row.pubmedId ?? undefined },
@@ -85,9 +123,23 @@ function citationWhere(bands?: string[]) {
   return clauses.length ? clauses : undefined;
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 async function listWhere(input: ListPapersParams): Promise<Record<string, unknown>> {
   const where: Record<string, unknown> = { dataStatus: "active" };
-  if (input.q) { const doi = normalizeDoiSearchQuery(input.q); where.OR = doi ? [{ doi }] : [{ title: { contains: input.q, mode: "insensitive" } }, { abstractText: { contains: input.q, mode: "insensitive" } }]; }
+  if (input.q) {
+    const doi = normalizeDoiSearchQuery(input.q);
+    if (doi) {
+      where.OR = [{ doi }];
+    } else {
+      const authorPaperIds = await findPaperIdsByAuthorQuery(input.q);
+      where.OR = [
+        { title: { contains: input.q, mode: "insensitive" } },
+        { abstractText: { contains: input.q, mode: "insensitive" } },
+        ...(authorPaperIds.length ? [{ id: { in: authorPaperIds } }] : []),
+      ];
+    }
+  }
   if (input.yearFrom !== undefined || input.yearTo !== undefined) where.publicationYear = { ...(input.yearFrom !== undefined ? { gte: input.yearFrom } : {}), ...(input.yearTo !== undefined ? { lte: input.yearTo } : {}) };
   if (input.paperKinds?.length) where.paperKind = { in: input.paperKinds }; if (input.openAccess) where.openAccessUrl = { not: null };
   if (input.openAccessStatuses?.length) where.openAccessStatus = { in: input.openAccessStatuses.map((v) => v.toLowerCase()) };
@@ -96,12 +148,33 @@ async function listWhere(input: ListPapersParams): Promise<Record<string, unknow
   const citation = citationWhere(input.citationBands as string[] | undefined); if (citation) where.AND = [{ OR: citation }];
   const topicFilters = [input.topics, input.domains, input.fields, input.subfields, input.topicIds, input.domainIds, input.fieldIds, input.subfieldIds].some((v) => v?.length);
   if (topicFilters) { const matches = await getPrisma().paperTopic.findMany({ where: { ...(input.topics?.length ? { topicName: { in: input.topics } } : {}), ...(input.domains?.length ? { domainName: { in: input.domains } } : {}), ...(input.fields?.length ? { fieldName: { in: input.fields } } : {}), ...(input.subfields?.length ? { subfieldName: { in: input.subfields } } : {}), ...(input.topicIds?.length ? { openalexTopicId: { in: input.topicIds } } : {}), ...(input.domainIds?.length ? { domainId: { in: input.domainIds } } : {}), ...(input.fieldIds?.length ? { fieldId: { in: input.fieldIds } } : {}), ...(input.subfieldIds?.length ? { subfieldId: { in: input.subfieldIds } } : {}) }, select: { paperId: true } }); where.id = { in: [...new Set(matches.map((row) => row.paperId))] }; }
+  if (input.keywordIds?.length) {
+    // Papers carrying ANY requested keyword; intersected with the taxonomy match above when both are given.
+    const keywordIds = [...new Set(input.keywordIds.map((id) => id.trim().toLowerCase()).filter((id) => UUID_PATTERN.test(id)))];
+    const rows = keywordIds.length ? await getPrisma().paperKeyword.findMany({ where: { keywordId: { in: keywordIds } }, select: { paperId: true } }) : [];
+    const keywordPaperIds = new Set(rows.map((row) => row.paperId));
+    const taxonomyPaperIds = (where.id as { in?: string[] } | undefined)?.in;
+    where.id = { in: taxonomyPaperIds ? taxonomyPaperIds.filter((id) => keywordPaperIds.has(id)) : [...keywordPaperIds] };
+  }
+  if (input.tagIds?.length) {
+    // Papers carrying ANY requested curated tag (blocked rows do not count); intersected with the matches above.
+    const tagIds = [...new Set(input.tagIds.map((id) => id.trim().toLowerCase()).filter((id) => UUID_PATTERN.test(id)))];
+    const rows = tagIds.length
+      ? await getPrisma().paperTag.findMany({ where: { tagId: { in: tagIds }, source: { not: "blocked" } }, select: { paperId: true } })
+      : [];
+    const tagPaperIds = new Set(rows.map((row) => row.paperId));
+    const previous = (where.id as { in?: string[] } | undefined)?.in;
+    where.id = { in: previous ? previous.filter((id) => tagPaperIds.has(id)) : [...tagPaperIds] };
+  }
   return where;
 }
 
 function cleanUpdate(input: Record<string, unknown>) {
   const allowed = ["title", "abstractText", "journalName", "publicationYear", "publicationDate", "paperKind", "language", "openAccessStatus", "openAccessUrl", "paperLink", "licenseName", "citationCount", "fwci", "paperStatus", "dataStatus", "rejectionReason", "pdfPath", "uploadedAt"];
-  return Object.fromEntries(allowed.filter((key) => input[key] !== undefined).map((key) => [key, input[key]]));
+  const data: Record<string, unknown> = Object.fromEntries(allowed.filter((key) => input[key] !== undefined).map((key) => [key, input[key]]));
+  // isAiAnalyzable is never accepted from the caller; it is derived whenever the abstract is written.
+  if ("abstractText" in data) data.isAiAnalyzable = isAiAnalyzableAbstract(data.abstractText as string | null | undefined);
+  return data;
 }
 
 export const paperService = {
@@ -118,7 +191,8 @@ export const paperService = {
   },
   async getPdfStoragePath(id: string) { return (await resolvePaper(id))?.pdfPath ?? null; },
   async getEditableById(id: string, userId: string, userRole: string) { const row = await resolvePaper(id); if (!row) throw AppError.notFound("Paper not found"); const user = await resolveUser(userId); if (userRole !== "admin" && row.requestedById !== user.id) throw AppError.forbidden(); return (await hydratePapers([row], true))[0]!; },
-  async getReferences(id: string, viewer: PaperDetailViewer = {}) { const row = await resolvePaper(id); if (!row || !(await this.getById(id, viewer))) throw AppError.notFound("Paper not found"); if (!row.referencedWorks.length) return []; const refs = await getPrisma().paper.findMany({ where: { dataStatus: "active", OR: [{ openalexId: { in: row.referencedWorks } }, { legacyMongoId: { in: row.referencedWorks.filter((v) => /^[0-9a-f]{24}$/i.test(v)) } }] } }); return (await hydratePapers(refs)).map(toPaperRef); },
+  /** Indexed references plus `totalReferenced`, the number of works the source record lists (indexed or not). */
+  async getReferences(id: string, viewer: PaperDetailViewer = {}) { const row = await resolvePaper(id); if (!row || !(await this.getById(id, viewer))) throw AppError.notFound("Paper not found"); const totalReferenced = row.referencedWorks.length; if (!totalReferenced) return { references: [], totalReferenced }; const refs = await getPrisma().paper.findMany({ where: { dataStatus: "active", OR: [{ openalexId: { in: row.referencedWorks } }, { legacyMongoId: { in: row.referencedWorks.filter((v) => /^[0-9a-f]{24}$/i.test(v)) } }] } }); return { references: (await hydratePapers(refs)).map(toPaperRef), totalReferenced }; },
   async getRelatedWorks(id: string, viewer: PaperDetailViewer = {}) { const row = await resolvePaper(id); if (!row || !(await this.getById(id, viewer))) throw AppError.notFound("Paper not found"); if (!row.relatedWorks.length) return []; const refs = await getPrisma().paper.findMany({ where: { dataStatus: "active", openalexId: { in: row.relatedWorks } } }); return (await hydratePapers(refs)).map(toPaperRef); },
   async getSummariesByIds(ids: string[]) { const rows = (await Promise.all(ids.map(resolvePaper))).filter((row): row is NonNullable<typeof row> => Boolean(row)); return orderByIds((await hydratePapers(rows)).map(toPaperRef), ids); },
   async count({ topic, yearFrom, yearTo, keyword }: CountPapersParams) { const topicRows = topic ? await getPrisma().paperTopic.findMany({ where: { topicName: { contains: topic, mode: "insensitive" } }, select: { paperId: true } }) : undefined; return { count: await getPrisma().paper.count({ where: { dataStatus: "active", ...(yearFrom !== undefined || yearTo !== undefined ? { publicationYear: { ...(yearFrom !== undefined ? { gte: yearFrom } : {}), ...(yearTo !== undefined ? { lte: yearTo } : {}) } } : {}), ...(keyword ? { OR: [{ title: { contains: keyword, mode: "insensitive" } }, { abstractText: { contains: keyword, mode: "insensitive" } }] } : {}), ...(topicRows ? { id: { in: topicRows.map((row) => row.paperId) } } : {}) } }) }; },
@@ -129,12 +203,12 @@ export const paperService = {
     const paperId = randomUUID(); const charge = isAdmin ? null : await creditService.chargeCreditsChecked({ userId, action: "paper_request", amount: getAiActionCost("paper_request"), idempotencyKey: paperRequestChargeKey(paperId), metadata: { doi: input.doi.toLowerCase() } });
     const quality = calculatePaperQuality(input as never);
     let row: Awaited<ReturnType<ReturnType<typeof getPrisma>["paper"]["create"]>>;
-    try { row = await getPrisma().$transaction(async (tx) => { const created = await tx.paper.create({ data: { id: paperId, doi: input.doi.toLowerCase(), title: input.title, abstractText: input.abstractText, publicationYear: input.publicationYear, paperKind: input.paperKind, paperLink: input.paperLink, openAccessUrl: input.openAccessUrl || null, openAccessStatus: input.openAccessUrl ? "green" : "unknown", primaryProvider: "user", requestedById: user.id, uploadedById: pdfPath ? user.id : null, uploadedAt: pdfPath ? new Date() : null, pdfPath, paperStatus: pdfPath ? "pending" : "not-downloaded", dataStatus: "draft", dataQualityScore: quality.qualityScore / 100, isAiAnalyzable: false, metadataScore: quality.metadataScore, sourceScore: quality.sourceScore, duplicateScore: quality.duplicateScore, relevanceScore: quality.relevanceScore, prestigeScore: quality.prestigeScore, utilityScore: quality.utilityScore, qualityScore: quality.qualityScore, qualityTier: quality.qualityTier, qualityTierName: quality.qualityTierName } });
+    try { row = await getPrisma().$transaction(async (tx) => { const created = await tx.paper.create({ data: { id: paperId, doi: input.doi.toLowerCase(), title: input.title, abstractText: input.abstractText, publicationYear: input.publicationYear, paperKind: input.paperKind, paperLink: input.paperLink, openAccessUrl: input.openAccessUrl || null, openAccessStatus: input.openAccessUrl ? "green" : "unknown", primaryProvider: "user", requestedById: user.id, uploadedById: pdfPath ? user.id : null, uploadedAt: pdfPath ? new Date() : null, pdfPath, paperStatus: pdfPath ? "pending" : "not-downloaded", dataStatus: "draft", dataQualityScore: quality.qualityScore / 100, isAiAnalyzable: isAiAnalyzableAbstract(input.abstractText), metadataScore: quality.metadataScore, sourceScore: quality.sourceScore, duplicateScore: quality.duplicateScore, relevanceScore: quality.relevanceScore, prestigeScore: quality.prestigeScore, utilityScore: quality.utilityScore, qualityScore: quality.qualityScore, qualityTier: quality.qualityTier, qualityTierName: quality.qualityTierName } });
       await tx.paperAuthor.createMany({ data: input.authors.map((author, index) => ({ paperId: created.id, displayName: author.displayName, position: index, isCorresponding: author.isCorresponding })) });
       await tx.paperKeyword.createMany({ data: input.keywords.map((keyword, index) => ({ paperId: created.id, keywordName: keyword.keywordName, detectedBy: "user", position: index })) });
       if (input.topics.length) await tx.paperTopic.createMany({ data: input.topics.map((topic, index) => ({ paperId: created.id, topicName: topic.topicName, detectedBy: "user", position: index })) }); return created; });
     } catch (error) { if (charge?.id) await creditService.refundCreditsOnce({ transactionId: charge.id, reason: "Failed to create paper request" }); throw error; }
-    await notificationService.create({ role: "admin", title: "New paper submission request", message: `${user.fullName} submitted “${row.title}”.`, type: "paper_submission", targetKind: "paper", targetId: row.id }); return (await hydratePapers([row], true))[0]!;
+    await notificationService.create({ role: "admin", ...notificationText("papers.submission_requested", { user: user.fullName, title: row.title }), type: "paper_submission", targetKind: "paper", targetId: row.id }); return (await hydratePapers([row], true))[0]!;
   },
   async getMyPapers(userId: string) { const user = await resolveUser(userId); return hydratePapers(await getPrisma().paper.findMany({ where: { OR: [{ requestedById: user.id }, { uploadedById: user.id }] }, orderBy: { createdAt: "desc" } }), true); },
   async getAllPapersAdmin({ status, search, kind = "normal", page, pageSize }: AdminListPapersParams): Promise<AdminListPapersResult> { const base = { ...(status ? { paperStatus: status } : {}), ...(search ? { OR: [{ title: { contains: search, mode: "insensitive" as const } }, { doi: { contains: search, mode: "insensitive" as const } }] } : {}) }; const where = { ...base, ...(kind === "pdf" ? { pdfPath: { not: null } } : { pdfPath: null }) }; const [rows, total, normalTotal, pdfTotal] = await Promise.all([getPrisma().paper.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize }), getPrisma().paper.count({ where }), getPrisma().paper.count({ where: { ...base, pdfPath: null } }), getPrisma().paper.count({ where: { ...base, pdfPath: { not: null } } })]); return { papers: await hydratePapers(rows, true), total, normalTotal, pdfTotal }; },
@@ -154,7 +228,10 @@ export const paperService = {
   async updateStatus(paperId: string, status: PaperRequestStatus, rejectionReason?: string) { const paper = await resolvePaper(paperId); if (!paper) throw AppError.notFound("Paper not found"); if (!isAllowedAdminPaperStatusChange(paper.paperStatus, status)) throw AppError.conflict(`A paper cannot move from "${paper.paperStatus}" to "${status}"`); const updated = await getPrisma().paper.update({ where: { id: paper.id }, data: { paperStatus: status, rejectionReason: status === "rejected" ? rejectionReason : null, dataStatus: ["downloaded", "not-downloaded", "pending-requester-acceptance"].includes(status) ? "active" : status === "rejected" ? "low-quality" : "draft" } }); return (await hydratePapers([updated], true))[0]!; },
   async getPdfDownloadUrl(paperId: string, userId: string, userRole: string, baseUrl: string) { const paper = await resolvePaper(paperId); if (!paper?.pdfPath) throw AppError.notFound("PDF is not available for this paper"); await resolveUser(userId); if (paper.dataStatus !== "active" && userRole !== "admin") throw AppError.forbidden(); const id = publicDatabaseId(paper); const token = tokenService.signPurposeToken({ paperId: id, sub: userId }, "paper-download", "5m"); return { url: `${baseUrl}/api/v1/papers/${id}/download?token=${encodeURIComponent(token)}`, expiresInSeconds: 300 }; },
   async update(paperId: string, input: Record<string, unknown>) { const paper = await resolvePaper(paperId); if (!paper) throw AppError.notFound("Paper not found"); const uploader = input.uploadedBy ? await resolveUser(String(input.uploadedBy)) : undefined; const updated = await getPrisma().paper.update({ where: { id: paper.id }, data: { ...cleanUpdate(input), ...(uploader ? { uploadedById: uploader.id } : {}) } }); return (await hydratePapers([updated], true))[0]!; },
-  async deletePaper(paperId: string, userId: string, userRole: string) { const [paper, user] = await Promise.all([resolvePaper(paperId), resolveUser(userId)]); if (!paper) throw AppError.notFound("Paper not found"); if (userRole !== "admin" && paper.requestedById !== user.id) throw AppError.forbidden(); if (paper.pdfPath) await pdfStorageService.deletePdf(paper.pdfPath); await getPrisma().paper.delete({ where: { id: paper.id } }); },
+  async deletePaper(paperId: string, userId: string, userRole: string) {
+    // Requesters get exactly the cancel rules (owner only, never once in the corpus, refund); only admins hard-delete a live paper.
+    if (userRole !== "admin") return this.cancelRequest(paperId, userId);
+    const paper = await resolvePaper(paperId); if (!paper) throw AppError.notFound("Paper not found"); if (paper.pdfPath) await pdfStorageService.deletePdf(paper.pdfPath); await getPrisma().paper.delete({ where: { id: paper.id } }); },
   async deletePaperPdf(paperId: string) { const paper = await resolvePaper(paperId); if (!paper) throw AppError.notFound("Paper not found"); if (paper.pdfPath) await pdfStorageService.deletePdf(paper.pdfPath); const updated = await getPrisma().paper.update({ where: { id: paper.id }, data: { pdfPath: null, uploadedById: null, uploadedAt: null, paperStatus: "not-downloaded" } }); return (await hydratePapers([updated], true))[0]!; },
   async resubmit(paperId: string, userId: string, input: Record<string, unknown>, pdfPath?: string) { const [paper, user] = await Promise.all([resolvePaper(paperId), resolveUser(userId)]); if (!paper) throw AppError.notFound("Paper not found"); if (paper.requestedById !== user.id) throw AppError.forbidden(); if (paper.paperStatus !== "rejected") throw AppError.conflict("Only rejected papers can be resubmitted"); if (pdfPath && paper.pdfPath) await pdfStorageService.deletePdf(paper.pdfPath); const updated = await getPrisma().paper.update({ where: { id: paper.id }, data: { ...cleanUpdate(input), ...(pdfPath ? { pdfPath, uploadedById: user.id, uploadedAt: new Date() } : {}), paperStatus: "pending", dataStatus: "draft", rejectionReason: null } }); return (await hydratePapers([updated], true))[0]!; },
 };

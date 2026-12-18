@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { parseForumListParams, updateForumListParam, forumPageNumbers } from "../utils/forum-pagination";
-import { formatForumCompactNumber, formatForumNumber } from "../utils/forum-helpers";
+import { formatForumCompactNumber, formatForumNumber, formatForumRelativeTime } from "../utils/forum-helpers";
 import { ForumPagination } from "../components/forum-pagination";
 import { ForumAuthorByline } from "../components/forum-author-byline";
 import { ForumMarkdown } from "../components/forum-markdown";
@@ -13,7 +13,7 @@ vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string) => key, language: 
 describe("Forum list URL pagination", () => {
   it("defaults to 20 and restores every valid URL value", () => {
     expect(parseForumListParams(new URLSearchParams())).toMatchObject({ page: 1, pageSize: 20, sort: "latest", type: "", query: "" });
-    expect(parseForumListParams(new URLSearchParams("page=2&pageSize=30&sort=following&type=QUESTION&q=screening"))).toEqual({ page: 2, pageSize: 30, sort: "following", type: "QUESTION", query: "screening", category: "" });
+    expect(parseForumListParams(new URLSearchParams("page=2&pageSize=30&sort=following&type=QUESTION&q=screening"))).toEqual({ page: 2, pageSize: 30, sort: "following", feed: "following", type: "QUESTION", query: "screening", category: "" });
   });
   it.each(["0", "-1", "1.5", "Infinity", "NaN", "9007199254740992", "1000001", "x"])("normalizes invalid page %s", (value) => {
     expect(parseForumListParams(new URLSearchParams({ page: value })).page).toBe(1);
@@ -47,6 +47,24 @@ describe("Forum list URL pagination", () => {
     expect(markup).toContain("max-w-full flex-wrap");
     expect(markup).not.toContain('aria-label="Page 10"');
   });
+  it("counts one discussion in the singular", () => {
+    const one = renderToStaticMarkup(<ForumPagination page={1} pageSize={20} total={1} totalPages={1} onPageChange={() => {}} onPageSizeChange={() => {}} />);
+    expect(one).toContain("<span>1 discussion</span>");
+    const none = renderToStaticMarkup(<ForumPagination page={1} pageSize={20} total={0} totalPages={1} onPageChange={() => {}} onPageSizeChange={() => {}} />);
+    expect(none).toContain("<span>0 discussions</span>");
+  });
+  it("reads a time slightly in the future (clock skew) as now, and the past as before", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-03T10:00:00Z"));
+    try {
+      expect(formatForumRelativeTime("2026-12-03T10:02:00Z", "en")).toBe("now");
+      expect(formatForumRelativeTime("2026-12-03T13:00:00Z", "en")).toBe("now");
+      expect(formatForumRelativeTime("2026-12-03T09:58:00Z", "en")).toBe("2 minutes ago");
+      expect(formatForumRelativeTime("not a date", "en")).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("Forum readability and locale", () => {
@@ -75,9 +93,11 @@ describe("Forum readability and locale", () => {
     expect(markup).toContain('href="/academics/author"');
     expect(markup).not.toContain('aria-label="FPT Education affiliation verified"');
   });
-  it("shows the FPT affiliation label only when that affiliation is explicitly verified", () => {
+  it("shows academic verification details only when the FPT affiliation is explicitly verified", () => {
     const markup = renderToStaticMarkup(<ForumAuthorByline author={{ id: "author", fullName: "Researcher", academicRole: "LECTURER", institution: "FPT University", fptAffiliationVerified: true }} />);
-    expect(markup).toContain('aria-label="FPT Education affiliation verified"');
+    expect(markup).toContain('aria-label="academicIdentity.verification"');
+    const unverifiedMarkup = renderToStaticMarkup(<ForumAuthorByline author={{ id: "author", fullName: "Researcher", academicRole: "LECTURER", institution: "FPT University", fptAffiliationVerified: false }} />);
+    expect(unverifiedMarkup).not.toContain('aria-label="academicIdentity.verification"');
   });
   it("caps prose measure without allowing raw HTML execution", () => {
     const markup = renderToStaticMarkup(<ForumMarkdown content={'A readable paragraph.\n\n<script>alert(1)</script>\n\n[link](javascript:alert(1))'} />);
@@ -88,7 +108,31 @@ describe("Forum readability and locale", () => {
   });
   it("localizes the entire thread metric and composer vocabulary", () => {
     for (const key of ["References", "replies", "views", "helpful", "active", "Reply to discussion", "Position verified", "Load more replies", "Topic pagination", "Add citation", "Post reply"] as const) expect(vietnamese[key]).not.toBe(key);
-    expect(vietnamese.References).toBe("Tài liệu tham khảo");
+    expect(vietnamese.References).toBe("Nguồn tham khảo");
     expect(vietnamese["Paper Discussion"]).toBe("Bình luận bài báo");
+  });
+});
+
+describe("the web-only For you feed (B4, B6)", () => {
+  it("parses feed=for-you as a feed but keeps the API sort at latest", () => {
+    expect(parseForumListParams(new URLSearchParams("feed=for-you"))).toMatchObject({ feed: "for-you", sort: "latest" });
+    expect(parseForumListParams(new URLSearchParams("feed=for-you&sort=popular"))).toMatchObject({ feed: "for-you", sort: "latest" });
+    expect(parseForumListParams(new URLSearchParams("sort=for-you"))).toMatchObject({ feed: "latest", sort: "latest" });
+    expect(parseForumListParams(new URLSearchParams("feed=popular"))).toMatchObject({ feed: "popular", sort: "popular" });
+  });
+  it("the For you link drops every other parameter", () => {
+    const params = new URLSearchParams("category=x&community=y&type=QUESTION&q=a&search=b&page=3&pageSize=30&feed=popular");
+    expect(updateForumListParam(params, "feed", "for-you").toString()).toBe("feed=for-you");
+    expect(updateForumListParam(params, "sort", "for-you").toString()).toBe("feed=for-you");
+  });
+  it("choosing a category, type or search while on For you leaves it for Latest", () => {
+    const onForYou = new URLSearchParams("feed=for-you");
+    for (const [key, value] of [["category", "se"], ["community", "se"], ["type", "QUESTION"], ["q", "gnn"]] as const) {
+      const next = updateForumListParam(onForYou, key, value);
+      expect(next.has("feed"), key).toBe(false);
+      expect(parseForumListParams(next).feed, key).toBe("latest");
+    }
+    // clearing a filter value does not by itself change the feed
+    expect(updateForumListParam(onForYou, "type").get("feed")).toBe("for-you");
   });
 });

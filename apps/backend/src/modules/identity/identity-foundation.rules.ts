@@ -35,6 +35,29 @@ export interface CapabilityIdentity {
   participantScope: ParticipantScope;
   currentHostPositionVerified?: boolean;
   positionVerified?: boolean;
+  academicRestricted?: boolean;
+}
+
+/**
+ * Authoritative lecturer eligibility predicate.
+ * Requires active account, verified account email, declared LECTURER role,
+ * verified role status, and verified current academic position.
+ * Never grants lecturer eligibility solely from ADMIN system role or self-declared role.
+ */
+export function isEligibleVerifiedLecturer(
+  identity: Pick<
+    CapabilityIdentity,
+    "accountActive" | "emailVerified" | "academicRole" | "academicRoleVerificationStatus" | "positionVerified" | "academicRestricted"
+  >,
+): boolean {
+  return Boolean(
+    identity.accountActive
+    && !identity.academicRestricted
+    && identity.emailVerified === true
+    && identity.academicRole === "LECTURER"
+    && identity.academicRoleVerificationStatus === "VERIFIED"
+    && identity.positionVerified === true,
+  );
 }
 
 export function policyCapabilities(identity: CapabilityIdentity): UserCapability[] {
@@ -43,10 +66,11 @@ export function policyCapabilities(identity: CapabilityIdentity): UserCapability
   const capabilities: UserCapability[] = identity.systemRole === "ADMIN" ? ["MANAGE_SYSTEM"] : ["BASIC_RESEARCH"];
   if (identity.systemRole !== "ADMIN") capabilities.push("CREATE_RESEARCH_PROJECT");
   // These express eligibility; object access still requires an assignment or mentor relationship.
-  if (identity.academicRole === "LECTURER" && identity.academicRoleVerificationStatus === "VERIFIED"
-    && identity.positionVerified === true) {
-    capabilities.push("REVIEW_ARTIFACT", "STRUCTURED_REVIEW", "MENTOR_PROJECT");
-    if (identity.participantScope === "INTERNAL" && identity.currentHostPositionVerified === true) capabilities.push("APPROVE_ACADEMIC_CONTRIBUTION");
+  if (isEligibleVerifiedLecturer(identity)) {
+    capabilities.push("REVIEW_ARTIFACT", "STRUCTURED_REVIEW", "MENTOR_PROJECT", "GAP_VALIDATION");
+    if (identity.participantScope === "INTERNAL" && identity.currentHostPositionVerified === true) {
+      capabilities.push("APPROVE_ACADEMIC_CONTRIBUTION");
+    }
   }
   return capabilities;
 }

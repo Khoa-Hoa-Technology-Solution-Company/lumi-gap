@@ -1,11 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { LogOut, User, Bookmark, ChevronDown, Coins, GraduationCap, KeyRound, Menu, Trophy, X } from "lucide-react";
+import { Link, Navigate, Outlet, useLocation, useMatch, useNavigate } from "react-router-dom";
+import { LogOut, User, Bookmark, Coins, GraduationCap, KeyRound, Menu, Trophy } from "lucide-react";
 
 import logoImage from "@/assets/logo.png";
 import logoDarkImage from "@/assets/logo-dark.png";
 import { Button } from "@/components/ui/button";
 import { RouteTransition } from "@/components/route-transition";
+import { AppLoading, PageSkeleton, RouteAwarePageSkeleton } from "@/components/loading";
+import { prefetchRouteChunk } from "@/routes/route-prefetch";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
   DropdownMenu,
@@ -15,6 +17,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { SidebarRailContext } from "@/components/layout/app-shell/sidebar";
+import { useAppSidebar } from "@/components/layout/app-shell/use-app-sidebar";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { pathMatches } from "@/components/layout/app-shell/nav-config";
 import { resolvePostAuthPath, useCurrentUser, useLogout } from "@/features/auth";
 import { useCreditBalance } from "@/features/credits";
 import { useAuthStore } from "@/stores/auth-store";
@@ -22,212 +28,121 @@ import { useBookmarks } from "@/features/bookmarks";
 import { useNotifications } from "@/features/notifications";
 import { cn } from "@/utils/cn";
 import { avatars, getLevel } from "@/utils/level";
+import { AvatarImage } from "@/components/ui/user-avatar";
 import { formatCompactNumber, formatNumber } from "@/utils";
 import { LanguageSwitcher, useI18n } from "@/i18n";
 import { isAdminSystemRole } from "@trend/shared-types";
+import { isLecturerWorkspaceEligible } from "@/features/auth/utils/lecturer-eligibility";
+import { lecturerWorkspaceEntry } from "@/features/auth/utils/lecturer-workspace-entry";
+import { storePostLogoutProjectPath } from "@/features/projects/utils/project-workspace-navigation";
+import { mentorWorkspaceDestination } from "@/features/projects/utils/mentor-workspace-navigation";
+import { AppNav, AppSidebarHeader, GuestProjectHeader, MobileNavDrawer, SidebarAccountCard, TopbarBreadcrumb, TopbarSearch } from "./main-layout-shell";
 import "./app-header.css";
 
 const NotificationMenu = lazy(() => import("@/features/notifications/components/notification-menu"));
 
-const navGroups = [
-  {
-    label: "Explore",
-    items: [
-      { to: "/trends", label: "Trends" },
-      { to: "/docs", label: "Docs" },
-      { to: "/research-gaps", label: "Research Gaps" },
-      { to: "/research-gap/discover", label: "Gap Discovery" },
-    ],
-  },
-  {
-    label: "Workspace",
-    items: [
-      { to: "/reports", label: "Reports" },
-      { to: "/projects", label: "Projects" },
-      { to: "/reviews", label: "Review Center" },
-      { to: "/review-templates", label: "Review Templates" },
-      { to: "/academic-support", label: "Academic Support" },
-    ],
-  },
-  {
-    label: "Community",
-    items: [
-      { to: "/forum", label: "Forum" },
-    ],
-  },
-  {
-    label: "Paper Tools",
-    items: [
-      { to: "/papers/review", label: "AI Review" },
-      { to: "/papers/format-check", label: "Format Check" },
-    ],
-  },
-] as const;
-
-function pathMatches(pathname: string, to: string) {
-  return pathname === to || pathname.startsWith(`${to}/`);
-}
-
-function DesktopNavDropdown({
-  label,
-  items,
-  pathname,
-  open,
-  onOpen,
-  onClose,
-  onDismiss,
-}: {
-  label: string;
-  items: ReadonlyArray<{ to: string; label: string }>;
-  pathname: string;
-  open: boolean;
-  onOpen: () => void;
-  onClose: () => void;
-  onDismiss: () => void;
-}) {
-  const active = items.some((item) => pathMatches(pathname, item.to));
-
-  return (
-    <div
-      onPointerEnter={(event) => {
-        if (event.pointerType === "mouse") onOpen();
-      }}
-      onPointerLeave={(event) => {
-        if (event.pointerType === "mouse") onClose();
-      }}
-    >
-      <DropdownMenu
-        modal={false}
-        open={open}
-        onOpenChange={(nextOpen) => (nextOpen ? onOpen() : onDismiss())}
-      >
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            className={cn(
-              "h-10 shrink-0 gap-1.5 rounded-b-none rounded-t-md border-b-2 px-3 text-sm font-medium transition-colors [&[data-state=open]>svg]:rotate-180",
-              active
-                ? "border-blue-600 bg-blue-50 text-blue-600 dark:bg-blue-950/20 dark:text-blue-400"
-                : "border-transparent text-slate-600 hover:bg-blue-50/50 hover:text-blue-600 dark:text-slate-400 dark:hover:bg-blue-950/10 dark:hover:text-blue-400",
-            )}
-          >
-            {label}
-            <ChevronDown className="h-3.5 w-3.5 transition-transform duration-200" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="start"
-          sideOffset={8}
-          onPointerEnter={(event) => {
-            if (event.pointerType === "mouse") onOpen();
-          }}
-          onPointerLeave={(event) => {
-            if (event.pointerType === "mouse") onClose();
-          }}
-          className="w-56 rounded-xl border-slate-200/90 p-1.5 shadow-xl shadow-slate-900/10 dark:border-slate-800 dark:shadow-black/30"
-        >
-          {items.map((item) => (
-            <DropdownMenuItem key={item.to} asChild>
-              <NavLink
-                to={item.to}
-                className={({ isActive }) =>
-                  cn(
-                    "w-full rounded-lg px-3 py-2.5",
-                    isActive && "bg-blue-50 font-medium text-blue-700 dark:bg-blue-950/30 dark:text-blue-300",
-                  )
-                }
-              >
-                {item.label}
-              </NavLink>
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
-  );
-}
-
 function PageLoadingFallback() {
-  return (
-    <div className="min-h-[50vh] bg-slate-50 dark:bg-[#09090b]" role="status" aria-live="polite">
-      <span className="sr-only">Loading page...</span>
-    </div>
-  );
+  return <RouteAwarePageSkeleton />;
 }
 
+/**
+ * App shell: a 240px sidebar on the misted page ground, a thin top bar
+ * (breadcrumb, quick search, notifications, preferences, account) and the
+ * page workspace. The sidebar folds to a 60px icon rail (button or Ctrl/Cmd+B,
+ * automatically on pages with their own section sidebar: use-app-sidebar.ts).
+ * Below 900px it becomes a drawer behind "Toggle Menu".
+ */
 export function MainLayout() {
+  const project = useMatch("/projects/:id");
+  const signedIn = useAuthStore(s => !!s.tokens?.accessToken);
+  if (project && !signedIn) {
+    return (
+      <div className="project-workspace flex h-dvh flex-col bg-card">
+        <GuestProjectHeader />
+        <main key={project.params.id} className="min-h-0 flex-1 overflow-y-auto">
+          <Suspense fallback={<PageLoadingFallback />}>
+            <Outlet />
+          </Suspense>
+        </main>
+      </div>
+    );
+  }
+  return <AppLayout />;
+}
+
+function AppLayout() {
   const location = useLocation();
   const isHomeSurface = location.pathname === "/home" || location.pathname === "/" || location.pathname === "/literature";
   const isProjectsSurface = location.pathname === "/projects" || location.pathname.startsWith("/projects/");
   const isForumSurface = location.pathname === "/forum" || location.pathname.startsWith("/forum/") || /^\/(?:u|academics)\/[^/]+\/(?:activity|summary)\/?$/.test(location.pathname);
   const isCommunitySurface = /^\/communities(\/|$)/.test(location.pathname);
+  // Forum and Communities have their own surface rules; Home also owns "/"; the rest match by path prefix.
+  const isNavItemActive = (to: string) => to === "/forum"
+    ? isForumSurface
+    : to === "/communities"
+      ? isCommunitySurface
+      : to === "/home"
+        ? location.pathname === "/home" || location.pathname === "/"
+        : pathMatches(location.pathname, to);
   const [isHeaderScrolled, setIsHeaderScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [activeDesktopMenu, setActiveDesktopMenu] = useState<string | null>(null);
-  const desktopMenuCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeMobileMenu = useCallback(() => setIsMobileMenuOpen(false), []);
+  const sidebar = useAppSidebar(location.pathname);
+  const sidebarRef = useRef<HTMLElement>(null);
   const { t } = useI18n();
 
+  // A peeking sidebar (over a page with its own sidebar) closes on Escape or a click outside it.
+  const { overlay: isSidebarPeeking, closePeek } = sidebar;
   useEffect(() => {
-    if (!isForumSurface) return;
-    const updateHeader = () => setIsHeaderScrolled(window.scrollY > 24);
+    if (!isSidebarPeeking) return;
+    const onPointerDown = (event: PointerEvent) => { if (!sidebarRef.current?.contains(event.target as Node)) closePeek(); };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") closePeek(); };
+    document.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isSidebarPeeking, closePeek]);
+
+  useEffect(() => {
+    const updateHeader = () => setIsHeaderScrolled(window.scrollY > 8);
     updateHeader();
     window.addEventListener("scroll", updateHeader, { passive: true });
     return () => window.removeEventListener("scroll", updateHeader);
-  }, [isForumSurface]);
-
-  const cancelDesktopMenuClose = useCallback(() => {
-    if (desktopMenuCloseTimer.current) {
-      clearTimeout(desktopMenuCloseTimer.current);
-      desktopMenuCloseTimer.current = null;
-    }
   }, []);
 
-  const openDesktopMenu = useCallback((label: string) => {
-    cancelDesktopMenuClose();
-    setActiveDesktopMenu(label);
-  }, [cancelDesktopMenuClose]);
-
-  const scheduleDesktopMenuClose = useCallback(() => {
-    cancelDesktopMenuClose();
-    desktopMenuCloseTimer.current = setTimeout(() => setActiveDesktopMenu(null), 140);
-  }, [cancelDesktopMenuClose]);
-
-  const dismissDesktopMenu = useCallback(() => {
-    cancelDesktopMenuClose();
-    setActiveDesktopMenu(null);
-  }, [cancelDesktopMenuClose]);
-
-  useEffect(() => cancelDesktopMenuClose, [cancelDesktopMenuClose]);
+  // While the phone menu is open: Escape closes it and the page behind stops scrolling.
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setIsMobileMenuOpen(false); };
+    const { overflow } = document.body.style;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = overflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isMobileMenuOpen]);
   useEffect(() => {
     setIsMobileMenuOpen(false);
-    dismissDesktopMenu();
-  }, [dismissDesktopMenu, location.pathname]);
+  }, [location.pathname]);
 
   const isAuthed = useAuthStore((s) => !!s.tokens?.accessToken);
   const user = useAuthStore((s) => s.user);
   const currentUserQuery = useCurrentUser();
-  const { data: bookmarks } = useBookmarks({ enabled: isAuthed && !currentUserQuery.isFetching && !!currentUserQuery.data?.user });
-  const { data: notifications, isLoading: notificationsLoading } = useNotifications({ enabled: isAuthed && !currentUserQuery.isFetching && !!currentUserQuery.data?.user });
+  const notificationsEnabled = isAuthed && !currentUserQuery.isFetching && !!currentUserQuery.data?.user;
+  const { data: notifications, isLoading: notificationsLoading, refetch: refreshNotifications } = useNotifications({ enabled: notificationsEnabled });
   const currentUserData = currentUserQuery.data;
   const activeUser = currentUserData?.user ?? user;
-  const visibleNavGroups = navGroups.map(group => ({
-    ...group,
-    items: group.items.filter(item => item.to !== "/academic-support" || activeUser?.academicRole !== "LECTURER"),
-  }));
   const { data: balanceData } = useCreditBalance({ enabled: isAuthed && !currentUserQuery.isFetching && !!currentUserData?.user });
   const credits = balanceData?.credits ?? activeUser?.credits;
   const creditBalanceLabel = `${t("Balance:")} ${credits === undefined ? "—" : formatNumber(credits)} ${t("credits")}`;
 
   const unreadCount = notifications?.filter((n) => !n.isRead).length || 0;
 
-  const validBookmarksCount = bookmarks?.filter((b) => {
-    if (b.targetKind === "paper") return !!b.paperDetail;
-    if (b.targetKind === "report") return !!b.reportDetail;
-    return false;
-  }).length || 0;
-
   if (isAuthed && (currentUserQuery.isLoading || currentUserQuery.isPlaceholderData)) {
-    return <PageLoadingFallback />;
+    return <AppLoading />;
   }
 
   if (isAuthed && !currentUserQuery.isFetching && currentUserData?.user) {
@@ -236,145 +151,124 @@ export function MainLayout() {
     if (destination !== currentPath) {
       return <Navigate to={destination} state={{ from: currentPath }} replace />;
     }
+    // Existing bookmarks and notification URLs enter the Lecturer Workspace shell ONLY
+    // when the user is an eligible verified lecturer.
+    if (isLecturerWorkspaceEligible(currentUserData.user) && /^\/(reviews|review-requests|review-templates)(\/|$)/.test(location.pathname)) {
+      const mentorPath = mentorWorkspaceDestination(location.pathname.replace(/\/$/, ""));
+      if (mentorPath.startsWith("/mentor-workspace?")) {
+        const search = new URLSearchParams(location.search);
+        new URLSearchParams(mentorPath.split("?")[1]).forEach((value, key) => search.set(key, value));
+        return <Navigate to={`/mentor-workspace?${search}${location.hash}`} replace />;
+      }
+    }
   }
 
   if (/^\/projects\/[^/]+\/manuscripts\/[^/]+\/?$/.test(location.pathname)) {
-    return <main className="min-w-0"><Suspense fallback={<PageLoadingFallback />}><Outlet /></Suspense></main>;
+    return <main className="min-w-0"><Suspense fallback={<PageSkeleton variant="manuscript-editor" />}><Outlet /></Suspense></main>;
   }
+
+  const accountCard = isAuthed && !isAdminSystemRole(activeUser?.systemRole)
+    ? <SidebarAccountCard points={currentUserData?.user?.points ?? activeUser?.points} credits={credits} avatarUrl={currentUserData?.user?.avatarUrl ?? activeUser?.avatarUrl} onNavigate={closeMobileMenu} />
+    : null;
 
   return (
     <div
-      className={cn("lumi-app-shell flex min-h-screen flex-col", isForumSurface || isCommunitySurface ? "lumi-surface" : "bg-slate-50 dark:bg-[#09090b]", isForumSurface && "forum-app-shell", isForumSurface && isHeaderScrolled && "forum-app-shell--scrolled", isHomeSurface && "home-app-shell", isProjectsSurface && "projects-app-shell")}
+      className={cn("lumi-app-shell min-h-screen", (sidebar.collapsed || sidebar.overlay) && "lumi-app-shell--rail", isForumSurface || isCommunitySurface ? "lumi-surface" : "lumi-glass-canvas", isForumSurface && "forum-app-shell", isForumSurface && isHeaderScrolled && "forum-app-shell--scrolled", isHomeSurface && "home-app-shell", isProjectsSurface && "projects-app-shell")}
     >
-      <header className={cn("lumi-app-header sticky z-50 h-[var(--app-header-height)] shrink-0", isAuthed && "lumi-app-header--authed", isForumSurface && "forum-app-header")}>
-        <div className="lumi-app-nav-inner mx-auto grid h-full w-full min-w-0 grid-cols-[minmax(0,auto)_1fr_auto] items-center gap-1 sm:gap-4">
-          <Link to="/" className="forum-app-brand flex h-full min-w-0 shrink select-none items-center">
-            <img
-              src={logoImage}
-              alt="LumiGap"
-              className="h-9 w-auto max-w-[7rem] object-contain dark:hidden min-[420px]:max-w-[9rem] sm:h-10 sm:max-w-none"
-            />
-            <img
-              src={logoDarkImage}
-              alt="LumiGap"
-              className="hidden h-9 w-auto max-w-[7rem] object-contain dark:block min-[420px]:max-w-[9rem] sm:h-10 sm:max-w-none"
-            />
-          </Link>
+      <aside
+        ref={sidebarRef}
+        id="app-sidebar"
+        data-collapsed={sidebar.collapsed ? "true" : undefined}
+        data-overlay={sidebar.overlay ? "true" : undefined}
+        className="lumi-app-sidebar fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r border-border/80 min-[900px]:flex"
+      >
+        <TooltipProvider delayDuration={150} skipDelayDuration={300}>
+          <SidebarRailContext.Provider value={sidebar.collapsed}>
+            <AppSidebarHeader collapsed={sidebar.collapsed} onToggle={sidebar.toggle} />
+            <AppNav isItemActive={isNavItemActive} />
+            {accountCard}
+          </SidebarRailContext.Provider>
+        </TooltipProvider>
+      </aside>
 
-          <nav
-            aria-label={t("Primary navigation")}
-            className="hidden items-center justify-self-center gap-0.5 whitespace-nowrap min-[1180px]:flex"
-          >
-            {visibleNavGroups.map((group) => (
-              group.label === "Community" ? <Link key={group.label} to="/forum" aria-current={isForumSurface || isCommunitySurface ? "page" : undefined} className={cn("rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", (isForumSurface || isCommunitySurface) && "bg-muted text-primary")}>{t(group.label)}</Link> :
-              <DesktopNavDropdown
-                key={group.label}
-                label={t(group.label)}
-                pathname={location.pathname}
-                items={group.items.map((item) => ({ ...item, label: t(item.label) }))}
-                open={activeDesktopMenu === group.label}
-                onOpen={() => openDesktopMenu(group.label)}
-                onClose={scheduleDesktopMenuClose}
-                onDismiss={dismissDesktopMenu}
-              />
-            ))}
-          </nav>
+      {isMobileMenuOpen ? <MobileNavDrawer isItemActive={isNavItemActive} onClose={closeMobileMenu} footer={accountCard} /> : null}
 
-          <div className="forum-app-controls flex min-w-0 shrink-0 items-center gap-0.5 sm:gap-2">
-            {isAuthed && <Link to="/settings/credits" className="header-credit-balance" aria-label={creditBalanceLabel} title={`${creditBalanceLabel} · ${t("Wallet & credit history")}`}>
-              <Coins aria-hidden="true" />
-              <span className="header-credit-full">{credits === undefined ? "—" : formatNumber(credits)}</span>
-              <span className="header-credit-compact" aria-hidden="true">{credits === undefined ? "—" : formatCompactNumber(credits)}</span>
-              <span className="header-credit-label">{t("credits")}</span>
-            </Link>}
-            <div className="hidden sm:block"><ThemeToggle /></div>
-            <div className="hidden sm:block"><LanguageSwitcher /></div>
-            {isAuthed && (
-              <Suspense fallback={<span className="h-10 w-10" aria-hidden="true" />}>
-                <NotificationMenu notifications={notifications} isLoading={notificationsLoading} unreadCount={unreadCount} isAdmin={isAdminSystemRole(activeUser?.systemRole)} />
-              </Suspense>
-            )}
-            <UserMenu bookmarkCount={validBookmarksCount} credits={credits} />
-
+      <div className="lumi-app-column flex min-h-screen min-w-0 flex-col">
+        <header className={cn("lumi-app-header sticky top-0 z-30 h-[var(--app-header-height)] shrink-0", isAuthed && "lumi-app-header--authed", isForumSurface && "forum-app-header", isHeaderScrolled && "lumi-app-header--scrolled")}>
+          <div className="lumi-app-nav-inner flex h-full min-w-0 items-center gap-2 px-3 sm:gap-3 sm:px-6">
             <Button
               variant="ghost"
               size="icon"
-              className="shrink-0 min-[1180px]:hidden"
+              className="shrink-0 min-[900px]:hidden"
               onClick={() => setIsMobileMenuOpen((open) => !open)}
               aria-label={t("Toggle Menu")}
               aria-expanded={isMobileMenuOpen}
               aria-controls="primary-navigation-menu"
             >
-              {isMobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+              <Menu className="h-5 w-5" />
             </Button>
-          </div>
-        </div>
+            <Link to="/" className="flex shrink-0 select-none items-center min-[900px]:hidden">
+              <img src={logoImage} alt="LumiGap" className="h-7 w-auto max-w-[7.5rem] object-contain dark:hidden" />
+              <img src={logoDarkImage} alt="LumiGap" className="hidden h-7 w-auto max-w-[7.5rem] object-contain dark:block" />
+            </Link>
+            <div className="hidden min-w-0 flex-1 min-[900px]:block"><TopbarBreadcrumb isItemActive={isNavItemActive} /></div>
+            <div className="flex-1 md:hidden min-[900px]:hidden" />
+            <TopbarSearch hidden={isHomeSurface} />
 
-        {isMobileMenuOpen && (
-          <div
-            id="primary-navigation-menu"
-            className="absolute left-0 right-0 top-[var(--app-header-height)] z-40 max-h-[calc(100dvh-var(--app-header-height))] overflow-y-auto overscroll-y-contain border-t bg-white pb-[env(safe-area-inset-bottom)] shadow-lg min-[1180px]:hidden dark:bg-[#0f0f11]"
-          >
-            <nav aria-label={t("Primary navigation")} className="mx-auto grid max-w-5xl gap-4 px-4 py-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="flex min-h-11 items-center justify-between gap-3 rounded-lg border bg-slate-50 px-3 sm:hidden dark:bg-zinc-900">
-                <span className="text-sm font-medium text-slate-600 dark:text-slate-300">{t("Preferences")}</span>
-                <div className="flex items-center gap-2">
-                  <LanguageSwitcher />
-                  <ThemeToggle />
-                </div>
-              </div>
-              {visibleNavGroups.map((group) => (
-                <div key={group.label} className="space-y-1">
-                  <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{t(group.label)}</p>
-                  {group.items.map((item) => (
-                    <NavLink
-                      key={item.to}
-                      to={item.to}
-                      onClick={() => setIsMobileMenuOpen(false)}
-                      className={({ isActive }) =>
-                        cn(
-                          "block rounded-md px-3 py-2.5 text-sm font-medium",
-                          isActive
-                            ? "bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-300"
-                            : "text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-zinc-800",
-                        )
-                      }
-                    >
-                      {t(item.label)}
-                    </NavLink>
-                  ))}
-                </div>
-              ))}
-            </nav>
+            <div className="forum-app-controls flex min-w-0 shrink-0 items-center gap-0.5 sm:gap-1">
+              {isAuthed && <Link to="/settings/credits" className="header-credit-balance min-[900px]:hidden" aria-label={creditBalanceLabel} title={`${creditBalanceLabel} · ${t("Wallet & credit history")}`}>
+                <Coins aria-hidden="true" />
+                <span className="header-credit-full">{credits === undefined ? "—" : formatNumber(credits)}</span>
+                <span className="header-credit-compact" aria-hidden="true">{credits === undefined ? "—" : formatCompactNumber(credits)}</span>
+                <span className="header-credit-label">{t("credits")}</span>
+              </Link>}
+              {isAuthed && (
+                <Suspense fallback={<span className="h-9 w-9" aria-hidden="true" />}>
+                  <NotificationMenu notifications={notifications} isLoading={notificationsLoading} unreadCount={unreadCount} isAdmin={isAdminSystemRole(activeUser?.systemRole)}
+                    onOpen={notificationsEnabled ? () => void refreshNotifications({ cancelRefetch: false }) : undefined} />
+                </Suspense>
+              )}
+              <div className="hidden sm:block"><LanguageSwitcher /></div>
+              <div className="hidden sm:block"><ThemeToggle /></div>
+              <UserMenu credits={credits} />
+            </div>
           </div>
-        )}
-      </header>
-      <main className={cn("relative min-w-0 flex-1", isForumSurface || isHomeSurface || isProjectsSurface ? "w-full p-0" : "container mx-auto w-full px-4 py-5 sm:px-6 sm:py-8 lg:px-8")}>
-        <Suspense fallback={<PageLoadingFallback />}>
-          <RouteTransition><Outlet /></RouteTransition>
-        </Suspense>
-      </main>
-      {!isForumSurface && !isProjectsSurface ? <footer className={isCommunitySurface ? "border-t bg-white py-6 mt-auto font-sans dark:bg-[var(--lumi-surface)]" : "border-t bg-white py-6 mt-auto dark:bg-[#0f0f11]"}>
-        <div className="container mx-auto flex flex-col items-center justify-between px-4 text-center text-xs text-slate-500 sm:px-6 md:flex-row md:text-left lg:px-8 dark:text-slate-400">
-          <p className="max-w-full break-words">&copy; {new Date().getFullYear()} {t("Tori Team. All rights reserved.")}</p>
-          <div className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-2 md:mt-0 md:justify-end">
-            <Link to="#" className="hover:text-slate-900 dark:hover:text-white">{t("Privacy Policy")}</Link>
-            <Link to="#" className="hover:text-slate-900 dark:hover:text-white">{t("Terms of Service")}</Link>
-            <Link to="#" className="hover:text-slate-900 dark:hover:text-white">{t("Contact Support")}</Link>
+        </header>
+        <main className={cn("relative min-w-0 flex-1", isForumSurface || isHomeSurface || isProjectsSurface ? "w-full p-0" : "lumi-app-content mx-auto w-full max-w-[1320px] px-4 py-5 sm:px-7 sm:py-7")}>
+          <Suspense fallback={<PageLoadingFallback />}>
+            <RouteTransition><Outlet /></RouteTransition>
+          </Suspense>
+        </main>
+        {!isForumSurface && !isProjectsSurface ? <footer className={isCommunitySurface ? "mt-auto border-t py-5 font-sans dark:bg-[var(--lumi-surface)]" : "lumi-app-footer mt-auto border-t border-border/70 py-5"}>
+          <div className="mx-auto flex w-full max-w-[1320px] flex-col items-center justify-between gap-3 px-4 text-center text-xs text-muted-foreground sm:px-7 md:flex-row md:text-left">
+            <p className="max-w-full break-words">&copy; {new Date().getFullYear()} {t("Tori Team. All rights reserved.")}</p>
+            <div className="flex flex-wrap justify-center gap-x-4 gap-y-2 md:justify-end">
+              {/* Only pages that exist: there is no privacy, terms or support page yet. */}
+              <Link to="/docs" className="transition-colors hover:text-foreground">{t("Docs")}</Link>
+            </div>
           </div>
-        </div>
-      </footer> : null}
+        </footer> : null}
+      </div>
     </div>
   );
 }
 
-function UserMenu({ bookmarkCount, credits }: { bookmarkCount: number; credits?: number }) {
+function UserMenu({ credits }: { credits?: number }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const { t } = useI18n();
+  const [menuOpen, setMenuOpen] = useState(false);
   const isAuthed = useAuthStore((s) => !!s.tokens?.accessToken);
   const currentUserQuery = useCurrentUser();
   const data = currentUserQuery.data;
   const logout = useLogout();
+  // Defer fetching full bookmarks until the user actually opens the account menu.
+  const { data: bookmarks } = useBookmarks({ enabled: isAuthed && menuOpen && !currentUserQuery.isFetching && !!data?.user });
+  const bookmarkCount = bookmarks?.filter((b) => {
+    if (b.targetKind === "paper") return !!b.paperDetail;
+    if (b.targetKind === "report") return !!b.reportDetail;
+    return false;
+  }).length || 0;
 
   if (!isAuthed) {
     return (
@@ -391,65 +285,88 @@ function UserMenu({ bookmarkCount, credits }: { bookmarkCount: number; credits?:
 
   const email = data?.user?.email ?? t("Account");
   const fullName = data?.user?.fullName || email;
+  const avatarUrl = data?.user?.avatarUrl;
   const systemRole = data?.user?.systemRole;
   const points = data?.user?.points ?? 0;
   const currentLevel = getLevel(points);
   const levelAvatar = avatars[currentLevel];
+  const mentorEntry = lecturerWorkspaceEntry({ academicRole: data?.user.academicRole, positionVerificationStatus: data?.user.positionVerificationStatus,
+    requiresEmailReverification: data?.user.requiresEmailReverification, eligible: isLecturerWorkspaceEligible(data?.user) });
 
   return (
-    <DropdownMenu modal={false}>
+    <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
           size="icon"
-          className="h-10 w-10 rounded-full hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
+          className="h-10 w-10 rounded-full sm:h-9 sm:w-9"
           aria-label={t("Account")}
         >
           {!isAdminSystemRole(systemRole) ? (
-            <div className="w-9 h-9 rounded-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center p-0.5 overflow-hidden shrink-0 shadow-sm">
-              <img src={levelAvatar} alt={`Level ${currentLevel}`} className="w-full h-full object-contain rounded-full" />
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-card">
+              <AvatarImage
+                src={avatarUrl}
+                alt={fullName}
+                loading="eager"
+                className="h-full w-full rounded-full object-cover"
+                fallback={<img src={levelAvatar} alt={`Level ${currentLevel}`} className="h-full w-full rounded-full object-contain p-0.5" />}
+              />
             </div>
           ) : (
-            <div className="w-9 h-9 rounded-full bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-slate-800 flex items-center justify-center shrink-0 shadow-sm">
-              <User className="h-4 w-4 text-slate-500" />
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-surface-3">
+              <AvatarImage
+                src={avatarUrl}
+                alt={fullName}
+                loading="eager"
+                className="h-full w-full rounded-full object-cover"
+                fallback={<User className="h-4 w-4 text-muted-foreground" />}
+              />
             </div>
           )}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64 z-[9999] bg-white dark:bg-zinc-950 shadow-xl border border-slate-200 dark:border-slate-800">
+      <DropdownMenuContent align="end" className="z-[9999] w-64">
         <DropdownMenuLabel className="font-normal">
           <div className="flex flex-col space-y-1">
-            <p className="text-sm font-medium leading-none text-slate-900 dark:text-white truncate">{fullName}</p>
-            <p className="text-xs leading-none text-slate-500 truncate">{email}</p>
+            <p className="truncate text-sm font-medium leading-none text-foreground">{fullName}</p>
+            <p className="truncate text-xs leading-none text-muted-foreground">{email}</p>
           </div>
         </DropdownMenuLabel>
         {!isAdminSystemRole(systemRole) && (
           <>
             <DropdownMenuSeparator />
-            <button type="button" onClick={() => navigate("/settings/credits")} className="w-full rounded-md bg-slate-50/50 px-3 py-2 text-left text-xs font-semibold text-slate-500 transition-colors hover:bg-blue-50 dark:bg-zinc-900/30 dark:hover:bg-blue-950/20">
-              <div className="flex justify-between items-center">
+            <button type="button" onClick={() => navigate("/settings/credits")} className="w-full space-y-0.5 rounded-md bg-surface-2 px-3 py-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-primary-soft">
+              <div className="flex items-center justify-between">
                 <span>{t("Level")}</span>
-                <span className="font-bold text-slate-700 dark:text-slate-200">{currentLevel}</span>
+                <span className="font-mono font-medium text-foreground">{currentLevel}</span>
               </div>
-              <div className="flex justify-between items-center">
+              <div className="flex items-center justify-between">
                 <span>{t("Balance:")}</span>
-                <span className="text-indigo-600 dark:text-indigo-400 font-bold">{credits === undefined ? "—" : formatNumber(credits)} {t("credits")}</span>
+                <span className="font-mono font-medium text-primary">{credits === undefined ? "—" : formatNumber(credits)} {t("credits")}</span>
               </div>
-              <div className="flex justify-between items-center">
+              <div className="flex items-center justify-between">
                 <span>{t("Points:")}</span>
-                <span className="text-amber-600 dark:text-amber-500 font-bold">{formatNumber(points)} {t("pts")}</span>
+                <span className="font-mono font-medium text-[hsl(24_70%_42%)] dark:text-apricot">{formatNumber(points)} {t("pts")}</span>
               </div>
             </button>
           </>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => navigate("/profile")}>
+        <DropdownMenuItem
+          onMouseEnter={() => prefetchRouteChunk("/profile")}
+          onFocus={() => prefetchRouteChunk("/profile")}
+          onSelect={() => navigate("/profile")}
+        >
           <User className="mr-2 h-4 w-4" />
           {t("Profile")}
         </DropdownMenuItem>
-        {data?.user.academicRole === "LECTURER" && (
-          <DropdownMenuItem onSelect={() => navigate("/academic-support")}>
-            <GraduationCap className="mr-2 h-4 w-4" />{t("Lecturer workspace")}
+        {mentorEntry && (
+          <DropdownMenuItem
+            onMouseEnter={() => prefetchRouteChunk(mentorEntry.to)}
+            onFocus={() => prefetchRouteChunk(mentorEntry.to)}
+            onSelect={() => navigate(mentorEntry.to)}
+          >
+            <GraduationCap className="mr-2 h-4 w-4" />{t(mentorEntry.label)}
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onSelect={() => navigate("/settings/security")}>
@@ -460,7 +377,7 @@ function UserMenu({ bookmarkCount, credits }: { bookmarkCount: number; credits?:
           <Bookmark className="mr-2 h-4 w-4" />
           <span className="flex-1">{t("Bookmarks")}</span>
           {bookmarkCount > 0 && (
-            <span className="ml-3 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-slate-600 dark:bg-zinc-800 dark:text-slate-300">
+            <span className="ml-3 rounded-full bg-surface-3 px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
               {bookmarkCount}
             </span>
           )}
@@ -480,6 +397,8 @@ function UserMenu({ bookmarkCount, credits }: { bookmarkCount: number; credits?:
         <DropdownMenuSeparator />
         <DropdownMenuItem
           onSelect={() => {
+            const userId = useAuthStore.getState().user?.id ?? data?.user?.id;
+            storePostLogoutProjectPath(userId, `${location.pathname}${location.search}${location.hash}`);
             logout.mutate(undefined, {
               onSettled: () => navigate("/login", { replace: true }),
             });
@@ -492,4 +411,3 @@ function UserMenu({ bookmarkCount, credits }: { bookmarkCount: number; credits?:
     </DropdownMenu>
   );
 }
-

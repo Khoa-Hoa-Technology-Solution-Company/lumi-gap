@@ -33,19 +33,22 @@ const SELECT_CLASS = "h-9 w-full rounded-md border bg-background px-2 text-xs";
 interface ClosureDecisionSectionProps {
   check: GapClosureCheckView;
   gap: Pick<ResearchGapItem, "id" | "topic" | "projectId" | "canManage">;
+  projectId?: string;
+  readOnly?: boolean;
 }
 
 /** Decide button with coverage and calibration selectors, then the result card with the arithmetic. */
-export function ClosureDecisionSection({ check, gap }: ClosureDecisionSectionProps) {
+export function ClosureDecisionSection({ check, gap, projectId, readOnly = false }: ClosureDecisionSectionProps) {
   const { t } = useI18n();
-  const decide = useDecideGapClosure(check.id);
-  const coverageList = useCoverageChecks({ topic: gap.topic, projectId: gap.projectId });
-  const calibrations = useClosureCalibrations();
+  const canDecide = !readOnly && (check.status === "SCREENING" || check.status === "DECIDED")
+    && (projectId ? gap.canManage === true : gap.canManage !== false);
+  const decide = useDecideGapClosure(check.id, projectId);
+  const coverageList = useCoverageChecks({ topic: gap.topic, projectId: projectId ?? gap.projectId }, canDecide);
+  const calibrations = useClosureCalibrations(canDecide);
   const [coverageCheckId, setCoverageCheckId] = useState("");
   const [calibrationId, setCalibrationId] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const canDecide = (check.status === "SCREENING" || check.status === "DECIDED") && gap.canManage !== false;
   const pending = countPendingDocuments(check.documents);
   const computedCalibrations = (calibrations.data ?? []).filter((item) => item.status === "COMPUTED");
 
@@ -114,7 +117,7 @@ export function ClosureDecisionSection({ check, gap }: ClosureDecisionSectionPro
           </Button>
         </div>
       )}
-      {!canDecide && check.status === "SCREENING" && (
+      {!readOnly && !canDecide && check.status === "SCREENING" && (
         <p className="rounded-xl border border-dashed border-slate-200 p-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
           {t("Only the creator of the gap or the owner of its project can record the decision.")}
         </p>
@@ -199,7 +202,8 @@ export function ClosureResultCard({ check }: { check: GapClosureCheckView }) {
           <dd>
             {arithmetic.pHat
               ? t("{{value}} (upper bound of {{ratio}} reference papers missing from the corpus and OpenAlex)", { value: formatRate(arithmetic.pHat.value), ratio: formatCount(arithmetic.pHat.x, arithmetic.pHat.m) })
-              : t("not available: no coverage check")}
+              : arithmetic.mode === "IN_SITU" ? t("not needed: in-situ calibration") : t("not available: no coverage check")}
+            {arithmetic.pHat && arithmetic.mode === "IN_SITU" && ` ${t("(not part of B: the in-situ calibration already counts answers missing from the sources)")}`}
           </dd>
           <dt className="font-bold">B</dt>
           <dd>
@@ -209,13 +213,15 @@ export function ClosureResultCard({ check }: { check: GapClosureCheckView }) {
                 {arithmetic.withinMax ? <CheckCircle2 className="ml-1 inline h-3.5 w-3.5" /> : <XCircle className="ml-1 inline h-3.5 w-3.5" />}
               </span>
             ) : (
-              t("not available: both numbers are needed")
+              arithmetic.mode === "IN_SITU" ? t("not available: no computed calibration") : t("not available: both numbers are needed")
             )}
           </dd>
         </dl>
         {confidence !== undefined && (
           <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-            {t("Both upper bounds hold with {{confidence}}% confidence each. B is the largest chance that a closed question is wrongly called open.", { confidence })}
+            {arithmetic.mode === "IN_SITU"
+              ? t("In-situ calibration: the calibration questions were searched in the same sources, so B = epsHat holds with {{confidence}}% confidence. B is the largest chance that a closed question is wrongly called open.", { confidence })
+              : t("Both upper bounds hold with {{confidence}}% confidence each. B is the largest chance that a closed question is wrongly called open.", { confidence })}
           </p>
         )}
       </div>

@@ -1,0 +1,948 @@
+{
+  "analysis": {
+    "promptVersion": "gaps-v11-grounded-research-question",
+    "id": "b3e26a46-0f7c-4e26-a149-a503f9729cf2",
+    "topic": "retrieval-augmented generation",
+    "status": "ready",
+    "gapIds": [
+      "1f0b656d-179e-4570-a304-d37825968181",
+      "15eac4e8-d90e-4bb8-afe1-f7a81cef4d98",
+      "b89e032d-b133-4042-83c4-a7e75cb2defe"
+    ],
+    "evidenceSnapshot": [
+      {
+        "id": "05ada130-e872-4e3a-b2fe-25a634697362",
+        "score": 0.9286786147334676,
+        "title": "R2AG: Incorporating Retrieval Information into Retrieval Augmented Generation",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Fuda Ye",
+          "Shuangyin Li",
+          "Yongqi Zhang",
+          "Lei Chen"
+        ],
+        "journalName": "Findings of the Association for Computational Linguistics: EMNLP (Findings of EMNLP)",
+        "abstractText": "Retrieval augmented generation (RAG) has been applied in many scenarios to augment large language models (LLMs) with external documents provided by retrievers. However, a semantic gap exists between LLMs and retrievers due to differences in their training objectives and architectures. This misalignment forces LLMs to passively accept the documents provided by the retrievers, leading to incomprehension in the generation process, where the LLMs are burdened with the task of distinguishing these documents using their inherent knowledge. This paper proposes R 2 AG, a novel enhanced RAG framework to fill this gap by incorporating **R**etrieval information into **R**etrieval **A**ugmented **G**eneration. Specifically, R 2 AG utilizes the nuanced features from the retrievers and employs a R 2 -Former to capture retrieval information. Then, a retrieval-aware prompting strategy is designed to integrate retrieval information into LLMs’ generation. Notably, R 2 AG suits low-source scenarios where LLMs and retrievers are frozen. Extensive experiments across five datasets validate the effectiveness, robustness, and efficiency of R 2 AG. Our analysis reveals that retrieval information serves as an anchor to aid LLMs in the generation process, thereby filling the semantic gap.",
+        "citationCount": 65,
+        "publicationYear": 2024
+      },
+      {
+        "id": "29672b4b-3187-4d59-b77e-23a3ebcb6276",
+        "score": 0.9282260708269905,
+        "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+        "source": "retrieved",
+        "aiAnalysis": {
+          "dataset": "Wikipedia (December 2018 dump); Natural Questions (NQ); TriviaQA (TQA); WebQuestions (WQ); CuratedTrec (CT); MS-MARCO; Jeopardy question generation; FEVER; MSMARCO; SearchQA; FEVER; Natural Questions (NQ); TriviaQA (TQA); WebQuestions (WQ); CuratedTrec (CT); Wikipedia; Wikipedia; Wikipedia; MS MARCO; Jeopardy; Natural Questions; TriviaQA; WebQuestions; CuratedTrec; Jeopardy Question Generation; MS-MARCO; FEVER",
+          "methods": "Retrieval-Augmented Generation (RAG); RAG-Sequence; RAG-Token; Dense Passage Retriever (DPR); BART-large; Maximum Inner Product Search (MIPS); End-to-end fine-tuning; Thorough Decoding; Fast Decoding; Retrieval-Augmented Generation (RAG); BART; DPR (Dense Passage Retrieval); BM25; Pairwise comparative human evaluation; Q-BLEU-1 metric; Hybrid generation models with parametric and non-parametric memory; Learned retrieval module; Dense vector index of raw text; End-to-end training of retrieval and generation components; RAG-Token model; RAG-Sequence model; Maximum Inner Product Search (MIPS); FAISS; Thorough Decoding; Fast Decoding; Greedy decoding; Mixed precision training; BART-large baseline; Retrieval-Augmented Generation (RAG); DPR (Dense Passage Retrieval); BART-large; Null document mechanism; Regex-based preprocessing for CuratedTrec",
+          "summary": "Retrieval-Augmented Generation (RAG) is a framework that combines pre-trained parametric seq2seq models (BART) with a non-parametric dense vector index of Wikipedia (retrieved via DPR) to improve performance on knowledge-intensive NLP ta...; The paper introduces Retrieval-Augmented Generation (RAG), a model architecture that combines parametric memory (a pre-trained seq2seq model) with non-parametric memory (a dense vector index of Wikipedia) to perform knowledge-intensive N...; The paper introduces Retrieval-Augmented Generation (RAG), a hybrid architecture that combines parametric memory (a pre-trained generative language model) with non-parametric memory (a dense vector index of raw text, such as Wikipedia)....; The paper introduces Retrieval-Augmented Generation (RAG) models, which combine a pre-trained parametric memory (a sequence-to-sequence model) with a non-parametric memory (a dense vector index of Wikipedia) to improve performance on kno...; The paper introduces Retrieval-Augmented Generation (RAG), a hybrid model combining parametric (BART) and non-parametric (DPR-based retrieval) components for knowledge-intensive NLP tasks. By retrieving relevant documents from a large co...",
+          "findings": [
+            "RAG models set the state of the art on three open-domain QA tasks (Natural Questions, WebQuestions, and CuratedTrec).",
+            "RAG models outperform parametric seq2seq models and task-specific retrieve-and-extract architectures.",
+            "For language generation tasks, RAG models generate more specific, diverse, and factual language than a state-of-the-art parametric-only seq2seq baseline.",
+            "Unconstrained generation outperforms previous extractive approaches on knowledge-intensive tasks.",
+            "Updating the document encoder during training is not necessary for strong performance; keeping it fixed is sufficient.",
+            "RAG models achieve results within 4.3% of state-of-the-art pipeline models on FEVER fact verification.",
+            "RAG sets a new state of the art on all four open-domain QA tasks tested.",
+            "RAG models hallucinate less and generate factually correct text more often than BART.",
+            "RAG can generate correct answers even when the correct answer is not in any retrieved document.",
+            "RAG's world knowledge can be updated at test time by replacing its non-parametric memory index.",
+            "Learned retrieval improves results for all tasks compared to frozen retrieval.",
+            "RAG-Sequence generations are more diverse than RAG-Token's, and both are more diverse than BART.",
+            "RAG models obtain state-of-the-art results on open-domain QA.",
+            "Human evaluators prefer RAG’s generation over purely parametric BART, finding it more factual and specific.",
+            "The retrieval index can be hot-swapped to update the model without requiring retraining.",
+            "The learned retrieval component is effective for grounding generation.",
+            "RAG models effectively utilize retrieved documents to improve performance on knowledge-intensive tasks.",
+            "Greedy decoding was sufficient for open-domain QA as beam search did not improve results.",
+            "Thorough Decoding is preferred for short-answer tasks like QA, while Fast Decoding is used for generation tasks.",
+            "Document index compression using FAISS can reduce CPU memory requirements from ~100 GB to 36 GB.",
+            "RAG models can be trained using mixed precision arithmetic on 8 NVIDIA V100 GPUs.",
+            "RAG-Sequence achieves 44.5 EM on Natural Questions, outperforming T5-large (28.9 EM).",
+            "Hybrid parametric/non-parametric models require fewer trainable parameters than purely parametric models for strong open-domain QA performance.",
+            "Null document mechanisms did not improve performance for RAG.",
+            "Retrieval collapse can occur in tasks like story generation where the retriever learns to ignore input and retrieve the same documents regardless of the query."
+          ],
+          "keyTerms": [
+            "retrieval-augmented generation",
+            "parametric memory",
+            "non-parametric memory",
+            "seq2seq",
+            "dense passage retriever",
+            "bart",
+            "knowledge-intensive nlp tasks",
+            "open-domain question answering",
+            "fact verification",
+            "dense passage retrieval",
+            "index hot-swapping",
+            "dense retrieval",
+            "dense vector index",
+            "faiss",
+            "open-domain qa",
+            "retrieval collapse"
+          ],
+          "warnings": [],
+          "futureWork": [
+            "Investigate joint pre-training of the two components from scratch.",
+            "Explore RAG techniques in retrieve-and-edit settings.",
+            "Further research on the interaction between parametric and non-parametric memories.",
+            "Addressing the evidence extraction sub-task of FEVER."
+          ],
+          "sourceKind": "open_access_pdf",
+          "contentHash": "7f7ec9355c47e4e2517547fc94984614be3071c22a26deff6ab533578e810c26",
+          "extractedAt": "2026-12-05T10:01:04.350Z",
+          "extractedBy": "llm",
+          "limitations": [
+            "Updating the document index is costly if the document encoder is updated during training.",
+            "Thorough decoding for RAG-Sequence can be computationally expensive for long output sequences due to the number of forward passes required.",
+            "Some MSMARCO questions cannot be answered using Wikipedia alone.",
+            "Performance on MSMARCO is lower without access to gold passages for certain questions.",
+            "BM25 performs better than dense retrieval on FEVER, likely due to the entity-centric nature of the claims.",
+            "External knowledge sources like Wikipedia are not entirely factual and may contain bias.",
+            "Potential for misuse in generating abuse, faked or misleading content, or spam/phishing.",
+            "Two human annotators were excluded from the evaluation due to poor performance on gold standard examples.",
+            "Directly tackling the evidence extraction sub-task of FEVER is not straightforward due to different Wikipedia dump versions.",
+            "Retrieval collapse in certain tasks where the generator learns to ignore retrieved documents."
+          ],
+          "contributions": [
+            "Introduced RAG, a general-purpose fine-tuning recipe for combining parametric and non-parametric memory.",
+            "Proposed two RAG formulations: RAG-Sequence and RAG-Token.",
+            "Demonstrated that non-parametric memory can be replaced to update model knowledge as the world changes.",
+            "Open-sourced the implementation as part of the HuggingFace Transformers Library.",
+            "Introduction of the RAG architecture for knowledge-intensive NLP tasks.",
+            "Demonstration that RAG achieves state-of-the-art performance without specialized pre-training like salient span masking.",
+            "Evidence that RAG models can effectively combine parametric and non-parametric memories.",
+            "Demonstration of index hot-swapping to update model knowledge without retraining.",
+            "Introduction of a unified retrieval-augmented architecture for various NLP tasks.",
+            "Demonstration of improved factual grounding and interpretability compared to purely parametric models.",
+            "Provision of a human-readable and human-writable memory via raw text indexing.",
+            "Introduction of RAG-Token and RAG-Sequence architectures.",
+            "Implementation of RAG models using Fairseq and subsequent porting to HuggingFace Transformers.",
+            "Development of a human evaluation framework for assessing the factuality of generated text.",
+            "Optimization of document indexing and retrieval using FAISS for large-scale knowledge sources like Wikipedia.",
+            "Introduction of the RAG architecture for knowledge-intensive NLP.",
+            "Demonstration that hybrid models are more parameter-efficient than large-scale parametric models for open-domain QA.",
+            "Provision of scripts and demos for RAG implementation."
+          ],
+          "researchQuestions": [],
+          "analysisPromptVersion": "full-text-rag-v1-questions-v3"
+        },
+        "authorNames": [
+          "Patrick Lewis",
+          "Ethan Perez",
+          "Aleksandra Piktus",
+          "Fabio Petroni",
+          "Vladimir Karpukhin",
+          "Naman Goyal",
+          "Heinrich Küttler",
+          "Mike Lewis",
+          "Wen-tau Yih",
+          "Tim Rocktäschel",
+          "Sebastian Riedel",
+          "Douwe Kiela"
+        ],
+        "journalName": "arXiv",
+        "abstractText": "Large pre-trained language models have been shown to store factual knowledge in their parameters, and achieve state-of-the-art results when fine-tuned on downstream NLP tasks. However, their ability to access and precisely manipulate knowledge is still limited, and hence on knowledge-intensive tasks, their performance lags behind task-specific architectures. Additionally, providing provenance for their decisions and updating their world knowledge remain open research problems. Pre-trained models with a differentiable access mechanism to explicit non-parametric memory can overcome this issue, but have so far been only investigated for extractive downstream tasks. We explore a general-purpose fine-tuning recipe for retrieval-augmented generation (RAG) -- models which combine pre-trained parametric and non-parametric memory for language generation. We introduce RAG models where the parametric memory is a pre-trained seq2seq model and the non-parametric memory is a dense vector index of Wikipedia, accessed with a pre-trained neural retriever. We compare two RAG formulations, one which conditions on the same retrieved passages across the whole generated sequence, the other can use different passages per token. We fine-tune and evaluate our models on a wide range of knowledge-intensive NLP tasks and set the state-of-the-art on three open domain QA tasks, outperforming parametric seq2seq models and task-specific retrieve-and-extract architectures. For language generation tasks, we find that RAG models generate more specific, diverse and factual language than a state-of-the-art parametric-only seq2seq baseline.",
+        "citationCount": 10218,
+        "publicationYear": 2020,
+        "knowledgeEvidence": {
+          "passages": [
+            {
+              "id": "8bbb96d7-c605-43a4-9d17-dfef309bc46b",
+              "text": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks Patrick Lewis†‡, Ethan Perez⋆, Aleksandra Piktus†, Fabio Petroni†, Vladimir Karpukhin†, Naman Goyal†, Heinrich Küttler†, Mike Lewis†, Wen-tau Yih†, Tim Rocktäschel†‡, Sebastian Riedel†‡, Douwe Kiela† †Facebook AI Research;‡University College London;⋆New York University; plewis@fb.com Abstract Large pre-trained language models have been shown to store factual knowledge in their parameters, and achieve state-of-the-art results when ﬁne-tuned on down- stream NLP tasks. However, their ability to access and precisely manipulate knowl- edge is still limited, and hence on knowledge-intensive tasks, their performance lags behind task-speciﬁc architectures. Additionally, providing provenance for their decisions and updating their world knowledge remain open research problems. Pre- trained models with a differentiable access mechanism to explicit non-parametric memory have so far been only investigated for extractive downstream tasks. We explore a general-purpose ﬁne-tuning recipe for retrieval-augmented generation (RAG) — models which combine pre-trained parametric and non-parametric mem- ory for language generation. We introduce RAG models where the parametric memory is a pre-trained seq2seq model and the non-parametric memory is a dense vector index of Wikipedia, accessed with a pre-trained neural retriever. We com- pare two RAG formulations, one which conditions on the same retrieved passages across the whole generated sequence, and another which can use different passages per token. We ﬁne-tune and evaluate our models on a wide range of knowledge- intensive NLP tasks and set the state of the art on three open domain QA tasks, outperforming parametric seq2seq models and task-speciﬁc retrieve-and-extract architectures. For language generation tasks, we ﬁnd that RAG models generate more speciﬁc, diverse and factual language than a state-of-the-art parametric-only seq2seq baseline. 1 Introduction Pre-trained neural language models have been shown to learn a substantial amount of in-depth knowl- edge from data [47]. They can do so without any access to an external memory, as a parameterized implicit knowledge base [51, 52]. While this development is exciting, such models do have down- sides: They cannot easily expand or revise their memory, can’t straightforwardly provide insight into their predictions,",
+              "relations": [
+                "REPORTS_FINDING → Generation quality; source quote: For language generation tasks, we ﬁnd that RAG models generate more speciﬁc, diverse and factual language than a state-of-the-art parametric-only seq2seq baseline."
+              ],
+              "pageNumber": 1
+            },
+            {
+              "id": "91b6eab4-a177-4681-b11b-4ad2acaea664",
+              "text": "The Divine Comedy (x) q Query Encoder q(x) MIPS pθ Generator pθ (Parametric) Margin- alize This 14th century work is divided into 3 sections: \"Inferno\", \"Purgatorio\" & \"Paradiso\" (y) End-to-End Backprop through q and pθ Barack Obama was born in Hawaii.(x) Fact Veriﬁcation: Fact Query supports (y) Question Generation Fact Veriﬁcation: Label Generation Document Index Define \"middle ear\"(x) Question Answering: Question Query The middle ear includes the tympanic cavity and the three ossicles. (y) Question Answering: Answer GenerationRetriever pη (Non-Parametric) z4 z3 z2 z1 d(z) Jeopardy Question Generation: Answer Query Figure 1: Overview of our approach. We combine a pre-trained retriever (Query Encoder + Document Index) with a pre-trained seq2seq model (Generator) and ﬁne-tune end-to-end. For queryx, we use Maximum Inner Product Search (MIPS) to ﬁnd the top-K documentszi. For ﬁnal predictiony, we treatz as a latent variable and marginalize over seq2seq predictions given different documents. but have only explored open-domain extractive question answering. Here, we bring hybrid parametric and non-parametric memory to the “workhorse of NLP,” i.e. sequence-to-sequence (seq2seq) models. We endow pre-trained, parametric-memory generation models with a non-parametric memory through a general-purpose ﬁne-tuning approach which we refer to as retrieval-augmented generation (RAG). We build RAG models where the parametric memory is a pre-trained seq2seq transformer, and the non-parametric memory is a dense vector index of Wikipedia, accessed with a pre-trained neural retriever. We combine these components in a probabilistic model trained end-to-end (Fig. 1). The retriever (Dense Passage Retriever [26], henceforth DPR) provides latent documents conditioned on the input, and the seq2seq model (BART [32]) then conditions on these latent documents together with the input to generate the output. We marginalize the latent documents with a top-K approximation, either on a per-output basis (assuming the same document is responsible for all tokens) or a per-token basis (where different documents are responsible for different tokens). Like T5 [51] or BART, RAG can be ﬁne-tuned on any seq2seq task, whereby both the generator and retriever are jointly learned. There has been extensive previous work proposing architectures to enrich systems with non-parametric memory which are",
+              "relations": [],
+              "pageNumber": 2
+            },
+            {
+              "id": "9fa8b4d4-c7b4-461b-90c5-fd8a2781ecd6",
+              "text": "Appendices for Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks A Implementation Details For Open-domain QA we report test numbers using 15 retrieved documents for RAG-Token models. For RAG-Sequence models, we report test results using 50 retrieved documents, and we use the Thorough Decoding approach since answers are generally short. We use greedy decoding for QA as we did not ﬁnd beam search improved results. For Open-MSMarco and Jeopardy question generation, we report test numbers using ten retrieved documents for both RAG-Token and RAG-Sequence, and we also train a BART-large model as a baseline. We use a beam size of four, and use the Fast Decoding approach for RAG-Sequence models, as Thorough Decoding did not improve performance. B Human Evaluation Figure 4: Annotation interface for human evaluation of factuality. A pop-out for detailed instructions and a worked example appear when clicking \"view tool guide\". Figure 4 shows the user interface for human evaluation. To avoid any biases for screen position, which model corresponded to sentence A and sentence B was randomly selected for each example. Annotators were encouraged to research the topic using the internet, and were given detailed instruc- tions and worked examples in a full instructions tab. We included some gold sentences in order to assess the accuracy of the annotators. Two annotators did not perform well on these examples and their annotations were removed from the results. C Training setup Details We train all RAG models and BART baselines using Fairseq [45].2 We train with mixed precision ﬂoating point arithmetic [40], distributing training across 8, 32GB NVIDIA V100 GPUs, though training and inference can be run on one GPU. We ﬁnd that doing Maximum Inner Product Search with FAISS is sufﬁciently fast on CPU, so we store document index vectors on CPU, requiring∼ 100 GB of CPU memory for all of Wikipedia. After submission, We have ported our code to HuggingFace Transformers [66]3, which achieves equivalent performance to the previous version but is a cleaner and easier to use implementation. This version is also open-sourced. We also compress the document index using FAISS’s compression tools, reducing the CPU memory requirement to 36GB. Scripts to run experiments with RAG can be found athttps://github.com/huggingface/transformers/ blob/master/examples/rag/README.md and an",
+              "relations": [
+                "REPORTS_FINDING → Decoding strategy performance; source quote: We use greedy decoding for QA as we did not ﬁnd beam search improved results.",
+                "REPORTS_FINDING → Index compression; source quote: We also compress the document index using FAISS’s compression tools, reducing the CPU memory requirement to 36GB.",
+                "USES_METHOD → FAISS; source quote: We ﬁnd that doing Maximum Inner Product Search with FAISS is sufﬁciently fast on CPU, so we store document index vectors on CPU, requiring∼ 100 GB of CPU memory for all of Wikipedia.",
+                "USES_DATASET → Wikipedia; source quote: We ﬁnd that doing Maximum Inner Product Search with FAISS is sufﬁciently fast on CPU, so we store document index vectors on CPU, requiring∼ 100 GB of CPU memory for all of Wikipedia."
+              ],
+              "pageNumber": 17
+            }
+          ],
+          "warnings": [],
+          "sourceKind": "open_access_pdf",
+          "contentHash": "7f7ec9355c47e4e2517547fc94984614be3071c22a26deff6ab533578e810c26"
+        }
+      },
+      {
+        "id": "6852db76-ad19-47bb-a243-4da386c83fbc",
+        "score": 0.9247446925361094,
+        "title": "Searching for Best Practices in Retrieval-Augmented Generation",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Xiaohua Wang",
+          "Zhenhua Wang",
+          "Xuan Gao",
+          "Feiran Zhang",
+          "Yixin Wu",
+          "Zhibo Xu",
+          "Tianyuan Shi",
+          "Zhengyuan Wang",
+          "Shizheng Li",
+          "Qi Qian",
+          "Ruicheng Yin",
+          "Changze Lv",
+          "Xiaoqing Zheng",
+          "Xuanjing Huang"
+        ],
+        "journalName": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+        "abstractText": "Retrieval-augmented generation (RAG) techniques have proven to be effective in integrating up-to-date information, mitigating hallucinations, and enhancing response quality, particularly in specialized domains. While many RAG approaches have been proposed to enhance large language models through query-dependent retrievals, these approaches still suffer from their complex implementation and prolonged response times. Typically, a RAG workflow involves multiple processing steps, each of which can be executed in various ways. Here, we investigate existing RAG approaches and their potential combinations to identify optimal RAG practices. Through extensive experiments, we suggest several strategies for deploying RAG that balance both performance and efficiency. Moreover, we demonstrate that multimodal retrieval techniques can significantly enhance question-answering capabilities about visual inputs and accelerate the generation of multimodal content using a “retrieval as generation” strategy.",
+        "citationCount": 432,
+        "publicationYear": 2024
+      },
+      {
+        "id": "b10659b0-06d5-4bc5-92ee-dc459aed901e",
+        "score": 0.9281642054172619,
+        "title": "Retrieval-Augmented Generation for Large Language Models: A Survey",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Yunfan Gao",
+          "Yun Xiong",
+          "Xinyu Gao",
+          "Kangxiang Jia",
+          "Jinliu Pan",
+          "Yuxi Bi",
+          "Yi Qi Dai",
+          "Jiawei Sun",
+          "Meng Wang",
+          "Haofen Wang"
+        ],
+        "journalName": "arXiv",
+        "abstractText": "Large Language Models (LLMs) showcase impressive capabilities but encounter challenges like hallucination, outdated knowledge, and non-transparent, untraceable reasoning processes. Retrieval-Augmented Generation (RAG) has emerged as a promising solution by incorporating knowledge from external databases. This enhances the accuracy and credibility of the generation, particularly for knowledge-intensive tasks, and allows for continuous knowledge updates and integration of domain-specific information. RAG synergistically merges LLMs' intrinsic knowledge with the vast, dynamic repositories of external databases. This comprehensive review paper offers a detailed examination of the progression of RAG paradigms, encompassing the Naive RAG, the Advanced RAG, and the Modular RAG. It meticulously scrutinizes the tripartite foundation of RAG frameworks, which includes the retrieval, the generation and the augmentation techniques. The paper highlights the state-of-the-art technologies embedded in each of these critical components, providing a profound understanding of the advancements in RAG systems. Furthermore, this paper introduces up-to-date evaluation framework and benchmark. At the end, this article delineates the challenges currently faced and points out prospective avenues for research and development.",
+        "citationCount": 9279,
+        "publicationYear": 2023
+      },
+      {
+        "id": "e582e062-ffd0-4a01-a7e7-6570731c8766",
+        "score": 0.9266855971029946,
+        "title": "Knowledge Graph-Guided Retrieval Augmented Generation",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Xiangrong Zhu",
+          "Yuexiang Xie",
+          "Yi Liu",
+          "Yuanman Li",
+          "Wei Ping Hu"
+        ],
+        "journalName": "Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies (NAACL-HLT)",
+        "abstractText": "Retrieval-augmented generation (RAG) has emerged as a promising technology for addressing hallucination issues in the responses generated by large language models (LLMs). Existing studies on RAG primarily focus on applying semantic-based approaches to retrieve isolated relevant chunks, which ignore their intrinsic relationships. In this paper, we propose a novel Knowledge Graph-Guided Retrieval Augmented Generation (KG 2 RAG) framework that utilizes knowledge graphs (KGs) to provide fact-level relationships between chunks, improving the diversity and coherence of the retrieved results. Specifically, after performing a semantic-based retrieval to provide seed chunks, KG 2 RAG employs a KG-guided chunk expansion process and a KG-based chunk organization process to deliver relevant and important knowledge in well-organized paragraphs. Extensive experiments conducted on the HotpotQA dataset and its variants demonstrate the advantages of KG 2 RAG compared to existing RAG-based approaches, in terms of both response quality and retrieval quality.",
+        "citationCount": 328,
+        "publicationYear": 2025
+      },
+      {
+        "id": "2d9e2f16-5966-4cf0-b369-c2cf96ad3240",
+        "score": 0.9169952099620018,
+        "title": "Active Retrieval Augmented Generation",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Zhengbao Jiang",
+          "Frank F. Xu",
+          "Luyu Gao",
+          "Zhiqing Sun",
+          "Qian Liu",
+          "Jane Dwivedi-Yu",
+          "Yiming Yang",
+          "Jamie Callan",
+          "Graham Neubig"
+        ],
+        "journalName": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+        "abstractText": "Despite the remarkable ability of large language models (LMs) to comprehend and generate language, they have a tendency to hallucinate and create factually inaccurate output. Augmenting LMs by retrieving information from external knowledge resources is one promising solution. Most existing retrieval augmented LMs employ a retrieve-and-generate setup that only retrieves information once based on the input. This is limiting, however, in more general scenarios involving generation of long texts, where continually gathering information throughout generation is essential. In this work, we provide a generalized view of active retrieval augmented generation, methods that actively decide when and what to retrieve across the course of the generation. We propose Forward-Looking Active REtrieval augmented generation (FLARE), a generic method which iteratively uses a prediction of the upcoming sentence to anticipate future content, which is then utilized as a query to retrieve relevant documents to regenerate the sentence if it contains low-confidence tokens. We test FLARE along with baselines comprehensively over 4 long-form knowledge-intensive generation tasks/datasets. FLARE achieves superior or competitive performance on all tasks, demonstrating the effectiveness of our method.",
+        "citationCount": 2027,
+        "publicationYear": 2023
+      },
+      {
+        "id": "9b1e5b7c-3eb6-441b-b218-5bd9933b443f",
+        "score": 0.920120660016268,
+        "title": "Unified Active Retrieval for Retrieval Augmented Generation",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Qinyuan Cheng",
+          "Xiaonan Li",
+          "Shimin Li",
+          "Qin Zhu",
+          "Zhangyue Yin",
+          "Yunfan Shao",
+          "Linyang Li",
+          "Tianxiang Sun",
+          "Hang Yan",
+          "Xipeng Qiu"
+        ],
+        "journalName": "Findings of the Association for Computational Linguistics: EMNLP (Findings of EMNLP)",
+        "abstractText": "In Retrieval-Augmented Generation (RAG), retrieval is not always helpful and applying it to every instruction is sub-optimal. Therefore, determining whether to retrieve is crucial for RAG, which is usually referred to as Active Retrieval. However, existing active retrieval methods face two challenges: 1. They usually rely on a single criterion, which struggles with handling various types of instructions. 2. They depend on specialized and highly differentiated procedures, and thus combining them makes the RAG system more complicated and leads to higher response latency. To address these challenges, we propose Unified Active Retrieval (UAR). UAR contains four orthogonal criteria and casts them into plug-and-play classification tasks, which achieves multifaceted retrieval timing judgements with negligible extra inference cost. We further introduce the Unified Active Retrieval Criteria (UAR-Criteria), designed to process diverse active retrieval scenarios through a standardized procedure. Experiments on four representative types of user instructions show that UAR significantly outperforms existing work on the retrieval timing judgement and the performance of downstream tasks, which shows the effectiveness of UAR and its helpfulness to downstream tasks.",
+        "citationCount": 55,
+        "publicationYear": 2024
+      },
+      {
+        "id": "7b692fe8-026b-4bb1-a1fa-08e0fee5545c",
+        "score": 0.9181872953064929,
+        "title": "Speculative RAG: Enhancing Retrieval Augmented Generation through Drafting",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Zilong Wang",
+          "Zifeng Wang",
+          "Long Tan Le",
+          "Huaixiu Zheng",
+          "Swaroop Ranjan Mishra",
+          "Vincent Perot",
+          "Yuwei Zhang",
+          "Anush Mattapalli",
+          "Ankur Taly",
+          "Jingbo Shang",
+          "Chen-Yu Lee",
+          "Tomas Pfister"
+        ],
+        "journalName": "International Conference on Learning Representations",
+        "abstractText": "Retrieval augmented generation (RAG) combines the generative abilities of large language models (LLMs) with external knowledge sources to provide more accurate and up-to-date responses. Recent RAG advancements focus on improving retrieval outcomes through iterative LLM refinement or self-critique capabilities acquired through additional instruction tuning of LLMs. In this work, we introduce Speculative RAG - a framework that leverages a larger generalist LM to efficiently verify multiple RAG drafts produced in parallel by a smaller, distilled specialist LM. Each draft is generated from a distinct subset of retrieved documents, offering diverse perspectives on the evidence while reducing input token counts per draft. This approach enhances comprehension of each subset and mitigates potential position bias over long context. Our method accelerates RAG by delegating drafting to the smaller specialist LM, with the larger generalist LM performing a single verification pass over the drafts. Extensive experiments demonstrate that Speculative RAG achieves state-of-the-art performance with reduced latency on TriviaQA, MuSiQue, PopQA, PubHealth, and ARC-Challenge benchmarks. It notably enhances accuracy by up to 12.97% while reducing latency by 50.83% compared to conventional RAG systems on PubHealth.",
+        "citationCount": 151,
+        "publicationYear": 2025
+      },
+      {
+        "id": "e0e1232d-831f-4c88-94e6-58302b8a2e06",
+        "score": 0.9209919760246335,
+        "title": "Benchmarking Large Language Models in Retrieval-Augmented Generation",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Jiawei Chen",
+          "Hongyu Lin",
+          "Xianpei Han",
+          "Le Sun"
+        ],
+        "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+        "abstractText": "Retrieval-Augmented Generation (RAG) is a promising approach for mitigating the hallucination of large language models (LLMs). However, existing research lacks rigorous evaluation of the impact of retrieval-augmented generation on different large language models, which make it challenging to identify the potential bottlenecks in the capabilities of RAG for different LLMs. In this paper, we systematically investigate the impact of Retrieval-Augmented Generation on large language models. We analyze the performance of different large language models in 4 fundamental abilities required for RAG, including noise robustness, negative rejection, information integration, and counterfactual robustness. To this end, we establish Retrieval-Augmented Generation Benchmark (RGB), a new corpus for RAG evaluation in both English and Chinese. RGB divides the instances within the benchmark into 4 separate testbeds based on the aforementioned fundamental abilities required to resolve the case. Then we evaluate 6 representative LLMs on RGB to diagnose the challenges of current LLMs when applying RAG. Evaluation reveals that while LLMs exhibit a certain degree of noise robustness, they still struggle significantly in terms of negative rejection, information integration, and dealing with false information. The aforementioned assessment outcomes indicate that there is still a considerable journey ahead to effectively apply RAG to LLMs.",
+        "citationCount": 1458,
+        "publicationYear": 2024
+      },
+      {
+        "id": "fdba7cfc-4920-4b52-8ea9-b34a63985af8",
+        "score": 0.9170875200368411,
+        "title": "Parametric Retrieval Augmented Generation",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Weihang Su",
+          "Yichen Tang",
+          "Qingyao Ai",
+          "Junxi Yan",
+          "Changyue Wang",
+          "Hongning Wang",
+          "Ziyi Ye",
+          "Yujia Zhou",
+          "Yiqun Liu"
+        ],
+        "journalName": "International ACM SIGIR Conference on Research and Development in Information Retrieval (SIGIR)",
+        "abstractText": "Retrieval-augmented generation (RAG) has emerged as a promising solution to enhance the reliability of large language models (LLMs) with external knowledge. Existing RAG methods share a common strategy for knowledge injection: they place the retrieved documents into the input context of the LLM, which we refer to as the in-context knowledge injection method. While this approach is simple and often effective, it has inherent limitations. Firstly, increasing the context length and number of relevant documents can lead to higher computational overhead and degraded performance, especially in complex reasoning tasks. More importantly, in-context knowledge injection operates primarily at the input level, but LLMs store their internal knowledge in their parameters. This gap fundamentally limits the capacity of in-context methods. To this end, we introduce Parametric RAG, a new RAG paradigm that integrates external knowledge directly into the feed-forward networks of an LLM through document parameterization. This approach not only reduces online computational costs by shortening the input context length, but also deepens the integration of external knowledge by enabling LLMs to utilize it in the same way as internal parametric knowledge. Experimental results demonstrate that Parametric RAG substantially enhances the effectiveness and efficiency of knowledge augmentation in LLMs. Also, it can be combined with in-context RAG methods to achieve even better performance. We have open-sourced all the code, data, and models in the following GitHub link: https://github.com/oneal2000/PRAG",
+        "citationCount": 136,
+        "publicationYear": 2025
+      }
+    ],
+    "yearFrom": 2019,
+    "yearTo": 2025,
+    "selectedPaperIds": [],
+    "evidenceMode": "hybrid",
+    "createdAt": "2026-12-06T04:54:24.226Z",
+    "updatedAt": "2026-12-06T04:54:36.628Z"
+  },
+  "gaps": [
+    {
+      "id": "b89e032d-b133-4042-83c4-a7e75cb2defe",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "retrieval-augmented generation",
+      "normalizedTopic": "retrieval-augmented generation",
+      "title": "Generalizability of Active Retrieval Criteria Across Diverse Instruction Types",
+      "description": "Active retrieval methods currently rely on specialized, differentiated procedures that complicate RAG systems. There is a gap in developing a unified, model-agnostic criterion for 'when to retrieve' that performs consistently across varied instruction types without increasing system latency.",
+      "rationale": "Paper [7] identifies that existing active retrieval methods rely on single criteria that fail across diverse instructions. No evidence suggests a universal metric that balances accuracy and latency.",
+      "supportingPaperIds": [
+        "9b1e5b7c-3eb6-441b-b218-5bd9933b443f"
+      ],
+      "supportingPapers": [
+        {
+          "id": "9b1e5b7c-3eb6-441b-b218-5bd9933b443f",
+          "title": "Unified Active Retrieval for Retrieval Augmented Generation",
+          "publicationYear": 2024,
+          "journalName": "Findings of the Association for Computational Linguistics: EMNLP (Findings of EMNLP)",
+          "citationCount": 55
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "05ada130-e872-4e3a-b2fe-25a634697362",
+        "29672b4b-3187-4d59-b77e-23a3ebcb6276",
+        "6852db76-ad19-47bb-a243-4da386c83fbc",
+        "b10659b0-06d5-4bc5-92ee-dc459aed901e",
+        "e582e062-ffd0-4a01-a7e7-6570731c8766",
+        "2d9e2f16-5966-4cf0-b369-c2cf96ad3240",
+        "9b1e5b7c-3eb6-441b-b218-5bd9933b443f",
+        "7b692fe8-026b-4bb1-a1fa-08e0fee5545c",
+        "e0e1232d-831f-4c88-94e6-58302b8a2e06",
+        "fdba7cfc-4920-4b52-8ea9-b34a63985af8"
+      ],
+      "evidencePapers": [
+        {
+          "id": "05ada130-e872-4e3a-b2fe-25a634697362",
+          "title": "R2AG: Incorporating Retrieval Information into Retrieval Augmented Generation",
+          "publicationYear": 2024,
+          "journalName": "Findings of the Association for Computational Linguistics: EMNLP (Findings of EMNLP)",
+          "citationCount": 65
+        },
+        {
+          "id": "29672b4b-3187-4d59-b77e-23a3ebcb6276",
+          "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+          "publicationYear": 2020,
+          "journalName": "arXiv",
+          "citationCount": 10218
+        },
+        {
+          "id": "6852db76-ad19-47bb-a243-4da386c83fbc",
+          "title": "Searching for Best Practices in Retrieval-Augmented Generation",
+          "publicationYear": 2024,
+          "journalName": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+          "citationCount": 432
+        },
+        {
+          "id": "b10659b0-06d5-4bc5-92ee-dc459aed901e",
+          "title": "Retrieval-Augmented Generation for Large Language Models: A Survey",
+          "publicationYear": 2023,
+          "journalName": "arXiv",
+          "citationCount": 9279
+        },
+        {
+          "id": "e582e062-ffd0-4a01-a7e7-6570731c8766",
+          "title": "Knowledge Graph-Guided Retrieval Augmented Generation",
+          "publicationYear": 2025,
+          "journalName": "Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies (NAACL-HLT)",
+          "citationCount": 328
+        },
+        {
+          "id": "2d9e2f16-5966-4cf0-b369-c2cf96ad3240",
+          "title": "Active Retrieval Augmented Generation",
+          "publicationYear": 2023,
+          "journalName": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+          "citationCount": 2027
+        },
+        {
+          "id": "9b1e5b7c-3eb6-441b-b218-5bd9933b443f",
+          "title": "Unified Active Retrieval for Retrieval Augmented Generation",
+          "publicationYear": 2024,
+          "journalName": "Findings of the Association for Computational Linguistics: EMNLP (Findings of EMNLP)",
+          "citationCount": 55
+        },
+        {
+          "id": "7b692fe8-026b-4bb1-a1fa-08e0fee5545c",
+          "title": "Speculative RAG: Enhancing Retrieval Augmented Generation through Drafting",
+          "publicationYear": 2025,
+          "journalName": "International Conference on Learning Representations",
+          "citationCount": 151
+        },
+        {
+          "id": "e0e1232d-831f-4c88-94e6-58302b8a2e06",
+          "title": "Benchmarking Large Language Models in Retrieval-Augmented Generation",
+          "publicationYear": 2024,
+          "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+          "citationCount": 1458
+        },
+        {
+          "id": "fdba7cfc-4920-4b52-8ea9-b34a63985af8",
+          "title": "Parametric Retrieval Augmented Generation",
+          "publicationYear": 2025,
+          "journalName": "International ACM SIGIR Conference on Research and Development in Information Retrieval (SIGIR)",
+          "citationCount": 136
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "busy_area",
+        "counterCount": 0,
+        "globalWellCovered": true,
+        "broadArea": {
+          "topicA": "active retrieval",
+          "topicB": "latency",
+          "openAlexCount": 147
+        }
+      },
+      "source": "standalone",
+      "analysisId": "b3e26a46-0f7c-4e26-a149-a503f9729cf2",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:54:36.625Z",
+      "probe": {
+        "topicA": "active retrieval",
+        "topicB": "latency"
+      },
+      "intersectionCount": 1,
+      "parentCounts": {
+        "a": 3,
+        "b": 52
+      },
+      "parentTrend": {
+        "topic": "latency",
+        "growthRatePct": 58.7,
+        "cagrPct": 58.7,
+        "slope": 1.89
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.10985915492957747,
+        "ratio": 9.102564102564102,
+        "pValue": 0.9943897613906864,
+        "global": {
+          "expected": 30.66759877334266,
+          "ratio": 4.793332568566714,
+          "pValue": 0.9999999999999933
+        },
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": {
+        "source": "openalex",
+        "yearTo": 2025,
+        "yearFrom": 2019,
+        "fetchedAt": "2026-12-06T04:54:35.780Z",
+        "scopeSize": 77540481,
+        "parentCounts": {
+          "a": 6060,
+          "b": 392406
+        },
+        "intersectionCount": 147
+      },
+      "evidenceScopeSize": 1420,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does a unified active retrieval criterion improve response accuracy across diverse instruction types compared to task-specific retrieval triggers?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "context": "diverse instruction types",
+        "outcome": "response accuracy",
+        "comparison": "task-specific retrieval triggers",
+        "intervention": "unified active retrieval criterion"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "15eac4e8-d90e-4bb8-afe1-f7a81cef4d98",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "retrieval-augmented generation",
+      "normalizedTopic": "retrieval-augmented generation",
+      "title": "Computational Efficiency of Parametric vs. In-Context Knowledge Injection",
+      "description": "While in-context knowledge injection is the standard for RAG, it suffers from computational overhead as context length increases. There is a gap in comparative studies evaluating the trade-offs between parametric knowledge injection (as hinted in [10]) and traditional in-context methods regarding latency and model performance.",
+      "rationale": "Paper [10] explicitly identifies the limitations of in-context injection. Paper [2] establishes the baseline for parametric/non-parametric hybrid models but does not compare modern parametric injection techniques against the scaling issues of current in-context RAG.",
+      "supportingPaperIds": [
+        "29672b4b-3187-4d59-b77e-23a3ebcb6276",
+        "fdba7cfc-4920-4b52-8ea9-b34a63985af8"
+      ],
+      "supportingPapers": [
+        {
+          "id": "29672b4b-3187-4d59-b77e-23a3ebcb6276",
+          "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+          "publicationYear": 2020,
+          "journalName": "arXiv",
+          "citationCount": 10218
+        },
+        {
+          "id": "fdba7cfc-4920-4b52-8ea9-b34a63985af8",
+          "title": "Parametric Retrieval Augmented Generation",
+          "publicationYear": 2025,
+          "journalName": "International ACM SIGIR Conference on Research and Development in Information Retrieval (SIGIR)",
+          "citationCount": 136
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [
+        "b2dc1567-e301-4c68-8e60-d6001cd6f383"
+      ],
+      "possibleCounterPapers": [
+        {
+          "id": "b2dc1567-e301-4c68-8e60-d6001cd6f383",
+          "title": "Does RAG Know When Retrieval Is Wrong? Diagnosing Context Compliance under Knowledge Conflict",
+          "publicationYear": 2026,
+          "citationCount": 24
+        }
+      ],
+      "evidencePaperIds": [
+        "05ada130-e872-4e3a-b2fe-25a634697362",
+        "29672b4b-3187-4d59-b77e-23a3ebcb6276",
+        "6852db76-ad19-47bb-a243-4da386c83fbc",
+        "b10659b0-06d5-4bc5-92ee-dc459aed901e",
+        "e582e062-ffd0-4a01-a7e7-6570731c8766",
+        "2d9e2f16-5966-4cf0-b369-c2cf96ad3240",
+        "9b1e5b7c-3eb6-441b-b218-5bd9933b443f",
+        "7b692fe8-026b-4bb1-a1fa-08e0fee5545c",
+        "e0e1232d-831f-4c88-94e6-58302b8a2e06",
+        "fdba7cfc-4920-4b52-8ea9-b34a63985af8"
+      ],
+      "evidencePapers": [
+        {
+          "id": "05ada130-e872-4e3a-b2fe-25a634697362",
+          "title": "R2AG: Incorporating Retrieval Information into Retrieval Augmented Generation",
+          "publicationYear": 2024,
+          "journalName": "Findings of the Association for Computational Linguistics: EMNLP (Findings of EMNLP)",
+          "citationCount": 65
+        },
+        {
+          "id": "29672b4b-3187-4d59-b77e-23a3ebcb6276",
+          "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+          "publicationYear": 2020,
+          "journalName": "arXiv",
+          "citationCount": 10218
+        },
+        {
+          "id": "6852db76-ad19-47bb-a243-4da386c83fbc",
+          "title": "Searching for Best Practices in Retrieval-Augmented Generation",
+          "publicationYear": 2024,
+          "journalName": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+          "citationCount": 432
+        },
+        {
+          "id": "b10659b0-06d5-4bc5-92ee-dc459aed901e",
+          "title": "Retrieval-Augmented Generation for Large Language Models: A Survey",
+          "publicationYear": 2023,
+          "journalName": "arXiv",
+          "citationCount": 9279
+        },
+        {
+          "id": "e582e062-ffd0-4a01-a7e7-6570731c8766",
+          "title": "Knowledge Graph-Guided Retrieval Augmented Generation",
+          "publicationYear": 2025,
+          "journalName": "Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies (NAACL-HLT)",
+          "citationCount": 328
+        },
+        {
+          "id": "2d9e2f16-5966-4cf0-b369-c2cf96ad3240",
+          "title": "Active Retrieval Augmented Generation",
+          "publicationYear": 2023,
+          "journalName": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+          "citationCount": 2027
+        },
+        {
+          "id": "9b1e5b7c-3eb6-441b-b218-5bd9933b443f",
+          "title": "Unified Active Retrieval for Retrieval Augmented Generation",
+          "publicationYear": 2024,
+          "journalName": "Findings of the Association for Computational Linguistics: EMNLP (Findings of EMNLP)",
+          "citationCount": 55
+        },
+        {
+          "id": "7b692fe8-026b-4bb1-a1fa-08e0fee5545c",
+          "title": "Speculative RAG: Enhancing Retrieval Augmented Generation through Drafting",
+          "publicationYear": 2025,
+          "journalName": "International Conference on Learning Representations",
+          "citationCount": 151
+        },
+        {
+          "id": "e0e1232d-831f-4c88-94e6-58302b8a2e06",
+          "title": "Benchmarking Large Language Models in Retrieval-Augmented Generation",
+          "publicationYear": 2024,
+          "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+          "citationCount": 1458
+        },
+        {
+          "id": "fdba7cfc-4920-4b52-8ea9-b34a63985af8",
+          "title": "Parametric Retrieval Augmented Generation",
+          "publicationYear": 2025,
+          "journalName": "International ACM SIGIR Conference on Research and Development in Information Retrieval (SIGIR)",
+          "citationCount": 136
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "busy_area",
+        "counterCount": 1,
+        "globalWellCovered": true,
+        "broadArea": {
+          "topicA": "parametric",
+          "topicB": "in-context",
+          "openAlexCount": 9883
+        }
+      },
+      "refinement": {
+        "action": "keep",
+        "reason": "Paper [C1] focuses on context compliance and knowledge conflict resolution rather than the computational efficiency or latency trade-offs between parametric and in-context knowledge injection methods.",
+        "counterCount": 1,
+        "promptVersion": "gap-refine-v1"
+      },
+      "source": "standalone",
+      "analysisId": "b3e26a46-0f7c-4e26-a149-a503f9729cf2",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:54:36.622Z",
+      "probe": {
+        "topicA": "parametric",
+        "topicB": "in-context"
+      },
+      "intersectionCount": 4,
+      "parentCounts": {
+        "a": 11,
+        "b": 204
+      },
+      "parentTrend": {
+        "topic": "in-context",
+        "growthRatePct": 81.7,
+        "cagrPct": 81.7,
+        "slope": 12.43
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 1.580281690140845,
+        "ratio": 2.5311942959001783,
+        "pValue": 0.9773887884920777,
+        "global": {
+          "expected": 8200.943896130848,
+          "ratio": 1.2051051836438895,
+          "pValue": 0.9999999999423723
+        },
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": {
+        "source": "openalex",
+        "yearTo": 2025,
+        "yearFrom": 2019,
+        "fetchedAt": "2026-12-06T04:54:33.807Z",
+        "scopeSize": 77540481,
+        "parentCounts": {
+          "a": 221766,
+          "b": 2867460
+        },
+        "intersectionCount": 9883
+      },
+      "evidenceScopeSize": 1420,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does parametric knowledge injection reduce computational latency compared to in-context knowledge injection in RAG systems?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "computational latency",
+        "comparison": "in-context knowledge injection",
+        "intervention": "parametric knowledge injection"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "1f0b656d-179e-4570-a304-d37825968181",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "retrieval-augmented generation",
+      "normalizedTopic": "retrieval-augmented generation",
+      "title": "Integration of Knowledge Graphs with Long-Form Generation",
+      "description": "Current research on Knowledge Graph-Guided RAG focuses on improving retrieval coherence for isolated chunks, while Active RAG research addresses the need for continuous information gathering during long-text generation. There is a lack of evidence on how structural knowledge graph relationships can be maintained or utilized during the multi-step, iterative retrieval processes required for long-form content generation.",
+      "rationale": "Paper [5] identifies that semantic-based retrieval ignores intrinsic relationships, while Paper [6] highlights that single-step retrieval is insufficient for long-form text. No evidence exists linking these two advancements.",
+      "supportingPaperIds": [
+        "e582e062-ffd0-4a01-a7e7-6570731c8766",
+        "2d9e2f16-5966-4cf0-b369-c2cf96ad3240"
+      ],
+      "supportingPapers": [
+        {
+          "id": "e582e062-ffd0-4a01-a7e7-6570731c8766",
+          "title": "Knowledge Graph-Guided Retrieval Augmented Generation",
+          "publicationYear": 2025,
+          "journalName": "Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies (NAACL-HLT)",
+          "citationCount": 328
+        },
+        {
+          "id": "2d9e2f16-5966-4cf0-b369-c2cf96ad3240",
+          "title": "Active Retrieval Augmented Generation",
+          "publicationYear": 2023,
+          "journalName": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+          "citationCount": 2027
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "05ada130-e872-4e3a-b2fe-25a634697362",
+        "29672b4b-3187-4d59-b77e-23a3ebcb6276",
+        "6852db76-ad19-47bb-a243-4da386c83fbc",
+        "b10659b0-06d5-4bc5-92ee-dc459aed901e",
+        "e582e062-ffd0-4a01-a7e7-6570731c8766",
+        "2d9e2f16-5966-4cf0-b369-c2cf96ad3240",
+        "9b1e5b7c-3eb6-441b-b218-5bd9933b443f",
+        "7b692fe8-026b-4bb1-a1fa-08e0fee5545c",
+        "e0e1232d-831f-4c88-94e6-58302b8a2e06",
+        "fdba7cfc-4920-4b52-8ea9-b34a63985af8"
+      ],
+      "evidencePapers": [
+        {
+          "id": "05ada130-e872-4e3a-b2fe-25a634697362",
+          "title": "R2AG: Incorporating Retrieval Information into Retrieval Augmented Generation",
+          "publicationYear": 2024,
+          "journalName": "Findings of the Association for Computational Linguistics: EMNLP (Findings of EMNLP)",
+          "citationCount": 65
+        },
+        {
+          "id": "29672b4b-3187-4d59-b77e-23a3ebcb6276",
+          "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+          "publicationYear": 2020,
+          "journalName": "arXiv",
+          "citationCount": 10218
+        },
+        {
+          "id": "6852db76-ad19-47bb-a243-4da386c83fbc",
+          "title": "Searching for Best Practices in Retrieval-Augmented Generation",
+          "publicationYear": 2024,
+          "journalName": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+          "citationCount": 432
+        },
+        {
+          "id": "b10659b0-06d5-4bc5-92ee-dc459aed901e",
+          "title": "Retrieval-Augmented Generation for Large Language Models: A Survey",
+          "publicationYear": 2023,
+          "journalName": "arXiv",
+          "citationCount": 9279
+        },
+        {
+          "id": "e582e062-ffd0-4a01-a7e7-6570731c8766",
+          "title": "Knowledge Graph-Guided Retrieval Augmented Generation",
+          "publicationYear": 2025,
+          "journalName": "Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies (NAACL-HLT)",
+          "citationCount": 328
+        },
+        {
+          "id": "2d9e2f16-5966-4cf0-b369-c2cf96ad3240",
+          "title": "Active Retrieval Augmented Generation",
+          "publicationYear": 2023,
+          "journalName": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+          "citationCount": 2027
+        },
+        {
+          "id": "9b1e5b7c-3eb6-441b-b218-5bd9933b443f",
+          "title": "Unified Active Retrieval for Retrieval Augmented Generation",
+          "publicationYear": 2024,
+          "journalName": "Findings of the Association for Computational Linguistics: EMNLP (Findings of EMNLP)",
+          "citationCount": 55
+        },
+        {
+          "id": "7b692fe8-026b-4bb1-a1fa-08e0fee5545c",
+          "title": "Speculative RAG: Enhancing Retrieval Augmented Generation through Drafting",
+          "publicationYear": 2025,
+          "journalName": "International Conference on Learning Representations",
+          "citationCount": 151
+        },
+        {
+          "id": "e0e1232d-831f-4c88-94e6-58302b8a2e06",
+          "title": "Benchmarking Large Language Models in Retrieval-Augmented Generation",
+          "publicationYear": 2024,
+          "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+          "citationCount": 1458
+        },
+        {
+          "id": "fdba7cfc-4920-4b52-8ea9-b34a63985af8",
+          "title": "Parametric Retrieval Augmented Generation",
+          "publicationYear": 2025,
+          "journalName": "International ACM SIGIR Conference on Research and Development in Information Retrieval (SIGIR)",
+          "citationCount": 136
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "busy_area",
+        "counterCount": 0,
+        "globalWellCovered": true,
+        "broadArea": {
+          "topicA": "knowledge graphs",
+          "topicB": "long texts",
+          "openAlexCount": 898
+        }
+      },
+      "source": "standalone",
+      "analysisId": "b3e26a46-0f7c-4e26-a149-a503f9729cf2",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:54:36.616Z",
+      "probe": {
+        "topicA": "knowledge graphs",
+        "topicB": "long texts"
+      },
+      "intersectionCount": 3,
+      "parentCounts": {
+        "a": 132,
+        "b": 17
+      },
+      "parentTrend": {
+        "topic": "long texts",
+        "growthRatePct": 10.1,
+        "cagrPct": 10.1,
+        "slope": 0.79
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 1.580281690140845,
+        "ratio": 1.8983957219251337,
+        "pValue": 0.923880732455842,
+        "global": {
+          "expected": 75.36250349027368,
+          "ratio": 11.915740035306767,
+          "pValue": 0.9999999999999889
+        },
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": {
+        "source": "openalex",
+        "yearTo": 2025,
+        "yearFrom": 2019,
+        "fetchedAt": "2026-12-06T04:54:33.559Z",
+        "scopeSize": 77540481,
+        "parentCounts": {
+          "a": 62295,
+          "b": 93806
+        },
+        "intersectionCount": 898
+      },
+      "evidenceScopeSize": 1420,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does integrating knowledge graph-based retrieval improve factual consistency in long-form text generation compared to standard semantic retrieval?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "context": "long-form text generation",
+        "outcome": "factual consistency",
+        "comparison": "standard semantic retrieval",
+        "population": "large language models",
+        "intervention": "knowledge graph-guided retrieval"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    }
+  ]
+}

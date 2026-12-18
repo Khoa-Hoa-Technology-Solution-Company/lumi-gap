@@ -2,7 +2,8 @@ import type { AcademicFeaturedWork, AcademicFeaturedWorkInput, AcademicFeaturedW
 import { AppError } from "../../common/exceptions/app-error.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
-import { canReadProjectContent, canReadProjectSummary } from "../projects/project-workspace.rules.js";
+import { canReadProjectContent } from "../projects/project-workspace.rules.js";
+import { isPublicResearchProject } from "../projects/public-research-project.js";
 
 function whereId(value: string) {
   const parsed = parseDatabaseId(value);
@@ -27,7 +28,7 @@ export async function resolveFeaturedWorks(works: AcademicFeaturedWorkInput[], v
   const researchViewerId = viewerId && (viewer?.emailVerifiedAt || viewer?.systemRole === "ADMIN") ? viewerId : undefined;
   const [papers, projects, submissions, gaps, memberships, reports] = await Promise.all([
     works.some(work => work.paperId) ? db.paper.findMany({ where: { OR: ids(works, "paperId") }, select: { id: true, legacyMongoId: true, title: true, doi: true, publicationYear: true, dataStatus: true, requestedById: true, uploadedById: true } }) : [],
-    works.some(work => work.projectId) ? db.project.findMany({ where: { OR: ids(works, "projectId") }, select: { id: true, legacyMongoId: true, title: true, visibility: true, ownerId: true } }) : [],
+    works.some(work => work.projectId) ? db.project.findMany({ where: { deletedAt: null, OR: ids(works, "projectId") }, select: { id: true, legacyMongoId: true, title: true, visibility: true, ownerId: true, publicSummary: true, deletedAt: true } }) : [],
     works.some(work => work.submissionId) ? db.submission.findMany({ where: { OR: ids(works, "submissionId") }, select: { id: true, legacyMongoId: true, title: true, submissionType: true, projectId: true } }) : [],
     works.some(work => work.gapId) ? db.researchGap.findMany({ where: { OR: ids(works, "gapId") }, select: { id: true, legacyMongoId: true, title: true, status: true, projectId: true, userId: true } }) : [],
     researchViewerId ? db.projectMember.findMany({ where: { userId: researchViewerId, status: "ACTIVE" }, select: { projectId: true } }) : [],
@@ -35,7 +36,7 @@ export async function resolveFeaturedWorks(works: AcademicFeaturedWorkInput[], v
   ]);
   const nestedProjectIds = [...new Set([...submissions.map(item => item.projectId), ...gaps.flatMap(item => item.projectId ? [item.projectId] : []), ...reports.flatMap(item => item.projectId ? [item.projectId] : [])])];
   const [nestedProjects, authors] = await Promise.all([
-    nestedProjectIds.length ? db.project.findMany({ where: { id: { in: nestedProjectIds } }, select: { id: true, ownerId: true } }) : [],
+    nestedProjectIds.length ? db.project.findMany({ where: { deletedAt: null, id: { in: nestedProjectIds } }, select: { id: true, ownerId: true } }) : [],
     researchViewerId && submissions.length ? db.submissionAuthor.findMany({ where: { userId: researchViewerId, submissionId: { in: submissions.map(item => item.id) } }, select: { submissionId: true } }) : [],
   ]);
   const paperMap = mapById(papers), projectMap = mapById(projects), submissionMap = mapById(submissions), gapMap = mapById(gaps), reportMap = mapById(reports);
@@ -53,8 +54,11 @@ export async function resolveFeaturedWorks(works: AcademicFeaturedWorkInput[], v
     }
     if (kind === "PROJECT" && work.projectId) {
       const row = projectMap.get(work.projectId);
-      if (!row || !canReadProjectSummary(row.visibility, canReadProjectContent(row, researchViewerId, activeProjects))) return [];
-      return [{ kind, source: "LUMIGAP", projectId: publicDatabaseId(row), title: row.title, canonical: true, visibility: row.visibility === "PUBLIC_SUMMARY" ? "PUBLIC" : "RESTRICTED", href: `/projects/${publicDatabaseId(row)}` }];
+      if (!row) return [];
+      const published = isPublicResearchProject(row);
+      if (!published && !canReadProjectContent(row, researchViewerId, activeProjects)) return [];
+      return [{ kind, source: "LUMIGAP", projectId: publicDatabaseId(row), title: row.title, canonical: true,
+        visibility: published ? "PUBLIC" : "RESTRICTED", href: "/projects/" + publicDatabaseId(row) + (published ? "?preview=public" : "") }];
     }
     if (["RESEARCH_PROPOSAL", "RESEARCH_ARTIFACT"].includes(kind) && work.submissionId) {
       const row = submissionMap.get(work.submissionId);
@@ -64,12 +68,14 @@ export async function resolveFeaturedWorks(works: AcademicFeaturedWorkInput[], v
     }
     if (kind === "CANDIDATE_GAP" && work.gapId) {
       const row = gapMap.get(work.gapId);
-      if (!row || row.status !== "active" || !(researchViewerId && (row.userId === researchViewerId || canReadNested(row.projectId)))) return [];
+      const canReadGap = row?.projectId ? canReadNested(row.projectId) : row?.userId === researchViewerId;
+      if (!row || row.status !== "active" || !(researchViewerId && canReadGap)) return [];
       return [{ kind, source: "LUMIGAP", gapId: publicDatabaseId(row), title: row.title, canonical: true, visibility: "RESTRICTED", href: `/research-gaps/${publicDatabaseId(row)}` }];
     }
     if (["RESEARCH_PROPOSAL", "RESEARCH_ARTIFACT"].includes(kind) && work.reportId) {
       const row = reportMap.get(work.reportId);
-      if (!row || !row.title || row.status !== "ready" || !(researchViewerId && (row.userId === researchViewerId || canReadNested(row.projectId))) || (kind === "RESEARCH_PROPOSAL" && row.artifactType !== "RESEARCH_PROPOSAL")) return [];
+      const canReadReport = row?.projectId ? canReadNested(row.projectId) : row?.userId === researchViewerId;
+      if (!row || !row.title || row.status !== "ready" || !(researchViewerId && canReadReport) || (kind === "RESEARCH_PROPOSAL" && row.artifactType !== "RESEARCH_PROPOSAL")) return [];
       return [{ kind, source: "LUMIGAP", reportId: publicDatabaseId(row), title: row.title, canonical: true, visibility: "RESTRICTED", href: `/reports/${publicDatabaseId(row)}` }];
     }
     return [];
@@ -97,18 +103,18 @@ export async function featuredWorkOptions(userId: string, kind: AcademicFeatured
   const user = await db.user.findUnique({ where: whereId(userId), select: { id: true } });
   if (!user) throw AppError.unauthorized();
   const memberships = await db.projectMember.findMany({ where: { userId: user.id, status: "ACTIVE" }, select: { projectId: true } });
-  const owned = await db.project.findMany({ where: { ownerId: user.id }, select: { id: true } });
+  const owned = await db.project.findMany({ where: { ownerId: user.id, deletedAt: null }, select: { id: true } });
   const projectIds = [...new Set([...owned.map(item => item.id), ...memberships.map(item => item.projectId)])];
   const title = q ? { contains: q, mode: "insensitive" as const } : undefined;
   const base = { take: 10, orderBy: { updatedAt: "desc" as const } };
   let works: AcademicFeaturedWorkInput[] = [];
   if (kind === "PAPER") works = (await db.paper.findMany({ where: { ...(title ? { title } : {}), OR: [{ dataStatus: "active" }, { requestedById: user.id }, { uploadedById: user.id }] }, take: 10, orderBy: { updatedAt: "desc" }, select: { id: true } })).map(item => ({ kind, paperId: item.id, source: "LUMIGAP" }));
-  if (kind === "PROJECT") works = (await db.project.findMany({ ...base, where: { ...(title ? { title } : {}), OR: [{ id: { in: projectIds } }, { visibility: "PUBLIC_SUMMARY" }] }, select: { id: true } })).map(item => ({ kind, projectId: item.id, source: "LUMIGAP" }));
+  if (kind === "PROJECT") works = (await db.project.findMany({ ...base, where: { deletedAt: null, ...(title ? { title } : {}), OR: [{ id: { in: projectIds } }, { visibility: { in: ["PUBLIC", "PUBLIC_SUMMARY"] }, publicSummary: { not: null } }] }, select: { id: true } })).map(item => ({ kind, projectId: item.id, source: "LUMIGAP" }));
   if (kind === "RESEARCH_PROPOSAL" || kind === "RESEARCH_ARTIFACT") {
     const authors = await db.submissionAuthor.findMany({ where: { userId: user.id }, select: { submissionId: true } });
     works = (await db.submission.findMany({ ...base, where: { ...(title ? { title } : {}), ...(kind === "RESEARCH_PROPOSAL" ? { submissionType: "RESEARCH_PROPOSAL" } : {}), OR: [{ projectId: { in: projectIds } }, { id: { in: authors.map(item => item.submissionId) } }] }, select: { id: true } })).map(item => ({ kind, submissionId: item.id, source: "LUMIGAP" }));
-    works.push(...(await db.report.findMany({ ...base, where: { ...(title ? { title } : {}), status: "ready", ...(kind === "RESEARCH_PROPOSAL" ? { artifactType: "RESEARCH_PROPOSAL" } : {}), OR: [{ userId: user.id }, { projectId: { in: projectIds } }] }, select: { id: true } })).map(item => ({ kind, reportId: item.id, source: "LUMIGAP" as const })));
+    works.push(...(await db.report.findMany({ ...base, where: { ...(title ? { title } : {}), status: "ready", ...(kind === "RESEARCH_PROPOSAL" ? { artifactType: "RESEARCH_PROPOSAL" } : {}), OR: [{ userId: user.id, projectId: null }, { projectId: { in: projectIds } }] }, select: { id: true } })).map(item => ({ kind, reportId: item.id, source: "LUMIGAP" as const })));
   }
-  if (kind === "CANDIDATE_GAP") works = (await db.researchGap.findMany({ ...base, where: { ...(title ? { title } : {}), status: "active", OR: [{ userId: user.id }, { projectId: { in: projectIds } }] }, select: { id: true } })).map(item => ({ kind, gapId: item.id, source: "LUMIGAP" }));
+  if (kind === "CANDIDATE_GAP") works = (await db.researchGap.findMany({ ...base, where: { ...(title ? { title } : {}), status: "active", OR: [{ userId: user.id, projectId: null }, { projectId: { in: projectIds } }] }, select: { id: true } })).map(item => ({ kind, gapId: item.id, source: "LUMIGAP" }));
   return (await resolveFeaturedWorks(works, user.id)).slice(0, 10);
 }

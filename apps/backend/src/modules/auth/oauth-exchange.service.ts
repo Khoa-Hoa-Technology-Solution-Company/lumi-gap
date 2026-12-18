@@ -11,12 +11,31 @@ function exchangeKey(code: string): string {
   return `${KEY_PREFIX}${digest}`;
 }
 
+/** What a code stands for. `codeChallenge` is set when a mobile app started the sign-in. */
+interface ExchangeRecord {
+  result: AuthResponse;
+  codeChallenge?: string;
+}
+
+function invalid(): AppError {
+  return AppError.unauthorized("OAuth exchange code is invalid or expired");
+}
+
+/** RFC 7636 S256: base64url(sha256(verifier)) compared in constant time. */
+function verifierMatches(verifier: string | undefined, challenge: string): boolean {
+  if (!verifier) return false;
+  const expected = Buffer.from(challenge);
+  const actual = Buffer.from(crypto.createHash("sha256").update(verifier).digest("base64url"));
+  return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+}
+
 export const oauthExchangeService = {
-  async create(result: AuthResponse): Promise<string> {
+  async create(result: AuthResponse, options: { codeChallenge?: string } = {}): Promise<string> {
     const code = crypto.randomBytes(32).toString("base64url");
+    const record: ExchangeRecord = { result, ...(options.codeChallenge ? { codeChallenge: options.codeChallenge } : {}) };
     const stored = await redis.set(
       exchangeKey(code),
-      JSON.stringify(result),
+      JSON.stringify(record),
       "EX",
       OAUTH_EXCHANGE_TTL_SECONDS,
       "NX",
@@ -25,14 +44,22 @@ export const oauthExchangeService = {
     return code;
   },
 
-  async consume(code: string): Promise<AuthResponse> {
+  /**
+   * One use only: the record is deleted before the verifier is checked, so a wrong
+   * verifier burns the code instead of allowing another guess.
+   */
+  async consume(code: string, codeVerifier?: string): Promise<AuthResponse> {
     const raw = await redis.getdel(exchangeKey(code));
-    if (!raw) throw AppError.unauthorized("OAuth exchange code is invalid or expired");
+    if (!raw) throw invalid();
 
+    let record: ExchangeRecord;
     try {
-      return JSON.parse(raw) as AuthResponse;
+      record = JSON.parse(raw) as ExchangeRecord;
     } catch {
-      throw AppError.unauthorized("OAuth exchange code is invalid or expired");
+      throw invalid();
     }
+    if (!record?.result) throw invalid();
+    if (record.codeChallenge && !verifierMatches(codeVerifier, record.codeChallenge)) throw invalid();
+    return record.result;
   },
 };

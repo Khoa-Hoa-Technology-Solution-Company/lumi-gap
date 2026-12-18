@@ -1,0 +1,104 @@
+Capstone Project Report
+Report 7 – Final Report – Guideline
+– SEP490 –
+I. Giới thiệu
+Final Report ghép bản cuối của Report 1–6 và thêm phần tổng kết; không viết lại nội dung. 29110 không có Final Report; đây là yêu cầu học thuật của học phần. Software Product được chấm trực tiếp trên repo, bản chạy và demo, chiếm 35% điểm.
+Đi kèm tài liệu này: template SEP490_Report7_Final_Project_Report_v2.docx để điền, và sample SEP490_Report7_Final_Project_Report_Sample.docx viết theo ví dụ PRMS. Căn cứ: Không có trong 29110; Acceptance Record khi có khách hàng tham gia nghiệm thu.
+# | Section | Mục tiêu
+– | Abstract | Cho người đọc nắm toàn bộ dự án trong nửa trang.
+– | Definitions & Acronyms | Hợp nhất bảng thuật ngữ và viết tắt từ R3 mục 1.
+– | Acknowledgement | Tùy nhóm.
+I–III | Bản cuối R1, R2, R3 | Đưa bản đã cập nhật cuối cùng của từng report vào đúng thứ tự: I Introduction, II PMP, III SRS, V SDD, VI Testing, VII User Guides.
+IV | Research Component | Bản cuối của Research Component Report, cập nhật kết quả cuối cùng.
+V–VII | Bản cuối R4, R5, R6 | Đưa bản đã cập nhật cuối cùng của từng report vào đúng thứ tự: I Introduction, II PMP, III SRS, V SDD, VI Testing, VII User Guides.
+VIII.1 | Achievements vs Objectives | Đối chiếu từng cam kết ở đầu dự án với kết quả thực tế.
+VIII.2 | Limitations & Future Work | Ghi rõ những gì chưa đạt, vì sao, và hướng phát triển.
+VIII.3 | AI Usage Statement | Khai báo cuối cùng về việc dùng AI, đối chiếu với chính sách ở R2 mục 8.
+VIII.4 | Individual Contribution | Đóng góp của từng thành viên, lấy từ lịch sử commit, PR và issue.
+VIII.5 | Acceptance Record | Biên bản nghiệm thu khi có khách hàng tham gia nghiệm thu.
+– | References | Danh mục tài liệu tham khảo của toàn report.
+II. Hướng dẫn từng mục
+Abstract
+Mục tiêu. Cho người đọc nắm toàn bộ dự án trong nửa trang.
+Viết gì. Bốn ý theo thứ tự: vấn đề; giải pháp và sản phẩm; kết quả đo được (có số); đóng góp nghiên cứu nếu có.
+Cách viết. Viết sau cùng. Không trích dẫn, không viết tắt chưa định nghĩa, không liệt kê công nghệ.
+Ví dụ.
+Purchase requests at the partner company were handled by email, with a median approval time of 4 working days. We built PRMS, a web system with an approval queue, rule-based routing and duplicate warnings. In a one-week acceptance test with 8 users, median approval time fell to [value] working days. A comparison of three duplicate-detection methods showed [finding].
+Tham khảo. ISO 7144 (bố cục tài liệu dạng luận văn), dùng tham khảo.
+Definitions & Acronyms, Acknowledgement (nếu cần)
+Viết gì. Bảng thuật ngữ và viết tắt dùng trong toàn bộ reports, hợp nhất từ Report 3 mục 1. Acknowledgement tùy nhóm.
+I–III, V–VII. Bản cuối của Report 1–6
+Mục tiêu. Đưa bản đã cập nhật cuối cùng của từng report vào đúng thứ tự: I Introduction, II PMP, III SRS, V SDD, VI Testing, VII User Guides.
+Cách viết.
+Cập nhật mọi mục cho khớp sản phẩm cuối; xóa nội dung của tính năng đã bỏ.
+Bỏ bảng Record of Changes của từng report; giữ một bản tổng hợp ở phụ lục nếu GVHD yêu cầu.
+Đánh lại số hình và bảng xuyên suốt; kiểm tra mọi tham chiếu chéo vẫn đúng.
+IV. Research Component
+Điều kiện. Bắt buộc khi nhóm có phần nghiên cứu. Đặt sau SRS và trước SDD.
+Viết gì. Bản cuối của Research Component Report (phần 1–6), cập nhật kết quả cuối cùng. Bỏ bảng Record of Changes của tài liệu đó; đánh lại số hình, bảng và kiểm tra tham chiếu chéo.
+Cách viết. Phần 6 trả lời đúng câu hỏi đã đặt ở phần 1, kể cả khi câu trả lời là "không tốt hơn baseline". Không phóng đại phạm vi áp dụng của kết quả.
+VIII.1 Achievements vs Objectives
+Mục tiêu. Đối chiếu từng cam kết ở đầu dự án với kết quả thật.
+Viết gì. Bảng OBJ-xx · Mục tiêu · Kết quả đo được · Đạt/Một phần/Không đạt · Link minh chứng. Thêm môi trường hệ thống đang chạy.
+Cách viết. Không dùng "perfect", "100% complete". Mục tiêu không đạt ghi lý do và chuyển sang VIII.2.
+Dùng cho slide. V11 slide 22 Achievements.
+VIII.2 Limitations & Future Work
+Viết gì. 2–3 giới hạn có tác động thật, phân loại (sản phẩm, công nghệ, kiểm thử, dữ liệu), mức ưu tiên và bước tiếp theo cụ thể.
+Cách viết. Không viết "lack of time" mà không nói hệ quả. Mỗi giới hạn nối với kết quả test hoặc VIII.1.
+Dùng cho slide. V11 slide 23 Limitations.
+VIII.3 AI Usage Statement
+Mục tiêu. Khai báo cuối cùng về việc dùng AI, đối chiếu với chính sách ở Report 2 mục 8.
+Viết gì. Bảng Phần việc · Công cụ AI · Mức độ dùng · Người kiểm chứng; những điểm khác với chính sách ban đầu; phần nhóm tự làm và sẵn sàng bảo vệ. AI tích hợp trong sản phẩm (nếu có) ghi riêng.
+Cách viết. Trung thực và cụ thể. Hội đồng có thể hỏi vấn đáp trên bất kỳ phần nào đã khai.
+Ví dụ.
+Unit test drafts – code assistant – about 60% of component tests started from AI drafts – every test reviewed by a second member; 14 drafts deleted for not asserting a BR.
+VIII.4 Individual Contribution (sinh từ mã nguồn hoặc công cụ)
+Viết gì. Bảng đóng góp từng thành viên sinh từ dữ liệu repo và issue tracker (commit, PR đã merge, PR đã review, issue đã đóng), kèm mảng phụ trách chính. Ghi công cụ và ngày lấy số liệu.
+Cách viết. Số liệu không phải thước đo duy nhất; thành viên phụ trách tài liệu hoặc test ghi thêm bằng chứng tương ứng.
+Tham khảo. 29110 (Progress Status Record).
+VIII.5 Acceptance Record
+Điều kiện. Khi có khách hàng hoặc đơn vị đối tác thật.
+Viết gì. Biên bản nghiệm thu: ngày, người đại diện, phạm vi đã nghiệm thu, vấn đề còn tồn tại, chữ ký hoặc email xác nhận.
+Tham khảo. 29110 (Acceptance Record).
+References
+Viết gì. Chỉ liệt kê tài liệu đã trích trong report, theo một kiểu trích dẫn thống nhất (ISO 690 hoặc IEEE). Mọi tài liệu phải đã được thành viên mở và đọc.
+Tham khảo. ISO 690:2021.
+Software Product
+Mục tiêu. Chứng minh sản phẩm chạy thật, do cả nhóm làm.
+Yêu cầu bắt buộc.
+Repo có lịch sử commit của cả nhóm, tag trùng với bản bảo vệ.
+Bản chạy truy cập được trong buổi bảo vệ, dùng đúng dữ liệu demo mô tả ở Report 6.
+2–4 workflow lõi demo trực tiếp, có cả nhánh ngoại lệ vi phạm BR; video chỉ là phương án dự phòng.
+Tham khảo. 29110 (Software, Software Configuration).
+Dùng cho slide. V11 slide 17–20 (Demo), 24 Conclusion.
+III. Trước khi nộp
+Rà lại report theo checklist dưới đây trước mỗi lần nộp. Trang SEP490 (phần Reports) có nút copy prompt chứa checklist này để rà soát bằng công cụ AI; kết quả của AI chỉ là gợi ý, người chịu trách nhiệm vẫn tự kiểm tra từng mục.
+Abstract: đủ bốn ý theo thứ tự vấn đề, giải pháp, kết quả có số, đóng góp nghiên cứu nếu có; không trích dẫn, không viết tắt chưa định nghĩa.
+Các chương theo đúng thứ tự: I Introduction, II PMP, III SRS, IV Research Component (khi có), V SDD, VI Testing, VII User Guides.
+Mọi mục đã cập nhật theo sản phẩm cuối; nội dung của tính năng đã bỏ đã xóa.
+Record of Changes của từng report đã bỏ; hình và bảng đánh số lại xuyên suốt; mọi tham chiếu chéo trỏ đúng chỗ.
+Chương IV: phần 6 trả lời đúng câu hỏi ở phần 1, kể cả khi kết quả không tốt hơn baseline; không phóng đại phạm vi áp dụng.
+VIII.1: mỗi OBJ-xx có kết quả đo, đánh giá Đạt / Một phần / Không đạt và link minh chứng; mục tiêu không đạt có lý do.
+VIII.2: 2–3 giới hạn có tác động thật, mỗi giới hạn nối với kết quả test hoặc VIII.1, có bước tiếp theo cụ thể.
+VIII.3: khai báo AI theo phần việc, có người kiểm chứng và điểm khác với chính sách ban đầu.
+VIII.4: bảng đóng góp sinh từ repo và issue tracker, ghi công cụ và ngày lấy số liệu.
+References: chỉ gồm tài liệu đã trích, theo một kiểu trích dẫn thống nhất.
+Software Product: tag trùng bản bảo vệ; bản chạy dùng đúng dữ liệu demo mô tả ở chương VII.
+Đã xóa toàn bộ hướng dẫn màu xanh và các dòng <<Sample>> của template.
+Mỗi hình và bảng có số, chú thích; diagram dùng đúng ký pháp đã học và nguồn lưu trong repo.
+Việc dùng AI đã khai báo theo chính sách ở Report 2 mục 8.
+Nhất quán giữa các chương
+Mỗi mã định danh (PB, OBJ, WF, BR, UC, FR, NFR, UI, ADR, TC) giữ một nghĩa, không trùng và không đổi tên giữa các chương.
+Bảng thuật ngữ hợp nhất khớp chương III mục 1; mỗi thuật ngữ dùng một nghĩa trong toàn report.
+Phạm vi và workflow lõi ở chương I khớp use case và FR ở chương III, hướng dẫn theo workflow ở chương VII và kịch bản demo.
+Deliverables ở chương I mục 7 và chương II mục 10 khớp gói bàn giao ở chương VII mục 1.
+Mọi OBJ-xx ở chương I có mặt trong VIII.1; kết quả ở VIII.1 khớp Validation Results ở chương VI và số liệu trong Abstract.
+Ngưỡng và điều kiện đo của NFR ở chương III khớp kết quả đo ở chương VI.
+External Interfaces ở chương III khớp Context diagram ở chương I và hệ thống ngoài trong component diagram ở chương V.
+State machine ở chương III khớp cột status trong ERD logic, phương thức chuyển trạng thái trong class diagram ở chương V và test chuyển trạng thái ở chương VI.
+Screen flow và danh sách UI-xx ở chương III khớp UI Design ở chương V và ảnh màn hình ở chương VII.
+Mỗi nhánh alt trong sequence diagram ở chương V có test case ở chương VI.
+Deployment diagram ở chương V khớp hướng dẫn cài đặt ở chương VII; technology stack ở chương V khớp công cụ ở chương II và mã nguồn.
+Kết luận ở chương IV khớp ADR ở chương V và test case của phương án được chọn ở chương VI.
+Khai báo AI ở VIII.3 khớp chính sách ở chương II mục 8 và rủi ro do AI ở chương II mục 6.
+Ma trận truy vết ở chương VI đi đủ BR → UC → FR → UI → Class/Service → Entity → TC; ô trống đều được giải thích.

@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("../institutional-identity.service.js", async importOriginal => ({
+  ...await importOriginal<typeof import("../institutional-identity.service.js")>(),
+  recognisedInstitutionForUser: vi.fn(async () => null),
+}));
+
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const ADMIN_ID = "22222222-2222-4222-8222-222222222222";
 
@@ -13,8 +18,12 @@ const mocks = vi.hoisted(() => {
 
   prisma.user = {
     findUnique: vi.fn(async ({ where }: any) => where.id === ADMIN_ID ? state.admin : state.user),
+    // Batch lookup used by the mailbox ownership policy (email-ownership.service).
+    findMany: vi.fn(async ({ where }: any) => [state.user, state.admin].filter((row) => row.id && where?.id?.in?.includes(row.id))),
     update: vi.fn(async ({ data }: any) => Object.assign(state.user, data)),
   };
+  // Mailbox ownership: password accounts with no Google link and no extra addresses.
+  for (const model of ["userEmail", "oAuthAccount", "emailVerificationToken"]) prisma[model] = { findMany: vi.fn(async () => []) };
   prisma.academicProfile = {
     upsert: vi.fn(async () => state.profile),
     findUnique: vi.fn(async ({ where }: any) => where.userId ? state.profile : state.profile),
@@ -43,7 +52,7 @@ const mocks = vi.hoisted(() => {
     findUnique: vi.fn(async ({ where }: any) => state.requests.find((request) => matches(request, where)) ?? null),
     findMany: vi.fn(async ({ where }: any = {}) => state.requests.filter((request) => matches(request, where))),
     create: vi.fn(async ({ data }: any) => {
-      const row = { id: `00000000-0000-4000-8000-${String(state.requests.length + 1).padStart(12, "0")}`, submittedAt: new Date(), reviewedAt: null, reviewedById: null, rejectionReason: null, invalidatedAt: null, ...data };
+      const row = { id: `00000000-0000-4000-8000-${String(state.requests.length + 1).padStart(12, "0")}`, submittedAt: new Date(), reviewedAt: null, reviewedById: null, rejectionReason: null, invalidatedAt: null, supersededAt: null, ...data };
       state.requests.push(row);
       return row;
     }),
@@ -53,8 +62,13 @@ const mocks = vi.hoisted(() => {
       return { count: found.length };
     }),
   };
-  for (const model of ["academicExternalIdentity", "academicIdentityLink", "academicFeaturedWork", "academicVerificationEvidence", "auditLog"]) {
-    prisma[model] = { findMany: vi.fn(async () => []), findFirst: vi.fn(async () => null) };
+  for (const model of [
+    "academicExternalIdentity", "academicIdentityLink", "academicFeaturedWork", "academicVerificationEvidence",
+    "auditLog", "project", "projectMember", "projectMembershipPeriod", "mentorRelationship",
+    "projectContributionProposal", "contributionParticipant", "contributionReview", "researchEvidenceEvent",
+    "projectTask", "projectPaper", "draftWorkspace", "mentorAccess", "mentorFeedback", "submission",
+  ]) {
+    prisma[model] = { findMany: vi.fn(async () => []), findFirst: vi.fn(async () => null), count: vi.fn(async () => 0) };
   }
   prisma.userDisplayNameChange = {
     findMany: vi.fn(async ({ where, take }: any) => state.displayNameChanges
@@ -76,7 +90,7 @@ const mocks = vi.hoisted(() => {
 
 vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => mocks.prisma }));
 vi.mock("../../audit/audit.service.js", () => ({ auditService: { log: mocks.auditLog } }));
-vi.mock("../../authorization/capability.service.js", () => ({ capabilityService: { evaluate: mocks.evaluateCapabilities } }));
+vi.mock("../../authorization/capability.service.js", () => ({ capabilityService: { evaluate: mocks.evaluateCapabilities, evaluateWithRetry: mocks.evaluateCapabilities } }));
 vi.mock("../../notifications/notification.service.js", () => ({ notificationService: { create: mocks.notify } }));
 vi.mock("../institutional-email-verification.service.js", () => ({ institutionalEmailVerificationService: { invalidate: vi.fn() } }));
 
@@ -84,8 +98,8 @@ import { academicProfileService } from "../academic-profile.service.js";
 
 function resetState() {
   Object.assign(mocks.state, {
-    user: { id: USER_ID, accountStatus: "ACTIVE", isActive: true, fullName: "Ada Researcher", institution: "FPT University", role: "user", points: 0, researchInterests: [] },
-    admin: { id: ADMIN_ID, systemRole: "ADMIN", accountStatus: "ACTIVE", isActive: true, fullName: "Admin", institution: null, role: "admin", points: 0, researchInterests: [] },
+    user: { id: USER_ID, email: "ada.researcher@fpt.edu.vn", emailVerifiedAt: new Date("2026-11-01T00:00:00.000Z"), accountStatus: "ACTIVE", isActive: true, fullName: "Ada Researcher", institution: "FPT University", role: "user", points: 0, researchInterests: [] },
+    admin: { id: ADMIN_ID, email: "admin@lumigap.test", emailVerifiedAt: new Date("2026-11-01T00:00:00.000Z"), systemRole: "ADMIN", accountStatus: "ACTIVE", isActive: true, fullName: "Admin", institution: null, role: "admin", points: 0, researchInterests: [] },
     profile: {
       id: "profile-1", userId: USER_ID, primaryPosition: "LECTURER", positionTitle: "Lecturer", positionCategory: "LECTURER", positionSource: "PREDEFINED",
       positionStatus: "NOT_SUBMITTED", affiliationStatus: "VERIFIED", identityStatus: "VERIFIED", emailStatus: "VERIFIED", orcidStatus: "NOT_SUBMITTED",

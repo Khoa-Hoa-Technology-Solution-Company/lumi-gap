@@ -8,7 +8,13 @@ const REQUIRED_WORKERS: WorkerName[] = [
   "worker:embedding",
   "worker:paper-analysis",
   "worker:corpus-validation",
+  "worker:tagging",
+  "worker:topic-backfill",
 ];
+
+if (process.argv.includes("--require-trend-forecast")) {
+  REQUIRED_WORKERS.push("worker:trend-forecast");
+}
 
 const MAX_AGE_MS = 90_000;
 const MAX_ATTEMPTS = 12;

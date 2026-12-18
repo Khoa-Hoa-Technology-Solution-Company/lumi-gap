@@ -1,3 +1,25 @@
+import { researchWorkspaceUpdatesEn } from "./research-workspace-updates";
+import { mentorWorkspaceUpdatesEn } from "./mentor-workspace-updates";
+import { portfolioCoverageEn } from "./portfolio-coverage";
+import { authIdentityEn } from "./auth-identity";
+import { mentorResearchIdentityEn } from "./mentor-research-identity";
+import { workflowConsistencyEn } from "./workflow-consistency";
+import { mentorRecommendationEn } from "./mentor-recommendation";
+import { workflowSourceEn } from "./workflow-source";
+import { sourceUpdatesEn } from "./source-updates";
+import { uiCoverageBackfillEn } from "./ui-coverage-backfill";
+import { mentorSharingEn } from "./mentor-sharing";
+import { conferencesEn } from "./conferences";
+import { submissionDetailEn } from "./submission-detail";
+import { registrationEn } from "./registration";
+import { mentorWorkspaceEn } from "./mentor-workspace";
+import { mentorLifecycleEn } from "./mentor-lifecycle";
+import { scientificReviewEn } from "./scientific-review";
+import { mentorJourneyEn } from "./mentor-journey";
+import { academicConnectionsEn } from "./academic-connections";
+import { screeningQueueEn } from "./screening-queue";
+import { mentorApplicantsEn } from "./mentor-applicants";
+import { manuscriptIntegrityEn } from "./manuscript-integrity";
 import { submissionWorkflowStrings } from "./submission-workflow";
 import { confirmationsEn } from "./confirmations";
 import { researchTasksEn } from "./research-tasks";
@@ -21,12 +43,53 @@ import { studentOnboardingStrings } from "./student-onboarding";
 import { researchHomeEn } from "./research-home-en";
 import { trustSafetyRagStrings } from "./trust-safety-rag";
 import { trendEvidenceStrings } from "./trend-evidence";
+import { trendEdaStrings } from "./trend-eda";
+import { trendCrossTopicStrings } from "./trend-cross-topic";
+import { trendEmergingStrings } from "./trend-emerging";
+import { trendForecastEn } from "./trend-forecast/en";
+import { trendScopeStrings } from "./trend-scope";
 import { trendVerdictStrings } from "./trend-verdict";
 import { trendResearchLinkStrings } from "./trend-research-links";
+import { researchBriefStrings } from "./research-briefs";
+import { trendPersonalStrings } from "./trend-personal";
 import { trendPeriodsStrings } from "./trend-periods";
+import { redesignShellStrings } from "./redesign-shell";
+import { redesignTrendsStrings } from "./redesign-trends";
+import { redesignPaperStrings } from "./redesign-paper";
+import { redesignLiteratureStrings } from "./redesign-literature";
+import { redesignHomeStrings } from "./redesign-home";
+import { redesignGapsStrings } from "./redesign-gaps";
+import { redesignReportsStrings } from "./redesign-reports";
+import { redesignLibraryStrings } from "./redesign-library";
 import { qualityEvaluationEn } from "./quality-evaluation";
+import { adminCatalogEn } from "./admin-catalog";
+import { adminApiKeysEn } from "./admin-api-keys";
+import { agentEn } from "./agent";
+import { communityPostsEn } from "./community-posts";
+import { personalizationStrings } from "./personalization";
+import { loadingUxEn } from "./loading-ux";
+import { settingsRedesignEn } from "./settings-redesign";
 
+// Preserve inferred translation keys without serializing every text as a literal type.
 export const en = {
+  ...mentorWorkspaceUpdatesEn,
+  ...authIdentityEn,
+  ...sourceUpdatesEn,
+  ...mentorResearchIdentityEn,
+  ...workflowSourceEn,
+  ...loadingUxEn,
+  ...settingsRedesignEn,
+  ...uiCoverageBackfillEn,
+  ...mentorRecommendationEn,
+  ...mentorWorkspaceEn,
+  ...workflowConsistencyEn,
+  ...mentorLifecycleEn,
+  ...registrationEn,
+  ...personalizationStrings,
+  ...adminCatalogEn,
+  ...adminApiKeysEn,
+  ...agentEn,
+  ...communityPostsEn,
   ...qualityEvaluationEn,
   ...researchTasksEn,
   ...livingPlanEn,
@@ -34,7 +97,10 @@ export const en = {
   ...manuscriptsEn,
   ...researchWorkflowStrings,
   ...workspaceCoordinationStrings,
+  ...mentorApplicantsEn,
+  ...manuscriptIntegrityEn,
   ...academicSupportEn,
+  ...scientificReviewEn,
   ...trustSafetyRagStrings,
   ...researchHomeEn,
   ...newUiStrings,
@@ -50,8 +116,23 @@ export const en = {
   ...paperDetailIaStrings,
   ...trendEvidenceStrings,
   ...trendVerdictStrings,
+  ...trendEdaStrings,
+  ...trendCrossTopicStrings,
+  ...trendEmergingStrings,
+  ...trendForecastEn,
+  ...trendScopeStrings,
   ...trendResearchLinkStrings,
+  ...researchBriefStrings,
+  ...trendPersonalStrings,
   ...trendPeriodsStrings,
+  ...redesignShellStrings,
+  ...redesignTrendsStrings,
+  ...redesignPaperStrings,
+  ...redesignLiteratureStrings,
+  ...redesignHomeStrings,
+  ...redesignGapsStrings,
+  ...redesignReportsStrings,
+  ...redesignLibraryStrings,
   "-day period.": "-day period.",
   "— whereas": "— whereas",
   "; the next sync or PDF update will publish the full breakdown.": "; the next sync or PDF update will publish the full breakdown.",
@@ -89,8 +170,6 @@ export const en = {
   "+60–180 pts": "+60–180 pts",
   "= early exploratory signal with small paper base (&lt;15 papers).": "= early exploratory signal with small paper base (&lt;15 papers).",
   "= high growth with established base (&ge;15 papers).": "= high growth with established base (&ge;15 papers).",
-  "= trend slope in papers/year.": "= trend slope in papers/year.",
-  "= year-over-year change using the last complete year. Topic lists show the top ranked slice, not every unique topic in scope.": "= year-over-year change using the last complete year. Topic lists show the top ranked slice, not every unique topic in scope.",
   "| Reason:": "| Reason:",
   "👑 Max Level reached! (Level 10)": "👑 Max Level reached! (Level 10)",
   "💡": "💡",
@@ -98,12 +177,9 @@ export const en = {
   "🔥 Hot Topic": "🔥 Hot Topic",
   "0 avg citations": "0 avg citations",
   "1. Choose research area": "1. Choose research area",
-  "1. Growth YoY (Year-over-Year)": "1. Growth YoY (Year-over-Year)",
   "14 Days": "14 Days",
-  "2. CAGR (3-Year Compound Growth)": "2. CAGR (3-Year Compound Growth)",
   "2. Read trend signals": "2. Read trend signals",
   "3. Act on findings (papers, compare, report, AI)": "3. Act on findings (papers, compare, report, AI)",
-  "3. Momentum Score": "3. Momentum Score",
   "30 Days": "30 Days",
   "7 Days": "7 Days",
   "Abstract": "Abstract",
@@ -234,6 +310,7 @@ export const en = {
   "A technical acceptance dashboard showing whether AI/BE logic is deterministic, grounded, and ready for demo.": "A technical acceptance dashboard showing whether AI/BE logic is deterministic, grounded, and ready for demo.",
   "AI Explainer is ready.": "AI Explainer is ready.",
   "AI explanation failed. You can still inspect the charts and facets.": "AI explanation failed. You can still inspect the charts and facets.",
+  "The AI model is busy right now. Please try again in a minute. You can still inspect the charts and facets.": "The AI model is busy right now. Please try again in a minute. You can still inspect the charts and facets.",
   "AI explanation is grounded in aggregate trend metrics, not individual paper-level citations. Generated at": "AI explanation is grounded in aggregate trend metrics, not individual paper-level citations. Generated at",
   "AI is generating your report...": "AI is generating your report...",
   "AI is reading project papers...": "AI is reading project papers...",
@@ -377,8 +454,6 @@ export const en = {
   "Brief description of the goals": "Brief description of the goals",
   "Browse papers": "Browse papers",
   "Browse state is empty. Enter a search query to explore.": "Browse state is empty. Enter a search query to explore.",
-  "CAGR (3Y)": "CAGR (3Y)",
-  "CAGR 3Y": "CAGR 3Y",
   "Calculated as the linear regression slope of papers published per year. Higher values mean steeper upward trends.": "Calculated as the linear regression slope of papers published per year. Higher values mean steeper upward trends.",
   "Calculated using the least-squares linear regression slope of annual publication volume over the entire time window. Represents the change velocity in units of": "Calculated using the least-squares linear regression slope of annual publication volume over the entire time window. Represents the change velocity in units of",
   "Campaign": "Campaign",
@@ -392,7 +467,6 @@ export const en = {
   "Change": "Change",
   "Change Password": "Change Password",
   "Charges": "Charges",
-  "Charts display current year data. However, growth rates and CAGR calculations exclude YTD periods to avoid incomplete-year bias. The last complete year is": "Charts display current year data. However, growth rates and CAGR calculations exclude YTD periods to avoid incomplete-year bias. The last complete year is",
   "Chat": "Chat",
   "Check": "Check",
   "Checking": "Checking",
@@ -796,8 +870,6 @@ export const en = {
   "high, and": "high, and",
   "Highest Citation Impact": "Highest Citation Impact",
   "Highest Confidence": "Highest Confidence",
-  "Highest momentum: the steepest paper/year slope in the selected dataset.": "Highest momentum: the steepest paper/year slope in the selected dataset.",
-  "Highest YoY growth": "Highest YoY growth",
   "historical papers in current corpus.": "historical papers in current corpus.",
   "Home": "Home",
   "Home overview failed to load. You can still search papers or explore trends.": "Home overview failed to load. You can still search papers or explore trends.",
@@ -857,7 +929,6 @@ export const en = {
   "Languages": "Languages",
   "Largest paper volume in the selected dataset. Useful as a stable baseline.": "Largest paper volume in the selected dataset. Useful as a stable baseline.",
   "Largest Volume": "Largest Volume",
-  "Largest year-over-year change using the last complete year.": "Largest year-over-year change using the last complete year.",
   "Last 3 Years": "Last 3 Years",
   "Last 5 Years": "Last 5 Years",
   "Last Seen": "Last Seen",
@@ -899,7 +970,6 @@ export const en = {
   "Logging in...": "Logging in...",
   "logic. All matching paper counts and signals re-compute instantly without manual submit.": "logic. All matching paper counts and signals re-compute instantly without manual submit.",
   "Login": "Login",
-  "Long-window momentum positive, last complete YoY declined.": "Long-window momentum positive, last complete YoY declined.",
   "Low": "Low",
   "low,": "low,",
   "Lv": "Lv",
@@ -931,8 +1001,6 @@ export const en = {
   "Min Papers:": "Min Papers:",
   "Missing": "Missing",
   "Momentum": "Momentum",
-  "MOMENTUM": "MOMENTUM",
-  "Momentum:": "Momentum:",
   "More Filters": "More Filters",
   "more points to reach level": "more points to reach level",
   "more supporting papers": "more supporting papers",
@@ -985,6 +1053,9 @@ export const en = {
   "No corpus probe attached. AI-derived hypothesis.": "No corpus probe attached. AI-derived hypothesis.",
   "No corpus validation scan has been run for this campaign yet. Validation scans persisted campaign memberships, taxonomy coverage, quality eligibility, and sampling cohorts.": "No corpus validation scan has been run for this campaign yet. Validation scans persisted campaign memberships, taxonomy coverage, quality eligibility, and sampling cohorts.",
   "No credit transactions yet": "No credit transactions yet",
+  "Topics whose share of their field is rising significantly (Mann–Kendall, BH-adjusted).": "Topics whose share of their field is rising significantly (Mann–Kendall, BH-adjusted).",
+  "No transactions in this view": "No transactions in this view",
+  "Choose All activity to see every transaction.": "Choose All activity to see every transaction.",
   "No data": "No data",
   "No data available": "No data available",
   "No dead letters recorded for this campaign.": "No dead letters recorded for this campaign.",
@@ -1141,7 +1212,6 @@ export const en = {
   "papers. All Trends tabs and scoped actions now use this filtered dataset.": "papers. All Trends tabs and scoped actions now use this filtered dataset.",
   "papers)": "papers)",
   "papers).": "papers).",
-  "papers/year": "papers/year",
   "Parent topic": "Parent topic",
   "Partial": "Partial",
   "Partition states": "Partition states",
@@ -1498,7 +1568,6 @@ export const en = {
   "Small-base warning:": "Small-base warning:",
   "Some selected topics have no papers in this scope. Remove them or clear filters.": "Some selected topics have no papers in this scope. Remove them or clear filters.",
   "Sort by Growth": "Sort by Growth",
-  "Sort by Momentum": "Sort by Momentum",
   "Sort by Total Papers": "Sort by Total Papers",
   "Sort by:": "Sort by:",
   "Sort:": "Sort:",
@@ -1652,7 +1721,6 @@ export const en = {
   "Topic Facets Context": "Topic Facets Context",
   "Topic Filter": "Topic Filter",
   "topic match": "topic match",
-  "Topic Modeling dominates both momentum and volume in this dataset.": "Topic Modeling dominates both momentum and volume in this dataset.",
   "Topic Name": "Topic Name",
   "Topic search failed. Try a shorter query or clear narrow filters.": "Topic search failed. Try a shorter query or clear narrow filters.",
   "Topic search failed. You can still compare the top scoped topics, or search papers directly.": "Topic search failed. You can still compare the top scoped topics, or search papers directly.",
@@ -1729,6 +1797,8 @@ export const en = {
   "Updating...": "Updating...",
   "Upload": "Upload",
   "Upload internal PDF": "Upload internal PDF",
+  "Uploading PDF...": "Uploading PDF...",
+  "Loading report count": "Loading report count",
   "Upload Reward:": "Upload Reward:",
   "Uploaded by:": "Uploaded by:",
   "Uploads": "Uploads",
@@ -1822,11 +1892,6 @@ export const en = {
   "Your Position": "Your Position",
   "Your Reports": "Your Reports",
   "Your shortlist is empty": "Your shortlist is empty",
-  "YoY % change": "YoY % change",
-  "YoY Change %": "YoY Change %",
-  "YoY growth": "YoY growth",
-  "YoY Growth": "YoY Growth",
-  "YoY Trend Slope": "YoY Trend Slope",
   "YTD": "YTD",
   "Load More": "Load More",
   "Loading...": "Loading...",
@@ -1850,5 +1915,15 @@ export const en = {
   "Left": "Left",
   "Center": "Center",
   "Right": "Right",
+  ...academicConnectionsEn,
+  ...screeningQueueEn,
+  ...mentorJourneyEn,
+  ...creditAttributionEn,
   ...submissionWorkflowStrings,
-} as const;
+  ...submissionDetailEn,
+  ...mentorSharingEn,
+  ...conferencesEn,
+  ...portfolioCoverageEn,
+  ...researchWorkspaceUpdatesEn,
+};
+import { creditAttributionEn } from "./credit-attribution";

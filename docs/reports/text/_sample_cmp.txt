@@ -1,0 +1,47 @@
+######## R1: sample 15 headings, ours 15
+  [3. Context & Problem Statement] sample caption: Figure 1. Context diagram: PRMS exchanges data with four user roles, receives identity from the company SSO an
+######## R3: sample 17 headings, ours 27
+  [4.1 Business Flows] sample caption: Figure 1. UML activity diagram of WF-02 (swimlanes Manager, PRMS, Accountant). A request of 50,000,000 VND or 
+  [4.2 Use Cases] sample table not matched: Field | Content  || ours: ['ID | Use case | Actor | Description | Core workflow']
+  [4.2 Use Cases] sample caption: Figure 2. UML use case diagram: the goals of Employee, Manager, Accountant and System Admin, the time actor Sc
+  [4.3 Functional Requirements] sample table not matched: Function | Role 1 | Role 2 | Role 3 | Role 4  || ours: ['ID | Requirement | Actor | UC | BR | Priority | Acceptance criteria', 'Function | Guest | User | Lecturer | Moderator | Admin', '# | Code | Type | Context | Content']
+  [4.4 Entity Lifecycle] sample table not matched: From | Event | Guard (BR) | To | Actor  || ours: []
+  [4.4 Entity Lifecycle] sample caption: Figure 3. UML state machine diagram of PurchaseRequest: Draft, Submitted, PendingBudgetCheck, Approved, Closed
+  [4.6 AI Feature Requirements] sample table not matched: Field | Content  || ours: []
+  [5. User Interface Requirements] sample caption: Figure 4. Screen flow with UI codes; prototype: https://figma.example.com/prms. Source: docs/diagrams/05-scree
+######## R4: sample 20 headings, ours 26
+  [1.1 System Architecture] sample caption: Figure 1. UML component diagram: web client, API service, notification worker and database (which holds the jo
+  [1.2 Deployment View] sample caption: Figure 2. UML deployment diagram: Docker Compose on the company Linux server; Nginx in front of the web client
+  [1.3 Architecture Decisions] sample table not matched: Field | Content  || ours: []
+  [2.1 Conceptual Data Model] sample caption: Figure 3. ERD (conceptual level): a request is created by one employee, paid by one department, and holds item
+  [2.2 Logical Data Model] sample caption: Figure 4. ERD (logical level). Source: docs/diagrams/08b-erd-logical.puml.
+  [3.1 Core Class Design] sample caption: Figure 5. UML class diagram: BR-04 lives in PurchaseRequest, BR-01 to BR-03 in ApprovalService, BR-05 in Remin
+  [3.2 Key Interactions] sample caption: Figure 6. UML sequence diagram: a manager approves a request; own requests are refused (BR-01) and requests of
+  [3.3 Algorithm Design] sample caption: Figure 7. Flowchart (algorithm): no warning when the model is not loaded; otherwise open requests scoring at l
+######## R5: sample 9 headings, ours 9
+######## R6: sample 12 headings, ours 15
+  MISSING SECTION: 3.1 WF-01 Submit purchase request
+  MISSING SECTION: 3.2 WF-02 Approve or reject request
+######## R7: sample 17 headings, ours 116
+  MISSING SECTION: IV. Research Component: Duplicate Purchase Request Detection
+######## RRC: sample 27 headings, ours 9
+  MISSING SECTION: II. Research Component: Duplicate Purchase Request Detection
+  MISSING SECTION: 1.1 Background and Problem
+  MISSING SECTION: 1.2 Research Question
+  MISSING SECTION: 1.3 Objectives and Scope
+  MISSING SECTION: 2.1 Research Tasks
+  MISSING SECTION: 3.1 Search Method
+  MISSING SECTION: 3.2 Comparison of Approaches
+  MISSING SECTION: 3.3 Fit–Gap
+  [4. Methodology and Evaluation Design (RC-4)] sample caption: Figure 1. Flowchart (evaluation design): thresholds are tuned on 200 pairs and all methods are compared on the
+  MISSING SECTION: 4.1 Data Collection and Preparation
+  MISSING SECTION: 4.2 Threshold Tuning
+  MISSING SECTION: 5.1 Setup Actually Run
+  MISSING SECTION: 5.2 Results
+  MISSING SECTION: 5.3 Error Analysis
+  MISSING SECTION: 5.4 Comparison with Published Results
+  MISSING SECTION: 5.5 Effect on the Product
+  MISSING SECTION: 6.1 Answer to the Research Question
+  MISSING SECTION: 6.2 Meaning for the Product
+  MISSING SECTION: 6.3 Limitations
+  MISSING SECTION: 6.4 Conclusion and Future Work

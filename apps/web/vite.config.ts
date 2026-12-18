@@ -3,12 +3,16 @@ import react from "@vitejs/plugin-react";
 import path from "node:path";
 
 // https://vitejs.dev/config/
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, isPreview, mode }) => {
   const envDir = path.resolve(__dirname, "../..");
   const publicConfig = loadEnv(mode, envDir, "API_PORT");
   return {
     envDir,
     plugins: [react()],
+    // Generated preview/QA HTML is not an application entry point.
+    optimizeDeps: {
+      entries: ["index.html"],
+    },
     build: {
       manifest: true,
       chunkSizeWarningLimit: 600,
@@ -51,6 +55,18 @@ export default defineConfig(({ mode }) => {
             if (normalizedId.includes("/node_modules/three/")) {
               return "vendor-three";
             }
+            if (normalizedId.includes("/node_modules/recharts/") || normalizedId.includes("/node_modules/d3-")) {
+              return "vendor-charts";
+            }
+            if (normalizedId.includes("/node_modules/@codemirror/") || normalizedId.includes("/node_modules/@lezer/")) {
+              return "vendor-editor";
+            }
+            if (normalizedId.includes("/node_modules/pdfjs-dist/")) {
+              return "vendor-pdf";
+            }
+            if (normalizedId.includes("/node_modules/katex/")) {
+              return "vendor-katex";
+            }
             if (normalizedId.includes("/node_modules/react-hook-form/") || normalizedId.includes("/node_modules/zod/")) {
               return "vendor-forms";
             }
@@ -73,10 +89,22 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "./src"),
+        // Watch shared runtime exports in dev instead of serving a stale dist rebuild.
+        ...(command === "serve" && !isPreview && {
+          "@trend/shared-types": path.resolve(__dirname, "../../packages/shared-types/src/index.ts"),
+        }),
       },
     },
     server: {
       port: 3000,
+      // Development modules change across restarts and dependency optimization.
+      // Do not retain an immutable browser copy of an old dependency chunk.
+      headers: {
+        "Cache-Control": "no-store",
+      },
+      watch: {
+        ignored: ["**/.cache/**", "**/dist/**", "**/dist-*/**", "**/artifacts/**"],
+      },
       proxy: {
         // Optional: proxy /api during dev so cookies work without CORS.
         // Remove if you prefer hitting the backend directly via VITE_API_BASE.

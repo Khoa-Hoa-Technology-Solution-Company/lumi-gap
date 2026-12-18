@@ -34,7 +34,8 @@ export function formatForumRelativeTime(value: string, locale: string): string {
   try {
     const time = new Date(value).getTime();
     if (Number.isNaN(time)) return "";
-    const seconds = Math.round((time - Date.now()) / 1000);
+    // A time slightly ahead of this device's clock (clock skew) reads as now, never "in 2 minutes".
+    const seconds = Math.min(0, Math.round((time - Date.now()) / 1000));
     const formatter = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
     if (Math.abs(seconds) < 60) return formatter.format(seconds, "second");
     const minutes = Math.round(seconds / 60);

@@ -1,4 +1,8 @@
-import { invalidateSourceAssessments } from "./gap-revision.js";
+import { mailboxPolicyForUser } from "../identity/email-ownership.service.js";
+import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
+import { readResearchClassification, resolveResearchClassification } from "../taxonomy/research-classification.service.js";
+import { initializePaperScreening } from "./screening-bootstrap.js";
+import { projectPaperWithDoi } from "./project-paper-identity.js";
 import { revokeProjectScreeningAssignments } from "./project-screening.service.js";
 import type {
   AddProjectMemberRequest,
@@ -6,11 +10,14 @@ import type {
   InviteProjectMemberRequest,
   ProjectInvitationPreview,
   ProjectRole,
+  ProjectSoftDeleteResponse,
+  TrashedProjectItem,
   UpdateProjectPaperRequest,
   UpdateProjectRequest,
 } from "@trend/shared-types";
+import { PROJECT_TRASH_RETENTION_DAYS, normalizeResearchTerm } from "@trend/shared-types";
 import { createHash } from "node:crypto";
-import type { Prisma } from "../../generated/prisma/client.js";
+import { Prisma } from "../../generated/prisma/client.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
@@ -18,9 +25,24 @@ import { createOpaqueToken, hashOpaqueToken } from "../auth/token.service.js";
 import { assertResearchWorkflowAccess } from "../authorization/research-access.service.js";
 import { projectActivityService } from "./project-activity.service.js";
 import type { ProjectAiFeature } from "./project-scope.js";
-import { assertProjectActionAllowed, canReadProjectSummary, invitationBelongsToUser } from "./project-workspace.rules.js";
-import { queueProjectInvitation } from "./project-invitation-delivery.js";
+import {
+  assertProjectActionAllowed,
+  assertTrashedProjectActionAllowed,
+  canReadProjectSummary,
+  computeTrashPurgeDate,
+  invitationBelongsToUser,
+  trashDaysRemaining,
+} from "./project-workspace.rules.js";
+import { dispatchProjectInvitation, queueProjectInvitation } from "./project-invitation-delivery.js";
 import { lockProjectAccounts, authorizeProjectTransaction, assertActiveProjectAccount } from "./project-transaction.js";
+import { batchPublicProjectResearch, isPublicResearchProject, publicParticipationEvent, readPublicProjectSettings, writePublicProjectSettings } from "./public-research-project.js";
+import { workspaceNotify, type WorkspaceContext } from "./workspace-access.js";
+import { getProjectPurgeHoldStatus, purgeProjectRecord } from "./project-purge.js";
+import { researchLedgerService } from "../audit/research-ledger.service.js";
+import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
+import { manuscriptEvents, publishMemberRevoked } from "../workspaces/manuscript-events.js";
+import { scheduleProjectAutoExtraction } from "./project-auto-extraction.service.js";
 
 const ACTIVE = "ACTIVE";
 const INVITATION_DAYS = 7;
@@ -44,14 +66,48 @@ async function resolvePaper(value: string, allowProjectDraft = false) {
   return row;
 }
 
-async function resolveProject(value: string) {
+async function resolveProject(value: string, includeTrashed = false) {
   const row = await getPrisma().project.findUnique({ where: whereId(value) });
-  if (!row) throw AppError.notFound("Project not found");
+  if (!row || (!includeTrashed && row.deletedAt)) throw AppError.notFound("Project not found");
   return row;
 }
 
 function normalizeRole(role: string): ProjectRole {
   return role.toUpperCase() === "OWNER" ? "OWNER" : "MEMBER";
+}
+
+function normalizeProjectKeywords(items: readonly string[] | undefined): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of items ?? []) {
+    const cleaned = raw.trim().replace(/\s+/g, " ");
+    if (!cleaned) continue;
+    const key = cleaned.toLocaleLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(cleaned);
+    if (out.length >= 10) break;
+  }
+  return out;
+}
+
+function normalizeProjectAreas(researchAreas: readonly string[] | undefined, researchField: string | null | undefined): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const push = (raw?: string | null) => {
+    const cleaned = raw?.trim().replace(/\s+/g, " ");
+    if (!cleaned) return;
+    const key = normalizeResearchTerm(cleaned);
+    if (cleaned.length > 120) throw AppError.badRequest("Keep research areas under 120 characters");
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(cleaned);
+  };
+  if (researchField?.trim()) push(researchField);
+  for (const area of researchAreas ?? []) push(area);
+  if (out.length > 3) throw AppError.badRequest("Choose up to 3 research areas");
+  if ((researchAreas !== undefined || researchField !== undefined) && out.length === 0) throw AppError.badRequest("Select a primary research area");
+  return out;
 }
 
 async function access(projectId: string, actorIdInput: string) {
@@ -90,14 +146,7 @@ async function invitationByToken(token: string) {
 }
 
 async function verifiedEmailsForUser(userId: string, db: Prisma.TransactionClient = getPrisma()): Promise<string[]> {
-  const [rows, user] = await Promise.all([
-    db.userEmail.findMany({ where: { userId, verifiedAt: { not: null } }, select: { normalizedEmail: true } }),
-    db.user.findUnique({ where: { id: userId }, select: { email: true, emailVerifiedAt: true } }),
-  ]);
-  const emails = new Set(rows.map((row) => row.normalizedEmail));
-  // Accounts created before user_emails existed only carry the verified primary email on users.
-  if (user?.emailVerifiedAt && user.email) emails.add(user.email.trim().toLowerCase());
-  return [...emails];
+  return [...(await mailboxPolicyForUser(userId, db)).emails];
 }
 
 async function invitationPreview(invitation: Awaited<ReturnType<typeof invitationByToken>>, viewerId?: string): Promise<ProjectInvitationPreview> {
@@ -107,7 +156,7 @@ async function invitationPreview(invitation: Awaited<ReturnType<typeof invitatio
     prisma.user.findUnique({ where: { id: invitation.invitedById }, select: { fullName: true, email: true } }),
     viewerId ? resolveUser(viewerId) : Promise.resolve(null),
   ]);
-  if (!project) throw AppError.notFound("Project not found");
+  if (!project || project.deletedAt) throw AppError.notFound("Project not found");
   const now = new Date();
   const effectiveStatus = invitation.status === "PENDING" && invitation.expiresAt <= now ? "EXPIRED" : invitation.status;
   if (effectiveStatus === "EXPIRED" && invitation.status === "PENDING") {
@@ -118,6 +167,9 @@ async function invitationPreview(invitation: Awaited<ReturnType<typeof invitatio
     : false;
   const viewerEmails = viewer ? await verifiedEmailsForUser(viewer.id) : [];
   const matches = viewer ? invitationBelongsToUser(invitation, { id: viewer.id, verifiedEmails: viewerEmails }) : false;
+  const needsVerification = Boolean(viewer?.isActive && viewer.accountStatus === ACTIVE && !matches
+    && (!invitation.invitedUserId || invitation.invitedUserId === viewer.id)
+    && viewer.email.trim().toLowerCase() === invitation.email.trim().toLowerCase());
   // A bearer link proves possession, not intended identity. No private description or email fallback.
   return {
     id: invitation.id,
@@ -131,52 +183,76 @@ async function invitationPreview(invitation: Awaited<ReturnType<typeof invitatio
     status: effectiveStatus as ProjectInvitationPreview["status"],
     expiresAt: invitation.expiresAt.toISOString(), createdAt: invitation.createdAt.toISOString(),
     authenticated: Boolean(viewer), emailMatches: matches, alreadyMember: matches && alreadyMember,
+    identityState: !viewer ? "ANONYMOUS" : matches ? "MATCHED" : needsVerification ? "EMAIL_VERIFICATION_REQUIRED" : "OTHER_ACCOUNT",
+    verificationEmail: needsVerification ? viewer!.email : undefined,
   };
 }
 
-async function hydrate(row: Awaited<ReturnType<typeof resolveProject>>, viewerId?: string, publicSummary = false) {
+async function hydratePublicProject(projectId: string) {
+  return getPrisma().$transaction(async tx => {
+    const row = await tx.project.findUnique({
+      where: whereId(projectId),
+      select: { id: true, legacyMongoId: true, ownerId: true, title: true, publicSummary: true, researchField: true,
+        researchAreas: true, status: true, visibility: true, createdAt: true, deletedAt: true },
+    });
+    if (!row || !isPublicResearchProject(row)) throw AppError.notFound("Project not found");
+    const publicResearch = (await batchPublicProjectResearch(tx, [row])).get(row.id);
+    return {
+      _id: publicDatabaseId(row), title: row.title, description: row.publicSummary ?? undefined,
+      publicSummary: row.publicSummary ?? undefined, publicResearch,
+      researchField: row.researchAreas[0] ?? row.researchField ?? undefined, researchAreas: row.researchAreas,
+      status: row.status, visibility: row.visibility, isPublicSummary: true as const,
+      ownerId: "", owner: undefined, accessRole: undefined,
+      members: [], papers: [], pendingInvitations: [], recentActivity: [], memberCount: 0, paperCount: 0,
+      createdAt: row.createdAt.toISOString(), updatedAt: row.createdAt.toISOString(), archivedAt: undefined,
+    };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+}
+
+async function hydrate(row: Awaited<ReturnType<typeof resolveProject>>, viewerId?: string) {
   const prisma = getPrisma();
-  if (publicSummary) return {
-    _id: publicDatabaseId(row), title: row.title, description: row.publicSummary ?? undefined,
-    publicSummary: row.publicSummary ?? undefined, researchField: row.researchAreas[0], researchAreas: row.researchAreas,
-    status: row.status, visibility: row.visibility, isPublicSummary: true,
-    ownerId: "", owner: undefined, accessRole: undefined, screeningCriteria: undefined,
-    // Empty compatibility collections never reveal private counts or identities.
-    members: [], papers: [], pendingInvitations: [], recentActivity: [], memberCount: 0, paperCount: 0,
-    createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), archivedAt: undefined,
-  };
-  const plan = await prisma.researchPlan.findUnique({ where: { projectId: row.id } });
-  const [memberLinks, paperLinks, owner, recentActivity] = await Promise.all([
+  const isOwnerViewer = viewerId === row.ownerId;
+  const [plan, memberLinks, paperLinks, owner, recentActivity, projectGaps, pendingInvitations] = await Promise.all([
+    prisma.researchPlan.findUnique({ where: { projectId: row.id } }),
     prisma.projectMember.findMany({ where: { projectId: row.id, status: ACTIVE }, orderBy: { joinedAt: "asc" } }),
-    publicSummary ? Promise.resolve([]) : prisma.projectPaper.findMany({ where: { projectId: row.id }, orderBy: { createdAt: "asc" } }),
+    prisma.projectPaper.findMany({ where: { projectId: row.id }, orderBy: { createdAt: "asc" } }),
     prisma.user.findUnique({ where: { id: row.ownerId }, select: { id: true, legacyMongoId: true, fullName: true, email: true, avatarUrl: true } }),
-    publicSummary ? Promise.resolve([]) : projectActivityService.list(row.id, 8),
+    projectActivityService.list(row.id, 8),
+    typeof prisma.researchGap?.findMany === "function"
+      ? prisma.researchGap.findMany({ where: { projectId: row.id }, select: { id: true } })
+      : Promise.resolve([]),
+    isOwnerViewer
+      ? prisma.projectInvitation.findMany({ where: { projectId: row.id, status: "PENDING", expiresAt: { gt: new Date() } }, orderBy: { createdAt: "desc" }, take: 20 })
+      : Promise.resolve([]),
   ]);
-  const accessRole: ProjectRole | undefined = viewerId === row.ownerId
+  const accessRole: ProjectRole | undefined = isOwnerViewer
     ? "OWNER"
     : memberLinks.some((member) => member.userId === viewerId) ? "MEMBER" : undefined;
   const memberUserIds = memberLinks.map((member) => member.userId);
   const paperIds = paperLinks.map((link) => link.paperId);
   const addedByIds = paperLinks.flatMap((link) => link.addedById ? [link.addedById] : []);
   const screenedByIds = paperLinks.flatMap((link) => link.screenedById ? [link.screenedById] : []);
-  const [users, papers, authors, projectGaps] = await Promise.all([
-    memberUserIds.length || addedByIds.length || screenedByIds.length
-      ? prisma.user.findMany({ where: { id: { in: [...new Set([...memberUserIds, ...addedByIds, ...screenedByIds])] } }, select: { id: true, legacyMongoId: true, fullName: true, email: true, avatarUrl: true } })
+  const invitedUserIds = pendingInvitations.flatMap((invite) => invite.invitedUserId ? [invite.invitedUserId] : []);
+  const allNeededUserIds = [...new Set([...memberUserIds, ...addedByIds, ...screenedByIds, ...invitedUserIds])];
+  const gapIds = projectGaps.map((gap) => gap.id);
+  const [users, papers, analyzedPapers, authors, evidence] = await Promise.all([
+    allNeededUserIds.length
+      ? prisma.user.findMany({ where: { id: { in: allNeededUserIds } }, select: { id: true, legacyMongoId: true, fullName: true, email: true, avatarUrl: true } })
       : [],
     paperIds.length
-      ? prisma.paper.findMany({ where: { id: { in: paperIds } }, select: { id: true, legacyMongoId: true, title: true, publicationYear: true, abstractText: true, doi: true, journalName: true, aiAnalysis: true } })
+      ? prisma.paper.findMany({ where: { id: { in: paperIds } }, select: { id: true, legacyMongoId: true, title: true, publicationYear: true, citationCount: true, abstractText: true, doi: true, journalName: true } })
+      : [],
+    paperIds.length
+      ? prisma.paper.findMany({ where: { id: { in: paperIds }, aiAnalysis: { not: Prisma.JsonNull } }, select: { id: true } })
       : [],
     paperIds.length
       ? prisma.paperAuthor.findMany({ where: { paperId: { in: paperIds } }, orderBy: { position: "asc" } })
       : [],
-    paperIds.length
-      ? prisma.researchGap.findMany({ where: { projectId: row.id }, select: { id: true } })
+    gapIds.length && paperIds.length
+      ? prisma.gapEvidenceRecord.findMany({ where: { gapId: { in: gapIds }, paperId: { in: paperIds } }, select: { paperId: true } })
       : [],
   ]);
-  const gapIds = projectGaps.map((gap) => gap.id);
-  const evidence = gapIds.length && paperIds.length
-    ? await prisma.gapEvidenceRecord.findMany({ where: { gapId: { in: gapIds }, paperId: { in: paperIds } }, select: { paperId: true } })
-    : [];
+  const analyzedPaperIdSet = new Set(analyzedPapers.map((p) => p.id));
   const evidenceCount = new Map<string, number>();
   for (const item of evidence) evidenceCount.set(item.paperId, (evidenceCount.get(item.paperId) ?? 0) + 1);
   const userById = new Map(users.map((user) => [user.id, user]));
@@ -187,34 +263,39 @@ async function hydrate(row: Awaited<ReturnType<typeof resolveProject>>, viewerId
     list.push({ displayName: author.displayName });
     authorsByPaper.set(author.paperId, list);
   }
-  const pendingInvitations = accessRole === "OWNER"
-    ? await prisma.projectInvitation.findMany({ where: { projectId: row.id, status: "PENDING", expiresAt: { gt: new Date() } }, orderBy: { createdAt: "desc" }, take: 20 })
-    : [];
-  const invitedUsers = pendingInvitations.some((invite) => invite.invitedUserId)
-    ? await prisma.user.findMany({ where: { id: { in: pendingInvitations.flatMap((invite) => invite.invitedUserId ? [invite.invitedUserId] : []) } }, select: { id: true, legacyMongoId: true, fullName: true, email: true, avatarUrl: true } })
-    : [];
-  const invitedById = new Map(invitedUsers.map((user) => [user.id, user]));
+  const allAvatarUsers = [...(owner ? [owner] : []), ...users];
+  const avatarById = await resolveCanonicalAvatarMap(allAvatarUsers, { viewerId, db: prisma });
+  const withAvatar = <T extends { id: string; avatarUrl: string | null }>(u: T): T => ({ ...u, avatarUrl: avatarById.get(u.id) ?? null });
+  const resolvedOwner = owner ? withAvatar(owner) : null;
+  for (const user of users) userById.set(user.id, withAvatar(user));
+  const invitedById = userById;
 
   return {
     _id: publicDatabaseId(row),
     title: row.title,
     description: row.description ?? undefined,
     researchField: row.researchField ?? undefined,
-    researchAreas: row.researchAreas, researchApproach: (plan?.approach ?? "UNDECIDED") as import("@trend/shared-types").ResearchApproach,
-    publicSummary: row.publicSummary ?? undefined, mentorshipDiscovery: row.mentorshipDiscovery,
+    researchClassification: readResearchClassification(row.researchClassification), researchAreas: row.researchAreas, keywords: row.researchKeywords, researchApproach: (plan?.approach ?? "UNDECIDED") as import("@trend/shared-types").ResearchApproach,
+    publicSummary: row.publicSummary ?? undefined,
+    ...(plan?.problem?.trim() ? { publicReadme: plan.problem } : {}),
+    ...(isOwnerViewer && typeof prisma.researchEvidenceEvent?.findFirst === "function" ? { publicSettings: await readPublicProjectSettings(prisma, row.id) } : {}),
+    mentorshipDiscovery: row.mentorshipDiscovery,
     version: row.version,
-    screeningMode: publicSummary ? undefined : row.screeningMode as "EXPLORATORY" | "INDEPENDENT",
-    screeningBlinded: publicSummary ? undefined : row.screeningBlinded,
-    screeningCriteria: publicSummary ? undefined : { inclusion: row.inclusionCriteria, exclusion: row.exclusionCriteria },
+    screeningMode: row.screeningMode as "EXPLORATORY" | "INDEPENDENT",
+    screeningBlinded: row.screeningBlinded,
+    screeningCriteria: { inclusion: row.inclusionCriteria, exclusion: row.exclusionCriteria },
     status: row.status,
     visibility: row.visibility,
-    ownerId: owner ? publicDatabaseId(owner) : row.ownerId,
-    owner: owner ? userSummary(owner, accessRole === "OWNER") : undefined,
+    exportPolicy: (row.exportPolicy as import("@trend/shared-types").ProjectExportPolicy),
+    aiDataPolicy: (row.aiDataPolicy as import("@trend/shared-types").ProjectAiDataPolicy),
+    externalLookupPolicy: (row.externalLookupPolicy as import("@trend/shared-types").ProjectExternalLookupPolicy),
+    ownerId: resolvedOwner ? publicDatabaseId(resolvedOwner) : row.ownerId,
+    owner: resolvedOwner ? userSummary(resolvedOwner, accessRole === "OWNER") : undefined,
     accessRole,
-    isPublicSummary: publicSummary,
+    isPublicSummary: false as const,
     memberCount: memberLinks.length,
-    paperCount: publicSummary ? await prisma.projectPaper.count({ where: { projectId: row.id } }) : paperLinks.length,
-    members: publicSummary ? [] : memberLinks.map((member) => {
+    paperCount: paperLinks.length,
+    members: memberLinks.map((member) => {
       const memberUser = userById.get(member.userId);
       return {
         targetKind: "User" as const,
@@ -228,11 +309,10 @@ async function hydrate(row: Awaited<ReturnType<typeof resolveProject>>, viewerId
       const paper = paperById.get(link.paperId);
       if (!paper) return [];
       const addedBy = link.addedById ? userById.get(link.addedById) : undefined;
-      const { aiAnalysis, ...paperSummary } = paper;
       return [{
         id: link.id,
         targetKind: "Paper" as const,
-        targetId: { ...paperSummary, _id: publicDatabaseId(paper), hasAiAnalysis: Boolean(aiAnalysis), authors: authorsByPaper.get(paper.id) ?? [] },
+        targetId: { ...paper, _id: publicDatabaseId(paper), hasAiAnalysis: analyzedPaperIdSet.has(paper.id), authors: authorsByPaper.get(paper.id) ?? [] },
         screeningStatus: link.screeningStatus,
         readingStatus: link.readingStatus,
         inclusionReason: link.inclusionReason ?? undefined,
@@ -260,41 +340,59 @@ async function hydrate(row: Awaited<ReturnType<typeof resolveProject>>, viewerId
     })),
     recentActivity,
     archivedAt: row.archivedAt?.toISOString(),
+    deletedAt: row.deletedAt?.toISOString(),
+    purgeAt: row.purgeAt?.toISOString(),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
 }
 
 export class ProjectService {
-  async createProject(data: CreateProjectRequest, ownerIdInput: string) {
+  /**
+   * `afterCreate` runs inside the creation transaction, only when a new project row is created (never on an
+   * idempotent replay), so callers such as research briefs can attach papers, plan questions and tasks atomically.
+   */
+  async createProject(data: CreateProjectRequest, ownerIdInput: string, afterCreate?: (tx: Prisma.TransactionClient, project: { id: string }, ownerId: string) => Promise<void>) {
+    if (data.status && !["PLANNING", "ACTIVE", "ON_HOLD"].includes(data.status)) throw AppError.badRequest("A new project cannot be completed or archived before it is created");
     const owner = await resolveUser(ownerIdInput);
+    const keywords = normalizeProjectKeywords(data.keywords);
+    const researchAreas = normalizeProjectAreas(data.researchAreas, data.researchField);
     const normalized = {
       title: data.title.trim(), description: data.description?.trim() || null,
-      researchAreas: data.researchAreas ?? (data.researchField?.trim() ? [data.researchField.trim()] : []),
+      researchAreas,
       approach: data.researchApproach ?? "UNDECIDED", status: data.status ?? "PLANNING",
-      visibility: data.visibility === "PUBLIC_SUMMARY" || data.visibility === "PUBLIC" ? "PUBLIC" : "PRIVATE",
+      visibility: "PRIVATE",
+      ...(keywords.length ? { keywords } : {}),
     };
-    const requestHash = createHash("sha256").update(JSON.stringify(normalized)).digest("hex");
+    const classification = data.researchClassification ? await resolveResearchClassification(data.researchClassification) : undefined;
+    const requestHash = createHash("sha256").update(JSON.stringify({ ...normalized, ...(data.researchClassification ? { classification: data.researchClassification } : {}) })).digest("hex");
+    // Recover retries made before private-only creation without changing existing projects.
+    const legacyPublicRequestHash = createHash("sha256").update(JSON.stringify({ ...normalized, visibility: "PUBLIC" })).digest("hex");
     const row = await getPrisma().$transaction(async tx => {
       await lockProjectAccounts(tx, [owner.id]);
       await assertActiveProjectAccount(tx, owner.id, true);
       if (data.idempotencyKey) {
         const existing = await tx.project.findUnique({ where: { createdById_creationKey: { createdById: owner.id, creationKey: data.idempotencyKey } } });
         if (existing) {
-          if (existing.creationRequestHash !== requestHash) throw AppError.conflict("This creation key was already used with different project details");
+          if (existing.creationRequestHash !== requestHash && existing.creationRequestHash !== legacyPublicRequestHash) throw AppError.conflict("This creation key was already used with different project details");
           await authorizeProjectTransaction(tx, existing.id, owner.id);
           return existing;
         }
       }
       const created = await tx.project.create({ data: {
         title: normalized.title, description: normalized.description,
-        researchAreas: normalized.researchAreas, researchField: normalized.researchAreas[0],
+        ...(classification ? { researchClassification: classification as never } : {}),
+        researchAreas: normalized.researchAreas,
+        researchField: normalized.researchAreas[0] ?? null,
+        researchKeywords: keywords,
         status: normalized.status, visibility: normalized.visibility, mentorshipDiscovery: "CLOSED", researchStage: "DISCOVERY",
         ownerId: owner.id, createdById: owner.id, creationKey: data.idempotencyKey, creationRequestHash: requestHash,
       } });
-      await tx.researchPlan.create({ data: { projectId: created.id, approach: normalized.approach, updatedById: owner.id } });
+      // Keep research keywords separate from the literature search strategy in ResearchPlan.
+      await tx.researchPlan.create({ data: { projectId: created.id, approach: normalized.approach, problem: normalized.description ?? "", searchStrategy: "", updatedById: owner.id } });
       await tx.projectMember.create({ data: { projectId: created.id, userId: owner.id, role: "OWNER", status: ACTIVE } });
       await tx.projectActivity.create({ data: { projectId: created.id, actorId: owner.id, type: "PROJECT_CREATED", metadata: {} } });
+      if (afterCreate) await afterCreate(tx, created, owner.id);
       return created;
     });
     return hydrate(row, owner.id);
@@ -310,29 +408,37 @@ export class ProjectService {
     const db = getPrisma();
     const memberships = await db.projectMember.findMany({ where: { userId: actor.id, status: ACTIVE }, select: { projectId: true } });
     const page = Math.max(1, input.page ?? 1), pageSize = Math.min(100, Math.max(1, input.pageSize ?? 100));
-    const where = { OR: [{ ownerId: actor.id }, { id: { in: memberships.map(m => m.projectId) } }] };
+    const where = { deletedAt: null, OR: [{ ownerId: actor.id }, { id: { in: memberships.map(m => m.projectId) } }] };
     const [rows, total] = await Promise.all([
       db.project.findMany({ where, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], skip: (page - 1) * pageSize, take: pageSize }),
       db.project.count({ where }),
     ]);
     const ids = rows.map(p => p.id);
-    const [members, papers, owners, plans] = await Promise.all([
+    const [members, papers, owners, plans, projectPapers] = await Promise.all([
       db.projectMember.groupBy({ by: ["projectId"], where: { projectId: { in: ids }, status: ACTIVE }, _count: true }),
       db.projectPaper.groupBy({ by: ["projectId"], where: { projectId: { in: ids } }, _count: true }),
       db.user.findMany({ where: { id: { in: [...new Set(rows.map(p => p.ownerId))] } }, select: { id: true, legacyMongoId: true, fullName: true, avatarUrl: true } }),
       db.researchPlan.findMany({ where: { projectId: { in: ids } } }),
+      db.projectPaper.findMany({ where: { projectId: { in: ids } }, select: { projectId: true, paperId: true } }),
     ]);
     const memberCounts = new Map(members.map(m => [m.projectId, m._count]));
     const paperCounts = new Map(papers.map(m => [m.projectId, m._count]));
-    const ownerMap = new Map(owners.map(u => [u.id, u]));
+    const ownerAvatars = await resolveCanonicalAvatarMap(owners, { viewerId: actor.id, db });
+    const ownerMap = new Map(owners.map(u => [u.id, { ...u, avatarUrl: ownerAvatars.get(u.id) ?? null }]));
     const approaches = new Map(plans.map(plan => [plan.projectId, plan.approach]));
+    const projectPapersMap = new Map<string, Array<{ targetId: string }>>();
+    for (const link of projectPapers) {
+      const list = projectPapersMap.get(link.projectId) ?? [];
+      list.push({ targetId: link.paperId });
+      projectPapersMap.set(link.projectId, list);
+    }
     const items = rows.map(row => ({
       _id: publicDatabaseId(row), title: row.title, description: row.description ?? undefined,
-      researchField: row.researchField ?? undefined, researchAreas: row.researchAreas,
+      researchField: row.researchField ?? undefined, researchAreas: row.researchAreas, keywords: row.researchKeywords,
       researchApproach: approaches.get(row.id) ?? "UNDECIDED", visibility: row.visibility,
       status: row.status, ownerId: ownerMap.has(row.ownerId) ? publicDatabaseId(ownerMap.get(row.ownerId)!) : row.ownerId,
       owner: ownerMap.has(row.ownerId) ? userSummary(ownerMap.get(row.ownerId)!) : undefined,
-      accessRole: row.ownerId === actor.id ? "OWNER" : "MEMBER", members: [], papers: [],
+      accessRole: row.ownerId === actor.id ? "OWNER" : "MEMBER", members: [], papers: (projectPapersMap.get(row.id) ?? []) as unknown as import("@trend/shared-types").IProjectPaper[],
       memberCount: memberCounts.get(row.id) ?? 0, paperCount: paperCounts.get(row.id) ?? 0,
       createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), archivedAt: row.archivedAt?.toISOString(),
     }));
@@ -342,14 +448,36 @@ export class ProjectService {
   async getProjectById(projectId: string, userIdInput: string) {
     const rights = await access(projectId, userIdInput);
     if (rights.isMember) return hydrate(rights.row, rights.actor.id);
-    if (canReadProjectSummary(rights.row.visibility, rights.isMember)) return hydrate(rights.row, rights.actor.id, true);
+    if (canReadProjectSummary(rights.row.visibility, rights.isMember)) return hydratePublicProject(projectId);
     throw AppError.notFound("Project not found");
   }
 
   async getPublicProjectById(projectId: string) {
-    const row = await resolveProject(projectId);
-    if (!canReadProjectSummary(row.visibility, false)) throw AppError.notFound("Project not found");
-    return hydrate(row, undefined, true);
+    return hydratePublicProject(projectId);
+  }
+
+  async setPublicParticipation(projectId: string, userId: string, allowed: boolean) {
+    const [row, actor] = await Promise.all([resolveProject(projectId), resolveUser(userId)]);
+    await getPrisma().$transaction(async tx => {
+      await lockProjectAccounts(tx, [actor.id], row.id);
+      const project = await tx.project.findUnique({ where: { id: row.id } });
+      const account = await tx.user.findUnique({ where: { id: actor.id }, select: { accountStatus: true, isActive: true } });
+      if (!project || project.deletedAt || !account?.isActive || account.accountStatus !== "ACTIVE") {
+        throw AppError.notFound("Project not found");
+      }
+      const [member, period, mentor, previous] = await Promise.all([
+        tx.projectMember.findFirst({ where: { projectId: row.id, userId: actor.id, status: { in: ["ACTIVE", "LEFT", "REMOVED"] } } }),
+        tx.projectMembershipPeriod.findFirst({ where: { projectId: row.id, userId: actor.id } }),
+        tx.mentorRelationship.findFirst({ where: { projectId: row.id, mentorUserId: actor.id, OR: [{ status: "ACTIVE" }, { endedAt: { not: null } }] } }),
+        tx.researchEvidenceEvent.findFirst({ where: { projectId: row.id, actorId: actor.id, eventType: publicParticipationEvent }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] }),
+      ]);
+      if (project.ownerId !== actor.id && !member && !period && !mentor && !previous) throw AppError.notFound("Project not found");
+      if (allowed && !isPublicResearchProject(project)) throw AppError.conflict("Public sharing requires a published project page");
+      if ((previous?.metadata as { allowed?: boolean } | null)?.allowed === allowed) return;
+      await tx.researchEvidenceEvent.create({ data: { projectId: row.id, actorId: actor.id, eventType: publicParticipationEvent,
+        resourceKind: "PUBLIC_PRESENTATION", resourceId: actor.id, metadata: { allowed },
+        createdAt: new Date(Math.max(Date.now(), (previous?.createdAt.getTime() ?? 0) + 1)) } });
+    });
   }
 
   async getProjectPaperIdsForUser(projectId: string, userId: string, feature?: ProjectAiFeature) {
@@ -367,31 +495,56 @@ export class ProjectService {
     const [row, actor] = await Promise.all([resolveProject(projectId), resolveUser(userId)]);
     const updated = await getPrisma().$transaction(async tx => {
       await lockProjectAccounts(tx, [actor.id], row.id);
-      const { project } = await authorizeProjectTransaction(tx, row.id, actor.id, "EDIT_SETTINGS");
+      const withdrawingPublicPage = data.visibility === "PRIVATE" &&
+        Object.keys(data).every(key => key === "visibility" || key === "expectedVersion");
+      const { project, role } = await authorizeProjectTransaction(tx, row.id, actor.id, withdrawingPublicPage ? undefined : "EDIT_SETTINGS");
+      if (role !== "OWNER") throw AppError.forbidden("Only the project owner can perform this action");
       if (data.status === "ARCHIVED") throw AppError.badRequest("Use the archive action to archive a project");
       if (data.expectedVersion !== undefined && project.version !== data.expectedVersion) throw AppError.conflict("Project settings changed. Refresh before saving again");
       const publicVisibility = ["PUBLIC", "PUBLIC_SUMMARY"].includes(data.visibility ?? project.visibility);
       if (publicVisibility && (data.visibility !== undefined || data.publicSummary !== undefined) && !(data.publicSummary ?? project.publicSummary)?.trim()) {
         throw AppError.badRequest("Write a public description before publishing");
       }
-      const areas = data.researchAreas ?? (data.researchField !== undefined ? data.researchField ? [data.researchField] : [] : undefined);
+      const areas = data.researchAreas !== undefined || data.researchField !== undefined
+        ? normalizeProjectAreas(data.researchAreas ?? project.researchAreas.slice(1), data.researchField)
+        : undefined;
+      const keywords = data.keywords !== undefined ? normalizeProjectKeywords(data.keywords) : undefined;
+      if (data.status && data.status !== project.status && (
+        ["COMPLETED", "ARCHIVED"].includes(data.status) || ["COMPLETED", "ON_HOLD"].includes(project.status)
+      )) throw AppError.conflict("Use the project lifecycle actions to complete, archive, or reopen this project");
       const changesPlan = data.researchApproach !== undefined || data.inclusionCriteria !== undefined || data.exclusionCriteria !== undefined;
       const next = await tx.project.update({ where: { id: row.id }, data: {
+        ...(data.researchClassification ? { researchClassification: await resolveResearchClassification(data.researchClassification, tx) as never } : {}),
         ...(data.title !== undefined ? { title: data.title } : {}),
         ...(data.description !== undefined ? { description: data.description } : {}),
         ...(areas !== undefined ? { researchAreas: areas, researchField: areas[0] ?? null } : {}),
+        ...(keywords !== undefined ? { researchKeywords: keywords } : {}),
         ...(data.status !== undefined ? { status: data.status } : {}),
-        ...(data.visibility !== undefined ? { visibility: ["PUBLIC", "PUBLIC_SUMMARY"].includes(data.visibility) ? "PUBLIC" : "PRIVATE" } : {}),
+        ...(data.visibility !== undefined ? { visibility: data.visibility } : {}),
         ...(data.publicSummary !== undefined ? { publicSummary: data.publicSummary || null } : {}),
         ...(data.inclusionCriteria !== undefined ? { inclusionCriteria: data.inclusionCriteria } : {}),
         ...(data.exclusionCriteria !== undefined ? { exclusionCriteria: data.exclusionCriteria } : {}),
+        ...(data.exportPolicy !== undefined ? { exportPolicy: data.exportPolicy } : {}),
+        ...(data.aiDataPolicy !== undefined ? { aiDataPolicy: data.aiDataPolicy } : {}),
+        ...(data.externalLookupPolicy !== undefined ? { externalLookupPolicy: data.externalLookupPolicy } : {}),
         version: { increment: 1 },
       } });
+      if (data.publicSettings) await writePublicProjectSettings(tx, row.id, actor.id, data.publicSettings);
       if (changesPlan) {
         const draft = await tx.researchPlan.update({ where: { projectId: row.id }, data: { ...(data.researchApproach !== undefined ? { approach: data.researchApproach } : {}), updatedById: actor.id, version: { increment: 1 } } });
         await tx.projectActivity.create({ data: { projectId: row.id, actorId: actor.id, type: "PLAN_UPDATED", entityKind: "PLAN_DRAFT", entityId: draft.id, metadata: { version: draft.version, source: "PROJECT_SETTINGS" } } });
       }
-      await tx.projectActivity.create({ data: { projectId: next.id, actorId: actor.id, type: "PROJECT_UPDATED", metadata: { fields: Object.keys(data).filter(key => key !== "expectedVersion") } } });
+      await tx.projectActivity.create({ data: { projectId: next.id, actorId: actor.id, type: data.status === "ON_HOLD" && project.status !== "ON_HOLD" ? "PROJECT_PAUSED" : "PROJECT_UPDATED", metadata: { fields: Object.keys(data).filter(key => key !== "expectedVersion"), previousStatus: project.status, status: next.status } } });
+      if (data.visibility !== undefined && next.visibility !== project.visibility) {
+        await researchLedgerService.record({ tx, projectId: next.id, actorId: actor.id, eventType: "PROJECT_VISIBILITY_CHANGED", resourceKind: "PROJECT", resourceId: next.id, previousVersionRef: project.visibility, currentVersionRef: next.visibility, visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { from: project.visibility, to: next.visibility } });
+      }
+      if (
+        (data.exportPolicy !== undefined && next.exportPolicy !== project.exportPolicy) ||
+        (data.aiDataPolicy !== undefined && next.aiDataPolicy !== project.aiDataPolicy) ||
+        (data.externalLookupPolicy !== undefined && next.externalLookupPolicy !== project.externalLookupPolicy)
+      ) {
+        await researchLedgerService.record({ tx, projectId: next.id, actorId: actor.id, eventType: "PROJECT_SECURITY_POLICY_CHANGED", resourceKind: "PROJECT", resourceId: next.id, artifactVersion: next.version, visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { exportPolicy: next.exportPolicy, aiDataPolicy: next.aiDataPolicy, externalLookupPolicy: next.externalLookupPolicy, previousExportPolicy: project.exportPolicy, previousAiDataPolicy: project.aiDataPolicy, previousExternalLookupPolicy: project.externalLookupPolicy } });
+      }
       return next;
     });
     return hydrate(updated, actor.id);
@@ -411,91 +564,264 @@ export class ProjectService {
     return hydrate(updated, actor.id);
   }
 
+  async listTrashedProjects(userIdInput: string): Promise<TrashedProjectItem[]> {
+    const actor = await resolveUser(userIdInput);
+    await assertResearchWorkflowAccess(actor.id);
+    const db = getPrisma();
+    const rows = await db.project.findMany({
+      where: { ownerId: actor.id, deletedAt: { not: null } },
+      orderBy: [{ deletedAt: "desc" }, { id: "asc" }],
+    });
+    const ids = rows.map(row => row.id);
+    if (!ids.length) return [];
+    const [members, papers] = await Promise.all([
+      db.projectMember.groupBy({ by: ["projectId"], where: { projectId: { in: ids }, status: ACTIVE }, _count: true }),
+      db.projectPaper.groupBy({ by: ["projectId"], where: { projectId: { in: ids } }, _count: true }),
+    ]);
+    const memberCounts = new Map(members.map(item => [item.projectId, item._count]));
+    const paperCounts = new Map(papers.map(item => [item.projectId, item._count]));
+    const now = new Date();
+    return rows.map(row => {
+      const deletedAt = row.deletedAt ?? row.updatedAt;
+      const purgeAt = row.purgeAt ?? computeTrashPurgeDate(deletedAt);
+      const expired = purgeAt.getTime() <= now.getTime();
+      return {
+        _id: publicDatabaseId(row),
+        title: row.title,
+        description: row.description ?? undefined,
+        researchField: row.researchField ?? undefined,
+        status: row.status as TrashedProjectItem["status"],
+        visibility: row.visibility as TrashedProjectItem["visibility"],
+        memberCount: memberCounts.get(row.id) ?? 1,
+        paperCount: paperCounts.get(row.id) ?? 0,
+        deletedAt: deletedAt.toISOString(),
+        purgeAt: purgeAt.toISOString(),
+        daysRemaining: trashDaysRemaining(purgeAt, now),
+        expired,
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+      };
+    });
+  }
+
   async restoreProject(projectId: string, userId: string) {
-    const [row, actor] = await Promise.all([resolveProject(projectId), resolveUser(userId)]);
+    const [row, actor] = await Promise.all([resolveProject(projectId, true), resolveUser(userId)]);
     const updated = await getPrisma().$transaction(async tx => {
       await lockProjectAccounts(tx, [actor.id], row.id);
+      const live = await tx.project.findUnique({ where: { id: row.id } });
+      if (!live) throw AppError.notFound("Project not found");
+      if (live.deletedAt) {
+        await assertActiveProjectAccount(tx, actor.id, false);
+        const now = new Date();
+        assertTrashedProjectActionAllowed(
+          live.ownerId === actor.id ? "OWNER" : undefined,
+          { deletedAt: live.deletedAt, purgeAt: live.purgeAt },
+          "RESTORE",
+          now,
+        );
+        const next = await tx.project.update({
+          where: { id: row.id },
+          data: { deletedAt: null, deletedById: null, purgeAt: null, version: { increment: 1 } },
+        });
+        await tx.projectActivity.create({
+          data: {
+            projectId: row.id,
+            actorId: actor.id,
+            type: "PROJECT_RESTORED",
+            metadata: { restoredFromTrash: true, preservedStatus: live.status },
+          },
+        });
+        await tx.auditLog.create({
+          data: {
+            userId: actor.id,
+            actionName: "PROJECT_RESTORED_FROM_TRASH",
+            targetTableName: "projects",
+            targetRecordId: row.id,
+            details: { preservedStatus: live.status, previousDeletedAt: live.deletedAt.toISOString() },
+          },
+        });
+        return next;
+      }
       const { project } = await authorizeProjectTransaction(tx, row.id, actor.id, "RESTORE");
       if (project.status !== "ARCHIVED") throw AppError.conflict("This project is not archived");
       const event = await tx.projectActivity.findFirst({ where: { projectId: row.id, type: "PROJECT_ARCHIVED" }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
       const metadata = event?.metadata as { previousStatus?: string } | undefined;
-      const previousStatus = metadata?.previousStatus;
+      const legacyCloseout = await tx.researchEvidenceEvent.findFirst({ where: {
+        projectId: row.id, eventType: "RESEARCH_COMPLETION_RECORDED", metadata: { path: ["projectStatusAfter"], equals: "ARCHIVED" },
+      }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
+      const recentLegacyCloseout = legacyCloseout && (!event || legacyCloseout.createdAt > event.createdAt);
+      const previousStatus = recentLegacyCloseout
+        ? ((legacyCloseout.metadata as { outcome?: string })?.outcome === "PAUSED" ? "ON_HOLD" : "COMPLETED")
+        : metadata?.previousStatus;
       const status = previousStatus && ["PLANNING", "ACTIVE", "ON_HOLD", "COMPLETED"].includes(previousStatus) ? previousStatus : "PLANNING";
       const next = await tx.project.update({ where: { id: row.id }, data: { status, archivedAt: null, version: { increment: 1 } } });
-      await tx.projectActivity.create({ data: { projectId: row.id, actorId: actor.id, type: "PROJECT_RESTORED", metadata: {} } });
+      await tx.projectActivity.create({ data: { projectId: row.id, actorId: actor.id, type: "PROJECT_RESTORED", metadata: { restoredFromArchive: true } } });
       return next;
     });
     return hydrate(updated, actor.id);
   }
 
-  async deleteProject(projectId: string, userId: string) {
+  async deleteProject(projectId: string, userId: string): Promise<ProjectSoftDeleteResponse> {
     const [row, actor] = await Promise.all([resolveProject(projectId), resolveUser(userId)]);
-    await getPrisma().$transaction(async tx => {
-      await lockProjectAccounts(tx, [actor.id], row.id);
-      await authorizeProjectTransaction(tx, row.id, actor.id, "DELETE");
-      // One existence query short-circuits on history and avoids dozens of serial round trips under the lock.
-      const [history] = await tx.$queryRaw<Array<{ has_history: boolean }>>`
-        WITH target AS (SELECT ${row.id}::uuid AS project_id, ${actor.id}::uuid AS actor_id)
-        SELECT EXISTS (
-          SELECT 1 FROM project_papers h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM reports h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM research_gaps h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM submissions h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM project_members h, target WHERE h.project_id = target.project_id AND h.user_id <> target.actor_id
-          UNION ALL SELECT 1 FROM project_activities h, target WHERE h.project_id = target.project_id AND h.type NOT IN ('PROJECT_CREATED','PROJECT_UPDATED','PROJECT_ARCHIVED','PROJECT_RESTORED')
-          UNION ALL SELECT 1 FROM project_team_messages h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM project_chat_messages h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM draft_workspaces h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM manuscript_snapshots h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM project_evidence_items h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM project_screening_decisions h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM project_paper_files h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM project_workspace_revisions h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM review_requests h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM external_review_invitations h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM literature_corpora h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM research_contributions h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM project_contribution_proposals h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM allocation_periods h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM mentorship_requests h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM mentor_relationships h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM ai_runs h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM gap_analyses h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM review_templates h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM recruitment_openings h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM recruitment_applications h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM project_invitations h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM forum_post_projects h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM academic_featured_works h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM project_tasks h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM project_milestones h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM project_discussions h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM project_decisions h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM project_workspace_comments h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM plan_shares h, target WHERE h.project_id = target.project_id
-          UNION ALL SELECT 1 FROM plan_revisions h, target WHERE h.project_id = target.project_id AND h.version > 1
-        ) AS has_history
-      `;
-      if (history?.has_history) throw AppError.conflict("This project contains research or collaboration history. Archive it to preserve the records");
-      await tx.auditLog.create({ data: { userId: actor.id, actionName: "PROJECT_DELETED", targetTableName: "projects", targetRecordId: row.id, details: { emptyProject: true } } });
-      await tx.project.delete({ where: { id: row.id } });
+    const activeMembers = await getPrisma().projectMember.findMany({
+      where: { projectId: row.id, status: ACTIVE },
+      select: { userId: true },
     });
+    const response = await getPrisma().$transaction(async tx => {
+      await lockProjectAccounts(tx, [actor.id], row.id);
+      const { project } = await authorizeProjectTransaction(tx, row.id, actor.id, "DELETE");
+      const now = new Date();
+      const purgeAt = computeTrashPurgeDate(now);
+      await tx.project.update({
+        where: { id: row.id },
+        data: { deletedAt: now, deletedById: actor.id, purgeAt, mentorshipDiscovery: "CLOSED", version: { increment: 1 } },
+      });
+      await tx.projectInvitation.updateMany({ where: { projectId: row.id, status: "PENDING" }, data: { status: "CANCELLED", respondedAt: now } });
+      await tx.projectActivity.create({
+        data: {
+          projectId: row.id,
+          actorId: actor.id,
+          type: "PROJECT_SOFT_DELETED",
+          metadata: { purgeAt: purgeAt.toISOString(), retentionDays: PROJECT_TRASH_RETENTION_DAYS },
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: actor.id,
+          actionName: "PROJECT_SOFT_DELETED",
+          targetTableName: "projects",
+          targetRecordId: row.id,
+          details: { purgeAt: purgeAt.toISOString(), retentionDays: PROJECT_TRASH_RETENTION_DAYS, previousStatus: project.status },
+        },
+      });
+      return {
+        deleted: true,
+        softDeleted: true,
+        deletedAt: now.toISOString(),
+        purgeAt: purgeAt.toISOString(),
+        retentionDays: PROJECT_TRASH_RETENTION_DAYS,
+      };
+    });
+    const revokedUsers = new Set([...activeMembers.map(member => member.userId), actor.id]);
+    for (const memberId of revokedUsers) {
+      manuscriptEvents.emit("member-revoked", { projectId: row.id, userId: memberId });
+    }
+    return response;
   }
 
-  async addPaperToProject(projectId: string, paperId: string, userId: string) {
+  async permanentDeleteProject(projectId: string, userId: string) {
+    const [row, actor] = await Promise.all([resolveProject(projectId, true), resolveUser(userId)]);
+    await getPrisma().$transaction(async tx => {
+      await lockProjectAccounts(tx, [actor.id], row.id);
+      const live = await tx.project.findUnique({ where: { id: row.id } });
+      if (!live) throw AppError.notFound("Project not found");
+      if (!live.deletedAt) {
+        throw AppError.conflict(`Move this project to Trash first. Deleted projects are retained for ${PROJECT_TRASH_RETENTION_DAYS} days before permanent removal`);
+      }
+      await assertActiveProjectAccount(tx, actor.id, false);
+      const now = new Date();
+      assertTrashedProjectActionAllowed(
+        live.ownerId === actor.id ? "OWNER" : undefined,
+        { deletedAt: live.deletedAt, purgeAt: live.purgeAt },
+        "PERMANENT_DELETE",
+        now,
+      );
+      const hold = await getProjectPurgeHoldStatus(tx, row.id);
+      if (hold.blocked) {
+        await tx.auditLog.create({
+          data: {
+            userId: actor.id,
+            actionName: "PROJECT_PURGE_BLOCKED_BY_HOLD",
+            targetTableName: "projects",
+            targetRecordId: row.id,
+            details: {
+              trigger: "OWNER_MANUAL_AFTER_RETENTION",
+              reasons: hold.reasons,
+              openCaseCount: hold.openCaseCount,
+              activeHoldCount: hold.activeHoldCount,
+              pendingAppealCount: hold.pendingAppealCount,
+              disputedAttributionCount: hold.disputedAttributionCount,
+            },
+          },
+        });
+        throw AppError.conflict(
+          `Project cannot be permanently deleted while protected by an evidence preservation hold (${hold.reasons.join(", ")}).`,
+        );
+      }
+      await purgeProjectRecord(tx, row.id, actor.id, {
+        trigger: "OWNER_MANUAL_AFTER_RETENTION",
+        deletedAt: live.deletedAt.toISOString(),
+        purgeAt: (live.purgeAt ?? computeTrashPurgeDate(live.deletedAt)).toISOString(),
+      });
+    });
+    return { deleted: true, permanentlyDeleted: true };
+  }
+
+  async purgeExpiredTrashedProjects(limit = 20) {
+    const db = getPrisma();
+    const now = new Date();
+    const expired = await db.project.findMany({
+      where: { deletedAt: { not: null }, purgeAt: { lte: now } },
+      select: { id: true, ownerId: true },
+      orderBy: [{ purgeAt: "asc" }, { id: "asc" }],
+      take: limit,
+    });
+    let purged = 0;
+    for (const item of expired) {
+      const done = await db.$transaction(async tx => {
+        await lockProjectAccounts(tx, [item.ownerId], item.id);
+        const live = await tx.project.findUnique({ where: { id: item.id } });
+        if (!live?.deletedAt || !live.purgeAt || live.purgeAt.getTime() > Date.now()) return false;
+        const hold = await getProjectPurgeHoldStatus(tx, live.id);
+        if (hold.blocked) {
+          await tx.auditLog.create({
+            data: {
+              userId: null,
+              actionName: "PROJECT_AUTO_PURGE_SKIPPED_BY_HOLD",
+              targetTableName: "projects",
+              targetRecordId: live.id,
+              details: {
+                trigger: "RETENTION_WORKER_AUTO_PURGE",
+                reasons: hold.reasons,
+                openCaseCount: hold.openCaseCount,
+                activeHoldCount: hold.activeHoldCount,
+                pendingAppealCount: hold.pendingAppealCount,
+                disputedAttributionCount: hold.disputedAttributionCount,
+              },
+            },
+          });
+          return false;
+        }
+        await purgeProjectRecord(tx, live.id, live.ownerId, {
+          trigger: "RETENTION_WORKER_AUTO_PURGE",
+          deletedAt: live.deletedAt.toISOString(),
+          purgeAt: live.purgeAt.toISOString(),
+        });
+        return true;
+      });
+      if (done) purged += 1;
+    }
+    return purged;
+  }
+
+  async addPaperToProject(projectId: string, paperId: string, userId: string, proposalReason = "") {
     const [rights, paper] = await Promise.all([access(projectId, userId), resolvePaper(paperId)]);
     assertMutable(rights);
     try {
       await getPrisma().$transaction(async (tx) => {
         await lockProjectAccounts(tx, [rights.actor.id], rights.row.id);
-        await authorizeProjectTransaction(tx, rights.row.id, rights.actor.id, "CONTRIBUTE");
-        await tx.projectPaper.create({ data: { projectId: rights.row.id, paperId: paper.id, addedById: rights.actor.id } });
-        await tx.projectActivity.create({ data: { projectId: rights.row.id, actorId: rights.actor.id, type: "PAPER_ADDED", entityKind: "PAPER", entityId: publicDatabaseId(paper), metadata: { title: paper.title } } });
+        const liveAccess = await authorizeProjectTransaction(tx, rights.row.id, rights.actor.id, "CONTRIBUTE");
+        if (paper.doi && await projectPaperWithDoi(tx, rights.row.id, paper.doi)) throw AppError.conflict("Bài báo có DOI này đã được thêm vào dự án");
+        await tx.projectPaper.create({ data: { projectId: rights.row.id, paperId: paper.id, addedById: rights.actor.id, proposalReason } });
+        await initializePaperScreening({ tx, project: liveAccess.project, actorId: rights.actor.id, role: liveAccess.project.ownerId === rights.actor.id ? "OWNER" : "MEMBER" }, paper.id);
+        await tx.projectActivity.create({ data: { projectId: rights.row.id, actorId: rights.actor.id, type: "PAPER_ADDED", entityKind: "PAPER", entityId: publicDatabaseId(paper), metadata: { title: paper.title, proposalReason } } });
       });
     } catch (error) {
       if ((error as { code?: string }).code === "P2002") throw AppError.conflict("Paper already exists in this project");
       throw error;
     }
+    // An included paper gets its AI extractions without anyone asking for them.
+    await scheduleProjectAutoExtraction(rights.row.id);
     return hydrate(rights.row, rights.actor.id);
   }
 
@@ -509,30 +835,15 @@ export class ProjectService {
       await authorizeProjectTransaction(tx, rights.row.id, rights.actor.id, "CONTRIBUTE");
       const live = await tx.projectPaper.findUnique({ where: { id: link.id } });
       if (!live) throw AppError.notFound("Project paper not found");
-      const policy = await tx.project.findUniqueOrThrow({ where: { id: rights.row.id }, select: { screeningMode: true } });
-      if (policy.screeningMode === "INDEPENDENT" && [data.screeningStatus, data.inclusionReason, data.exclusionReason, data.exclusionNote].some(value => value !== undefined)) throw AppError.conflict("Use the assigned independent screening workflow and recorded team resolution");
+      const editsDecision = [data.screeningStatus, data.inclusionReason, data.exclusionReason, data.exclusionNote].some(value => value !== undefined);
+      if (editsDecision && rights.row.ownerId !== rights.actor.id) throw AppError.forbidden("Thành viên cần gửi phiếu trong Sàng lọc độc lập");
+      if (editsDecision) throw AppError.conflict("Kết quả cần được chốt trong Đánh giá bài báo sau khi reviewer gửi phiếu; lịch sử cũ vẫn được giữ");
       if (live.updatedAt.toISOString() !== (data.expectedUpdatedAt ?? link.updatedAt.toISOString())) throw AppError.conflict("This paper changed. Reload before saving your decision or notes");
-      const nextStatus = data.screeningStatus ?? live.screeningStatus;
-      const nextExclusionReason = data.exclusionReason === undefined ? live.exclusionReason : data.exclusionReason;
-      if (nextStatus === "EXCLUDED" && !nextExclusionReason?.trim()) throw AppError.badRequest("An exclusion reason is required");
-      if (data.inclusionReason !== undefined && nextStatus !== "INCLUDED") throw AppError.badRequest("Inclusion reasons are only valid for included papers");
-      if (data.exclusionReason !== undefined && nextStatus !== "EXCLUDED") throw AppError.badRequest("Exclusion reasons are only valid for excluded papers");
-      if (data.exclusionNote !== undefined && nextStatus !== "EXCLUDED") throw AppError.badRequest("Exclusion notes are only valid for excluded papers");
-      if (data.screeningStatus !== undefined && data.screeningStatus !== live.screeningStatus) await invalidateSourceAssessments(tx, rights.row.id, rights.actor.id, { paperId: paper.id });
       const next = await tx.projectPaper.update({ where: { id: link.id }, data: {
         updatedAt: new Date(Math.max(Date.now(), live.updatedAt.getTime() + 1)),
-        ...(data.screeningStatus !== undefined ? { screeningStatus: data.screeningStatus } : {}),
-        ...(data.screeningStatus !== undefined ? { screenedById: rights.actor.id, screenedAt: new Date() } : {}),
         ...(data.readingStatus !== undefined ? { readingStatus: data.readingStatus } : {}),
-        ...(data.inclusionReason !== undefined ? { inclusionReason: data.inclusionReason } : {}),
-        ...(data.exclusionReason !== undefined ? { exclusionReason: data.exclusionReason } : {}),
-        ...(data.exclusionNote !== undefined ? { exclusionNote: data.exclusionNote } : {}),
         ...(data.notes !== undefined ? { notes: data.notes } : {}),
-        ...(data.screeningStatus === "INCLUDED" || data.screeningStatus === "UNDECIDED" || data.screeningStatus === "MAYBE" ? { exclusionReason: null, exclusionNote: null } : {}),
-        ...(data.screeningStatus === "UNDECIDED" || data.screeningStatus === "MAYBE" ? { inclusionReason: null } : {}),
-        ...(data.screeningStatus === "EXCLUDED" ? { inclusionReason: null } : {}),
       } });
-      if (data.screeningStatus !== undefined || data.inclusionReason !== undefined || data.exclusionReason !== undefined || data.exclusionNote !== undefined) await tx.projectActivity.create({ data: { projectId: rights.row.id, actorId: rights.actor.id, type: "PAPER_SCREENED", entityKind: "PAPER", entityId: publicDatabaseId(paper), metadata: { paperId: paper.id, title: paper.title, from: live.screeningStatus, to: next.screeningStatus, before: { status: live.screeningStatus, inclusionReason: live.inclusionReason, exclusionReason: live.exclusionReason, exclusionNote: live.exclusionNote, reviewerId: live.screenedById, screenedAt: live.screenedAt?.toISOString() ?? null }, after: { status: next.screeningStatus, inclusionReason: next.inclusionReason, exclusionReason: next.exclusionReason, exclusionNote: next.exclusionNote, reviewerId: next.screenedById, screenedAt: next.screenedAt?.toISOString() ?? null } } } });
       if (data.readingStatus && data.readingStatus !== link.readingStatus) await tx.projectActivity.create({ data: { projectId: rights.row.id, actorId: rights.actor.id, type: "PAPER_READING_STATUS_CHANGED", entityKind: "PAPER", entityId: publicDatabaseId(paper), metadata: { title: paper.title, from: link.readingStatus, to: data.readingStatus } } });
       return next;
     });
@@ -544,6 +855,7 @@ export class ProjectService {
     const removed = await getPrisma().$transaction(async (tx) => {
       await lockProjectAccounts(tx, [rights.actor.id], rights.row.id);
       await authorizeProjectTransaction(tx, rights.row.id, rights.actor.id, "CONTRIBUTE");
+      if (await tx.screeningRound.count({ where: { projectId: rights.row.id, paperId: paper.id } }) || await tx.screeningLegacyRecord.count({ where: { projectId: rights.row.id, paperId: paper.id } })) throw AppError.conflict("Bài báo có lịch sử sàng lọc cần được lưu. Hãy loại bài bằng quy trình sàng lọc");
       const referenced = await tx.gapEvidenceRecord.findFirst({ where: { paperId: paper.id, gapId: { in: (await tx.researchGap.findMany({ where: { projectId: rights.row.id }, select: { id: true } })).map(gap => gap.id) } }, select: { id: true } });
       if (referenced) throw AppError.conflict("This paper supports recorded gap evidence. Keep the source in the project to preserve its provenance");
       if (await tx.projectEvidenceItem.count({ where: { projectId: rights.row.id, paperId: paper.id } }) || await tx.projectPaperFile.count({ where: { projectId: rights.row.id, paperId: paper.id } }) || await tx.projectScreeningDecision.count({ where: { projectId: rights.row.id, paperId: paper.id } })) throw AppError.conflict("This source has evidence, private files or screening history. Keep it in the project and use screening to exclude it");
@@ -561,56 +873,77 @@ export class ProjectService {
     const emailInput = input.email?.trim().toLowerCase();
     const db = getPrisma();
     const linked = emailInput ? await db.userEmail.findUnique({ where: { normalizedEmail: emailInput } }) : null;
+    if (input.userId === actor.id || linked?.userId === actor.id || (emailInput && emailInput === actor.email.toLowerCase())) {
+      throw AppError.conflict("You cannot invite yourself to a project");
+    }
     const invited = input.userId ? await resolveUser(input.userId)
       : linked?.verifiedAt ? await db.user.findUnique({ where: { id: linked.userId } })
       : emailInput ? await db.user.findFirst({ where: { email: { equals: emailInput, mode: "insensitive" }, emailVerifiedAt: { not: null } } }) : null;
-    const email = emailInput ?? invited?.email.toLowerCase();
-    if (!email) throw AppError.badRequest("A valid invitation email is required");
-    return db.$transaction(async tx => {
+    if (!emailInput && !invited?.email) throw AppError.badRequest("A valid invitation email is required");
+    const result = await db.$transaction(async tx => {
       await lockProjectAccounts(tx, [actor.id, ...(invited ? [invited.id] : [])], row.id);
       const { project } = await authorizeProjectTransaction(tx, row.id, actor.id, "MANAGE_MEMBERS");
-      if (invited) {
-        await assertActiveProjectAccount(tx, invited.id);
-        const emails = await verifiedEmailsForUser(invited.id, tx);
-        if (!emails.includes(email)) throw AppError.conflict("The selected account no longer owns this verified email");
-      }
+      const recipient = invited ? await tx.user.findUnique({ where: { id: invited.id } }) : null;
+      if (invited && (!recipient?.isActive || recipient.accountStatus !== "ACTIVE")) throw AppError.conflict("The selected account is unavailable");
+      // Deliver to the current mailbox, but bind the invitation/in-app notification only
+      // after ownership is proven. Acceptance still requires verifiedEmailsForUser().
+      const email = emailInput ?? recipient!.email.trim().toLowerCase();
+      const recipientId = recipient && (await verifiedEmailsForUser(recipient.id, tx)).includes(email) ? recipient.id : undefined;
+      if (invited?.id === actor.id || email === actor.email.toLowerCase()) throw AppError.conflict("You cannot invite yourself to a project");
       if (invited?.id === project.ownerId) throw AppError.conflict("This account already owns the project");
       if (invited && await tx.projectMember.findFirst({ where: { projectId: row.id, userId: invited.id, status: ACTIVE } })) throw AppError.conflict("This user is already a project member");
+      if (invited && await tx.mentorRelationship.findFirst({ where: { projectId: row.id, mentorUserId: invited.id, status: "ACTIVE" } })) throw AppError.conflict("An active mentor cannot simultaneously be invited as a project member");
       const now = new Date();
       await tx.projectInvitation.updateMany({ where: { projectId: row.id, status: "PENDING", expiresAt: { lte: now } }, data: { status: "EXPIRED", respondedAt: now } });
       const pending = await tx.projectInvitation.findFirst({ where: { projectId: row.id, status: "PENDING", OR: [{ email: { equals: email, mode: "insensitive" } }, ...(invited ? [{ invitedUserId: invited.id }] : [])] } });
-      if (pending) throw AppError.conflict("A pending invitation already exists for this person. Use Resend instead");
+      if (pending) throw new AppError(409, "PROJECT_INVITATION_ALREADY_PENDING", "A pending invitation already exists for this person. Use Resend instead", { invitationId: pending.id });
       const token = createOpaqueToken();
       const invite = await tx.projectInvitation.create({ data: {
-        projectId: row.id, invitedUserId: invited?.id, email, message: input.message,
+        projectId: row.id, invitedUserId: recipientId, email, message: input.message,
         invitedById: actor.id, tokenHash: hashOpaqueToken(token),
         expiresAt: new Date(now.getTime() + INVITATION_DAYS * 86400000), lastSentAt: now,
       } });
-      await queueProjectInvitation(tx, invite, token);
+      const notification = await queueProjectInvitation(tx, invite, token, recipient ? { userId: recipient.id, emailVerified: Boolean(recipientId) } : undefined);
       await tx.projectActivity.create({ data: { projectId: row.id, actorId: actor.id, type: "MEMBER_INVITED", entityKind: "INVITATION", entityId: invite.id, metadata: { email } } });
-      return { id: invite.id, status: invite.status, expiresAt: invite.expiresAt.toISOString() };
+      return { invitation: { id: invite.id, status: invite.status, expiresAt: invite.expiresAt.toISOString() }, notificationId: notification.id };
     });
+    void dispatchProjectInvitation(result.notificationId);
+    return result.invitation;
   }
 
   async resendInvitation(projectId: string, invitationId: string, userId: string) {
     const [row, actor] = await Promise.all([resolveProject(projectId), resolveUser(userId)]);
-    return getPrisma().$transaction(async tx => {
-      await lockProjectAccounts(tx, [actor.id], row.id);
+    const db = getPrisma();
+    const original = await db.projectInvitation.findUnique({ where: { id: invitationId } });
+    if (!original || original.projectId !== row.id) throw AppError.notFound("Invitation not found");
+    const linked = original.invitedUserId ? null : await db.userEmail.findUnique({ where: { normalizedEmail: original.email.trim().toLowerCase() } });
+    const candidate = original.invitedUserId || linked?.userId
+      ? await db.user.findUnique({ where: { id: original.invitedUserId ?? linked!.userId } })
+      : await db.user.findFirst({ where: { email: { equals: original.email, mode: "insensitive" } } });
+    const result = await db.$transaction(async tx => {
+      await lockProjectAccounts(tx, [actor.id, ...(candidate ? [candidate.id] : [])], row.id);
       await authorizeProjectTransaction(tx, row.id, actor.id, "MANAGE_MEMBERS");
       const invite = await tx.projectInvitation.findUnique({ where: { id: invitationId } });
       if (!invite || invite.projectId !== row.id) throw AppError.notFound("Invitation not found");
+      if (invite.email !== original.email || invite.invitedUserId !== original.invitedUserId) throw AppError.conflict("This invitation changed. Reload before resending");
       if (!["PENDING", "EXPIRED"].includes(invite.status)) throw AppError.conflict("This invitation cannot be resent");
+      const recipient = candidate ? await tx.user.findUnique({ where: { id: candidate.id } }) : null;
+      if (candidate && (!recipient?.isActive || recipient.accountStatus !== "ACTIVE")) throw AppError.conflict("The selected account is unavailable");
+      const mailboxVerified = Boolean(recipient && (await verifiedEmailsForUser(recipient.id, tx)).includes(invite.email.trim().toLowerCase()));
+      const recipientId = invite.invitedUserId ?? (mailboxVerified ? recipient!.id : null);
       const now = new Date(), availableAt = new Date(invite.lastSentAt.getTime() + RESEND_COOLDOWN_MS);
       if (now < availableAt) throw AppError.tooMany("Wait before resending this invitation", { retryAt: availableAt.toISOString() });
-      if (invite.invitedUserId && await tx.projectMember.findFirst({ where: { projectId: row.id, userId: invite.invitedUserId, status: ACTIVE } })) throw AppError.conflict("This person is already a member");
-      const otherPending = await tx.projectInvitation.findFirst({ where: { projectId: row.id, id: { not: invite.id }, status: "PENDING", OR: [{ email: { equals: invite.email, mode: "insensitive" } }, ...(invite.invitedUserId ? [{ invitedUserId: invite.invitedUserId }] : [])] } });
+      if (recipientId && await tx.projectMember.findFirst({ where: { projectId: row.id, userId: recipientId, status: ACTIVE } })) throw AppError.conflict("This person is already a member");
+      const otherPending = await tx.projectInvitation.findFirst({ where: { projectId: row.id, id: { not: invite.id }, status: "PENDING", OR: [{ email: { equals: invite.email, mode: "insensitive" } }, ...(recipientId ? [{ invitedUserId: recipientId }] : [])] } });
       if (otherPending) throw AppError.conflict("A newer invitation already exists for this person");
       const token = createOpaqueToken();
-      const updated = await tx.projectInvitation.update({ where: { id: invite.id }, data: { status: "PENDING", tokenHash: hashOpaqueToken(token), lastSentAt: now, expiresAt: new Date(now.getTime() + INVITATION_DAYS * 86400000), respondedAt: null, invitedById: actor.id } });
-      await queueProjectInvitation(tx, updated, token);
+      const updated = await tx.projectInvitation.update({ where: { id: invite.id }, data: { status: "PENDING", invitedUserId: recipientId, tokenHash: hashOpaqueToken(token), lastSentAt: now, expiresAt: new Date(now.getTime() + INVITATION_DAYS * 86400000), respondedAt: null, invitedById: actor.id } });
+      const notification = await queueProjectInvitation(tx, updated, token, recipient ? { userId: recipient.id, emailVerified: mailboxVerified } : undefined);
       await tx.projectActivity.create({ data: { projectId: row.id, actorId: actor.id, type: "INVITATION_RESENT", entityKind: "INVITATION", entityId: invite.id, metadata: {} } });
-      return { id: updated.id, expiresAt: updated.expiresAt.toISOString(), resendAvailableAt: new Date(now.getTime() + RESEND_COOLDOWN_MS).toISOString() };
+      return { invitation: { id: updated.id, expiresAt: updated.expiresAt.toISOString(), resendAvailableAt: new Date(now.getTime() + RESEND_COOLDOWN_MS).toISOString() }, notificationId: notification.id };
     });
+    void dispatchProjectInvitation(result.notificationId);
+    return result.invitation;
   }
 
   async team(projectId: string, userId: string, input: { page?: number; invitationPage?: number; pageSize?: number } = {}) {
@@ -629,7 +962,8 @@ export class ProjectService {
         owner ? tx.projectInvitation.count({ where: inviteWhere }) : 0,
       ]);
       const users = await tx.user.findMany({ where: { id: { in: [...new Set([...members.map(m => m.userId), ...invites.flatMap(i => i.invitedUserId ? [i.invitedUserId] : [])])] } }, select: { id: true, legacyMongoId: true, fullName: true, email: true, avatarUrl: true } });
-      const people = new Map(users.map(u => [u.id, u]));
+      const avatarById = await resolveCanonicalAvatarMap(users, { viewerId: actor.id, db: tx });
+      const people = new Map(users.map(u => [u.id, { ...u, avatarUrl: avatarById.get(u.id) ?? null }]));
       return {
         members: members.map(m => ({ targetKind: "User" as const, targetId: people.has(m.userId) ? userSummary(people.get(m.userId)!, owner || m.userId === actor.id) : m.userId, role: m.userId === rights.project.ownerId ? "OWNER" as const : "MEMBER" as const, status: "ACTIVE" as const, joinedAt: m.joinedAt.toISOString() })),
         invitations: invites.map(i => ({ id: i.id, projectId: publicDatabaseId(row), email: i.email, invitedUser: i.invitedUserId && people.has(i.invitedUserId) ? userSummary(people.get(i.invitedUserId)!, true) : undefined, status: "PENDING" as const, message: i.message ?? undefined, expiresAt: i.expiresAt.toISOString(), createdAt: i.createdAt.toISOString(), lastSentAt: i.lastSentAt.toISOString(), resendAvailableAt: new Date(i.lastSentAt.getTime() + RESEND_COOLDOWN_MS).toISOString() })),
@@ -652,11 +986,11 @@ export class ProjectService {
     const hasNext = invitations.length > pageSize;
     if (hasNext) invitations.pop();
     const [projects, inviters] = await Promise.all([
-      getPrisma().project.findMany({ where: { id: { in: invitations.map(i => i.projectId) }, status: { not: "ARCHIVED" } }, select: { id: true, legacyMongoId: true, title: true } }),
+      getPrisma().project.findMany({ where: { id: { in: invitations.map(i => i.projectId) }, status: { not: "ARCHIVED" }, deletedAt: null }, select: { id: true, legacyMongoId: true, title: true } }),
       getPrisma().user.findMany({ where: { id: { in: invitations.map(i => i.invitedById) } }, select: { id: true, fullName: true } }),
     ]);
     const byId = new Map(projects.map(p => [p.id, p])), inviterMap = new Map(inviters.map(u => [u.id, u]));
-    const items = invitations.flatMap(i => { const p = byId.get(i.projectId); return p ? [{ id: i.id, projectId: publicDatabaseId(p), projectTitle: p.title, inviterName: inviterMap.get(i.invitedById)?.fullName || undefined, role: "MEMBER" as const, status: "PENDING" as const, message: i.message ?? undefined, expiresAt: i.expiresAt.toISOString(), createdAt: i.createdAt.toISOString() }] : []; });
+    const items = invitations.flatMap(i => { const p = byId.get(i.projectId); return p ? [{ id: i.id, projectId: publicDatabaseId(p), projectTitle: p.title, invitedEmail: i.email, inviterName: inviterMap.get(i.invitedById)?.fullName || undefined, role: "MEMBER" as const, status: "PENDING" as const, message: i.message ?? undefined, expiresAt: i.expiresAt.toISOString(), createdAt: i.createdAt.toISOString() }] : []; });
     return { items, meta: { page, pageSize, hasNext } };
   }
 
@@ -675,6 +1009,7 @@ export class ProjectService {
       await lockProjectAccounts(tx, [actor.id], row.id);
       await assertActiveProjectAccount(tx, actor.id);
       const project = await tx.project.findUniqueOrThrow({ where: { id: row.id } });
+      if (project.deletedAt) throw AppError.notFound("Project not found");
       const invite = await tx.projectInvitation.findUnique({ where: { id: invitationId } });
       if (!invite || invite.projectId !== row.id || expectedTokenHash && invite.tokenHash !== expectedTokenHash) throw AppError.notFound("Invitation not found");
       if (!invitationBelongsToUser(invite, { id: actor.id, verifiedEmails: await verifiedEmailsForUser(actor.id, tx) })) throw AppError.forbidden("This invitation belongs to another verified account");
@@ -688,13 +1023,20 @@ export class ProjectService {
         return { expired: true as const };
       }
       if (project.status === "ARCHIVED" && decision === "ACCEPTED") throw AppError.conflict("Archived projects cannot accept new members");
+      if (decision === "ACCEPTED" && !alreadyMember) {
+        const activeMentor = await tx.mentorRelationship.findFirst({ where: { projectId: row.id, mentorUserId: actor.id, status: "ACTIVE" } });
+        if (activeMentor) throw AppError.conflict("Active mentors cannot simultaneously join as project members");
+      }
       await tx.projectInvitation.update({ where: { id: invite.id }, data: { status: decision, respondedAt: now, invitedUserId: actor.id } });
       if (decision === "ACCEPTED" && !alreadyMember) await tx.projectMember.upsert({
         where: { projectId_userId: { projectId: row.id, userId: actor.id } },
         create: { projectId: row.id, userId: actor.id, role: project.ownerId === actor.id ? "OWNER" : "MEMBER" },
-        update: { status: ACTIVE, role: project.ownerId === actor.id ? "OWNER" : "MEMBER", joinedAt: now },
+        update: { status: ACTIVE, role: project.ownerId === actor.id ? "OWNER" : "MEMBER", joinedAt: now, mentorshipProfileShared: false, mentorshipRoleNote: null, mentorshipConsentUpdatedAt: null },
       });
       await tx.projectActivity.create({ data: { projectId: row.id, actorId: actor.id, type: decision === "ACCEPTED" ? "MEMBER_JOINED" : "INVITATION_DECLINED", entityKind: "INVITATION", entityId: invite.id, metadata: {} } });
+      if (decision === "ACCEPTED" && !alreadyMember) {
+        await researchLedgerService.record({ tx, projectId: row.id, actorId: actor.id, eventType: "MEMBER_JOINED", resourceKind: "PROJECT_MEMBER", resourceId: actor.id, visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { invitationId: invite.id } });
+      }
       return { status: decision, alreadyMember, projectId: publicDatabaseId(project) };
     });
     if ("expired" in result) throw AppError.conflict("This invitation has expired");
@@ -718,31 +1060,137 @@ export class ProjectService {
     return this.inviteMember(projectId, target.includes("@") ? { email: target } : { userId: target }, userId);
   }
 
-  async removeMemberFromProject(projectId: string, targetId: string, userId: string) {
+  async memberOffboardingImpact(projectId: string, targetId: string, userId: string) {
     const [row, actor, target] = await Promise.all([resolveProject(projectId), resolveUser(userId), resolveUser(targetId)]);
-    const updated = await getPrisma().$transaction(async tx => {
+    return getPrisma().$transaction(async tx => {
+      await lockProjectAccounts(tx, [actor.id], row.id);
+      const { project } = await authorizeProjectTransaction(tx, row.id, actor.id, "MANAGE_MEMBERS");
+      if (project.ownerId === target.id) throw AppError.conflict("Transfer ownership before removing the owner");
+      const active = await tx.projectMember.findFirst({ where: { projectId: row.id, userId: target.id, status: ACTIVE } });
+      if (!active) throw AppError.notFound("Active project member not found");
+      return computeMemberOffboardingImpact(tx, row.id, target.id);
+    });
+  }
+
+  async leaveImpact(projectId: string, userId: string) {
+    const [row, actor] = await Promise.all([resolveProject(projectId), resolveUser(userId)]);
+    return getPrisma().$transaction(async tx => {
+      await lockProjectAccounts(tx, [actor.id], row.id);
+      await authorizeProjectTransaction(tx, row.id, actor.id, "LEAVE");
+      return computeMemberOffboardingImpact(tx, row.id, actor.id);
+    });
+  }
+
+  async memberHistory(projectId: string, userId: string) {
+    const [row, actor] = await Promise.all([resolveProject(projectId), resolveUser(userId)]);
+    return getPrisma().$transaction(async tx => {
+      await lockProjectAccounts(tx, [actor.id], row.id);
+      const rights = await authorizeProjectTransaction(tx, row.id, actor.id);
+      const owner = rights.role === "OWNER";
+      const formerMembers = await tx.projectMember.findMany({
+        where: { projectId: row.id, status: { in: ["REMOVED", "LEFT"] } },
+        orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+      });
+      if (!formerMembers.length) return { items: [] };
+      const userIds = formerMembers.map(m => m.userId);
+      const [users, periods] = await Promise.all([
+        tx.user.findMany({
+          where: { id: { in: userIds } },
+          select: { id: true, legacyMongoId: true, fullName: true, email: true, avatarUrl: true },
+        }),
+        tx.projectMembershipPeriod.findMany({
+          where: { projectId: row.id, userId: { in: userIds } },
+          orderBy: [{ joinedAt: "asc" }],
+        }),
+      ]);
+      const avatarById = await resolveCanonicalAvatarMap(users, { viewerId: actor.id, db: tx });
+      const people = new Map(users.map(u => [u.id, { ...u, avatarUrl: avatarById.get(u.id) ?? null }]));
+      return {
+        items: formerMembers.map(m => {
+          const person = people.get(m.userId);
+          const userPeriods = periods
+            .filter(p => p.userId === m.userId)
+            .map(p => ({ joinedAt: p.joinedAt.toISOString(), leftAt: p.leftAt?.toISOString() ?? null }));
+          const lastLeftAt = userPeriods.map(p => p.leftAt).filter(Boolean).pop() ?? m.updatedAt.toISOString();
+          return {
+            userId: person ? publicDatabaseId(person) : m.userId,
+            fullName: person?.fullName ?? "Former member",
+            email: owner || m.userId === actor.id ? person?.email ?? "" : undefined,
+            avatarUrl: person?.avatarUrl ?? null,
+            status: m.status as "REMOVED" | "LEFT",
+            joinedAt: m.joinedAt.toISOString(),
+            endedAt: lastLeftAt,
+            periods: userPeriods,
+          };
+        }),
+      };
+    });
+  }
+
+  async removeMemberFromProject(projectId: string, targetId: string, userId: string, reason?: string) {
+    const [row, actor, target] = await Promise.all([resolveProject(projectId), resolveUser(userId), resolveUser(targetId)]);
+    const outcome = await getPrisma().$transaction(async tx => {
       await lockProjectAccounts(tx, [actor.id, target.id], row.id);
       const { project } = await authorizeProjectTransaction(tx, row.id, actor.id, "MANAGE_MEMBERS");
       if (project.ownerId === target.id) throw AppError.conflict("Transfer ownership before removing the owner");
-      const changed = await tx.projectMember.updateMany({ where: { projectId: row.id, userId: target.id, status: ACTIVE }, data: { status: "REMOVED", role: "MEMBER" } });
-      if (!changed.count) throw AppError.notFound("Active project member not found");
-      await revokeProjectScreeningAssignments(tx, row.id, target.id, actor.id);
-      await tx.projectInvitation.updateMany({ where: { projectId: row.id, invitedUserId: target.id, status: "PENDING" }, data: { status: "CANCELLED", respondedAt: new Date() } });
-      await tx.projectActivity.create({ data: { projectId: row.id, actorId: actor.id, type: "MEMBER_REMOVED", entityKind: "USER", entityId: publicDatabaseId(target), metadata: {} } });
-      return project;
+      const existing = await tx.projectMember.findUnique({ where: { projectId_userId: { projectId: row.id, userId: target.id } } });
+      if (!existing) throw AppError.notFound("Active project member not found");
+      if (existing.status === "REMOVED") {
+        return { project, alreadyEnded: true, unassignedTaskCount: 0, revokedScreeningCount: 0 };
+      }
+      if (existing.status !== ACTIVE) throw AppError.notFound("Active project member not found");
+      const summary = await finalizeMemberDepartureTx({
+        tx,
+        project,
+        target,
+        actorId: actor.id,
+        actorRole: "OWNER",
+        exitStatus: "REMOVED",
+        reason,
+      });
+      return { project, alreadyEnded: false, ...summary };
     });
-    return hydrate(updated, actor.id);
+    if (!outcome.alreadyEnded) {
+      publishMemberRevoked({ projectId: row.id, userId: target.id });
+    }
+    const hydrated = await hydrate(outcome.project, actor.id);
+    return {
+      ...hydrated,
+      offboardingSummary: {
+        alreadyEnded: outcome.alreadyEnded,
+        unassignedTaskCount: outcome.unassignedTaskCount,
+        revokedScreeningCount: outcome.revokedScreeningCount,
+      },
+    };
   }
 
-  async leaveProject(projectId: string, userId: string) {
+  async leaveProject(projectId: string, userId: string, reason?: string) {
     const [row, actor] = await Promise.all([resolveProject(projectId), resolveUser(userId)]);
-    await getPrisma().$transaction(async tx => {
+    const outcome = await getPrisma().$transaction(async tx => {
       await lockProjectAccounts(tx, [actor.id], row.id);
-      await authorizeProjectTransaction(tx, row.id, actor.id, "LEAVE");
-      await tx.projectMember.update({ where: { projectId_userId: { projectId: row.id, userId: actor.id } }, data: { status: "LEFT", role: "MEMBER" } });
-      await revokeProjectScreeningAssignments(tx, row.id, actor.id, actor.id);
-      await tx.projectActivity.create({ data: { projectId: row.id, actorId: actor.id, type: "MEMBER_LEFT", entityKind: "USER", entityId: publicDatabaseId(actor), metadata: {} } });
+      const existing = await tx.projectMember.findUnique({ where: { projectId_userId: { projectId: row.id, userId: actor.id } } });
+      if (existing?.status === "LEFT") {
+        return { alreadyEnded: true, unassignedTaskCount: 0, revokedScreeningCount: 0 };
+      }
+      const { project } = await authorizeProjectTransaction(tx, row.id, actor.id, "LEAVE");
+      const summary = await finalizeMemberDepartureTx({
+        tx,
+        project,
+        target: actor,
+        actorId: actor.id,
+        actorRole: "MEMBER",
+        exitStatus: "LEFT",
+        reason,
+      });
+      return { alreadyEnded: false, ...summary };
     });
+    if (!outcome.alreadyEnded) {
+      publishMemberRevoked({ projectId: row.id, userId: actor.id });
+    }
+    return {
+      left: true,
+      offboardingSummary: outcome,
+    };
   }
 
   async transferOwnership(projectId: string, targetUserId: string, userId: string) {
@@ -759,6 +1207,7 @@ export class ProjectService {
       await tx.projectMember.update({ where: { id: targetMember.id }, data: { role: "OWNER" } });
       const next = await tx.project.update({ where: { id: row.id }, data: { ownerId: target.id, version: { increment: 1 } } });
       await tx.projectActivity.create({ data: { projectId: row.id, actorId: actor.id, type: "OWNERSHIP_TRANSFERRED", entityKind: "USER", entityId: publicDatabaseId(target), metadata: {} } });
+      await researchLedgerService.record({ tx, projectId: row.id, actorId: actor.id, eventType: "OWNERSHIP_TRANSFERRED", resourceKind: "PROJECT", resourceId: row.id, previousVersionRef: actor.id, currentVersionRef: target.id, visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { fromOwnerId: actor.id, toOwnerId: target.id } });
       return next;
     });
     return hydrate(updated, actor.id);
@@ -769,6 +1218,211 @@ export class ProjectService {
     assertMember(rights);
     return projectActivityService.list(rights.row.id, limit);
   }
+}
+
+async function computeMemberOffboardingImpact(tx: Prisma.TransactionClient, projectId: string, targetUserId: string) {
+  const [
+    unfinishedTasks,
+    activeScreeningAssignments,
+    finalizerRounds,
+    participantLinks,
+    attributionChecks,
+    openDisputes,
+  ] = await Promise.all([
+    tx.projectTask.count({
+      where: { projectId, assigneeId: targetUserId, deletedAt: null, status: { not: "DONE" } },
+    }),
+    tx.screeningAssignment.count({
+      where: { projectId, reviewerId: targetUserId, active: true, submittedAt: null },
+    }),
+    tx.screeningRound.count({
+      where: {
+        projectId,
+        active: true,
+        finalizerId: targetUserId,
+        status: { notIn: ["INCLUDED", "EXCLUDED", "BACKGROUND"] },
+      },
+    }),
+    tx.contributionParticipant.findMany({
+      where: { userId: targetUserId },
+      select: { proposalId: true },
+    }),
+    tx.manuscriptAttributionCheck.findMany({
+      where: { projectId, status: { in: ["PENDING_CONFIRMATION", "DISPUTED", "NEEDS_CLARIFICATION"] } },
+      select: { id: true, proposedAuthors: true, acknowledgements: true, omittedContributors: true },
+    }),
+    tx.researchIntegrityCase.count({
+      where: {
+        projectId,
+        status: { in: ["REPORTED", "UNDER_REVIEW", "CONTAINED", "ESCALATED"] },
+        OR: [{ reporterId: targetUserId }, { respondentUserId: targetUserId }],
+      },
+    }),
+  ]);
+
+  let pendingContributionAcknowledgements = 0;
+  if (participantLinks.length > 0) {
+    pendingContributionAcknowledgements = await tx.projectContributionProposal.count({
+      where: {
+        projectId,
+        id: { in: participantLinks.map(p => p.proposalId) },
+        status: { in: ["PENDING", "SUBMITTED", "NEEDS_CHANGES", "DISPUTED"] },
+      },
+    });
+  }
+
+  const manuscriptAttributions = attributionChecks.filter(check => {
+    const entries = [
+      ...(Array.isArray(check.proposedAuthors) ? check.proposedAuthors : []),
+      ...(Array.isArray(check.acknowledgements) ? check.acknowledgements : []),
+      ...(Array.isArray(check.omittedContributors) ? check.omittedContributors : []),
+    ];
+    return entries.some(entry => typeof entry === "object" && entry !== null && (entry as { userId?: string }).userId === targetUserId);
+  }).length;
+
+  return {
+    unfinishedTasks,
+    activeScreeningAssignments: activeScreeningAssignments + finalizerRounds,
+    pendingContributionAcknowledgements,
+    manuscriptAttributions,
+    openDisputes,
+  };
+}
+
+async function finalizeMemberDepartureTx(params: {
+  tx: Prisma.TransactionClient;
+  project: { id: string; legacyMongoId: string | null; title: string; ownerId: string; status: string };
+  target: { id: string; legacyMongoId: string | null; email: string; fullName: string };
+  actorId: string;
+  actorRole: "OWNER" | "MEMBER";
+  exitStatus: "REMOVED" | "LEFT";
+  reason?: string;
+}) {
+  const { tx, project, target, actorId, actorRole, exitStatus } = params;
+  const now = new Date();
+  const cleanReason = params.reason?.trim() ? params.reason.trim().slice(0, 1000) : null;
+
+  await tx.projectMember.updateMany({
+    where: { projectId: project.id, userId: target.id, status: ACTIVE },
+    data: {
+      status: exitStatus,
+      role: "MEMBER",
+      mentorshipProfileShared: false,
+      mentorshipRoleNote: null,
+      mentorshipConsentUpdatedAt: null,
+    },
+  });
+
+  // Notify owner about open mentor-assigned tasks BEFORE unassigning open tasks.
+  await notifyOwnerAboutOpenMentorTasks({ tx, project: project as WorkspaceContext["project"], actorId, role: actorRole }, target.id);
+
+  // Unassign unfinished tasks while strictly preserving DONE tasks, completedById, createdById, and progress status.
+  const openTasks = await tx.projectTask.findMany({
+    where: { projectId: project.id, assigneeId: target.id, deletedAt: null, status: { not: "DONE" } },
+    select: { id: true },
+  });
+  if (openTasks.length > 0) {
+    await tx.projectTask.updateMany({
+      where: { id: { in: openTasks.map(t => t.id) } },
+      data: { assigneeId: null, version: { increment: 1 } },
+    });
+  }
+
+  // Revoke unfinished screening assignments, adjudicator roles, settings entries, and reconcile obligations.
+  const revokedScreeningCount = await revokeProjectScreeningAssignments(tx, project.id, target.id, actorId);
+
+  // Cancel pending invitations matching either invitedUserId OR any email owned by the departing user.
+  const userEmails = await tx.userEmail.findMany({ where: { userId: target.id }, select: { normalizedEmail: true } });
+  const emailsToCancel = [...new Set([target.email.trim().toLowerCase(), ...userEmails.map(e => e.normalizedEmail)])];
+  await tx.projectInvitation.updateMany({
+    where: {
+      projectId: project.id,
+      status: "PENDING",
+      OR: [{ invitedUserId: target.id }, { email: { in: emailsToCancel } }],
+    },
+    data: { status: "CANCELLED", respondedAt: now },
+  });
+
+  const eventType = exitStatus === "REMOVED" ? "MEMBER_REMOVED" : "MEMBER_LEFT";
+  const auditMetadata = {
+    affectedUserId: target.id,
+    exitStatus,
+    unassignedTaskCount: openTasks.length,
+    unassignedTaskIds: openTasks.slice(0, 50).map(t => t.id),
+    revokedScreeningCount,
+    historicalContributionsPreserved: true,
+    ...(cleanReason ? { reason: cleanReason } : {}),
+  };
+
+  await tx.projectActivity.create({
+    data: {
+      projectId: project.id,
+      actorId,
+      type: eventType,
+      entityKind: "USER",
+      entityId: publicDatabaseId(target),
+      metadata: auditMetadata,
+    },
+  });
+  await researchLedgerService.record({
+    tx,
+    projectId: project.id,
+    actorId,
+    eventType,
+    resourceKind: "PROJECT_MEMBER",
+    resourceId: target.id,
+    reason: cleanReason,
+    visibility: "PROJECT_TEAM",
+    retentionClass: "SECURITY_AUDIT",
+    metadata: auditMetadata,
+  });
+
+  // Neutral, non-leaky in-app notifications via existing notification outbox.
+  if (exitStatus === "REMOVED") {
+    await notificationService.create(
+      {
+        userId: target.id,
+        ...notificationText("projects.member_removed", { project: project.title }),
+        type: "PROJECT_MEMBER_REMOVED",
+        targetKind: "project",
+        targetId: project.id,
+        eventKey: `PROJECT_MEMBER_REMOVED:${project.id}:${target.id}:${now.getTime()}`,
+      },
+      tx,
+    );
+  } else if (project.ownerId !== target.id) {
+    await notificationService.create(
+      {
+        userId: project.ownerId,
+        ...(openTasks.length > 0
+          ? notificationText("projects.member_left_with_tasks", { project: project.title, member: target.fullName, count: openTasks.length })
+          : notificationText("projects.member_left", { project: project.title, member: target.fullName })),
+        type: "PROJECT_MEMBER_LEFT",
+        targetKind: "project",
+        targetId: project.id,
+        eventKey: `PROJECT_MEMBER_LEFT:${project.id}:${target.id}:${now.getTime()}`,
+      },
+      tx,
+    );
+  }
+
+  return {
+    unassignedTaskCount: openTasks.length,
+    revokedScreeningCount,
+  };
+}
+
+async function notifyOwnerAboutOpenMentorTasks(context: WorkspaceContext, formerMemberId: string) {
+  const tasks = await context.tx.$queryRaw<{ id: string; version: number }[]>`
+    SELECT task.id::text, task.version FROM project_tasks task
+    JOIN mentor_feedback source ON source.project_id=task.project_id AND source.id=task.target_id
+      AND source.author_id=task.created_by_id AND source.client_key=task.client_key AND source.status='ASSIGNED'
+    WHERE task.project_id=${context.project.id}::uuid AND task.assignee_id=${formerMemberId}::uuid
+      AND task.target_kind='MENTOR_FEEDBACK' AND task.deleted_at IS NULL AND task.status<>'DONE'
+    ORDER BY task.updated_at DESC,task.id DESC LIMIT 1
+  `;
+  const task = tasks[0];
+  if (task) await workspaceNotify({ ...context, actorId: formerMemberId }, [context.project.ownerId], "MENTOR_TASK_REASSIGN_NEEDED", task.id, task.version);
 }
 
 export const projectService = new ProjectService();

@@ -2,35 +2,79 @@ import type { Prisma } from "../../generated/prisma/client.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText, type NotificationMessageKey, type NotificationTextFields } from "../notifications/notification-messages.js";
 
 export type MentorshipEvent = "MENTORSHIP_REQUEST_RECEIVED" | "MENTORSHIP_OFFER_RECEIVED" | "MENTORSHIP_REQUEST_ACCEPTED"
-  | "MENTORSHIP_OFFER_ACCEPTED" | "MENTORSHIP_REQUEST_DECLINED" | "MENTORSHIP_OFFER_DECLINED"
-  | "MENTORSHIP_CANCELLED" | "MENTORSHIP_EXPIRED" | "MENTORSHIP_ENDED" | "MENTORSHIP_SUGGESTED" | "MENTORSHIP_POSITION_FILLED";
-export interface MentorshipEmailPayload { event: MentorshipEvent; projectId: string; projectTitle: string; actorName: string }
+  | "MENTORSHIP_OFFER_ACCEPTED" | "MENTORSHIP_REQUEST_DECLINED" | "MENTORSHIP_OFFER_DECLINED" | "MENTORSHIP_INFO_REQUESTED"
+  | "MENTORSHIP_TERMS_CHANGED" | "MENTORSHIP_CANCELLED" | "MENTORSHIP_EXPIRED" | "MENTORSHIP_ENDED" | "MENTORSHIP_SUGGESTED"
+  | "MENTORSHIP_SUGGESTION_PLANNED" | "MENTORSHIP_SUGGESTION_INVITED" | "MENTORSHIP_SUGGESTION_DISMISSED"
+  | "MENTORSHIP_POSITION_FILLED";
+export interface MentorshipEmailPayload {
+  event: MentorshipEvent;
+  projectId: string;
+  projectTitle: string;
+  actorName: string;
+  requestId?: string;
+  expiresAt?: string;
+}
+
+const EVENT_TEXT = {
+  MENTORSHIP_POSITION_FILLED: "mentorship.position_filled",
+  MENTORSHIP_SUGGESTED: "mentorship.suggested",
+  MENTORSHIP_SUGGESTION_PLANNED: "mentorship.suggestion_planned",
+  MENTORSHIP_SUGGESTION_INVITED: "mentorship.suggestion_invited",
+  MENTORSHIP_SUGGESTION_DISMISSED: "mentorship.suggestion_dismissed",
+  MENTORSHIP_OFFER_RECEIVED: "mentorship.offer_received",
+  MENTORSHIP_REQUEST_ACCEPTED: "mentorship.request_accepted",
+  MENTORSHIP_OFFER_ACCEPTED: "mentorship.offer_accepted",
+  MENTORSHIP_REQUEST_DECLINED: "mentorship.request_declined",
+  MENTORSHIP_OFFER_DECLINED: "mentorship.offer_declined",
+  MENTORSHIP_INFO_REQUESTED: "mentorship.info_requested",
+  MENTORSHIP_TERMS_CHANGED: "mentorship.terms_changed",
+  MENTORSHIP_EXPIRED: "mentorship.expired",
+  MENTORSHIP_ENDED: "mentorship.ended",
+} as const satisfies Record<Exclude<MentorshipEvent, "MENTORSHIP_REQUEST_RECEIVED" | "MENTORSHIP_CANCELLED">, NotificationMessageKey>;
+
+/** The default text of an event: who acted, on which project. */
+function eventText(event: MentorshipEvent, actor: string, project: string): NotificationTextFields {
+  if (event === "MENTORSHIP_REQUEST_RECEIVED") return notificationText("mentorship.request_received", { actor, project });
+  if (event === "MENTORSHIP_CANCELLED") return notificationText("mentorship.cancelled", { actor, project });
+  return notificationText(EVENT_TEXT[event], { actor, project });
+}
 
 // Persist through the existing Notification store inside the domain transaction.
 export async function mentorshipNotification(tx: Prisma.TransactionClient, input: {
-  event: MentorshipEvent; recordId: string; projectId: string; projectTitle: string; actorId: string; recipients: string[];
+  event: MentorshipEvent; recordId: string; projectId: string; projectTitle: string; actorId: string; recipients: string[]; eventSuffix?: string;
+  expiresAt?: Date | string | null;
+  emailStatus?: "PENDING" | "SKIPPED";
+  /** Replaces the event's default text, for events that need more detail (who was suggested, a note). */
+  text?: NotificationTextFields;
 }) {
   const actor = await tx.user.findUniqueOrThrow({ where: { id: input.actorId }, select: { fullName: true } });
-  const payload: MentorshipEmailPayload = { event: input.event, projectId: input.projectId, projectTitle: input.projectTitle, actorName: actor.fullName };
-  for (const userId of [...new Set(input.recipients)].filter(id => id !== input.actorId)) {
-    const preference = await tx.academicProfile.findUnique({ where: { userId }, select: { notificationLocale: true } });
-    const vi = preference?.notificationLocale === "vi";
-    const labels: Record<MentorshipEvent, [string, string]> = {
-      MENTORSHIP_POSITION_FILLED: ["Mentor position assigned", "Vị trí mentor đã có người nhận"],
-      MENTORSHIP_SUGGESTED: ["Mentor suggested by your team", "Thành viên đề xuất cố vấn"],
-      MENTORSHIP_REQUEST_RECEIVED: ["Mentorship invitation", "Lời mời hướng dẫn"], MENTORSHIP_OFFER_RECEIVED: ["Mentorship offer", "Đề nghị hướng dẫn"],
-      MENTORSHIP_REQUEST_ACCEPTED: ["Mentorship invitation accepted", "Đã chấp nhận lời mời hướng dẫn"], MENTORSHIP_OFFER_ACCEPTED: ["Mentorship offer accepted", "Đã chấp nhận đề nghị hướng dẫn"],
-      MENTORSHIP_REQUEST_DECLINED: ["Mentorship invitation declined", "Đã từ chối lời mời hướng dẫn"], MENTORSHIP_OFFER_DECLINED: ["Mentorship offer declined", "Đã từ chối đề nghị hướng dẫn"],
-      MENTORSHIP_CANCELLED: ["Mentorship request closed", "Đã đóng lời mời hướng dẫn"], MENTORSHIP_EXPIRED: ["Mentorship request expired", "Lời mời hướng dẫn đã hết hạn"], MENTORSHIP_ENDED: ["Mentorship ended", "Đã kết thúc hướng dẫn"],
-    };
-    await notificationService.create({ userId, type: input.event, title: labels[input.event][vi ? 1 : 0],
-      message: `${actor.fullName} · ${input.projectTitle}. ${vi ? "Mở Hỗ trợ học thuật để xem cập nhật." : "Open Academic Support to view the update."}`,
-      targetKind: "project", targetId: input.projectId, eventKey: `${input.event}:${input.recordId}:${userId}`,
+  const expiresAtIso = input.expiresAt instanceof Date
+    ? input.expiresAt.toISOString()
+    : typeof input.expiresAt === "string" && input.expiresAt.trim()
+      ? input.expiresAt
+      : undefined;
+  const payload: MentorshipEmailPayload = {
+    event: input.event,
+    projectId: input.projectId,
+    projectTitle: input.projectTitle,
+    actorName: actor.fullName,
+    ...(["MENTORSHIP_REQUEST_RECEIVED", "MENTORSHIP_OFFER_RECEIVED", "MENTORSHIP_INFO_REQUESTED", "MENTORSHIP_TERMS_CHANGED", "MENTORSHIP_CANCELLED"].includes(input.event) ? { requestId: input.recordId } : {}),
+    ...(expiresAtIso ? { expiresAt: expiresAtIso } : {}),
+  };
+  const text = input.text ?? eventText(input.event, actor.fullName, input.projectTitle);
+  for (const userId of [...new Set(input.recipients)].filter(id => id !== input.actorId || input.event === "MENTORSHIP_EXPIRED")) {
+    const eventKey = input.eventSuffix
+      ? `${input.event}:${input.recordId}:${input.eventSuffix}:${userId}`
+      : `${input.event}:${input.recordId}:${userId}`;
+    const defaultEmailStatus = ["MENTORSHIP_CANCELLED", "MENTORSHIP_EXPIRED", "MENTORSHIP_SUGGESTED", "MENTORSHIP_SUGGESTION_PLANNED", "MENTORSHIP_SUGGESTION_INVITED", "MENTORSHIP_SUGGESTION_DISMISSED", "MENTORSHIP_POSITION_FILLED"].includes(input.event) ? "SKIPPED" : "PENDING";
+    await notificationService.create({ userId, type: input.event, ...text,
+      targetKind: "project", targetId: input.projectId, eventKey,
       emailPayload: payload as unknown as Prisma.InputJsonValue,
-      // Cancellation/expiry are in-app only; principal consent changes also send email.
-      emailStatus: ["MENTORSHIP_CANCELLED", "MENTORSHIP_EXPIRED", "MENTORSHIP_SUGGESTED", "MENTORSHIP_POSITION_FILLED"].includes(input.event) ? "SKIPPED" : "PENDING",
+      // Cancellation email is conditional (only sent if original invitation email was already SENT/SENDING/UNCERTAIN).
+      emailStatus: input.emailStatus ?? defaultEmailStatus,
     }, tx);
   }
 }

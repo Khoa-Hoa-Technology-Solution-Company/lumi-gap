@@ -19,10 +19,8 @@ export interface ManuscriptPdfImport {
   };
 }
 
-export const MANUSCRIPT_TYPES = ["RESEARCH_PAPER", "RESEARCH_PROPOSAL", "THESIS", "TECHNICAL_REPORT"] as const;
-export type ManuscriptType = typeof MANUSCRIPT_TYPES[number];
-export const MANUSCRIPT_TEMPLATES = ["ARTICLE", "PROPOSAL", "REPORT", "IEEE_CONFERENCE", "PRESENTATION", "THESIS", "ELSEVIER", "SPRINGER", "APS", "BLANK"] as const;
-export type ManuscriptTemplate = typeof MANUSCRIPT_TEMPLATES[number];
+import type { ManuscriptType, ManuscriptTemplate, ManuscriptTemplateMetadata } from "./manuscript-templates.js";
+export * from "./manuscript-templates.js";
 export interface ManuscriptSourceVersionLink { projectId: string; manuscriptId: string; snapshotId: string; }
 export type ManuscriptFileKind = "TEXT" | "ASSET" | "FOLDER";
 export interface ManuscriptFile {
@@ -33,18 +31,62 @@ export interface ManuscriptFeedbackSummary {
   snapshotId: string; snapshotLabel: string; requestedAt: string;
   status: "PENDING" | "RESPONDED" | "RESOLVED" | "ENDED";
 }
+export type ManuscriptOwnershipScope = "PERSONAL_DRAFT" | "COLLABORATIVE";
+export type ManuscriptDeleteBlockReason =
+  | "PROJECT_ARCHIVED"
+  | "COLLABORATIVE_MANUSCRIPT"
+  | "HAS_SUBMISSIONS_OR_REVIEWS"
+  | "NOT_CREATOR_OR_OWNER"
+  | "ALREADY_DELETED";
+export interface ManuscriptRemoteBindingSummary { provider: "GITHUB"; repository: string; branch: string; }
+export interface ManuscriptGovernanceSummary {
+  ownershipScope: ManuscriptOwnershipScope;
+  createdBy: { id: string; name: string };
+  contributors: Array<{ id: string; name: string }>;
+  contributorCount: number;
+  snapshotCount: number;
+  submissionCount: number;
+  reviewThreadCount: number;
+  commentCount: number;
+  hasReviewsOrSubmissions: boolean;
+  remoteBinding: ManuscriptRemoteBindingSummary | null;
+  canArchive: boolean;
+  canUnarchive: boolean;
+  canRestore: boolean;
+  deleteBlockedReason: ManuscriptDeleteBlockReason | null;
+  requiresCoAuthorApprovalForDelete: boolean;
+  approvalStatus: "NOT_APPLICABLE" | "REQUIRES_COAUTHOR_APPROVAL" | "PROTECTED_RECORD";
+}
 export interface ManuscriptSummary {
   id: string; projectId: string; title: string; description: string; documentType: ManuscriptType;
+  documentTypeLabel?: string | null;
+  templateMetadata?: ManuscriptTemplateMetadata | null;
   template: ManuscriptTemplate; version: number; mainFileId: string | null; archived: boolean;
+  archivedAt?: string | null;
+  deletedAt?: string | null;
   createdAt: string; updatedAt: string; canWrite: boolean;
   canDelete?: boolean;
   collaborators?: Array<{ id: string; name: string }>;
   latestFeedback?: ManuscriptFeedbackSummary | null;
+  governance?: ManuscriptGovernanceSummary;
+}
+export type ManuscriptCompilerReason =
+  | "READY"
+  | "COMPILER_NOT_CONFIGURED"
+  | "COMPILER_UNAVAILABLE"
+  | "WORKER_UNAVAILABLE";
+export interface ManuscriptCompilerAvailability {
+  available: boolean;
+  reason: ManuscriptCompilerReason | string;
+  versions?: ManuscriptTexLive[];
+  configuredVersions?: ManuscriptTexLive[];
 }
 export interface ManuscriptDetail extends ManuscriptSummary {
+  canRequestIndependentReview?: boolean;
+  canManageGithub?: boolean;
   compilerSettings?: { engine: ManuscriptEngine; texLiveVersion: ManuscriptTexLive; revision: number };
   files: ManuscriptFile[]; collaborators: Array<{ id: string; name: string }>;
-  compiler: { available: boolean; reason: string; versions?: ManuscriptTexLive[] };
+  compiler: ManuscriptCompilerAvailability;
 }
 export type ManuscriptTexLive = "2022" | "2025";
 export type ManuscriptEngine = "pdflatex" | "xelatex" | "lualatex";
@@ -62,34 +104,66 @@ export interface ManuscriptCompilationState {
 }
 export interface CreateManuscript {
   title: string; documentType: ManuscriptType; template: ManuscriptTemplate; description: string;
+  documentTypeLabel?: string;
   clientKey: string; researchLink?: { kind: "QUESTION" | "GAP"; id: string } | null;
 }
 export interface SnapshotFile {
   id: string; path: string; kind: ManuscriptFileKind; sequence: number; checksum: string | null;
   text?: string; sizeBytes: number; mimeType: string | null;
 }
-export interface ManuscriptManifest { title: string; documentType: ManuscriptType; mainFileId: string; files: SnapshotFile[]; }
+export interface ManuscriptManifest { title: string; documentType: ManuscriptType; documentTypeLabel?: string | null; templateMetadata?: ManuscriptTemplateMetadata | null; mainFileId: string; files: SnapshotFile[]; }
 export interface CreateManuscriptSnapshot {
   label: string; clientKey: string; minimumSequences: Record<string, number>;
   /** Reuse an identical saved source version when compiling repeatedly. */
   reuseUnchanged?: boolean;
+  /** An old snapshot without complete private writing state must not be reused for this analysis. */
+  writingEvidence?: boolean;
 }
 export interface ManuscriptSnapshot {
   collaboration?: { comments: number; suggestions: number } | null;
   id: string; label: string; sourceVersion: number; checksum: string; createdAt: string;
+  digestSha256?: string;
   createdBy: { id: string; name: string }; manifest?: ManuscriptManifest;
   canComment?: boolean; canResolve?: boolean; formalRevisionId?: string | null;
   formalAssignmentId?: string | null;
   submissionId?: string | null;
 }
+export type ManuscriptCitationPolicy =
+  | "APPROVED"
+  | "BACKGROUND_REFERENCE"
+  | "EXCLUDED_EXCEPTION_REQUIRED"
+  | "NEEDS_SCREENING";
+
+export interface InsertManuscriptCitationInput {
+  paperId: string;
+  citationPurpose?: "APPROVED" | "EXCLUDED_REFERENCE";
+  exceptionReason?: string;
+  requireIncluded?: boolean;
+}
+
 export interface ManuscriptReference {
   id: string; title: string; authors: string[]; year: number | null; doi: string | null; citationKey: string; bibtex: string;
+  journalName?: string | null;
+  screeningStatus?: string;
+  eligible?: boolean;
+  citationPolicy?: ManuscriptCitationPolicy;
+  eligibilityReason?: string | null;
+  awaitingFullText?: boolean;
+  legacyNeedsAudit?: boolean;
+  rescreening?: boolean;
+  evidenceStatus?: "NOT_STARTED" | "AI_SUGGESTED" | "IN_PROGRESS" | "COMPLETED";
+  extractionCount?: number;
+  verifiedCount?: number;
+  inBib?: boolean;
+  citedInTex?: boolean;
+  nociteOnly?: boolean;
+  metadataWarnings?: string[];
 }
 export interface ManuscriptContext {
   references: ManuscriptReference[];
   plan: { title: string; objective: string; questions: unknown } | null;
   gaps: Array<{ id: string; title: string; description: string; status: string; limitations: string | null }>;
-  evidence: Array<{ id: string; claim: string; interpretation: string; status: string; evidenceRole: string; limitations: string; gapId?: string }>;
+  evidence: Array<{ id: string; claim: string; interpretation: string; status: string; evidenceRole: string; limitations: string; gapId?: string; paperId?: string; sourceTitle?: string; locator?: string }>;
 }
 export interface ManuscriptComment {
   id: string; title: string; body: string; status: "OPEN" | "RESOLVED"; version: number;
@@ -115,16 +189,34 @@ export interface CollaboratorPresence { clientId: number; user: { id: string; na
 
 export const MANUSCRIPT_AI_ACTIONS = ["improve", "continue", "rewrite", "expand", "shorten", "grammar", "translate", "repair", "explain", "citations", "custom"] as const;
 export type ManuscriptAiAction = typeof MANUSCRIPT_AI_ACTIONS[number];
+export const MANUSCRIPT_AI_SECTION_INTENTS = ["introduction", "related_work", "methodology", "discussion", "custom"] as const;
+export type ManuscriptAiSectionIntent = typeof MANUSCRIPT_AI_SECTION_INTENTS[number];
+export interface ManuscriptAiSelectedEvidence {
+  evidenceId: string;
+  expectedVersion: number;
+}
+export interface ManuscriptAiAdoptedEvidence {
+  evidenceId: string;
+  version: number;
+  paperId: string;
+  citationKey: string | null;
+  sourceScope?: "ABSTRACT" | "FULL_TEXT" | "UNSPECIFIED";
+  locator?: string | null;
+  claim?: string;
+}
 export interface ManuscriptAiInput {
   fileId: string; action: ManuscriptAiAction; from: number; to: number; original: string;
   sourceSequence?: number;
   regenerateOf?: string;
   instruction: string; language: string;
+  selectedEvidence?: ManuscriptAiSelectedEvidence[];
+  sectionIntent?: ManuscriptAiSectionIntent;
 }
 export interface ManuscriptAiResult {
   text: string; explanation: string;
   needsContext?: boolean;
-  citations: Array<ManuscriptReference & { reason: string; evidenceStatus: "PROJECT_SOURCE" | "REVIEWED_EVIDENCE"; support?: { quote: string; locator: string; kind: "ABSTRACT" | "REVIEWED_EXCERPT" } }>;
+  citations: Array<Omit<ManuscriptReference, "evidenceStatus"> & { reason: string; evidenceStatus: "PROJECT_SOURCE" | "REVIEWED_EVIDENCE"; support?: { quote: string; locator: string; kind: "ABSTRACT" | "REVIEWED_EXCERPT" } }>;
+  usedEvidence?: ManuscriptAiAdoptedEvidence[];
   warnings: string[];
   scope?: { fileId: string; path: string; sourceSequence: number; sourceVersion: number };
   /** Server assessment; compiler success is never inferred from model prose. */
@@ -133,4 +225,96 @@ export interface ManuscriptAiResult {
 export interface ManuscriptAiRun {
   id: string; status: "queued" | "running" | "completed" | "failed" | "cancelled";
   input: ManuscriptAiInput; result: ManuscriptAiResult | null; error: string | null;
+}
+
+export interface ManuscriptResearchSourceEvidence {
+  id: string;
+  version: number;
+  paperId: string;
+  paperTitle: string;
+  publicationYear: number | null;
+  journalName: string | null;
+  authors: string[];
+  citationKey: string;
+  inBib: boolean;
+  citedInTex: boolean;
+  claim: string;
+  quotation: string;
+  locator: string;
+  context: string;
+  methodology: string;
+  population: string;
+  results: string;
+  limitations: string;
+  themes: string[];
+  criteriaValues: Record<string, string>;
+  origin: "HUMAN" | "AI_SUGGESTED";
+  reviewState: "PENDING" | "ACCEPTED" | "REJECTED";
+  verificationStatus: "DRAFT" | "NEEDS_VERIFICATION" | "VERIFIED" | "REVISIT";
+  sourceScope: "ABSTRACT" | "FULL_TEXT" | "UNSPECIFIED";
+  sourceNeedsReview: boolean;
+  eligible: boolean;
+  eligibilityReason?: string;
+  extractedByName: string;
+  reviewedByName: string | null;
+  relatedQuestions: Array<{ id: string; text: string }>;
+  relatedGaps: Array<{ id: string; title: string; role: string }>;
+  adoptedInManuscript?: {
+    version: number;
+    stale: boolean;
+    staleReasons: string[];
+    adoptedAt: string;
+    mode: "AI" | "MANUAL";
+  } | null;
+  updatedAt: string;
+}
+
+export interface ManuscriptResearchSourceNote {
+  paperId: string;
+  paperTitle: string;
+  publicationYear: number | null;
+  authors: string[];
+  citationKey: string;
+  notes: string;
+  tags: string[];
+  screeningStatus: string;
+  eligible: boolean;
+  inBib: boolean;
+  citedInTex: boolean;
+  updatedAt: string;
+}
+
+export interface ManuscriptAdoptedEvidenceRecord {
+  evidenceId: string;
+  adoptedVersion: number;
+  currentVersion: number | null;
+  paperId: string;
+  paperTitle: string;
+  citationKey: string | null;
+  claim: string;
+  adoptedAt: string;
+  adoptedByName: string;
+  mode: "AI" | "MANUAL";
+  fileId?: string | null;
+  sequence?: number | null;
+  runId?: string | null;
+  stale: boolean;
+  staleReasons: string[];
+  currentReviewState: string | null;
+  eligible: boolean;
+}
+
+export interface ManuscriptResearchSourcesResponse {
+  evidence: {
+    items: ManuscriptResearchSourceEvidence[];
+    total: number;
+    page: number;
+    pageSize: number;
+    hasNext: boolean;
+  };
+  notes: ManuscriptResearchSourceNote[];
+  themes: string[];
+  questions: Array<{ id: string; text: string }>;
+  criteria: Array<{ id: string; label: string }>;
+  adoptedEvidence: ManuscriptAdoptedEvidenceRecord[];
 }

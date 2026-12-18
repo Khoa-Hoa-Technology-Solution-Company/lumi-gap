@@ -1,17 +1,20 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Check, CheckCircle2, KeyRound, Loader2, X } from "lucide-react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { authApi } from "@/features/auth";
 import { PasswordInput } from "@/features/auth/components/password-input";
 import { checkPasswordPolicy } from "@/features/auth/utils/password-policy";
 import { useI18n } from "@/i18n";
+import { useAuthStore } from "@/stores/auth-store";
 
 export function ResetPasswordPage() {
   const { t } = useI18n();
   const [params] = useSearchParams();
-  const token = params.get("token");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [token, setToken] = useState<string>(() => params.get("token")?.trim() || "");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [message, setMessage] = useState("");
@@ -19,6 +22,29 @@ export function ResetPasswordPage() {
   const [completed, setCompleted] = useState(false);
   const policy = useMemo(() => checkPasswordPolicy(password), [password]);
   const passwordsMatch = password.length > 0 && password === confirmation;
+
+  useEffect(() => {
+    const meta = document.createElement("meta");
+    meta.name = "referrer";
+    meta.content = "no-referrer";
+    document.head.appendChild(meta);
+    return () => {
+      meta.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    const queryToken = params.get("token")?.trim();
+    if (!queryToken) return;
+    setToken(queryToken);
+    const nextParams = new URLSearchParams(params);
+    nextParams.delete("token");
+    const nextSearch = nextParams.toString();
+    navigate(
+      { pathname: location.pathname, search: nextSearch ? `?${nextSearch}` : "" },
+      { replace: true },
+    );
+  }, [location.pathname, navigate, params]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -29,6 +55,8 @@ export function ResetPasswordPage() {
     setIsSubmitting(true);
     try {
       await authApi.resetPassword(token, password);
+      setToken("");
+      useAuthStore.getState().clear();
       setCompleted(true);
     } catch (error) {
       const status = (error as { response?: { status?: number } }).response?.status;
@@ -46,7 +74,7 @@ export function ResetPasswordPage() {
 
   if (completed) {
     return (
-      <div className="w-full rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-xl dark:border-slate-800 dark:bg-[#18181b]" role="status" aria-live="polite">
+      <div className="w-full rounded-3xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-8 text-center shadow-xl dark:border-white/10" role="status" aria-live="polite">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-950/30 dark:text-emerald-400"><CheckCircle2 className="h-6 w-6" /></div>
         <h1 className="mt-5 text-2xl font-black text-slate-900 dark:text-white">{t("Password updated")}</h1>
         <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400">{t("Your password has been changed. For security, existing sessions have been signed out.")}</p>
@@ -56,7 +84,7 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <form onSubmit={submit} className="w-full rounded-3xl border border-slate-200 bg-white p-7 shadow-xl dark:border-slate-800 dark:bg-[#18181b] sm:p-8">
+    <form onSubmit={submit} className="w-full rounded-3xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-7 shadow-xl dark:border-white/10 sm:p-8">
       <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-400"><KeyRound className="h-5 w-5" /></div>
       <h1 className="mt-5 text-2xl font-black text-slate-900 dark:text-white">{t("Choose a new password")}</h1>
       <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400">{t("Use a strong password you do not use on other services.")}</p>

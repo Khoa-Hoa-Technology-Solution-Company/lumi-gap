@@ -1,27 +1,28 @@
 import { useRef, type ComponentType, type KeyboardEvent } from "react";
-import { BookOpen, Compass, FileText, Send, MessageSquare, Users, Award, GraduationCap, LayoutDashboard, ListChecks, NotebookPen } from "lucide-react";
+import { BookOpen, Compass, FileText, Send, MessageSquare, Users, Award, GraduationCap, LayoutDashboard, ListChecks, NotebookPen, PackageCheck } from "lucide-react";
 import { useI18n } from "@/i18n";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
-export type ProjectTab = "overview" | "plan" | "tasks" | "papers" | "members" | "contributions" | "gaps" | "chat" | "support" | "submissions" | "manuscripts";
+export type ProjectTab = "overview" | "plan" | "tasks" | "papers" | "members" | "contributions" | "gaps" | "chat" | "support" | "submissions" | "manuscripts" | "outcomes";
 
 export const projectSections: Array<{
   key: ProjectTab;
   label: string;
   group: string;
   icon: ComponentType<{ className?: string }>;
-  iconColor: string;
 }> = [
-  { key: "overview", label: "Overview", group: "Workspace", icon: LayoutDashboard, iconColor: "text-blue-500" },
-  { key: "papers", label: "Literature", group: "Research", icon: BookOpen, iconColor: "text-indigo-500" },
-  { key: "gaps", label: "Research Gaps", group: "Research", icon: Compass, iconColor: "text-amber-500" },
-  { key: "tasks", label: "Tasks & milestones", group: "Collaboration", icon: ListChecks, iconColor: "text-emerald-500" },
-  { key: "chat", label: "Team chat & AI", group: "Collaboration", icon: MessageSquare, iconColor: "text-cyan-500" },
-  { key: "support", label: "Find Mentors", group: "Collaboration", icon: GraduationCap, iconColor: "text-purple-500" },
-  { key: "manuscripts", label: "Manuscripts", group: "Writing & review", icon: FileText, iconColor: "text-indigo-500" },
-  { key: "submissions", label: "Submissions", group: "Writing & review", icon: Send, iconColor: "text-teal-500" },
-  { key: "members", label: "Team & settings", group: "Team", icon: Users, iconColor: "text-slate-500" },
-  { key: "contributions", label: "Contributions", group: "Team", icon: Award, iconColor: "text-yellow-600" },
-  { key: "plan", label: "About project", group: "Team", icon: NotebookPen, iconColor: "text-violet-500" },
+  { key: "overview", label: "Overview", group: "Workspace", icon: LayoutDashboard },
+  { key: "papers", label: "Literature", group: "Research", icon: BookOpen },
+  { key: "gaps", label: "Research Gaps", group: "Research", icon: Compass },
+  { key: "tasks", label: "Tasks", group: "Collaboration", icon: ListChecks },
+  { key: "chat", label: "Research Conversations", group: "Collaboration", icon: MessageSquare },
+  { key: "support", label: "Research Mentoring", group: "Collaboration", icon: GraduationCap },
+  { key: "manuscripts", label: "Manuscripts", group: "Writing & review", icon: FileText },
+  { key: "submissions", label: "Submissions", group: "Writing & review", icon: Send },
+  { key: "outcomes", label: "Research Outcomes", group: "Writing & review", icon: PackageCheck },
+  { key: "members", label: "Team & settings", group: "Management", icon: Users },
+  { key: "contributions", label: "Research Integrity & Contributions", group: "Management", icon: Award },
+  { key: "plan", label: "About project", group: "Management", icon: NotebookPen },
 ];
 
 export function resolveProjectTab(value: string | null): ProjectTab {
@@ -29,20 +30,55 @@ export function resolveProjectTab(value: string | null): ProjectTab {
   return projectSections.find(section => section.key === value)?.key ?? "overview";
 }
 
-const groups = ["Workspace", "Research", "Collaboration", "Writing & review", "Team"];
+const groups = ["Workspace", "Research", "Collaboration", "Writing & review", "Management"];
 
-export function ProjectSectionNav({ activeTab, onChange, paperCount, memberCount, loading = false }: {
-  activeTab: ProjectTab; onChange: (tab: ProjectTab) => void; paperCount: number; memberCount: number; loading?: boolean;
+const prefetchedTabs = new Set<ProjectTab>();
+const tabChunkLoaders: Partial<Record<ProjectTab, () => Promise<unknown>>> = {
+  papers: () => Promise.all([
+    import("./research-literature"),
+    import("./project-literature-workspace"),
+  ]),
+  gaps: () => Promise.all([
+    import("./project-research-workspace"),
+    import("./project-gap-discovery"),
+  ]),
+  tasks: () => import("./workspace-tasks"),
+  chat: () => Promise.all([
+    import("./workspace-discussions"),
+    import("./project-discussion-panel"),
+  ]),
+  support: () => import("@/pages/academics/academic-support"),
+  manuscripts: () => import("@/features/manuscripts/manuscripts-panel"),
+  submissions: () => import("./project-submissions-panel"),
+  outcomes: () => import("./project-outcomes-workspace"),
+  members: () => import("./project-team-settings"),
+  contributions: () => import("./project-contributions-workspace"),
+  plan: () => import("./workspace-plan"),
+};
+
+function prefetchProjectTab(tab: ProjectTab) {
+  if (prefetchedTabs.has(tab)) return;
+  const loader = tabChunkLoaders[tab];
+  if (!loader) return;
+  prefetchedTabs.add(tab);
+  void loader().catch(() => {
+    prefetchedTabs.delete(tab);
+  });
+}
+
+export function ProjectSectionNav({ activeTab, onChange, paperCount, memberCount, loading = false, allowedTabs, collapsed = false, showCounts = true, labelOverrides }:  {
+  activeTab: ProjectTab; onChange: (tab: ProjectTab) => void; paperCount: number; memberCount: number; loading?: boolean; allowedTabs?: readonly ProjectTab[]; collapsed?: boolean; showCounts?: boolean; labelOverrides?: Partial<Record<ProjectTab, string>>;
 }) {
   const { t } = useI18n();
   const nav = useRef<HTMLElement>(null);
+  const sections = projectSections.filter(section => !allowedTabs || allowedTabs.includes(section.key));
 
   const keyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const last = projectSections.length - 1;
-    const next = event.key === "ArrowDown" || event.key === "ArrowRight" ? (index + 1) % projectSections.length : event.key === "ArrowUp" || event.key === "ArrowLeft" ? (index + last) % projectSections.length : event.key === "Home" ? 0 : event.key === "End" ? last : -1;
+    const last = sections.length - 1;
+    const next = event.key === "ArrowDown" || event.key === "ArrowRight" ? (index + 1) % sections.length : event.key === "ArrowUp" || event.key === "ArrowLeft" ? (index + last) % sections.length : event.key === "Home" ? 0 : event.key === "End" ? last : -1;
     if (next < 0) return;
     event.preventDefault();
-    const section = projectSections[next]!;
+    const section = sections[next]!;
     onChange(section.key);
     const selected = nav.current?.querySelector<HTMLButtonElement>(`#project-tab-${section.key}`);
     selected?.focus({ preventScroll: true });
@@ -60,10 +96,10 @@ export function ProjectSectionNav({ activeTab, onChange, paperCount, memberCount
           disabled={loading}
           onChange={e => onChange(e.target.value as ProjectTab)}
         >
-          {groups.map(group => (
+          {groups.filter(group => sections.some(section => section.group === group)).map(group => (
             <optgroup key={group} label={t(group)}>
-              {projectSections.filter(section => section.group === group).map(section => (
-                <option key={section.key} value={section.key}>{t(section.label)}</option>
+              {sections.filter(section => section.group === group).map(section => (
+                <option key={section.key} value={section.key}>{t(labelOverrides?.[section.key] ?? section.label)}</option>
               ))}
             </optgroup>
           ))}
@@ -71,14 +107,14 @@ export function ProjectSectionNav({ activeTab, onChange, paperCount, memberCount
       </div>
 
       <div className="coord-nav-tabs" role="tablist" aria-label={t("Project sections")} aria-orientation="vertical">
-        {groups.map(group => (
+        {groups.filter(group => sections.some(section => section.group === group)).map(group => (
           <div className="coord-nav-group" role="presentation" key={group}>
             {group !== "Workspace" && <span className="coord-nav-label" aria-hidden="true">{t(group)}</span>}
-            {projectSections.filter(section => section.group === group).map(section => {
-              const count = section.key === "papers" ? paperCount : section.key === "members" ? memberCount : undefined;
+            {sections.filter(section => section.group === group).map(section => {
+              const count = !showCounts ? undefined : section.key === "papers" ? paperCount : section.key === "members" ? memberCount : undefined;
               const Icon = section.icon;
               const isSelected = activeTab === section.key;
-              return (
+              const button = (
                 <button
                   key={section.key}
                   type="button"
@@ -86,16 +122,25 @@ export function ProjectSectionNav({ activeTab, onChange, paperCount, memberCount
                   id={`project-tab-${section.key}`}
                   role="tab"
                   aria-selected={isSelected}
+                  aria-current={isSelected ? "page" : undefined}
                   aria-controls={`project-panel-${section.key}`}
+                  aria-label={t(labelOverrides?.[section.key] ?? section.label)}
                   tabIndex={isSelected ? 0 : -1}
-                  onKeyDown={e => keyDown(e, projectSections.indexOf(section))}
+                  onKeyDown={e => keyDown(e, sections.indexOf(section))}
+                  onMouseEnter={() => prefetchProjectTab(section.key)}
+                  onFocus={() => prefetchProjectTab(section.key)}
                   onClick={() => onChange(section.key)}
                 >
-                  <Icon className={`h-[18px] w-[18px] shrink-0 transition-colors ${isSelected ? "text-primary" : section.iconColor}`} />
-                  <span className="font-medium">{t(section.label)}</span>
-                  {count !== undefined && <small>{count}</small>}
+                  <Icon className={`h-4 w-4 shrink-0 transition-colors ${isSelected ? "text-primary" : "text-muted-foreground"}`} />
+                  <span className="coord-section-name">{t(labelOverrides?.[section.key] ?? section.label)}</span>
+                  {count !== undefined && (
+                    <small className="ml-auto inline-flex shrink-0 items-center justify-center whitespace-nowrap font-mono text-[11px] font-semibold tabular-nums">
+                      {count}
+                    </small>
+                  )}
                 </button>
               );
+              return collapsed ? <Tooltip key={section.key}><TooltipTrigger asChild>{button}</TooltipTrigger><TooltipContent side="right">{t(labelOverrides?.[section.key] ?? section.label)}{count !== undefined ? ` (${count})` : ""}</TooltipContent></Tooltip> : button;
             })}
           </div>
         ))}

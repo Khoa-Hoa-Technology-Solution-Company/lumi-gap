@@ -4,7 +4,10 @@ import type { Prisma, ProjectInvitation } from "../../generated/prisma/client.js
 import { env } from "../../config/env.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
+import { notificationQueue } from "../../infrastructure/queue.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
+import { classifySmtpFailure } from "../../infrastructure/mail/transactional-mail.js";
 import { sendProjectInvitationEmail } from "./project-invitation.mail.js";
 
 const payloadSchema = z.object({ invitationId: z.string().uuid(), tokenHash: z.string(), envelope: z.string() }).strict();
@@ -26,15 +29,30 @@ function open(envelope: string, invitationId: string) {
 }
 
 /** Durable outbox and in-app notification commit together with the invitation. */
-export async function queueProjectInvitation(tx: Prisma.TransactionClient, invite: ProjectInvitation, token: string) {
+export async function queueProjectInvitation(tx: Prisma.TransactionClient, invite: ProjectInvitation, token: string, recipient?: { userId: string; emailVerified: boolean }) {
+  const userId = recipient?.userId ?? invite.invitedUserId ?? undefined;
+  const needsVerification = recipient?.emailVerified === false;
   return notificationService.create({
-    userId: invite.invitedUserId ?? undefined,
-    title: "Project invitation", message: "You have a project invitation. Sign in to review it.",
-    type: "project_invitation", targetKind: "project", targetId: invite.projectId,
+    userId,
+    ...notificationText(needsVerification ? "projects.invitation_verify_email" : "projects.invitation"),
+    type: needsVerification ? "project_invitation_email_verification" : "project_invitation",
+    ...(!needsVerification ? { targetKind: "project" as const, targetId: invite.projectId } : {}),
     eventKey: `PROJECT_INVITATION_${invite.id}_${invite.tokenHash}`,
     emailStatus: "PENDING",
     emailPayload: { invitationId: invite.id, tokenHash: invite.tokenHash!, envelope: seal(token, invite.id) },
   }, tx);
+}
+
+/** Enqueue only after commit, including recipients who do not have a verified account.
+ * The durable outbox remains recoverable when Redis is unavailable. Never send SMTP
+ * in the HTTP transaction or make a committed invitation fail because enqueue failed. */
+export async function dispatchProjectInvitation(notificationId: string) {
+  try {
+    await notificationQueue.add("send-push", { notificationId }, { jobId: notificationId });
+    await getPrisma().notification.updateMany({ where: { id: notificationId }, data: { dispatchedAt: new Date() } });
+  } catch {
+    logger.warn({ notificationId }, "Project invitation persisted; worker will retry dispatch");
+  }
 }
 
 export async function deliverProjectInvitationEmail(notificationId: string) {
@@ -45,22 +63,39 @@ export async function deliverProjectInvitationEmail(notificationId: string) {
   if (!payload.success) return;
   const invite = await db.projectInvitation.findUnique({ where: { id: payload.data.invitationId } });
   const project = invite ? await db.project.findUnique({ where: { id: invite.projectId } }) : null;
-  if (!invite || !project || project.status === "ARCHIVED" || invite.status !== "PENDING" || invite.expiresAt <= new Date() || invite.tokenHash !== payload.data.tokenHash) {
+  if (!invite || !project || project.deletedAt || project.status === "ARCHIVED" || invite.status !== "PENDING" || invite.expiresAt <= new Date() || invite.tokenHash !== payload.data.tokenHash) {
     await db.notification.updateMany({ where: { id: notificationId, emailStatus: "PENDING" }, data: { emailStatus: "SKIPPED", emailPayload: {} } });
     return;
   }
   const claim = await db.notification.updateMany({ where: { id: notificationId, emailStatus: "PENDING" }, data: { emailStatus: "SENDING", emailClaimedAt: new Date() } });
   if (!claim.count) return;
   try {
-    const inviter = await db.user.findUnique({ where: { id: invite.invitedById }, select: { fullName: true } });
-    const sent = await sendProjectInvitationEmail({ email: invite.email, projectTitle: project.title, inviterName: inviter?.fullName || "A LumiGap member", message: invite.message ?? undefined, token: open(payload.data.envelope, invite.id) });
+    const [inviter, invitedUser, invitedProfile] = await Promise.all([
+      db.user.findUnique({ where: { id: invite.invitedById }, select: { fullName: true } }),
+      invite.invitedUserId
+        ? db.user.findUnique({ where: { id: invite.invitedUserId }, select: { fullName: true } })
+        : Promise.resolve(null),
+      invite.invitedUserId
+        ? db.academicProfile.findUnique({ where: { userId: invite.invitedUserId }, select: { notificationLocale: true } })
+        : Promise.resolve(null),
+    ]);
+    const locale = invitedProfile?.notificationLocale === "en" ? "en" : "vi";
+    const sent = await sendProjectInvitationEmail({
+      email: invite.email,
+      projectTitle: project.title,
+      inviterName: inviter?.fullName || (locale === "vi" ? "Thành viên LumiGap" : "A LumiGap member"),
+      recipientName: invitedUser?.fullName ?? undefined,
+      message: invite.message ?? undefined,
+      expiresAt: invite.expiresAt,
+      token: open(payload.data.envelope, invite.id),
+      locale,
+    });
     await db.notification.update({ where: { id: notificationId }, data: { emailStatus: sent ? "SENT" : "SKIPPED", emailSentAt: sent ? new Date() : null, emailPayload: {} } });
   } catch (error) {
-    const failure = error as { code?: string; responseCode?: number };
-    const retry = Boolean(failure.responseCode || ["ECONNREFUSED", "ENOTFOUND", "EAUTH"].includes(failure.code ?? ""));
-    await db.notification.update({ where: { id: notificationId }, data: { emailStatus: retry ? "PENDING" : "UNCERTAIN" } });
-    logger.warn({ notificationId, code: failure.code, retry }, "Project invitation email delivery failed");
-    if (retry) throw error;
+    const classification = classifySmtpFailure(error);
+    await db.notification.update({ where: { id: notificationId }, data: { emailStatus: classification.outboxStatus } });
+    logger.warn({ notificationId, code: classification.errorCode, smtpCode: classification.smtpCode, retryable: classification.retryable }, "Project invitation email delivery failed");
+    if (classification.retryable) throw error;
   }
 }
 

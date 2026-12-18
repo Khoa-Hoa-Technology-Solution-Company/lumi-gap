@@ -1,17 +1,14 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import {
   FileText,
   Upload,
   CheckCircle2,
   AlertTriangle,
-  XCircle,
   Sparkles,
   ShieldCheck,
-  Download,
   Languages,
   Clock,
-  ChevronRight,
   RefreshCw,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
@@ -212,7 +209,7 @@ export function PaperReviewPage() {
       {/* Header */}
       <div className="mb-8 flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b pb-6">
         <div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <h1 className="text-3xl font-black tracking-tight text-slate-900 dark:text-white">
               AI Scientific Paper Reviewer
             </h1>
@@ -292,8 +289,8 @@ export function PaperReviewPage() {
                       onClick={() => setStrictness(s)}
                       className={`py-2 px-3 text-xs font-semibold rounded-lg border capitalize transition-all ${
                         strictness === s
-                          ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
-                          : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50"
+                          ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                          : "bg-white dark:bg-primary border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50"
                       }`}
                     >
                       {s === "lenient" ? "Khoan dung" : s === "balanced" ? "Cân bằng" : "Nghiêm ngặt"}
@@ -326,7 +323,7 @@ export function PaperReviewPage() {
                 </div>
 
                 <Button
-                  className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-5"
+                  className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-5"
                   disabled={!file || reviewMutation.isPending}
                   onClick={() => reviewMutation.mutate()}
                 >
@@ -358,9 +355,9 @@ export function PaperReviewPage() {
                 <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
                   {history.map((h: any) => (
                     <div
-                      key={h._id}
+                      key={h.id}
                       onClick={async () => {
-                        const full = await papersApi.getReviewById(h._id);
+                        const full = await papersApi.getReviewById(h.id);
                         setCurrentReview(full);
                       }}
                       className="p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer flex items-center justify-between transition-colors"
@@ -487,7 +484,7 @@ export function PaperReviewPage() {
                       return (
                         <div
                           key={key}
-                          className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/70 flex flex-col justify-between shadow-sm transition-all hover:border-indigo-300 dark:hover:border-indigo-700"
+                          className="p-3.5 rounded-xl border border-[hsl(var(--glass-border))] dark:border-white/10 bg-[hsl(var(--content-bg))] flex flex-col justify-between shadow-sm transition-all hover:border-indigo-300 dark:hover:border-indigo-700"
                         >
                           <div>
                             <span className="text-xs text-slate-800 dark:text-slate-200 font-bold block leading-tight">

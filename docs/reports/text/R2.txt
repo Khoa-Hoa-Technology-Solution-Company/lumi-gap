@@ -1,0 +1,207 @@
+Capstone Project Report
+Report 2 – Project Management Plan
+– Ho Chi Minh, November 2026 –
+## I. Record of Changes
+Date | A* / M, D | In charge | Change Description
+23 Sep 2026 | A | Nguyen Duc Hoang | Completed Report 2 for LumiGap: WBS, estimation, risks, process, deliverables, responsibilities and configuration management.
+21 Oct – 05 Nov 2026 | M | Nguyen Duc Hoang | Review 2 update: WBS coverage note for capabilities found in the code; CI and tool facts checked against the repository. Review 2 date and task owners updated. WBS coverage note updated with the For you feed (main 38bd889).
+16 Nov 2026 | A, M, D | Nguyen Duc Hoang | Restructured to the SEP490 Report 2 template v2 (ISO/IEC 29110 Project Plan): quality objectives QO-01..QO-05, tasks grouped by work package WP1..WP6, iterations with demo goals and a Gantt chart, responsibility matrix, eight risks with signals, verification and validation, AI usage policy, version control strategy and project records. The 284 MD baseline is unchanged. Training plan and communications plan removed (not in the template; meetings are linked in section 11). Iteration 6 goal updated: credit top-up is a supporting flow; core workflows are WF-01..WF-04.
+17 Nov 2026 | M | Nguyen Duc Hoang | Mobile app added: tools table, testing tools, the list of capabilities not yet estimated, and a responsibility row (Ho Dinh Anh does the work; review and support as for the web interface).
+25–28 Nov 2026 | M | Nguyen Duc Hoang | Not-yet-estimated capabilities updated for main 40b22ffc. Tools and release rows updated for main 8f638288: deploy workflow to the Azure virtual machine, lumigap.io.vn, daily database backup script.
+30 Nov – 03 Dec 2026 | M | Nguyen Duc Hoang | Code re-checked on main 15d04066: AI-assistant row updated (26 codex branches); plan, schedule and tools unchanged. Aligned with the SEP490 Report 2 sample: the responsibility matrix uses RACI letters; figure captions name the diagram source in the repository.
+*A - Added M - Modified D - Deleted
+## II. Project Management Plan
+## 1. Project Objectives
+The project objectives OBJ-01..OBJ-04 are defined in Report 1, section 6, and are not repeated here. The quality objectives below are the gates the team tracks itself; each names its data source.
+Table 1. Quality objectives
+ID | Quality objective | Threshold | Data source
+QO-01 | No open defect of severity Critical or Major at release | 0 open Critical / Major | Jira project TORI, issues of type Bug, at the release tag
+QO-02 | Every change to main is merged through a reviewed pull request | 100% of merged pull requests have at least one review by a member other than the author | GitHub pull request history
+QO-03 | The CI pipeline is green on main | Typecheck, unit tests and academic-verification integration tests pass on every push to main | GitHub Actions workflow CI (.​github/​workflows/​ci.​yml)
+QO-04 | Every business rule and state transition is tested | Each BR in Report 3 and each allowed or forbidden transition has at least one test case with a recorded result | Coverage matrix, Report 5 section 7
+QO-05 | Critical modules are covered by unit tests | 80% branch coverage for the selected critical modules (authorisation, matching, contribution and revision rules) | Vitest coverage report
+## 2. Tasks & Estimation
+Method. Expert judgement per task in man-days (1 MD = 8 person-hours; two people working one day count as 2 MD), with a complexity rating of Medium or Complex. Tasks come from the work packages in Report 1, section 8. The baseline totals 284 MD: 182 MD software engineering, 30 MD independent verification, 50 MD requirements and documentation, 12 MD coordination and 10 MD training. These are planned effort, not time spent.
+Capacity. Five members x 12 weeks x 5 working days = 300 MD (60 MD per member), assuming 8 project hours per day; unallocated contingency is 16 MD (5.3%). The team records actual weekly availability and re-forecasts if the assumption is not met. Whether the estimates already account for AI coding assistance: TBD (team to state).
+Table 2. Effort by work package
+Work package | Estimate (MD)
+WP1 Platform and operations | 32
+WP2 Research discovery and intelligence | 47
+WP3 Submissions, human review and academic identity | 28
+WP4 Account and credits | 14
+WP5 Projects, community and AI paper support | 61
+WP6 Requirements, documentation, verification and coordination | 102
+Total | 284
+Table 3. Tasks and estimates
+Work package / Feature | Task | Estimate (MD) | Method | Owner
+WP1 Platform and operations | P01 Monorepo, shared types, web navigation and API contracts | 4 | Expert judgement, medium | TBD
+WP1 Platform and operations | P02 PostgreSQL 16, pgvector, Prisma schema and migrations | 5 | Expert judgement, complex | TBD
+WP1 Platform and operations | P03 Authorization, private file access and service authentication | 5 | Expert judgement, complex | TBD
+WP1 Platform and operations | P04 Docker topology, GitHub Actions CI, Jenkins deployment pipeline and release configuration | 4 | Expert judgement, medium | TBD
+WP1 Platform and operations | 8.1 User, paper and verification administration | 4 | Expert judgement, medium | Anh
+WP1 Platform and operations | 8.2 OpenAlex ingestion, background analysis and corpus validation | 5 | Expert judgement, complex | Khoa
+WP1 Platform and operations | 8.3 Worker heartbeats, queue failures and pipeline dashboard | 3 | Expert judgement, medium | Thanh
+WP1 Platform and operations | 8.4 Corpus quality, AI evaluation and audit views | 2 | Expert judgement, medium | Anh
+WP2 Research discovery and intelligence | 1.1 Keyword search, taxonomy and metadata filters | 4 | Expert judgement, medium | TBD
+WP2 Research discovery and intelligence | 1.2 Semantic retrieval, embeddings and opt-in AI reranking | 6 | Expert judgement, complex | TBD
+WP2 Research discovery and intelligence | 1.3 Paper detail, references and related works | 4 | Expert judgement, medium | TBD
+WP2 Research discovery and intelligence | 1.4 Paper comparison and discovery interface | 3 | Expert judgement, medium | TBD
+WP2 Research discovery and intelligence | 1.5 Bookmarks and on-demand title/abstract translation | 3 | Expert judgement, medium | TBD
+WP2 Research discovery and intelligence | 2.1 Publication trends and topic analytics | 5 | Expert judgement, complex | TBD
+WP2 Research discovery and intelligence | 2.2 RAG analytical reports and evidence inspection | 6 | Expert judgement, complex | TBD
+WP2 Research discovery and intelligence | 2.3 Research scope, PICOC and literature corpus management | 5 | Expert judgement, complex | TBD
+WP2 Research discovery and intelligence | 2.4 Research gap generation and supporting/counter evidence | 5 | Expert judgement, complex | TBD
+WP2 Research discovery and intelligence | 2.5 Report editing, feedback and intelligence interfaces | 3 | Expert judgement, medium | TBD
+WP2 Research discovery and intelligence | X02 AI run lifecycle, evidence links, retry and cancellation | 3 | Expert judgement, complex | Khoa
+WP3 Submissions, human review and academic identity | 6.1 Academic profiles, handles, avatars and cover images | 5 | Expert judgement, complex | TBD
+WP3 Submissions, human review and academic identity | 6.2 Institutional email and academic position verification | 5 | Expert judgement, complex | TBD
+WP3 Submissions, human review and academic identity | 6.3 Submission lifecycle, private files and immutable revisions | 6 | Expert judgement, complex | Hoa
+WP3 Submissions, human review and academic identity | 6.4 Review requests, matching, availability and blind access | 5 | Expert judgement, complex | Hoa
+WP3 Submissions, human review and academic identity | 6.5 Versioned rubrics, review delivery and author responses | 4 | Expert judgement, complex | Hoa
+WP3 Submissions, human review and academic identity | 6.6 Contribution ledger, archive and recognition | 3 | Expert judgement, medium | Hoa
+WP4 Account and credits | 7.1 Registration, Google OAuth, verification and recovery | 5 | Expert judgement, complex | Thanh
+WP4 Account and credits | 7.2 Notifications, preferences and activity interface | 3 | Expert judgement, medium | Anh
+WP4 Account and credits | 7.3 PayOS orders, signed webhooks and credit transactions | 4 | Expert judgement, complex | Thanh
+WP4 Account and credits | 7.4 Points, rankings and account settings | 2 | Expert judgement, medium | Anh
+WP5 Projects, community and AI paper support | 3.1 Project lifecycle, paper collection and activity history | 4 | Expert judgement, medium | TBD
+WP5 Projects, community and AI paper support | 3.2 Membership, invitations, ownership transfer and permissions | 5 | Expert judgement, complex | TBD
+WP5 Projects, community and AI paper support | 3.3 Project team chat, SSE events and read receipts | 4 | Expert judgement, complex | TBD
+WP5 Projects, community and AI paper support | 3.4 Project-scoped AI chat and evidence retrieval | 5 | Expert judgement, complex | TBD
+WP5 Projects, community and AI paper support | 3.5 Research openings, applications, mentorship and contributions | 4 | Expert judgement, complex | TBD
+WP5 Projects, community and AI paper support | 4.1 PDF upload, private storage and Node/Python integration | 4 | Expert judgement, complex | TBD
+WP5 Projects, community and AI paper support | 4.2 Format presets, template rules and PDF format checks | 5 | Expert judgement, complex | TBD
+WP5 Projects, community and AI paper support | 4.3 AI manuscript review, strictness and structured pre-review | 6 | Expert judgement, complex | TBD
+WP5 Projects, community and AI paper support | 4.4 Review history, personal API keys and credit refunds | 3 | Expert judgement, medium | TBD
+WP5 Projects, community and AI paper support | 5.1 Community directory, membership and management | 4 | Expert judgement, medium | TBD
+WP5 Projects, community and AI paper support | 5.2 Forum posts, comments, citations and gap discussions | 6 | Expert judgement, complex | TBD
+WP5 Projects, community and AI paper support | 5.3 Votes, accepted answers and community interface | 4 | Expert judgement, medium | TBD
+WP5 Projects, community and AI paper support | 5.4 Content reports, moderation and audit events | 4 | Expert judgement, complex | TBD
+WP5 Projects, community and AI paper support | X01 Draft sections, optimistic version checks, revisions and comments | 3 | Expert judgement, complex | Hoa
+WP6 Requirements, documentation, verification and coordination | Q01 Cross-service integration, failure recovery and queue verification | 8 | Expert judgement, complex | Thanh
+WP6 Requirements, documentation, verification and coordination | Q02 Browser journeys, usability and access-denial verification | 8 | Expert judgement, complex | Anh
+WP6 Requirements, documentation, verification and coordination | Q03 AI evidence evaluation and human-review privacy verification | 8 | Expert judgement, complex | Hoa
+WP6 Requirements, documentation, verification and coordination | Q04 Acceptance checklist, defect retest records and sign-off evidence | 6 | Expert judgement, medium | Hoang
+WP6 Requirements, documentation, verification and coordination | D01 Report 1 Project Introduction: scope and project rationale | 2 | Expert judgement, medium | Hoang
+WP6 Requirements, documentation, verification and coordination | D02 Report 2 Project Management Plan: WBS, ownership and baselines | 4 | Expert judgement, medium | Hoang
+WP6 Requirements, documentation, verification and coordination | D03 Report 3 Software Requirement: elicitation, use cases, SRS and traceability | 20 | Expert judgement, complex | Hoang
+WP6 Requirements, documentation, verification and coordination | D04 Report 4 Software Design: consolidate architecture and design records | 3 | Expert judgement, medium | Hoang
+WP6 Requirements, documentation, verification and coordination | D05 Report 5 Testing: consolidate test plan, results and defect evidence | 2 | Expert judgement, medium | Hoang
+WP6 Requirements, documentation, verification and coordination | D06 Report 6 User Guides: user instructions and handover guidance | 4 | Expert judgement, medium | Hoang
+WP6 Requirements, documentation, verification and coordination | D07 Report 7 Final Project Report: consolidate the final reports and write the conclusion | 3 | Expert judgement, medium | Hoang
+WP6 Requirements, documentation, verification and coordination | D08 Final submission packaging, defense slides and supervisor revision cycles | 8 | Expert judgement, medium | Hoang
+WP6 Requirements, documentation, verification and coordination | D09 Technical document inputs and accuracy review by four developers | 4 | Expert judgement, medium | All devs
+WP6 Requirements, documentation, verification and coordination | M01 Sprint planning, tracking, risks and milestone coordination | 12 | Expert judgement, medium | Hoa
+WP6 Requirements, documentation, verification and coordination | T01 Common workshops and role-specific practical exercises | 10 | Expert judgement, medium | All five
+Total |  | 284
+Task P04 keeps the name of the approved baseline (Jenkins deployment pipeline). The deployment now runs through the GitHub Actions deploy workflow to one Azure virtual machine (section 5 and section 7); the estimate is unchanged.
+Not yet estimated. The code also contains capabilities that no task names: the collaborative LaTeX manuscript editor, the GitHub manuscript connection, the Gap Closure Protocol, personal AI connections, MCP tool runs, the research workspace (screening, evidence, synthesis, task board, milestones), collaborative screening and adjudication, contribution evaluation and manuscript attribution, research integrity cases, mentor access and recruitment plans, the tag catalog, the For you feed, mentorship applications, manuscript integrity records, the Flutter mobile app, and the features merged up to main 40b22ffc (trend analysis phase 2, mentor workspace and supervision roles, mentor scientific reviews, Kanban task board, project and manuscript Trash). The team must map them to existing tasks or add tasks; the 284 MD baseline is unchanged until then.
+## 3. Schedule & Iterations
+The team plans six two-week iterations (weeks 1-12). Each iteration ends with a demo of something that runs; milestone gates M1-M5 are supervisor reviews of the deliverables listed. Weeks are counted from the project kick-off; calendar dates are TBD until the kick-off and the official course deadlines are confirmed. Review 2 took place on 05/11/2026.
+Table 4. Iterations
+Iteration | Dates | Demo goal | Main items | Gate
+It1 | Weeks 1-2 | Users sign in and search the corpus | Scope baseline, Report 1, monorepo, schema and migrations, authentication | –
+It2 | Weeks 3-4 | Role-based access works and CI is green | Authorisation, private file access, CI pipeline, Docker deployment, Report 2 | M1 (week 3): Report 2, technical baseline
+It3 | Weeks 5-6 | Search, trends and the forum run end to end | Discovery, publication trends, communities and forum, Report 3 | M2 (week 6): Report 3 SRS
+It4 | Weeks 7-8 | WF-01 and WF-02 run end to end | Evidence-grounded reports, research gaps, expert validation, project collaboration | –
+It5 | Weeks 9-10 | WF-03 runs end to end | Submissions, revisions, review requests, rubrics, blind review, Report 4 | M3 (week 9): Report 4 SDD
+It6 | Weeks 11-12 | WF-04 and the credit top-up flow run end to end; release candidate passes acceptance | Lecturer verification, PayOS credits, AI paper checks, acceptance tests, Reports 5-7 | M4 (week 11): integration; M5 (week 12): release and final reports
+Figure 1. Gantt chart: six two-week iterations, each ending with a demo, the deadlines of Report 1-7 and the supervisor confirmation of the Research Component parts 1-4. Source: docs/diagrams/report2/R2_Gantt.drawio
+## 4. Team & Responsibilities
+Legend (RACI): R = responsible, does the work (exactly one per row); A = accountable, reviews and approves the result (always a different person from R); C = consulted; I = informed. Technical owners remain responsible for the factual accuracy of what they contribute to the reports.
+Table 5. Responsibility matrix
+Work item | Thanh | Anh | Khoa | Hoa | Hoang
+Project planning, tracking and risk management | C | R
+Requirements, use cases, SRS and traceability | C | A | R
+Report 1 Project Introduction documentation | C | A | R
+Report 2 Project Management Plan documentation | C | A | R
+Report 3 Software Requirement documentation | C | A | R
+Report 4 Software Design documentation | C | A | R
+Report 5 Testing documentation | C | A | R
+Report 6 User Guides documentation | C | A | R
+Report 7 Final Project Report documentation | C | A | R
+Architecture, database and API contracts | R | C | A
+Backend, access controls and payments | R | C | A | I
+Web interface and usability | A | R | C | I
+Mobile app (Flutter) | A | R | C | I
+AI, retrieval, reports and ingestion | C | R | A
+Community, submission and human-review integration | C | R | I
+Independent system and security verification | C | R
+Acceptance checklist and test evidence consolidation | C | A | R
+CI, deployment, backup and restore execution | R | C | A | I
+Technical runbook inputs and accuracy checks | R | C | A
+Final submission packaging, handover and defense slides | C | A | R
+Document versions and supervisor revision tracking | C | A | R
+## 5. Resources, Tools & Infrastructure
+Table 6. Resources and tools
+Category | Tool / resource | Purpose | Version / plan
+Languages and frameworks | TypeScript, Express 5, React 18, Vite 6; Python with FastAPI | Web client, API, workers; AI reviewer service | Versions pinned in package.json and pyproject files
+Database | PostgreSQL 16 with pgvector; Prisma | Relational data, vector search, schema migrations | Prisma 7.10
+Queue and cache | Redis 7, BullMQ | Background jobs, retries, caching, worker heartbeats | In use
+AI services in the product | Google Gemini (default LLM and embeddings), optional Ollama, user-supplied Gemini or OpenAI-compatible providers | Reports, gap analysis, AI review | In use
+External services | OpenAlex, Google OAuth, ORCID, PayOS, LibreTranslate, SMTP, GitHub | Metadata, sign-in, account linking, payments, translation, e-mail, manuscript sync | In use
+File storage | Local private volume, Cloudflare R2 or Cloudinary (STORAGE_PROVIDER) | Manuscripts, avatars, evidence files | In use
+Mobile | Flutter (Dart SDK ^3.12), Riverpod, go_router, Dio, flutter_secure_storage | Android and iOS client using the same REST API | In use
+IDE | Visual Studio Code | Development | In use
+AI assistant (team) | TBD (team to declare; the repository has 26 branches named codex/... (30/11/2026), which indicates OpenAI Codex was used for some code changes) | See section 8 | TBD
+CI / hosting | GitHub Actions (CI and the deploy workflow); Docker Compose; Caddy at lumigap.io.vn | Build, test, deploy | One Azure virtual machine (Azure for Students, docs/​DEPLOY_​AZURE.​md)
+Testing | Vitest, Playwright, pytest, flutter_test | Unit, integration, browser, AI-reviewer and mobile widget tests | In use
+Diagrams and documents | diagrams.net (draw.io), PlantUML, Microsoft Word, Markdown | Report figures and documents | Sources in docs/diagrams
+Project management | Jira Software (project TORI), Discord | Work items and daily coordination | In use
+## 6. Risks
+The eight risks below are specific to LumiGap. The team reviews them weekly and after a failed milestone or incident; R-02 and R-03 come from AI use.
+Table 7. Risks
+ID | Risk | Likelihood | Impact | Mitigation | Signal
+R-01 | Scope grows beyond the baseline (further manuscript-editor and workspace features) | High | Estimate and approve extensions before building them; core workflows first. | Capabilities in the code that no task names (section 2) keep increasing.
+R-02 (AI) | Reports or gaps cite papers that do not support the claim | High | Check evidence IDs and excerpts; evaluate gold cases; flag unsupported output. | Gold-case evaluation shows claims without a matching source excerpt.
+R-03 (AI) | AI-generated code or tests pass CI but do not check the business rule | High | Every BR has at least one hand-reviewed test; reviewers reject tests without a BR or acceptance assertion. | BR coverage in the Report 5 matrix below 100% at the end of an iteration.
+R-04 | LLM quota, timeout or cost exceeds limits | High | Cache, bounded retry, usage monitoring, explicit degraded behaviour. | Provider errors or timeouts in AI-run logs; credit refunds rising.
+R-05 | Blind review or private manuscript access leaks identity | Medium | High | Test API projections, files and notifications; block release on any leak. | An access-denial or projection test fails.
+R-06 | A PayOS replay or invalid webhook changes the credit balance | Medium | High | Verify signatures; idempotent transactions; test duplicate and failed callbacks. | Two ledger entries for one order code.
+R-07 | Cross-service integration fails although unit tests pass | High | Run Node/Python, Redis, database and browser checks in a reproducible Docker topology. | Integration or browser smoke test fails on the release candidate.
+R-08 | Member availability is below the 300 MD assumption | High | Record weekly hours; re-forecast loads; defer extension features. | Planned items not demoed at an iteration end.
+## 7. Verification & Validation
+Definition of Done. A software task is done when it is merged through a reviewed pull request, CI is green, every business rule it touches has a passing test, and it is shown in the iteration demo. A document task is done when its technical owner has checked accuracy, the team leader has reviewed the consolidated version and the documentation lead has published it.
+Review rules. A member other than the author reviews each pull request: behaviour, denied paths, privacy, data changes and test evidence. Defects are logged with severity, steps, owner and the verifying test; a different member confirms the fix before closing.
+Automatic gates (CI). On every push to main that changes code, the deploy workflow (.github/workflows/deploy-azure.yml) runs the typecheck again, deploys main to the Azure virtual machine over SSH and checks /ready on the API (smoke test). On every pull request to main and every push to main, GitHub Actions deploys the migrations, runs the typecheck of all packages, the Vitest suites and the academic-verification integration tests against PostgreSQL (pgvector) and Redis service containers. Lint, pytest for the AI reviewer and the Playwright browser tests are run by developers before review and are not in the workflow. Whether CI is a required status check in branch protection is not verified.
+Reviews with the supervisor. Weekly progress review; milestone reviews M1-M5 (section 3); a demo at the end of every iteration.
+Figure 2. Iteration cycle, build phase: planning, requirements, design, implementation and pull-request review. Source: docs/diagrams/report2/R2_ProcessModel_a.drawio
+Figure 3. Iteration cycle, verify phase: tests, acceptance demo, retrospective and milestone review. Source: docs/diagrams/report2/R2_ProcessModel_b.drawio
+## 8. AI Usage & Verification Policy
+The table is a draft policy for the team to confirm; the tool names must be declared by each member. AI built into the product (Gemini and other LLM providers) is specified in Report 3, section 4.6, and is not covered here.
+Table 8. AI usage and verification
+Activity | AI tool | Used for | Verified by | Verification method
+Requirements writing | TBD | Drafting wording of requirements and acceptance criteria | Documentation lead and technical owner | Every requirement is checked against the code or the agreed scope before it enters the report
+Code generation | TBD (codex/ branches show OpenAI Codex use) | Drafting code changes | Pull-request reviewer (not the author) | Pull-request review and green CI before merge
+Test generation | TBD | Drafting unit and integration tests | Pull-request reviewer | Each test must assert a business rule or acceptance criterion; tests without such an assertion are removed
+Diagrams / documents | TBD | Drafting diagram sources and document text | Documentation lead | Diagrams and facts are checked against the code on a named commit; figures and numbers come from tools, not from the AI
+Not used (to confirm): final academic judgements in the product, reading and citing literature for the research component (every cited paper is read by a member), and test results or defect counts (taken from tools only).
+## 9. Version Control Strategy
+•  Repository: https://github.com/Khoa-Hoa-Technology-Solution-Company/lumi-gap (monorepo: apps/web, apps/backend, apps/ai-reviewer, apps/flutter_mobile, packages/shared-types, docs).
+•  Branches: main is the integration branch; work happens on short-lived branches named after the Jira issue (tori-<id>-<summary>), feat/..., fix/... and docs/...; branches created with the AI assistant use codex/....
+•  Merging: through GitHub pull requests with review (section 7). Whether main is protected by branch rules: TBD (to verify in GitHub settings).
+•  Secrets and .env files are kept out of Git.
+•  Tags: review-2 marks the code used at Review 2. Planned tags for later submissions: r4-submitted, r5-submitted, release-1.0.
+•  Documents: reports are stored as .docx and PDF; diagram sources (.drawio, .puml, .svg) are kept in docs/diagrams in the repository and changed through pull requests.
+•  Backups: the data to protect are the PostgreSQL database, the AI reviewer's SQLite data and the file volumes (Report 6, section 4). On the production virtual machine, deploy/vps/backup-db.sh makes a daily pg_dump of the database and keeps the last 7 dumps; the AI reviewer's SQLite data and the file volumes are not covered by it, and a restore has not been rehearsed.
+## 10. Deliverables & Delivery Instructions
+Table 9. Deliverables
+Deliverable | Due | Format | Delivery channel
+Report 1 Project Introduction | Week 1 | .docx and PDF | Course submission system
+Report 2 Project Management Plan | Week 3 (M1) | .docx and PDF | Course submission system
+Report 3 Software Requirement Specification | Week 6 (M2) | .docx and PDF | Course submission system
+Report 4 Software Design Document | Week 9 (M3) | .docx and PDF | Course submission system
+Research Component Report | With Report 4 (methodology) and week 12 (results) | .docx and PDF | Course submission system
+Reports 5-7 (Test Documentation, User Guides, Final Project Report) | Week 12 (M5) | .docx and PDF | Course submission system
+Release package (source code, Docker images, migrations) | Week 12 (M5) | Git tag release-1.0 and Docker images | GitHub repository; running system at https://lumigap.io.vn
+Defence slides and backup demo video | Before the defence | .pptx / PDF and video file | Course submission system
+Calendar dates follow the Student Guide once confirmed; they must match Report 1, section 7.
+## 11. Project Records
+Project records are produced by the tools and linked here, not copied into the report.
+Table 10. Project records
+Record | Tool | Link
+Progress status | Jira Software board, project TORI | TBD (Jira board URL)
+Meeting records | Meeting minutes with the supervisor | TBD (meeting folder URL)
+Change requests | Jira issues with the change label; scope changes also in Report 1, section 10 | TBD (filtered Jira URL)
+Correction register (defects) | Jira issues of type Bug | TBD (filtered Jira URL)
+Code reviews | GitHub pull requests | https:​/​/​github.​com/​Khoa-Hoa-Technology-Solution-Company/​lumi-gap/​pulls?q=​is%3​Apr
+CI runs | GitHub Actions | https:​/​/​github.​com/​Khoa-Hoa-Technology-Solution-Company/​lumi-gap/​actions

@@ -1,7 +1,7 @@
 import type { PaperComparison } from "@trend/shared-types";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Check, X, Sparkles, BookOpen, Clock, BarChart3, Database } from "lucide-react";
+import { Check, X, BarChart3, BookOpen, Clock, Database, CornerDownRight } from "lucide-react";
 import { formatNumber } from "@/utils";
 
 interface CompareTableProps {
@@ -25,7 +25,7 @@ export function CompareTable({ comparison }: CompareTableProps) {
   };
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121212] overflow-hidden shadow-sm">
+    <div className="rounded-xl border border-[hsl(var(--glass-border))] dark:border-white/10 bg-[hsl(var(--content-bg))] overflow-hidden shadow-sm">
       <Table className="w-full border-collapse">
         <TableHeader className="bg-slate-50 dark:bg-slate-900/50">
           <TableRow className="border-b border-slate-200 dark:border-slate-800">
@@ -33,7 +33,6 @@ export function CompareTable({ comparison }: CompareTableProps) {
               Comparison Criteria
             </TableHead>
             {papers.map((paper, idx) => {
-              const metric = getMetricForPaper(paper.id);
               return (
                 <TableHead key={paper.id} className="min-w-[240px] py-4 px-6 align-top">
                   <div className="flex flex-col gap-2">
@@ -148,10 +147,10 @@ export function CompareTable({ comparison }: CompareTableProps) {
             })}
           </TableRow>
 
-          {/* AI Score Overall */}
+          {/* Deterministic research signal */}
           <TableRow className="border-b border-slate-100 dark:border-slate-800/50 hover:bg-slate-50/50 dark:hover:bg-zinc-900/10 bg-cyan-50/10 dark:bg-cyan-950/5">
             <TableCell className="font-bold text-cyan-700 dark:text-cyan-400 py-4 px-6 text-sm flex items-center gap-2">
-              <Sparkles className="w-4 h-4" /> AI Overall Score
+              <BarChart3 className="w-4 h-4" /> Research signal
             </TableCell>
             {papers.map((paper) => {
               const metric = getMetricForPaper(paper.id);
@@ -169,10 +168,10 @@ export function CompareTable({ comparison }: CompareTableProps) {
             })}
           </TableRow>
 
-          {/* AI Score Details (Impact & Recency) */}
+          {/* Research signal details (Impact & Recency) */}
           <TableRow className="border-b border-slate-100 dark:border-slate-800/50 hover:bg-slate-50/50 dark:hover:bg-zinc-900/10">
             <TableCell className="text-slate-500 dark:text-slate-400 pl-10 py-3 px-6 text-xs">
-              ↳ Citation Impact
+              <CornerDownRight className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />Citation Impact
             </TableCell>
             {papers.map((paper) => {
               const metric = getMetricForPaper(paper.id);
@@ -185,7 +184,7 @@ export function CompareTable({ comparison }: CompareTableProps) {
           </TableRow>
           <TableRow className="border-b border-slate-200 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-zinc-900/10">
             <TableCell className="text-slate-500 dark:text-slate-400 pl-10 py-3 px-6 text-xs">
-              ↳ Recency
+              <CornerDownRight className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />Recency
             </TableCell>
             {papers.map((paper) => {
               const metric = getMetricForPaper(paper.id);

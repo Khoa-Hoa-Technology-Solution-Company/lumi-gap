@@ -12,6 +12,16 @@ const ids = [
 ];
 
 describe("gap evidence request schemas", () => {
+  it("keeps an optional scoped research question stable between preview and analysis", () => {
+    const question = "Can the results be reproduced on the same benchmark?";
+    const payload = { topic: "Federated learning", researchQuestion: `  ${question}  ` };
+    for (const schema of [PreviewGapEvidenceSchema, AnalyzeGapSchema]) {
+      expect(schema.parse(payload)).toMatchObject({ topic: payload.topic, researchQuestion: question });
+      expect(schema.parse({ topic: payload.topic }).researchQuestion).toBeUndefined();
+      expect(schema.safeParse({ ...payload, researchQuestion: "x".repeat(501) }).success).toBe(false);
+    }
+  });
+
   it("accepts the combined two-paper project discovery without a prior synthesis", () => {
     const input = { topic: "Project topic", projectId: ids[0], selectedPaperIds: ids.slice(0, 2), evidenceMode: "selected", projectDiscovery: true };
     expect(AnalyzeGapSchema.safeParse(input).success).toBe(true);

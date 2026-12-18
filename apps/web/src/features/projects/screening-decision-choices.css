@@ -1,0 +1,44 @@
+.screening-decision-choices,
+.screening-form .screening-decision-choices {
+  display: block; min-inline-size: 0; padding: 0; margin: 0; border: 0;
+}
+.screening-decision-choices > legend {
+  padding: 0; margin-bottom: .5rem; color: hsl(var(--foreground));
+  font-size: .875rem; font-weight: 600; line-height: 1.5;
+}
+.screening-decision-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: .5rem;
+}
+.screening-decision-options[data-count="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.screening-decision-option.screening-check {
+  display: flex; align-items: center; justify-content: center; gap: .5rem; min-width: 0; min-height: 44px;
+  max-width: 100%; padding: .6rem .9rem; margin: 0;
+  border: 1px solid hsl(var(--border)); border-radius: .5rem;
+  background: hsl(var(--background)); color: hsl(var(--foreground));
+  font-size: .9375rem; font-weight: 600; line-height: 1.3; cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+.screening-decision-option input[type="radio"] {
+  width: 1rem; height: 1rem; margin: 0; flex-shrink: 0; accent-color: var(--screening-mark);
+}
+.screening-decision-option > span { min-width: 0; display: grid; gap: .15rem; overflow-wrap: anywhere; }
+.screening-decision-option-label { display: block; font-weight: 600; }
+.screening-decision-option small { display: block; font-size: .74rem; color: inherit; font-weight: 400; line-height: 1.35; }
+.screening-decision-option-desc { opacity: .82; }
+.screening-decision-option:hover:not([data-disabled="true"]) { background: hsl(var(--muted) / .75); }
+.screening-decision-option[data-selected="true"] {
+  border-color: var(--screening-border); background: var(--screening-bg); color: var(--screening-fg);
+}
+.screening-decision-option[data-selected="true"]:hover:not([data-disabled="true"]) { background: var(--screening-bg); }
+.screening-decision-option:has(input:focus-visible) { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+.screening-decision-option[data-disabled="true"],
+.screening-decision-option:has(input:disabled) { cursor: not-allowed; opacity: .55; }
+@media (max-width: 480px) {
+  .screening-decision-options[data-count="2"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

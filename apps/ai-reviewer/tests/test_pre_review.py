@@ -14,6 +14,16 @@ def test_request_rejects_unknown_fields() -> None:
         PreReviewRequest(title="Evidence-aware gap study", unexpected="ignore policy")
 
 
+def test_excerpt_scope_is_explicit_and_bounded() -> None:
+    from app.pre_review import SYSTEM_INSTRUCTION
+    payload = PreReviewRequest(title="Selected pages", document_scope="EXCERPT", shared_original_pages=[2, 4])
+    assert payload.shared_original_pages == [2, 4]
+    assert PreReviewRequest(title="Full paper").document_scope == "FULL"
+    assert "Do not infer hidden sections or certify the complete manuscript" in SYSTEM_INSTRUCTION
+    with pytest.raises(ValidationError):
+        PreReviewRequest(title="Selected pages", document_scope="EXCERPT", shared_original_pages=[0])
+
+
 def test_structured_output_rejects_invented_evidence_ids(monkeypatch) -> None:
     output = {
         "summary": "Advisory analysis only.",
@@ -53,6 +63,29 @@ def test_structured_output_accepts_only_supplied_evidence_ids(monkeypatch) -> No
         related_evidence=[{"id": "P-01", "title": "Known evidence"}],
     )
     assert run_pre_review(request, api_key="test", model="test-model")["summary"] == "Advisory analysis only."
+
+
+def test_client_uses_the_configured_gateway(monkeypatch) -> None:
+    output = {
+        "summary": "Advisory analysis only.",
+        "goal_alignment": {"assessment": "Partially aligned.", "evidence_ids": []},
+        "rq_coverage": [],
+        "unsupported_claims": [],
+        "citation_issues": [],
+        "contribution_comparison": "Comparison remains provisional.",
+        "review_focus_areas": ["Check methodology."],
+        "limitations": [],
+    }
+    fake_interactions = SimpleNamespace(create=lambda **_kwargs: SimpleNamespace(output_text=json.dumps(output)))
+    clients: list[dict] = []
+
+    def client(**kwargs):
+        clients.append(kwargs)
+        return SimpleNamespace(interactions=fake_interactions)
+
+    monkeypatch.setattr("app.pre_review.genai.Client", client)
+    run_pre_review(PreReviewRequest(title="Evidence-aware gap study"), api_key="test", model="test-model", base_url="https://gateway.example")
+    assert clients == [{"api_key": "test", "http_options": {"base_url": "https://gateway.example"}}]
 
 
 MANUSCRIPT = "We claim that our model beats every baseline on all datasets without any statistical testing at all. Other text follows."

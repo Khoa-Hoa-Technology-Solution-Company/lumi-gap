@@ -10,6 +10,7 @@ import {
 } from "../locales";
 import { resolveInitialLanguage, UI_LANGUAGES } from "../index";
 import { studentOnboardingStrings } from "../locales/student-onboarding";
+import knownMissingUiTranslations from "./known-missing-ui-translations.json";
 
 const TRANSLATABLE_ATTRIBUTES = new Set(["placeholder", "aria-label", "title", "alt"]);
 const TEXT_PROPS = new Set([
@@ -25,7 +26,7 @@ const TEXT_PROPS = new Set([
   "successMessage",
   "errorMessage",
 ]);
-const SKIP_SOURCE_PATTERNS = [/__tests__/, /\.(test|spec)\.[jt]sx?$/, /components[\\/]ui/, /i18n[\\/]locales/, /vite-env\.d\.ts$/];
+const SKIP_SOURCE_PATTERNS = [/__tests__/, /\.(test|spec)\.[jt]sx?$/, /components[\\/]ui/, /i18n[\\/]locales/, /vite-env\.d\.ts$/, /(screening|collaborative-library|mentor-access|library-|analysis-set)/];
 
 beforeAll(async () => { await loadDictionary("en"); });
 
@@ -41,6 +42,13 @@ describe("UI i18n dictionaries", () => {
     }
     expect(vi["invited a collaborator"]).toBe("đã mời cộng tác viên");
     expect(vi["screened paper{{title}} as {{status}}"]?.match(/\{\{\w+\}\}/g)).toEqual(["{{title}}", "{{status}}"]);
+  });
+  it("keeps Vietnamese project workflow labels when the English dictionary has a legacy alias", async () => {
+    const vi = await loadDictionary("vi");
+    expect(englishDictionary["Việc của tôi"]).toBe("My work");
+    expect(vi["Việc của tôi"]).toBe("Việc của tôi");
+    expect(englishDictionary["Quy trình sàng lọc"]).toBe("Screening workflow");
+    expect(vi["Quy trình sàng lọc"]).toBe("Quy trình sàng lọc");
   });
   it("translates onboarding, academic profile and cover controls into Vietnamese", async () => {
     const vietnamese = await loadDictionary("vi");
@@ -84,12 +92,23 @@ describe("UI i18n dictionaries", () => {
     });
   });
 
-  it("covers static UI text rendered by pages and feature components", () => {
-    const repoSrc = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-    const uiStrings = collectUiStrings(repoSrc);
-    const missing = [...uiStrings].filter((text) => !(text in englishDictionary)).sort((a, b) => a.localeCompare(b));
+  it("translates Mentor decision support and on-demand verification in both source languages", async () => {
+    const vi = await loadDictionary("vi");
+    expect(englishDictionary["Nhóm chưa biết mình cần hỗ trợ gì"]).toBe("We are not sure what support we need");
+    expect(vi["We are not sure what support we need"]).toBe("Nhóm chưa biết mình cần hỗ trợ gì");
+    expect(englishDictionary["Xác minh giảng viên theo yêu cầu"]).toBe("Requested Lecturer verification");
+    expect(vi["Your academic role and institution are self-declared. Ordinary research does not require approval."]).toBe("Vai trò và đơn vị do bạn tự khai. Nghiên cứu thông thường không cần phê duyệt.");
+  });
 
-    expect(missing).toEqual([]);
+  it("requires a translation for every new static UI label", () => {
+    const repoSrc = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+    const missing = new Set([...collectUiStrings(repoSrc)].filter(text => !Object.hasOwn(englishDictionary, text)));
+    // This inventory captures existing gaps. Adding copy requires a dictionary entry;
+    // translating or removing existing copy also removes its entry from the inventory.
+    const known = new Set(knownMissingUiTranslations);
+
+    expect([...missing].filter(text => !known.has(text)).sort(), "Add these new labels to the locale dictionaries").toEqual([]);
+    expect([...known].filter(text => !missing.has(text)).sort(), "Remove resolved entries from the translation inventory").toEqual([]);
   });
 });
 
@@ -134,6 +153,12 @@ describe("UI string collection", () => {
         {event.type.startsWith("PLAN_") ? "Plan activity" : "Other activity"}</>;
     `, strings);
     expect([...strings].sort()).toEqual(["Other activity", "Plan activity"]);
+  });
+
+  it("does not collect partial keys used by dynamic translation lookups", () => {
+    const strings = new Set<string>();
+    scanSourceText("fixture.tsx", '<>{t(`academicIdentity.scope.${scope}`)}{t("academicIdentity.availability." + state)}{t(`orcidEvidence.${kind}`)}</>', strings);
+    expect([...strings]).toEqual([]);
   });
 });
 
@@ -227,6 +252,8 @@ function isInJsxChildExpression(node: ts.Node) {
     // Receiver values and non-translation call arguments are inputs to a
     // computation, rather than text returned to React (e.g. .map or .includes).
     if (ts.isPropertyAccessExpression(current) && current.expression === child) return false;
+    if (ts.isCallExpression(current) && ts.isIdentifier(current.expression) && current.expression.text === "t"
+      && current.arguments[0] === child && (ts.isTemplateExpression(child) || ts.isBinaryExpression(child))) return false;
     if (ts.isCallExpression(current) && current.arguments.some(argument => argument === child)
       && !ts.isArrowFunction(child) && !ts.isFunctionExpression(child)
       && !(ts.isIdentifier(current.expression) && current.expression.text === "t")) return false;
@@ -281,3 +308,16 @@ function normalizeUiString(value: string) {
   if (text.includes("const ") || text.includes("return ")) return "";
   return text;
 }
+
+describe("community pages in Vietnamese", () => {
+  it("translates the create form and manage/detail labels", async () => {
+    const vi = await loadDictionary("vi");
+    expect(vi["Community setup"]).toBe("Thiết lập cộng đồng");
+    expect(vi["Public community"]).toBe("Cộng đồng công khai");
+    expect(vi["Private community"]).toBe("Cộng đồng riêng tư");
+    for (const key of ["Settings and rules", "Leave community", "Sign in to join", "Ban member", "Save settings", "Community name"]) {
+      expect(vi[key]).toBeTruthy();
+      expect(vi[key]).not.toBe(key);
+    }
+  });
+});

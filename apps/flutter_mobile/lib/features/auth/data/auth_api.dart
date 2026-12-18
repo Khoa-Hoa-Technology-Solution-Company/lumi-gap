@@ -38,13 +38,15 @@ class AuthApi {
     );
   }
 
-  Future<User> updateAcademicProfile(AcademicProfileType academicProfileType) async {
-    final response = await _client.dio.patch<Map<String, dynamic>>(
-      ApiRoutes.authAcademicProfile,
-      data: {'academicProfileType': academicProfileType.name},
+  /// POST /auth/oauth/exchange: trades the one-time code from the Google
+  /// callback for the session. [codeVerifier] proves this app started it.
+  Future<AuthResponse> exchangeOAuthCode(String code, String codeVerifier) async {
+    final response = await _client.dio.post<Map<String, dynamic>>(
+      ApiRoutes.authOAuthExchange,
+      data: {'code': code, 'codeVerifier': codeVerifier},
     );
     final data = (response.data ?? {})['data'] as Map<String, dynamic>;
-    return User.fromJson(data['user'] as Map<String, dynamic>);
+    return AuthResponse.fromJson(data);
   }
 
   Future<User> me() async {
@@ -53,11 +55,50 @@ class AuthApi {
     return User.fromJson(data['user'] as Map<String, dynamic>);
   }
 
-  Future<void> changePassword(String currentPassword, String newPassword) async {
+  /// Backend answers 202 whether or not the email has an account.
+  Future<void> forgotPassword(String email) async {
+    await _client.dio.post<void>(
+      ApiRoutes.authPasswordForgot,
+      data: {'email': email.trim()},
+    );
+  }
+
+  /// Re-sends the verification email (202, same rate limiter as forgot).
+  Future<void> resendVerification(String email) async {
+    await _client.dio.post<void>(
+      ApiRoutes.authEmailResend,
+      data: {'email': email.trim()},
+    );
+  }
+
+  /// PATCH /auth/me. Only what is passed is changed. A new institution also
+  /// updates the academic profile (backend); it cannot be cleared there.
+  Future<User> updateProfile({
+    String? institution,
+    List<String>? researchInterests,
+  }) async {
+    final response = await _client.dio.patch<Map<String, dynamic>>(
+      ApiRoutes.authMe,
+      data: {
+        'institution': ?institution,
+        'researchInterests': ?researchInterests,
+      },
+    );
+    final data = (response.data ?? {})['data'] as Map<String, dynamic>;
+    return User.fromJson(data['user'] as Map<String, dynamic>);
+  }
+
+  /// POST /auth/change-password. [currentPassword] is required by the API
+  /// only when the account already has one (not for a Google-only account).
+  /// On success every refresh token is revoked: this session ends too.
+  Future<void> changePassword({
+    required String newPassword,
+    String? currentPassword,
+  }) async {
     await _client.dio.post<void>(
       ApiRoutes.authChangePassword,
       data: {
-        'currentPassword': currentPassword,
+        'currentPassword': ?currentPassword,
         'newPassword': newPassword,
       },
     );

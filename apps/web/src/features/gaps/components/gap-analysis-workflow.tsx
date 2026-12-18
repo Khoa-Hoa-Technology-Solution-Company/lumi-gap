@@ -32,6 +32,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useGapEvidencePreview } from "../hooks/use-gaps";
+import { CorpusCoverageNotice } from "./corpus-coverage-notice";
 import { searchApi } from "@/features/search/api/search.api";
 import { papersApi } from "@/features/papers/api/papers.api";
 import { formatNumber } from "@/utils/format";
@@ -46,6 +47,9 @@ interface GapAnalysisWorkflowProps {
   /** The project's papers; only INCLUDED ones can be added as evidence. Required with projectId. */
   projectPapers?: IProjectPaper[];
   defaultTopic?: string;
+  defaultResearchQuestion?: string;
+  /** Research brief the analysis belongs to; sent so the brief can link to its gap analysis. */
+  briefId?: string;
   /** Year window carried over from the page that opened this form (e.g. a trend topic). */
   defaultYearFrom?: number;
   defaultYearTo?: number;
@@ -69,6 +73,8 @@ export function GapAnalysisWorkflow({
   projectId,
   projectPapers,
   defaultTopic,
+  defaultResearchQuestion,
+  briefId,
   defaultYearFrom,
   defaultYearTo,
 }: GapAnalysisWorkflowProps) {
@@ -76,6 +82,7 @@ export function GapAnalysisWorkflow({
   const { t } = useI18n();
   const inProject = Boolean(projectId);
   const [topic, setTopic] = useState(defaultTopic ?? "");
+  const [researchQuestion, setResearchQuestion] = useState(defaultResearchQuestion ?? "");
   const [yearFrom, setYearFrom] = useState(defaultYearFrom ? String(defaultYearFrom) : "");
   const [yearTo, setYearTo] = useState(defaultYearTo ? String(defaultYearTo) : "");
   const [preview, setPreview] = useState<PreviewGapEvidenceResponse | null>(null);
@@ -125,7 +132,8 @@ export function GapAnalysisWorkflow({
     searchResultPage * SEARCH_RESULTS_PAGE_SIZE,
   );
   const selectedIds = papers.map((paper) => paper.id);
-  const canPreview = topic.trim().length >= 3 && !previewEvidence.isPending;
+  const focus = researchQuestion.trim() || undefined;
+  const canPreview = topic.trim().length >= 3 && (!focus || focus.length >= 3) && !previewEvidence.isPending;
   const canAnalyze = papers.length >= 3 && !isAnalyzing;
 
   const validateYears = () => {
@@ -144,6 +152,7 @@ export function GapAnalysisWorkflow({
     try {
       const data = await previewEvidence.mutateAsync({
         topic: topic.trim(),
+        ...(focus ? { researchQuestion: focus } : {}),
         projectId,
         ...years,
         selectedPaperIds: pinnedIds,
@@ -243,10 +252,12 @@ export function GapAnalysisWorkflow({
     if (!canAnalyze || !validateYears()) return;
     onAnalyze({
       topic: topic.trim(),
+      ...(focus ? { researchQuestion: focus } : {}),
       projectId,
       ...years,
       selectedPaperIds: selectedIds,
       evidenceMode: "selected",
+      ...(briefId ? { briefId } : {}),
     });
   };
 
@@ -266,19 +277,19 @@ export function GapAnalysisWorkflow({
   };
 
   return (
-    <section className="relative overflow-visible rounded-2xl border border-slate-200/80 bg-white shadow-sm transition-all duration-300 dark:border-slate-800 dark:bg-[#12161f]">
-      <div className="border-b border-slate-100/80 px-6 py-5 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-900/20">
+    <section className="relative overflow-visible rounded-2xl border border-border bg-card shadow-sm transition-all duration-300 dark:border-white/10">
+      <div className="border-b border-slate-100/80 px-4 py-4 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-900/20 sm:px-6 sm:py-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3.5">
-            <div className="rounded-xl bg-gradient-to-br from-cyan-500/20 to-blue-500/20 p-2.5 text-cyan-600 dark:from-cyan-500/20 dark:to-blue-500/20 dark:text-cyan-400 border border-cyan-500/20 shadow-xs">
+          <div className="flex min-w-0 items-start gap-3 sm:items-center sm:gap-3.5">
+            <div className="shrink-0 rounded-xl border border-primary/20 bg-primary/10 p-2.5 text-primary shadow-xs">
               <Database className="h-5 w-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <h2 className="text-base font-bold tracking-tight text-slate-950 dark:text-white">
                   {t("Create a grounded gap analysis")}
                 </h2>
-                <Badge variant="outline" className="border-cyan-500/30 bg-cyan-500/10 text-[10px] font-bold text-cyan-600 dark:text-cyan-400">
+                <Badge variant="outline" className="whitespace-nowrap border-primary/30 bg-primary/10 text-[10px] font-bold text-primary">
                   AI Grounded Engine
                 </Badge>
               </div>
@@ -305,6 +316,8 @@ export function GapAnalysisWorkflow({
             <span>{t("Research topic")}</span>
             <input
               value={topic}
+              disabled={previewEvidence.isPending}
+              maxLength={200}
               onChange={(event) => {
                 setTopic(event.target.value);
                 if (preview) reset();
@@ -318,6 +331,7 @@ export function GapAnalysisWorkflow({
             <input
               type="number"
               value={yearFrom}
+              disabled={previewEvidence.isPending}
               onChange={(event) => {
                 setYearFrom(event.target.value);
                 if (preview) reset();
@@ -331,6 +345,7 @@ export function GapAnalysisWorkflow({
             <input
               type="number"
               value={yearTo}
+              disabled={previewEvidence.isPending}
               onChange={(event) => {
                 setYearTo(event.target.value);
                 if (preview) reset();
@@ -340,6 +355,22 @@ export function GapAnalysisWorkflow({
             />
           </label>
         </div>
+        {!inProject && (
+          <label className="block space-y-1.5 text-xs font-bold text-slate-700 dark:text-slate-300">
+            <span>{t("forecast.researchQuestionOptional")}</span>
+            <textarea
+              value={researchQuestion}
+              rows={2}
+              maxLength={500}
+              disabled={previewEvidence.isPending}
+              onChange={(event) => {
+                setResearchQuestion(event.target.value);
+                if (preview) reset();
+              }}
+              className="w-full resize-y rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm font-medium text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+            />
+          </label>
+        )}
 
         {!preview ? (
           <div className="flex flex-col gap-4 border-t border-slate-100/80 pt-5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800/80">
@@ -350,7 +381,7 @@ export function GapAnalysisWorkflow({
             <Button
               onClick={() => void loadPreview()}
               disabled={!canPreview}
-              className="h-11 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 px-6 text-sm font-bold text-white shadow-md transition-all hover:from-cyan-500 hover:to-blue-500 hover:shadow-cyan-500/20 active:scale-[0.98] disabled:opacity-50"
+              className="h-11 rounded-xl bg-primary px-6 text-sm font-bold text-primary-foreground shadow-md transition-all hover:shadow-primary/20 active:scale-[0.98] disabled:opacity-50"
             >
               {previewEvidence.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Database className="h-4 w-4 mr-2" />}
               {t("Review Evidence")}
@@ -372,6 +403,14 @@ export function GapAnalysisWorkflow({
               </Badge>
             </div>
 
+            {preview.coverage && (
+              <CorpusCoverageNotice
+                coverage={preview.coverage}
+                topic={topic.trim()}
+                onEnriched={() => void loadPreview(papers.filter((paper) => paper.source === "selected").map((paper) => paper.id))}
+              />
+            )}
+
             {preview.warnings.map((warning) => (
               <div key={warning} className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-300">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -389,7 +428,7 @@ export function GapAnalysisWorkflow({
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant="outline" className={cn(
                         "text-[10px] uppercase",
-                        paper.source === "selected" ? "border-purple-200 text-purple-700" : "border-blue-200 text-blue-700",
+                        paper.source === "selected" ? "border-teal/30 text-teal" : "border-primary/30 text-primary",
                       )}>
                         {paper.source === "selected" ? t("Added by you") : t("Retrieved")}
                       </Badge>
@@ -429,7 +468,7 @@ export function GapAnalysisWorkflow({
                       setPapers((current) => current.filter((item) => item.id !== paper.id));
                       setManuallyAddedPaperIds((current) => current.filter((id) => id !== paper.id));
                     }}
-                    className="h-8 w-8 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                    className="h-8 w-8 text-slate-400 hover:bg-destructive/15 hover:text-destructive"
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>
@@ -452,7 +491,7 @@ export function GapAnalysisWorkflow({
                 <Button
                   type="button"
                   onClick={() => setPaperPickerOpen(true)}
-                  className="h-10 shrink-0 rounded-lg bg-cyan-600 px-4 font-bold text-white hover:bg-cyan-700"
+                  className="h-10 shrink-0 rounded-lg bg-primary px-4 font-bold text-primary-foreground hover:bg-primary/90"
                 >
                   <Plus className="h-4 w-4" />
                   {inProject ? t("Add a paper from this project") : t("Add a paper from the corpus")}
@@ -496,7 +535,7 @@ export function GapAnalysisWorkflow({
                     if (event.key === "Enter" && !inProject) void searchPapers();
                   }}
                   placeholder={inProject ? t("Filter included papers by title or DOI") : t("Enter a title, DOI, keyword, method, dataset, or research problem")}
-                  className="h-10 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-cyan-500 dark:border-slate-700 dark:bg-slate-950"
+                  className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background/60 px-3 text-sm outline-none focus:ring-2 focus:ring-cyan-500"
                 />
                 {!inProject && <><div className="relative">
                   <Button
@@ -506,7 +545,7 @@ export function GapAnalysisWorkflow({
                     aria-expanded={paperFilterOpen}
                     className={cn(
                       "h-10 w-full rounded-lg border-slate-300 bg-white px-4 text-xs font-bold text-slate-700 shadow-sm sm:w-auto dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300",
-                      paperFilterOpen && "border-cyan-300 bg-cyan-50 text-cyan-800 dark:border-cyan-800 dark:bg-cyan-950/30 dark:text-cyan-200",
+                      paperFilterOpen && "border-primary/30 bg-primary/10 text-primary dark:border-primary/30 dark:bg-primary/20 dark:text-primary",
                     )}
                   >
                     <Filter className="h-4 w-4" />
@@ -520,7 +559,7 @@ export function GapAnalysisWorkflow({
                   </Button>
 
                   {paperFilterOpen && (
-                    <div className="absolute right-0 top-12 z-50 w-[min(300px,calc(100vw-4rem))] rounded-xl border border-slate-200 bg-white p-4 shadow-xl dark:border-slate-800 dark:bg-[#1e1e1e]">
+                    <div className="absolute right-0 top-12 z-50 w-[min(300px,calc(100vw-4rem))] rounded-xl border border-border bg-card p-4 shadow-xl dark:border-white/10">
                       <div className="mb-4 flex items-center justify-between">
                         <h4 className="text-sm font-bold text-slate-900 dark:text-white">
                           {t("Refine Evidence")}
@@ -532,7 +571,7 @@ export function GapAnalysisWorkflow({
                             setPaperYearTo("");
                             setPaperLanguage("auto");
                           }}
-                          className="text-[10px] font-bold uppercase text-cyan-700 hover:underline dark:text-cyan-400"
+                          className="text-[10px] font-bold uppercase text-primary hover:underline dark:text-primary"
                         >
                           {t("Reset")}
                         </button>
@@ -604,7 +643,7 @@ export function GapAnalysisWorkflow({
                                 className={cn(
                                   "h-7 flex-1 rounded text-[10px] font-bold uppercase transition-all",
                                   paperLanguage === language
-                                    ? "bg-white text-cyan-700 shadow-sm dark:bg-slate-800 dark:text-cyan-400"
+                                    ? "bg-white text-primary shadow-sm dark:bg-slate-800 dark:text-primary"
                                     : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300",
                                 )}
                               >
@@ -633,7 +672,7 @@ export function GapAnalysisWorkflow({
                             void searchPapers();
                           }}
                           disabled={isSearching || paperSearch.trim().length < 2}
-                          className="h-8 bg-cyan-600 px-4 text-xs font-bold text-white hover:bg-cyan-700"
+                          className="h-8 bg-primary px-4 text-xs font-bold text-primary-foreground hover:bg-primary/90"
                         >
                           {t("Apply Filters")}
                         </Button>
@@ -658,7 +697,7 @@ export function GapAnalysisWorkflow({
                 </p>
               )}
               {visibleResults.length > 0 && (
-                <div ref={paperResultsRef} className="max-h-72 divide-y divide-slate-200 overflow-y-auto rounded-lg border border-slate-200 bg-white [scrollbar-width:none] [&::-webkit-scrollbar]:hidden dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-950">
+                <div ref={paperResultsRef} className="max-h-72 divide-y divide-slate-200 overflow-y-auto rounded-lg border border-border bg-card [scrollbar-width:none] [&::-webkit-scrollbar]:hidden dark:divide-slate-800 dark:border-white/10">
                   {paginatedSearchResults.map((paper) => {
                     const added = selectedIds.includes(paper.id);
                     const meta = [
@@ -689,7 +728,7 @@ export function GapAnalysisWorkflow({
                           aria-label={added ? t("Added") : t("Add")}
                           disabled={added}
                           onClick={() => void addPaper(paper.id)}
-                          className="h-9 w-9 shrink-0 rounded-lg border-cyan-200 bg-cyan-50 text-cyan-700 shadow-none hover:border-cyan-300 hover:bg-cyan-100 hover:text-cyan-800 dark:border-cyan-900 dark:bg-cyan-950/40 dark:text-cyan-300 dark:hover:bg-cyan-900/50"
+                          className="h-9 w-9 shrink-0 rounded-lg border-primary/30 bg-primary/10 text-primary shadow-none hover:border-primary/30 hover:bg-primary/15 hover:text-primary dark:border-primary/30 dark:bg-primary/20 dark:text-primary dark:hover:bg-primary/15"
                         >
                           <Plus className="h-4 w-4" />
                         </Button>
@@ -711,8 +750,8 @@ export function GapAnalysisWorkflow({
                           className={cn(
                             "flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-xs font-bold transition-colors",
                             page === searchResultPage
-                              ? "bg-cyan-600 text-white shadow-sm"
-                              : "text-slate-500 hover:bg-cyan-50 hover:text-cyan-700 dark:text-slate-400 dark:hover:bg-cyan-950/40 dark:hover:text-cyan-300",
+                              ? "bg-primary text-primary-foreground shadow-sm"
+                              : "text-slate-500 hover:bg-primary/15 hover:text-primary dark:text-slate-400 dark:hover:bg-primary/15 dark:hover:text-primary",
                           )}
                         >
                           {page}
@@ -734,7 +773,7 @@ export function GapAnalysisWorkflow({
                 <Button
                   onClick={analyzeReviewedPack}
                   disabled={!canAnalyze}
-                  className="h-11 rounded-lg bg-cyan-600 px-6 font-bold text-white hover:bg-cyan-700"
+                  className="h-11 rounded-lg bg-primary px-6 font-bold text-primary-foreground hover:bg-primary/90"
                 >
                   {isAnalyzing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
                   {t("Analyze {{count}} Reviewed Papers", { count: papers.length })}

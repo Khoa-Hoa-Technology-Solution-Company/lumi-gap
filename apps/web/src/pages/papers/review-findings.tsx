@@ -43,7 +43,7 @@ export function ReviewFindings({ issues, claims, warnings, t }: { issues?: Revie
     {sortedIssues.length ? <section>
       <h3 className="mb-2 flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400"><AlertTriangle className="h-4 w-4 text-rose-500" />{t("Issues")}</h3>
       <ul className="space-y-3">
-        {sortedIssues.map((issue, index) => <li key={index} className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-800/70">
+        {sortedIssues.map((issue, index) => <li key={index} className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-3.5 dark:border-white/10 shadow-glass">
           <div className="flex flex-wrap items-center gap-2">
             <Badge className={`text-[10px] ${CLASSIFICATION_STYLE[issue.classification] ?? ""}`}>{t(issue.classification)}</Badge>
             <Badge variant="outline" className="text-[10px] capitalize">{t(issue.severity)}</Badge>
@@ -58,7 +58,7 @@ export function ReviewFindings({ issues, claims, warnings, t }: { issues?: Revie
     {claimList.length ? <section>
       <h3 className="mb-2 flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400"><ListChecks className="h-4 w-4 text-indigo-500" />{t("Claims")}</h3>
       <ul className="space-y-3">
-        {claimList.map((claim, index) => <li key={index} className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-800/70">
+        {claimList.map((claim, index) => <li key={index} className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-3.5 dark:border-white/10 shadow-glass">
           <div className="flex flex-wrap items-center gap-2"><Badge className={`text-[10px] ${ASSESSMENT_STYLE[claim.assessment] ?? ""}`}>{t(claim.assessment)}</Badge></div>
           <p className="mt-2 text-xs font-semibold leading-relaxed text-slate-800 dark:text-slate-200">{claim.claim}</p>
           <Quotes quotes={claim.quotes} t={t} />

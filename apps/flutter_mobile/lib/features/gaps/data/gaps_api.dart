@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_mobile/core/constants/api_routes.dart';
+import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/network/api_client.dart';
+import 'package:flutter_mobile/core/utils/source_locators.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:meta/meta.dart';
@@ -25,6 +27,8 @@ class GapsListParams {
     this.status = 'active',
     this.source,
     this.minConfidence,
+    this.search,
+    this.sortBy,
     this.page = 1,
     this.pageSize = 30,
   });
@@ -34,6 +38,14 @@ class GapsListParams {
   final String status;
   final String? source;
   final double? minConfidence;
+
+  /// Free text over title and description (the API's `search`), unlike
+  /// [topic], which filters by topic.
+  final String? search;
+
+  /// The API sorts across every page: recommended, evidence, confidence,
+  /// papers, newest, ai_only_last.
+  final String? sortBy;
   final int page;
   final int pageSize;
 
@@ -43,6 +55,8 @@ class GapsListParams {
         'status': status,
         if (source != null && source!.trim().isNotEmpty) 'source': source!.trim(),
         if (minConfidence != null) 'minConfidence': minConfidence,
+        if (search != null && search!.trim().isNotEmpty) 'search': search!.trim(),
+        if (sortBy != null) 'sortBy': sortBy,
         'page': page,
         'pageSize': pageSize,
       };
@@ -55,12 +69,14 @@ class GapsListParams {
         other.status == status &&
         other.source == source &&
         other.minConfidence == minConfidence &&
+        other.search == search &&
+        other.sortBy == sortBy &&
         other.page == page &&
         other.pageSize == pageSize;
   }
 
   @override
-  int get hashCode => Object.hash(topic, projectId, status, source, minConfidence, page, pageSize);
+  int get hashCode => Object.hash(topic, projectId, status, source, minConfidence, search, sortBy, page, pageSize);
 }
 
 class ListGapsResponse {
@@ -98,6 +114,8 @@ class ResearchGapItem {
     this.evidenceCount = 0,
     this.closureStatus = GapClosureStatus.notChecked,
     this.latestClosureCheck,
+    this.gapConfidence = 'LOW',
+    this.evidenceConfidence,
   });
 
   factory ResearchGapItem.fromJson(Map<String, dynamic> json) {
@@ -105,8 +123,8 @@ class ResearchGapItem {
       id: (json['id'] ?? json['_id'] ?? '').toString(),
       topic: (json['topic'] ?? '').toString(),
       title: (json['title'] ?? '').toString(),
-      description: (json['description'] ?? '').toString(),
-      rationale: (json['rationale'] ?? '').toString(),
+      description: withoutSourceLocators((json['description'] ?? '').toString()),
+      rationale: withoutSourceLocators((json['rationale'] ?? '').toString()),
       confidence: (json['evidenceConfidence'] as num?)?.toDouble() ?? (json['confidence'] as num?)?.toDouble() ?? 0,
       source: (json['source'] ?? 'standalone').toString(),
       status: (json['status'] ?? 'active').toString(),
@@ -121,6 +139,17 @@ class ResearchGapItem {
       evidenceCount: (json['evidenceCount'] as num?)?.toInt() ?? (json['supportingPapers'] as List<dynamic>? ?? []).length,
       closureStatus: GapClosureStatus.parse(json['closureStatus']),
       latestClosureCheck: GapClosureSummary.tryParse(json['latestClosureCheck']),
+      // Backend column defaults to LOW and is never null (research.prisma).
+      gapConfidence: switch (json['gapConfidence']?.toString().toUpperCase()) {
+        'HIGH' => 'HIGH',
+        'MODERATE' => 'MODERATE',
+        _ => 'LOW',
+      },
+      // Null when the evidence was never scored; project gaps store 0 on
+      // purpose (gaps.service.ts), which is not a score either.
+      evidenceConfidence: json['projectId'] == null
+          ? (json['evidenceConfidence'] as num?)?.toDouble()
+          : null,
     );
   }
 
@@ -142,6 +171,12 @@ class ResearchGapItem {
   /// Gap Closure Protocol result; [GapClosureStatus.notChecked] when the API omits it.
   final GapClosureStatus closureStatus;
   final GapClosureSummary? latestClosureCheck;
+
+  /// The reviewer-facing assessment the web shows: LOW, MODERATE or HIGH.
+  final String gapConfidence;
+
+  /// Evidence score in 0..1, or null when there is none to show.
+  final double? evidenceConfidence;
 }
 
 /// Result of the latest closure check of a gap (`GapClosureStatus` in shared-types).
@@ -219,7 +254,7 @@ class GapSupportingPaper {
   factory GapSupportingPaper.fromJson(Map<String, dynamic> json) {
     return GapSupportingPaper(
       id: (json['id'] ?? json['_id'] ?? '').toString(),
-      title: (json['title'] ?? 'Untitled paper').toString(),
+      title: (json['title'] ?? trNow('Untitled paper')).toString(),
       publicationYear: (json['publicationYear'] as num?)?.toInt(),
       journalName: json['journalName']?.toString(),
       citationCount: (json['citationCount'] as num?)?.toInt(),

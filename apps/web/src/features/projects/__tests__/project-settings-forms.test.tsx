@@ -8,23 +8,30 @@ import type { IProject } from "@trend/shared-types";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ProjectTeamSettings } from "../components/project-team-settings";
 
-const mocks = vi.hoisted(() => ({ update: vi.fn(), retry: vi.fn() }));
+const mocks = vi.hoisted(() => ({ update: vi.fn(), setParticipation: vi.fn(), retry: vi.fn(), catalog: vi.fn() }));
+vi.mock("@/services/api-client", () => ({ api: { get: (...args: unknown[]) => mocks.catalog(...args) } }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "en", t: (key: string) => key }) }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (state: { user: { id: string } }) => unknown) => select({ user: { id: "owner" } }) }));
 vi.mock("@/features/auth/api/auth.api", () => ({ authApi: { academicOnboardingOptions: async () => ({ researchAreas: ["Education", "Computer Science", "Biology", "Medicine"] }) } }));
 vi.mock("../hooks/use-projects", () => ({
   useProjectTeam: () => ({ isLoading: false, isError: true, refetch: mocks.retry }),
   useUpdateProject: () => ({ mutateAsync: mocks.update, isPending: false }),
+  useSetPublicParticipation: () => ({ mutateAsync: mocks.setParticipation, isPending: false }),
   useArchiveProject: () => ({ isPending: false }), useRestoreProject: () => ({ isPending: false }),
   useDeleteProject: () => ({ isPending: false }), useLeaveProject: () => ({ isPending: false }),
 }));
 vi.mock("../components/project-mentor-summary", () => ({ ProjectMentorSummary: () => null }));
 vi.mock("../components/project-members-tab", () => ({ ProjectMembersTab: () => <p>Current project members</p> }));
+vi.mock("../components/project-member-invite", () => ({ ProjectMemberInvite: () => <button>Invite member</button> }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const project: IProject = { _id: "project", title: "Research idea", description: "Existing objective", visibility: "PRIVATE", status: "PLANNING", ownerId: "owner", accessRole: "OWNER", version: 3, memberCount: 1, paperCount: 0, members: [], papers: [], updatedAt: "2026-10-14T10:00:00Z", createdAt: "2026-10-14T10:00:00Z" };
 let root: Root, container: HTMLDivElement, client: QueryClient;
-async function render(value = project) {
-  await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/projects/project?tab=members&team=settings"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><ProjectTeamSettings project={value} /><ConfirmationDialog /></MemoryRouter></QueryClientProvider>));
+async function render(value = project, path = "/projects/project?tab=members&team=settings") {
+  await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><ProjectTeamSettings project={value} /><ConfirmationDialog /></MemoryRouter></QueryClientProvider>));
+}
+async function openSection(label: string) {
+  const navBtn = [...container.querySelectorAll<HTMLButtonElement>('nav[aria-label="Project settings sections"] button')].find(b => b.textContent?.includes(label))!;
+  await act(async () => navBtn.click());
 }
 async function fill(selector: string, value: string) {
   const input = container.querySelector<HTMLInputElement>(selector)!;
@@ -34,21 +41,57 @@ const submit = async (selector = "form") => act(async () => container.querySelec
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); vi.resetAllMocks();
   mocks.update.mockImplementation(async patch => ({ ...project, ...patch, version: 4 }));
+  mocks.catalog.mockResolvedValue({ data: { data: [] } });
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
+
+it("keeps only explicit taxonomy selections when editing a classification with resolved parents", async () => {
+  const topic = "00000000-0000-4000-8000-000000000001", parent = "00000000-0000-4000-8000-000000000002", extra = "00000000-0000-4000-8000-000000000003";
+  mocks.catalog.mockResolvedValue({ data: { data: [{ id: extra, name: "Another field", context: "Domain", source: "OPENALEX" }] } });
+  const classification = { nodeIds: [topic], keywordIds: [], skillIds: [], vocabularyVersion: "test", nodes: [{ id: topic, name: "Topic", level: "topic", parentId: parent }, { id: parent, name: "Parent", level: "field", parentId: null }], keywords: [] } as unknown as NonNullable<IProject["researchClassification"]>;
+  await render({ ...project, researchClassification: classification });
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
+  const option = [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("Another field"))!;
+  await act(async () => option.click()); await submit();
+  expect(mocks.update).toHaveBeenCalledWith({ expectedVersion: 3, researchClassification: { nodeIds: [topic, extra], keywordIds: [], skillIds: [] } });
+});
+
+it("requires a primary area when removing the last selection without clearing saved data", async () => {
+  await render({ ...project, researchAreas: ["Computer Science"] });
+  await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Remove Computer Science"]')!.click());
+  await submit(); expect(mocks.update).not.toHaveBeenCalled();
+  expect(container.textContent).toContain("Select one primary research area");
+});
 afterEach(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); vi.unstubAllGlobals(); });
 
-it("scopes saves and hides the public editor, discovery form and advanced actions initially", async () => {
+it("scopes saves across 5 settings sections, keeps classification collapsed, and removes unrelated mentor discovery links", async () => {
   await render();
   expect(container.querySelector("#project-public-summary")).toBeNull();
   expect(container.querySelector("[role=listbox]")).toBeNull();
   expect(container.querySelector<HTMLDetailsElement>("details")?.open).toBe(false);
   expect(container.textContent).not.toContain("Let verified lecturers discover this project");
-  expect(container.querySelector('a[href="/projects/project?tab=support"]')).not.toBeNull();
+  expect(container.querySelector('a[href="/projects/project?tab=support"]')).toBeNull();
+  expect(container.querySelector('a[href="/projects/project?tab=plan"]')).not.toBeNull();
   expect([...container.querySelectorAll<HTMLButtonElement>('button[type=submit]')].every(button => button.disabled)).toBe(true);
   await fill("#project-settings-title", "Renamed project"); await submit();
   expect(mocks.update).toHaveBeenCalledWith({ title: "Renamed project", expectedVersion: 3 });
+});
+it("edits project keywords separately from research areas and supports Discard changes", async () => {
+  await render({ ...project, researchAreas: ["Software Engineering"], keywords: ["LLM"] });
+  const kwInput = container.querySelector<HTMLInputElement>("#project-settings-keywords")!;
+  await fill("#project-settings-keywords", "Literature Review");
+  await act(async () => kwInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+  expect(container.textContent).toContain("Literature Review");
+  const discard = [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Discard changes")!;
+  expect(discard).toBeDefined();
+  await act(async () => discard.click());
+  expect(container.textContent).not.toContain("Literature Review");
+
+  await fill("#project-settings-keywords", "Systematic Review");
+  await act(async () => kwInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+  await submit();
+  expect(mocks.update).toHaveBeenCalledWith({ keywords: ["LLM", "Systematic Review"], expectedVersion: 3 });
 });
 it("retains dirty edits and their original version when refetched project data changes", async () => {
   await render(); await fill("#project-settings-title", "My draft");
@@ -63,7 +106,7 @@ it("preserves legacy privacy and objectives when only a title changes", async ()
   expect(mocks.update).toHaveBeenCalledWith({ title: "New title", expectedVersion: 3 });
 });
 it("requires an explicit confirmation and a scoped privacy update to publish", async () => {
-  await render({ ...project, publicSummary: "Safe introduction" });
+  await render({ ...project, publicSummary: "Safe introduction" }, "/projects/project?tab=members&team=settings&section=privacy");
   await act(async () => container.querySelectorAll<HTMLInputElement>('input[type=radio]')[1]!.click());
   expect(container.querySelector<HTMLTextAreaElement>("#project-public-summary")?.value).toBe("Safe introduction");
   await submit('form[aria-labelledby="project-privacy-heading"]');
@@ -71,14 +114,27 @@ it("requires an explicit confirmation and a scoped privacy update to publish", a
   expect(document.querySelector('[role=dialog]')?.textContent).toContain("Publish project introduction?");
   const confirm = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === "Confirm publication")!;
   await act(async () => confirm.click());
-  expect(mocks.update).toHaveBeenCalledWith({ visibility: "PUBLIC", expectedVersion: 3 });
+  expect(mocks.update).toHaveBeenCalledWith({ visibility: "PUBLIC_SUMMARY", expectedVersion: 3 });
+  expect(mocks.setParticipation).toHaveBeenCalledWith({ id: "project", allowed: true });
 });
 it("keeps the saved summary when privacy switches back to private", async () => {
-  await render({ ...project, visibility: "PUBLIC_SUMMARY", publicSummary: "Saved introduction" });
+  await render({ ...project, visibility: "PUBLIC_SUMMARY", publicSummary: "Saved introduction" }, "/projects/project?tab=members&team=settings&section=privacy");
   await act(async () => container.querySelectorAll<HTMLInputElement>('input[type=radio]')[0]!.click());
   expect(container.querySelector("#project-public-summary")).toBeNull();
   await submit('form[aria-labelledby="project-privacy-heading"]');
   expect(mocks.update).toHaveBeenCalledWith({ visibility: "PRIVATE", expectedVersion: 3 });
+});
+it("requires an explicit choice to copy the short description and omits the internal README",  async () => {
+  await render({ ...project, description: "LumiGap short overview", publicSummary: undefined, publicReadme: "# LumiGap\n\nFull README content" }, "/projects/project?tab=members&team=settings&section=privacy");
+  await act(async () => container.querySelectorAll<HTMLInputElement>('input[type=radio]')[1]!.click());
+  expect(container.querySelector<HTMLTextAreaElement>("#project-public-summary")?.value).toBe("");
+  expect(container.textContent).not.toContain("README.md");
+  await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Use short description")!.click());
+  expect(container.querySelector<HTMLTextAreaElement>("#project-public-summary")?.value).toBe("LumiGap short overview");
+  await submit('form[aria-labelledby="project-privacy-heading"]');
+  const confirm = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === "Confirm publication")!;
+  await act(async () => confirm.click());
+  expect(mocks.update).toHaveBeenCalledWith({ visibility: "PUBLIC_SUMMARY", publicSummary: "LumiGap short overview", expectedVersion: 3 });
 });
 it("supports keyboard selection, custom areas, the three-item limit and Escape", async () => {
   await render(); const combo = container.querySelector<HTMLInputElement>('[role=combobox]')!;
@@ -86,6 +142,7 @@ it("supports keyboard selection, custom areas, the three-item limit and Escape",
   await act(async () => combo.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
   await act(async () => combo.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   expect(container.querySelector('button[aria-label="Remove Computer Science"]')).not.toBeNull();
+  expect(container.textContent).toContain("Primary");
   await fill('[role=combobox]', "Custom area");
   await act(async () => combo.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   await fill('[role=combobox]', "Biology");
@@ -96,11 +153,24 @@ it("supports keyboard selection, custom areas, the three-item limit and Escape",
   expect(combo.getAttribute("aria-expanded")).toBe("false");
   await submit(); expect(mocks.update).toHaveBeenCalledWith({ researchAreas: ["Computer Science", "Custom area", "Biology"], expectedVersion: 3 });
 });
-it("protects dirty drafts when switching tabs", async () => {
+it("protects dirty drafts when switching tabs or settings sections", async () => {
   await render(); await fill("#project-settings-title", "Unsaved title");
-  await act(async () => container.querySelector<HTMLButtonElement>("#project-people-tab")!.click());
+  await openSection("Privacy");
   expect(container.querySelector<HTMLInputElement>("#project-settings-title")?.value).toBe("Unsaved title");
   expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain("Leave without saving?");
   await act(async () => [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Keep editing")!.click());
   expect(container.querySelector<HTMLInputElement>("#project-settings-title")?.value).toBe("Unsaved title");
+
+  await act(async () => container.querySelector<HTMLButtonElement>("#project-people-tab")!.click());
+  expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain("Leave without saving?");
+  await act(async () => [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Keep editing")!.click());
+  expect(container.querySelector<HTMLInputElement>("#project-settings-title")?.value).toBe("Unsaved title");
+});
+
+it.each(["Mô tả ngắn ý tưởng của bạn. Chưa cần xác định khoảng trống hoặc phương pháp nghiên cứu.", "Briefly describe your idea. You do not need to identify a research gap or methodology yet."])("rejects changed descriptions containing only form instructions: %s", async description => {
+  await render();
+  const input = container.querySelector<HTMLTextAreaElement>("#project-settings-description")!;
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, description); input.dispatchEvent(new Event("input", { bubbles: true })); });
+  await submit(); expect(mocks.update).not.toHaveBeenCalled();
+  expect(container.textContent).toContain("Enter your initial research idea.");
 });

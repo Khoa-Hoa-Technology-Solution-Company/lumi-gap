@@ -56,6 +56,41 @@ async function openMenu(container: HTMLElement) {
 }
 
 describe("notification navigation", () => {
+  it("opens mentorship invitations within the mentor shell without losing the request selector", async () => {
+    const original = { ...notification };
+    Object.assign(notification, { type: "MENTORSHIP_REQUEST_RECEIVED", targetKind: "project", targetId: "project", mentorshipRequestId: "request" });
+    const view = await mount(<NotificationsPage embedded />, "/mentor-workspace?view=notifications");
+    try {
+      expect(view.container.querySelector('.mentor-embedded-notifications')).not.toBeNull();
+      await act(async () => [...view.container.querySelectorAll('button')].find(item => item.textContent?.includes(notification.title))!.click());
+      expect(view.container.querySelector('[data-location]')?.textContent).toBe('/mentor-workspace?view=incoming&invitationProjectId=project&requestId=request');
+    } finally { Object.assign(notification, original); delete notification.mentorshipRequestId; await view.close(); }
+  });
+  it.each([
+    ["SCREENING_REVIEW_ASSIGNED", "review"],
+    ["SCREENING_REVIEW_SUBMITTED", "history"],
+  ])("refreshes the bell and opens the exact round for %s", async (type, section) => {
+    const onOpen = vi.fn();
+    const item = { ...notification, type, targetKind: "project" as const, targetId: "project", paperId: "paper", screeningRoundId: "round" };
+    const view = await mount(<NotificationMenu notifications={[item]} isLoading={false} unreadCount={1} isAdmin={false} onOpen={onOpen} />);
+    try {
+      await openMenu(view.container);
+      expect(onOpen).toHaveBeenCalledOnce();
+      await act(async () => document.querySelector<HTMLElement>('[role="menuitem"]')!.click());
+      expect(view.container.querySelector("[data-location]")!.textContent).toBe(`/projects/project?tab=papers&view=my-work&paper=paper&round=round&section=${section}`);
+      expect(mocks.markRead).toHaveBeenCalledWith(item.id);
+    } finally { await view.close(); }
+  });
+  it("opens a reviewer message without marking it read before the conversation loads", async () => {
+    const item = { ...notification, type: "SCREENING_DISCUSSION_MESSAGE", targetKind: "project" as const, targetId: "project", paperId: "paper", screeningRoundId: "round" };
+    const view = await mount(<NotificationMenu notifications={[item]} isLoading={false} unreadCount={1} isAdmin={false} />);
+    try {
+      await openMenu(view.container);
+      await act(async () => document.querySelector<HTMLElement>('[role="menuitem"]')!.click());
+      expect(view.container.querySelector("[data-location]")!.textContent).toBe("/projects/project?tab=papers&view=my-work&paper=paper&round=round&section=discussion");
+      expect(mocks.markRead).not.toHaveBeenCalled();
+    } finally { await view.close(); }
+  });
   it.each(["pending", "failed"])("opens the report queue from the notifications page when marking read is %s", async (state) => {
     if (state === "failed") mocks.markRead.mockRejectedValueOnce(new Error("Read API unavailable"));
     const view = await mount(<NotificationsPage />);
@@ -98,7 +133,7 @@ describe("notification navigation", () => {
       await act(async () => button("Copyright claims").click());
       expect(mocks.copyright).toHaveBeenCalled();
       await act(async () => button("History back").click());
-      expect(button("Appeals").getAttribute("aria-pressed")).toBe("true");
+      expect(button("Appeals").getAttribute("aria-selected")).toBe("true");
     } finally { await view.close(); }
   });
 
@@ -106,7 +141,7 @@ describe("notification navigation", () => {
     const view = await mount(<AdminTrustSafetyPage />, "/admin/trust-safety?tab=unknown&status=unknown");
     try {
       expect(mocks.queue).toHaveBeenCalledWith("open");
-      expect(button("Reports").getAttribute("aria-pressed")).toBe("true");
+      expect(button("Reports").getAttribute("aria-selected")).toBe("true");
     } finally { await view.close(); }
   });
 });

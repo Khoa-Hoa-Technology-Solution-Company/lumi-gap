@@ -44,4 +44,11 @@ export const creditsApi = {
 
   listOrders: () =>
     api.get<{ success: true; data: PaymentOrder[] }>("/credits/orders").then((r) => r.data),
+
+  /** Asks the server to check the order with PayOS (credits a missed payment, closes a dead link). */
+  syncOrder: (orderCode: number) =>
+    api.post<ApiResponse<PaymentOrder>>(`/credits/payos/orders/${orderCode}/sync`).then((r) => r.data),
+
+  cancelOrder: (orderCode: number) =>
+    api.post<ApiResponse<PaymentOrder>>(`/credits/payos/orders/${orderCode}/cancel`).then((r) => r.data),
 };

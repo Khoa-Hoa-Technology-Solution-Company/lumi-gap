@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { manuscriptAiOperations, manuscriptAiSystem, validateManuscriptProposal as validate } from "../manuscript-ai-policy.js";
+import { continuationQuestion, manuscriptAiOperations, manuscriptAiSystem, validateManuscriptProposal as validate } from "../manuscript-ai-policy.js";
 import { MANUSCRIPT_AI_ACTIONS } from "@trend/shared-types";
 
 describe("operation-specific manuscript safeguards", () => {
+  it("asks for context only on empty methods/results sections or inside a comment", () => {
+    const source = "\\section{Methodology}\n% Write your research here.\n";
+    expect(continuationQuestion(source, source.length - 1, "")).toContain("describe your data");
+    expect(continuationQuestion(source, source.length, "Draft an outline")).toBeUndefined();
+    expect(continuationQuestion(source + "We interviewed participants.", source.length, "")).toBeUndefined();
+    expect(continuationQuestion(source, source.indexOf("research"), "Continue")).toContain("end of the comment");
+    expect(continuationQuestion("\\chapter{Results}\n", 0, "")).toContain("observed results");
+    expect(continuationQuestion("\\section{Introduction}\n", 0, "")).toBeUndefined();
+  });
   it.each(MANUSCRIPT_AI_ACTIONS)("defines a precise operation and output mode for %s", action => {
     expect(manuscriptAiSystem(action)).toContain(`OPERATION ${action}:`);
     expect(manuscriptAiSystem(action)).toContain(manuscriptAiOperations[action].rule);

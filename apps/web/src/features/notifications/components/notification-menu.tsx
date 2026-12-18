@@ -20,22 +20,24 @@ function formatNotificationTime(createdAt: string) {
   return days < 7 ? `${days}d ago` : new Date(createdAt).toLocaleDateString();
 }
 
-export default function NotificationMenu({ notifications, isLoading, unreadCount, isAdmin }: { notifications?: NotificationItem[]; isLoading: boolean; unreadCount: number; isAdmin: boolean }) {
+export default function NotificationMenu({ notifications, isLoading, unreadCount, isAdmin, onOpen }: {
+  notifications?: NotificationItem[]; isLoading: boolean; unreadCount: number; isAdmin: boolean; onOpen?: () => void;
+}) {
   const navigate = useNavigate();
   const { t } = useI18n();
   const markRead = useMarkNotificationRead();
   const recent = notifications?.slice(0, 5) ?? [];
 
   const openNotification = (notification: NotificationItem) => {
-    if (!notification.isRead) markRead.mutate(notification.id);
+    if (!notification.isRead && notification.type !== "SCREENING_DISCUSSION_MESSAGE") markRead.mutate(notification.id);
     const destination = getNotificationDestination(notification, isAdmin);
     if (destination) navigate(destination);
   };
 
   return (
-    <DropdownMenu modal={false}>
+    <DropdownMenu modal={false} onOpenChange={open => { if (open) onOpen?.(); }}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative rounded-full text-slate-500 hover:bg-blue-50 hover:text-blue-600 dark:text-slate-400 dark:hover:bg-blue-950/20 dark:hover:text-blue-400" aria-label={t("Notifications")}>
+        <Button variant="ghost" size="icon" className="relative rounded-full text-slate-500 hover:bg-primary/15 hover:text-primary dark:text-slate-400 dark:hover:bg-primary/15 dark:hover:text-primary" aria-label={t("Notifications")}>
           <Bell className="h-5 w-5" />
           {unreadCount > 0 && <span className="absolute -right-1 -top-1 flex h-5 min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white ring-2 ring-white dark:ring-[#0f0f11]">{unreadCount > 99 ? "99+" : unreadCount}</span>}
         </Button>

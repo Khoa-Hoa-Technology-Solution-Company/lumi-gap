@@ -13,10 +13,6 @@ export const communityController = {
     res.json({ success: true, data: await communityService.facets(req.user?.sub, req.user?.role) });
   },
 
-  async recommendations(req: Request, res: Response) {
-    res.json({ success: true, data: await communityService.recommend(req.user!.sub) });
-  },
-
   async suggestions(req: Request, res: Response) {
     const { q, limit } = req.query as unknown as { q: string; limit: number };
     res.json({ success: true, data: await communityService.suggest(q, req.user?.sub, req.user?.role, limit) });
@@ -83,6 +79,14 @@ export const communityController = {
 
   async listMembers(req: Request, res: Response) {
     res.json({ success: true, data: await communityService.listMembers(req.params.id as string, req.user!.sub, req.user!.role) });
+  },
+
+  async restrictMember(req: Request, res: Response) {
+    res.status(201).json({ success: true, data: await communityService.restrictMember(req.params.id as string, req.params.userId as string, req.body, req.user!.sub, req.user!.role) });
+  },
+
+  async liftRestriction(req: Request, res: Response) {
+    res.json({ success: true, data: await communityService.liftRestriction(req.params.id as string, req.params.userId as string, req.params.restrictionId as string, req.user!.sub, req.user!.role) });
   },
 
   async updateMember(req: Request, res: Response) {

@@ -33,8 +33,9 @@ export const reportsApi = {
     await api.delete(API_ROUTES.reports.detail(id));
   },
 
-  async deleteBatch(ids: string[]): Promise<void> {
-    await api.delete(API_ROUTES.reports.list, { data: { ids } });
+  async deleteBatch(ids: string[]): Promise<{ deletedCount: number; retainedIds: string[] }> {
+    const res = await api.delete(API_ROUTES.reports.list, { data: { ids } });
+    return res.data.data;
   },
   async updateArtifactStatus(id: string, status: ResearchArtifactStatus): Promise<void> {
     await api.patch(`/reports/${id}/artifact-status`, { status });

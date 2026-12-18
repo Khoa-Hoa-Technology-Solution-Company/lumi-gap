@@ -10,77 +10,186 @@
   .account-settings-nav button { transition: none; }
 }
 
-@font-face {
-  font-family: "Source Sans 3";
-  font-style: normal;
-  font-weight: 200 900;
-  font-display: swap;
-  src: url("../assets/fonts/SourceSans3VF-Upright.woff2") format("woff2");
-}
-
-@font-face {
-  font-family: "Source Sans 3";
-  font-style: italic;
-  font-weight: 200 900;
-  font-display: swap;
-  src: url("../assets/fonts/SourceSans3VF-Italic.woff2") format("woff2");
-}
-
+/*
+ * LumiGap design tokens — "Modern Academic Minimalism".
+ * Page ground #F6F8FA with faint blurred color mists behind the content
+ * (components/layout/mist-background.tsx); surfaces are flat white cards.
+ * No purple, no gradients. Accents: blue (primary), teal (AI / grounded
+ * evidence), apricot (highlight), sage (support).
+ * Fonts are self-hosted through @fontsource (imported in main.tsx).
+ */
 @layer base {
   :root {
-    --forum-font: "Source Sans 3", "Segoe UI", Arial, sans-serif;
+    --app-font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    --display-font: "Inter Tight", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --mono-font: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --forum-font: var(--app-font);
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-right: env(safe-area-inset-right, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
     --safe-left: env(safe-area-inset-left, 0px);
-    /* The shared app bar includes its 1px bottom border. */
-  --app-header-height: calc(5rem + 1px);
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    /* The shared app top bar includes its 1px bottom border. */
+    --app-header-height: calc(3.25rem + 1px);
+    --app-sidebar-width: 240px;
+
+    /* shadcn colour tokens (HSL channels) */
+    --background: 210 29% 97%;
+    --foreground: 212 36% 9%;
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-    --primary: 221.2 83.2% 53.3%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
+    --card-foreground: 212 36% 9%;
+    --primary: 219 68% 52%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 206 26% 95%;
+    --secondary-foreground: 212 36% 9%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 221.2 83.2% 53.3%;
-    --radius: 0.5rem;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
+    --popover-foreground: 212 36% 9%;
+    --muted: 210 33% 96%;
+    --muted-foreground: 216 12% 46%;
+    --accent: 217 75% 95%;
+    --accent-foreground: 212 36% 9%;
+    --destructive: 349 62% 52%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 213 22% 92%;
+    --input: 212 18% 86%;
+    --ring: 219 68% 52%;
+    --radius: 0.75rem;
+
+    /* Extended palette */
+    --page: 210 29% 97%;
+    --surface-2: 210 33% 98%;
+    --surface-3: 206 26% 95%;
+    --border-strong: 212 18% 86%;
+    --foreground-2: 214 18% 28%;
+    --primary-soft: 217 75% 95%;
+    --teal: 174 70% 34%;
+    --teal-soft: 168 41% 93%;
+    --apricot: 24 72% 59%;
+    --apricot-soft: 27 80% 94%;
+    --sage: 144 26% 48%;
+    --sage-soft: 138 29% 93%;
+    --mark: 28 85% 89%;
+    --compare: 343 64% 66%;
+    --success: 163 79% 32%;
+    --warning: 44 75% 44%;
+    --info: 204 65% 48%;
+
+    /* Trend verdicts */
+    --verdict-rising: 163 79% 32%;
+    --verdict-saturated: 204 65% 48%;
+    --verdict-past-peak: 23 72% 56%;
+    --verdict-declining: 349 62% 55%;
+    --verdict-stable: 214 14% 58%;
+    --verdict-insufficient: 44 75% 44%;
+
+    /* Background mists */
+    --mist-1: 169 44% 83%;
+    --mist-2: 214 71% 89%;
+    --mist-3: 28 73% 87%;
+    --mist-opacity: 0.55;
+
+    /* Former glass material: now flat surfaces (names kept for existing callers) */
+    --glass-bg: 0 0% 100%;
+    --glass-bg-strong: 0 0% 100%;
+    --overlay-bg: 0 0% 100%;
+    --lumi-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23687384' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    --glass-border: 213 22% 92%;
+    --glass-edge: 0 0% 0% / 0;
+    --glass-highlight: 0 0% 100% / 0;
+    --glass-blur: 0px;
+    --glass-saturate: 100%;
+    --content-bg: 0 0% 100%;
+    --shadow-glass: 0 1px 2px rgb(15 23 32 / 0.04);
+    --shadow-float: 0 12px 32px -12px rgb(15 23 32 / 0.18), 0 2px 6px rgb(15 23 32 / 0.05);
+
+    /* Categorical chart palette (no purple) */
+    --chart-1: 219 68% 52%;
+    --chart-2: 174 70% 34%;
+    --chart-3: 24 72% 59%;
+    --chart-4: 144 26% 48%;
+    --chart-5: 343 64% 66%;
+    --chart-6: 214 14% 58%;
+
+    /* Shape */
+    --radius-md: 0.5rem;
+    --radius-lg: 0.875rem;
+    --radius-xl: 1.125rem;
+    --radius-pill: 9999px;
+
+    /* Motion */
+    --ease-spring: cubic-bezier(0.2, 0.65, 0.3, 1);
+    --ease-out-soft: cubic-bezier(0.2, 0.65, 0.3, 1);
+    --dur-fast: 150ms;
+    --dur-base: 200ms;
+    --dur-slow: 300ms;
+    --dur-page: 220ms;
   }
 
   .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-    --primary: 217.2 91.2% 59.8%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 217.2 91.2% 59.8%;
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
+    --background: 218 27% 6%;
+    --foreground: 210 31% 95%;
+    --card: 218 26% 8%;
+    --card-foreground: 210 31% 95%;
+    --primary: 218 100% 72%;
+    --primary-foreground: 218 27% 6%;
+    --secondary: 217 26% 14%;
+    --secondary-foreground: 210 31% 95%;
+    --popover: 218 26% 9%;
+    --popover-foreground: 210 31% 95%;
+    --muted: 219 26% 11%;
+    --muted-foreground: 214 16% 64%;
+    --accent: 218 50% 15%;
+    --accent-foreground: 210 31% 95%;
+    --destructive: 350 83% 64%;
+    --destructive-foreground: 218 27% 6%;
+    --border: 216 23% 17%;
+    --input: 215 20% 23%;
+    --ring: 218 100% 72%;
+
+    --page: 218 27% 6%;
+    --surface-2: 219 26% 11%;
+    --surface-3: 217 26% 14%;
+    --border-strong: 215 20% 23%;
+    --foreground-2: 213 20% 82%;
+    --primary-soft: 218 50% 15%;
+    --teal: 174 52% 54%;
+    --teal-soft: 171 40% 10%;
+    --apricot: 25 82% 72%;
+    --apricot-soft: 26 38% 12%;
+    --sage: 143 38% 66%;
+    --sage-soft: 145 35% 11%;
+    --mark: 30 50% 23%;
+    --compare: 343 76% 75%;
+    --success: 160 61% 53%;
+    --warning: 45 77% 60%;
+    --info: 205 82% 65%;
+
+    --verdict-rising: 160 61% 53%;
+    --verdict-saturated: 205 82% 65%;
+    --verdict-past-peak: 23 88% 67%;
+    --verdict-declining: 350 83% 70%;
+    --verdict-stable: 214 16% 64%;
+    --verdict-insufficient: 45 77% 60%;
+
+    --mist-1: 173 59% 15%;
+    --mist-2: 217 57% 18%;
+    --mist-3: 28 47% 15%;
+    --mist-opacity: 0.5;
+
+    --glass-bg: 218 26% 8%;
+    --glass-bg-strong: 218 26% 8%;
+    --overlay-bg: 218 26% 9%;
+    --lumi-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2393a0b1' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    --glass-border: 216 23% 17%;
+    --content-bg: 218 26% 8%;
+    --shadow-glass: 0 1px 2px rgb(0 0 0 / 0.3);
+    --shadow-float: 0 12px 32px -12px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.35);
+
+    --chart-1: 218 100% 72%;
+    --chart-2: 174 52% 54%;
+    --chart-3: 25 82% 72%;
+    --chart-4: 143 38% 66%;
+    --chart-5: 343 76% 75%;
+    --chart-6: 214 16% 55%;
   }
 }
 
@@ -102,7 +211,10 @@
   }
 
   body {
-    @apply min-h-screen bg-slate-50 text-foreground dark:bg-[#09090b];
+    @apply min-h-screen bg-background text-foreground;
+    font-family: var(--app-font);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     overflow-wrap: break-word;
     text-size-adjust: 100%;
     -webkit-text-size-adjust: 100%;
@@ -238,37 +350,39 @@
   .lumigap-toaster [data-sonner-toast][data-styled="true"] {
     width: min(22rem, calc(100vw - 2rem));
     padding: 0.75rem 1rem;
-    border-color: oklch(0.9 0.012 250);
-    border-radius: 0.75rem;
-    background: oklch(0.99 0.004 250);
+    border-color: hsl(var(--glass-border));
+    border-radius: 1.25rem;
+    background: hsl(var(--glass-bg-strong));
     color: oklch(0.2 0.025 255);
-    box-shadow: 0 10px 30px -16px oklch(0.2 0.03 255 / 35%);
+    box-shadow: var(--shadow-float), inset 0 1px 0 hsl(var(--glass-highlight));
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   }
 
   .lumigap-toaster [data-sonner-toast][data-type="success"] {
     border-color: oklch(0.88 0.07 155);
-    background: oklch(0.97 0.025 155);
+    background: oklch(0.97 0.025 155 / 82%);
   }
 
   .lumigap-toaster [data-sonner-toast][data-type="error"] {
     border-color: oklch(0.88 0.075 25);
-    background: oklch(0.97 0.025 25);
+    background: oklch(0.97 0.025 25 / 82%);
   }
 
   .lumigap-toaster [data-sonner-toast][data-type="warning"] {
     border-color: oklch(0.88 0.075 80);
-    background: oklch(0.97 0.03 80);
+    background: oklch(0.97 0.03 80 / 82%);
   }
 
   .lumigap-toaster [data-sonner-toast][data-type="info"] {
     border-color: oklch(0.88 0.065 245);
-    background: oklch(0.97 0.025 245);
+    background: oklch(0.97 0.025 245 / 82%);
   }
 
   .lumigap-toaster [data-title] {
     padding-right: 1.25rem;
     font-size: 0.875rem;
-    font-weight: 500;
+    font-weight: 600;
     line-height: 1.25rem;
   }
 
@@ -303,36 +417,36 @@
 
   .lumigap-toaster [data-button] {
     min-height: 2rem;
-    border-radius: 0.5rem;
+    border-radius: 9999px;
     font-size: 0.75rem;
-    font-weight: 500;
+    font-weight: 600;
   }
 
   .lumigap-toaster[data-sonner-theme="dark"] [data-sonner-toast][data-styled="true"] {
-    border-color: oklch(0.34 0.018 255);
-    background: oklch(0.18 0.018 255);
+    border-color: hsl(var(--glass-border));
+    background: hsl(var(--glass-bg-strong));
     color: oklch(0.95 0.008 255);
-    box-shadow: 0 12px 34px -16px oklch(0.02 0.01 255 / 65%);
+    box-shadow: var(--shadow-float), inset 0 1px 0 hsl(var(--glass-highlight));
   }
 
   .lumigap-toaster[data-sonner-theme="dark"] [data-sonner-toast][data-type="success"] {
     border-color: oklch(0.4 0.07 155);
-    background: oklch(0.23 0.04 155);
+    background: oklch(0.23 0.04 155 / 82%);
   }
 
   .lumigap-toaster[data-sonner-theme="dark"] [data-sonner-toast][data-type="error"] {
     border-color: oklch(0.4 0.08 25);
-    background: oklch(0.23 0.045 25);
+    background: oklch(0.23 0.045 25 / 82%);
   }
 
   .lumigap-toaster[data-sonner-theme="dark"] [data-sonner-toast][data-type="warning"] {
     border-color: oklch(0.43 0.075 80);
-    background: oklch(0.24 0.04 80);
+    background: oklch(0.24 0.04 80 / 82%);
   }
 
   .lumigap-toaster[data-sonner-theme="dark"] [data-sonner-toast][data-type="info"] {
     border-color: oklch(0.42 0.07 245);
-    background: oklch(0.23 0.04 245);
+    background: oklch(0.23 0.04 245 / 82%);
   }
 
   .lumigap-toaster[data-sonner-theme="dark"] [data-description] {
@@ -450,7 +564,7 @@
   .dark .forum-topic-filter-control:hover .forum-topic-filter-shell { border-color: var(--lumi-muted, #94a3b8); background: oklch(0.26 0.02 255); }
   .dark .forum-topic-filter-chevron { color: oklch(0.72 0.02 255); }
   @media (max-width: 639px) {
-    .forum-topic-toolbar-row { align-items: stretch; padding-left: 4rem !important; }
+    .forum-topic-toolbar-row { align-items: stretch; }
     .forum-topic-filter-group { width: auto; flex: 1 1 auto; }
     .forum-topic-filter-control { flex: 1 1 0; }
     .forum-topic-filter-control:first-child { flex-grow: 1.2; }
@@ -1221,19 +1335,26 @@
   .forum-detail-title { max-width: none; }
   .forum-detail-grid { max-width: 64rem; }
   .forum-conversation-workspace .forum-detail-grid { max-width: none; }
-  .forum-conversation-workspace .forum-thread-post { padding-block: 1rem; }
-  .forum-conversation-workspace .forum-post-actions { margin-top: 1rem; }
-  .forum-conversation-workspace .forum-topic-stats { padding-block: 1rem; }
+  /* Thread posts are cards (padding comes from the card classes); replies sit 12px apart. */
+  .forum-conversation-workspace .forum-thread-card--opening { margin-bottom: 0.25rem; }
+  .forum-conversation-workspace .forum-post-actions { margin-top: 1rem; justify-content: flex-start; gap: 0.5rem; }
+  /* One strip under the title: no rule above it, and no indent that used to align it with the post text. */
+  .forum-conversation-workspace .forum-topic-stats { border-top: 0; padding: 0.75rem 0 1rem; }
   .forum-conversation-workspace .forum-topic-stats-row { justify-content: flex-start; gap: 0.75rem 1rem; }
-  .forum-conversation-workspace .forum-topic-stats-metrics { gap: 1rem; }
-  .forum-conversation-workspace .forum-topic-stat { line-height: 1.15; font-size: 0.8125rem; text-align: center; }
+  .forum-conversation-workspace .forum-topic-stats-metrics { gap: 0; }
+  .forum-topic-stats-metrics > li + li::before { content: "·"; padding-inline: 0.5rem; color: hsl(var(--muted-foreground)); }
+  .forum-conversation-workspace .forum-topic-stat { line-height: 1.4; font-size: 0.875rem; text-align: left; }
   .forum-conversation-workspace .forum-topic-stat > svg { display: none; }
-  .forum-conversation-workspace .forum-topic-stat-value { display: block; font-size: 1.125rem; line-height: 1.25; font-weight: 500; color: hsl(var(--foreground)); }
+  .forum-conversation-workspace .forum-topic-stat-value { display: inline; font-size: inherit; line-height: inherit; font-weight: 600; color: hsl(var(--foreground)); }
+  .forum-replies-heading { margin-block: 1.25rem 0.25rem; font-size: 1.125rem; line-height: 1.4; font-weight: 600; color: hsl(var(--foreground)); }
+  .forum-thread-bottom-bar { margin-top: 0.5rem; }
   .forum-conversation-workspace .forum-topic-summary-button { margin-left: auto; }
-  .forum-conversation-workspace .forum-topic-stats-meta { font-size: 0.6875rem; margin-top: 0.5rem; }
+  .forum-conversation-workspace .forum-topic-stats-row { align-items: center; }
+  .forum-conversation-workspace .forum-topic-last-activity, .forum-conversation-workspace .forum-topic-reading-time { font-size: 0.8125rem; color: hsl(var(--muted-foreground)); }
   .forum-timeline-single-post { margin-block: 8px 1rem; margin-left: 5px; border-left: 4px solid var(--lumi-accent, #2563eb); border-radius: 2px; padding-left: 12px; }
   .forum-timeline-single-post .forum-timeline-position { position: static; }
-  .forum-thread-post .prose { line-height: 1.6; }
+  .forum-thread-post .prose { line-height: 1.75; overflow-wrap: anywhere; }
+  .forum-thread-post .prose p { margin-block: 0 0.75rem; line-height: 1.75; }
   .forum-directory-header { padding: 0 0.5rem 1.25rem; }
   .forum-directory-header h1 { font-size: 2rem; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; }
   @media (min-width: 640px) { .forum-directory-header h1 { font-size: 2.25rem; } }
@@ -1342,7 +1463,7 @@
   .forum-topics .forum-topic-head { font-size: 0.75rem; padding: 12px 16px; color: hsl(var(--muted-foreground)); }
 
   @media (max-width: 639px) {
-    .forum-directory-header { padding: 1rem 1rem 1rem 4rem; }
+    .forum-directory-header { padding: 1rem; }
     .forum-category-directory-table th { padding: 0.75rem; }
     .forum-category-directory-table th:last-child { width: 4.75rem; }
     .forum-category-directory-table td { padding: 1rem 0.75rem; }
@@ -1356,9 +1477,9 @@
     .forum-conversation-workspace .forum-topic-stats-metrics { display: flex; width: auto; gap: 0.75rem; }
     .forum-feed-workspace .forum-feed-content { padding: 0.5rem 0.5rem 3rem; }
     .forum-feed-workspace .forum-topics.forum-surface { border-radius: 0.75rem; padding-inline: 0; }
-    .forum-feed-content .forum-list-header { padding: 1rem 1rem 1.5rem 4rem; }
+    .forum-feed-content .forum-list-header { padding: 1rem 1rem 1.5rem; }
     .forum-category-workspace .forum-feed-content { padding-top: 0; }
-    .forum-category-workspace .forum-list-header { padding: 1rem 1rem 1rem 4rem; }
+    .forum-category-workspace .forum-list-header { padding: 1rem; }
     .forum-category-workspace .forum-list-header p { font-size: 0.875rem; }
     .forum-category-workspace .forum-category-topics.forum-surface { border-radius: 0.75rem; padding-inline: 0; }
     .forum-topics .forum-topic-toolbar-row { padding-left: 1rem !important; }
@@ -1413,3 +1534,175 @@
 @keyframes forum-citation-appear { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .forum-citation-preview { animation: none; } }
 .forum-inline-citation:hover { text-decoration: underline; }
+
+/* Global Loading & Navigation Motion Primitives */
+@keyframes lumi-indeterminate-slide {
+  0% { transform: translateX(-100%) scaleX(0.35); }
+  50% { transform: translateX(25%) scaleX(0.65); }
+  100% { transform: translateX(200%) scaleX(0.35); }
+}
+
+@keyframes lumi-content-fade-in {
+  from { opacity: 0.72; }
+  to { opacity: 1; }
+}
+
+.lumi-indeterminate-bar {
+  transform-origin: left center;
+  animation: lumi-indeterminate-slide 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.lumi-fade-in {
+  animation: lumi-content-fade-in 140ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lumi-indeterminate-bar,
+  .lumi-fade-in {
+    animation: none;
+  }
+}
+
+/* Background mists (components/layout/mist-background.tsx): three faint,
+   heavily blurred colour fields fixed behind the app. Flat colours, no gradients. */
+@layer components {
+  .lumi-mist {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    background: hsl(var(--page));
+  }
+  .lumi-mist-blob {
+    position: absolute;
+    border-radius: 9999px;
+    filter: blur(90px);
+    opacity: var(--mist-opacity);
+  }
+  .lumi-mist-blob--1 { width: 520px; height: 420px; top: -140px; right: -80px; background: hsl(var(--mist-1)); }
+  .lumi-mist-blob--2 { width: 480px; height: 380px; bottom: -160px; left: 120px; background: hsl(var(--mist-2)); }
+  .lumi-mist-blob--3 { width: 360px; height: 300px; top: 38%; right: 22%; background: hsl(var(--mist-3)); opacity: calc(var(--mist-opacity) * 0.7); }
+  @media (max-width: 900px) {
+    .lumi-mist-blob--1 { width: 320px; height: 260px; }
+    .lumi-mist-blob--2 { width: 300px; height: 240px; left: -60px; }
+    .lumi-mist-blob--3 { width: 220px; height: 200px; }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .lumi-mist-blob { display: none; }
+  }
+
+  /* The app shell is transparent so the mists show through. */
+  .lumi-glass-canvas { background: transparent; }
+
+  /* Kept as no-op hooks for older markup. */
+  .lumi-liquid-press { transition-property: color, background-color, border-color, box-shadow, opacity; }
+}
+
+/*
+ * View Transitions (utils/view-transition.ts): a short cross-fade of the page;
+ * the app chrome stays put.
+ */
+/* Named only while a transition runs: a named element is a backdrop root, which
+   would stop glass inside the page from blurring the ambient wallpaper. */
+html[data-view-transition] .app-route-content { view-transition-name: lumi-page; }
+html[data-view-transition] .lumi-app-header { view-transition-name: lumi-header; }
+
+::view-transition-group(lumi-header) { animation: none; }
+::view-transition-group(lumi-page) { animation: none; }
+::view-transition-old(root),
+::view-transition-new(root) { animation-duration: 260ms; }
+
+::view-transition-old(lumi-page) { animation: lumi-vt-out 140ms var(--ease-out-soft) both; }
+::view-transition-new(lumi-page) { animation: lumi-vt-in 200ms var(--ease-out-soft) both; }
+
+@keyframes lumi-vt-out { to { opacity: 0; } }
+@keyframes lumi-vt-in { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) { animation: none !important; }
+}
+
+/* ---------------------------------------------------------------------------
+ * Interaction polish: staggered reveals for menus and lists. Set
+ * `--stagger-index` (1, 2, 3...) on each `.lumi-stagger-item`.
+ * ------------------------------------------------------------------------- */
+@layer components {
+  .lumi-stagger-item {
+    animation: lumi-stagger-in var(--dur-slow, 420ms) var(--ease-spring) both;
+    animation-delay: calc(var(--stagger-index, 0) * 45ms);
+  }
+  @keyframes lumi-stagger-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.985); }
+    to { opacity: 1; transform: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lumi-stagger-item { animation: none; }
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Disclosure (<details>/<summary>): the browser's ▶ triangle is replaced by a
+ * themed chevron that turns smoothly when the section opens.
+ * Opt out with `data-marker="none"` on the <summary>.
+ * ------------------------------------------------------------------------- */
+@layer base {
+  summary { cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  :where(summary:not([data-marker="none"]):not(:has(svg[class*="chevron"])))::before {
+    content: "";
+    display: inline-block;
+    flex-shrink: 0;
+    width: 1em;
+    height: 1em;
+    margin-inline-end: 0.4em;
+    vertical-align: -0.14em;
+    background-color: currentColor;
+    opacity: 0.55;
+    -webkit-mask: var(--lumi-chevron-mask) center / contain no-repeat;
+    mask: var(--lumi-chevron-mask) center / contain no-repeat;
+    transition: transform var(--dur-base, 240ms) var(--ease-spring), opacity var(--dur-fast, 160ms) ease-out;
+  }
+  :where(details[open] > summary:not([data-marker="none"]))::before { transform: rotate(90deg); opacity: 0.85; }
+  :where(summary:hover)::before { opacity: 0.85; }
+  :root {
+    --lumi-chevron-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 6 6 6-6 6'/%3E%3C/svg%3E");
+  }
+  @media (prefers-reduced-motion: reduce) {
+    summary::before { transition: none; }
+  }
+}
+.academic-faq-list summary::before,
+.project-directory-invitations > summary::before { display: none; }
+
+/* Theme switch: the new theme is revealed by a growing circle (see theme-toggle.tsx). */
+html[data-theme-transition]::view-transition-old(root),
+html[data-theme-transition]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html[data-theme-transition]::view-transition-new(root) { z-index: 2147483646; }
+
+/* ---------------------------------------------------------------------------
+ * Micro-interactions shared by every page.
+ * ------------------------------------------------------------------------- */
+@layer base {
+  html { -webkit-tap-highlight-color: transparent; }
+  /* Plain <button>s (not the shadcn Button) get the same soft press feedback. */
+  :where(button:not(:disabled), [role="button"]:not([aria-disabled="true"])) {
+    transition-property: color, background-color, border-color, box-shadow, opacity, scale;
+    transition-duration: var(--dur-fast, 160ms);
+    transition-timing-function: var(--ease-spring);
+  }
+  /* Skip controls that already define their own press (shadcn Button: active:scale-*, lumi-liquid-press). */
+  :where(button:not(:disabled):not([class*="active:scale"]):not(.lumi-liquid-press), [role="button"]:not([aria-disabled="true"]):not([class*="active:scale"])):active { scale: 0.97; }
+  :where(a, button, summary, [role="button"], [tabindex]):focus-visible {
+    outline: 2px solid hsl(var(--ring) / 0.7);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :where(button, [role="button"]):active { scale: none; }
+  }
+}

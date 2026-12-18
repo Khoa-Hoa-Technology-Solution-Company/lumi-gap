@@ -31,6 +31,9 @@ export interface PapersListParams {
   fieldIds?: string[];
   subfieldIds?: string[];
   topicIds?: string[];
+  keywordIds?: string[];
+  /** Admin-curated tags (paper_tags), CSV of UUIDs. */
+  tagIds?: string[];
   sort?: SearchSortKey;
 }
 
@@ -39,6 +42,8 @@ export const papersApi = {
     // Encode array filters consistently for both keyword and semantic routes.
     const { paperKind, ...rest } = params;
     const query: Record<string, unknown> = { ...rest };
+    // The API rejects an empty q; a filter-only browse simply omits it.
+    if (typeof query.q === "string" && !query.q.trim()) delete query.q;
     if (paperKind && paperKind.length > 0) {
       query.paperKind = paperKind.join(",");
     }
@@ -57,6 +62,8 @@ export const papersApi = {
       "fieldIds",
       "subfieldIds",
       "topicIds",
+      "keywordIds",
+      "tagIds",
     ];
     for (const key of csvKeys) {
       const value = params[key];
@@ -85,13 +92,23 @@ export const papersApi = {
     const res = await api.get(API_ROUTES.papers.translationCapabilities);
     return res.data.data;
   },
-  async references(id: string): Promise<{ references: PaperRef[]; totalReferenced: number; inCorpus: number }> {
+  async references(id: string): Promise<{ references: PaperRef[]; totalReferenced?: number; inCorpus: number }> {
     const res = await api.get(`/papers/${id}/references`);
-    return res.data.data || { references: [], totalReferenced: 0, inCorpus: 0 };
+    const data = res.data.data;
+    // `data` is the array of indexed works; `meta.totalReferenced` is how many works the source lists.
+    if (Array.isArray(data)) {
+      const total = res.data.meta?.totalReferenced;
+      return { references: data, inCorpus: data.length, totalReferenced: typeof total === "number" ? total : undefined };
+    }
+    if (!Array.isArray(data?.references)) throw new Error("Dữ liệu tài liệu trích dẫn không hợp lệ.");
+    return data;
   },
-  async related(id: string): Promise<{ relatedWorks: PaperRef[]; totalRelated: number; inCorpus: number }> {
+  async related(id: string): Promise<{ relatedWorks: PaperRef[]; totalRelated?: number; inCorpus: number }> {
     const res = await api.get(`/papers/${id}/related`);
-    return res.data.data || { relatedWorks: [], totalRelated: 0, inCorpus: 0 };
+    const data = res.data.data;
+    if (Array.isArray(data)) return { relatedWorks: data, inCorpus: data.length };
+    if (!Array.isArray(data?.relatedWorks)) throw new Error("Dữ liệu bài báo liên quan không hợp lệ.");
+    return data;
   },
   async getFormatPresets(): Promise<Array<{ name: string; description: string; source_url?: string }>> {
     const res = await api.get("/papers/format-presets");

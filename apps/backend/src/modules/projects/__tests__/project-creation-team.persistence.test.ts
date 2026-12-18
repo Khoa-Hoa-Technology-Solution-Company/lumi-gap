@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
 import { getPrisma } from "../../../infrastructure/database/prisma.js";
 import { projectService } from "../project.service.js";
 import { hashOpaqueToken } from "../../auth/token.service.js";
@@ -61,6 +62,27 @@ describe.skipIf(!isolated).sequential("project creation and team integration (di
     const incomplete = await person("incomplete", "RESEARCHER", false), key = crypto.randomUUID();
     await expect(projectService.createProject({ title: "Not allowed", idempotencyKey: key }, incomplete)).rejects.toMatchObject({ code: "ONBOARDING_REQUIRED" });
     expect(await db.project.count({ where: { creationKey: key } })).toBe(0);
+  });
+
+  it("creates private projects even when older clients request public visibility", async () => {
+    for (const visibility of ["PUBLIC", "PUBLIC_SUMMARY", "INVITE_ONLY"] as const) {
+      const row = await projectService.createProject({ title: `Private by policy ${marker}`, visibility, idempotencyKey: crypto.randomUUID() }, owner);
+      projects.push(row._id);
+      expect(row).toMatchObject({ visibility: "PRIVATE", mentorshipDiscovery: "CLOSED" });
+      expect((await db.project.findUniqueOrThrow({ where: { id: row._id } })).visibility).toBe("PRIVATE");
+      await expect(projectService.getProjectById(row._id, outsider)).rejects.toMatchObject({ statusCode: 404 });
+    }
+  });
+
+  it("recovers an old public creation fingerprint without creating another project or altering its visibility", async () => {
+    const request = { title: `Legacy retry ${marker}`, idempotencyKey: crypto.randomUUID() };
+    const row = await projectService.createProject(request, owner); projects.push(row._id);
+    const legacyHash = createHash("sha256").update(JSON.stringify({ title: request.title, description: null, researchAreas: [], approach: "UNDECIDED", status: "PLANNING", visibility: "PUBLIC" })).digest("hex");
+    await db.project.update({ where: { id: row._id }, data: { visibility: "PUBLIC", creationRequestHash: legacyHash } });
+    const retried = await projectService.createProject({ ...request, visibility: "PRIVATE" }, owner);
+    expect(retried).toMatchObject({ _id: row._id, visibility: "PUBLIC" });
+    expect(await db.project.count({ where: { creationKey: request.idempotencyKey, createdById: owner } })).toBe(1);
+    await expect(projectService.createProject({ ...request, title: "Different request" }, owner)).rejects.toMatchObject({ statusCode: 409 });
   });
 
   it("enforces owner-only mutations and prevents an orphaned project", async () => {
@@ -195,7 +217,9 @@ describe.skipIf(!isolated).sequential("project creation and team integration (di
     const discovered = await projectMentorshipService.discovery(lecturer, { q: marker });
     const item = discovered.items.find(item => item.id === row._id);
     expect(item).toMatchObject({ summary: "Approved mentor discovery summary", expertise: ["Study design"] });
-    expect(Object.keys(item!).sort()).toEqual(["discovery", "expertise", "id", "researchField", "stage", "summary", "title"].sort());
+    // The approved brief plus aggregate counts only: no member names, e-mails or private project fields.
+    expect(Object.keys(item!).sort()).toEqual(["availableRoles", "discovery", "expertise", "id", "mentoringNeeds", "methodologies", "researchAreas", "researchField", "sharedProfileCount", "stage", "summary", "teamMemberCount", "title"].sort());
+    expect(typeof item!.teamMemberCount).toBe("number"); expect(typeof item!.sharedProfileCount).toBe("number");
     expect(await db.projectMember.count({ where: { projectId: row._id, userId: lecturer } })).toBe(0);
     await expect(projectService.getProjectById(row._id, lecturer)).rejects.toMatchObject({ statusCode: 404 });
   });
@@ -226,7 +250,7 @@ describe.skipIf(!isolated).sequential("project creation and team integration (di
     await expect(reportService.getById(member, report.id)).rejects.toMatchObject({ statusCode: 404 });
     await expect(literatureService.detail(corpus.id, member)).rejects.toMatchObject({ statusCode: 403 });
     await expect(workspaceService.get(workspace.id, member, "researcher")).rejects.toMatchObject({ statusCode: 404 });
-    await expect(projectService.deleteProject(row._id, owner)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(projectService.permanentDeleteProject(row._id, owner)).rejects.toMatchObject({ statusCode: 409 });
     expect(await db.report.count({ where: { id: report.id } })).toBe(1);
   });
 
@@ -255,13 +279,26 @@ describe.skipIf(!isolated).sequential("project creation and team integration (di
     expect(await db.project.count({ where: { createdById: owner, creationKey: request.idempotencyKey } })).toBe(1);
   });
 
-  it("protects a sole owner's research drafts and records empty-project deletion", async () => {
+  it("soft-deletes projects into 30-day trash while preserving records and allowing owner restore", async () => {
     const draft = await project();
     await workspaceService.create({ projectId: draft._id, name: "Academic draft" }, owner, "researcher");
-    await expect(projectService.deleteProject(draft._id, owner)).rejects.toMatchObject({ statusCode: 409 });
-    const empty = await project();
-    await projectService.deleteProject(empty._id, owner);
-    expect(await db.project.count({ where: { id: empty._id } })).toBe(0);
-    expect(await db.auditLog.count({ where: { targetRecordId: empty._id, actionName: "PROJECT_DELETED" } })).toBe(1);
+    const softDeleted = await projectService.deleteProject(draft._id, owner);
+    expect(softDeleted.softDeleted).toBe(true);
+    expect(softDeleted.retentionDays).toBe(30);
+    await expect(projectService.permanentDeleteProject(draft._id, owner)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(projectService.getProjectById(draft._id, owner)).rejects.toMatchObject({ statusCode: 404 });
+    const trashed = await projectService.listTrashedProjects(owner);
+    expect(trashed.some(item => item._id === draft._id)).toBe(true);
+
+    const restored = await projectService.restoreProject(draft._id, owner);
+    expect(restored._id).toBe(draft._id);
+    expect(await db.draftWorkspace.count({ where: { projectId: draft._id } })).toBe(1);
+
+    const aged = await project();
+    await projectService.deleteProject(aged._id, owner);
+    await db.project.update({ where: { id: aged._id }, data: { deletedAt: new Date(Date.now() - 31 * 86400000), purgeAt: new Date(Date.now() - 86400000) } });
+    await projectService.permanentDeleteProject(aged._id, owner);
+    expect(await db.project.count({ where: { id: aged._id } })).toBe(0);
+    expect(await db.auditLog.count({ where: { targetRecordId: aged._id, actionName: "PROJECT_PERMANENTLY_DELETED" } })).toBe(1);
   });
 });

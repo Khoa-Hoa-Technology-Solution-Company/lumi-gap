@@ -30,6 +30,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
@@ -41,13 +43,22 @@ dependencies:
   freezed_annotation: ^3.1.0
   json_annotation: ^4.12.0
   url_launcher: ^6.3.2
-  flutter_markdown: ^0.7.7+1
+  flutter_markdown_plus: ^1.0.12
+  markdown: ^7.3.1
+  flutter_web_auth_2: ^5.1.0
+  crypto: ^3.0.8
+  firebase_core: ^5.2.0
+  firebase_messaging: ^17.1.0
+  flutter_svg: ^2.5.1
   fl_chart: ^1.2.0
-  intl: ^0.20.3
+  intl: ^0.20.2
   file_picker: 8.1.4
 
   meta: any
   riverpod: any
+  lucide_icons_flutter: ^4.0.5
+  qr_flutter: 4.1.0
+  gal: 3.0.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -76,6 +87,22 @@ flutter:
 
   assets:
     - assets/ranking/
+    - assets/branding/
+
+  fonts:
+    - family: SourceSans3
+      fonts:
+        - asset: assets/fonts/SourceSans3-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/SourceSans3-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/SourceSans3-Semibold.ttf
+          weight: 600
+        - asset: assets/fonts/SourceSans3-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/SourceSans3-It.ttf
+          weight: 400
+          style: italic
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

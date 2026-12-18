@@ -83,6 +83,30 @@ function makeDeps(overrides: Partial<Parameters<typeof createPipelineStatusServi
 }
 
 describe("pipeline status service", () => {
+  it("expects the forecast heartbeat only when its scheduler exists or a heartbeat has been seen", async () => {
+    const getHeartbeats = vi.fn().mockResolvedValue([]);
+    const hasForecastSchedule = vi.fn().mockResolvedValue(false);
+    const service = createPipelineStatusService(makeDeps({ heartbeatRepository: { getHeartbeats }, hasForecastSchedule }));
+    const forecastWorker = (status: Awaited<ReturnType<typeof service.getStatus>>) =>
+      status.workers.heartbeats.find((worker) => worker.workerName === "worker:trend-forecast");
+
+    const initial = await service.getStatus();
+    expect(forecastWorker(initial)).toBeUndefined();
+
+    getHeartbeats.mockResolvedValueOnce([{
+      workerName: "worker:trend-forecast", queueName: "trend-forecast", hostname: "devbox", pid: 1003,
+      startedAt: now.toISOString(), lastSeenAt: now.toISOString(),
+    }]);
+    const started = await service.getStatus();
+    expect(forecastWorker(started)).toMatchObject({ queueName: "trend-forecast", status: "alive" });
+    expect(started.workers.expected).toBe(initial.workers.expected + 1);
+
+    hasForecastSchedule.mockResolvedValue(true);
+    const lost = await service.getStatus();
+    expect(forecastWorker(lost)).toMatchObject({ queueName: "trend-forecast", status: "missing" });
+    expect(lost.workers.missing).toBe(initial.workers.missing + 1);
+  });
+
   it("combines queue, corpus, stale, sync, and recommendation data", async () => {
     const service = createPipelineStatusService(makeDeps());
 
@@ -110,10 +134,10 @@ describe("pipeline status service", () => {
       timestamp: "2026-07-13T04:00:00.000Z",
     });
     expect(status.workers).toMatchObject({
-      expected: 10,
+      expected: 12,
       alive: 1,
       stale: 1,
-      missing: 8,
+      missing: 10,
     });
     expect(status.workers.heartbeats[0]).toMatchObject({
       workerName: "worker:report",
@@ -195,10 +219,10 @@ describe("pipeline status service", () => {
     const status = await service.getStatus();
 
     expect(status.workers).toMatchObject({
-      expected: 10,
+      expected: 12,
       alive: 0,
       stale: 0,
-      missing: 10,
+      missing: 12,
     });
     expect(status.recommendations.map((r) => r.title)).toContain("Worker heartbeat missing or stale");
   });

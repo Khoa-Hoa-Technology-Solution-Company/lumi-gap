@@ -1,31 +1,26 @@
 /*
  * Shared palette for the Community area (forum + communities).
  * Values mirror the Projects workspace palette (features/projects/project-workspace.css) but live in their own
- * scope so neither area depends on the other. The global shadcn tokens in globals.css are intentionally untouched.
+ * scope so neither area depends on the other. LumiGlass: surfaces use the glass content token and the accent follows
+ * the app primary, so the shell stays transparent over the ambient wallpaper.
  */
 .lumi-surface {
-  --lumi-surface: #ffffff;
-  --lumi-soft: #f8fafc;
-  --lumi-line: #e2e8f0;
-  --lumi-accent: #2563eb;
-  --lumi-accent-hover: #1d4ed8;
-  --lumi-accent-active: #1e40af;
-  --lumi-accent-foreground: #ffffff;
-  --lumi-muted: #64748b;
-  background: var(--lumi-surface);
+  --lumi-surface: hsl(var(--content-bg));
+  --lumi-soft: hsl(var(--muted) / 0.7);
+  --lumi-line: hsl(var(--border));
+  --lumi-accent: hsl(var(--primary));
+  --lumi-accent-hover: color-mix(in srgb, hsl(var(--primary)) 86%, black);
+  --lumi-accent-active: color-mix(in srgb, hsl(var(--primary)) 74%, black);
+  --lumi-accent-foreground: hsl(var(--primary-foreground));
+  --lumi-muted: hsl(var(--muted-foreground));
+  background: transparent;
   color: hsl(var(--foreground));
   font-family: var(--forum-font);
 }
 
 .dark .lumi-surface {
-  --lumi-surface: #0b1120;
-  --lumi-soft: #131c31;
-  --lumi-line: #1e293b;
-  --lumi-accent: #60a5fa;
-  --lumi-accent-hover: #93c5fd;
-  --lumi-accent-active: #3b82f6;
-  --lumi-accent-foreground: #0b1120;
-  --lumi-muted: #94a3b8;
+  --lumi-accent-hover: color-mix(in srgb, hsl(var(--primary)) 80%, white);
+  --lumi-accent-active: color-mix(in srgb, hsl(var(--primary)) 85%, black);
 }
 
 /* Page titles in the Community area share one scale. */

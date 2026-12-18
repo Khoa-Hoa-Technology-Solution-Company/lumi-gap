@@ -1,7 +1,8 @@
 import { env } from "../../config/env.js";
-import { geminiClient } from "../llm/gemini.client.js";
+import { geminiClient, LlmKeysUnavailableError, LlmQuotaError } from "../llm/gemini.client.js";
 import { logger } from "../../infrastructure/logger.js";
 import { AppError } from "../../common/exceptions/app-error.js";
+import { apiKeyPoolSpreads, msUntilApiKeyReady, type EmbeddingKeyPurpose } from "../api-keys/api-key-pool.js";
 import type { EmbeddingProvider } from "./embedding.provider.js";
 
 /** True when an error looks like an expired/invalid Gemini API key. */
@@ -21,6 +22,19 @@ function isQuotaExhausted(err: unknown): boolean {
   );
 }
 
+/** The free tier's 100 requests per minute clear by themselves, unlike a daily quota. */
+function isPerMinuteLimit(err: unknown): boolean {
+  const msg = String(err instanceof Error ? err.message : err).toLowerCase();
+  return msg.includes("perminute") && !msg.includes("perday");
+}
+
+/** The wait Gemini asks for, as `"retryDelay":"35s"` or "Please retry in 34.5s". */
+function retryDelayMs(err: unknown): number {
+  const msg = String(err instanceof Error ? err.message : err).toLowerCase();
+  const seconds = Number(/retry(?:delay| in)\W*(\d+(?:\.\d+)?)s/.exec(msg)?.[1] ?? 0);
+  return seconds > 0 ? Math.ceil(seconds) * 1000 + 1000 : 0;
+}
+
 /**
  * Gemini embedding provider. Uses `gemini-embedding-2` by default.
  *
@@ -30,7 +44,7 @@ function isQuotaExhausted(err: unknown): boolean {
  * text individually in small concurrent waves. The real throughput limit is the
  * Gemini free-tier RPM, not the request count — handled by retry/backoff below.
  */
-const EMBED_CONCURRENCY = 3; // small waves to stay under free-tier RPM
+const EMBED_CONCURRENCY = Math.max(1, env.GEMINI_EMBED_CONCURRENCY ?? 3); // small waves to stay under the RPM
 const MAX_RETRIES = 4;
 const EMBED_REQUEST_TIMEOUT_MS = 15_000;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -51,41 +65,48 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
   readonly modelVersion = env.GEMINI_EMBEDDING_VERSION;
   readonly dimensions = env.GEMINI_EMBEDDING_DIMENSIONS;
 
+  constructor(private readonly purpose: EmbeddingKeyPurpose = "EMBED") {}
+
   async embed(text: string): Promise<number[]> {
     return this.embedWithRetry(text, 1);
   }
 
   /** Single embedding with exponential-backoff retry on 429/503 (free-tier
-   *  rate limits and transient server errors). */
-  private async embedWithRetry(text: string, attempt: number): Promise<number[]> {
+   *  rate limits and transient server errors). Only a batch may wait out the
+   *  per-minute limit: a search must fail fast and fall back to text retrieval. */
+  private async embedWithRetry(text: string, attempt: number, waitOutMinuteLimit = false): Promise<number[]> {
     try {
       const res = await withEmbedTimeout(
         geminiClient.models.embedContent({
           model: this.modelName,
           contents: text,
           config: { outputDimensionality: this.dimensions },
-        }),
+        }, this.purpose),
       );
       return this.validateVec(res.embeddings?.[0]?.values);
     } catch (err) {
       const status = (err as { status?: number }).status;
-      if (status === 429 && isQuotaExhausted(err)) {
-        logger.warn({ status }, "gemini embed quota exhausted; failing fast");
+      if (status === 429 && isQuotaExhausted(err) && !(waitOutMinuteLimit && isPerMinuteLimit(err))) {
+        logger.warn({ status, purpose: this.purpose }, "gemini embed quota exhausted; failing fast");
+        if (this.purpose === "KNOWLEDGE_EMBED") {
+          throw new LlmQuotaError("Knowledge embeddings quota exhausted on every available key (dedicated and shared). Check Admin → API Keys.");
+        }
         throw AppError.serviceUnavailable("AI embedding quota exhausted. Retry later or use fallback retrieval.");
       }
       if ((status === 429 || status === 503) && attempt <= MAX_RETRIES) {
-        const backoff = 3000 * 2 ** (attempt - 1); // 3s, 6s, 12s, 24s
-        logger.warn({ status, attempt, backoffMs: backoff }, "gemini embed rate-limited — retrying");
+        // With a spread key pool the error means every key is resting: wait only until the first one is ready.
+        const backoff = apiKeyPoolSpreads() && status === 429
+          ? Math.max(1000, Math.min(msUntilApiKeyReady("GEMINI", this.purpose) + 500, retryDelayMs(err) || 60_000))
+          : Math.max(3000 * 2 ** (attempt - 1), retryDelayMs(err)); // 3s, 6s, 12s, 24s
+        logger.warn({ status, attempt, backoffMs: backoff, purpose: this.purpose }, "gemini embed rate-limited — retrying");
         await sleep(backoff);
-        return this.embedWithRetry(text, attempt + 1);
+        return this.embedWithRetry(text, attempt + 1, waitOutMinuteLimit);
       }
       // Expired/invalid key is a server config problem, not the caller's fault —
       // surface an actionable 503 (raw error stays in the log, never the client).
       if (isApiKeyError(err)) {
         logger.error({ err }, "gemini API key appears expired/invalid");
-        throw AppError.serviceUnavailable(
-          "AI service is unavailable (Gemini API key expired or invalid). Check GEMINI_API_KEY.",
-        );
+        throw new LlmKeysUnavailableError();
       }
       throw err;
     }
@@ -98,7 +119,7 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
     const out: number[][] = new Array(texts.length);
     for (let i = 0; i < texts.length; i += EMBED_CONCURRENCY) {
       const slice = texts.slice(i, i + EMBED_CONCURRENCY);
-      const vecs = await Promise.all(slice.map((t) => this.embed(t)));
+      const vecs = await Promise.all(slice.map((t) => this.embedWithRetry(t, 1, true)));
       vecs.forEach((v, j) => (out[i + j] = v));
     }
     return out;

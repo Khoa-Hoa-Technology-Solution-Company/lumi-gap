@@ -1,4 +1,4 @@
-import type { Community, CommunityFacet, CommunityInput, CommunityPublicMember, CommunityRecommendation, CommunityRelatedGap, CommunityRelatedPaper, CommunitySort, CommunityMember, CommunityReviewInput, CommunityStatus, CommunitySummary, CommunitySuggestion, ForumNotificationLevel, ForumPostType, ForumReportReason, ForumReportStatus, ForumResearchContext, ForumSort } from "@trend/shared-types";
+import type { Community, CommunityFacet, CommunityRestrictionType, CommunityInput, CommunityPublicMember, CommunityRelatedGap, CommunityRelatedPaper, CommunitySort, CommunityMember, CommunityReviewInput, CommunityStatus, CommunitySummary, CommunitySuggestion, ForumNotificationLevel, ForumPostType, ForumReportReason, ForumReportStatus, ForumResearchContext, ForumSort } from "@trend/shared-types";
 import { API_ROUTES } from "@/constants";
 import { api } from "@/services/api-client";
 
@@ -31,7 +31,8 @@ export type ForumPostView = {
   linkedProject?: { id: string; title: string };
   references: ForumReferenceView[]; author: ForumAuthorView;
   reactionCounts?: Record<ForumReactionName, number>; viewerReactions?: ForumReactionName[]; reactionUsers?: Partial<Record<ForumReactionName, ForumReactionUser[]>>;
-  community?: { id: string; name: string; slug: string }; createdAt: string; updatedAt?: string;
+  community?: { id: string; name: string; slug: string }; researchCommunity?: { id: string; name: string; slug: string };
+  createdAt: string; updatedAt?: string;
 };
 export type ForumCommentView = {
   id: string; postId: string; postNumber?: number; content: string; voteScore: number; viewerVote: -1 | 0 | 1;
@@ -57,12 +58,12 @@ export type CommunityMemberView = CommunityMember;
 export type CommunityListParams = { status?: CommunityStatus; q?: string; field?: string; sort?: CommunitySort; scope?: "all" | "mine"; page?: number; pageSize?: number };
 export type CommunityPage = { items: CommunityView[]; page: number; totalPages: number; total: number };
 export type ForumPostInput = {
-  type: ForumPostType; title: string; content: string; communityId: string; tags: string[];
+  type: ForumPostType; title: string; content: string; communityId: string; researchCommunityId?: string; tags: string[];
   linkedPaperId?: string; linkedResearchGapId?: string; linkedProjectId?: string; references?: ForumReferenceView[];
 };
 export type ForumPostFilters = {
-  page?: number; pageSize?: number; query?: string; category?: string; communityId?: string; type?: ForumPostType;
-  tag?: string; sort?: ForumSort; linkedPaperId?: string; linkedResearchGapId?: string; includeModerated?: boolean;
+  page?: number; pageSize?: number; query?: string; category?: string; communityId?: string; researchCommunityId?: string; type?: ForumPostType;
+  tag?: string; topic?: string; sort?: ForumSort; linkedPaperId?: string; linkedResearchGapId?: string; includeModerated?: boolean;
 };
 export type ForumReportView = {
   requiresAdminReview?: boolean;
@@ -72,7 +73,7 @@ export type ForumReportView = {
   moderationNote?: string; createdAt: string; reviewedAt?: string; version: number;
 };
 export type ForumModerationActionView = {
-  id: string; action: string; reason?: string; actor: { id: string; fullName: string };
+  id: string; action: string; reason?: string; actor: { id: string; fullName: string; system?: boolean };
   community?: { id: string; name: string; slug: string }; targetType: "post" | "comment" | "report";
   targetId: string; createdAt: string;
 };
@@ -83,7 +84,7 @@ export type ForumQueueReport = {
   communityId?: string | null; version: number; createdAt: string; assignedToId?: string | null;
   claimExpiresAt?: string | null; contentSnapshot?: { title?: string; body?: string } | null;
 };
-export type ForumQueueAction = "DISMISS_REPORT" | "ESCALATE_REPORT" | "HIDE_CONTENT" | "RESTORE_CONTENT" | "REMOVE_CONTENT" | "LOCK_THREAD" | "UNLOCK_THREAD" | "PIN_THREAD" | "UNPIN_THREAD" | "MOVE_THREAD" | "RESTRICT_USER" | "LIFT_RESTRICTION";
+export type ForumQueueAction = "DISMISS_REPORT" | "ESCALATE_REPORT" | "HIDE_CONTENT" | "RESTORE_CONTENT" | "KEEP_HIDDEN" | "REMOVE_CONTENT" | "LOCK_THREAD" | "UNLOCK_THREAD" | "PIN_THREAD" | "UNPIN_THREAD" | "MOVE_THREAD" | "RESTRICT_USER" | "LIFT_RESTRICTION";
 export type ForumRestrictionView = { id: string; userId: string; user?: { id: string; fullName: string }; scope: string; communityId?: string | null; restrictionType: string; reason: string; expiresAt?: string | null; revokedAt?: string | null; createdAt: string };
 export type ForumAppealView = { id: string; reason: string; status: "SUBMITTED" | "UPHELD" | "OVERTURNED"; submittedAt: string; decisionReason?: string | null; appellant?: { id: string; fullName: string }; action?: { action: string; reason?: string | null; postId?: string | null; commentId?: string | null; actorId: string } };
 export type ForumMyAction = { id: string; action: string; reason?: string | null; createdAt: string; postId?: string | null; commentId?: string | null; canAppeal: boolean; deadline: string; appeal?: Pick<ForumAppealView, "id" | "status" | "reason" | "decisionReason" | "submittedAt"> | null };
@@ -108,6 +109,12 @@ function normalizeResearchContext(value: unknown): { id: string; title: string; 
   const row = record(value); const contextId = id(row); if (!contextId) return undefined;
   return { id: contextId, title: text(row.title) ?? "", topic: text(row.topic), doi: text(row.doi), publicationYear: typeof row.publicationYear === "number" ? row.publicationYear : undefined, validationStatus: text(row.validationStatus), status: text(row.status) };
 }
+function normalizeResearchCommunity(value: unknown): ForumPostView["researchCommunity"] {
+  const row = record(value); const communityId = id(row); if (!communityId) return undefined;
+  return { id: communityId, name: text(row.name) ?? "Community", slug: text(row.slug) ?? communityId };
+}
+/** Shared with the "For you" feed, which returns posts in the same list shape. */
+export function normalizeForumPost(value: unknown): ForumPostView { return normalizePost(value); }
 function normalizePost(value: unknown): ForumPostView {
   const row = record(value); const community = record(row.community ?? row.communityId); const author = row.author ?? row.authorId;
   const rawType = String(row.type ?? "DISCUSSION").toUpperCase();
@@ -124,6 +131,7 @@ function normalizePost(value: unknown): ForumPostView {
     references: Array.isArray(row.references) ? row.references.map(normalizeReference) : [], author: normalizeAuthor(author),
     reactionCounts: normalizeReactionCounts(row.reactionCounts), viewerReactions: normalizeReactionList(row.viewerReactions), reactionUsers: normalizeReactionUsers(row.reactionUsers),
     community: row.communityId || row.community ? { id: id(community), name: text(community.name) ?? "Community", slug: text(community.slug) ?? id(community) } : undefined,
+    researchCommunity: normalizeResearchCommunity(row.researchCommunity),
     notificationLevel: ["WATCHING", "TRACKING", "NORMAL", "MUTED"].includes(String(row.notificationLevel)) ? row.notificationLevel as ForumNotificationLevel : row.isFollowing === true ? "WATCHING" : "NORMAL",
     likeCount: typeof row.likeCount === "number" ? row.likeCount : undefined,
     readingTimeMinutes: typeof row.readingTimeMinutes === "number" ? row.readingTimeMinutes : undefined,
@@ -170,6 +178,8 @@ function normalizeReactionUsers(value: unknown): Partial<Record<ForumReactionNam
   for (const reaction of REACTION_NAMES) { const users = row[reaction]; if (Array.isArray(users)) result[reaction] = users.map((item) => { const user = record(item); return { id: id(user), fullName: text(user.fullName) ?? "Researcher", avatarUrl: text(user.avatarUrl) }; }); }
   return result;
 }
+/** Shared with the "For you" community suggestions, which return communities in the same list shape. */
+export function normalizeForumCommunity(value: unknown): CommunityView { return normalizeCommunity(value); }
 function normalizeCommunity(value: unknown): CommunityView {
   const row = record(value);
   const moderators = Array.isArray(row.moderators) ? row.moderators.map((value) => { const moderator = record(value); return { id: id(moderator), fullName: text(moderator.fullName) ?? "", avatarUrl: text(moderator.avatarUrl) }; }) : undefined;
@@ -178,18 +188,17 @@ function normalizeCommunity(value: unknown): CommunityView {
   return {
     id: id(row), name: text(row.name) ?? "", slug: text(row.slug) ?? "", description: text(row.description) ?? "",
     researchTopics: stringList(row.researchTopics), researchField: text(row.researchField), icon: text(row.icon),
-    visibility: row.visibility === "private" ? "private" : "public", status, reviewNote: text(row.reviewNote),
+    status, reviewNote: text(row.reviewNote),
     reviewedAt: text(row.reviewedAt), rules: stringList(row.rules), memberCount: Number(row.memberCount ?? 0),
     threadCount: Number(row.threadCount ?? 0), moderators, viewerMembership: row.viewerMembership as CommunityMembershipView | undefined,
     canManage: row.canManage === true, canEditCommunity: row.canEditCommunity === true, isOwner: row.isOwner === true,
-    isAdmin: row.isAdmin === true, pendingRequestCount: typeof row.pendingRequestCount === "number" ? row.pendingRequestCount : undefined,
-    contentRestricted: row.contentRestricted === true, createdAt: text(row.createdAt) ?? new Date(0).toISOString(),
+    isAdmin: row.isAdmin === true, proposer: row.proposer ? (() => { const item = record(row.proposer); return { id: id(item), fullName: text(item.fullName) ?? "", academicProfileType: text(item.academicProfileType), roleVerificationStatus: text(item.roleVerificationStatus) }; })() : undefined, createdAt: text(row.createdAt) ?? new Date(0).toISOString(),
     updatedAt: text(row.updatedAt) ?? new Date(0).toISOString(),
   };
 }
 function normalizeCommunityMember(value: unknown): CommunityMemberView {
   const row = record(value); const user = record(row.user ?? row.userId);
-  return { id: id(row), user: { id: id(user), fullName: text(user.fullName) ?? "Unknown member", email: text(user.email) ?? "", avatarUrl: text(user.avatarUrl), role: text(user.role) ?? "user", institution: text(user.institution) }, role: row.role as CommunityMemberView["role"], status: row.status as CommunityMemberView["status"], joinedAt: text(row.joinedAt ?? row.createdAt) ?? new Date(0).toISOString() };
+  return { id: id(row), user: { id: id(user), fullName: text(user.fullName) ?? "Unknown member", email: text(user.email) ?? "", avatarUrl: text(user.avatarUrl), role: text(user.role) ?? "user", institution: text(user.institution) }, role: row.role as CommunityMemberView["role"], status: row.status as CommunityMemberView["status"], joinedAt: text(row.joinedAt ?? row.createdAt) ?? new Date(0).toISOString(), restrictions: Array.isArray(row.restrictions) ? row.restrictions.map((value) => { const item = record(value); return { id: id(item), type: item.type as CommunityRestrictionType, expiresAt: text(item.expiresAt) }; }) : [] };
 }
 
 function writableForumInput<T extends { references?: ForumReferenceView[] }>(input: T) {
@@ -223,8 +232,6 @@ export const forumApi = {
   async updateComment(commentId: string, input: { content: string; references?: ForumReferenceView[] }): Promise<ForumCommentView> { const response = await api.patch(API_ROUTES.forum.comment(commentId), writableForumInput(input)); return normalizeComment(response.data.data); },
   async commentRevisions(commentId: string): Promise<ForumCommentRevisionView[]> { const response = await api.get(API_ROUTES.forum.commentRevisions(commentId), { withCredentials: true }); return Array.isArray(response.data.data) ? response.data.data.map(normalizeCommentRevision) : []; },
   async deleteComment(commentId: string): Promise<void> { await api.delete(API_ROUTES.forum.comment(commentId)); },
-  async votePost(postId: string, value: -1 | 0 | 1) { const response = await api.post(API_ROUTES.forum.postVote(postId), { value }); return response.data.data; },
-  async voteComment(commentId: string, value: -1 | 0 | 1) { const response = await api.post(API_ROUTES.forum.commentVote(commentId), { value }); return response.data.data; },
   async react(kind: "post" | "comment", id: string, reaction: ForumReactionName, active: boolean): Promise<ForumReactionSummary & { subjectKind: "post" | "comment"; subjectId: string; reaction: ForumReactionName; active: boolean }> {
     const response = await api.post(kind === "post" ? API_ROUTES.forum.postReactions(id) : API_ROUTES.forum.commentReactions(id), { reaction, active });
     const row = record(response.data.data);
@@ -248,7 +255,7 @@ export const forumApi = {
   async moderationQueue(status: ForumReportStatus | "all" = "open"): Promise<ForumQueueReport[]> { return (await api.get("/forum/moderation/queue", { params: { status } })).data.data; },
   async claimReport(id: string, expectedVersion: number): Promise<ForumQueueReport> { return (await api.post(`/forum/reports/${id}/claim`, { expectedVersion })).data.data; },
   async reassignReport(id: string, assigneeId: string, expectedVersion: number): Promise<ForumQueueReport> { return (await api.post(`/forum/reports/${id}/reassign`, { assigneeId, expectedVersion })).data.data; },
-  async reportAction(id: string, action: ForumQueueAction, input: { reason: string; expectedVersion: number; destinationCommunityId?: string }): Promise<void> { await api.post(`/forum/reports/${id}/action`, { action, ...input }); },
+  async reportAction(id: string, action: ForumQueueAction, input: { reason: string; expectedVersion: number; destinationCommunityId?: string; durationDays?: 1 | 7 | 30 }): Promise<void> { await api.post(`/forum/reports/${id}/action`, { action, ...input }); },
   async restrictions(): Promise<ForumRestrictionView[]> { return (await api.get("/forum/moderation/restrictions")).data.data; },
   async revokeRestriction(id: string): Promise<void> { await api.post(`/forum/moderation/restrictions/${id}/revoke`); },
   async appeals(status: "SUBMITTED" | "all" = "SUBMITTED"): Promise<ForumAppealView[]> { return (await api.get("/forum/appeals", { params: { status } })).data.data; },
@@ -280,7 +287,6 @@ export const forumApi = {
     return { items: response.data.data.map(normalizeCommunity), page: Number(meta.page ?? params.page ?? 1), totalPages: Number(meta.totalPages ?? 1), total: Number(meta.total ?? 0) };
   },
   async communityFacets(): Promise<CommunityFacet[]> { const response = await api.get(API_ROUTES.communities.facets); return response.data.data; },
-  async communityRecommendations(): Promise<CommunityRecommendation[]> { const response = await api.get(API_ROUTES.communities.recommendations); return response.data.data.map((row: Record<string, unknown>) => ({ ...normalizeCommunity(row), matchedInterests: stringList(row.matchedInterests), matchReason: row.matchReason === "semantic" ? "semantic" as const : "topic" as const, similarity: typeof row.similarity === "number" ? row.similarity : undefined })); },
   async communitySuggestions(q: string): Promise<CommunitySuggestion[]> { const response = await api.get(API_ROUTES.communities.suggestions, { params: { q } }); return response.data.data.map((row: Record<string, unknown>) => ({ ...normalizeCommunity(row), similarity: Number(row.similarity ?? 0) })); },
   async community(idOrSlug: string): Promise<CommunityView> { const response = await api.get(API_ROUTES.communities.detail(idOrSlug)); return normalizeCommunity(response.data.data); },
   async createCommunity(input: CommunityInput): Promise<CommunityView> { const response = await api.post(API_ROUTES.communities.list, input); return normalizeCommunity(response.data.data); },
@@ -297,5 +303,7 @@ export const forumApi = {
   async joinCommunity(communityId: string): Promise<CommunityMembershipView> { const response = await api.post(API_ROUTES.communities.join(communityId)); return response.data.data; },
   async leaveCommunity(communityId: string) { await api.delete(API_ROUTES.communities.leave(communityId)); },
   async communityMembers(communityId: string): Promise<CommunityMemberView[]> { const response = await api.get(API_ROUTES.communities.members(communityId)); return response.data.data.map(normalizeCommunityMember); },
-  async updateCommunityMember(communityId: string, userId: string, input: { role?: "moderator" | "member"; status?: "pending" | "active" | "declined" | "banned" }): Promise<void> { await api.patch(API_ROUTES.communities.member(communityId, userId), input); },
+  async updateCommunityMember(communityId: string, userId: string, input: { role?: "moderator" | "member"; status?: "active" | "banned" }): Promise<void> { await api.patch(API_ROUTES.communities.member(communityId, userId), input); },
+  async restrictCommunityMember(communityId: string, userId: string, input: { type: CommunityRestrictionType; durationDays: 1 | 7 | 30; reason: string }): Promise<void> { await api.post(API_ROUTES.communities.memberRestrictions(communityId, userId), input); },
+  async liftCommunityRestriction(communityId: string, userId: string, restrictionId: string): Promise<void> { await api.delete(API_ROUTES.communities.memberRestriction(communityId, userId, restrictionId)); },
 };

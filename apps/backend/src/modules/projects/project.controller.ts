@@ -1,38 +1,59 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
+import { researchContextText, normalizeResearchTerm } from "@trend/shared-types";
+import { researchClassificationSchema } from "../taxonomy/research-classification.schema.js";
 import { databaseIdSchema } from "../../common/validation/database-id.js";
+import { researchLedgerService } from "../audit/research-ledger.service.js";
 import { projectService } from "./project.service.js";
+import { publicProjectSettingsSchema } from "./public-research-project.js";
+
+export const publicParticipationSchema = z.object({ allowed: z.boolean() }).strict();
 
 const projectStatusSchema = z.enum(["PLANNING", "ACTIVE", "ON_HOLD", "COMPLETED", "ARCHIVED"]);
 const projectVisibilitySchema = z.enum(["PRIVATE", "PUBLIC", "INVITE_ONLY", "PUBLIC_SUMMARY"]);
-const researchAreasSchema = z.array(z.string().trim().min(1).max(120)).max(3)
-  .refine(areas => new Set(areas.map(area => area.toLocaleLowerCase())).size === areas.length, "Choose distinct research areas");
+const projectExportPolicySchema = z.enum(["ALL_MEMBERS", "OWNER_ONLY"]);
+const projectAiDataPolicySchema = z.enum(["ALLOW_PERSONAL_AI", "PLATFORM_AI_ONLY", "DISABLED"]);
+const projectExternalLookupPolicySchema = z.enum(["ALLOW_PUBLIC_INDEX", "LOCAL_CORPUS_ONLY"]);
+const researchAreasSchema = z.array(z.string().trim().min(1).max(120)).min(1).max(3)
+  .refine(areas => new Set(areas.map(normalizeResearchTerm)).size === areas.length, "Choose distinct research areas");
 const approachSchema = z.enum(["EXPLORATORY", "LITERATURE_REVIEW", "EMPIRICAL", "UNDECIDED"]);
 
 export const createProjectSchema = z.object({
+  researchClassification: researchClassificationSchema.optional(),
   title: z.string().trim().min(1).max(100),
-  description: z.string().trim().max(5000).optional(),
-  researchField: z.string().trim().max(200).optional(),
-  status: projectStatusSchema.exclude(["ARCHIVED"]).optional(),
+  keywords: z.array(z.string().trim().min(1).max(80)).max(10).optional(),
+  description: z.string().trim().max(5000).refine(value => !value || Boolean(researchContextText(value)), "Describe the research idea instead of copying form instructions").optional(),
+  researchField: z.string().trim().min(1).max(120).optional(),
+  status: projectStatusSchema.exclude(["ARCHIVED", "COMPLETED"]).optional(),
   visibility: projectVisibilitySchema.optional(),
   researchAreas: researchAreasSchema.optional(),
   researchApproach: approachSchema.optional(),
   idempotencyKey: z.string().uuid().optional(),
-}).strict();
+}).strict().superRefine((value, ctx) => {
+  if (!value.researchField && !value.researchAreas?.length) ctx.addIssue({ code: "custom", path: ["researchAreas"], message: "Select a primary research area" });
+  if (new Set([value.researchField, ...(value.researchAreas ?? [])].filter(Boolean).map(area => normalizeResearchTerm(area!))).size > 3) ctx.addIssue({ code: "custom", path: ["researchAreas"], message: "Choose up to 3 research areas" });
+});
 
 export const updateProjectSchema = z.object({
+  researchClassification: researchClassificationSchema.optional(),
   title: z.string().trim().min(1).max(100).optional(),
-  description: z.string().trim().max(5000).optional(),
-  researchField: z.string().trim().max(200).nullable().optional(),
+  description: z.string().trim().max(5000).refine(value => !value || Boolean(researchContextText(value)), "Describe the research idea instead of copying form instructions").optional(),
+  researchField: z.string().trim().min(1).max(120).optional(),
   status: projectStatusSchema.optional(),
   visibility: projectVisibilitySchema.optional(),
   publicSummary: z.string().trim().max(2000).optional(),
+  publicSettings: publicProjectSettingsSchema.optional(),
   researchAreas: researchAreasSchema.optional(),
+  keywords: z.array(z.string().trim().min(1).max(80)).max(10).optional(),
   researchApproach: approachSchema.optional(),
   expectedVersion: z.number().int().positive().optional(),
   inclusionCriteria: z.array(z.string().trim().min(1).max(240)).max(20).optional(),
   exclusionCriteria: z.array(z.string().trim().min(1).max(240)).max(20).optional(),
-}).strict().refine((value) => Object.keys(value).some(key => key !== "expectedVersion"), "At least one field is required");
+  exportPolicy: projectExportPolicySchema.optional(),
+  aiDataPolicy: projectAiDataPolicySchema.optional(),
+  externalLookupPolicy: projectExternalLookupPolicySchema.optional(),
+}).strict().refine((value) => Object.keys(value).some(key => key !== "expectedVersion"), "At least one field is required")
+  .refine(value => new Set([value.researchField, ...(value.researchAreas ?? [])].filter(Boolean).map(area => normalizeResearchTerm(area!))).size <= 3, "Choose up to 3 research areas");
 
 /**
  * Legacy "add member" body, kept for older clients (Flutter sends an email as targetId and a
@@ -44,7 +65,7 @@ export const addMemberSchema = z.object({
   role: z.string().trim().toUpperCase().pipe(z.literal("MEMBER")).optional(),
 });
 
-export const addPaperSchema = z.object({ paperId: databaseIdSchema });
+export const addPaperSchema = z.object({ paperId: databaseIdSchema, proposalReason: z.string().trim().max(2000).optional() }).strict();
 
 export const updateProjectPaperSchema = z.object({
   expectedUpdatedAt: z.string().datetime().optional(),
@@ -62,8 +83,18 @@ export const inviteMemberSchema = z.object({
   message: z.string().trim().max(1000).optional(),
 }).strict().refine((value) => Boolean(value.userId) !== Boolean(value.email), "Select one user or enter one email address");
 
+export const removeMemberBodySchema = z.object({ reason: z.string().trim().max(1000).optional() }).strict().default({});
 export const transferOwnershipSchema = z.object({ userId: databaseIdSchema });
 export const activityQuerySchema = z.object({ limit: z.coerce.number().int().min(1).max(100).default(50) });
+export const securityOverviewQuerySchema = z.object({ limit: z.coerce.number().int().min(0).max(100).default(40) }).strict();
+export const auditEventsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(10000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(20),
+  q: z.string().trim().max(120).optional(),
+  category: z.enum(["MEMBERSHIP", "MANUSCRIPT", "ACCESS_EXPORT", "SETTINGS_PRIVACY", "INTEGRITY_SECURITY"]).optional(),
+  from: z.string().trim().max(40).optional(),
+  to: z.string().trim().max(40).optional(),
+}).strict();
 export const projectDirectoryQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(100000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(100),
@@ -91,6 +122,14 @@ export class ProjectController {
     res.json({ success: true, data: result });
   }
 
+  async listTrash(req: Request, res: Response) {
+    res.json({ success: true, data: await projectService.listTrashedProjects(req.user!.sub) });
+  }
+
+  async permanentDeleteProject(req: Request, res: Response) {
+    res.json({ success: true, data: await projectService.permanentDeleteProject(req.params.id as string, req.user!.sub) });
+  }
+
   async restoreProject(req: Request, res: Response) {
     res.json({ success: true, data: await projectService.restoreProject(String(req.params.id), req.user!.sub) });
   }
@@ -104,7 +143,7 @@ export class ProjectController {
     // Visibility may be revoked at any moment; neither shared caches nor browser caches may reuse this DTO.
     res.setHeader("Cache-Control", "private, no-store");
     res.vary("Authorization");
-    const project = req.user
+    const project = req.user && req.query.preview !== "public"
       ? await projectService.getProjectById(req.params.id as string, req.user.sub)
       : await projectService.getPublicProjectById(req.params.id as string);
     res.json({ success: true, data: project });
@@ -121,12 +160,12 @@ export class ProjectController {
   }
 
   async deleteProject(req: Request, res: Response) {
-    await projectService.deleteProject(req.params.id as string, req.user!.sub);
-    res.json({ success: true, data: { deleted: true } });
+    const result = await projectService.deleteProject(req.params.id as string, req.user!.sub);
+    res.json({ success: true, data: result });
   }
 
   async addPaper(req: Request, res: Response) {
-    const project = await projectService.addPaperToProject(req.params.id as string, req.body.paperId, req.user!.sub);
+    const project = await projectService.addPaperToProject(req.params.id as string, req.body.paperId, req.user!.sub, req.body.proposalReason);
     res.status(201).json({ success: true, data: project });
   }
 
@@ -151,6 +190,7 @@ export class ProjectController {
   }
 
   async getInvitationByToken(req: Request, res: Response) {
+    res.setHeader("Cache-Control", "private, no-store");
     const invitation = await projectService.getInvitationByToken(req.params.token as string, req.user?.sub);
     res.json({ success: true, data: invitation });
   }
@@ -187,18 +227,52 @@ export class ProjectController {
   }
 
   async removeMember(req: Request, res: Response) {
-    const project = await projectService.removeMemberFromProject(req.params.id as string, req.params.memberId as string, req.user!.sub);
+    const reason = typeof req.body?.reason === "string" ? req.body.reason : undefined;
+    const project = await projectService.removeMemberFromProject(req.params.id as string, req.params.memberId as string, req.user!.sub, reason);
     res.json({ success: true, data: project });
   }
 
+  async memberOffboardingImpact(req: Request, res: Response) {
+    res.setHeader("Cache-Control", "private, no-store");
+    const data = await projectService.memberOffboardingImpact(req.params.id as string, req.params.memberId as string, req.user!.sub);
+    res.json({ success: true, data });
+  }
+
+  async leaveImpact(req: Request, res: Response) {
+    res.setHeader("Cache-Control", "private, no-store");
+    const data = await projectService.leaveImpact(req.params.id as string, req.user!.sub);
+    res.json({ success: true, data });
+  }
+
+  async memberHistory(req: Request, res: Response) {
+    res.setHeader("Cache-Control", "private, no-store");
+    const data = await projectService.memberHistory(req.params.id as string, req.user!.sub);
+    res.json({ success: true, data });
+  }
+
   async leaveProject(req: Request, res: Response) {
-    await projectService.leaveProject(req.params.id as string, req.user!.sub);
-    res.json({ success: true, data: { left: true } });
+    const reason = typeof req.body?.reason === "string" ? req.body.reason : undefined;
+    const data = await projectService.leaveProject(req.params.id as string, req.user!.sub, reason);
+    res.json({ success: true, data });
   }
 
   async transferOwnership(req: Request, res: Response) {
     const project = await projectService.transferOwnership(req.params.id as string, req.body.userId, req.user!.sub);
     res.json({ success: true, data: project });
+  }
+
+  async getSecurityOverview(req: Request, res: Response) {
+    res.setHeader("Cache-Control", "private, no-store");
+    const { limit } = securityOverviewQuerySchema.parse(req.query);
+    const overview = await researchLedgerService.getProjectSecurityOverview(String(req.params.id), req.user!.sub, limit);
+    res.json({ success: true, data: overview });
+  }
+
+  async listAuditEvents(req: Request, res: Response) {
+    res.setHeader("Cache-Control", "private, no-store");
+    const query = auditEventsQuerySchema.parse(req.query);
+    const result = await researchLedgerService.listProjectAuditEvents(String(req.params.id), req.user!.sub, query);
+    res.json({ success: true, data: result.items, meta: result.meta });
   }
 
   async listActivity(req: Request, res: Response) {

@@ -69,6 +69,18 @@ export const creditController = {
     }
   },
 
+  /** POST /api/v1/credits/payos/orders/:orderCode/sync */
+  async syncOrder(req: Request, res: Response) {
+    const order = await payosService.syncOrder(req.user!.sub, Number(req.params.orderCode));
+    res.json({ success: true, data: order });
+  },
+
+  /** POST /api/v1/credits/payos/orders/:orderCode/cancel */
+  async cancelOrder(req: Request, res: Response) {
+    const order = await payosService.cancelOrder(req.user!.sub, Number(req.params.orderCode));
+    res.json({ success: true, data: order });
+  },
+
   /** GET /api/v1/credits/orders */
   async listOrders(req: Request, res: Response, next: NextFunction) {
     try {

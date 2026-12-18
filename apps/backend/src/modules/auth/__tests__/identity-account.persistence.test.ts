@@ -32,10 +32,10 @@ describe.sequential("identity account persistence", () => {
   it("creates a Google account without duplicating its provider identity", async () => {
     const subject = `google-subject-${marker}`;
     const first = await authService.googleLogin({
-      subject, email: googleEmail, emailVerified: true, name: "Google Account",
+      subject, email: googleEmail, emailVerified: true, hostedDomain: "fpt.edu.vn", name: "Google Account",
     });
     const second = await authService.googleLogin({
-      subject, email: googleEmail, emailVerified: true, name: "Google Account",
+      subject, email: googleEmail, emailVerified: true, hostedDomain: "fpt.edu.vn", name: "Google Account",
     });
     expect(second.user.id).toBe(first.user.id);
     expect(await getPrisma().oAuthAccount.count({ where: { provider: "GOOGLE", providerAccountId: subject } })).toBe(1);
@@ -114,7 +114,7 @@ describe.sequential("identity account persistence", () => {
   it("uses an additional verified email for the same password account", async () => {
     const primary = await getPrisma().user.findUniqueOrThrow({ where: { email: passwordEmail } });
     await getPrisma().userEmail.create({
-      data: { userId: primary.id, normalizedEmail: additionalEmail, purpose: "INSTITUTIONAL", verifiedAt: new Date() },
+      data: { userId: primary.id, normalizedEmail: additionalEmail, purpose: "ACCOUNT", verifiedAt: new Date() },
     });
     const login = await authService.login({ email: additionalEmail, password: "StrongPassword123" });
     expect(login.user.id).toBe(primary.legacyMongoId ?? primary.id);

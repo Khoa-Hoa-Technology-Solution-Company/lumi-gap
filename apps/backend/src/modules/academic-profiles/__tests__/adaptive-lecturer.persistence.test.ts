@@ -17,8 +17,12 @@ import sharp from "sharp";
 import { lecturerEvidenceUrl } from "../../identity/institution-domain.service.js";
 import { stageLecturerEvidence } from "../verification-evidence-upload.service.js";
 import { authMailService } from "../../auth/auth-mail.service.js";
+import { projectMentorshipService } from "../../projects/project-mentorship.service.js";
+import { capabilityService } from "../../authorization/capability.service.js";
+import { assertPeerReviewer } from "../../reviews/peer-review-access.js";
 import { notificationService } from "../../notifications/notification.service.js";
 import { spawn } from "node:child_process";
+import { recordMailboxOwnership } from "../../identity/email-ownership.service.js";
 
 const enabled = process.env.LECTURER_VERIFICATION_INTEGRATION === "1";
 if (enabled && !new URL(process.env.DATABASE_URL!).pathname.endsWith("_test")) throw new Error("Use an isolated _test database");
@@ -34,12 +38,13 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
     const user = await db.user.create({ data: { email, passwordHash, fullName: "Lecturer Test Person", systemRole: role, role: "user", academicProfileType: "lecturer", institution: "Fixture University", emailVerifiedAt: new Date(), onboardingCompletedAt: new Date(), researchInterests: ["Software engineering"] } }); ids.push(user.id);
     await db.academicProfile.create({ data: { userId: user.id, academicRole: "LECTURER", primaryPosition: "LECTURER", positionTitle: "Lecturer", positionCategory: "LECTURER", roleVerificationStatus: "SELF_DECLARED", positionStatus: "NOT_SUBMITTED", profileVisibility: "PUBLIC" } });
     await db.affiliation.create({ data: { userId: user.id, institutionId, institutionName: "Fixture University", isPrimary: true, isCurrent: true, positionTitle: "Lecturer", positionCategory: "LECTURER" } });
+    await recordMailboxOwnership(db, user.id, email, "EMAIL_LINK");
     return user;
   }
   const standard = () => VerificationRequestSchema.parse({ type: "POSITION", path: "STANDARD", institutionId, evidenceType: "INSTITUTIONAL_PROFILE", primarySourceType: "OFFICIAL_FACULTY_PROFILE", reference: `https://staff.${domain}/people/person` });
   const manual = () => VerificationRequestSchema.parse({ ...standard(), path: "MANUAL", additionalSourceType: "APPOINTMENT_DOCUMENT", additionalNote: "PRIVATE EMPLOYMENT NOTE" });
   async function pending(id: string): Promise<AcademicVerificationRequest> { const profile = await profiles.getMine(id); return profile.verificationRequests.find(r => r.type === "POSITION" && r.status === "PENDING")!; }
-  const approval = (request: AcademicVerificationRequest) => ({ decision: "approve" as const, note: "PRIVATE ADMIN NOTE: independent institution confirmation", identityBindingMethod: "INSTITUTION_CONTACT" as const, identityBindingReference: "PRIVATE independent institution contact channel", checklist: { identityMatches: true, institutionMatches: true, currentPositionConfirmed: true, institutionControlled: true, noConflicts: true, identityBound: true, independentEvidence: true }, evidenceChecks: request.sources!.map(s => ({ id: s.id, status: "VALID" as const, note: "PRIVATE SOURCE NOTE" })) });
+  const approval = (request: AcademicVerificationRequest) => ({ decision: "approve" as const, expectedRevision: request.revision ?? 1, note: "PRIVATE ADMIN NOTE: independent institution confirmation", assessment: { institutionSourceIds: request.sources!.filter(s => s.slot !== 0).map(s => s.id), applicantLink: request.verificationMethod === "INSTITUTIONAL_EMAIL_AND_PROFILE" ? "VERIFIED_INSTITUTIONAL_MAILBOX" as const : "TRUSTED_INSTITUTION_RECORD" as const, linkageReference: request.sources!.find(s => s.slot !== 0 && s.reference)?.reference ?? `https://staff.${domain}/people/person`, applicantLinked: true, currentLecturerClaimSupported: true, noMaterialContradiction: true, rationale: "PRIVATE independent institution review establishes the applicant and current Lecturer position." }, evidenceChecks: request.sources!.map(s => ({ id: s.id, status: "VALID" as const, note: "PRIVATE SOURCE NOTE" })) });
   beforeAll(async () => {
     passwordHash = await passwordService.hash(password);
     institutionId = (await db.institution.create({ data: { name: "Fixture University", slug: `lecturer-${marker}`, status: "ACTIVE", isActive: true } })).id;
@@ -54,11 +59,56 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
     for (const source of await db.verificationEvidenceSource.findMany({ where: { request: { userId: { in: ids } } } })) if (source.storageKey) keys.push({ key: source.storageKey, owner: (await db.verificationEvidence.findUniqueOrThrow({ where: { id: source.requestId } })).userId });
     for (const upload of await db.verificationEvidenceUpload.findMany({ where: { userId: { in: ids } } })) keys.push({ key: upload.storageKey, owner: upload.userId });
     for (const { key, owner } of keys) await verificationEvidenceStorage.remove(key, owner);
+    // These cases belong only to this suite's synthetic users. Keep production audit FKs intact.
+    await db.academicProfileReport.deleteMany({ where: { OR: [{ reporterId: { in: ids } }, { targetUserId: { in: ids } }] } });
     await db.auditLog.deleteMany({ where: { OR: [{ userId: { in: ids } }, { targetRecordId: { in: ids } }] } });
     if (communityId) await db.community.delete({ where: { id: communityId } });
     await db.user.deleteMany({ where: { id: { in: ids } } });
     await db.verificationEvidenceDeletion.deleteMany({ where: { userId: { in: ids } } });
     await db.institutionDomain.deleteMany({ where: { institutionId } }); await db.institution.delete({ where: { id: institutionId } });
+  });
+  it.each(["STUDENT", "RESEARCHER"] as const)("does not allow a %s to bypass activation eligibility with a new submission key", async role => {
+    const user = await account();
+    await profiles.updateMine(user.id, { academicRole: role, primaryPosition: role === "STUDENT" ? "STUDENT" : "RESEARCH_STAFF", positionTitle: role === "STUDENT" ? "Student" : "Researcher", ...(role === "STUDENT" ? { affiliation: { programName: "Research QA" } } : {}) });
+    await expect(profiles.requestVerification(user.id, VerificationRequestSchema.parse({ type: "POSITION", path: "MANUAL", institutionId, evidenceType: "DOCUMENT", submissionKey: randomUUID(), sources: [{ type: "OFFICIAL_FACULTY_PROFILE", sourceKind: "URL", reference: `https://${domain}/activation` }] }))).rejects.toMatchObject({ statusCode: 400 });
+    await expect(profiles.requestVerification(user.id, manual(), undefined, pdf())).rejects.toMatchObject({ statusCode: 403 });
+    expect(await db.verificationEvidence.count({ where: { userId: user.id } })).toBe(0);
+    expect(await capabilityService.list(user.id)).not.toContain("MENTOR_PROJECT");
+  });
+  it("requires explicit Mentor activation, preserves ordinary access and reuses verified eligibility across availability changes", async () => {
+    const user = await account();
+    expect(await db.verificationEvidence.count({ where: { userId: user.id } })).toBe(0);
+    expect(await capabilityService.list(user.id)).toContain("BASIC_RESEARCH");
+    expect(await capabilityService.list(user.id)).not.toContain("MENTOR_PROJECT");
+    await expect(projectMentorshipService.preferences(user.id, { acceptingMentorships: true })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(profiles.updateMine(user.id, { supportAvailability: { enabled: true } })).rejects.toMatchObject({ statusCode: 403 });
+    expect(await db.verificationEvidence.count({ where: { userId: user.id } })).toBe(0);
+    await profiles.requestVerification(user.id, manual(), undefined, pdf());
+    const request = await pending(user.id);
+    expect(await capabilityService.list(user.id)).not.toContain("MENTOR_PROJECT");
+    await profiles.decideVerification(request.id, approval(request), admin);
+    expect(await capabilityService.list(user.id)).toContain("MENTOR_PROJECT");
+    expect((await projectMentorshipService.preferences(user.id, { acceptingMentorships: true, maxActiveProjects: 3 })).canEnable).toBe(true);
+    await projectMentorshipService.preferences(user.id, { acceptingMentorships: false });
+    await projectMentorshipService.preferences(user.id, { acceptingMentorships: true });
+    await expect(profiles.requestVerification(user.id, manual(), undefined, pdf())).rejects.toMatchObject({ statusCode: 409 });
+    expect(await db.verificationEvidence.count({ where: { userId: user.id } })).toBe(1);
+    expect((await db.verificationEvidence.findUniqueOrThrow({ where: { id: request.id } })).status).toBe("VERIFIED");
+    await profiles.revokeVerification(request.id, { reason: "Current employment can no longer be confirmed" }, admin);
+    expect(await capabilityService.list(user.id)).not.toContain("MENTOR_PROJECT");
+    expect(await capabilityService.list(user.id)).toContain("BASIC_RESEARCH");
+    await expect(assertPeerReviewer(user.id)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(projectMentorshipService.preferences(user.id, { acceptingMentorships: true })).rejects.toMatchObject({ statusCode: 403 });
+  });
+  it("keeps rejection separate from self-declared academic role and ordinary research access", async () => {
+    const user = await account(); await profiles.requestVerification(user.id, manual(), undefined, pdf());
+    const request = await pending(user.id);
+    await profiles.decideVerification(request.id, { ...approval(request), decision: "reject", reason: "Current teaching position could not be independently confirmed" }, admin);
+    const profile = await profiles.getMine(user.id);
+    expect(profile.academicRole).toBe("LECTURER"); expect(profile.verificationStatuses.position).toBe("REJECTED");
+    expect(await capabilityService.list(user.id)).toContain("CREATE_RESEARCH_PROJECT");
+    expect(await capabilityService.list(user.id)).not.toContain("MENTOR_PROJECT");
+    await expect(projectMentorshipService.preferences(user.id, { acceptingMentorships: true })).rejects.toMatchObject({ statusCode: 403 });
   });
   it("stages a private document and acknowledges durable submission through the existing HTTP endpoint", async () => {
     const user = await account("ACCOUNT"), token = (await authService.login({ email: user.email, password })).tokens.accessToken;
@@ -80,17 +130,21 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
   it("returns the same request for concurrent idempotent retries and writes one durable notification per event", async () => {
     const user = await account("ACCOUNT"), upload = await stageLecturerEvidence(user.id, institutionId, pdf());
     const input = VerificationRequestSchema.parse({ type: "POSITION", path: "STANDARD", institutionId, evidenceType: "DOCUMENT", submissionKey: randomUUID(), sources: [{ type: "APPOINTMENT_DOCUMENT", sourceKind: "DOCUMENT", uploadId: upload.uploadId }] });
-    const mail = vi.spyOn(authMailService, "sendLecturerVerification"); const dispatch = vi.spyOn(notificationService, "dispatch");
+    const mail = vi.spyOn(authMailService, "sendLecturerVerification");
+    let finishDispatch: (() => void) | undefined;
+    const dispatch = vi.spyOn(notificationService, "dispatch").mockImplementation(() => new Promise<void>(resolve => { finishDispatch = resolve; }));
     try {
       const results = await Promise.all([profiles.requestVerification(user.id, input), profiles.requestVerification(user.id, input)]);
       expect(results[0]).toEqual(results[1]); expect(await db.verificationEvidence.count({ where: { userId: user.id } })).toBe(1);
-      expect(mail).not.toHaveBeenCalled(); expect(dispatch).not.toHaveBeenCalled();
+      expect(mail).not.toHaveBeenCalled();
+      // Acknowledgement returns while post-commit dispatch is still pending; retries do not enqueue twice.
+      expect(dispatch).toHaveBeenCalledTimes(1);
       const request = await pending(user.id);
       expect(await db.notification.count({ where: { userId: user.id, eventKey: { startsWith: `LECTURER_VERIFICATION_SUBMITTED:${request.id}` } } })).toBe(1);
       expect(await db.notification.findFirst({ where: { userId: user.id, type: "LECTURER_VERIFICATION_SUBMITTED" } })).toMatchObject({ emailStatus: "PENDING", dispatchedAt: null });
       await expect(profiles.requestVerification(user.id, { ...input, additionalNote: "Changed evidence" })).rejects.toMatchObject({ statusCode: 409 });
       await expect(profiles.requestVerification(user.id, { ...input, submissionKey: randomUUID() })).rejects.toMatchObject({ statusCode: 409 });
-    } finally { mail.mockRestore(); dispatch.mockRestore(); }
+    } finally { finishDispatch?.(); mail.mockRestore(); dispatch.mockRestore(); }
   });
   it("rolls back request and evidence consumption if durable outbox persistence fails", async () => {
     const user = await account("ACCOUNT"), uploaded = await stageLecturerEvidence(user.id, institutionId, pdf());
@@ -133,11 +187,12 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
   it("requires independently established identity binding for new manual requests and keeps provenance private", async () => {
     const user = await account(), input = VerificationRequestSchema.parse({ type: "POSITION", path: "MANUAL", institutionId, evidenceType: "DOCUMENT", submissionKey: randomUUID(), sources: [{ type: "OFFICIAL_FACULTY_PROFILE", sourceKind: "URL", reference: `https://staff.${domain}/people/new-person` }] });
     await profiles.requestVerification(user.id, input); const request = await pending(user.id);
-    const decision = { ...approval(request), identityBindingMethod: undefined, identityBindingReference: undefined, note: "Confirmed current employment and account binding independently." };
+    const decision = approval(request);
+    decision.assessment.linkageReference = "";
     await expect(profiles.decideVerification(request.id, decision, admin)).rejects.toMatchObject({ statusCode: 400 });
-    const privateChannel = "PRIVATE trusted HR directory reference and callback confirmation";
-    await profiles.decideVerification(request.id, { ...decision, identityBindingMethod: "INSTITUTION_CONTACT", identityBindingReference: privateChannel }, admin);
-    expect((await profiles.getVerificationDetails(request.id)).request.metadata?.identityBindingReference).toBe(privateChannel);
+    const privateChannel = `https://staff.${domain}/PRIVATE-confirmed-person`;
+    await profiles.decideVerification(request.id, { ...decision, assessment: { ...decision.assessment, applicantLink: "TRUSTED_INSTITUTION_RECORD", linkageReference: privateChannel } }, admin);
+    expect(((await profiles.getVerificationDetails(request.id)).request.metadata?.approvalAssessment as { linkageReference?: string })?.linkageReference).toBe(privateChannel);
     expect(JSON.stringify(await profiles.getMine(user.id))).not.toContain(privateChannel);
     expect(await db.notification.count({ where: { userId: user.id, type: "LECTURER_VERIFICATION_APPROVED" } })).toBe(1);
     expect(await db.mentorRelationship.count({ where: { mentorUserId: user.id } })).toBe(0);
@@ -262,16 +317,17 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
     await profiles.requestVerification(user.id, input);
     const request = await pending(user.id), decision = approval(request);
     expect((await profiles.getMine(user.id)).verificationStatuses.position).toBe("PENDING");
-    decision.checklist.identityBound = false;
+    decision.assessment.applicantLinked = false;
     await expect(profiles.decideVerification(request.id, decision, admin)).rejects.toMatchObject({ statusCode: 400 });
-    decision.checklist.identityBound = true;
-    decision.note = "Too short";
+    decision.assessment.applicantLinked = true;
+    decision.assessment.rationale = "";
     await expect(profiles.decideVerification(request.id, decision, admin)).rejects.toMatchObject({ statusCode: 400 });
-    decision.note = "Institution confirmed the applicant's identity and current appointment through its HR channel.";
+    decision.assessment.rationale = "Institution confirmed the applicant identity and current appointment through its HR channel.";
+    decision.note = "";
     await profiles.decideVerification(request.id, decision, admin);
     expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).systemRole).toBe("USER");
   });
-  it("holds unregistered websites for explicit Admin validation without allowing unsafe or spoofed URLs", async () => {
+  it("accepts external websites for Admin review without allowing unsafe or spoofed URLs", async () => {
     const user = await account();
     await db.institutionDomain.update({ where: { domain }, data: { type: "EMAIL" } });
     try {
@@ -280,9 +336,9 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
       await profiles.requestVerification(user.id, input);
       const request = await pending(user.id);
       expect(request.sources![0]).toMatchObject({ status: "UNCHECKED", urlTrustStatus: "PENDING_ADMIN_VALIDATION" });
-      const decision = { ...approval(request), note: "The institution independently confirmed its website domain and the applicant's identity." };
-      await expect(profiles.decideVerification(request.id, decision, admin)).rejects.toMatchObject({ statusCode: 400 });
-      await profiles.decideVerification(request.id, { ...decision, evidenceChecks: decision.evidenceChecks.map(check => ({ ...check, institutionDomainConfirmed: true })) }, admin);
+      const decision = approval(request);
+      await expect(profiles.decideVerification(request.id, { ...decision, evidenceChecks: [] }, admin)).rejects.toMatchObject({ statusCode: 400 });
+      await profiles.decideVerification(request.id, decision, admin);
       expect((await profiles.getVerificationDetails(request.id)).request.sources![0]!.urlTrustStatus).toBe("ADMIN_VALIDATED");
     } finally { await db.institutionDomain.update({ where: { domain }, data: { type: "BOTH" } }); }
   });
@@ -302,19 +358,20 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
     expect(delivery.mock.calls.length).toBe(sends);
     expect((await emails.status(user.id)).verified).toBe(false);
   });
-  it("rejects malformed and other-institution emails with actionable codes before sending mail", async () => {
+  it("rejects unsupported domains and permits optional email from a different trusted institution", async () => {
     const user = await account(), sends = delivery.mock.calls.length;
     const other = await db.institution.create({ data: { name: "Other University", slug: `other-${marker}`, status: "ACTIVE", isActive: true } });
     try {
       await db.institutionDomain.create({ data: { institutionId: other.id, domain: `other-${marker}.edu`, type: "EMAIL", trusted: true, status: "ACTIVE" } });
       await expect(emails.requestChallenge(user.id, "not-an-email")).rejects.toMatchObject({ statusCode: 400, code: "INVALID_INSTITUTIONAL_EMAIL" });
-      await expect(emails.requestChallenge(user.id, `person@other-${marker}.edu`)).rejects.toMatchObject({ statusCode: 400, code: "INSTITUTIONAL_EMAIL_INSTITUTION_MISMATCH" });
       await expect(emails.requestChallenge(user.id, `person@staff.${domain}`)).rejects.toMatchObject({ code: "INSTITUTIONAL_EMAIL_DOMAIN_UNAPPROVED" });
       await db.institutionDomain.update({ where: { domain }, data: { type: "WEBSITE" } });
       expect(await emails.status(user.id)).toMatchObject({ officialDomains: [domain], approvedEmailDomains: [] });
       await expect(emails.requestChallenge(user.id, `person@${domain}`)).rejects.toMatchObject({ code: "INSTITUTIONAL_EMAIL_VERIFICATION_UNAVAILABLE" });
       expect(delivery.mock.calls.length).toBe(sends);
       expect(await db.academicEmailVerificationChallenge.count({ where: { userId: user.id } })).toBe(0);
+      await expect(emails.requestChallenge(user.id, `person@other-${marker}.edu`)).resolves.toHaveProperty("expiresAt");
+      expect((await db.affiliation.findFirstOrThrow({ where: { userId: user.id, isPrimary: true } })).institutionId).toBe(institutionId);
     } finally {
       await db.institutionDomain.update({ where: { domain }, data: { type: "BOTH" } });
       await db.institutionDomain.deleteMany({ where: { institutionId: other.id } });
@@ -335,9 +392,9 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
     const user = await account(); await profiles.requestVerification(user.id, manual(), undefined, pdf()); const request = await pending(user.id);
     expect((await profiles.getMine(user.id)).academicRoleVerificationStatus).toBe("PENDING");
     await expect(profiles.decideVerification(request.id, { decision: "approve" }, admin)).rejects.toMatchObject({ statusCode: 400 });
-    const input = approval(request); input.checklist.identityBound = false;
+    const input = approval(request); input.assessment.applicantLinked = false;
     await expect(profiles.decideVerification(request.id, input, admin)).rejects.toMatchObject({ statusCode: 400 });
-    input.checklist.identityBound = true; input.evidenceChecks[0]!.status = "INCONCLUSIVE" as "VALID";
+    input.assessment.applicantLinked = true; input.evidenceChecks[0]!.status = "INCONCLUSIVE" as "VALID";
     await expect(profiles.decideVerification(request.id, input, admin)).rejects.toMatchObject({ statusCode: 400 });
     await profiles.decideVerification(request.id, approval(request), admin);
     expect((await profiles.getMine(user.id)).verification.method).toBe("MANUAL_INSTITUTIONAL_EVIDENCE");
@@ -393,6 +450,40 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
     await expect(profiles.ownVerificationEvidenceFileLocation(request.id, other.id)).rejects.toMatchObject({ statusCode: 404 });
     await db.verificationEvidence.update({ where: { id: request.id }, data: { evidenceStorageKey: null, evidenceFileName: null } });
     expect((await profiles.getVerificationStatus(owner.id, undefined, request.id)).lecturer.selectedRequest!.evidence).toMatchObject([{ sourceKind: "DOCUMENT", isAvailable: false }]);
+  });
+  it("lists only current supplement revisions before pagination and status counts while preserving history", async () => {
+    const user = await account();
+    const options = { search: user.email, verificationType: "POSITION" as const };
+    await profiles.requestVerification(user.id, manual(), undefined, pdf());
+    const first = await pending(user.id);
+    await profiles.decideVerification(first.id, { decision: "more_info", reason: "Add a current employment record" }, admin);
+    const awaiting = await profiles.listVerificationRequests("NEEDS_MORE_INFORMATION", 1, 1, options);
+    expect(awaiting.data.map(item => item.request.id)).toEqual([first.id]);
+    const tracking = (await profiles.getVerificationStatus(user.id)).lecturer;
+    await profiles.requestVerification(user.id, VerificationRequestSchema.parse({
+      type: "POSITION", path: "MANUAL", institutionId, evidenceType: "INSTITUTIONAL_PROFILE",
+      submissionKey: randomUUID(), supplementsRequestId: first.id,
+      expectedReviewedAt: tracking.selectedRequest!.reviewedAt,
+      sources: [{ type: "OFFICIAL_FACULTY_PROFILE", sourceKind: "URL", reference: `https://${domain}/updated-appointment` }],
+    }));
+    const second = await pending(user.id);
+    const all = await profiles.listVerificationRequests("ALL", 1, 1, options);
+    expect(all.data.map(item => item.request.id)).toEqual([second.id]);
+    expect(all.meta).toMatchObject({ total: 1, totalPages: 1, statusCounts: { ALL: 1, PENDING: 1 } });
+    expect(all.meta.statusCounts.NEEDS_MORE_INFORMATION ?? 0).toBe(0);
+    expect(all.data[0].history.map(item => item.id)).toEqual(expect.arrayContaining([first.id, second.id]));
+    expect((await profiles.listVerificationRequests("ALL", 2, 1, options)).data).toEqual([]);
+    expect((await profiles.listVerificationRequests("ALL", 1, 1, { ...options, sortOrder: "asc" })).data.map(item => item.request.id)).toEqual([second.id]);
+    expect((await profiles.listVerificationRequests("PENDING", 1, 1, options)).meta.total).toBe(1);
+    const oldStatus = await profiles.listVerificationRequests("NEEDS_MORE_INFORMATION", 1, 1, options);
+    expect(oldStatus.data).toEqual([]);
+    expect(oldStatus.meta).toMatchObject({ total: 0, statusCounts: { ALL: 1, PENDING: 1 } });
+    expect((await profiles.getVerificationDetails(first.id, admin)).request).toMatchObject({ id: first.id, status: "NEEDS_MORE_INFORMATION" });
+    expect((await db.verificationEvidence.findUniqueOrThrow({ where: { id: first.id } })).supersededAt).not.toBeNull();
+    await profiles.decideVerification(second.id, { decision: "more_info", reason: "Clarify the appointment period" }, admin);
+    const current = await profiles.listVerificationRequests("NEEDS_MORE_INFORMATION", 1, 1, options);
+    expect(current.data.map(item => item.request.id)).toEqual([second.id]);
+    expect(current.meta).toMatchObject({ total: 1, statusCounts: { ALL: 1, NEEDS_MORE_INFORMATION: 1 } });
   });
   it("tracks all states and multiple supplement versions from persisted data", async () => {
     const user = await account("ACCOUNT");
@@ -522,6 +613,9 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
     await db.verificationEvidence.update({ where: { id: request.id }, data: { reviewedAt: new Date("2000-01-01") } });
     await cleanupVerificationEvidence();
     expect((await db.verificationEvidence.findUniqueOrThrow({ where: { id: request.id } })).metadata).not.toHaveProperty("adminNote");
+    const retained = (await db.verificationEvidence.findUniqueOrThrow({ where: { id: request.id } })).metadata as { approvalAssessment?: Record<string, unknown> };
+    expect(retained.approvalAssessment).toMatchObject({ applicantLinked: true, currentLecturerClaimSupported: true });
+    expect(retained.approvalAssessment).not.toHaveProperty("rationale"); expect(retained.approvalAssessment).not.toHaveProperty("linkageReference");
     expect((await db.academicProfile.findUniqueOrThrow({ where: { userId: user.id } })).verificationNote).toBeNull();
     await db.verificationEvidence.update({ where: { id: request.id }, data: { metadata: { adminNote: "OLD PRIVATE NOTE" } } });
     await db.verificationEvidence.create({ data: { userId: user.id, verificationType: "POSITION", sourceType: "INSTITUTIONAL_PROFILE", status: "VERIFIED", reviewedAt: new Date(), metadata: { adminNote: "NEW PRIVATE NOTE" } } });
@@ -554,22 +648,39 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
     await profiles.requestVerification(user.id, VerificationRequestSchema.parse({ type: "POSITION", path: "MANUAL", institutionId, evidenceType: "DOCUMENT", submissionKey: randomUUID(), supplementsRequestId: request.id, expectedReviewedAt: tracking.selectedRequest!.reviewedAt, sources: [{ type: "OFFICIAL_FACULTY_PROFILE", sourceKind: "URL", reference: `https://${domain}/person` }] }));
     expect(await db.verificationEvidence.findFirstOrThrow({ where: { userId: user.id, status: "PENDING" } })).toMatchObject({ previousRequestId: request.id, revision: 2 });
   });
-  it("recovers committed verification outbox rows in the real notification worker without sending email", async () => {
+  it("recovers committed verification outbox rows beyond the first 100 in the real worker without sending email", async () => {
     const user = await account("ACCOUNT");
-    await profiles.requestVerification(user.id, VerificationRequestSchema.parse({ type: "POSITION", path: "STANDARD", institutionId, evidenceType: "DOCUMENT", submissionKey: randomUUID(), sources: [{ type: "OFFICIAL_FACULTY_PROFILE", sourceKind: "URL", reference: `https://staff.${domain}/worker-test` }] }));
+    // These older rows share a timestamp to exercise stable paging as well as the batch boundary.
+    await db.notification.createMany({ data: Array.from({ length: 101 }, (_, index) => ({
+      userId: user.id, title: "Recovery backlog fixture", message: "Test-only pending dispatch",
+      type: "LECTURER_VERIFICATION_REVIEW_REQUESTED", emailStatus: "SKIPPED",
+      eventKey: `LECTURER_VERIFICATION_REVIEW_REQUESTED:fixture:${user.id}:${index}`,
+      createdAt: new Date(Date.now() - 60_000),
+    })) });
+    // Exercise actual outbox recovery after immediate enqueue fails, rather than racing that fast path.
+    const unavailableQueue = vi.spyOn(notificationService, "dispatch").mockRejectedValueOnce(new Error("Queue unavailable"));
+    try {
+      await profiles.requestVerification(user.id, VerificationRequestSchema.parse({ type: "POSITION", path: "STANDARD", institutionId, evidenceType: "DOCUMENT", submissionKey: randomUUID(), sources: [{ type: "OFFICIAL_FACULTY_PROFILE", sourceKind: "URL", reference: `https://staff.${domain}/worker-test` }] }));
+    } finally { unavailableQueue.mockRestore(); }
+
     const notification = await db.notification.findFirstOrThrow({ where: { userId: user.id, type: "LECTURER_VERIFICATION_SUBMITTED" } });
     expect(notification.dispatchedAt).toBeNull();
-    const worker = spawn(process.execPath, ["--import", "tsx", "src/workers/notification.worker.ts"], { windowsHide: true, stdio: "ignore", env: { ...process.env, EMAIL_DELIVERY_MODE: "disabled", LOG_LEVEL: "error" } });
+    const worker = spawn(process.execPath, ["--import", "tsx", "src/workers/notification.worker.ts"], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, EMAIL_DELIVERY_MODE: "disabled", LOG_LEVEL: "info" } });
+    let workerOutput = "";
+    const capture = (chunk: Buffer) => { workerOutput = (workerOutput + chunk.toString()).slice(-8000); };
+    worker.stdout.on("data", capture); worker.stderr.on("data", capture);
     let spawnError: Error | undefined; worker.on("error", error => { spawnError = error; });
     try {
-      const deadline = Date.now() + 10000; let row = notification;
+      // This includes cold TypeScript worker startup as well as draining the real queue.
+      const deadline = Date.now() + 30_000; let row = notification;
       while (Date.now() < deadline && (!row.dispatchedAt || !row.pushSentAt || row.emailStatus !== "SKIPPED")) {
         if (spawnError) throw spawnError;
+        if (worker.exitCode !== null) throw new Error(`Notification worker exited (${worker.exitCode}): ${workerOutput}`);
         await new Promise(resolve => setTimeout(resolve, 150));
         row = await db.notification.findUniqueOrThrow({ where: { id: notification.id } });
       }
-      expect(row.emailStatus).toBe("SKIPPED"); expect(row.dispatchedAt).not.toBeNull(); expect(row.pushSentAt).not.toBeNull();
+      expect(row.emailStatus, workerOutput).toBe("SKIPPED"); expect(row.dispatchedAt).not.toBeNull(); expect(row.pushSentAt).not.toBeNull();
       expect((await pending(user.id)).status).toBe("PENDING");
     } finally { worker.kill(); await new Promise<void>(resolve => { if (worker.exitCode !== null) resolve(); else worker.once("exit", () => resolve()); }); }
-  });
+  }, 45_000);
 });

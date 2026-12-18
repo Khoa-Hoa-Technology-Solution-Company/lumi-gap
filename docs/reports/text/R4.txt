@@ -1,0 +1,302 @@
+Capstone Project Report
+Report 4 – Software Design Document
+– Ho Chi Minh, November 2026 –
+## I. Record of Changes
+Date | A* / M, D | In charge | Change Description
+21 Oct – 10 Nov 2026 | A, M | Nguyen Duc Hoang | Completed Report 4 for LumiGap: C4 container and component views, package diagrams, physical ERDs, state machines and detailed design of WF-01..WF-05 at main 38bd889. Package and ERD sections updated for main 925f1ba and 38bd889 (screening, contribution evaluation, mentor access, tag catalog, For you feed). Workflow names aligned with the Review 2 commitment; diagram titles corrected.
+16 Nov 2026 | A, M, D | Nguyen Duc Hoang | Restructured to the SEP490 Report 4 template v2 (ISO/IEC 29110 Software Design, ISO/IEC/IEEE 42010 views): UML component and deployment diagrams, ADR-01..ADR-04, technology stack, generated package listing; conceptual, logical (Chen ERD v1.2) and physical data models; core class design; four key interactions; algorithm pseudocode; API contract table; UI design; AI component design; design traceability. State machines and activity diagrams moved to Report 3. Code baseline: main 471cffb1. Core workflows reduced to WF-01..WF-04; the credit top-up flow (former WF-05) is labelled as supporting.
+17 Nov 2026 | M | Nguyen Duc Hoang | Mobile app added to the component and deployment diagrams, runtime blocks, technology stack and package listing. Code baseline moved to main 0be3737 (no design change; the topic-watch module is listed with the corpus modules).
+25–28 Nov 2026 | M | Nguyen Duc Hoang | Code baseline moved to main 40b22ffc; Entity Dictionary 1.3 (3 new foreign keys not drawn: 54 of 123); ERD drawing unchanged and still valid (849 checks). Code baseline moved to main 8f638288 (no new migration, ERD unchanged): deployment view and diagram redrawn for the Azure virtual machine (Caddy, Docker Compose, deploy workflow, daily backup) at lumigap.io.vn; DevOps tools updated.
+30 Nov – 03 Dec 2026 | M, D | Nguyen Duc Hoang | Code baseline moved to main 15d04066 (186 migrations, 251 models): ERD drawing unchanged and still valid (849 checks); Entity Dictionary 1.4 (7 new models outside the overview, 2 new foreign keys not drawn: 56 of 125); package listing adds the conferences, api-keys and files modules; key endpoints and AI component add conferences and the platform API key pool. Code baseline moved to main 7e66d811 (187 migrations; the new one widens the platform-key purpose check, no model change, ERD still valid): mobile component and external services add FCM push; activity diagrams of WF-01..WF-05 show the BR at each decision; state machines of VerificationEvidence and Submission use a choice pseudostate after the initial state; component diagram shows provided interfaces (lollipops), the database as a cylinder and dependencies as dashed arrows; conceptual ERD caption updated. Diagrams aligned with the SEP490 diagram rules: component diagram has a system boundary; class diagrams carry BR notes; the Unit Test workbook moved to the v2 template (LumiGap_Report5_Unit_Test.xlsx). Code re-checked on main 471cffb1: ORCID recovery removed from the identity responsibilities and the key endpoints; the OrcidRecoveryRequest table is kept, so the ERD does not change. Section 3.5 adds screenshots of UI-59 Conferences, UI-60 Admin > Conferences and UI-61 Admin > API keys taken on the production site. Baseline main 471cffb1 (193 migrations, 254 models, 48 modules, counted at that commit); section 3.3 adds complexity and failure handling for A1 and A2.
+*A - Added M - Modified D - Deleted
+## II. Software Design Document
+## 1. Architectural Design
+## 1.1 System Architecture
+Architecture style. A modular monolith API with separate worker processes: one Express application holds all business modules, long-running AI and ingestion work runs in BullMQ workers, and two process boundaries exist only where the runtime differs (Python AI reviewer) or the input is untrusted (LaTeX compiler). The reasons are recorded in ADR-01 and ADR-03.
+Figure 1. UML component diagram of the LumiGap runtime blocks. Source: docs/diagrams/report4/R4_Component_Diagram.drawio
+Table 1. Runtime blocks
+Component | Responsibility | Technology | Communicates with
+Mobile app | Android and iOS client for discovery, trends, reports, gaps, conferences, projects with team chat and invitations, submissions list, communities and forum, review requests, bookmarks, notifications with FCM push, credits and profile, with Google sign-in (PKCE); opens the web app for other features. | Flutter (Dart), Riverpod, go_router, Dio, flutter_​secure_​storage | REST API (HTTPS JSON, SSE)
+Web client (SPA) | User interface for every workflow; calls the API with a JWT bearer token; opens a WebSocket for manuscript co-editing. | React 18, Vite 6, Tailwind, TanStack Query, Zustand; nginx | REST API (HTTPS, sync); collaboration gateway (WSS, async)
+REST API | Mounts every module under /api/v1, plus /health, /ready, /api-docs; authentication, capability checks, Zod validation, rate limits; business services; publishes jobs. | Node 22, Express 5, Prisma 7 | PostgreSQL (SQL), Redis (BullMQ), file storage, AI reviewer, external services
+Collaboration gateway | Real-time co-editing of LaTeX files between project members (Yjs updates persisted in manuscript_updates). | ws + Yjs, inside the API process | Web client (WSS); PostgreSQL
+Background workers | 13 BullMQ worker processes: report, gaps, ai-jobs, embedding, paper-analysis, notification, corpus-validation, community-summary, manuscript-compile, sync, openalex-ingest, tagging, topic-backfill. | Node 22 (backend image), BullMQ | Redis (consume jobs), PostgreSQL, LLM providers, OpenAlex, SMTP, AI reviewer, compiler
+AI reviewer service | Internal service for paper review, format check, pre-review and text extraction (X-Internal-Key); also hosts a standalone reviewer UI. | Python 3.12, FastAPI, SQLite | Gemini or OpenAI (AI_PROVIDER)
+LaTeX compiler | Sandboxed LaTeX compilation; optional (COMPILER_NOT_CONFIGURED when no URL is set). | apps/​backend/​compiler (server.py, sandbox.c) | manuscript-compile worker (HTTP)
+PostgreSQL 16 + pgvector | System of record (254 Prisma models, 193 SQL migrations) and vector similarity search. | pgvector/​pgvector:​0.​8.​1-pg16 | API, workers
+Redis 7 | Job queues, LLM response cache, optional rate-limit store, worker heartbeats. | redis:7-alpine, ioredis, BullMQ | API, workers
+File storage | PDFs, submission revisions, verification evidence, profile images. | Local volume, Cloudflare R2 (S3 API) or Cloudinary (STORAGE_​PROVIDER) | API, workers
+## 1.2 Deployment View
+docker-compose.yml defines the whole stack for local and test environments (PostgreSQL, Redis, the API, the web client, the AI reviewer and every worker). Production uses the same file with the override deploy/vps/docker-compose.vps.yml on one Azure virtual machine (Ubuntu Server 24.04 LTS): only Caddy publishes ports 80 and 443 and obtains Let's Encrypt certificates for lumigap.io.vn and api.lumigap.io.vn; PostgreSQL, Redis, the API, the web client, the AI reviewer and the 12 worker containers are reachable only inside the Docker network; the API and workers run the compiled JavaScript with node. The deploy workflow (.github/workflows/deploy-azure.yml) runs the typecheck on every push to main that changes code, connects to the virtual machine with an SSH key restricted to deploy/vps/deploy.sh (git pull --ff-only, docker compose up -d --build) and checks /ready. The migrate service applies the migrations before the API starts, and deploy/vps/backup-db.sh makes a daily database dump. The older Jenkinsfile pipeline (lumigap.uk) is still in the repository but is not used by this deployment. Report 6, section 2, describes the installation steps.
+Figure 2. UML deployment diagram of the production environment (Azure virtual machine). Source: docs/diagrams/report4/R4_Deployment_Diagram.drawio
+Table 2. Environments
+Environment | Where | What runs | Notes
+Local / test | docker-compose.yml on a developer machine | postgres (host port 5433), redis (6379), backend (4000), web (8080), ai-reviewer (8001), 12 worker services, one-shot jwt-keys and migrate; libretranslate (profile translation) and seed (profile seed) only on request | Single command start; seed data for demo accounts
+CI | GitHub Actions (ubuntu-latest) | PostgreSQL (pgvector) and Redis service containers; migrations, typecheck, unit and integration tests | The separate deploy workflow deploys main after its own typecheck
+Production | One Azure virtual machine (docker-compose.yml + deploy/vps override) | caddy (80, 443), web, backend, postgres, redis, ai-reviewer, 12 workers; one-shot migrate and jwt-keys | https://lumigap.io.vn and https://api.lumigap.io.vn; LibreTranslate, the manuscript-compile worker and the LaTeX compiler are not started; daily pg_dump
+## 1.3 Architecture Decisions
+ADR-04 is the team's recorded decision (docs/adr/0001-collaborative-latex.md). ADR-01..ADR-03 were reconstructed from the code and must be confirmed by the team; their rejected alternatives describe the options visible in the design, not a recorded comparison.
+## ADR-01 Modular monolith API with BullMQ worker processes
+Table 3. Architecture decision ADR-01
+Field | Content
+ADR ID and title | ADR-01 Modular monolith API with BullMQ worker processes
+Context | AI reports, gap analyses, embeddings and OpenAlex ingestion take seconds to hours and call rate-limited external services; HTTP requests must stay short and credits must be refunded on failure.
+Decision | Keep all business modules in one Express application; run long work as BullMQ jobs in separate worker processes built from the same image; store job state in PostgreSQL rows (queued, generating/analyzing, ready, failed).
+Rejected alternatives | One microservice per domain (more deployment and data-consistency work for a five-person team); running AI calls inside the request (timeouts, no retry or refund).
+Consequences / trade-offs | Simple deployment and shared code; retries, backoff and stuck-job sweeps are needed; workers scale per queue but share the database.
+Status | Implemented; to be confirmed by the team as a recorded decision.
+## ADR-02 PostgreSQL with pgvector as the single data store
+Table 4. Architecture decision ADR-02
+Field | Content
+ADR ID and title | ADR-02 PostgreSQL with pgvector for relational data and vector search
+Context | Reports and gaps need semantic retrieval over the corpus, joined with relational data (projects, credits, reviews).
+Decision | Store embeddings in PostgreSQL with pgvector (HNSW index with cosine distance) next to full-text search (GIN), accessed through Prisma and raw SQL.
+Rejected alternatives | A separate vector database (second store to back up and keep consistent).
+Consequences / trade-offs | One backup and one transaction boundary; vector search performance depends on PostgreSQL tuning (risk R-04 in Report 2 is about providers, query plans are checked in testing).
+Status | Implemented; to be confirmed by the team.
+## ADR-03 Separate Python AI reviewer service
+Table 5. Architecture decision ADR-03
+Field | Content
+ADR ID and title | ADR-03 Separate Python service for PDF review and format checking
+Context | PDF layout and text extraction rely on Python libraries (pypdf, pdfplumber, docling-core, tesseract OCR).
+Decision | Run the AI reviewer as an internal FastAPI service called over HTTP with an X-Internal-Key header and fixed timeouts (5 s presets, 60 s format check, 180 s review).
+Rejected alternatives | Re-implementing PDF analysis in Node.
+Consequences / trade-offs | Two runtimes to build and deploy; in production the service runs as its own container on the virtual machine (section 1.2).
+Status | Implemented in docker-compose; production deployment open.
+## ADR-04 Native collaborative LaTeX editor with isolated compilation
+Table 6. Architecture decision ADR-04
+Field | Content
+ADR ID and title | ADR-04 (repository ADR 0001) Native collaborative LaTeX with durable snapshots and isolated compilation
+Context | Project members need simultaneous manuscript editing inside LumiGap; imported files and compile input are untrusted.
+Decision | Option A: CodeMirror 6 + Yjs with an authenticated WebSocket gateway in the API, PostgreSQL persistence of updates and snapshots, and a separate disposable compiler.
+Rejected alternatives | Option B: licensed self-hosted Overleaf Server Pro (separate stack, licence, permission mapping). Option C: hand-off to Overleaf Cloud (fails the in-product editing requirement).
+Consequences / trade-offs | Moderate editor and gateway work and substantial compiler-security work; reuses LumiGap identity, policy and storage.
+Status | Accepted 14/10/2026; Option A implemented with a custom ws gateway (Hocuspocus not used).
+## 1.4 Technology Stack
+Table 7. Technology stack
+Group | Technology and version | Purpose | Reason
+Mobile | Flutter (Dart SDK ^3.12), Riverpod 3, go_router 17, Dio 5, flutter_secure_storage, fl_chart, flutter_markdown | Android and iOS client | Shares the REST API with the web client
+Frontend | React 18.3, Vite 6.4, TypeScript 5.9, Tailwind CSS 3.4, React Router 6.30, TanStack Query 5, Zustand 5, CodeMirror 6 + Yjs 13.6, KaTeX, pdfjs-dist, recharts | Web client and manuscript editor | –
+Backend | Node.js 22, Express 5.2, Prisma 7.10 (@prisma/adapter-pg), Zod, BullMQ, ioredis, ws, pino | REST API, workers, collaboration gateway | One language across web and API (shared types package)
+AI | Google Gemini (@google/genai; models from GEMINI_MODEL_FAST / GEMINI_MODEL_DEEP; 768-dimension embeddings), optional Ollama, user-supplied Gemini or OpenAI-compatible endpoints; Python 3.12 + FastAPI AI reviewer | Reports, gaps, review, embeddings | See ADR-03
+Data | PostgreSQL 16 + pgvector 0.8.1, Redis 7, local / Cloudflare R2 / Cloudinary storage | System of record, queues, files | See ADR-02
+DevOps | pnpm 11.3, Turborepo 2, Docker / Docker Compose, Caddy 2, nginx 1.27 (web image), GitHub Actions (CI and deploy) | Build, CI, deployment | The Jenkinsfile is kept but not used by the current deployment
+Test | Vitest, supertest, Playwright, pytest, flutter_test | Unit, integration, browser, AI-reviewer and mobile widget tests | –
+## 1.5 Package / Module Structure
+Generated listing: folder names were read from the repository with a Python script (os.listdir) on main 471cffb1, 03/12/2026. Counts: 48 backend modules, 13 worker entry points (12 have a Docker Compose service; manuscript-compile has none), 29 web feature folders, 35 AI-reviewer Python files. The grouping into bounded contexts is the team's; it matches section 1.1 (modules call each other through services; workers reuse the same modules).
+Table 8. Packages and modules
+Package / module | Responsibility
+backend modules - Identity: academic-profiles, auth, authorization, github, identity, user-ai, verification | Registration, login, token rotation, Google OIDC, ORCID linking and public-record import, academic profiles and lecturer verification (WF-04), capabilities, personal AI connections, GitHub connection.
+backend modules - Corpus: api-sync, bookmarks, conferences, embeddings, knowledge, literature, papers, retrieval, scoring, search, tags, taxonomy, topic-backfill, topic-watch, trends | Papers, search and retrieval, embeddings, RAG chunks, scoring, literature corpora, bookmarks, OpenAlex sync and ingestion, taxonomy, tags and tag suggestions, topic backfill, trends, conference calls for papers and discovery.
+backend modules - AI analysis: ai-jobs, llm, mcp, quality | LLM providers and cache, MCP tools for deep reports, quality evaluation, AI run tracking.
+backend modules - AI analysis (WF-01): reports | Report creation, RAG pipeline, evidence collection, artifact status.
+backend modules - AI analysis (WF-02): gap-closure, gaps | Gap analysis pipeline, directions, expert validation, Gap Closure Protocol.
+backend modules - Collaboration: communities, forum, personalization, projects, recruitment, workspaces | Research projects (members, mentorship, screening, contribution evaluation, integrity cases, chat), manuscript workspaces, communities, forum, recruitment, For you feed.
+backend modules - Submission and review (WF-03): reviews, submissions | Submissions and revisions, AI pre-review queueing, review requests, assignments, human reviews, templates, peer-review access rules.
+backend modules - Operations (credits): credits | Credit ledger, credit policy, PayOS top-up (supporting flow).
+backend modules - Operations: admin, analytics, api-keys, audit, evaluation, files, home, notifications, pipeline | Notifications, audit log, admin user management, platform API key pool, file uploads, pipeline status, evaluation, analytics, home dashboard.
+backend modules - Other: academic-safety | –
+backend core: app.ts, server.ts, routes, config, common, infrastructure, generated | Express app and router table, environment validation, middleware (auth, validate, rate limit, upload), Prisma client, BullMQ queues, Redis, storage providers, logger, readiness.
+backend workers (13): ai-jobs, community-summary, corpus-validation, embedding, gaps, manuscript-compile, notification, openalex-ingest, paper-analysis, report, sync, tagging, topic-backfill | One BullMQ consumer process each.
+web features (29): academic-profile, admin, analytics, auth, bookmarks, catalog, compare, conferences, contributions, credits, docs, forum, gap-closure, gaps, home, literature, manuscripts, notifications, papers, personalization, projects, reports, reviews, search, settings, submissions, topic-backfill, trends, user-ai | Feature folders of the React client (API clients, hooks, components).
+mobile app features (22): academic_profiles, admin, auth, bookmarks, community, conferences, credits, explore, gaps, home, notifications, papers, personalization, profile, projects, quality, rankings, reports, reviews, search, submissions, trends | Flutter feature folders (data, providers, presentation) in apps/flutter_mobile/lib/features; core holds config, network (Dio client), router, storage, theme and i18n.
+web shell: main.tsx, App.tsx, routes, layouts, pages, components, services, stores, i18n, theme | Bootstrap, lazy route table, layouts, shared UI primitives, axios client with token refresh, translations.
+ai-reviewer app (35 Python files) | FastAPI entry, internal routes, review and format-check logic, PDF extraction, PDF-to-LaTeX, SQLite access, security.
+packages/shared-types | TypeScript contracts shared by backend and web.
+## 2. Data Design
+## 2.1 Conceptual Data Model
+The conceptual model shows what the business manages, without data types, keys or join tables. It is the same 41-entity scope as the logical ERD (39 strong and 2 weak entities in eight domains). Cardinalities read as business sentences, for example: one user places many payment orders; one submission has many revisions; one review request is assessed by many human reviews.
+Figure 3. Conceptual ERD (Chen notation, no attributes or keys). Source: docs/diagrams/report4/R4_Conceptual_ERD.drawio
+Table 9. Main business entities
+Entity | Definition | Key business attributes
+User | A person with an account on LumiGap. | e-mail, system role, account status
+AcademicProfile | The academic identity of a user. | academic role, institution, position, verification status
+VerificationEvidence | Evidence submitted to verify a lecturer position or affiliation. | status, revision, decision
+Paper | A scholarly work in the corpus. | title, abstract, year, DOI
+Report | An analytical report generated from evidence. | question, depth, status
+GapAnalysis / ResearchGap | An analysis run and the candidate gaps it produced. | topic, status; title, rationale, validation status
+GapValidation | One expert's vote on a gap. | decision
+Project | A research team workspace. | title, status, visibility
+Submission / SubmissionRevision | An artefact submitted for review and its immutable versions. | status; revision number, file
+ReviewRequest / HumanReview | An invitation to review and the review rounds. | status, due date; outcome, responses
+ReviewTemplate / ReviewTemplateVersion | A rubric and its published versions. | scope; criteria
+CreditTransaction / PaymentOrder | Credit ledger entries and PayOS top-up orders. | amount, action; order code, status
+Community / ForumPost / ForumComment | Academic groups and their discussions. | name; thread type, content
+Business rules that govern relationships: BR-09 (two distinct experts validate a gap), BR-10 (members join a project only through invitations), BR-12 (a review needs a verified lecturer and a published template version), BR-13 (one pending verification request per user), BR-16 (a paid order credits once).
+## 2.2 Logical Data Model
+The logical ERD (Chen notation, version 1.2) adds primary keys, foreign keys, total and partial participation and two weak entities (PaperAuthor and PaperTopic, keyed by paper and position). N:M relationships are realised as join tables named in brackets on the diamonds. It was validated against the Prisma schema and the SQL migrations (849 checks, 0 failures) and re-checked on main 471cffb1. The diagram is an overview: 56 of the 125 foreign keys held by the drawn entities are not drawn, by category, in docs/diagrams/ENTITY_DICTIONARY.md; it is not a complete picture of all tables.
+Figure 4. Logical ERD, version 1.2 (Chen notation; source docs/diagrams/OVERALL_LOGICAL_ERD.drawio)
+Table 10. Important tables
+Table | Description | Primary key | Foreign keys | Constraints / indexes
+users | Accounts | id (UUID) | accountStatusChangedById -> users | unique e-mail
+reports | Analytical reports (WF-01) | id | userId -> users; projectId -> projects; creditTransactionId -> credit_transactions | status queued / generating / ready / failed (no CHECK)
+gap_analyses, research_gaps | Gap analysis runs and candidate gaps (WF-02) | id | userId, projectId, analysisId | validation_status default CANDIDATE
+submissions, submission_revisions | Submissions and immutable revisions (WF-03) | id | projectId; submissionId; currentRevisionId (not unique) | revision number per submission
+review_requests, reviewer_assignments, human_reviews | Review workflow (WF-03) | id | submission, revision, reviewer, template version | status CHECK on review_requests
+verification_evidence | Lecturer and affiliation verification (WF-04) | id | userId; institutionId; previousRequestId | status CHECK
+credit_transactions, payment_orders | Credit ledger and PayOS orders (credit top-up) | id | userId; orderId | unique idempotency key; unique order code
+paper_authors, paper_topics | Weak entities of papers | (paper_id, position) | paperId -> papers; authorId / topicId (nullable) | –
+Deliberate denormalisation. Eight foreign keys copy a fact that is reachable through drawn relationships, for example human_reviews.submission_id (also reachable through the review request) and review_requests.project_id; they exist for access checks and simple queries. They are listed as category C in the Entity Dictionary.
+Identifier rule. Every strong entity uses a UUID primary key generated by the application; legacy 24-character identifiers are still accepted on input. PayOS orders use a numeric order code, and credit charges use idempotency keys such as payos:<orderCode>.
+## 2.3 Physical Schema
+Generated from the code: the physical schema is defined by 25 Prisma schema files in apps/backend/prisma and 193 SQL migrations in apps/backend/prisma/migrations (counted on main 471cffb1, 03/12/2026; 254 models). Foreign keys and unique constraints were taken from the migrations by replaying them in order with a Python script (the same input as the ERD validation). A schema-only dump (pg_dump --schema-only) of the release database should be attached as an appendix when the release is tagged.
+Table 11. Important indexes
+Index | Table | Type | Reason
+paper_chunks_embedding_idx | paper_chunks | HNSW, vector_cosine_ops | Semantic retrieval for reports and gaps
+paper_chunks_text_idx | paper_chunks | GIN on to_tsvector('simple', text) | Keyword retrieval and fallback when embedding fails
+papers_search_document_gin | papers | GIN on search_document | Full-text paper search
+academic_profiles_research_classification_gin | academic_​profiles | GIN on research_​classification (JSON) | Lecturer and mentor matching by research classification
+Unique constraints (321 in total) | various | UNIQUE | Idempotency keys, order codes, one membership per user and project, one pending verification
+Differences between the schema and the logical ERD: status values that are allowed but never written (for example Submission accepted/rejected/withdrawn, PaymentOrder cancelled/expired) and three relationships that are 1:1 in business terms but 1:N in the database (accepted answer, current revision, resubmission) are documented in the Entity Dictionary.
+## 3. Detailed Design
+## 3.1 Core Class Design
+The backend follows a router / controller / service / Prisma model pattern per module; business rules live in services and in small pure rule modules (for example academic-review.rules.ts, gap-validation.rules.ts) so that they can be unit-tested. The two figures show the core of WF-01 (generation pipeline) and WF-03 (submission and review); the class diagrams of the other workflows follow the same pattern and are kept in docs/diagrams/report4.
+Figure 5. Class diagram: WF-01 report generation pipeline; notes name the BR each class implements. Source: docs/diagrams/report4/R4_WF01_Class_b.drawio
+Figure 6. Class diagram: WF-03 submission and review; the note names the BR the router enforces. Source: docs/diagrams/report4/R4_WF03_Class_a.drawio
+Table 12. Core classes and modules
+Class | Type | Responsibility | BR implemented
+reportRouter / reportController (WF-01) | Controller / router | HTTP layer: authentication, research-workflow capability, hourly creation limiter (REPORT_MAX_PER_HOUR), validation. | –
+reportService (WF-01) | Service | Synchronous part: scope resolution, pending-report quota, credit charge, row creation, job enqueue, refund on failure; read and delete operations. | BR-03, BR-06
+creditService / credit-policy (WF-01) | Domain rules | Serializable-transaction charge, refund and reward with idempotency keys; cost per action (fast_report 20, standard_report 50, deep_mcp_report 100). | BR-04
+report.worker (WF-01) | Worker | BullMQ consumer (concurrency 1, 5 attempts, exponential backoff); startup sweep of orphaned reports; marks the report failed when retries are exhausted. | BR-07
+ragService (WF-01) | Service | The RAG pipeline: claim, embed, collect evidence, cached LLM generation, grounding checks, persist, audit, notify, gap fan-out. | BR-07
+reportEvidence / reportPrompt (WF-01) | Service | Build the numbered evidence pack (selected papers first, retrieval fills the rest) and the prompt. | –
+llmRun / geminiClient / embedding provider (WF-01) | Client / adapter | Redis-cached generation, Gemini calls (optional tool calls in deep mode) and query embedding. | –
+gapsService, notificationService (WF-01) | Service | Queue the report gap fan-out job; create the report_ready notification. | BR-03, BR-06, BR-08
+Prisma models (WF-01) | Entity (Prisma models) | Report, ReportPaper, RagQuery, RagQueryResult, CreditTransaction. | –
+gapsRouter / gapsController (WF-02) | Controller / router | HTTP layer with per-user limiters (GAPS_MAX_PER_HOUR); validation-queue and validation routes call gapValidationService directly. | –
+gapsService (WF-02) | Service | enqueue() charges 30 credits and creates the analysis; runGapPipeline() collects evidence, calls the LLM, scores probes against the corpus and persists gaps; fan-out of report gaps; markAnalysisFailed(). | BR-03, BR-06, BR-08
+gaps.worker (WF-02) | Worker | Consumes the gaps queue: gap-analysis, report-gap-fanout, gap-closure-check and project synthesis jobs; startup sweep sweepStuckGapAnalyses(). | –
+gap evidence helpers (WF-02) | Domain rules | Evidence pack building with query expansion, reciprocal rank fusion and MMR diversification. | BR-08
+gapValidationService (WF-02) | Service | Candidate creation, validation request, evidence linking, expert decision under a row lock, queue listing with conflict-of-interest filter. | BR-09
+gap-validation.rules (WF-02) | Domain rules | Pure rules: visibility, conflict of interest and the quorum outcome. | BR-09
+capabilityService (WF-02) | Service | Lists and evaluates user capabilities such as GAP_VALIDATION. | BR-09, BR-12
+Prisma models (WF-02) | Entity (Prisma models) | GapAnalysis, GapAnalysisPaper, ResearchGap, ResearchGapPaper, GapEvidenceRecord, GapValidation, UserCapability. | –
+submissionRouter, reviewRequestRouter, humanReviewRouter (WF-03) | Controller / router | HTTP layer; /submissions, /review-requests, /reviews with permission checks and rate limits. | –
+submissionService (WF-03) | Service | Create submissions and revisions, queue and process AI pre-reviews, version management. | –
+reviewRequestService (WF-03) | Service | Academic review request lifecycle, assignments, external invitations, expiry, resubmission, revision-item verification. | BR-12
+reviewService (WF-03) | Service | Rubric review rounds: draft save, submit, outcome, contribution record. | BR-12
+peer-review-access, academic-review.rules (WF-03) | Domain rules | Reviewer eligibility (verified lecturer, capacity), locking, derived submission status, outcome and cancel/decline rules. | BR-12
+ai-jobs.worker (WF-03) | Worker | Consumes the ai-jobs queue (pre-review, manuscript AI, PDF import, quality evaluation) with startup sweep. | –
+aiReviewerClient / ai-reviewer service (WF-03) | Client / adapter | HTTP client with X-Internal-Key and the Python service producing the structured pre-review. | –
+Prisma models (WF-03) | Entity (Prisma models) | Submission, SubmissionRevision, AiPreReview, ReviewRequest, ReviewerAssignment, HumanReview, ReviewResponse, ReviewRevisionItem, ReviewTemplate(Version). | –
+academicProfileRouter / academicProfileAdminRouter (WF-04) | Controller / router | User routes under /academic-profiles/me/*; admin routes under /admin/academic-verifications (ADMIN role). | –
+academicProfileService (WF-04) | Service | Request dispatch, administrator decision in a transaction, profile and affiliation updates, invalidation when profile data changes. | BR-13
+lecturerVerificationService (WF-04) | Service | Adaptive lecturer evidence submission with idempotent submissionKey, evidence sources and per-source review. | BR-13
+affiliationVerificationService / affiliationService (WF-04) | Service | Student or staff affiliation by document, and automatic affiliation by institutional e-mail domain. | –
+verificationEvidenceStorage / retention (WF-04) | Client / adapter | Private evidence objects with deletion queue; retention clean-up of files and notes. | –
+capabilityService (WF-04) | Service | Re-evaluates the user's capabilities after a decision. | BR-09, BR-12
+Prisma models (WF-04) | Entity (Prisma models) | VerificationEvidence, VerificationEvidenceSource, VerificationEvidenceUpload, AcademicProfile, Affiliation, UserCapability. | –
+creditRouter / creditController (credit top-up) | Controller / router | Public webhook route and authenticated routes. | –
+payosService (credit top-up) | Service | Validates the amount, calls PayOS (HMAC-SHA256 signed payload), stores the order; verifies and processes the webhook. | BR-04, BR-16
+creditService (credit top-up) | Service | Reward transaction increments users.credits and inserts a ledger row in one serializable transaction. | BR-04
+Prisma models (credit top-up) | Entity (Prisma models) | PaymentOrder, CreditTransaction; User.credits. | –
+## 3.2 Key Interactions
+Four interactions were chosen because they are the riskiest: asynchronous AI work with credits, an external payment callback, a state change that must stay immutable, and an access decision by an administrator.
+(1) WF-01 report generation in the worker. Risk: a paid AI job can fail half way. The worker claims the row atomically (queued or generating -> generating), builds the evidence pack, generates with the LLM (cache first), and persists the report; when no evidence is found or retries are exhausted, the report is failed and the credits are refunded exactly once (BR-04, BR-07).
+Figure 7. Sequence: WF-01 report worker (a) claim, embed, retrieve. Source: docs/diagrams/report4/R4_WF01_Seq_Worker_a.drawio
+Figure 8. Sequence: WF-01 report worker (b) generate, persist, notify. Source: docs/diagrams/report4/R4_WF01_Seq_Worker_b.drawio
+(2) Credit top-up: PayOS webhook (supporting flow). Risk: forged or replayed callbacks. The webhook verifies the signature with the checksum key, requires code 00 and an amount equal to the order, adds credits with the idempotency key payos:<orderCode> and marks the order paid; a wrong signature returns HTTP 400 and a replay adds nothing (BR-16).
+Figure 9. Sequence: PayOS webhook processing (credit top-up). Source: docs/diagrams/report4/R4_WF05_Seq_b.drawio
+(3) WF-03 structured review round. Risk: a submitted round must not change and the reviewer must be eligible. Saving a draft sets IN_REVIEW; submitting computes the outcome (COMPLETED or REVISION_REQUESTED) and refreshes the submission status; edits after submission are refused (BR-12, MSG36).
+Figure 10. Sequence: WF-03 review round. Source: docs/diagrams/report4/R4_WF03_Seq_Review_b.drawio
+(4) WF-04 verification decision. Risk: two administrators or a stale request. The decision updates the request only while it is PENDING (guarded update), then updates the profile and the lecturer capabilities; a non-admin gets HTTP 403 (BR-13).
+Figure 11. Sequence: WF-04 administrator decision. Source: docs/diagrams/report4/R4_WF04_Seq_b.drawio
+## 3.3 Algorithm Design
+Two algorithms are LumiGap's own logic rather than a single API call: the evidence-grounded report pipeline and the under-explored test used to accept a research gap. The LLM call itself is a provider API; the team's work is the evidence pack, the citation checks, the statistical test and the failure handling.
+## A1 Evidence-grounded report pipeline (rag.service.ts runRagPipeline)
+1  load report r; if r.status = ready then return (idempotent replay)
+2  claim r: update status to generating only if status in {queued, generating}; if no row updated then return
+3  try qv <- embed(r.query) except qv <- none (fall back to text retrieval)
+4  P <- selected papers of r in their order
+5  P <- P + retrieve(qv, r.query, scope) until maxEvidencePapers   (vector + keyword)
+6  save P as r.evidenceSnapshot
+7  if P is empty then markFailed(r, no evidence); refundOnce(r); return
+8  prompt <- buildPrompt(r.query, numbered P, trend metrics)
+9  out <- cachedGenerate(prompt)             (deep mode: tool calls; on truncation or malformed output use the classic prompt)
+10 reject out if markdown missing or shorter than 50 characters (content error)
+11 accept only citations [n] with 1 <= n <= |P|; record unsupported percentages in groundingChecks (never fail)
+12 in one transaction: store markdown, gaps, model and prompt version, status ready; link grounding papers
+13 if out came from the cache then refund the charge once
+14 on exception: retry with backoff (5 attempts); after the last attempt markFailed(r) and refundOnce(r)
+## A2 Under-explored test for a candidate gap (gap-evidence.ts)
+1  input: corpus size N, papers with topic A nA, with topic B nB, with both nAB; number of tests k; thresholds maxRatio = 0.5, alpha = 0.05
+2  E <- nA * nB / N                       (expected intersection if A and B were independent)
+3  R <- nAB / E                           (observed / expected)
+4  p <- PoissonCDF(nAB; E)
+5  lowSample <- E too small for a reliable test
+6  underExplored <- not lowSample and R <= maxRatio and p <= alpha / k   (Bonferroni correction)
+7  repeat 2-6 on the global OpenAlex counts when available; a global result that is not under-explored vetoes the local one
+8  keep the gap only if it is grounded in the evidence pack and not answered by a corpus paper found with its own text; otherwise drop or narrow it
+Section A2 is the method that the Research Component Report can cite when it evaluates gap quality.
+Complexity. A1 makes one embedding call, one retrieval query bounded by maxEvidencePapers and one LLM call with at most 5 attempts; its work grows linearly with the number of evidence papers P placed in the prompt, O(P), and the provider call dominates the time. A2 runs one count query per probe phrase, O(k) queries for k probes, and compares each p-value with alpha/k (Bonferroni).
+Bad input and failure. Lines 3 and 7 of A1 cover a failed embedding (text retrieval) and an empty evidence set (failed and refunded once); a probe with no corpus count in A2 is not accepted as evidence. No separate flowchart is drawn: the numbered pseudocode is the single description of each algorithm.
+## 3.4 Interface / API Contract
+The OpenAPI 3.0 document is served at /openapi.json and as Swagger UI at /api-docs (apps/backend/src/openapi.ts). It is hand-maintained, not generated from the code, and there are no automated contract checks; generating it from the Zod schemas is an open improvement. The table lists the endpoints of the core workflows; full request and response bodies are in the OpenAPI document.
+Table 13. Key endpoints
+Method | Path | Purpose | FR | Role
+POST | /api/v1/auth/register | Create an account | FR-01 | Guest
+POST | /api/v1/auth/login, /auth/refresh, /auth/logout | Sign in and manage the session | FR-02, FR-03 | Guest / User
+POST | /api/v1/reports/evidence-preview | Preview report evidence (free) | FR-14 | User (verified e-mail)
+POST | /api/v1/reports | Create a queued report and charge credits | FR-15 | User (verified e-mail)
+POST | /api/v1/gaps/analyze, /gaps/analyze/:id/retry | Start or retry a gap analysis | FR-17, FR-18 | User
+POST | /api/v1/gaps/:id/request-validation, /gaps/:id/validations | Request validation and vote | FR-20 | Owner; expert (GAP_​VALIDATION)
+POST | /api/v1/submissions, /submissions/:id/ai-pre-review | Create a submission; request AI pre-review | FR-48 | Author (project member)
+POST | /api/v1/review-requests; accept / decline | Request a review and answer it | FR-49 | Author; verified lecturer
+PUT / POST | /api/v1/reviews/:assignmentId, /reviews/:assignmentId/submit | Save and submit a review round | FR-50 | Assigned reviewer
+POST | /​api/​v1/​academic-profiles/​me/​verification-request | Submit lecturer verification | FR-43 | Lecturer
+PATCH | /​api/​v1/​admin/​academic-verifications/​:​request​Id | Decide a verification request | FR-45 | Administrator
+POST | /​api/​v1/​credits/​payos/​create-payment-link | Create a PayOS top-up | FR-32 | User
+POST | /api/v1/credits/payos/webhook | Receive the signed PayOS callback | FR-33 | PayOS (public, signed)
+GET | /health, /ready | Liveness and readiness | FR-39 | Monitor
+GET, POST | /api/v1/conferences, /conferences/recommendations | List calls for papers; advice for active projects | FR-72 | Guest / User
+GET, POST, PATCH | /api/v1/admin/api-keys, /admin/api-keys/import, /admin/api-keys/:id/test | Platform API key pool | FR-74 | Admin
+GET, POST | /​api/​v1/​academic-profiles/​me/​orcid/​import-preview, /me/orcid/import, /me/orcid/refresh | ORCID public-record import | FR-75 | User (verified e-mail)
+GET, POST | /api/v1/tags/suggestions, /tags/suggestions/:id/accept | Suggested tags | FR-76 | Admin
+POST | /​api/​v1/​projects/​:​id/​mentorship-proposals, /​mentorships/​:​relationship​Id/​counter-propose | Two-way mentorship proposals | FR-77 | Verified lecturer / project team
+## 3.5 UI Design
+Design system. Defined in docs/DESIGN_LANGUAGE.md and implemented as tokens in apps/web/src/theme/globals.css and tailwind.config.js: light and dark modes; pure white light background; primary blue #2563EB (dark mode #3B82F6); navy only for text and the dark background; radius 0.5 rem. The mobile app uses the same colour tokens as the web client (redesign with web colours on main 0be3737) and a light and dark theme. Shared web components are Radix-based primitives in apps/web/src/components/ui (button, card, dialog, dropdown menu, form, input, sheet, skeleton, table, tooltip, toast via sonner).
+States. Loading uses page-level loading and skeleton components; errors from the API envelope are shown inline or as toasts with the message text (MSG01..MSG45); empty lists show an explanatory message; long AI jobs show their status (queued, generating, ready, failed) and the page polls until a final state. A systematic check of every screen for all four states has not been recorded yet.
+Representative screens. Screenshots captured from a local build of main af46d5d (28/10/2026) with demo data; UI-59, UI-60 and UI-61 were captured on the production site on 02/12/2026 (the account name in the administrator sidebar is hidden). UI-62 ORCID recovery was removed on main 471cffb1 and is not shown. A final Figma file: TBD. Changes made after user testing: none recorded yet (to be filled from the Report 5 validation session).
+Figure 12. UI-16 Reports: report setup with evidence preview (WF-01)
+Figure 13. UI-17 Research gaps: analysis and candidate gaps (WF-02)
+Figure 14. UI-12 Lecturer verification: evidence submission and status (WF-04)
+Figure 15. UI-11 Settings > Credits: balance, ledger and top-up (credit top-up flow)
+Figure 16. UI-59 Conferences: open calls, filters and statistics (production lumigap.io.vn, 02/12/2026)
+Figure 17. UI-60 Admin > Conferences: catalogue and automatic discovery from ccf-deadlines (production lumigap.io.vn, 02/12/2026)
+Figure 18. UI-61 Admin > API keys: platform key pool; keys are shown only by their last four characters (production lumigap.io.vn, 02/12/2026)
+## 3.6 AI Component Design
+Table 14. AI components
+Aspect | Design
+Data flow | API or worker builds an evidence pack from PostgreSQL (vector + keyword retrieval) -> prompt -> LLM provider -> JSON output -> citation and grounding checks -> stored result linked to evidence papers. PDF review goes API/worker -> AI reviewer service -> Gemini or OpenAI.
+Models and where they run | Google Gemini by default (fast and deep models set by GEMINI_MODEL_FAST / GEMINI_MODEL_DEEP; 768-dimension embeddings), cloud API; optional Ollama (self-hosted, LLM_PROVIDER=ollama); per-user Gemini or OpenAI-compatible endpoints (keys encrypted with AES-256-GCM, base URLs restricted by AI_ALLOWED_BASE_URLS); AI reviewer uses AI_PROVIDER (Gemini or OpenAI).
+Prompts and parameters | Prompt templates are versioned (promptVersion stored with each report); evidence papers are numbered so the model must cite [n]; deep reports may call MCP tools (search_papers, get_trends, count_papers) but cite only the same evidence list.
+Guardrails | Input: schema validation, scope limits, rate limits (10 reports and 10 gap analyses per hour), at most 2 reports in progress. Output: markdown length check, citation range check, source-locator and gap-reference assertions, under-explored statistical test for gaps, expert validation before a gap is trusted, human-only formal review.
+Fallback on error or slowness | Retries with exponential backoff (5 attempts for reports and gaps, 3 for pre-review, 1 for other AI jobs); deep mode falls back to the classic prompt on truncation; re-rank falls back to vector order with refund; timeouts 60 s / 180 s for the AI reviewer; stuck jobs are failed by sweeps; failed paid jobs are refunded once.
+Logging for later evaluation | Each run stores model and prompt version, cache key and grounding checks; RAG queries and results are audited (timings, cache hit, papers); AiRun records track AI jobs; the quality module stores LLM-judge evaluations and user ratings shown in the admin evaluation pages.
+## 4. Design Traceability
+The matrix extends Report 3, section 9, with the class or service and the entity for every Must requirement. Empty UI cells are non-screen functions (FR-16 is run by the report worker, FR-33 by the PayOS webhook, FR-44 by a profile update).
+Table 15. Design traceability FR -> UI -> class/service -> entity
+FR | UI | Class / Service | Entity
+FR-01 | UI-06 | authService.register | User, AcademicProfile
+FR-02 | UI-06 | authService.login, tokenService | User
+FR-03 | – (non-screen) | tokenService (rotation) | User (refresh tokens not in the ERD overview)
+FR-04 | UI-07 | googleOidcService, oauthExchangeService | User
+FR-05 | UI-08 | authService (e-mail, password reset) | User
+FR-14 | UI-16 | reportController.previewEvidence, reportEvidence | Report, Paper
+FR-15 | UI-16 | reportService.create, creditService | Report, CreditTransaction
+FR-16 | UI-16 | ragService.markReportFailed, creditService.refundCreditsOnce | Report, CreditTransaction
+FR-17 | UI-17 | gapsService.enqueue / runGapPipeline | GapAnalysis, ResearchGap, CreditTransaction
+FR-18 | UI-17 | gapsService.retryAnalysis | GapAnalysis
+FR-19 | UI-17 | gapsService (directions) | ResearchGap
+FR-20 | UI-18 | gapValidationService, gap-validation.rules | ResearchGap, GapValidation
+FR-31 | UI-11 | creditService | CreditTransaction, PaymentOrder
+FR-32 | – (non-screen) | payosService.createPaymentLink | PaymentOrder
+FR-33 | – (non-screen) | payosService.handleWebhook, creditService | PaymentOrder, CreditTransaction
+FR-43 | UI-12 | lecturerVerificationService | VerificationEvidence, AcademicProfile
+FR-44 | – (non-screen) | academicProfileService (profile update) | VerificationEvidence
+FR-45 | UI-34 | academicProfileService.decideVerification, capabilityService | VerificationEvidence, AcademicProfile
+FR-48 | UI-31 | submissionService, ai-jobs.worker | Submission, SubmissionRevision, AiPreReview
+FR-49 | UI-32 | reviewRequestService | ReviewRequest, ReviewerAssignment
+FR-50 | UI-32 | reviewService, academic-review.rules | HumanReview, ReviewRequest
+FR-51 | UI-33 | review template service | ReviewTemplate, ReviewTemplateVersion

@@ -1,0 +1,31 @@
+// A security support case, independent of academic/lecturer verification.
+model OrcidRecoveryRequest {
+  id                    String    @id @default(uuid()) @db.Uuid
+  destinationUserId     String    @map("destination_user_id") @db.Uuid
+  sourceUserId          String    @map("source_user_id") @db.Uuid
+  sourceIdentityId      String    @map("source_identity_id") @db.Uuid
+  orcid                 String    @db.VarChar(19)
+  environment           String    @db.VarChar(16)
+  status                String    @default("PENDING") @db.VarChar(16)
+  version               Int       @default(1)
+  submissionKey         String    @map("submission_key") @db.Uuid
+  submissionHash        String    @map("submission_hash") @db.VarChar(64)
+  ownershipEvidence     String    @map("ownership_evidence")
+  oauthVerifiedAt       DateTime  @map("oauth_verified_at") @db.Timestamptz(6)
+  expiresAt             DateTime  @map("expires_at") @db.Timestamptz(6)
+  approvalBasis         String?   @map("approval_basis") @db.VarChar(32)
+  reviewedById          String?   @map("reviewed_by_id") @db.Uuid
+  reviewedAt            DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  verificationReference String?   @map("verification_reference")
+  reasonCode            String?   @map("reason_code") @db.VarChar(40)
+  disputedAt            DateTime? @map("disputed_at") @db.Timestamptz(6)
+  completedAt           DateTime? @map("completed_at") @db.Timestamptz(6)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([destinationUserId, submissionKey])
+  @@index([destinationUserId, createdAt])
+  @@index([sourceUserId, createdAt])
+  @@index([status, createdAt])
+  @@map("orcid_recovery_requests")
+}

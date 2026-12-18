@@ -78,6 +78,7 @@ export interface EvidenceMapBucket {
 export interface LiteratureEvidenceMap {
   corpusId: string;
   includedPaperCount: number;
+  includedWithEvidenceCount?: number;
   dimensions: {
     methodology: EvidenceMapBucket[];
     context: EvidenceMapBucket[];

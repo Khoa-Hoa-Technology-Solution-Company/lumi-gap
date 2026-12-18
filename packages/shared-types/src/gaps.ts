@@ -24,6 +24,70 @@ export interface GapProjectEvidence {
   evidenceConfidence: number;
 }
 
+/** Frozen discovery context, never an accepted project evidence packet. */
+export interface ImportedGapSource {
+  kind: "GLOBAL_GAP";
+  gapId: string;
+  version: number;
+  title: string;
+  importedAt: string;
+  sourceUpdatedAt: string;
+  topic: string;
+  probe?: ResearchGapItem["probe"];
+  evidenceScopeSize?: number;
+  source: GapSource;
+  sourceReportId?: string;
+  analysis?: { id: string; topic: string; yearFrom: number | null; yearTo: number | null; evidenceMode: string; promptVersion: string; modelVersion: string };
+  paperReferences: Array<{ paperId: string; title: string; kind: string; position: number; updatedAt: string }>;
+  evidenceReferences: Array<{ id: string; paperId: string; kind: string; type: string; excerpt?: string; explanation?: string }>;
+}
+
+export interface ImportGapCandidateRequest { sourceGapId: string; expectedSourceVersion: number }
+export interface ImportGapCandidateResult { gapId: string; projectId: string; alreadyImported: boolean; status: GapStatus }
+
+/** Share of a topic's most relevant OpenAlex works that the local corpus holds (`low`: below the configured minimum). */
+export interface GapCorpusCoverage {
+  checked: number;
+  present: number;
+  low: boolean;
+}
+
+/**
+ * Self-check of a generated gap against papers that may already answer it. `drop`: a paper answers it (the quote was
+ * found verbatim in that paper); the gap is saved dismissed. `narrow`: rewritten to the part the papers leave open
+ * (`original` keeps the first version). `keep`: the papers do not address it.
+ */
+export interface GapRefinement {
+  action: "keep" | "narrow" | "drop";
+  reason: string;
+  /** How many related papers the check read. */
+  counterCount: number;
+  answeredByPaperId?: string;
+  quote?: string;
+  original?: { title: string; description: string };
+  promptVersion: string;
+}
+
+/**
+ * What to do with a gap now, derived from its evidence. `refined`: the self-check narrowed it to what related papers
+ * leave open, so the closure check is next. `busy_area`: OpenAlex finds the two broad topics well studied together,
+ * but the gap's specific claim is narrower and unchecked. `likely_studied`: papers (found automatically or by a person)
+ * may already answer it, or OpenAlex finds the intersection well covered (even when the corpus signal is weak). `thin_corpus`: the corpus has too few papers
+ * on a probe topic to judge. `run_closure`: the corpus signal holds, so a closure check is the next step.
+ * `refine`: the signal is weak; sharpen the question before spending a check on it.
+ */
+export type GapNextStepKind = "likely_studied" | "refined" | "busy_area" | "thin_corpus" | "run_closure" | "refine";
+
+export interface GapNextStep {
+  kind: GapNextStepKind;
+  /** Papers that may already answer the gap (possible + confirmed counter-evidence). */
+  counterCount: number;
+  /** OpenAlex has enough papers on both topics and does not find their intersection under-explored. */
+  globalWellCovered: boolean;
+  /** The broad probe area, for `busy_area`. */
+  broadArea?: { topicA: string; topicB: string; openAlexCount: number };
+}
+
 /** Probe counts taken from OpenAlex (the whole literature, not just the local corpus). Absent when OpenAlex was unavailable. */
 export interface GapGlobalEvidence {
   source: "openalex";
@@ -37,6 +101,8 @@ export interface GapGlobalEvidence {
 }
 
 export interface ResearchGapItem {
+  importedFrom?: ImportedGapSource;
+  analysisMode?: "DRAFT" | "OFFICIAL";
   assessmentStatus?: import("./project-research.js").GapAssessment;
   version?: number;
   id: string;
@@ -53,6 +119,9 @@ export interface ResearchGapItem {
   /** Corpus papers close to the gap's own text, found automatically: they may already answer it. Review before trusting the gap. */
   possibleCounterPaperIds?: string[];
   possibleCounterPapers?: GapSupportingPaper[];
+  /** Absent once a closure check has decided: its decision is the next step's answer. */
+  nextStep?: GapNextStep;
+  refinement?: GapRefinement;
   /** Complete reviewed input set the AI read when producing this gap. */
   evidencePaperIds: string[];
   /** Resolved papers in the same order as evidencePaperIds. */
@@ -113,11 +182,13 @@ export interface ResearchGapItem {
 }
 
 export interface GapAnalysisResult {
+  analysisSetId?: string; analysisMode?: "DRAFT" | "OFFICIAL";
   promptVersion?: string;
   discovery?: ProjectGapDiscoveryResult;
   evidenceSnapshot?: import("./knowledge.js").PaperEvidenceSnapshot[];
   id: string;
   topic: string;
+  researchQuestion?: string;
   status: GapAnalysisStatus;
   gapIds: string[];
   errorMessage?: string;
@@ -143,7 +214,10 @@ export interface GapEvidencePaper {
 
 export interface PreviewGapEvidenceRequest {
   topic: string;
+  researchQuestion?: string;
   projectId?: string;
+  /** Research brief the analysis is started from (trend → project journey). */
+  briefId?: string;
   yearFrom?: number;
   yearTo?: number;
   selectedPaperIds?: string[];
@@ -156,14 +230,31 @@ export interface PreviewGapEvidenceResponse {
   retrievedPaperIds: string[];
   maxEvidencePapers: number;
   warnings: string[];
+  /** How much of the topic's most relevant OpenAlex literature the corpus holds; absent for project scopes or when OpenAlex is unavailable. */
+  coverage?: GapCorpusCoverage;
+}
+
+/** Response of POST /gaps/enrich-corpus: the queued job that adds the topic's missing OpenAlex works. */
+export interface EnrichGapCorpusResponse {
+  jobId: string;
+}
+
+/** Response of GET /gaps/enrich-corpus/:jobId. */
+export interface EnrichGapCorpusStatus {
+  state: "queued" | "running" | "done" | "failed";
+  added?: number;
+  checked?: number;
 }
 
 export interface AnalyzeGapRequest {
   /** Analyze included project papers directly; human review happens on candidates. */
   projectDiscovery?: boolean;
+  analysisSetId?: string;
   /** Accepted, current project synthesis revision. Required for new project analyses. */
   synthesisRevisionId?: string;
   topic: string;
+  /** Optional focus for retrieval and analysis, independent of the topic used for grouping. */
+  researchQuestion?: string;
   projectId?: string;
   yearFrom?: number;
   yearTo?: number;
@@ -190,11 +281,30 @@ export interface ProjectGapDiscoveryResult {
   papers: DiscoveryPaperResult[];
   synthesis?: import("./project-research.js").SynthesisContent;
 }
+/**
+ * The gap analysis run from the research brief this project was created from. It stays a personal analysis
+ * (it is not moved into the project), so it is only returned to the brief's owner, read only.
+ */
+export interface ProjectBriefGapAnalysis {
+  briefId: string;
+  analysisId: string;
+  topic: string;
+  researchQuestion?: string;
+  status: GapAnalysisStatus;
+  createdAt: string;
+  /** Number of the analysis's evidence papers that are in the project's included set. */
+  includedPaperCount: number;
+  evidencePaperCount: number;
+  gaps: Array<{ id: string; title: string }>;
+}
+
 export interface ProjectGapDiscoveryOverview {
   eligibleCount: number;
   maxPapers: number;
   minPapers: number;
   latestAnalysis: GapAnalysisResult | null;
+  /** Present only for the owner of the brief the project was created from, when that brief has a gap analysis. */
+  briefAnalysis?: ProjectBriefGapAnalysis | null;
 }
 
 export interface ListGapsResponse {
@@ -223,6 +333,26 @@ export interface CreateGapCandidateRequest {
   questionFacets?: import("./gap-closure.js").QuestionFacets;
   gapConfidence: GapAssessmentLevel;
   researchPriority: GapAssessmentLevel;
+}
+
+export type RevisePersonalGapRequest = Partial<Pick<CreateGapCandidateRequest,
+  "title" | "scope" | "establishedKnowledge" | "observedLimitation" | "missingEvidence" |
+  "significanceExplanation" | "suggestedResearchQuestion" | "questionFacets">> & { expectedVersion: number };
+
+export interface GapCorpusEvidenceOption {
+  paperId: string;
+  paperTitle: string;
+  evidenceType: string;
+  excerpt: string;
+}
+
+export interface LinkGapCorpusEvidenceRequest {
+  paperId: string;
+  evidenceKind: "SUPPORTING" | "COUNTER";
+  evidenceType: string;
+  excerpt: string;
+  explanation: string;
+  expectedVersion: number;
 }
 
 /** One AI-suggested next research direction for a gap (advisory). */

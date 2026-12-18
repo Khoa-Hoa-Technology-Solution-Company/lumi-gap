@@ -5,17 +5,32 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate, useParams } from
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { IProject } from "@trend/shared-types";
 import { ProjectsWorkspacePage, ProjectWorkspaceStart } from "@/pages/projects/projects-workspace";
-import { projectWorkspaceHref } from "../utils/project-workspace-navigation";
+import {
+  consumePostLogoutProjectPath,
+  projectWorkspaceHref,
+  readLastVisitedProject,
+  storePostLogoutProjectPath,
+} from "../utils/project-workspace-navigation";
 
-const mocks = vi.hoisted(() => ({ projects: vi.fn(), project: vi.fn(), user: { id: "me", systemRole: "USER", emailVerifiedAt: "2026-01-01" } as { id: string; systemRole: string; emailVerifiedAt: string } | null }));
+vi.mock("../hooks/use-mentored-projects", () => ({ useMentoredProjects: () => ({ data: [], isLoading: false, isError: false }) }));
+
+const mocks = vi.hoisted(() => ({ projects: vi.fn(), project: vi.fn(), mentorEntry: vi.fn(), invitations: vi.fn(), respond: vi.fn(), user: { id: "me", systemRole: "USER", emailVerifiedAt: "2026-01-01" } as { id: string; systemRole: string; emailVerifiedAt: string; academicRole?: string } | null }));
+vi.mock("../hooks/use-mentor-project-entry", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../hooks/use-mentor-project-entry")>(),
+  useMentorProjectEntry: mocks.mentorEntry,
+}));
+vi.mock("../components/quick-chat-panel", () => ({ QuickChatTrigger: () => <button type="button">Team Chat</button> }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "en", t: (key: string, values?: Record<string, string | number>) => key.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values?.[name] ?? "")) }) }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (selector: (state: { user: typeof mocks.user }) => unknown) => selector({ user: mocks.user }) }));
 vi.mock("../hooks/use-projects", () => ({
   useProjects: mocks.projects,
+  useTrashedProjects: () => ({ data: [], isLoading: false, isError: false, isFetching: false, refetch: vi.fn() }),
+  useRestoreProject: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  usePermanentDeleteProject: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useProject: mocks.project,
   useCreateProject: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useMyProjectInvitations: () => ({ data: [], refetch: vi.fn() }),
-  useRespondToProjectInvitation: () => ({ mutateAsync: vi.fn() }),
+  useMyProjectInvitations: mocks.invitations,
+  useRespondToProjectInvitation: () => ({ mutateAsync: mocks.respond }),
 }));
 
 const owned: IProject = { _id: "owned", title: "Evidence study", status: "ACTIVE", visibility: "PRIVATE", ownerId: "me", accessRole: "OWNER", papers: [], members: [], paperCount: 0, memberCount: 1, createdAt: "2026-10-01", updatedAt: "2026-10-08" };
@@ -42,12 +57,15 @@ async function fillSearch(value: string) {
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.clearAllMocks();
+  window.localStorage.clear();
   mocks.user = { id: "me", systemRole: "USER", emailVerifiedAt: "2026-01-01" };
   mocks.projects.mockReturnValue({ data: [owned, shared, archived], isLoading: false, isFetching: false, isError: false });
   mocks.project.mockReturnValue({ data: undefined, isLoading: false });
+  mocks.mentorEntry.mockReturnValue({ data: undefined, isLoading: false });
+  mocks.invitations.mockReturnValue({ data: [], isLoading: false, refetch: vi.fn() });
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
-afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
+afterEach(async () => { await act(async () => root.unmount()); container.remove(); window.localStorage.clear(); vi.unstubAllGlobals(); });
 
 it("opens the most recently updated non-archived project without a directory click, then switches in place", async () => {
   await render("/projects?scope=OWNED&status=ARCHIVED&sort=NAME");
@@ -59,6 +77,38 @@ it("opens the most recently updated non-archived project without a directory cli
   expect(container.querySelector("aside")).toBe(sidebar);
   await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Back")!.click());
   expect(container.querySelector("output")?.textContent).toBe("/projects/shared");
+});
+
+it("keeps an explicit directory visit on the list even with a saved workspace and filters", async () => {
+  localStorage.setItem("lumigap.lastProject:me", JSON.stringify({ projectId: "owned", tab: "tasks" }));
+  const path = "/projects?view=directory&scope=OWNED&status=ACTIVE";
+  await render(path);
+  expect(container.querySelector("output")?.textContent).toBe(path);
+  expect([...container.querySelectorAll(".project-browser-panel .project-directory-title")].map(link => link.textContent)).toEqual([owned.title]);
+  expect(container.querySelector<HTMLDetailsElement>(".coord-project-picker")?.open).toBe(false);
+  expect(readLastVisitedProject("me")).toEqual({ projectId: "owned", tab: "tasks" });
+});
+
+it("opens empty trash from the switcher after automatically selecting a project", async () => {
+  await render();
+  expect(container.querySelector("output")?.textContent).toBe("/projects/shared");
+  const picker = container.querySelector<HTMLDetailsElement>(".coord-project-picker")!;
+  await act(async () => picker.querySelector("summary")!.click());
+  const trash = picker.querySelector<HTMLAnchorElement>('a[href="/projects?view=trash"]');
+  expect(trash?.textContent).toBe("Trash");
+  await act(async () => trash!.click());
+  expect(container.querySelector("output")?.textContent).toBe("/projects?view=trash");
+  expect(container.querySelector(".project-browser-panel")?.textContent).toContain("No deleted projects");
+  expect(container.querySelector<HTMLDetailsElement>(".coord-project-picker")?.open).toBe(false);
+});
+
+it("shows a lecturer's personal directory and preserves filters without auto-opening a project or picker", async () => {
+  mocks.user!.academicRole = "LECTURER";
+  await render("/projects?scope=OWNED&status=ACTIVE&sort=NAME");
+  expect(container.querySelector("output")?.textContent).toBe("/projects?scope=OWNED&status=ACTIVE&sort=NAME");
+  expect([...container.querySelectorAll('.project-browser-panel .project-directory-title')].map(link => link.textContent)).toEqual([owned.title]);
+  expect(container.querySelector<HTMLDetailsElement>(".coord-project-picker")?.open).toBe(false);
+  expect(container.querySelector('.mentor-workspace-shell')).toBeNull();
 });
 
 it("keeps filters and the selected section when switching, removes project-specific IDs, and resets project drafts", async () => {
@@ -167,6 +217,28 @@ it("uses fresh project detail for the selected sidebar title and counts while th
   expect(container.querySelector("#project-tab-members small")?.textContent).toBe("3");
 });
 
+it("keeps project navigation functional when collapsed and restores the project switcher on expansion", async () => {
+  await render("/projects/shared?tab=submissions");
+  await act(async () => container.querySelector<HTMLButtonElement>(".sidebar-collapse-button")!.click());
+  expect(container.querySelector('.app-single-sidebar')?.getAttribute('data-collapsed')).toBe('true');
+  const tabs = [...container.querySelectorAll('.coord-nav-tabs [role="tab"]')];
+  expect(tabs).toHaveLength(12);
+  expect(tabs.map(tab => tab.id)).toContain('project-tab-outcomes');
+  expect(container.querySelector("#project-tab-outcomes")?.getAttribute("aria-label")).toBe("Research Outcomes");
+  const papers = container.querySelector<HTMLButtonElement>('#project-tab-papers')!;
+  expect(papers.getAttribute('aria-label')).toBe('Literature');
+  expect(papers.querySelector('svg')).not.toBeNull();
+  await act(async () => papers.click());
+  expect(container.querySelector('output')?.textContent).toBe('/projects/shared?tab=papers');
+  await act(async () => papers.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowDown', bubbles:true})));
+  expect(document.activeElement?.id).toBe('project-tab-gaps');
+  expect(container.querySelector('output')?.textContent).toBe('/projects/shared?tab=gaps');
+  expect(container.querySelector('.coord-project-picker summary')?.getAttribute('aria-label')).toBe('Switch project');
+  await act(async () => container.querySelector<HTMLButtonElement>('.sidebar-collapse-button')!.click());
+  expect(container.querySelector('.app-single-sidebar')?.getAttribute('data-collapsed')).toBe('false');
+  expect(container.querySelector('.coord-project-picker')).not.toBeNull();
+});
+
 it("does not offer private sections when a fresh detail is a public summary despite an old library row", async () => {
   mocks.project.mockReturnValue({ data: { ...shared, accessRole: undefined, isPublicSummary: true }, isLoading: false });
   await render("/projects/shared");
@@ -178,4 +250,75 @@ it.each([403, 404])("hides cached private navigation after the detail reports un
   await render("/projects/shared");
   expect(container.querySelector(".coord-workspace-nav")).toBeNull();
   expect(container.querySelector(".coord-project-picker summary")?.textContent).not.toContain(shared.title);
+  expect(container.querySelector(".project-mobile-bar")?.textContent).not.toContain(shared.title);
+  expect(container.querySelector(".project-mobile-bar")?.textContent).not.toContain("Team Chat");
+});
+
+it("opens invitation notifications without redirecting into a different existing project or accepting automatically", async () => {
+  mocks.invitations.mockReturnValue({ data: [{ id: "invitation", projectId: "new-team", projectTitle: "Invited team", invitedEmail: "member@example.test", status: "PENDING", role: "MEMBER", expiresAt: "2099-01-01", createdAt: "2026-10-31" }], isLoading: false });
+  await render("/projects?view=invitations");
+  expect(container.querySelector("output")?.textContent).toBe("/projects?view=invitations");
+  expect(container.querySelector(".project-browser-panel")?.textContent).toContain("member@example.test");
+  expect(container.querySelectorAll(".project-directory-invitations")).toHaveLength(1);
+  expect(container.querySelector<HTMLDetailsElement>(".coord-project-picker")?.open).toBe(false);
+  expect(mocks.respond).not.toHaveBeenCalled();
+  await act(async () => [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Accept and open")!.click());
+  expect(mocks.respond).toHaveBeenCalledWith({ projectId: "new-team", invitationId: "invitation", decision: "accept" });
+  expect(container.querySelector("output")?.textContent).toBe("/projects/new-team");
+});
+
+it("keeps the invitation inbox open when no pending invitations remain", async () => {
+  await render("/projects?view=invitations");
+  expect(container.querySelector(".project-browser-panel")?.textContent).toContain("No pending project invitations for this account.");
+  expect(container.querySelector("output")?.textContent).toBe("/projects?view=invitations");
+});
+
+it("shows invitation loading and failure independently of cached projects", async () => {
+  mocks.invitations.mockReturnValue({ data: undefined, isLoading: true });
+  await render("/projects?view=invitations");
+  expect(container.querySelector(".project-browser-panel [role=status]")?.textContent).toBe("Loading...");
+  const retry = vi.fn();
+  mocks.invitations.mockReturnValue({ data: undefined, isLoading: false, isError: true, refetch: retry });
+  await render("/projects?view=invitations");
+  expect(container.querySelector(".project-browser-panel [role=alert]")?.textContent).toContain("Could not load project invitations.");
+  await act(async () => container.querySelector<HTMLButtonElement>(".project-browser-panel button")!.click());
+  expect(retry).toHaveBeenCalledOnce();
+});
+
+it("remembers the last visited project and section tab when exiting and returning to /projects", async () => {
+  await render("/projects/owned?tab=manuscripts");
+  expect(readLastVisitedProject("me")).toEqual({ projectId: "owned", tab: "manuscripts" });
+
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  await render("/projects");
+  expect(container.querySelector("output")?.textContent).toBe("/projects/owned?tab=manuscripts");
+});
+
+it("does not save a public summary or unavailable project as the returning workspace, and falls back when the saved project disappears", async () => {
+  mocks.project.mockReturnValue({ data: { ...shared, accessRole: undefined, isPublicSummary: true }, isLoading: false });
+  await render("/projects/shared?tab=manuscripts");
+  expect(readLastVisitedProject("me")).toBeNull();
+
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  mocks.project.mockReturnValue({ data: undefined, isLoading: false });
+  await render("/projects/owned");
+  expect(readLastVisitedProject("me")).toEqual({ projectId: "owned" });
+
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  mocks.projects.mockReturnValue({ data: [shared], isLoading: false, isFetching: false, isError: false });
+  await render("/projects");
+  expect(container.querySelector("output")?.textContent).toBe("/projects/shared");
+});
+
+it("stores and consumes post-logout project paths per authenticated user only", () => {
+  storePostLogoutProjectPath("me", "/projects/6ab33f1537802fe30d38753b?tab=manuscripts");
+  storePostLogoutProjectPath("me-ignored", "/home");
+
+  expect(consumePostLogoutProjectPath("other-user")).toBeUndefined();
+  expect(consumePostLogoutProjectPath("me-ignored")).toBeUndefined();
+  expect(consumePostLogoutProjectPath("me")).toBe("/projects/6ab33f1537802fe30d38753b?tab=manuscripts");
+  expect(consumePostLogoutProjectPath("me")).toBeUndefined();
 });

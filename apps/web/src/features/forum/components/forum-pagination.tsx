@@ -12,7 +12,7 @@ export function ForumPagination({ page, pageSize, total, totalPages, onPageChang
   return (
     <footer className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
       <div className="flex flex-wrap items-center gap-3 text-base text-muted-foreground">
-        <span>{formatForumNumber(total, language)} {t("discussions")}</span>
+        <span>{formatForumNumber(total, language)} {t(total === 1 ? "discussion" : "discussions")}</span>
         <label className="flex items-center gap-2">
           {t("Per page")}
           <select value={pageSize} onChange={(event) => onPageSizeChange(Number(event.target.value))} className="h-11 rounded-md border border-input bg-background px-3 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

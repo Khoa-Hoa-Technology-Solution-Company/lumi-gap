@@ -25,7 +25,7 @@ describe("open academic platform identity policy", () => {
   });
   it("allows verified non-FPT Lecturers to become eligible for assigned review and mentoring", () => {
     const actual = policyCapabilities({ systemRole: "USER", accountActive: true, emailVerified: true, academicRole: "LECTURER", academicRoleVerificationStatus: "VERIFIED", positionVerified: true, participantScope: "EXTERNAL" });
-    expect(actual).toEqual(expect.arrayContaining(["BASIC_RESEARCH", "CREATE_RESEARCH_PROJECT", "STRUCTURED_REVIEW", "REVIEW_ARTIFACT", "MENTOR_PROJECT"]));
+      expect(actual).toEqual(expect.arrayContaining(["BASIC_RESEARCH", "CREATE_RESEARCH_PROJECT", "STRUCTURED_REVIEW", "REVIEW_ARTIFACT", "MENTOR_PROJECT", "GAP_VALIDATION"]));
     expect(actual).not.toContain("APPROVE_ACADEMIC_CONTRIBUTION");
   });
   it("keeps institution-specific approval separate", () => {

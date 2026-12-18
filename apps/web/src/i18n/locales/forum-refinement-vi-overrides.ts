@@ -21,7 +21,7 @@ export const forumRefinementViOverrides = {
   "Forum feeds": "Danh sách thảo luận",
   "Forum navigation": "Điều hướng diễn đàn",
   "Discuss research questions, papers, methods, and emerging research gaps.": "Thảo luận câu hỏi nghiên cứu, bài báo, phương pháp và các khoảng trống nghiên cứu mới.",
-  "Open forum navigation": "Mở điều hướng diễn đàn",
+  "Browse forum": "Duyệt diễn đàn",
   "Showing:": "Đang hiển thị:",
   "Thread type": "Loại thảo luận",
   "All thread types": "Tất cả loại thảo luận",

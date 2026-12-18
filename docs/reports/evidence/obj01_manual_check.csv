@@ -1,0 +1,24 @@
+﻿type,id,title,auto_result,checked_items (citations or papers opened),paper exists in corpus (Y/N per item),supports the statement (Y/N per item),correct_items,checker,date,note
+gap,6a189cdd-918f-4247-a0a3-a4b832e601a4,Thiếu hụt các nghiên cứu tái lập độc lập trong kỹ thuật hệ thống (Systems Engineering),supporting=3; possible_counter=0
+gap,11005a40-2b6d-4d7a-9e7b-b01542a7c434,Sự thiếu chuẩn hóa trong các thước đo đánh giá phương pháp luận kỹ thuật hệ thống,supporting=2; possible_counter=0
+gap,5a635d3a-404b-4b84-b2a8-8e1e925d7454,Human-AI trust calibration in code review,supporting=2; possible_counter=3
+gap,08138a8b-4c43-4eaa-be86-aa0fe41d9b25,Lack of Standardized Cross-Dataset Evaluation Protocols,supporting=2; possible_counter=1
+gap,38748227-23c4-46b5-bddc-546332bdebfb,Thiếu hụt phương pháp đánh giá tính tổng quát (Generalization) của AI trên các bộ dữ liệu độc lập,supporting=3; possible_counter=0
+gap,59ce51d6-2dbf-4c1a-91f8-279d81547da4,Impact of Review Coverage on Small-Scale/Agile Teams,supporting=2; possible_counter=3
+gap,61a6a194-a5d0-409c-950f-887faa2b868c,Distinguishing Query Failure from Sparse Knowledge Graph Curation,supporting=1; possible_counter=3
+gap,7956af63-34b8-4f64-95a4-069c69f596bd,Generalizability of automated reviewer assignment across diverse project scales,supporting=1; possible_counter=0
+gap,38346673-4953-42e8-9ffb-de27148be6e0,Causal Mechanisms of Review Coverage,supporting=2; possible_counter=0
+gap,fce299ec-d9dd-479d-ae45-fd081ad42a83,Learner autonomy after LLM scaffolding is removed,supporting=1; possible_counter=3
+gap,c806d491-d206-4881-8044-682a892c072c,Long-term efficacy of automated repair on technical debt,supporting=3; possible_counter=0
+gap,773bb0a7-a84e-4b72-9b6c-fabb4d22855d,Impact of AI-Assisted Learning on Durable Learning vs. Performance Inflation,supporting=1; possible_counter=4
+gap,13dae88a-fec7-4df3-bd71-430995d6a048,Long-term impact of automated style enforcement on technical debt,supporting=1; possible_counter=1
+gap,f7f10c7a-1e94-42cf-80bd-e47d7749ccd3,Chưa có phép đo đối sánh chi phí IBCT giữa MCP-over-HTTP và A2A độc lập,supporting=1; possible_counter=0
+gap,4de0fffe-d19a-4202-9008-b9833c9e8418,Impact of LLM-Assisted Code Review on Human Cognitive Load and Trust,supporting=2; possible_counter=1
+gap,7cd769aa-f16b-46c8-8624-831bc5071b06,Thiếu hụt các nghiên cứu thực nghiệm về khả năng tái lập (reproducibility) trong các phương pháp luận kỹ thuật hệ thống,supporting=3; possible_counter=0
+gap,bbcc2c12-9b69-4630-99ca-1cd4c25d58fb,Automated detection of code understandability issues in reviews,supporting=1; possible_counter=0
+gap,7ac8b6d0-24ea-4638-8704-c2ed1dd4b893,Impact of LLM-Assisted Code Review on Human Cognitive Load and Trust,supporting=2; possible_counter=1
+gap,9f1846c1-72ec-401c-b440-b5fd700c4c10,Lack of Standardized Cross-Dataset Evaluation Protocols,supporting=2; possible_counter=1
+gap,ac327810-cbfb-4d2c-8bea-2be453d2240d,Long-term impact of AI-assisted code review on software maintainability,supporting=3; possible_counter=3
+report,379bf6b6-97ef-4054-9caa-bc3b21dee986,code review,"{""pct"": 100, ""cited"": 8, ""paragraphs"": 8}"
+report,b99d3d0b-a707-4f6d-9f10-8b48ed9c4a5a,large language models,"{""pct"": 100, ""cited"": 8, ""paragraphs"": 8}"
+report,056ecfc3-4767-45bc-b2d2-056ff10de405,How does code review coverage affect software quality?,"{""pct"": 100, ""cited"": 10, ""paragraphs"": 10}"

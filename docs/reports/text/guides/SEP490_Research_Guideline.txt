@@ -1,0 +1,98 @@
+Capstone Project Report
+Research Component Report – Guideline
+– SEP490 –
+I. Giới thiệu
+Tài liệu này hướng dẫn nhóm có phần nghiên cứu cách thực hiện và cách viết Research Component Report. Nội dung dựa trên hướng dẫn viết luận văn nghiên cứu của FPT University và các report nghiên cứu mẫu, được gom lại thành sáu phần RC-1 đến RC-6 vì nhóm vẫn làm sản phẩm phần mềm là chính. Mỗi phần trong chương III có ba mục: mục đích, nội dung cần có, và câu hỏi gợi ý để tự kiểm tra.
+Đi kèm tài liệu này:
+Template: SEP490_Research_Component_Report_v2.docx, có hướng dẫn ngắn (chữ xanh) dưới từng mục.
+Sample: SEP490_Research_Component_Report_Sample.docx, viết đầy đủ theo ví dụ PRMS (phát hiện yêu cầu mua hàng trùng lặp).
+Phần | Nội dung chính | Viết khi
+1. Research Introduction (RC-1) | Bối cảnh, vấn đề, mục tiêu, phạm vi, ý nghĩa; câu hỏi nghiên cứu | Trước khi chạy thực nghiệm
+2. Research Plan (RC-2) | Cơ hội và khoảng trống, ý tưởng giải pháp, hướng tiếp cận, tính khả thi, kết quả mong đợi | Trước khi chạy thực nghiệm
+3. Literature Review (RC-3) | Nền tảng, thách thức của bài toán, nghiên cứu đã có, metric đã dùng, Fit–Gap | Trước khi chạy thực nghiệm
+4. Methodology and Evaluation Design (RC-4) | Thiết kế nghiên cứu, thu thập và phân tích dữ liệu, chiến lược đánh giá, giới hạn của phương pháp | Trước khi chạy thực nghiệm; GVHD xác nhận phần 1–4
+5. Experiments and Results (RC-5) | Dữ liệu, phân tích và diễn giải kết quả, so sánh với nghiên cứu đã có, ảnh hưởng tới sản phẩm | Khi đã có kết quả
+6. Discussion, Conclusion and Future Work (RC-6) | Thảo luận, đóng góp, giới hạn, vấn đề còn mở, hướng phát triển | Khi đã có kết quả
+II. Chuẩn bị phần nghiên cứu
+1. Chọn chủ đề
+Chủ đề là quyết định quan trọng nhất. Chủ đề nên:
+Phù hợp mối quan tâm của nhóm: nhóm sẽ theo nó suốt học kỳ.
+Có góc nhìn riêng: tập trung vào một khía cạnh chưa được khai thác nhiều.
+Nghiên cứu được: có đủ tài liệu và dữ liệu.
+Phù hợp chương trình học và gắn với sản phẩm: một module hoặc một quyết định kỹ thuật của hệ thống nhóm đang làm.
+2. Đặt câu hỏi nghiên cứu
+Câu hỏi nghiên cứu cho phần nghiên cứu một trọng tâm và một hướng đi. Kiểm tra câu hỏi bằng ba câu:
+Câu hỏi có cụ thể và rõ không?
+Có làm xong được trong học kỳ không?
+Có nhắm vào một khoảng trống của tài liệu hoặc một vấn đề chưa được giải quyết không?
+Trong template, mỗi câu hỏi RQ-n ghi rõ các phương án được so sánh, metric và bối cảnh. Một nhóm có 1–2 câu hỏi.
+3. Đọc tài liệu trước khi bắt đầu
+Trước khi làm, nhóm đọc các nghiên cứu đã có để:
+Nắm các lý thuyết, mô hình và khung chính liên quan tới chủ đề.
+Hiểu hiện trạng nghiên cứu trong lĩnh vực.
+Tìm khoảng trống mà phần nghiên cứu có thể giải quyết.
+Tránh lặp lại nghiên cứu đã có.
+4. Đề cương và xác nhận
+Phần 1–4 của Research Component Report đóng vai trò đề cương: cho GVHD đánh giá tính khả thi trước khi nhóm chạy thực nghiệm. Nhóm nộp phần 1–4, nhận góp ý và sửa cho tới khi GVHD xác nhận. Lịch, phân công và WBS của phần nghiên cứu nằm trong Report 2 (Project Management Plan), không viết lại ở đây.
+III. Hướng dẫn từng phần
+1. Research Introduction (RC-1)
+Mục đích. Đặt phần nghiên cứu vào bối cảnh, chỉ ra vấn đề cụ thể và nêu điều phần nghiên cứu muốn đạt được.
+Bối cảnh: lĩnh vực của chủ đề (AI, IoT, Blockchain, Software Engineering…), xu hướng trong và ngoài nước, các ứng dụng hoặc mô hình đã có, lý do lĩnh vực quan trọng lúc này.
+Vấn đề: hạn chế của hệ thống hiện có, khó khăn thực tế (chi phí, hiệu năng, bảo mật, độ tin cậy, khả năng mở rộng), khoảng trống của các nghiên cứu trước.
+Mục tiêu: một câu mục tiêu chung và 3–5 mục tiêu cụ thể (phân tích mô hình hiện có, đề xuất giải pháp hoặc kiến trúc, xây prototype, hiện thực và thử nghiệm thuật toán, đánh giá và so sánh kết quả).
+Câu hỏi nghiên cứu: RQ-n trong bảng của template.
+Phạm vi và giới hạn: phạm vi kỹ thuật (module, loại dữ liệu, thuật toán, công cụ), đối tượng hoặc môi trường thử nghiệm, giới hạn của việc đánh giá.
+Ý nghĩa: lợi ích cho tổ chức và người dùng, đóng góp học thuật, liên kết với sản phẩm (PB-xx, FR, NFR, AI-xx).
+Câu hỏi gợi ý: Chủ đề thuộc lĩnh vực nào? Vì sao chọn chủ đề này? Công nghệ được dùng thế nào trên thế giới và ở Việt Nam? Giải pháp hiện tại còn thiếu gì? Người dùng hoặc tổ chức gặp vấn đề gì? Điều gì nghiên cứu trước chưa giải quyết?
+2. Research Plan (RC-2)
+Mục đích. Cho thấy phần nghiên cứu có cơ hội thật, có hướng giải quyết rõ và làm được với nguồn lực của nhóm.
+Cơ hội: phần nghiên cứu nằm trong bối cảnh thực tế nào và vì sao có cơ hội cải thiện.
+Khoảng trống: điều giải pháp hiện có còn thiếu hoặc chưa giải quyết, và vì sao điều đó quan trọng.
+Ý tưởng giải pháp: tổng quan đầu vào → xử lý → đầu ra, các thành phần chính, điểm mới.
+Hướng tiếp cận: hệ thống, thực nghiệm hay kết hợp; so sánh ngắn với các hướng khác và lý do chọn.
+Tính khả thi: kỹ thuật, dữ liệu (nguồn, kích thước, quyền sử dụng, cách quản lý phiên bản), nguồn lực (phần cứng, kỹ năng). Viết thực tế, nêu ràng buộc, cho thấy nhóm đã sẵn sàng.
+Kết quả mong đợi: sản phẩm đầu ra, cách kiểm chứng, chỉ số thành công; giữ ở mức tổng quát, chi tiết đánh giá để ở RC-4.
+Câu hỏi gợi ý: Nếu dữ liệu không có đúng hạn thì nhóm làm gì? Phương án dự phòng nào vẫn trả lời được câu hỏi?
+3. Literature Review (RC-3)
+Mục đích. Tổng hợp, so sánh và đánh giá các nghiên cứu đã có để cho thấy phần nghiên cứu đứng ở đâu.
+Phạm vi tổng quan: lĩnh vực, phạm vi, cách tìm tài liệu (cơ sở dữ liệu, từ khóa, khoảng năm, tiêu chí chọn, số nguồn).
+Nền tảng: kiến thức cần có để người đọc hiểu phần nghiên cứu; chỉ trình bày phần được dùng.
+Bài toán và thách thức: vì sao vấn đề tồn tại, và các thách thức kỹ thuật làm nó khó; mỗi thách thức một khía cạnh, không chồng lặp.
+Nghiên cứu đã có: nhóm theo chủ đề; mỗi nghiên cứu làm gì, điểm mạnh, điểm yếu và khoảng trống. Bảng trong template so sánh ít nhất ba phương án.
+Công nghệ và cách tiếp cận: công cụ, nền tảng, kiến trúc liên quan; mỗi cái hoạt động thế nào, mạnh và yếu ở đâu.
+Metric của nghiên cứu trước: cách các nghiên cứu trước đánh giá (accuracy, precision, recall, F1, độ trễ, thông lượng, chi phí tính toán), để chọn metric ở RC-4.
+Fit–Gap và tóm tắt: điều đã được hiểu rõ, giới hạn còn lại, và trọng tâm của phần nghiên cứu.
+Lưu ý. Mọi nguồn đã được một thành viên mở và đọc; nguồn do AI gợi ý mà không tìm thấy thì bỏ. Tài liệu tham khảo đánh số theo IEEE, theo thứ tự xuất hiện.
+4. Methodology and Evaluation Design (RC-4)
+Mục đích. Giải thích cách phần nghiên cứu đạt mục tiêu và trả lời câu hỏi, và chốt cách đánh giá trước khi có kết quả.
+Thiết kế nghiên cứu: cách tiếp cận tổng thể và khung giải pháp, có flowchart (thiết kế đánh giá); vì sao cách tiếp cận phù hợp.
+Thu thập dữ liệu: khảo sát, phỏng vấn, thực nghiệm, dữ liệu lưu trữ, dữ liệu thu thập tự động (ghi rõ nguồn); tiền xử lý và chia tập.
+Phân tích dữ liệu: phương pháp định lượng hoặc định tính, công cụ (Python, R, SPSS…), lý do chọn.
+Thuật toán và hiện thực: thuật toán mô tả một lần ở Report 4 mục 3.3, ở đây dẫn chiếu.
+Chiến lược đánh giá: phương án so sánh và baseline, metric, dữ liệu, môi trường, số lần chạy, tiêu chí kết luận gắn với NFR ở Report 3.
+Giới hạn của phương pháp: giới hạn chính, ảnh hưởng tới kết quả, khả năng khái quát, các đánh đổi.
+Câu hỏi gợi ý: Kết quả nào thì kết luận phương án được chọn? Tham số được chỉnh trên tập dữ liệu nào, và tập đó có tách khỏi tập đánh giá không?
+5. Experiments and Results (RC-5)
+Mục đích. Trình bày ngắn gọn và chính xác kết quả thực nghiệm, cách diễn giải và kết luận rút ra.
+Giới thiệu: mục tiêu đánh giá, thiết lập thực nghiệm đã chạy, dữ liệu, mô hình hoặc hệ thống, metric; ghi rõ mọi thay đổi so với RC-4.
+Trình bày dữ liệu: bảng và biểu đồ kết quả của mọi phương án và baseline.
+Phân tích kết quả: phân tích định lượng theo metric đã chốt; các ca sai điển hình và nguyên nhân.
+Diễn giải: kết quả có ý nghĩa gì với giả thuyết và câu hỏi nghiên cứu.
+So sánh với nghiên cứu đã có: so với các nghiên cứu ở RC-3 khi so sánh được; nói rõ khi không so sánh được.
+Ảnh hưởng tới sản phẩm: phương án được chọn tích hợp ở đâu (Report 4), kiểm thử bằng test case nào (Report 5).
+Lưu ý. Kết quả trước, diễn giải sau; giữ cả kết quả xấu; mọi con số truy được về file kết quả gốc trong repo, chạy lại được.
+6. Discussion, Conclusion and Future Work (RC-6)
+Mục đích. Giải thích ý nghĩa của kết quả trong bối cảnh nghiên cứu đã có và trả lời câu hỏi nghiên cứu.
+Thảo luận kết quả chính: hiệu năng đạt được, hiệu quả của phương án, độ vững và khả năng khái quát.
+Đóng góp: đóng góp học thuật (nếu có) và đóng góp thực tế cho người dùng, tổ chức, sản phẩm.
+Giới hạn: dữ liệu, phương pháp, khả năng mở rộng và khái quát, kỹ thuật, thời gian và nguồn lực.
+Thách thức và vấn đề còn mở.
+Hướng phát triển: hướng cụ thể dựa trên kết quả và giới hạn đã thấy.
+Kết luận: tổng hợp các điểm chính, không chỉ nhắc lại vấn đề; trả lời trực tiếp từng RQ-n.
+IV. Trình bày
+Ngôn ngữ: tiếng Anh, như các reports khác.
+Hình và bảng: đánh số, có chú thích; chỉ dùng ký pháp đã học (UML, ERD, flowchart) cho sơ đồ.
+Tài liệu tham khảo: đánh số theo thứ tự xuất hiện trong bài (kể cả chú thích hình và bảng), định dạng IEEE; dùng công cụ quản lý trích dẫn (EndNote, Zotero hoặc công cụ có sẵn của Word) để tránh lỗi và trùng lặp.
+Phụ lục (nếu có): bảng câu hỏi khảo sát, dữ liệu thô, biểu đồ bổ sung.
+Bản cuối: Research Component Report được đưa vào chương IV của Final Report (Report 7); phần Abstract của Final Report tóm tắt cả kết quả nghiên cứu.
+Trước khi nộp: xóa hướng dẫn màu xanh và dòng <<Sample>> của template; khai báo việc dùng AI ở Report 2 mục 8 và Report 7 mục VIII.3.

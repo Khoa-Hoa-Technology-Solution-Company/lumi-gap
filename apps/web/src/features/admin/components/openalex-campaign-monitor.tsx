@@ -37,7 +37,7 @@ export function OpenAlexCampaignMonitor({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const pauseButtonRef = useRef<HTMLButtonElement>(null);
-  const campaigns = campaignsQuery.data ?? [];
+  const campaigns = useMemo(() => campaignsQuery.data ?? [], [campaignsQuery.data]);
 
   useEffect(() => {
     if (selectedId && campaigns.some((campaign) => campaign._id === selectedId)) return;
@@ -53,6 +53,7 @@ export function OpenAlexCampaignMonitor({
   const campaign = detailQuery.data?.campaign ?? campaigns.find((item) => item._id === selectedId);
   const pendingAction = start.isPending || pause.isPending || cancel.isPending || preflight.isPending;
   const detailUnavailable = Boolean(selectedId && detailQuery.isError);
+  const tagName = campaign?.manifest?.tag?.name;
 
   useEffect(() => setConfirmingCancel(false), [selectedId]);
 
@@ -87,7 +88,7 @@ export function OpenAlexCampaignMonitor({
   };
 
   return (
-    <section className="rounded-xl border border-[#EAEAEA] bg-card p-5 shadow-[0_2px_8px_rgba(0,0,0,0.01)] dark:border-[#26334A] dark:bg-[#111B27] space-y-5">
+    <section className="rounded-xl border border-[#EAEAEA] bg-[hsl(var(--content-bg))] p-5 shadow-[0_2px_8px_rgba(0,0,0,0.01)] dark:border-white/10 space-y-5">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="flex items-start gap-3">
           <div className="rounded-lg bg-blue-500/10 p-2 text-blue-600 dark:text-blue-400">
@@ -145,6 +146,7 @@ export function OpenAlexCampaignMonitor({
               </select>
             </label>
             <div className="flex flex-wrap items-center gap-2">
+              {tagName && <Badge variant="secondary" className="max-w-[16rem] truncate font-normal" title={tagName}>{tagName}</Badge>}
               <CampaignStateBadge state={campaign.state} />
               {(campaign.state === "planned" || campaign.state === "paused") && (
                 <Button size="sm" disabled={pendingAction || ingestWorkerStatus !== "alive" || detailUnavailable} onClick={() => void runAction("start")}>
@@ -164,7 +166,7 @@ export function OpenAlexCampaignMonitor({
                 </Button>
               )}
               {!TERMINAL_STATES.has(campaign.state) && (
-                <Button variant="outline" size="sm" disabled={pendingAction || detailUnavailable} className="text-red-600" onClick={() => setConfirmingCancel(true)}>
+                <Button variant="outline" size="sm" disabled={pendingAction || detailUnavailable} className="text-destructive" onClick={() => setConfirmingCancel(true)}>
                   <Ban className="mr-2 h-3.5 w-3.5" /> Cancel
                 </Button>
               )}

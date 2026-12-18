@@ -8,12 +8,12 @@ import { communityService } from "../community.service.js";
 
 vi.mock("../../embeddings/embedding.factory.js", () => ({ getEmbeddingProvider: vi.fn() }));
 // Never enqueue real jobs from tests: a running dev worker would call Gemini.
-vi.mock("../../../infrastructure/queue.js", () => ({ embeddingQueue: { add: vi.fn().mockResolvedValue(undefined) } }));
+vi.mock("../../../infrastructure/queue.js", () => ({ embeddingQueue: { add: vi.fn().mockResolvedValue(undefined) }, taggingQueue: { add: vi.fn().mockResolvedValue(undefined) } }));
 
 const unit = (axis: number) => Array.from({ length: PAPER_EMBEDDING_DIMENSIONS }, (_, i) => (i === axis ? 1 : 0));
 const near = unit(0);
 const orthogonal = unit(1);
-// Dedicated axis for the visibility-before-LIMIT cases so real data cannot interfere.
+// Dedicated axis for the filter-before-LIMIT cases so real data cannot interfere.
 const crowd = unit(5);
 const nearCrowd = crowd.map((value, i) => (i === 6 ? 0.3 : value));
 
@@ -63,7 +63,7 @@ describe.sequential("community embedding suggestions (PostgreSQL)", () => {
     await create("near", { status: "ACTIVE" });
     await create("far", { status: "ACTIVE" });
     await create("pending", { status: "PENDING_APPROVAL" });
-    await create("priv", { status: "ACTIVE", visibility: "private" });
+    await create("priv", { status: "ACTIVE" });
     await create("joined", { status: "ACTIVE" });
     await create("fresh", { status: "ACTIVE" });
     await create("pendingFresh", { status: "PENDING_APPROVAL" });
@@ -72,11 +72,11 @@ describe.sequential("community embedding suggestions (PostgreSQL)", () => {
     await Promise.all([c.near, c.pending, c.priv, c.joined].map((id) => setEmbedding(id, near)));
     await setEmbedding(c.far, orthogonal);
 
-    // Three private communities sit exactly on the query vector; two public ones are slightly
-    // farther but still above the threshold. Filtering visibility AFTER the LIMIT would return none.
-    await create("privA", { status: "ACTIVE", visibility: "private" });
-    await create("privB", { status: "ACTIVE", visibility: "private" });
-    await create("privC", { status: "ACTIVE", visibility: "private" });
+    // Three communities sit exactly on the query vector; two more are slightly farther but still above
+    // the threshold. Filtering AFTER the LIMIT would let forum categories crowd them out.
+    await create("privA", { status: "ACTIVE" });
+    await create("privB", { status: "ACTIVE" });
+    await create("privC", { status: "ACTIVE" });
     await create("pubA", { status: "ACTIVE" });
     await create("pubB", { status: "ACTIVE" });
     await Promise.all([c.privA, c.privB, c.privC].map((id) => setEmbedding(id, crowd)));
@@ -109,47 +109,39 @@ describe.sequential("community embedding suggestions (PostgreSQL)", () => {
     expect(result.find((row) => row.name === `Cemb near ${marker}`)?.similarity).toBe(1);
   });
 
-  it("suggest() hides pending communities and hides private ones from non-members", async () => {
+  it("suggest() hides pending communities and shows ACTIVE ones in full to everyone", async () => {
     mockProvider(async () => near);
-    const asOutsider = ours(await communityService.suggest("anything", outsiderId, "user", 10));
-    expect(asOutsider).not.toContain("Cemb pending");
-    expect(asOutsider).not.toContain("Cemb priv");
-    const asMember = ours(await communityService.suggest("anything", memberId, "user", 10));
-    expect(asMember).toContain("Cemb priv");
-    expect(asMember).not.toContain("Cemb pending");
+    for (const viewer of [outsiderId, memberId]) {
+      const result = await communityService.suggest("anything", viewer, "user", 10);
+      expect(ours(result)).not.toContain("Cemb pending");
+      const priv = result.find((row) => row.name === `Cemb priv ${marker}`);
+      expect(priv).toBeDefined();
+      expect(JSON.stringify(priv)).not.toMatch(/restricted|visibility/i);
+    }
   });
 
-  it("suggest() applies visibility before LIMIT so hidden communities never crowd out visible ones", async () => {
+  it("suggest() applies its filters before LIMIT so categories never crowd out real communities", async () => {
     mockProvider(async () => crowd);
     const result = await communityService.suggest("anything", outsiderId, "user", 2);
     expect(result).toHaveLength(2);
-    expect(ours(result).sort()).toEqual(["Cemb pubA", "Cemb pubB"]);
-  });
-
-  it("suggest() includes a private community the viewer belongs to, and everything for admins", async () => {
-    mockProvider(async () => crowd);
-    const asMember = ours(await communityService.suggest("anything", memberId, "user", 10));
-    expect(asMember).toContain("Cemb privA");
-    expect(asMember).not.toContain("Cemb privB");
-    const asAdmin = ours(await communityService.suggest("anything", ownerId, "admin", 10));
-    expect(asAdmin).toEqual(expect.arrayContaining(["Cemb privA", "Cemb privB", "Cemb privC", "Cemb pubA", "Cemb pubB"]));
-  });
-
-  it("suggest() never returns forum categories and still fills the limit with real communities", async () => {
-    mockProvider(async () => crowd);
-    const result = await communityService.suggest("anything", outsiderId, "user", 2);
     expect(ours(result)).not.toContain("Cemb catCrowd");
-    expect(ours(result).sort()).toEqual(["Cemb pubA", "Cemb pubB"]);
+    expect(ours(result).every((name) => /^Cemb (priv|pub)[ABC]$/.test(name))).toBe(true);
+  });
+
+  it("suggest() returns the same ACTIVE communities to members, outsiders and admins", async () => {
+    mockProvider(async () => crowd);
+    const expected = ["Cemb privA", "Cemb privB", "Cemb privC", "Cemb pubA", "Cemb pubB"];
+    expect(ours(await communityService.suggest("anything", memberId, "user", 10))).toEqual(expect.arrayContaining(expected));
+    expect(ours(await communityService.suggest("anything", outsiderId, "user", 10))).toEqual(expect.arrayContaining(expected));
+    expect(ours(await communityService.suggest("anything", ownerId, "admin", 10))).toEqual(expect.arrayContaining(expected));
+  });
+
+  it("suggest() never returns forum categories", async () => {
+    mockProvider(async () => crowd);
+    const result = await communityService.suggest("anything", outsiderId, "user", 10);
+    expect(ours(result)).not.toContain("Cemb catCrowd");
     mockProvider(async () => near);
     expect(ours(await communityService.suggest("anything", ownerId, "admin", 10))).not.toContain("Cemb catNear");
-  });
-
-  it("recommend() never returns forum categories, by text match or by semantic match", async () => {
-    mockProvider(async () => near);
-    const names = ours(await communityService.recommend(outsiderId, 10));
-    expect(names).toContain("Cemb near");
-    expect(names).not.toContain("Cemb catNear");
-    expect(names).not.toContain("Cemb catCrowd");
   });
 
   it("runCommunityEmbedding() does not embed forum categories", async () => {
@@ -162,21 +154,6 @@ describe.sequential("community embedding suggestions (PostgreSQL)", () => {
   it("suggest() returns [] instead of throwing when embedding fails", async () => {
     mockProvider(async () => { throw new Error("quota exceeded"); });
     await expect(communityService.suggest("anything", outsiderId, "user")).resolves.toEqual([]);
-  });
-
-  it("recommend() falls back to semantic matches and skips joined and private communities", async () => {
-    mockProvider(async () => near);
-    const result = await communityService.recommend(outsiderId, 10);
-    const names = ours(result);
-    expect(names).toContain("Cemb near");
-    expect(names).not.toContain("Cemb joined");
-    expect(names).not.toContain("Cemb priv");
-    expect(result.filter((row) => row.name.endsWith(marker)).every((row) => row.matchReason === "semantic")).toBe(true);
-  });
-
-  it("recommend() still resolves with string matches only when embedding fails", async () => {
-    mockProvider(async () => { throw new Error("quota exceeded"); });
-    await expect(communityService.recommend(outsiderId, 6)).resolves.toBeInstanceOf(Array);
   });
 
   it("runCommunityEmbedding() embeds ACTIVE communities only and records provenance", async () => {
@@ -215,16 +192,16 @@ describe.sequential("community embedding suggestions (PostgreSQL)", () => {
     expect(await embeddingIsNull(edited.id)).toBe(true);
   });
 
-  it("nearestCommunityIds() hides private communities unless a viewer is given", async () => {
-    const options = { limit: 100, minSimilarity: 0.99 };
-    const idsOf = async (extra: Partial<Parameters<typeof nearestCommunityIds>[1]> = {}) =>
-      (await nearestCommunityIds(near, { ...options, ...extra })).map((row) => row.id);
-    const anonymous = await idsOf();
-    expect(anonymous).toContain(c.near);
-    expect(anonymous).not.toContain(c.priv);
-    expect(await idsOf({ viewer: { isAdmin: false, memberCommunityIds: [] } })).not.toContain(c.priv);
-    expect(await idsOf({ viewer: { isAdmin: false, memberCommunityIds: [c.priv] } })).toContain(c.priv);
-    expect(await idsOf({ viewer: { isAdmin: true, memberCommunityIds: [] } })).toContain(c.priv);
+  it("nearestCommunityIds() excludes archived communities and categories", async () => {
+    const archived = await getPrisma().community.create({ data: { name: `Cemb archived ${marker}`, slug: `cemb-archived-${marker}`, ownerId, status: "ARCHIVED" } });
+    communityIds.push(archived.id);
+    await setEmbedding(archived.id, near);
+    const ids = (await nearestCommunityIds(near, { limit: 100, minSimilarity: 0.99 })).map((row) => row.id);
+    expect(ids).toContain(c.near);
+    expect(ids).toContain(c.priv);
+    expect(ids).not.toContain(archived.id);
+    expect(ids).not.toContain(c.catNear);
+    expect(ids).not.toContain(c.pending);
   });
 
   it("update() clears the embedding when embedded content changes, but not for other fields", async () => {

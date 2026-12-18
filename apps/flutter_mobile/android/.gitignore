@@ -12,3 +12,7 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# Firebase config for push (project lumigap-6c64e). Each machine downloads its
+# own copy from the Firebase console; see apps/flutter_mobile/README.md.
+app/google-services.json

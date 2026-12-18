@@ -35,20 +35,20 @@ export function CommunityProposalQueue() {
   if (proposals.length === 0) return <div className="rounded-xl border border-dashed py-14 text-center text-sm text-muted-foreground">{t("No proposals are waiting for approval.")}</div>;
 
   return <>
-    <div className="overflow-hidden rounded-xl border bg-card"><div className="divide-y">
+    <div className="overflow-hidden rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass"><div className="divide-y">
       {proposals.map((community) => <div key={community.id} className="grid gap-4 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Link to={`/communities/${community.slug}`} className="font-semibold hover:text-blue-700">{community.name}</Link>
-            <Badge variant="outline">{t(community.visibility === "private" ? "Private" : "Public")}</Badge>
             {community.researchField ? <span className="text-xs font-medium text-blue-700">{community.researchField}</span> : null}
           </div>
+          {community.proposer ? <p className="mt-1 text-xs text-muted-foreground">{t("Proposed by")} <span className="font-medium text-foreground">{community.proposer.fullName}</span>{community.proposer.academicProfileType ? ` · ${community.proposer.academicProfileType}` : ""}{community.proposer.roleVerificationStatus ? ` · ${community.proposer.roleVerificationStatus}` : ""}</p> : null}
           <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{community.description}</p>
           {community.researchTopics.length ? <div className="mt-2 flex flex-wrap gap-1.5">{community.researchTopics.slice(0, 5).map((topic) => <Badge key={topic} variant="secondary" className="font-normal">{topic}</Badge>)}</div> : null}
         </div>
         <div className="flex gap-2">
           <Button size="sm" disabled={review.isPending} onClick={() => decide(community, "approve")}><Check className="h-4 w-4" />{t("Approve")}</Button>
-          <Button size="sm" variant="outline" className="text-red-600" disabled={review.isPending} onClick={() => { setTarget(community); setNote(""); }}><X className="h-4 w-4" />{t("Reject")}</Button>
+          <Button size="sm" variant="outline" className="text-destructive" disabled={review.isPending} onClick={() => { setTarget(community); setNote(""); }}><X className="h-4 w-4" />{t("Reject")}</Button>
         </div>
       </div>)}
     </div></div>

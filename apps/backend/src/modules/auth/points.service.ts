@@ -5,6 +5,7 @@ import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
 import { creditService } from "../credits/credit.service.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 
 export const REQUEST_PAPER_COST = 100;
 export const REDOWNLOAD_COST = 5;
@@ -220,8 +221,7 @@ export async function syncUserPoints(userId: IdLike): Promise<number> {
     try {
       await notificationService.create({
         userId: publicDatabaseId(inputs.owner),
-        title: "Level Up!",
-        message: `🎉 Congratulations! You have leveled up to Level ${levelAfter}!`,
+        ...notificationText("points.level_up", { level: levelAfter }),
         type: "level_up",
       });
     } catch (err) {

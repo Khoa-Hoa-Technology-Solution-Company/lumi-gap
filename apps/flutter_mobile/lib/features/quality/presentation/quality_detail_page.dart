@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/features/quality/data/quality_models.dart';
 import 'package:flutter_mobile/features/quality/presentation/quality_strings.dart';
 import 'package:flutter_mobile/features/quality/presentation/quality_widgets.dart';
@@ -21,7 +22,7 @@ class QualityDetailPage extends ConsumerWidget {
         : (details?.rubric.criteria.map((c) => c.id).toList() ?? details?.criteria.map((c) => c.id).toList() ?? <String>[]);
     final single = criterionId != null;
 
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(title: Text(single ? _title(s, details, criterionId!) : s.detailTitle)),
       body: details == null
           ? Padding(
@@ -95,7 +96,7 @@ class _CriterionSection extends StatelessWidget {
         if (showHeading)
           Padding(
             padding: const EdgeInsets.only(top: 20),
-            child: Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+            child: Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
           ),
         if (def != null && def.question.isNotEmpty) ...[
           QualitySectionTitle(s.question),
@@ -205,7 +206,7 @@ class QualityRubricPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(qualityStringsProvider);
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(title: Text(s.rubric)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -214,7 +215,7 @@ class QualityRubricPage extends ConsumerWidget {
           for (final c in rubric.criteria) ...[
             Padding(
               padding: const EdgeInsets.only(top: 20),
-              child: Text(c.title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+              child: Text(c.title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
             ),
             Text(c.question, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.35)),
             const SizedBox(height: 6),

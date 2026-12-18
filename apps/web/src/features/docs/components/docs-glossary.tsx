@@ -84,7 +84,7 @@ export function DocsGlossary({ entries, sectionId }: { entries: DocsGlossaryEntr
                 key={entry.id}
                 id={anchor}
                 tabIndex={-1}
-                className="group scroll-mt-[calc(var(--app-header-height)+7rem)] rounded-lg border bg-card p-4 focus:outline-none target:ring-2 target:ring-blue-400"
+                className="group scroll-mt-[calc(var(--app-header-height)+7rem)] rounded-lg border bg-background/60 p-4 focus:outline-none target:ring-2 target:ring-blue-400"
               >
                 <dt className="flex min-w-0 items-start justify-between gap-2">
                   <span className="min-w-0">

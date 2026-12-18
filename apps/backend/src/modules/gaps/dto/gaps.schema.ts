@@ -7,14 +7,19 @@ const SelectedPaperIdsSchema = z
   .array(ObjectIdSchema)
   .max(10, "selectedPaperIds cannot exceed 10 papers")
   .transform((ids) => Array.from(new Set(ids)));
+const ResearchQuestionSchema = z.string().trim().min(3).max(500).optional();
 
 /** Body of POST /api/v1/gaps/analyze. */
 export const AnalyzeGapSchema = z
   .object({
     topic: z.string().trim().min(3).max(200),
+    researchQuestion: ResearchQuestionSchema,
     projectId: z.string().optional(),
+    /** Research brief this analysis continues; must belong to the caller. */
+    briefId: z.string().uuid().optional(),
     synthesisRevisionId: z.string().uuid().optional(),
     projectDiscovery: z.boolean().optional(),
+    analysisSetId: z.string().uuid().optional(),
     yearFrom: z.coerce.number().int().min(1900).max(2100).optional(),
     yearTo: z.coerce.number().int().min(1900).max(2100).optional(),
     selectedPaperIds: SelectedPaperIdsSchema.optional(),
@@ -22,6 +27,7 @@ export const AnalyzeGapSchema = z
     evidenceMode: z.enum(["auto", "selected", "hybrid"]).default("hybrid"),
   })
   .superRefine((body, ctx) => {
+    if (body.analysisSetId && !body.projectDiscovery) ctx.addIssue({ code: "custom", message: "Analysis sets require project discovery", path: ["analysisSetId"] });
     if (body.projectId && !body.projectDiscovery && !body.synthesisRevisionId) ctx.addIssue({ code: "custom", message: "Review the project synthesis before finding gaps", path: ["synthesisRevisionId"] });
     if (body.projectDiscovery && (!body.projectId || body.evidenceMode !== "selected" || body.synthesisRevisionId)) ctx.addIssue({ code: "custom", message: "Project discovery requires selected project papers", path: ["projectDiscovery"] });
     if (body.synthesisRevisionId && (!body.projectId || body.evidenceMode !== "selected")) ctx.addIssue({ code: "custom", message: "A project synthesis requires selected evidence mode", path: ["synthesisRevisionId"] });
@@ -41,6 +47,7 @@ export const AnalyzeGapSchema = z
 export const PreviewGapEvidenceSchema = z
   .object({
     topic: z.string().trim().min(3).max(200),
+    researchQuestion: ResearchQuestionSchema,
     projectId: z.string().optional(),
     yearFrom: z.coerce.number().int().min(1900).max(2100).optional(),
     yearTo: z.coerce.number().int().min(1900).max(2100).optional(),
@@ -52,6 +59,13 @@ export const PreviewGapEvidenceSchema = z
     { message: "yearFrom must be <= yearTo", path: ["yearFrom"] },
   );
 
+/** Body of POST /api/v1/gaps/enrich-corpus. */
+export const EnrichGapCorpusSchema = z.object({ topic: z.string().trim().min(3).max(200) }).strict();
+export type EnrichGapCorpusDto = z.infer<typeof EnrichGapCorpusSchema>;
+
+/** Params of GET /api/v1/gaps/enrich-corpus/:jobId. */
+export const EnrichGapCorpusJobParamsSchema = z.object({ jobId: z.string().regex(/^gap-enrich-[a-f0-9]{8,64}-\d+$/) });
+
 /** Query params of GET /api/v1/gaps/analyze/active. Without projectId only personal runs are returned. */
 export const ActiveGapAnalysisQuerySchema = z.object({
   projectId: databaseIdSchema.optional(),
@@ -59,6 +73,7 @@ export const ActiveGapAnalysisQuerySchema = z.object({
 
 /** Query params of GET /api/v1/gaps. */
 export const ListGapsQuerySchema = z.object({
+  imported: z.preprocess(value => value === "true" ? true : value === "false" ? false : value, z.boolean()).optional(),
   analysisId: databaseIdSchema.optional(),
   assessmentStatus: z.enum(["PROPOSED", "IN_REVIEW", "NEEDS_MORE_EVIDENCE", "TEAM_SUPPORTED", "REJECTED"]).optional(),
   topic: z.string().trim().max(200).optional(),
@@ -72,6 +87,11 @@ export const ListGapsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(20),
   projectId: z.string().optional(),
+  /** HUMAN: candidates written by people (manual or from a project limitation); AI_ASSISTED: discovery output. */
+  origin: z.enum(["HUMAN", "AI_ASSISTED"]).optional(),
+  corpusId: databaseIdSchema.optional(),
+  /** One gap, for deep links (?gap=<id>). Still limited to what the caller may list. */
+  gapId: databaseIdSchema.optional(),
 });
 
 /** Body of PATCH /api/v1/gaps/:id. */
@@ -97,12 +117,12 @@ export const DirectionsBodySchema = z.object({
 export type DirectionsBody = z.infer<typeof DirectionsBodySchema>;
 
 export const GapCandidateSchema = z.object({
-  topic: z.string().trim().min(3).max(200),
+  topic: z.string().trim().min(3).max(300),
   projectId: ObjectIdSchema.optional(),
   corpusId: ObjectIdSchema.optional(),
   title: z.string().trim().min(3).max(200),
   gapType: z.enum(["COVERAGE_GAP", "EMPIRICAL_VALIDATION_GAP", "CONTRADICTORY_EVIDENCE_GAP", "CONTEXT_GAP", "METHODOLOGICAL_GAP", "OUTCOME_GAP", "TEMPORAL_GAP", "EMERGING_GAP", "MISSING_CONNECTION_GAP", "ASSUMPTION_GAP", "OTHER"]),
-  scope: z.string().trim().max(5000).optional(),
+  scope: z.string().trim().max(5010).optional(),
   establishedKnowledge: z.string().trim().min(10).max(10000),
   observedLimitation: z.string().trim().min(10).max(10000),
   missingEvidence: z.string().trim().min(10).max(10000),
@@ -117,9 +137,21 @@ export const GapEvidenceRecordSchema = z.object({
   paperId: ObjectIdSchema,
   evidenceKind: z.enum(["SUPPORTING", "COUNTER"]),
   evidenceType: z.string().trim().min(2).max(120),
-  excerpt: z.string().trim().min(2).max(5000),
+  excerpt: z.string().trim().min(2).max(10000),
   explanation: z.string().trim().min(10).max(5000),
+  expectedVersion: z.number().int().positive().optional(),
 }).strict();
+export const RevisePersonalGapSchema = GapCandidateSchema.pick({
+  title: true,
+  scope: true,
+  establishedKnowledge: true,
+  observedLimitation: true,
+  missingEvidence: true,
+  significanceExplanation: true,
+  suggestedResearchQuestion: true,
+  questionFacets: true,
+}).extend({ expectedVersion: z.number().int().positive() }).partial().required({ expectedVersion: true });
+export const RequestGapValidationSchema = z.object({ expectedVersion: z.number().int().positive().optional() }).strict().optional();
 /** Query params of GET /api/v1/gaps/validation-queue. */
 export const ValidationQueueQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),

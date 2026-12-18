@@ -3,10 +3,13 @@ import { isDeepStrictEqual } from "node:util";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { parseDatabaseId } from "../../infrastructure/database/database-id.js";
 import { AppError } from "../../common/exceptions/app-error.js";
-import { authorizeProjectTransaction, assertActiveProjectAccount, lockProjectAccounts } from "./project-transaction.js";
+import { assertActiveProjectAccount, lockProjectAccounts } from "./project-transaction.js";
+import { assertProjectActionAllowed } from "./project-workspace.rules.js";
 import { canAccessProjectAsMentor } from "./academic-relationship-access.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import type { WorkspaceLink, WorkspacePerson } from "@trend/shared-types";
+import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
 
 export type WorkspaceDb = Prisma.TransactionClient;
 export function workspaceId(value: string) {
@@ -14,28 +17,60 @@ export function workspaceId(value: string) {
   if (!id) throw AppError.badRequest("Invalid identifier");
   return id.kind === "uuid" ? { id: id.value } : { legacyMongoId: id.value };
 }
-export async function withWorkspace<T>(projectId: string, actorId: string, options: { write?: boolean; owner?: boolean; mentor?: boolean; accounts?: string[] }, run: (context: WorkspaceContext) => Promise<T>) {
+export async function withWorkspace<T>(projectId: string, actorId: string, options: { write?: boolean; owner?: boolean; mentor?: boolean; mentorScope?: "SHARED_RESOURCES"; accounts?: string[]; timeoutMs?: number }, run: (context: WorkspaceContext) => Promise<T>) {
   const db = getPrisma();
   const [project, actor] = await Promise.all([db.project.findUnique({ where: workspaceId(projectId) }), db.user.findUnique({ where: workspaceId(actorId) })]);
-  if (!project || !actor) throw AppError.notFound("Project not found");
+  if (!project || project.deletedAt || !actor) throw AppError.notFound("Project not found");
+
+  // Fast lock-free read path: never acquire exclusive FOR UPDATE row locks on projects for read-only GETs,
+  // so concurrent tab/widget requests execute in parallel under PostgreSQL MVCC instead of serializing.
+  const isMutation = Boolean(options.write || options.owner || options.accounts?.length);
+  if (!isMutation) {
+    if (!actor.isActive || actor.accountStatus !== "ACTIVE") throw AppError.unauthorized();
+    if (!actor.emailVerifiedAt) throw new AppError(403, "EMAIL_VERIFICATION_REQUIRED", "Verify your email before continuing");
+    const tx = db as unknown as WorkspaceDb;
+    let role: "OWNER" | "MEMBER" | null = project.ownerId === actor.id ? "OWNER" : null;
+    if (!role) {
+      const member = await db.projectMember.findUnique({ where: { projectId_userId: { projectId: project.id, userId: actor.id } }, select: { status: true } });
+      if (member?.status === "ACTIVE") role = "MEMBER";
+    }
+    if (!role && (!options.mentor || options.mentorScope !== "SHARED_RESOURCES" || !await canAccessProjectAsMentor(project.id, actor.id, tx))) {
+      throw AppError.notFound("Mở không gian cố vấn để xem nội dung được chia sẻ");
+    }
+    return run({ tx, project, actorId: actor.id, role });
+  }
+
   return db.$transaction(async tx => {
     await lockProjectAccounts(tx, [actor.id, ...(options.accounts ?? [])], project.id);
     await assertActiveProjectAccount(tx, actor.id);
-    const live = await tx.project.findUniqueOrThrow({ where: { id: project.id } });
-    const member = await tx.projectMember.findUnique({ where: { projectId_userId: { projectId: live.id, userId: actor.id } } });
+    const [live, member] = await Promise.all([
+      tx.project.findUniqueOrThrow({ where: { id: project.id } }),
+      project.ownerId === actor.id
+        ? Promise.resolve(null)
+        : tx.projectMember.findUnique({ where: { projectId_userId: { projectId: project.id, userId: actor.id } }, select: { status: true } }),
+    ]);
+    if (live.deletedAt) throw AppError.notFound("Project not found");
     const role = live.ownerId === actor.id ? "OWNER" as const : member?.status === "ACTIVE" ? "MEMBER" as const : null;
     if (role) {
-      await authorizeProjectTransaction(tx, live.id, actor.id, options.owner ? "EDIT_SETTINGS" : options.write ? "CONTRIBUTE" : undefined);
-    } else if (!options.mentor || !await canAccessProjectAsMentor(live.id, actor.id, tx)) throw AppError.notFound("Project not found");
+      assertProjectActionAllowed(role, live.status, options.owner ? "EDIT_SETTINGS" : "CONTRIBUTE");
+    } else if (!options.mentor || options.mentorScope !== "SHARED_RESOURCES" || !await canAccessProjectAsMentor(live.id, actor.id, tx)) {
+      throw AppError.notFound("Mở không gian cố vấn để xem nội dung được chia sẻ");
+    }
     if (options.write && live.status === "ARCHIVED") throw AppError.conflict("Archived projects are read-only");
     return run({ tx, project: live, actorId: actor.id, role });
-  }, { maxWait: 10000, timeout: 20000 });
+  }, { maxWait: 10000, timeout: options.timeoutMs ?? 20000 });
 }
 export type WorkspaceContext = { tx: WorkspaceDb; project: NonNullable<Awaited<ReturnType<WorkspaceDb["project"]["findUnique"]>>>; actorId: string; role: "OWNER" | "MEMBER" | null };
 export function jsonSnapshot(value: unknown): Prisma.InputJsonValue { return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue; }
-export async function workspacePeople(tx: WorkspaceDb, ids: string[]): Promise<Map<string, WorkspacePerson>> {
-  const rows = await tx.user.findMany({ where: { id: { in: [...new Set(ids)] } }, select: { id: true, fullName: true } });
-  return new Map(rows.map(row => [row.id, { id: row.id, name: row.fullName || "Researcher" }]));
+export async function workspacePeople(tx: WorkspaceDb, ids: string[], viewerId?: string): Promise<Map<string, WorkspacePerson>> {
+  const uniqueIds = [...new Set(ids)];
+  if (!uniqueIds.length) return new Map();
+  const rows = await tx.user.findMany({ where: { id: { in: uniqueIds } }, select: { id: true, legacyMongoId: true, fullName: true, avatarUrl: true } });
+  const avatars = await resolveCanonicalAvatarMap(rows, { viewerId, authenticatedViewer: true, db: tx });
+  return new Map(rows.map(row => {
+    const avatarUrl = avatars.get(row.id);
+    return [row.id, { id: row.id, name: row.fullName || "Researcher", ...(avatarUrl ? { avatarUrl } : {}) }];
+  }));
 }
 export function workspacePerson(people: Map<string, WorkspacePerson>, id: string): WorkspacePerson { return people.get(id) ?? { id, name: "Researcher" }; }
 export async function workspaceEvent(context: WorkspaceContext, type: string, entityKind: string, entityId: string, metadata: Prisma.InputJsonValue = {}, requestKey?: string) {
@@ -64,6 +99,7 @@ export async function assertWorkspaceLink(context: WorkspaceContext, link: Works
   const { tx, project } = context;
   let valid = false;
   switch (link.kind) {
+    case "TEAM_MESSAGE": valid = Boolean(await tx.projectTeamMessage.findFirst({ where: { id: link.id, projectId: project.id, threadId: null, isDeleted: false } })); break;
     case "PAPER": valid = Boolean(await tx.projectPaper.findUnique({ where: { projectId_paperId: { projectId: project.id, paperId: link.id } } })); break;
     case "SCREENING": valid = Boolean(await tx.projectPaper.findFirst({ where: { id: link.id, projectId: project.id } })); break;
     case "GAP": valid = Boolean(await tx.researchGap.findFirst({ where: { id: link.id, projectId: project.id } })); break;
@@ -78,7 +114,7 @@ export async function assertWorkspaceLink(context: WorkspaceContext, link: Works
     }
     case "MANUSCRIPT": valid = Boolean(await tx.draftWorkspace.findFirst({ where: { id: link.id, projectId: project.id, deletedAt: null } })); break;
     case "MANUSCRIPT_SNAPSHOT": valid = Boolean(await tx.manuscriptSnapshot.findFirst({ where: { id: link.id, projectId: project.id } })); break;
-    case "MENTOR_FEEDBACK": valid = Boolean(await tx.projectDiscussion.findFirst({ where: { id: link.id, projectId: project.id, targetKind: { in: ["MANUSCRIPT_SNAPSHOT", "PLAN_REVISION"] }, mentorRelationshipId: { not: null } } })); break;
+    case "MENTOR_FEEDBACK": valid = Boolean(await tx.projectDiscussion.findFirst({ where: { id: link.id, projectId: project.id, targetKind: { in: ["MANUSCRIPT_SNAPSHOT", "PLAN_REVISION"] }, mentorRelationshipId: { not: null } } }) || await tx.mentorFeedback.findFirst({ where: { id: link.id, projectId: project.id } })); break;
     case "PLAN": valid = Boolean(await tx.researchPlan.findFirst({ where: { id: link.id, projectId: project.id } })); break;
     case "REVIEW_REQUEST": valid = Boolean(await tx.reviewRequest.findFirst({ where: { id: link.id, projectId: project.id } })); break;
     case "PLAN_REVISION": valid = Boolean(await tx.planRevision.findFirst({ where: { id: link.id, projectId: project.id } })); break;
@@ -93,6 +129,28 @@ export async function workspaceNotify(context: WorkspaceContext, recipients: str
   const ids = new Set(allowed.map(row => row.userId));
   if (recipients.includes(context.project.ownerId)) ids.add(context.project.ownerId);
   ids.delete(context.actorId);
-  const messages: Record<string, string> = { ASSIGNMENT: "A research task was assigned to you.", REASSIGNMENT: "A research task was reassigned. Review the task history.", MENTION: "A teammate requested your response.", MENTOR_FEEDBACK: "New mentor feedback is ready in your workspace.", TASK_BLOCKED: "A research task needs help with a blocker.", TASK_UNBLOCKED: "A research task is ready to continue.", TASK_DEADLINE: "A research task deadline changed." };
-  for (const userId of ids) await notificationService.create({ userId, type: `PROJECT_WORKSPACE_${type}`, title: "Research workspace update", message: messages[type] ?? "A project milestone changed. Review your upcoming work.", targetKind: "project", targetId: context.project.id, eventKey: `WORKSPACE:${type}:${entityId}:${version}:${userId}`, emailStatus: "SKIPPED" }, context.tx);
+  if (!ids.size) return;
+  const keys = {
+    ASSIGNMENT: "workspace.assignment",
+    REASSIGNMENT: "workspace.reassignment",
+    MENTION: "workspace.mention",
+    MENTOR_FEEDBACK: "workspace.mentor_feedback",
+    TASK_BLOCKED: "workspace.task_blocked",
+    TASK_UNBLOCKED: "workspace.task_unblocked",
+    TASK_DEADLINE: "workspace.task_deadline",
+    MENTOR_TASK_ASSIGNED: "workspace.mentor_task_assigned",
+    MENTOR_TASK_WITHDRAWN: "workspace.mentor_task_withdrawn",
+    MENTOR_TASK_REQUIREMENTS: "workspace.mentor_task_requirements",
+    MENTOR_TASK_REASSIGN_NEEDED: "workspace.mentor_task_reassign_needed",
+  } as const;
+  const key = keys[type as keyof typeof keys] ?? "workspace.milestone";
+  const taskLink = ["ASSIGNMENT", "REASSIGNMENT", "TASK_BLOCKED", "TASK_UNBLOCKED", "TASK_DEADLINE", "MENTOR_TASK_ASSIGNED", "MENTOR_TASK_WITHDRAWN", "MENTOR_TASK_REQUIREMENTS", "MENTOR_TASK_REASSIGN_NEEDED"].includes(type);
+  for (const userId of ids) {
+    await notificationService.create({
+      userId, type: `PROJECT_WORKSPACE_${type}`,
+      ...notificationText(key),
+      targetKind: "project", targetId: context.project.id, eventKey: `WORKSPACE:${type}:${entityId}:${version}:${userId}`,
+      ...(taskLink ? { emailPayload: { taskId: entityId } } : {}), emailStatus: "SKIPPED",
+    }, context.tx);
+  }
 }

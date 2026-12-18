@@ -9,7 +9,7 @@ import { ProjectLiteratureWorkspace } from "../components/project-literature-wor
 import { ProjectPaperPickerDialog } from "../components/project-paper-picker-dialog";
 import { ProjectSectionNav, type ProjectTab } from "../components/project-section-nav";
 
-const mocks = vi.hoisted(() => ({ add: vi.fn(), update: vi.fn(), criteria: vi.fn(), remove: vi.fn(), list: vi.fn(), detail: vi.fn(), paper: vi.fn(), bookmarks: [] as Array<{ targetKind: string; targetId: string }> }));
+const mocks = vi.hoisted(() => ({ semantic: vi.fn(), add: vi.fn(), update: vi.fn(), criteria: vi.fn(), remove: vi.fn(), list: vi.fn(), detail: vi.fn(), paper: vi.fn(), bookmarks: [] as Array<{ targetKind: string; targetId: string }> }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "en", t: (key: string, values?: Record<string, string | number>) => key.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values?.[name] ?? "")) }) }));
 vi.mock("../hooks/use-projects", () => ({
   useAddPaperToProject: () => ({ mutateAsync: mocks.add, isPending: false }),
@@ -17,6 +17,7 @@ vi.mock("../hooks/use-projects", () => ({
   useUpdateProject: () => ({ mutateAsync: mocks.criteria, isPending: false }),
   useRemovePaperFromProject: () => ({ mutateAsync: mocks.remove, isPending: false }),
 }));
+vi.mock("@/features/search/api/search.api", () => ({ searchApi: { semantic: mocks.semantic } }));
 vi.mock("@/features/papers/api/papers.api", () => ({ papersApi: { list: mocks.list, detail: mocks.detail } }));
 vi.mock("@/features/papers/hooks/use-papers", () => ({ usePaper: mocks.paper }));
 vi.mock("@/features/compare/hooks/use-compare", () => ({ useComparePapers: () => ({ data: undefined, isLoading: false, isError: false }) }));
@@ -60,19 +61,20 @@ it("routes independent screening to its assigned workflow while keeping reading 
   await render(workspace({ papers: [undecided], screeningMode: "INDEPENDENT" }));
   await click("Read Unscreened paper");
   const dialog = document.querySelector('[role="dialog"]')!;
-  expect(dialog.textContent).toContain("Independent reviewers");
+  expect(dialog.textContent).toContain("Đánh giá bài báo");
   expect([...dialog.querySelectorAll("button")].some(button => button.textContent === "Relevant")).toBe(false);
   expect([...dialog.querySelectorAll("button")].some(button => button.textContent === "Add note")).toBe(true);
   expect(dialog.querySelector('select[aria-label="Reading status"]')).not.toBeNull();
-  await click("Independent reviewers · Screening");
+  await click("Đánh giá bài báo");
   expect(mocks.update).not.toHaveBeenCalled();
 });
-it("records uncertainty as MAYBE rather than resetting to not screened", async () => {
-  await render(workspace({ papers: [undecided] }));
-  await click("Read Unscreened paper");
-  await click("Considering");
-  expect(mocks.update).toHaveBeenCalledWith({ paperId: "p2", data: { screeningStatus: "MAYBE", expectedUpdatedAt: undecided.updatedAt } });
+it("routes legacy exploratory readers to independent screening without editing a shared status", async () => {
+  function Location() { const [params] = useSearchParams(); return <output>{params.toString()}</output>; }
+  await render(<>{workspace({ papers: [undecided], screeningMode: "EXPLORATORY" })}<Location /></>);
+  await click("Read Unscreened paper"); await click("Đánh giá bài báo");
+  expect(mocks.update).not.toHaveBeenCalled(); expect(container.querySelector("output")?.textContent).toContain("view=screening&source=p2");
 });
+
 it("navigates seamlessly between papers inside the reader dialog without closing it", async () => {
   await render(workspace({ papers: [included, undecided] }));
   await click("Read Included paper");
@@ -106,24 +108,18 @@ it("combines contributor and relevance filters and clears both together", async 
   expect(contributor.value).toBe(""); expect(container.querySelector('.project-literature-groups [aria-pressed="true"]')?.textContent).toContain("All papers");
   expect(container.querySelectorAll(".project-paper-row")).toHaveLength(2);
 });
-it("saves a quick relevance decision without opening the paper", async () => {
+it("shows the official state without a quick shared decision control", async () => {
   await render(workspace({ papers: [undecided] }));
-  const decision = container.querySelector<HTMLSelectElement>('[aria-label="Relevance of Unscreened paper"]')!;
-  await act(async () => { decision.value = "INCLUDED"; decision.dispatchEvent(new Event("change", { bubbles: true })); });
-  expect(mocks.update).toHaveBeenCalledWith({ paperId: "p2", data: { screeningStatus: "INCLUDED", expectedUpdatedAt: undecided.updatedAt } });
-  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(container.querySelector('[aria-label="Relevance of Unscreened paper"]')).toBeNull();
+  expect(mocks.update).not.toHaveBeenCalled(); expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
-it("requires a reason for a quick rejection and preserves an undecided paper on cancel", async () => {
-  await render(workspace({ papers: [undecided] }));
-  const decision = container.querySelector<HTMLSelectElement>('[aria-label="Relevance of Unscreened paper"]')!;
-  await act(async () => { decision.value = "EXCLUDED"; decision.dispatchEvent(new Event("change", { bubbles: true })); });
-  expect(mocks.update).not.toHaveBeenCalled();
-  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-  await click("Cancel");
-  await flushQueries();
-  expect(document.activeElement).toBe(decision);
-  expect(decision.value).toBe("UNDECIDED"); expect(mocks.update).not.toHaveBeenCalled();
+
+it("keeps rejection outside the library reader", async () => {
+  await render(workspace({ papers: [undecided] })); await click("Read Unscreened paper");
+  expect([...document.querySelectorAll("button")].some(b => b.textContent === "Not relevant")).toBe(false);
+  await click("Close"); expect(mocks.update).not.toHaveBeenCalled();
 });
+
 it("removes optional tools and prevents quick edits in independent screening", async () => {
   await render(workspace({ papers: [undecided], screeningMode: "INDEPENDENT" }));
   expect(container.querySelector(".project-literature-options")).toBeNull();
@@ -157,16 +153,15 @@ it("shows all literature initially and views evidence without starting new analy
   await click("Close");
   expect(container.textContent).not.toContain("Create artifact");
 });
-it("requires an exclusion reason and retains the form if the decision fails", async () => {
-  mocks.update.mockRejectedValue(new Error("offline"));
-  await render(workspace({ papers: [undecided] })); await click("Read Unscreened paper"); await click("Not relevant");
-  const save = [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Exclude paper")!;
-  expect(save.disabled).toBe(true); expect(mocks.update).not.toHaveBeenCalled();
-  await act(async () => document.querySelector<HTMLInputElement>('input[value="WRONG_RESEARCH_TOPIC"]')!.click());
-  await click("Exclude paper");
-  expect(mocks.update).toHaveBeenCalledWith({ paperId: "p2", data: { screeningStatus: "EXCLUDED", exclusionReason: "WRONG_RESEARCH_TOPIC", exclusionNote: null, expectedUpdatedAt: undecided.updatedAt } });
-  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+it("keeps failed project notes while all screening writes use the independent workspace", async () => {
+  mocks.update.mockRejectedValue(new Error("offline")); await render(workspace({ papers: [undecided] }));
+  await click("Read Unscreened paper"); await click("Add note");
+  const textarea = document.querySelector<HTMLTextAreaElement>("#project-literature-note")!;
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, "Retain reading note"); textarea.dispatchEvent(new Event("input", { bubbles: true })); });
+  await click("Save notes"); expect(textarea.value).toBe("Retain reading note");
+  expect(mocks.update).toHaveBeenCalledWith({ paperId: "p2", data: { notes: "Retain reading note", expectedUpdatedAt: undecided.updatedAt } });
 });
+
 it("opens only the chosen paper on demand and returns focus to its row", async () => {
   await render(workspace({ papers: [included, undecided] }));
   expect(document.querySelector('[role="dialog"]')).toBeNull();
@@ -235,7 +230,6 @@ it("retains the open paper after screening moves it out of the filter", async ()
   await render(workspace({ papers: [undecided] }));
   await chooseGroup("Not reviewed");
   await click("Read Unscreened paper");
-  await click("Relevant");
   await render(workspace({ papers: [{ ...undecided, screeningStatus: "INCLUDED" }] }));
   expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe("Unscreened paper");
   expect(container.querySelector('[aria-label="Read Unscreened paper"]')).toBeNull();
@@ -248,7 +242,8 @@ it("allows archived papers to be read while keeping reader mutations disabled", 
   await click("Read Included paper");
   const dialog = document.querySelector('[role="dialog"]')!;
   const buttons = [...dialog.querySelectorAll<HTMLButtonElement>("button")];
-  for (const label of ["Relevant", "Considering", "Not relevant", "Add note"]) expect(buttons.find(button => button.textContent === label)?.disabled).toBe(true);
+  for (const label of ["Relevant", "Considering", "Not relevant"]) expect(buttons.find(button => button.textContent === label)).toBeUndefined();
+  expect(buttons.find(button => button.textContent === "Add note")?.disabled).toBe(true);
   expect(dialog.querySelector<HTMLSelectElement>('select[aria-label="Reading status"]')?.disabled).toBe(true);
   expect(mocks.update).not.toHaveBeenCalled();
 });
@@ -269,22 +264,14 @@ it("filters each relevance outcome directly and keeps reading progress separate"
   expect(container.querySelectorAll(".project-paper-row")).toHaveLength(1);
   expect(container.querySelector(".project-paper-list")?.textContent).toContain("Excluded paper");
 });
-it("moves a paper between review groups after a saved decision", async () => {
-  await render(workspace({ papers: [undecided] }));
-  await chooseGroup("Not reviewed");
-  const decision = container.querySelector<HTMLSelectElement>('[aria-label="Relevance of Unscreened paper"]')!;
-  await act(async () => { decision.value = "MAYBE"; decision.dispatchEvent(new Event("change", { bubbles: true })); });
-  await render(workspace({ papers: [{ ...undecided, screeningStatus: "MAYBE" }] }));
-  expect(container.querySelectorAll(".project-paper-row")).toHaveLength(0);
-  await chooseGroup("Considering");
-  expect(container.querySelectorAll(".project-paper-row")).toHaveLength(1);
-  const considering = container.querySelector<HTMLSelectElement>('[aria-label="Relevance of Unscreened paper"]')!;
-  await act(async () => { considering.value = "INCLUDED"; considering.dispatchEvent(new Event("change", { bubbles: true })); });
-  await render(workspace({ papers: [{ ...undecided, screeningStatus: "INCLUDED" }] }));
-  expect(container.querySelectorAll(".project-paper-row")).toHaveLength(0);
-  await chooseGroup("Relevant");
-  expect(container.querySelectorAll(".project-paper-row")).toHaveLength(1);
+it("moves a paper between groups when its official screening projection refreshes", async () => {
+  await render(workspace({ papers: [undecided] })); await chooseGroup("Not reviewed");
+  await render(workspace({ papers: [{ ...undecided, screeningStatus: "MAYBE" }] })); expect(container.querySelectorAll(".project-paper-row")).toHaveLength(0);
+  await chooseGroup("Considering"); expect(container.querySelectorAll(".project-paper-row")).toHaveLength(1);
+  await render(workspace({ papers: [{ ...undecided, screeningStatus: "INCLUDED" }] })); expect(container.querySelectorAll(".project-paper-row")).toHaveLength(0);
+  await chooseGroup("Relevant"); expect(container.querySelectorAll(".project-paper-row")).toHaveLength(1); expect(mocks.update).not.toHaveBeenCalled();
 });
+
 it("opens the library directly and retains only failed additions for retry", async () => {
   mocks.bookmarks = [{ targetKind: "paper", targetId: "p1" }, { targetKind: "paper", targetId: "p2" }];
   mocks.detail.mockImplementation(async (id: string) => ({ id, title: `Paper ${id}`, authors: [] } as unknown as Paper));
@@ -307,6 +294,35 @@ it("reports unavailable saved papers instead of silently treating them as an emp
   await render(<ProjectPaperPickerDialog projectId="project" papers={[]} open initialSource="library" onOpenChange={vi.fn()} />); await flushQueries();
   expect(document.body.textContent).toContain("Some saved papers could not be loaded.");
 });
+it("searches by meaning only on confirmation, then adds only explicitly selected new papers", async () => {
+  const close = vi.fn();
+  mocks.semantic.mockResolvedValue({ papers: [
+    { id: "p1", title: "Existing paper", authors: [] },
+    { id: "p3", title: "New result", authors: [] },
+  ] });
+  await render(<ProjectPaperPickerDialog projectId="project" papers={[included]} open semanticQuery="Private draft" onOpenChange={close} />);
+  const input = document.querySelector<HTMLInputElement>("#project-paper-search")!;
+  expect(input.value).toBe("Private draft");
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "AI");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await new Promise(resolve => setTimeout(resolve, 300));
+  });
+  expect(mocks.list).not.toHaveBeenCalled();
+  expect(mocks.semantic).not.toHaveBeenCalled();
+  await click("Search");
+  await flushQueries();
+  expect(mocks.semantic).toHaveBeenCalledWith({ q: "AI", page: 1, pageSize: 12 }, expect.any(AbortSignal));
+  const checks = document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+  expect(checks[0]?.disabled).toBe(true);
+  await act(async () => checks[1]!.click());
+  expect(mocks.add).not.toHaveBeenCalled();
+  await click("Add selected papers");
+  expect(mocks.add).toHaveBeenCalledTimes(1);
+  expect(mocks.add).toHaveBeenCalledWith({ paperId: "p3" });
+  expect(close).toHaveBeenCalledWith(false);
+});
+
 it("keeps search relevance order instead of ranking results by metadata quality", async () => {
   mocks.list.mockResolvedValue({ papers: [{ id: "relevant", title: "Most relevant result", authors: [], dataQualityScore: 1 }, { id: "other", title: "Less relevant result", authors: [], dataQualityScore: 99 }] });
   await render(<ProjectPaperPickerDialog projectId="project" papers={[]} open onOpenChange={vi.fn()} />);
@@ -331,6 +347,8 @@ it("supports keyboard navigation within and between project section groups", asy
   expect(document.activeElement?.id).toBe("project-tab-plan");
   await act(async () => container.querySelector<HTMLButtonElement>("#project-tab-submissions")!.click());
   await act(async () => container.querySelector("#project-tab-submissions")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+  expect(document.activeElement?.id).toBe("project-tab-outcomes");
+  await act(async () => container.querySelector("#project-tab-outcomes")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
   expect(document.activeElement?.id).toBe("project-tab-members");
   expect(container.querySelector('[role="tab"][aria-selected="true"]')?.id).toBe("project-tab-members");
 });
@@ -354,4 +372,12 @@ it("changes sections through the mobile select", async () => {
   await act(async () => { select.value = "submissions"; select.dispatchEvent(new Event("change", { bubbles: true })); });
   expect(select.getAttribute("aria-controls")).toBe("project-panel-submissions");
   expect(container.querySelector('[aria-selected="true"]')?.id).toBe("project-tab-submissions");
+});
+
+it("does not present manually assigned library statuses as review completion", async () => {
+  await render(workspace({ papers: [included] }));
+  expect(container.textContent).not.toContain("Screening progress");
+  expect(container.textContent).not.toContain("100%");
+  expect(container.textContent).toContain("Tiến độ gửi phiếu và quyết định cuối được theo dõi riêng");
+  expect(container.querySelector('select[aria-label^="Relevance"]')).toBeNull();
 });

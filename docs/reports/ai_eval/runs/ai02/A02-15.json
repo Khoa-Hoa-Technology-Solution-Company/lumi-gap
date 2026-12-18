@@ -1,0 +1,717 @@
+{
+  "analysis": {
+    "promptVersion": "gaps-v11-grounded-research-question",
+    "id": "9d21e881-c749-4d80-adda-7d0d66cc00a0",
+    "topic": "multimodal sentiment analysis",
+    "status": "ready",
+    "gapIds": [
+      "1b387e15-703f-4b90-a46b-6cd233ce10a2",
+      "d460d5e9-f327-44db-838e-011dbbed6d02",
+      "817aafc9-e3c1-4f6c-8d22-89d1b1f8b979"
+    ],
+    "evidenceSnapshot": [
+      {
+        "id": "0ff1fd60-01af-4f7a-90df-f57ec1566cbb",
+        "score": 0.8325892864270326,
+        "title": "A Survey on Multimodal Sentiment Analysis",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "张亚洲",
+          "戎璐",
+          "Dawei Song",
+          "Peng Zhang"
+        ],
+        "abstractText": "Multimodal sentiment analysis is one of the core research topics in the field of natural language processing. Firstly,the research background of multimodal sentiment analysis is introduced. Two sub-topics of multimodal sentiment analysis,narrative multimodal sentiment analysis and interactive multimodal sentiment analysis,are proposed. Then,the development and the research progress at home and abroad are summarized based on the mentioned two sub-topics. Finally,the existing scientific problems of interactive modeling in this field are summarized,and the future development trend is discussed.",
+        "citationCount": 8,
+        "publicationYear": 2020
+      },
+      {
+        "id": "c53b72b5-755d-4c3a-b21f-56c3d047edfc",
+        "score": 0.8094922487042415,
+        "title": "Privacy-Preserving Multimodal Sentiment Analysis",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Honghui Xu",
+          "Wei Li",
+          "Daniel Takabi",
+          "Daehee Seo",
+          "Zhipeng Cai"
+        ],
+        "journalName": "IEEE Internet of Things Journal",
+        "abstractText": "Multimodal sentiment analysis plays a critical role in numerous IoT-driven applications, such as personalized smart assistants, healthcare monitoring systems, and intelligent transportation networks, where accurate interpretation of user emotions is vital for enhancing service quality. However, a severe threat of privacy leakage in the multimodal sentiment analysis has been overlooked by previous works. To fill this gap, we propose a Differentially Private Correlated Representation Learning (DPCRL) model to achieve privacy-preserving multimodal sentiment analysis by combining a correlated representation learning scheme with a differential privacy protection scheme. Our correlated representation learning scheme aims to achieve heterogeneous multimodal data transformation to meet the requirements of privacy-preserving multimodal sentiment analysis by learning the correlated and uncorrelated representations, where especially, a pre-determined correlation factor is employed to flexibly adjust the expected correlation among the correlated representations. The differential privacy protection scheme is used to obtain the disturbed correlated and uncorrelated representations by adding Laplace noise for -differential privacy. In particular, the correlation factor can help alleviate the side-effect of the added Laplace noise on the sentiment prediction performance. Finally, via conducting a series of real-data experiments, we validate that our proposed DPCRL model is superior to the state of the art for privacy-preserving multimodal sentiment analysis.",
+        "citationCount": 17,
+        "publicationYear": 2025
+      },
+      {
+        "id": "837b44fa-b55c-4e8b-aae1-d6e199bfd699",
+        "score": 0.7938071613340054,
+        "title": "Enhanced Experts with Uncertainty-Aware Routing for Multimodal Sentiment Analysis",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Zixian Gao",
+          "Disen Hu",
+          "Xun Jiang",
+          "Huimin Lu",
+          "Heng Tao Shen",
+          "Xing Xu"
+        ],
+        "journalName": "ACM International Conference on Multimedia (ACM MM)",
+        "abstractText": "Multimodal sentiment analysis, which has garnered widespread attention in recent years, aims to predict human emotional states using multimodal data. Previous studies have primarily focused on enhancing multimodal fusion and integrating information across different modalities, while overlooking the impact of noisy data on the internal features of each single modality. In this paper, we propose the Enhanced experts with Uncertainty-Aware Routing (EUAR) method to address the influence of noisy data on multimodal sentiment analysis by capturing uncertainty and dynamically altering the network. Specifically, we introduce the Mixture of Experts approach into multimodal sentiment analysis for the first time, leveraging its properties under conditional computation to dynamically alter the network in response to different types of noisy data. Particularly, we refine the experts within the MoE framework to capture uncertainty in the data and extract clearer features. Additionally, a novel routing mechanism is introduced. Through our proposed U-loss, which utilizes the quantified uncertainty by experts, the network learns to route different samples to experts with lower uncertainty for processing, thus obtaining clearer, noise-free features. Experimental results demonstrate that our method achieves state-of-the-art performance on three widely used multimodal sentiment analysis datasets. Moreover, experiments on noisy datasets show that our approach outperforms existing methods in handling noisy data.",
+        "citationCount": 68,
+        "publicationYear": 2024
+      },
+      {
+        "id": "aba48f61-a3ca-4f55-aae4-234a7a41f06e",
+        "score": 0.793949885504079,
+        "title": "Multimodal PEAR Chain-of-Thought Reasoning for Multimodal Sentiment Analysis",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Yan Li",
+          "Xiangyuan Lan",
+          "Haifeng Chen",
+          "Ke Lü",
+          "Dongmei Jiang"
+        ],
+        "journalName": "ACM Transactions on Multimedia Computing Communications and Applications",
+        "abstractText": "Multimodal sentiment analysis aims to predict sentiments from multimodal signals such as audio, video, and text. Existing methods often rely on Pre-trained Language Models (PLMs) to extract semantic information from textual data, lacking an in-depth understanding of the logical relationships within the text modality. This article introduces the Multimodal PEAR (Preliminaries, quEstion, Answer, Reason) Chain-of-Thought (MM-PEAR-CoT) reasoning for multimodal sentiment analysis. Inspired by the human thought process when solving complex problems, the PEAR CoT prompt is first proposed to induce Large Language Models (LLMs) to generate text-based reasoning processes and zero-shot sentiment prediction results. However, text-based CoT reasoning is not always reliable and might contain irrational steps due to the hallucinations of LLMs. To address this, we further design the Cross-Modal Filtering and Fusion (CMFF) module. The filtering submodule utilizes audio and visual modalities to suppress irrational steps in the CoT, while the fusion submodule integrates high-level reasoning information and cross-modal complementary information in the process of semantic representation learning. Experimental results on two multimodal sentiment analysis benchmark datasets show that high-level reasoning information can help learn discriminative text representation, and cross-modal complementary information can avoid misleading by unreasonable steps in the CoT. MM-PEAR-CoT achieves the best results on both datasets, with improvements of 2.2% and 1.7% in binary classification accuracy on the CMU-MOSI and CMU-MOSEI datasets, respectively. To the best of our knowledge, this is the first study to apply CoT reasoning to multimodal sentiment analysis.",
+        "citationCount": 63,
+        "publicationYear": 2024
+      },
+      {
+        "id": "bb4c139f-df62-4a24-b047-e60858e2f632",
+        "score": 0.7847818439236527,
+        "title": "ConKI: Contrastive Knowledge Injection for Multimodal Sentiment Analysis",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Yakun Yu",
+          "Mingjun M. Zhao",
+          "Shi-ang Qi",
+          "Feiran Sun",
+          "Baoxun Wang",
+          "Weidong Guo",
+          "Xiao Li Wang",
+          "Lei Yang",
+          "Di Niu"
+        ],
+        "journalName": "Findings of the Association for Computational Linguistics: ACL (Findings of ACL)",
+        "abstractText": "Multimodal Sentiment Analysis leverages multimodal signals to detect the sentiment of a speaker. Previous approaches concentrate on performing multimodal fusion and representation learning based on general knowledge obtained from pretrained models, which neglects the effect of domain-specific knowledge. In this paper, we propose Contrastive Knowledge Injection (ConKI) for multimodal sentiment analysis, where specific-knowledge representations for each modality can be learned together with general knowledge representations via knowledge injection based on an adapter architecture. In addition, ConKI uses a hierarchical contrastive learning procedure performed between knowledge types within every single modality, across modalities within each sample, and across samples to facilitate the effective learning of the proposed representations, hence improving multimodal sentiment predictions. The experiments on three popular multimodal sentiment analysis benchmarks show that ConKI outperforms all prior methods on a variety of performance metrics.",
+        "citationCount": 87,
+        "publicationYear": 2023
+      },
+      {
+        "id": "98e73176-cd73-48e9-b168-b53471ac9c86",
+        "score": 0.7757328803259113,
+        "title": "Multimodal Sentiment Analysis Applications in Healthcare",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "N. Abinaya",
+          "V S Harikrishnan",
+          "S. Santhiya",
+          "A. Sesili",
+          "N. V. Nithya Shree"
+        ],
+        "journalName": "CRC Press eBooks",
+        "abstractText": "Multimodal sentiment analysis has emerged as a promising approach in healthcare, offering new avenues for understanding patient experiences, improving care delivery, and extracting valuable insights from diverse data sources. This provides an overview of the applications of multimodal sentiment analysis in healthcare. By integrating textual, visual, and auditory cues, healthcare providers can gain deeper insights into patient emotions, satisfaction levels, and overall well-being. We explore the various modalities used in healthcare contexts, including electronic health records (EHRs), patient feedback forms, social media interactions, and wearable sensor data. Moreover, it discusses how multimodal sentiment analysis can aid in patient-centered care by enabling healthcare providers to personalize treatment plans, detect early signs of patient distress, and tailor interventions based on individual emotional responses. Additionally, examine the role of sentiment analysis in improving healthcare communication, enhancing patient–provider interactions, and identifying areas for quality improvement within healthcare organizations. Furthermore, it highlights the challenges and opportunities associated with multimodal sentiment analysis in healthcare, such as data privacy concerns, integration with existing healthcare systems, and ensuring the accuracy and reliability of sentiment analysis models in clinical settings. Despite these challenges, multimodal sentiment analysis holds great potential for transforming healthcare delivery by providing valuable insights into patient emotions, preferences, and experiences, ultimately leading to improved patient outcomes and satisfaction.",
+        "citationCount": 2,
+        "publicationYear": 2025
+      },
+      {
+        "id": "bcd6242b-cecf-47f9-a8c8-83476da90df7",
+        "score": 0.7751822880067425,
+        "title": "ConFEDE: Contrastive Feature Decomposition for Multimodal Sentiment Analysis",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Jiuding Yang",
+          "Yakun Yu",
+          "Di Niu",
+          "Weidong Guo",
+          "Yu Xu"
+        ],
+        "journalName": "Proceedings of the conference - Association for Computational Linguistics. Meeting",
+        "abstractText": "Multimodal Sentiment Analysis aims to predict the sentiment of video content. Recent research suggests that multimodal sentiment analysis critically depends on learning a good representation of multimodal information, which should contain both modality-invariant representations that are consistent across modalities as well as modality-specific representations. In this paper, we propose ConFEDE, a unified learning framework that jointly performs contrastive representation learning and contrastive feature decomposition to enhance the representation of multimodal information. It decomposes each of the three modalities of a video sample, including text, video frames, and audio, into a similarity feature and a dissimilarity feature, which are learned by a contrastive relation centered around the text. We conducted extensive experiments on CH-SIMS, MOSI and MOSEI to evaluate various state-of-the-art multimodal sentiment analysis methods. Experimental results show that ConFEDE outperforms all baselines on these datasets on a range of metrics.",
+        "citationCount": 338,
+        "publicationYear": 2023
+      },
+      {
+        "id": "b20f67a3-7c82-494a-abc5-1e7c74550a97",
+        "score": 0.7712433229598554,
+        "title": "GLoMo: Global-Local Modal Fusion for Multimodal Sentiment Analysis",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Zhuang Yan",
+          "Yanru Zhang",
+          "Zheng Hu",
+          "Xiaoyue Zhang",
+          "Jiawen Deng",
+          "Fuji Ren"
+        ],
+        "journalName": "ACM International Conference on Multimedia (ACM MM)",
+        "abstractText": "Multimodal Sentiment Analysis (MSA) has witnessed remarkable progress and gained increasing attention in recent decade. However, current MSA methodologies primarily rely on global representations extracted from different modalities, such as the mean of all token representations, to construct sophisticated fusion networks. These approaches often overlook the valuable details present in local representations, which consist of fused representations of consecutive several tokens. Additionally, the integration of multiple local representations, and the fusion of local and global information present significant challenges. To address these limitations, we propose the Global-Local Modal (GLoMo) Fusion framework. It comprises two essential components: (i) modality-specific mixture of experts layers that integrate diverse local representations within each modality, and (ii) a global-guided fusion module that effectively combines global and local representations. The former component leverages specialized expert networks to automatically select and integrate crucial local representations from each modality, while the latter ensures the preservation of global information during the fusion process. We evaluate GLoMo on various datasets, encompassing tasks in multimodal sentiment analysis, multimodal humor detection, and multimodal emotion recognition. Extensive experiments demonstrate that GLoMo outperforms existing state-of-the-art models, validating the effectiveness of our proposed framework. Our code is publicly available at https://github.com/YetZzzzzz/GLoMo.",
+        "citationCount": 57,
+        "publicationYear": 2024
+      },
+      {
+        "id": "fc56cc52-b5c6-4e86-8fe5-54ba301f4376",
+        "score": 0.7664994146485556,
+        "title": "A Survey of Computational Approaches and Challenges in Multimodal Sentiment Analysis",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Mahesh G. Huddar",
+          "Sanjeev S. Sannakki",
+          "Vijay S. Rajpurohit"
+        ],
+        "journalName": "International Journal of Computer Sciences and Engineering",
+        "abstractText": "Most of the recent work in sentiment analysis is carried out on textual data. The text based sentiment analysis mainly relies on construction of word dictionaries, using machine learning techniques that learn and extract opinion from large text corpora. Text based sentiment analysis has numerous applications such as customer satisfaction analysis about a brand or product perception, to gauge voting intentions etc. With the rapid growth of social media, users post humongous volume of data in various modalities such as text, image, audio, and video. These multimodal data streams bring new opportunities for going beyond text based sentiment analysis and improving possible results. Since sentiment can be extracted from facial and vocal expressions, prosody and body posture, multimodal sentiment analysis offers new avenues in sentiment analysis. In multimodal sentiment analysis, sentiment is extracted from transcribed content, visual and vocal features. This survey defines sentiment, sentiment analysis, states problems and challenges in multimodal sentiment analysis and finally reviews some of the recent computational approaches used multimodal sentiment analysis.",
+        "citationCount": 42,
+        "publicationYear": 2019
+      },
+      {
+        "id": "75a618e0-5277-4b5e-b664-241b81f49d3d",
+        "score": 0.7599616012182124,
+        "title": "Knowledge-Guided Dynamic Modality Attention Fusion Framework for Multimodal Sentiment Analysis",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Xinyu Feng",
+          "Yuming Lin",
+          "Lihua He",
+          "You Li",
+          "Liang Chang",
+          "Ya Zhou"
+        ],
+        "journalName": "Findings of the Association for Computational Linguistics: EMNLP (Findings of EMNLP)",
+        "abstractText": "Multimodal Sentiment Analysis (MSA) utilizes multimodal data to infer the users’ sentiment. Previous methods focus on equally treating the contribution of each modality or statically using text as the dominant modality to conduct interaction, which neglects the situation where each modality may become dominant. In this paper, we propose a Knowledge-Guided Dynamic Modality Attention Fusion Framework (KuDA) for multimodal sentiment analysis. KuDA uses sentiment knowledge to guide the model dynamically selecting the dominant modality and adjusting the contributions of each modality. In addition, with the obtained multimodal representation, the model can further highlight the contribution of dominant modality through the correlation evaluation loss. Extensive experiments on four MSA benchmark datasets indicate that KuDA achieves state-of-the-art performance and is able to adapt to different scenarios of dominant modality.",
+        "citationCount": 124,
+        "publicationYear": 2024
+      }
+    ],
+    "yearFrom": 2019,
+    "yearTo": 2025,
+    "selectedPaperIds": [],
+    "evidenceMode": "hybrid",
+    "createdAt": "2026-12-06T06:15:14.109Z",
+    "updatedAt": "2026-12-06T06:15:47.537Z"
+  },
+  "gaps": [
+    {
+      "id": "d460d5e9-f327-44db-838e-011dbbed6d02",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "multimodal sentiment analysis",
+      "normalizedTopic": "multimodal sentiment analysis",
+      "title": "Domain-Specific Knowledge Injection in Healthcare Applications",
+      "description": "Current research on knowledge injection focuses on general domain-agnostic improvements, failing to address the unique requirements of healthcare-specific sentiment analysis.",
+      "rationale": "Paper [5] proposes ConKI for general knowledge injection, and [6] discusses healthcare applications, but there is no evidence of integrating domain-specific medical knowledge into these sentiment models.",
+      "supportingPaperIds": [
+        "bb4c139f-df62-4a24-b047-e60858e2f632",
+        "98e73176-cd73-48e9-b168-b53471ac9c86"
+      ],
+      "supportingPapers": [
+        {
+          "id": "bb4c139f-df62-4a24-b047-e60858e2f632",
+          "title": "ConKI: Contrastive Knowledge Injection for Multimodal Sentiment Analysis",
+          "publicationYear": 2023,
+          "journalName": "Findings of the Association for Computational Linguistics: ACL (Findings of ACL)",
+          "citationCount": 87
+        },
+        {
+          "id": "98e73176-cd73-48e9-b168-b53471ac9c86",
+          "title": "Multimodal Sentiment Analysis Applications in Healthcare",
+          "publicationYear": 2025,
+          "journalName": "CRC Press eBooks",
+          "citationCount": 2
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "0ff1fd60-01af-4f7a-90df-f57ec1566cbb",
+        "c53b72b5-755d-4c3a-b21f-56c3d047edfc",
+        "837b44fa-b55c-4e8b-aae1-d6e199bfd699",
+        "aba48f61-a3ca-4f55-aae4-234a7a41f06e",
+        "bb4c139f-df62-4a24-b047-e60858e2f632",
+        "98e73176-cd73-48e9-b168-b53471ac9c86",
+        "bcd6242b-cecf-47f9-a8c8-83476da90df7",
+        "b20f67a3-7c82-494a-abc5-1e7c74550a97",
+        "fc56cc52-b5c6-4e86-8fe5-54ba301f4376",
+        "75a618e0-5277-4b5e-b664-241b81f49d3d"
+      ],
+      "evidencePapers": [
+        {
+          "id": "0ff1fd60-01af-4f7a-90df-f57ec1566cbb",
+          "title": "A Survey on Multimodal Sentiment Analysis",
+          "publicationYear": 2020,
+          "citationCount": 8
+        },
+        {
+          "id": "c53b72b5-755d-4c3a-b21f-56c3d047edfc",
+          "title": "Privacy-Preserving Multimodal Sentiment Analysis",
+          "publicationYear": 2025,
+          "journalName": "IEEE Internet of Things Journal",
+          "citationCount": 17
+        },
+        {
+          "id": "837b44fa-b55c-4e8b-aae1-d6e199bfd699",
+          "title": "Enhanced Experts with Uncertainty-Aware Routing for Multimodal Sentiment Analysis",
+          "publicationYear": 2024,
+          "journalName": "ACM International Conference on Multimedia (ACM MM)",
+          "citationCount": 68
+        },
+        {
+          "id": "aba48f61-a3ca-4f55-aae4-234a7a41f06e",
+          "title": "Multimodal PEAR Chain-of-Thought Reasoning for Multimodal Sentiment Analysis",
+          "publicationYear": 2024,
+          "journalName": "ACM Transactions on Multimedia Computing Communications and Applications",
+          "citationCount": 63
+        },
+        {
+          "id": "bb4c139f-df62-4a24-b047-e60858e2f632",
+          "title": "ConKI: Contrastive Knowledge Injection for Multimodal Sentiment Analysis",
+          "publicationYear": 2023,
+          "journalName": "Findings of the Association for Computational Linguistics: ACL (Findings of ACL)",
+          "citationCount": 87
+        },
+        {
+          "id": "98e73176-cd73-48e9-b168-b53471ac9c86",
+          "title": "Multimodal Sentiment Analysis Applications in Healthcare",
+          "publicationYear": 2025,
+          "journalName": "CRC Press eBooks",
+          "citationCount": 2
+        },
+        {
+          "id": "bcd6242b-cecf-47f9-a8c8-83476da90df7",
+          "title": "ConFEDE: Contrastive Feature Decomposition for Multimodal Sentiment Analysis",
+          "publicationYear": 2023,
+          "journalName": "Proceedings of the conference - Association for Computational Linguistics. Meeting",
+          "citationCount": 338
+        },
+        {
+          "id": "b20f67a3-7c82-494a-abc5-1e7c74550a97",
+          "title": "GLoMo: Global-Local Modal Fusion for Multimodal Sentiment Analysis",
+          "publicationYear": 2024,
+          "journalName": "ACM International Conference on Multimedia (ACM MM)",
+          "citationCount": 57
+        },
+        {
+          "id": "fc56cc52-b5c6-4e86-8fe5-54ba301f4376",
+          "title": "A Survey of Computational Approaches and Challenges in Multimodal Sentiment Analysis",
+          "publicationYear": 2019,
+          "journalName": "International Journal of Computer Sciences and Engineering",
+          "citationCount": 42
+        },
+        {
+          "id": "75a618e0-5277-4b5e-b664-241b81f49d3d",
+          "title": "Knowledge-Guided Dynamic Modality Attention Fusion Framework for Multimodal Sentiment Analysis",
+          "publicationYear": 2024,
+          "journalName": "Findings of the Association for Computational Linguistics: EMNLP (Findings of EMNLP)",
+          "citationCount": 124
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "9d21e881-c749-4d80-adda-7d0d66cc00a0",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:15:47.527Z",
+      "probe": {
+        "topicA": "knowledge injection",
+        "topicB": "healthcare",
+        "yearFrom": 2023,
+        "yearTo": 2025
+      },
+      "intersectionCount": 0,
+      "parentCounts": {
+        "a": 3,
+        "b": 80
+      },
+      "parentTrend": {
+        "topic": "healthcare",
+        "growthRatePct": 54.9,
+        "cagrPct": 54.9,
+        "slope": 10.5
+      },
+      "evidenceConfidence": 0.25,
+      "underExplored": {
+        "expected": 0.28004667444574094,
+        "ratio": 0,
+        "pValue": 0.7557484664917191,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 857,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does injecting medical domain-specific knowledge improve sentiment classification accuracy in patient-provider interactions compared to general knowledge injection?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "sentiment classification accuracy",
+        "comparison": "general knowledge injection",
+        "population": "patient-provider interactions",
+        "intervention": "medical domain-specific knowledge"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "1b387e15-703f-4b90-a46b-6cd233ce10a2",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "multimodal sentiment analysis",
+      "normalizedTopic": "multimodal sentiment analysis",
+      "title": "Privacy-Preserving Interactive Multimodal Sentiment Analysis",
+      "description": "While interactive multimodal sentiment analysis is a recognized sub-topic and privacy-preserving techniques are emerging, there is no evidence of research combining these two domains in interactive settings.",
+      "rationale": "Paper [1] identifies interactive multimodal sentiment analysis as a core sub-topic, while [2] introduces privacy-preserving methods. No current literature bridges the specific constraints of interactive, real-time sentiment feedback with differential privacy requirements.",
+      "supportingPaperIds": [
+        "0ff1fd60-01af-4f7a-90df-f57ec1566cbb",
+        "c53b72b5-755d-4c3a-b21f-56c3d047edfc"
+      ],
+      "supportingPapers": [
+        {
+          "id": "0ff1fd60-01af-4f7a-90df-f57ec1566cbb",
+          "title": "A Survey on Multimodal Sentiment Analysis",
+          "publicationYear": 2020,
+          "citationCount": 8
+        },
+        {
+          "id": "c53b72b5-755d-4c3a-b21f-56c3d047edfc",
+          "title": "Privacy-Preserving Multimodal Sentiment Analysis",
+          "publicationYear": 2025,
+          "journalName": "IEEE Internet of Things Journal",
+          "citationCount": 17
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "0ff1fd60-01af-4f7a-90df-f57ec1566cbb",
+        "c53b72b5-755d-4c3a-b21f-56c3d047edfc",
+        "837b44fa-b55c-4e8b-aae1-d6e199bfd699",
+        "aba48f61-a3ca-4f55-aae4-234a7a41f06e",
+        "bb4c139f-df62-4a24-b047-e60858e2f632",
+        "98e73176-cd73-48e9-b168-b53471ac9c86",
+        "bcd6242b-cecf-47f9-a8c8-83476da90df7",
+        "b20f67a3-7c82-494a-abc5-1e7c74550a97",
+        "fc56cc52-b5c6-4e86-8fe5-54ba301f4376",
+        "75a618e0-5277-4b5e-b664-241b81f49d3d"
+      ],
+      "evidencePapers": [
+        {
+          "id": "0ff1fd60-01af-4f7a-90df-f57ec1566cbb",
+          "title": "A Survey on Multimodal Sentiment Analysis",
+          "publicationYear": 2020,
+          "citationCount": 8
+        },
+        {
+          "id": "c53b72b5-755d-4c3a-b21f-56c3d047edfc",
+          "title": "Privacy-Preserving Multimodal Sentiment Analysis",
+          "publicationYear": 2025,
+          "journalName": "IEEE Internet of Things Journal",
+          "citationCount": 17
+        },
+        {
+          "id": "837b44fa-b55c-4e8b-aae1-d6e199bfd699",
+          "title": "Enhanced Experts with Uncertainty-Aware Routing for Multimodal Sentiment Analysis",
+          "publicationYear": 2024,
+          "journalName": "ACM International Conference on Multimedia (ACM MM)",
+          "citationCount": 68
+        },
+        {
+          "id": "aba48f61-a3ca-4f55-aae4-234a7a41f06e",
+          "title": "Multimodal PEAR Chain-of-Thought Reasoning for Multimodal Sentiment Analysis",
+          "publicationYear": 2024,
+          "journalName": "ACM Transactions on Multimedia Computing Communications and Applications",
+          "citationCount": 63
+        },
+        {
+          "id": "bb4c139f-df62-4a24-b047-e60858e2f632",
+          "title": "ConKI: Contrastive Knowledge Injection for Multimodal Sentiment Analysis",
+          "publicationYear": 2023,
+          "journalName": "Findings of the Association for Computational Linguistics: ACL (Findings of ACL)",
+          "citationCount": 87
+        },
+        {
+          "id": "98e73176-cd73-48e9-b168-b53471ac9c86",
+          "title": "Multimodal Sentiment Analysis Applications in Healthcare",
+          "publicationYear": 2025,
+          "journalName": "CRC Press eBooks",
+          "citationCount": 2
+        },
+        {
+          "id": "bcd6242b-cecf-47f9-a8c8-83476da90df7",
+          "title": "ConFEDE: Contrastive Feature Decomposition for Multimodal Sentiment Analysis",
+          "publicationYear": 2023,
+          "journalName": "Proceedings of the conference - Association for Computational Linguistics. Meeting",
+          "citationCount": 338
+        },
+        {
+          "id": "b20f67a3-7c82-494a-abc5-1e7c74550a97",
+          "title": "GLoMo: Global-Local Modal Fusion for Multimodal Sentiment Analysis",
+          "publicationYear": 2024,
+          "journalName": "ACM International Conference on Multimedia (ACM MM)",
+          "citationCount": 57
+        },
+        {
+          "id": "fc56cc52-b5c6-4e86-8fe5-54ba301f4376",
+          "title": "A Survey of Computational Approaches and Challenges in Multimodal Sentiment Analysis",
+          "publicationYear": 2019,
+          "journalName": "International Journal of Computer Sciences and Engineering",
+          "citationCount": 42
+        },
+        {
+          "id": "75a618e0-5277-4b5e-b664-241b81f49d3d",
+          "title": "Knowledge-Guided Dynamic Modality Attention Fusion Framework for Multimodal Sentiment Analysis",
+          "publicationYear": 2024,
+          "journalName": "Findings of the Association for Computational Linguistics: EMNLP (Findings of EMNLP)",
+          "citationCount": 124
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "9d21e881-c749-4d80-adda-7d0d66cc00a0",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:15:47.516Z",
+      "probe": {
+        "topicA": "interactive",
+        "topicB": "privacy",
+        "yearFrom": 2020,
+        "yearTo": 2025
+      },
+      "intersectionCount": 1,
+      "parentCounts": {
+        "a": 29,
+        "b": 108
+      },
+      "parentTrend": {
+        "topic": "privacy",
+        "growthRatePct": 21.9,
+        "cagrPct": 21.9,
+        "slope": 4.34
+      },
+      "evidenceConfidence": 0.14,
+      "underExplored": {
+        "expected": 2.3637735849056605,
+        "ratio": 0.4230523627075351,
+        "pValue": 0.3164119894803499,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 1325,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does a differentially private model maintain sentiment accuracy in interactive multimodal systems compared to non-private models?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "sentiment accuracy",
+        "comparison": "non-private models",
+        "population": "interactive multimodal systems",
+        "intervention": "differentially private model"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "817aafc9-e3c1-4f6c-8d22-89d1b1f8b979",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "multimodal sentiment analysis",
+      "normalizedTopic": "multimodal sentiment analysis",
+      "title": "Uncertainty-Aware Reasoning in Local-Global Fusion",
+      "description": "Existing fusion frameworks focus either on local-global representation (GLoMo) or uncertainty-aware routing (EUAR), but have not integrated these two strategies.",
+      "rationale": "Paper [8] addresses local-global fusion, while [3] addresses uncertainty-aware routing. The literature lacks a unified framework that handles both noisy modality features and local-global information integration.",
+      "supportingPaperIds": [
+        "837b44fa-b55c-4e8b-aae1-d6e199bfd699",
+        "b20f67a3-7c82-494a-abc5-1e7c74550a97"
+      ],
+      "supportingPapers": [
+        {
+          "id": "837b44fa-b55c-4e8b-aae1-d6e199bfd699",
+          "title": "Enhanced Experts with Uncertainty-Aware Routing for Multimodal Sentiment Analysis",
+          "publicationYear": 2024,
+          "journalName": "ACM International Conference on Multimedia (ACM MM)",
+          "citationCount": 68
+        },
+        {
+          "id": "b20f67a3-7c82-494a-abc5-1e7c74550a97",
+          "title": "GLoMo: Global-Local Modal Fusion for Multimodal Sentiment Analysis",
+          "publicationYear": 2024,
+          "journalName": "ACM International Conference on Multimedia (ACM MM)",
+          "citationCount": 57
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "0ff1fd60-01af-4f7a-90df-f57ec1566cbb",
+        "c53b72b5-755d-4c3a-b21f-56c3d047edfc",
+        "837b44fa-b55c-4e8b-aae1-d6e199bfd699",
+        "aba48f61-a3ca-4f55-aae4-234a7a41f06e",
+        "bb4c139f-df62-4a24-b047-e60858e2f632",
+        "98e73176-cd73-48e9-b168-b53471ac9c86",
+        "bcd6242b-cecf-47f9-a8c8-83476da90df7",
+        "b20f67a3-7c82-494a-abc5-1e7c74550a97",
+        "fc56cc52-b5c6-4e86-8fe5-54ba301f4376",
+        "75a618e0-5277-4b5e-b664-241b81f49d3d"
+      ],
+      "evidencePapers": [
+        {
+          "id": "0ff1fd60-01af-4f7a-90df-f57ec1566cbb",
+          "title": "A Survey on Multimodal Sentiment Analysis",
+          "publicationYear": 2020,
+          "citationCount": 8
+        },
+        {
+          "id": "c53b72b5-755d-4c3a-b21f-56c3d047edfc",
+          "title": "Privacy-Preserving Multimodal Sentiment Analysis",
+          "publicationYear": 2025,
+          "journalName": "IEEE Internet of Things Journal",
+          "citationCount": 17
+        },
+        {
+          "id": "837b44fa-b55c-4e8b-aae1-d6e199bfd699",
+          "title": "Enhanced Experts with Uncertainty-Aware Routing for Multimodal Sentiment Analysis",
+          "publicationYear": 2024,
+          "journalName": "ACM International Conference on Multimedia (ACM MM)",
+          "citationCount": 68
+        },
+        {
+          "id": "aba48f61-a3ca-4f55-aae4-234a7a41f06e",
+          "title": "Multimodal PEAR Chain-of-Thought Reasoning for Multimodal Sentiment Analysis",
+          "publicationYear": 2024,
+          "journalName": "ACM Transactions on Multimedia Computing Communications and Applications",
+          "citationCount": 63
+        },
+        {
+          "id": "bb4c139f-df62-4a24-b047-e60858e2f632",
+          "title": "ConKI: Contrastive Knowledge Injection for Multimodal Sentiment Analysis",
+          "publicationYear": 2023,
+          "journalName": "Findings of the Association for Computational Linguistics: ACL (Findings of ACL)",
+          "citationCount": 87
+        },
+        {
+          "id": "98e73176-cd73-48e9-b168-b53471ac9c86",
+          "title": "Multimodal Sentiment Analysis Applications in Healthcare",
+          "publicationYear": 2025,
+          "journalName": "CRC Press eBooks",
+          "citationCount": 2
+        },
+        {
+          "id": "bcd6242b-cecf-47f9-a8c8-83476da90df7",
+          "title": "ConFEDE: Contrastive Feature Decomposition for Multimodal Sentiment Analysis",
+          "publicationYear": 2023,
+          "journalName": "Proceedings of the conference - Association for Computational Linguistics. Meeting",
+          "citationCount": 338
+        },
+        {
+          "id": "b20f67a3-7c82-494a-abc5-1e7c74550a97",
+          "title": "GLoMo: Global-Local Modal Fusion for Multimodal Sentiment Analysis",
+          "publicationYear": 2024,
+          "journalName": "ACM International Conference on Multimedia (ACM MM)",
+          "citationCount": 57
+        },
+        {
+          "id": "fc56cc52-b5c6-4e86-8fe5-54ba301f4376",
+          "title": "A Survey of Computational Approaches and Challenges in Multimodal Sentiment Analysis",
+          "publicationYear": 2019,
+          "journalName": "International Journal of Computer Sciences and Engineering",
+          "citationCount": 42
+        },
+        {
+          "id": "75a618e0-5277-4b5e-b664-241b81f49d3d",
+          "title": "Knowledge-Guided Dynamic Modality Attention Fusion Framework for Multimodal Sentiment Analysis",
+          "publicationYear": 2024,
+          "journalName": "Findings of the Association for Computational Linguistics: EMNLP (Findings of EMNLP)",
+          "citationCount": 124
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "9d21e881-c749-4d80-adda-7d0d66cc00a0",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:15:47.531Z",
+      "probe": {
+        "topicA": "uncertainty-aware",
+        "topicB": "fusion",
+        "yearFrom": 2024,
+        "yearTo": 2024
+      },
+      "intersectionCount": 1,
+      "parentCounts": {
+        "a": 3,
+        "b": 22
+      },
+      "parentTrend": {
+        "topic": "uncertainty-aware",
+        "growthRatePct": 0,
+        "cagrPct": null,
+        "slope": 0
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.2043343653250774,
+        "ratio": 4.893939393939394,
+        "pValue": 0.9817610355158992,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 323,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does an uncertainty-aware routing mechanism improve the performance of local-global multimodal fusion compared to standard attention-based fusion?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "performance",
+        "comparison": "standard attention-based fusion",
+        "intervention": "uncertainty-aware routing mechanism"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    }
+  ]
+}

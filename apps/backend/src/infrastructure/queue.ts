@@ -1,4 +1,4 @@
-import { Queue, type QueueOptions } from "bullmq";
+import { Queue, type JobsOptions, type QueueOptions } from "bullmq";
 import { Redis } from "ioredis";
 import { env } from "../config/env.js";
 
@@ -32,8 +32,33 @@ export const QUEUE_NAMES = {
   notifications: "notifications",
   aiJobs: "ai-jobs",
   communitySummary: "community-summary",
+  communityPosts: "community-posts",
   manuscriptCompile: "manuscript-compile",
+  tagging: "tagging",
+  topicBackfill: "topic-backfill",
+  trendForecast: "trend-forecast",
 } as const;
+
+/** Job name of the statistical trend forecast run (modules/trends/trend-forecast.service.ts). */
+export const TREND_FORECAST_JOB = "run";
+export const TREND_FORECAST_SCHEDULER_ID = "trend-forecast-weekly";
+
+/** Weekly and admin-triggered statistical trend forecast; one run at a time (OpenAlex + LLM, minutes). */
+export const trendForecastQueue = new Queue(QUEUE_NAMES.trendForecast, {
+  connection: makeConnection(),
+  defaultJobOptions: { ...defaultJobOptions, attempts: 2 },
+});
+
+export const taggingQueue = new Queue(QUEUE_NAMES.tagging, {
+  connection: makeConnection(),
+  defaultJobOptions: { ...defaultJobOptions, attempts: 3 },
+});
+
+/** On-demand OpenAlex imports for one thin catalogue entry (modules/topic-backfill). */
+export const topicBackfillQueue = new Queue(QUEUE_NAMES.topicBackfill, {
+  connection: makeConnection(),
+  defaultJobOptions: { ...defaultJobOptions, attempts: 3 },
+});
 
 export const manuscriptCompileQueue = new Queue(QUEUE_NAMES.manuscriptCompile, {
   connection: makeConnection(), defaultJobOptions,
@@ -68,6 +93,24 @@ export const paperAnalysisQueue = new Queue(QUEUE_NAMES.paperAnalysis, {
   defaultJobOptions,
 });
 
+/**
+ * Options for a "work through the backlog" paper-analysis job (no paperIds). Every sync, campaign page and import
+ * asks for one; deduplication keeps at most one waiting or running, instead of one per finished page. A lower
+ * priority lets a user's targeted "index this paper" job run first, and no retries: a failed backlog run is
+ * picked up again by the next trigger or the hourly cron.
+ */
+export const PAPER_ANALYSIS_BACKLOG_JOB: JobsOptions = {
+  deduplication: { id: "paper-analysis-backlog" },
+  priority: 10,
+  attempts: 1,
+};
+
+/** Same for "embed every paper still missing a vector" jobs: one waiting or running, never one per import. */
+export const EMBEDDING_BACKLOG_JOB: JobsOptions = {
+  deduplication: { id: "embedding-backlog" },
+  attempts: 2,
+};
+
 export const reportQueue = new Queue(QUEUE_NAMES.report, {
   connection: makeConnection(),
   defaultJobOptions,
@@ -97,6 +140,12 @@ export const communitySummaryQueue = new Queue(QUEUE_NAMES.communitySummary, {
     ...defaultJobOptions,
     attempts: 3,
   },
+});
+
+/** Scheduled AI community posts: a minute tick plus one job per run. A run is never retried, so a post cannot be published twice. */
+export const communityPostsQueue = new Queue(QUEUE_NAMES.communityPosts, {
+  connection: makeConnection(),
+  defaultJobOptions: { ...defaultJobOptions, attempts: 1 },
 });
 
 /** BullMQ states in which a job will still be (re)processed by a worker. */

@@ -6,6 +6,7 @@ import { manuscriptPath, MAX_TEXT_BYTES } from "./manuscript-source.js";
 export type ImportedFile = { path: string; kind: "TEXT" | "ASSET"; bytes: Uint8Array; text?: string; mimeType?: string };
 const textExtension = /\.(tex|bib|sty|cls|bst|txt|csv|tsv|dat|tikz|pgf|ist|bbx|cbx|lbx|def|cfg|fd)$/;
 const assetExtension = /\.(png|jpg|jpeg|webp|pdf|svg|eps)$/;
+export const isImportableSourcePath = (path: string) => textExtension.test(path) || assetExtension.test(path);
 const invalid = () => AppError.badRequest("Invalid ZIP. Use an unencrypted source ZIP (200 files, 20 MB extracted, 10 MB compressed).");
 function crc32(bytes: Uint8Array) {
   let crc = 0xffffffff;
@@ -47,7 +48,7 @@ export function readSourceZip(input: Uint8Array, requestedMain = "") {
     seen.add(name.toLowerCase());
     const compressed = zip.readUInt32LE(cursor + 20), localName = zip.readUInt16LE(local + 26), localExtra = zip.readUInt16LE(local + 28);
     if (zip.readUInt32LE(local) !== 0x04034b50 || zip.readUInt16LE(local + 6) !== flags || zip.readUInt16LE(local + 8) !== method || local + 30 + localName + localExtra + compressed > offset || !zip.subarray(local + 30, local + 30 + localName).equals(zip.subarray(cursor + 46, cursor + 46 + length))) throw invalid();
-    const supported = !metadata && !folder && (textExtension.test(name) || assetExtension.test(name));
+    const supported = !metadata && !folder && isImportableSourcePath(name);
     total += size;
     if (total > 20_000_000 || size > 5_000_000 || (supported && textExtension.test(name) && size > MAX_TEXT_BYTES) || (supported && ++supportedCount > 200)) throw invalid();
     entries.set(name, { size, crc: zip.readUInt32LE(cursor + 16), supported });

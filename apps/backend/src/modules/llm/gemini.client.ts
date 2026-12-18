@@ -2,8 +2,11 @@ import { GoogleGenAI } from "@google/genai";
 import { env } from "../../config/env.js";
 import { logger } from "../../infrastructure/logger.js";
 import { AppError } from "../../common/exceptions/app-error.js";
-import { aiModel, personalAiRuntime } from "../user-ai/user-ai.runtime.js";
-import { personalGenerate, personalOpenAiTools } from "../user-ai/personal-ai.client.js";
+import { aiModel, personalAiRuntime, resolveAiConnection } from "../user-ai/user-ai.runtime.js";
+import { refreshPlatformAi } from "../user-ai/platform-ai.runtime.js";
+import { personalGenerate, personalGenerateImage, personalOpenAiTools } from "../user-ai/personal-ai.client.js";
+import { apiKeyPoolSpreads, msUntilApiKeyReady, withApiKey, type ApiKeyPurpose, type EmbeddingKeyPurpose } from "../api-keys/api-key-pool.js";
+import { classifyGeminiKeyError, geminiRateLimitMs } from "../api-keys/api-key-errors.js";
 
 /**
  * Thin singleton wrapper around the Google GenAI SDK.
@@ -13,8 +16,35 @@ import { personalGenerate, personalOpenAiTools } from "../user-ai/personal-ai.cl
  *
  * Always go through `generateText` / `generateJSON` so retries, logging, and
  * future cost tracking live in one place.
+ *
+ * The platform key comes from the admin-managed key pool (Admin → API Keys), falling back to GEMINI_API_KEY. When
+ * Gemini rejects a key (invalid, billing, daily quota) the call is repeated with the next key, so one bad key does
+ * not stop reports, analysis or embeddings.
  */
-const client = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY, httpOptions: { baseUrl: env.GEMINI_BASE_URL } });
+const clients = new Map<string, GoogleGenAI>();
+function clientFor(apiKey: string): GoogleGenAI {
+  let client = clients.get(apiKey);
+  if (!client) {
+    client = new GoogleGenAI({ apiKey, httpOptions: { baseUrl: env.GEMINI_BASE_URL } });
+    clients.set(apiKey, client);
+  }
+  return client;
+}
+
+/** Runs a Gemini SDK call with the platform key pool, rotating to the next key when Gemini rejects one. */
+export function withGeminiKey<T>(call: (client: GoogleGenAI) => Promise<T>, purpose: ApiKeyPurpose = "GENERATE"): Promise<T> {
+  return withApiKey("GEMINI", (key) => call(clientFor(key.secret)), classifyGeminiKeyError, geminiRateLimitMs, purpose);
+}
+
+type GeminiModels = GoogleGenAI["models"];
+/** SDK-shaped client over the key pool; every call picks the current key and fails over like `withGeminiKey`. */
+const client = {
+  models: {
+    generateContent: (params: Parameters<GeminiModels["generateContent"]>[0]) => withGeminiKey((c) => c.models.generateContent(params)),
+    embedContent: (params: Parameters<GeminiModels["embedContent"]>[0], purpose: EmbeddingKeyPurpose = "EMBED") =>
+      withGeminiKey((c) => c.models.embedContent(params), purpose),
+  },
+};
 
 function exhaustedQuota(error: unknown, model: string): LlmQuotaError | undefined {
   const providerError = (error ?? {}) as { status?: number; message?: string };
@@ -45,6 +75,40 @@ export class LlmQuotaError extends AppError {
   }
 }
 
+/**
+ * Every Gemini key (pool and env) was rejected as expired or invalid: a server configuration problem that fails every
+ * call the same way until an admin fixes the keys. Batch workers stop on it instead of failing item after item.
+ */
+export class LlmKeysUnavailableError extends AppError {
+  constructor(message = "AI service is unavailable (every Gemini API key is expired or invalid). Check Admin → API Keys or GEMINI_API_KEY.") {
+    super(503, "SERVICE_UNAVAILABLE", message);
+    this.name = "LlmKeysUnavailableError";
+  }
+}
+
+/**
+ * The provider is overloaded or failing on its side (HTTP 500/502/503/504) and our retries did not get through.
+ * Shown as 503 with a "try again" message instead of an internal error. Not marked nonRetryable: a BullMQ
+ * job may succeed on its next attempt.
+ */
+export class LlmUnavailableError extends AppError {
+  constructor(model: string, readonly providerStatus: number) {
+    super(503, "LLM_UNAVAILABLE", `The AI model (${model}) is temporarily overloaded or unavailable. Please try again in a minute.`);
+    this.name = "LlmUnavailableError";
+  }
+}
+
+const PROVIDER_UNAVAILABLE_STATUSES = new Set([500, 502, 503, 504]);
+
+/** Provider SDK error after retries → a displayable AppError when it is a quota or availability failure; else unchanged. */
+function toProviderError(error: unknown, model: string): unknown {
+  if (error instanceof AppError) return error;
+  const quotaError = exhaustedQuota(error, model);
+  if (quotaError) return quotaError;
+  const status = (error as { status?: unknown } | null)?.status;
+  return typeof status === "number" && PROVIDER_UNAVAILABLE_STATUSES.has(status) ? new LlmUnavailableError(model, status) : error;
+}
+
 function generationRetryDelay(error: unknown, attempt: number): number | undefined {
   const providerError = (error ?? {}) as { status?: number; message?: string; retryDelayMs?: number; nonRetryable?: boolean };
   if (providerError.nonRetryable) return undefined;
@@ -64,11 +128,43 @@ function generationRetryDelay(error: unknown, attempt: number): number | undefin
       const retrySeconds = Number.parseFloat(details.find((detail) => detail.retryDelay)?.retryDelay ?? "");
       if (!Number.isFinite(retrySeconds)) return undefined;
       const delay = Math.ceil(retrySeconds * 1000) + 1000;
+      // A spread key pool already moved past every resting key: wait only until the first is ready again.
+      if (apiKeyPoolSpreads() && !personalAiRuntime()) return Math.max(1000, Math.min(delay, msUntilApiKeyReady("GEMINI", "GENERATE") + 500));
       return delay <= 60000 ? Math.max(backoff, delay) : undefined;
     }
   } catch { /* Older provider errors may contain only a message. */ }
   const message = String(providerError.message ?? error).toLowerCase();
   return /quota exceeded|exceeded your current quota|free_tier_requests|resource_exhausted/.test(message) ? undefined : backoff;
+}
+
+/**
+ * Runs one model call, retrying overload (503) and per-minute rate limits (429) up to twice with backoff.
+ * Quota exhaustion and other errors fail at once, converted to a displayable AppError where possible.
+ */
+async function withGenerationRetry<T>(model: string, call: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await call();
+    } catch (error) {
+      const quotaError = exhaustedQuota(error, model);
+      if (quotaError) throw quotaError;
+      const delayMs = generationRetryDelay(error, attempt);
+      if (attempt >= 2 || delayMs === undefined) throw toProviderError(error, model);
+      logger.warn({ model, attempt: attempt + 1, delayMs }, "gemini temporarily unavailable; retrying");
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+}
+
+async function generatePlatformText<T>(model: string, call: (selectedModel: string) => Promise<T>, allowFallback = true) {
+  try {
+    return { model, result: await withGenerationRetry(model, () => call(model)) };
+  } catch (error) {
+    const fallback = env.GEMINI_MODEL_FALLBACK;
+    if (!allowFallback || !fallback || fallback === model || !(error instanceof LlmUnavailableError)) throw error;
+    logger.warn({ model, fallback, providerStatus: error.providerStatus }, "using the configured Gemini fallback model");
+    return { model: fallback, result: await withGenerationRetry(fallback, () => call(fallback)) };
+  }
 }
 
 export interface GenerateOptions {
@@ -80,6 +176,10 @@ export interface GenerateOptions {
   temperature?: number;
   /** Max output tokens. Default 1024. */
   maxOutputTokens?: number;
+  /** Enable native JSON output on the platform Gemini connection. */
+  responseMimeType?: "application/json";
+  /** Optional application schema for a native JSON response. */
+  responseJsonSchema?: object;
 }
 
 /**
@@ -110,8 +210,10 @@ export class LlmContentError extends Error {
 }
 
 export async function generateText(prompt: string, opts: GenerateOptions = {}): Promise<string> {
-  const personal = personalAiRuntime();
-  const model = personal?.model ?? opts.model ?? aiModel();
+  await refreshPlatformAi();
+  let model = personalAiRuntime()?.model ?? opts.model ?? aiModel();
+  // Personal connection, else the admin's platform connection; null = env Gemini key through the SDK.
+  const personal = resolveAiConnection(model);
   const maxOutputTokens = opts.maxOutputTokens ?? 1024;
   const t0 = Date.now();
   try {
@@ -122,23 +224,16 @@ export async function generateText(prompt: string, opts: GenerateOptions = {}): 
         systemInstruction: opts.system,
         temperature: opts.temperature ?? 0.4,
         maxOutputTokens,
+        responseMimeType: opts.responseMimeType,
+        responseJsonSchema: opts.responseJsonSchema,
         httpOptions: { timeout: 60000 },
       },
     };
-    const result = await (async () => {
-      for (let attempt = 0; ; attempt++) {
-        try {
-          return personal ? await personalGenerate(personal, prompt, { ...opts, maxOutputTokens }) : await client.models.generateContent(request);
-        } catch (error) {
-          const quotaError = exhaustedQuota(error, model);
-          if (quotaError) throw quotaError;
-          const delayMs = generationRetryDelay(error, attempt);
-          if (attempt >= 2 || delayMs === undefined) throw error;
-          logger.warn({ model, attempt: attempt + 1, delayMs }, "gemini temporarily unavailable; retrying");
-          await new Promise((resolve) => setTimeout(resolve, delayMs));
-        }
-      }
-    })();
+    const generation = personal
+      ? { model, result: await withGenerationRetry(model, () => personalGenerate(personal, prompt, { ...opts, maxOutputTokens })) }
+      : await generatePlatformText(model, selectedModel => client.models.generateContent({ ...request, model: selectedModel }));
+    model = generation.model;
+    const result = generation.result;
     // result.text silently returns the PARTIAL text when the model ran out of
     // output budget — detect and fail fast rather than hand back broken JSON.
     const finishReason = String(result.candidates?.[0]?.finishReason ?? "");
@@ -162,6 +257,7 @@ export async function generateJSON<T = unknown>(
 ): Promise<T> {
   const raw = await generateText(prompt, {
     ...opts,
+    responseMimeType: "application/json",
     system: [
       opts.system ?? "",
       "Return ONLY valid JSON. No markdown fences, no commentary.",
@@ -175,6 +271,38 @@ export async function generateJSON<T = unknown>(
     // Non-JSON output won't become valid by retrying the same call — fail fast.
     throw new LlmContentError("LLM returned non-JSON output");
   }
+}
+
+export interface GeneratedImage { mimeType: string; data: Buffer }
+
+/**
+ * Generates one image. Inside a connection (personal, agent or platform) the image goes to that connection: an
+ * OpenAI-compatible gateway uses /images/generations with AI_IMAGE_MODEL, a Gemini connection uses GEMINI_IMAGE_MODEL.
+ * Without one, the Gemini key pool and GEMINI_IMAGE_MODEL are used. Callers must treat a failure as optional (the
+ * content can be published without an illustration).
+ */
+export async function generateImage(prompt: string, opts: { model?: string; timeoutMs?: number } = {}): Promise<GeneratedImage> {
+  const connection = resolveAiConnection(opts.model ?? "");
+  if (connection) {
+    const model = opts.model || (connection.provider === "gemini" ? env.GEMINI_IMAGE_MODEL : env.AI_IMAGE_MODEL);
+    const t0 = Date.now();
+    const image = await personalGenerateImage(connection, prompt, model);
+    logger.debug({ model, provider: connection.provider, ms: Date.now() - t0, bytes: image.data.length }, "ai.image");
+    return image;
+  }
+  const model = opts.model || env.GEMINI_IMAGE_MODEL;
+  const t0 = Date.now();
+  const result = await withGenerationRetry(model, () => client.models.generateContent({
+    model,
+    contents: prompt,
+    config: { responseModalities: ["IMAGE"], httpOptions: { timeout: opts.timeoutMs ?? 90_000 } },
+  }));
+  const part = result.candidates?.[0]?.content?.parts?.find((item) => item.inlineData?.data);
+  if (!part?.inlineData?.data) throw new LlmContentError(`Image model ${model} returned no image`);
+  const mimeType = part.inlineData.mimeType ?? "image/png";
+  const data = Buffer.from(part.inlineData.data, "base64");
+  logger.debug({ model, ms: Date.now() - t0, bytes: data.length }, "gemini.image");
+  return { mimeType, data };
 }
 
 function stripJsonFence(s: string): string {
@@ -195,8 +323,9 @@ export async function generateWithTools(
   executor: (call: { name: string; args: Record<string, unknown> }) => Promise<unknown>,
   opts: GenerateOptions & { maxTurns?: number } = {},
 ): Promise<string> {
-  const personal = personalAiRuntime();
-  const model = personal?.model ?? opts.model ?? aiModel("deep");
+  await refreshPlatformAi();
+  let model = personalAiRuntime()?.model ?? opts.model ?? aiModel("deep");
+  const personal = resolveAiConnection(model);
   const maxOutputTokens = opts.maxOutputTokens ?? env.DEEP_ANALYSIS_MAX_OUTPUT_TOKENS;
   const maxTurns = opts.maxTurns ?? env.DEEP_ANALYSIS_MAX_TURNS;
 
@@ -212,16 +341,21 @@ export async function generateWithTools(
   const history: Turn[] = [{ role: "user", parts: [{ text: prompt }] }];
 
   for (let turn = 0; turn < maxTurns; turn++) {
-    const result = personal ? await personalGenerate(personal, history, { ...opts, maxOutputTokens }, tools) : await client.models.generateContent({
-      model,
-      contents: history as unknown as Parameters<typeof client.models.generateContent>[0]["contents"],
-      config: {
-        systemInstruction: opts.system,
-        temperature: opts.temperature ?? 0.3,
-        maxOutputTokens,
-        tools: [{ functionDeclarations: tools as unknown as object[] }],
-      },
-    });
+    // Keep one Gemini model after the first turn: its function calls may contain model-specific thought signatures.
+    const generation = personal
+      ? { model, result: await withGenerationRetry(model, () => personalGenerate(personal, history, { ...opts, maxOutputTokens }, tools)) }
+      : await generatePlatformText(model, selectedModel => client.models.generateContent({
+        model: selectedModel,
+        contents: history as unknown as Parameters<typeof client.models.generateContent>[0]["contents"],
+        config: {
+          systemInstruction: opts.system,
+          temperature: opts.temperature ?? 0.3,
+          maxOutputTokens,
+          tools: [{ functionDeclarations: tools as unknown as object[] }],
+        },
+      }), turn === 0);
+    model = generation.model;
+    const result = generation.result;
 
     const finishReason = String(result.candidates?.[0]?.finishReason ?? "");
     if (finishReason === "MAX_TOKENS") {
@@ -259,3 +393,15 @@ export async function generateWithTools(
 }
 
 export { client as geminiClient };
+
+/**
+ * Checks one key outside the pool (Admin → API Keys → Test): an embedding with GEMINI_EMBEDDING_MODEL and a one-token
+ * generation with GEMINI_MODEL_FAST. Dedicated Knowledge embeddings keys only need the embedding probe.
+ */
+export async function probeGeminiKey(apiKey: string, embeddingOnly = false): Promise<void> {
+  const probe = new GoogleGenAI({ apiKey, httpOptions: { baseUrl: env.GEMINI_BASE_URL, timeout: 20_000 } });
+  await probe.models.embedContent({ model: env.GEMINI_EMBEDDING_MODEL, contents: "ping", config: { outputDimensionality: env.GEMINI_EMBEDDING_DIMENSIONS } });
+  if (!embeddingOnly) {
+    await probe.models.generateContent({ model: env.GEMINI_MODEL_FAST, contents: "ping", config: { maxOutputTokens: 1 } });
+  }
+}

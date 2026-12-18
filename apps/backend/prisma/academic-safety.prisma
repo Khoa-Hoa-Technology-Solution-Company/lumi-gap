@@ -1,0 +1,63 @@
+// Forum reports have thread-specific visibility/count rules. Academic cases never auto-punish.
+model AcademicProfileReport {
+  id String @id @default(uuid()) @db.Uuid
+  reporterId String @map("reporter_id") @db.Uuid
+  targetUserId String @map("target_user_id") @db.Uuid
+  category String @db.VarChar(40)
+  claimScope String @map("claim_scope") @db.VarChar(24)
+  claimRecordId String? @map("claim_record_id") @db.Uuid
+  verificationRequestId String? @map("verification_request_id") @db.Uuid
+  claimFingerprint String? @map("claim_fingerprint") @db.Char(64)
+  snapshot Json
+  description String @db.VarChar(3000)
+  evidenceLinks String[] @default([]) @map("evidence_links")
+  status String @default("SUBMITTED") @db.VarChar(32)
+  assignedToId String? @map("assigned_to_id") @db.Uuid
+  decision String? @db.VarChar(32)
+  adverseDecision String? @map("adverse_decision") @db.VarChar(32)
+  decisionVersion Int? @map("decision_version")
+  publicReason String? @map("public_reason") @db.VarChar(2000)
+  version Int @default(1)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  events AcademicProfileReportEvent[]
+  appeals AcademicProfileAppeal[]
+  @@index([status, createdAt])
+  @@index([reporterId, createdAt])
+  @@index([targetUserId, category, status])
+  @@map("academic_profile_reports")
+}
+
+model AcademicProfileReportEvent {
+  id String @id @default(uuid()) @db.Uuid
+  reportId String @map("report_id") @db.Uuid
+  actorId String @map("actor_id") @db.Uuid
+  kind String @db.VarChar(32)
+  message String @db.VarChar(3000)
+  evidenceLinks String[] @default([]) @map("evidence_links")
+  internalNote String? @map("internal_note") @db.VarChar(2000)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  report AcademicProfileReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  @@index([reportId, createdAt])
+  @@map("academic_profile_report_events")
+}
+
+model AcademicProfileAppeal {
+  id String @id @default(uuid()) @db.Uuid
+  reportId String @map("report_id") @db.Uuid
+  appellantId String @map("appellant_id") @db.Uuid
+  decisionVersion Int @map("decision_version")
+  reason String @db.VarChar(3000)
+  evidenceLinks String[] @default([]) @map("evidence_links")
+  status String @default("SUBMITTED") @db.VarChar(24)
+  reviewedById String? @map("reviewed_by_id") @db.Uuid
+  decisionReason String? @map("decision_reason") @db.VarChar(2000)
+  soleAdminReason String? @map("sole_admin_reason") @db.VarChar(1000)
+  version Int @default(1)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  reviewedAt DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  report AcademicProfileReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  @@unique([reportId, decisionVersion])
+  @@index([status, createdAt])
+  @@map("academic_profile_appeals")
+}

@@ -44,3 +44,8 @@ export const PayosWebhookSchema = z.object({
 });
 
 export type PayosWebhookBody = z.infer<typeof PayosWebhookSchema>;
+
+/** Route params for the per-order PayOS actions (sync, cancel). */
+export const PaymentOrderParamsSchema = z.object({
+  orderCode: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+});

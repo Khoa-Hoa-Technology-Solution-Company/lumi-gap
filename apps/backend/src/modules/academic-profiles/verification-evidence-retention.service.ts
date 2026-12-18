@@ -10,7 +10,7 @@ export async function cleanupVerificationEvidence(now = new Date()) {
   const positionCutoff = new Date(now.getTime() - env.ACADEMIC_VERIFICATION_EVIDENCE_RETENTION_DAYS * 86_400_000);
   const affiliationCutoff = new Date(now.getTime() - env.AFFILIATION_EVIDENCE_RETENTION_DAYS * 86_400_000);
   const expired = await db.verificationEvidence.findMany({
-    where: { OR: [{ evidenceStorageKey: { not: null } }, { sources: { some: { OR: [{ storageKey: { not: null } }, { additionalExplanation: { not: null } }, { reviewerNote: { not: null } }] } } }, ...["identityBindingReference", "adminNote", "additionalNote", "studentId", "staffId"].map(field => ({ metadata: { path: [field], string_contains: "" } }))], AND: [
+    where: { OR: [{ metadata: { path: ["approvalAssessment", "rationale"], string_contains: "" } }, { evidenceStorageKey: { not: null } }, { sources: { some: { OR: [{ storageKey: { not: null } }, { additionalExplanation: { not: null } }, { reviewerNote: { not: null } }] } } }, ...["approvalAssessment", "identityBindingReference", "adminNote", "additionalNote", "studentId", "staffId"].map(field => ({ metadata: { path: [field], string_contains: "" } }))], AND: [
       { OR: [{ status: { in: ["VERIFIED", "REJECTED", "INVALIDATED", "EXPIRED"] } }, { status: "NEEDS_MORE_INFORMATION", supersededAt: { not: null } }] },
       { OR: [{ verificationType: "POSITION", reviewedAt: { lte: positionCutoff } }, { verificationType: { not: "POSITION" }, reviewedAt: { lte: affiliationCutoff } }] },
     ] },
@@ -30,6 +30,12 @@ export async function cleanupVerificationEvidence(now = new Date()) {
       delete metadata.additionalNote;
       delete metadata.adminNote;
       delete metadata.identityBindingReference;
+      if (metadata.approvalAssessment && typeof metadata.approvalAssessment === "object" && !Array.isArray(metadata.approvalAssessment)) {
+        const retained = { ...metadata.approvalAssessment };
+        delete retained.rationale;
+        delete retained.linkageReference;
+        metadata.approvalAssessment = retained;
+      }
       await tx.verificationEvidence.updateMany({ where: { id: item.id, evidenceStorageKey: item.evidenceStorageKey }, data: { evidenceStorageKey: null, evidenceFileName: null, evidenceMimeType: null, evidenceSizeBytes: null, metadata: metadata as Prisma.InputJsonObject } });
       if (item.verificationType === "POSITION") {
         const latest = await tx.verificationEvidence.findFirst({ where: { userId: item.userId, verificationType: "POSITION" }, orderBy: { submittedAt: "desc" } });

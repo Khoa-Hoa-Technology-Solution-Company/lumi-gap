@@ -1,0 +1,20 @@
+ai-reviewer running Up 32 seconds (healthy)
+backend running Up 29 seconds (healthy)
+jwt-keys exited Exited (0) 8 seconds ago
+migrate exited Exited (0) 5 seconds ago
+postgres running Up 8 minutes (healthy)
+redis running Up 8 minutes (healthy)
+seed exited Exited (0) Less than a second ago
+web running Up 10 seconds
+worker-ai-jobs running Up 29 seconds
+worker-community-summary running Up 29 seconds
+worker-corpus-validation running Up 29 seconds
+worker-embedding running Up 29 seconds
+worker-gaps running Up 29 seconds
+worker-notifications running Up 29 seconds
+worker-openalex-ingest running Up 29 seconds
+worker-paper-analysis running Up 25 seconds
+worker-report running Up 29 seconds
+worker-sync running Up 29 seconds
+worker-tagging running Up 29 seconds
+worker-topic-backfill running Up 29 seconds

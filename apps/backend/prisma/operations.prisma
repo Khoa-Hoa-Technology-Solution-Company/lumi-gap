@@ -49,6 +49,8 @@ model Notification {
   title               String
   message             String
   type                String
+  messageKey          String?  @map("message_key") @db.VarChar(80)
+  messageParams       Json?    @map("message_params")
   eventKey            String?  @unique @map("event_key") @db.VarChar(200)
   emailPayload        Json?    @map("email_payload")
   emailStatus         String?  @map("email_status") @db.VarChar(24)
@@ -88,6 +90,7 @@ model DeviceToken {
   token         String    @unique
   platform      String    @db.VarChar(16)
   deviceName    String?   @map("device_name") @db.VarChar(120)
+  locale        String?   @db.VarChar(8)
   lastSeenAt    DateTime  @map("last_seen_at") @db.Timestamptz(6)
   disabledAt    DateTime? @map("disabled_at") @db.Timestamptz(6)
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -189,6 +192,65 @@ model TrendTopicFollow {
   @@map("trend_topic_follows")
 }
 
+/// One run of the statistical trend forecast (trend-forecast worker). The API serves the latest completed run.
+model TrendForecastRun {
+  id            String    @id @default(uuid()) @db.Uuid
+  scopeVersion  String    @map("scope_version") @db.VarChar(32)
+  decisionYear  Int       @map("decision_year")
+  horizon       Int
+  /// Last day of first-half data used for the features.
+  dataCutoff    DateTime  @map("data_cutoff") @db.Date
+  /// running | completed | failed
+  status        String    @db.VarChar(16)
+  options       Json      @default("{}")
+  trackRecord   Json      @default("{}") @map("track_record")
+  model         Json      @default("{}")
+  calibration   Json      @default("{}")
+  /// TrendForecastSubfieldStat[] over every eligible topic of the run.
+  subfieldStats Json      @default("[]") @map("subfield_stats")
+  /// { "<lang>": TrendForecastFieldSummary }
+  fieldSummary  Json      @default("{}") @map("field_summary")
+  topicCount    Int       @default(0) @map("topic_count")
+  error         String?
+  /// Admin who requested the run; null for scheduled runs. FK in SQL (ON DELETE SET NULL).
+  triggeredById String?   @map("triggered_by_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  completedAt   DateTime? @map("completed_at") @db.Timestamptz(6)
+
+  topics TrendForecastTopic[]
+
+  @@index([status, decisionYear, createdAt(sort: Desc)])
+  @@map("trend_forecast_runs")
+}
+
+/// A forecast topic of a run, ranked by raw model probability.
+model TrendForecastTopic {
+  id             String  @id @default(uuid()) @db.Uuid
+  runId          String  @map("run_id") @db.Uuid
+  rank           Int
+  topicId        String  @map("topic_id") @db.VarChar(64)
+  topicName      String  @map("topic_name") @db.VarChar(300)
+  subfieldName   String? @map("subfield_name") @db.VarChar(300)
+  probability    Float
+  rawProbability Float   @map("raw_probability")
+  /// likely | possible | unlikely
+  outlook        String  @db.VarChar(16)
+  signals        Json    @default("{}")
+  flagged        Boolean @default(false)
+  levelShiftZ    Float?  @map("level_shift_z")
+  papersLastYear Int     @default(0) @map("papers_last_year")
+  /// { "<lang>": TrendForecastExplanation }
+  explanations   Json    @default("{}")
+  /// { "<lens>": LensCoverage }: literature coverage of the topic's research directions.
+  coverage       Json    @default("{}")
+
+  run TrendForecastRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, topicId])
+  @@index([runId, rank])
+  @@map("trend_forecast_topics")
+}
+
 /// Trend evidence a project member attached to a project (frozen at the time it was added).
 model ProjectTrendSnapshot {
   id              String   @id @default(uuid()) @db.Uuid
@@ -266,6 +328,80 @@ model ApiSyncRun {
   @@map("api_sync_runs")
 }
 
+/// On-demand OpenAlex import for one catalogue entry with thin local coverage.
+model TopicBackfillRun {
+  id               String    @id @default(uuid()) @db.Uuid
+  /// topic | subfield | keyword | tag (polymorphic with targetId, no foreign key)
+  targetKind       String    @map("target_kind") @db.VarChar(16)
+  targetId         String    @map("target_id") @db.Uuid
+  targetName       String    @map("target_name")
+  /// queued | running | completed | failed. At most one queued/running run per target (partial unique index in SQL).
+  state            String    @default("queued") @db.VarChar(16)
+  /// admin | search. Only "search" runs count against the daily cap.
+  trigger          String    @db.VarChar(16)
+  requestedById    String?   @map("requested_by_id") @db.Uuid
+  /// Stop after importing this many papers the corpus did not have.
+  maxNewPapers     Int       @map("max_new_papers")
+  paperCountBefore Int       @default(0) @map("paper_count_before")
+  fetchedCount     Int       @default(0) @map("fetched_count")
+  insertedCount    Int       @default(0) @map("inserted_count")
+  /// Works already in the corpus, which are left untouched.
+  skippedCount     Int       @default(0) @map("skipped_count")
+  rejectedCount    Int       @default(0) @map("rejected_count")
+  pagesFetched     Int       @default(0) @map("pages_fetched")
+  errorMessage     String?   @map("error_message")
+  startedAt        DateTime? @map("started_at") @db.Timestamptz(6)
+  finishedAt       DateTime? @map("finished_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([targetKind, targetId, createdAt(sort: Desc)])
+  @@index([state, createdAt])
+  @@index([trigger, createdAt])
+  @@index([requestedById])
+  @@map("topic_backfill_runs")
+}
+
+/// A catalogue entry the daily OpenAlex job keeps following: older works first (backlog), then new ones (tracking).
+model TopicWatch {
+  id                    String    @id @default(uuid()) @db.Uuid
+  /// topic | subfield | keyword | tag (polymorphic with targetId, no foreign key)
+  targetKind            String    @map("target_kind") @db.VarChar(16)
+  targetId              String    @map("target_id") @db.Uuid
+  targetName            String    @map("target_name")
+  enabled               Boolean   @default(true)
+  /// backlog | tracking
+  phase                 String    @default("backlog") @db.VarChar(16)
+  /// This entry's own daily cap on new papers; null means only the shared daily budget applies.
+  dailyMaxNewPapers     Int?      @map("daily_max_new_papers")
+  /// New papers to import before moving on to tracking. 0 skips the backlog.
+  backlogTargetPapers   Int       @map("backlog_target_papers")
+  backlogInserted       Int       @default(0) @map("backlog_inserted")
+  /// Hash of the OpenAlex queries; when a tag's rules change the position below no longer applies and restarts.
+  queryFingerprint      String?   @map("query_fingerprint")
+  queryIndex            Int       @default(0) @map("query_index")
+  /// Where the next run continues inside query number queryIndex; null starts that query from its first page.
+  cursor                String?
+  /// Tracking window being read: from_publication_date, and the day it was opened.
+  windowFrom            DateTime? @map("window_from") @db.Date
+  windowStartedOn       DateTime? @map("window_started_on") @db.Date
+  lastWindowCompletedOn DateTime? @map("last_window_completed_on") @db.Date
+  quotaDay              DateTime? @map("quota_day") @db.Date
+  insertedOnQuotaDay    Int       @default(0) @map("inserted_on_quota_day")
+  totalInserted         Int       @default(0) @map("total_inserted")
+  totalSkipped          Int       @default(0) @map("total_skipped")
+  lastRunAt             DateTime? @map("last_run_at") @db.Timestamptz(6)
+  lastError             String?   @map("last_error")
+  createdById           String?   @map("created_by_id") @db.Uuid
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([targetKind, targetId])
+  @@index([enabled, lastRunAt])
+  @@index([createdById])
+  @@map("topic_watches")
+}
+
 model OpenAlexIngestCampaign {
   id                String    @id @default(uuid()) @db.Uuid
   legacyMongoId     String?   @unique @map("legacy_mongo_id") @db.VarChar(24)
@@ -280,10 +416,13 @@ model OpenAlexIngestCampaign {
   completedAt       DateTime? @map("completed_at") @db.Timestamptz(6)
   failureReason     String?   @map("failure_reason")
   completionNote    String?   @map("completion_note")
+  /// Set when the campaign was planned from a tag; at most one live campaign per tag (partial unique index in SQL).
+  targetTagId       String?   @map("target_tag_id") @db.Uuid
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([state, createdAt])
+  @@index([targetTagId, createdAt(sort: Desc)])
   @@map("openalex_ingest_campaigns")
 }
 

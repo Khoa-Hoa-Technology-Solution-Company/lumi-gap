@@ -14,6 +14,7 @@ export const DOCS_SECTIONS = {
   trendDefinition: "trend-definition",
   trendData: "trend-data-scope",
   trendShare: "trend-share",
+  trendEda: "trend-eda",
   trendMannKendall: "trend-mann-kendall",
   trendSenSlope: "trend-sen-slope",
   trendRelativeChange: "trend-relative-change",
@@ -22,6 +23,10 @@ export const DOCS_SECTIONS = {
   trendSupplementary: "trend-supplementary",
   trendLimitations: "trend-limitations",
   trendWorkedExample: "trend-worked-example",
+
+  // Điểm của bài báo / Paper scores
+  paperQuality: "paper-quality",
+  paperResearchSignal: "paper-research-signal",
 
   // Thuật ngữ / Glossary
   glossary: "glossary",

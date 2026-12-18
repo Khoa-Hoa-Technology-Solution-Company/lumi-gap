@@ -1,0 +1,258 @@
+[
+ [
+  [
+   "ReportsListPage, useCreateReport, reportsApi",
+   "apps/web/src/pages/reports/reports-list.tsx, features/reports/hooks/use-reports.ts, features/reports/api/reports.api.ts",
+   "Collect the question and options, call POST /reports, poll the report until ready.",
+   "useCreateReport(), useReport(id), reportsApi.create(), detail()"
+  ],
+  [
+   "reportRouter / reportController",
+   "modules/reports/report.routes.ts, report.controller.ts",
+   "HTTP layer: authentication, research-workflow capability, hourly creation limiter (REPORT_MAX_PER_HOUR), validation.",
+   "create(), getById(), updateArtifactStatus(), previewEvidence()"
+  ],
+  [
+   "reportService",
+   "modules/reports/report.service.ts",
+   "Synchronous part: scope resolution, pending-report quota, credit charge, row creation, job enqueue, refund on failure; read and delete operations.",
+   "create(), getById(), list(), updateArtifactStatus(), deleteById()"
+  ],
+  [
+   "creditService / credit-policy",
+   "modules/credits/credit.service.ts, credit-policy.ts",
+   "Serializable-transaction charge, refund and reward with idempotency keys; cost per action (fast_report 20, standard_report 50, deep_mcp_report 100).",
+   "chargeCreditsChecked(), refundCreditsOnce(), resolveReportCreditCost()"
+  ],
+  [
+   "report.worker",
+   "workers/report.worker.ts",
+   "BullMQ consumer (concurrency 1, 5 attempts, exponential backoff); startup sweep of orphaned reports; marks the report failed when retries are exhausted.",
+   "main(), sweep, worker.on('failed')"
+  ],
+  [
+   "ragService",
+   "modules/reports/rag.service.ts",
+   "The RAG pipeline: claim, embed, collect evidence, cached LLM generation, grounding checks, persist, audit, notify, gap fan-out.",
+   "runRagPipeline(job), markReportFailed()"
+  ],
+  [
+   "reportEvidence / reportPrompt",
+   "modules/reports/report.evidence.ts, report.prompt.ts",
+   "Build the numbered evidence pack (selected papers first, retrieval fills the rest) and the prompt.",
+   "collectReportEvidence(), buildReportPrompt()"
+  ],
+  [
+   "llmRun / geminiClient / embedding provider",
+   "modules/llm/llm.run.ts, gemini.client.ts, embeddings/embedding.factory.ts",
+   "Redis-cached generation, Gemini calls (optional tool calls in deep mode) and query embedding.",
+   "cachedGenerate(), generateJSON(), generateWithTools(), embed()"
+  ],
+  [
+   "gapsService, notificationService",
+   "modules/gaps/gaps.service.ts, notifications/notification.service.ts",
+   "Queue the report gap fan-out job; create the report_ready notification.",
+   "enqueueReportGapFanout(), create()"
+  ],
+  [
+   "Prisma models",
+   "prisma/research.prisma, operations.prisma",
+   "Report, ReportPaper, RagQuery, RagQueryResult, CreditTransaction.",
+   "see section 2.2"
+  ]
+ ],
+ [
+  [
+   "gap-analysis-workflow, gap-expert-validation, useGaps, gapsApi",
+   "apps/web/src/features/gaps (components, hooks/use-gaps.ts, api/gaps.api.ts), pages/research-gaps.tsx, research-gap-validation.tsx",
+   "Start analysis, poll its status, request validation, record expert decisions.",
+   "analyze(), getAnalysisStatus(), requestValidation(), addValidation(), validationQueue()"
+  ],
+  [
+   "gapsRouter / gapsController",
+   "modules/gaps/gaps.routes.ts, gaps.controller.ts",
+   "HTTP layer with per-user limiters (GAPS_MAX_PER_HOUR); validation-queue and validation routes call gapValidationService directly.",
+   "analyze(), retryAnalysis(), getAnalysis(), patch()"
+  ],
+  [
+   "gapsService",
+   "modules/gaps/gaps.service.ts",
+   "enqueue() charges 30 credits and creates the analysis; runGapPipeline() collects evidence, calls the LLM, scores probes against the corpus and persists gaps; fan-out of report gaps; markAnalysisFailed().",
+   "enqueue(), retryAnalysis(), runGapPipeline(), fanOutGapsFromReport(), markAnalysisFailed()"
+  ],
+  [
+   "gaps.worker",
+   "workers/gaps.worker.ts",
+   "Consumes the gaps queue: gap-analysis, report-gap-fanout, gap-closure-check and project synthesis jobs; startup sweep sweepStuckGapAnalyses().",
+   "main()"
+  ],
+  [
+   "gap evidence helpers",
+   "modules/gaps/gap-evidence.ts, gap-mmr.ts, gap-query-expansion.ts, gap-global-evidence.ts",
+   "Evidence pack building with query expansion, reciprocal rank fusion and MMR diversification.",
+   "collectGapEvidence() (in gaps.service.ts)"
+  ],
+  [
+   "gapValidationService",
+   "modules/gaps/gap-validation.service.ts",
+   "Candidate creation, validation request, evidence linking, expert decision under a row lock, queue listing with conflict-of-interest filter.",
+   "createCandidate(), requestValidation(), addEvidence(), addValidation(), listValidationQueue()"
+  ],
+  [
+   "gap-validation.rules",
+   "modules/gaps/gap-validation.rules.ts",
+   "Pure rules: visibility, conflict of interest and the quorum outcome.",
+   "resolveValidationStatus(), gapValidationConflict(), canViewGapValidation()"
+  ],
+  [
+   "capabilityService",
+   "modules/authorization/capability.service.ts",
+   "Lists and evaluates user capabilities such as GAP_VALIDATION.",
+   "list(), evaluate()"
+  ],
+  [
+   "Prisma models",
+   "prisma/research.prisma, identity.prisma",
+   "GapAnalysis, GapAnalysisPaper, ResearchGap, ResearchGapPaper, GapEvidenceRecord, GapValidation, UserCapability.",
+   "see section 2.2"
+  ]
+ ],
+ [
+  [
+   "Submission and review pages, useSubmissions, useReviews",
+   "apps/web/src/pages/submissions, pages/reviews, features/submissions, features/reviews",
+   "Create submissions, run pre-review, create review requests, accept or decline, write and submit reviews, resubmit.",
+   "useCreateSubmission(), useRunAiPreReview(), useCreateReviewRequest(), useReviewRequestAction(), useSubmitReview()"
+  ],
+  [
+   "submissionRouter, reviewRequestRouter, humanReviewRouter",
+   "modules/submissions/submission.routes.ts, modules/reviews/review.routes.ts",
+   "HTTP layer; /submissions, /review-requests, /reviews with permission checks and rate limits.",
+   "POST /submissions, POST /review-requests, POST /reviews/:id/submit"
+  ],
+  [
+   "submissionService",
+   "modules/submissions/submission.service.ts",
+   "Create submissions and revisions, queue and process AI pre-reviews, version management.",
+   "create(), runAiPreReview(), processAiPreReview(), failAiPreReview(), createVersion(), addRevision()"
+  ],
+  [
+   "reviewRequestService",
+   "modules/reviews/review-request.service.ts",
+   "Academic review request lifecycle, assignments, external invitations, expiry, resubmission, revision-item verification.",
+   "create(), accept(), decline(), cancel(), resubmit(), acceptExternalInvitation(), resolveRevisionItem()"
+  ],
+  [
+   "reviewService",
+   "modules/reviews/review.service.ts",
+   "Rubric review rounds: draft save, submit, outcome, contribution record.",
+   "saveReview(), getReview()"
+  ],
+  [
+   "peer-review-access, academic-review.rules",
+   "modules/reviews/peer-review-access.ts, academic-review.rules.ts",
+   "Reviewer eligibility (verified lecturer, capacity), locking, derived submission status, outcome and cancel/decline rules.",
+   "assertPeerReviewer(), assertReviewAdmission(), refreshSubmissionReviewStatus(), reviewOutcome()"
+  ],
+  [
+   "ai-jobs.worker",
+   "workers/ai-jobs.worker.ts",
+   "Consumes the ai-jobs queue (pre-review, manuscript AI, PDF import, quality evaluation) with startup sweep.",
+   "main()"
+  ],
+  [
+   "aiReviewerClient / ai-reviewer service",
+   "modules/papers/ai-reviewer.client.ts, apps/ai-reviewer/app/internal_routes.py, pre_review.py",
+   "HTTP client with X-Internal-Key and the Python service producing the structured pre-review.",
+   "preReview(), POST /internal/pre-review"
+  ],
+  [
+   "Prisma models",
+   "prisma/review.prisma",
+   "Submission, SubmissionRevision, AiPreReview, ReviewRequest, ReviewerAssignment, HumanReview, ReviewResponse, ReviewRevisionItem, ReviewTemplate(Version).",
+   "see section 2.2"
+  ]
+ ],
+ [
+  [
+   "Lecturer verification UI, admin page",
+   "apps/web/src/features/academic-profile/components/lecturer-verification-status.tsx, position-verification-panel.tsx, pages/admin/academic-verifications.tsx",
+   "Collect evidence, show tracking; administrators list requests and decide.",
+   "submitLecturerVerification(), requestVerification(), listVerifications(), decide()"
+  ],
+  [
+   "academicProfileRouter / academicProfileAdminRouter",
+   "modules/academic-profiles/academic-profile.routes.ts",
+   "User routes under /academic-profiles/me/*; admin routes under /admin/academic-verifications (ADMIN role).",
+   "POST /me/verification-request, PATCH /admin/academic-verifications/:requestId"
+  ],
+  [
+   "academicProfileService",
+   "modules/academic-profiles/academic-profile.service.ts",
+   "Request dispatch, administrator decision in a transaction, profile and affiliation updates, invalidation when profile data changes.",
+   "requestVerification(), decideVerification(), updateProfile()"
+  ],
+  [
+   "lecturerVerificationService",
+   "modules/academic-profiles/lecturer-verification.service.ts",
+   "Adaptive lecturer evidence submission with idempotent submissionKey, evidence sources and per-source review.",
+   "submitLecturerVerification(), reviewLecturerEvidence()"
+  ],
+  [
+   "affiliationVerificationService / affiliationService",
+   "modules/academic-profiles/student-affiliation.service.ts, modules/verification/affiliation.service.ts",
+   "Self-declared institution and automatic affiliation by a verified institutional e-mail domain; affiliation by document was retired on main e9828fb9 (requests refused with HTTP 400).",
+   "submit(), verifyFromEmail(), verifyFromInstitutionalEmail()"
+  ],
+  [
+   "verificationEvidenceStorage / retention",
+   "modules/academic-profiles/verification-evidence-storage.service.ts, verification-evidence-retention.service.ts",
+   "Private evidence objects with deletion queue; retention clean-up of files and notes.",
+   "save(), adminLocation(), cleanupVerificationEvidence()"
+  ],
+  [
+   "capabilityService",
+   "modules/authorization/capability.service.ts",
+   "Re-evaluates the user's capabilities after a decision.",
+   "evaluate()"
+  ],
+  [
+   "Prisma models",
+   "prisma/identity.prisma",
+   "VerificationEvidence, VerificationEvidenceSource, VerificationEvidenceUpload, AcademicProfile, Affiliation, UserCapability.",
+   "see section 2.2"
+  ]
+ ],
+ [
+  [
+   "CreditHistory, creditsApi",
+   "apps/web/src/features/credits/components/credit-history.tsx, api/credits.api.ts, hooks/use-credits.ts",
+   "Top-up form, redirect to checkout, balance, orders and transaction history.",
+   "createPaymentLink(), listOrders(), getBalance()"
+  ],
+  [
+   "creditRouter / creditController",
+   "modules/credits/credit.routes.ts, credit.controller.ts",
+   "Public webhook route and authenticated routes.",
+   "createPaymentLink(), handlePayosWebhook(), listOrders()"
+  ],
+  [
+   "payosService",
+   "modules/credits/payos.service.ts",
+   "Validates the amount, calls PayOS (HMAC-SHA256 signed payload), stores the order; verifies and processes the webhook.",
+   "createPaymentLink(), handleWebhook(), getUserOrders(), generatePayosSignature()"
+  ],
+  [
+   "creditService",
+   "modules/credits/credit.service.ts",
+   "Reward transaction increments users.credits and inserts a ledger row in one serializable transaction.",
+   "rewardCreditsOnce(), getSummary()"
+  ],
+  [
+   "Prisma models",
+   "prisma/operations.prisma",
+   "PaymentOrder, CreditTransaction; User.credits.",
+   "see section 2.2"
+  ]
+ ]
+]

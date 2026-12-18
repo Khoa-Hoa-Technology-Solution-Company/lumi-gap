@@ -14,10 +14,14 @@ function rule(css: string, selector: string) {
 }
 
 describe("Community area surface", () => {
-  it("defines the shared palette for light and dark", () => {
-    expect(surface).toMatch(/\.lumi-surface\s*{[^}]*--lumi-surface:\s*#ffffff[^}]*--lumi-line:\s*#e2e8f0[^}]*--lumi-accent:\s*#2563eb/i);
-    expect(surface).toMatch(/\.dark \.lumi-surface\s*{[^}]*--lumi-surface:\s*#0b1120[^}]*--lumi-line:\s*#1e293b[^}]*--lumi-accent:\s*#60a5fa/i);
-    expect(rule(surface, ".lumi-surface {")).toContain("font-family: var(--forum-font)");
+  it("defines the shared palette on the LumiGlass tokens, so light and dark follow the theme", () => {
+    const palette = rule(surface, ".lumi-surface {");
+    expect(palette).toContain("--lumi-surface: hsl(var(--content-bg))");
+    expect(palette).toContain("--lumi-line: hsl(var(--border))");
+    expect(palette).toContain("--lumi-accent: hsl(var(--primary))");
+    expect(palette).toContain("background: transparent");
+    expect(palette).toContain("font-family: var(--forum-font)");
+    expect(rule(surface, ".dark .lumi-surface {")).toContain("--lumi-accent-hover");
   });
 
   it("drops the lavender scenery and illustration from the forum shell", () => {

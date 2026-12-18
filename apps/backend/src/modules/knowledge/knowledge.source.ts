@@ -1,4 +1,6 @@
 import fs from "node:fs/promises";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { lookup } from "node:dns/promises";
 import { request } from "node:https";
 import { isIP } from "node:net";
@@ -63,18 +65,125 @@ export async function downloadPublicPdf(value: string, redirects = 0): Promise<B
   });
 }
 
+/**
+ * Pure Node.js in-process PDF text extractor using pdfjs-dist (legacy build).
+ * Preserves per-page mapping and line breaks, and flags likely scanned/image-only PDFs.
+ */
+export async function extractPdfPagesLocal(buffer: Buffer): Promise<{
+  pages: Array<{ pageNumber: number; text: string }>;
+  pageCount: number;
+  warnings: string[];
+  isLikelyScanned: boolean;
+}> {
+  if (buffer.subarray(0, 5).toString() !== "%PDF-") {
+    throw new Error("File is not a valid PDF document");
+  }
+  const candidates = [
+    path.resolve(process.cwd(), "node_modules/pdfjs-dist/legacy/build/pdf.mjs"),
+    path.resolve(process.cwd(), "../../node_modules/pdfjs-dist/legacy/build/pdf.mjs"),
+    path.resolve(process.cwd(), "../node_modules/pdfjs-dist/legacy/build/pdf.mjs"),
+  ];
+  type PdfJsModule = {
+    getDocument: (opts: Record<string, unknown>) => {
+      promise: Promise<{
+        numPages: number;
+        getPage: (n: number) => Promise<{ getTextContent: () => Promise<{ items: Array<Record<string, unknown>> }> }>;
+        destroy?: () => Promise<void>;
+      }>;
+    };
+  };
+  let pdfjs: PdfJsModule | null = null;
+  for (const candidate of candidates) {
+    try {
+      await fs.access(candidate);
+      pdfjs = (await import(pathToFileURL(candidate).href)) as unknown as PdfJsModule;
+      break;
+    } catch {
+      // try next path
+    }
+  }
+  if (!pdfjs) {
+    throw new Error("Local PDF text extractor (pdfjs-dist) is unavailable");
+  }
+
+  const doc = await pdfjs.getDocument({
+    data: new Uint8Array(buffer),
+    useSystemFonts: true,
+    disableFontFace: true,
+    verbosity: 0,
+  }).promise;
+
+  const maxPages = Math.min(doc.numPages, 200);
+  const pages: Array<{ pageNumber: number; text: string }> = [];
+  let totalChars = 0;
+
+  try {
+    for (let pageNumber = 1; pageNumber <= maxPages; pageNumber++) {
+      const page = await doc.getPage(pageNumber);
+      const tc = await page.getTextContent();
+      const parts: string[] = [];
+      let lastY: number | null = null;
+      for (const item of tc.items) {
+        if (typeof item.str !== "string") continue;
+        const transform = Array.isArray(item.transform) ? item.transform : null;
+        const y = transform && typeof transform[5] === "number" ? Math.round(transform[5]) : null;
+        if (lastY !== null && y !== null && Math.abs(y - lastY) > 3) {
+          parts.push("\n");
+        } else if (parts.length > 0 && !parts[parts.length - 1]!.endsWith("\n") && !parts[parts.length - 1]!.endsWith(" ") && !item.str.startsWith(" ")) {
+          parts.push(" ");
+        }
+        parts.push(item.str);
+        if (item.hasEOL === true) parts.push("\n");
+        if (y !== null) lastY = y;
+      }
+      const text = parts
+        .join("")
+        .replace(/[ \t]+\n/g, "\n")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+      totalChars += text.replace(/\s+/g, "").length;
+      pages.push({ pageNumber, text });
+    }
+  } finally {
+    await doc.destroy?.().catch(() => undefined);
+  }
+
+  if (totalChars > 600000) throw new Error("Extracted PDF exceeds text limit");
+  const isLikelyScanned = doc.numPages > 0 && totalChars < 40;
+  const warnings: string[] = [];
+  if (doc.numPages > 200) {
+    warnings.push(`PDF has ${doc.numPages} pages; only the first 200 pages were extracted.`);
+  }
+  if (isLikelyScanned) {
+    warnings.push("PDF appears to be scanned or image-only with no extractable text layer; OCR or manual review is required.");
+  }
+  return { pages, pageCount: doc.numPages, warnings, isLikelyScanned };
+}
+
 export async function extractPdfPages(buffer: Buffer) {
-  if (!env.INTERNAL_SERVICE_KEY) throw new Error("PDF extraction requires INTERNAL_SERVICE_KEY");
-  const body = new FormData();
-  body.append("file", new Blob([new Uint8Array(buffer)], { type: "application/pdf" }), "paper.pdf");
-  const response = await fetch(`${env.AI_REVIEWER_URL}/internal/extract-text`, {
-    method: "POST", headers: { "X-Internal-Key": env.INTERNAL_SERVICE_KEY }, body,
-    signal: AbortSignal.timeout(90000),
-  });
-  if (!response.ok) throw new Error(`PDF extraction failed (HTTP ${response.status}); check extraction service and whether OCR is required`);
-  const result = extractionSchema.parse(await response.json());
-  if (result.pages.reduce((sum, page) => sum + page.text.length, 0) > 600000) throw new Error("Extracted PDF exceeds text limit");
-  return result;
+  if (env.INTERNAL_SERVICE_KEY && env.AI_REVIEWER_URL) {
+    try {
+      const body = new FormData();
+      body.append("file", new Blob([new Uint8Array(buffer)], { type: "application/pdf" }), "paper.pdf");
+      const response = await fetch(`${env.AI_REVIEWER_URL}/internal/extract-text`, {
+        method: "POST",
+        headers: { "X-Internal-Key": env.INTERNAL_SERVICE_KEY },
+        body,
+        signal: AbortSignal.timeout(15000),
+      });
+      if (response.ok) {
+        const result = extractionSchema.parse(await response.json());
+        if (result.pages.reduce((sum, page) => sum + page.text.length, 0) > 600000) {
+          throw new Error("Extracted PDF exceeds text limit");
+        }
+        return result;
+      }
+    } catch {
+      // Fall back to in-process pdfjs-dist extractor when AI_REVIEWER_URL is offline or unreachable
+    }
+  }
+  const local = await extractPdfPagesLocal(buffer);
+  return { pages: local.pages, pageCount: local.pageCount, warnings: local.warnings };
 }
 
 export async function readStoredPdf(uri: string): Promise<Buffer> {
@@ -88,12 +197,30 @@ export async function readStoredPdf(uri: string): Promise<Buffer> {
   return downloadPublicPdf(url);
 }
 
-export async function loadPaperSource(paper: { pdfPath: string | null; openAccessUrl: string | null; abstractText: string | null }): Promise<{ pages: SourcePage[]; pageCount: number; sourceKind: string; warnings: string[] }> {
+/** Marks an index built from the abstract by the fast backlog mode, though the paper links an open-access PDF. */
+export const FAST_BACKLOG_ABSTRACT_WARNING = "Indexed from the abstract only (fast backlog mode); run the analysis again to include the open-access PDF.";
+
+/**
+ * True when a ready index skipped the paper's open-access PDF only because of the fast backlog mode, so an explicit
+ * user action (project gap discovery) should read the full text once. The new index is shared by every project and
+ * user. A PDF that failed to download leaves a different warning, so a broken link is not retried on every run.
+ */
+export function isFastBacklogAbstractIndex(document: { sourceKind: string; warnings: string[] } | null | undefined): boolean {
+  return document?.sourceKind === "abstract" && document.warnings.includes(FAST_BACKLOG_ABSTRACT_WARNING);
+}
+
+export async function loadPaperSource(
+  paper: { pdfPath: string | null; openAccessUrl: string | null; abstractText: string | null },
+  options: { abstractOnly?: boolean } = {},
+): Promise<{ pages: SourcePage[]; pageCount: number; sourceKind: string; warnings: string[] }> {
   if (paper.pdfPath) {
     return { ...await extractPdfPages(await readStoredPdf(paper.pdfPath)), sourceKind: "uploaded_pdf" };
   }
   const warnings: string[] = [];
-  if (paper.openAccessUrl) {
+  // Fast backlog mode: skip the open-access download when there is an abstract to index.
+  if (options.abstractOnly && paper.abstractText?.trim()) {
+    if (paper.openAccessUrl) warnings.push(FAST_BACKLOG_ABSTRACT_WARNING);
+  } else if (paper.openAccessUrl) {
     try { return { ...await extractPdfPages(await downloadPublicPdf(paper.openAccessUrl)), sourceKind: "open_access_pdf" }; }
     catch { warnings.push("Open-access PDF could not be indexed; analysis covers only the abstract. Upload a text PDF to index full text."); }
   }

@@ -1,0 +1,59 @@
+  128 | V8 adjudication requires a rationale and enforces the froz | AppError: Phân xử đã ngừng sử dụng. Hai reviewer thảo luận và xác nhận kết 
+  128 | V8 mentor adjudication exposes the neutral packet and reje | AppError: Phân xử đã ngừng sử dụng. Hai reviewer thảo luận và xác nhận kết 
+  128 | V8 preserves historical proposal events as read-only conte | AppError: Phân xử đã ngừng sử dụng. Hai reviewer thảo luận và xác nhận kết 
+  128 | V8 rechecks the frozen authorized list at adjudication tim | AppError: Phân xử đã ngừng sử dụng. Hai reviewer thảo luận và xác nhận kết 
+  160 | V7 UNSURE/UNSURE produces only relevant post-review tasks  | AppError: Chọn Phù hợp hoặc Không phù hợp
+  163 | V7 EXCLUDE/UNSURE produces only relevant post-review tasks | AppError: Chọn Phù hợp hoặc Không phù hợp
+  163 | V7 INCLUDE/UNSURE produces only relevant post-review tasks | AppError: Chọn Phù hợp hoặc Không phù hợp
+  175 | V7 EXCLUDE/INCLUDE produces only relevant post-review task | AssertionError: expected +0 to be 2 // Object.is equality
+  175 | V7 INCLUDE/EXCLUDE produces only relevant post-review task | AssertionError: expected +0 to be 2 // Object.is equality
+  195 | V8 reviewer departure permits direct assignment after dead | AssertionError: expected AppError: Hai reviewer tự cập nhật phiếu;… { …(3) 
+  207 | V8 an unavailable reviewer can be escalated with a common  | AssertionError: expected false to be true // Object.is equality
+  289 | V8 own ballot revision records agreement automatically aft | AssertionError: expected AppError: Hai reviewer tự cập nhật phiếu;… { …(3) 
+  300 | V8 disallows common-decision proposals and confirmations w | AssertionError: expected AppError: Hai reviewer tự cập nhật phiếu;… { …(3) 
+  307 | V8 uncertainty cannot be finalized as an information reque | AppError: Chọn Phù hợp hoặc Không phù hợp
+  317 | V8 requests without a discussion quota are idempotent and  | AssertionError: expected false to be true // Object.is equality
+  358 | V8 adjudication cannot open a new full-text stage through  | AssertionError: expected AppError: Hai reviewer cập nhật phiếu tro… { …(3) 
+  380 | V5 preserves Evidence Matrix entries and reopens accepted  | AppError: Hai reviewer cập nhật phiếu trong phần thảo luận; không có phân x
+  407 | lets a reviewer revise only their own unpublished vote wit | AssertionError: expected false to be true // Object.is equality
+  422 | closes ordinary reviewer intake after completion and after | AppError: Hai reviewer cập nhật phiếu trong phần thảo luận; không có phân x
+  432 | records a separate group agreement only after each reviewe | AssertionError: expected AppError: Hai reviewer tự cập nhật phiếu;… { …(3) 
+  452 | supersedes proposals and invalidates confirmations when a  | AppError: Hai reviewer tự cập nhật phiếu; chỉ đề nghị kết thúc khi chưa đạt
+  467 | serializes competing proposals and stale confirmations | AssertionError: expected [] to have a length of 1 but got +0
+  479 | does not bypass uncertainty or allow new agreement writes  | AppError: Chọn Phù hợp hoặc Không phù hợp
+  490 | advances an agreed title decision to full text without tre | AppError: Hai reviewer tự cập nhật phiếu; chỉ đề nghị kết thúc khi chưa đạt
+  500 | shares only owner-selected discussion from the same round  | AppError: Hai reviewer tự cập nhật phiếu; chỉ đề nghị kết thúc khi chưa đạt
+  543 | V3 treats unsure as missing information and blocks adjudic | AppError: Chọn Phù hợp hoặc Không phù hợp
+  551 | V3 requires discussion and explicit independent adjudicato | AssertionError: expected AppError: Hai reviewer cập nhật phiếu tro… { …(3) 
+  564 | V3 lets reviewers reopen their own published vote and pres | AppError: Hai reviewer cập nhật phiếu trong phần thảo luận; không có phân x
+  581 | requires discussion from both ordinary reviewers before ad | AssertionError: expected false to be true // Object.is equality
+  585 | V3 shares only approved packet with accepted lecturer, gra | AssertionError: expected AppError: Hai reviewer cập nhật phiếu tro… { …(3) 
+  623 | V3 blocks lecturer writes after completed changes | AppError: Hai reviewer cập nhật phiếu trong phần thảo luận; không có phân x
+  623 | V3 blocks lecturer writes after forged changes | AppError: Hai reviewer cập nhật phiếu trong phần thảo luận; không có phân x
+  623 | V3 blocks lecturer writes after policy changes | AppError: Hai reviewer cập nhật phiếu trong phần thảo luận; không có phân x
+  623 | V3 blocks lecturer writes after share changes | AppError: Hai reviewer cập nhật phiếu trong phần thảo luận; không có phân x
+  640 | seals actual research question text and reading scope in i | AssertionError: expected AppError: Bài đã có quyết định. Người phụ… { …(3) 
+  656 | allows a sole researcher to select background, reopen it a | AssertionError: expected { …(8) } to be null
+  686 | enforces configured title/full-text stages before official | AppError: Hai reviewer cập nhật phiếu trong phần thảo luận; không có phân x
+  708 | searches stored authors/keywords and pages discussion sepa | AppError: Thảo luận riêng dành cho hai reviewer
+  716 | notifies only the other reviewer of new clarification mess | AppError: Chọn Phù hợp hoặc Không phù hợp
+  747 | publishes content-free discussion invalidations after comm | AppError: Thảo luận riêng dành cho hai reviewer
+  761 | accepts the first opinion on a preassigned collaborative r | AppError: Bài đã có quyết định. Người phụ trách cần mở lại để xem xét thêm
+  769 | preserves explicit collaborative rules and two conflicting | AppError: Bài đã có quyết định. Người phụ trách cần mở lại để xem xét thêm
+  781 | allows brief personal opinions, enforces finalizer rights  | AppError: Bài đã có quyết định. Người phụ trách cần mở lại để xem xét thêm
+  845 | requires actual explicit selected finals for official sets | AppError: Chỉ người được phân công chốt mới có quyền ghi quyết định cuối
+  861 | supports a two-person Simple Review with a delegated final | AssertionError: expected AppError: Chỉ người được phân công chốt m… { …(3) 
+  878 | requires real reviewer agreement under consensus policy an | AppError: Hai reviewer cập nhật phiếu trong phần thảo luận; không có phân x
+  887 | serializes concurrent explicit finalizations after unanimo | AssertionError: expected { …(8) } to be null
+  905 | keeps the same paper isolated across projects and prevents | AppError: Chỉ người được phân công chốt mới có quyền ghi quyết định cuối
+  918 | honors configured non-blind review without leaking blind r | AssertionError: expected [] to have a length of 1 but got +0
+  948 | locks proposal edits after the first submitted ballot, inc | AppError: Hai reviewer cập nhật phiếu trong phần thảo luận; không có phân x
+  988 | serializes finalizer reassignment against an in-flight fin | AssertionError: expected [] to have a length of 1 but got +0
+ 1005 | keeps choices, comments and derived metrics hidden even fr | AssertionError: expected 'EXCLUDED' to be 'AWAITING_FINALIZATION' // Object
+ 1013 | serializes simultaneous submissions and retries without du | AssertionError: expected 'INCLUDED' to be 'AWAITING_FINALIZATION' // Object
+ 1021 | authorizes a single concurrent resolution and preserves or | AssertionError: expected 'CONSENSUS_REQUIRED' to be 'NEEDS_RESOLUTION' // O
+ 1033 | reopens by appending a new revision, never reblinds, and r | AppError: Hai reviewer cập nhật phiếu trong phần thảo luận; không có phân x
+ 1054 | revokes unfinished work on leaving while keeping submitted | AppError: Hai reviewer cập nhật phiếu trong phần thảo luận; không có phân x
+ 1063 | snapshots rule changes and preserves historical decisions  | AppError: Hai reviewer cập nhật phiếu trong phần thảo luận; không có phân x
+ 1112 | rejects AI without criteria, malformed evidence, and queue | AppError: Chọn Phù hợp hoặc Không phù hợp
+ 1177 | enforces HTTP authentication, DTO validation, blind output | AssertionError: expected 409 to be 403 // Object.is equality

@@ -64,7 +64,7 @@ export function FormatCheckerPage() {
     <div className="container mx-auto px-4 py-8 max-w-7xl">
       {/* Header */}
       <div className="mb-8 border-b pb-6">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="text-3xl font-black tracking-tight text-slate-900 dark:text-white">
             Kiểm tra chuẩn định dạng bài báo (Format Checker)
           </h1>
@@ -131,7 +131,7 @@ export function FormatCheckerPage() {
                 <select
                   value={preset}
                   onChange={(e) => setPreset(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full rounded-lg border border-input bg-background/60 px-3 py-2 text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 >
                   {presets && presets.length > 0 ? (
                     presets.map((p) => (
@@ -184,7 +184,7 @@ export function FormatCheckerPage() {
                 <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
                   {history.map((h: any) => (
                     <div
-                      key={h._id}
+                      key={h.id}
                       onClick={() => setCurrentResult(h)}
                       className="p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer flex items-center justify-between transition-colors"
                     >

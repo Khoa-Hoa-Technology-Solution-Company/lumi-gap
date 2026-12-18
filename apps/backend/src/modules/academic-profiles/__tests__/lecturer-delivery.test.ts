@@ -36,7 +36,7 @@ it.each(["LECTURER_VERIFICATION_SUBMITTED", "LECTURER_VERIFICATION_SUPPLEMENTED"
   const content = buildLecturerVerificationMail(event, id, "Lecturer", "vi", "https://lumigap.example", { institutionName: "Fixture University", position: "Lecturer", applicantMessage: "Cần quyết định bổ nhiệm hiện tại", revision: 2 });
   expect(content.text).toContain(`/settings/verification/lecturer?requestId=${id}`); expect(content.text).not.toContain("storageKey"); expect(content.subject).toBeTruthy();
   expect(content.text).toContain("Fixture University");
-  if (["LECTURER_VERIFICATION_MORE_INFO_REQUIRED", "LECTURER_VERIFICATION_REJECTED"].includes(event)) expect(content.text).toContain("Cần quyết định bổ nhiệm hiện tại");
+  if (["LECTURER_VERIFICATION_APPROVED", "LECTURER_VERIFICATION_MORE_INFO_REQUIRED", "LECTURER_VERIFICATION_REJECTED"].includes(event)) expect(content.text).toContain("Cần quyết định bổ nhiệm hiện tại");
   else expect(content.text).not.toContain("Cần quyết định bổ nhiệm hiện tại");
   if (event === "LECTURER_VERIFICATION_SUPPLEMENTED") expect(content.text).toContain("Phiên bản hồ sơ: 2");
   expect(content.text).not.toContain("email preferences");
@@ -45,6 +45,8 @@ it("stores public feedback with the decision and queues the supplemented revisio
   const tx = { academicProfile: { findUnique: async () => ({ notificationLocale: "vi" }) }, verificationEvidence: { findUniqueOrThrow: async () => ({ metadata: { institutionName: "University", positionTitle: "Lecturer", adminNote: "PRIVATE ADMIN NOTE", storageKey: "PRIVATE FILE" }, revision: 2, rejectionReason: "Upload a current appointment record" }) } };
   await lecturerVerificationNotification(tx as never, "LECTURER_VERIFICATION_MORE_INFO_REQUIRED", { id, userId: id, academicProfileId: id });
   expect(mocks.create.mock.calls[0]![0]).toMatchObject({ emailStatus: "PENDING", emailPayload: { requestId: id, applicantMessage: "Upload a current appointment record" } });
+  // The in-app text is a catalog key; the administrator's message is its note param, shown on its own line.
+  expect(mocks.create.mock.calls[0]![0]).toMatchObject({ messageKey: "lecturer.more_info_required", messageParams: { note: "Upload a current appointment record" }, message: expect.stringMatching(/\nUpload a current appointment record$/) });
   expect(JSON.stringify(mocks.create.mock.calls)).not.toContain("PRIVATE");
   mocks.create.mockClear();
   await lecturerVerificationNotification(tx as never, "LECTURER_VERIFICATION_SUPPLEMENTED", { id, userId: id, academicProfileId: id });

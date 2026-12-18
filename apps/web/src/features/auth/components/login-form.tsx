@@ -1,9 +1,8 @@
+import { useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useState } from "react";
-import { ArrowLeft, Info } from "lucide-react";
-import { toast } from "sonner";
+import { ArrowLeft } from "lucide-react";
 import type { AxiosError } from "axios";
 import logoImage from "@/assets/logo.png";
 import logoDarkImage from "@/assets/logo-dark.png";
@@ -20,8 +19,11 @@ import {
 } from "@/components/ui/form";
 import { PasswordInput } from "./password-input";
 import { authApi, loginSchema, resolvePostAuthPath, useLogin, type LoginFormValues } from "@/features/auth";
+import { googleAuthOutcome } from "../utils/google-auth-outcome";
 import { storeAuthReturnTo } from "@/features/auth/utils/auth-return";
+import { consumePostLogoutProjectPath } from "@/features/projects/utils/project-workspace-navigation";
 import { useI18n } from "@/i18n";
+import { runLoginLightTransition, type LightTransitionOrigin } from "@/utils/login-light-transition";
 
 interface LoginFormProps {
   redirectTo?: string;
@@ -36,7 +38,9 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
   const location = useLocation();
   const login = useLogin();
   const { t } = useI18n();
-  const [authNotice, setAuthNotice] = useState(false);
+  const submitOriginRef = useRef<LightTransitionOrigin | null>(null);
+  const submitButtonRef = useRef<HTMLButtonElement | null>(null);
+  const googleOutcome = googleAuthOutcome(new URLSearchParams(location.search).get("error"));
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -53,29 +57,52 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
   };
 
   const onSubmit = (values: LoginFormValues) => {
-    setAuthNotice(false);
+    form.clearErrors("root.server");
     login.mutate(values, {
       onSuccess: (data) => {
         const previousLocation = (location.state as LocationState | null)?.from;
+        const previousProject = consumePostLogoutProjectPath(data.user.id);
         const requestedPath = previousLocation
           ? `${previousLocation.pathname}${previousLocation.search ?? ""}${previousLocation.hash ?? ""}`
-          : redirectTo;
+          : redirectTo ?? (data.user.academicRole === "LECTURER" ? undefined : previousProject);
         const target = resolvePostAuthPath(data.user, requestedPath);
-        navigate(target, { state: { from: requestedPath }, replace: true });
+        const origin = submitOriginRef.current ?? (() => {
+          const rect = submitButtonRef.current?.getBoundingClientRect();
+          return rect && (rect.width > 0 || rect.height > 0)
+            ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+            : null;
+        })();
+        submitOriginRef.current = null;
+        runLoginLightTransition(origin, () => {
+          navigate(target, { state: { from: requestedPath }, replace: true });
+        });
       },
       onError: (err) => {
+        submitOriginRef.current = null;
         const axiosErr = err as AxiosError<{ error?: { message?: string }; message?: string }>;
-        if (axiosErr?.response?.status === 401) {
-          setAuthNotice(true);
+        const status = axiosErr?.response?.status;
+        if (status === 401) {
+          form.setError("root.server", {
+            type: "server",
+            message: t("Invalid email or password. Please try again."),
+          });
           return;
         }
-        if (axiosErr?.response?.status === 429) {
+        if (status === 429) {
           const rateMsg = axiosErr.response?.data?.error?.message ?? axiosErr.response?.data?.message;
-          toast.error(typeof rateMsg === "string" ? rateMsg : t("Too many login attempts. Please wait a moment and try again."));
+          form.setError("root.server", {
+            type: "server",
+            message: typeof rateMsg === "string"
+              ? rateMsg
+              : t("Too many login attempts. Please wait a moment and try again."),
+          });
           return;
         }
         const errorMsg = axiosErr?.response?.data?.error?.message ?? axiosErr?.response?.data?.message;
-        toast.error(typeof errorMsg === "string" ? errorMsg : t("Login failed"));
+        form.setError("root.server", {
+          type: "server",
+          message: typeof errorMsg === "string" ? t(errorMsg) : t("Login failed"),
+        });
       },
     });
   };
@@ -100,13 +127,15 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
         Back to LumiGap home
       </Link>
 
+      {googleOutcome && <p role="alert" className="mb-5 rounded-lg border border-border bg-muted/40 p-4 text-sm leading-6 text-foreground">{t(googleOutcome)}</p>}
+
       <div className="mb-6 space-y-2 text-center w-full">
         <h1 className="text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">Welcome back!</h1>
       </div>
 
       <Button
         variant="outline"
-        className="w-full rounded-xl bg-white dark:bg-[#2a2a2a] border-slate-200 dark:border-[#3a3a3a] hover:bg-slate-50 dark:hover:bg-[#333] text-slate-900 dark:text-white h-12 font-bold shadow-sm"
+        className="h-12 w-full font-bold"
         type="button"
         onClick={startGoogleLogin}
       >
@@ -142,7 +171,7 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
         </div>
       </div>
 
-      <div className="w-full rounded-3xl border border-slate-200 dark:border-[#333] bg-slate-50/95 dark:bg-[#222222]/95 backdrop-blur-3xl p-6 sm:p-8 shadow-2xl">
+      <div className="glass-strong w-full rounded-3xl p-6 shadow-float sm:p-8">
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="w-full space-y-5">
             <FormField
@@ -153,7 +182,7 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
                   <FormLabel className="text-sm font-bold text-slate-900 dark:text-white">Email <span className="text-red-500">*</span></FormLabel>
                   <FormControl>
                     <Input
-                      className="rounded-xl h-12 bg-white dark:bg-[#2a2a2a] border-slate-300 dark:border-[#3a3a3a] text-slate-900 dark:text-gray-100 focus-visible:ring-[#42bdf5] placeholder:text-slate-400 dark:placeholder:text-gray-500 shadow-sm"
+                      className="h-12 rounded-2xl text-base"
                       type="text"
                       autoComplete="username"
                       placeholder="example@gmail.com"
@@ -173,7 +202,7 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
                   <FormLabel className="text-sm font-bold text-slate-900 dark:text-white">Password <span className="text-red-500">*</span></FormLabel>
                   <FormControl>
                     <PasswordInput
-                      className="h-12 rounded-xl border-slate-300 bg-white text-slate-900 shadow-sm placeholder:text-slate-400 focus-visible:ring-[#42bdf5] dark:border-[#3a3a3a] dark:bg-[#2a2a2a] dark:text-gray-100 dark:placeholder:text-gray-500"
+                      className="h-12 rounded-2xl text-base"
                       autoComplete="current-password"
                       maxLength={128}
                       placeholder="********"
@@ -185,34 +214,27 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
               )}
             />
 
-            {authNotice && (
-              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100" role="alert">
-                <div className="flex gap-3">
-                  <Info className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-600 dark:text-amber-300" />
-                  <div className="space-y-3">
-                    <p className="leading-6">
-                      {t("We could not sign you in with that email and password. If you used Google before, choose Continue with Google or request a password reset.")}
-                    </p>
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <Button type="button" size="sm" className="rounded-xl bg-slate-950 text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200" onClick={startGoogleLogin}>
-                        {t("Continue with Google")}
-                      </Button>
-                      <Button type="button" size="sm" variant="outline" className="rounded-xl border-amber-300 bg-white/70 text-amber-950 hover:bg-white dark:border-amber-800 dark:bg-amber-950/20 dark:text-amber-100" onClick={() => navigate("/forgot-password")}>
-                        {t("Reset password")}
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              </div>
+            {form.formState.errors.root?.server?.message && (
+              <p role="alert" className="text-sm font-medium text-destructive">
+                {form.formState.errors.root.server.message}
+              </p>
             )}
 
             <div className="flex w-full justify-end pt-1">
               <Link to="/forgot-password" className="text-sm text-[#42bdf5] hover:text-[#20a5e3] transition-colors">
-                Forgot password?
+                {t("Forgot password?")}
               </Link>
             </div>
 
-            <Button type="submit" className="w-full rounded-xl h-12 mt-2 bg-[#1da1f2] hover:bg-[#1a91da] text-white text-base font-bold shadow-md" disabled={login.isPending}>
+            <Button
+              ref={submitButtonRef}
+              type="submit"
+              className="mt-2 h-12 w-full text-base font-bold"
+              disabled={login.isPending}
+              onPointerDown={(event) => {
+                submitOriginRef.current = { x: event.clientX, y: event.clientY };
+              }}
+            >
               {login.isPending ? "Logging in..." : "Login"}
             </Button>
           </form>

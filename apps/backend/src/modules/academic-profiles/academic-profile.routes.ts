@@ -1,3 +1,6 @@
+import { assessLecturerApproval } from "./lecturer-approval.policy.js";
+import { getPrisma } from "../../infrastructure/database/prisma.js";
+import { mountOrcidOauthRoutes } from "./orcid-oauth.routes.js";
 import { Router } from "express";
 import { createRateLimiter } from "../../common/middleware/rate-limit.js";
 import { optionalAuth, requireAuth, requireVerifiedAuth, requireSystemRole } from "../../common/middleware/auth.js";
@@ -12,6 +15,8 @@ import {
   UpdateAcademicProfileDetailsSchema,
   VerificationDecisionParamsSchema,
   VerificationDecisionSchema,
+  RevokeVerificationSchema,
+  ReviewClaimSchema,
   VerificationListQuerySchema,
   VerificationRequestSchema,
   InstitutionalEmailChallengeSchema,
@@ -82,37 +87,39 @@ const avatarUploadLimiter = createRateLimiter("academic-profiles:avatarUploadLim
 });
 
 export const academicProfileRouter: Router = Router();
-academicProfileRouter.get("/me", requireAuth, academicProfileController.mine);
+mountOrcidOauthRoutes(academicProfileRouter);
+academicProfileRouter.get("/me", requireVerifiedAuth, academicProfileController.mine);
 academicProfileRouter.get("/me/featured-work-options", requireVerifiedAuth, validate(FeaturedWorkOptionsQuerySchema, "query"), academicProfileController.featuredWorkOptions);
-academicProfileRouter.patch("/me", requireAuth, validate(UpdateAcademicProfileDetailsSchema), academicProfileController.updateMine);
-academicProfileRouter.get("/me/academic-identities", requireAuth, academicProfileController.listAcademicIdentities);
-academicProfileRouter.post("/me/academic-identities", requireAuth, validate(CreateAcademicIdentityLinkSchema), academicProfileController.createAcademicIdentity);
-academicProfileRouter.patch("/me/academic-identities/:identityId", requireAuth, validate(AcademicIdentityLinkParamsSchema, "params"), validate(UpdateAcademicIdentityLinkSchema), academicProfileController.updateAcademicIdentity);
-academicProfileRouter.delete("/me/academic-identities/:identityId", requireAuth, validate(AcademicIdentityLinkParamsSchema, "params"), academicProfileController.deleteAcademicIdentity);
-academicProfileRouter.patch("/me/public-handle", requireAuth, publicHandleLimiter, validate(UpdatePublicHandleSchema), academicProfileController.setPublicHandle);
-academicProfileRouter.post("/me/avatar", requireAuth, avatarUploadLimiter, uploadProfileAvatar, academicProfileController.uploadAvatar);
-academicProfileRouter.delete("/me/avatar", requireAuth, academicProfileController.removeAvatar);
-academicProfileRouter.post("/me/cover", requireAuth, coverUploadLimiter, uploadProfileCover, academicProfileController.uploadCover);
-academicProfileRouter.delete("/me/cover", requireAuth, academicProfileController.removeCover);
-academicProfileRouter.get("/me/verification-status", requireAuth, validate(VerificationStatusQuerySchema, "query"), academicProfileController.verificationStatus);
-academicProfileRouter.get("/me/verification-requests/:requestId/evidence", requireAuth, validate(VerificationDecisionParamsSchema, "params"), academicProfileController.ownVerificationEvidenceFile);
+academicProfileRouter.patch("/me", requireVerifiedAuth, validate(UpdateAcademicProfileDetailsSchema), academicProfileController.updateMine);
+academicProfileRouter.get("/me/academic-identities", requireVerifiedAuth, academicProfileController.listAcademicIdentities);
+academicProfileRouter.post("/me/academic-identities", requireVerifiedAuth, validate(CreateAcademicIdentityLinkSchema), academicProfileController.createAcademicIdentity);
+academicProfileRouter.patch("/me/academic-identities/:identityId", requireVerifiedAuth, validate(AcademicIdentityLinkParamsSchema, "params"), validate(UpdateAcademicIdentityLinkSchema), academicProfileController.updateAcademicIdentity);
+academicProfileRouter.delete("/me/academic-identities/:identityId", requireVerifiedAuth, validate(AcademicIdentityLinkParamsSchema, "params"), academicProfileController.deleteAcademicIdentity);
+academicProfileRouter.patch("/me/public-handle", requireVerifiedAuth, publicHandleLimiter, validate(UpdatePublicHandleSchema), academicProfileController.setPublicHandle);
+academicProfileRouter.post("/me/avatar", requireVerifiedAuth, avatarUploadLimiter, uploadProfileAvatar, academicProfileController.uploadAvatar);
+academicProfileRouter.delete("/me/avatar", requireVerifiedAuth, academicProfileController.removeAvatar);
+academicProfileRouter.post("/me/cover", requireVerifiedAuth, coverUploadLimiter, uploadProfileCover, academicProfileController.uploadCover);
+academicProfileRouter.delete("/me/cover", requireVerifiedAuth, academicProfileController.removeCover);
+academicProfileRouter.get("/me/verification-status", requireVerifiedAuth, validate(VerificationStatusQuerySchema, "query"), academicProfileController.verificationStatus);
+academicProfileRouter.get("/me/verification-requests/:requestId/evidence", requireVerifiedAuth, validate(VerificationDecisionParamsSchema, "params"), academicProfileController.ownVerificationEvidenceFile);
 academicProfileRouter.post("/me/verification-evidence", requireVerifiedAuth, evidenceUploadLimiter, uploadStagedVerificationEvidence, validate(EvidenceUploadSchema), academicProfileController.stageVerificationEvidence);
-academicProfileRouter.get("/me/institutional-email/status", requireAuth, academicProfileController.institutionalEmailStatus);
+academicProfileRouter.get("/me/institutional-email/status", requireVerifiedAuth, academicProfileController.institutionalEmailStatus);
+academicProfileRouter.delete("/me/institutional-email", requireVerifiedAuth, emailVerifyLimiter, academicProfileController.removeInstitutionalEmail);
 academicProfileRouter.post(
   "/me/institutional-email/challenge",
-  requireAuth,
+  requireVerifiedAuth,
   emailChallengeLimiter,
   validate(InstitutionalEmailChallengeSchema),
   academicProfileController.requestInstitutionalEmailChallenge,
 );
 academicProfileRouter.post(
   "/me/institutional-email/verify",
-  requireAuth,
+  requireVerifiedAuth,
   emailVerifyLimiter,
   validate(InstitutionalEmailVerifySchema),
   academicProfileController.verifyInstitutionalEmail,
 );
-academicProfileRouter.post("/me/verification-request", requireAuth, verificationRequestLimiter, uploadPositionEvidence, validate(VerificationRequestSchema), academicProfileController.requestVerification);
+academicProfileRouter.post("/me/verification-request", requireVerifiedAuth, verificationRequestLimiter, uploadPositionEvidence, validate(VerificationRequestSchema), academicProfileController.requestVerification);
 academicProfileRouter.get("/lecturers", validate(LecturerListQuerySchema, "query"), academicProfileController.listLecturers);
 academicProfileRouter.get("/by-handle/:handle", optionalAuth, validate(PublicHandleParamsSchema, "params"), academicProfileController.publicProfileByHandle);
 academicProfileRouter.get("/:userId/avatar", optionalAuth, validate(PublicProfileParamsSchema, "params"), academicProfileController.publicAvatar);
@@ -140,3 +147,26 @@ academicProfileAdminRouter.patch(
   validate(VerificationDecisionSchema),
   academicProfileController.decideVerification,
 );
+academicProfileAdminRouter.post(
+  "/academic-verifications/:requestId/revoke",
+  validate(VerificationDecisionParamsSchema, "params"),
+  validate(RevokeVerificationSchema),
+  academicProfileController.revokeVerification,
+);
+
+academicProfileAdminRouter.post(
+  "/academic-verifications/:requestId/review-claim",
+  validate(VerificationDecisionParamsSchema, "params"),
+  validate(ReviewClaimSchema),
+  academicProfileController.claimVerificationReview,
+);
+academicProfileAdminRouter.delete(
+  "/academic-verifications/:requestId/review-claim",
+  validate(VerificationDecisionParamsSchema, "params"),
+  academicProfileController.releaseVerificationReview,
+);
+
+academicProfileAdminRouter.post("/academic-verifications/:requestId/assessment", validate(VerificationDecisionParamsSchema, "params"), validate(VerificationDecisionSchema), async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json({ success: true, data: await assessLecturerApproval(getPrisma(), req.params.requestId as string, req.body, req.user!.sub) });
+});

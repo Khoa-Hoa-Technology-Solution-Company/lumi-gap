@@ -10,7 +10,7 @@ import { withWorkspace } from "../projects/workspace-access.js";
 import { manuscriptService } from "./manuscript.service.js";
 import { readSourceZip } from "./manuscript-import.js";
 import { improvePdfStructure, pdfBlocksSchema } from "./manuscript-pdf-structure.js";
-import { compileSourceFiles, compilerAvailability } from "./manuscript-compiler.js";
+import { compileSourceFiles, getCompilerAvailability } from "./manuscript-compiler.js";
 import { comparePdfOutput, pdfComparisonResultSchema, pdfLayoutSchema } from "./manuscript-pdf-quality.js";
 
 export const PDF_IMPORT_JOB = "manuscript_pdf_import";
@@ -144,12 +144,14 @@ export const manuscriptPdfImport = {
       // Compile the converted main.tex, never the facsimile or original PDF.
       // This remains a temporary job: no draft, snapshot or activity is created.
       let compiledPdf: Buffer | null = null;
-      if (!compilerAvailability.available) result.compilation = { status: "unavailable" };
+      const compiler = await getCompilerAvailability({ requireWorkerHeartbeat: false });
+      const preferredRelease = compiler.versions?.includes("2025") ? "2025" : compiler.versions?.[0];
+      if (!compiler.available || !preferredRelease) result.compilation = { status: "unavailable" };
       else {
         await job.updateProgress({ phase: "compiling" });
         try {
           const bundle = readSourceZip(Buffer.from(result.archive, "base64"), "main.tex");
-          const compiled = await compileSourceFiles({ engine: "xelatex", mainFile: bundle.mainFile, files: bundle.files.map(file => ({ path: file.path, data: Buffer.from(file.bytes).toString("base64") })) }, env.MANUSCRIPT_COMPILER_2025_URL ? "2025" : "2022");
+          const compiled = await compileSourceFiles({ engine: "xelatex", mainFile: bundle.mainFile, files: bundle.files.map(file => ({ path: file.path, data: Buffer.from(file.bytes).toString("base64") })) }, preferredRelease);
           compiledPdf = compiled.pdf;
           result.compilation = { status: compiledPdf ? "success" : "failed", ...(compiledPdf ? {} : { diagnostics: compiled.result.diagnostics.slice(-8000) }) };
         } catch {

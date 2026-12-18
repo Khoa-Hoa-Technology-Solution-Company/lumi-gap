@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLatest } from "@/hooks/use-latest";
 import { Link } from "react-router-dom";
 import { api } from "@/services/api-client";
 import { toast } from "sonner";
@@ -25,14 +26,18 @@ import { useCurrentUser } from "@/features/auth";
 import { cn } from "@/utils/cn";
 import { formatNumber, formatQualityTierName } from "@/utils";
 import { formatPaperRequester, type PaperRequesterValue } from "@/features/admin/utils/paper-request";
+import { AdminErrorPanel } from "@/features/admin";
 import { useI18n } from "@/i18n";
-import { isAdminSystemRole } from "@trend/shared-types";
+import { isAdminSystemRole, type PaperIngestSource } from "@trend/shared-types";
 
 interface AdminPaper {
   id: string;
   title: string;
   paperStatus: string;
   dataStatus: string;
+  rejectionReason?: string;
+  ingestSource?: PaperIngestSource;
+  ingestSourceDetail?: string;
   publicationYear: number;
   paperKind?: string;
   externalIds?: { doi?: string };
@@ -47,6 +52,18 @@ interface AdminPaper {
   updatedAt?: string;
   createdAt: string;
 }
+
+/** How the paper first entered the corpus, as shown to admins. */
+const INGEST_SOURCE_LABELS: Record<PaperIngestSource, string> = {
+  "free-text-sync": "Free-text sync",
+  "topic-watch": "Daily topic watch",
+  "catalogue-import": "Catalogue import",
+  "search-import": "Import requested from search",
+  campaign: "Campaign",
+  "gap-enrichment": "Gap analysis",
+  "forum-citation": "Forum citation",
+  legacy: "Before sources were recorded",
+};
 
 const STATUS_OPTIONS = ["all", "pending", "not-downloaded", "downloaded", "rejected", "pending-requester-acceptance"];
 const STATUS_LABELS: Record<string, string> = {
@@ -97,6 +114,7 @@ export function AdminPapersPage() {
 
   const [papers, setPapers] = useState<AdminPaper[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [searchInput, setSearchInput] = useState("");
@@ -118,6 +136,7 @@ export function AdminPapersPage() {
   const fetchPapers = async () => {
     if (isUserLoading || !isAdmin) return;
     setLoading(true);
+    setFetchError(null);
     try {
       const params: Record<string, string | number> = {
         adminView: "1",
@@ -134,19 +153,23 @@ export function AdminPapersPage() {
       setPdfTotal(res.data.meta?.pdfTotal ?? 0);
       setSelectedIds([]);
     } catch {
-      toast.error("Failed to load paper submission requests");
+      const message = "Failed to load paper submission requests";
+      setFetchError(message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
   };
 
+  const fetchPapersRef = useLatest(fetchPapers);
+  // Reload when a filter, the tab or the page changes; fetchPapers reads them.
   useEffect(() => {
     if (!isUserLoading && isAdmin) {
-      fetchPapers();
+      void fetchPapersRef.current();
     } else if (!isUserLoading && !isAdmin) {
       setLoading(false);
     }
-  }, [statusFilter, search, activeTab, page, isUserLoading, isAdmin]);
+  }, [statusFilter, search, activeTab, page, isUserLoading, isAdmin, fetchPapersRef]);
 
   const updateStatus = async (paperId: string, status: string, rejectionReason?: string) => {
     setUpdatingId(paperId);
@@ -185,11 +208,20 @@ export function AdminPapersPage() {
     if (selectedIds.length === 0) return;
     setIsBulkProcessing(true);
     try {
-      await Promise.all(selectedIds.map((id) => api.patch(`/papers/${id}/status`, { status: "not-downloaded" })));
-      toast.success(`Approved ${selectedIds.length} selected paper requests.`);
-      fetchPapers();
-    } catch {
-      toast.error("Some requests failed to approve.");
+      const results = await Promise.allSettled(
+        selectedIds.map((id) => api.patch(`/papers/${id}/status`, { status: "not-downloaded" })),
+      );
+      const succeeded = results.filter((r) => r.status === "fulfilled").length;
+      const failed = results.length - succeeded;
+
+      if (failed === 0) {
+        toast.success(`Approved ${succeeded} paper request${succeeded === 1 ? "" : "s"}.`);
+      } else if (succeeded > 0) {
+        toast.warning(`Approved ${succeeded} of ${results.length} requests; ${failed} failed. List refreshed.`);
+      } else {
+        toast.error(`Failed to approve all ${failed} selected requests.`);
+      }
+      await fetchPapers();
     } finally {
       setIsBulkProcessing(false);
     }
@@ -212,7 +244,7 @@ export function AdminPapersPage() {
       {/* Top Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">{t("Paper Requests")}</h1>
             {total > 0 && (
               <Badge variant="secondary" className="font-mono text-xs px-2.5 py-0.5 rounded-full">
@@ -227,7 +259,7 @@ export function AdminPapersPage() {
 
         {/* Action / Refresh */}
         <div className="flex items-center gap-2">
-          <Button asChild size="sm" className="h-9 bg-blue-700 text-xs font-bold text-white hover:bg-blue-800">
+          <Button asChild size="sm" className="h-9 bg-primary text-xs font-bold text-primary-foreground hover:bg-primary/90">
             <Link to="/admin/papers/new">
               <Plus className="mr-1.5 h-3.5 w-3.5" />
               {t("Add Paper")}
@@ -241,7 +273,7 @@ export function AdminPapersPage() {
       </div>
 
       {/* Control Bar: Filters & Search */}
-      <div className="flex flex-col items-stretch justify-between gap-3 rounded-xl border border-slate-200/80 bg-white p-3 shadow-xs lg:flex-row lg:items-center dark:border-zinc-800/80 dark:bg-[#121212]">
+      <div className="flex flex-col items-stretch justify-between gap-3 rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-3 shadow-xs lg:flex-row lg:items-center dark:border-white/10">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3 lg:flex-nowrap">
           {/* Checkbox Select All */}
           <button
@@ -253,7 +285,7 @@ export function AdminPapersPage() {
             ) : (
               <Square className="w-4 h-4 text-slate-400" />
             )}
-            <span className="hidden sm:inline">Select All</span>
+            <span className="hidden sm:inline">{t("Select page")}</span>
           </button>
 
           <div className="h-4 w-px bg-slate-200 dark:bg-zinc-800 hidden sm:block" />
@@ -298,7 +330,7 @@ export function AdminPapersPage() {
 
           <Button
             size="sm"
-            className="h-9 px-4 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white"
+            className="h-9 px-4 text-xs font-bold bg-primary hover:bg-primary/90 text-primary-foreground"
             onClick={() => {
               setSearch(searchInput);
               setPage(1);
@@ -310,7 +342,9 @@ export function AdminPapersPage() {
       </div>
 
       {/* Main List Section */}
-      {loading ? (
+      {fetchError ? (
+        <AdminErrorPanel message={fetchError} onRetry={() => void fetchPapers()} retrying={loading} />
+      ) : loading ? (
         <div className="flex flex-col items-center justify-center py-20 text-slate-400 space-y-3">
           <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
           <p className="text-xs font-medium">Loading submission requests...</p>
@@ -346,7 +380,7 @@ export function AdminPapersPage() {
               <div
                 key={paper.id}
                 className={cn(
-                  "relative space-y-3 rounded-xl border bg-white p-3 shadow-xs transition-all duration-200 sm:p-4 dark:bg-[#11161F]",
+                  "relative space-y-3 rounded-xl border bg-[hsl(var(--content-bg))] p-3 shadow-xs transition-all duration-200 sm:p-4",
                   isSelected
                     ? "border-blue-500/80 bg-blue-50/20 dark:border-blue-600/60 dark:bg-blue-950/10"
                     : "border-slate-200/80 dark:border-zinc-800/80 hover:border-slate-300 dark:hover:border-zinc-700"
@@ -358,7 +392,7 @@ export function AdminPapersPage() {
                     {/* Checkbox */}
                     <button
                       onClick={() => handleToggleSelect(paper.id)}
-                      className="-ml-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center text-slate-400 transition-colors hover:text-blue-600 sm:ml-0 sm:mt-0 sm:h-8 sm:w-8 dark:hover:text-blue-400"
+                      className="-ml-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center text-slate-400 transition-colors hover:text-primary sm:ml-0 sm:mt-0 sm:h-8 sm:w-8 dark:hover:text-primary"
                       aria-label="Select paper request"
                     >
                       {isSelected ? (
@@ -393,6 +427,17 @@ export function AdminPapersPage() {
                       {/* Metadata Row */}
                       <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400 flex-wrap font-medium">
                         <span>Year: <strong>{paper.publicationYear}</strong></span>
+                        {paper.ingestSource && (
+                          <span className="min-w-0 break-words" data-testid="paper-ingest-source">
+                            {t("Source")}: <strong>{t(INGEST_SOURCE_LABELS[paper.ingestSource] ?? paper.ingestSource)}</strong>
+                            {paper.ingestSourceDetail ? ` (${paper.ingestSourceDetail})` : ""}
+                          </span>
+                        )}
+                        {paper.dataStatus === "low-quality" && paper.rejectionReason && (
+                          <span className="min-w-0 break-words text-amber-700 dark:text-amber-400" data-testid="paper-low-quality-reason">
+                            {t("Low quality")}: {t(paper.rejectionReason)}
+                          </span>
+                        )}
                         {formatPaperRequester(paper.requestedBy) && (
                           <span className="flex items-center gap-1">
                             <User className="w-3 h-3 text-slate-400" />
@@ -421,7 +466,7 @@ export function AdminPapersPage() {
                           e.preventDefault();
                           handleViewPdf(paper.id);
                         }}
-                        className="h-10 px-3 text-xs font-semibold text-blue-600 border-blue-200/80 hover:bg-blue-50 sm:ml-2 sm:h-8 dark:border-blue-900/50 dark:text-blue-400 dark:hover:bg-blue-950/30"
+                        className="h-10 px-3 text-xs font-semibold text-primary border-primary/30 hover:bg-primary/15 sm:ml-2 sm:h-8 dark:border-primary/30 dark:text-primary dark:hover:bg-primary/15"
                       >
                         <FileText className="w-3.5 h-3.5 mr-1" />
                         View PDF
@@ -448,7 +493,7 @@ export function AdminPapersPage() {
                             setRejectingId(paper.id);
                             setRejectReason("");
                           }}
-                          className="h-10 px-3 text-xs font-semibold text-rose-600 border-rose-200/80 hover:bg-rose-50 sm:h-8 dark:border-rose-900/50 dark:text-rose-400 dark:hover:bg-rose-950/30"
+                          className="h-10 px-3 text-xs font-semibold text-destructive border-destructive/30 hover:bg-destructive/15 sm:h-8 dark:border-destructive/30 dark:text-destructive dark:hover:bg-destructive/15"
                         >
                           <XCircle className="w-3.5 h-3.5 mr-1" />
                           Reject
@@ -466,7 +511,7 @@ export function AdminPapersPage() {
                           setRejectingId(paper.id);
                           setRejectReason("");
                         }}
-                        className="h-10 text-xs text-slate-500 hover:text-rose-600 hover:bg-rose-50 sm:ml-1 sm:h-8 dark:hover:bg-rose-950/30"
+                        className="h-10 text-xs text-slate-500 hover:text-destructive hover:bg-destructive/15 sm:ml-1 sm:h-8 dark:hover:bg-destructive/15"
                       >
                         Revoke Approval
                       </Button>
@@ -516,8 +561,8 @@ export function AdminPapersPage() {
                           className={cn(
                             "text-[11px] px-2.5 py-1 rounded-lg border transition-colors text-left",
                             rejectReason === preset
-                              ? "bg-rose-600 text-white border-rose-600 font-bold"
-                              : "bg-white dark:bg-zinc-900 border-rose-200/60 dark:border-rose-900/40 text-slate-700 dark:text-slate-300 hover:bg-rose-100/50"
+                              ? "bg-destructive text-destructive-foreground border-destructive font-bold"
+                              : "bg-white dark:bg-zinc-900 border-destructive/30 dark:border-destructive/30 text-slate-700 dark:text-slate-300 hover:bg-destructive/15"
                           )}
                         >
                           {preset}
@@ -532,13 +577,13 @@ export function AdminPapersPage() {
                         value={rejectReason}
                         onChange={(e) => setRejectReason(e.target.value)}
                         placeholder="Enter custom rejection detail (min 5 chars)..."
-                        className="h-11 min-w-0 flex-1 rounded-lg border border-rose-200 bg-white px-3 text-base font-medium text-slate-900 focus:outline-none focus:ring-1 focus:ring-rose-500 sm:h-8 sm:text-xs dark:border-rose-900/60 dark:bg-zinc-950 dark:text-white"
+                        className="h-11 min-w-0 flex-1 rounded-lg border border-rose-200 bg-background/60 px-3 text-base font-medium text-slate-900 focus:outline-none focus:ring-1 focus:ring-rose-500 sm:h-8 sm:text-xs dark:border-rose-900/60 dark:text-white"
                       />
                       <Button
                         size="sm"
                         disabled={isUpdating || rejectReason.trim().length < 5}
                         onClick={() => updateStatus(paper.id, "rejected", rejectReason.trim())}
-                        className="h-11 shrink-0 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white sm:h-8"
+                        className="h-11 shrink-0 text-xs font-bold bg-destructive hover:bg-destructive/90 text-destructive-foreground sm:h-8"
                       >
                         {isUpdating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Confirm Reject"}
                       </Button>
@@ -561,7 +606,7 @@ export function AdminPapersPage() {
                 className={cn(
                   "px-5 py-2.5 rounded-full text-sm font-bold transition-all flex items-center gap-2",
                   activeTab === "normal"
-                    ? "bg-blue-600 text-white shadow-md shadow-blue-500/20"
+                    ? "bg-primary text-primary-foreground shadow-md shadow-primary/20"
                     : "bg-white dark:bg-[#11161F] border border-slate-200/80 dark:border-zinc-800/80 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-zinc-700"
                 )}
               >
@@ -576,7 +621,7 @@ export function AdminPapersPage() {
                 className={cn(
                   "px-5 py-2.5 rounded-full text-sm font-bold transition-all flex items-center gap-2",
                   activeTab === "pdf"
-                    ? "bg-blue-600 text-white shadow-md shadow-blue-500/20"
+                    ? "bg-primary text-primary-foreground shadow-md shadow-primary/20"
                     : "bg-white dark:bg-[#11161F] border border-slate-200/80 dark:border-zinc-800/80 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-zinc-700"
                 )}
               >
@@ -643,7 +688,7 @@ export function AdminPapersPage() {
             >
               <ChevronLeft className="w-4 h-4" />
             </Button>
-            <span className="text-xs font-bold px-3 py-1 border rounded-lg dark:border-zinc-800 bg-white dark:bg-zinc-900">
+            <span className="text-xs font-bold px-3 py-1 border rounded-lg dark:border-white/10 bg-[hsl(var(--content-bg))]">
               {page} / {totalPages}
             </span>
             <Button

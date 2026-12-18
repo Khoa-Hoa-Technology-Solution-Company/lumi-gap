@@ -1,0 +1,787 @@
+{
+  "analysis": {
+    "promptVersion": "gaps-v11-grounded-research-question",
+    "id": "45c8771b-5ee4-4624-a0db-2e5a0b05332a",
+    "topic": "adversarial robustness of deep neural networks",
+    "status": "ready",
+    "gapIds": [
+      "119ed0cb-4f9e-4bcc-b328-3407caf4fdaa",
+      "641784b6-b67e-4429-83c3-d9b7a1a6c7c2",
+      "a82767bb-55f6-4a03-bbe6-75da77cebb2b"
+    ],
+    "evidenceSnapshot": [
+      {
+        "id": "dc3f8292-6f4d-4ad5-bbeb-243c5798b141",
+        "score": 0.9416189804929012,
+        "title": "Recent Advances in Understanding Adversarial Robustness of Deep Neural Networks",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Tao Bai",
+          "Jinqi Luo",
+          "Jun Zhao"
+        ],
+        "journalName": "arXiv",
+        "abstractText": "Adversarial examples are inevitable on the road of pervasive applications of deep neural networks (DNN). Imperceptible perturbations applied on natural samples can lead DNN-based classifiers to output wrong prediction with fair confidence score. It is increasingly important to obtain models with high robustness that are resistant to adversarial examples. In this paper, we survey recent advances in how to understand such intriguing property, i.e. adversarial robustness, from different perspectives. We give preliminary definitions on what adversarial attacks and robustness are. After that, we study frequently-used benchmarks and mention theoretically-proved bounds for adversarial robustness. We then provide an overview on analyzing correlations among adversarial robustness and other critical indicators of DNN models. Lastly, we introduce recent arguments on potential costs of adversarial training which have attracted wide attention from the research community.",
+        "citationCount": 10,
+        "publicationYear": 2020
+      },
+      {
+        "id": "f7036cff-8a6f-4fa1-9b06-44a640bd4a12",
+        "score": 0.9341692603120384,
+        "title": "Towards deep neural networks robust to adversarial examples",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Alexander Matyasko"
+        ],
+        "journalName": "DR-NTU (Nanyang Technological University)",
+        "abstractText": "Deep learning has become the dominant approach for any problem where learning from data is necessary, e.g. recognizing objects, understanding natural language. If the data is the \"nail\", then deep learning is the \"hammer\". Nevertheless, state-of-the-art deep neural networks are prone to small perturbations in the input data. For example, recent experiments have shown that adding adversarial noise to inputs creates images that are optically indistinguishable from the original data, but the neural network misclassifies it with high confidence. These adversarially crafted modifications of the input, so-called adversarial examples, are neural network ``blind spots'' and is the main subject of this dissertation. In this thesis, we outline the problem of adversarial examples and show several partial solutions to it. The existence of adversarial examples has spurred significant interest in deep learning research. The research on adversarial examples can be broadly divided into research on attacks and research on defenses. We make original contributions to both fields of research. First of all, we establish a connection between classifier margin and its robustness. We generalize a support vector machine (SVM) margin maximization objective to deep neural networks. We also prove that our formulation is equivalent to robust optimization. In the subsequent work, we suggest that ideally, adversarial examples for the robust classifier should be indistinguishable from the regular data. Unlike approaches based on robust optimization, we do not require that an input noise does not change the label of the input. We formulate a problem of learning robust classifier in the framework of generative adversarial networks (GAN), where an auxiliary network, or an adversary discriminator, is trained to distinguish regular and adversarial data. Then, a robust classifier is trained to classify the original inputs correctly and to fool the discriminator with its adversarial examples. Finally, accurately estimating the model's robustness is a challenging task. Existing attack methods require multiple restarts or do not explicitly minimize the norm of the perturbation. To address the above limitations, we propose a primal-dual proximal gradient attack algorithm. Our attack is fast and accurate. We directly solve the attacker's problem for any Lp-norm for which the proximal operator can be computed in the closed-form. In summary, we present two defenses and one white-box attack in this thesis. Future efforts should address the robustness of deep neural networks to unrestricted adversarial examples, provide strong theoretical guarantees on the model's performances, and verify model robustness for a comprehensive comparison of various defenses.",
+        "citationCount": 28,
+        "publicationYear": 2020
+      },
+      {
+        "id": "370d7e74-c715-4f65-b12d-296f0ccd2ee2",
+        "score": 0.9369581266592817,
+        "title": "Adversarial robustness improvement for deep neural networks",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Charis Eleftheriadis",
+          "Andreas L. Symeonidis",
+          "Panagiotis Katsaros"
+        ],
+        "journalName": "Machine Vision and Applications",
+        "abstractText": "Deep neural networks (DNNs) are key components for the implementation of autonomy in systems that operate in highly complex and unpredictable environments (self-driving cars, smart traffic systems, smart manufacturing, etc.). It is well known that DNNs are vulnerable to adversarial examples, i.e. minimal and usually imperceptible perturbations, applied to their inputs, leading to false predictions. This threat poses critical challenges, especially when DNNs are deployed in safety or security-critical systems, and renders as urgent the need for defences that can improve the trustworthiness of DNN functions. Adversarial training has proven effective in improving the robustness of DNNs against a wide range of adversarial perturbations. However, a general framework for adversarial defences is needed that will extend beyond a single-dimensional assessment of robustness improvement; it is essential to consider simultaneously several distance metrics and adversarial attack strategies. Using such an approach we report the results from extensive experimentation on adversarial defence methods that could improve DNNs resilience to adversarial threats. We wrap up by introducing a general adversarial training methodology, which, according to our experimental results, opens prospects for an holistic defence against a range of diverse types of adversarial perturbations.",
+        "citationCount": 37,
+        "publicationYear": 2024
+      },
+      {
+        "id": "03caa5bf-c52e-4817-aa54-7ec6c19e8ba4",
+        "score": 0.9314578379816492,
+        "title": "Towards Improving Robustness of Deep Neural Networks to Adversarial Perturbations",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Sajjad Amini",
+          "Shahrokh Ghaemmaghami"
+        ],
+        "journalName": "IEEE Transactions on Multimedia",
+        "abstractText": "Deep neural networks have presented superlative performance in many machine learning based perception and recognition tasks, where they have even outperformed human precision in some applications. However, it has been found that human perception system is much more robust to adversarial perturbation, as compared to these artificial networks. It has been shown that a deep architecture with a lower Lipschitz constant can generalize better and tolerate higher level of adversarial perturbation. Smooth regularization has been proposed to control the Lipschitz constant of a deep architecture and in this work, we show how a deep convolutional neural network (CNN), based on non-smooth regularization of convolution and fully connected layers, can present enhanced generalization and robustness to adversarial perturbation, simultaneously. We propose two non-smooth regularizers that present specific features for adversarial samples with different levels of signal-to-noise ratios. The regularizers build direct interconnections for the weight matrices in each layer, through which they control the Lipschitz constant of architecture and improve the consistency of input-output mapping of the network. This leads to more reliable and interpretable network mapping and reduces abrupt changes in the networks output. We develop an efficient algorithm to solve the non-smooth learning problems, which presents a gradual complexity addition property. Our simulation results over three benchmark datasets signify the superiority of the proposed formulations over previously reported methods for improving the robustness of deep architecture, towards human robustness to adversarial samples.",
+        "citationCount": 40,
+        "publicationYear": 2020
+      },
+      {
+        "id": "a4faf68c-7c64-45a8-93df-72ecc0616925",
+        "score": 0.9325991055251726,
+        "title": "Not So Robust after All: Evaluating the Robustness of Deep Neural Networks to Unseen Adversarial Attacks",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Roman Garaev",
+          "Bader Rasheed",
+          "Adil Khan"
+        ],
+        "journalName": "Algorithms",
+        "abstractText": "Deep neural networks (DNNs) have gained prominence in various applications, but remain vulnerable to adversarial attacks that manipulate data to mislead a DNN. This paper aims to challenge the efficacy and transferability of two contemporary defense mechanisms against adversarial attacks: (a) robust training and (b) adversarial training. The former suggests that training a DNN on a data set consisting solely of robust features should produce a model resistant to adversarial attacks. The latter creates an adversarially trained model that learns to minimise an expected training loss over a distribution of bounded adversarial perturbations. We reveal a significant lack in the transferability of these defense mechanisms and provide insight into the potential dangers posed by L∞-norm attacks previously underestimated by the research community. Such conclusions are based on extensive experiments involving (1) different model architectures, (2) the use of canonical correlation analysis, (3) visual and quantitative analysis of the neural network’s latent representations, (4) an analysis of networks’ decision boundaries and (5) the use of equivalence of L2 and L∞ perturbation norm theories.",
+        "citationCount": 7,
+        "publicationYear": 2024
+      },
+      {
+        "id": "557400ea-613f-4e5f-ba0e-35ddac1e66d0",
+        "score": 0.93196435668634,
+        "title": "MRobust: A Method for Robustness against Adversarial Attacks on Deep Neural Networks",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Yiling Liu",
+          "Alessio R. Lomuscio"
+        ],
+        "journalName": "International Joint Conference on Neural Networks (IJCNN)",
+        "abstractText": "We present a novel black-box adversarial training algorithm to defend against state-of-the-art attack methods in machine learning. In order to search for an adversarial attack, the algorithm analyses small regions around the input that are likely to make significant contributions for the generation of adversarial samples. Unlike some of the literature in the area, the proposed method does not require access to the internal layers of the model and is therefore applicable to applications such as security. We report the experimental results obtained on models of different sizes built for the MNIST and CIFAR10 datasets. The results suggest that known attacks on the resulting models are less transferable than those models trained by state-of-the art attack algorithms.",
+        "citationCount": 3,
+        "publicationYear": 2020
+      },
+      {
+        "id": "2173d754-186b-453d-8170-e0b443743f8d",
+        "score": 0.9293812681719892,
+        "title": "Improving Hierarchical Adversarial Robustness of Deep Neural Networks",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Avery Ma",
+          "Aladin Virmaux",
+          "Kevin Scaman",
+          "Juwei Lu"
+        ],
+        "journalName": "arXiv",
+        "abstractText": "Do all adversarial examples have the same consequences? An autonomous driving system misclassifying a pedestrian as a car may induce a far more dangerous -- and even potentially lethal -- behavior than, for instance, a car as a bus. In order to better tackle this important problematic, we introduce the concept of hierarchical adversarial robustness. Given a dataset whose classes can be grouped into coarse-level labels, we define hierarchical adversarial examples as the ones leading to a misclassification at the coarse level. To improve the resistance of neural networks to hierarchical attacks, we introduce a hierarchical adversarially robust (HAR) network design that decomposes a single classification task into one coarse and multiple fine classification tasks, before being specifically trained by adversarial defense techniques. As an alternative to an end-to-end learning approach, we show that HAR significantly improves the robustness of the network against $\\ell_2$ and $\\ell_{\\infty}$ bounded hierarchical attacks on the CIFAR-10 and CIFAR-100 dataset.",
+        "citationCount": 6,
+        "publicationYear": 2021
+      },
+      {
+        "id": "53a12125-4649-420e-9d52-7671c19b77fd",
+        "score": 0.9337044178776371,
+        "title": "Exploring Architectural Ingredients of Adversarially Robust Deep Neural Networks",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Hanxun Huang",
+          "Yisen Wang",
+          "Sarah Erfani",
+          "Quanquan Gu",
+          "James Bailey",
+          "Xingjun Ma"
+        ],
+        "journalName": "neural information processing systems",
+        "abstractText": "Deep neural networks (DNNs) are known to be vulnerable to adversarial attacks. A range of defense methods have been proposed to train adversarially robust DNNs, among which adversarial training has demonstrated promising results. However, despite preliminary understandings developed for adversarial training, it is still not clear, from the architectural perspective, what configurations can lead to more robust DNNs. In this paper, we address this gap via a comprehensive investigation on the impact of network width and depth on the robustness of adversarially trained DNNs. Specifically, we make the following key observations: 1) more parameters (higher model capacity) does not necessarily help adversarial robustness; 2) reducing capacity at the last stage (the last group of blocks) of the network can actually improve adversarial robustness; and 3) under the same parameter budget, there exists an optimal architectural configuration for adversarial robustness. We also provide a theoretical analysis explaning why such network configuration can help robustness. These architectural insights can help design adversarially robust DNNs. Code is available at \\url{https://github.com/HanxunH/RobustWRN}.",
+        "citationCount": 128,
+        "publicationYear": 2021
+      },
+      {
+        "id": "2735e063-9689-4faf-aff1-e6e9a44a8750",
+        "score": 0.9335341432846256,
+        "title": "Adversarial Robustness in Deep Neural Networks: Techniques and Challenges for Secure AI Systems",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Abhishek Jain"
+        ],
+        "journalName": "Darpan International Research Analysis",
+        "abstractText": "Secure AI systems face substantial hurdles due of Deep Neural Networks' (DNNs) sensitivity to adversarial assaults, notwithstanding DNNs' impressive accomplishment in multiple fields. Essential applications including autonomous driving, healthcare, and financial systems are vulnerable to adversarial assaults, which involve carefully designed perturbations that force algorithms to incorrectly categorize inputs. the reliability and security of DNNs through an exhaustive examination of adversarial robustness methods. We investigate several defense mechanisms, analyzing their advantages, disadvantages, and context-specificity. These mechanisms include adversarial training, gradient masking, defensive distillation, and input modification approaches. We also look at the trade-offs between robustness and model performance, drawing attention to the never-ending battle between improving defenses and creating new attack tactics. This report finds research gaps and suggests future approaches for constructing more resilient and secure DNNs through a comparative examination of current techniques. To guarantee the reliability and security of AI systems in real-world situations, it is essential to enhance adversarial robustness, especially while the AI threat landscape is always changing.",
+        "citationCount": 1,
+        "publicationYear": 2025
+      },
+      {
+        "id": "93a30f6b-3958-4c25-99fc-a4b94b1cdc05",
+        "score": 0.9330271264282807,
+        "title": "Robust Design of Deep Neural Networks Against Adversarial Attacks Based on Lyapunov Theory",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Arash Rahnama",
+          "André T. Nguyen",
+          "Edward Raff"
+        ],
+        "journalName": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+        "abstractText": "Deep neural networks (DNNs) are vulnerable to subtle adversarial perturbations applied to the input. These adversarial perturbations, though imperceptible, can easily mislead the DNN. In this work, we take a control theoretic approach to the problem of robustness in DNNs. We treat each individual layer of the DNN as a nonlinear dynamical system and use Lyapunov theory to prove stability and robustness locally. We then proceed to prove stability and robustness globally for the entire DNN. We develop empirically tight bounds on the response of the output layer, or any hidden layer, to adversarial perturbations added to the input, or the input of hidden layers. Recent works have proposed spectral norm regularization as a solution for improving robustness against l2 adversarial attacks. Our results give new insights into how spectral norm regularization can mitigate the adversarial effects. Finally, we evaluate the power of our approach on a variety of data sets and network architectures and against some of the well-known adversarial attacks.",
+        "citationCount": 31,
+        "publicationYear": 2020
+      }
+    ],
+    "yearFrom": 2019,
+    "yearTo": 2025,
+    "selectedPaperIds": [],
+    "evidenceMode": "hybrid",
+    "createdAt": "2026-12-06T04:55:54.978Z",
+    "updatedAt": "2026-12-06T04:56:17.196Z"
+  },
+  "gaps": [
+    {
+      "id": "a82767bb-55f6-4a03-bbe6-75da77cebb2b",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "adversarial robustness of deep neural networks",
+      "normalizedTopic": "adversarial robustness of deep neural networks",
+      "title": "Comparative Efficacy of Lyapunov-Stabilized Embeddings vs. Empirical Adversarial Training",
+      "description": "While C1 proposes using Lyapunov stability for OOD detection, it remains unclear how this formal stability approach compares to standard empirical adversarial training in terms of adversarial robustness against unseen attacks in general classification tasks.",
+      "rationale": "C1 demonstrates the integration of Lyapunov stability with adversarial training for OOD detection, but does not provide a comparative performance analysis against standard adversarial training for general adversarial robustness.",
+      "supportingPaperIds": [
+        "a4faf68c-7c64-45a8-93df-72ecc0616925",
+        "557400ea-613f-4e5f-ba0e-35ddac1e66d0",
+        "93a30f6b-3958-4c25-99fc-a4b94b1cdc05"
+      ],
+      "supportingPapers": [
+        {
+          "id": "a4faf68c-7c64-45a8-93df-72ecc0616925",
+          "title": "Not So Robust after All: Evaluating the Robustness of Deep Neural Networks to Unseen Adversarial Attacks",
+          "publicationYear": 2024,
+          "journalName": "Algorithms",
+          "citationCount": 7
+        },
+        {
+          "id": "557400ea-613f-4e5f-ba0e-35ddac1e66d0",
+          "title": "MRobust: A Method for Robustness against Adversarial Attacks on Deep Neural Networks",
+          "publicationYear": 2020,
+          "journalName": "International Joint Conference on Neural Networks (IJCNN)",
+          "citationCount": 3
+        },
+        {
+          "id": "93a30f6b-3958-4c25-99fc-a4b94b1cdc05",
+          "title": "Robust Design of Deep Neural Networks Against Adversarial Attacks Based on Lyapunov Theory",
+          "publicationYear": 2020,
+          "journalName": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+          "citationCount": 31
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [
+        "10dafe53-44d2-49e7-9360-edc57b992305"
+      ],
+      "possibleCounterPapers": [
+        {
+          "id": "10dafe53-44d2-49e7-9360-edc57b992305",
+          "title": "Adversarially Robust Out-of-Distribution Detection Using Lyapunov-Stabilized Embeddings",
+          "publicationYear": 2025,
+          "journalName": "International Conference on Learning Representations",
+          "citationCount": 12
+        }
+      ],
+      "evidencePaperIds": [
+        "dc3f8292-6f4d-4ad5-bbeb-243c5798b141",
+        "f7036cff-8a6f-4fa1-9b06-44a640bd4a12",
+        "370d7e74-c715-4f65-b12d-296f0ccd2ee2",
+        "03caa5bf-c52e-4817-aa54-7ec6c19e8ba4",
+        "a4faf68c-7c64-45a8-93df-72ecc0616925",
+        "557400ea-613f-4e5f-ba0e-35ddac1e66d0",
+        "2173d754-186b-453d-8170-e0b443743f8d",
+        "53a12125-4649-420e-9d52-7671c19b77fd",
+        "2735e063-9689-4faf-aff1-e6e9a44a8750",
+        "93a30f6b-3958-4c25-99fc-a4b94b1cdc05"
+      ],
+      "evidencePapers": [
+        {
+          "id": "dc3f8292-6f4d-4ad5-bbeb-243c5798b141",
+          "title": "Recent Advances in Understanding Adversarial Robustness of Deep Neural Networks",
+          "publicationYear": 2020,
+          "journalName": "arXiv",
+          "citationCount": 10
+        },
+        {
+          "id": "f7036cff-8a6f-4fa1-9b06-44a640bd4a12",
+          "title": "Towards deep neural networks robust to adversarial examples",
+          "publicationYear": 2020,
+          "journalName": "DR-NTU (Nanyang Technological University)",
+          "citationCount": 28
+        },
+        {
+          "id": "370d7e74-c715-4f65-b12d-296f0ccd2ee2",
+          "title": "Adversarial robustness improvement for deep neural networks",
+          "publicationYear": 2024,
+          "journalName": "Machine Vision and Applications",
+          "citationCount": 37
+        },
+        {
+          "id": "03caa5bf-c52e-4817-aa54-7ec6c19e8ba4",
+          "title": "Towards Improving Robustness of Deep Neural Networks to Adversarial Perturbations",
+          "publicationYear": 2020,
+          "journalName": "IEEE Transactions on Multimedia",
+          "citationCount": 40
+        },
+        {
+          "id": "a4faf68c-7c64-45a8-93df-72ecc0616925",
+          "title": "Not So Robust after All: Evaluating the Robustness of Deep Neural Networks to Unseen Adversarial Attacks",
+          "publicationYear": 2024,
+          "journalName": "Algorithms",
+          "citationCount": 7
+        },
+        {
+          "id": "557400ea-613f-4e5f-ba0e-35ddac1e66d0",
+          "title": "MRobust: A Method for Robustness against Adversarial Attacks on Deep Neural Networks",
+          "publicationYear": 2020,
+          "journalName": "International Joint Conference on Neural Networks (IJCNN)",
+          "citationCount": 3
+        },
+        {
+          "id": "2173d754-186b-453d-8170-e0b443743f8d",
+          "title": "Improving Hierarchical Adversarial Robustness of Deep Neural Networks",
+          "publicationYear": 2021,
+          "journalName": "arXiv",
+          "citationCount": 6
+        },
+        {
+          "id": "53a12125-4649-420e-9d52-7671c19b77fd",
+          "title": "Exploring Architectural Ingredients of Adversarially Robust Deep Neural Networks",
+          "publicationYear": 2021,
+          "journalName": "neural information processing systems",
+          "citationCount": 128
+        },
+        {
+          "id": "2735e063-9689-4faf-aff1-e6e9a44a8750",
+          "title": "Adversarial Robustness in Deep Neural Networks: Techniques and Challenges for Secure AI Systems",
+          "publicationYear": 2025,
+          "journalName": "Darpan International Research Analysis",
+          "citationCount": 1
+        },
+        {
+          "id": "93a30f6b-3958-4c25-99fc-a4b94b1cdc05",
+          "title": "Robust Design of Deep Neural Networks Against Adversarial Attacks Based on Lyapunov Theory",
+          "publicationYear": 2020,
+          "journalName": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+          "citationCount": 31
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refined",
+        "counterCount": 1,
+        "globalWellCovered": false
+      },
+      "refinement": {
+        "action": "narrow",
+        "reason": "",
+        "original": {
+          "title": "Control-Theoretic Stability vs. Empirical Adversarial Training",
+          "description": "There is a methodological disconnect between formal stability guarantees (Lyapunov theory) and empirical adversarial training methods."
+        },
+        "counterCount": 1,
+        "promptVersion": "gap-refine-v1"
+      },
+      "source": "standalone",
+      "analysisId": "45c8771b-5ee4-4624-a0db-2e5a0b05332a",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:56:17.192Z",
+      "probe": {
+        "topicA": "adversarial attacks",
+        "topicB": "Lyapunov theory",
+        "yearFrom": 2020,
+        "yearTo": 2020
+      },
+      "intersectionCount": 1,
+      "parentCounts": {
+        "a": 11,
+        "b": 1
+      },
+      "parentTrend": {
+        "topic": "adversarial attacks",
+        "growthRatePct": 0,
+        "cagrPct": null,
+        "slope": 0
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.0763888888888889,
+        "ratio": 13.09090909090909,
+        "pValue": 0.9972267809504975,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 144,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does a Lyapunov-stabilized embedding approach provide higher adversarial robustness against unseen attacks compared to standard empirical adversarial training in general classification tasks?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "Adversarial robustness against unseen attacks",
+        "comparison": "Standard empirical adversarial training",
+        "population": "Deep neural networks",
+        "intervention": "Lyapunov-stabilized embeddings"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "641784b6-b67e-4429-83c3-d9b7a1a6c7c2",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "adversarial robustness of deep neural networks",
+      "normalizedTopic": "adversarial robustness of deep neural networks",
+      "title": "Architectural Impact on Hierarchical Robustness",
+      "description": "While architectural configurations (width/depth) are studied for general robustness, their specific impact on hierarchical adversarial robustness remains unexplored.",
+      "rationale": "Paper [8] investigates network width and depth for general robustness, while [7] introduces hierarchical robustness. There is no evidence linking specific architectural choices to the mitigation of coarse-level misclassifications.",
+      "supportingPaperIds": [
+        "2173d754-186b-453d-8170-e0b443743f8d",
+        "53a12125-4649-420e-9d52-7671c19b77fd"
+      ],
+      "supportingPapers": [
+        {
+          "id": "2173d754-186b-453d-8170-e0b443743f8d",
+          "title": "Improving Hierarchical Adversarial Robustness of Deep Neural Networks",
+          "publicationYear": 2021,
+          "journalName": "arXiv",
+          "citationCount": 6
+        },
+        {
+          "id": "53a12125-4649-420e-9d52-7671c19b77fd",
+          "title": "Exploring Architectural Ingredients of Adversarially Robust Deep Neural Networks",
+          "publicationYear": 2021,
+          "journalName": "neural information processing systems",
+          "citationCount": 128
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [
+        "a776170e-cf00-4d84-bf1e-3100b069ba86",
+        "cb4c2cf1-a941-4cac-8410-39bee73e8ca7",
+        "95d784ad-deab-416c-b52c-883f1d6ffbf7"
+      ],
+      "possibleCounterPapers": [
+        {
+          "id": "a776170e-cf00-4d84-bf1e-3100b069ba86",
+          "title": "Exploring the Impact of Conceptual Bottlenecks on Adversarial Robustness of Deep Neural Networks",
+          "publicationYear": 2024,
+          "journalName": "IEEE Access",
+          "citationCount": 9
+        },
+        {
+          "id": "cb4c2cf1-a941-4cac-8410-39bee73e8ca7",
+          "title": "On the Relationship Between Populated Regions and Adversarial Robustness in Deep Neural Networks",
+          "publicationYear": 2025,
+          "journalName": "Proceedings",
+          "citationCount": 3
+        },
+        {
+          "id": "95d784ad-deab-416c-b52c-883f1d6ffbf7",
+          "title": "Unveiling Illusionary Robust Features: A Novel Approach for Adversarial Defenses in Deep Neural Networks",
+          "publicationYear": 2025,
+          "journalName": "IEEE Access",
+          "citationCount": 1
+        }
+      ],
+      "evidencePaperIds": [
+        "dc3f8292-6f4d-4ad5-bbeb-243c5798b141",
+        "f7036cff-8a6f-4fa1-9b06-44a640bd4a12",
+        "370d7e74-c715-4f65-b12d-296f0ccd2ee2",
+        "03caa5bf-c52e-4817-aa54-7ec6c19e8ba4",
+        "a4faf68c-7c64-45a8-93df-72ecc0616925",
+        "557400ea-613f-4e5f-ba0e-35ddac1e66d0",
+        "2173d754-186b-453d-8170-e0b443743f8d",
+        "53a12125-4649-420e-9d52-7671c19b77fd",
+        "2735e063-9689-4faf-aff1-e6e9a44a8750",
+        "93a30f6b-3958-4c25-99fc-a4b94b1cdc05"
+      ],
+      "evidencePapers": [
+        {
+          "id": "dc3f8292-6f4d-4ad5-bbeb-243c5798b141",
+          "title": "Recent Advances in Understanding Adversarial Robustness of Deep Neural Networks",
+          "publicationYear": 2020,
+          "journalName": "arXiv",
+          "citationCount": 10
+        },
+        {
+          "id": "f7036cff-8a6f-4fa1-9b06-44a640bd4a12",
+          "title": "Towards deep neural networks robust to adversarial examples",
+          "publicationYear": 2020,
+          "journalName": "DR-NTU (Nanyang Technological University)",
+          "citationCount": 28
+        },
+        {
+          "id": "370d7e74-c715-4f65-b12d-296f0ccd2ee2",
+          "title": "Adversarial robustness improvement for deep neural networks",
+          "publicationYear": 2024,
+          "journalName": "Machine Vision and Applications",
+          "citationCount": 37
+        },
+        {
+          "id": "03caa5bf-c52e-4817-aa54-7ec6c19e8ba4",
+          "title": "Towards Improving Robustness of Deep Neural Networks to Adversarial Perturbations",
+          "publicationYear": 2020,
+          "journalName": "IEEE Transactions on Multimedia",
+          "citationCount": 40
+        },
+        {
+          "id": "a4faf68c-7c64-45a8-93df-72ecc0616925",
+          "title": "Not So Robust after All: Evaluating the Robustness of Deep Neural Networks to Unseen Adversarial Attacks",
+          "publicationYear": 2024,
+          "journalName": "Algorithms",
+          "citationCount": 7
+        },
+        {
+          "id": "557400ea-613f-4e5f-ba0e-35ddac1e66d0",
+          "title": "MRobust: A Method for Robustness against Adversarial Attacks on Deep Neural Networks",
+          "publicationYear": 2020,
+          "journalName": "International Joint Conference on Neural Networks (IJCNN)",
+          "citationCount": 3
+        },
+        {
+          "id": "2173d754-186b-453d-8170-e0b443743f8d",
+          "title": "Improving Hierarchical Adversarial Robustness of Deep Neural Networks",
+          "publicationYear": 2021,
+          "journalName": "arXiv",
+          "citationCount": 6
+        },
+        {
+          "id": "53a12125-4649-420e-9d52-7671c19b77fd",
+          "title": "Exploring Architectural Ingredients of Adversarially Robust Deep Neural Networks",
+          "publicationYear": 2021,
+          "journalName": "neural information processing systems",
+          "citationCount": 128
+        },
+        {
+          "id": "2735e063-9689-4faf-aff1-e6e9a44a8750",
+          "title": "Adversarial Robustness in Deep Neural Networks: Techniques and Challenges for Secure AI Systems",
+          "publicationYear": 2025,
+          "journalName": "Darpan International Research Analysis",
+          "citationCount": 1
+        },
+        {
+          "id": "93a30f6b-3958-4c25-99fc-a4b94b1cdc05",
+          "title": "Robust Design of Deep Neural Networks Against Adversarial Attacks Based on Lyapunov Theory",
+          "publicationYear": 2020,
+          "journalName": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+          "citationCount": 31
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 3,
+        "globalWellCovered": false
+      },
+      "refinement": {
+        "action": "keep",
+        "reason": "The provided papers discuss concept bottlenecks, populated regions, and illusionary features, but do not address the impact of architectural configurations (width/depth) on hierarchical adversarial robustness.",
+        "counterCount": 3,
+        "promptVersion": "gap-refine-v1"
+      },
+      "source": "standalone",
+      "analysisId": "45c8771b-5ee4-4624-a0db-2e5a0b05332a",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:56:17.187Z",
+      "probe": {
+        "topicA": "adversarial robustness",
+        "topicB": "deep neural networks",
+        "yearFrom": 2021,
+        "yearTo": 2021
+      },
+      "intersectionCount": 13,
+      "parentCounts": {
+        "a": 13,
+        "b": 34
+      },
+      "parentTrend": {
+        "topic": "adversarial robustness",
+        "growthRatePct": 0,
+        "cagrPct": null,
+        "slope": 0
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 3.0273972602739727,
+        "ratio": 4.294117647058823,
+        "pValue": 0.9999962324725052,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 146,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does increasing network depth improve hierarchical adversarial robustness compared to increasing network width?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "hierarchical adversarial robustness",
+        "comparison": "increasing network width",
+        "intervention": "increasing network depth"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "119ed0cb-4f9e-4bcc-b328-3407caf4fdaa",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "adversarial robustness of deep neural networks",
+      "normalizedTopic": "adversarial robustness of deep neural networks",
+      "title": "Lack of Cross-Domain Generalization in Adversarial Defenses",
+      "description": "Current literature focuses on domain-specific robustness (e.g., autonomous driving, healthcare), but lacks a unified framework for evaluating how defense mechanisms transfer across heterogeneous safety-critical environments.",
+      "rationale": "Papers [3], [7], and [9] highlight the urgency of robustness in specific sectors like autonomous driving and healthcare, but none provide a comparative analysis of whether a defense optimized for one domain maintains efficacy in another.",
+      "supportingPaperIds": [
+        "370d7e74-c715-4f65-b12d-296f0ccd2ee2",
+        "2173d754-186b-453d-8170-e0b443743f8d",
+        "2735e063-9689-4faf-aff1-e6e9a44a8750"
+      ],
+      "supportingPapers": [
+        {
+          "id": "370d7e74-c715-4f65-b12d-296f0ccd2ee2",
+          "title": "Adversarial robustness improvement for deep neural networks",
+          "publicationYear": 2024,
+          "journalName": "Machine Vision and Applications",
+          "citationCount": 37
+        },
+        {
+          "id": "2173d754-186b-453d-8170-e0b443743f8d",
+          "title": "Improving Hierarchical Adversarial Robustness of Deep Neural Networks",
+          "publicationYear": 2021,
+          "journalName": "arXiv",
+          "citationCount": 6
+        },
+        {
+          "id": "2735e063-9689-4faf-aff1-e6e9a44a8750",
+          "title": "Adversarial Robustness in Deep Neural Networks: Techniques and Challenges for Secure AI Systems",
+          "publicationYear": 2025,
+          "journalName": "Darpan International Research Analysis",
+          "citationCount": 1
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [
+        "baf62103-8c4f-4a96-934d-6b6e035986a1",
+        "c83c456a-7563-4374-bd88-dfac0d977bc6"
+      ],
+      "possibleCounterPapers": [
+        {
+          "id": "baf62103-8c4f-4a96-934d-6b6e035986a1",
+          "title": "Unifying Adversarial Robustness and Interpretability in Deep Neural Networks: A Comprehensive Framework for Explainable and Secure Machine Learning Models",
+          "publicationYear": 2024,
+          "journalName": "International Research Journal of Modernization in Engineering Technology and Science",
+          "citationCount": 44
+        },
+        {
+          "id": "c83c456a-7563-4374-bd88-dfac0d977bc6",
+          "title": "Towards robust deep neural networks via synthesizing task-driven adversarial scenarios",
+          "publicationYear": 2025,
+          "citationCount": 0
+        }
+      ],
+      "evidencePaperIds": [
+        "dc3f8292-6f4d-4ad5-bbeb-243c5798b141",
+        "f7036cff-8a6f-4fa1-9b06-44a640bd4a12",
+        "370d7e74-c715-4f65-b12d-296f0ccd2ee2",
+        "03caa5bf-c52e-4817-aa54-7ec6c19e8ba4",
+        "a4faf68c-7c64-45a8-93df-72ecc0616925",
+        "557400ea-613f-4e5f-ba0e-35ddac1e66d0",
+        "2173d754-186b-453d-8170-e0b443743f8d",
+        "53a12125-4649-420e-9d52-7671c19b77fd",
+        "2735e063-9689-4faf-aff1-e6e9a44a8750",
+        "93a30f6b-3958-4c25-99fc-a4b94b1cdc05"
+      ],
+      "evidencePapers": [
+        {
+          "id": "dc3f8292-6f4d-4ad5-bbeb-243c5798b141",
+          "title": "Recent Advances in Understanding Adversarial Robustness of Deep Neural Networks",
+          "publicationYear": 2020,
+          "journalName": "arXiv",
+          "citationCount": 10
+        },
+        {
+          "id": "f7036cff-8a6f-4fa1-9b06-44a640bd4a12",
+          "title": "Towards deep neural networks robust to adversarial examples",
+          "publicationYear": 2020,
+          "journalName": "DR-NTU (Nanyang Technological University)",
+          "citationCount": 28
+        },
+        {
+          "id": "370d7e74-c715-4f65-b12d-296f0ccd2ee2",
+          "title": "Adversarial robustness improvement for deep neural networks",
+          "publicationYear": 2024,
+          "journalName": "Machine Vision and Applications",
+          "citationCount": 37
+        },
+        {
+          "id": "03caa5bf-c52e-4817-aa54-7ec6c19e8ba4",
+          "title": "Towards Improving Robustness of Deep Neural Networks to Adversarial Perturbations",
+          "publicationYear": 2020,
+          "journalName": "IEEE Transactions on Multimedia",
+          "citationCount": 40
+        },
+        {
+          "id": "a4faf68c-7c64-45a8-93df-72ecc0616925",
+          "title": "Not So Robust after All: Evaluating the Robustness of Deep Neural Networks to Unseen Adversarial Attacks",
+          "publicationYear": 2024,
+          "journalName": "Algorithms",
+          "citationCount": 7
+        },
+        {
+          "id": "557400ea-613f-4e5f-ba0e-35ddac1e66d0",
+          "title": "MRobust: A Method for Robustness against Adversarial Attacks on Deep Neural Networks",
+          "publicationYear": 2020,
+          "journalName": "International Joint Conference on Neural Networks (IJCNN)",
+          "citationCount": 3
+        },
+        {
+          "id": "2173d754-186b-453d-8170-e0b443743f8d",
+          "title": "Improving Hierarchical Adversarial Robustness of Deep Neural Networks",
+          "publicationYear": 2021,
+          "journalName": "arXiv",
+          "citationCount": 6
+        },
+        {
+          "id": "53a12125-4649-420e-9d52-7671c19b77fd",
+          "title": "Exploring Architectural Ingredients of Adversarially Robust Deep Neural Networks",
+          "publicationYear": 2021,
+          "journalName": "neural information processing systems",
+          "citationCount": 128
+        },
+        {
+          "id": "2735e063-9689-4faf-aff1-e6e9a44a8750",
+          "title": "Adversarial Robustness in Deep Neural Networks: Techniques and Challenges for Secure AI Systems",
+          "publicationYear": 2025,
+          "journalName": "Darpan International Research Analysis",
+          "citationCount": 1
+        },
+        {
+          "id": "93a30f6b-3958-4c25-99fc-a4b94b1cdc05",
+          "title": "Robust Design of Deep Neural Networks Against Adversarial Attacks Based on Lyapunov Theory",
+          "publicationYear": 2020,
+          "journalName": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+          "citationCount": 31
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 2,
+        "globalWellCovered": false
+      },
+      "refinement": {
+        "action": "keep",
+        "reason": "The provided papers discuss unified frameworks and task-specific robustness, but do not address the cross-domain transferability of defense mechanisms as requested.",
+        "counterCount": 2,
+        "promptVersion": "gap-refine-v1"
+      },
+      "source": "standalone",
+      "analysisId": "45c8771b-5ee4-4624-a0db-2e5a0b05332a",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:56:17.178Z",
+      "probe": {
+        "topicA": "autonomous driving",
+        "topicB": "adversarial robustness",
+        "yearFrom": 2020,
+        "yearTo": 2025
+      },
+      "intersectionCount": 7,
+      "parentCounts": {
+        "a": 13,
+        "b": 78
+      },
+      "parentTrend": {
+        "topic": "autonomous driving",
+        "growthRatePct": 81.7,
+        "cagrPct": 81.7,
+        "slope": 0.66
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.7652830188679245,
+        "ratio": 9.146942800788954,
+        "pValue": 0.9999985177230837,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 1325,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does a defense mechanism trained for autonomous driving improve adversarial robustness in healthcare applications compared to baseline models?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "adversarial robustness",
+        "comparison": "baseline models",
+        "population": "healthcare systems",
+        "intervention": "autonomous driving defense"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    }
+  ]
+}

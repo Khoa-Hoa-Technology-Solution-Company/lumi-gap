@@ -1,4 +1,4 @@
-export type ConfirmationKind = "leave" | "delete" | "approve" | "reject" | "withdraw";
+export type ConfirmationKind = "leave" | "discard" | "hide" | "release" | "delete" | "approve" | "reject" | "withdraw";
 export interface ConfirmationOptions {
   kind: ConfirmationKind;
   description: string;
@@ -34,4 +34,9 @@ export function confirmAction(options: ConfirmationOptions): Promise<boolean> {
 export const confirmUnsavedChanges = () => confirmAction({
   kind: "leave",
   description: "Your changes have not been saved. Leaving will discard these changes.",
+});
+
+export const confirmDiscardChanges = () => confirmAction({
+  kind: "discard",
+  description: "Your changes have not been saved. Closing will discard these changes.",
 });

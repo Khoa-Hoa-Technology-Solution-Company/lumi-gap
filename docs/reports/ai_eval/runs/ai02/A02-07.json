@@ -1,0 +1,870 @@
+{
+  "analysis": {
+    "promptVersion": "gaps-v11-grounded-research-question",
+    "id": "8730cb92-614f-41cc-b574-71a0e782b44f",
+    "topic": "vision transformers for medical image segmentation",
+    "status": "ready",
+    "gapIds": [
+      "b011a870-19aa-411b-8269-1bad281de7ec",
+      "257de451-71ce-4796-8a25-89dabd257c47",
+      "79cc4ddc-e541-478c-b5e6-d3a8e012681e"
+    ],
+    "evidenceSnapshot": [
+      {
+        "id": "47ef0569-72de-41b8-954c-047c8ad1604f",
+        "score": 0.9320542959810947,
+        "title": "Automatic Medical Image Segmentation with Vision Transformer",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Jie Zhang",
+          "Fan Li",
+          "Xin Zhang",
+          "Huaijun Wang",
+          "Xinhong Hei"
+        ],
+        "journalName": "Applied Sciences",
+        "abstractText": "Automatic image segmentation is vital for the computer-aided determination of treatment directions, particularly in terms of labelling lesions or infected areas. However, the manual labelling of disease regions is inconsistent and a time-consuming assignment. Meanwhile, radiologists’ comments are exceedingly subjective, regularly impacted by personal clinical encounters. To address these issues, we proposed a transformer learning strategy to automatically recognize infected areas in medical images. We firstly utilize a parallel partial decoder to aggregate high-level features and then generate a global feature map. Explicit edge attention and implicit reverse attention are applied to demonstrate boundaries and enhance their expression. Additionally, to alleviate the need for extensive labeled data, we propose a segmentation network combining propagation and transformer architectures that requires only a small amount of labeled data while leveraging fundamentally unlabeled images. The attention mechanisms are integrated within convolutional networks, keeping their global structures intact. Standalone transformers connected straightforwardly and receiving image patches can also achieve impressive segmentation performance. Our network enhanced the learning ability and attained a higher quality execution. We conducted a variety of ablation studies to demonstrate the adequacy of each modelling component. Experiments conducted across various medical imaging modalities illustrate that our model beats the most popular segmentation models. The comprehensive results also show that our transformer architecture surpasses established frameworks in accuracy while better preserving the natural variations in anatomy. Both quantitatively and qualitatively, our model achieves a higher overlap with ground truth segmentations and improved boundary adhesion.",
+        "citationCount": 34,
+        "publicationYear": 2024
+      },
+      {
+        "id": "a26a6fd4-a6a2-467c-b3d4-4e822eef8c73",
+        "score": 0.9288381976025402,
+        "title": "A Recent Survey of Vision Transformers for Medical Image Segmentation",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Asifullah Khan",
+          "Zunaira Rauf",
+          "Abdul Rehman Khan",
+          "Saima Rathore",
+          "Saddam Hussain Khan",
+          "Najamus Saher Shah",
+          "Umair Farooq",
+          "Hifsa Asif",
+          "Aqsa Asif",
+          "Umme Zahoora",
+          "Rafi Ullah Khalil",
+          "Suleman Qamar",
+          "Umme Hani Tayyab",
+          "Faiza Babar Khan",
+          "Abdul Majid",
+          "Jeonghwan Gwak"
+        ],
+        "journalName": "IEEE Access",
+        "abstractText": "Medical image segmentation plays a crucial role in various healthcare applications, enabling accurate diagnosis, treatment planning, and disease monitoring. Convolutional Neural Networks (CNNs) demonstrated exceptional performance in this domain for their proficiency in learning complex patterns from raw data. In recent years, Vision Transformers (ViTs) have gained significant attention as an effective approach for various challenges in image analysis. However, they may lack image-related inductive bias and translational invariance that may affect their performance. To address this, Hybrid Vision Transformers (HVTs) have been introduced, combining CNNs and Transformer layers to effectively analyze features at both local and global scales. Building on the success of ViTs and HVTs, this paper reviews recent advancements in these architectures for medical image segmentation. We classify approaches based on architectural design and review state-of-the-art models for different imaging modalities, analyzing their limitations and potential solutions. Additionally, we highlight key challenges, discuss current trends and propose future research directions in the field. This review aims to provide valuable insights for researchers and professionals working on ViT-based medical image segmentation.",
+        "citationCount": 150,
+        "publicationYear": 2025
+      },
+      {
+        "id": "ed229d97-e217-4a2e-bc65-ad7a942dc372",
+        "score": 0.9265526283093427,
+        "title": "Multi-Modal Medical Image Segmentation using Vision Transformers (ViTs)",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Sidra Fareed",
+          "Yi Ding",
+          "Babar Hussain",
+          "Subhan Uddin"
+        ],
+        "journalName": "Journal of Biohybrid Systems Engineering",
+        "abstractText": "Multi-modal medical image segmentation plays a pivotal role in modern diagnostic and therapeutic procedures by leveraging complementary anatomical and functional information from different imaging modalities, such as Magnetic Resonance Imaging (MRI), Computed Tomography (CT), and Positron Emission Tomography (PET). Traditional convolutional neural networks (CNNs), while effective for single-modality tasks, often struggle to capture complex cross-modal dependencies and global contextual features essential for accurate segmentation in multi-modal scenarios. In this paper, we propose a novel Vision Transformer (ViT)-based architecture specifically designed for multi-modal medical image segmentation. Our approach integrates modality-specific encoders with a shared cross-modal attention mechanism to effectively learn both intra- and inter-modality relationships. By harnessing the self-attention mechanism inherent in transformers, our model captures long-range dependencies and global semantic context that are often missed by conventional CNN-based methods. We conduct extensive experiments on publicly available multi-modal medical imaging datasets, including BraTS (for brain tumor segmentation) and CHAOS (for abdominal organ segmentation), to evaluate the performance of our method. Results demonstrate that our ViT-based framework significantly outperforms state-of-the-art CNN models in terms of Dice coefficient, IoU, and boundary accuracy. Furthermore, ablation studies confirm the contribution of each architectural component, particularly the cross-modal attention module, to overall performance improvements. Our findings highlight the potential of transformer-based models as a unifying solution for complex multi-modal medical image segmentation tasks, paving the way for more accurate and clinically applicable automated diagnosis systems.",
+        "citationCount": 11,
+        "publicationYear": 2025
+      },
+      {
+        "id": "aac1304b-1d64-418a-be78-99c204d98c52",
+        "score": 0.9218085687845223,
+        "title": "Adapting Pre-trained Vision Transformers from 2D to 3D through Weight Inflation Improves Medical Image Segmentation",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Yuhui Zhang",
+          "Shih-Cheng Huang",
+          "Zhou, Zhengping",
+          "Matthew P. Lungren",
+          "Serena Y. Yeung"
+        ],
+        "journalName": "Proceedings of Machine Learning Research",
+        "abstractText": "Given the prevalence of 3D medical imaging technologies such as MRI and CT that are widely used in diagnosing and treating diverse diseases, 3D segmentation is one of the fundamental tasks of medical image analysis. Recently, Transformer-based models have started to achieve state-of-the-art performances across many vision tasks, through pre-training on large-scale natural image benchmark datasets. While works on medical image analysis have also begun to explore Transformer-based models, there is currently no optimal strategy to effectively leverage pre-trained Transformers, primarily due to the difference in dimensionality between 2D natural images and 3D medical images. Existing solutions either split 3D images into 2D slices and predict each slice independently, thereby losing crucial depth-wise information, or modify the Transformer architecture to support 3D inputs without leveraging pre-trained weights. In this work, we use a simple yet effective weight inflation strategy to adapt pre-trained Transformers from 2D to 3D, retaining the benefit of both transfer learning and depth information. We further investigate the effectiveness of transfer from different pre-training sources and objectives. Our approach achieves state-of-the-art performances across a broad range of 3D medical image datasets, and can become a standard strategy easily utilized by all work on Transformer-based models for 3D medical images, to maximize performance.",
+        "citationCount": 17,
+        "publicationYear": 2022
+      },
+      {
+        "id": "dfab7ece-aea6-4876-b6cb-c35a3a3047c9",
+        "score": 0.9257323411468361,
+        "title": "Optimizing Vision Transformers for Medical Image Segmentation",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Qianying Liu",
+          "Chaitanya Kaul",
+          "Jun Wang",
+          "Christos B. Anagnostopoulos",
+          "Roderick Murray‐Smith",
+          "Fani Deligianni"
+        ],
+        "journalName": "IEEE International Conference on Acoustics Speech and Signal Processing",
+        "abstractText": "For medical image semantic segmentation (MISS), Vision Transformers have emerged as strong alternatives to convolutional neural networks thanks to their inherent ability to capture long-range correlations. However, existing research uses off-the-shelf vision Transformer blocks based on linear projections and feature processing which lack spatial and local context to refine organ boundaries. Furthermore, Transformers do not generalize well on small medical imaging datasets and rely on large-scale pre-training due to limited inductive biases. To address these problems, we demonstrate the design of a compact and accurate Transformer network for MISS, CS-Unet, which introduces convolutions in a multi-stage design for hierarchically enhancing spatial and local modeling ability of Transformers. This is mainly achieved by our well-designed Convolutional Swin Transformer (CST) block which merges convolutions with Multi-Head Self-Attention and Feed-Forward Networks for providing inherent localized spatial context and inductive biases. Experiments demonstrate CS-Unet without pre-training outperforms other counterparts by large margins on multi-organ and cardiac datasets with fewer parameters and achieves state-of-the-art performance. Our code is available at Github1.",
+        "citationCount": 59,
+        "publicationYear": 2023
+      },
+      {
+        "id": "0980a7c1-eb17-450f-bedc-581ab63ea1aa",
+        "score": 0.926602265840621,
+        "title": "Vision Transformer based UNet with Multi-Head Attention for Medical Image Segmentation",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Huina Yu",
+          "Lingyan Gao",
+          "Huitao Yu",
+          "Anguo Zhang"
+        ],
+        "journalName": "Chinese Control and Decision Conference (CCDC)",
+        "abstractText": "In recent years, deep learning models, such as the UNet architecture, have shown great potential in medical image segmentation tasks. However, these models often require large amounts of annotated data to achieve high performance. In this paper, we propose a novel approach that combines the UNet architecture with the Vision Transformer with Multi-Head Attention model (MAViT-UNet) for medical image segmentation. Our method leverages the ability of ViT to capture long-range dependencies in images, while still benefitting from the UNet’s skip connections for local feature extraction. Through extensive experiments on various medical datasets, we demonstrate that our proposed Vision Transformer based UNet achieves state-of-the-art performance in medical image segmentation tasks, even with limited annotated data. The results suggest the potential of transformer-based models in the field of medical image analysis.",
+        "citationCount": 6,
+        "publicationYear": 2024
+      },
+      {
+        "id": "84627b9a-5369-47aa-8205-c96e7f55bab0",
+        "score": 0.9235255006491215,
+        "title": "TransUNet: Transformers Make Strong Encoders for Medical Image Segmentation",
+        "source": "retrieved",
+        "aiAnalysis": {
+          "dataset": "Multi-organ segmentation datasets; Cardiac segmentation datasets; Synapse multi-organ segmentation dataset; Automated cardiac diagnosis challenge (ACDC); Synapse CT dataset; ACDC MR dataset",
+          "methods": "Hybrid CNN-Transformer encoder; Cascaded upsampler (CUP); Multi-head self-attention (MSA); Patch embedding; Skip-connections; Hybrid encoder (ResNet-50 and Vision Transformer); Cascaded Upsampling (CUP) decoder; Skip-connections; Data augmentation (random rotation and flipping); SGD optimizer; Slice-by-slice inference for 3D volumes; TransUNet; Transformer-based encoder; U-Net-like skip-connections; Hybrid architectural design",
+          "summary": "TransUNet is a medical image segmentation framework that combines the global context modeling capabilities of Transformers with the high-resolution spatial detail retention of CNN-based U-Net architectures. It utilizes a hybrid CNN-Trans...; TransUNet is a medical image segmentation framework that combines the global context modeling capabilities of Transformers with the high-resolution spatial detail preservation of CNN-based U-Net architectures. By utilizing a hybrid encod...; TransUNet is a hybrid medical image segmentation architecture that combines the global context-encoding capabilities of Transformers with the precise localization and low-level detail preservation of U-Net-like skip-connections. It is ev...",
+          "findings": [
+            "TransUNet achieves superior performance compared to competing methods on multi-organ and cardiac segmentation tasks.",
+            "Pure Transformer architectures result in low-resolution features that lack detailed localization information.",
+            "Hybrid CNN-Transformer encoders perform better than pure Transformer encoders for segmentation.",
+            "Intensive incorporation of low-level features leads to better segmentation accuracy.",
+            "TransUNet outperforms prior state-of-the-art models like V-Net, DARR, U-Net, and AttnUNet on the Synapse dataset.",
+            "The CUP decoder provides a better decoding strategy than direct upsampling, improving average DSC by 6.36%.",
+            "The hybrid encoder design (R50-ViT) improves average DSC by 3.43% compared to pure ViT encoders.",
+            "Adding more skip-connections generally leads to better segmentation performance, particularly for smaller organs.",
+            "Increasing input resolution from 224x224 to 512x512 improves average DSC by 6.88%.",
+            "Smaller patch sizes (longer sequence lengths) generally yield higher segmentation performance.",
+            "TransUNet achieves superior performance compared to pure CNN-based methods and other Transformer-based baselines.",
+            "TransUNet predicts fewer false positives and preserves finer boundary and shape information compared to R50-ViT-CUP.",
+            "Transformer-based models have stronger power to encode global contexts and distinguish semantics compared to pure CNN-based methods.",
+            "TransUNet demonstrates consistent generalization improvements across different imaging modalities (CT and MR)."
+          ],
+          "keyTerms": [
+            "transunet",
+            "transformers",
+            "u-net",
+            "medical image segmentation",
+            "self-attention",
+            "hybrid architecture",
+            "cascaded upsampler",
+            "vision transformer",
+            "hybrid encoder",
+            "cascaded upsampling",
+            "skip-connections",
+            "global context"
+          ],
+          "warnings": [],
+          "futureWork": [],
+          "sourceKind": "open_access_pdf",
+          "contentHash": "fbe9f8dc2a83c5afb9cac1487dc623771698941a23bb67f538362b18c3583ea5",
+          "extractedAt": "2026-12-05T10:01:04.383Z",
+          "extractedBy": "llm",
+          "limitations": [
+            "Pure Transformer architectures result in low-resolution features that lack detailed localization information.",
+            "Naive usage of Transformers (direct upsampling) cannot produce satisfactory segmentation results.",
+            "High computational cost associated with high-resolution inputs (e.g., 512x512).",
+            "GPU memory constraints when applying Transformers in skip-connections."
+          ],
+          "contributions": [
+            "Proposed TransUNet, the first Transformer-based medical image segmentation framework.",
+            "Introduced a hybrid CNN-Transformer architecture to leverage both global context and high-resolution spatial information.",
+            "Developed a cascaded upsampler (CUP) to enable precise localization via skip-connections.",
+            "Introduction of TransUNet, a hybrid architecture for medical image segmentation.",
+            "Development of a Cascaded Upsampling (CUP) decoder to recover spatial resolution.",
+            "Demonstration that combining Transformers with CNNs enables learning both high-level semantic features and low-level details.",
+            "Proposed TransUNet as the first study to investigate the usage of Transformers for general medical image segmentation.",
+            "Introduced a hybrid architecture that integrates U-Net-like skip-connections into the Transformer design to enable precise localization.",
+            "Demonstrated that TransUNet effectively leverages both high-level global contextual information and low-level details."
+          ],
+          "researchQuestions": [],
+          "analysisPromptVersion": "full-text-rag-v1-questions-v3"
+        },
+        "authorNames": [
+          "Jieneng Chen",
+          "Yongyi Lu",
+          "Qihang Yu",
+          "Xiangde Luo",
+          "Ehsan Adeli",
+          "Yan Wang",
+          "Le Lü",
+          "Alan Yuille",
+          "Yuyin Zhou"
+        ],
+        "journalName": "arXiv",
+        "abstractText": "Medical image segmentation is an essential prerequisite for developing healthcare systems, especially for disease diagnosis and treatment planning. On various medical image segmentation tasks, the u-shaped architecture, also known as U-Net, has become the de-facto standard and achieved tremendous success. However, due to the intrinsic locality of convolution operations, U-Net generally demonstrates limitations in explicitly modeling long-range dependency. Transformers, designed for sequence-to-sequence prediction, have emerged as alternative architectures with innate global self-attention mechanisms, but can result in limited localization abilities due to insufficient low-level details. In this paper, we propose TransUNet, which merits both Transformers and U-Net, as a strong alternative for medical image segmentation. On one hand, the Transformer encodes tokenized image patches from a convolution neural network (CNN) feature map as the input sequence for extracting global contexts. On the other hand, the decoder upsamples the encoded features which are then combined with the high-resolution CNN feature maps to enable precise localization. We argue that Transformers can serve as strong encoders for medical image segmentation tasks, with the combination of U-Net to enhance finer details by recovering localized spatial information. TransUNet achieves superior performances to various competing methods on different medical applications including multi-organ segmentation and cardiac segmentation. Code and models are available at https://github.com/Beckschen/TransUNet.",
+        "citationCount": 10819,
+        "publicationYear": 2021,
+        "knowledgeEvidence": {
+          "passages": [
+            {
+              "id": "4415498b-dbdb-440b-8e95-c48288581eb6",
+              "text": "TransUNet: Transformers Make Strong Encoders for Medical Image Segmentation Jieneng Chen1, Yongyi Lu1, Qihang Yu1, Xiangde Luo 2, Ehsan Adeli3, Yan Wang4, Le Lu 5, Alan L. Yuille 1, and Yuyin Zhou 3 1Johns Hopkins University 2University of Electronic Science and Technology of China 3Stanford University 4 East China Normal University 5PAII Inc. Abstract. Medical image segmentation is an essential prerequisite for developing healthcare systems, especially for disease diagnosis and treat- ment planning. On various medical image segmentation tasks, the u- shaped architecture, also known as U-Net, has become the de-facto stan- dard and achieved tremendous success. However, due to the intrinsic locality of convolution operations, U-Net generally demonstrates limi- tations in explicitly modeling long-range dependency. Transformers, de- signed for sequence-to-sequence prediction, have emerged as alternative architectures with innate global self-attention mechanisms, but can re- sult in limited localization abilities due to insuﬃcient low-level details. In this paper, we propose T ransUNet, which merits both Transformers and U-Net, as a strong alternative for medical image segmentation. On one hand, the Transformer encodes tokenized image patches from a con- volution neural network (CNN) feature map as the input sequence for extracting global contexts. On the other hand, the decoder upsamples the encoded features which are then combined with the high-resolution CNN feature maps to enable precise localization. We argue that Transformers can serve as strong encoders for medical im- age segmentation tasks, with the combination of U-Net to enhance ﬁner details by recovering localized spatial information. TransUNet achieves superior performances to various competing methods on diﬀerent medical applications including multi-organ segmentation and cardiac segmenta- tion. Code and models are available athttps://github.com/Beckschen/ TransUNet. 1 Introduction Convolutional neural networks (CNNs), especially fully convolutional networks (FCNs) [8], have become dominant in medical image segmentation. Among dif- ferent variants, U-Net [12], which consists of a symmetric encoder-decoder net- work with skip-connections to enhance detail retention, has become the de-facto choice. Based on this line of approach, tremendous success has been achieved in a wide range of medical",
+              "relations": [],
+              "pageNumber": 1
+            },
+            {
+              "id": "f16e3b6d-c6cc-4019-ac45-3e242a388495",
+              "text": "2 J. Chen et al. magnetic resonance (MR) [16], organ segmentation from computed tomography (CT) [7,17,19] and polyp segmentation [20] from colonoscopy videos. In spite of their exceptional representational power, CNN-based approaches generally exhibit limitations for modeling explicit long-range relation, due to the intrinsic locality of convolution operations. Therefore, these architectures gen- erally yield weak performances especially for target structures that show large inter-patient variation in terms of texture, shape and size. To overcome this lim- itation, existing studies propose to establish self-attention mechanisms based on CNN features [13,15]. On the other hand, Transformers, designed for sequence- to-sequence prediction, have emerged as alternative architectures which employ dispense convolution operators entirely and solely rely on attention mechanisms instead [14]. Unlike prior CNN-based methods, Transformers are not only power- ful at modeling global contexts but also demonstrate superior transferability for downstream tasks under large-scale pre-training. The success has been widely witnessed in the ﬁeld of machine translation and natural language processing (NLP) [3,14]. More recently, attempts have also matched or even exceeded state- of-the-art performances for various image recognition tasks [4,18]. In this paper, we present the ﬁrst study which explores the potential of trans- formers in the context of medical image segmentation. However, interestingly, we found that a naive usage ( i.e., use a transformer for encoding the tokenized image patches, and then directly upsamples the hidden feature representations into a dense output of full resolution) cannot produce a satisfactory result. This is due to that Transformers treat the input as 1D sequences and ex- clusively focus on modeling the global context at all stages, therefore result in low-resolution features which lack detailed localization information. And this information cannot be eﬀectively recovered by direct upsampling to the full res- olution, therefore leads to a coarse segmentation outcome. On the other hand, CNN architectures ( e.g., U-Net [12]) provide an avenue for extracting low-level visual cues which can well remedy such ﬁne spatial details. To this end, we propose TransUNet, the ﬁrst medical image segmentation framework, which establishes self-attention mechanisms",
+              "relations": [],
+              "pageNumber": 2
+            },
+            {
+              "id": "979a1ef5-6ac5-441a-85ee-13b0177fcdea",
+              "text": "Title Suppressed Due to Excessive Length 3 ority of our method against other competing methods on various medical image segmentation tasks. 2 Related Works Combining CNNs with self-attention mechanisms. Various studies have attempted to integrate self-attention mechanisms into CNNs by modeling global interactions of all pixels based on the feature maps. For instance, Wang et al. designed a non-local operator, which can be plugged into multiple intermediate convolution layers [15]. Built upon the encoder-decoder u-shaped architecture, Schlemper et al. [13] proposed additive attention gate modules which are inte- grated into the skip-connections. Diﬀerent from these approaches, we employ Transformers for embedding global self-attention in our method. Transformers. Transformers were ﬁrst proposed by [14] for machine translation and established state-of-the-arts in many NLP tasks. To make Transformers also applicable for computer vision tasks, several modiﬁcations have been made. For instance, Parmar et al. [11] applied the self-attention only in local neighborhoods for each query pixel instead of globally. Child et al. [1] proposed Sparse Trans- formers, which employ scalable approximations to global self-attention. Recently, Vision Transformer (ViT) [4] achieved state-of-the-art on ImageNet classiﬁcation by directly applying Transformers with global self-attention to full-sized images. To the best of our knowledge, the proposed TransUNet is the ﬁrst Transformer- based medical image segmentation framework, which builds upon the highly successful ViT. 3 Method Given an image x∈ RH×W×C with an spatial resolution of H× W and C num- ber of channels. Our goal is to predict the corresponding pixel-wise labelmap with size H× W . The most common way is to directly train a CNN ( e.g., U- Net) to ﬁrst encode images into high-level feature representations, which are then decoded back to the full spatial resolution. Unlike existing approaches, our method introduces self-attention mechanisms into the encoder design via the us- age of Transformers. We will ﬁrst introduce how to directly apply transformer for encoding feature representations from decomposed image patches in Section 3.1. Then, the overall framework of TransUNet will be elaborated in Section 3.2. 3.1 Transformer as Encoder Image Sequentialization. Following [4], we ﬁrst perform tokenization by re- shaping the",
+              "relations": [],
+              "pageNumber": 3
+            }
+          ],
+          "warnings": [],
+          "sourceKind": "open_access_pdf",
+          "contentHash": "fbe9f8dc2a83c5afb9cac1487dc623771698941a23bb67f538362b18c3583ea5"
+        }
+      },
+      {
+        "id": "6655ef0f-be2b-40d4-b533-4d118619f2a3",
+        "score": 0.9208694304073255,
+        "title": "Computationally-Efficient Vision Transformer for Medical Image Semantic Segmentation Via Dual Pseudo-Label Supervision",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Ziyang Wang",
+          "Nanqing Dong",
+          "Irina D. Voiculescu"
+        ],
+        "journalName": "Proceedings - International Conference on Image Processing",
+        "abstractText": "Ubiquitous accumulation of large volumes of data, and increased availability of annotated medical data in particular, has made it possible to show the many and varied benefits of deep learning to the semantic segmentation of medical images. Nevertheless, data access and annotation come at a high cost in clinician time. The power of Vision Transformer (ViT) is well-documented for generic computer vision tasks involving millions of images of every day objects, of which only relatively few have been annotated. Its translation to relatively more modest (i.e. thousands of images of) medical data is not immediately straightforward. This paper presents practical avenues for training a Computationally-Efficient Semi-Supervised Vision Transformer (CESS-ViT) for medical image segmentation task. We propose a self-attention-based image segmentation network which requires only limited computational resources. Additionally, we develop a dual pseudo-label supervision scheme for use with semi-supervision in a simple pure ViT.Our method has been evaluated on a publicly available cardiac MRI dataset with direct comparison against other semi-supervised methods. Our results illustrate the proposed ViT-based semi-supervised method outperforms the existing methods in the semantic segmentation of cardiac ventricles.",
+        "citationCount": 30,
+        "publicationYear": 2022
+      },
+      {
+        "id": "d39c84c8-2204-4d91-8796-6bcb1c85b75b",
+        "score": 0.9206029460658147,
+        "title": "Integrating Vision Transformers and Autoencoders for Liver Image Segmentation in Medical Imaging",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Tai-Jung Chen",
+          "Tong Liu"
+        ],
+        "journalName": "International Conference on Artificial Intelligence, Internet and Digital Economy (ICAID)",
+        "abstractText": "Medical image segmentation is recognized as a critical task in medical imaging, crucial for enabling diagnosis, disease monitoring, and treatment planning. Liver image segmentation is particularly challenging due to the sophisticated structure of the liver and the present of surrounding organs and tissues that obscure clear boundaries. Traditional statistical methods often struggle with scalability, robustness, and adaptability to complex datasets. And convolutional neural network-based models face limitations in capturing global dependencies and contextual information due to their local receptive fields. To overcome these challenges, a novel segmentation framework that integrates a vision transformer with an autoencoder architecture, leveraging self-attention mechanisms was proposed. It was shown that the proposed method can capture global context and long-range dependencies. By focusing on both global and local features, this methodology offers a powerful solution to the challenges in the field of medical image segmentation, showcasing the potential of transformerbased models in advancing the field.",
+        "citationCount": 2,
+        "publicationYear": 2025
+      },
+      {
+        "id": "3efc6747-54ee-43b4-9977-462f31c7bc1c",
+        "score": 0.925161866718283,
+        "title": "Vision Transformers in Medical Imaging: A Review",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Emerald U. Henry",
+          "Onyeka Emebob",
+          "Conrad Asotie Omonhinmin"
+        ],
+        "journalName": "arXiv",
+        "abstractText": "Transformer, a model comprising attention-based encoder-decoder architecture, have gained prevalence in the field of natural language processing (NLP) and recently influenced the computer vision (CV) space. The similarities between computer vision and medical imaging, reviewed the question among researchers if the impact of transformers on computer vision be translated to medical imaging? In this paper, we attempt to provide a comprehensive and recent review on the application of transformers in medical imaging by; describing the transformer model comparing it with a diversity of convolutional neural networks (CNNs), detailing the transformer based approaches for medical image classification, segmentation, registration and reconstruction with a focus on the image modality, comparing the performance of state-of-the-art transformer architectures to best performing CNNs on standard medical datasets.",
+        "citationCount": 141,
+        "publicationYear": 2022
+      }
+    ],
+    "yearFrom": 2019,
+    "yearTo": 2025,
+    "selectedPaperIds": [],
+    "evidenceMode": "hybrid",
+    "createdAt": "2026-12-06T04:56:30.194Z",
+    "updatedAt": "2026-12-06T04:57:06.510Z"
+  },
+  "gaps": [
+    {
+      "id": "79cc4ddc-e541-478c-b5e6-d3a8e012681e",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "vision transformers for medical image segmentation",
+      "normalizedTopic": "vision transformers for medical image segmentation",
+      "title": "Comparative Analysis of Cross-Modal Dependency Modeling",
+      "description": "Evaluate the efficacy of Transformer-based cross-attention versus CNN-based feature fusion in capturing cross-modal dependencies for multi-modal medical image segmentation.",
+      "rationale": "C1 shows ViTs with cross-attention work well, and C2 benchmarks them against CNNs, but neither explicitly isolates and compares the 'cross-modal dependency modeling' capabilities of the two architectures.",
+      "supportingPaperIds": [
+        "ed229d97-e217-4a2e-bc65-ad7a942dc372"
+      ],
+      "supportingPapers": [
+        {
+          "id": "ed229d97-e217-4a2e-bc65-ad7a942dc372",
+          "title": "Multi-Modal Medical Image Segmentation using Vision Transformers (ViTs)",
+          "publicationYear": 2025,
+          "journalName": "Journal of Biohybrid Systems Engineering",
+          "citationCount": 11
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [
+        "b382aa2d-f2e6-42b2-9e8a-42111af42d1d",
+        "cab3a783-9b67-43ba-9efd-0f99073978bb",
+        "f7aae97e-1f05-4509-9c4a-654e842aa878"
+      ],
+      "possibleCounterPapers": [
+        {
+          "id": "b382aa2d-f2e6-42b2-9e8a-42111af42d1d",
+          "title": "Cross-Attention Mechanism and Vision Transformer-Enhanced Multimodal Medical Imaging Fusion for Nasopharyngeal Carcinoma Segmentation",
+          "publicationYear": 2024,
+          "journalName": "Proceedings on CD-ROM - International Society for Magnetic Resonance in Medicine. Scientific Meeting and Exhibition/Proceedings of the International Society for Magnetic Resonance in Medicine, Scientific Meeting and Exhibition",
+          "citationCount": 0
+        },
+        {
+          "id": "cab3a783-9b67-43ba-9efd-0f99073978bb",
+          "title": "A Data-scalable Transformer for Medical Image Segmentation: Architecture, Model Efficiency, and Benchmark",
+          "publicationYear": 2022,
+          "journalName": "arXiv",
+          "citationCount": 298
+        },
+        {
+          "id": "f7aae97e-1f05-4509-9c4a-654e842aa878",
+          "title": "A Simple and Robust Framework for Cross-Modality Medical Image Segmentation applied to Vision Transformers",
+          "publicationYear": 2023,
+          "journalName": "IEEE International Conference on Computer Vision Workshops",
+          "citationCount": 12
+        }
+      ],
+      "evidencePaperIds": [
+        "47ef0569-72de-41b8-954c-047c8ad1604f",
+        "a26a6fd4-a6a2-467c-b3d4-4e822eef8c73",
+        "ed229d97-e217-4a2e-bc65-ad7a942dc372",
+        "aac1304b-1d64-418a-be78-99c204d98c52",
+        "dfab7ece-aea6-4876-b6cb-c35a3a3047c9",
+        "0980a7c1-eb17-450f-bedc-581ab63ea1aa",
+        "84627b9a-5369-47aa-8205-c96e7f55bab0",
+        "6655ef0f-be2b-40d4-b533-4d118619f2a3",
+        "d39c84c8-2204-4d91-8796-6bcb1c85b75b",
+        "3efc6747-54ee-43b4-9977-462f31c7bc1c"
+      ],
+      "evidencePapers": [
+        {
+          "id": "47ef0569-72de-41b8-954c-047c8ad1604f",
+          "title": "Automatic Medical Image Segmentation with Vision Transformer",
+          "publicationYear": 2024,
+          "journalName": "Applied Sciences",
+          "citationCount": 34
+        },
+        {
+          "id": "a26a6fd4-a6a2-467c-b3d4-4e822eef8c73",
+          "title": "A Recent Survey of Vision Transformers for Medical Image Segmentation",
+          "publicationYear": 2025,
+          "journalName": "IEEE Access",
+          "citationCount": 150
+        },
+        {
+          "id": "ed229d97-e217-4a2e-bc65-ad7a942dc372",
+          "title": "Multi-Modal Medical Image Segmentation using Vision Transformers (ViTs)",
+          "publicationYear": 2025,
+          "journalName": "Journal of Biohybrid Systems Engineering",
+          "citationCount": 11
+        },
+        {
+          "id": "aac1304b-1d64-418a-be78-99c204d98c52",
+          "title": "Adapting Pre-trained Vision Transformers from 2D to 3D through Weight Inflation Improves Medical Image Segmentation",
+          "publicationYear": 2022,
+          "journalName": "Proceedings of Machine Learning Research",
+          "citationCount": 17
+        },
+        {
+          "id": "dfab7ece-aea6-4876-b6cb-c35a3a3047c9",
+          "title": "Optimizing Vision Transformers for Medical Image Segmentation",
+          "publicationYear": 2023,
+          "journalName": "IEEE International Conference on Acoustics Speech and Signal Processing",
+          "citationCount": 59
+        },
+        {
+          "id": "0980a7c1-eb17-450f-bedc-581ab63ea1aa",
+          "title": "Vision Transformer based UNet with Multi-Head Attention for Medical Image Segmentation",
+          "publicationYear": 2024,
+          "journalName": "Chinese Control and Decision Conference (CCDC)",
+          "citationCount": 6
+        },
+        {
+          "id": "84627b9a-5369-47aa-8205-c96e7f55bab0",
+          "title": "TransUNet: Transformers Make Strong Encoders for Medical Image Segmentation",
+          "publicationYear": 2021,
+          "journalName": "arXiv",
+          "citationCount": 10819
+        },
+        {
+          "id": "6655ef0f-be2b-40d4-b533-4d118619f2a3",
+          "title": "Computationally-Efficient Vision Transformer for Medical Image Semantic Segmentation Via Dual Pseudo-Label Supervision",
+          "publicationYear": 2022,
+          "journalName": "Proceedings - International Conference on Image Processing",
+          "citationCount": 30
+        },
+        {
+          "id": "d39c84c8-2204-4d91-8796-6bcb1c85b75b",
+          "title": "Integrating Vision Transformers and Autoencoders for Liver Image Segmentation in Medical Imaging",
+          "publicationYear": 2025,
+          "journalName": "International Conference on Artificial Intelligence, Internet and Digital Economy (ICAID)",
+          "citationCount": 2
+        },
+        {
+          "id": "3efc6747-54ee-43b4-9977-462f31c7bc1c",
+          "title": "Vision Transformers in Medical Imaging: A Review",
+          "publicationYear": 2022,
+          "journalName": "arXiv",
+          "citationCount": 141
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refined",
+        "counterCount": 3,
+        "globalWellCovered": false
+      },
+      "refinement": {
+        "action": "narrow",
+        "reason": "C1 demonstrates that cross-attention mechanisms in ViTs improve multi-modal segmentation, and C2 benchmarks Transformers against CNNs across modalities. However, a direct comparative analysis of the specific mechanism of 'cross-modal dependency modeling' between Transformers and CNNs is still lacking.",
+        "original": {
+          "title": "Cross-Modal Dependency Modeling in Multi-Modal Segmentation",
+          "description": "While Transformers are proposed for multi-modal tasks, there is a lack of evidence regarding how they effectively capture complex cross-modal dependencies compared to traditional CNNs."
+        },
+        "counterCount": 3,
+        "promptVersion": "gap-refine-v1"
+      },
+      "source": "standalone",
+      "analysisId": "8730cb92-614f-41cc-b574-71a0e782b44f",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:57:06.502Z",
+      "probe": {
+        "topicA": "Vision Transformers",
+        "topicB": "multi-modal medical image segmentation"
+      },
+      "intersectionCount": 5,
+      "parentCounts": {
+        "a": 60,
+        "b": 5
+      },
+      "parentTrend": {
+        "topic": "multi-modal medical image segmentation",
+        "growthRatePct": 26,
+        "cagrPct": 26,
+        "slope": 0.32
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.21082220660576248,
+        "ratio": 23.716666666666665,
+        "pValue": 0.999999898179332,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 1423,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "How do Transformer-based cross-attention mechanisms compare to CNN-based feature fusion in capturing cross-modal dependencies for multi-modal medical image segmentation?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "context": "medical image segmentation",
+        "outcome": "cross-modal dependency modeling efficacy",
+        "comparison": "CNN-based feature fusion",
+        "population": "multi-modal medical images",
+        "intervention": "Transformer-based cross-attention"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "257de451-71ce-4796-8a25-89dabd257c47",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "vision transformers for medical image segmentation",
+      "normalizedTopic": "vision transformers for medical image segmentation",
+      "title": "Self-Supervised Pre-training for ViTs in Small-Scale Medical Segmentation",
+      "description": "Investigate whether self-supervised pre-training on domain-specific medical datasets mitigates the performance gap between Vision Transformers and CNNs in low-data regimes.",
+      "rationale": "C1 and C2 establish that ViTs underperform on small datasets compared to CNNs and suggest architectural changes, but the specific role of domain-specific self-supervised pre-training remains unexplored.",
+      "supportingPaperIds": [
+        "dfab7ece-aea6-4876-b6cb-c35a3a3047c9",
+        "0980a7c1-eb17-450f-bedc-581ab63ea1aa",
+        "6655ef0f-be2b-40d4-b533-4d118619f2a3"
+      ],
+      "supportingPapers": [
+        {
+          "id": "dfab7ece-aea6-4876-b6cb-c35a3a3047c9",
+          "title": "Optimizing Vision Transformers for Medical Image Segmentation",
+          "publicationYear": 2023,
+          "journalName": "IEEE International Conference on Acoustics Speech and Signal Processing",
+          "citationCount": 59
+        },
+        {
+          "id": "0980a7c1-eb17-450f-bedc-581ab63ea1aa",
+          "title": "Vision Transformer based UNet with Multi-Head Attention for Medical Image Segmentation",
+          "publicationYear": 2024,
+          "journalName": "Chinese Control and Decision Conference (CCDC)",
+          "citationCount": 6
+        },
+        {
+          "id": "6655ef0f-be2b-40d4-b533-4d118619f2a3",
+          "title": "Computationally-Efficient Vision Transformer for Medical Image Semantic Segmentation Via Dual Pseudo-Label Supervision",
+          "publicationYear": 2022,
+          "journalName": "Proceedings - International Conference on Image Processing",
+          "citationCount": 30
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [
+        "366bde16-d736-46c2-8eef-ab65cc5dc69c",
+        "9ef8aa14-e900-4d10-9637-f142cccbccba"
+      ],
+      "possibleCounterPapers": [
+        {
+          "id": "366bde16-d736-46c2-8eef-ab65cc5dc69c",
+          "title": "Comparative Analysis of Vision Transformers and U-Net for Medical Image Segmentation in Early Disease Detection: A Deep Learning Approach",
+          "publicationYear": 2026,
+          "journalName": "Turkish Journal of Engineering",
+          "citationCount": 0
+        },
+        {
+          "id": "9ef8aa14-e900-4d10-9637-f142cccbccba",
+          "title": "GLoG-CSUnet: Enhancing Vision Transformers with Adaptable Radiomic Features for Medical Image Segmentation",
+          "publicationYear": 2025,
+          "journalName": "IEEE International Conference on Acoustics Speech and Signal Processing",
+          "citationCount": 15
+        }
+      ],
+      "evidencePaperIds": [
+        "47ef0569-72de-41b8-954c-047c8ad1604f",
+        "a26a6fd4-a6a2-467c-b3d4-4e822eef8c73",
+        "ed229d97-e217-4a2e-bc65-ad7a942dc372",
+        "aac1304b-1d64-418a-be78-99c204d98c52",
+        "dfab7ece-aea6-4876-b6cb-c35a3a3047c9",
+        "0980a7c1-eb17-450f-bedc-581ab63ea1aa",
+        "84627b9a-5369-47aa-8205-c96e7f55bab0",
+        "6655ef0f-be2b-40d4-b533-4d118619f2a3",
+        "d39c84c8-2204-4d91-8796-6bcb1c85b75b",
+        "3efc6747-54ee-43b4-9977-462f31c7bc1c"
+      ],
+      "evidencePapers": [
+        {
+          "id": "47ef0569-72de-41b8-954c-047c8ad1604f",
+          "title": "Automatic Medical Image Segmentation with Vision Transformer",
+          "publicationYear": 2024,
+          "journalName": "Applied Sciences",
+          "citationCount": 34
+        },
+        {
+          "id": "a26a6fd4-a6a2-467c-b3d4-4e822eef8c73",
+          "title": "A Recent Survey of Vision Transformers for Medical Image Segmentation",
+          "publicationYear": 2025,
+          "journalName": "IEEE Access",
+          "citationCount": 150
+        },
+        {
+          "id": "ed229d97-e217-4a2e-bc65-ad7a942dc372",
+          "title": "Multi-Modal Medical Image Segmentation using Vision Transformers (ViTs)",
+          "publicationYear": 2025,
+          "journalName": "Journal of Biohybrid Systems Engineering",
+          "citationCount": 11
+        },
+        {
+          "id": "aac1304b-1d64-418a-be78-99c204d98c52",
+          "title": "Adapting Pre-trained Vision Transformers from 2D to 3D through Weight Inflation Improves Medical Image Segmentation",
+          "publicationYear": 2022,
+          "journalName": "Proceedings of Machine Learning Research",
+          "citationCount": 17
+        },
+        {
+          "id": "dfab7ece-aea6-4876-b6cb-c35a3a3047c9",
+          "title": "Optimizing Vision Transformers for Medical Image Segmentation",
+          "publicationYear": 2023,
+          "journalName": "IEEE International Conference on Acoustics Speech and Signal Processing",
+          "citationCount": 59
+        },
+        {
+          "id": "0980a7c1-eb17-450f-bedc-581ab63ea1aa",
+          "title": "Vision Transformer based UNet with Multi-Head Attention for Medical Image Segmentation",
+          "publicationYear": 2024,
+          "journalName": "Chinese Control and Decision Conference (CCDC)",
+          "citationCount": 6
+        },
+        {
+          "id": "84627b9a-5369-47aa-8205-c96e7f55bab0",
+          "title": "TransUNet: Transformers Make Strong Encoders for Medical Image Segmentation",
+          "publicationYear": 2021,
+          "journalName": "arXiv",
+          "citationCount": 10819
+        },
+        {
+          "id": "6655ef0f-be2b-40d4-b533-4d118619f2a3",
+          "title": "Computationally-Efficient Vision Transformer for Medical Image Semantic Segmentation Via Dual Pseudo-Label Supervision",
+          "publicationYear": 2022,
+          "journalName": "Proceedings - International Conference on Image Processing",
+          "citationCount": 30
+        },
+        {
+          "id": "d39c84c8-2204-4d91-8796-6bcb1c85b75b",
+          "title": "Integrating Vision Transformers and Autoencoders for Liver Image Segmentation in Medical Imaging",
+          "publicationYear": 2025,
+          "journalName": "International Conference on Artificial Intelligence, Internet and Digital Economy (ICAID)",
+          "citationCount": 2
+        },
+        {
+          "id": "3efc6747-54ee-43b4-9977-462f31c7bc1c",
+          "title": "Vision Transformers in Medical Imaging: A Review",
+          "publicationYear": 2022,
+          "journalName": "arXiv",
+          "citationCount": 141
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refined",
+        "counterCount": 2,
+        "globalWellCovered": false
+      },
+      "refinement": {
+        "action": "narrow",
+        "reason": "Existing papers C1 and C2 confirm ViTs struggle with small datasets and propose architectural modifications (GLoG-CSUnet) or comparisons, but they do not specifically evaluate the impact of self-supervised pre-training on domain-specific data as a mitigation strategy.",
+        "original": {
+          "title": "Generalization Challenges on Small Medical Datasets",
+          "description": "Vision Transformers are heavily reliant on large-scale pre-training, which is often incompatible with the limited annotated data available in specific medical domains."
+        },
+        "counterCount": 2,
+        "promptVersion": "gap-refine-v1"
+      },
+      "source": "standalone",
+      "analysisId": "8730cb92-614f-41cc-b574-71a0e782b44f",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:57:06.497Z",
+      "probe": {
+        "topicA": "Vision Transformers",
+        "topicB": "small medical imaging datasets"
+      },
+      "intersectionCount": 5,
+      "parentCounts": {
+        "a": 60,
+        "b": 6
+      },
+      "parentTrend": {
+        "topic": "Vision Transformers",
+        "growthRatePct": 23.6,
+        "cagrPct": 23.6,
+        "slope": 3.36
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.25298664792691494,
+        "ratio": 19.76388888888889,
+        "pValue": 0.9999997067123225,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 1423,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does self-supervised pre-training on domain-specific medical data improve the segmentation performance of Vision Transformers compared to ImageNet-based pre-training on small datasets?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "context": "Vision Transformers",
+        "outcome": "segmentation performance (Dice coefficient)",
+        "comparison": "ImageNet-based pre-training",
+        "population": "small medical datasets",
+        "intervention": "domain-specific self-supervised pre-training"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "b011a870-19aa-411b-8269-1bad281de7ec",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "vision transformers for medical image segmentation",
+      "normalizedTopic": "vision transformers for medical image segmentation",
+      "title": "Lack of Inductive Bias in Vision Transformers for Medical Imaging",
+      "description": "Current literature identifies that Vision Transformers (ViTs) lack the spatial inductive bias and translational invariance inherent in CNNs, which are critical for medical image segmentation.",
+      "rationale": "Papers [2] and [5] explicitly note that the absence of these biases affects performance on medical datasets, yet there is no consensus on how to optimally integrate these inductive biases without sacrificing the global context modeling that makes ViTs attractive.",
+      "supportingPaperIds": [
+        "a26a6fd4-a6a2-467c-b3d4-4e822eef8c73",
+        "dfab7ece-aea6-4876-b6cb-c35a3a3047c9"
+      ],
+      "supportingPapers": [
+        {
+          "id": "a26a6fd4-a6a2-467c-b3d4-4e822eef8c73",
+          "title": "A Recent Survey of Vision Transformers for Medical Image Segmentation",
+          "publicationYear": 2025,
+          "journalName": "IEEE Access",
+          "citationCount": 150
+        },
+        {
+          "id": "dfab7ece-aea6-4876-b6cb-c35a3a3047c9",
+          "title": "Optimizing Vision Transformers for Medical Image Segmentation",
+          "publicationYear": 2023,
+          "journalName": "IEEE International Conference on Acoustics Speech and Signal Processing",
+          "citationCount": 59
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "47ef0569-72de-41b8-954c-047c8ad1604f",
+        "a26a6fd4-a6a2-467c-b3d4-4e822eef8c73",
+        "ed229d97-e217-4a2e-bc65-ad7a942dc372",
+        "aac1304b-1d64-418a-be78-99c204d98c52",
+        "dfab7ece-aea6-4876-b6cb-c35a3a3047c9",
+        "0980a7c1-eb17-450f-bedc-581ab63ea1aa",
+        "84627b9a-5369-47aa-8205-c96e7f55bab0",
+        "6655ef0f-be2b-40d4-b533-4d118619f2a3",
+        "d39c84c8-2204-4d91-8796-6bcb1c85b75b",
+        "3efc6747-54ee-43b4-9977-462f31c7bc1c"
+      ],
+      "evidencePapers": [
+        {
+          "id": "47ef0569-72de-41b8-954c-047c8ad1604f",
+          "title": "Automatic Medical Image Segmentation with Vision Transformer",
+          "publicationYear": 2024,
+          "journalName": "Applied Sciences",
+          "citationCount": 34
+        },
+        {
+          "id": "a26a6fd4-a6a2-467c-b3d4-4e822eef8c73",
+          "title": "A Recent Survey of Vision Transformers for Medical Image Segmentation",
+          "publicationYear": 2025,
+          "journalName": "IEEE Access",
+          "citationCount": 150
+        },
+        {
+          "id": "ed229d97-e217-4a2e-bc65-ad7a942dc372",
+          "title": "Multi-Modal Medical Image Segmentation using Vision Transformers (ViTs)",
+          "publicationYear": 2025,
+          "journalName": "Journal of Biohybrid Systems Engineering",
+          "citationCount": 11
+        },
+        {
+          "id": "aac1304b-1d64-418a-be78-99c204d98c52",
+          "title": "Adapting Pre-trained Vision Transformers from 2D to 3D through Weight Inflation Improves Medical Image Segmentation",
+          "publicationYear": 2022,
+          "journalName": "Proceedings of Machine Learning Research",
+          "citationCount": 17
+        },
+        {
+          "id": "dfab7ece-aea6-4876-b6cb-c35a3a3047c9",
+          "title": "Optimizing Vision Transformers for Medical Image Segmentation",
+          "publicationYear": 2023,
+          "journalName": "IEEE International Conference on Acoustics Speech and Signal Processing",
+          "citationCount": 59
+        },
+        {
+          "id": "0980a7c1-eb17-450f-bedc-581ab63ea1aa",
+          "title": "Vision Transformer based UNet with Multi-Head Attention for Medical Image Segmentation",
+          "publicationYear": 2024,
+          "journalName": "Chinese Control and Decision Conference (CCDC)",
+          "citationCount": 6
+        },
+        {
+          "id": "84627b9a-5369-47aa-8205-c96e7f55bab0",
+          "title": "TransUNet: Transformers Make Strong Encoders for Medical Image Segmentation",
+          "publicationYear": 2021,
+          "journalName": "arXiv",
+          "citationCount": 10819
+        },
+        {
+          "id": "6655ef0f-be2b-40d4-b533-4d118619f2a3",
+          "title": "Computationally-Efficient Vision Transformer for Medical Image Semantic Segmentation Via Dual Pseudo-Label Supervision",
+          "publicationYear": 2022,
+          "journalName": "Proceedings - International Conference on Image Processing",
+          "citationCount": 30
+        },
+        {
+          "id": "d39c84c8-2204-4d91-8796-6bcb1c85b75b",
+          "title": "Integrating Vision Transformers and Autoencoders for Liver Image Segmentation in Medical Imaging",
+          "publicationYear": 2025,
+          "journalName": "International Conference on Artificial Intelligence, Internet and Digital Economy (ICAID)",
+          "citationCount": 2
+        },
+        {
+          "id": "3efc6747-54ee-43b4-9977-462f31c7bc1c",
+          "title": "Vision Transformers in Medical Imaging: A Review",
+          "publicationYear": 2022,
+          "journalName": "arXiv",
+          "citationCount": 141
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "8730cb92-614f-41cc-b574-71a0e782b44f",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:57:06.491Z",
+      "probe": {
+        "topicA": "Vision Transformers",
+        "topicB": "inductive bias"
+      },
+      "intersectionCount": 5,
+      "parentCounts": {
+        "a": 60,
+        "b": 6
+      },
+      "parentTrend": {
+        "topic": "Vision Transformers",
+        "growthRatePct": 23.6,
+        "cagrPct": 23.6,
+        "slope": 3.36
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.25298664792691494,
+        "ratio": 19.76388888888889,
+        "pValue": 0.9999997067123225,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 1423,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does the integration of convolutional inductive biases into Vision Transformer architectures improve segmentation accuracy for small-scale medical datasets compared to standard ViT models?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "segmentation accuracy",
+        "comparison": "standard ViT models",
+        "population": "medical datasets",
+        "intervention": "convolutional inductive biases"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    }
+  ]
+}

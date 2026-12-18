@@ -391,7 +391,7 @@ export function ForumAuthorPopover({
             <div className="forum-user-card-identity min-w-0">
               <h2><Link to={profilePath} onClick={closeCard} className="hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{title}</Link></h2>
               {profile?.publicHandle || author.publicHandle ? <p className="mt-0.5 truncate text-sm text-muted-foreground">@{profile?.publicHandle ?? author.publicHandle}</p> : null}
-              <div className="mt-1"><AcademicIdentitySummary identity={identity} /></div>
+              <div className="mt-1"><AcademicIdentitySummary identity={identity} interactiveVerification={false} /></div>
             </div>
             {onFilterPosts ? <Button type="button" size="sm" variant="outline" className="forum-user-card-topic-filter h-8 gap-1.5 rounded-full" onClick={() => { closeCard(); onFilterPosts(); }}><Filter aria-hidden="true" className="h-3.5 w-3.5" />{authorTopicPostCount !== undefined ? `${authorTopicPostCount} ` : ""}{t("Posts in this topic")}</Button> : null}
           </div>

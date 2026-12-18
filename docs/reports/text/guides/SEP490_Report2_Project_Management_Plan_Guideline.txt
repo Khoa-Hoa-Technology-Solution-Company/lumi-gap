@@ -1,0 +1,138 @@
+Capstone Project Report
+Report 2 – Project Management Plan – Guideline
+– SEP490 –
+I. Giới thiệu
+Report 2 là Project Plan theo 29110: nhóm sẽ làm gì, khi nào, ai làm, với nguồn lực nào, và kiểm soát chất lượng ra sao. Report 2 mô tả cách nhóm làm thật; các bản ghi quản lý (tiến độ, biên bản họp, thay đổi, lỗi) nộp dưới dạng link, không điền tay vào report.
+Đi kèm tài liệu này: template SEP490_Report2_Project_Management_Plan_v2.docx để điền, và sample SEP490_Report2_Project_Management_Plan_Sample.docx viết theo ví dụ PRMS. Căn cứ: Project Plan; Progress Status, Meeting Record, Change Request, Correction Register (dạng link).
+# | Section | Mục tiêu
+1 | Project Objectives | Biến mục tiêu dự án ở R1 thành mục tiêu quản lý và mục tiêu chất lượng mà nhóm tự theo dõi.
+2 | Tasks & Estimation | Cho thấy khối lượng công việc vừa với nhóm trong một học kỳ.
+3 | Schedule & Iterations | Cho thấy khi nào có gì chạy được, và mốc nào là cổng.
+4 | Team & Responsibilities | Ai chịu trách nhiệm, ai kiểm tra, cho từng sản phẩm và từng report.
+5 | Resources, Tools & Infrastructure | Cho biết nhóm cần gì để làm và đã có chưa.
+6 | Risks | Nhận diện sớm những gì có thể làm dự án trễ hoặc hỏng, và cách ứng phó.
+7 | Verification & Validation | Mô tả cách nhóm biết một việc đã làm xong và làm đúng: Definition of Done, review, cổng CI.
+8 | AI Usage & Verification Policy | Minh bạch việc dùng AI ngay từ đầu và cam kết cách kiểm chứng đầu ra.
+9 | Version Control Strategy | Cho biết mã nguồn và tài liệu được quản lý phiên bản ra sao, để có thể lấy lại đúng bản đã nộp.
+10 | Deliverables & Delivery Instructions | Cho biết bàn giao cái gì, khi nào, bằng cách nào.
+11 | Project Records | Link tới bản ghi tiến độ, biên bản họp, change request và sổ lỗi lấy từ repo và issue tracker, không điền tay.
+II. Hướng dẫn từng mục
+1. Project Objectives
+Mục tiêu. Biến mục tiêu dự án ở Report 1 thành mục tiêu quản lý và mục tiêu chất lượng mà nhóm tự theo dõi.
+Viết gì. Dẫn lại OBJ-xx của Report 1; thêm mục tiêu chất lượng có ngưỡng, ví dụ tỷ lệ test pass, số lỗi nghiêm trọng còn mở, độ bao phủ BR.
+Cách viết. Mỗi mục tiêu chất lượng ghi nguồn số liệu (CI, issue tracker). Không ghi "100% test pass" nếu chưa biết sẽ có bao nhiêu test.
+Ví dụ.
+QO-02: At release, no open defect of severity Critical or Major; source: issue tracker, label "defect".
+Tham khảo. 29110 (Project Plan); 16326.
+2. Tasks & Estimation
+Mục tiêu. Cho thấy khối lượng công việc vừa với nhóm trong một học kỳ.
+Viết gì. Danh sách task lấy từ Work Packages của Report 1, ước lượng theo feature hoặc theo iteration, phương pháp ước lượng (story point, ngày công, T-shirt size), và tổng so với năng lực nhóm.
+Cách viết. Không bắt buộc bảng man-day cho từng function. Nếu dùng AI hỗ trợ lập trình, nói rõ ước lượng đã tính điều này chưa. Tránh mọi task cùng độ phức tạp và cùng số ngày.
+Ví dụ.
+WF-02 Approval: 21 story points (queue 5, BR checks 8, reminders 3, notifications 5). Team capacity: about 25 points per 2-week iteration.
+Tham khảo. 29110 (Project Plan, task và ước lượng); 16326.
+3. Schedule & Iterations
+Mục tiêu. Cho thấy khi nào có gì chạy được, và mốc nào là cổng.
+Viết gì. Các iteration với ngày bắt đầu, kết thúc và mục tiêu demo; các mốc nộp report theo Student Guide.
+Cách viết. Mục tiêu của mỗi iteration là một thứ demo được ("WF-01 runs end to end"), không phải một pha ("Design phase").
+Vẽ gì. Gantt chart. Vai trò nhấn mạnh: trưởng nhóm và GVHD. Câu hỏi: mỗi iteration giao gì, mốc nào là cổng? Một hình.
+gantt
+  title PRMS iterations
+  dateFormat YYYY-MM-DD
+  section Iterations
+  It1 Requirements and skeleton :it1, 2026-05-04, 14d
+  It2 WF-01 Submit request :it2, after it1, 14d
+  It3 WF-02 Approval :it3, after it2, 14d
+  It4 WF-03 Report and hardening :it4, after it3, 14d
+  section Gates
+  Report 3 submitted :milestone, m1, 2026-05-22, 0d
+  Report 4 and research checkpoint :milestone, m2, 2026-06-05, 0d
+Tham khảo. 29110 (Project Plan, lịch); Student Guide (mốc nộp).
+4. Team & Responsibilities
+Mục tiêu. Ai chịu trách nhiệm, ai kiểm tra, cho từng sản phẩm và từng report.
+Viết gì. Bảng trách nhiệm, ví dụ RACI: dòng là công việc hoặc sản phẩm, cột là thành viên.
+Cách viết. Mỗi dòng chỉ một người chịu trách nhiệm chính. Người review khác người làm.
+Tham khảo. 29110 (Project Plan, thành phần nhóm và vai trò).
+5. Resources, Tools & Infrastructure
+Mục tiêu. Cho biết nhóm cần gì để làm và đã có chưa.
+Viết gì. Bảng Category · Tool or resource · Purpose · Version or plan: IDE, repo, CI, issue tracker, nơi triển khai, thiết bị, GPU nếu có, và công cụ AI.
+Cách viết. Chỉ ghi thứ dùng thật. Công cụ AI ghi tên và mục đích, ví dụ "code assistant for unit test drafts".
+Tham khảo. 29110 (Project Plan, nguồn lực).
+6. Risks
+Mục tiêu. Nhận diện sớm những gì có thể làm dự án trễ hoặc hỏng, và cách ứng phó.
+Viết gì. Tối đa 8 rủi ro đặc thù của đề tài, mỗi rủi ro có khả năng xảy ra, tác động, cách giảm, dấu hiệu nhận biết. Có ít nhất một rủi ro do dùng AI.
+Cách viết. Tránh rủi ro chung chung áp cho mọi dự án ("member gets sick"). Cập nhật bảng khi rủi ro xảy ra hoặc đóng lại.
+Ví dụ.
+R-04 (AI): Generated unit tests only assert that code runs, not that BR-02 holds. Likelihood: high. Impact: defects reach acceptance testing. Mitigation: every BR has at least one hand-reviewed test (see Report 5 coverage matrix). Signal: BR coverage below 100% at iteration end.
+Tham khảo. 29110 (Project Plan, nhận diện rủi ro); ISO 21502.
+7. Verification & Validation
+Mục tiêu. Mô tả cách nhóm biết một việc đã làm xong và làm đúng.
+Viết gì.
+Definition of Done cho một task hoặc một feature.
+Quy tắc review: ai review, review cái gì, điều kiện để merge.
+Cổng tự động trong CI: build, test, lint.
+Lịch review tài liệu với GVHD và demo cuối mỗi iteration.
+Cách viết. Mô tả cách nhóm đang làm thật, không chép định nghĩa Scrum hoặc waterfall. Nếu quy trình thay đổi giữa kỳ, cập nhật mục này.
+Ví dụ.
+Definition of Done: code merged through a reviewed pull request; CI green; every BR touched by the change has a passing test; the feature is shown in the iteration demo.
+flowchart LR
+  subgraph Dev[Developer]
+    A[Pick issue] --> B[Write code with AI assistant]
+    B --> C[Review AI output and write tests]
+    C --> D[Open pull request]
+  end
+  subgraph Rev[Reviewer]
+    E[Review code and tests]
+  end
+  subgraph CI[CI pipeline]
+    F{Build and tests pass?}
+  end
+  subgraph Sup[Supervisor]
+    G[Iteration demo review]
+  end
+  D --> E --> F
+  F -- no --> B
+  F -- yes --> H[Merge to main] --> G
+Tham khảo. 29110 (Project Plan, task kiểm chứng và review; Verification Results).
+8. AI Usage & Verification Policy
+Mục tiêu. Minh bạch việc dùng AI ngay từ đầu và cam kết cách kiểm chứng đầu ra.
+Viết gì. Bảng Hoạt động · Công cụ AI · Được dùng để làm gì · Ai kiểm chứng · Kiểm chứng bằng cách nào. Thêm danh sách việc nhóm quyết định không dùng AI.
+Cách viết. Cụ thể theo hoạt động: viết yêu cầu, vẽ diagram, sinh code, sinh test, viết tài liệu. Kiểm chứng phải là một hành động có dấu vết (PR review, test, đối chiếu nguồn), không phải "members check carefully".
+Ví dụ.
+Test generation – code assistant drafts unit tests – reviewer checks each test asserts a BR or an acceptance criterion; tests without such an assertion are deleted. Not used: literature review summaries; every cited paper is read by a member.
+Tham khảo. Yêu cầu của học phần; ISO/IEC 5338 ở mức nguyên tắc; tab Tổng quan mục 3.
+9. Version Control Strategy
+Mục tiêu. Cho biết mã nguồn và tài liệu được quản lý phiên bản ra sao, để có thể lấy lại đúng bản đã nộp.
+Viết gì. Repo và cấu trúc thư mục, chiến lược nhánh, quy tắc commit, bảo vệ nhánh chính, cách gắn tag cho mỗi lần nộp report, nơi lưu tài liệu và nguồn diagram, cách sao lưu.
+Cách viết. Ngắn, dạng danh sách. Ghi tên nhánh và tag thật.
+Ví dụ.
+Branches: main (protected, merge by reviewed PR only), feature/<issue-id>. Tags: r3-submitted, r4-submitted, release-1.0. Diagram sources in /docs/diagrams as Mermaid files.
+Tham khảo. 29110 (Project Plan, chiến lược quản lý phiên bản; Project Repository).
+10. Deliverables & Delivery Instructions
+Mục tiêu. Cho biết bàn giao cái gì, khi nào, bằng cách nào.
+Viết gì. Bảng Deliverable · Due · Format · Delivery channel, gồm 7 reports, bản phát hành phần mềm, slide và video demo dự phòng.
+Cách viết. Khớp với Report 1 mục 7 và mốc trong Student Guide.
+Tham khảo. 29110 (Project Plan, hướng dẫn bàn giao).
+11. Progress Status Records (sinh từ mã nguồn hoặc công cụ)
+Viết gì. Link tới issue board, burndown hoặc report tuần do công cụ sinh ra. Không chép nội dung vào report. Tham khảo. 29110 (Progress Status Record).
+12. Meeting Records (sinh từ mã nguồn hoặc công cụ)
+Viết gì. Link thư mục biên bản họp với GVHD. Mỗi biên bản có ngày, người dự, quyết định, việc cần làm và người phụ trách. Tham khảo. 29110 (Meeting Record).
+13. Change Requests & Correction Register (sinh từ mã nguồn hoặc công cụ)
+Viết gì. Link issue tracker, lọc theo nhãn change và defect. Thay đổi lớn về phạm vi còn phải ghi ở Report 1 mục 10. Tham khảo. 29110 (Change Request, Correction Register).
+III. Trước khi nộp
+Rà lại report theo checklist dưới đây trước mỗi lần nộp. Trang SEP490 (phần Reports) có nút copy prompt chứa checklist này để rà soát bằng công cụ AI; kết quả của AI chỉ là gợi ý, người chịu trách nhiệm vẫn tự kiểm tra từng mục.
+Mục 1: dẫn lại OBJ-xx của Report 1; mỗi mục tiêu chất lượng có ngưỡng và nguồn số liệu (CI, issue tracker).
+Mục 2: task lấy từ Work Packages của Report 1, có phương pháp ước lượng và tổng so với năng lực nhóm.
+Mục 3: mỗi iteration có ngày bắt đầu, kết thúc và mục tiêu demo được, không phải một pha; Gantt chart có các mốc nộp report.
+Mục 4: mỗi dòng có đúng một người chịu trách nhiệm chính; người review khác người làm.
+Mục 5: chỉ ghi công cụ và tài nguyên dùng thật; công cụ AI ghi tên và mục đích.
+Mục 6: tối đa 8 rủi ro đặc thù của đề tài, mỗi rủi ro có khả năng xảy ra, tác động, cách giảm và dấu hiệu nhận biết; có ít nhất một rủi ro do dùng AI.
+Mục 7: Definition of Done, quy tắc review và cổng CI mô tả cách nhóm đang làm thật.
+Mục 8: bảng dùng AI theo từng hoạt động, mỗi dòng có người kiểm chứng và cách kiểm chứng để lại dấu vết; có danh sách việc không dùng AI.
+Mục 9: tên nhánh, quy tắc bảo vệ nhánh chính và tag cho mỗi lần nộp là tên thật trong repo.
+Mục 10 khớp Report 1 mục 7 và mốc trong Student Guide; mục 11 là link tới bản ghi do công cụ sinh, không điền tay.
+Đã xóa toàn bộ hướng dẫn màu xanh và các dòng <<Sample>> của template.
+Record of Changes ghi lại thay đổi của lần nộp này.
+Mã định danh (PB, OBJ, WF, BR, UC, FR, NFR, UI, ADR, TC) khớp với các reports trước.
+Mỗi hình và bảng có số, chú thích; diagram dùng đúng ký pháp đã học và nguồn lưu trong repo.
+Việc dùng AI đã khai báo theo chính sách ở Report 2 mục 8.

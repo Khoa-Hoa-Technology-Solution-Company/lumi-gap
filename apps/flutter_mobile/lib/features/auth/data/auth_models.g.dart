@@ -21,6 +21,14 @@ _User _$UserFromJson(Map<String, dynamic> json) => _User(
       ?.map((e) => e as String)
       .toList(),
   points: (json['points'] as num?)?.toInt() ?? 0,
+  emailVerifiedAt: json['emailVerifiedAt'] == null
+      ? null
+      : DateTime.parse(json['emailVerifiedAt'] as String),
+  hasPasswordLogin:
+      readHasPasswordLogin(json, 'hasPasswordLogin') as bool? ?? true,
+  systemRole: json['systemRole'] as String?,
+  onboardingCompleted:
+      readOnboardingCompleted(json, 'onboardingCompleted') as bool?,
 );
 
 Map<String, dynamic> _$UserToJson(_User instance) => <String, dynamic>{
@@ -34,6 +42,10 @@ Map<String, dynamic> _$UserToJson(_User instance) => <String, dynamic>{
   'institution': instance.institution,
   'researchInterests': instance.researchInterests,
   'points': instance.points,
+  'emailVerifiedAt': instance.emailVerifiedAt?.toIso8601String(),
+  'hasPasswordLogin': instance.hasPasswordLogin,
+  'systemRole': instance.systemRole,
+  'onboardingCompleted': instance.onboardingCompleted,
 };
 
 const _$UserRoleEnumMap = {
@@ -88,6 +100,7 @@ _RegisterRequest _$RegisterRequestFromJson(Map<String, dynamic> json) =>
       email: json['email'] as String,
       password: json['password'] as String,
       fullName: json['fullName'] as String,
+      invitationToken: json['invitationToken'] as String?,
     );
 
 Map<String, dynamic> _$RegisterRequestToJson(_RegisterRequest instance) =>
@@ -95,4 +108,5 @@ Map<String, dynamic> _$RegisterRequestToJson(_RegisterRequest instance) =>
       'email': instance.email,
       'password': instance.password,
       'fullName': instance.fullName,
+      'invitationToken': ?instance.invitationToken,
     };

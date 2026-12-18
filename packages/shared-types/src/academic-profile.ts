@@ -65,6 +65,8 @@ export type AcademicReviewType =
 
 export interface AcademicAffiliation {
   institutionId?: string;
+  /** Stable canonical institution slug (institutions.slug); presentation-only branding key. */
+  institutionSlug?: string;
   hostInstitution?: boolean;
   programId?: string;
   programName?: string;
@@ -91,6 +93,12 @@ export interface AcademicProfilePrivacy {
   orcid: ProfileFieldVisibility;
   researchInterests: ProfileFieldVisibility;
   expertise: ProfileFieldVisibility;
+}
+
+/** Public-safe proof of institutional email ownership, not enrollment or employment. */
+export interface InstitutionalEmailVerification {
+  institutionId: string;
+  institutionName: string;
 }
 
 export interface AcademicProfileDiscoverability {
@@ -120,13 +128,34 @@ export interface LecturerVerificationSubmitInput {
   supplementsRequestId?: string;
   expectedReviewedAt?: ISODateString;
 }
+export type LecturerCheckOutcome = "UNCHECKED" | "CONFIRMED" | "MISMATCH";
+export type LecturerEvidenceReviewStatus = "UNCHECKED" | "OFFICIAL" | "REFERENCE" | "INCONCLUSIVE" | "INVALID";
+export interface LecturerPublicReviewOutcome {
+  identityStatus: LecturerCheckOutcome;
+  positionStatus: LecturerCheckOutcome;
+  officialSourceIds?: string[];
+}
+export interface AdminVerificationReviewClaim {
+  reviewerId: string;
+  reviewerName: string;
+  claimedAt: ISODateString;
+  expiresAt: ISODateString;
+  isSelf: boolean;
+}
+export interface AdminVerificationReviewClaimResult {
+  acquired: boolean;
+  requestStatus: VerificationStatus;
+  revision: number;
+  claim: AdminVerificationReviewClaim | null;
+}
 export type LecturerTrackingAction = "START" | "SUPPLEMENT" | "NEW_REQUEST" | "MENTORING_SETTINGS" | "WORKSPACE";
 export interface LecturerTrackingRequest {
   id: string; previousRequestId?: string; revision: number; status: VerificationStatus;
   institutionId?: string; institutionName: string; position: string; verificationMethod?: string;
   submittedAt: ISODateString; reviewedAt?: ISODateString; invalidatedAt?: ISODateString; supersededAt?: ISODateString;
   applicantMessage?: string;
-  evidence: Array<{ id: string; type: string; sourceKind: string; displayName: string; reference?: string; mimeType?: string; isAvailable: boolean; submittedAt: ISODateString; previousSourceId?: string; replaced: boolean; additionalExplanation?: string }>;
+  reviewOutcome?: { identityStatus: LecturerCheckOutcome; positionStatus: LecturerCheckOutcome };
+  evidence: Array<{ id: string; type: string; sourceKind: string; displayName: string; reference?: string; mimeType?: string; isAvailable: boolean; submittedAt: ISODateString; previousSourceId?: string; replaced: boolean; additionalExplanation?: string; reviewStatus?: LecturerEvidenceReviewStatus }>;
 }
 export interface LecturerVerificationTracking {
   status: VerificationStatus; academicRole: AcademicRole; accountEmailVerified: boolean;
@@ -154,11 +183,32 @@ export interface LecturerReviewChecklist {
   identityBound?: boolean; independentEvidence?: boolean;
 }
 export interface AcademicVerificationDecision {
+  assessment?: LecturerApprovalAssessment;
+  reviewOutcome?: LecturerPublicReviewOutcome;
+  expectedRevision?: number;
   identityBindingMethod?: "INSTITUTION_CONTACT" | "TRUSTED_INSTITUTION_RECORD";
   identityBindingReference?: string;
-  decision: "approve" | "reject" | "more_info"; reason?: string; note?: string; method?: string;
+  decision: "approve" | "reject" | "more_info"; reason?: string; note?: string; applicantMessage?: string; method?: string;
   checklist?: LecturerReviewChecklist;
   evidenceChecks?: Array<{ id: string; status: AcademicVerificationSource["status"]; note?: string; institutionDomainConfirmed?: boolean }>;
+}
+
+/** Admin judgments about the exact submitted claim, not a general KYC checklist. */
+export interface LecturerApprovalAssessment {
+  institutionSourceIds: string[];
+  applicantLink: "VERIFIED_INSTITUTIONAL_MAILBOX" | "EXISTING_TRUSTED_EVIDENCE" | "TRUSTED_INSTITUTION_RECORD" | "INSTITUTION_CONTACT";
+  linkageSourceId?: string;
+  linkageReference?: string;
+  applicantLinked: boolean;
+  currentLecturerClaimSupported: boolean;
+  noMaterialContradiction: boolean;
+  rationale: string;
+}
+export interface LecturerApprovalPolicyResult {
+  eligible: boolean;
+  blockers: Array<{ code: string; sourceId?: string }>;
+  technicalChecks: Array<{ code: string; passed: boolean }>;
+  existingLinkageEvidence?: Array<{ id: string; type: string }>;
 }
 export interface AcademicVerificationRequest {
   previousRequestId?: string; revision?: number; invalidatedAt?: ISODateString; supersededAt?: ISODateString;
@@ -182,8 +232,10 @@ export interface AcademicVerificationRequest {
 }
 
 export interface AdminAcademicVerificationItem {
+  accountActive?: boolean;
   accountEmail?: string;
   accountEmailVerified?: boolean;
+  activeReview?: AdminVerificationReviewClaim | null;
   profile: AcademicProfile;
   request: AcademicVerificationRequest;
   history: AcademicVerificationRequest[];
@@ -231,14 +283,41 @@ export interface AcademicIdentityLink {
   updatedAt: ISODateString;
 }
 
+export type OrcidEnvironment = "sandbox" | "production";
+
+export interface OrcidConnectionStatus {
+  configured: boolean;
+  environment: OrcidEnvironment;
+  connected: boolean;
+  link: AcademicIdentityLink | null;
+}
+
+export interface OrcidConnectStartResponse {
+  url: string;
+  state: string;
+}
+
+export interface OrcidConnectCompleteResponse {
+  link: AcademicIdentityLink;
+  returnTo: string;
+}
+
 export interface AcademicAvailability<T extends string> {
   enabled: boolean;
   types: T[];
   preferredTopics: string[];
+  preferredTopicIds?: string[];
+  preferredRoles?: ("PRIMARY" | "SECONDARY")[];
+  expectedFrequency?: string;
+  expectedDuration?: string;
+  communicationMode?: string;
+  requestedEnabled?: boolean;
   note?: string;
   updatedAt?: ISODateString;
   acceptedFields?: string[];
   maximumActiveReviews?: number;
+  maxActiveProjects?: number | null;
+  externalGroupCount?: number | null;
   preferredReviewWorkload?: string;
   temporarilyUnavailableUntil?: ISODateString;
   autoRecommendationEnabled?: boolean;
@@ -263,6 +342,210 @@ export interface AcademicFeaturedWork extends AcademicFeaturedWorkInput {
   canonical: boolean;
   href?: string;
   visibility?: "PUBLIC" | "RESTRICTED";
+}
+
+export type ProfileProjectRole = "OWNER" | "MEMBER" | "COLLABORATOR" | "FORMER_MEMBER" | "MENTOR" | "FORMER_MENTOR";
+
+export interface ProfilePortfolioProject {
+  projectId: string;
+  title: string;
+  role: ProfileProjectRole;
+  description?: string;
+  researchField?: string;
+  status: string;
+  visibility: "PUBLIC" | "PUBLIC_SUMMARY" | "PRIVATE";
+  joinedAt?: ISODateString;
+  leftAt?: ISODateString;
+  createdAt?: ISODateString;
+  completedAt?: ISODateString;
+  topics?: string[];
+  teamCounts?: import("./project.js").PublicProjectTeamCounts;
+  workspaceResults?: { publications: number; outputs: number };
+  members?: { name: string; href?: string; role?: ProfileProjectRole }[];
+  mentors?: { name: string; href?: string }[];
+  projectResultsPreview?: { publications: string[]; outputs: string[] };
+  publicProjectHref?: string;
+  canManageProjectVisibility?: boolean;
+  mentorshipStatus?: import("./research-trust.js").MentorshipHistoryStatus;
+  creditRoles?: string[];
+  projectOutputCount?: number;
+  projectPublicationCount?: number;
+  personalOutputCount?: number;
+  personalContributionCount?: number;
+  canShareParticipation?: boolean;
+  sharingParticipation?: boolean;
+  href?: string;
+}
+
+export interface ProfilePortfolioContribution {
+  id: string;
+  projectId: string;
+  projectTitle: string;
+  title: string;
+  description: string;
+  roles: string[];
+  category: string;
+  workDate: ISODateString;
+  confirmedAt?: ISODateString;
+  visibility: "PUBLIC" | "PRIVATE";
+}
+
+export interface MentorPublicProjectItem {
+  projectId: string;
+  title: string;
+  researchField?: string;
+  mentorRole: string;
+  stage: string;
+  mentorshipStatus: import("./research-trust.js").MentorshipHistoryStatus;
+  publicationStatus?: string | null;
+  updatedAt: ISODateString;
+}
+
+export interface MentorPublicActivitySummary {
+  acceptingNew: boolean;
+  capacityReached?: boolean;
+  activeProjectCount: number;
+  maxActiveProjects: number | null;
+  remainingSlots: number | null;
+  externalGroupCount: number | null;
+  completedMentorshipCount: number;
+  endedMentorshipCount: number;
+  privateActiveCount: number;
+  updatedAt?: ISODateString;
+  currentProjects: MentorPublicProjectItem[];
+}
+
+export interface ProfilePortfolio {
+  counts?: { publications: number; projects: number; outputs: number; contributions: number };
+  page?: number;
+  pageSize?: number;
+  publications?: import("./project.js").ResearchPortfolioPublication[];
+  publicationReferences?: import("./project.js").ResearchPortfolioPublication[];
+  publicationReferenceCount?: number;
+  outputs?: (import("./project.js").PublicResearchOutput & { projectId: string; projectTitle: string; projectHref?: string })[];
+  projects: ProfilePortfolioProject[];
+  contributions: ProfilePortfolioContribution[];
+  mentoringActivity?: MentorPublicActivitySummary;
+}
+
+export interface NormalizedResearchExpertise {
+  researchAreas: string[];
+  skills: string[];
+  researchMethods: string[];
+}
+
+const KNOWN_RESEARCH_METHOD_TERMS = new Set([
+  "research methods",
+  "research methodology",
+  "systematic review",
+  "systematic literature review",
+  "literature screening",
+  "evidence extraction",
+  "experimental design",
+  "experimental research",
+  "survey design",
+  "survey research",
+  "qualitative analysis",
+  "qualitative coding",
+  "qualitative research",
+  "quantitative analysis",
+  "quantitative research",
+  "mixed methods",
+  "case study",
+  "statistical analysis",
+  "interview analysis",
+  "archival research",
+  "laboratory techniques",
+  "meta-analysis",
+  "meta analysis",
+  "ablation study",
+  "user study",
+  "thiết kế thí nghiệm",
+  "phương pháp nghiên cứu",
+  "phân tích định tính",
+  "phân tích định lượng",
+  "phân tích thống kê",
+  "tổng quan hệ thống",
+  "nghiên cứu khảo sát",
+  "nghiên cứu thực nghiệm",
+  "nghiên cứu tình huống",
+]);
+
+export function dedupeAcademicTerms(values: ReadonlyArray<string | null | undefined>, max = 40): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of values) {
+    if (typeof raw !== "string") continue;
+    const clean = raw.normalize("NFKC").trim().replace(/\s+/g, " ");
+    if (!clean) continue;
+    const key = clean.toLocaleLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(clean);
+    if (result.length >= max) break;
+  }
+  return result;
+}
+
+export function isKnownResearchMethodTerm(term: string): boolean {
+  const key = term.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase();
+  return KNOWN_RESEARCH_METHOD_TERMS.has(key);
+}
+
+/**
+ * Canonical 3-group presentation & deduplication across legacy fields
+ * (expertiseAreas, researchSpecializations, researchInterests, skills, researchMethods, researchClassification).
+ * Preserves every unique user term without cross-language guessing or silent deletion.
+ */
+export function normalizeAcademicExpertise(input: {
+  expertiseAreas?: ReadonlyArray<string>;
+  researchSpecializations?: ReadonlyArray<string>;
+  researchInterests?: ReadonlyArray<string>;
+  skills?: ReadonlyArray<string>;
+  researchMethods?: ReadonlyArray<string>;
+  researchKeywords?: ReadonlyArray<string>;
+  classificationNodeNames?: ReadonlyArray<string>;
+  classificationSkillLabels?: ReadonlyArray<string>;
+}): NormalizedResearchExpertise {
+  const explicitMethods = dedupeAcademicTerms(input.researchMethods ?? [], 30);
+  const rawSkills = dedupeAcademicTerms([...(input.skills ?? []), ...(input.classificationSkillLabels ?? [])], 40);
+  const rawAreas = dedupeAcademicTerms([
+    ...(input.expertiseAreas ?? []),
+    ...(input.researchSpecializations ?? []),
+    ...(input.classificationNodeNames ?? []),
+    ...(input.researchInterests ?? []),
+  ], 40);
+
+  // 1. Methods: explicit researchMethods + known method terms extracted from legacy skills/areas
+  const methodsFromLegacy = [...rawSkills, ...rawAreas].filter(isKnownResearchMethodTerm);
+  const researchMethods = dedupeAcademicTerms([...explicitMethods, ...methodsFromLegacy], 30);
+  const methodKeys = new Set(researchMethods.map(item => item.toLocaleLowerCase()));
+
+  // 2. Skills: technical/domain skills excluding terms already placed in Methods
+  const skills = rawSkills.filter(item => !methodKeys.has(item.toLocaleLowerCase()));
+  const skillKeys = new Set(skills.map(item => item.toLocaleLowerCase()));
+
+  // 3. Research Areas: research topics/fields excluding duplicates already in Skills or Methods
+  const researchAreas = rawAreas.filter(item => {
+    const key = item.toLocaleLowerCase();
+    return !methodKeys.has(key) && !skillKeys.has(key);
+  });
+
+  // Preserve any unique legacy keyword that didn't appear in areas/skills/methods
+  const allKeys = new Set([
+    ...researchAreas.map(item => item.toLocaleLowerCase()),
+    ...skills.map(item => item.toLocaleLowerCase()),
+    ...researchMethods.map(item => item.toLocaleLowerCase()),
+  ]);
+  for (const kw of dedupeAcademicTerms(input.researchKeywords ?? [], 40)) {
+    const key = kw.toLocaleLowerCase();
+    if (allKeys.has(key)) continue;
+    allKeys.add(key);
+    if (isKnownResearchMethodTerm(kw)) researchMethods.push(kw);
+    else researchAreas.push(kw);
+  }
+
+  return { researchAreas, skills, researchMethods };
 }
 
 export type VerificationEvidenceType =
@@ -308,6 +591,12 @@ export interface LecturerVerificationPolicyResult {
 }
 
 export interface InstitutionalEmailVerificationStatus {
+  pending?: boolean;
+  expiresAt?: ISODateString;
+  resendAt?: ISODateString;
+  selectedInstitutionId?: string;
+  matchesSelectedInstitution?: boolean;
+  canRemove?: boolean;
   email?: string;
   verified: boolean;
   verifiedAt?: ISODateString;
@@ -321,6 +610,9 @@ export interface InstitutionalEmailVerificationStatus {
 }
 
 export interface AcademicProfile {
+  /** Owner/Admin only. Never included in public profiles or discovery cards. */
+  academicSafety?: { restricted: true; caseId: string };
+  institutionalEmailVerification?: InstitutionalEmailVerification;
   id: string;
   userId: string;
   points: number;
@@ -358,11 +650,17 @@ export interface AcademicProfile {
   institutionalEmail?: string;
   researchInterests: string[];
   expertiseAreas: string[];
+  researchClassification?: import("./research-classification.js").ResearchClassification;
+  researchSpecializations?: string[];
   skills: string[];
+  researchMethods?: string[];
   researchKeywords: string[];
   externalIdentities: AcademicExternalIdentity[];
   academicIdentityLinks: AcademicIdentityLink[];
   featuredWorks: AcademicFeaturedWork[];
+  orcidImportedRecords?: OrcidImportedRecordView[];
+  orcidSync?: OrcidSyncStatusView | null;
+  portfolio?: ProfilePortfolio;
   supportAvailability: AcademicAvailability<ResearchSupportType>;
   reviewAvailability: AcademicAvailability<AcademicReviewType>;
   verificationStatus: AcademicVerificationStatus;
@@ -384,9 +682,11 @@ export interface AcademicProfile {
 
 export interface PublicAcademicProfile extends Omit<
   AcademicProfile,
-  "id" | "institutionalEmail" | "displayNamePolicy" | "verification" | "verificationEvidence" | "verificationRequests" | "profileHistory" | "privacy" | "affiliation" | "affiliationHistory" | "reviewAvailability"
+  "id" | "academicSafety" | "institutionalEmail" | "displayNamePolicy" | "verification" | "verificationEvidence" | "verificationRequests" | "profileHistory" | "privacy" | "affiliation" | "affiliationHistory" | "reviewAvailability"
 > {
   affiliation: PublicAcademicAffiliation;
+  ownerPublicPreview?: boolean;
+  previewNotice?: "PRIVATE" | "MEMBERS_ONLY";
   reviewAvailability: Omit<
     AcademicAvailability<AcademicReviewType>,
     "maximumActiveReviews" | "preferredReviewWorkload" | "temporarilyUnavailableUntil" | "autoRecommendationEnabled"
@@ -394,6 +694,7 @@ export interface PublicAcademicProfile extends Omit<
 }
 
 export interface CompactAcademicProfile {
+  institutionalEmailVerification?: InstitutionalEmailVerification;
   userId: string;
   publicHandle?: string;
   displayName: string;
@@ -471,7 +772,10 @@ export interface UpdateAcademicProfileDetailsRequest {
   };
   researchInterests?: string[];
   expertiseAreas?: string[];
+  researchClassification?: import("./research-classification.js").ResearchClassificationInput;
+  researchSpecializations?: string[];
   skills?: string[];
+  researchMethods?: string[];
   researchKeywords?: string[];
   externalIdentities?: Array<{
     provider: ExternalIdentityProvider;
@@ -496,4 +800,221 @@ export interface AcademicVerificationListResponse {
 export interface LecturerDirectoryResponse {
   data: CompactAcademicProfile[];
   meta: { page: number; pageSize: number; total: number; totalPages: number };
+}
+
+/** Account ownership only; never lecturer, institution, or expertise verification. */
+export interface OrcidConnectionAvailability {
+  configured: boolean;
+  environment: "SANDBOX" | "PRODUCTION";
+}
+
+export interface OrcidOwnershipConflict {
+  reason: "ORCID_ALREADY_LINKED";
+  orcid: string;
+  environment: "SANDBOX" | "PRODUCTION";
+}
+
+export type OrcidRecordType = "WORK" | "EDUCATION" | "EMPLOYMENT" | "KEYWORD" | "URL" | "BIOGRAPHY";
+export type OrcidAssertionOrigin = "ORCID_RECORD_HOLDER" | "ORGANIZATION_ASSERTED" | "EXTERNAL_SOURCE";
+export type OrcidReconciliationStatus =
+  | "IMPORTED_FROM_ORCID"
+  | "MATCHED_LUMIGAP_PAPER"
+  | "MATCHED_OPENALEX"
+  | "UNMATCHED_EXTERNAL"
+  | "CONFLICTING_METADATA"
+  | "USER_CONFIRMED";
+export type OrcidSyncStatusKind =
+  | "NEVER_SYNCED"
+  | "SYNCING"
+  | "SYNCED"
+  | "PARTIAL"
+  | "ERROR"
+  | "DISCONNECTED";
+
+export interface OrcidExternalIdentifier {
+  type: string;
+  value: string;
+  url?: string;
+  relationship?: "SELF" | "PART_OF" | "VERSION_OF" | "FUNDED_BY" | string;
+}
+
+export interface OrcidImportedRecordView {
+  id: string;
+  orcid: string;
+  environment: "PRODUCTION" | "SANDBOX";
+  recordType: OrcidRecordType;
+  sourceKey: string;
+  putCode?: string;
+  title?: string;
+  subtitle?: string;
+  organizationName?: string;
+  departmentName?: string;
+  roleTitle?: string;
+  publicationYear?: number;
+  startYear?: number;
+  startMonth?: number;
+  endYear?: number;
+  endMonth?: number;
+  workType?: string;
+  isPreprint: boolean;
+  journalTitle?: string;
+  doi?: string;
+  externalIds: OrcidExternalIdentifier[];
+  url?: string;
+  sourceName?: string;
+  assertionOrigin: OrcidAssertionOrigin;
+  reconciliationStatus: OrcidReconciliationStatus;
+  matchedPaperId?: string;
+  matchedPaperTitle?: string;
+  matchedOpenAlexId?: string;
+  reconciliationNote?: string;
+  visibility: AcademicIdentityVisibility;
+  withdrawnAt?: ISODateString;
+  lastSeenAt: ISODateString;
+  importedAt: ISODateString;
+}
+
+export interface OrcidSyncStatusView {
+  connected: boolean;
+  orcid?: string;
+  profileUrl?: string;
+  environment: "PRODUCTION" | "SANDBOX";
+  status: OrcidSyncStatusKind;
+  lastSyncedAt?: ISODateString;
+  lastAttemptedAt?: ISODateString;
+  lastErrorCode?: string;
+  lastErrorSummary?: string;
+  importedWorksCount: number;
+  importedEducationCount: number;
+  importedEmploymentCount: number;
+  importedKeywordsCount: number;
+  withdrawnCount: number;
+}
+
+export interface OrcidPreviewWorkItem {
+  sourceKey: string;
+  putCode?: string;
+  title: string;
+  publicationYear?: number;
+  workType?: string;
+  isPreprint: boolean;
+  journalTitle?: string;
+  doi?: string;
+  externalIds: OrcidExternalIdentifier[];
+  url?: string;
+  sourceName?: string;
+  assertionOrigin: OrcidAssertionOrigin;
+  reconciliationStatus: OrcidReconciliationStatus;
+  matchedPaperId?: string;
+  matchedPaperTitle?: string;
+  matchedOpenAlexId?: string;
+  reconciliationNote?: string;
+  alreadyImported: boolean;
+  previouslyRemovedByUser: boolean;
+}
+
+export interface OrcidPreviewAffiliationItem {
+  sourceKey: string;
+  putCode?: string;
+  recordType: "EDUCATION" | "EMPLOYMENT";
+  organizationName: string;
+  departmentName?: string;
+  roleTitle?: string;
+  startYear?: number;
+  startMonth?: number;
+  endYear?: number;
+  endMonth?: number;
+  sourceName?: string;
+  assertionOrigin: OrcidAssertionOrigin;
+  alreadyImported: boolean;
+  previouslyRemovedByUser: boolean;
+}
+
+export interface OrcidPreviewKeywordItem {
+  sourceKey: string;
+  value: string;
+  sourceName?: string;
+  assertionOrigin: OrcidAssertionOrigin;
+  alreadyInProfile: boolean;
+}
+
+export interface OrcidPreviewWebsiteItem {
+  sourceKey: string;
+  name?: string;
+  url: string;
+  sourceName?: string;
+  assertionOrigin: OrcidAssertionOrigin;
+  alreadyImported: boolean;
+}
+
+export interface OrcidImportPreviewResponse {
+  previewToken: string;
+  expiresAt: ISODateString;
+  orcid: string;
+  profileUrl: string;
+  environment: "PRODUCTION" | "SANDBOX";
+  fetchedAt: ISODateString;
+  partialWarnings: string[];
+  biography: {
+    available: boolean;
+    value?: string;
+    hasExistingProfileBiography: boolean;
+    existingProfileBiographyPreview?: string;
+  };
+  keywords: OrcidPreviewKeywordItem[];
+  websites: OrcidPreviewWebsiteItem[];
+  educations: OrcidPreviewAffiliationItem[];
+  employments: OrcidPreviewAffiliationItem[];
+  works: OrcidPreviewWorkItem[];
+  summary: {
+    worksCount: number;
+    matchedWorksCount: number;
+    educationsCount: number;
+    employmentsCount: number;
+    keywordsCount: number;
+    websitesCount: number;
+    hasBiography: boolean;
+  };
+  nonCommercialNotice: string;
+}
+
+export interface OrcidImportRequest {
+  previewToken: string;
+  importBiography?: "SKIP" | "KEEP_EXISTING" | "REPLACE";
+  selectedKeywordKeys?: string[];
+  selectedWebsiteKeys?: string[];
+  selectedEducationKeys?: string[];
+  selectedEmploymentKeys?: string[];
+  selectedWorkKeys?: string[];
+  addSelectedWorksToFeatured?: boolean;
+  visibility?: AcademicIdentityVisibility;
+}
+
+export interface OrcidImportResult {
+  orcid: string;
+  environment: "PRODUCTION" | "SANDBOX";
+  importedAt: ISODateString;
+  biographyAction: "SKIPPED" | "KEPT_EXISTING" | "APPLIED";
+  addedInterestsCount: number;
+  importedWebsitesCount: number;
+  importedEducationsCount: number;
+  importedEmploymentsCount: number;
+  importedWorksCount: number;
+  featuredWorksAddedCount: number;
+  syncStatus: OrcidSyncStatusView;
+}
+
+export interface OrcidRefreshResult {
+  orcid: string;
+  environment: "PRODUCTION" | "SANDBOX";
+  refreshedAt: ISODateString;
+  updatedRecordsCount: number;
+  withdrawnRecordsCount: number;
+  newAvailableCount: number;
+  partialWarnings: string[];
+  syncStatus: OrcidSyncStatusView;
+}
+
+export interface OrcidDisconnectInput {
+  removeImportedRecords?: boolean;
 }

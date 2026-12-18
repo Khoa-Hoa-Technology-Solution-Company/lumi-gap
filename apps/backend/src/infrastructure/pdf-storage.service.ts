@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { env } from "../config/env.js";
-import { cloudinaryPublicUrl, deleteCloudinaryAsset, uploadCloudinaryBuffer } from "./cloudinary-storage.service.js";
+import { cloudinaryPrivateDownloadUrl, deleteCloudinaryAsset, uploadCloudinaryBuffer } from "./cloudinary-storage.service.js";
 
 export type PdfStorageProvider = "local" | "r2" | "cloudinary";
 
@@ -147,9 +147,9 @@ export function createPdfStorageService(options: PdfStorageOptions): PdfStorageS
       },
       async getSignedDownloadUrl(uri, expiresInSeconds = env.R2_SIGNED_URL_TTL_SECONDS) {
         const parsed = parseCloudinaryUri(uri);
-        if (!parsed) return null;
+        if (!parsed?.key || parsed.cloudName !== cloudName) return null;
         if (getSignedUrl) return getSignedUrl(parsed.key, expiresInSeconds);
-        return cloudinaryPublicUrl(parsed.key, { resource_type: "raw", type: "authenticated" });
+        return cloudinaryPrivateDownloadUrl(parsed.key, expiresInSeconds);
       },
       resolveLocalPath() {
         return null;
@@ -257,14 +257,33 @@ function assertR2Config() {
 }
 
 export function createDefaultPdfStorageService(): PdfStorageService {
-  if (env.STORAGE_PROVIDER === "r2") {
-    assertR2Config();
-    return createPdfStorageService({ provider: "r2", bucket: env.R2_BUCKET! });
-  }
-  if (env.STORAGE_PROVIDER === "cloudinary") {
-    return createPdfStorageService({ provider: "cloudinary", cloudName: env.CLOUDINARY_CLOUD_NAME! });
-  }
-  return createPdfStorageService({ provider: "local", uploadsDir: "uploads" });
+  if (env.STORAGE_PROVIDER === "r2") assertR2Config();
+  const local = createPdfStorageService({ provider: "local", uploadsDir: "uploads" });
+  const r2 = env.R2_BUCKET && env.R2_ENDPOINT && env.R2_ACCESS_KEY_ID && env.R2_SECRET_ACCESS_KEY
+    ? createPdfStorageService({ provider: "r2", bucket: env.R2_BUCKET }) : undefined;
+  const cloudinary = env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET
+    ? createPdfStorageService({ provider: "cloudinary", cloudName: env.CLOUDINARY_CLOUD_NAME }) : undefined;
+  const storage = env.STORAGE_PROVIDER === "r2" ? r2! : env.STORAGE_PROVIDER === "cloudinary" ? cloudinary! : local;
+
+  // The URI records where the file was written. The configured provider only selects new writes.
+  const providerFor = (uri: string) => {
+    if (uri.startsWith("/uploads/")) return local;
+    const r2Uri = parseR2Uri(uri);
+    if (r2Uri?.key) return r2;
+    const cloudinaryUri = parseCloudinaryUri(uri);
+    if (cloudinaryUri?.key && cloudinaryUri.cloudName === env.CLOUDINARY_CLOUD_NAME) return cloudinary;
+    return undefined;
+  };
+  return {
+    savePdf: (buffer, originalName) => storage.savePdf(buffer, originalName),
+    resolveLocalPath: (uri) => local.resolveLocalPath(uri),
+    async deletePdf(uri) {
+      await providerFor(uri)?.deletePdf(uri);
+    },
+    async getSignedDownloadUrl(uri, expiresInSeconds) {
+      return await providerFor(uri)?.getSignedDownloadUrl(uri, expiresInSeconds) ?? null;
+    },
+  };
 }
 
 export const pdfStorageService = createDefaultPdfStorageService();

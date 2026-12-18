@@ -72,7 +72,10 @@ export class AiProviderHttpError extends AppError {
   }
 }
 
-export async function providerJson(urlValue: string, apiKey: string, provider: string, body?: unknown): Promise<any> {
+/** How long a provider has to accept the TCP connection, separate from the time it may take to answer. */
+export const PROVIDER_CONNECT_TIMEOUT_MS = 10_000;
+
+export async function providerJson(urlValue: string, apiKey: string, provider: string, body?: unknown, timeoutMs: number = body ? env.AI_PROVIDER_TIMEOUT_MS : 20000, maxBytes = 4 * 1024 * 1024): Promise<any> {
   const originalUrl = new URL(urlValue);
   const url = resolveAiEndpointUrl(urlValue);
   const hostname = url.hostname.replace(/^\[|\]$/g, "");
@@ -93,9 +96,11 @@ export async function providerJson(urlValue: string, apiKey: string, provider: s
       method: payload ? "POST" : "GET",
       headers: { accept: "application/json", ...(payload ? { "content-type": "application/json" } : {}),
         ...(apiKey ? provider === "gemini" ? { "x-goog-api-key": apiKey } : { authorization: `Bearer ${apiKey}` } : {}) },
-      // Pin the validated DNS address so a second lookup cannot redirect credentials into a private network.
+      // Pin the validated DNS addresses so a second lookup cannot redirect credentials into a private network.
+      // Offer all of them: "localhost" resolves to ::1 first, and many local gateways only listen on 127.0.0.1;
+      // Node's default autoSelectFamily then tries the next address when one refuses the connection.
       lookup: (_host, options, callback) => {
-        if (typeof options === "object" && options.all) callback(null, [pinned] as never);
+        if (typeof options === "object" && options.all) callback(null, addresses as never);
         else callback(null, pinned.address, pinned.family);
       },
     }, (res) => {
@@ -103,7 +108,7 @@ export async function providerJson(urlValue: string, apiKey: string, provider: s
       let bytes = 0;
       res.on("data", (chunk: Buffer) => {
         bytes += chunk.length;
-        if (bytes > 4 * 1024 * 1024) req.destroy(new Error("response too large"));
+        if (bytes > maxBytes) req.destroy(new Error("response too large"));
         else chunks.push(chunk);
       });
       res.on("error", () => reject(AppError.serviceUnavailable("AI provider response was interrupted")));
@@ -127,9 +132,21 @@ export async function providerJson(urlValue: string, apiKey: string, provider: s
         catch { reject(AppError.serviceUnavailable("AI provider returned an invalid JSON response")); }
       });
     });
-    const timer = setTimeout(() => req.destroy(new Error("request timed out")), body ? 60000 : 20000);
-    req.on("close", () => clearTimeout(timer));
-    req.on("error", () => reject(AppError.serviceUnavailable("Could not connect to the AI provider. Check the Base URL or try again later.")));
+    let timedOut = false;
+    let connected = false;
+    const timer = setTimeout(() => { timedOut = true; req.destroy(new Error("request timed out")); }, timeoutMs);
+    // A host that is off (a laptop behind a VPN, a stopped gateway) often drops packets instead of refusing them; without
+    // its own limit the connection would wait for the whole answer timeout and look like a slow model.
+    const connectTimer = setTimeout(() => { if (!connected) req.destroy(new Error("connection timed out")); }, Math.min(PROVIDER_CONNECT_TIMEOUT_MS, timeoutMs));
+    req.on("socket", (socket) => {
+      if (!socket.connecting) { connected = true; return; }
+      socket.once("connect", () => { connected = true; });
+    });
+    req.on("close", () => { clearTimeout(timer); clearTimeout(connectTimer); });
+    // A slow answer is not a connection problem: say which one happened.
+    req.on("error", () => reject(timedOut && connected
+      ? AppError.serviceUnavailable(`The AI provider did not answer within ${Math.round(timeoutMs / 1000)} seconds. Try again, choose a faster model, or raise AI_PROVIDER_TIMEOUT_MS.`)
+      : AppError.serviceUnavailable("Could not connect to the AI provider. Check the Base URL or try again later.")));
     req.end(payload);
   });
 }

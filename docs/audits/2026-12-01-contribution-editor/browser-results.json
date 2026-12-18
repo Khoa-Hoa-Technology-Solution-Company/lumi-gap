@@ -1,0 +1,21 @@
+{
+  "passed": [
+    "actual project workspace",
+    "three sections and selected people only",
+    "multiple CRediT roles",
+    "unified task/external/manuscript evidence",
+    "explicit manuscript scope",
+    "1440x900,1280x800,390x844 top middle bottom with visible footer",
+    "mobile dark and no overflow",
+    "failed submit retains draft and roles",
+    "retry submits same ID without another create",
+    "solo server eligibility and SELF_RECORDED",
+    "canonical task activity declaration with explicit roles",
+    "duplicate source returns existing declaration ID"
+  ],
+  "createRequests": 3,
+  "submitRequests": 3,
+  "pageErrors": [],
+  "isolatedDatabase": true,
+  "realEmailSent": false
+}

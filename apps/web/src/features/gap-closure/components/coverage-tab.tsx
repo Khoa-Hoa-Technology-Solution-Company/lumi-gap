@@ -57,7 +57,7 @@ export function CoverageTab() {
             {t("Take a reference list that did not come from the LumiGap search, for example the references of a survey or a list from an expert. We look up every DOI in the LumiGap corpus and in OpenAlex. The DOIs found in neither show how much of the literature the search cannot see (pHat).")}
           </p>
         </div>
-        <form onSubmit={(event) => void submit(event)} className="space-y-4 rounded-2xl border bg-card p-4">
+        <form onSubmit={(event) => void submit(event)} className="space-y-4 rounded-2xl border bg-[hsl(var(--content-bg))] p-4 shadow-glass">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="coverage-topic">{t("Topic")}</Label>

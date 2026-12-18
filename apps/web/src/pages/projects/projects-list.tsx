@@ -5,14 +5,18 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { CreateProjectForm } from "@/features/projects/components/create-project-form";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useProjects, useMyProjectInvitations, useRespondToProjectInvitation } from "@/features/projects/hooks/use-projects";
-import { ArrowDownWideNarrow, CalendarClock, FolderOpen, FolderPlus, MailOpen, Plus, Search, SlidersHorizontal, UserPlus, X } from "lucide-react";
+import { useProjects, useMyProjectInvitations, useRespondToProjectInvitation, useTrashedProjects } from "@/features/projects/hooks/use-projects";
+import { ProjectTrashView } from "@/features/projects/components/project-trash-view";
+import { Link } from "react-router-dom";
+import { ArrowDownWideNarrow, CalendarClock, FolderOpen, FolderPlus, MailOpen, Plus, Search, SlidersHorizontal, Trash2, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import type { IncomingProjectInvitation } from "@trend/shared-types";
 import { useI18n } from "@/i18n";
 import { useAuthStore } from "@/stores/auth-store";
 import { ProjectDirectory } from "@/features/projects/components/project-directory";
 import { ProjectSwitcher } from "@/features/projects/components/project-switcher";
+import { useMentoredProjects } from "@/features/projects/hooks/use-mentored-projects";
+import { MentoredProjectDirectory } from "@/features/projects/components/mentored-project-directory";
 import { ownsProject, PROJECT_STATUSES, PROJECT_STATUS_LABELS, readProjectDirectoryFilters, readProjectSearchFilters, selectDirectoryProjects } from "@/features/projects/utils/project-directory";
 import "@/features/projects/project-workspace.css";
 import "@/features/projects/project-directory.css";
@@ -58,6 +62,7 @@ function ProjectInvitationRow({
         <p className="line-clamp-2 text-sm leading-6 text-muted-foreground">
           {invitation.message || invitation.projectDescription || t("Accepting adds this project to your workspace. Declining removes the invitation from your list.")}
         </p>
+        {invitation.invitedEmail && <p className="break-all text-sm text-muted-foreground">{t("Recipient email")}: <span className="font-medium text-foreground">{invitation.invitedEmail}</span></p>}
         <p className="text-sm text-muted-foreground">
           {t("Invite expires")}: {validExpiry ? <time dateTime={invitation.expiresAt}>{expiry}</time> : expiry}
         </p>
@@ -99,9 +104,13 @@ function ProjectInvitationRow({
   );
 }
 
-export function ProjectsListPage({ compact = false }: { compact?: boolean }) {
+export function ProjectsListPage({ compact = false, invitationsOnly = false, trashOnly = false }: { compact?: boolean; invitationsOnly?: boolean; trashOnly?: boolean }) {
+  const lecturer = useAuthStore(state => state.user?.academicRole === "LECTURER");
+  const { data: trashedProjects = [] } = useTrashedProjects({ enabled: !invitationsOnly });
   const { data: projects, isLoading, isError, isFetching, refetch } = useProjects();
-  const { data: invitations = [], refetch: refetchInvitations } = useMyProjectInvitations();
+  const mentoring = useMentoredProjects(!lecturer && !invitationsOnly);
+  const mentoredProjects = lecturer || mentoring.error ? [] : (mentoring.data ?? []).filter(item => !projects?.some(project => project._id === item.projectId));
+  const { data: invitations = [], isLoading: invitationsLoading, isError: invitationsError, isFetching: invitationsFetching, refetch: refetchInvitations } = useMyProjectInvitations();
   const respondToInvitation = useRespondToProjectInvitation();
   const navigate = useNavigate();
   const { t, language } = useI18n();
@@ -176,58 +185,73 @@ export function ProjectsListPage({ compact = false }: { compact?: boolean }) {
     {filters.search ? <button type="button" aria-label={t("Clear search")} onClick={() => updateFilter("q", "")}><X aria-hidden="true" /></button> : null}
   </div>;
 
+  const invitationSection = invitations.length > 0 && !(compact && searchParams.get("view") === "invitations") ? (
+    <InvitationContainer className="project-directory-invitations" aria-label={t("Project invitations")}>
+      {compact ? <summary><MailOpen aria-hidden="true" />{t("Project invitations")}<span>{number.format(invitations.length)}</span></summary> : <div className="flex items-center gap-3 border-b bg-muted/25 px-4 py-4 sm:px-5">
+        <MailOpen className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <h2 className="text-lg font-semibold">{t("Project invitations")}</h2>
+        <span className="text-sm text-muted-foreground">{number.format(invitations.length)}</span>
+      </div>}
+      <div className="divide-y">{invitations.map(invitation => <ProjectInvitationRow key={invitation.id} invitation={invitation}
+        busyAction={activeInvitationAction?.id === invitation.id ? activeInvitationAction.action : null}
+        onAccept={item => void handleInvitationResponse(item, "accept")} onDecline={item => void handleInvitationResponse(item, "decline")} />)}</div>
+    </InvitationContainer>
+  ) : null;
+
+  if (trashOnly) return <ProjectTrashView />;
+  if (invitationsOnly) return <div className="projects-page project-page-width project-directory-page" data-no-i18n>
+    <header className="project-directory-heading"><h1 className="text-2xl font-semibold">{t("Project invitations")}</h1>
+      <p className="mt-2 text-sm text-muted-foreground">{t("Opening a notification does not accept an invitation. Review the recipient email and accept to join.")}</p>
+    </header>
+    {invitationsLoading ? <p role="status">{t("Loading...")}</p> : invitationsError ? <div role="alert" className="space-y-3">
+      <p>{t("Could not load project invitations.")}</p><Button variant="outline" disabled={invitationsFetching} onClick={() => void refetchInvitations()}>{t("Try again")}</Button>
+    </div> : invitationSection ?? <p className="rounded-xl border p-5 text-muted-foreground">{t("No pending project invitations for this account.")}</p>}
+  </div>;
+
+  const trashLink = (
+    <Button variant={compact ? "ghost" : "outline"} asChild className={compact ? "w-full justify-start px-2.5 text-[13px]" : "gap-2"}>
+      <Link to="/projects?view=trash">
+        <Trash2 className="h-4 w-4" aria-hidden="true" />
+        <span>{t("Trash")}</span>
+        {trashedProjects.length > 0 ? (
+          <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs font-medium">{number.format(trashedProjects.length)}</span>
+        ) : null}
+      </Link>
+    </Button>
+  );
+
   return (
     <div className={compact ? "projects-page project-switcher" : "projects-page project-page-width project-directory-page"} data-no-i18n>
       <header className="project-directory-heading">
         {!compact ? <p className="project-directory-breadcrumb">{t("Workspace")}</p> : null}
         <div className="project-directory-heading-row">
           <div>
-            <div className="project-directory-heading-title">{compact ? <h2>{t("Projects")}</h2> : <h1>{t("Your projects")}</h1>}{!isLoading && !isError && projects ? <span>{number.format(projects.length)}</span> : null}</div>
+            <div className="project-directory-heading-title">{compact ? <h2>{t("Projects")}</h2> : <h1>{t("Your projects")}</h1>}{!isLoading && !isError && projects ? <span>{number.format(projects.length + mentoredProjects.length)}</span> : null}</div>
             {!compact ? <p>{t("Review your research projects and pick up where you left off.")}</p> : null}
           </div>
-          <Dialog open={isDialogOpen} onOpenChange={next => { if (!createBusy) setIsDialogOpen(next); }}>
+          <div className="flex flex-wrap items-center gap-2">
+            {!compact && trashLink}
+            <Dialog open={isDialogOpen} onOpenChange={next => { if (!createBusy) setIsDialogOpen(next); }}>
             <DialogTrigger asChild>
               <Button variant={compact ? "outline" : "default"} className={compact ? "project-switcher-create" : "project-primary-action h-11 px-5 text-base"} aria-label={t("New project")} title={compact ? t("New project") : undefined}>
                 {compact ? <Plus className="h-4 w-4" aria-hidden="true" /> : <FolderPlus className="h-4 w-4" aria-hidden="true" />}
                 <span>{t(compact ? "Create" : "New project")}</span>
               </Button>
             </DialogTrigger>
-            <DialogContent className="project-directory-create max-h-[90dvh] overflow-y-auto sm:max-w-[550px]" onInteractOutside={event => { if (createBusy) event.preventDefault(); }} onEscapeKeyDown={event => { if (createBusy) event.preventDefault(); }}>
-              <CreateProjectForm onClose={() => setIsDialogOpen(false)} onBusyChange={setCreateBusy} />
+            <DialogContent className="project-directory-create max-h-[90dvh] overflow-y-auto sm:max-w-[620px]" onInteractOutside={event => { if (createBusy) event.preventDefault(); }} onEscapeKeyDown={event => { if (createBusy) event.preventDefault(); }}>
+              <CreateProjectForm onClose={() => setDialogOpen(false)} onBusyChange={setCreateBusy} />
             </DialogContent>
           </Dialog>
+          </div>
         </div>
       </header>
 
-      {invitations.length > 0 ? (
-        <InvitationContainer className="project-directory-invitations" aria-labelledby="project-invitations-title">
-          {compact ? <summary id="project-invitations-title"><MailOpen aria-hidden="true" />{t("Project invitations")}<span>{number.format(invitations.length)}</span></summary> : <div className="flex flex-col gap-3 border-b bg-muted/25 px-4 py-4 sm:flex-row sm:items-center sm:px-5">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border bg-background text-muted-foreground">
-              <MailOpen className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <h2 id="project-invitations-title" className="text-lg font-semibold">{t("Project invitations")}</h2>
-              <p className="mt-1 text-sm leading-5 text-muted-foreground">
-                {t(invitations.length === 1 ? "{{count}} pending invitation" : "{{count}} pending invitations", { count: number.format(invitations.length) })}
-              </p>
-            </div>
-          </div>}
-          <div className="divide-y">
-            {invitations.map((invitation) => (
-              <ProjectInvitationRow
-                key={invitation.id}
-                invitation={invitation}
-                busyAction={activeInvitationAction?.id === invitation.id ? activeInvitationAction.action : null}
-                onAccept={(item) => void handleInvitationResponse(item, "accept")}
-                onDecline={(item) => void handleInvitationResponse(item, "decline")}
-              />
-            ))}
-          </div>
-        </InvitationContainer>
-      ) : null}
+      {invitationSection}
 
       <section aria-label={t("Your research projects")}>
-        {compact ? <div className="project-switcher-search">{searchControl}</div> : <div className="project-directory-toolbar">
+        {!lecturer && mentoring.isLoading && <p role="status" className="py-3 text-sm text-muted-foreground">{t("Loading…")}</p>}
+        {!lecturer && mentoring.isError && <div role="alert" className="space-y-2 py-3"><p className="text-sm">{t("Unable to load mentorship requests.")}</p><Button variant="outline" size="sm" disabled={mentoring.isFetching} onClick={() => void mentoring.refetch()}>{t("Try again")}</Button></div>}
+        {compact || (!projects?.length && mentoredProjects.length > 0) ? <div className="project-switcher-search">{searchControl}</div> : <div className="project-directory-toolbar">
           <div className="project-switcher-filters">
             <div className="project-switcher-filter-fields">
           <div className="project-directory-scopes" role="group" aria-label={t("Filter projects by ownership")}>
@@ -264,6 +288,8 @@ export function ProjectsListPage({ compact = false }: { compact?: boolean }) {
           </div>
         </div>}
 
+        <MentoredProjectDirectory projects={mentoredProjects} compact={compact} search={filters.search} />
+
         {compact && filters.search.trim() && !isLoading && !isError && projects?.length ? <div className="project-search-feedback">
           <p role="status">{t(filteredProjects.length === 1 ? "{{count}} project found" : "{{count}} projects found", { count: number.format(filteredProjects.length) })}</p>
         </div> : null}
@@ -290,7 +316,7 @@ export function ProjectsListPage({ compact = false }: { compact?: boolean }) {
             <p className="mt-1 max-w-sm text-sm text-muted-foreground">{t("Please check your connection and try again.")}</p>
             <Button variant="outline" className="mt-5" onClick={() => void refetch()} disabled={isFetching}>{isFetching ? t("Loading...") : t("Try again")}</Button>
           </div>
-        ) : !projects?.length ? (
+        ) : !projects?.length && (mentoredProjects.length || !lecturer && (mentoring.isLoading || mentoring.isError)) ? null : !projects?.length ? (
           <div className="project-directory-empty">
             <FolderOpen aria-hidden="true" />
             <h2 className="text-lg font-semibold tracking-tight">{t("No projects yet")}</h2>
@@ -317,6 +343,7 @@ export function ProjectsListPage({ compact = false }: { compact?: boolean }) {
           {hasFilters ? <button type="button" onClick={clearFilters}>{t("Clear filters")}<X aria-hidden="true" /></button> : null}
         </div> : null}
       </section>
+      {compact && selectedId && <div className="mt-2 border-t pt-1">{trashLink}</div>}
     </div>
   );
 }

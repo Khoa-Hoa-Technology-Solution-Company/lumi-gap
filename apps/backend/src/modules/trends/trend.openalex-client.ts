@@ -1,4 +1,6 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { env } from "../../config/env.js";
+import { openAlexFetch } from "../api-keys/openalex-key-fetch.js";
 import { cache, hashKey } from "../../infrastructure/cache.js";
 import { logger } from "../../infrastructure/logger.js";
 
@@ -41,6 +43,22 @@ export class OpenAlexBudgetError extends Error {
 
 let budgetExhaustedUntil = 0;
 
+const refreshScope = new AsyncLocalStorage<true>();
+
+/**
+ * Runs `fn` with the cache read switched off: every OpenAlex request inside it is sent again and its cache entry
+ * rewritten with a fresh 7-day lifetime. Reading a cached entry does not extend its lifetime, so a warm-up that
+ * only read the cache would let the entries expire all the same. Used by the scheduled warm-up of the trend scope.
+ */
+export function withOpenAlexRefresh<T>(fn: () => Promise<T>): Promise<T> {
+  return refreshScope.run(true, fn);
+}
+
+/** Whether the caller runs inside withOpenAlexRefresh. */
+export function isOpenAlexRefreshing(): boolean {
+  return refreshScope.getStore() === true;
+}
+
 export function isOpenAlexBudgetAvailable(): boolean {
   return Date.now() >= budgetExhaustedUntil;
 }
@@ -66,14 +84,13 @@ export async function openAlexGroupBy(filter: string, groupBy: string, cursor?: 
  */
 export async function openAlexGet<T>(path: string, params: Record<string, string>): Promise<T> {
   const cacheKey = `trends:openalex:${CACHE_VERSION}:${hashKey({ path, params })}`;
-  const cached = await cache.get<T>(cacheKey);
+  const cached = refreshScope.getStore() ? null : await cache.get<T>(cacheKey);
   if (cached) return cached;
   if (!isOpenAlexBudgetAvailable()) throw new OpenAlexBudgetError("OpenAlex daily budget reserved for sync");
 
   const url = new URL(`${BASE_URL}/${path.replace(/^\/+/, "")}`);
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   if (env.OPENALEX_MAILTO) url.searchParams.set("mailto", env.OPENALEX_MAILTO);
-  if (env.OPENALEX_API_KEY) url.searchParams.set("api_key", env.OPENALEX_API_KEY);
 
   const json = (await fetchJson(url)) as T;
   await cache.set(cacheKey, json, CACHE_TTL_SECONDS);
@@ -94,7 +111,7 @@ type GroupByResponse = {
 async function fetchJson(url: URL, attempt = 1): Promise<unknown> {
   try {
     await waitForRequestSlot();
-    const res = await fetch(url, {
+    const res = await openAlexFetch(url, {
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       headers: { Accept: "application/json" },
     });

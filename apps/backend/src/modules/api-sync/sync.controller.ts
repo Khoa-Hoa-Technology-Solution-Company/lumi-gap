@@ -1,15 +1,20 @@
+import type { SyncOptions } from "@trend/shared-types";
 import type { Request, Response } from "express";
 import { apiSyncQueue, corpusValidationQueue, openAlexIngestQueue } from "../../infrastructure/queue.js";
+import { AppError } from "../../common/exceptions/app-error.js";
 import { env } from "../../config/env.js";
+import { hasApiKey } from "../api-keys/api-key-pool.js";
 import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import type { TriggerSyncInput } from "./dto/trigger-sync.schema.js";
 import type { PlanOpenAlexCampaignInput } from "./dto/trigger-sync.schema.js";
 import type { TriggerCorpusValidationInput } from "./dto/trigger-sync.schema.js";
+import type { PlanTagCampaignInput, TagCampaignTarget } from "./dto/trigger-sync.schema.js";
 import { ingestCampaignAdminService } from "./scale/ingest-campaign-admin.service.js";
 import { ingestCampaignService } from "./scale/ingest-campaign.service.js";
 import { openAlexPreflightService } from "./scale/openalex-preflight.service.js";
 import { openAlexCampaignPlannerService } from "./scale/openalex-campaign-planner.service.js";
+import { tagCampaignService } from "./scale/tag-campaign.service.js";
 import { CORPUS_VALIDATOR_VERSION, corpusValidationService } from "./scale/corpus-validation.service.js";
 
 /**
@@ -18,12 +23,20 @@ import { CORPUS_VALIDATOR_VERSION, corpusValidationService } from "./scale/corpu
  */
 export const syncController = {
   async trigger(req: Request<unknown, unknown, TriggerSyncInput>, res: Response) {
+    if (!env.SYNC_FREE_TEXT_ENABLED) {
+      throw new AppError(403, "SYNC_FREE_TEXT_DISABLED", "Sync by free search text is turned off; import from a catalogue entry instead");
+    }
     const { searchText, yearFrom, maxPages } = req.body;
     const job = await apiSyncQueue.add("manual-sync", { searchText, yearFrom, maxPages });
     res.status(202).json({
       success: true,
       data: { jobId: job.id, status: "queued", searchText, yearFrom, maxPages },
     });
+  },
+
+  options(_req: Request, res: Response) {
+    const data: SyncOptions = { freeTextSyncEnabled: env.SYNC_FREE_TEXT_ENABLED };
+    res.json({ success: true, data });
   },
 
   async listRuns(_req: Request, res: Response) {
@@ -43,12 +56,12 @@ export const syncController = {
   },
 
   async planOpenAlexIngestCampaign(req: Request<unknown, unknown, PlanOpenAlexCampaignInput>, res: Response) {
-    if (!env.OPENALEX_API_KEY) {
+    if (!await hasApiKey("OPENALEX")) {
       res.status(409).json({
         success: false,
         error: {
           code: "OPENALEX_API_KEY_REQUIRED",
-          message: "Million-scale OpenAlex campaigns require OPENALEX_API_KEY before planning can run.",
+          message: "Million-scale OpenAlex campaigns require an OpenAlex API key (Admin → API Keys or OPENALEX_API_KEY) before planning can run.",
         },
       });
       return;
@@ -64,6 +77,19 @@ export const syncController = {
         plannedPartitions: campaign.progress?.plannedPartitions ?? 0,
       },
     });
+  },
+
+  async preflightTagCampaign(req: Request<unknown, unknown, TagCampaignTarget>, res: Response) {
+    res.json({ success: true, data: await tagCampaignService.preflight(req.body.tagId) });
+  },
+
+  async planTagCampaign(req: Request<unknown, unknown, PlanTagCampaignInput>, res: Response) {
+    res.status(201).json({ success: true, data: await tagCampaignService.plan(req.user?.sub, req.body) });
+  },
+
+  async listTagCampaigns(req: Request, res: Response) {
+    const { tagId } = req.query as unknown as TagCampaignTarget;
+    res.json({ success: true, data: await tagCampaignService.listForTag(tagId) });
   },
 
   async getIngestCampaign(req: Request<{ campaignId: string }>, res: Response) {
@@ -107,12 +133,12 @@ export const syncController = {
   },
 
   async startIngestCampaign(req: Request<{ campaignId: string }>, res: Response) {
-    if (!env.OPENALEX_API_KEY) {
+    if (!await hasApiKey("OPENALEX")) {
       res.status(409).json({
         success: false,
         error: {
           code: "OPENALEX_API_KEY_REQUIRED",
-          message: "Million-scale OpenAlex campaigns require OPENALEX_API_KEY before they can start.",
+          message: "Million-scale OpenAlex campaigns require an OpenAlex API key (Admin → API Keys or OPENALEX_API_KEY) before they can start.",
         },
       });
       return;

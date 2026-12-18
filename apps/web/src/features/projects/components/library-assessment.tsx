@@ -1,0 +1,265 @@
+import { ScreeningStatusBadge } from "./screening-status-badge";
+import { ScreeningDecisionChoices, screeningReviewOptions } from "./screening-decision-choices";
+import { screeningChoiceTone } from "../screening-status";
+import { useState } from "react";
+import { Check, Pencil } from "lucide-react";
+import type { ScreeningChoice, ScreeningRoundView, ScreeningSettings } from "@trend/shared-types";
+import { Button } from "@/components/ui/button";
+import { screeningApi } from "../api/screening.api";
+import { choiceLabels, ScreeningError, useScreeningCommand } from "./screening-common";
+import { canLeaveWorkspace, useUnsavedWorkspace } from "./workspace-common";
+import { AssessmentContextFields, initialAssessmentContext } from "./assessment-context";
+
+export function LibraryAssessment({
+  projectId,
+  paperId,
+  round,
+  settings,
+  readOnly,
+  defaultEditing,
+}: {
+  projectId: string;
+  paperId: string;
+  round: ScreeningRoundView | null;
+  settings: ScreeningSettings;
+  readOnly: boolean;
+  defaultEditing?: boolean;
+}) {
+  const own = round?.myReview;
+  const ownAssignment = round?.assignments?.find(assignment => assignment.id === round.myAssignmentId);
+  const currentRevision = ownAssignment?.revision ?? own?.revision ?? 0;
+  const [isEditing, setIsEditing] = useState(() => defaultEditing ?? !own);
+  const [decision, setDecision] = useState<ScreeningChoice | "">(own?.decision ?? "");
+  const [reason, setReason] = useState(own?.exclusionReason ?? ""), [comment, setComment] = useState(own?.comment ?? "");
+  const [base, setBase] = useState({ roundId: round?.id ?? null, revision: currentRevision, settingsVersion: settings.version });
+  const [dirty, setDirty] = useState(false), [saved, setSaved] = useState(false);
+  const [context, setContext] = useState(() => initialAssessmentContext(own));
+  const command = useScreeningCommand(projectId);
+  const hasText = own
+    ? reason.trim() !== (own.exclusionReason ?? "").trim() ||
+      comment.trim() !== (own.comment ?? "").trim() ||
+      (context.scope === "FULL_TEXT" && context.fullTextReference.trim() !== (own.fullTextReference ?? "").trim())
+    : Boolean(reason.trim() || comment.trim() || (context.scope === "FULL_TEXT" && context.fullTextReference.trim()));
+  useUnsavedWorkspace(hasText || command.isPending);
+  const locked = readOnly || Boolean(round?.finalDecision) || (round ? !round.canReview : settings.reviewMode !== "COLLABORATIVE");
+  const stale = base.roundId !== (round?.id ?? null) || base.revision < currentRevision || (!round && base.settingsVersion !== settings.version);
+  const change = () => { setDirty(true); setSaved(false); };
+
+  const cancelEdit = async () => {
+    if (hasText) {
+      if (!(await canLeaveWorkspace())) return;
+    }
+    setDecision(own?.decision ?? "");
+    setReason(own?.exclusionReason ?? "");
+    setComment(own?.comment ?? "");
+    setContext(initialAssessmentContext(own));
+    setDirty(false);
+    setIsEditing(false);
+  };
+
+  // If already evaluated and not currently in edit mode: render compact summary card with "Chỉnh sửa" button
+  if (own && !isEditing) {
+    const displayDecision = (saved ? decision : own.decision) || own.decision;
+    const displayReason = (saved ? reason : own.exclusionReason) || own.exclusionReason;
+    const displayComment = (saved ? comment : own.comment) || own.comment;
+    const displayScope = (saved ? context.scope : own.scope) || own.scope || "TITLE_ABSTRACT";
+    const displayFullTextRef = (saved ? context.fullTextReference : own.fullTextReference) || own.fullTextReference || "";
+
+    return (
+      <div className="screening-form library-assessment assessment-summary-card p-3 rounded-lg border bg-[hsl(var(--content-bg))] space-y-2">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <h4 className="assessment-summary-title font-semibold text-xs text-foreground">Đánh giá của tôi</h4>
+            <ScreeningStatusBadge tone={screeningChoiceTone(displayDecision)}>
+              {choiceLabels[displayDecision]}
+            </ScreeningStatusBadge>
+            <span className="text-[11px] text-muted-foreground">
+              v{own.revision}{own.submittedAt ? ` · ${new Date(own.submittedAt).toLocaleDateString("vi-VN")}` : ""}
+            </span>
+          </div>
+          {!locked && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="assessment-edit-btn h-7 px-2.5 text-xs"
+              onClick={() => {
+                setIsEditing(true);
+                setSaved(false);
+              }}
+            >
+              <Pencil size={11} className="mr-1" />
+              Chỉnh sửa
+            </Button>
+          )}
+        </div>
+
+        {displayDecision === "EXCLUDE" && displayReason && (
+          <div className="text-xs text-rose-700 dark:text-rose-400 bg-rose-50/70 dark:bg-rose-950/20 px-2.5 py-1.5 rounded-md border border-rose-200/60">
+            <strong>Lý do:</strong> {displayReason}
+          </div>
+        )}
+
+        {displayComment && (
+          <div
+            className={`text-xs text-muted-foreground italic bg-muted/40 px-2.5 py-1.5 rounded-md ${!readOnly && !locked ? "cursor-pointer hover:bg-muted/60" : ""}`}
+            onClick={() => {
+              if (!readOnly && !locked) setIsEditing(true);
+            }}
+            title={!readOnly && !locked ? "Nhấp để chỉnh sửa nhận xét" : undefined}
+          >
+            {displayComment}
+          </div>
+        )}
+
+        {displayScope === "FULL_TEXT" && (
+          <div className="text-[11px] text-muted-foreground flex items-center gap-1">
+            <span className="font-medium text-emerald-600 dark:text-emerald-400">Toàn văn</span>
+            {displayFullTextRef && <span>· {displayFullTextRef}</span>}
+          </div>
+        )}
+
+        {Boolean(own.researchQuestions?.length) && (
+          <div className="flex flex-wrap gap-1 text-[11px]">
+            {own.researchQuestions!.map(q => (
+              <span key={q.id} className="bg-muted px-2 py-0.5 rounded text-muted-foreground">
+                {q.text}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {saved && (
+          <div className="assessment-status-indicator text-xs text-emerald-600 font-medium" role="status">
+            <Check size={13} className="inline mr-1" />
+            Đã lưu ý kiến của bạn.{base.revision ? ` Phiên bản ${base.revision}.` : ""}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return <form className="screening-form library-assessment" onSubmit={async e => {
+    e.preventDefault(); if (!decision || locked || stale) return;
+    const payload = { roundId: base.roundId, expectedRevision: base.revision, settingsVersion: base.settingsVersion, decision, exclusionReason: reason, comment, ...context };
+    let nextRoundId = base.roundId;
+    let nextRevision = base.revision;
+    if (await command.run({ paperId, ...payload }, async clientKey => {
+      const result = await screeningApi.assess(projectId, paperId, { ...payload, clientKey }) as { roundId: string; revision: number };
+      nextRoundId = result.roundId; nextRevision = result.revision; return result;
+    })) {
+      setBase({ ...base, roundId: nextRoundId, revision: nextRevision });
+      setDirty(false);
+      setSaved(true);
+      if (own) {
+        setIsEditing(false);
+      }
+    }
+  }}>
+    <div className="assessment-sticky-header">
+      <div className="assessment-header-title-row">
+        <h4>{own ? "Chỉnh sửa đánh giá của tôi" : "Đánh giá của tôi"}</h4>
+      </div>
+      <ScreeningDecisionChoices legend="Kết luận đánh giá" value={decision} options={screeningReviewOptions}
+        disabled={command.isPending || locked} required onChange={value => { setDecision(value); change(); }} />
+    </div>
+    <fieldset disabled={command.isPending || locked} className="assessment-fieldset">
+      {decision === "EXCLUDE" && (
+        <div className="assessment-exclusion-section">
+          <label className="assessment-field-label">
+            Lý do không phù hợp (tùy chọn)
+          </label>
+          {Boolean(settings.exclusionCriteria?.length) && (
+            <div className="assessment-quick-reasons" role="group" aria-label="Gợi ý tiêu chí loại trừ">
+              {settings.exclusionCriteria.map((c, idx) => {
+                const selected = reason === c;
+                return (
+                  <button
+                    type="button"
+                    key={idx}
+                    className={`assessment-quick-reason-chip ${selected ? "active" : ""}`}
+                    onClick={() => {
+                      setReason(selected ? "" : c);
+                      change();
+                    }}
+                  >
+                    {c}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <input
+            type="text"
+            className="assessment-reason-input"
+            value={reason}
+            onChange={e => { setReason(e.target.value); change(); }}
+            maxLength={500}
+            placeholder="Hoặc nhập ngắn gọn lý do bài không phù hợp…"
+          />
+        </div>
+      )}
+      <div className="assessment-comment-wrapper">
+        <label>
+          <span className="assessment-comment-header-row">
+            <span>Ghi chú ngắn (tùy chọn)</span>
+            <span className="assessment-comment-len">{comment.length}/2000</span>
+          </span>
+          <textarea
+            className="assessment-comment-box"
+            value={comment}
+            onChange={e => { setComment(e.target.value); change(); }}
+            maxLength={2000}
+            rows={3}
+            placeholder={
+              decision === "INCLUDE"
+                ? "Ghi chú ngắn (tùy chọn): phương pháp, phát hiện chính, giá trị tham khảo…"
+                : decision === "UNSURE"
+                  ? "Cần làm rõ thêm thông tin gì (ví dụ: cần đọc toàn văn phần phương pháp...)?"
+                  : "Ghi chú thêm nếu cần (tùy chọn)…"
+            }
+          />
+        </label>
+      </div>
+      <AssessmentContextFields value={context} settings={settings} fixedScope={Boolean(round)} disabled={locked || command.isPending} onChange={value => { setContext(value); change(); }} />
+    </fieldset>
+    {locked && <p role="status">{round?.finalDecision ? "Đã chốt chọn bài. Người phụ trách có thể mở lại để xem xét thêm." : "Hiện chỉ có quyền xem; bản nháp vẫn được giữ."}</p>}
+    <ScreeningError error={command.error} />
+    {stale && <><p role="status">Ý kiến hoặc vòng đánh giá đã thay đổi. Hãy xem lại trước khi gửi.</p><Button type="button" variant="outline" onClick={async () => { if (await canLeaveWorkspace()) { setDecision(own?.decision ?? ""); setReason(own?.exclusionReason ?? ""); setComment(own?.comment ?? ""); setContext(initialAssessmentContext(own)); setBase({ roundId: round?.id ?? null, revision: currentRevision, settingsVersion: settings.version }); setDirty(false); } }}>Tải ý kiến hiện tại</Button></>}
+    <div className="assessment-save">
+      <Button disabled={locked || stale || command.isPending || !decision || !dirty || (context.scope === "FULL_TEXT" && context.fullTextReference.trim().length < 10)}>
+        {command.isPending ? "Đang lưu…" : own ? "Cập nhật ý kiến" : "Lưu ý kiến"}
+      </Button>
+      {own && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="assessment-cancel-btn"
+          onClick={() => void cancelEdit()}
+        >
+          Hủy bỏ
+        </Button>
+      )}
+      <div className="assessment-status-indicator" role="status">
+        {saved ? (
+          <span className="status-saved">
+            <Check size={13} className="inline mr-1 text-emerald-600" />
+            Đã lưu ý kiến của bạn.{base.revision ? ` Phiên bản ${base.revision}.` : ""}
+          </span>
+        ) : dirty ? (
+          <span className="status-dirty">
+            <span className="status-dirty-dot" />
+            Đang chỉnh sửa (chưa lưu)
+          </span>
+        ) : own ? (
+          <span className="status-clean">
+            Chưa thay đổi
+          </span>
+        ) : (
+          <span className="status-empty">Chưa có đánh giá</span>
+        )}
+      </div>
+    </div>
+  </form>;
+}

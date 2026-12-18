@@ -18,6 +18,7 @@ vi.mock("@dnd-kit/react", () => ({ KeyboardSensor: class {}, PointerSensor: { co
 vi.mock("@dnd-kit/react/sortable", () => ({ useSortable: () => ({ ref: () => undefined, handleRef: () => undefined, isDragSource: false }), isSortable: () => false }));
 const mocks = vi.hoisted(() => Object.fromEntries(["gapEvidence", "plan", "savePlan", "updatePlanDraft", "snapshotPlan", "restorePlan", "planThreads", "createPlanThread", "planHistory", "shares", "overview", "comments", "comment", "people", "artifacts", "tasks", "taskBoard", "moveTask", "task", "saveTask", "milestones", "saveMilestone", "discussions", "discussion", "saveDiscussion", "reply", "resolve", "decisions", "saveDecision", "history"].map(key => [key, vi.fn()])));
 vi.mock("../api/workspace.api", () => ({ workspaceApi: mocks }));
+vi.mock("../api/screening.api", () => ({ screeningApi: { workspaceSummary: async () => ({ myActiveClaims: [], pendingConsensus: [], pendingAdjudications: [] }) } }));
 vi.mock("@/features/gaps/api/gaps.api", () => ({ gapsApi: { evidence: mocks.gapEvidence } }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (state: { user: { id: string } }) => unknown) => select({ user: { id: "actor" } }) }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "en", t: (key: string, values?: Record<string, unknown>) => key.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values?.[name] ?? "")) }) }));
@@ -29,7 +30,7 @@ function StructuredDraft({ content }: { content: ResearchPlanContent }) {
 }
 let root: Root, container: HTMLDivElement, client: QueryClient;
 async function render(node: ReactNode, path = "/projects/p?tab=plan") {
-  await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>{node}<ConfirmationDialog /></MemoryRouter></QueryClientProvider>));
+  await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter key={path} initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>{node}<ConfirmationDialog /></MemoryRouter></QueryClientProvider>));
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
 }
 async function click(text: string) { const button = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent === text); expect(button, text).toBeDefined(); await act(async () => button!.click()); await act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); }); }
@@ -251,54 +252,16 @@ it("hides archive write actions even on a direct new-task URL", async () => {
   await render(<WorkspaceTasksPanel projectId="p" readOnly />, "/projects/p?tab=tasks&task=new");
   expect(document.body.querySelector<HTMLFieldSetElement>("fieldset")?.disabled).toBe(true); expect(document.body.textContent).not.toContain("Save task");
 });
-it("opens milestones in a dialog and keeps the draft on save failure and canceled dismissal", async () => {
-  mocks.saveMilestone!.mockRejectedValueOnce(new Error("Network interrupted"));
+it("falls back to the task board when visiting view=milestones without milestone UI", async () => {
   await render(<WorkspaceTasksPanel projectId="p" readOnly={false} />, "/projects/p?tab=tasks&view=milestones");
-  await click("New milestone");
-  expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
-  await fill("Milestone title", "Finish evidence screening"); await click("Save milestone");
-  expect(document.body.querySelector<HTMLInputElement>('[role="dialog"] input')?.value).toBe("Finish evidence screening");
-  await click("Cancel"); await click("Keep editing");
-  expect(document.body.querySelector<HTMLInputElement>('[role="dialog"] input')?.value).toBe("Finish evidence screening");
-  await click("Save milestone");
-  expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-  expect(mocks.saveMilestone).toHaveBeenLastCalledWith("p", expect.objectContaining({ title: "Finish evidence screening" }), undefined);
-});
-it("retries a new milestone with the same receipt and rotates it after editing", async () => {
-  mocks.saveMilestone!.mockRejectedValue(new Error("Uncertain send"));
-  await render(<WorkspaceTasksPanel projectId="p" readOnly={false} />, "/projects/p?tab=tasks&view=milestones");
-  await click("New milestone"); await fill("Milestone title", "First target");
-  await click("Save milestone"); await click("Save milestone");
-  const key = mocks.saveMilestone!.mock.calls[0]![1].clientKey;
-  expect(key).toEqual(expect.any(String)); expect(mocks.saveMilestone!.mock.calls[1]![1].clientKey).toBe(key);
-  await fill("Milestone title", "Revised target"); await click("Save milestone");
-  expect(mocks.saveMilestone!.mock.calls[2]![1].clientKey).not.toBe(key);
-});
-it("retains a milestone draft on version conflict and explicitly reloads the latest version", async () => {
-  const milestone = { id: "m1", title: "Original target", description: "", dueAt: null, status: "PLANNED", version: 1 };
-  mocks.milestones!.mockResolvedValue({ ...empty, items: [milestone], total: 1 });
-  mocks.saveMilestone!.mockImplementationOnce(async () => {
-    mocks.milestones!.mockResolvedValue({ ...empty, items: [{ ...milestone, title: "Team updated target", version: 2 }], total: 1 });
-    throw { response: { status: 409 } };
+  await act(async () => { await vi.dynamicImportSettled(); });
+  await vi.waitFor(async () => {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(container.querySelector(".task-board")).not.toBeNull();
   });
-  await render(<WorkspaceTasksPanel projectId="p" readOnly={false} />, "/projects/p?tab=tasks&view=milestones");
-  await act(async () => document.body.querySelector<HTMLButtonElement>(".coord-action-list button")!.click());
-  await fill("Milestone title", "My unsaved target"); await click("Save milestone");
-  expect(document.body.querySelector<HTMLInputElement>('[role="dialog"] input')?.value).toBe("My unsaved target");
-  expect(document.body.textContent).toContain("A newer version is available");
-  await click("Load latest version"); await click("Leave without saving");
-  expect(document.body.querySelector<HTMLInputElement>('[role="dialog"] input')?.value).toBe("Team updated target");
-  await click("Save milestone");
-  expect(mocks.saveMilestone).toHaveBeenLastCalledWith("p", expect.objectContaining({ title: "Team updated target", expectedVersion: 2 }), "m1");
-});
-it("disables an open milestone editor when project write access changes", async () => {
-  await render(<WorkspaceTasksPanel projectId="p" readOnly={false} />, "/projects/p?tab=tasks&view=milestones");
-  await click("New milestone"); await fill("Milestone title", "Retained target");
-  await render(<WorkspaceTasksPanel projectId="p" readOnly />, "/projects/p?tab=tasks&view=milestones");
-  expect(document.body.querySelector<HTMLFieldSetElement>('[role="dialog"] fieldset')?.disabled).toBe(true);
-  expect(document.body.querySelector<HTMLInputElement>('[role="dialog"] input')?.value).toBe("Retained target");
-  await act(async () => document.body.querySelector(".milestone-dialog-form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
-  expect(mocks.saveMilestone).not.toHaveBeenCalled();
+  expect(container.querySelector(".task-section-nav")).toBeNull();
+  expect(container.textContent).not.toContain("Milestones");
+  expect(container.textContent).not.toContain("New milestone");
 });
 it("renders discussion content as text and denies mentor editing or team decisions", async () => {
   mocks.discussion!.mockResolvedValue({ thread: { id: "thread", title: "Source question", body: '<img src=x onerror="alert(1)">', category: "MENTOR_QUESTION", status: "OPEN", conclusion: "", author: { id: "owner", name: "Owner" }, link: null, mentorRelationshipId: "relationship", version: 1, replyCount: 0, createdAt: "2026-10-14T10:00:00Z", updatedAt: "2026-10-14T10:00:00Z" }, messages: empty, canResolve: false, canReply: true, canEdit: false });
@@ -306,14 +269,18 @@ it("renders discussion content as text and denies mentor editing or team decisio
   expect(container.textContent).toContain('<img src=x onerror="alert(1)">'); expect(container.querySelector("img")).toBeNull();
   expect(container.textContent).not.toContain("Edit discussion"); expect(container.textContent).not.toContain("Record a decision from this discussion");
 });
-it("opens team chat by default and keeps threads and decisions as tools inside it", async () => {
+it("opens team chat by default without header or thread/decision toolbar clutter while preserving deep links", async () => {
   await render(<WorkspaceDiscussionsPanel projectId="p" readOnly={false} legacyChat={<p>Chat interface</p>} />, "/projects/p?tab=chat");
-  expect(container.querySelector("h2")?.textContent).toBe("Team chat & AI");
+  expect(container.querySelector(".coord-heading")).toBeNull();
+  expect(container.querySelector(".coord-chat-tools")).toBeNull();
   expect(container.textContent).toContain("Chat interface");
   expect(container.querySelector(".coord-subnav")).toBeNull();
   expect(mocks.discussions).not.toHaveBeenCalled(); expect(mocks.decisions).not.toHaveBeenCalled();
-  await click("Threads"); expect(container.textContent).toContain("Make room for a research conversation");
-  await click("Decision log"); expect(container.textContent).toContain("Keep the reason behind each decision");
+
+  await render(<WorkspaceDiscussionsPanel projectId="p" readOnly={false} legacyChat={<p>Chat interface</p>} />, "/projects/p?tab=chat&discussionView=threads");
+  expect(container.textContent).toContain("Make room for a research conversation");
+  await render(<WorkspaceDiscussionsPanel projectId="p" readOnly={false} legacyChat={<p>Chat interface</p>} />, "/projects/p?tab=chat&discussionView=decisions");
+  expect(container.textContent).toContain("Keep the reason behind each decision");
   await click("Back to chat"); expect(container.textContent).toContain("Chat interface");
 });
 it("keeps a decision draft when returning to chat is canceled", async () => {
@@ -323,7 +290,8 @@ it("keeps a decision draft when returning to chat is canceled", async () => {
   expect([...container.querySelectorAll("textarea")].some(input => input.value === "Use the broader evidence base")).toBe(true);
   await click("Back to chat"); await click("Leave without saving");
   expect(container.textContent).toContain("Chat interface");
-  await click("Decision log"); expect(container.querySelector("textarea")).toBeNull();
+  await render(<WorkspaceDiscussionsPanel projectId="p" readOnly={false} legacyChat={<p>Chat interface</p>} />, "/projects/p?tab=chat&discussionView=decisions");
+  expect(container.querySelector("textarea")).toBeNull();
 });
 it("keeps the original discussion version after a collaborator refreshes the source", async () => {
   const thread = { id: "thread", title: "Method choice", body: "Original scope", category: "GENERAL", status: "OPEN", conclusion: "", author: { id: "owner", name: "Owner" }, link: null, mentorRelationshipId: null, version: 1, replyCount: 0, createdAt: "2026-10-14T10:00:00Z", updatedAt: "2026-10-14T10:00:00Z" };

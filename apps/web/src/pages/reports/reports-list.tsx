@@ -4,8 +4,9 @@ import { Button } from "@/components/ui/button";
 import {
   FileText,
   Loader2,
-  CheckCircle2,
+  Database,
   XCircle,
+  CheckCircle2,
   Trash2,
   Zap,
   Plus,
@@ -13,12 +14,9 @@ import {
   BookOpen,
   AlertTriangle,
   Info,
-  Database,
   Search,
   ExternalLink,
   Globe,
-  ArrowUpRight,
-  Cpu,
   Filter,
   ChevronDown
 } from "lucide-react";
@@ -44,6 +42,10 @@ import { cn } from "@/utils/cn";
 import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/utils";
 import { useI18n } from "@/i18n";
+import { PageHeader } from "@/components/page-header";
+import { Panel } from "@/components/ui/panel";
+import { Tabs } from "@/components/ui/tabs";
+import { ReportRow, reportStatusGroup, type ReportStatusGroup } from "./report-row";
 
 type ReportSortKey = "newest" | "ready_first" | "failed_last" | "topic_az";
 const REPORT_SCOPE_KEYS = [
@@ -140,6 +142,7 @@ export function ReportsListPage() {
   const [reportSearch, setReportSearch] = useState("");
   const [debouncedReportSearch, setDebouncedReportSearch] = useState("");
   const [reportSortBy, setReportSortBy] = useState<ReportSortKey>("newest");
+  const [statusFilter, setStatusFilter] = useState<"all" | ReportStatusGroup>("all");
 
   React.useEffect(() => {
     const timer = setTimeout(() => {
@@ -248,8 +251,15 @@ export function ReportsListPage() {
     try {
       if (itemToDelete === 'ALL') {
         if (!reports) return;
-        await deleteBatchReports.mutateAsync(reports.map(r => r.id));
-        toast.success("All reports deleted successfully");
+        const result = await deleteBatchReports.mutateAsync(reports.map(r => r.id));
+        const retained = new Set(result.retainedIds);
+        const kept = reports.filter(r => retained.has(r.id)).map(r => r.topic || r.query);
+        const summary = result.deletedCount === 1 ? "Deleted 1 report." : `Deleted ${result.deletedCount} reports.`;
+        if (kept.length) {
+          toast.info(`${summary} Kept ${kept.length} for review.`, { description: kept.join(" • ") });
+        } else {
+          toast.success(summary);
+        }
       } else {
         await deleteReport.mutateAsync(itemToDelete);
         toast.success("Report deleted successfully");
@@ -487,61 +497,51 @@ export function ReportsListPage() {
     }));
   };
 
-  return (
-    <main className="container py-12 max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8">
-      {/* Anti-Center Bias: Left-aligned Hero Section */}
-      <section className="mb-12 flex flex-col md:flex-row gap-12 items-start justify-between">
-        <div className="flex-1 max-w-2xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 text-xs font-bold uppercase tracking-wider mb-6">
-            <Sparkles className="w-4 h-4" /> AI Research Assistant
-          </div>
-          <h1 className="text-4xl md:text-5xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-[1.1] mb-6">
-            Generate deep analytical reports from thousands of papers.
-          </h1>
-          <p className="text-lg text-slate-600 dark:text-slate-400 leading-relaxed max-w-[55ch]">
-            Ask a complex research question. Review the evidence pack, add or remove papers, and synthesize findings into a comprehensive report.
-          </p>
-        </div>
-      </section>
+  const evidenceStep = Boolean(showPreview && previewData);
+  const statusCounts = (reports ?? []).reduce<Record<string, number>>((acc, report) => {
+    const key = reportStatusGroup(report.status);
+    acc[key] = (acc[key] ?? 0) + 1;
+    return acc;
+  }, {});
 
-      {/* Inline Generation Form */}
-      <div className="relative mb-12 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-[#121212]">
-        <div className="absolute top-0 left-0 w-1 h-full bg-blue-600" />
-        <div className="mb-7 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
+  return (
+    <main className="pb-12">
+      <PageHeader
+        title="Reports"
+        eyebrow={<><Sparkles className="size-3.5 text-teal" /> {t("AI Research Assistant")}</>}
+        lede={t("Ask a complex research question. Review the evidence pack, add or remove papers, and synthesize findings into a comprehensive report.")}
+      />
+
+      <Panel className="mb-10 p-4 sm:p-6">
+        <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-2 text-xs font-medium text-teal">
               <Plus className="h-4 w-4" />
-              New grounded report
+              {t("New grounded report")}
             </div>
-            <h2 className="text-2xl font-extrabold tracking-tight text-slate-950 dark:text-white">
-              Define the question, then review the evidence before generation.
+            <h2 className="font-display text-xl font-semibold tracking-[-0.02em] text-foreground">
+              {t("Define the question, then review the evidence before generation.")}
             </h2>
-            <p className="max-w-2xl text-sm leading-relaxed text-slate-500 dark:text-slate-400">
-              Reports are generated from a fixed evidence pack, so every citation maps back to a paper you can inspect.
+            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+              {t("Reports are generated from a fixed evidence pack, so every citation maps back to a paper you can inspect.")}
             </p>
           </div>
-          <div className="grid w-full min-w-0 grid-cols-2 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-1 text-xs font-bold sm:min-w-[260px] lg:w-auto dark:border-slate-800 dark:bg-slate-900/60">
-            <div className={cn(
-              "rounded-lg px-3 py-2 transition-colors",
-              showPreview && previewData
-                ? "text-slate-500 dark:text-slate-400"
-                : "bg-white text-blue-700 shadow-sm dark:bg-slate-950 dark:text-blue-300"
-            )}>
-              Step 1
-              <span className="block text-[10px] font-semibold text-slate-500">Setup</span>
-            </div>
-            <div className={cn(
-              "rounded-lg px-3 py-2 transition-colors",
-              showPreview && previewData
-                ? "bg-white text-blue-700 shadow-sm dark:bg-slate-950 dark:text-blue-300"
-                : "text-slate-500 dark:text-slate-400"
-            )}>
-              Step 2
-              <span className="block text-[10px] font-semibold text-slate-500">Evidence</span>
-            </div>
-          </div>
+          <ol className="grid w-full min-w-0 grid-cols-2 gap-1 rounded-lg bg-surface-2 p-1 text-xs font-medium sm:min-w-[260px] lg:w-auto">
+            {[
+              { label: "Setup", active: !evidenceStep },
+              { label: "Evidence", active: evidenceStep },
+            ].map((step, index) => (
+              <li
+                key={step.label}
+                aria-current={step.active ? "step" : undefined}
+                className={cn("rounded-md px-3 py-2", step.active ? "bg-card text-foreground shadow-[0_1px_2px_rgb(15_23_32/0.06)]" : "text-muted-foreground")}
+              >
+                <span className="font-mono text-[11px]">{t("Step")} {index + 1}</span>
+                <span className="block text-[13px] font-semibold">{t(step.label)}</span>
+              </li>
+            ))}
+          </ol>
         </div>
-
         <div className="space-y-7">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="md:col-span-1">
@@ -603,7 +603,7 @@ export function ReportsListPage() {
                   <button
                     type="button"
                     onClick={() => setReportScopeFilters({})}
-                    className="font-extrabold text-blue-700 hover:text-blue-900 dark:text-blue-300 dark:hover:text-blue-100"
+                    className="font-extrabold text-primary hover:text-primary dark:text-primary dark:hover:text-primary"
                   >
                     Clear report scope
                   </button>
@@ -620,11 +620,10 @@ export function ReportsListPage() {
                     className={cn(
                       "flex-1 h-9 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer",
                       language === "auto"
-                        ? "bg-white dark:bg-slate-950 shadow-sm text-blue-600 dark:text-blue-400 font-bold border border-slate-200/30 dark:border-slate-800/20"
+                        ? "bg-white dark:bg-slate-950 shadow-sm text-primary dark:text-primary font-bold border border-slate-200/30 dark:border-slate-800/20"
                         : "text-slate-500 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white"
                     )}
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
                     Auto
                   </button>
                   <button
@@ -633,7 +632,7 @@ export function ReportsListPage() {
                     className={cn(
                       "flex-1 h-9 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer",
                       language === "en"
-                        ? "bg-white dark:bg-slate-950 shadow-sm text-blue-600 dark:text-blue-400 font-bold border border-slate-200/30 dark:border-slate-800/20"
+                        ? "bg-white dark:bg-slate-950 shadow-sm text-primary dark:text-primary font-bold border border-slate-200/30 dark:border-slate-800/20"
                         : "text-slate-500 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white"
                     )}
                   >
@@ -646,7 +645,7 @@ export function ReportsListPage() {
                     className={cn(
                       "flex-1 h-9 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer",
                       language === "vi"
-                        ? "bg-white dark:bg-slate-950 shadow-sm text-blue-600 dark:text-blue-400 font-bold border border-slate-200/30 dark:border-slate-800/20"
+                        ? "bg-white dark:bg-slate-950 shadow-sm text-primary dark:text-primary font-bold border border-slate-200/30 dark:border-slate-800/20"
                         : "text-slate-500 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white"
                     )}
                   >
@@ -668,7 +667,7 @@ export function ReportsListPage() {
                     value={yearFrom}
                     onChange={(e) => setYearFrom(e.target.value)}
                     placeholder={t("From: 1900")}
-                    className="w-full h-10 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 text-slate-800 dark:text-slate-100"
+                    className="w-full h-10 rounded-lg border border-input bg-background/60 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 text-slate-800 dark:text-slate-100"
                   />
                   <input
                     id="year-to"
@@ -676,7 +675,7 @@ export function ReportsListPage() {
                     value={yearTo}
                     onChange={(e) => setYearTo(e.target.value)}
                     placeholder={t("To: {{year}}", { year: currentYear })}
-                    className="w-full h-10 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 text-slate-800 dark:text-slate-100"
+                    className="w-full h-10 rounded-lg border border-input bg-background/60 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 text-slate-800 dark:text-slate-100"
                   />
                 </div>
                 <div className="flex gap-1.5 pt-1">
@@ -686,7 +685,7 @@ export function ReportsListPage() {
                     className={cn(
                       "px-2.5 py-1 rounded-md text-[10px] font-bold border transition-colors cursor-pointer",
                       (!yearFrom && !yearTo)
-                        ? "bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900"
+                        ? "bg-primary/10 text-primary border-primary/30 dark:bg-primary/20 dark:text-primary dark:border-primary/30"
                         : "bg-transparent text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-700 dark:hover:text-slate-300"
                     )}
                   >
@@ -701,7 +700,7 @@ export function ReportsListPage() {
                     className={cn(
                       "px-2.5 py-1 rounded-md text-[10px] font-bold border transition-colors cursor-pointer",
                       (yearFrom === (currentYear - 3).toString() && yearTo === currentYear.toString())
-                        ? "bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900"
+                        ? "bg-primary/10 text-primary border-primary/30 dark:bg-primary/20 dark:text-primary dark:border-primary/30"
                         : "bg-transparent text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-700 dark:hover:text-slate-300"
                     )}
                   >
@@ -716,7 +715,7 @@ export function ReportsListPage() {
                     className={cn(
                       "px-2.5 py-1 rounded-md text-[10px] font-bold border transition-colors cursor-pointer",
                       (yearFrom === (currentYear - 5).toString() && yearTo === currentYear.toString())
-                        ? "bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900"
+                        ? "bg-primary/10 text-primary border-primary/30 dark:bg-primary/20 dark:text-primary dark:border-primary/30"
                         : "bg-transparent text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-700 dark:hover:text-slate-300"
                     )}
                   >
@@ -737,7 +736,7 @@ export function ReportsListPage() {
                     className={cn(
                       "rounded-xl border p-3 text-left transition-all cursor-pointer",
                       reasoningMode === "fast"
-                        ? "border-blue-500 bg-blue-50 text-blue-900 shadow-sm dark:bg-blue-950/20 dark:text-blue-100"
+                        ? "border-primary bg-primary/10 text-primary shadow-sm dark:bg-primary/20 dark:text-primary"
                         : "border-slate-200 dark:border-slate-800 bg-transparent text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-700"
                     )}
                   >
@@ -757,7 +756,7 @@ export function ReportsListPage() {
                     className={cn(
                       "rounded-xl border p-3 text-left transition-all cursor-pointer",
                       reasoningMode === "balanced"
-                        ? "border-blue-500 bg-blue-50 text-blue-900 shadow-sm dark:bg-blue-950/20 dark:text-blue-100"
+                        ? "border-primary bg-primary/10 text-primary shadow-sm dark:bg-primary/20 dark:text-primary"
                         : "border-slate-200 dark:border-slate-800 bg-transparent text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-700"
                     )}
                   >
@@ -777,7 +776,7 @@ export function ReportsListPage() {
                     className={cn(
                       "rounded-xl border p-3 text-left transition-all cursor-pointer",
                       reasoningMode === "deep"
-                        ? "border-blue-500 bg-blue-50 text-blue-900 shadow-sm dark:bg-blue-950/20 dark:text-blue-100"
+                        ? "border-primary bg-primary/10 text-primary shadow-sm dark:bg-primary/20 dark:text-primary"
                         : "border-slate-200 dark:border-slate-800 bg-transparent text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-700"
                     )}
                   >
@@ -818,7 +817,7 @@ export function ReportsListPage() {
             <Button
               onClick={handlePreviewEvidence}
               disabled={!canPreviewEvidence}
-              className="h-12 rounded-xl bg-blue-600 px-6 text-sm font-extrabold text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-300 dark:disabled:bg-blue-900/40"
+              className="h-12 rounded-xl bg-primary px-6 text-sm font-extrabold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-primary/50 dark:disabled:bg-primary/50"
             >
               {previewEvidence.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Database className="w-4 h-4" />}
               {showPreview && previewData ? "Refresh Evidence Pack" : "Review Evidence Pack"}
@@ -846,7 +845,7 @@ export function ReportsListPage() {
           {/* Preview Error State with Fallback option */}
           {previewError && (
             <div className="border-t border-slate-100 pt-7 dark:border-slate-800/60">
-              <div className="space-y-4 rounded-2xl border border-red-200 bg-red-500/5 p-5 text-red-950 dark:border-red-900/50 dark:text-red-200">
+              <div className="space-y-4 rounded-xl border border-red-200 bg-red-500/5 p-5 text-red-950 dark:border-red-900/50 dark:text-red-200">
                 <div className="flex gap-2">
                   <XCircle className="h-5 w-5 flex-shrink-0 text-red-600" />
                   <div>
@@ -858,14 +857,14 @@ export function ReportsListPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    className="rounded-lg border-red-300 text-xs text-red-700 hover:bg-red-500/10 dark:border-red-900"
+                    className="rounded-lg border-destructive/30 text-xs text-destructive hover:bg-destructive/15 dark:border-destructive/30"
                     onClick={handlePreviewEvidence}
                   >
                     Retry Preview
                   </Button>
                   <Button
                     size="sm"
-                    className="rounded-lg bg-red-600 text-xs font-bold text-white hover:bg-red-700"
+                    className="rounded-lg bg-destructive text-xs font-bold text-destructive-foreground hover:bg-destructive/90"
                     onClick={() => handleGenerate(true)}
                     disabled={createReport.isPending}
                   >
@@ -979,7 +978,7 @@ export function ReportsListPage() {
                   : null;
 
                 return (
-                  <article key={paper.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all hover:shadow-md hover:border-blue-200 dark:border-slate-800 dark:bg-slate-950/30 dark:hover:border-blue-900/50">
+                  <article key={paper.id} className="rounded-xl border border-border bg-card p-5 shadow-sm transition-all hover:shadow-md hover:border-blue-200  dark:hover:border-blue-900/50">
                     {/* Header: Badges & Actions */}
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4 pb-3 border-b border-slate-100 dark:border-slate-800/60">
                       <div className="flex flex-wrap items-center gap-2">
@@ -988,7 +987,7 @@ export function ReportsListPage() {
                           className={cn(
                             "rounded-full text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 border-transparent",
                             paper.source === "selected"
-                              ? "bg-purple-150 text-purple-700 dark:bg-purple-950/30 dark:text-purple-400"
+                              ? "bg-teal-soft text-teal"
                               : "bg-blue-155 text-blue-700 dark:bg-blue-950/30 dark:text-blue-400"
                           )}
                         >
@@ -1031,11 +1030,11 @@ export function ReportsListPage() {
                             View paper
                             <ExternalLink className="h-3 w-3" />
                           </Link>
-                          
+
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-7 w-7 rounded-full text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 cursor-pointer"
+                            className="h-7 w-7 rounded-full text-slate-400 hover:text-destructive hover:bg-destructive/15 dark:hover:bg-destructive/15 cursor-pointer"
                             onClick={() => handleRemovePaper(paper.id)}
                             aria-label={`Remove ${paper.title} from evidence pack`}
                           >
@@ -1077,7 +1076,7 @@ export function ReportsListPage() {
                             <button
                               type="button"
                               onClick={() => toggleAbstract(paper.id)}
-                              className="text-blue-600 dark:text-blue-400 font-semibold hover:underline ml-1.5 cursor-pointer focus:outline-none"
+                              className="text-primary dark:text-primary font-semibold hover:underline ml-1.5 cursor-pointer focus:outline-none"
                             >
                               {isExpanded ? "Show Less" : "Show More"}
                             </button>
@@ -1101,7 +1100,7 @@ export function ReportsListPage() {
             <Button
               onClick={() => handleGenerate(false)}
               disabled={createReport.isPending || previewData.papers.length === 0}
-              className="h-12 rounded-xl bg-blue-600 px-6 text-sm font-extrabold text-white shadow-sm hover:bg-blue-700"
+              className="h-12 rounded-xl bg-primary px-6 text-sm font-extrabold text-primary-foreground shadow-sm hover:bg-primary/90"
             >
               {createReport.isPending ? (
                 <>
@@ -1119,12 +1118,12 @@ export function ReportsListPage() {
             </div>
           )}
         </div>
-      </div>
+      </Panel>
 
-      {/* Reports Grid */}
+      {/* Reports list */}
       {citedPaperId && (
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm text-violet-800 dark:border-violet-900/60 dark:bg-violet-950/20 dark:text-violet-300">
-          <span>Showing only reports whose evidence pack contains this paper.</span>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-teal/20 bg-teal-soft px-4 py-3 text-sm text-teal">
+          <span>{t("Showing only reports whose evidence pack contains this paper.")}</span>
           <Button
             type="button"
             size="sm"
@@ -1136,269 +1135,127 @@ export function ReportsListPage() {
               });
             }}
           >
-            Show all reports
+            {t("Show all reports")}
           </Button>
         </div>
       )}
-      <div className="flex items-center justify-between mb-6">
-        <h2 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
-          {citedPaperId ? "Reports citing this paper" : "Your Reports"}
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h2 className="font-display text-xl font-semibold tracking-[-0.02em] text-foreground">
+          {citedPaperId ? t("Reports citing this paper") : t("Your Reports")}
         </h2>
         {reports && reports.length > 0 && !citedPaperId && (
-          <Button variant="ghost" className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/20 text-sm font-semibold gap-2" onClick={handleDeleteAll} disabled={deleteBatchReports.isPending}>
-            {deleteBatchReports.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
-            Clear All
+          <Button variant="ghost" size="sm" className="gap-2 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={handleDeleteAll} disabled={deleteBatchReports.isPending}>
+            {deleteBatchReports.isPending ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+            {t("Clear All")}
           </Button>
         )}
       </div>
 
       {isLoading ? (
-        <div className="w-full py-24 flex flex-col items-center justify-center">
-          <Loader2 className="w-8 h-8 animate-spin text-blue-600 mb-4" />
-          <p className="text-slate-500 font-medium">Loading your reports...</p>
+        <div className="flex w-full flex-col items-center justify-center py-24">
+          <Loader2 className="mb-4 size-8 animate-spin text-primary" />
+          <p className="font-medium text-muted-foreground">{t("Loading your reports...")}</p>
         </div>
       ) : (!reports || reports.length === 0) ? (
-        <div className="border border-dashed border-slate-200 dark:border-slate-800 rounded-3xl p-12 flex flex-col items-center justify-center text-center bg-slate-50/50 dark:bg-slate-900/20">
-          <div className="w-16 h-16 bg-blue-50 dark:bg-blue-900/20 rounded-2xl flex items-center justify-center mb-6 text-blue-500">
-            <BookOpen className="w-8 h-8" />
+        <Panel className="flex flex-col items-center justify-center border-dashed p-12 text-center shadow-none">
+          <div className="mb-5 flex size-12 items-center justify-center rounded-xl bg-primary-soft text-primary">
+            <BookOpen className="size-6" />
           </div>
-          <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">
-            {citedPaperId ? "No reports cite this paper yet" : "No reports generated yet"}
+          <h3 className="mb-2 font-display text-lg font-semibold tracking-[-0.02em] text-foreground">
+            {citedPaperId ? t("No reports cite this paper yet") : t("No reports generated yet")}
           </h3>
-          <p className="text-slate-500 max-w-sm mb-6">
-            Use the form above to ask a research question and generate your first AI-powered literature review.
+          <p className="max-w-sm text-sm text-muted-foreground">
+            {t("Use the form above to ask a research question and generate your first AI-powered literature review.")}
           </p>
-        </div>
+        </Panel>
       ) : (() => {
-        // Process client-side filtering and sorting for reports
-        const rawReports = reports ?? [];
-        let processedReports = [...rawReports];
-
-        if (debouncedReportSearch.trim()) {
-          const q = debouncedReportSearch.toLowerCase().trim();
-          processedReports = processedReports.filter(report => {
-            const topicMatch = report.topic?.toLowerCase().includes(q) ?? false;
-            const queryMatch = report.query?.toLowerCase().includes(q) ?? false;
-            const statusMatch = report.status?.toLowerCase().includes(q) ?? false;
-            const modelMatch = report.modelVersion?.toLowerCase().includes(q) ?? false;
-            const promptMatch = report.promptVersion?.toLowerCase().includes(q) ?? false;
-            return topicMatch || queryMatch || statusMatch || modelMatch || promptMatch;
+        const q = debouncedReportSearch.toLowerCase().trim();
+        const processedReports = reports
+          .filter((report) => statusFilter === "all" || reportStatusGroup(report.status) === statusFilter)
+          .filter((report) => !q || [report.topic, report.query, report.status, report.modelVersion, report.promptVersion].some((field) => field?.toLowerCase().includes(q)))
+          .sort((a, b) => {
+            const byDate = new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+            if (reportSortBy === "ready_first") return (a.status === "ready" ? 0 : 1) - (b.status === "ready" ? 0 : 1) || byDate;
+            if (reportSortBy === "failed_last") return (a.status === "failed" ? 1 : 0) - (b.status === "failed" ? 1 : 0) || byDate;
+            if (reportSortBy === "topic_az") return (a.topic?.toLowerCase() || "").localeCompare(b.topic?.toLowerCase() || "");
+            return byDate;
           });
-        }
-
-        if (reportSortBy === "newest") {
-          processedReports.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-        } else if (reportSortBy === "ready_first") {
-          processedReports.sort((a, b) => {
-            const orderA = a.status === "ready" ? 0 : 1;
-            const orderB = b.status === "ready" ? 0 : 1;
-            if (orderA !== orderB) return orderA - orderB;
-            return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-          });
-        } else if (reportSortBy === "failed_last") {
-          processedReports.sort((a, b) => {
-            const orderA = a.status === "failed" ? 1 : 0;
-            const orderB = b.status === "failed" ? 1 : 0;
-            if (orderA !== orderB) return orderA - orderB;
-            return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-          });
-        } else if (reportSortBy === "topic_az") {
-          processedReports.sort((a, b) => {
-            const topicA = a.topic?.toLowerCase() || "";
-            const topicB = b.topic?.toLowerCase() || "";
-            return topicA.localeCompare(topicB);
-          });
-        }
 
         return (
-          <div className="space-y-6">
-            {/* Reports Search & Sort Toolbar */}
-            <div className="flex gap-4 flex-wrap items-center bg-white dark:bg-[#1c1f26] p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm relative overflow-hidden">
-              <div className="absolute left-0 top-0 w-1 h-full bg-blue-500" />
+          <div className="space-y-4">
+            <Tabs
+              idBase="reports-status"
+              label={t("Report status")}
+              value={statusFilter}
+              onValueChange={setStatusFilter}
+              items={[
+                { value: "all", label: t("All"), count: reports.length },
+                { value: "ready", label: t("Ready"), count: statusCounts.ready ?? 0 },
+                { value: "progress", label: t("In progress"), count: statusCounts.progress ?? 0 },
+                { value: "failed", label: t("Failed"), count: statusCounts.failed ?? 0 },
+              ]}
+            />
 
-              {/* Search Box */}
-              <div className="flex-1 min-w-[280px] relative">
-                <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="relative min-w-[240px] flex-1">
+                <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
                 <Input
                   value={reportSearch}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) => setReportSearch(e.target.value)}
-                  placeholder="Search reports by topic, query, status..."
-                  className="pl-9 h-9 border-slate-200 dark:border-slate-800 focus-visible:ring-blue-500 rounded-lg text-sm bg-slate-50/50 dark:bg-slate-900/30"
+                  placeholder={t("Search reports by topic, query, status...")}
+                  className="h-9 pl-9"
                 />
                 {reportSearch && (
                   <button
+                    type="button"
                     onClick={() => setReportSearch("")}
-                    className="absolute right-3 top-2.5 text-xs text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                    className="absolute right-3 top-2.5 text-xs text-muted-foreground hover:text-foreground"
                   >
-                    Clear
+                    {t("Clear")}
                   </button>
                 )}
               </div>
-
-              <div className="h-4 w-px bg-slate-200 dark:bg-slate-800 hidden md:block" />
-
-              {/* Sort Select */}
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Sort:</span>
+              <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                {t("Sort:")}
                 <select
                   value={reportSortBy}
                   onChange={(e) => setReportSortBy(e.target.value as ReportSortKey)}
-                  className="h-9 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-3 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+                  className="h-9 cursor-pointer rounded-md border border-border bg-card px-3 text-xs font-medium text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                 >
-                  <option value="newest">Newest First</option>
-                  <option value="ready_first">Ready First</option>
-                  <option value="failed_last">Failed Last</option>
-                  <option value="topic_az">Topic A-Z</option>
+                  <option value="newest">{t("Newest First")}</option>
+                  <option value="ready_first">{t("Ready First")}</option>
+                  <option value="failed_last">{t("Failed Last")}</option>
+                  <option value="topic_az">{t("Topic A-Z")}</option>
                 </select>
-              </div>
+              </label>
             </div>
 
             {processedReports.length === 0 ? (
-              <div className="bg-slate-50 dark:bg-slate-900/30 border border-slate-200 dark:border-slate-800 p-12 rounded-2xl text-center space-y-3">
-                <Sparkles className="w-8 h-8 text-slate-300 dark:text-slate-700 mx-auto mb-2 opacity-50" />
-                <h3 className="text-slate-900 dark:text-white font-bold text-base">No reports match your search</h3>
-                <p className="text-xs text-slate-500 max-w-md mx-auto">
-                  We couldn't find any generated reports matching your search text. Try clearing the search query to show all reports.
+              <Panel className="space-y-3 p-12 text-center shadow-none">
+                <FileText className="mx-auto mb-2 size-8 text-muted-foreground/50" />
+                <h3 className="font-display text-base font-semibold tracking-[-0.02em] text-foreground">{t("No reports match your search")}</h3>
+                <p className="mx-auto max-w-md text-xs text-muted-foreground">
+                  {t("We couldn't find any generated reports matching your search text. Try clearing the search query to show all reports.")}
                 </p>
-                <div className="pt-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8 border-slate-200 dark:border-slate-800 text-xs font-semibold"
-                    onClick={() => setReportSearch("")}
-                  >
-                    Clear search
-                  </Button>
-                </div>
-              </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setReportSearch("");
+                    setStatusFilter("all");
+                  }}
+                >
+                  {t("Clear search")}
+                </Button>
+              </Panel>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-                {processedReports.map((report) => (
-                  <Link
-                    key={report.id}
-                    to={`/reports/${report.id}`}
-                    className="group flex flex-col bg-white dark:bg-[#1c1f26] border border-slate-200 dark:border-slate-800/80 hover:border-blue-400 dark:hover:border-blue-800 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all duration-300 relative overflow-hidden h-full"
-                  >
-                    {/* Subtle background decoration */}
-                    <div className="absolute top-0 right-0 w-32 h-32 bg-blue-50/20 dark:bg-blue-900/5 rounded-bl-full -mr-10 -mt-10 opacity-40 group-hover:bg-blue-100/20 dark:group-hover:bg-blue-900/10 transition-colors pointer-events-none" />
-
-                    {/* 1. Header: Topic badge left, status right */}
-                    <div className="mb-3.5 pb-2.5 border-b border-slate-100 dark:border-slate-800/60 flex items-center justify-between gap-4 relative z-10">
-                      <Badge variant="secondary" className="bg-slate-50 dark:bg-slate-900 border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold px-2 py-0.5 text-[9px] uppercase tracking-wider rounded">
-                        # {report.topic || "General Inquiry"}
-                      </Badge>
-
-                      {/* Status Badge */}
-                      <div className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
-                        (report.status === 'generating' || report.status === 'queued') ? 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' :
-                        report.status === 'failed' ? 'bg-rose-50 text-red-700 dark:bg-rose-900/30 dark:text-red-400' :
-                        'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
-                      }`}>
-                        {(report.status === 'generating' || report.status === 'queued') ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> :
-                         report.status === 'failed' ? <XCircle className="w-3.5 h-3.5" /> :
-                         <CheckCircle2 className="w-3.5 h-3.5" />}
-                        {report.status === 'generating' ? 'Generating' :
-                         report.status === 'queued' ? 'Queued' :
-                         report.status === 'failed' ? 'Failed' : 'Ready'}
-                      </div>
-                    </div>
-
-                    {/* 2. Main content: premium icon box on the left, query on the right */}
-                    <div className="mb-4 flex items-start gap-3 flex-1 relative z-10">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500/10 to-indigo-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/10 group-hover:scale-105 group-hover:from-blue-500/15 group-hover:to-indigo-500/15 transition-all duration-300">
-                        <BookOpen className="w-5 h-5" />
-                      </div>
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <h3 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white leading-snug group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors line-clamp-2">
-                          {report.query}
-                        </h3>
-
-                        {/* Compact source description */}
-                        <div className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-500" data-no-i18n>
-                          <Database className="w-3.5 h-3.5 text-slate-400" />
-                          <span>Grounded on {report.selectedPaperIds?.length ?? 5} core source{(report.selectedPaperIds?.length ?? 5) !== 1 ? "s" : ""}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* 3. Report Metadata & Constraints */}
-                    <div className="space-y-3 mb-4 border-t border-slate-100 dark:border-slate-800/60 pt-3 relative z-10">
-                      <div className="flex flex-wrap gap-1.5">
-                        {/* Years Tag */}
-                        {(report.yearFrom || report.yearTo) ? (
-                          <span className="bg-slate-50 dark:bg-slate-900 border border-slate-200/40 dark:border-slate-800 px-2.5 py-1 rounded-full text-[9px] text-slate-600 dark:text-slate-400 font-extrabold uppercase tracking-wider">
-                            Range: {report.yearFrom && report.yearTo
-                              ? `${report.yearFrom} - ${report.yearTo}`
-                              : report.yearFrom
-                                ? `>= ${report.yearFrom}`
-                                : `<= ${report.yearTo}`}
-                          </span>
-                        ) : (
-                          <span className="bg-slate-50 dark:bg-slate-900 border border-slate-200/40 dark:border-slate-800 px-2.5 py-1 rounded-full text-[9px] text-slate-600 dark:text-slate-400 font-extrabold uppercase tracking-wider">
-                            All Years
-                          </span>
-                        )}
-
-                        {/* RAG Mode Tag */}
-                        {report.deepAnalysis ? (
-                          <span className="bg-gradient-to-r from-amber-500/10 to-orange-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/25 px-2.5 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider flex items-center gap-1 shadow-sm">
-                            <Zap className="w-2.5 h-2.5 fill-amber-500/30 animate-pulse" /> Deep RAG
-                          </span>
-                        ) : report.fast ? (
-                          <span className="bg-gradient-to-r from-cyan-500/10 to-blue-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-500/25 px-2.5 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider flex items-center gap-1 shadow-sm">
-                            <Cpu className="w-2.5 h-2.5 text-cyan-600 dark:text-cyan-400" /> Flash Mode
-                          </span>
-                        ) : (
-                          <span className="bg-gradient-to-r from-slate-100 to-slate-200/50 dark:from-slate-800 dark:to-slate-800/40 text-slate-600 dark:text-slate-400 border border-slate-250/30 px-2.5 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider shadow-sm">
-                            Standard
-                          </span>
-                        )}
-
-                        {report.creditCost !== undefined && (
-                          <span className={cn(
-                            "px-2.5 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider border",
-                            report.creditRefundedAt
-                              ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25"
-                              : "bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/25",
-                          )}>
-                            {report.creditRefundedAt ? `Refunded ${report.creditCost}` : `${report.creditCost} credits`}
-                          </span>
-                        )}
-
-                        {/* Grounded Papers Tag */}
-                        {report.selectedPaperIds && report.selectedPaperIds.length > 0 && (
-                          <span className="bg-gradient-to-r from-purple-500/10 to-pink-500/10 text-purple-700 dark:text-purple-400 border border-purple-500/25 px-2.5 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider flex items-center gap-1 shadow-sm">
-                            <FileText className="w-2.5 h-2.5 text-purple-650 dark:text-purple-500" /> Grounded ({report.selectedPaperIds.length})
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* 4. Footer */}
-                    <div className="flex items-center justify-between pt-3.5 border-t border-slate-100 dark:border-slate-800 mt-auto relative z-10">
-                      <span className="text-[10px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">
-                        {new Date(report.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 group-hover:translate-x-0.5 transition-transform flex items-center gap-0.5">
-                          Open report <ArrowUpRight className="w-3 h-3" />
-                        </span>
-
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="w-7 h-7 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/20 transition-colors"
-                          onClick={(e) => handleDeleteSingle(report.id, e)}
-                          disabled={deleteReport.isPending}
-                          title="Delete report"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </Button>
-                      </div>
-                    </div>
-                  </Link>
-                ))}
-              </div>
+              <Panel className="overflow-hidden">
+                <ul className="divide-y divide-border">
+                  {processedReports.map((report) => (
+                    <ReportRow key={report.id} report={report} onDelete={handleDeleteSingle} deleting={deleteReport.isPending} />
+                  ))}
+                </ul>
+              </Panel>
             )}
           </div>
         );
@@ -1425,9 +1282,9 @@ export function ReportsListPage() {
                 if (e.key === "Enter") void handleSearchPapers();
               }}
               placeholder="Search title, keyword, topic, DOI..."
-              className="flex-1 h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="flex-1 h-11 rounded-xl border border-input bg-background/60 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
-            
+
             <div className="relative">
               <Button
                 onClick={() => setEvidenceFilterOpen(!evidenceFilterOpen)}
@@ -1441,9 +1298,9 @@ export function ReportsListPage() {
                 Filters
                 <ChevronDown className="h-3 w-3 ml-2 text-slate-400" />
               </Button>
-              
+
               {evidenceFilterOpen && (
-                <div className="absolute right-0 top-[calc(100%+8px)] w-[300px] bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl z-50 p-4 animate-in fade-in zoom-in-95 duration-100">
+                <div className="absolute right-0 top-[calc(100%+8px)] w-[300px] bg-card border border-border rounded-xl shadow-xl z-50 p-4 animate-in fade-in zoom-in-95 duration-100">
                   <div className="flex items-center justify-between mb-4">
                     <h4 className="text-sm font-bold text-slate-900 dark:text-white">Refine Evidence</h4>
                     <button
@@ -1452,7 +1309,7 @@ export function ReportsListPage() {
                         setYearTo("");
                         setLanguage("auto");
                       }}
-                      className="text-[10px] text-blue-600 dark:text-blue-400 font-bold hover:underline uppercase"
+                      className="text-[10px] text-primary dark:text-primary font-bold hover:underline uppercase"
                     >
                       Reset
                     </button>
@@ -1514,7 +1371,7 @@ export function ReportsListPage() {
                           onClick={() => setLanguage("auto")}
                           className={cn(
                             "flex-1 h-7 rounded text-[10px] font-bold transition-all",
-                            language === "auto" ? "bg-white dark:bg-slate-800 shadow-sm text-blue-600 dark:text-blue-400" : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
+                            language === "auto" ? "bg-white dark:bg-slate-800 shadow-sm text-primary dark:text-primary" : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
                           )}
                         >
                           Auto
@@ -1523,7 +1380,7 @@ export function ReportsListPage() {
                           onClick={() => setLanguage("en")}
                           className={cn(
                             "flex-1 h-7 rounded text-[10px] font-bold transition-all",
-                            language === "en" ? "bg-white dark:bg-slate-800 shadow-sm text-blue-600 dark:text-blue-400" : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
+                            language === "en" ? "bg-white dark:bg-slate-800 shadow-sm text-primary dark:text-primary" : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
                           )}
                         >
                           EN
@@ -1532,7 +1389,7 @@ export function ReportsListPage() {
                           onClick={() => setLanguage("vi")}
                           className={cn(
                             "flex-1 h-7 rounded text-[10px] font-bold transition-all",
-                            language === "vi" ? "bg-white dark:bg-slate-800 shadow-sm text-blue-600 dark:text-blue-400" : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
+                            language === "vi" ? "bg-white dark:bg-slate-800 shadow-sm text-primary dark:text-primary" : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
                           )}
                         >
                           VI
@@ -1557,7 +1414,7 @@ export function ReportsListPage() {
                       }}
                       disabled={paperSearchLoading}
                       size="sm"
-                      className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold h-8 px-4"
+                      className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold h-8 px-4"
                     >
                       Apply Filters
                     </Button>
@@ -1569,7 +1426,7 @@ export function ReportsListPage() {
             <Button
               onClick={handleSearchPapers}
               disabled={paperSearchLoading || paperSearchQuery.trim().length < 2}
-              className="h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold"
+              className="h-11 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold"
             >
               {paperSearchLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Search className="h-4 w-4 mr-2" />}
               Search
@@ -1590,7 +1447,7 @@ export function ReportsListPage() {
                 <Skeleton className="h-24 w-full rounded-xl" />
               </div>
             ) : paperSearchResults.length === 0 ? (
-              <div className="flex h-[260px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 text-center">
+              <div className="flex h-[260px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-center">
                 <Search className="h-8 w-8 text-slate-300 mb-3" />
                 <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">Search papers to add evidence</p>
                 <p className="text-xs text-slate-500 mt-1">Results will show title, year, citations, and semantic relevance.</p>
@@ -1655,7 +1512,7 @@ export function ReportsListPage() {
                     );
                   })}
                 </div>
-              
+
               {paperSearchHasMore && (
                 <div className="py-4 flex justify-center">
                   <Button

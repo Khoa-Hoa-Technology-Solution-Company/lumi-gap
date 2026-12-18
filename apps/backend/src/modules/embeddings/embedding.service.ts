@@ -18,6 +18,8 @@ export interface EmbeddingRunResult {
   totalEmbedded: number;
   totalFailed: number;
   batches: number;
+  /** "paper-budget": the run stopped at its paper limit, so more papers are probably waiting. Absent: none left. */
+  stoppedBy?: "paper-budget";
 }
 
 export interface EmbeddingProvenance {
@@ -25,6 +27,11 @@ export interface EmbeddingProvenance {
   embeddingVersion: string;
   embeddingDimensions: number;
   embeddingUpdatedAt: Date;
+}
+
+/** Input text = title + abstract. Abstract may be missing → still embeddable. */
+export function paperEmbeddingText(title: string | null, abstractText: string | null): string {
+  return `${title ?? ""}\n\n${abstractText ?? ""}`.trim();
 }
 
 export function buildEmbeddingCandidateFilter(provider: EmbeddingProvider): Record<string, unknown> {
@@ -103,8 +110,7 @@ export async function runEmbedding(job: RunEmbeddingJob = {}): Promise<Embedding
     if (candidates.length === 0) break;
     batches += 1;
 
-    // Input text = title + abstract. Abstract may be missing → still embeddable.
-    const texts = candidates.map((p) => `${p.title ?? ""}\n\n${p.abstractText ?? ""}`.trim());
+    const texts = candidates.map((p) => paperEmbeddingText(p.title, p.abstractText));
 
     let vectors: number[][];
     try {
@@ -157,5 +163,5 @@ export async function runEmbedding(job: RunEmbeddingJob = {}): Promise<Embedding
   });
   logger.info({ totalEmbedded, totalFailed, batches }, "embedding run completed");
 
-  return { totalEmbedded, totalFailed, batches };
+  return { totalEmbedded, totalFailed, batches, ...(totalEmbedded + totalFailed >= maxPapers ? { stoppedBy: "paper-budget" as const } : {}) };
 }

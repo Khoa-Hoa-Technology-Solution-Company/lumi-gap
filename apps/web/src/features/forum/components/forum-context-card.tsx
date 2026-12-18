@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { BookOpen, ExternalLink, FileText, Sparkles, FolderGit2, CheckCircle2 } from "lucide-react";
+import { BookOpen, ExternalLink, FileText, Compass, FolderGit2, CheckCircle2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/utils/cn";
@@ -45,7 +45,7 @@ export function ForumContextCard({
 
   const ICONS = {
     paper: FileText,
-    gap: Sparkles,
+    gap: Compass,
     project: FolderGit2,
     reference: BookOpen,
   };

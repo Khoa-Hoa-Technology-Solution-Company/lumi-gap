@@ -14,12 +14,21 @@ vi.mock("@/features/auth/api/auth.api", () => ({ authApi: { academicOnboardingOp
 vi.mock("../api/academic-support.api", () => ({ academicSupportApi: { settings: async () => ({ discovery: "CLOSED", summary: "", expertise: [] }) } }));
 vi.mock("../hooks/use-projects", () => ({
   useProjectTeam: mocks.team,
+  useInviteProjectMember: () => ({ isPending: false }),
   useUpdateProject: () => ({ mutateAsync: mocks.update, isPending: false }),
   useArchiveProject: () => ({ isPending: false }), useRestoreProject: () => ({ isPending: false }),
   useDeleteProject: () => ({ isPending: false }), useLeaveProject: () => ({ isPending: false }),
+  useProjectLeaveImpact: () => ({ isLoading: false, isError: false, data: null }),
 }));
 vi.mock("../components/project-mentor-summary", () => ({ ProjectMentorSummary: () => <p>Academic mentorship is separate</p> }));
-vi.mock("../components/project-members-tab", () => ({ ProjectMembersTab: () => <p>Current project members</p> }));
+vi.mock("../components/project-members-tab", () => ({
+  ProjectMembersTab: ({ showInviteAction, readOnly, ownerId, currentUserId }: { showInviteAction?: boolean; readOnly?: boolean; ownerId: string; currentUserId?: string }) => (
+    <div>
+      <p>Current project members</p>
+      {showInviteAction && !readOnly && currentUserId === ownerId ? <button type="button">Invite member</button> : null}
+    </div>
+  ),
+}));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const project: IProject = { _id: "project", title: "Research idea", visibility: "PRIVATE", status: "PLANNING", ownerId: "owner", accessRole: "OWNER", version: 3, memberCount: 1, paperCount: 0, members: [], papers: [], updatedAt: "2026-10-14T10:00:00Z", createdAt: "2026-10-14T10:00:00Z" };
 let root: Root, container: HTMLDivElement, client: QueryClient;
@@ -52,12 +61,18 @@ it("makes project settings read-only for members and hides discovery management"
   expect(container.textContent).not.toContain("Save discovery settings");
 });
 
-it("preserves archive read access while preventing settings and discovery writes", async () => {
-  await render({ ...project, status: "ARCHIVED" });
+it("preserves archive read access while preventing settings writes and shows neutral Project management section", async () => {
+  await render({ ...project, status: "ARCHIVED" }, "/projects/project?tab=members&team=settings");
   expect(container.querySelector<HTMLFieldSetElement>("form fieldset")?.disabled).toBe(true);
   expect(container.textContent).not.toContain("Save project settings");
   expect(container.textContent).not.toContain("Save discovery settings");
+
+  const lifecycleBtn = [...container.querySelectorAll<HTMLButtonElement>('nav[aria-label="Project settings sections"] button')].find(b => b.textContent?.includes("Project management"))!;
+  await act(async () => lifecycleBtn.click());
   expect(container.textContent).toContain("Archiving preserves research and history");
+  expect(container.textContent).toContain("Project management");
+  expect(container.textContent).toContain("Move to Trash");
+  expect(container.textContent).not.toContain("Danger Zone");
 });
 
 it("supports keyboard section switching and recovers a failed team load", async () => {
@@ -72,6 +87,32 @@ it("supports keyboard section switching and recovers a failed team load", async 
   expect(mocks.retry).toHaveBeenCalledOnce();
 });
 
+it("keeps Invite member scoped to the People tab and out of the shared settings header", async () => {
+  mocks.team.mockReturnValue({
+    isLoading: false,
+    isError: false,
+    data: { members: [], invitations: [], memberMeta: { page: 1, totalPages: 1, total: 1 }, invitationMeta: { page: 1, totalPages: 1, total: 0 } },
+  });
+  await render(project, "/projects/project?tab=members&team=settings");
+  expect([...container.querySelectorAll("button")].some(button => button.textContent === "Invite member")).toBe(false);
+
+  await act(async () => container.querySelector<HTMLButtonElement>("#project-people-tab")!.click());
+  expect([...container.querySelectorAll("button")].some(button => button.textContent === "Invite member")).toBe(true);
+});
+
+it.each([
+  { ...project, accessRole: "MEMBER" as const, ownerId: "other" },
+  { ...project, status: "ARCHIVED" as const },
+])("does not offer invitations for $accessRole in $status", async value => {
+  mocks.team.mockReturnValue({
+    isLoading: false,
+    isError: false,
+    data: { members: [], invitations: [], memberMeta: { page: 1, totalPages: 1, total: 1 }, invitationMeta: { page: 1, totalPages: 1, total: 0 } },
+  });
+  await render(value, "/projects/project?tab=members");
+  expect([...container.querySelectorAll("button")].some(button => button.textContent === "Invite member")).toBe(false);
+});
+
 it.each(["Member pages", "Invitation pages"])("returns to an available page when %s shrink after a team update", async label => {
   let totalPages = 2;
   mocks.team.mockImplementation((_id: string, page: number, invitationPage: number) => ({
@@ -84,4 +125,14 @@ it.each(["Member pages", "Invitation pages"])("returns to an available page when
   totalPages = 1;
   await render(project, "/projects/project?tab=members");
   expect(mocks.team).toHaveBeenLastCalledWith("project", 1, 1);
+});
+
+it("does not trust a cached OWNER role when the authenticated account is not the project owner", async () => {
+  mocks.team.mockReturnValue({
+    isLoading: false,
+    isError: false,
+    data: { members: [], invitations: [], memberMeta: { page: 1, totalPages: 1, total: 1 }, invitationMeta: { page: 1, totalPages: 1, total: 0 } },
+  });
+  await render({ ...project, accessRole: "OWNER", ownerId: "new-owner" }, "/projects/project?tab=members");
+  expect([...container.querySelectorAll("button")].some(button => button.textContent === "Invite member")).toBe(false);
 });

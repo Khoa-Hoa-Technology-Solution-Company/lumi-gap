@@ -1,9 +1,11 @@
+import type { AdminVerificationReviewClaimResult, LecturerApprovalPolicyResult } from "@trend/shared-types";
 import type {
   AcademicProfile,
   AcademicFeaturedWork,
   AcademicFeaturedWorkKind,
   AdminAcademicVerificationItem,
   AcademicIdentityLink,
+  OrcidConnectionAvailability,
   AcademicIdentityProvider,
   AcademicIdentityVisibility,
   AcademicVerificationListResponse,
@@ -19,6 +21,15 @@ import type {
   LecturerVerificationSubmitInput,
   LecturerVerificationSubmission,
   AcademicVerificationStatusResponse,
+  OrcidConnectionStatus,
+  OrcidConnectStartResponse,
+  OrcidConnectCompleteResponse,
+  OrcidImportPreviewResponse,
+  OrcidImportRequest,
+  OrcidImportResult,
+  OrcidImportedRecordView,
+  OrcidRefreshResult,
+  OrcidSyncStatusView,
 } from "@trend/shared-types";
 import { API_ROUTES } from "@/constants";
 import { api } from "@/services/api-client";
@@ -68,9 +79,23 @@ export const academicProfileApi = {
     const response = await api.get(API_ROUTES.academicProfiles.me);
     return response.data.data;
   },
+  async portfolioPage(portfolioPage: number): Promise<AcademicProfile> {
+    const response = await api.get(API_ROUTES.academicProfiles.me, { params: { portfolioPage } });
+    return response.data.data;
+  },
   async update(input: UpdateAcademicProfileDetailsRequest): Promise<AcademicProfile> {
     const response = await api.patch(API_ROUTES.academicProfiles.me, input);
     return response.data.data;
+  },
+  async orcidAvailability(): Promise<OrcidConnectionAvailability> {
+    const value = (await api.get(API_ROUTES.academicProfiles.orcid)).data.data;
+    return { configured: value.configured, environment: value.environment === "production" || value.environment === "PRODUCTION" ? "PRODUCTION" : "SANDBOX" };
+  },
+  async startOrcid(): Promise<{ authorizationUrl: string; state: string }> {
+    return (await api.post(`${API_ROUTES.academicProfiles.orcid}/start`, {})).data.data;
+  },
+  async completeOrcid(input: { state: string; code?: string; error?: string }): Promise<{ cancelled: boolean; identity?: AcademicIdentityLink }> {
+    return (await api.post(`${API_ROUTES.academicProfiles.orcid}/callback`, input)).data.data;
   },
   async listAcademicIdentities(): Promise<AcademicIdentityLink[]> {
     const response = await api.get(API_ROUTES.academicProfiles.academicIdentities);
@@ -99,6 +124,71 @@ export const academicProfileApi = {
   async deleteAcademicIdentity(identityId: string): Promise<void> {
     await api.delete(API_ROUTES.academicProfiles.academicIdentity(identityId));
   },
+  async orcidStatus(signal?: AbortSignal): Promise<OrcidConnectionStatus> {
+    const response = await api.get(API_ROUTES.academicProfiles.orcid, { signal });
+    return response.data.data;
+  },
+  async startOrcidConnection(returnTo = "/profile"): Promise<OrcidConnectStartResponse> {
+    const response = await api.post(API_ROUTES.academicProfiles.orcidConnect, {
+      returnTo,
+      returnOrigin: typeof window !== "undefined" ? window.location.origin : undefined,
+    });
+    return response.data.data;
+  },
+  async completeOrcidConnection(input: {
+    code?: string;
+    state?: string;
+    error?: string;
+    error_description?: string;
+  }): Promise<OrcidConnectCompleteResponse> {
+    const response = await api.post(API_ROUTES.academicProfiles.orcidCallback, input);
+    return response.data.data;
+  },
+  async disconnectOrcid(options?: { removeImportedRecords?: boolean }): Promise<{ disconnected: true }> {
+    const response = await api.delete(API_ROUTES.academicProfiles.orcid, {
+      data: options ?? {},
+    });
+    return response.data.data;
+  },
+  async orcidSyncStatus(signal?: AbortSignal): Promise<OrcidSyncStatusView> {
+    const response = await api.get(`${API_ROUTES.academicProfiles.orcid}/sync-status`, { signal });
+    return response.data.data;
+  },
+  async orcidImportPreview(signal?: AbortSignal): Promise<OrcidImportPreviewResponse> {
+    const response = await api.get(`${API_ROUTES.academicProfiles.orcid}/import-preview`, {
+      signal,
+      timeout: 30000,
+    });
+    return response.data.data;
+  },
+  async orcidConfirmImport(input: OrcidImportRequest): Promise<OrcidImportResult> {
+    const response = await api.post(`${API_ROUTES.academicProfiles.orcid}/import`, input, {
+      timeout: 30000,
+    });
+    return response.data.data;
+  },
+  async orcidRefresh(): Promise<OrcidRefreshResult> {
+    const response = await api.post(`${API_ROUTES.academicProfiles.orcid}/refresh`, {}, {
+      timeout: 30000,
+    });
+    return response.data.data;
+  },
+  async updateOrcidRecordVisibility(
+    recordId: string,
+    visibility: AcademicIdentityVisibility,
+  ): Promise<OrcidImportedRecordView> {
+    const response = await api.patch(
+      `${API_ROUTES.academicProfiles.orcid}/records/${encodeURIComponent(recordId)}`,
+      { visibility },
+    );
+    return response.data.data;
+  },
+  async removeOrcidRecord(recordId: string): Promise<{ removed: true }> {
+    const response = await api.delete(
+      `${API_ROUTES.academicProfiles.orcid}/records/${encodeURIComponent(recordId)}`,
+    );
+    return response.data.data;
+  },
   async requestVerification(input: { type?: "POSITION" | "AFFILIATION"; evidenceType?: "INSTITUTIONAL_EMAIL" | "INSTITUTIONAL_PROFILE" | "ORCID" | "EXTERNAL_ACADEMIC_PROFILE" | "DOCUMENT" | "OTHER"; reference?: string; file?: File; additionalFile?: File; sources?: LecturerEvidenceEntry[]; evidenceFiles?: File[]; onUploadProgress?: (percent: number) => void; path?: "STANDARD" | "MANUAL"; primarySourceType?: LecturerEvidenceType; additionalSourceType?: LecturerEvidenceType; additionalReference?: string; institutionId?: string; studentId?: string; staffId?: string; additionalNote?: string; proofType?: "STUDENT_CARD" | "ENROLLMENT" | "STAFF" | "APPOINTMENT" } = {}): Promise<AcademicProfile> {
     const { file, additionalFile, sources, evidenceFiles, onUploadProgress, ...request } = input;
     const form = new FormData();
@@ -117,6 +207,10 @@ export const academicProfileApi = {
     const response = await api.get(API_ROUTES.academicProfiles.institutionalEmailStatus);
     return response.data.data;
   },
+  async removeInstitutionalEmail(): Promise<InstitutionalEmailVerificationStatus> {
+    const response = await api.delete(API_ROUTES.academicProfiles.institutionalEmailStatus.replace(/\/status$/, ""));
+    return response.data.data;
+  },
   async requestInstitutionalEmailChallenge(email?: string): Promise<{ email: string; expiresAt?: string; resendAt?: string; alreadyVerified?: boolean }> {
     const response = await api.post(API_ROUTES.academicProfiles.institutionalEmailChallenge, email ? { email } : {});
     return response.data.data;
@@ -125,12 +219,16 @@ export const academicProfileApi = {
     const response = await api.post(API_ROUTES.academicProfiles.institutionalEmailVerify, { code, email });
     return response.data.data;
   },
-  async publicProfile(userId: string): Promise<PublicAcademicProfile> {
-    const response = await api.get(API_ROUTES.academicProfiles.public(userId));
+  async publicProfile(userId: string, options?: { preview?: "public"; portfolioPage?: number }): Promise<PublicAcademicProfile> {
+    const response = await api.get(API_ROUTES.academicProfiles.public(userId), {
+      params: options,
+    });
     return response.data.data;
   },
-  async publicProfileByHandle(handle: string): Promise<PublicAcademicProfile> {
-    const response = await api.get(API_ROUTES.academicProfiles.byHandle(handle));
+  async publicProfileByHandle(handle: string, options?: { preview?: "public" }): Promise<PublicAcademicProfile> {
+    const response = await api.get(API_ROUTES.academicProfiles.byHandle(handle), {
+      params: options?.preview ? { preview: options.preview } : undefined,
+    });
     return response.data.data;
   },
   async setPublicHandle(handle: string): Promise<AcademicProfile> {
@@ -173,12 +271,42 @@ export const academicProfileApi = {
     const response = await api.get(API_ROUTES.academicProfiles.lecturers, { params });
     return { data: response.data.data, meta: response.data.meta };
   },
-  async listVerifications(status = "ALL", page = 1, pageSize = 10): Promise<AcademicVerificationListResponse> {
-    const response = await api.get(API_ROUTES.admin.academicVerifications, { params: { status, page, pageSize } });
+  async listVerifications(
+    status = "ALL",
+    page = 1,
+    pageSize = 10,
+    options?: { search?: string; verificationType?: "ALL" | "POSITION" | "AFFILIATION"; sortOrder?: "asc" | "desc" },
+  ): Promise<AcademicVerificationListResponse> {
+    const response = await api.get(API_ROUTES.admin.academicVerifications, {
+      params: {
+        status,
+        page,
+        pageSize,
+        ...(options?.search?.trim() ? { search: options.search.trim() } : {}),
+        ...(options?.verificationType && options.verificationType !== "ALL" ? { verificationType: options.verificationType } : {}),
+        ...(options?.sortOrder ? { sortOrder: options.sortOrder } : {}),
+      },
+    });
     return { data: response.data.data, meta: response.data.meta };
+  },
+  async assess(requestId: string, input: AcademicVerificationDecision): Promise<LecturerApprovalPolicyResult> {
+    const response = await api.post(`${API_ROUTES.admin.academicVerifications}/${requestId}/assessment`, input);
+    return response.data.data;
+  },
+  async claimReview(requestId: string, force = false): Promise<AdminVerificationReviewClaimResult> {
+    const response = await api.post(`${API_ROUTES.admin.academicVerifications}/${requestId}/review-claim`, force ? { force: true } : {});
+    return response.data.data;
+  },
+  async releaseReview(requestId: string): Promise<{ released: boolean }> {
+    const response = await api.delete(`${API_ROUTES.admin.academicVerifications}/${requestId}/review-claim`);
+    return response.data.data;
   },
   async decide(requestId: string, input: AcademicVerificationDecision): Promise<AcademicProfile> {
     const response = await api.patch(`${API_ROUTES.admin.academicVerifications}/${requestId}`, input);
+    return response.data.data;
+  },
+  async revoke(requestId: string, input: { reason: string; note?: string }): Promise<AcademicProfile> {
+    const response = await api.post(`${API_ROUTES.admin.academicVerifications}/${requestId}/revoke`, input);
     return response.data.data;
   },
   async verificationDetails(requestId: string): Promise<AdminAcademicVerificationItem> {

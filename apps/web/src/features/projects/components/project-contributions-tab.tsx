@@ -40,7 +40,7 @@ const memberActor = (member: IProjectMember) => typeof member.targetId === "stri
 const memberId = (member: IProjectMember) => typeof member.targetId === "string" ? member.targetId : member.targetId._id;
 
 function statusBadge(status: ProjectContributionProposal["status"]) {
-  if (status === "CONFIRMED") return <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950 dark:text-emerald-300">Verified</Badge>;
+  if (status === "CONFIRMED") return <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950 dark:text-emerald-300">Acknowledged</Badge>;
   if (status === "REJECTED") return <Badge variant="destructive">Rejected</Badge>;
   return <Badge variant="secondary">Pending confirmation</Badge>;
 }
@@ -121,7 +121,7 @@ export function ProjectContributionsTab({
           <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
             <DialogHeader>
               <DialogTitle>Propose project contribution</DialogTitle>
-              <DialogDescription>The proposal is not verified until the required counterparty confirms it.</DialogDescription>
+              <DialogDescription>The counterparty acknowledges this declaration. This is not scientific validation.</DialogDescription>
             </DialogHeader>
             <form onSubmit={submitProposal} className="space-y-5">
               <div className="space-y-2">
@@ -173,7 +173,7 @@ export function ProjectContributionsTab({
 
       <section className="space-y-3">
         <div><h3 className="font-semibold text-slate-900 dark:text-white">Project activity</h3><p className="text-sm text-muted-foreground">Traceable actions are recorded automatically as the team works.</p></div>
-        {isActivityLoading ? <Skeleton className="h-28 w-full" /> : activity.length === 0 ? <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">Project contributions will appear as members work on literature, evidence, gaps, and reports.</div> : <div className="divide-y rounded-xl border bg-card">{activity.map((item) => <div key={item.id} className="flex gap-3 p-4"><div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600 dark:bg-indigo-950"><Clock3 className="h-4 w-4" /></div><div><p className="text-sm"><span className="font-medium">{item.actor?.fullName || "LumiGap"}</span> {activityText(item.type, item.metadata, t)}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(item.createdAt).toLocaleString(language)}</p></div></div>)}</div>}
+        {isActivityLoading ? <Skeleton className="h-28 w-full" /> : activity.length === 0 ? <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">Project contributions will appear as members work on literature, evidence, gaps, and reports.</div> : <div className="divide-y rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass">{activity.map((item) => <div key={item.id} className="flex gap-3 p-4"><div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600 dark:bg-indigo-950"><Clock3 className="h-4 w-4" /></div><div><p className="text-sm"><span className="font-medium">{item.actor?.fullName || "LumiGap"}</span> {activityText(item.type, item.metadata, t)}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(item.createdAt).toLocaleString(language)}</p></div></div>)}</div>}
       </section>
 
       {isLoading ? (
@@ -189,7 +189,7 @@ export function ProjectContributionsTab({
       ) : (
         <div className="space-y-3">
           {data.map((proposal) => (
-            <article key={proposal._id} className="rounded-xl border bg-card p-5 shadow-sm">
+            <article key={proposal._id} className="rounded-xl border bg-[hsl(var(--content-bg))] p-5 shadow-sm">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">

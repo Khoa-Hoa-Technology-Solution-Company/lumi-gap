@@ -1,11 +1,13 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { ProtectedRoute } from "@/components/protected-route";
+import { LecturerWorkspaceRoute } from "@/components/lecturer-workspace-route";
 import { ResearchWorkflowRoute } from "@/components/research-workflow-route";
 import { LITERATURE_PATH } from "@/features/home/utils/home-search";
 import { loadForumDetailPage } from "@/features/forum/utils/forum-page-loading";
+import { AppLoading } from "@/components/loading";
+import { MainLayout } from "@/layouts/MainLayout";
 
-const MainLayout = lazy(() => import("@/layouts/MainLayout").then((m) => ({ default: m.MainLayout })));
 const AdminLayout = lazy(() => import("@/layouts/AdminLayout").then((m) => ({ default: m.AdminLayout })));
 const HomePage = lazy(() => import("@/pages/home").then((m) => ({ default: m.HomePage })));
 const LiteraturePage = lazy(() => import("@/pages/literature").then((m) => ({ default: m.LiteraturePage })));
@@ -13,8 +15,10 @@ const AuthLayout = lazy(() => import("@/layouts/AuthLayout").then((m) => ({ defa
 const LoginPage = lazy(() => import("@/pages/login").then((m) => ({ default: m.LoginPage })));
 const RegisterPage = lazy(() => import("@/pages/register").then((m) => ({ default: m.RegisterPage })));
 const OAuthCallbackPage = lazy(() => import("@/pages/oauth-callback").then((m) => ({ default: m.OAuthCallbackPage })));
+const OrcidCallbackPage = lazy(() => import("@/pages/orcid-callback").then(m => ({ default: m.OrcidCallbackPage })));
 const GithubCallbackPage = lazy(() => import("@/pages/github-callback").then(m => ({ default: m.GithubCallbackPage })));
 const VerifyEmailPage = lazy(() => import("@/pages/verify-email").then((m) => ({ default: m.VerifyEmailPage })));
+const ActivateAccountPage = lazy(() => import("@/pages/activate-account").then((m) => ({ default: m.ActivateAccountPage })));
 const ForgotPasswordPage = lazy(() => import("@/pages/forgot-password").then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import("@/pages/reset-password").then((m) => ({ default: m.ResetPasswordPage })));
 const CopyrightVerifyPage = lazy(() => import("@/pages/copyright-verify").then((m) => ({ default: m.CopyrightVerifyPage })));
@@ -27,6 +31,7 @@ const BookmarksPage = lazy(() => import("@/pages/bookmarks").then((m) => ({ defa
 const NotificationsPage = lazy(() => import("@/pages/notifications").then((m) => ({ default: m.NotificationsPage })));
 const AccountSettingsPage = lazy(() => import("@/pages/profile").then((m) => ({ default: m.AccountSettingsPage })));
 const LecturerVerificationPage = lazy(() => import("@/features/academic-profile/components/lecturer-verification-status").then(m => ({ default: m.LecturerVerificationStatusPage })));
+const ProfileReportsPage = lazy(() => import("@/pages/profile-reports").then(m => ({ default: m.ProfileReportsPage })));
 const ProfilePage = lazy(() => import("@/pages/profile-overview").then((m) => ({ default: m.ProfilePage })));
 const PaperDetailPage = lazy(() => import("@/pages/papers/paper-detail").then((m) => ({ default: m.PaperDetailPage })));
 const PaperReviewPage = lazy(() => import("@/pages/papers/paper-review").then((m) => ({ default: m.PaperReviewPage })));
@@ -37,11 +42,15 @@ const ProjectsWorkspacePage = lazy(() => import("@/pages/projects/projects-works
 const ProjectWorkspaceStart = lazy(() => import("@/pages/projects/projects-workspace").then((m) => ({ default: m.ProjectWorkspaceStart })));
 const ProjectDetailPage = lazy(() => import("@/pages/projects/project-detail").then((m) => ({ default: m.ProjectDetailPage })));
 const ManuscriptEditorPage = lazy(() => import("@/features/manuscripts/manuscript-editor").then(m => ({ default: m.ManuscriptEditorPage })));
+const ManuscriptIntegrityPage = lazy(() => import("@/features/manuscripts/manuscript-integrity").then(m => ({ default: m.ManuscriptIntegrityPage })));
+const ManuscriptAttributionReviewPage = lazy(() => import("@/pages/projects/manuscript-attribution-review").then(m => ({ default: m.ManuscriptAttributionReviewPage })));
 const ProjectPlanReviewPage = lazy(() => import("@/pages/projects/project-plan-review").then((m) => ({ default: m.ProjectPlanReviewPage })));
 const ProjectAllocationReviewPage = lazy(() => import("@/pages/projects/project-allocation-review").then(m => ({ default: m.ProjectAllocationReviewPage })));
 const ProjectContributionReviewPage = lazy(() => import("@/pages/projects/project-contribution-review").then(m => ({ default: m.ProjectContributionReviewPage })));
 const ProjectInvitationPage = lazy(() => import("@/pages/projects/project-invitation").then((m) => ({ default: m.ProjectInvitationPage })));
 const ResearchGapsPage = lazy(() => import("@/pages/research-gaps").then((m) => ({ default: m.ResearchGapsPage })));
+const ResearchBriefsPage = lazy(() => import("@/pages/research-briefs").then((m) => ({ default: m.ResearchBriefsPage })));
+const ResearchBriefDetailPage = lazy(() => import("@/pages/research-brief-detail").then((m) => ({ default: m.ResearchBriefDetailPage })));
 const ResearchGapValidationPage = lazy(() => import("@/pages/research-gap-validation").then((m) => ({ default: m.ResearchGapValidationPage })));
 const GapClosurePage = lazy(() => import("@/pages/gap-closure").then((m) => ({ default: m.GapClosurePage })));
 const AdminSyncPage = lazy(() => import("@/pages/admin/sync").then((m) => ({ default: m.AdminSyncPage })));
@@ -53,14 +62,22 @@ const AdminUsersPage = lazy(() => import("@/pages/admin/users").then((m) => ({ d
 const AdminAcademicVerificationsPage = lazy(() => import("@/pages/admin/academic-verifications").then((m) => ({ default: m.AdminAcademicVerificationsPage })));
 const AdminCorpusValidationPage = lazy(() => import("@/pages/admin/corpus-validation").then((m) => ({ default: m.AdminCorpusValidationPage })));
 const AdminCommunityPage = lazy(() => import("@/pages/admin/community").then((m) => ({ default: m.AdminCommunityPage })));
+const AdminCommunityPostsPage = lazy(() => import("@/pages/admin/community-posts").then((m) => ({ default: m.AdminCommunityPostsPage })));
 const AdminAiJobsPage = lazy(() => import("@/pages/admin/ai-jobs").then((m) => ({ default: m.AdminAiJobsPage })));
 const AdminAuditLogsPage = lazy(() => import("@/pages/admin/audit-logs").then((m) => ({ default: m.AdminAuditLogsPage })));
 const AdminTrustSafetyPage = lazy(() => import("@/pages/admin/trust-safety").then((m) => ({ default: m.AdminTrustSafetyPage })));
 const AdminWorkersPage = lazy(() => import("@/pages/admin/workers").then((m) => ({ default: m.AdminWorkersPage })));
+const AdminTaxonomyPage = lazy(() => import("@/pages/admin/taxonomy").then((m) => ({ default: m.AdminTaxonomyPage })));
+const AdminKeywordsPage = lazy(() => import("@/pages/admin/keywords").then((m) => ({ default: m.AdminKeywordsPage })));
+const AdminTagsPage = lazy(() => import("@/pages/admin/tags").then((m) => ({ default: m.AdminTagsPage })));
+const AdminConferencesPage = lazy(() => import("@/pages/admin/conferences").then((m) => ({ default: m.AdminConferencesPage })));
+const AdminTagDetailPage = lazy(() => import("@/pages/admin/tag-detail").then((m) => ({ default: m.AdminTagDetailPage })));
 const AdminSettingsPage = lazy(() => import("@/pages/admin/settings").then((m) => ({ default: m.AdminSettingsPage })));
+const AdminApiKeysPage = lazy(() => import("@/pages/admin/api-keys").then((m) => ({ default: m.AdminApiKeysPage })));
 const AdminHomePage = lazy(() => import("@/pages/admin").then((m) => ({ default: m.AdminHomePage })));
 const NotFoundPage = lazy(() => import("@/pages/not-found").then((m) => ({ default: m.NotFoundPage })));
 const RankingsPage = lazy(() => import("@/pages/rankings").then((m) => ({ default: m.RankingsPage })));
+const ConferencesPage = lazy(() => import("@/pages/conferences").then((m) => ({ default: m.ConferencesPage })));
 const ForumListPage = lazy(() => import("@/pages/forum/forum-list").then((m) => ({ default: m.ForumListPage })));
 const ForumCategoriesPage = lazy(() => import("@/pages/forum/forum-categories").then((m) => ({ default: m.ForumCategoriesPage })));
 const ForumCategoryDirectoryPage = lazy(() => import("@/pages/forum/forum-category-directory").then((m) => ({ default: m.ForumCategoryDirectoryPage })));
@@ -72,7 +89,10 @@ const CommunityListPage = lazy(() => import("@/pages/communities/community-list"
 const CommunityDetailPage = lazy(() => import("@/pages/communities/community-detail").then((m) => ({ default: m.CommunityDetailPage })));
 const CommunityNewPage = lazy(() => import("@/pages/communities/community-new").then((m) => ({ default: m.CommunityNewPage })));
 const CommunityManagePage = lazy(() => import("@/pages/communities/community-manage").then((m) => ({ default: m.CommunityManagePage })));
-const AcademicSupportPage = lazy(() => import("@/pages/academics/academic-support").then(m => ({ default: m.AcademicSupportPage })));
+const AcademicSupportPage = lazy(() => import("@/pages/academics/academic-support").then(m => ({ default: m.AcademicSupportEntryPage })));
+const MentorWorkspacePage = lazy(() => import("@/pages/academics/mentor-workspace").then(m => ({ default: m.MentorWorkspacePage })));
+const MentorReviewEntryPage = lazy(() => import("@/pages/reviews/mentor-review-entry").then(m => ({ default: m.MentorReviewEntryPage })));
+const ScreeningAdjudicationPage = lazy(() => import("@/features/projects/components/screening-adjudication"));
 const MentorProjectPage = lazy(() => import("@/pages/academics/mentor-project").then(m => ({ default: m.MentorProjectPage })));
 const LecturerDirectoryPage = lazy(() => import("@/pages/academics/lecturer-directory").then((m) => ({ default: m.LecturerDirectoryPage })));
 const PublicAcademicProfilePage = lazy(() => import("@/pages/academics/public-academic-profile").then((m) => ({ default: m.PublicAcademicProfilePage })));
@@ -90,20 +110,17 @@ const ContributionArchivePage = lazy(() => import("@/pages/academics/contributio
 const ResearchGapDiscoverPage = lazy(() => import("@/pages/research-gap-discover").then((m) => ({ default: m.ResearchGapDiscoverPage })));
 
 function RouteLoading() {
-  return (
-    <div
-      className="min-h-screen bg-slate-50 dark:bg-[#09090b]"
-      role="status"
-      aria-live="polite"
-    >
-      <span className="sr-only">Loading page...</span>
-    </div>
-  );
+  return <AppLoading />;
 }
 
 function LegacySearchRedirect() {
   const location = useLocation();
   return <Navigate to={{ pathname: LITERATURE_PATH, search: location.search, hash: location.hash }} replace />;
+}
+
+function LecturerWorkspaceAliasRedirect() {
+  const location = useLocation();
+  return <Navigate to={{ pathname: "/mentor-workspace", search: location.search, hash: location.hash }} replace />;
 }
 
 export function AppRoutes() {
@@ -112,24 +129,36 @@ export function AppRoutes() {
       <Routes>
         <Route path="/onboarding/academic-profile" element={<AcademicProfileOnboardingPage />} />
 
-        {/* Standalone Admin Section (No MainLayout header/footer) */}
+        {/* Standalone Admin & Lecturer Workspace Sections (No MainLayout header/footer) */}
         <Route element={<ProtectedRoute />}>
+          <Route element={<LecturerWorkspaceRoute />}>
+            <Route path="/mentor-workspace" element={<MentorWorkspacePage />} />
+            <Route path="/lecturer-workspace" element={<LecturerWorkspaceAliasRedirect />} />
+          </Route>
           <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<AdminHomePage />} />
             <Route path="users" element={<AdminUsersPage />} />
             <Route path="profiles" element={<Navigate to="/admin/users" replace />} />
             <Route path="academic-verifications" element={<AdminAcademicVerificationsPage />} />
+            <Route path="orcid-recovery" element={<Navigate to="/admin" replace />} />
             <Route path="papers" element={<AdminPapersPage />} />
             <Route path="papers/new" element={<SubmitPaperPage />} />
+            <Route path="taxonomy" element={<AdminTaxonomyPage />} />
+            <Route path="keywords" element={<AdminKeywordsPage />} />
+            <Route path="tags" element={<AdminTagsPage />} />
+            <Route path="tags/:id" element={<AdminTagDetailPage />} />
+            <Route path="conferences" element={<AdminConferencesPage />} />
             <Route path="sync" element={<AdminSyncPage />} />
             <Route path="pipeline" element={<AdminPipelinePage />} />
             <Route path="corpus-validation" element={<AdminCorpusValidationPage />} />
             <Route path="community" element={<AdminCommunityPage />} />
+            <Route path="community-posts" element={<AdminCommunityPostsPage />} />
             <Route path="ai-jobs" element={<AdminAiJobsPage />} />
             <Route path="evaluation" element={<AdminEvaluationPage />} />
             <Route path="audit-logs" element={<AdminAuditLogsPage />} />
             <Route path="trust-safety" element={<AdminTrustSafetyPage />} />
             <Route path="workers" element={<AdminWorkersPage />} />
+            <Route path="api-keys" element={<AdminApiKeysPage />} />
             <Route path="settings" element={<AdminSettingsPage />} />
             <Route path="analytics" element={<DashboardPage />} />
           </Route>
@@ -147,6 +176,7 @@ export function AppRoutes() {
           <Route path="/papers/:id" element={<PaperDetailPage />} />
           <Route path="/trends" element={<TrendsPage />} />
           <Route path="/trends/:topic" element={<TopicDetailPage />} />
+          <Route path="/conferences" element={<ConferencesPage />} />
           <Route path="/docs" element={<DocsPage />} />
           <Route path="/docs/:sectionId" element={<DocsPage />} />
           <Route path="/forum" element={<ForumListPage />} />
@@ -178,6 +208,8 @@ export function AppRoutes() {
           <Route element={<ProtectedRoute />}>
             <Route path="/projects/:id/plan-review" element={<ProjectPlanReviewPage />} />
             <Route path="/projects/:projectId/manuscripts/:id" element={<ManuscriptEditorPage />} />
+            <Route path="/projects/:projectId/manuscripts/:id/integrity" element={<ManuscriptIntegrityPage />} />
+            <Route path="/projects/:projectId/manuscripts/:id/attribution/:snapshotId" element={<ManuscriptAttributionReviewPage />} />
             <Route path="/projects/:id/allocation" element={<ProjectAllocationReviewPage />} />
             <Route path="/projects/:id/contribution-review" element={<ProjectContributionReviewPage />} />
             <Route path="/forum/moderation" element={<ForumModerationPage />} />
@@ -185,6 +217,7 @@ export function AppRoutes() {
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/bookmarks" element={<BookmarksPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/profile-reports" element={<ProfileReportsPage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/papers/submit" element={<Navigate to="/settings/submit-paper" replace />} />
             <Route path="/papers/review" element={<PaperReviewPage />} />
@@ -198,14 +231,18 @@ export function AppRoutes() {
             <Route path="/reports" element={<ReportsListPage />} />
             <Route path="/reports/:id" element={<ReportViewerPage />} />
             <Route path="/research-gaps" element={<ResearchGapsPage />} />
+            <Route path="/research-briefs" element={<ResearchBriefsPage />} />
+            <Route path="/research-briefs/:id" element={<ResearchBriefDetailPage />} />
             <Route path="/research-gaps/validation" element={<ResearchGapValidationPage />} />
             <Route path="/gap-closure" element={<GapClosurePage />} />
             <Route path="/research-gap/discover" element={<ResearchGapDiscoverPage />} />
             <Route path="/review-opportunities" element={<ReviewOpportunitiesPage />} />
             <Route path="/academic-support" element={<AcademicSupportPage />} />
             <Route path="/academic-support/projects/:projectId" element={<MentorProjectPage />} />
+            <Route path="/academic-support/projects/:projectId/screening/:roundId" element={<ScreeningAdjudicationPage />} />
             <Route path="/reviews" element={<ReviewDashboardPage />} />
             <Route path="/reviews/:assignmentId" element={<ReviewWorkspacePage />} />
+            <Route path="/reviews/mentor-entry/:submissionId" element={<MentorReviewEntryPage />} />
             <Route path="/review-requests/:requestId" element={<ReviewRequestDetailPage />} />
             <Route path="/review-templates" element={<ReviewTemplatesPage />} />
             <Route path="/review-templates/new" element={<ReviewTemplateBuilderPage />} />
@@ -230,8 +267,10 @@ export function AppRoutes() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/auth/oauth-callback" element={<OAuthCallbackPage />} />
+          <Route path="/integrations/orcid/callback" element={<OrcidCallbackPage />} />
           <Route path="/integrations/github/callback" element={<GithubCallbackPage />} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />
+          <Route path="/activate-account" element={<ActivateAccountPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/copyright/verify" element={<CopyrightVerifyPage />} />

@@ -28,6 +28,19 @@ describe("personal AI endpoint requests", () => {
     env.AI_LOCALHOST_HOST = "";
     expect(resolveAiEndpointUrl("http://localhost:51736/v1/models").hostname).toBe("localhost");
   });
+  it("reports a slow answer as a timeout, not as a connection failure", async () => {
+    const server = createServer(() => { /* accepts the connection, never answers */ });
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    env.AI_ALLOW_LOCAL_ENDPOINTS = true;
+    try {
+      const port = (server.address() as { port: number }).port;
+      await expect(providerJson(`http://127.0.0.1:${port}/v1/chat/completions`, "key", "openai-compatible", { model: "m" }, 300))
+        .rejects.toThrow(/did not answer within/);
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  });
   it("allows multiple local HTTP ports when enabled without individually allowing origins", async () => {
     const servers = Array.from({ length: 2 }, () => createServer((req, res) => {
       expect(req.headers.authorization).toBe("Bearer local-test-key");
@@ -46,6 +59,19 @@ describe("personal AI endpoint requests", () => {
       await expect(providerJson("http://169.254.169.254/v1/models", "local-test-key", "openai-compatible")).rejects.toMatchObject({ statusCode: 400 });
       await expect(providerJson("http://8.8.8.8/v1/models", "local-test-key", "openai-compatible")).rejects.toMatchObject({ statusCode: 400 });
     } finally { await Promise.all(servers.map(server => new Promise<void>(resolve => server.close(() => resolve())))); }
+  });
+  it("falls back to IPv4 when localhost resolves to ::1 but the gateway only listens on 127.0.0.1", async () => {
+    const server = createServer((_req, res) => {
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ data: [{ id: "local-model" }] }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Missing address");
+    env.AI_ALLOW_LOCAL_ENDPOINTS = true;
+    try {
+      expect(await providerJson(`http://localhost:${address.port}/v1/models`, "local-test-key", "openai-compatible")).toEqual({ data: [{ id: "local-model" }] });
+    } finally { await new Promise<void>((resolve) => server.close(() => resolve())); }
   });
   it.each([
     ["RequestsPerDay", "5s", undefined],

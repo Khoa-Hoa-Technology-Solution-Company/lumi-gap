@@ -50,7 +50,7 @@ describe.sequential("Research Home real data and access boundaries", () => {
       { projectId: shared, invitedById: other, email: `${user}@home-test.invalid`, expiresAt: new Date(Date.now() + 86400_000) },
       { projectId: privateId, invitedById: other, email: `${user}@home-test.invalid`, expiresAt: new Date(0) },
     ] });
-    await db.community.create({ data: { id: community, name: `Private Home community ${community}`, ownerId: other, slug: `home-${community}`, visibility: "private" } });
+    await db.community.create({ data: { id: community, name: `Private Home community ${community}`, ownerId: other, slug: `home-${community}` } });
     await db.forumPost.createMany({ data: [
       { id: privateTopic, communityId: community, authorId: other, title: "Private Home discussion", body: "Private" },
       { id: hiddenTopic, authorId: other, title: "Hidden Home discussion", body: "Hidden", visibilityStatus: "HIDDEN" },
@@ -108,7 +108,11 @@ describe.sequential("Research Home real data and access boundaries", () => {
     expect(result.continueResearch).toEqual([]);
     expect(result.attention.map((i) => i.type)).toEqual(["review", "mentorship"]);
     await db.userCapability.updateMany({ where: { userId: lecturer }, data: { status: "REVOKED" } });
+    // Live verified identity guarantees the baseline even if stored policy grants are stale.
+    expect((await researchWorkspace(lecturer, "LECTURER")).attention.map((i) => i.type)).toEqual(["review", "mentorship"]);
+    await db.academicProfile.update({ where: { userId: lecturer }, data: { positionStatus: "INVALIDATED" } });
     expect((await researchWorkspace(lecturer, "LECTURER")).attention).toEqual([]);
+    await db.academicProfile.update({ where: { userId: lecturer }, data: { positionStatus: "VERIFIED" } });
     await db.userCapability.updateMany({ where: { userId: lecturer }, data: { status: "ACTIVE" } });
   });
   it("matches interests honestly, excludes saved/project/restricted papers and hides forum content", async () => {

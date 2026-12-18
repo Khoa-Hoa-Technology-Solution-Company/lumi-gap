@@ -1,12 +1,19 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { gapsApi } from "../api/gaps.api";
+import { useAuthStore } from "@/stores/auth-store";
 import type { AnalyzeGapRequest, CreateGapCandidateRequest, CreateGapValidationRequest, PreviewGapEvidenceRequest, ReviewForumCitationAsEvidenceRequest } from "@trend/shared-types";
 
 export function useGaps(params?: Parameters<typeof gapsApi.list>[0], enabled = true) {
+  const actorId = useAuthStore((s) => s.user?.id ?? "guest");
+  const projectScope = params?.projectId ?? null;
   return useQuery({
-    queryKey: ["gaps", params],
+    queryKey: ["gaps", actorId, projectScope, params],
     queryFn: () => gapsApi.list(params),
     enabled,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === actorId && previousQuery?.queryKey[2] === projectScope
+        ? previous
+        : undefined,
   });
 }
 
@@ -25,8 +32,9 @@ export function useGapAnalysisStatus(analysisId: string | null) {
 
 /** Latest queued/analyzing run for one project, or the user's personal runs when projectId is omitted. */
 export function useActiveGapAnalysis(projectId?: string) {
+  const actorId = useAuthStore((s) => s.user?.id ?? "guest");
   return useQuery({
-    queryKey: ["activeGapAnalysis", projectId ?? null],
+    queryKey: ["activeGapAnalysis", actorId, projectId ?? null],
     queryFn: () => gapsApi.getActiveAnalysis(projectId),
   });
 }
@@ -73,7 +81,7 @@ export function usePatchGapStatus() {
 export function useRequestGapValidation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (gapId: string) => gapsApi.requestValidation(gapId),
+    mutationFn: ({ gapId, expectedVersion }: { gapId: string; expectedVersion: number }) => gapsApi.requestValidation(gapId, expectedVersion),
     onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: ["gaps"] }), queryClient.invalidateQueries({ queryKey: ["project-research"] })]),
   });
 }
@@ -98,8 +106,8 @@ export function useAddGapValidation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ gapId, payload }: { gapId: string; payload: CreateGapValidationRequest }) => gapsApi.addValidation(gapId, payload),
-    onSuccess: (_, { gapId }) => {
-      queryClient.invalidateQueries({ queryKey: ["gaps", gapId, "validations"] });
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["gaps"] });
       queryClient.invalidateQueries({ queryKey: ["gapValidationQueue"] });
       queryClient.invalidateQueries({ queryKey: ["project-research"] });
     },

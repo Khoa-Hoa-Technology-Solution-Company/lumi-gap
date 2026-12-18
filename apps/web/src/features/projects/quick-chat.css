@@ -1,0 +1,142 @@
+/* Quick Chat Panel — Compact conversation dock (docs/design/CHAT.md) */
+.project-quick-chat-dock {
+  position: fixed;
+  top: var(--app-header-offset, var(--app-header-height, 53px));
+  right: 0;
+  bottom: 0;
+  width: 390px;
+  max-width: 100vw;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  background: hsl(var(--card));
+  border-left: 1px solid hsl(var(--border));
+  border-top: 0;
+  border-top-left-radius: 0;
+  box-shadow: var(--shadow-float);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  transition: transform var(--dur-base) var(--ease-out-soft), opacity var(--dur-base) ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .project-quick-chat-dock {
+    transition: none;
+  }
+}
+
+/* Internal surface and body */
+.project-quick-chat-dock .project-quick-chat-surface {
+  --chat-text-size: 14px;
+  --chat-padding-inline: 12px;
+  --chat-avatar-size: 28px;
+  --chat-input-max-height: min(120px, 25dvh);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  max-height: 100%;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.project-quick-chat-dock .quick-chat-dock-header {
+  flex-shrink: 0;
+  min-height: 48px;
+  background: hsl(var(--surface-2));
+}
+
+.project-quick-chat-dock .project-chat-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.project-quick-chat-dock .project-chat-feed-region {
+  flex: 1 1 0%;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.project-quick-chat-dock .project-chat-keyboard-hint {
+  display: none;
+}
+
+/* Quick Chat trigger button in project header */
+.quick-chat-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 550;
+  flex-shrink: 0;
+  white-space: nowrap;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: hsl(var(--foreground));
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
+  cursor: pointer;
+}
+
+.quick-chat-trigger-btn:hover {
+  background: hsl(var(--surface-2));
+  border-color: hsl(var(--primary) / 0.45);
+  color: hsl(var(--primary));
+}
+
+.quick-chat-trigger-btn[aria-expanded="true"] {
+  background: hsl(var(--primary-soft));
+  border-color: hsl(var(--primary) / 0.45);
+  color: hsl(var(--primary));
+}
+
+.quick-chat-unread-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  border-radius: 9999px;
+  background: hsl(var(--destructive));
+  color: hsl(var(--destructive-foreground));
+}
+
+/* Desktop workspace adjustment when Quick Chat is open */
+@media (min-width: 1280px) {
+  .has-quick-chat .project-workspace-shell {
+    margin-right: 396px;
+    transition: margin-right var(--dur-base) var(--ease-out-soft);
+  }
+}
+
+/* Mobile & Tablet Adaptations */
+@media (max-width: 640px) {
+  .project-quick-chat-dock {
+    width: 100vw;
+  }
+
+  .quick-chat-trigger-btn {
+    min-width: 36px;
+    padding-inline: 9px;
+  }
+
+  .quick-chat-trigger-label {
+    display: none;
+  }
+}

@@ -30,6 +30,7 @@ const postBaseSchema = z.object({
   body: z.string().trim().min(1).max(20000).optional(),
   categoryId: objectIdSchema.optional(),
   communityId: objectIdSchema.optional(),
+  researchCommunityId: objectIdSchema.optional(),
   tags: z.array(z.string().trim().min(1).max(80)).max(12).default([]),
   linkedPaperId: objectIdSchema.optional(),
   linkedResearchGapId: objectIdSchema.optional(),
@@ -53,6 +54,7 @@ const postInputSchema = postBaseSchema
   }));
 const postUpdateSchema = postBaseSchema.partial()
   .refine((value) => Object.keys(value).length > 0, "At least one field is required")
+  .refine((value) => value.tags === undefined || value.tags.length <= 5, "Use up to 5 tags")
   .transform(({ body, content, paperIds, researchGapId, categoryId, ...value }) => ({
     ...value,
     ...(categoryId ? { communityId: categoryId } : {}),
@@ -66,11 +68,13 @@ const postQuerySchema = paginationSchema.extend({
   // Read filters accept stable slugs; write contracts still require database IDs.
   communityId: z.union([objectIdSchema, z.string().max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)]).optional(),
   category: z.union([objectIdSchema, z.string().max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)]).optional(),
+  researchCommunityId: z.union([objectIdSchema, z.string().max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)]).optional(),
   linkedResearchGapId: objectIdSchema.optional(),
   researchGapId: objectIdSchema.optional(),
   linkedPaperId: objectIdSchema.optional(),
   type: z.enum(["QUESTION", "DISCUSSION", "PAPER_DISCUSSION", "RESEARCH_GAP_DISCUSSION"]).optional(),
   tag: z.string().trim().min(1).max(80).optional(),
+  topic: z.string().trim().min(1).max(80).optional(),
   query: z.string().trim().min(1).max(240).optional(),
   sort: z.enum(["latest", "popular", "unanswered", "following"]).default("latest"),
   feed: z.enum(["latest", "popular", "unanswered", "following"]).optional(),
@@ -97,7 +101,6 @@ const commentUpdateSchema = z.object({
   content: z.string().trim().min(1).max(10000),
   references: z.array(referenceSchema).max(30).optional(),
 }).strict();
-const voteSchema = z.object({ value: z.union([z.literal(-1), z.literal(0), z.literal(1)]) }).strict();
 const reactionSchema = z.object({
   reaction: z.enum(["LIKE", "INSIGHTFUL", "CELEBRATE", "CURIOUS", "LOVE", "LAUGH", "SURPRISED", "SAD", "AGREE", "DISAGREE"]),
   active: z.boolean().default(true),
@@ -153,12 +156,13 @@ const forumWriteLimiter = createRateLimiter("forum:forumWriteLimiter", {
 const claimReportSchema = z.object({ expectedVersion: z.number().int().nonnegative().optional() }).strict();
 const reassignReportSchema = z.object({ assigneeId: objectIdSchema, expectedVersion: z.number().int().nonnegative() }).strict();
 const moderationActionSchema = z.object({
-  action: z.enum(["DISMISS_REPORT", "ESCALATE_REPORT", "HIDE_CONTENT", "RESTORE_CONTENT", "REMOVE_CONTENT", "LOCK_THREAD", "UNLOCK_THREAD", "PIN_THREAD", "UNPIN_THREAD", "MOVE_THREAD", "RESTRICT_USER", "LIFT_RESTRICTION"]),
+  action: z.enum(["DISMISS_REPORT", "ESCALATE_REPORT", "HIDE_CONTENT", "RESTORE_CONTENT", "KEEP_HIDDEN", "REMOVE_CONTENT", "LOCK_THREAD", "UNLOCK_THREAD", "PIN_THREAD", "UNPIN_THREAD", "MOVE_THREAD", "RESTRICT_USER", "LIFT_RESTRICTION"]),
   reason: z.string().trim().min(3).max(2000).optional(),
   destinationCommunityId: objectIdSchema.optional(),
   expectedVersion: z.number().int().nonnegative().optional(),
   policyRuleCode: z.string().trim().max(80).optional(),
   policyVersion: z.string().trim().max(40).optional(),
+  durationDays: z.union([z.literal(1), z.literal(7), z.literal(30)]).optional(),
 }).strict();
 const appealSchema = z.object({ reason: z.string().trim().min(3).max(5000) }).strict();
 const appealReviewSchema = z.object({ decision: z.enum(["UPHELD", "OVERTURNED"]), decisionReason: z.string().trim().min(3).max(5000) }).strict();
@@ -168,7 +172,7 @@ const copyrightClaimSchema = z.object({
   copyrightedWorkDescription: z.string().trim().min(10).max(10000), ownershipBasis: z.string().trim().min(10).max(5000), originalSourceUrl: z.string().url().max(2000).optional(), details: z.string().trim().min(10).max(10000), sourceReportId: objectIdSchema.optional(), honeypot: z.string().max(200).optional(),
 }).strict();
 const copyrightVerifySchema = z.object({ token: z.string().trim().min(32).max(256) }).strict();
-const accountLimit = (req: Request) => req.user?.accountStatus === "ACTIVE" ? env.FORUM_RATE_LIMIT_VERIFIED : env.FORUM_RATE_LIMIT_UNVERIFIED;
+const accountLimit = (req: Request) => req.user?.emailVerified || req.user?.role === "admin" ? env.FORUM_RATE_LIMIT_VERIFIED : env.FORUM_RATE_LIMIT_UNVERIFIED;
 const threadCreateLimiter = createRateLimiter("forum:threadCreateLimiter", { windowMs: 10 * 60_000, limit: accountLimit, keyGenerator: (req) => req.user?.sub ?? req.ip ?? "anonymous" });
 const responseLimiter = createRateLimiter("forum:responseLimiter", { windowMs: 60_000, limit: accountLimit, keyGenerator: (req) => req.user?.sub ?? req.ip ?? "anonymous" });
 const voteLimiter = createRateLimiter("forum:voteLimiter", { windowMs: 60_000, limit: 90, keyGenerator: (req) => req.user?.sub ?? req.ip ?? "anonymous" });
@@ -214,7 +218,7 @@ forumRouter.post("/papers/doi/attach", requireAuth, requirePermission("forum:wri
 });
 const categorySchema = z.object({ name: z.string().trim().min(2).max(120), slug: z.string().trim().min(2).max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/), description: z.string().trim().max(2000).optional(), sortOrder: z.number().int().min(0).max(10000).optional(), status: z.enum(["ACTIVE", "ARCHIVED"]).optional() }).strict();
 forumRouter.get("/categories", optionalAuth, validate(z.object({ all: z.enum(["true", "false"]).optional() }).strict(), "query"), async (req, res) => {
-  res.json({ success: true, data: await forumCategoryService.list(req.query.all === "true", req.user?.role) });
+  res.json({ success: true, data: await forumCategoryService.list(req.query.all === "true", req.user?.role, req.user?.sub) });
 });
 forumRouter.post("/categories", requireAuth, forumWriteLimiter, validate(categorySchema), async (req, res) => {
   res.status(201).json({ success: true, data: await forumCategoryService.create(req.body, req.user!.sub, req.user!.role) });
@@ -234,7 +238,7 @@ forumRouter.delete("/categories/:id/moderators/:userId", requireAuth, forumWrite
   res.json({ success: true });
 });
 forumRouter.get("/tags", optionalAuth, validate(z.object({ q: z.string().trim().max(80).optional() }).strict(), "query"), async (req, res) => {
-  res.json({ success: true, data: await forumService.tagOptions(req.query.q as string | undefined) });
+  res.json({ success: true, data: await forumService.tagOptions(req.query.q as string | undefined, req.user?.sub, req.user?.role) });
 });
 forumRouter.get("/posts", optionalAuth, validate(postQuerySchema, "query"), async (req, res) => {
   const { page, pageSize, researchGapId, linkedResearchGapId, includeModerated, feed, category, ...filter } = req.query as unknown as z.infer<typeof postQuerySchema>;
@@ -287,7 +291,7 @@ forumRouter.get("/posts/:postId/comments", optionalAuth, validate(readCommentsPa
   res.json({ success: true, ...(await forumService.listComments(req.params.postId as string, page, pageSize, req.user?.sub, req.user?.role)) });
 });
 forumRouter.post("/posts/:postId/comments", requireAuth, responseLimiter, validate(postIdParamsSchema, "params"), validateCommentInput, async (req, res) => {
-  res.status(201).json({ success: true, data: await forumService.addComment(req.params.postId as string, req.body, req.user!.sub) });
+  res.status(201).json({ success: true, data: await forumService.addComment(req.params.postId as string, req.body, req.user!.sub, req.user!.role) });
 });
 forumRouter.patch("/comments/:id", requireAuth, forumWriteLimiter, validate(idParamsSchema, "params"), validate(commentUpdateSchema), async (req, res) => {
   res.json({ success: true, data: await forumService.updateComment(req.params.id as string, req.body, req.user!.sub) });
@@ -322,12 +326,6 @@ forumRouter.get("/context", requireAuth, validate(z.object({ q: z.string().trim(
 });
 forumRouter.post("/context/gaps/:id/share", requireAuth, forumWriteLimiter, validate(idParamsSchema, "params"), async (req, res) => {
   res.json({ success: true, data: await forumService.makeGapShareable(req.params.id as string, req.user!.sub) });
-});
-forumRouter.post("/posts/:id/vote", requireAuth, voteLimiter, validate(idParamsSchema, "params"), validate(voteSchema), async (req, res) => {
-  res.json({ success: true, data: await forumService.vote("post", req.params.id as string, req.body.value, req.user!.sub, req.user!.role) });
-});
-forumRouter.post("/comments/:id/vote", requireAuth, voteLimiter, validate(idParamsSchema, "params"), validate(voteSchema), async (req, res) => {
-  res.json({ success: true, data: await forumService.vote("comment", req.params.id as string, req.body.value, req.user!.sub, req.user!.role) });
 });
 forumRouter.post("/posts/:id/reactions", requireAuth, voteLimiter, validate(idParamsSchema, "params"), validate(reactionSchema), async (req, res) => {
   res.json({ success: true, data: await forumService.react("post", req.params.id as string, req.body.reaction, req.body.active, req.user!.sub, req.user!.role) });

@@ -3,9 +3,12 @@ import { enforcePostgresOnlyRuntime } from "./infrastructure/database/postgres-o
 import { createApp } from "./app.js";
 import { connectPostgres, disconnectPostgres } from "./infrastructure/database/prisma.js";
 import { connectRedis, disconnectRedis } from "./infrastructure/redis.js";
+import { stopNotificationListener } from "./modules/notifications/notification-events.js";
 import { logger } from "./infrastructure/logger.js";
 import { cleanupVerificationEvidence } from "./modules/academic-profiles/verification-evidence-retention.service.js";
+import { getSharedHomeOverview } from "./modules/home/home.postgres.js";
 import { attachManuscriptCollaboration } from "./modules/workspaces/manuscript-collaboration.js";
+import { startRevocationSubscriber, stopRevocationSubscriber } from "./modules/workspaces/manuscript-events.js";
 
 enforcePostgresOnlyRuntime();
 
@@ -34,6 +37,7 @@ async function main() {
   await connectPostgres();
   logger.info("postgres connected");
   await connectRedis();
+  startRevocationSubscriber();
   let cleaningEvidence = false;
   const cleanEvidence = async () => {
     if (cleaningEvidence) return;
@@ -50,6 +54,8 @@ async function main() {
   const server = app.listen(env.PORT, () => {
     logger.info({ port: env.PORT, env: env.NODE_ENV }, "backend listening");
     printReadyBanner(env.PORT);
+    // Fills the shared Home/Explore figures when they are missing or old, so the first visitor does not wait for them.
+    getSharedHomeOverview().catch((err: unknown) => logger.warn({ err }, "home overview warm-up failed"));
   });
   const closeCollaboration = attachManuscriptCollaboration(server);
 
@@ -57,9 +63,11 @@ async function main() {
     logger.info({ signal }, "shutting down");
     server.close();
     await closeCollaboration();
+    await stopRevocationSubscriber();
     clearInterval(evidenceCleanupTimer);
     await disconnectPostgres();
     logger.info("postgres disconnected");
+    await stopNotificationListener();
     await disconnectRedis();
     process.exit(0);
   };

@@ -1,3 +1,4 @@
+import { MENTOR_TOPICS_JOB, mentorshipTopicSuggestions } from "../modules/projects/mentorship-topic-suggestions.service.js";
 import { Worker } from "bullmq";
 import { enforcePostgresOnlyRuntime } from "../infrastructure/database/postgres-only-runtime.js";
 import { AppError } from "../common/exceptions/app-error.js";
@@ -12,7 +13,13 @@ import { withUserAi } from "../modules/user-ai/user-ai.runtime.js";
 import { MANUSCRIPT_AI_JOB, manuscriptAiService } from "../modules/workspaces/manuscript-ai.service.js";
 import { PDF_IMPORT_JOB, manuscriptPdfImport } from "../modules/workspaces/manuscript-pdf-import.js";
 import { AI_PRE_REVIEW_JOB, aiPreReviewJobId, submissionService, type AiPreReviewJob } from "../modules/submissions/submission.service.js";
+import { RESEARCH_BRIEF_QUESTIONS_JOB, researchBriefQuestionsJob } from "../modules/research-briefs/research-brief.service.js";
 import { QUALITY_EVALUATION_JOB, qualityJobs, type QualityEvaluationPayload } from "../modules/quality/quality.jobs.js";
+import { CONTRIBUTION_EVALUATION_JOB, contributionEvaluationService, enqueueEvaluation } from "../modules/projects/contribution-evaluation.service.js";
+import { MANUSCRIPT_WRITING_JOB, manuscriptWritingService, enqueueWritingReport } from "../modules/workspaces/manuscript-writing.service.js";
+
+import { AGENT_MEMORY_JOB, processMemoryExtraction } from "../modules/agent/agent.memory.js";
+import { SCREENING_AI_JOB, screeningAiService, enqueueScreeningAi } from "../modules/projects/screening-ai.service.js";
 
 enforcePostgresOnlyRuntime();
 
@@ -94,7 +101,8 @@ async function processAiRun(payload: AiJobPayload): Promise<void> {
 }
 
 /** Pre-reviews stuck longer than this with no live job lost their worker; fail them so the author can retry. */
-const STUCK_PRE_REVIEW_MS = 15 * 60_000;
+const STUCK_PRE_REVIEW_MS = 10 * 60_000;
+const STUCK_SWEEP_INTERVAL_MS = 2 * 60_000;
 
 async function sweepStuckPreReviews() {
   const stuck = await getPrisma().aiPreReview.findMany({
@@ -114,9 +122,26 @@ async function main() {
   await connectPostgres();
   const stopHeartbeat = startWorkerHeartbeat({ workerName: "worker:ai-jobs", queueName: QUEUE_NAMES.aiJobs });
   await sweepStuckPreReviews();
+  const sweepTimer = setInterval(() => {
+    void sweepStuckPreReviews().catch((err) => logger.warn({ err }, "periodic AI pre-review sweep failed"));
+  }, STUCK_SWEEP_INTERVAL_MS);
+  sweepTimer.unref();
+  for (const run of await getPrisma().screeningAiSuggestion.findMany({ where: { status: "QUEUED" }, select: { id: true } })) {
+    if (!await hasLiveJob(aiJobsQueue, `screening-${run.id}`)) await enqueueScreeningAi(run.id);
+  }
+  for (const report of await getPrisma().manuscriptWritingReport.findMany({ where: { status: "QUEUED" }, select: { id: true } })) {
+    if (!await hasLiveJob(aiJobsQueue, `writing-${report.id}`)) await enqueueWritingReport(report.id);
+  }
+  // Recover durable calculation requests after a process or queue interruption.
+  for (const run of await getPrisma().contributionEvaluationRun.findMany({ where: { status: "QUEUED" }, select: { id: true } })) {
+    if (!await hasLiveJob(aiJobsQueue, `evaluation-${run.id}`)) {
+      const old = await aiJobsQueue.getJob(`evaluation-${run.id}`); if (old) await old.remove();
+      await enqueueEvaluation(run.id);
+    }
+  }
   const worker = new Worker(
     QUEUE_NAMES.aiJobs,
-    async (job) => job.name === PDF_IMPORT_JOB ? manuscriptPdfImport.process(job.id!) : job.name === MANUSCRIPT_AI_JOB ? manuscriptAiService.process(job.data.runId as string) : job.name === AI_PRE_REVIEW_JOB
+    async (job) => job.name === AGENT_MEMORY_JOB ? processMemoryExtraction(job.data as { userId: string; conversationId: string }) : job.name === MENTOR_TOPICS_JOB ? mentorshipTopicSuggestions.process(job.data) : job.name === RESEARCH_BRIEF_QUESTIONS_JOB ? researchBriefQuestionsJob.process(job.data.briefId as string) : job.name === SCREENING_AI_JOB ? screeningAiService.process(job.data.id as string) : job.name === MANUSCRIPT_WRITING_JOB ? manuscriptWritingService.process(job.data.runId as string) : job.name === CONTRIBUTION_EVALUATION_JOB ? contributionEvaluationService.process(job.data.runId as string) : job.name === PDF_IMPORT_JOB ? manuscriptPdfImport.process(job.id!) : job.name === MANUSCRIPT_AI_JOB ? manuscriptAiService.process(job.data.runId as string) : job.name === AI_PRE_REVIEW_JOB
       ? submissionService.processAiPreReview(job.data as AiPreReviewJob)
       : job.name === QUALITY_EVALUATION_JOB
       ? qualityJobs.process(job.data as QualityEvaluationPayload)
@@ -125,8 +150,17 @@ async function main() {
   );
 
   worker.on("completed", (job) => logger.info({ jobId: job.id }, "AI job completed"));
-  worker.on("failed", (job, error) => {
-    logger.error({ jobId: job?.id, error }, "AI job failed");
+  worker.on("failed", (job, err) => {
+    logger.error({ jobId: job?.id, jobName: job?.name, err }, "AI job failed");
+    if (job?.name === MANUSCRIPT_WRITING_JOB && job.attemptsMade >= (job.opts.attempts ?? 1)) {
+      void getPrisma().manuscriptWritingReport.updateMany({ where: { id: job.data.runId as string, status: "QUEUED" }, data: { status: "FAILED" } }).catch(failure => logger.error({ failure }, "Could not mark writing report failure"));
+    }
+    if (job?.name === CONTRIBUTION_EVALUATION_JOB && job.attemptsMade >= (job.opts.attempts ?? 1)) {
+      void getPrisma().contributionEvaluationRun.updateMany({ where: { id: job.data.runId as string, status: "QUEUED" }, data: { status: "FAILED" } }).catch(failure => logger.error({ failure }, "Could not mark evaluation failure"));
+    }
+    if (job?.name === SCREENING_AI_JOB && job.attemptsMade >= (job.opts.attempts ?? 1)) {
+      void getPrisma().screeningAiSuggestion.updateMany({ where: { id: job.data.id as string, status: "QUEUED" }, data: { status: "FAILED" } }).catch(failure => logger.error({ failure }, "Could not mark screening AI failure"));
+    }
     // Pre-reviews retry with backoff; only the last failed attempt is surfaced to the author.
     if (job?.name === AI_PRE_REVIEW_JOB && job.attemptsMade >= (job.opts.attempts ?? 1)) {
       void submissionService.failAiPreReview((job.data as AiPreReviewJob).preReviewId);
@@ -136,6 +170,7 @@ async function main() {
 
   const shutdown = async (signal: string) => {
     logger.info({ signal }, "AI job worker shutting down");
+    clearInterval(sweepTimer);
     await stopHeartbeat();
     await worker.close();
     await disconnectPostgres();

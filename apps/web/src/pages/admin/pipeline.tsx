@@ -3,6 +3,8 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/features/auth";
 import { usePipelineStatus } from "@/features/admin/hooks/use-pipeline-status";
+import { triggerPaperAnalysis } from "@/features/admin/api/pipeline.api";
+import { useMutation } from "@tanstack/react-query";
 import { OpenAlexCampaignMonitor } from "@/features/admin/components/openalex-campaign-monitor";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -46,6 +48,7 @@ export function AdminPipelinePage() {
 
   const { data: status, isLoading, isError, refetch, isFetching } = usePipelineStatus(isAdmin);
   const [expandedJobId, setExpandedJobId] = useState<string | null>(null);
+  const runAnalysis = useMutation({ mutationFn: triggerPaperAnalysis, onSuccess: () => void refetch() });
 
   const handleRefresh = () => {
     refetch();
@@ -80,7 +83,7 @@ export function AdminPipelinePage() {
           <Button
             variant="outline"
             size="sm"
-            className="active:scale-[0.98] transition-transform duration-100 border-red-500/30 text-red-500 hover:bg-red-500/10"
+            className="active:scale-[0.98] transition-transform duration-100 border-destructive/30 text-destructive hover:bg-destructive/15"
             onClick={handleRefresh}
             disabled={isFetching}
           >
@@ -159,7 +162,7 @@ export function AdminPipelinePage() {
       {/* Bento Stats Summary Card Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-5">
         {/* Redis Connection Status */}
-        <div className="bg-card dark:bg-[#111B27] border border-[#EAEAEA] dark:border-[#26334A] rounded-xl p-4 shadow-[0_2px_8px_rgba(0,0,0,0.01)] flex flex-col justify-between min-h-[150px] h-auto">
+        <div className="bg-[hsl(var(--content-bg))] border border-[#EAEAEA] dark:border-white/10 rounded-xl p-4 shadow-[0_2px_8px_rgba(0,0,0,0.01)] flex flex-col justify-between min-h-[150px] h-auto">
           <div className="flex items-start justify-between gap-3">
             <span className="min-w-0 flex-1 text-[10px] font-bold text-slate-500 uppercase tracking-wide leading-snug break-words">Redis Broker</span>
             <div className={cn(
@@ -190,7 +193,7 @@ export function AdminPipelinePage() {
         </div>
 
         {/* Worker heartbeat status */}
-        <div className="bg-card dark:bg-[#111B27] border border-[#EAEAEA] dark:border-[#26334A] rounded-xl p-4 shadow-[0_2px_8px_rgba(0,0,0,0.01)] flex flex-col justify-between min-h-[150px] h-auto">
+        <div className="bg-[hsl(var(--content-bg))] border border-[#EAEAEA] dark:border-white/10 rounded-xl p-4 shadow-[0_2px_8px_rgba(0,0,0,0.01)] flex flex-col justify-between min-h-[150px] h-auto">
           <div className="flex items-start justify-between gap-3">
             <span className="min-w-0 flex-1 text-[10px] font-bold text-slate-500 uppercase tracking-wide leading-snug break-words">Workers Alive</span>
             <div className={cn(
@@ -221,7 +224,7 @@ export function AdminPipelinePage() {
         </div>
 
         {/* Total Queue Backlog */}
-        <div className="bg-card dark:bg-[#111B27] border border-[#EAEAEA] dark:border-[#26334A] rounded-xl p-4 shadow-[0_2px_8px_rgba(0,0,0,0.01)] flex flex-col justify-between min-h-[150px] h-auto">
+        <div className="bg-[hsl(var(--content-bg))] border border-[#EAEAEA] dark:border-white/10 rounded-xl p-4 shadow-[0_2px_8px_rgba(0,0,0,0.01)] flex flex-col justify-between min-h-[150px] h-auto">
           <div className="flex items-start justify-between gap-3">
             <span className="min-w-0 flex-1 text-[10px] font-bold text-slate-500 uppercase tracking-wide leading-snug break-words">Queue Backlog</span>
             <div className={cn(
@@ -249,7 +252,7 @@ export function AdminPipelinePage() {
         </div>
 
         {/* Failed Jobs count */}
-        <div className="bg-card dark:bg-[#111B27] border border-[#EAEAEA] dark:border-[#26334A] rounded-xl p-4 shadow-[0_2px_8px_rgba(0,0,0,0.01)] flex flex-col justify-between min-h-[150px] h-auto">
+        <div className="bg-[hsl(var(--content-bg))] border border-[#EAEAEA] dark:border-white/10 rounded-xl p-4 shadow-[0_2px_8px_rgba(0,0,0,0.01)] flex flex-col justify-between min-h-[150px] h-auto">
           <div className="flex items-start justify-between gap-3">
             <span className="min-w-0 flex-1 text-[10px] font-bold text-slate-500 uppercase tracking-wide leading-snug break-words">Failed Jobs</span>
             <div className={cn(
@@ -280,7 +283,7 @@ export function AdminPipelinePage() {
         </div>
 
         {/* Embedding Coverage */}
-        <div className="bg-card dark:bg-[#111B27] border border-[#EAEAEA] dark:border-[#26334A] rounded-xl p-4 shadow-[0_2px_8px_rgba(0,0,0,0.01)] flex flex-col justify-between min-h-[150px] h-auto">
+        <div className="bg-[hsl(var(--content-bg))] border border-[#EAEAEA] dark:border-white/10 rounded-xl p-4 shadow-[0_2px_8px_rgba(0,0,0,0.01)] flex flex-col justify-between min-h-[150px] h-auto">
           <div className="flex items-start justify-between gap-3">
             <span className="min-w-0 flex-1 text-[10px] font-bold text-slate-500 uppercase tracking-wide leading-snug break-words">Embedding Coverage</span>
             <div className="p-1.5 rounded-lg bg-blue-500/10 shrink-0">
@@ -302,7 +305,7 @@ export function AdminPipelinePage() {
         </div>
 
         {/* AI Analysis Coverage */}
-        <div className="bg-card dark:bg-[#111B27] border border-[#EAEAEA] dark:border-[#26334A] rounded-xl p-4 shadow-[0_2px_8px_rgba(0,0,0,0.01)] flex flex-col justify-between min-h-[150px] h-auto">
+        <div className="bg-[hsl(var(--content-bg))] border border-[#EAEAEA] dark:border-white/10 rounded-xl p-4 shadow-[0_2px_8px_rgba(0,0,0,0.01)] flex flex-col justify-between min-h-[150px] h-auto">
           <div className="flex items-start justify-between gap-3">
             <span className="min-w-0 flex-1 text-[10px] font-bold text-slate-500 uppercase tracking-wide leading-snug break-words">AI Analysis Coverage</span>
             <div className="p-1.5 rounded-lg bg-purple-500/10 shrink-0">
@@ -331,7 +334,7 @@ export function AdminPipelinePage() {
       />
 
       {/* Corpus Readiness Details Segment */}
-      <div className="bg-card dark:bg-[#111B27] border border-[#EAEAEA] dark:border-[#26334A] rounded-xl p-6 shadow-[0_2px_8px_rgba(0,0,0,0.01)] space-y-6">
+      <div className="bg-[hsl(var(--content-bg))] border border-[#EAEAEA] dark:border-white/10 rounded-xl p-6 shadow-[0_2px_8px_rgba(0,0,0,0.01)] space-y-6">
         <h2 className="text-base font-bold tracking-tight text-[#111111] dark:text-white">Corpus Scale Readiness</h2>
         
         {isLoading ? (
@@ -371,6 +374,26 @@ export function AdminPipelinePage() {
                     style={{ width: `${status.corpus.aiAnalysisCoveragePct}%` }}
                   />
                 </div>
+                {status.corpus.pendingAiAnalysis > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <span className="text-[10px] text-muted-foreground leading-snug max-w-[42ch]">
+                      About one Gemini call per paper (summary, methods, findings, grounded quotes). The worker drains the backlog until it is empty or the Gemini quota runs out.
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={runAnalysis.isPending}
+                      onClick={() => runAnalysis.mutate()}
+                      className="h-7 text-xs"
+                    >
+                      <Sparkles className={cn("mr-1.5 h-3.5 w-3.5", runAnalysis.isPending && "animate-pulse")} />
+                      {runAnalysis.data?.status === "running" ? "Already running" : runAnalysis.data?.status === "started" ? "Started" : runAnalysis.isSuccess ? "Queued" : "Run extraction now"}
+                    </Button>
+                  </div>
+                )}
+                {runAnalysis.isError && (
+                  <span className="text-[10px] text-red-600 dark:text-red-400 block">Could not queue the extraction run. Try again.</span>
+                )}
               </div>
             </div>
 
@@ -414,7 +437,7 @@ export function AdminPipelinePage() {
       {/* Queue Status Table */}
       <div className="space-y-4">
         <h2 className="text-lg font-bold tracking-tight text-[#111111] dark:text-white">Active Queue Registry</h2>
-        <div className="rounded-xl border border-[#EAEAEA] dark:border-[#26334A] bg-card text-card-foreground shadow-[0_2px_12px_rgba(0,0,0,0.015)] overflow-x-auto">
+        <div className="rounded-xl border border-[#EAEAEA] dark:border-white/10 bg-[hsl(var(--content-bg))] text-card-foreground shadow-[0_2px_12px_rgba(0,0,0,0.015)] overflow-x-auto">
           <Table className="min-w-[760px]">
             <TableHeader className="bg-[#FBFBFA] dark:bg-[#162235]/40 border-b border-[#EAEAEA] dark:border-[#26334A]">
               <TableRow>
@@ -488,7 +511,7 @@ export function AdminPipelinePage() {
       {/* Worker Heartbeat Registry */}
       <div className="space-y-4">
         <h2 className="text-lg font-bold tracking-tight text-[#111111] dark:text-white">Worker Heartbeats</h2>
-        <div className="rounded-xl border border-[#EAEAEA] dark:border-[#26334A] bg-card text-card-foreground shadow-[0_2px_12px_rgba(0,0,0,0.015)] overflow-x-auto">
+        <div className="rounded-xl border border-[#EAEAEA] dark:border-white/10 bg-[hsl(var(--content-bg))] text-card-foreground shadow-[0_2px_12px_rgba(0,0,0,0.015)] overflow-x-auto">
           <Table className="min-w-[760px]">
             <TableHeader className="bg-[#FBFBFA] dark:bg-[#162235]/40 border-b border-[#EAEAEA] dark:border-[#26334A]">
               <TableRow>
@@ -535,7 +558,7 @@ export function AdminPipelinePage() {
       {/* Stale Work and Recommendations Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Stale work indicators */}
-        <div className="bg-card dark:bg-[#111B27] border border-[#EAEAEA] dark:border-[#26334A] rounded-xl p-6 shadow-[0_2px_8px_rgba(0,0,0,0.01)] space-y-4">
+        <div className="bg-[hsl(var(--content-bg))] border border-[#EAEAEA] dark:border-white/10 rounded-xl p-6 shadow-[0_2px_8px_rgba(0,0,0,0.01)] space-y-4">
           <h2 className="text-base font-bold tracking-tight text-[#111111] dark:text-white flex items-center gap-2">
             <Clock className="h-4 w-4 text-amber-500 stroke-[1.5]" />
             Stale Pipeline Tasks
@@ -620,7 +643,7 @@ export function AdminPipelinePage() {
         </div>
 
         {/* Action Recommendations */}
-        <div className="bg-card dark:bg-[#111B27] border border-[#EAEAEA] dark:border-[#26334A] rounded-xl p-6 shadow-[0_2px_8px_rgba(0,0,0,0.01)] flex flex-col justify-between">
+        <div className="bg-[hsl(var(--content-bg))] border border-[#EAEAEA] dark:border-white/10 rounded-xl p-6 shadow-[0_2px_8px_rgba(0,0,0,0.01)] flex flex-col justify-between">
           <div className="space-y-4">
             <h2 className="text-base font-bold tracking-tight text-[#111111] dark:text-white flex items-center gap-2">
               <Info className="h-4 w-4 text-blue-500 stroke-[1.5]" />
@@ -674,7 +697,7 @@ export function AdminPipelinePage() {
       {status && status.recentFailedJobs.length > 0 && (
         <div className="space-y-4">
           <h2 className="text-lg font-bold tracking-tight text-[#111111] dark:text-white">Recent Failed Jobs</h2>
-          <div className="rounded-xl border border-[#EAEAEA] dark:border-[#26334A] bg-card text-card-foreground shadow-[0_2px_12px_rgba(0,0,0,0.015)] overflow-hidden">
+          <div className="rounded-xl border border-[#EAEAEA] dark:border-white/10 bg-[hsl(var(--content-bg))] text-card-foreground shadow-[0_2px_12px_rgba(0,0,0,0.015)] overflow-hidden">
             <Table>
               <TableHeader className="bg-[#FBFBFA] dark:bg-[#162235]/40 border-b border-[#EAEAEA] dark:border-[#26334A]">
                 <TableRow>
@@ -740,7 +763,7 @@ export function AdminPipelinePage() {
                                   <TooltipContent>Copy this ID to query logs / retry via backend shell</TooltipContent>
                                 </Tooltip>
                               </div>
-                              <pre className="text-xs font-mono bg-white dark:bg-slate-950 p-4 rounded-lg border border-slate-100 dark:border-slate-800/80 text-[#333333] dark:text-slate-300 overflow-x-auto whitespace-pre-wrap max-h-48 shadow-inner leading-relaxed">
+                              <pre className="text-xs font-mono bg-[hsl(var(--content-bg))] p-4 rounded-lg border border-[hsl(var(--glass-border))] dark:border-white/10 text-[#333333] dark:text-slate-300 overflow-x-auto whitespace-pre-wrap max-h-48 shadow-inner leading-relaxed">
                                 {job.failedReason}
                               </pre>
                             </div>

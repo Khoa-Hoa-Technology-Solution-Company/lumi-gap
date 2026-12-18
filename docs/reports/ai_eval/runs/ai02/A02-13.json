@@ -1,0 +1,759 @@
+{
+  "analysis": {
+    "promptVersion": "gaps-v11-grounded-research-question",
+    "id": "1b9c9de9-7880-4fb8-982e-1d53973c82f8",
+    "topic": "deep learning intrusion detection",
+    "status": "ready",
+    "gapIds": [
+      "26643956-32ff-42e0-b23e-c571c7d94678",
+      "46d64990-59c9-4611-8c50-8ac9764e4cb4",
+      "129d1fa2-6b21-470a-a6ee-21547986b596"
+    ],
+    "evidenceSnapshot": [
+      {
+        "id": "2ac8fd4b-6f9e-474f-9416-da55a90a9405",
+        "score": 0.6354804274390514,
+        "title": "Ensemble Deep Learning Intrusion Detection Model for Fog Computing Environments",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "K. Kalaivani",
+          "M. Chinnadurai"
+        ],
+        "journalName": "International Journal of Software Innovation",
+        "abstractText": "Fog computing is decentralized architecture located between the cloud and devices that produce data. It acts as an intermediate layer between IoT devices and Cloud. Fog computing can perform substantial processing for the time sensitive IoT applications to reduce the latency. At the same time the Fog layer is exposed to various kinds of attacks. Deep learning-based intrusion detection system (IDS) can be suitable for fog computing paradigms for protecting the fog nodes from attacks. In this paper we have proposed a novel ensemble deep learning intrusion detection architecture for fog computing by combining two deep learning models such as traditional CNN and IDS-AlexNet model and showed this model gives high accuracy of attack detection. The respective model implementations were applied on the UNSW-NB15 datasets. By taking full advantage of different classifiers, the proposed deep learning-based multi-model ensemble method is shown to be accurate and effective for intrusion detection. Our proposed model shows that it outperformed various other traditional and recent models.",
+        "citationCount": 3,
+        "publicationYear": 2022
+      },
+      {
+        "id": "c038736d-51d0-445a-abec-47dc71e26841",
+        "score": 0.5980674713774395,
+        "title": "HDLIDP: A Hybrid Deep Learning Intrusion Detection and Prevention Framework",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Magdy M. Fadel",
+          "Sally M. Elghamrawy",
+          "Amr Ali Eldin",
+          "Mohammed K. Hassan",
+          "Ali Ibraheem El-Desoky"
+        ],
+        "journalName": "Computers, materials & continua/Computers, materials & continua (Print)",
+        "abstractText": "Distributed denial-of-service (DDoS) attacks are designed to interrupt network services such as email servers and webpages in traditional computer networks. Furthermore, the enormous number of connected devices makes it difficult to operate such a network effectively. Software defined networks (SDN) are networks that are managed through a centralized control system, according to researchers. This controller is the brain of any SDN, composing the forwarding table of all data plane network switches. Despite the advantages of SDN controllers, DDoS attacks are easier to perpetrate than on traditional networks. Because the controller is a single point of failure, if it fails, the entire network will fail. This paper offers a Hybrid Deep Learning Intrusion Detection and Prevention (HDLIDP) framework, which blends signature-based and deep learning neural networks to detect and prevent intrusions. This framework improves detection accuracy while addressing all of the aforementioned problems. To validate the framework, experiments are done on both traditional and SDN datasets; the findings demonstrate a significant improvement in classification accuracy.",
+        "citationCount": 11,
+        "publicationYear": 2022
+      },
+      {
+        "id": "cd045168-7230-4028-afc6-971c9edd292a",
+        "score": 0.589201945987791,
+        "title": "Enhancing security in 6G-enabled wireless sensor networks for smart cities: a multi-deep learning intrusion detection approach",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Waqar Khan",
+          "Muhammad Usama",
+          "Muhammad Shahbaz Khan",
+          "Oumaima Saidani",
+          "Hussam Al Hamadi",
+          "Noha Alnazzawi",
+          "Mohammed S. Alshehri",
+          "Jawad Elsayed Ahmad"
+        ],
+        "journalName": "Frontiers in Sustainable Cities",
+        "abstractText": "Introduction Wireless Sensor Networks (WSNs) play a critical role in the development of sustainable and intelligent smart city infrastructures, enabling data-driven services such as smart mobility, environmental monitoring, and public safety. As these networks evolve under 6G connectivity frameworks, their increasing reliance on heterogeneous communication protocols and decentralized architectures exposes them to sophisticated cyber threats. To secure 6G-enabled WSNs, robust and efficient anomaly detection mechanisms are essential, especially for resource-constrained environments. Methods This paper proposes and evaluates a multi-deep learning intrusion detection framework optimized to secure WSNs in 6G-driven smart cities. The model integrates a Transformer-based encoder, Convolutional Neural Networks (CNNs), and Variational Autoencoder-Long Short-Term Memory (VAE-LSTM) networks to enhance anomaly detection capabilities. This hybrid approach captures spatial, temporal, and contextual patterns in network traffic, improving detection accuracy against botnets, denial-of-service (DoS) attacks, and reconnaissance threats. Results and discussion To validate the proposed framework, we employ the Kitsune and 5G-NIDD datasets, which provide intrusion detection scenarios relevant to IoT-based and non-IP traffic environments. Our model achieves an accuracy of 99.83% on the Kitsune and 99.27% on the 5G-NIDD dataset, demonstrating its effectiveness in identifying malicious activities in low-latency WSN infrastructures. By integrating advanced AI-driven security measures, this work contributes to the development of resilient and sustainable smart city ecosystems under future 6G paradigms.",
+        "citationCount": 27,
+        "publicationYear": 2025
+      },
+      {
+        "id": "67224433-715d-4328-9c35-3c47aba510ee",
+        "score": 0.5594487584608147,
+        "title": "Research on Improved LSTM and Deep Learning Intrusion Detection Algorithms",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Baoguo Liu",
+          "Eric Blancaflor",
+          "Mideth Abisado"
+        ],
+        "journalName": "Journal of Machine and Computing",
+        "abstractText": "These days, network security concerns are becoming more and more important due to the Internet's quick de-velopment. The goal of this article is to enhance the feature extraction and classification accuracy of network intrusion detection models by addressing the issues of low classification accuracy and weak generalization ability of current models in the field. A deep learning network intrusion detection model and an LSTM model based on convolutional neural networks (CNN) and weight dropout, abbreviated as AWD-CNN-LSTM, are creatively proposed. This model effectively extracts nonlinear features from the dataset using CNN, and temporal features from the dataset using LSTM. To alleviate overfitting caused by data imbalance, GP-GAN is introduced to oversample rare types of data, further enhancing the model's generalization ability. The proposed intrusion detection model was experimentally tested on the NSL-KDD dataset. The experimental results showed that the proposed method has better accu-racy compared to traditional machine learning methods such as SVM and K-Means, as well as deep learning methods such as convolu-tional neural networks, regardless of whether it is related to random forests. The improved accuracy and F1 score performance suggest that the IDS model suggested in this article has some practical value and can be used to enhance network security protection capabilities through network intrusion detection.",
+        "citationCount": 0,
+        "publicationYear": 2025
+      },
+      {
+        "id": "66e9e94f-6582-44d7-9128-6c3f46a80849",
+        "score": 0.5492803004150372,
+        "title": "A Real-Time Label-Free Self-Supervised Deep Learning Intrusion Detection for Handling New Type and Few-Shot Attacks in IoT Networks",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Jianheng Tong",
+          "Ying Zhang"
+        ],
+        "journalName": "IEEE Internet of Things Journal",
+        "abstractText": "Internet of Things (IoT) security is a guarantee for the rapid development of IoT. Traditional supervised deep learning-based intrusion detection systems (IDSs) need to label all the traffic data, but the number of labeled records is always insufficient. The current intrusion detection algorithms are relatively inefficient in detecting new attacks as well as a small number of attacks. In this article, we proposed a self-supervised deep learning method combining supervised learning which is improved residual temporal convolution neural network adversarial autoencoder with efficient channel attention (IResTAE2A), our proposed model is trained without any labeled attack information, in which we proposed an improved residual temporal convolution neural network (TCN) module to enhance the spatiotemporal characterization of neural network learning traffic data. An Improved adversarial autoencoder (AAE) was introduced to enhance the encoder’s representation learning ability to better extract the hidden information of normal traffic. In addition, an efficient channel attention (ECA) mechanism was introduced, which performs feature extraction on the useful part of the data before training to improve the efficiency of training afterward. We utilized the NSL-KDD data set, the CIC-IDS2017 data set, and the CIC-IDS2018 data set to simulate and evaluate the model, and the experimental results show that the proposed method is able to more effectively improve the accuracy of IoT’s detection of new samples or even small samples of attacks under the condition of no-sample-labeling. IResTAE2A maintains the monitoring accuracy while significantly reduces the training time i.e., it is able to process the intrusion detection dynamically and in real time.",
+        "citationCount": 42,
+        "publicationYear": 2024
+      },
+      {
+        "id": "5a55aac1-81dd-441e-8950-59ab82087bbe",
+        "score": 0.5547730385466527,
+        "title": "Designing Ensemble Deep Learning Intrusion Detection System for DDoS attacks in Software Defined Networks",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Uakomba Mbasuva",
+          "Guy-Alain Lusilao Zodi"
+        ],
+        "journalName": "International Conference on Ubiquitous Information Management and Communication (IMCOM)",
+        "abstractText": "Software Defined Networks (SDN) is gaining popularity in academia and the industry. This is due to SDNs ease of programmability, flexibility and centralized management. These networking features allow network administrators and programmers to easily monitor and control the entire network, at a limited cost. However, because of its centralized architecture, the controller becomes a single point of failure. This vulnerability makes it a target to cyber-attacks, but more specifically to Distributed Denial of Service (DDoS) attacks. The DDoS attack may target the SDN network controller in order to disrupt the entire network, causing network resources unavailable to legitimate users. Hence, in this work, we propose an ensemble Deep Learning (DL) Intrusion Detection System (IDS) to detect DDoS attack traffic in SDNs. Our proposed approach build an ensemble of Convolutional Neural Network (CNN), Deep Neural Network (DNN) and Recurrent Neural Network (RNN) model. To train the model, we use feature selection techniques from the literature and utilized the Canadian Institute for Cybersecurity Intrusion Detection System (CIC-IDS2017) as the evaluation dataset. The performance of the proposed model is compared with existing models, and from the results, it is observed that our proposed ensemble deep learning model performs better than ensemble CNN, ensemble RNN and ensemble voting.",
+        "citationCount": 30,
+        "publicationYear": 2022
+      },
+      {
+        "id": "d2120784-54f5-4772-a207-ccb50f785f63",
+        "score": 0.5391264695185133,
+        "title": "A Bio-Inspired Deep Learning Intrusion Detection Framework for Cyber-Physical System Security",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Sangeeta Singh",
+          "Chandra Sekhar Kubam",
+          "Nirav Narendrakumar Modh",
+          "K.M. Zubair",
+          "Ashanand"
+        ],
+        "journalName": "International Conference on Computational Intelligence, Security, and Artificial Intelligence (IntelliSecAI)",
+        "abstractText": "Cyber-physical systems are the foundation of many critical infrastructures since they combine computational procedures, physical equipment, and communication systems into a closely-knitted system. However, the growing sophistication and interrelatedness of cyber-physical settings have significantly increased their vulnerabilities to advanced cyber-attacks. The traditional intrusion detection systems (IDS) often do not deal with such threats due to a poor featureselection process and weak temporal-pattern learning in the data. In order to overcome these constraints, this research project suggests a bio-inspired deep-learning method to intrusion detection to enhance the security of cyber-physical systems. The suggested structure uses a multi-objective based optimization algorithm; the so-called multi-objective biogeography-based optimization (MOBO) algorithm to execute the efficient optimization of the features and as a result to remove redundant or irrelevant features and improve the quality of the input given to the classifier. To detect and classify intrusion the system uses a hybrid support vector machine and deep recurrent neural network (SVM-DRNN) architecture which combines the discriminative accuracy of SVMs with the sequence learning ability of DRNNs. Assessment on benchmark datasets -NSLKDD2015 and CICIDS2015-that cover a variety of attack patterns and realistic traffic conditions, proves that the MOBO+SVMDRNN model achieves a detection accuracy of 99.567 -percent, significantly outperforming the traditional models and, therefore, justifying its effectiveness in protecting cyberphysical systems against emerging cyber-attacks.",
+        "citationCount": 2,
+        "publicationYear": 2025
+      },
+      {
+        "id": "100eb7fd-d846-473e-87a5-4fa50ec03dc7",
+        "score": 0.5323408989977501,
+        "title": "A Three-Level Deep Learning Intrusion Detection System for IoT Network",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Abdoulaye Diallo",
+          "Lionel Affognon",
+          "Chérif Diallo",
+          "Eugène Cokou Ezin"
+        ],
+        "journalName": "International Conference on Electrical, Communication, and Computer Engineering (ICECCE)",
+        "abstractText": "Security stands out as one of the most significant challenges confronting the Internet of Things. Within the existing literature, various solutions have been proposed, with intrusion detection systems playing a prominent role and offering numerous approaches to address security concerns. This paper introduces a three-level intrusion detection system based on deep learning. At the first level, an autoencoder is deployed to detect intrusion presence. Moving to the second level, another autoencoder is utilized to classify the intrusion as either a known or new attack when an intrusion occurs. In the case of a recognized attack, the third level comes into play. At this stage, a Multi-Layer Perceptron (MLP) serves as a multi-class classifier, enabling precise identification of the ongoing attack type. The entire system is trained and evaluated using the MQTTSet dataset. Comprehensive tests are conducted at each of the three levels. The results obtained demonstrate an accuracy of 99%, 99.60%, and almost 100% respectively at level 1, level 2, and level 3.",
+        "citationCount": 0,
+        "publicationYear": 2023
+      },
+      {
+        "id": "5c46dc4f-3518-478b-b68b-7dc05c8676ce",
+        "score": 0.529299276852293,
+        "title": "Optimized Deep Learning Intrusion Detection System with Explainable AI",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Md Abdullah Al Symum",
+          "Tasmia Rahman Mitu",
+          "Subarna Yeasmin Sheemu",
+          "Abdur Rahman",
+          "Progga Parmita Roy"
+        ],
+        "journalName": "IEEE International Conference on Telecommunications and Photonics (ICTP)",
+        "abstractText": "In today’s world, prevention of vulnerability of network systems and hidden cyber attacks is now a main goal in cybersecurity. This paper proposes an Intrusion Detection System (IDS) a deep learning (DL) model which is a combination of Artificial Neural Networks (ANN) and Multilayer Perceptrons (MLP) and interprets with Explainable AI (XAI) to provide transparency and reliability. ANN model recorded an accuracy of 98.94%, precision (99.06%), recall (98.95%) and F1-score (99%) and the MLP recorded the accuracy (98.69%). XAI algorithms, namely LIME and SHAP, could give explanations regarding the decisions that the models make and they resolve the interpretability weakness in the traditional IDS. A relative analysis with the related work validates the assertion that the proposed framework will attain a better balance between high performance and explainability, which makes it a powerful solution to real-time intrusion detection.",
+        "citationCount": 0,
+        "publicationYear": 2025
+      },
+      {
+        "id": "d40b08af-db1f-473d-8ae3-99c76c58698c",
+        "score": 0.5257122987547175,
+        "title": "An Explainable Deep Learning Intrusion Detection in IoT-Enabled Transportation Networks",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Aman Barthwal",
+          "Supriya Raheja"
+        ],
+        "journalName": "International Conference on Advances in Computation, Communication and Information Technology (ICAICCIT)",
+        "abstractText": "Cities are becoming sophisticated ecosystems that increase production and efficiency because to a notable increase in the Internet of Things (IoT). These technological advancements also increase scope of vulnerabilities to Cyber-attacks, making robust security measures a necessity. In this study, we explore IoT-enabled transportation networks’ need for intrusion detection systems. Adaptable and robust security solutions are essential as sophisticated cyber-attacks target critical infrastructure. The suggested framework applies deep learning and machine learning models to network intrusion detection through a thorough examination: Gradient Boosting Classifier which gave a 95.77% score, Gated Recurrent Unit (GRU) giving 96.54%, Autoencoder combined with k-Nearest Neighbors (kNN) Classifier gave 94.74%, and Feedforward Neural Network (FNN) with the highest score of 97.15%. But GRU excels with its rapid execution. This study focuses on evaluating and comparing these models. In addition, the framework can adapt to changing attack patterns and dynamic situations since it uses unsupervised learning techniques. This adaptability allows the framework to detect both known and unidentified attacks, ensuring its resistance to emerging dangers.",
+        "citationCount": 4,
+        "publicationYear": 2023
+      }
+    ],
+    "yearFrom": 2019,
+    "yearTo": 2025,
+    "selectedPaperIds": [],
+    "evidenceMode": "hybrid",
+    "createdAt": "2026-12-06T06:12:23.318Z",
+    "updatedAt": "2026-12-06T06:14:18.394Z"
+  },
+  "gaps": [
+    {
+      "id": "129d1fa2-6b21-470a-a6ee-21547986b596",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "deep learning intrusion detection",
+      "normalizedTopic": "deep learning intrusion detection",
+      "title": "Benchmarking Temporal-Pattern Learning Efficiency in Decentralized Fog vs. Centralized IDS",
+      "description": "While C1 discusses the benefits of fog computing for real-time decision-making in IoT, it does not provide a comparative performance benchmark of temporal-pattern learning models (like LSTM) between decentralized fog nodes and centralized cloud architectures. This gap focuses on quantifying the trade-offs in accuracy and computational efficiency for temporal models in these two deployment paradigms.",
+      "rationale": "C1 establishes the context of fog computing for IDS but lacks a direct performance comparison between decentralized and centralized deployment strategies for temporal-pattern learning models.",
+      "supportingPaperIds": [
+        "2ac8fd4b-6f9e-474f-9416-da55a90a9405",
+        "67224433-715d-4328-9c35-3c47aba510ee"
+      ],
+      "supportingPapers": [
+        {
+          "id": "2ac8fd4b-6f9e-474f-9416-da55a90a9405",
+          "title": "Ensemble Deep Learning Intrusion Detection Model for Fog Computing Environments",
+          "publicationYear": 2022,
+          "journalName": "International Journal of Software Innovation",
+          "citationCount": 3
+        },
+        {
+          "id": "67224433-715d-4328-9c35-3c47aba510ee",
+          "title": "Research on Improved LSTM and Deep Learning Intrusion Detection Algorithms",
+          "publicationYear": 2025,
+          "journalName": "Journal of Machine and Computing",
+          "citationCount": 0
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [
+        "c0c886d9-88f3-49fc-b985-1e935b48082b"
+      ],
+      "possibleCounterPapers": [
+        {
+          "id": "c0c886d9-88f3-49fc-b985-1e935b48082b",
+          "title": "A Hybrid Deep Learning Intrusion Detection Model for Fog Computing Environment",
+          "publicationYear": 2021,
+          "journalName": "Intelligent Automation & Soft Computing",
+          "citationCount": 38
+        }
+      ],
+      "evidencePaperIds": [
+        "2ac8fd4b-6f9e-474f-9416-da55a90a9405",
+        "c038736d-51d0-445a-abec-47dc71e26841",
+        "cd045168-7230-4028-afc6-971c9edd292a",
+        "67224433-715d-4328-9c35-3c47aba510ee",
+        "66e9e94f-6582-44d7-9128-6c3f46a80849",
+        "5a55aac1-81dd-441e-8950-59ab82087bbe",
+        "d2120784-54f5-4772-a207-ccb50f785f63",
+        "100eb7fd-d846-473e-87a5-4fa50ec03dc7",
+        "5c46dc4f-3518-478b-b68b-7dc05c8676ce",
+        "d40b08af-db1f-473d-8ae3-99c76c58698c"
+      ],
+      "evidencePapers": [
+        {
+          "id": "2ac8fd4b-6f9e-474f-9416-da55a90a9405",
+          "title": "Ensemble Deep Learning Intrusion Detection Model for Fog Computing Environments",
+          "publicationYear": 2022,
+          "journalName": "International Journal of Software Innovation",
+          "citationCount": 3
+        },
+        {
+          "id": "c038736d-51d0-445a-abec-47dc71e26841",
+          "title": "HDLIDP: A Hybrid Deep Learning Intrusion Detection and Prevention Framework",
+          "publicationYear": 2022,
+          "journalName": "Computers, materials & continua/Computers, materials & continua (Print)",
+          "citationCount": 11
+        },
+        {
+          "id": "cd045168-7230-4028-afc6-971c9edd292a",
+          "title": "Enhancing security in 6G-enabled wireless sensor networks for smart cities: a multi-deep learning intrusion detection approach",
+          "publicationYear": 2025,
+          "journalName": "Frontiers in Sustainable Cities",
+          "citationCount": 27
+        },
+        {
+          "id": "67224433-715d-4328-9c35-3c47aba510ee",
+          "title": "Research on Improved LSTM and Deep Learning Intrusion Detection Algorithms",
+          "publicationYear": 2025,
+          "journalName": "Journal of Machine and Computing",
+          "citationCount": 0
+        },
+        {
+          "id": "66e9e94f-6582-44d7-9128-6c3f46a80849",
+          "title": "A Real-Time Label-Free Self-Supervised Deep Learning Intrusion Detection for Handling New Type and Few-Shot Attacks in IoT Networks",
+          "publicationYear": 2024,
+          "journalName": "IEEE Internet of Things Journal",
+          "citationCount": 42
+        },
+        {
+          "id": "5a55aac1-81dd-441e-8950-59ab82087bbe",
+          "title": "Designing Ensemble Deep Learning Intrusion Detection System for DDoS attacks in Software Defined Networks",
+          "publicationYear": 2022,
+          "journalName": "International Conference on Ubiquitous Information Management and Communication (IMCOM)",
+          "citationCount": 30
+        },
+        {
+          "id": "d2120784-54f5-4772-a207-ccb50f785f63",
+          "title": "A Bio-Inspired Deep Learning Intrusion Detection Framework for Cyber-Physical System Security",
+          "publicationYear": 2025,
+          "journalName": "International Conference on Computational Intelligence, Security, and Artificial Intelligence (IntelliSecAI)",
+          "citationCount": 2
+        },
+        {
+          "id": "100eb7fd-d846-473e-87a5-4fa50ec03dc7",
+          "title": "A Three-Level Deep Learning Intrusion Detection System for IoT Network",
+          "publicationYear": 2023,
+          "journalName": "International Conference on Electrical, Communication, and Computer Engineering (ICECCE)",
+          "citationCount": 0
+        },
+        {
+          "id": "5c46dc4f-3518-478b-b68b-7dc05c8676ce",
+          "title": "Optimized Deep Learning Intrusion Detection System with Explainable AI",
+          "publicationYear": 2025,
+          "journalName": "IEEE International Conference on Telecommunications and Photonics (ICTP)",
+          "citationCount": 0
+        },
+        {
+          "id": "d40b08af-db1f-473d-8ae3-99c76c58698c",
+          "title": "An Explainable Deep Learning Intrusion Detection in IoT-Enabled Transportation Networks",
+          "publicationYear": 2023,
+          "journalName": "International Conference on Advances in Computation, Communication and Information Technology (ICAICCIT)",
+          "citationCount": 4
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refined",
+        "counterCount": 1,
+        "globalWellCovered": false
+      },
+      "refinement": {
+        "action": "narrow",
+        "reason": "",
+        "original": {
+          "title": "Temporal Pattern Learning in Decentralized Fog Architectures",
+          "description": "While LSTM and CNN-LSTM models [4] are used for feature extraction, their performance in decentralized fog computing environments [1] is not explicitly benchmarked against traditional centralized IDS."
+        },
+        "counterCount": 1,
+        "promptVersion": "gap-refine-v1"
+      },
+      "source": "standalone",
+      "analysisId": "1b9c9de9-7880-4fb8-982e-1d53973c82f8",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:14:18.378Z",
+      "probe": {
+        "topicA": "LSTM",
+        "topicB": "Fog computing",
+        "yearFrom": 2022,
+        "yearTo": 2025
+      },
+      "intersectionCount": 0,
+      "parentCounts": {
+        "a": 22,
+        "b": 3
+      },
+      "parentTrend": {
+        "topic": "LSTM",
+        "growthRatePct": -12.6,
+        "cagrPct": -12.6,
+        "slope": -0.8
+      },
+      "evidenceConfidence": 0.25,
+      "underExplored": {
+        "expected": 0.06376811594202898,
+        "ratio": 0,
+        "pValue": 0.938222533156733,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 1035,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "How does the temporal pattern recognition accuracy and computational efficiency of LSTM-based IDS differ between decentralized fog node deployment and centralized cloud-based deployment?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "Temporal pattern recognition accuracy and computational efficiency",
+        "comparison": "Decentralized fog nodes vs. Centralized cloud",
+        "population": "IoT network traffic",
+        "intervention": "LSTM-based IDS"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "46d64990-59c9-4611-8c50-8ac9764e4cb4",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "deep learning intrusion detection",
+      "normalizedTopic": "deep learning intrusion detection",
+      "title": "Generalization of Self-Supervised IDS across Heterogeneous 6G Architectures",
+      "description": "Current self-supervised approaches [5] focus on IoT networks, but their effectiveness in the highly dynamic and heterogeneous 6G-enabled wireless sensor networks [3] remains unverified.",
+      "rationale": "Paper [5] proposes label-free self-supervised learning to handle new attacks, while [3] highlights the complexity of 6G-enabled WSNs. There is no evidence linking self-supervised robustness to the specific protocol heterogeneity of 6G environments.",
+      "supportingPaperIds": [
+        "cd045168-7230-4028-afc6-971c9edd292a",
+        "66e9e94f-6582-44d7-9128-6c3f46a80849"
+      ],
+      "supportingPapers": [
+        {
+          "id": "cd045168-7230-4028-afc6-971c9edd292a",
+          "title": "Enhancing security in 6G-enabled wireless sensor networks for smart cities: a multi-deep learning intrusion detection approach",
+          "publicationYear": 2025,
+          "journalName": "Frontiers in Sustainable Cities",
+          "citationCount": 27
+        },
+        {
+          "id": "66e9e94f-6582-44d7-9128-6c3f46a80849",
+          "title": "A Real-Time Label-Free Self-Supervised Deep Learning Intrusion Detection for Handling New Type and Few-Shot Attacks in IoT Networks",
+          "publicationYear": 2024,
+          "journalName": "IEEE Internet of Things Journal",
+          "citationCount": 42
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "2ac8fd4b-6f9e-474f-9416-da55a90a9405",
+        "c038736d-51d0-445a-abec-47dc71e26841",
+        "cd045168-7230-4028-afc6-971c9edd292a",
+        "67224433-715d-4328-9c35-3c47aba510ee",
+        "66e9e94f-6582-44d7-9128-6c3f46a80849",
+        "5a55aac1-81dd-441e-8950-59ab82087bbe",
+        "d2120784-54f5-4772-a207-ccb50f785f63",
+        "100eb7fd-d846-473e-87a5-4fa50ec03dc7",
+        "5c46dc4f-3518-478b-b68b-7dc05c8676ce",
+        "d40b08af-db1f-473d-8ae3-99c76c58698c"
+      ],
+      "evidencePapers": [
+        {
+          "id": "2ac8fd4b-6f9e-474f-9416-da55a90a9405",
+          "title": "Ensemble Deep Learning Intrusion Detection Model for Fog Computing Environments",
+          "publicationYear": 2022,
+          "journalName": "International Journal of Software Innovation",
+          "citationCount": 3
+        },
+        {
+          "id": "c038736d-51d0-445a-abec-47dc71e26841",
+          "title": "HDLIDP: A Hybrid Deep Learning Intrusion Detection and Prevention Framework",
+          "publicationYear": 2022,
+          "journalName": "Computers, materials & continua/Computers, materials & continua (Print)",
+          "citationCount": 11
+        },
+        {
+          "id": "cd045168-7230-4028-afc6-971c9edd292a",
+          "title": "Enhancing security in 6G-enabled wireless sensor networks for smart cities: a multi-deep learning intrusion detection approach",
+          "publicationYear": 2025,
+          "journalName": "Frontiers in Sustainable Cities",
+          "citationCount": 27
+        },
+        {
+          "id": "67224433-715d-4328-9c35-3c47aba510ee",
+          "title": "Research on Improved LSTM and Deep Learning Intrusion Detection Algorithms",
+          "publicationYear": 2025,
+          "journalName": "Journal of Machine and Computing",
+          "citationCount": 0
+        },
+        {
+          "id": "66e9e94f-6582-44d7-9128-6c3f46a80849",
+          "title": "A Real-Time Label-Free Self-Supervised Deep Learning Intrusion Detection for Handling New Type and Few-Shot Attacks in IoT Networks",
+          "publicationYear": 2024,
+          "journalName": "IEEE Internet of Things Journal",
+          "citationCount": 42
+        },
+        {
+          "id": "5a55aac1-81dd-441e-8950-59ab82087bbe",
+          "title": "Designing Ensemble Deep Learning Intrusion Detection System for DDoS attacks in Software Defined Networks",
+          "publicationYear": 2022,
+          "journalName": "International Conference on Ubiquitous Information Management and Communication (IMCOM)",
+          "citationCount": 30
+        },
+        {
+          "id": "d2120784-54f5-4772-a207-ccb50f785f63",
+          "title": "A Bio-Inspired Deep Learning Intrusion Detection Framework for Cyber-Physical System Security",
+          "publicationYear": 2025,
+          "journalName": "International Conference on Computational Intelligence, Security, and Artificial Intelligence (IntelliSecAI)",
+          "citationCount": 2
+        },
+        {
+          "id": "100eb7fd-d846-473e-87a5-4fa50ec03dc7",
+          "title": "A Three-Level Deep Learning Intrusion Detection System for IoT Network",
+          "publicationYear": 2023,
+          "journalName": "International Conference on Electrical, Communication, and Computer Engineering (ICECCE)",
+          "citationCount": 0
+        },
+        {
+          "id": "5c46dc4f-3518-478b-b68b-7dc05c8676ce",
+          "title": "Optimized Deep Learning Intrusion Detection System with Explainable AI",
+          "publicationYear": 2025,
+          "journalName": "IEEE International Conference on Telecommunications and Photonics (ICTP)",
+          "citationCount": 0
+        },
+        {
+          "id": "d40b08af-db1f-473d-8ae3-99c76c58698c",
+          "title": "An Explainable Deep Learning Intrusion Detection in IoT-Enabled Transportation Networks",
+          "publicationYear": 2023,
+          "journalName": "International Conference on Advances in Computation, Communication and Information Technology (ICAICCIT)",
+          "citationCount": 4
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "1b9c9de9-7880-4fb8-982e-1d53973c82f8",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:14:18.367Z",
+      "probe": {
+        "topicA": "self-supervised",
+        "topicB": "6G",
+        "yearFrom": 2024,
+        "yearTo": 2025
+      },
+      "intersectionCount": 0,
+      "parentCounts": {
+        "a": 9,
+        "b": 1
+      },
+      "parentTrend": {
+        "topic": "6G",
+        "growthRatePct": 100,
+        "cagrPct": null,
+        "slope": 1
+      },
+      "evidenceConfidence": 0.25,
+      "underExplored": {
+        "expected": 0.014150943396226415,
+        "ratio": 0,
+        "pValue": 0.9859487105835334,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 636,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does a self-supervised deep learning IDS maintain detection accuracy in 6G-enabled wireless sensor networks compared to supervised models?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "detection accuracy",
+        "comparison": "supervised models",
+        "population": "6G-enabled wireless sensor networks",
+        "intervention": "self-supervised deep learning"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "26643956-32ff-42e0-b23e-c571c7d94678",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "deep learning intrusion detection",
+      "normalizedTopic": "deep learning intrusion detection",
+      "title": "Explainability-Performance Trade-off in Resource-Constrained Environments",
+      "description": "While explainable AI (XAI) is being integrated into IDS models [9, 10], there is a lack of evidence regarding the computational overhead of XAI methods (LIME/SHAP) when deployed on resource-constrained IoT or fog nodes.",
+      "rationale": "Papers [9, 10] focus on the accuracy and interpretability of XAI-based IDS, but do not address the latency or energy consumption implications of running these interpretability layers in real-time on edge devices, which is critical for the fog computing environments discussed in [1].",
+      "supportingPaperIds": [
+        "2ac8fd4b-6f9e-474f-9416-da55a90a9405",
+        "5c46dc4f-3518-478b-b68b-7dc05c8676ce",
+        "d40b08af-db1f-473d-8ae3-99c76c58698c"
+      ],
+      "supportingPapers": [
+        {
+          "id": "2ac8fd4b-6f9e-474f-9416-da55a90a9405",
+          "title": "Ensemble Deep Learning Intrusion Detection Model for Fog Computing Environments",
+          "publicationYear": 2022,
+          "journalName": "International Journal of Software Innovation",
+          "citationCount": 3
+        },
+        {
+          "id": "5c46dc4f-3518-478b-b68b-7dc05c8676ce",
+          "title": "Optimized Deep Learning Intrusion Detection System with Explainable AI",
+          "publicationYear": 2025,
+          "journalName": "IEEE International Conference on Telecommunications and Photonics (ICTP)",
+          "citationCount": 0
+        },
+        {
+          "id": "d40b08af-db1f-473d-8ae3-99c76c58698c",
+          "title": "An Explainable Deep Learning Intrusion Detection in IoT-Enabled Transportation Networks",
+          "publicationYear": 2023,
+          "journalName": "International Conference on Advances in Computation, Communication and Information Technology (ICAICCIT)",
+          "citationCount": 4
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [
+        "cd81dee2-e098-4377-a8e1-21c533841fd7",
+        "b395b049-408e-47a9-829d-ee1fe0a5e6de"
+      ],
+      "possibleCounterPapers": [
+        {
+          "id": "cd81dee2-e098-4377-a8e1-21c533841fd7",
+          "title": "An Explainable Web-Based Application for Rule-Driven Deep Learning Intrusion Detection System",
+          "publicationYear": 2026,
+          "journalName": "Procedia Computer Science",
+          "citationCount": 0
+        },
+        {
+          "id": "b395b049-408e-47a9-829d-ee1fe0a5e6de",
+          "title": "AI-Powered IoT Security: Multi-Dataset Evaluation of a Deep Learning Intrusion Detection Framework",
+          "publicationYear": 2025,
+          "journalName": "IEEE International Carnahan Conference on Security Technology (ICCST)",
+          "citationCount": 0
+        }
+      ],
+      "evidencePaperIds": [
+        "2ac8fd4b-6f9e-474f-9416-da55a90a9405",
+        "c038736d-51d0-445a-abec-47dc71e26841",
+        "cd045168-7230-4028-afc6-971c9edd292a",
+        "67224433-715d-4328-9c35-3c47aba510ee",
+        "66e9e94f-6582-44d7-9128-6c3f46a80849",
+        "5a55aac1-81dd-441e-8950-59ab82087bbe",
+        "d2120784-54f5-4772-a207-ccb50f785f63",
+        "100eb7fd-d846-473e-87a5-4fa50ec03dc7",
+        "5c46dc4f-3518-478b-b68b-7dc05c8676ce",
+        "d40b08af-db1f-473d-8ae3-99c76c58698c"
+      ],
+      "evidencePapers": [
+        {
+          "id": "2ac8fd4b-6f9e-474f-9416-da55a90a9405",
+          "title": "Ensemble Deep Learning Intrusion Detection Model for Fog Computing Environments",
+          "publicationYear": 2022,
+          "journalName": "International Journal of Software Innovation",
+          "citationCount": 3
+        },
+        {
+          "id": "c038736d-51d0-445a-abec-47dc71e26841",
+          "title": "HDLIDP: A Hybrid Deep Learning Intrusion Detection and Prevention Framework",
+          "publicationYear": 2022,
+          "journalName": "Computers, materials & continua/Computers, materials & continua (Print)",
+          "citationCount": 11
+        },
+        {
+          "id": "cd045168-7230-4028-afc6-971c9edd292a",
+          "title": "Enhancing security in 6G-enabled wireless sensor networks for smart cities: a multi-deep learning intrusion detection approach",
+          "publicationYear": 2025,
+          "journalName": "Frontiers in Sustainable Cities",
+          "citationCount": 27
+        },
+        {
+          "id": "67224433-715d-4328-9c35-3c47aba510ee",
+          "title": "Research on Improved LSTM and Deep Learning Intrusion Detection Algorithms",
+          "publicationYear": 2025,
+          "journalName": "Journal of Machine and Computing",
+          "citationCount": 0
+        },
+        {
+          "id": "66e9e94f-6582-44d7-9128-6c3f46a80849",
+          "title": "A Real-Time Label-Free Self-Supervised Deep Learning Intrusion Detection for Handling New Type and Few-Shot Attacks in IoT Networks",
+          "publicationYear": 2024,
+          "journalName": "IEEE Internet of Things Journal",
+          "citationCount": 42
+        },
+        {
+          "id": "5a55aac1-81dd-441e-8950-59ab82087bbe",
+          "title": "Designing Ensemble Deep Learning Intrusion Detection System for DDoS attacks in Software Defined Networks",
+          "publicationYear": 2022,
+          "journalName": "International Conference on Ubiquitous Information Management and Communication (IMCOM)",
+          "citationCount": 30
+        },
+        {
+          "id": "d2120784-54f5-4772-a207-ccb50f785f63",
+          "title": "A Bio-Inspired Deep Learning Intrusion Detection Framework for Cyber-Physical System Security",
+          "publicationYear": 2025,
+          "journalName": "International Conference on Computational Intelligence, Security, and Artificial Intelligence (IntelliSecAI)",
+          "citationCount": 2
+        },
+        {
+          "id": "100eb7fd-d846-473e-87a5-4fa50ec03dc7",
+          "title": "A Three-Level Deep Learning Intrusion Detection System for IoT Network",
+          "publicationYear": 2023,
+          "journalName": "International Conference on Electrical, Communication, and Computer Engineering (ICECCE)",
+          "citationCount": 0
+        },
+        {
+          "id": "5c46dc4f-3518-478b-b68b-7dc05c8676ce",
+          "title": "Optimized Deep Learning Intrusion Detection System with Explainable AI",
+          "publicationYear": 2025,
+          "journalName": "IEEE International Conference on Telecommunications and Photonics (ICTP)",
+          "citationCount": 0
+        },
+        {
+          "id": "d40b08af-db1f-473d-8ae3-99c76c58698c",
+          "title": "An Explainable Deep Learning Intrusion Detection in IoT-Enabled Transportation Networks",
+          "publicationYear": 2023,
+          "journalName": "International Conference on Advances in Computation, Communication and Information Technology (ICAICCIT)",
+          "citationCount": 4
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 2,
+        "globalWellCovered": false
+      },
+      "refinement": {
+        "action": "keep",
+        "reason": "Neither C1 nor C2 provides empirical data or analysis regarding the computational overhead, latency, or energy consumption of SHAP when deployed on resource-constrained IoT/fog nodes.",
+        "counterCount": 2,
+        "promptVersion": "gap-refine-v1"
+      },
+      "source": "standalone",
+      "analysisId": "1b9c9de9-7880-4fb8-982e-1d53973c82f8",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:14:18.356Z",
+      "probe": {
+        "topicA": "Explainable AI",
+        "topicB": "IoT",
+        "yearFrom": 2023,
+        "yearTo": 2025
+      },
+      "intersectionCount": 3,
+      "parentCounts": {
+        "a": 39,
+        "b": 34
+      },
+      "parentTrend": {
+        "topic": "Explainable AI",
+        "growthRatePct": 55.8,
+        "cagrPct": 55.8,
+        "slope": 5
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 1.5472578763127187,
+        "ratio": 1.9389140271493213,
+        "pValue": 0.9282867911354344,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 857,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does the integration of XAI methods significantly increase inference latency in resource-constrained IoT intrusion detection systems compared to non-explainable models?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "inference latency",
+        "comparison": "non-explainable models",
+        "population": "IoT intrusion detection systems",
+        "intervention": "XAI methods"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    }
+  ]
+}

@@ -1,0 +1,681 @@
+{
+  "analysis": {
+    "promptVersion": "gaps-v11-grounded-research-question",
+    "id": "87af1cde-aa69-45db-a4a5-53d4a5844ee5",
+    "topic": "continual learning and catastrophic forgetting",
+    "status": "ready",
+    "gapIds": [
+      "9cfed392-ea85-4737-816f-1febb9541167",
+      "12f6b251-93dd-4404-bf02-dad892149b9f",
+      "dd56b22f-9c7f-4fc8-968f-ead0948c1247"
+    ],
+    "evidenceSnapshot": [
+      {
+        "id": "a429e39e-3159-4a71-b70e-30495444e135",
+        "score": 0.4590041199254759,
+        "title": "Multi-task Learning and Catastrophic Forgetting in Continual Reinforcement Learning",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "João G. Ribeiro",
+          "Francisco S. Melo",
+          "João Dias"
+        ],
+        "journalName": "EPiC series in computing",
+        "abstractText": "In this paper we investigate two hypothesis regarding the use of deep reinforcement learning in multiple tasks. The first hypothesis is driven by the question of whether a deep reinforcement learning algorithm, trained on two similar tasks, is able to outperform two single-task, individually trained algorithms, by more efficiently learning a new, similar task, that none of the three algorithms has encountered before. The second hypothesis is driven by the question of whether the same multi-task deep RL algorithm, trained on two similar tasks and augmented with elastic weight consolidation (EWC), is able to retain similar performance on the new task, as a similar algorithm without EWC, whilst being able to overcome catastrophic forgetting in the two previous tasks. We show that a multi-task Asynchronous Advantage Actor-Critic (GA3C) algorithm, trained on Space Invaders and Demon Attack, is in fact able to outperform two single-tasks GA3C versions, trained individually for each single-task, when evaluated on a new, third task—namely, Phoenix. We also show that, when training two trained multi-task GA3C algorithms on the third task, if one is augmented with EWC, it is not only able to achieve similar performance on the new task, but also capable of overcoming a substantial amount of catastrophic forgetting on the two previous tasks.",
+        "citationCount": 13,
+        "publicationYear": 2019
+      },
+      {
+        "id": "abe4b173-024d-480a-8c67-339d7af9ceb8",
+        "score": 0.42254736112497904,
+        "title": "Weight Friction: A Simple Method to Overcome Catastrophic Forgetting and Enable Continual Learning",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Gabrielle Kaili-May Liu"
+        ],
+        "journalName": "arXiv",
+        "abstractText": "In recent years, deep neural networks have found success in replicating human-level cognitive skills, yet they suffer from several major obstacles. One significant limitation is the inability to learn new tasks without forgetting previously learned tasks, a shortcoming known as catastrophic forgetting. In this research, we propose a simple method to overcome catastrophic forgetting and enable continual learning in neural networks. We draw inspiration from principles in neurology and physics to develop the concept of weight friction. Weight friction operates by a modification to the update rule in the gradient descent optimization method. It converges at a rate comparable to that of the stochastic gradient descent algorithm and can operate over multiple task domains. It performs comparably to current methods while offering improvements in computation and memory efficiency.",
+        "citationCount": 1,
+        "publicationYear": 2019
+      },
+      {
+        "id": "15030ee9-2478-44a4-b477-49980dc27e8e",
+        "score": 0.36662283885525,
+        "title": "Understanding Catastrophic Forgetting and Remembering in Continual Learning with Optimal Relevance Mapping",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Prakhar Kaushik",
+          "Alex Gain",
+          "Adam Kortylewski",
+          "Alan Yuille"
+        ],
+        "journalName": "arXiv",
+        "abstractText": "Catastrophic forgetting in neural networks is a significant problem for continual learning. A majority of the current methods replay previous data during training, which violates the constraints of an ideal continual learning system. Additionally, current approaches that deal with forgetting ignore the problem of catastrophic remembering, i.e. the worsening ability to discriminate between data from different tasks. In our work, we introduce Relevance Mapping Networks (RMNs) which are inspired by the Optimal Overlap Hypothesis. The mappings reflects the relevance of the weights for the task at hand by assigning large weights to essential parameters. We show that RMNs learn an optimized representational overlap that overcomes the twin problem of catastrophic forgetting and remembering. Our approach achieves state-of-the-art performance across all common continual learning datasets, even significantly outperforming data replay methods while not violating the constraints for an ideal continual learning system. Moreover, RMNs retain the ability to detect data from new tasks in an unsupervised manner, thus proving their resilience against catastrophic remembering.",
+        "citationCount": 98,
+        "publicationYear": 2021
+      },
+      {
+        "id": "64f369fc-265d-4062-b234-de637a489bf0",
+        "score": 0.36453610160776695,
+        "title": "Addressing Loss of Plasticity and Catastrophic Forgetting in Continual Learning",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Mohamed Elsayed",
+          "A. Rupam Mahmood"
+        ],
+        "journalName": "International Conference on Learning Representations",
+        "abstractText": "Deep representation learning methods struggle with continual learning, suffering from both catastrophic forgetting of useful units and loss of plasticity, often due to rigid and unuseful units. While many methods address these two issues separately, only a few currently deal with both simultaneously. In this paper, we introduce Utility-based Perturbed Gradient Descent (UPGD) as a novel approach for the continual learning of representations. UPGD combines gradient updates with perturbations, where it applies smaller modifications to more useful units, protecting them from forgetting, and larger modifications to less useful units, rejuvenating their plasticity. We use a challenging streaming learning setup where continual learning problems have hundreds of non-stationarities and unknown task boundaries. We show that many existing methods suffer from at least one of the issues, predominantly manifested by their decreasing accuracy over tasks. On the other hand, UPGD continues to improve performance and surpasses or is competitive with all methods in all problems. Finally, in extended reinforcement learning experiments with PPO, we show that while Adam exhibits a performance drop after initial learning, UPGD avoids it by addressing both continual learning issues.",
+        "citationCount": 73,
+        "publicationYear": 2024
+      },
+      {
+        "id": "ff942b66-5b38-4f31-866e-f4d502e83f14",
+        "score": 0.3446092529575313,
+        "title": "ADAPTIVE MEMORY UPDATE MECHANISM FOR MITIGATING CATASTROPHIC FORGETTING AND OPTIMIZING MEMORY UTILIZATION IN TEXT-BASED CONTINUAL LEARNING",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "J. Ranjith and Dr. Santhi Baskaran"
+        ],
+        "journalName": "Cuestiones de Fisioterapia",
+        "abstractText": "Catastrophic forgetting, inefficient memory utilization and task adaptation are problems in continual learning in textbased datasets. In this research, in order to overcome these challenges, the proposed Adaptive Memory Update Mechanism (AMUM) serves as a framework for dealing with these challenges in a reasonable manner.",
+        "citationCount": 4,
+        "publicationYear": 2025
+      },
+      {
+        "id": "9bdce25e-e15e-48f6-a71e-55002daf412c",
+        "score": 0.2466100132354596,
+        "title": "Mitigating Catastrophic Forgetting Through Knowledge Transfer and Weighted Loss Integration in Continual Learning",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Lin Zhong",
+          "Qingya Sui",
+          "Yuki Todo",
+          "Jun Tang",
+          "Shangce Gao"
+        ],
+        "journalName": "IEEE International Conference on Networking, Sensing and Control (ICNSC)",
+        "abstractText": "Continual learning is an emerging field of artificial intelligence (AI) that focuses on equipping models with the ability to adjust to new tasks while retaining previously acquired knowledge. This capability is critical for the development of versatile AI systems. It enables AI to handle dynamic real-world data effectively. Traditional machine learning models often struggle to meet efficiency and resource demands when dealing with changing datasets. Thus, continual learning has become a promising alternative. In this paper, we introduce Knowledge Distillation and Combined Loss Enhanced Continual Learning Network (KDCL), which aims to mitigate catastrophic forgetting and balance the stability and plasticity of continual learning. KDCL combines knowledge distillation and combined loss functions to improve learning efficiency. Through experiments on the CIFAR-100 dataset, KDCL significantly improves the average accuracy compared to existing models, highlighting its capability to retain past knowledge and effectively integrate new information.",
+        "citationCount": 3,
+        "publicationYear": 2024
+      },
+      {
+        "id": "a4855f46-b2a6-45b2-a1c1-8919cb166f3f",
+        "score": 0.24383107375731883,
+        "title": "Statistical Mechanical Analysis of Catastrophic Forgetting in Continual Learning with Teacher and Student Networks",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Haruka Asanuma",
+          "Shiro Takagi",
+          "Yoshihiro Nagano",
+          "Yuki Yoshida",
+          "Yasuhiko Igarashi",
+          "Masato Okada"
+        ],
+        "journalName": "Journal of the Physical Society of Japan",
+        "abstractText": "When a computational system continuously learns from an ever-changing environment, it rapidly forgets its past experiences. This phenomenon is called catastrophic forgetting. While a line of studies has been proposed with respect to avoiding catastrophic forgetting, most of the methods are based on intuitive insights into the phenomenon, and their performances have been evaluated by numerical experiments using benchmark datasets. Therefore, in this study, we provide the theoretical framework for analyzing catastrophic forgetting by using teacher-student learning. Teacher-student learning is a framework in which we introduce two neural networks: one neural network is a target function in supervised learning, and the other is a learning neural network. To analyze continual learning in the teacher-student framework, we introduce the similarity of the input distribution and the input-output relationship of the target functions as the similarity of tasks. In this theoretical framework, we also provide a qualitative understanding of how a single-layer linear learning neural network forgets tasks. Based on the analysis, we find that the network can avoid catastrophic forgetting when the similarity among input distributions is small and that of the input-output relationship of the target functions is large. The analysis also suggests that a system often exhibits a characteristic phenomenon called overshoot, which means that even if the learning network has once undergone catastrophic forgetting, it is possible that the network may perform reasonably well after further learning of the current task.",
+        "citationCount": 32,
+        "publicationYear": 2021
+      },
+      {
+        "id": "ef385b3d-0925-4f46-9a85-ace2b8e285cc",
+        "score": 0.2346656026236258,
+        "title": "Addressing Catastrophic Forgetting and Beyond: Key Challenges in Continual Learning",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Rui Teng",
+          "Aihui Wang",
+          "Hengyi Li",
+          "Jinkang Dong",
+          "Yao Yao",
+          "Xueying Hu"
+        ],
+        "journalName": "CEUR Workshop Proceedings",
+        "abstractText": "Current artificial intelligence relies on a one-time training process based on a predefined data set, which remains static during the subsequent reasoning and operation stages. However, a true artificial intelligence system needs to demonstrate the ability to continual learning, that is, to dynamically adapt to the changing environment and new information and to continuously evolve. In the continual learning scenario, catastrophic forgetting is the core problem it encounters. Therefore, this paper first systematically investigates various methods to deal with catastrophic forgetting; secondly, it classifies various methods and deeply analyzes their theoretical basis, specific cases, advantages and disadvantages; finally, it proposes the key challenges and future development directions currently facing continual learning, laying a solid foundation for building an artificial intelligence system with adaptive and self-improvement capabilities.",
+        "citationCount": 0,
+        "publicationYear": 2025
+      },
+      {
+        "id": "c3861df0-f6cc-4bc8-85a9-6e429d029636",
+        "score": 0.2046373261405067,
+        "title": "Mitigating Catastrophic Forgetting in Continual Learning Using the Gradient-Based Approach: A Literature Review",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Haitham Ghallab",
+          "Mona Mohamed Nasr",
+          "Hanan Fahmy"
+        ],
+        "journalName": "International Journal of Advanced Computer Science and Applications",
+        "abstractText": "Continual learning, also referred to as lifelong learning, has emerged as a significant advancement for model adaptation and generalization in deep learning with the capability to train models sequentially from a continuous stream of data across multiple tasks while retaining previously acquired knowledge. Continual learning is used to build powerful deep learning models that can efficiently adapt to dynamic environments and fast-shifting preferences by utilizing computational and memory resources, and it can ensure scalability by acquiring new skills over time. Continual learning enables models to train incrementally from an ongoing stream of data by learning new data as it comes while saving old experiences, which eliminates the need to collect new data with old data to be retrained together from scratch, saving time, resources, and effort. However, despite continual learning advantages, it still faces a significant challenge known as catastrophic forgetting. Catastrophic forgetting is a phenomenon in continual learning where a model forgets previously learned knowledge when trained on new tasks, making it challenging to preserve performance on earlier tasks while learning new ones. Catastrophic forgetting is a central challenge in advancing the field of continual learning as it undermines the main goal of continual learning, which is to maintain long-term performance across all encountered tasks. Therefore, several types of research have been proposed recently to address and mitigate the catastrophic forgetting dilemma to unlock the full potential of continual learning. As a result, this research provides a detailed and comprehensive review of one of the state-of-the-art approaches to mitigate catastrophic forgetting in continual learning known as the gradient-based approach. Furthermore, a performance evaluation is conducted for the recent gradient-based models, including the limitations and the promising directions for future research.",
+        "citationCount": 6,
+        "publicationYear": 2025
+      },
+      {
+        "id": "a8aaef99-466c-4e8b-a54d-8a420bed84ce",
+        "score": 0.15805022308533886,
+        "title": "Replay and regularization techniques to mitigate catastrophic forgetting in continual learning",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Neeraj",
+          "Poonam Nandal"
+        ],
+        "journalName": "CRC Press eBooks",
+        "abstractText": "Artificial Intelligence adapts to learn continuously in a dynamic real-world environment. However, catastrophic (CF) forgetting is a significant challenge in continual learning, where neural networks degrade the performance of previously learned tasks while learning new tasks. To address catastrophic forgetting, this paper examines and compares three approaches: (1) Baseline (training without mitigation technique), (2) Regularization method, Elastic Weight Consolidation (EWC), and (3) Replay sampling (with buffer sizes 100 and 200). An experiment has been conducted on three datasets of binary classes. The performance was measured by forgetting level, average accuracy, memory required, and training time. The findings showed replay reduces significant forgetting and increases performance as buffer size increases from 100 to 200. EWC improves stability but may incur result trade-offs in plasticity. The strengths and limitations of replay and regularization are highlighted. The result emphasizes developing effective and scalable mitigation measures to balance the stability-plasticity and improve accuracy.",
+        "citationCount": 0,
+        "publicationYear": 2025
+      }
+    ],
+    "yearFrom": 2019,
+    "yearTo": 2025,
+    "selectedPaperIds": [],
+    "evidenceMode": "hybrid",
+    "createdAt": "2026-12-06T06:15:59.368Z",
+    "updatedAt": "2026-12-06T06:16:33.848Z"
+  },
+  "gaps": [
+    {
+      "id": "dd56b22f-9c7f-4fc8-968f-ead0948c1247",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "continual learning and catastrophic forgetting",
+      "normalizedTopic": "continual learning and catastrophic forgetting",
+      "title": "Theoretical vs. Empirical Evaluation Frameworks",
+      "description": "There is a disconnect between theoretical frameworks for catastrophic forgetting and the empirical, intuition-based methods currently used in benchmark evaluations.",
+      "rationale": "Paper [7] notes that most methods are based on intuitive insights and evaluated via numerical experiments, lacking a rigorous theoretical foundation provided by teacher-student learning models.",
+      "supportingPaperIds": [
+        "a4855f46-b2a6-45b2-a1c1-8919cb166f3f",
+        "a8aaef99-466c-4e8b-a54d-8a420bed84ce"
+      ],
+      "supportingPapers": [
+        {
+          "id": "a4855f46-b2a6-45b2-a1c1-8919cb166f3f",
+          "title": "Statistical Mechanical Analysis of Catastrophic Forgetting in Continual Learning with Teacher and Student Networks",
+          "publicationYear": 2021,
+          "journalName": "Journal of the Physical Society of Japan",
+          "citationCount": 32
+        },
+        {
+          "id": "a8aaef99-466c-4e8b-a54d-8a420bed84ce",
+          "title": "Replay and regularization techniques to mitigate catastrophic forgetting in continual learning",
+          "publicationYear": 2025,
+          "journalName": "CRC Press eBooks",
+          "citationCount": 0
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "a429e39e-3159-4a71-b70e-30495444e135",
+        "abe4b173-024d-480a-8c67-339d7af9ceb8",
+        "15030ee9-2478-44a4-b477-49980dc27e8e",
+        "64f369fc-265d-4062-b234-de637a489bf0",
+        "ff942b66-5b38-4f31-866e-f4d502e83f14",
+        "9bdce25e-e15e-48f6-a71e-55002daf412c",
+        "a4855f46-b2a6-45b2-a1c1-8919cb166f3f",
+        "ef385b3d-0925-4f46-9a85-ace2b8e285cc",
+        "c3861df0-f6cc-4bc8-85a9-6e429d029636",
+        "a8aaef99-466c-4e8b-a54d-8a420bed84ce"
+      ],
+      "evidencePapers": [
+        {
+          "id": "a429e39e-3159-4a71-b70e-30495444e135",
+          "title": "Multi-task Learning and Catastrophic Forgetting in Continual Reinforcement Learning",
+          "publicationYear": 2019,
+          "journalName": "EPiC series in computing",
+          "citationCount": 13
+        },
+        {
+          "id": "abe4b173-024d-480a-8c67-339d7af9ceb8",
+          "title": "Weight Friction: A Simple Method to Overcome Catastrophic Forgetting and Enable Continual Learning",
+          "publicationYear": 2019,
+          "journalName": "arXiv",
+          "citationCount": 1
+        },
+        {
+          "id": "15030ee9-2478-44a4-b477-49980dc27e8e",
+          "title": "Understanding Catastrophic Forgetting and Remembering in Continual Learning with Optimal Relevance Mapping",
+          "publicationYear": 2021,
+          "journalName": "arXiv",
+          "citationCount": 98
+        },
+        {
+          "id": "64f369fc-265d-4062-b234-de637a489bf0",
+          "title": "Addressing Loss of Plasticity and Catastrophic Forgetting in Continual Learning",
+          "publicationYear": 2024,
+          "journalName": "International Conference on Learning Representations",
+          "citationCount": 73
+        },
+        {
+          "id": "ff942b66-5b38-4f31-866e-f4d502e83f14",
+          "title": "ADAPTIVE MEMORY UPDATE MECHANISM FOR MITIGATING CATASTROPHIC FORGETTING AND OPTIMIZING MEMORY UTILIZATION IN TEXT-BASED CONTINUAL LEARNING",
+          "publicationYear": 2025,
+          "journalName": "Cuestiones de Fisioterapia",
+          "citationCount": 4
+        },
+        {
+          "id": "9bdce25e-e15e-48f6-a71e-55002daf412c",
+          "title": "Mitigating Catastrophic Forgetting Through Knowledge Transfer and Weighted Loss Integration in Continual Learning",
+          "publicationYear": 2024,
+          "journalName": "IEEE International Conference on Networking, Sensing and Control (ICNSC)",
+          "citationCount": 3
+        },
+        {
+          "id": "a4855f46-b2a6-45b2-a1c1-8919cb166f3f",
+          "title": "Statistical Mechanical Analysis of Catastrophic Forgetting in Continual Learning with Teacher and Student Networks",
+          "publicationYear": 2021,
+          "journalName": "Journal of the Physical Society of Japan",
+          "citationCount": 32
+        },
+        {
+          "id": "ef385b3d-0925-4f46-9a85-ace2b8e285cc",
+          "title": "Addressing Catastrophic Forgetting and Beyond: Key Challenges in Continual Learning",
+          "publicationYear": 2025,
+          "journalName": "CEUR Workshop Proceedings",
+          "citationCount": 0
+        },
+        {
+          "id": "c3861df0-f6cc-4bc8-85a9-6e429d029636",
+          "title": "Mitigating Catastrophic Forgetting in Continual Learning Using the Gradient-Based Approach: A Literature Review",
+          "publicationYear": 2025,
+          "journalName": "International Journal of Advanced Computer Science and Applications",
+          "citationCount": 6
+        },
+        {
+          "id": "a8aaef99-466c-4e8b-a54d-8a420bed84ce",
+          "title": "Replay and regularization techniques to mitigate catastrophic forgetting in continual learning",
+          "publicationYear": 2025,
+          "journalName": "CRC Press eBooks",
+          "citationCount": 0
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "87af1cde-aa69-45db-a4a5-53d4a5844ee5",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:16:33.843Z",
+      "probe": {
+        "topicA": "catastrophic forgetting",
+        "topicB": "teacher-student learning"
+      },
+      "intersectionCount": 2,
+      "parentCounts": {
+        "a": 60,
+        "b": 20
+      },
+      "parentTrend": {
+        "topic": "catastrophic forgetting",
+        "growthRatePct": 63.9,
+        "cagrPct": 63.9,
+        "slope": 2.32
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.8432888264230499,
+        "ratio": 2.3716666666666666,
+        "pValue": 0.9461527862728895,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 1423,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does a theoretical teacher-student learning framework predict performance degradation more accurately than empirical benchmark testing in continual learning?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "performance degradation prediction",
+        "comparison": "empirical benchmark testing",
+        "population": "computational systems",
+        "intervention": "teacher-student learning framework"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "12f6b251-93dd-4404-bf02-dad892149b9f",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "continual learning and catastrophic forgetting",
+      "normalizedTopic": "continual learning and catastrophic forgetting",
+      "title": "Simultaneous Mitigation of Plasticity Loss and Forgetting",
+      "description": "Most continual learning methods address catastrophic forgetting or loss of plasticity in isolation, with few frameworks managing both simultaneously.",
+      "rationale": "Paper [4] highlights that while many methods exist for each, only a few address both issues, which are critical for maintaining useful representations over time.",
+      "supportingPaperIds": [
+        "64f369fc-265d-4062-b234-de637a489bf0"
+      ],
+      "supportingPapers": [
+        {
+          "id": "64f369fc-265d-4062-b234-de637a489bf0",
+          "title": "Addressing Loss of Plasticity and Catastrophic Forgetting in Continual Learning",
+          "publicationYear": 2024,
+          "journalName": "International Conference on Learning Representations",
+          "citationCount": 73
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "a429e39e-3159-4a71-b70e-30495444e135",
+        "abe4b173-024d-480a-8c67-339d7af9ceb8",
+        "15030ee9-2478-44a4-b477-49980dc27e8e",
+        "64f369fc-265d-4062-b234-de637a489bf0",
+        "ff942b66-5b38-4f31-866e-f4d502e83f14",
+        "9bdce25e-e15e-48f6-a71e-55002daf412c",
+        "a4855f46-b2a6-45b2-a1c1-8919cb166f3f",
+        "ef385b3d-0925-4f46-9a85-ace2b8e285cc",
+        "c3861df0-f6cc-4bc8-85a9-6e429d029636",
+        "a8aaef99-466c-4e8b-a54d-8a420bed84ce"
+      ],
+      "evidencePapers": [
+        {
+          "id": "a429e39e-3159-4a71-b70e-30495444e135",
+          "title": "Multi-task Learning and Catastrophic Forgetting in Continual Reinforcement Learning",
+          "publicationYear": 2019,
+          "journalName": "EPiC series in computing",
+          "citationCount": 13
+        },
+        {
+          "id": "abe4b173-024d-480a-8c67-339d7af9ceb8",
+          "title": "Weight Friction: A Simple Method to Overcome Catastrophic Forgetting and Enable Continual Learning",
+          "publicationYear": 2019,
+          "journalName": "arXiv",
+          "citationCount": 1
+        },
+        {
+          "id": "15030ee9-2478-44a4-b477-49980dc27e8e",
+          "title": "Understanding Catastrophic Forgetting and Remembering in Continual Learning with Optimal Relevance Mapping",
+          "publicationYear": 2021,
+          "journalName": "arXiv",
+          "citationCount": 98
+        },
+        {
+          "id": "64f369fc-265d-4062-b234-de637a489bf0",
+          "title": "Addressing Loss of Plasticity and Catastrophic Forgetting in Continual Learning",
+          "publicationYear": 2024,
+          "journalName": "International Conference on Learning Representations",
+          "citationCount": 73
+        },
+        {
+          "id": "ff942b66-5b38-4f31-866e-f4d502e83f14",
+          "title": "ADAPTIVE MEMORY UPDATE MECHANISM FOR MITIGATING CATASTROPHIC FORGETTING AND OPTIMIZING MEMORY UTILIZATION IN TEXT-BASED CONTINUAL LEARNING",
+          "publicationYear": 2025,
+          "journalName": "Cuestiones de Fisioterapia",
+          "citationCount": 4
+        },
+        {
+          "id": "9bdce25e-e15e-48f6-a71e-55002daf412c",
+          "title": "Mitigating Catastrophic Forgetting Through Knowledge Transfer and Weighted Loss Integration in Continual Learning",
+          "publicationYear": 2024,
+          "journalName": "IEEE International Conference on Networking, Sensing and Control (ICNSC)",
+          "citationCount": 3
+        },
+        {
+          "id": "a4855f46-b2a6-45b2-a1c1-8919cb166f3f",
+          "title": "Statistical Mechanical Analysis of Catastrophic Forgetting in Continual Learning with Teacher and Student Networks",
+          "publicationYear": 2021,
+          "journalName": "Journal of the Physical Society of Japan",
+          "citationCount": 32
+        },
+        {
+          "id": "ef385b3d-0925-4f46-9a85-ace2b8e285cc",
+          "title": "Addressing Catastrophic Forgetting and Beyond: Key Challenges in Continual Learning",
+          "publicationYear": 2025,
+          "journalName": "CEUR Workshop Proceedings",
+          "citationCount": 0
+        },
+        {
+          "id": "c3861df0-f6cc-4bc8-85a9-6e429d029636",
+          "title": "Mitigating Catastrophic Forgetting in Continual Learning Using the Gradient-Based Approach: A Literature Review",
+          "publicationYear": 2025,
+          "journalName": "International Journal of Advanced Computer Science and Applications",
+          "citationCount": 6
+        },
+        {
+          "id": "a8aaef99-466c-4e8b-a54d-8a420bed84ce",
+          "title": "Replay and regularization techniques to mitigate catastrophic forgetting in continual learning",
+          "publicationYear": 2025,
+          "journalName": "CRC Press eBooks",
+          "citationCount": 0
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "87af1cde-aa69-45db-a4a5-53d4a5844ee5",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:16:33.838Z",
+      "probe": {
+        "topicA": "catastrophic forgetting",
+        "topicB": "loss of plasticity"
+      },
+      "intersectionCount": 2,
+      "parentCounts": {
+        "a": 60,
+        "b": 2
+      },
+      "parentTrend": {
+        "topic": "catastrophic forgetting",
+        "growthRatePct": 63.9,
+        "cagrPct": 63.9,
+        "slope": 2.32
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.084328882642305,
+        "ratio": 23.716666666666665,
+        "pValue": 0.9999061642584158,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 1423,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does Utility-based Perturbed Gradient Descent (UPGD) reduce the loss of plasticity compared to standard gradient-based methods in long-term continual learning?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "context": "long-term continual learning",
+        "outcome": "loss of plasticity",
+        "comparison": "standard gradient-based methods",
+        "population": "deep representation learning models",
+        "intervention": "Utility-based Perturbed Gradient Descent"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "9cfed392-ea85-4737-816f-1febb9541167",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "continual learning and catastrophic forgetting",
+      "normalizedTopic": "continual learning and catastrophic forgetting",
+      "title": "Catastrophic Remembering vs. Catastrophic Forgetting",
+      "description": "While most literature focuses on the loss of previous knowledge (forgetting), there is a lack of research on 'catastrophic remembering'—the degradation of a model's ability to discriminate between distinct tasks as it accumulates knowledge.",
+      "rationale": "Paper [3] explicitly identifies 'catastrophic remembering' as an ignored problem in current continual learning research, contrasting it with the dominant focus on forgetting.",
+      "supportingPaperIds": [
+        "15030ee9-2478-44a4-b477-49980dc27e8e"
+      ],
+      "supportingPapers": [
+        {
+          "id": "15030ee9-2478-44a4-b477-49980dc27e8e",
+          "title": "Understanding Catastrophic Forgetting and Remembering in Continual Learning with Optimal Relevance Mapping",
+          "publicationYear": 2021,
+          "journalName": "arXiv",
+          "citationCount": 98
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "a429e39e-3159-4a71-b70e-30495444e135",
+        "abe4b173-024d-480a-8c67-339d7af9ceb8",
+        "15030ee9-2478-44a4-b477-49980dc27e8e",
+        "64f369fc-265d-4062-b234-de637a489bf0",
+        "ff942b66-5b38-4f31-866e-f4d502e83f14",
+        "9bdce25e-e15e-48f6-a71e-55002daf412c",
+        "a4855f46-b2a6-45b2-a1c1-8919cb166f3f",
+        "ef385b3d-0925-4f46-9a85-ace2b8e285cc",
+        "c3861df0-f6cc-4bc8-85a9-6e429d029636",
+        "a8aaef99-466c-4e8b-a54d-8a420bed84ce"
+      ],
+      "evidencePapers": [
+        {
+          "id": "a429e39e-3159-4a71-b70e-30495444e135",
+          "title": "Multi-task Learning and Catastrophic Forgetting in Continual Reinforcement Learning",
+          "publicationYear": 2019,
+          "journalName": "EPiC series in computing",
+          "citationCount": 13
+        },
+        {
+          "id": "abe4b173-024d-480a-8c67-339d7af9ceb8",
+          "title": "Weight Friction: A Simple Method to Overcome Catastrophic Forgetting and Enable Continual Learning",
+          "publicationYear": 2019,
+          "journalName": "arXiv",
+          "citationCount": 1
+        },
+        {
+          "id": "15030ee9-2478-44a4-b477-49980dc27e8e",
+          "title": "Understanding Catastrophic Forgetting and Remembering in Continual Learning with Optimal Relevance Mapping",
+          "publicationYear": 2021,
+          "journalName": "arXiv",
+          "citationCount": 98
+        },
+        {
+          "id": "64f369fc-265d-4062-b234-de637a489bf0",
+          "title": "Addressing Loss of Plasticity and Catastrophic Forgetting in Continual Learning",
+          "publicationYear": 2024,
+          "journalName": "International Conference on Learning Representations",
+          "citationCount": 73
+        },
+        {
+          "id": "ff942b66-5b38-4f31-866e-f4d502e83f14",
+          "title": "ADAPTIVE MEMORY UPDATE MECHANISM FOR MITIGATING CATASTROPHIC FORGETTING AND OPTIMIZING MEMORY UTILIZATION IN TEXT-BASED CONTINUAL LEARNING",
+          "publicationYear": 2025,
+          "journalName": "Cuestiones de Fisioterapia",
+          "citationCount": 4
+        },
+        {
+          "id": "9bdce25e-e15e-48f6-a71e-55002daf412c",
+          "title": "Mitigating Catastrophic Forgetting Through Knowledge Transfer and Weighted Loss Integration in Continual Learning",
+          "publicationYear": 2024,
+          "journalName": "IEEE International Conference on Networking, Sensing and Control (ICNSC)",
+          "citationCount": 3
+        },
+        {
+          "id": "a4855f46-b2a6-45b2-a1c1-8919cb166f3f",
+          "title": "Statistical Mechanical Analysis of Catastrophic Forgetting in Continual Learning with Teacher and Student Networks",
+          "publicationYear": 2021,
+          "journalName": "Journal of the Physical Society of Japan",
+          "citationCount": 32
+        },
+        {
+          "id": "ef385b3d-0925-4f46-9a85-ace2b8e285cc",
+          "title": "Addressing Catastrophic Forgetting and Beyond: Key Challenges in Continual Learning",
+          "publicationYear": 2025,
+          "journalName": "CEUR Workshop Proceedings",
+          "citationCount": 0
+        },
+        {
+          "id": "c3861df0-f6cc-4bc8-85a9-6e429d029636",
+          "title": "Mitigating Catastrophic Forgetting in Continual Learning Using the Gradient-Based Approach: A Literature Review",
+          "publicationYear": 2025,
+          "journalName": "International Journal of Advanced Computer Science and Applications",
+          "citationCount": 6
+        },
+        {
+          "id": "a8aaef99-466c-4e8b-a54d-8a420bed84ce",
+          "title": "Replay and regularization techniques to mitigate catastrophic forgetting in continual learning",
+          "publicationYear": 2025,
+          "journalName": "CRC Press eBooks",
+          "citationCount": 0
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "87af1cde-aa69-45db-a4a5-53d4a5844ee5",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:16:33.830Z",
+      "probe": {
+        "topicA": "catastrophic forgetting",
+        "topicB": "catastrophic remembering"
+      },
+      "intersectionCount": 2,
+      "parentCounts": {
+        "a": 60,
+        "b": 2
+      },
+      "parentTrend": {
+        "topic": "catastrophic forgetting",
+        "growthRatePct": 63.9,
+        "cagrPct": 63.9,
+        "slope": 2.32
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.084328882642305,
+        "ratio": 23.716666666666665,
+        "pValue": 0.9999061642584158,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 1423,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does the implementation of Relevance Mapping Networks improve task discrimination compared to standard replay-based methods in continual learning?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "task discrimination ability",
+        "comparison": "standard replay-based methods",
+        "population": "neural networks",
+        "intervention": "Relevance Mapping Networks"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    }
+  ]
+}

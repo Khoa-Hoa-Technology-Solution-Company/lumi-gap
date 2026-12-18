@@ -8,7 +8,7 @@ import { paperService } from "./paper.service.js";
 import { comparePapers } from "./paper.compare.js";
 import { PaperListQuerySchema, UpdatePaperStatusSchema, type UpdatePaperStatusInput } from "./dto/paper.schema.js";
 import { CompareBodySchema } from "./dto/compare.schema.js";
-import { embeddingQueue, paperAnalysisQueue } from "../../infrastructure/queue.js";
+import { EMBEDDING_BACKLOG_JOB, embeddingQueue, PAPER_ANALYSIS_BACKLOG_JOB, paperAnalysisQueue } from "../../infrastructure/queue.js";
 import { env } from "../../config/env.js";
 import { createRateLimiter } from "../../common/middleware/rate-limit.js";
 import { validate } from "../../common/middleware/validate.js";
@@ -61,8 +61,8 @@ const compareLimiter = createRateLimiter("papers:compareLimiter", {
 });
 
 const triggerEmbedding = (paperId?: string, userId?: string) => {
-  embeddingQueue.add("manual-embedding", {}).catch(() => {});
-  paperAnalysisQueue.add("paper-corpus-updated", {}).catch((error) => logger.warn({ err: error }, "Could not enqueue paper knowledge indexing"));
+  embeddingQueue.add("manual-embedding", {}, EMBEDDING_BACKLOG_JOB).catch(() => {});
+  paperAnalysisQueue.add("paper-corpus-updated", {}, PAPER_ANALYSIS_BACKLOG_JOB).catch((error) => logger.warn({ err: error }, "Could not enqueue paper knowledge indexing"));
   if (paperId) knowledgeService.requestIndex(paperId, false, userId).catch((error) => logger.warn({ err: error, paperId }, "Paper knowledge index request could not be scheduled"));
   // Keep local development convenient without making production API instances
   // perform worker CPU/network work or race the dedicated embedding worker.
@@ -148,6 +148,8 @@ paperRouter.get("/", optionalAuth, async (req: Request, res: Response, next: Nex
       fieldIds,
       subfieldIds,
       topicIds,
+      keywordIds,
+      tagIds,
       sort,
     } = parsed.data;
     const { papers, total } = await paperService.list({
@@ -172,6 +174,8 @@ paperRouter.get("/", optionalAuth, async (req: Request, res: Response, next: Nex
       fieldIds,
       subfieldIds,
       topicIds,
+      keywordIds,
+      tagIds,
       sort,
     });
     res.json({
@@ -225,11 +229,12 @@ paperRouter.post(
 
 /** GET /papers/:id/references — references resolved to public in-corpus papers. */
 paperRouter.get("/:id/references", optionalAuth, async (req, res) => {
-  const data = await paperService.getReferences(String(req.params.id), {
+  const { references, totalReferenced } = await paperService.getReferences(String(req.params.id), {
     userId: req.user?.sub,
     role: req.user?.role,
   });
-  res.json({ success: true, data });
+  // `data` stays a plain array (the mobile client reads it); the source total goes in `meta`.
+  res.json({ success: true, data: references, meta: { totalReferenced, inCorpus: references.length } });
 });
 
 /** GET /papers/:id/edit — authenticated draft/rejected paper data for edit forms. */
@@ -495,7 +500,7 @@ paperRouter.delete("/:id/pdf", requireAuth, requireRole("admin"), async (req, re
   }
 });
 
-/** DELETE /papers/:id — requester or admin deletes paper request. */
+/** DELETE /papers/:id — admin hard-deletes a paper; a requester can only withdraw a request that never reached the corpus (same rules and refund as /:id/cancel). */
 paperRouter.delete("/:id", requireAuth, async (req, res, next) => {
   try {
     await paperService.deletePaper(String(req.params.id), String(req.user!.sub), String(req.user!.role));

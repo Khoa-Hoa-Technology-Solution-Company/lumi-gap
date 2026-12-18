@@ -1,0 +1,269 @@
+/* Submission Detail Workspace — Calm, Spacious Two-Column Layout */
+.submission-detail-shell {
+  min-width: 0;
+  width: 100%;
+}
+
+.submission-heading :is(h1, h2) {
+  text-wrap: balance;
+}
+
+.submission-heading-actions > :is(a, button) {
+  min-height: 36px;
+  font-size: 13px;
+}
+
+.submission-heading-actions > button[aria-label] {
+  min-width: 36px;
+}
+
+.submission-context:not(:empty) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 12px;
+  font-size: 13px;
+}
+
+.submission-context select {
+  height: 32px;
+  font-size: 13px;
+}
+
+.submission-context .submission-scope {
+  flex: 1 1 18rem;
+  flex-wrap: nowrap;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: inherit;
+}
+
+.submission-scope > span:first-child {
+  background: hsl(var(--primary) / 0.09);
+  color: hsl(var(--primary));
+  font-size: 12px;
+  line-height: 18px;
+  padding-inline: 8px;
+}
+
+.submission-scope > span[title] {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+.submission-pane-heading {
+  min-height: 50px;
+  padding-block: 8px;
+}
+
+.submission-pane-heading button[aria-label] {
+  min-width: 32px;
+}
+
+.submission-pane-heading button[aria-label] svg {
+  width: 15px;
+  height: 15px;
+}
+
+.submission-pdf-stage {
+  display: flex;
+  flex-direction: column;
+  height: clamp(560px, calc(100vh - 270px), 880px);
+  background: hsl(var(--muted) / 0.3);
+  overflow: hidden;
+}
+
+.submission-pdf-stage .writing-pdf-viewer {
+  height: 100%;
+  min-height: 0;
+}
+
+.submission-pdf-stage .writing-pdf-controls {
+  border-bottom: 1px solid hsl(var(--border) / 0.7);
+  background: hsl(var(--card));
+  padding: 5px 12px;
+  font-variant-numeric: tabular-nums;
+  border-radius: 0;
+}
+
+.submission-pdf-stage .writing-pdf-canvas {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  /* PdfPage reserves 16px for the two 8px page gutters when fitting the width. */
+  padding: 12px 0;
+  background: hsl(var(--muted));
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--muted-foreground) / 0.35) transparent;
+}
+
+.submission-pdf-stage .writing-pdf-controls button[aria-pressed="true"] {
+  color: hsl(var(--primary));
+  background: hsl(var(--primary) / 0.08);
+}
+
+.submission-pdf-stage .writing-pdf-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.submission-pdf-stage .writing-pdf-page {
+  display: flex;
+  justify-content: center;
+  box-shadow: var(--shadow-glass);
+}
+
+@media (min-width: 1280px) {
+  /* Let the project shell provide the remaining height below the submission header. */
+  .project-browser-panel:has(#project-panel-submissions .submission-detail-grid[data-layout="split"]) {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 16px;
+  }
+
+  .project-browser-panel:has(#project-panel-submissions .submission-detail-grid[data-layout="split"])
+    :is(.project-workspace, .project-detail-page, .project-content-frame, .project-workspace-layout,
+        .project-workspace-shell, .project-workspace-content, #project-panel-submissions,
+        .project-submission-flow, .submission-detail-shell) {
+    display: flex;
+    flex: 1 0 0%;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  #project-panel-submissions .submission-detail-shell:has(.submission-detail-grid[data-layout="split"]) > :not(.submission-detail-grid) {
+    flex-shrink: 0;
+  }
+
+  #project-panel-submissions .submission-detail-grid[data-layout="split"] {
+    flex: 1 0 0%;
+    /* Allow the project panel to scroll if unusually tall headers leave too little room. */
+    min-height: 20rem;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) clamp(340px, 33%, 440px);
+  }
+
+  #project-panel-submissions .submission-detail-grid[data-layout="split"] > :is(.submission-detail-document, .submission-detail-feedback) {
+    grid-column: auto;
+  }
+
+  #project-panel-submissions .submission-detail-grid[data-layout="split"] .submission-detail-feedback {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-width: thin;
+  }
+
+  #project-panel-submissions .submission-detail-grid[data-layout="split"] .submission-detail-feedback:focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: -2px;
+  }
+
+  #project-panel-submissions .submission-detail-grid[data-layout="split"] .submission-detail-document {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  #project-panel-submissions .submission-detail-grid[data-layout="split"] :is(.submission-viewer-card, .submission-viewer-body) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  #project-panel-submissions .submission-detail-grid[data-layout="split"] :is(.submission-viewer-card, .submission-viewer-body):has(.submission-pdf-stage) {
+    flex: 1 1 auto;
+  }
+
+  #project-panel-submissions .submission-detail-grid[data-layout="split"] .submission-viewer-body {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
+  #project-panel-submissions .submission-detail-grid[data-layout="split"] .submission-viewer-card > :not(.submission-viewer-body) {
+    flex-shrink: 0;
+  }
+
+  #project-panel-submissions .submission-detail-grid[data-layout="split"] .submission-detail-document > details {
+    flex-shrink: 0;
+    max-height: 40%;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
+  #project-panel-submissions .submission-detail-grid[data-layout="split"] .submission-pdf-stage {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+}
+
+@media (max-width: 1023px) {
+  .submission-pdf-stage {
+    height: clamp(460px, 68dvh, 720px);
+  }
+}
+
+@media (max-width: 640px) {
+  .project-workspace-shell:has(#project-panel-submissions .submission-detail-shell) {
+    margin-top: 0;
+  }
+
+  #project-panel-submissions .submission-detail-shell {
+    padding-block: 0;
+  }
+
+  .submission-context .submission-scope {
+    align-items: flex-start;
+  }
+
+  .submission-heading-actions {
+    gap: 6px;
+  }
+
+  .submission-heading-actions > :is(a, button) {
+    min-height: 38px;
+    font-size: 12px;
+    padding-inline: 9px;
+  }
+
+  .submission-heading-actions > button[aria-label] {
+    min-width: 36px;
+    padding-inline: 6px;
+  }
+
+  .submission-panel-tabs button {
+    min-height: 36px;
+    font-size: 13px;
+  }
+
+  .submission-context select {
+    min-height: 38px;
+    font-size: 16px;
+  }
+
+  .submission-pdf-stage .writing-pdf-controls {
+    padding-inline: 6px;
+    gap: 2px;
+  }
+
+  .submission-pdf-stage .writing-pdf-controls button {
+    min-width: 30px;
+    min-height: 32px;
+    padding-inline: 5px;
+  }
+  .submission-pdf-stage {
+    height: clamp(420px, 64dvh, 640px);
+  }
+
+  .submission-pdf-stage .writing-pdf-canvas {
+    padding-block: 8px;
+  }
+}

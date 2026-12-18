@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  AlertCircle,
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
@@ -15,7 +14,6 @@ import {
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -191,7 +189,7 @@ export function CorpusValidationPanel({
   }, [currentRun?.checks, showOnlyIssues]);
 
   return (
-    <div className="rounded-xl border border-[#EAEAEA] bg-card p-5 shadow-[0_2px_8px_rgba(0,0,0,0.01)] dark:border-[#26334A] dark:bg-[#111B27] space-y-5">
+    <div className="rounded-xl border border-[#EAEAEA] bg-[hsl(var(--content-bg))] p-5 shadow-[0_2px_8px_rgba(0,0,0,0.01)] dark:border-white/10 space-y-5">
       {/* Panel Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-3">
@@ -525,7 +523,7 @@ function DecisionCard({
           {isWarning && <AlertTriangle className="h-6 w-6 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />}
           {isDanger && <ShieldAlert className="h-6 w-6 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />}
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <h4
                 className={cn(
                   "text-base font-bold tracking-tight",
@@ -622,7 +620,7 @@ function MetricsSections({ metrics }: { metrics: CorpusValidationMetrics }) {
         {/* Section 2: Metadata Readiness */}
         <div className="rounded-lg border bg-background/40 p-3 space-y-2">
           <p className="text-xs font-bold tracking-tight text-foreground flex items-center gap-1.5">
-            <Sparkles className="h-3.5 w-3.5 text-indigo-500" /> Metadata Readiness
+            <Database className="h-3.5 w-3.5 text-indigo-500" /> Metadata Readiness
           </p>
           <div className="space-y-1 text-xs">
             <MetricRow label="Active papers" value={formatCorpusValidationCoverage(metrics.papers.activePapers, canonical)} />

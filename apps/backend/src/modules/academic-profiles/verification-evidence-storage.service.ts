@@ -25,6 +25,29 @@ export function safeVerificationEvidencePath(key: string, root = ROOT, ownerId?:
   return resolved.startsWith(`${resolvedRoot}${path.sep}`) ? resolved : null;
 }
 
+async function readRemoteEvidence(url: string): Promise<Buffer | null> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(15_000), redirect: "error" }).catch(() => {
+    throw new AppError(502, "VERIFICATION_STORAGE_UNAVAILABLE", "Could not reach private verification storage");
+  });
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    if (response.status === 404 || response.status === 410) return null;
+    throw new AppError(502, "VERIFICATION_STORAGE_UNAVAILABLE", "Could not read private verification storage");
+  }
+  return Buffer.from(await response.arrayBuffer().catch(() => {
+    throw new AppError(502, "VERIFICATION_STORAGE_UNAVAILABLE", "Could not read private verification storage");
+  }));
+}
+
+type EvidenceLocation = { kind: "local"; path: string } | { kind: "remote"; read: () => Promise<Buffer> };
+
+async function readLegacyLocalEvidence(filePath: string): Promise<Buffer | null> {
+  return fs.readFile(filePath).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return null;
+    throw error;
+  });
+}
+
 export const verificationEvidenceStorage = {
   async save(userId: string, bytes: Buffer, mimeType = "application/pdf"): Promise<string> {
     if (!new RegExp(`^${USER_ID}$`, "i").test(userId)) throw AppError.badRequest("Invalid user identifier");
@@ -69,17 +92,31 @@ export const verificationEvidenceStorage = {
     if (filePath) await fs.unlink(filePath).catch((error: NodeJS.ErrnoException) => { if (error.code !== "ENOENT") throw error; });
   },
 
-  async adminLocation(key: string, ownerId: string): Promise<{ kind: "local"; path: string } | { kind: "redirect"; url: string }> {
-    if (!safeVerificationEvidencePath(key, ROOT, ownerId)) throw AppError.notFound("Verification evidence not found");
-    if (env.STORAGE_PROVIDER === "r2") {
-      const url = await getSignedUrl(client(), new GetObjectCommand({ Bucket: env.R2_BUCKET!, Key: key, ResponseContentDisposition: "attachment", ResponseCacheControl: "private, no-store" }), { expiresIn: 60 });
-      return { kind: "redirect", url };
-    }
-    if (env.STORAGE_PROVIDER === "cloudinary") {
-      return { kind: "redirect", url: cloudinaryPrivateDownloadUrl(key) };
-    }
+  async adminLocation(key: string, ownerId: string): Promise<EvidenceLocation> {
     const filePath = safeVerificationEvidencePath(key, ROOT, ownerId);
     if (!filePath) throw AppError.notFound("Verification evidence not found");
+    if (env.STORAGE_PROVIDER === "r2") {
+      return { kind: "remote", read: async () => {
+        const url = await getSignedUrl(client(), new GetObjectCommand({ Bucket: env.R2_BUCKET!, Key: key, ResponseContentDisposition: "attachment", ResponseCacheControl: "private, no-store" }), { expiresIn: 60 });
+        const bytes = await readRemoteEvidence(url);
+        if (bytes) return bytes;
+        // Older private uploads kept the same untagged key when the provider switched to R2.
+        const local = await readLegacyLocalEvidence(filePath);
+        if (local) return local;
+        if (env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET) {
+          const legacy = await readRemoteEvidence(cloudinaryPrivateDownloadUrl(key));
+          if (legacy) return legacy;
+        }
+        throw AppError.notFound("Verification evidence is unavailable or has been removed");
+      } };
+    }
+    if (env.STORAGE_PROVIDER === "cloudinary") {
+      return { kind: "remote", read: async () => {
+        const bytes = await readRemoteEvidence(cloudinaryPrivateDownloadUrl(key)) ?? await readLegacyLocalEvidence(filePath);
+        if (!bytes) throw AppError.notFound("Verification evidence is unavailable or has been removed");
+        return bytes;
+      } };
+    }
     await fs.access(filePath).catch(() => { throw AppError.notFound("Verification evidence has been removed"); });
     return { kind: "local", path: filePath };
   },

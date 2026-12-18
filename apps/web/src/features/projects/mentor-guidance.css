@@ -1,4 +1,4 @@
-.mentor-project-guidance { min-width: 0; padding: 22px; border: 1px solid hsl(var(--border)); border-radius: 10px; background: hsl(var(--card)); }
+.mentor-project-guidance { min-width: 0; padding: 22px; border: 1px solid hsl(var(--border)); border-radius: 14px; background: hsl(var(--card)); }
 .mentor-project-guidance > h2 { font-size: 17px; font-weight: 600; line-height: 1.5; letter-spacing: -.02em; }
 .mentor-project-guidance > p { margin-top: 7px; color: hsl(var(--muted-foreground)); font-size: 13px; line-height: 1.75; }
 .mentor-project-guidance form { margin-top: 16px; }

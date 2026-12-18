@@ -1,0 +1,711 @@
+{
+  "analysis": {
+    "promptVersion": "gaps-v11-grounded-research-question",
+    "id": "62a0b97c-2dce-477f-8f18-ddd921287926",
+    "topic": "automated program repair",
+    "status": "ready",
+    "gapIds": [
+      "03492c99-3885-404b-8fe1-ca567addc460",
+      "684205b3-849e-4d5f-a326-662784b5f61a",
+      "53c22eff-3709-4faf-836b-7fa51d229921"
+    ],
+    "evidenceSnapshot": [
+      {
+        "id": "10888684-9ee7-4d37-90af-2866c8fd0291",
+        "score": 0.9286555903174933,
+        "title": "VarFix: balancing edit expressiveness and search effectiveness in automated program repair",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Chu-Pan Wong",
+          "Priscila Santiesteban",
+          "Christian Kästner",
+          "Claire Le Goues"
+        ],
+        "journalName": "ACM Joint European Software Engineering Conference and Symposium on the Foundations of Software Engineering (ESEC/FSE)",
+        "abstractText": "Automatically repairing a buggy program is essentially a search problem, searching for code transformations that pass a set of tests. Various search strategies have been explored, but they either navigate the search space in an ad hoc way using heuristics, or systemically but at the cost of limited edit expressiveness in the kinds of supported program edits. In this work, we explore the possibility of systematically navigating the search space without sacrificing edit expressiveness. The key enabler of this exploration is variational execution, a dynamic analysis technique that has been shown to be effective at exploring many similar executions in large search spaces. We evaluate our approach on IntroClassJava and Defects4J, showing that a systematic search is effective at leveraging and combining fixing ingredients to find patches, including many high-quality patches and multi-edit patches.",
+        "citationCount": 69,
+        "publicationYear": 2021
+      },
+      {
+        "id": "48d54c1e-06ba-4e59-b346-c7ac44364619",
+        "score": 0.9266480223493511,
+        "title": "Proceedings of the Third International Workshop on Automated Program Repair",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [],
+        "abstractText": "The goal of the APR workshops remains to provide an opportunity for researchers interested in program repair to exchange ideas and find out about current research directions in the field. A particular emphasis of this workshop is on reducing the gap between academic research on automated program repair and the demands of industry.",
+        "citationCount": 0,
+        "publicationYear": 2022
+      },
+      {
+        "id": "6d2152e0-9e35-457a-b814-db410402bad9",
+        "score": 0.9224510927587481,
+        "title": "Applying Automated Program Repair to Dataflow Programming Languages",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Yu Huang",
+          "Hammad Ahmad",
+          "Stephanie Forrest",
+          "Westley R. Weimer"
+        ],
+        "journalName": "IEEE/ACM International Workshop on Genetic Improvement (GI)",
+        "abstractText": "Dataflow programming languages are used in a variety of settings, and defects in their programs can have serious consequences. However, prior work in automated program repair (APR) emphasizes control flow over dataflow languages. We identify three impediments to the use of APR in dataflow programming-parallelism, state, and evaluation-and highlight opportunities for overcoming them.",
+        "citationCount": 12,
+        "publicationYear": 2021
+      },
+      {
+        "id": "c37a64af-dead-4c9f-92a7-608ffb8b5934",
+        "score": 0.9245620313439417,
+        "title": "Exploring True Test Overfitting in Dynamic Automated Program Repair using Formal Methods",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Amirfarhad Nilizadeh",
+          "Gary Todd Leavens",
+          "Xuan-Bach D. Le",
+          "Corina S. Păsăreanu",
+          "David R. Cok"
+        ],
+        "journalName": "IEEE International Conference on Software Testing, Verification and Validation (ICST)",
+        "abstractText": "Automated program repair (APR) techniques have shown a promising ability to generate patches that fix program bugs automatically. Typically such APR tools are dynamic in the sense that they find bugs by testing and they validate patches by running a program's test suite. Patches can also be validated manually. However, neither of these methods for validating patches can truly tell whether a patch is correct. Test suites are usually incomplete, and thus APR-generated patches may pass the tests but not be truly correct; in other words, the APR tools may be overfitting to the tests. The possibility of test overfitting leads to manual validation, which is costly, potentially biased, and can also be incomplete. Therefore, we must move past these methods to truly assess APR's overfitting problem. We aim to evaluate the test overfitting problem in dynamic APR tools using ground truth given by a set of programs equipped with formal behavioral specifications. Using these formal specifications and an automated verification tool, we found that there is definitely overfitting in the generated patches of seven well-studied APR tools, although many (about 59%) of the generated patches were indeed correct. Our study further points out two new problems that can affect APR tools: changes to the complexity of programs and numeric problems. An additional contribution is that we introduce the first publicly available data set of formally specified and verified Java programs, their test suites, and buggy variants, each of which has exactly one bug.",
+        "citationCount": 57,
+        "publicationYear": 2021
+      },
+      {
+        "id": "5593e944-4b11-4b09-a7a2-0ba86c79505b",
+        "score": 0.923494402830515,
+        "title": "Boosting automated program repair with bug-inducing commits",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Ming Wen",
+          "Yepang Liu",
+          "Shing-Chi Cheung"
+        ],
+        "journalName": "IEEE/ACM International Conference on Software Engineering: New Ideas and Emerging Results (ICSE-NIER)",
+        "abstractText": "The search space explosion problem is a long-standing challenge for search-based automated program repair (APR). The operation space, which defines how to select appropriate mutation operators, and the ingredient space, which defines how to select appropriate code elements as fixing ingredients, are two major factors that determine the search space. Conventional approaches mainly devise fixing strategies via learning from frequent fixing patterns based on substantial patches collected from open-source projects. In this paper, we propose a new direction for search-based APR, that is to repair a bug via learning from how the bug was introduced instead of learning from how other bugs are frequently fixed. Our empirical study reveals that substantial mutation operators and fixing ingredients required to fix a bug can be inferred from the commit that introduced the bug. Based on the findings of our empirical study, we devised a preliminary fixing strategy based on bug-inducing commits, which is able to repair 8 new bugs that cannot be repaired by the state-of-the-art techniques. Such results demonstrate that our proposed new idea for searched-based APR is promising.",
+        "citationCount": 15,
+        "publicationYear": 2020
+      },
+      {
+        "id": "c2a6dcde-899a-4685-8804-27caef58b6ff",
+        "score": 0.9246412919896482,
+        "title": "Evaluating Partial Correctness of Programs in Automated Program Repair",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Yusaku Ito",
+          "Hironori Washizaki",
+          "Kazunori Sakamoto",
+          "Yoshiaki Fukazawa"
+        ],
+        "journalName": "IEEE Global Conference on Consumer Electronics (GCCE)",
+        "abstractText": "Genetic programming-based automated program repair is actively studied as a bug fixing method. The existing methods evaluates randomly generated solution candidates using the success rate of test suites. However, the candidates are sometimes evaluated inaccurately. This study proposes a method to more appropriately judge the correctness of program candidates. The proposed method verifies the correctness of the intermediate calculation process using statements to check the predicted conditions for internal variables. In an experiment involving the Defects4J dataset, the execution time was reduced in 15 of the 23 bugs.",
+        "citationCount": 0,
+        "publicationYear": 2021
+      },
+      {
+        "id": "c339d7b1-5b39-44da-a473-84392a9786bd",
+        "score": 0.9214783182869923,
+        "title": "Automated Program Repair from Fuzzing Perspective",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Youngjae Kim",
+          "Seungheon Han",
+          "Askar Yeltayuly Khamit",
+          "Jooyong Yi"
+        ],
+        "journalName": "ACM SIGSOFT International Symposium on Software Testing and Analysis (ISSTA)",
+        "abstractText": "In this work, we present a novel approach that connects two closely-related topics: fuzzing and automated program repair (APR). The paper is divided into two parts. In the first part, we describe the similarities between fuzzing and APR both of which can be viewed as a search problem. In the second part, we introduce a new patch-scheduling algorithm called Casino, which is designed from a fuzzing perspective to enhance search efficiency. Our experiments demonstrate that Casino outperforms existing algorithms. We also promote open science by sharing SimAPR, a simulation tool that can be used to evaluate new patch-scheduling algorithms.",
+        "citationCount": 12,
+        "publicationYear": 2023
+      },
+      {
+        "id": "cde7a46a-44ac-40ef-b184-984b1c167edb",
+        "score": 0.9228199516356491,
+        "title": "Improving Automated Program Repair with Retrospective Fault Localization",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Tongtong Xu"
+        ],
+        "journalName": "ACM/IEEE International Conference on Software Engineering: Companion Proceedings (ICSE-Companion)",
+        "abstractText": "Although being recognized as a critical step in automated program repair, fault localization has been only loosely coupled into the fixing process in existing program repair approaches, in the sense that fault localization has limited interactions with other activities in fixing. We propose in this paper to deeply integrate fault localization into the fixing process to achieve more effective and efficient program repair. Our approach introduces a feedback loop in fixing between the activities for locating the fault causes and those for generating and evaluating candidate fixes. The feedback loop enables partial evaluation results of candidate fixes to be used to locate fault localization more accurately, and eventually leads to fixing processes with improved effectiveness and efficiency. We have implemented the approach into a tool, named RESTORE, based on the JAID program repair system. Experiments involving faults from the DEFECTS4J standard benchmark indicate that the integrated fault localization can boost automated program repair: RESTORE produced valid fixes to 63 faults and correct ones to 38 faults, outperforming any other state-of-the-art repair tool for Java while taking 36% less running time compared with JAID.",
+        "citationCount": 5,
+        "publicationYear": 2019
+      },
+      {
+        "id": "b00088a4-93cd-4a85-ae2a-da71fd675efb",
+        "score": 0.9230980471829198,
+        "title": "Extending the range of bugs that automated program repair can handle",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Omar I. Al-Bataineh",
+          "Leon Moonen",
+          "Linas Vidziunas"
+        ],
+        "journalName": "Journal of Systems and Software",
+        "abstractText": "Modern automated program repair (APR) is well-tuned to finding and repairing bugs that introduce observable erroneous behavior to a program. However, a significant class of bugs does not lead to observable behavior (e.g., termination bugs and non-functional bugs). Such bugs can generally not be handled with current APR approaches, so complementary techniques are needed. To stimulate the systematic study of alternative approaches and hybrid combinations, we devise a novel bug classification system that enables methodical analysis of their bug detection power and bug repair capabilities. To demonstrate the benefits, we study the repair of termination bugs in sequential and concurrent programs. Our analysis shows that integrating dynamic APR with formal analysis techniques, such as termination provers and software model checkers, reduces complexity and improves the overall reliability of these repairs. We empirically investigate how well the hybrid approach can repair termination and performance bugs by experimenting with hybrids that integrate different APR approaches with termination provers and execution time monitors. Our findings indicate that hybrid repair holds promise for handling termination and performance bugs. However, the capability of the chosen tools and the completeness of the available correctness specification affects the quality of the patches that can be produced.",
+        "citationCount": 9,
+        "publicationYear": 2023
+      },
+      {
+        "id": "15240341-9cf0-47e6-b932-5d5479a4ea77",
+        "score": 0.922183901763534,
+        "title": "PathFix: Automated Program Repair with Expected Path",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Xu He",
+          "Shu Wang",
+          "Kun Sun"
+        ],
+        "journalName": "IEEE Secure Development Conference (SecDev)",
+        "abstractText": "Automated program repair (APR) techniques are effective in fixing inevitable defects in software, enhancing development efficiency and software robustness. However, due to the difficulty of generating precise specifications, existing APR methods face two main challenges: generating too many plausible patch candidates and overfitting them to partial test cases. To tackle these challenges, we introduce a new APR method named PathFix, which leverages path-sensitive constraints extracted from correct execution paths to generate patches for repairing buggy code. It is based on one observation: if a buggy program is repairable, at least one expected path is supposed to replace the fault path in the patched program. PathFix operates in four main steps. First, it traces fault paths reaching the fault output in the buggy program. Second, it derives expected paths by analyzing the desired correct output on the control flow graph, where an expected path defines how a feasible patch leads to the correct execution. Third, PathFix generates and evaluates patches by solving state constraints along the expected path. Fourth, we validate the correctness of the generated patch. To further enhance repair performance and mitigate scalability issues introduced by path-sensitive analysis, we integrate a large language model (LLM) into our framework. Experimental results show that PathFix outperforms existing solutions, particularly in handling complex program structures such as loops and recursion.",
+        "citationCount": 0,
+        "publicationYear": 2025
+      }
+    ],
+    "yearFrom": 2019,
+    "yearTo": 2025,
+    "selectedPaperIds": [],
+    "evidenceMode": "hybrid",
+    "createdAt": "2026-12-06T04:58:46.098Z",
+    "updatedAt": "2026-12-06T04:59:20.036Z"
+  },
+  "gaps": [
+    {
+      "id": "53c22eff-3709-4faf-836b-7fa51d229921",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "automated program repair",
+      "normalizedTopic": "automated program repair",
+      "title": "Cross-Domain APR for Dataflow Languages",
+      "description": "Most APR research focuses on control-flow-centric languages, with limited exploration of the unique constraints of dataflow programming.",
+      "rationale": "Paper [3] identifies parallelism, state, and evaluation as specific impediments to applying APR to dataflow languages, which are not addressed by the general search strategies in [1] or [7].",
+      "supportingPaperIds": [
+        "10888684-9ee7-4d37-90af-2866c8fd0291",
+        "6d2152e0-9e35-457a-b814-db410402bad9",
+        "c339d7b1-5b39-44da-a473-84392a9786bd"
+      ],
+      "supportingPapers": [
+        {
+          "id": "10888684-9ee7-4d37-90af-2866c8fd0291",
+          "title": "VarFix: balancing edit expressiveness and search effectiveness in automated program repair",
+          "publicationYear": 2021,
+          "journalName": "ACM Joint European Software Engineering Conference and Symposium on the Foundations of Software Engineering (ESEC/FSE)",
+          "citationCount": 69
+        },
+        {
+          "id": "6d2152e0-9e35-457a-b814-db410402bad9",
+          "title": "Applying Automated Program Repair to Dataflow Programming Languages",
+          "publicationYear": 2021,
+          "journalName": "IEEE/ACM International Workshop on Genetic Improvement (GI)",
+          "citationCount": 12
+        },
+        {
+          "id": "c339d7b1-5b39-44da-a473-84392a9786bd",
+          "title": "Automated Program Repair from Fuzzing Perspective",
+          "publicationYear": 2023,
+          "journalName": "ACM SIGSOFT International Symposium on Software Testing and Analysis (ISSTA)",
+          "citationCount": 12
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "10888684-9ee7-4d37-90af-2866c8fd0291",
+        "48d54c1e-06ba-4e59-b346-c7ac44364619",
+        "6d2152e0-9e35-457a-b814-db410402bad9",
+        "c37a64af-dead-4c9f-92a7-608ffb8b5934",
+        "5593e944-4b11-4b09-a7a2-0ba86c79505b",
+        "c2a6dcde-899a-4685-8804-27caef58b6ff",
+        "c339d7b1-5b39-44da-a473-84392a9786bd",
+        "cde7a46a-44ac-40ef-b184-984b1c167edb",
+        "b00088a4-93cd-4a85-ae2a-da71fd675efb",
+        "15240341-9cf0-47e6-b932-5d5479a4ea77"
+      ],
+      "evidencePapers": [
+        {
+          "id": "10888684-9ee7-4d37-90af-2866c8fd0291",
+          "title": "VarFix: balancing edit expressiveness and search effectiveness in automated program repair",
+          "publicationYear": 2021,
+          "journalName": "ACM Joint European Software Engineering Conference and Symposium on the Foundations of Software Engineering (ESEC/FSE)",
+          "citationCount": 69
+        },
+        {
+          "id": "48d54c1e-06ba-4e59-b346-c7ac44364619",
+          "title": "Proceedings of the Third International Workshop on Automated Program Repair",
+          "publicationYear": 2022,
+          "citationCount": 0
+        },
+        {
+          "id": "6d2152e0-9e35-457a-b814-db410402bad9",
+          "title": "Applying Automated Program Repair to Dataflow Programming Languages",
+          "publicationYear": 2021,
+          "journalName": "IEEE/ACM International Workshop on Genetic Improvement (GI)",
+          "citationCount": 12
+        },
+        {
+          "id": "c37a64af-dead-4c9f-92a7-608ffb8b5934",
+          "title": "Exploring True Test Overfitting in Dynamic Automated Program Repair using Formal Methods",
+          "publicationYear": 2021,
+          "journalName": "IEEE International Conference on Software Testing, Verification and Validation (ICST)",
+          "citationCount": 57
+        },
+        {
+          "id": "5593e944-4b11-4b09-a7a2-0ba86c79505b",
+          "title": "Boosting automated program repair with bug-inducing commits",
+          "publicationYear": 2020,
+          "journalName": "IEEE/ACM International Conference on Software Engineering: New Ideas and Emerging Results (ICSE-NIER)",
+          "citationCount": 15
+        },
+        {
+          "id": "c2a6dcde-899a-4685-8804-27caef58b6ff",
+          "title": "Evaluating Partial Correctness of Programs in Automated Program Repair",
+          "publicationYear": 2021,
+          "journalName": "IEEE Global Conference on Consumer Electronics (GCCE)",
+          "citationCount": 0
+        },
+        {
+          "id": "c339d7b1-5b39-44da-a473-84392a9786bd",
+          "title": "Automated Program Repair from Fuzzing Perspective",
+          "publicationYear": 2023,
+          "journalName": "ACM SIGSOFT International Symposium on Software Testing and Analysis (ISSTA)",
+          "citationCount": 12
+        },
+        {
+          "id": "cde7a46a-44ac-40ef-b184-984b1c167edb",
+          "title": "Improving Automated Program Repair with Retrospective Fault Localization",
+          "publicationYear": 2019,
+          "journalName": "ACM/IEEE International Conference on Software Engineering: Companion Proceedings (ICSE-Companion)",
+          "citationCount": 5
+        },
+        {
+          "id": "b00088a4-93cd-4a85-ae2a-da71fd675efb",
+          "title": "Extending the range of bugs that automated program repair can handle",
+          "publicationYear": 2023,
+          "journalName": "Journal of Systems and Software",
+          "citationCount": 9
+        },
+        {
+          "id": "15240341-9cf0-47e6-b932-5d5479a4ea77",
+          "title": "PathFix: Automated Program Repair with Expected Path",
+          "publicationYear": 2025,
+          "journalName": "IEEE Secure Development Conference (SecDev)",
+          "citationCount": 0
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "62a0b97c-2dce-477f-8f18-ddd921287926",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:59:20.033Z",
+      "probe": {
+        "topicA": "automated program repair",
+        "topicB": "dataflow programming",
+        "yearFrom": 2021,
+        "yearTo": 2021
+      },
+      "intersectionCount": 1,
+      "parentCounts": {
+        "a": 13,
+        "b": 1
+      },
+      "parentTrend": {
+        "topic": "automated program repair",
+        "growthRatePct": 0,
+        "cagrPct": null,
+        "slope": 0
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.08904109589041095,
+        "ratio": 11.230769230769232,
+        "pValue": 0.9962634828398091,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 146,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does a dataflow-specific search strategy improve repair effectiveness for dataflow programming languages compared to general-purpose APR tools?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "repair effectiveness",
+        "comparison": "general-purpose APR tools",
+        "population": "dataflow programming languages",
+        "intervention": "dataflow-specific search strategy"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "684205b3-849e-4d5f-a326-662784b5f61a",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "automated program repair",
+      "normalizedTopic": "automated program repair",
+      "title": "APR for Non-Functional and Termination Bugs",
+      "description": "Current APR research is heavily biased toward functional bugs with observable erroneous behavior, leaving non-functional and termination bugs largely unaddressed.",
+      "rationale": "Paper [9] explicitly identifies that current APR is ill-equipped for non-functional and termination bugs, which are not covered by standard test-based search strategies discussed in [1] and [7].",
+      "supportingPaperIds": [
+        "10888684-9ee7-4d37-90af-2866c8fd0291",
+        "c339d7b1-5b39-44da-a473-84392a9786bd",
+        "b00088a4-93cd-4a85-ae2a-da71fd675efb"
+      ],
+      "supportingPapers": [
+        {
+          "id": "10888684-9ee7-4d37-90af-2866c8fd0291",
+          "title": "VarFix: balancing edit expressiveness and search effectiveness in automated program repair",
+          "publicationYear": 2021,
+          "journalName": "ACM Joint European Software Engineering Conference and Symposium on the Foundations of Software Engineering (ESEC/FSE)",
+          "citationCount": 69
+        },
+        {
+          "id": "c339d7b1-5b39-44da-a473-84392a9786bd",
+          "title": "Automated Program Repair from Fuzzing Perspective",
+          "publicationYear": 2023,
+          "journalName": "ACM SIGSOFT International Symposium on Software Testing and Analysis (ISSTA)",
+          "citationCount": 12
+        },
+        {
+          "id": "b00088a4-93cd-4a85-ae2a-da71fd675efb",
+          "title": "Extending the range of bugs that automated program repair can handle",
+          "publicationYear": 2023,
+          "journalName": "Journal of Systems and Software",
+          "citationCount": 9
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "10888684-9ee7-4d37-90af-2866c8fd0291",
+        "48d54c1e-06ba-4e59-b346-c7ac44364619",
+        "6d2152e0-9e35-457a-b814-db410402bad9",
+        "c37a64af-dead-4c9f-92a7-608ffb8b5934",
+        "5593e944-4b11-4b09-a7a2-0ba86c79505b",
+        "c2a6dcde-899a-4685-8804-27caef58b6ff",
+        "c339d7b1-5b39-44da-a473-84392a9786bd",
+        "cde7a46a-44ac-40ef-b184-984b1c167edb",
+        "b00088a4-93cd-4a85-ae2a-da71fd675efb",
+        "15240341-9cf0-47e6-b932-5d5479a4ea77"
+      ],
+      "evidencePapers": [
+        {
+          "id": "10888684-9ee7-4d37-90af-2866c8fd0291",
+          "title": "VarFix: balancing edit expressiveness and search effectiveness in automated program repair",
+          "publicationYear": 2021,
+          "journalName": "ACM Joint European Software Engineering Conference and Symposium on the Foundations of Software Engineering (ESEC/FSE)",
+          "citationCount": 69
+        },
+        {
+          "id": "48d54c1e-06ba-4e59-b346-c7ac44364619",
+          "title": "Proceedings of the Third International Workshop on Automated Program Repair",
+          "publicationYear": 2022,
+          "citationCount": 0
+        },
+        {
+          "id": "6d2152e0-9e35-457a-b814-db410402bad9",
+          "title": "Applying Automated Program Repair to Dataflow Programming Languages",
+          "publicationYear": 2021,
+          "journalName": "IEEE/ACM International Workshop on Genetic Improvement (GI)",
+          "citationCount": 12
+        },
+        {
+          "id": "c37a64af-dead-4c9f-92a7-608ffb8b5934",
+          "title": "Exploring True Test Overfitting in Dynamic Automated Program Repair using Formal Methods",
+          "publicationYear": 2021,
+          "journalName": "IEEE International Conference on Software Testing, Verification and Validation (ICST)",
+          "citationCount": 57
+        },
+        {
+          "id": "5593e944-4b11-4b09-a7a2-0ba86c79505b",
+          "title": "Boosting automated program repair with bug-inducing commits",
+          "publicationYear": 2020,
+          "journalName": "IEEE/ACM International Conference on Software Engineering: New Ideas and Emerging Results (ICSE-NIER)",
+          "citationCount": 15
+        },
+        {
+          "id": "c2a6dcde-899a-4685-8804-27caef58b6ff",
+          "title": "Evaluating Partial Correctness of Programs in Automated Program Repair",
+          "publicationYear": 2021,
+          "journalName": "IEEE Global Conference on Consumer Electronics (GCCE)",
+          "citationCount": 0
+        },
+        {
+          "id": "c339d7b1-5b39-44da-a473-84392a9786bd",
+          "title": "Automated Program Repair from Fuzzing Perspective",
+          "publicationYear": 2023,
+          "journalName": "ACM SIGSOFT International Symposium on Software Testing and Analysis (ISSTA)",
+          "citationCount": 12
+        },
+        {
+          "id": "cde7a46a-44ac-40ef-b184-984b1c167edb",
+          "title": "Improving Automated Program Repair with Retrospective Fault Localization",
+          "publicationYear": 2019,
+          "journalName": "ACM/IEEE International Conference on Software Engineering: Companion Proceedings (ICSE-Companion)",
+          "citationCount": 5
+        },
+        {
+          "id": "b00088a4-93cd-4a85-ae2a-da71fd675efb",
+          "title": "Extending the range of bugs that automated program repair can handle",
+          "publicationYear": 2023,
+          "journalName": "Journal of Systems and Software",
+          "citationCount": 9
+        },
+        {
+          "id": "15240341-9cf0-47e6-b932-5d5479a4ea77",
+          "title": "PathFix: Automated Program Repair with Expected Path",
+          "publicationYear": 2025,
+          "journalName": "IEEE Secure Development Conference (SecDev)",
+          "citationCount": 0
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "62a0b97c-2dce-477f-8f18-ddd921287926",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:59:20.029Z",
+      "probe": {
+        "topicA": "automated program repair",
+        "topicB": "non-functional",
+        "yearFrom": 2023,
+        "yearTo": 2023
+      },
+      "intersectionCount": 1,
+      "parentCounts": {
+        "a": 14,
+        "b": 3
+      },
+      "parentTrend": {
+        "topic": "automated program repair",
+        "growthRatePct": 0,
+        "cagrPct": null,
+        "slope": 0
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.19004524886877827,
+        "ratio": 5.261904761904762,
+        "pValue": 0.9840742591034781,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 221,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Can search-based automated program repair techniques be adapted to effectively detect and repair non-functional bugs compared to traditional functional bug repair?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "non-functional bug detection and repair",
+        "comparison": "traditional functional bug repair",
+        "population": "automated program repair",
+        "intervention": "search-based techniques"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "03492c99-3885-404b-8fe1-ca567addc460",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "automated program repair",
+      "normalizedTopic": "automated program repair",
+      "title": "Integration of Formal Methods for Overfitting Mitigation",
+      "description": "While dynamic APR relies on test suites, there is a lack of systematic integration of formal methods to verify patch correctness beyond test-based validation.",
+      "rationale": "Papers [4] and [10] highlight that test-based validation leads to overfitting. While [10] uses path-sensitive constraints, the broader application of formal methods to bridge the gap between test-passing and true correctness remains under-explored.",
+      "supportingPaperIds": [
+        "c37a64af-dead-4c9f-92a7-608ffb8b5934",
+        "15240341-9cf0-47e6-b932-5d5479a4ea77"
+      ],
+      "supportingPapers": [
+        {
+          "id": "c37a64af-dead-4c9f-92a7-608ffb8b5934",
+          "title": "Exploring True Test Overfitting in Dynamic Automated Program Repair using Formal Methods",
+          "publicationYear": 2021,
+          "journalName": "IEEE International Conference on Software Testing, Verification and Validation (ICST)",
+          "citationCount": 57
+        },
+        {
+          "id": "15240341-9cf0-47e6-b932-5d5479a4ea77",
+          "title": "PathFix: Automated Program Repair with Expected Path",
+          "publicationYear": 2025,
+          "journalName": "IEEE Secure Development Conference (SecDev)",
+          "citationCount": 0
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "10888684-9ee7-4d37-90af-2866c8fd0291",
+        "48d54c1e-06ba-4e59-b346-c7ac44364619",
+        "6d2152e0-9e35-457a-b814-db410402bad9",
+        "c37a64af-dead-4c9f-92a7-608ffb8b5934",
+        "5593e944-4b11-4b09-a7a2-0ba86c79505b",
+        "c2a6dcde-899a-4685-8804-27caef58b6ff",
+        "c339d7b1-5b39-44da-a473-84392a9786bd",
+        "cde7a46a-44ac-40ef-b184-984b1c167edb",
+        "b00088a4-93cd-4a85-ae2a-da71fd675efb",
+        "15240341-9cf0-47e6-b932-5d5479a4ea77"
+      ],
+      "evidencePapers": [
+        {
+          "id": "10888684-9ee7-4d37-90af-2866c8fd0291",
+          "title": "VarFix: balancing edit expressiveness and search effectiveness in automated program repair",
+          "publicationYear": 2021,
+          "journalName": "ACM Joint European Software Engineering Conference and Symposium on the Foundations of Software Engineering (ESEC/FSE)",
+          "citationCount": 69
+        },
+        {
+          "id": "48d54c1e-06ba-4e59-b346-c7ac44364619",
+          "title": "Proceedings of the Third International Workshop on Automated Program Repair",
+          "publicationYear": 2022,
+          "citationCount": 0
+        },
+        {
+          "id": "6d2152e0-9e35-457a-b814-db410402bad9",
+          "title": "Applying Automated Program Repair to Dataflow Programming Languages",
+          "publicationYear": 2021,
+          "journalName": "IEEE/ACM International Workshop on Genetic Improvement (GI)",
+          "citationCount": 12
+        },
+        {
+          "id": "c37a64af-dead-4c9f-92a7-608ffb8b5934",
+          "title": "Exploring True Test Overfitting in Dynamic Automated Program Repair using Formal Methods",
+          "publicationYear": 2021,
+          "journalName": "IEEE International Conference on Software Testing, Verification and Validation (ICST)",
+          "citationCount": 57
+        },
+        {
+          "id": "5593e944-4b11-4b09-a7a2-0ba86c79505b",
+          "title": "Boosting automated program repair with bug-inducing commits",
+          "publicationYear": 2020,
+          "journalName": "IEEE/ACM International Conference on Software Engineering: New Ideas and Emerging Results (ICSE-NIER)",
+          "citationCount": 15
+        },
+        {
+          "id": "c2a6dcde-899a-4685-8804-27caef58b6ff",
+          "title": "Evaluating Partial Correctness of Programs in Automated Program Repair",
+          "publicationYear": 2021,
+          "journalName": "IEEE Global Conference on Consumer Electronics (GCCE)",
+          "citationCount": 0
+        },
+        {
+          "id": "c339d7b1-5b39-44da-a473-84392a9786bd",
+          "title": "Automated Program Repair from Fuzzing Perspective",
+          "publicationYear": 2023,
+          "journalName": "ACM SIGSOFT International Symposium on Software Testing and Analysis (ISSTA)",
+          "citationCount": 12
+        },
+        {
+          "id": "cde7a46a-44ac-40ef-b184-984b1c167edb",
+          "title": "Improving Automated Program Repair with Retrospective Fault Localization",
+          "publicationYear": 2019,
+          "journalName": "ACM/IEEE International Conference on Software Engineering: Companion Proceedings (ICSE-Companion)",
+          "citationCount": 5
+        },
+        {
+          "id": "b00088a4-93cd-4a85-ae2a-da71fd675efb",
+          "title": "Extending the range of bugs that automated program repair can handle",
+          "publicationYear": 2023,
+          "journalName": "Journal of Systems and Software",
+          "citationCount": 9
+        },
+        {
+          "id": "15240341-9cf0-47e6-b932-5d5479a4ea77",
+          "title": "PathFix: Automated Program Repair with Expected Path",
+          "publicationYear": 2025,
+          "journalName": "IEEE Secure Development Conference (SecDev)",
+          "citationCount": 0
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "62a0b97c-2dce-477f-8f18-ddd921287926",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:59:20.019Z",
+      "probe": {
+        "topicA": "automated program repair",
+        "topicB": "formal methods",
+        "yearFrom": 2021,
+        "yearTo": 2025
+      },
+      "intersectionCount": 2,
+      "parentCounts": {
+        "a": 65,
+        "b": 17
+      },
+      "parentTrend": {
+        "topic": "automated program repair",
+        "growthRatePct": 35.7,
+        "cagrPct": 35.7,
+        "slope": 1.5
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.9356477561388654,
+        "ratio": 2.137556561085973,
+        "pValue": 0.9311466402842679,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 1181,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does the integration of formal verification methods reduce patch overfitting compared to test-suite-only validation in automated program repair?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "patch overfitting",
+        "comparison": "test-suite-only validation",
+        "population": "automated program repair tools",
+        "intervention": "formal verification methods"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    }
+  ]
+}

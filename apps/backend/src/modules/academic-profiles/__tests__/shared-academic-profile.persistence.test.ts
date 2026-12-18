@@ -106,7 +106,7 @@ describe.skipIf(!enabled).sequential("one shared academic profile and viewer-saf
     expect(await featuredWorkOptions(outsider, "PROJECT", "Private student")).toEqual([]);
   });
   it("public project summary never exposes its private artifacts or gaps; revoked membership takes effect immediately", async () => {
-    await db.project.update({ where: { id: projectId }, data: { visibility: "PUBLIC_SUMMARY" } });
+    await db.project.update({ where: { id: projectId }, data: { visibility: "PUBLIC_SUMMARY", publicSummary: "Approved research introduction" } });
     expect((await academicProfileService.getPublic(student)).featuredWorks.map(item => item.kind)).toEqual(["PROJECT", "PAPER", "DATASET"]);
     await db.projectMember.update({ where: { projectId_userId: { projectId, userId: researcher } }, data: { status: "REMOVED" } });
     expect((await academicProfileService.getPublic(student, researcher)).featuredWorks.map(item => item.kind)).toEqual(["PROJECT", "PAPER", "DATASET"]);
@@ -211,6 +211,31 @@ describe.skipIf(!enabled).sequential("one shared academic profile and viewer-saf
     expect(profile.institutionalEmail).toBe(nextEmail);
     expect(profile.institutionalEmailVerifiedAt).toBeNull();
     await expect(institutionalEmailVerificationService.verifyChallenge(outsider, code)).rejects.toMatchObject({ statusCode: 400 });
+  });
+  it("projects verified email provenance for a student without granting Lecturer access or exposing email", async () => {
+    const domain = `identity-${marker}.edu`;
+    await db.institutionDomain.create({ data: { institutionId, domain, type: "EMAIL", trusted: true, status: "ACTIVE" } });
+    try {
+      const account = await authService.register({ email: `student@${domain}`, password, fullName: "Verified email student" });
+      const id = account.user.id; userIds.push(id);
+      await db.user.update({ where: { id }, data: { emailVerifiedAt: new Date() } });
+      const { recordMailboxOwnership } = await import("../../identity/email-ownership.service.js");
+      await recordMailboxOwnership(db, id, `student@${domain}`, "EMAIL_LINK");
+      await authService.updateAcademicProfile(id, { academicRole: "STUDENT", institutionId, programName: "Software Engineering", researchAreas: ["Software Engineering"], researchInterests: [] });
+      const publicProfile = await academicProfileService.getPublic(id);
+      expect(publicProfile.institutionalEmailVerification).toEqual({ institutionId, institutionName: `Shared university ${marker}` });
+      expect(publicProfile.academicRoleVerificationStatus).toBe("SELF_DECLARED");
+      expect(publicProfile).not.toHaveProperty("institutionalEmail");
+      expect(publicProfile.affiliation).not.toHaveProperty("institutionalEmail");
+      expect(JSON.stringify(publicProfile)).not.toContain(`student@${domain}`);
+      await expect(assertPeerReviewer(id)).rejects.toMatchObject({ statusCode: 403 });
+      await authService.updateAcademicProfile(id, { academicRole: "STUDENT", institutionId: hostId, programName: "Software Engineering", researchAreas: ["Software Engineering"], researchInterests: [] });
+      expect((await academicProfileService.getPublic(id)).institutionalEmailVerification).toEqual(publicProfile.institutionalEmailVerification);
+      await db.user.update({ where: { id }, data: { emailVerifiedAt: null } });
+      expect((await academicProfileService.getPublic(id)).institutionalEmailVerification).toBeUndefined();
+    } finally {
+      await db.institutionDomain.delete({ where: { domain } });
+    }
   });
   it("authorizes legacy-ID owner media and prevents shared caching of viewer-dependent responses", async () => {
     const legacy = "fedcba9876543210fedcba98";

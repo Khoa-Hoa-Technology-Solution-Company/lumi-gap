@@ -1,0 +1,102 @@
+Capstone Project Report
+Report 5 – Software Test Documentation – Guideline
+– SEP490 –
+I. Giới thiệu
+Report 5 gồm Test Cases and Test Procedures, Test Report và Validation Results theo 29110. Không có chương Test Strategy hay Test Plan riêng; kiến thức ISTQB được áp dụng trực tiếp trên từng test case qua hai cột bắt buộc: test level và kỹ thuật thiết kế. Test case và kết quả từng lần chạy ghi trong hai workbook Excel nộp kèm: Test Cases là sổ đăng ký mọi test case đã cam kết trong Review 2 Commitment, Unit Test là thiết kế test mức component; report Word trình bày test case trọng tâm và bảng tổng hợp. Số test case tối thiểu, các loại kiểm thử bắt buộc và ngưỡng dùng tại Hội đồng 1.1 nằm ở trang Testing. Số liệu test tự động lấy từ CI hoặc công cụ; kết quả test thủ công ghi theo từng vòng trong workbook, có ngày chạy và người chạy.
+Đi kèm tài liệu này: template SEP490_Report5_Test_Documentation_v2.docx để điền, và sample SEP490_Report5_Test_Documentation_Sample.docx viết theo ví dụ PRMS. Căn cứ: Test Cases and Test Procedures; Test Report; Validation Results; Traceability Record (hoàn thiện). Report 5 có thêm hai workbook Excel: SEP490_Report5_Unit_Test_v2.xlsx và SEP490_Report5_Test_Cases_v2.xlsx, mỗi workbook có một bản sample theo ví dụ PRMS.
+# | Section | Mục tiêu
+1 | Test Environment & Test Data | Cho người khác chạy lại được các test trong cùng điều kiện.
+2 | Test Cases & Test Procedures | Chứng minh các yêu cầu và business rule quan trọng được kiểm tra có hệ thống, bằng kỹ thuật phù hợp.
+3 | Test Report | Cho biết kết quả kiểm thử thật và mức sẵn sàng phát hành.
+4 | Defect Summary | Minh bạch về lỗi đã tìm thấy, đã sửa và còn mở.
+5 | Non-Functional Test Results | Chứng minh từng NFR đạt hay không đạt, bằng đúng cách đo đã cam kết.
+6 | Validation Results | Chứng minh sản phẩm dùng được với người dùng thật hoặc đại diện, và đối chiếu với mục tiêu dự án.
+7 | Coverage & Traceability Matrix | Hoàn thiện ma trận truy vết: mọi BR, mọi chuyển trạng thái và mọi FR mức Must đều có test và có kết quả.
+II. Hướng dẫn từng mục
+1. Test Environment & Test Data
+Mục tiêu. Cho người khác chạy lại được các test trong cùng điều kiện.
+Viết gì. Môi trường test (máy, hệ điều hành, trình duyệt, thiết bị); công cụ test và phiên bản; level và loại kiểm thử áp dụng cho đề tài, kèm người phụ trách; lệnh chạy toàn bộ test; cách tạo dữ liệu test (seed script, tài khoản theo actor); cách reset dữ liệu; phạm vi không test và lý do.
+Cách viết. Ngắn, dạng bảng. Dữ liệu test không dùng dữ liệu cá nhân thật.
+Ví dụ.
+Seed script /tests/seed.sql creates 3 departments, 12 users (4 per role), and 40 requests covering every state. Reset: make reset-test-db. Not tested: email delivery to real inboxes (SMTP is mocked).
+Tham khảo. 29110 (Test Cases and Test Procedures); 29119-3; ISTQB chương 5 (test environment).
+2. Test Cases & Test Procedures
+Mục tiêu. Chứng minh các yêu cầu và business rule quan trọng được kiểm tra có hệ thống, bằng kỹ thuật phù hợp.
+Viết gì. Bảng test case với các cột: TC-xx · Mục tiêu · Test level (component, integration, system, acceptance) · Kỹ thuật thiết kế · Mục cam kết được kiểm (Covers: F-xx, WF-xx, TR-xx, NFR-xx) và BR liên quan · Điều kiện trước · Bước · Dữ liệu · Kết quả mong đợi · Tự động hay thủ công.
+Cách viết.
+Viết đầy đủ trong report cho workflow lõi, mọi BR và mọi chuyển trạng thái (kể cả chuyển bị cấm). Phần còn lại dẫn file test hoặc thư mục test trong repo.
+Chọn kỹ thuật theo loại điều kiện: ngưỡng số dùng boundary value; nhóm giá trị dùng equivalence partitioning; nhiều điều kiện kết hợp dùng decision table (từ Report 3 mục 3); vòng đời dùng state transition (từ Report 3 mục 4.4); luồng người dùng dùng use case testing.
+Khi dùng AI sinh test, ghi cách rà soát; test không kiểm một BR hoặc tiêu chí chấp nhận nào thì loại bỏ.
+Workbook Test Cases là sổ đăng ký mọi test case tính vào cam kết, ở mọi level. Sheet Commitment liệt kê mục cam kết với đúng mã trong Commitment (F-xx, WF-xx, NFR-xx; TR-xx cho chuyển trạng thái) và đếm test của từng mục. Sheet Test Cases: mỗi dòng một test case với TC ID, một mục được kiểm (Covers), loại, workflow, level, kỹ thuật, điều kiện trước, các bước, dữ liệu, kết quả mong đợi và một owner. Kết quả ghi theo vòng (Round 1–3) kèm ngày và người chạy; chạy lại sau khi sửa lỗi thì ghi vòng mới, không ghi đè vòng cũ. Test case chỉ khác dữ liệu trong cùng một lớp tương đương được tính là một.
+Workbook Unit Test giữ thiết kế test mức component: mỗi sheet là một hàm hiện thực BR, chuyển trạng thái hoặc thuật toán. Mỗi cột UTCID là một test case: đánh dấu O vào giá trị điều kiện (precondition, input) và kết quả xác nhận (return, exception, message); ghi loại N (normal), A (abnormal) hoặc B (boundary), kết quả P/F, ngày chạy và Defect ID. Hàm chỉ có case normal là chưa đủ: cần cả boundary và abnormal. Unit test được tính vào cam kết có thêm một dòng trong workbook Test Cases với level Component; TC ID đó ghi ở dòng TC ID của cột UTCID.
+Số test case tối thiểu tính theo test level trên các mục cam kết. Mỗi tính năng bắt buộc có 7 test: 3 unit test cho quy tắc nghiệp vụ, phép tính hoặc kiểm tra dữ liệu (1 normal, 1 boundary, 1 abnormal; level Component); 2 API integration test (1 dữ liệu sai hoặc vi phạm quy tắc bị từ chối, 1 không đủ quyền; level Integration); 2 system test theo use case hoặc user story (luồng chính và 1 luồng thay thế hoặc ngoại lệ; level System). Mỗi chuyển trạng thái của thực thể chính có 1 API test, kể cả chuyển không hợp lệ bị từ chối; mỗi main workflow có 1 E2E workflow test theo kịch bản chính; mỗi NFR đã chốt có 1 phép đo đúng chỉ số và ngưỡng. Ví dụ: 15 tính năng × 7 + 5 workflow + 12 chuyển trạng thái + 4 NFR = 126 test case. Con số này ghi cố định trong Review 2 Commitment; test thêm để trong repo, không cần đưa vào workbook.
+UAT là kịch bản demo chính và ngoại lệ của mỗi main workflow trên staging, không tính vào số test case. Tính năng có quy tắc nằm ở tầng API thì kiểm quy tắc bằng API test thay cho unit test; tổng số không đổi. Sheet Commitment kiểm từng mục cam kết có đủ số test từng loại; sheet Test Statistics cho số tối thiểu và số thực tế theo từng level.
+Ví dụ.
+TC | Level | Kỹ thuật | Liên quan | Dữ liệu | Kết quả mong đợi
+TC-21 | System | Boundary value | BR-02 | Total 49,999,999 VND | Approved, no budget check
+TC-22 | System | Boundary value | BR-02 | Total 50,000,000 VND | PendingBudgetCheck
+TC-30 | Integration | State transition | Approved → Draft (cấm) | Request PR-040 in Approved | Edit rejected, status unchanged
+TC-31 | Component | Decision table, R1 | BR-01 | Approver = requester | Approval blocked, MSG-07
+Tham khảo. 29110 (Test Cases and Test Procedures); 29119-3; ISTQB chương 2 (test level, test type) và chương 4 (kỹ thuật hộp đen).
+Dùng cho slide. V11 slide 21 Testing.
+3. Test Report
+Mục tiêu. Cho biết kết quả kiểm thử thật và mức sẵn sàng phát hành.
+Viết gì. Bảng tổng hợp theo test level và theo feature: số test, pass, fail, bỏ qua; độ bao phủ code nếu đo; ngày chạy và phiên bản phần mềm; link report CI. Kết luận so với mục tiêu chất lượng ở Report 2 mục 1.
+Cách viết. Số liệu sinh từ CI hoặc công cụ quản lý test (sinh từ mã nguồn hoặc công cụ). Không ghi "all tests passed" mà không có số và link. Test fail còn lại phải nêu lý do.
+Lấy số liệu. Lấy bảng ngưỡng và bảng theo level từ sheet Test Statistics của workbook Test Cases, và nêu lần chạy ở sheet Test Runs (ngày, phiên bản, link CI). Ngưỡng dùng tại Hội đồng 1.1. Theo syllabus SEP490: hoàn thành ít nhất 75% use case đã nộp ở Report 3 và ít nhất 20 use case. Theo bộ hướng dẫn: số test case không thấp hơn con số cam kết; ít nhất 75% test case đạt; ít nhất 75% tính năng bắt buộc có test luồng chính đạt; ít nhất 50% test case chạy tự động trong CI; ít nhất 75% kịch bản demo chính và 50% kịch bản demo ngoại lệ đạt. Số liệu trong report, workbook và Completion Report phải là một.
+Ví dụ.
+Release 1.0 (tag release-1.0), CI run #412 on 2026-08-02: 214 tests, 211 passed, 3 failed (all UI tests on Safari, see DEF-17). Component coverage 78% for the approval module.
+Tham khảo. 29110 (Test Report); 29119-3.
+Dùng cho slide. V11 slide 21 Testing.
+4. Defect Summary
+Mục tiêu. Minh bạch về lỗi đã tìm thấy, đã sửa và còn mở.
+Viết gì. Phân bố defect theo mức nghiêm trọng và trạng thái; danh sách defect còn mở với tác động và lý do chấp nhận phát hành; link issue tracker (sinh từ mã nguồn hoặc công cụ).
+Cách viết. Định nghĩa mức nghiêm trọng một lần: Critical là lỗi show-stopper khiến người dùng không hoàn thành được use case; Major là lỗi logic rõ ràng (ứng với High trong Commitment); tiếp theo là Minor và Cosmetic. Giới hạn của syllabus SEP490 tại Hội đồng 1.1: không quá 1 defect Critical và không quá 3 defect Major đang mở.
+Tham khảo. 29110 (Correction Register); ISTQB chương 5 (defect management).
+5. Non-Functional Test Results
+Điều kiện. Bắt buộc với mọi yêu cầu chất lượng có ngưỡng ở Report 3 mục 7.
+Mục tiêu. Chứng minh từng NFR đạt hay không đạt, bằng đúng cách đo đã cam kết.
+Viết gì. Bảng NFR · Ngưỡng · Điều kiện đo thực tế · Kết quả · Đạt/Không đạt · Bằng chứng (script, report công cụ).
+Cách viết. Điều kiện đo phải khớp với Report 3; nếu khác (ví dụ ít người dùng giả lập hơn) thì nói rõ và đánh giá ảnh hưởng. Không đạt thì ghi không đạt, kèm nguyên nhân và hướng xử lý.
+Ví dụ.
+NFR-01: threshold p95 ≤ 1.5 s with 50 concurrent users. Measured with k6, 50 virtual users for 10 minutes on the staging VM: p95 = [value] s. Result: [pass/fail]. Evidence: /perf/k6-approval-queue.js and report link.
+Tham khảo. 29119-3; ISO/IEC 25010.
+6. Validation Results
+Mục tiêu. Chứng minh sản phẩm dùng được với người dùng thật hoặc đại diện, và đối chiếu với mục tiêu dự án.
+Viết gì. Kết quả từng kịch bản demo chính và ngoại lệ trên staging (lấy từ sheet Demo Scenarios), kèm minh chứng. Ai tham gia (vai trò, số người), kịch bản (workflow lõi), cách thu phản hồi, kết quả so với OBJ-xx ở Report 1, các thay đổi đã làm sau phản hồi. Biên bản hoặc bảng khảo sát để phụ lục.
+Cách viết. Nếu không có khách hàng thật, ghi rõ người tham gia là ai và hạn chế của việc đó. Không ghi "users were satisfied" mà không có số liệu hoặc trích dẫn phản hồi.
+Ví dụ.
+3 managers and 5 employees from the partner company ran WF-01 and WF-02 on staging for one week (30 requests). OBJ-01 median approval time: [value] working days. Change after feedback: rejection reasons now offer 4 common presets.
+Tham khảo. 29110 (Validation Results); ISTQB chương 2 (acceptance testing).
+Dùng cho slide. V11 slide 21 Testing, 22 Achievements.
+7. Coverage & Traceability Matrix
+Mục tiêu. Hoàn thiện ma trận truy vết: mọi BR, mọi chuyển trạng thái và mọi FR mức Must đều có test và có kết quả.
+Viết gì. Ma trận từ Report 3 mục 9 và Report 4 mục 4, thêm cột TC và kết quả; tỷ lệ bao phủ BR, chuyển trạng thái, FR Must.
+Cách viết. Ô trống là việc còn thiếu, phải giải thích. Không tính bao phủ bằng số test, mà bằng số điều kiện được kiểm.
+Ví dụ.
+BR / Transition | FR | TC | Kết quả
+BR-01 | FR-12 | TC-31 | Pass
+BR-02 | FR-13 | TC-21, TC-22 | Pass
+Approved → Draft (cấm) | FR-14 | TC-30 | Pass
+Tham khảo. 29110 (Traceability Record); ISTQB chương 1 (truy vết giữa cơ sở test và test case).
+Dùng cho slide. V11 slide 16 Traceability, 21 Testing.
+III. Trước khi nộp
+Rà lại report theo checklist dưới đây trước mỗi lần nộp. Trang SEP490 (phần Reports) có nút copy prompt chứa checklist này để rà soát bằng công cụ AI; kết quả của AI chỉ là gợi ý, người chịu trách nhiệm vẫn tự kiểm tra từng mục.
+Mục 1: môi trường, công cụ và phiên bản; level và loại kiểm thử áp dụng; lệnh chạy toàn bộ test; cách tạo và reset dữ liệu test; không dùng dữ liệu cá nhân thật; phạm vi không test có lý do.
+Mục 2: mỗi test case có TC ID, một mục cam kết (Covers), loại, test level, kỹ thuật thiết kế và một owner; TC ID trong report khớp workbook Test Cases.
+Mục 2: có test case cho workflow lõi, mọi BR và mọi chuyển trạng thái, kể cả chuyển bị cấm; khi có phần nghiên cứu, phương án được chọn có test case.
+Mục 2: kỹ thuật thiết kế đúng loại điều kiện (boundary value, equivalence partitioning, decision table, state transition, use case testing); test do AI sinh đã rà soát.
+Mục 2: sheet Commitment cho thấy mục nào đã đủ test: mỗi tính năng bắt buộc có 7 test (3 unit test cho quy tắc, 2 API test cho dữ liệu sai và phân quyền, 2 system test cho luồng chính và một luồng thay thế), mỗi main workflow có test end-to-end, mỗi chuyển trạng thái (kể cả không hợp lệ) và mỗi NFR có test; mục còn thiếu test được nêu lý do.
+Mục 2: workbook Unit Test có một sheet cho mỗi hàm hiện thực BR, chuyển trạng thái hoặc thuật toán, đủ case normal, boundary và abnormal; vòng chạy cũ trong workbook được giữ lại, không ghi đè.
+Hai workbook nộp kèm report và lưu trong repo; sheet Cover ghi phiên bản phần mềm được test và ngày phát hành tài liệu.
+Mục 3: bảng ngưỡng lấy từ sheet Test Statistics và nêu lần chạy (sheet Test Runs) có ngày, phiên bản và link CI; số liệu khớp Completion Report; test fail còn lại có lý do; kết luận so với mục tiêu chất lượng ở Report 2 mục 1.
+Mục 3: số test case không thấp hơn con số cam kết; ít nhất 75% test case đạt; ít nhất 75% tính năng bắt buộc có test luồng chính đạt; từ 50% test case chạy tự động trong CI; số use case hoàn thành đạt điều kiện của syllabus (từ 75% use case đã nộp ở Report 3 và từ 20 use case).
+Mục 4: mức nghiêm trọng định nghĩa một lần (Critical là lỗi show-stopper khiến người dùng không hoàn thành được use case; Major là lỗi logic rõ ràng; Minor; Cosmetic); defect còn mở có tác động và lý do chấp nhận; không quá 1 defect Critical và không quá 3 defect Major đang mở.
+Mục 5: mọi NFR có ngưỡng ở Report 3 mục 7 đều có kết quả; điều kiện đo khớp Report 3 hoặc nêu rõ khác biệt; không đạt thì ghi không đạt.
+Mục 6: kết quả từng kịch bản demo chính và ngoại lệ trên staging, kèm minh chứng; người tham gia, kịch bản và kết quả so với OBJ-xx của Report 1, có số liệu hoặc trích dẫn phản hồi.
+Mục 7: ma trận có cột TC và kết quả, khớp sheet Commitment; bao phủ tính theo số điều kiện được kiểm, không theo số test; ô trống được giải thích.
+Đã xóa toàn bộ hướng dẫn màu xanh và các dòng <<Sample>> của template.
+Record of Changes ghi lại thay đổi của lần nộp này.
+Mã định danh (PB, OBJ, WF, BR, UC, FR, NFR, UI, ADR, TC) khớp với các reports trước.
+Mỗi hình và bảng có số, chú thích; diagram dùng đúng ký pháp đã học và nguồn lưu trong repo.
+Việc dùng AI đã khai báo theo chính sách ở Report 2 mục 8.

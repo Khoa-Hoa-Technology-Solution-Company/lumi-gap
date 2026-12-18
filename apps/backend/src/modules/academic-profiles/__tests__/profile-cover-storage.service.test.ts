@@ -1,7 +1,13 @@
 import path from "node:path";
+import { S3Client } from "@aws-sdk/client-s3";
 import sharp from "sharp";
-import { describe, expect, it } from "vitest";
-import { normalizeProfileAvatar, normalizeProfileCover, profileAvatarKey, profileCoverKey, safeProfileAvatarPath, safeProfileCoverPath } from "../profile-cover-storage.service.js";
+import { describe, expect, it, vi } from "vitest";
+import { normalizeProfileAvatar, normalizeProfileCover, profileAvatarKey, profileAvatarStorage, profileCoverKey, profileCoverStorage, safeProfileAvatarPath, safeProfileCoverPath } from "../profile-cover-storage.service.js";
+
+vi.mock("../../../config/env.js", () => ({ env: {
+  STORAGE_PROVIDER: "r2", R2_BUCKET: "test", R2_ENDPOINT: "https://r2.example.test", R2_ACCESS_KEY_ID: "fixture", R2_SECRET_ACCESS_KEY: "fixture", R2_SIGNED_URL_TTL_SECONDS: 60,
+  CLOUDINARY_CLOUD_NAME: "demo", CLOUDINARY_API_KEY: "fixture", CLOUDINARY_API_SECRET: "fixture",
+} }));
 
 describe("profile cover processing", () => {
   it("decodes and normalizes a real raster image to a bounded WebP cover", async () => {
@@ -43,5 +49,33 @@ describe("profile cover processing", () => {
     const key = profileAvatarKey(userId, "550e8400-e29b-41d4-a716-446655440000");
     expect(safeProfileAvatarPath(key, "uploads-test")).toBe(path.resolve("uploads-test", key));
     expect(safeProfileAvatarPath("profile-avatars/../../secrets.txt", "uploads-test")).toBeNull();
+  });
+});
+
+describe("profile images stored before the R2 migration", () => {
+  const owner = "550e8400-e29b-41d4-a716-446655440001";
+  const image = "550e8400-e29b-41d4-a716-446655440000";
+
+  it.each([[profileAvatarStorage, profileAvatarKey], [profileCoverStorage, profileCoverKey]] as const)("looks for the same Cloudinary image only after an R2 miss", async (storage, makeKey) => {
+    const send = vi.spyOn(S3Client.prototype, "send").mockRejectedValue({ $metadata: { httpStatusCode: 404 } });
+    const fetcher = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetcher);
+    try {
+      const key = makeKey(owner, image);
+      const location = await storage.publicLocation(key);
+      if (location.kind !== "redirect") throw new Error("Expected a Cloudinary location");
+      const url = new URL(location.url);
+      expect(url.origin).toBe("https://res.cloudinary.com");
+      expect(url.pathname.startsWith("/demo/image/upload/")).toBe(true);
+      expect(url.pathname.endsWith(`/${key}`)).toBe(true);
+      expect(send).toHaveBeenCalledOnce();
+      expect(fetcher).toHaveBeenCalledOnce();
+      send.mockRejectedValue({ $metadata: { httpStatusCode: 403 } });
+      await expect(storage.publicLocation(key)).rejects.toMatchObject({ statusCode: 502 });
+      expect(fetcher).toHaveBeenCalledOnce();
+    } finally {
+      send.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 });

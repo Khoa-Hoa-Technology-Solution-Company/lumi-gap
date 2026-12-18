@@ -100,6 +100,22 @@ describe("llm.run", () => {
     expect(generate).toHaveBeenCalledTimes(2);
   });
 
+  it("can return an empty batch without caching it for later retries", async () => {
+    const generate = vi.fn(async () => ({ summary: "A finding" })).mockResolvedValueOnce({ summary: "" });
+    const args = {
+      task: "extract" as const,
+      promptVersion: "v1",
+      keyParts: { id: "empty-batch" },
+      generate,
+      shouldCache: (output: { summary: string }) => Boolean(output.summary),
+    };
+
+    await expect(cachedGenerate(args)).resolves.toEqual({ summary: "" });
+    await expect(cachedGenerate(args)).resolves.toEqual({ summary: "A finding" });
+    await expect(cachedGenerate(args)).resolves.toEqual({ summary: "A finding" });
+    expect(generate).toHaveBeenCalledTimes(2);
+  });
+
   it("evicts invalid cached output and regenerates", async () => {
     let calls = 0;
     const args = {

@@ -1,11 +1,13 @@
+import { importedGapSource } from "../projects/project-gap-import.js";
 import { groundedDiscoveryCandidates } from "./project-gap-candidates.js";
+import { validateAnalysisSet } from "../projects/project-analysis-set.service.js";
 import { withWorkspace, jsonSnapshot, type WorkspaceContext } from "../projects/workspace-access.js";
 import { discoverySources, assertDiscoverySources, prepareDiscovery, publishDiscoveryEvidence, type DiscoveryInput } from "./project-gap-discovery.js";
 import { reviewedSynthesis } from "../projects/project-synthesis.service.js";
 import { currentProjectIds, requireCurrentProjectMembership } from "../authorization/project-membership.js";
 import { aiModel } from "../user-ai/user-ai.runtime.js";
 import crypto from "node:crypto";
-import type { GapDirections, GapEvidenceMode, GapProbe, GapProjectEvidence, GapSource, PreviewGapEvidenceResponse } from "@trend/shared-types";
+import type { EnrichGapCorpusStatus, QuestionFacets, GapDirections, GapEvidenceMode, GapProbe, GapProjectEvidence, GapSource, PreviewGapEvidenceResponse } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { env } from "../../config/env.js";
 import { gapsQueue } from "../../infrastructure/queue.js";
@@ -14,7 +16,7 @@ import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { creditService } from "../credits/credit.service.js";
 import { getAiActionCost } from "../credits/credit-policy.js";
-import { acquireLock } from "../../infrastructure/cache.js";
+import { acquireLock, hashKey } from "../../infrastructure/cache.js";
 import { getEmbeddingProvider } from "../embeddings/embedding.factory.js";
 import { LlmContentError } from "../llm/gemini.client.js";
 import { cachedGenerateJSON } from "../llm/llm.run.js";
@@ -26,14 +28,18 @@ import { buildProbeTsQuery, verifyProbe } from "./gap-probe-query.js";
 import { countOpenAlexIntersection } from "./gap-global-evidence.js";
 import { fillMissingYears, truncateToCompleteYears } from "../trends/trend.formulas.js";
 import { buildDirectionsPrompt, buildDirectionsEvidenceHash, sanitizeDirections, DIRECTIONS_PROMPT_VERSION, DIRECTIONS_SYSTEM_PROMPT, type DirectionsRaw } from "./gaps-directions.js";
-import { buildGapsCacheKey, buildGapsPrompt, GAP_PROMPT_VERSION, GAPS_SYSTEM_PROMPT, PROJECT_DISCOVERY_GAPS_SYSTEM, type GapEvidencePaper, type GapsLlmOutput } from "./gaps.prompt.js";
+import { projectBriefGapAnalysis } from "./brief-gap-evidence.js";
+import { buildGapsCacheKey, buildGapsPrompt, FOCUSED_GAPS_PROMPT_VERSION, FOCUSED_GAPS_SYSTEM, GAP_PROMPT_VERSION, GAPS_SYSTEM_PROMPT, PROJECT_DISCOVERY_GAPS_SYSTEM, type GapEvidencePaper, type GapsLlmOutput } from "./gaps.prompt.js";
 import type { AnalyzeGapDto, ListGapsQuery, PatchGapDto, PreviewGapEvidenceDto } from "./dto/gaps.schema.js";
 import { selectByMmr } from "./gap-mmr.js";
+import { applyRefinement, buildRefinePrompt, GAP_REFINE_PROMPT_VERSION, GAP_REFINE_SYSTEM_PROMPT, type RefineGapInput, type RefineLlmOutput, type RefineResult } from "./gap-refine.js";
 import { expandTopicQueries, fuseByRrf } from "./gap-query-expansion.js";
 import { findPossibleCounterPapers, loadPaperEmbeddings } from "./gap-vector-queries.js";
+import { enrichCorpusForTopic, findOpenAlexCounterPapers, measureTopicCoverage } from "./gap-literature.js";
 import { gapRankingScore, sortGapRows, toGapClosureSummary, toGapListItem, type GapListDoc } from "./gap-presenter.js";
 import { projectService } from "../projects/project.service.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import { attachKnowledgeEvidence } from "../knowledge/knowledge.retrieval.js";
 import { assertGapReferences } from "../knowledge/knowledge.grounding.js";
 
@@ -41,15 +47,20 @@ export interface GapJob { analysisId: string }
 /** Job name on the gaps queue that copies a finished report's gaps into research_gaps. */
 export const REPORT_GAP_FANOUT_JOB = "report-gap-fanout";
 export interface ReportGapFanoutJob { reportId: string }
+/** Job name on the gaps queue that ingests a topic's missing OpenAlex works (see gap-literature.ts). */
+export const GAP_CORPUS_ENRICH_JOB = "gap-corpus-enrich";
+export interface GapCorpusEnrichJob { topic: string }
 /** Shown to the report owner when its gaps cannot be copied because project sources were excluded since the report ran. */
+export const USER_FACING_FANOUT_FAILURE = "Research gaps could not be created from this report. Please try again later.";
 export const REPORT_SOURCES_EXCLUDED_MESSAGE = "Report sources are no longer included. Review the current project literature before proposing gaps";
 /** Shape of one entry in reports.research_gap_snapshots (written by the RAG pipeline). */
 interface ReportGapSnapshot { title?: string; description?: string; rationale?: string; supportingPaperIds?: unknown[]; confidence?: unknown; probe?: GapProbe | null }
 type GapEvidenceCandidate = GapEvidencePaper & { journalName?: string; citationCount?: number; authorNames: string[]; score: number; source: "selected" | "retrieved" };
-interface CollectGapEvidenceInput { topic: string; queryVector?: number[]; selectedPaperIds?: string[]; evidenceMode: GapEvidenceMode; yearFrom?: number; yearTo?: number; projectPaperIds?: string[] }
+interface CollectGapEvidenceInput { topic: string; researchQuestion?: string; queryVector?: number[]; selectedPaperIds?: string[]; evidenceMode: GapEvidenceMode; yearFrom?: number; yearTo?: number; projectPaperIds?: string[] }
 interface CollectGapEvidenceResult { papers: GapEvidenceCandidate[]; selectedPaperIds: string[]; retrievedPaperIds: string[]; missingSelectedPaperIds: string[] }
 
 const normalizeTopicStr = (value: string) => value.trim().toLowerCase();
+const gapEvidenceQuery = (topic: string, researchQuestion?: string) => researchQuestion ? `${topic}\n${researchQuestion}` : topic;
 const clamp01 = (value: unknown) => { const number = Number(value); return Number.isFinite(number) ? Math.max(0, Math.min(1, number)) : 0.5; };
 const GAP_WINDOW_YEARS = 5;
 /** Upper bound of one directions LLM call; the lock expires on its own if the process dies. */
@@ -58,7 +69,7 @@ function idWhere(value: string): { id?: string; legacyMongoId?: string } { const
 
 async function resolveUser(value: string) { const user = await getPrisma().user.findFirst({ where: idWhere(value) }); if (!user || !user.isActive) throw AppError.unauthorized(); return user; }
 async function resolvePaperIds(values: string[]) { if (!values.length) return []; const papers = await getPrisma().paper.findMany({ where: { OR: values.map(idWhere) }, select: { id: true, legacyMongoId: true } }); const map = new Map<string, string>(); for (const paper of papers) { map.set(paper.id, paper.id); if (paper.legacyMongoId) map.set(paper.legacyMongoId, paper.id); } return values.flatMap((value) => { const id = map.get(value); return id ? [id] : []; }); }
-async function resolveProject(value?: string) { if (!value) return null; const project = await getPrisma().project.findFirst({ where: idWhere(value) }); if (!project) throw AppError.notFound("Project not found"); return project; }
+async function resolveProject(value?: string) { if (!value) return null; const project = await getPrisma().project.findFirst({ where: idWhere(value) }); if (!project || Boolean(project.deletedAt)) throw AppError.notFound("Project not found"); return project; }
 /** The project's owner or an active member; anyone else gets a 404 so private projects stay hidden. */
 async function resolveMemberProject(value: string, userId: string) { const project = await resolveProject(value); if (!project || (project.ownerId !== userId && !await getPrisma().projectMember.findFirst({ where: { projectId: project.id, userId, status: "ACTIVE" } }))) throw AppError.notFound("Project not found"); return project; }
 async function resolveAnalysis(value: string) { return getPrisma().gapAnalysis.findFirst({ where: idWhere(value) }); }
@@ -130,19 +141,82 @@ function groundProbe(probe: GapProbe | undefined, texts: string[], context: { ti
   return verified;
 }
 
+interface CounterSearchItem { text: string; question: string; probe?: GapProbe }
+
 /**
- * Possible counter-evidence for each gap text: corpus papers whose embedding is close to the gap itself (see
- * findPossibleCounterPapers). Best-effort: no embedding, no search; the gaps are still saved.
+ * Possible counter-evidence for each gap, from two places (best-effort; the gaps are saved without it on failure):
+ *  - the corpus: papers close to the gap's own text (findPossibleCounterPapers) that, when the gap has a probe,
+ *    mention both probe topics, so a generic survey of the field does not count;
+ *  - OpenAlex: works found with the gap's research question that mention both probe topics, ingested on the way
+ *    (findOpenAlexCounterPapers), because a thin corpus is exactly where a gap looks open by mistake.
+ * Corpus matches come first; at most GAP_COUNTER_PER_GAP + GAP_COUNTER_OPENALEX_PER_GAP per gap, no duplicates.
  */
-async function searchPossibleCounters(texts: string[], excludeIds: string[], context: { analysisId?: string; reportId?: string }): Promise<string[][]> {
-  if (!env.GAP_COUNTER_PER_GAP || !texts.length) return texts.map(() => []);
+async function searchPossibleCounters(items: CounterSearchItem[], excludeIds: string[], context: { analysisId?: string; reportId?: string }): Promise<string[][]> {
+  const local = async (): Promise<string[][]> => {
+    if (!env.GAP_COUNTER_PER_GAP || !items.length) return items.map(() => []);
+    try {
+      const vectors = await getEmbeddingProvider().embedBatch(items.map((item) => item.text));
+      return await Promise.all(vectors.map(async (vector, index) => {
+        const probe = items[index]!.probe;
+        const near = await findPossibleCounterPapers(vector, excludeIds);
+        return near.filter((row) => !probe || verifyProbe(probe, probeTexts([row])) !== undefined).slice(0, env.GAP_COUNTER_PER_GAP).map((row) => row.paperId);
+      }));
+    } catch (error) {
+      logger.warn({ err: error, ...context }, "corpus counter-evidence search unavailable; continuing without it");
+      return items.map(() => []);
+    }
+  };
+  const [corpus, openAlex] = await Promise.all([local(), Promise.all(items.map((item) => findOpenAlexCounterPapers(item.question, item.probe, excludeIds)))]);
+  return items.map((_, index) => [...new Set([...(corpus[index] ?? []), ...(openAlex[index] ?? [])])]);
+}
+
+/**
+ * Self-check (gap-refine.ts): every gap with possible counter-evidence is sent back to the model with those papers'
+ * abstracts, to be kept, narrowed to what they leave open, or dropped with a verbatim quote. One call for the whole run.
+ * Best-effort: if the call fails, the gaps are saved as proposed, without a refinement.
+ */
+async function refineGaps(items: Array<{ gap: { title?: unknown; description?: unknown; rationale?: unknown; suggestedResearchQuestion?: unknown }; counterIds: string[] }>, context: { analysisId?: string }): Promise<Array<RefineResult | undefined>> {
+  const checked = items.map((item, index) => ({ item, index })).filter(({ item }) => item.counterIds.length > 0);
+  if (!checked.length) return items.map(() => undefined);
+  const ids = [...new Set(checked.flatMap(({ item }) => item.counterIds))];
+  const rows = await getPrisma().paper.findMany({ where: { id: { in: ids } }, select: { id: true, title: true, abstractText: true, publicationYear: true } });
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const inputs: RefineGapInput[] = checked.map(({ item }) => ({
+    title: String(item.gap.title ?? ""), description: String(item.gap.description ?? ""), rationale: String(item.gap.rationale ?? ""),
+    suggestedResearchQuestion: typeof item.gap.suggestedResearchQuestion === "string" ? item.gap.suggestedResearchQuestion : undefined,
+    counters: item.counterIds.flatMap((id, position) => { const row = byId.get(id); return row ? [{ ref: `C${position + 1}`, paperId: row.id, title: row.title, abstractText: row.abstractText, publicationYear: row.publicationYear }] : []; }),
+  }));
   try {
-    const vectors = await getEmbeddingProvider().embedBatch(texts);
-    return await Promise.all(vectors.map(async (vector) => (await findPossibleCounterPapers(vector, excludeIds)).map((row) => row.paperId)));
+    const output = await cachedGenerateJSON<RefineLlmOutput>({
+      task: "gap-refine", promptVersion: GAP_REFINE_PROMPT_VERSION, model: aiModel("deep"),
+      keyParts: { gaps: inputs.map((input) => [input.title, input.description, input.suggestedResearchQuestion ?? ""]), counters: inputs.map((input) => input.counters.map((paper) => paper.paperId)) },
+      prompt: buildRefinePrompt(inputs),
+      options: { system: GAP_REFINE_SYSTEM_PROMPT, temperature: 0.1, maxOutputTokens: env.GAPS_MAX_OUTPUT_TOKENS },
+    });
+    const results = applyRefinement(inputs, output);
+    const out: Array<RefineResult | undefined> = items.map(() => undefined);
+    checked.forEach(({ index }, position) => { out[index] = results[position]; });
+    logger.info({ ...context, checked: checked.length, actions: results.map((result) => result.refinement.action) }, "gap self-check done");
+    return out;
   } catch (error) {
-    logger.warn({ err: error, ...context }, "possible counter-evidence search unavailable; saving gaps without it");
-    return texts.map(() => []);
+    logger.warn({ err: error, ...context }, "gap self-check failed; saving gaps as proposed");
+    return items.map(() => undefined);
   }
+}
+
+/** The question a counter-evidence search asks: the gap's own research question, else its probe topics, else its title. */
+const counterQuestion = (gap: { title?: unknown; suggestedResearchQuestion?: unknown }, probe?: GapProbe) =>
+  (typeof gap.suggestedResearchQuestion === "string" && gap.suggestedResearchQuestion.trim()) || (probe ? `${probe.topicA} ${probe.topicB}` : String(gap.title ?? ""));
+
+/** PICOC facets from the LLM, trimmed to short strings; undefined when none is usable. */
+function cleanFacets(value: unknown): QuestionFacets | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const facets: QuestionFacets = {};
+  for (const key of ["population", "intervention", "comparison", "outcome", "context"] as const) {
+    const text = (value as Record<string, unknown>)[key];
+    if (typeof text === "string" && text.trim()) facets[key] = text.trim().slice(0, 300);
+  }
+  return Object.keys(facets).length ? facets : undefined;
 }
 
 const gapText = (gap: { title?: unknown; description?: unknown }) => [gap.title, gap.description].map((part) => String(part ?? "")).join("\n").trim();
@@ -222,8 +296,8 @@ async function analysisDto(analysis: NonNullable<Awaited<ReturnType<typeof resol
   const [gaps, papers] = await Promise.all([getPrisma().researchGap.findMany({ where: { analysisId: analysis.id }, select: { id: true, legacyMongoId: true } }), getPrisma().gapAnalysisPaper.findMany({ where: { analysisId: analysis.id }, orderBy: { position: "asc" } })]);
   const paperRows = await getPrisma().paper.findMany({ where: { id: { in: papers.map((row) => row.paperId) } }, select: { id: true, legacyMongoId: true } }); const paperMap = new Map(paperRows.map((row) => [row.id, publicDatabaseId(row)]));
   const packet = analysis.projectId ? await getPrisma().projectWorkspaceRevision.findFirst({ where: { projectId: analysis.projectId, entityKind: "GAP_ANALYSIS_INPUT", entityId: analysis.id }, orderBy: { version: "desc" } }) : null;
-  const discovery = (packet?.snapshot as unknown as DiscoveryInput | undefined)?.kind === "PROJECT_DISCOVERY" ? (packet!.snapshot as unknown as DiscoveryInput).result : undefined;
-  return { discovery, promptVersion: analysis.promptVersion ?? undefined, id: publicDatabaseId(analysis), topic: analysis.topic, status: analysis.status, gapIds: gaps.map(publicDatabaseId), evidenceSnapshot: analysis.evidenceSnapshot as unknown as import("@trend/shared-types").PaperEvidenceSnapshot[], errorMessage: analysis.errorMessage ?? undefined, yearFrom: analysis.yearFrom ?? undefined, yearTo: analysis.yearTo ?? undefined, selectedPaperIds: papers.flatMap((row) => { const id = paperMap.get(row.paperId); return id ? [id] : []; }), evidenceMode: analysis.evidenceMode as GapEvidenceMode, createdAt: analysis.createdAt.toISOString(), updatedAt: analysis.updatedAt.toISOString() };
+  const input = (packet?.snapshot as unknown as DiscoveryInput | undefined)?.kind === "PROJECT_DISCOVERY" ? packet!.snapshot as unknown as DiscoveryInput : undefined;
+  return { discovery: input?.result, analysisSetId: input?.analysisSetId, analysisMode: input?.analysisMode, promptVersion: analysis.promptVersion ?? undefined, id: publicDatabaseId(analysis), topic: analysis.topic, researchQuestion: analysis.researchQuestion ?? undefined, status: analysis.status, gapIds: gaps.map(publicDatabaseId), evidenceSnapshot: analysis.evidenceSnapshot as unknown as import("@trend/shared-types").PaperEvidenceSnapshot[], errorMessage: analysis.errorMessage ?? undefined, yearFrom: analysis.yearFrom ?? undefined, yearTo: analysis.yearTo ?? undefined, selectedPaperIds: papers.flatMap((row) => { const id = paperMap.get(row.paperId); return id ? [id] : []; }), evidenceMode: analysis.evidenceMode as GapEvidenceMode, createdAt: analysis.createdAt.toISOString(), updatedAt: analysis.updatedAt.toISOString() };
 }
 
 async function directionsDto(row: { id: string; gapId: string; model: string; updatedAt: Date }): Promise<GapDirections> {
@@ -236,18 +310,50 @@ async function directionsDto(row: { id: string; gapId: string; model: string; up
 export const gapsService = {
   async previewEvidence(userId: string, dto: PreviewGapEvidenceDto): Promise<PreviewGapEvidenceResponse> {
     const projectPaperIds = dto.projectId ? await projectService.getProjectPaperIdsForUser(dto.projectId, userId, "gap analysis") : undefined; const mode = dto.evidenceMode ?? "hybrid"; let queryVector: number[] | undefined, usedTextFallback = false;
-    if (mode !== "selected") { try { queryVector = await getEmbeddingProvider().embed(dto.topic); } catch (error) { usedTextFallback = true; logger.warn({ err: error }, "gap evidence preview embedding failed; using text fallback"); } }
-    const evidence = await collectGapEvidence({ topic: dto.topic, queryVector, selectedPaperIds: dto.selectedPaperIds, evidenceMode: mode, yearFrom: dto.yearFrom, yearTo: dto.yearTo, projectPaperIds });
+    if (mode !== "selected") { try { queryVector = await getEmbeddingProvider().embed(gapEvidenceQuery(dto.topic, dto.researchQuestion)); } catch (error) { usedTextFallback = true; logger.warn({ err: error }, "gap evidence preview embedding failed; using text fallback"); } }
+    const evidence = await collectGapEvidence({ topic: dto.topic, researchQuestion: dto.researchQuestion, queryVector, selectedPaperIds: dto.selectedPaperIds, evidenceMode: mode, yearFrom: dto.yearFrom, yearTo: dto.yearTo, projectPaperIds });
     const warnings = evidence.missingSelectedPaperIds.map((id) => `Selected paper ${id} is unavailable in this evidence scope and was skipped.`); if (usedTextFallback) warnings.push("Semantic retrieval was unavailable, so keyword fallback was used."); if (evidence.papers.length < 3) warnings.push("Fewer than 3 evidence papers were found. Broaden the topic or year range.");
-    return { papers: evidence.papers.map(toPreviewGapPaper), selectedPaperIds: evidence.selectedPaperIds, retrievedPaperIds: evidence.retrievedPaperIds, maxEvidencePapers: env.GAPS_TOP_K, warnings };
+    // A project analyses its own literature, so corpus coverage only matters for corpus-wide analyses.
+    const coverage = dto.projectId ? null : await measureTopicCoverage(dto.topic);
+    return { papers: evidence.papers.map(toPreviewGapPaper), selectedPaperIds: evidence.selectedPaperIds, retrievedPaperIds: evidence.retrievedPaperIds, maxEvidencePapers: env.GAPS_TOP_K, warnings, ...(coverage ? { coverage } : {}) };
+  },
+
+  /** Queues ingestion of the topic's missing OpenAlex works. One job per topic and hour, so repeated clicks share it. */
+  async enqueueCorpusEnrichment(topic: string): Promise<{ jobId: string }> {
+    const jobId = `gap-enrich-${hashKey({ topic: normalizeTopicStr(topic) })}-${Math.floor(Date.now() / 3_600_000)}`;
+    await gapsQueue.add(GAP_CORPUS_ENRICH_JOB, { topic } satisfies GapCorpusEnrichJob, { jobId, attempts: 2 });
+    return { jobId };
+  },
+
+  async corpusEnrichmentStatus(jobId: string): Promise<EnrichGapCorpusStatus> {
+    const job = await gapsQueue.getJob(jobId);
+    if (!job || job.name !== GAP_CORPUS_ENRICH_JOB) throw AppError.notFound("Corpus enrichment job not found");
+    const state = await job.getState();
+    if (state === "completed") { const result = job.returnvalue as { added?: number; checked?: number } | undefined; return { state: "done", added: result?.added ?? 0, checked: result?.checked ?? 0 }; }
+    if (state === "failed") return { state: "failed" };
+    return { state: state === "active" ? "running" : "queued" };
+  },
+
+  /** Worker side of GAP_CORPUS_ENRICH_JOB. */
+  async runCorpusEnrichment(job: GapCorpusEnrichJob) {
+    return enrichCorpusForTopic(job.topic);
   },
 
   async enqueue(userInput: string, dto: AnalyzeGapDto): Promise<string> {
     if (dto.projectDiscovery && (!dto.projectId || dto.evidenceMode !== "selected" || dto.synthesisRevisionId)) throw AppError.badRequest("Project discovery requires selected project papers");
     if ((dto.selectedPaperIds?.length ?? 0) > env.GAPS_TOP_K) throw AppError.badRequest(`Gap evidence cannot exceed ${env.GAPS_TOP_K} papers.`);
     const user = await resolveUser(userInput), project = await resolveProject(dto.projectId); let projectPaperIds: string[] | undefined;
-    if (project) await withWorkspace(project.id, user.id, { write: true }, async context => dto.projectDiscovery ? discoverySources(context, await resolvePaperIds(dto.selectedPaperIds ?? [])) : projectAnalysisSynthesis(context, dto));
-    if (dto.projectId) projectPaperIds = await projectService.getProjectPaperIdsForUser(dto.projectId, userInput, "gap analysis");
+    const brief = dto.briefId ? await getPrisma().researchBrief.findFirst({ where: { id: dto.briefId, ownerId: user.id }, select: { id: true } }) : null;
+    if (dto.briefId && !brief) throw AppError.notFound("Research brief not found");
+    if (project) await withWorkspace(project.id, user.id, { write: true }, async context => {
+      const ids = await resolvePaperIds(dto.selectedPaperIds ?? []);
+      if (dto.projectDiscovery && dto.analysisSetId) {
+        const set = await validateAnalysisSet(context, dto.analysisSetId, ids);
+        if (set.topic !== dto.topic) throw AppError.conflict("Chủ đề phải khớp với bộ bài phân tích đã lưu");
+      }
+      return dto.projectDiscovery ? discoverySources(context, ids, dto.analysisSetId) : projectAnalysisSynthesis(context, dto);
+    });
+    if (dto.projectId) projectPaperIds = dto.projectDiscovery ? dto.selectedPaperIds : await projectService.getProjectPaperIdsForUser(dto.projectId, userInput, "gap analysis");
     if (dto.evidenceMode === "selected") { const evidence = await collectGapEvidence({ topic: dto.topic, selectedPaperIds: dto.selectedPaperIds, evidenceMode: "selected", yearFrom: dto.yearFrom, yearTo: dto.yearTo, projectPaperIds }); if (evidence.papers.length < (dto.projectDiscovery ? 2 : 3) || evidence.missingSelectedPaperIds.length) throw AppError.badRequest(`Select at least ${dto.projectDiscovery ? 2 : 3} active relevant papers in this scope.`, { missingPaperIds: evidence.missingSelectedPaperIds }); }
     const analysisId = crypto.randomUUID(), cost = getAiActionCost("generate_gaps"); const tx = await creditService.chargeCreditsChecked({ userId: user.id, action: "generate_gaps", amount: cost, targetKind: "gap_analysis", targetId: analysisId, idempotencyKey: `gap_analysis:${analysisId}` });
     try {
@@ -255,13 +361,16 @@ export const gapsService = {
       const create = async (db: Prisma.TransactionClient, context?: WorkspaceContext) => {
         if (context && dto.projectDiscovery && await db.gapAnalysis.findFirst({ where: { projectId: context.project.id, status: { in: ["queued", "analyzing"] } } })) throw AppError.conflict("A project analysis is already running");
         const synthesis = context && !dto.projectDiscovery ? await projectAnalysisSynthesis(context, dto) : null;
-        const sources = context && dto.projectDiscovery ? await discoverySources(context, selectedIds) : null;
-        const row = await db.gapAnalysis.create({ data: { id: analysisId, userId: user.id, projectId: project?.id, topic: dto.topic, yearFrom: dto.yearFrom, yearTo: dto.yearTo, evidenceMode: dto.evidenceMode ?? "auto", status: "queued", creditTransactionId: tx?.id, creditCost: cost, creditAction: "generate_gaps" } });
+        const analysisSet = context && dto.projectDiscovery && dto.analysisSetId ? await validateAnalysisSet(context, dto.analysisSetId, selectedIds) : null;
+        if (analysisSet && analysisSet.topic !== dto.topic) throw AppError.conflict("Chủ đề phải khớp với bộ bài phân tích đã lưu");
+        const sources = context && dto.projectDiscovery ? await discoverySources(context, selectedIds, dto.analysisSetId) : null;
+        const row = await db.gapAnalysis.create({ data: { id: analysisId, userId: user.id, projectId: project?.id, topic: dto.topic, researchQuestion: dto.researchQuestion, yearFrom: dto.yearFrom, yearTo: dto.yearTo, evidenceMode: dto.evidenceMode ?? "auto", status: "queued", creditTransactionId: tx?.id, creditCost: cost, creditAction: "generate_gaps", ...(brief ? { briefId: brief.id } : {}) } });
+        if (brief) await db.researchBrief.updateMany({ where: { id: brief.id, ownerId: user.id }, data: { gapAnalysisId: row.id } });
         if (selectedIds.length) await db.gapAnalysisPaper.createMany({ data: selectedIds.map((paperId, position) => ({ analysisId: row.id, paperId, position })) });
         if (synthesis) await db.projectWorkspaceRevision.create({ data: { projectId: project!.id, entityKind: "GAP_ANALYSIS_INPUT", entityId: row.id,
           version: 1, actorId: user.id, snapshot: jsonSnapshot({ synthesisRevisionId: synthesis.revisionId, synthesis }) } });
         if (sources) await db.projectWorkspaceRevision.create({ data: { projectId: project!.id, entityKind: "GAP_ANALYSIS_INPUT", entityId: row.id,
-          version: 1, actorId: user.id, snapshot: jsonSnapshot({ kind: "PROJECT_DISCOVERY", projectContext: { title: context!.project.title, summary: (context!.project.description ?? "").slice(0, 2000), researchField: context!.project.researchField ?? "", researchAreas: context!.project.researchAreas.slice(0, 20) }, sources, result: { stage: "queued", total: sources.length, completed: 0, papers: [] } } satisfies DiscoveryInput) } });
+          version: 1, actorId: user.id, snapshot: jsonSnapshot({ kind: "PROJECT_DISCOVERY", ...(analysisSet ? { analysisSetId: analysisSet.id, analysisMode: analysisSet.mode, analysisSetHash: analysisSet.hash } : {}), projectContext: { title: context!.project.title, summary: (context!.project.description ?? "").slice(0, 2000), researchField: context!.project.researchField ?? "", researchAreas: context!.project.researchAreas.slice(0, 20) }, sources, result: { stage: "queued", total: sources.length, completed: 0, papers: [] } } satisfies DiscoveryInput) } });
         return row;
       };
       const analysis = project ? await withWorkspace(project.id, user.id, { write: true }, context => create(context.tx, context)) : await getPrisma().$transaction(db => create(db));
@@ -279,16 +388,17 @@ export const gapsService = {
       return ({
         eligibleCount: await context.tx.paper.count({ where: { dataStatus: "active", id: { in: sources.map(source => source.paperId) } } }),
         latest: await context.tx.gapAnalysis.findFirst({ where: { projectId: context.project.id }, orderBy: { createdAt: "desc" } }),
+        briefAnalysis: await projectBriefGapAnalysis(context.project.id, context.actorId),
       });
     });
-    return { eligibleCount: view.eligibleCount, minPapers: 2, maxPapers: Math.min(env.GAPS_TOP_K, 10), latestAnalysis: view.latest ? await analysisDto(view.latest) : null };
+    return { eligibleCount: view.eligibleCount, minPapers: 2, maxPapers: Math.min(env.GAPS_TOP_K, 10), latestAnalysis: view.latest ? await analysisDto(view.latest) : null, briefAnalysis: view.briefAnalysis };
   },
   async getAnalysis(userInput: string, analysisInput: string) { const user = await resolveUser(userInput); const row = await getPrisma().gapAnalysis.findFirst({ where: idWhere(analysisInput) }); if (!row) throw AppError.notFound("Gap analysis not found"); if (row.projectId) await requireCurrentProjectMembership(row.projectId, user.id); else if (row.userId !== user.id) throw AppError.notFound("Gap analysis not found"); return analysisDto(row); },
   /** Latest queued/analyzing run in one scope: the given project, or the user's personal (project-less) runs. */
   async getActiveAnalysis(userInput: string, projectInput?: string) { const user = await resolveUser(userInput); const project = projectInput ? await resolveMemberProject(projectInput, user.id) : null; const row = await getPrisma().gapAnalysis.findFirst({ where: { userId: user.id, projectId: project?.id ?? null, status: { in: ["queued", "analyzing"] } }, orderBy: { createdAt: "desc" } }); return row ? analysisDto(row) : null; },
   async retryAnalysis(userInput: string, analysisInput: string) { const user = await resolveUser(userInput); const failed = await getPrisma().gapAnalysis.findFirst({ where: { ...idWhere(analysisInput), userId: user.id, status: "failed" } }); if (!failed) throw AppError.conflict("Only a failed gap analysis can be retried"); const dto = await analysisDto(failed); const project = failed.projectId ? await getPrisma().project.findUnique({ where: { id: failed.projectId } }) : null;
     const packet = project ? await getPrisma().projectWorkspaceRevision.findFirst({ where: { projectId: project.id, entityKind: "GAP_ANALYSIS_INPUT", entityId: failed.id, version: 1 } }) : null;
-    return this.enqueue(userInput, { topic: failed.topic, projectId: project ? publicDatabaseId(project) : undefined, projectDiscovery: (packet?.snapshot as { kind?: string } | undefined)?.kind === "PROJECT_DISCOVERY", synthesisRevisionId: (packet?.snapshot as { synthesisRevisionId?: string } | undefined)?.synthesisRevisionId, yearFrom: failed.yearFrom ?? undefined, yearTo: failed.yearTo ?? undefined, selectedPaperIds: dto.selectedPaperIds, evidenceMode: failed.evidenceMode as GapEvidenceMode }); },
+    return this.enqueue(userInput, { topic: failed.topic, researchQuestion: failed.researchQuestion ?? undefined, projectId: project ? publicDatabaseId(project) : undefined, projectDiscovery: (packet?.snapshot as { kind?: string } | undefined)?.kind === "PROJECT_DISCOVERY", synthesisRevisionId: (packet?.snapshot as { synthesisRevisionId?: string } | undefined)?.synthesisRevisionId, yearFrom: failed.yearFrom ?? undefined, yearTo: failed.yearTo ?? undefined, selectedPaperIds: dto.selectedPaperIds, evidenceMode: failed.evidenceMode as GapEvidenceMode }); },
 
   async runGapPipeline(job: GapJob): Promise<void> {
     const analysis = await resolveAnalysis(job.analysisId); if (!analysis) { logger.warn({ analysisId: job.analysisId }, "gap analysis vanished before processing"); return; }
@@ -296,9 +406,10 @@ export const gapsService = {
     const claimed = await getPrisma().gapAnalysis.updateMany({ where: { id: analysis.id, status: { in: ["queued", "analyzing"] } }, data: { status: "analyzing" } });
     if (!claimed.count) { logger.info({ analysisId: job.analysisId, status: analysis.status }, "gap analysis no longer pending; skipping job"); return; }
     const evidenceMode = analysis.evidenceMode as GapEvidenceMode;
+    const researchQuestion = analysis.researchQuestion ?? undefined;
     let queryVector: number[] | undefined;
     if (evidenceMode !== "selected") {
-      try { queryVector = await getEmbeddingProvider().embed(analysis.topic); }
+      try { queryVector = await getEmbeddingProvider().embed(gapEvidenceQuery(analysis.topic, researchQuestion)); }
       catch (error) { logger.warn({ err: error }, "Gap query embedding unavailable; using full-text retrieval"); }
     }
     const user = await getPrisma().user.findUniqueOrThrow({ where: { id: analysis.userId } }); const project = analysis.projectId ? await getPrisma().project.findUnique({ where: { id: analysis.projectId } }) : null;
@@ -308,9 +419,10 @@ export const gapsService = {
     const synthesisRevisionId = (packet?.snapshot as { synthesisRevisionId?: string } | undefined)?.synthesisRevisionId;
     const synthesis = project && synthesisRevisionId ? await withWorkspace(project.id, user.id, { write: true }, context => reviewedSynthesis(context, synthesisRevisionId)) : null;
     const discoveryInput = (packet?.snapshot as unknown as DiscoveryInput | undefined)?.kind === "PROJECT_DISCOVERY" ? packet!.snapshot as unknown as DiscoveryInput : null;
+    const scopedPaperIds = discoveryInput ? discoveryInput.sources.map(source => source.id) : projectPaperIds;
     const discovery = project && discoveryInput ? await prepareDiscovery(project.id, user.id, analysis.id, analysis.topic, discoveryInput) : null;
     const selectedLinks = await getPrisma().gapAnalysisPaper.findMany({ where: { analysisId: analysis.id }, orderBy: { position: "asc" } }); const selectedRows = await getPrisma().paper.findMany({ where: { id: { in: selectedLinks.map((row) => row.paperId) } }, select: { id: true, legacyMongoId: true } }); const selectedMap = new Map(selectedRows.map((row) => [row.id, publicDatabaseId(row)]));
-    const evidence = await collectGapEvidence({ topic: analysis.topic, queryVector, selectedPaperIds: selectedLinks.flatMap((row) => { const id = selectedMap.get(row.paperId); return id ? [id] : []; }), evidenceMode, yearFrom: analysis.yearFrom ?? undefined, yearTo: analysis.yearTo ?? undefined, projectPaperIds });
+    const evidence = await collectGapEvidence({ topic: analysis.topic, researchQuestion, queryVector, selectedPaperIds: selectedLinks.flatMap((row) => { const id = selectedMap.get(row.paperId); return id ? [id] : []; }), evidenceMode, yearFrom: analysis.yearFrom ?? undefined, yearTo: analysis.yearTo ?? undefined, projectPaperIds: scopedPaperIds });
     const papers = evidence.papers.map(paper => {
       if (discovery) {
         const extracted = discovery.papers.find(source => source.id === paper.id || selectedRows.some(row => row.id === source.id && row.legacyMongoId === paper.id))!;
@@ -327,19 +439,48 @@ export const gapsService = {
     });
     await getPrisma().gapAnalysis.update({ where: { id: analysis.id }, data: { evidenceSnapshot: papers as never } });
     if (!papers.length || (evidenceMode === "selected" && papers.length < (discovery ? 2 : 3))) { await this.markAnalysisFailed(job.analysisId, evidenceMode === "selected" ? `The evidence pack no longer contains at least ${discovery ? 2 : 3} active relevant papers.` : "Not enough corpus data for this topic — try a broader question."); return; }
-    const normalizedTopic = normalizeTopicStr(analysis.topic), model = aiModel("deep"); const cacheKey = buildGapsCacheKey({ normalizedTopic, yearFrom: analysis.yearFrom ?? undefined, yearTo: analysis.yearTo ?? undefined, model, retrievedPaperIds: papers.map((paper) => paper.id) }); let cacheHit = false;
-    const output = await cachedGenerateJSON<GapsLlmOutput>({ task: "gap", promptVersion: GAP_PROMPT_VERSION, keyParts: { legacyCacheKey: cacheKey, normalizedTopic, yearFrom: analysis.yearFrom, yearTo: analysis.yearTo, retrievedPaperIds: papers.map((paper) => paper.id), synthesisRevisionId }, model, prompt: buildGapsPrompt(analysis.topic, papers, synthesis ?? discovery?.synthesis, Boolean(discovery), discoveryInput?.projectContext), onCacheHit: () => { cacheHit = true; }, validate: (candidate) => { if (discovery) { const gaps = groundedDiscoveryCandidates(candidate, discovery.papers); assertGapReferences(gaps, papers); return { gaps }; } if (!candidate || !Array.isArray(candidate.gaps) || !candidate.gaps.length) throw new LlmContentError("LLM returned empty gaps output"); assertGapReferences(candidate.gaps, papers); return candidate; }, options: { system: discovery ? PROJECT_DISCOVERY_GAPS_SYSTEM : GAPS_SYSTEM_PROMPT, temperature: 0.2, maxOutputTokens: env.GAPS_MAX_OUTPUT_TOKENS } });
+    const normalizedTopic = normalizeTopicStr(analysis.topic);
+    const model = aiModel("deep");
+    const retrievedPaperIds = papers.map((paper) => paper.id);
+    const cacheKey = buildGapsCacheKey({ normalizedTopic, yearFrom: analysis.yearFrom ?? undefined, yearTo: analysis.yearTo ?? undefined, model, retrievedPaperIds });
+    const promptVersion = researchQuestion ? FOCUSED_GAPS_PROMPT_VERSION : GAP_PROMPT_VERSION;
+    const system = discovery ? PROJECT_DISCOVERY_GAPS_SYSTEM : researchQuestion ? FOCUSED_GAPS_SYSTEM : GAPS_SYSTEM_PROMPT;
+    let cacheHit = false;
+    const output = await cachedGenerateJSON<GapsLlmOutput>({
+      task: "gap",
+      promptVersion,
+      keyParts: { legacyCacheKey: cacheKey, normalizedTopic, ...(researchQuestion ? { researchQuestion } : {}), yearFrom: analysis.yearFrom, yearTo: analysis.yearTo, retrievedPaperIds, synthesisRevisionId },
+      model,
+      prompt: buildGapsPrompt(analysis.topic, papers, synthesis ?? discovery?.synthesis, Boolean(discovery), discoveryInput?.projectContext, researchQuestion),
+      onCacheHit: () => { cacheHit = true; },
+      validate: (candidate) => {
+        if (discovery) {
+          const gaps = groundedDiscoveryCandidates(candidate, discovery.papers);
+          assertGapReferences(gaps, papers);
+          return { gaps };
+        }
+        if (!candidate || !Array.isArray(candidate.gaps) || (!researchQuestion && candidate.gaps.length === 0)) {
+          throw new LlmContentError("LLM returned no usable gaps output");
+        }
+        assertGapReferences(candidate.gaps, papers);
+        return candidate;
+      },
+      options: { system, temperature: 0.2, maxOutputTokens: env.GAPS_MAX_OUTPUT_TOKENS },
+    });
     // Probe counts always run over the whole corpus (inside the chosen years) — never the handful of evidence papers,
     // where any topic intersection would look scarce. A project's papers are scored separately as context.
     // Probe terms must be grounded in the evidence the model read before corpus counts are persisted.
     const grounded = output.gaps.slice(0, 5).map((gap) => ({ gap, probe: groundProbe(gap.probe, probeTexts(papers), { analysisId: analysis.id, title: gap.title }) }));
-    const scoreScopes = await createGapScopeScorer({ yearFrom: analysis.yearFrom ?? undefined, yearTo: analysis.yearTo ?? undefined }, projectPaperIds, countProbes(grounded));
+    const scoreScopes = await createGapScopeScorer({ yearFrom: analysis.yearFrom ?? undefined, yearTo: analysis.yearTo ?? undefined }, scopedPaperIds, countProbes(grounded));
     const paperRows = await getPrisma().paper.findMany({ where: { OR: papers.map((paper) => idWhere(paper.id)) }, select: { id: true, legacyMongoId: true } });
     const paperMap = new Map<string, string>();
     for (const row of paperRows) { paperMap.set(publicDatabaseId(row), row.id); paperMap.set(row.id, row.id); }
     // Search the corpus with each gap's own text for papers that may already answer it; the LLM only saw the pack.
-    const possibleCounters = await searchPossibleCounters(grounded.map(({ gap }) => gapText(gap)), [...new Set(paperMap.values())], { analysisId: analysis.id });
-    const prepared = await Promise.all(grounded.map(async ({ gap, probe }, index) => ({ gap, evidence: await scoreScopes(probe), possibleCounterIds: possibleCounters[index] ?? [] })));
+    const possibleCounters = await searchPossibleCounters(grounded.map(({ gap, probe }) => ({ text: gapText(gap), question: counterQuestion(gap, probe), probe })), [...new Set(paperMap.values())], { analysisId: analysis.id });
+    const scoredGaps = await Promise.all(grounded.map(async ({ gap, probe }, index) => ({ gap, evidence: await scoreScopes(probe), possibleCounterIds: possibleCounters[index] ?? [] })));
+    // Before anything is saved: drop gaps a paper already answers, narrow the ones papers partly cover.
+    const refinements = await refineGaps(scoredGaps.map((item) => ({ gap: item.gap, counterIds: item.possibleCounterIds })), { analysisId: analysis.id });
+    const prepared = scoredGaps.map((item, index) => ({ ...item, refine: refinements[index] }));
     const persist = async (db: Prisma.TransactionClient) => {
       if (project) {
         if (discoveryInput) await assertDiscoverySources({ tx: db, project, actorId: user.id, role: null }, discoveryInput, discovery ?? undefined);
@@ -351,8 +492,10 @@ export const gapsService = {
       if (old.length) return old;
       const created = [];
       for (const item of prepared) {
-        const gap = item.gap, scored = item.evidence, possibleCounterIds = item.possibleCounterIds;
-        const row = await db.researchGap.create({ data: { topic: analysis.topic, normalizedTopic, analysisId: analysis.id, title: String(gap.title ?? "").slice(0, 200), description: String(gap.description ?? ""), rationale: String(gap.rationale ?? ""), confidence: analysis.projectId ? 0 : clamp01(gap.confidence), ...(discovery ? { scope: gap.scope, suggestedResearchQuestion: gap.suggestedResearchQuestion, observedLimitation: gap.observedLimitation, missingEvidence: gap.missingEvidence } : {}), assumptions: typeof gap.assumptions === "string" ? gap.assumptions.slice(0, 5000) : "", probe: scored?.probe as never, intersectionCount: scored?.intersectionCount, parentCounts: scored?.parentCounts as never, parentTrend: (scored?.parentTrend ?? null) as never, globalEvidence: (scored?.globalEvidence ?? Prisma.DbNull) as never, evidenceConfidence: analysis.projectId ? 0 : scored?.evidenceConfidence ?? null, evidenceScopeSize: scored?.evidenceScopeSize, projectEvidence: scored?.projectEvidence as never, source: "standalone", userId: analysis.userId, projectId: analysis.projectId } });
+        const scored = item.evidence, possibleCounterIds = item.possibleCounterIds, refine = item.refine;
+        // A narrowed gap is saved in its rewritten form; the first version stays in refinement.original.
+        const gap = refine?.narrowed ? { ...item.gap, ...refine.narrowed } : item.gap;
+        const row = await db.researchGap.create({ data: { topic: analysis.topic, normalizedTopic, analysisId: analysis.id, title: String(gap.title ?? "").slice(0, 200), description: String(gap.description ?? ""), rationale: String(gap.rationale ?? ""), confidence: analysis.projectId ? 0 : clamp01(gap.confidence), ...(discovery ? { scope: gap.scope, observedLimitation: gap.observedLimitation, missingEvidence: gap.missingEvidence } : {}), assumptions: typeof gap.assumptions === "string" ? gap.assumptions.slice(0, 5000) : "", suggestedResearchQuestion: typeof gap.suggestedResearchQuestion === "string" && gap.suggestedResearchQuestion.trim() ? gap.suggestedResearchQuestion.trim().slice(0, 5000) : undefined, questionFacets: cleanFacets(gap.questionFacets) as never, probe: scored?.probe as never, intersectionCount: scored?.intersectionCount, parentCounts: scored?.parentCounts as never, parentTrend: (scored?.parentTrend ?? null) as never, globalEvidence: (scored?.globalEvidence ?? Prisma.DbNull) as never, evidenceConfidence: analysis.projectId ? 0 : scored?.evidenceConfidence ?? null, evidenceScopeSize: scored?.evidenceScopeSize, projectEvidence: scored?.projectEvidence as never, source: "standalone", userId: analysis.userId, projectId: analysis.projectId, ...(refine ? { refinement: refine.refinement as never } : {}), ...(refine?.refinement.action === "drop" ? { status: "dismissed" } : {}) } });
         const evidenceIds = papers.flatMap((paper) => { const id = paperMap.get(paper.id); return id ? [id] : []; });
         const supportingIds = (gap.supportingEvidence ?? []).filter((index) => Number.isInteger(index) && index >= 1 && index <= papers.length).flatMap((index) => { const paper = papers[index - 1]; const id = paper ? paperMap.get(paper.id) : undefined; return id ? [id] : []; });
         await db.researchGapPaper.createMany({ data: [...new Set(evidenceIds)].map((paperId, position) => ({ gapId: row.id, paperId, kind: "evidence", position })).concat([...new Set(supportingIds)].map((paperId, position) => ({ gapId: row.id, paperId, kind: "supporting", position }))).concat(possibleCounterIds.map((paperId, position) => ({ gapId: row.id, paperId, kind: "possible_counter", position }))), skipDuplicates: true });
@@ -372,7 +515,7 @@ export const gapsService = {
         const latest = await db.projectWorkspaceRevision.findFirst({ where: { projectId: project!.id, entityKind: "GAP_ANALYSIS_INPUT", entityId: analysis.id }, orderBy: { version: "desc" } });
         await db.projectWorkspaceRevision.create({ data: { projectId: project!.id, entityKind: "GAP_ANALYSIS_INPUT", entityId: analysis.id, version: latest!.version + 1, actorId: user.id, snapshot: jsonSnapshot({ ...discoveryInput, result: { ...discovery, stage: "ready" } }) } });
       }
-      await db.gapAnalysis.update({ where: { id: analysis.id }, data: { status: "ready", promptVersion: GAP_PROMPT_VERSION, modelVersion: model, ...(cacheHit ? { creditRefundedAt: new Date() } : {}) } });
+      await db.gapAnalysis.update({ where: { id: analysis.id }, data: { status: "ready", promptVersion, modelVersion: model, ...(cacheHit ? { creditRefundedAt: new Date() } : {}) } });
       if (analysis.projectId && created.length) await db.projectActivity.create({ data: { projectId: analysis.projectId, actorId: analysis.userId, type: "GAP_CREATED", entityKind: "GAP_ANALYSIS", entityId: publicDatabaseId(analysis), metadata: { count: created.length, origin: "AI_ASSISTED", status: "CANDIDATE" } } });
       return created;
     };
@@ -399,7 +542,7 @@ export const gapsService = {
       return { gap, supportIds, probe: groundProbe(gap.probe ?? undefined, probeTexts(source), { reportId: report.id, title: gap.title }) };
     });
     const scoreScopes = await createGapScopeScorer({ yearFrom: report.yearFrom ?? undefined, yearTo: report.yearTo ?? undefined }, scopedPaperIds, countProbes(grounded));
-    const possibleCounters = await searchPossibleCounters(grounded.map(({ gap }) => gapText(gap)), [...new Set([...groundingIds, ...resolved.flatMap((row) => row.supportIds)])], { reportId: report.id });
+    const possibleCounters = await searchPossibleCounters(grounded.map(({ gap, probe }) => ({ text: gapText(gap), question: counterQuestion(gap, probe), probe })), [...new Set([...groundingIds, ...resolved.flatMap((row) => row.supportIds)])], { reportId: report.id });
     const prepared = await Promise.all(grounded.map(async ({ gap, supportIds, probe }, index) => ({ gap, scored: await scoreScopes(probe), supportIds, possibleCounterIds: possibleCounters[index] ?? [] })));
     const normalizedTopic = normalizeTopicStr(report.query);
     const persistReportGaps = async (db: Prisma.TransactionClient) => {
@@ -419,20 +562,34 @@ export const gapsService = {
   /** Tells the report owner that its gaps were not created; once per report (the event key makes repeats a no-op). */
   async notifyReportGapFanoutFailed(reportId: string, message: string) {
     const report = await getPrisma().report.findUnique({ where: { id: reportId }, select: { id: true, userId: true } }); if (!report) return;
-    await notificationService.create({ userId: report.userId, title: "Research gaps from your report were not created", message, type: "report_gaps_failed", targetKind: "report", targetId: report.id, eventKey: `report-gap-fanout-failed:${report.id}` });
+    const text = message === REPORT_SOURCES_EXCLUDED_MESSAGE ? notificationText("gaps.report_failed_sources_excluded")
+      : message === USER_FACING_FANOUT_FAILURE ? notificationText("gaps.report_failed")
+        : notificationText("gaps.report_failed_reason", { reason: message });
+    await notificationService.create({ userId: report.userId, ...text, type: "report_gaps_failed", targetKind: "report", targetId: report.id, eventKey: `report-gap-fanout-failed:${report.id}` });
   },
 
   async list(userInput: string, query: ListGapsQuery) {
     const user = await resolveUser(userInput); const project = query.projectId ? await resolveMemberProject(query.projectId, user.id) : null; const isProjectOwner = project?.ownerId === user.id;
     const filters: Prisma.ResearchGapWhereInput[] = project ? [] : [{ OR: [{ projectId: null }, { projectId: { in: await currentProjectIds(user.id) } }] }];
+    const imported: Prisma.ResearchGapWhereInput = { projectEvidence: { path: ["importedFrom", "kind"], equals: "GLOBAL_GAP" } };
+    const notImported: Prisma.ResearchGapWhereInput = { OR: [{ projectEvidence: { equals: Prisma.DbNull } }, { projectEvidence: { equals: Prisma.JsonNull } }, { projectEvidence: { path: ["importedFrom"], equals: Prisma.AnyNull } }, { NOT: imported }] };
+    if (!project) filters.push(notImported);
+    if (query.imported !== undefined) {
+      if (!project) throw AppError.badRequest("Choose a project to list imported candidates");
+      filters.push(query.imported ? imported : notImported);
+    }
     if (query.search) filters.push({ OR: [{ title: { contains: query.search, mode: "insensitive" } }, { description: { contains: query.search, mode: "insensitive" } }, { topic: { contains: query.search, mode: "insensitive" } }] });
-    const where: Prisma.ResearchGapWhereInput = { ...(project ? { projectId: project.id } : { userId: user.id }), status: query.status, ...(query.analysisId ? { analysisId: (await resolveAnalysis(query.analysisId))?.id ?? "00000000-0000-0000-0000-000000000000" } : {}), ...(query.assessmentStatus ? { assessmentStatus: query.assessmentStatus } : {}), ...(query.topic ? { normalizedTopic: { contains: normalizeTopicStr(query.topic), mode: "insensitive" } } : {}), ...(query.source ? { source: query.source } : {}), ...(filters.length ? { AND: filters } : {}) };
+    const corpus = query.corpusId ? await getPrisma().literatureCorpus.findFirst({
+      where: { ...idWhere(query.corpusId), ...(project ? { projectId: project.id } : { projectId: null, ownerId: user.id }) },
+    }) : null;
+    if (query.corpusId && !corpus) throw AppError.notFound("Literature corpus not found");
+    const where: Prisma.ResearchGapWhereInput = { ...(project ? { projectId: project.id } : { userId: user.id }), ...(corpus ? { corpusId: corpus.id } : {}), status: query.status, ...(query.analysisId ? { analysisId: (await resolveAnalysis(query.analysisId))?.id ?? "00000000-0000-0000-0000-000000000000" } : {}), ...(query.assessmentStatus ? { assessmentStatus: query.assessmentStatus } : {}), ...(query.topic ? { normalizedTopic: { contains: normalizeTopicStr(query.topic), mode: "insensitive" } } : {}), ...(query.source ? { source: query.source } : {}), ...(query.origin ? { origin: query.origin } : {}), ...(query.gapId ? idWhere(query.gapId) : {}), ...(filters.length ? { AND: filters } : {}) };
     // Rank on light columns only, then load full rows for the requested page.
-    const candidates = await getPrisma().researchGap.findMany({ where, select: { id: true, confidence: true, evidenceConfidence: true, evidenceScopeSize: true, intersectionCount: true, createdAt: true, source: true, probe: true, parentCounts: true, globalEvidence: true } });
+    const candidates = await getPrisma().researchGap.findMany({ where, select: { id: true, confidence: true, evidenceConfidence: true, evidenceScopeSize: true, intersectionCount: true, createdAt: true, source: true, probe: true, parentCounts: true, globalEvidence: true, refinement: true } });
     const linkCounts = candidates.length ? await getPrisma().researchGapPaper.groupBy({ by: ["gapId", "kind"], where: { gapId: { in: candidates.map((row) => row.id) }, kind: { in: ["supporting", "counter", "possible_counter"] } }, _count: { _all: true } }) : [];
     const linkCount = (gapId: string, kinds: string[]) => linkCounts.filter((row) => row.gapId === gapId && kinds.includes(row.kind)).reduce((sum, row) => sum + row._count._all, 0);
     const signalConfig = { minParentPapers: env.GAP_MIN_PARENT_PAPERS, maxRatio: env.GAP_UNDEREXPLORED_MAX_RATIO, alpha: env.GAP_UNDEREXPLORED_ALPHA };
-    const sortRows = candidates.map((row) => ({ ...row, source: row.source as GapSource, probe: row.probe as GapListDoc["probe"], parentCounts: row.parentCounts as GapListDoc["parentCounts"], globalEvidence: row.globalEvidence as GapListDoc["globalEvidence"], supportingCount: linkCount(row.id, ["supporting"]), counterCount: linkCount(row.id, ["counter", "possible_counter"]) }));
+    const sortRows = candidates.map((row) => ({ ...row, source: row.source as GapSource, probe: row.probe as GapListDoc["probe"], parentCounts: row.parentCounts as GapListDoc["parentCounts"], globalEvidence: row.globalEvidence as GapListDoc["globalEvidence"], refinement: row.refinement as GapListDoc["refinement"], supportingCount: linkCount(row.id, ["supporting"]), counterCount: linkCount(row.id, ["counter", "possible_counter"]) }));
     // Filter on the same score the list ranks by (recomputed from the stored counts), not the LLM's placeholder confidence.
     const filtered = !project && query.minConfidence ? sortRows.filter((row) => gapRankingScore(row, signalConfig) >= query.minConfidence!) : sortRows;
     const ranked = sortGapRows(filtered, project ? "newest" : query.sortBy, signalConfig.minParentPapers, { maxRatio: signalConfig.maxRatio, alpha: signalConfig.alpha });
@@ -451,7 +608,7 @@ export const gapsService = {
       const counterIds = selectedLinks.filter((link) => link.gapId === row.id && link.kind === "counter").flatMap((link) => { const paper = publicPaper.get(link.paperId); return paper ? [paper.id] : []; });
       const possibleCounterIds = selectedLinks.filter((link) => link.gapId === row.id && link.kind === "possible_counter").flatMap((link) => { const paper = publicPaper.get(link.paperId); return paper ? [paper.id] : []; });
       const probe = row.probe as GapListDoc["probe"], parentCounts = row.parentCounts as GapListDoc["parentCounts"], parentTrend = row.parentTrend as GapListDoc["parentTrend"];
-      return toGapListItem({ version: row.version, assessmentStatus: row.assessmentStatus as GapListDoc["assessmentStatus"], _id: publicDatabaseId(row), topic: row.topic, normalizedTopic: row.normalizedTopic, title: row.title, description: row.description, rationale: row.rationale, evidencePaperIds: evidenceIds, supportingPaperIds: supportingIds, counterPaperIds: counterIds, possibleCounterPaperIds: possibleCounterIds, globalEvidence: row.globalEvidence as GapListDoc["globalEvidence"], confidence: row.confidence, probe, intersectionCount: row.intersectionCount ?? undefined, parentCounts, parentTrend, evidenceConfidence: row.evidenceConfidence ?? undefined, evidenceScopeSize: row.evidenceScopeSize ?? undefined, projectEvidence: (row.projectEvidence ?? undefined) as GapListDoc["projectEvidence"], source: row.source as "report" | "standalone", sourceReportId: row.sourceReportId, analysisId: row.analysisId, projectId: row.projectId, userId: row.userId, status: row.status as "active" | "resolved" | "dismissed", createdAt: row.createdAt, gapType: row.gapType as never, scope: row.scope ?? undefined, establishedKnowledge: row.establishedKnowledge ?? undefined, observedLimitation: row.observedLimitation ?? undefined, missingEvidence: row.missingEvidence ?? undefined, significanceExplanation: row.significanceExplanation ?? undefined, suggestedResearchQuestion: row.suggestedResearchQuestion ?? undefined, validationStatus: row.validationStatus as never, gapConfidence: row.gapConfidence as never, researchPriority: row.researchPriority as never, origin: row.origin as never, closureStatus: row.closureStatus as never, questionFacets: (row.questionFacets ?? undefined) as GapListDoc["questionFacets"], latestClosureCheck: row.latestClosureCheckId ? closureChecks.get(row.latestClosureCheckId) : undefined }, supportingPapersById, { minParentPapers: env.GAP_MIN_PARENT_PAPERS, maxRatio: env.GAP_UNDEREXPLORED_MAX_RATIO, alpha: env.GAP_UNDEREXPLORED_ALPHA, validationQuorum: env.GAP_VALIDATION_QUORUM, canManage: row.userId === user.id || isProjectOwner });
+      return toGapListItem({ version: row.version, assessmentStatus: row.assessmentStatus as GapListDoc["assessmentStatus"], _id: publicDatabaseId(row), topic: row.topic, normalizedTopic: row.normalizedTopic, title: row.title, description: row.description, rationale: row.rationale, evidencePaperIds: evidenceIds, supportingPaperIds: supportingIds, counterPaperIds: counterIds, possibleCounterPaperIds: possibleCounterIds, globalEvidence: row.globalEvidence as GapListDoc["globalEvidence"], confidence: row.confidence, probe, intersectionCount: row.intersectionCount ?? undefined, parentCounts, parentTrend, evidenceConfidence: row.evidenceConfidence ?? undefined, evidenceScopeSize: row.evidenceScopeSize ?? undefined, importedFrom: importedGapSource(row.projectEvidence), projectEvidence: importedGapSource(row.projectEvidence) ? undefined : (row.projectEvidence ?? undefined) as GapListDoc["projectEvidence"], source: row.source as "report" | "standalone", sourceReportId: row.sourceReportId, analysisId: row.analysisId, corpusId: row.corpusId, projectId: row.projectId, userId: row.userId, status: row.status as "active" | "resolved" | "dismissed", createdAt: row.createdAt, gapType: row.gapType as never, scope: row.scope ?? undefined, establishedKnowledge: row.establishedKnowledge ?? undefined, observedLimitation: row.observedLimitation ?? undefined, missingEvidence: row.missingEvidence ?? undefined, significanceExplanation: row.significanceExplanation ?? undefined, suggestedResearchQuestion: row.suggestedResearchQuestion ?? undefined, validationStatus: row.validationStatus as never, gapConfidence: row.gapConfidence as never, researchPriority: row.researchPriority as never, origin: row.origin as never, closureStatus: row.closureStatus as never, questionFacets: (row.questionFacets ?? undefined) as GapListDoc["questionFacets"], refinement: row.refinement as GapListDoc["refinement"], latestClosureCheck: row.latestClosureCheckId ? closureChecks.get(row.latestClosureCheckId) : undefined }, supportingPapersById, { minParentPapers: env.GAP_MIN_PARENT_PAPERS, maxRatio: env.GAP_UNDEREXPLORED_MAX_RATIO, alpha: env.GAP_UNDEREXPLORED_ALPHA, validationQuorum: env.GAP_VALIDATION_QUORUM, canManage: row.userId === user.id || isProjectOwner });
     });
     return { gaps, total };
   },
@@ -489,7 +646,7 @@ async function collectGapEvidence(input: CollectGapEvidenceInput): Promise<Colle
     retrieved = (await diversifyEvidence(pool.filter((paper) => !pinned.includes(paper.id)), pinned, slots)).map((paper) => ({ ...paper, source: "retrieved" }));
   }
   const seen = new Set<string>(), papers: GapEvidenceCandidate[] = []; for (const paper of [...selected.papers, ...retrieved]) { if (papers.length >= env.GAPS_TOP_K) break; if (!seen.has(paper.id)) { seen.add(paper.id); papers.push(paper); } }
-  return { papers: await attachKnowledgeEvidence(papers, input.topic, input.queryVector), selectedPaperIds, retrievedPaperIds: retrieved.map((paper) => paper.id), missingSelectedPaperIds: selected.missingIds };
+  return { papers: await attachKnowledgeEvidence(papers, gapEvidenceQuery(input.topic, input.researchQuestion), input.queryVector), selectedPaperIds, retrievedPaperIds: retrieved.map((paper) => paper.id), missingSelectedPaperIds: selected.missingIds };
 }
 
 /** Candidates retrieved per evidence slot before MMR picks the pack. */

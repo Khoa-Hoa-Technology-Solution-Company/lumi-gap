@@ -63,6 +63,9 @@ export const aiReviewerClient = {
     claimed_contribution?: string;
     methodology?: string;
     manuscript_text?: string;
+    document_scope?: "FULL" | "FOCUSED" | "EXCERPT";
+    shared_original_pages?: number[];
+    feedback_focus?: string[];
     related_evidence: Array<{ id: string; title: string; excerpt?: string }>;
   }): Promise<AiPreReviewResponse> {
     try {

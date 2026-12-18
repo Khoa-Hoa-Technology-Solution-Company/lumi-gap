@@ -7,10 +7,9 @@ import {
   UPLOAD_COMPLETENESS_COMPONENTS,
 } from "@/features/papers/components/paper-detail/paper-research-signals-section";
 import { formatIndexedCitationCoverage } from "@/features/papers/components/paper-detail/paper-relationships-section";
-import {
-  getBestTaxonomyTopic,
-  getReviewFormDraft,
-} from "@/features/papers/components/paper-detail/paper-metadata-sidebar";
+import { getBestTaxonomyTopic, getTopPercent } from "@/features/papers/components/paper-detail/paper-detail-utils";
+import { getReviewFormDraft } from "@/features/papers/components/paper-detail/paper-ratings-card";
+import { buildCitation } from "@/features/papers/components/paper-detail/paper-citation";
 import { formatTranslationSourceLabel } from "@/features/papers/components/paper-detail/paper-reading-section";
 
 describe("Paper Detail Information Architecture Contracts & Formats", () => {
@@ -91,5 +90,34 @@ describe("Paper Detail Information Architecture Contracts & Formats", () => {
       comment: "Needs a clearer dataset.",
     });
     expect(getReviewFormDraft(undefined)).toEqual({ stars: 0, comment: "" });
+  });
+
+  it("derives the top-percent label from the OpenAlex citation percentile", () => {
+    expect(getTopPercent(0.97)).toBe(3);
+    expect(getTopPercent(0.999)).toBe(1);
+    expect(getTopPercent(undefined)).toBeUndefined();
+  });
+
+  it("builds APA, IEEE and BibTeX citations from the paper data", () => {
+    const paper = {
+      title: "Hybrid Retrieval for QA",
+      authors: [
+        { displayName: "Minh D. Pham", position: 1 },
+        { displayName: "Linh Q. Tran", position: 0 },
+      ],
+      journalName: "Sample Conference",
+      publicationYear: 2023,
+      externalIds: { doi: "https://doi.org/10.0000/sample.1" },
+    };
+    expect(buildCitation(paper, "apa")).toBe(
+      "Tran, L. Q., & Pham, M. D. (2023). Hybrid Retrieval for QA. Sample Conference. https://doi.org/10.0000/sample.1",
+    );
+    expect(buildCitation(paper, "ieee")).toBe(
+      'L. Q. Tran and M. D. Pham, "Hybrid Retrieval for QA," Sample Conference, 2023. doi: 10.0000/sample.1.',
+    );
+    const bibtex = buildCitation(paper, "bibtex");
+    expect(bibtex).toContain("@article{tran2023hybrid,");
+    expect(bibtex).toContain("author = {Tran, L. Q. and Pham, M. D.}");
+    expect(bibtex).toContain("doi = {10.0000/sample.1}");
   });
 });

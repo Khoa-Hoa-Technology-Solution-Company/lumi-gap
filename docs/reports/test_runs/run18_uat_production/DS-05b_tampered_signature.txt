@@ -1,0 +1,4 @@
+DS-05b (partial) - 07/12/2026, production https://api.lumigap.io.vn
+POST /api/v1/credits/payos/webhook with code 00, amount 10000, orderCode 1796575147448986 (an order already cancelled on 06/12/2026) and an all-zero signature.
+Response: HTTP 400 {"success":false,"error":{"code":"BAD_REQUEST","message":"Chữ ký webhook PayOS không hợp lệ"}}
+The different-amount case needs a valid signature (PAYOS_CHECKSUM_KEY of production) and was not run.

@@ -32,10 +32,11 @@ async function render(node: ReactNode = <ProjectGapDiscovery projectId="p" defau
 function button(text = "Analyze papers") { return [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.startsWith(text))!; }
 async function click(text?: string) { await act(async () => button(text).click()); await settle(); }
 
-it("shows the eligible count and one primary action without competing workflow tabs", async () => {
+it("shows the eligible count and keeps analysis as the primary action in the research workspace", async () => {
   await render(<ProjectResearchWorkspace projectId="p" readOnly={false}><ProjectGapDiscovery projectId="p" defaultTopic="Learning" /></ProjectResearchWorkspace>);
   expect(host.textContent).toContain("3 selected for analysis"); expect(host.querySelectorAll('input[type="checkbox"]')).toHaveLength(3); expect(host.querySelector('[aria-label="Search relevant papers"]')).not.toBeNull(); expect(button().disabled).toBe(false);
-  expect(host.querySelector("nav.research-step-nav")).toBeNull(); expect(host.textContent).not.toContain("New Gap Analysis");
+  expect(host.querySelector("nav.research-workspace-nav [aria-current=step]")?.textContent).toBe("Tìm khoảng trống");
+  expect(host.textContent).not.toContain("New Gap Analysis");
   expect(mocks.library).toHaveBeenCalledWith("p", { state: "INCLUDED", page: 1, pageSize: 50, q: "" });
 });
 it("explains an empty literature scope, links Literature and disables analysis", async () => {
@@ -141,6 +142,8 @@ it("shows source passages, coverage, missing fields and synthesis in saved resul
   expect(host.textContent).toContain("2 candidate gaps found"); expect(host.textContent).not.toContain("Analysis results and source evidence");
   expect(host.querySelector('[aria-label="Analysis progress"]')).toBeNull();
   await render(<DiscoveryResults projectId="p" result={result} />); expect(host.textContent).toContain("Similar outcomes [1] [2]"); expect(host.textContent).toContain("Does it replicate?");
+  expect(host.querySelector(`a[href="/papers/${encodeURIComponent(result.papers[0]!.id)}"]`)).not.toBeNull();
+  expect(host.querySelector('a[href*="tab=papers&source="]')).toBeNull();
   expect(host.textContent).toContain("Not reported in the available sources"); expect(host.textContent).toContain("Abstract-only coverage"); expect(host.textContent).toContain("chunk-1");
   expect(host.querySelector("script")).toBeNull(); expect(host.textContent).toContain("<script>bad()</script>");
 });
@@ -213,4 +216,10 @@ it("keeps a paper-loading failure visible in the document list", async () => {
 it("explains that changed selections do not change already saved results", async () => {
   mocks.discovery.mockResolvedValue({ eligibleCount: 3, minPapers: 2, maxPapers: 10, latestAnalysis: ready });
   await render(); expect(host.textContent).toContain("Based on 1 analyzed papers"); expect(host.textContent).toContain("Your current selection applies to the next analysis.");
+});
+it("starts with the included papers already chosen and one button to find gaps", async () => {
+  await render();
+  expect(host.querySelector(".gap-discovery-start")?.textContent).toContain("Relevant study 1");
+  await click("Find research gaps · 30 credits");
+  expect(mocks.analyze).toHaveBeenCalledWith(expect.objectContaining({ projectDiscovery: true, selectedPaperIds: ["p1", "p2", "p3"] }));
 });

@@ -23,6 +23,17 @@ export function useForumPosts(params: ForumPostFilters, enabled = true) {
     enabled,
   });
 }
+/** Paged feed with "Load more": each page is fetched on demand, `meta.total` is the full count. */
+export function useForumPostsInfinite(params: Omit<ForumPostFilters, "page">, enabled = true) {
+  const viewer = useForumViewer();
+  return useInfiniteQuery({
+    queryKey: ["forum", "posts", "infinite", params, viewer],
+    queryFn: ({ pageParam, signal }) => forumApi.posts({ ...params, page: pageParam }, signal),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.meta.page < last.meta.totalPages ? last.meta.page + 1 : undefined),
+    enabled,
+  });
+}
 export function useForumPost(id?: string) {
   const viewer = useForumViewer();
   const client = useQueryClient();
@@ -58,7 +69,6 @@ export function useCommunityList(params: Omit<CommunityListParams, "page">, enab
 }
 export function useCommunityFacets() { const viewer = useForumViewer(); return useQuery({ queryKey: ["communities", "facets", viewer], queryFn: forumApi.communityFacets, staleTime: 5 * 60_000 }); }
 export function useCommunitySuggestions(q: string, enabled = true) { const viewer = useForumViewer(); return useQuery({ queryKey: ["communities", "suggestions", viewer, q], queryFn: () => forumApi.communitySuggestions(q), enabled: enabled && q.length >= 2, staleTime: 5 * 60_000, retry: false }); }
-export function useCommunityRecommendations(enabled = true) { const viewer = useForumViewer(); return useQuery({ queryKey: ["communities", "recommendations", viewer], queryFn: forumApi.communityRecommendations, enabled, staleTime: 5 * 60_000 }); }
 export function useCommunity(slug?: string) { const viewer = useForumViewer(); return useQuery({ queryKey: ["community", slug, viewer], queryFn: () => forumApi.community(slug!), enabled: Boolean(slug) }); }
 export function useCreateForumPost() { const client = useQueryClient(); return useMutation({ mutationFn: forumApi.createPost, onSuccess: () => invalidateForumThreadQueries(client) }); }
 export function useUpdateForumPost() { const client = useQueryClient(); return useMutation({ mutationFn: ({ postId, input }: { postId: string; input: Partial<ForumPostInput> }) => forumApi.updatePost(postId, input), onSuccess: () => invalidateForumThreadQueries(client) }); }
@@ -66,7 +76,6 @@ export function useDeleteForumPost() { const client = useQueryClient(); return u
 export function useAddForumComment() { const client = useQueryClient(); return useMutation({ mutationFn: ({ postId, content, parentCommentId, references }: { postId: string; content: string; parentCommentId?: string; references?: ForumReferenceView[] }) => forumApi.addComment(postId, { content, parentCommentId, references }), onSuccess: () => { void client.invalidateQueries({ queryKey: ["forum"] }); } }); }
 export function useUpdateForumComment() { const client = useQueryClient(); return useMutation({ mutationFn: ({ postId: _postId, commentId, content, references }: { postId: string; commentId: string; content: string; references?: ForumReferenceView[] }) => forumApi.updateComment(commentId, { content, references }), onSuccess: () => client.invalidateQueries({ queryKey: ["forum"] }) }); }
 export function useDeleteForumComment() { const client = useQueryClient(); return useMutation({ mutationFn: ({ postId: _postId, commentId }: { postId: string; commentId: string }) => forumApi.deleteComment(commentId), onSuccess: () => client.invalidateQueries({ queryKey: ["forum"] }) }); }
-export function useForumVote() { const client = useQueryClient(); return useMutation({ mutationFn: ({ kind, id, value }: { kind: "post" | "comment"; id: string; value: -1 | 0 | 1 }) => kind === "post" ? forumApi.votePost(id, value) : forumApi.voteComment(id, value), onSuccess: () => client.invalidateQueries({ queryKey: ["forum"] }) }); }
 export function useForumReaction() {
   const client = useQueryClient();
   const viewer = useForumViewer();
@@ -138,6 +147,8 @@ function invalidateCommunityQueries(client: ReturnType<typeof useQueryClient>) {
   client.invalidateQueries({ queryKey: ["communities"] });
   client.invalidateQueries({ queryKey: ["community"] });
   client.invalidateQueries({ queryKey: ["forum"] });
+  // Joining or leaving changes the interest profile behind "For you".
+  client.invalidateQueries({ queryKey: ["personalization"] });
 }
 export function useCreateCommunity() { const client = useQueryClient(); return useMutation({ mutationFn: forumApi.createCommunity, onSuccess: () => invalidateCommunityQueries(client) }); }
 export function useUpdateCommunity() { const client = useQueryClient(); return useMutation({ mutationFn: ({ id, input }: { id: string; input: Parameters<typeof forumApi.updateCommunity>[1] }) => forumApi.updateCommunity(id, input), onSuccess: () => invalidateCommunityQueries(client) }); }
@@ -153,6 +164,8 @@ export function useCommunityRelatedGaps(id?: string, enabled = true) { return us
 export function useJoinCommunity() { const client = useQueryClient(); return useMutation({ mutationFn: forumApi.joinCommunity, onSuccess: () => invalidateCommunityQueries(client) }); }
 export function useLeaveCommunity() { const client = useQueryClient(); return useMutation({ mutationFn: forumApi.leaveCommunity, onSuccess: () => invalidateCommunityQueries(client) }); }
 export function useCommunityMembers(id?: string, enabled = true) { const viewer = useForumViewer(); return useQuery({ queryKey: ["community", id, "members", viewer], queryFn: () => forumApi.communityMembers(id!), enabled: Boolean(id) && enabled && viewer !== "anonymous" }); }
+export function useRestrictCommunityMember() { const client = useQueryClient(); return useMutation({ mutationFn: ({ id, userId, input }: { id: string; userId: string; input: Parameters<typeof forumApi.restrictCommunityMember>[2] }) => forumApi.restrictCommunityMember(id, userId, input), onSuccess: (_, variables) => { void client.invalidateQueries({ queryKey: ["community", variables.id, "members"] }); } }); }
+export function useLiftCommunityRestriction() { const client = useQueryClient(); return useMutation({ mutationFn: ({ id, userId, restrictionId }: { id: string; userId: string; restrictionId: string }) => forumApi.liftCommunityRestriction(id, userId, restrictionId), onSuccess: (_, variables) => { void client.invalidateQueries({ queryKey: ["community", variables.id, "members"] }); } }); }
 export function useUpdateCommunityMember() { const client = useQueryClient(); return useMutation({ mutationFn: ({ id, userId, input }: { id: string; userId: string; input: Parameters<typeof forumApi.updateCommunityMember>[2] }) => forumApi.updateCommunityMember(id, userId, input), onSuccess: (_, variables) => { client.invalidateQueries({ queryKey: ["community", variables.id, "members"] }); invalidateCommunityQueries(client); } }); }
 export function useForumReports(communityId?: string, status: ForumReportStatus | "all" = "open", enabled = true) { const viewer = useForumViewer(); return useQuery({ queryKey: ["forum", "reports", communityId, status, viewer], queryFn: () => forumApi.reports({ communityId, status }), enabled: enabled && viewer !== "anonymous" }); }
 export function useForumModerationActions(communityId?: string, enabled = true) { const viewer = useForumViewer(); return useQuery({ queryKey: ["forum", "moderation-actions", communityId, viewer], queryFn: () => forumApi.moderationActions(communityId), enabled: enabled && viewer !== "anonymous" }); }

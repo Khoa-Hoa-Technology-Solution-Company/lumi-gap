@@ -1,4 +1,20 @@
-import type { CorpusValidationRun, CorpusValidationRunState } from "@trend/shared-types";
+import type {
+  AdminAiOperationsQuery,
+  AdminAiOperationsResponse,
+  AdminApiProviderSettingItem,
+  AdminAuditLogsQuery,
+  AdminAuditLogsResponse,
+  AdminInstitutionSettingItem,
+  AdminOpsAlerts,
+  AdminPlatformSettings,
+  AdminStats,
+  AdminWorkersFleetResponse,
+  CorpusValidationRun,
+  CorpusValidationRunState,
+  SyncOptions,
+  UpdateAdminApiProviderRequest,
+  UpdateAdminInstitutionRequest,
+} from "@trend/shared-types";
 import { api } from "@/services/api-client";
 import { API_ROUTES } from "@/constants";
 
@@ -56,6 +72,8 @@ export interface OpenAlexIngestCampaign {
   completedAt?: string;
   failureReason?: string;
   completionNote?: string;
+  /** Planning snapshot; `tag` is set on campaigns planned from a catalogue tag. */
+  manifest?: { tag?: { id?: string; name?: string } } | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -92,6 +110,10 @@ export const adminApi = {
     const res = await api.post(API_ROUTES.admin.sync, input);
     return res.data.data as { jobId: string; status: string };
   },
+  async getSyncOptions() {
+    const res = await api.get(API_ROUTES.admin.syncOptions);
+    return res.data.data as SyncOptions;
+  },
   async listRuns() {
     const res = await api.get(API_ROUTES.admin.syncRuns);
     return res.data.data as ApiSyncRun[];
@@ -102,12 +124,15 @@ export const adminApi = {
       totalPapers: number;
       embeddedPapers: number;
       pendingPapers: number;
+      /** A paper embedding run is going now. */
       isEmbeddingActive?: boolean;
+      /** When the next waiting run (a retry or continuation) is due; "Run now" starts it at once. */
+      nextRunAt?: string | null;
     };
   },
   async triggerEmbedding() {
     const res = await api.post(API_ROUTES.admin.triggerEmbed);
-    return res.data.data as { jobId: string; status: string };
+    return res.data.data as BacklogTriggerResult;
   },
   async listOpenAlexCampaigns() {
     const res = await api.get(API_ROUTES.admin.openAlexIngestCampaigns);
@@ -150,20 +175,49 @@ export const adminApi = {
     const res = await api.get(API_ROUTES.admin.corpusValidationRun(validationRunId));
     return res.data.data as CorpusValidationRun;
   },
-  async getStats() {
+  async getStats(): Promise<AdminStats> {
     const res = await api.get(API_ROUTES.admin.stats);
-    return res.data.data;
+    return res.data.data as AdminStats;
   },
-  async getAuditLogs(params?: { search?: string; page?: number; pageSize?: number }) {
+  async getOpsAlerts(lang: "en" | "vi", refresh = false): Promise<AdminOpsAlerts> {
+    const res = await api.get(API_ROUTES.admin.opsAlerts, { params: { lang, ...(refresh ? { refresh: "true" } : {}) } });
+    return res.data.data as AdminOpsAlerts;
+  },
+  async getAuditLogs(params?: AdminAuditLogsQuery): Promise<AdminAuditLogsResponse> {
     const res = await api.get(API_ROUTES.admin.auditLogs, { params });
-    return res.data;
+    return { data: res.data.data, meta: res.data.meta };
   },
-  async getWorkers() {
+  async getWorkers(): Promise<AdminWorkersFleetResponse> {
     const res = await api.get(API_ROUTES.admin.workers);
-    return res.data.data;
+    return res.data.data as AdminWorkersFleetResponse;
   },
-  async getSettings() {
+  async getAiOperations(params?: AdminAiOperationsQuery): Promise<AdminAiOperationsResponse> {
+    const res = await api.get(API_ROUTES.admin.aiOperations, { params });
+    return res.data.data as AdminAiOperationsResponse;
+  },
+  async getSettings(): Promise<AdminPlatformSettings> {
     const res = await api.get(API_ROUTES.admin.settings);
-    return res.data.data;
+    return res.data.data as AdminPlatformSettings;
+  },
+  async updateInstitution(id: string, input: UpdateAdminInstitutionRequest): Promise<AdminInstitutionSettingItem> {
+    const res = await api.patch(API_ROUTES.admin.settingInstitution(id), input);
+    return res.data.data as AdminInstitutionSettingItem;
+  },
+  async updateApiProvider(id: string, input: UpdateAdminApiProviderRequest): Promise<AdminApiProviderSettingItem> {
+    const res = await api.patch(API_ROUTES.admin.settingApiProvider(id), input);
+    return res.data.data as AdminApiProviderSettingItem;
   },
 };
+
+/** What "run now" did: queued a new run, started one waiting for its delay, or found one already running. */
+export interface BacklogTriggerResult {
+  jobId: string;
+  status: "queued" | "started" | "running";
+}
+
+/** Toast text for a "run now" result. */
+export function backlogTriggerMessage(result: BacklogTriggerResult, what: { vi: string; en: string }, isVi: boolean): string {
+  if (result.status === "running") return isVi ? `${what.vi} đang chạy (Job #${result.jobId}); không cần bấm lại.` : `${what.en} is already running (Job #${result.jobId}).`;
+  if (result.status === "started") return isVi ? `Đã cho ${what.vi.toLowerCase()} đang chờ chạy ngay (Job #${result.jobId}).` : `Started the waiting ${what.en.toLowerCase()} now (Job #${result.jobId}).`;
+  return isVi ? `Đã đưa ${what.vi.toLowerCase()} vào hàng đợi (Job #${result.jobId}).` : `${what.en} queued (Job #${result.jobId}).`;
+}

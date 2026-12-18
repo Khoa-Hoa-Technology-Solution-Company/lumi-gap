@@ -71,6 +71,27 @@ for (const width of [1440, 320]) {
   });
 }
 
+test("verified tracking waits for account eligibility without repeatedly fetching /auth/me", async ({ page }) => {
+  await fixture(page, "VERIFIED");
+  let accountReads = 0;
+  let eligible = false;
+  await page.route("**/api/v1/auth/me", async route => {
+    accountReads++;
+    await route.fulfill({ json: { success: true, data: { user: { ...user, academicRole: "LECTURER", lecturerWorkspaceEligible: eligible } } } });
+  });
+  await page.goto("/settings/verification/lecturer");
+  await expect(page.getByRole("heading", { level: 1, name: labels.VERIFIED })).toBeVisible();
+  await expect.poll(() => accountReads).toBe(2);
+  const workspace = page.getByRole("link", { name: "Mở Không gian giảng viên" });
+  await expect(workspace).toHaveCount(0);
+  await page.getByRole("tab", { name: "Thông tin", exact: true }).click();
+  expect(accountReads).toBe(2);
+  eligible = true;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+  await expect(workspace).toBeVisible();
+  expect(accountReads).toBe(3);
+});
+
 test("supplement opens original context and returns to acknowledged PENDING", async ({ page }) => {
   const state = await fixture(page, "NEEDS_MORE_INFORMATION");
   await page.goto("/settings/verification/lecturer");
@@ -79,9 +100,13 @@ test("supplement opens original context and returns to acknowledged PENDING", as
   await expect(dialog).toContainText("Vui lòng bổ sung minh chứng vị trí công tác hiện tại.");
   // Replace removed evidence with a current official source, through the actual form.
   await dialog.getByRole("button", { name: "Xóa minh chứng" }).last().click();
-  await dialog.locator('#lecturer-primary-evidence').fill("https://university.edu/faculty");
+  await dialog.locator("#lecturer-primary-evidence").fill("http://another.edu/faculty");
+  await expect(dialog.getByRole("button", { name: "Gửi yêu cầu xác minh", exact: true })).toBeDisabled();
+  await dialog.locator("#lecturer-primary-evidence").fill("https://another.edu/faculty");
+  await expect(dialog.locator("#lecturer-primary-evidence-url-issue")).toBeEmpty();
   await dialog.getByRole("button", { name: "Gửi yêu cầu xác minh", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: labels.PENDING })).toBeVisible();
+  expect(state.submitted?.sources).toMatchObject([{ reference: "https://another.edu/faculty" }]);
   expect(state.submitted?.supplementsRequestId).toBe(requestId);
   expect(state.submitted?.expectedReviewedAt).toBe("2026-10-08T11:00:00Z");
   await page.reload();

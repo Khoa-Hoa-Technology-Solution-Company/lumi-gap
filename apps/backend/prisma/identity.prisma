@@ -20,6 +20,7 @@ model User {
   researchInterests        String[]                @default([]) @map("research_interests")
   isActive                 Boolean                 @default(true) @map("is_active")
   emailVerifiedAt          DateTime?               @map("email_verified_at") @db.Timestamptz(6)
+  welcomeEmailSentAt       DateTime?               @map("welcome_email_sent_at") @db.Timestamptz(6)
   lastLoginAt              DateTime?               @map("last_login_at") @db.Timestamptz(6)
   onboardingCompletedAt    DateTime?               @map("onboarding_completed_at") @db.Timestamptz(6)
   displayNameChanges       UserDisplayNameChange[]
@@ -85,6 +86,8 @@ model RefreshToken {
   @@index([familyId])
   @@index([tokenHash])
   @@index([expiresAt])
+  @@index([userId, familyId, createdAt])
+  @@index([userId, revokedAt, expiresAt])
   @@map("refresh_tokens")
 }
 
@@ -115,6 +118,8 @@ model AcademicProfile {
   roleVerificationMethod       String?   @map("role_verification_method") @db.VarChar(48)
   roleVerifiedAt               DateTime? @map("role_verified_at") @db.Timestamptz(6)
   roleVerifiedById             String?   @map("role_verified_by_id") @db.Uuid
+  // Safety hold is independent of the verified position and ordinary research access.
+  academicRestrictionCaseId    String?   @map("academic_restriction_case_id") @db.Uuid
   positionTitle                String?   @map("position_title") @db.VarChar(160)
   positionCategory             String    @default("UNCLASSIFIED") @map("position_category") @db.VarChar(32)
   positionSource               String    @default("PREDEFINED") @map("position_source") @db.VarChar(24)
@@ -134,6 +139,8 @@ model AcademicProfile {
   institutionalEmail           String?   @map("institutional_email") @db.VarChar(320)
   institutionalEmailVerifiedAt DateTime? @map("institutional_email_verified_at") @db.Timestamptz(6)
   expertiseAreas               String[]  @default([]) @map("expertise_areas")
+  researchSpecializations      String[]  @default([]) @map("research_specializations")
+  researchClassification       Json      @default("{}") @map("research_classification")
   skills                       String[]  @default([])
   researchKeywords             String[]  @default([]) @map("research_keywords")
   supportAvailability          Json      @default("{}") @map("support_availability")
@@ -318,16 +325,23 @@ model OAuthAccount {
   @@map("oauth_accounts")
 }
 
+// The one-active-token-per-email-and-purpose partial unique index is managed by
+// the reviewed SQL migration (WHERE user_email_id IS NOT NULL AND consumed_at IS NULL AND invalidated_at IS NULL).
 model EmailVerificationToken {
-  id          String    @id @default(uuid()) @db.Uuid
-  userId      String    @map("user_id") @db.Uuid
-  userEmailId String?   @map("user_email_id") @db.Uuid
-  tokenHash   String    @unique @map("token_hash")
-  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
-  consumedAt  DateTime? @map("consumed_at") @db.Timestamptz(6)
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  userEmailId   String?   @map("user_email_id") @db.Uuid
+  email         String?   @db.VarChar(320)
+  purpose       String    @default("PRIMARY_EMAIL_VERIFICATION") @db.VarChar(40)
+  deliveryState String    @default("SENT") @map("delivery_state") @db.VarChar(24)
+  tokenHash     String    @unique @map("token_hash")
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(6)
+  consumedAt    DateTime? @map("consumed_at") @db.Timestamptz(6)
+  invalidatedAt DateTime? @map("invalidated_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([userId, expiresAt])
+  @@index([userEmailId, purpose, consumedAt, invalidatedAt])
   @@map("email_verification_tokens")
 }
 
@@ -343,6 +357,35 @@ model PasswordResetToken {
 
   @@index([userId, expiresAt])
   @@map("password_reset_tokens")
+}
+
+// Tracks admin-initiated user & admin invitations, activation tokens, delivery truth, and 2-step admin promotion confirmation.
+model AccountInvitation {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  email             String    @db.VarChar(320)
+  intendedRole      String    @default("USER") @map("intended_role") @db.VarChar(24)
+  status            String    @default("PENDING") @db.VarChar(32)
+  deliveryStatus    String    @default("NOT_SENT") @map("delivery_status") @db.VarChar(24)
+  tokenHash         String?   @unique @map("token_hash")
+  reason            String?   @db.VarChar(500)
+  invitedById       String    @map("invited_by_id") @db.Uuid
+  lastSentAt        DateTime? @map("last_sent_at") @db.Timestamptz(6)
+  lastDeliveryError String?   @map("last_delivery_error") @db.VarChar(400)
+  expiresAt         DateTime? @map("expires_at") @db.Timestamptz(6)
+  consumedAt        DateTime? @map("consumed_at") @db.Timestamptz(6)
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokedById       String?   @map("revoked_by_id") @db.Uuid
+  revokeReason      String?   @map("revoke_reason") @db.VarChar(500)
+  confirmedAt       DateTime? @map("confirmed_at") @db.Timestamptz(6)
+  confirmedById     String?   @map("confirmed_by_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([userId, createdAt])
+  @@index([status, intendedRole])
+  @@index([email])
+  @@map("account_invitations")
 }
 
 model AcademicProfileHandle {
@@ -508,4 +551,73 @@ model AcademicProgram {
   @@unique([institutionId, name])
   @@index([campusId])
   @@map("academic_programs")
+}
+
+model OrcidSyncState {
+  userId                  String    @id @map("user_id") @db.Uuid
+  identityLinkId          String?   @map("identity_link_id") @db.Uuid
+  orcid                   String?   @db.VarChar(32)
+  environment             String    @default("PRODUCTION") @db.VarChar(16)
+  status                  String    @default("NEVER_SYNCED") @db.VarChar(24)
+  lastSyncedAt            DateTime? @map("last_synced_at") @db.Timestamptz(6)
+  lastAttemptedAt         DateTime? @map("last_attempted_at") @db.Timestamptz(6)
+  lastErrorCode           String?   @map("last_error_code") @db.VarChar(64)
+  lastErrorSummary        String?   @map("last_error_summary") @db.VarChar(240)
+  importedWorksCount      Int       @default(0) @map("imported_works_count")
+  importedEducationCount  Int       @default(0) @map("imported_education_count")
+  importedEmploymentCount Int       @default(0) @map("imported_employment_count")
+  importedKeywordsCount   Int       @default(0) @map("imported_keywords_count")
+  withdrawnCount          Int       @default(0) @map("withdrawn_count")
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([identityLinkId])
+  @@map("orcid_sync_states")
+}
+
+model OrcidImportedRecord {
+  id                   String    @id @default(uuid()) @db.Uuid
+  userId               String    @map("user_id") @db.Uuid
+  identityLinkId       String?   @map("identity_link_id") @db.Uuid
+  orcid                String    @db.VarChar(32)
+  environment          String    @default("PRODUCTION") @db.VarChar(16)
+  recordType           String    @map("record_type") @db.VarChar(24)
+  sourceKey            String    @map("source_key") @db.VarChar(180)
+  putCode              String?   @map("put_code") @db.VarChar(64)
+  title                String?   @db.VarChar(500)
+  subtitle             String?   @db.VarChar(500)
+  organizationName     String?   @map("organization_name") @db.VarChar(240)
+  departmentName       String?   @map("department_name") @db.VarChar(240)
+  roleTitle            String?   @map("role_title") @db.VarChar(240)
+  publicationYear      Int?      @map("publication_year")
+  startYear            Int?      @map("start_year")
+  startMonth           Int?      @map("start_month")
+  endYear              Int?      @map("end_year")
+  endMonth             Int?      @map("end_month")
+  workType             String?   @map("work_type") @db.VarChar(80)
+  isPreprint           Boolean   @default(false) @map("is_preprint")
+  journalTitle         String?   @map("journal_title") @db.VarChar(300)
+  doi                  String?   @db.VarChar(200)
+  externalIds          Json      @default("[]") @map("external_ids")
+  url                  String?   @db.VarChar(500)
+  sourceName           String?   @map("source_name") @db.VarChar(240)
+  sourceClientId       String?   @map("source_client_id") @db.VarChar(120)
+  assertionOrigin      String    @default("ORCID_RECORD_HOLDER") @map("assertion_origin") @db.VarChar(32)
+  reconciliationStatus String    @default("IMPORTED_FROM_ORCID") @map("reconciliation_status") @db.VarChar(32)
+  matchedPaperId       String?   @map("matched_paper_id") @db.Uuid
+  matchedOpenAlexId    String?   @map("matched_openalex_id") @db.VarChar(64)
+  reconciliationNote   String?   @map("reconciliation_note") @db.VarChar(400)
+  visibility           String    @default("PRIVATE") @db.VarChar(24)
+  withdrawnAt          DateTime? @map("withdrawn_at") @db.Timestamptz(6)
+  removedByUserAt      DateTime? @map("removed_by_user_at") @db.Timestamptz(6)
+  lastSeenAt           DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  importedAt           DateTime  @default(now()) @map("imported_at") @db.Timestamptz(6)
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([userId, environment, recordType, sourceKey])
+  @@index([userId, recordType, removedByUserAt])
+  @@index([userId, visibility, withdrawnAt, removedByUserAt])
+  @@index([matchedPaperId])
+  @@index([doi])
+  @@map("orcid_imported_records")
 }

@@ -8,6 +8,9 @@ import type {
   PreviewGapEvidenceRequest,
   PreviewGapEvidenceResponse,
   CreateGapCandidateRequest,
+  GapCorpusEvidenceOption,
+  LinkGapCorpusEvidenceRequest,
+  RevisePersonalGapRequest,
   ResearchGapItem,
   GapCommunityDiscussionContext,
   ReviewForumCitationAsEvidenceRequest,
@@ -17,11 +20,24 @@ import type {
   GapValidationRecord,
   GapEvidenceRecordView,
   ResponseMeta,
+  EnrichGapCorpusResponse,
+  EnrichGapCorpusStatus,
 } from "@trend/shared-types";
 
 export const gapsApi = {
   async previewEvidence(payload: PreviewGapEvidenceRequest): Promise<PreviewGapEvidenceResponse> {
     const res = await api.post(API_ROUTES.gaps.evidencePreview, payload);
+    return res.data.data;
+  },
+
+  /** Queues ingestion of the topic's most relevant OpenAlex papers that the corpus is missing. */
+  async enrichCorpus(topic: string): Promise<EnrichGapCorpusResponse> {
+    const res = await api.post(API_ROUTES.gaps.enrichCorpus, { topic });
+    return res.data.data;
+  },
+
+  async getCorpusEnrichmentStatus(jobId: string): Promise<EnrichGapCorpusStatus> {
+    const res = await api.get(API_ROUTES.gaps.enrichCorpusStatus(jobId));
     return res.data.data;
   },
 
@@ -58,6 +74,10 @@ export const gapsApi = {
     page?: number;
     pageSize?: number;
     projectId?: string;
+    origin?: "HUMAN" | "AI_ASSISTED";
+    gapId?: string;
+    corpusId?: string;
+    imported?: boolean;
   }): Promise<ListGapsResponse> {
     const res = await api.get(API_ROUTES.gaps.list, { params });
     return { data: res.data.data, meta: res.data.meta };
@@ -77,8 +97,8 @@ export const gapsApi = {
     return res.data.data;
   },
   /** Owner shares the gap with verified experts (status becomes UNDER_VALIDATION). */
-  async requestValidation(gapId: string): Promise<void> {
-    await api.post(API_ROUTES.gaps.requestValidation(gapId));
+  async requestValidation(gapId: string, expectedVersion: number): Promise<void> {
+    await api.post(API_ROUTES.gaps.requestValidation(gapId), { expectedVersion });
   },
   async validations(gapId: string): Promise<GapValidationRecord[]> {
     const res = await api.get(API_ROUTES.gaps.validations(gapId));
@@ -87,6 +107,16 @@ export const gapsApi = {
   async evidence(gapId: string): Promise<GapEvidenceRecordView[]> {
     const res = await api.get(API_ROUTES.gaps.evidence(gapId));
     return res.data.data;
+  },
+  async evidenceOptions(gapId: string): Promise<GapCorpusEvidenceOption[]> {
+    const res = await api.get(API_ROUTES.gaps.evidenceOptions(gapId));
+    return res.data.data;
+  },
+  async linkCorpusEvidence(gapId: string, payload: LinkGapCorpusEvidenceRequest): Promise<void> {
+    await api.post(API_ROUTES.gaps.evidence(gapId), payload);
+  },
+  async revisePersonal(gapId: string, payload: RevisePersonalGapRequest): Promise<void> {
+    await api.patch(API_ROUTES.gaps.reviseCandidate(gapId), payload);
   },
   async addValidation(gapId: string, payload: CreateGapValidationRequest): Promise<void> {
     await api.post(API_ROUTES.gaps.validations(gapId), payload);

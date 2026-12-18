@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1930" height="520" viewBox="0 0 1930 520" font-family="Arial">
+<rect width="1930" height="520" fill="white"/>
+<text x="965.0" y="38" font-size="22" font-weight="bold" text-anchor="middle">Evaluation design for RQ-1: which checks raise the share of genuine gap candidates?</text>
+<rect x="20" y="220" width="170" height="80" rx="40.0" fill="#E2EFDA" stroke="#548235" stroke-width="1.6"/>
+<text x="105.0" y="248.0" font-size="14" text-anchor="middle">Start: topic list</text>
+<text x="105.0" y="265.0" font-size="14" text-anchor="middle">(TBD, proposed 20</text>
+<text x="105.0" y="282.0" font-size="14" text-anchor="middle">computing topics)</text>
+<rect x="220" y="220" width="170" height="80" fill="#EAF1FB" stroke="#2E75B6" stroke-width="1.6"/>
+<text x="305.0" y="248.0" font-size="14" text-anchor="middle">Fix evidence packs</text>
+<text x="305.0" y="265.0" font-size="14" text-anchor="middle">and thresholds</text>
+<text x="305.0" y="282.0" font-size="14" text-anchor="middle">(not tuned)</text>
+<rect x="440" y="90" width="180" height="70" fill="#EAF1FB" stroke="#2E75B6" stroke-width="1.6"/>
+<text x="530.0" y="113.0" font-size="14" text-anchor="middle">Run configuration</text>
+<text x="530.0" y="130.0" font-size="14" text-anchor="middle">A: LLM only</text>
+<text x="530.0" y="147.0" font-size="14" text-anchor="middle">(baseline)</text>
+<line x1="390" y1="260" x2="440" y2="125" stroke="#44546A" stroke-width="1.6"/>
+<polygon points="440,125 431.1,134.5 440.5,138.0" fill="#44546A"/>
+<line x1="620" y1="125" x2="670" y2="260" stroke="#44546A" stroke-width="1.6"/>
+<polygon points="670,260 670.5,247.0 661.1,250.5" fill="#44546A"/>
+<rect x="440" y="230" width="180" height="70" fill="#EAF1FB" stroke="#2E75B6" stroke-width="1.6"/>
+<text x="530.0" y="261.5" font-size="14" text-anchor="middle">Run configuration</text>
+<text x="530.0" y="278.5" font-size="14" text-anchor="middle">B: A + local test</text>
+<line x1="390" y1="260" x2="440" y2="265" stroke="#44546A" stroke-width="1.6"/>
+<polygon points="440,265 428.6,258.8 427.6,268.8" fill="#44546A"/>
+<line x1="620" y1="265" x2="670" y2="260" stroke="#44546A" stroke-width="1.6"/>
+<polygon points="670,260 657.6,256.2 658.6,266.2" fill="#44546A"/>
+<rect x="440" y="370" width="180" height="70" fill="#EAF1FB" stroke="#2E75B6" stroke-width="1.6"/>
+<text x="530.0" y="401.5" font-size="14" text-anchor="middle">Run configuration</text>
+<text x="530.0" y="418.5" font-size="14" text-anchor="middle">C: B + global veto</text>
+<line x1="390" y1="260" x2="440" y2="405" stroke="#44546A" stroke-width="1.6"/>
+<polygon points="440,405 440.8,392.0 431.4,395.3" fill="#44546A"/>
+<line x1="620" y1="405" x2="670" y2="260" stroke="#44546A" stroke-width="1.6"/>
+<polygon points="670,260 661.4,269.7 670.8,273.0" fill="#44546A"/>
+<rect x="670" y="220" width="170" height="80" fill="#EAF1FB" stroke="#2E75B6" stroke-width="1.6"/>
+<text x="755.0" y="256.5" font-size="14" text-anchor="middle">Pool and shuffle</text>
+<text x="755.0" y="273.5" font-size="14" text-anchor="middle">candidates (blind)</text>
+<rect x="880" y="220" width="160" height="80" fill="#EAF1FB" stroke="#2E75B6" stroke-width="1.6"/>
+<text x="960.0" y="248.0" font-size="14" text-anchor="middle">Two labellers:</text>
+<text x="960.0" y="265.0" font-size="14" text-anchor="middle">genuine / not</text>
+<text x="960.0" y="282.0" font-size="14" text-anchor="middle">(Cohen&#x27;s kappa)</text>
+<polygon points="1130.0,205 1190,260.0 1130.0,315 1070,260.0" fill="#FFF4E5" stroke="#C55A11" stroke-width="1.6"/>
+<text x="1130.0" y="256.5" font-size="14" text-anchor="middle">Labels</text>
+<text x="1130.0" y="273.5" font-size="14" text-anchor="middle">agree?</text>
+<rect x="1070" y="390" width="120" height="60" fill="#EAF1FB" stroke="#2E75B6" stroke-width="1.6"/>
+<text x="1130.0" y="416.5" font-size="14" text-anchor="middle">Supervisor</text>
+<text x="1130.0" y="433.5" font-size="14" text-anchor="middle">decides</text>
+<rect x="1230" y="215" width="190" height="90" fill="#EAF1FB" stroke="#2E75B6" stroke-width="1.6"/>
+<text x="1325.0" y="248.0" font-size="14" text-anchor="middle">Precision per</text>
+<text x="1325.0" y="265.0" font-size="14" text-anchor="middle">configuration</text>
+<text x="1325.0" y="282.0" font-size="14" text-anchor="middle">(95% bootstrap CI)</text>
+<polygon points="1580.0,165 1710,260.0 1580.0,355 1450,260.0" fill="#FFF4E5" stroke="#C55A11" stroke-width="1.6"/>
+<text x="1580.0" y="239.5" font-size="14" text-anchor="middle">Check raises precision,</text>
+<text x="1580.0" y="256.5" font-size="14" text-anchor="middle">CIs do not overlap,</text>
+<text x="1580.0" y="273.5" font-size="14" text-anchor="middle">&gt;= half of genuine</text>
+<text x="1580.0" y="290.5" font-size="14" text-anchor="middle">candidates kept?</text>
+<rect x="1740" y="110" width="160" height="70" rx="35.0" fill="#E2EFDA" stroke="#548235" stroke-width="1.6"/>
+<text x="1820.0" y="141.5" font-size="14" text-anchor="middle">Keep the check</text>
+<text x="1820.0" y="158.5" font-size="14" text-anchor="middle">(record in ADR)</text>
+<rect x="1740" y="340" width="160" height="70" rx="35.0" fill="#E2EFDA" stroke="#548235" stroke-width="1.6"/>
+<text x="1820.0" y="371.5" font-size="14" text-anchor="middle">Not shown to help</text>
+<text x="1820.0" y="388.5" font-size="14" text-anchor="middle">(record result)</text>
+<line x1="190" y1="260" x2="220" y2="260" stroke="#44546A" stroke-width="1.6"/>
+<polygon points="220,260 208.0,255.0 208.0,265.0" fill="#44546A"/>
+<line x1="840" y1="260" x2="880" y2="260" stroke="#44546A" stroke-width="1.6"/>
+<polygon points="880,260 868.0,255.0 868.0,265.0" fill="#44546A"/>
+<line x1="1040" y1="260" x2="1070" y2="260" stroke="#44546A" stroke-width="1.6"/>
+<polygon points="1070,260 1058.0,255.0 1058.0,265.0" fill="#44546A"/>
+<line x1="1190" y1="260" x2="1230" y2="260" stroke="#44546A" stroke-width="1.6"/>
+<polygon points="1230,260 1218.0,255.0 1218.0,265.0" fill="#44546A"/>
+<text x="1196" y="250" font-size="12" fill="#7A2E0E">yes</text>
+<line x1="1130" y1="315" x2="1130" y2="390" stroke="#44546A" stroke-width="1.6"/>
+<polygon points="1130,390 1135.0,378.0 1125.0,378.0" fill="#44546A"/>
+<text x="1137" y="360" font-size="12" fill="#7A2E0E">no</text>
+<line x1="1190" y1="420" x2="1325" y2="420" stroke="#44546A" stroke-width="1.6"/>
+<line x1="1325" y1="420" x2="1325" y2="305" stroke="#44546A" stroke-width="1.6"/>
+<polygon points="1325,305 1320.0,317.0 1330.0,317.0" fill="#44546A"/>
+<line x1="1420" y1="260" x2="1450" y2="260" stroke="#44546A" stroke-width="1.6"/>
+<polygon points="1450,260 1438.0,255.0 1438.0,265.0" fill="#44546A"/>
+<line x1="1580" y1="165" x2="1580" y2="145" stroke="#44546A" stroke-width="1.6"/>
+<line x1="1580" y1="145" x2="1740" y2="145" stroke="#44546A" stroke-width="1.6"/>
+<polygon points="1740,145 1728.0,140.0 1728.0,150.0" fill="#44546A"/>
+<text x="1620" y="138" font-size="12" fill="#7A2E0E">yes</text>
+<line x1="1580" y1="355" x2="1580" y2="375" stroke="#44546A" stroke-width="1.6"/>
+<line x1="1580" y1="375" x2="1740" y2="375" stroke="#44546A" stroke-width="1.6"/>
+<polygon points="1740,375 1728.0,370.0 1728.0,380.0" fill="#44546A"/>
+<text x="1620" y="396" font-size="12" fill="#7A2E0E">no</text>
+<text x="30" y="500" font-size="13" fill="#555">Metric: precision = genuine candidates / candidates kept, per configuration. Decision criterion fixed before the run (Research Component, section 4). Algorithms: Report 4, section 3.3.</text>
+</svg>

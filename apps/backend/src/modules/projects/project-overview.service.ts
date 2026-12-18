@@ -3,12 +3,13 @@ import { withWorkspace, workspacePeople, workspacePerson, workspaceEvent, expect
 import { planContent } from "./plan-history.js";
 import { taskDtos } from "./project-tasks.service.js";
 import { isVerifiedLecturer } from "./academic-relationship-access.js";
+import { mailboxPolicyForUsers } from "../identity/email-ownership.service.js";
 
 export const projectOverviewService = {
   async get(projectId: string, actorId: string): Promise<WorkspaceOverview> {
     return withWorkspace(projectId, actorId, {}, async context => {
       const { tx, project } = context, now = new Date(new Date().toISOString().slice(0, 10));
-      const [plan, members, mentorRows, paperCounts, evidence, gaps, overdueTasks, blockedTasks, mentorQuestions, reviewResponses, myTasks, reports, manuscripts, nextMilestone, events, feedback, memberCount, topContributorCounts] = await Promise.all([
+      const [plan, members, mentorRows, paperCounts, evidence, gaps, overdueTasks, blockedTasks, mentorQuestions, reviewResponses, myTasks, reports, manuscripts, nextMilestone, events, feedback, memberCount] = await Promise.all([
         tx.researchPlan.findUniqueOrThrow({ where: { projectId: project.id } }),
         tx.projectMember.findMany({ where: { projectId: project.id, status: "ACTIVE" }, orderBy: { joinedAt: "asc" }, take: 100 }),
         tx.mentorRelationship.findMany({ where: { projectId: project.id, status: "ACTIVE" } }),
@@ -17,7 +18,12 @@ export const projectOverviewService = {
         tx.researchGap.count({ where: { projectId: project.id } }),
         tx.projectTask.count({ where: { projectId: project.id, deletedAt: null, status: { not: "DONE" }, dueAt: { lt: now } } }),
         tx.projectTask.count({ where: { projectId: project.id, deletedAt: null, status: "BLOCKED" } }),
-        tx.projectDiscussion.count({ where: { projectId: project.id, category: "MENTOR_QUESTION", status: "OPEN", mentorRelationshipId: { not: null } } }),
+        tx.$queryRaw<Array<{ n: bigint }>>`
+          SELECT count(*) AS n
+          FROM project_discussions d
+          JOIN mentor_relationships r ON r.id = d.mentor_relationship_id AND r.status = 'ACTIVE'
+          WHERE d.project_id = ${project.id}::uuid AND d.category = 'MENTOR_QUESTION' AND d.status = 'OPEN'
+        `.then(rows => Number(rows[0]?.n ?? 0)),
         tx.reviewRequest.count({ where: { projectId: project.id, status: "REVISION_REQUESTED" } }),
         tx.projectTask.findMany({ where: { projectId: project.id, deletedAt: null, assigneeId: context.actorId, status: { not: "DONE" } }, orderBy: [{ dueAt: { sort: "asc", nulls: "last" } }, { updatedAt: "desc" }], take: 5 }),
         tx.report.findMany({ where: { projectId: project.id }, select: { id: true, topic: true, updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 3 }),
@@ -51,38 +57,28 @@ export const projectOverviewService = {
             JOIN plan_shares s ON s.revision_id=x.target_id AND s.relationship_id=m.id AND s.revoked_at IS NULL
           ) SELECT count(DISTINCT key) AS n FROM awaiting`,
         tx.projectMember.count({ where: { projectId: project.id, status: "ACTIVE" } }),
-        tx.$queryRaw<Array<{ actorId: string; count: bigint }>>`
-          SELECT actor_id AS "actorId", count(*) AS count
-          FROM project_activities
-          WHERE project_id = ${project.id}::uuid AND actor_id IS NOT NULL
-          GROUP BY actor_id
-          ORDER BY count DESC
-          LIMIT 5
-        `,
+
       ]);
       const mentorIds = mentorRows.map(row => row.mentorUserId);
-      const [mentorUsers, mentorProfiles] = await Promise.all([
-        tx.user.findMany({ where: { id: { in: mentorIds } }, select: { id: true, isActive: true, accountStatus: true, emailVerifiedAt: true } }),
-        tx.academicProfile.findMany({ where: { userId: { in: mentorIds } }, select: { userId: true, academicRole: true, roleVerificationStatus: true, positionStatus: true } }),
-      ]);
-      const mentors = mentorRows.filter(row => isVerifiedLecturer(mentorUsers.find(user => user.id === row.mentorUserId) ?? null, mentorProfiles.find(profile => profile.userId === row.mentorUserId) ?? null));
-      const people = await workspacePeople(tx, [
+      const peopleIds = [
         ...members.map(row => row.userId),
-        ...mentors.map(row => row.mentorUserId),
+        ...mentorIds,
         ...myTasks.map(row => row.createdById),
         ...events.flatMap(row => row.actorId ? [row.actorId] : []),
-        ...topContributorCounts.map(row => row.actorId),
+      ];
+      const [mentorUsers, mentorProfiles, mentorMailboxes, people] = await Promise.all([
+        mentorIds.length
+          ? tx.user.findMany({ where: { id: { in: mentorIds } }, select: { id: true, isActive: true, accountStatus: true, emailVerifiedAt: true } })
+          : Promise.resolve([]),
+        mentorIds.length
+          ? tx.academicProfile.findMany({ where: { userId: { in: mentorIds } }, select: { userId: true, academicRole: true, roleVerificationStatus: true, positionStatus: true, academicRestrictionCaseId: true } })
+          : Promise.resolve([]),
+        mentorIds.length ? mailboxPolicyForUsers(mentorIds, tx) : Promise.resolve(new Map()),
+        workspacePeople(tx, peopleIds),
       ]);
-      const totalTopActivities = topContributorCounts.reduce((sum, r) => sum + Number(r.count), 0);
-      const topContributors = topContributorCounts.map((row, index) => {
-        const count = Number(row.count);
-        return {
-          person: workspacePerson(people, row.actorId),
-          count,
-          percentage: totalTopActivities > 0 ? Math.round((count / totalTopActivities) * 100) : 0,
-          rank: index + 1,
-        };
-      });
+      const mentors = mentorIds.length
+        ? mentorRows.filter(row => mentorMailboxes.get(row.mentorUserId)?.primaryTrusted && isVerifiedLecturer(mentorUsers.find(user => user.id === row.mentorUserId) ?? null, mentorProfiles.find(profile => profile.userId === row.mentorUserId) ?? null))
+        : [];
       const mutable = project.status !== "ARCHIVED";
       return {
         project: { id: project.id, title: project.title, status: project.status as WorkspaceOverview["project"]["status"], researchStage: project.researchStage as ResearchStage | null, version: project.version },
@@ -95,7 +91,7 @@ export const projectOverviewService = {
         recentArtifacts: [...reports.map(row => ({ id: row.id, title: row.topic ?? "Research report", kind: "REPORT" as const, updatedAt: row.updatedAt.toISOString() })), ...manuscripts.map(row => ({ id: row.id, title: row.name, kind: "MANUSCRIPT" as const, updatedAt: row.updatedAt.toISOString() }))].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 3),
         nextMilestone: nextMilestone ? { id: nextMilestone.id, title: nextMilestone.title, description: nextMilestone.description, dueAt: nextMilestone.dueAt?.toISOString() ?? null, status: "PLANNED", version: nextMilestone.version } : null,
         activity: events.map(row => ({ id: row.id, type: row.type, actor: row.actorId ? workspacePerson(people, row.actorId) : null, createdAt: row.createdAt.toISOString(), entityKind: row.entityKind, entityId: row.entityId })),
-        topContributors,
+        topContributors: [], // Retained response field for old clients; no ranking or activity shares.
       };
     });
   },
@@ -120,6 +116,7 @@ export const projectOverviewService = {
     return withWorkspace(projectId, actorId, {}, async ({ tx, project }) => {
       const query = { contains: q, mode: "insensitive" as const };
       switch (kind) {
+        case "TEAM_MESSAGE": return (await tx.projectTeamMessage.findMany({ where: { projectId: project.id, threadId: null, isDeleted: false, content: query }, take: 50, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, content: true } })).map(row => ({ kind, id: row.id, label: row.content.slice(0, 160) }));
         case "PAPER": case "SCREENING": {
           const rows = await tx.$queryRaw<Array<{ id: string; paper_id: string; title: string }>>`SELECT pp.id,pp.paper_id,p.title FROM project_papers pp JOIN papers p ON p.id=pp.paper_id WHERE pp.project_id=${project.id}::uuid AND p.title ILIKE ${"%" + q + "%"} ORDER BY pp.created_at DESC,pp.id LIMIT 50`;
           return rows.map(row => ({ kind, id: kind === "PAPER" ? row.paper_id : row.id, label: row.title }));
@@ -161,6 +158,8 @@ export const projectOverviewService = {
         return { href: `${base}/manuscripts/${snapshot.workspaceId}?snapshot=${snapshot.id}` };
       }
       if (link.kind === "MENTOR_FEEDBACK") {
+        const feedback = await context.tx.mentorFeedback.findFirst({ where: { id: link.id, projectId: context.project.id }, select: { id: true, accessId: true } });
+        if (feedback) return { href: `${base}?tab=chat&channel=mentors&guidance=1&mentorAccess=${feedback.accessId}&feedback=${feedback.id}` };
         const thread = await context.tx.projectDiscussion.findUniqueOrThrow({ where: { id: link.id } });
         if (thread.targetKind === "MANUSCRIPT_SNAPSHOT") {
           const snapshot = await context.tx.manuscriptSnapshot.findFirstOrThrow({ where: { id: thread.targetId!, projectId: context.project.id } });

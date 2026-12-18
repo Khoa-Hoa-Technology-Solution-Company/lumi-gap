@@ -8,7 +8,6 @@ import type {
   TrendingPeriodTopic,
   TrendingTopic,
   TrendsOverview,
-  YearlyCitationMetric,
   YearlyCount,
 } from "@trend/shared-types";
 import { Prisma } from "../../generated/prisma/client.js";
@@ -16,18 +15,23 @@ import { getPrisma } from "../../infrastructure/database/prisma.js";
 import {
   buildCitationMetric,
   fillMissingCitationYears,
-  fillMissingYearsFromCounts,
 } from "./trend.intelligence.js";
-import { computeMetrics, fillMissingYears, truncateToCompleteYears, yoyGrowthPct } from "./trend.formulas.js";
+import { fillMissingYears, truncateToCompleteYears } from "./trend.formulas.js";
+import { keywordShifts, risingShifts, splitPeriods } from "./trend.keywords.js";
 import { benjaminiHochberg } from "./trend.statistics.js";
-import { buildRecommendedComparisons, classifyTrend, compareByTotal, compareByTrend, countVerdicts, pageTopics, shareTrendStatistics } from "./trend.verdict.js";
+import { buildRecommendedComparisons, classifyTrend, countVerdicts, fastestRising, pageTopics, topicComparator, shareTrendStatistics } from "./trend.verdict.js";
 import type { TrendPeriodsQuery, TrendsOverviewQuery } from "./dto/trends.schema.js";
 import type { TrendScopeFilters } from "./trend.openalex-scope.js";
 import { DEFAULT_PERIODS } from "./trend.openalex-periods.js";
+import { shortId } from "./trend.openalex-client.js";
 import { subYearPeriods } from "./trend.openalex-topics.js";
 
 const DEFAULT_WINDOW_YEARS = 5;
-const MIN_RISING_PREV_BASE = 2;
+const RISING_KEYWORDS_LIMIT = 10;
+const NO_COVERAGE: TrendTaxonomyCoverage = {
+  totalPapers: 0, papersWithAnyTopic: 0, papersWithPrimaryTopic: 0, papersWithFullHierarchy: 0,
+  anyTopicCoveragePct: 0, primaryTopicCoveragePct: 0, fullHierarchyCoveragePct: 0,
+};
 
 type CountRow = { id: string | null; name: string | null; count: number };
 type YearRow = { year: number; count: number; totalCitations: number };
@@ -36,7 +40,9 @@ type KeywordYearRow = { keyword: string; year: number; count: number };
 type PeriodRow = { period: string; count: number };
 type TopicPeriodRow = TrendTopicTaxonomy & { topic: string; period: string; count: number };
 
-export async function getPostgresTrendsOverview(query: TrendsOverviewQuery): Promise<TrendsOverview> {
+/** `facets: false` leaves out the facets and the taxonomy coverage (eleven corpus scans) for callers that do not show them. */
+export async function getPostgresTrendsOverview(query: TrendsOverviewQuery, options: { facets?: boolean; onlyTopicIds?: readonly string[] } = {}): Promise<TrendsOverview> {
+  const withFacets = options.facets !== false;
   const prisma = getPrisma();
   const now = new Date();
   const yearTo = query.yearTo ?? now.getFullYear();
@@ -101,20 +107,20 @@ export async function getPostgresTrendsOverview(query: TrendsOverviewQuery): Pro
       GROUP BY pk.keyword_name, p.publication_year
       ORDER BY pk.keyword_name, p.publication_year
     `),
-    scalarFacet(baseWhere, "paperKind", 30),
-    scalarFacet(baseWhere, "openAccessStatus", 30),
-    scalarFacet(baseWhere, "provider", 30),
-    scalarFacet(baseWhere, "source", 20),
-    scalarFacet(baseWhere, "language", 30),
-    citationBandFacets(baseWhere),
-    taxonomyFacet(baseWhere, topicWhere, "domain", 50),
-    taxonomyFacet(baseWhere, topicWhere, "field", 50),
-    taxonomyFacet(baseWhere, topicWhere, "subfield", 50),
-    taxonomyFacet(baseWhere, topicWhere, "topic", 100),
-    taxonomyCoverage(baseWhere),
+    withFacets ? scalarFacet(baseWhere, "paperKind", 30) : [],
+    withFacets ? scalarFacet(baseWhere, "openAccessStatus", 30) : [],
+    withFacets ? scalarFacet(baseWhere, "provider", 30) : [],
+    withFacets ? scalarFacet(baseWhere, "source", 20) : [],
+    withFacets ? scalarFacet(baseWhere, "language", 30) : [],
+    withFacets ? citationBandFacets(baseWhere) : [],
+    withFacets ? taxonomyFacet(baseWhere, topicWhere, "domain", 50) : [],
+    withFacets ? taxonomyFacet(baseWhere, topicWhere, "field", 50) : [],
+    withFacets ? taxonomyFacet(baseWhere, topicWhere, "subfield", 50) : [],
+    withFacets ? taxonomyFacet(baseWhere, topicWhere, "topic", 100) : [],
+    withFacets ? taxonomyCoverage(baseWhere) : NO_COVERAGE,
   ]);
 
-  const yearlyTotalPapers = fillMissingYearsFromCounts(
+  const yearlyTotalPapers = fillMissingYears(
     yearlyRows.map((row) => ({ year: row.year, count: Number(row.count) })),
     yearFrom,
     yearTo,
@@ -124,8 +130,10 @@ export async function getPostgresTrendsOverview(query: TrendsOverviewQuery): Pro
     yearFrom,
     yearTo,
   );
-  const topics = buildTopics(topicRows, yearlyRows, yearFrom, yearTo, lastCompleteYear, query.minPapers, query.sortBy);
-  const risingKeywords = buildRisingKeywords(keywordRows, yearFrom, yearTo, lastCompleteYear);
+  const only = options.onlyTopicIds ? new Set(options.onlyTopicIds) : null;
+  const topics = buildTopics(topicRows, yearlyRows, yearFrom, yearTo, lastCompleteYear, query.minPapers, query.sortBy)
+    .filter((topic) => !only || only.has(shortId(topic.taxonomy?.openalexTopicId ?? "").toUpperCase()));
+  const risingKeywords = buildRisingKeywords(keywordRows, yearlyTotalPapers, yearFrom, yearTo, lastCompleteYear);
   const totalPapersInWindow = yearlyRows.reduce((sum, row) => sum + Number(row.count), 0);
 
   const facets: TrendFacets = {
@@ -155,6 +163,7 @@ export async function getPostgresTrendsOverview(query: TrendsOverviewQuery): Pro
     facets,
     taxonomyCoverage: coverage,
     recommendedComparisons: buildRecommendedComparisons(topics),
+    fastestRising: fastestRising(topics),
     ...pageTopics(topics, query),
     risingKeywords,
     computedAt: now.toISOString(),
@@ -241,7 +250,7 @@ export async function getPostgresTrendPeriods(query: TrendPeriodsQuery): Promise
     periodBreakdown: periods.map((period, p) => ({ period: period.key, count: row.group.counts[p] ?? 0 })),
     classification: classifyTrend({ ...row.stats, source: "local", qValue: qValues[i] ?? null }),
   }));
-  topics.sort(query.sortBy === "total" ? compareByTotal : compareByTrend);
+  topics.sort(topicComparator(query.sortBy));
 
   return {
     granularity: query.granularity,
@@ -484,7 +493,6 @@ function buildTopics(
         ...(group.taxonomy ? { taxonomy: group.taxonomy } : {}),
         totalPapers,
         yearlyBreakdown,
-        ...computeMetrics(yearlyBreakdown, lastCompleteYear),
       },
       stats: shareTrendStatistics(shareSeries),
     });
@@ -494,43 +502,47 @@ function buildTopics(
     ...row.topic,
     classification: classifyTrend({ ...row.stats, source: "local", qValue: qValues[index] ?? null }),
   }));
-  topics.sort(sortBy === "total" ? compareByTotal : compareByTrend);
+  topics.sort(topicComparator(sortBy));
   return topics;
 }
 
+/**
+ * Keywords whose share of the scope's papers rose between the earlier and the
+ * later half of the complete years: the same 2×2 log odds ratio test with BH
+ * correction as the OpenAlex overview (trend.keywords.ts), on local counts.
+ */
 function buildRisingKeywords(
   rows: KeywordYearRow[],
+  yearlyTotalPapers: YearlyCount[],
   yearFrom: number,
   yearTo: number,
   lastCompleteYear: number,
 ): RisingKeyword[] {
+  const halves = splitPeriods(yearlyTotalPapers.filter((row) => row.year <= lastCompleteYear && row.count > 0).map((row) => row.year));
+  if (!halves) return [];
+  const { periodA, periodB } = halves;
+  const totals = new Map(yearlyTotalPapers.map((row) => [row.year, row.count]));
+  const sum = (years: number[], counts: Map<number, number>) => years.reduce((total, year) => total + (counts.get(year) ?? 0), 0);
+
   const groups = new Map<string, Map<number, number>>();
   for (const row of rows) {
     const years = groups.get(row.keyword) ?? new Map<number, number>();
     years.set(row.year, Number(row.count));
     groups.set(row.keyword, years);
   }
-  return [...groups]
-    .map(([keyword, years]) => {
-      const yearlyBreakdown = fillMissingYears(
-        [...years].map(([year, count]) => ({ year, count })),
-        yearFrom,
-        yearTo,
-      );
-      const complete = truncateToCompleteYears(yearlyBreakdown, lastCompleteYear);
-      const prevBase = complete.length >= 2 ? complete.at(-2)?.count ?? 0 : 0;
-      return {
-        keyword,
-        totalPapers: yearlyBreakdown.reduce((sum, row) => sum + row.count, 0),
-        growthRatePct: yoyGrowthPct(complete),
-        yearlyBreakdown,
-        prevBase,
-      };
-    })
-    .filter((row) => row.growthRatePct > 0 && row.prevBase >= MIN_RISING_PREV_BASE)
-    .sort((a, b) => b.growthRatePct - a.growthRatePct || a.totalPapers - b.totalPapers)
-    .slice(0, 10)
-    .map(({ prevBase: _internal, ...row }) => row);
+  const shifts = keywordShifts(
+    [...groups].map(([term, years]) => ({ term, papersA: sum(periodA, years), papersB: sum(periodB, years) })),
+    sum(periodA, totals),
+    sum(periodB, totals),
+  );
+  const periods = {
+    periodA: { yearFrom: periodA[0]!, yearTo: periodA.at(-1)! },
+    periodB: { yearFrom: periodB[0]!, yearTo: periodB.at(-1)! },
+  };
+  return risingShifts(shifts, RISING_KEYWORDS_LIMIT).map((shift) => {
+    const yearlyBreakdown = fillMissingYears([...groups.get(shift.term)!].map(([year, count]) => ({ year, count })), yearFrom, yearTo);
+    return { keyword: shift.term, totalPapers: yearlyBreakdown.reduce((total, row) => total + row.count, 0), yearlyBreakdown, shift: { ...shift, ...periods } };
+  });
 }
 
 function toFacetBucket(row: CountRow): TrendFacetBucket {

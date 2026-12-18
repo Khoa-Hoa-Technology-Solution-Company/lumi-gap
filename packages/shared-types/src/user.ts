@@ -25,6 +25,40 @@ export function isAdminSystemRole(role: unknown): role is "ADMIN" {
   return role === "ADMIN";
 }
 
+/**
+ * Canonical client-safe eligibility check for Lecturer Workspace access.
+ * Always prefers the server-computed `lecturerWorkspaceEligible` boolean when present,
+ * and never grants access solely from `academicRole === "LECTURER"` or `systemRole === "ADMIN"`.
+ */
+export function isLecturerWorkspaceEligible(
+  user?: Pick<
+    User,
+    | "accountStatus"
+    | "isActive"
+    | "emailVerifiedAt"
+    | "academicRole"
+    | "academicRoleVerificationStatus"
+    | "positionVerificationStatus"
+    | "capabilities"
+    | "lecturerWorkspaceEligible"
+  > | null,
+): boolean {
+  if (!user) return false;
+  if (user.accountStatus && user.accountStatus !== "ACTIVE") return false;
+  if (user.isActive === false) return false;
+  if (!user.emailVerifiedAt) return false;
+  if (typeof user.lecturerWorkspaceEligible === "boolean") {
+    return user.lecturerWorkspaceEligible;
+  }
+  if (user.academicRole !== "LECTURER") return false;
+  if (user.academicRoleVerificationStatus !== "VERIFIED") return false;
+  if (user.positionVerificationStatus !== "VERIFIED") return false;
+  if (Array.isArray(user.capabilities)) {
+    return user.capabilities.includes("MENTOR_PROJECT") || user.capabilities.includes("STRUCTURED_REVIEW");
+  }
+  return false;
+}
+
 export interface User {
   id: string;
   email: string;
@@ -35,11 +69,15 @@ export interface User {
   academicProfileType?: AcademicProfileType;
   academicRole?: AcademicRole;
   academicRoleVerificationStatus?: VerificationStatus | "SELF_DECLARED";
+  positionVerificationStatus?: VerificationStatus;
+  /** Server-derived authoritative Lecturer Workspace access eligibility. */
+  lecturerWorkspaceEligible?: boolean;
   primaryPosition?: PrimaryPosition;
   participantScope?: ParticipantScope;
   admissionBasis?: AdmissionBasis;
   verifiedEmails?: Array<{ email: string; isPrimary: boolean; purpose: "ACCOUNT" | "INSTITUTIONAL" | "CONTACT"; verifiedAt: ISODateString }>;
   emailVerifiedAt?: ISODateString;
+  requiresEmailReverification?: boolean;
   hasApprovedInstitutionalEmail?: boolean;
   authProviders?: {
     password: boolean;
@@ -93,6 +131,10 @@ export interface UpdateAcademicProfileRequest {
   programName?: string;
   researchAreas?: string[];
   expertiseAreas?: string[];
+  researchSpecializations?: string[];
+  researchClassification?: import("./research-classification.js").ResearchClassificationInput;
+  biography?: string;
+  mentorshipPreferences?: { preferredTopicIds?: string[]; interested: boolean; preferredTopics: string[]; supportTypes?: import("./academic-profile.js").ResearchSupportType[] };
   researchInterests?: string[];
   researchKeywords?: string[];
   skills?: string[];
@@ -101,10 +143,14 @@ export interface UpdateAcademicProfileRequest {
 export interface AcademicOnboardingOptions {
   institutions: Array<{ id: string; name: string; hostInstitution: boolean }>;
   researchAreas: string[];
+  researchSpecializations?: string[];
+  researchTopics?: string[];
   hostInstitution?: {
     id: string;
     name: string;
   };
+  /** Institution proven by one of the viewer's verified emails; used only to prefill the picker. */
+  recognizedInstitution?: { id: string; name: string; domain: string };
   campuses: Array<{
     id: string;
     name: string;
@@ -125,7 +171,81 @@ export interface AcademicOnboardingOptions {
   };
 }
 
+export type EmailVerificationDeliveryStatus = "SENT" | "DISABLED" | "FAILED";
+
+export interface EmailVerificationState {
+  email: string;
+  emailVerified: boolean;
+  emailVerifiedAt?: ISODateString;
+  deliveryState: "PENDING" | "SENT" | "DISABLED" | "FAILED" | "NONE";
+  cooldownSecondsRemaining: number;
+  nextResendAvailableAt?: ISODateString;
+  remainingHourly: number;
+  remainingDaily: number;
+  tokenTtlHours: number;
+  canCorrectEmail: boolean;
+}
+
+export interface ResendEmailVerificationResponse {
+  accepted: boolean;
+  delivery?: EmailVerificationDeliveryStatus;
+  retryAfterSeconds?: number;
+  remainingHourly?: number;
+  remainingDaily?: number;
+  nextResendAvailableAt?: ISODateString;
+}
+
+export interface VerifyEmailResponse {
+  verified: boolean;
+  purpose: "PRIMARY_EMAIL_VERIFICATION" | "SECONDARY_EMAIL_VERIFICATION" | "ADMIN_EMAIL_CHANGE";
+  alreadyVerified?: boolean;
+  sessionMismatch?: boolean;
+  updatedEmail?: string;
+}
+
+export type AccountInvitationStatus =
+  | "PENDING"
+  | "AWAITING_ADMIN_CONFIRMATION"
+  | "COMPLETED"
+  | "EXPIRED"
+  | "REVOKED";
+
+export type AccountInvitationDeliveryStatus = "NOT_SENT" | "SENT" | "FAILED" | "DISABLED";
+
+export interface InspectAccountInvitationResponse {
+  valid: true;
+  fullName: string;
+  maskedEmail: string;
+  intendedRole: SystemRole;
+  expiresAt: ISODateString;
+  status: "PENDING";
+}
+
+export interface ActivateAccountRequest {
+  token: string;
+  password: string;
+}
+
+export interface ActivateAccountResponse {
+  activated: true;
+  email: string;
+  awaitingAdminConfirmation: boolean;
+}
+
+export interface UpdateUnverifiedEmailRequest {
+  newEmail: string;
+  currentPassword: string;
+}
+
+export interface UpdateUnverifiedEmailResponse {
+  user: User;
+  verificationEmailDelivery: EmailVerificationDeliveryStatus;
+  verificationState: EmailVerificationState;
+}
+
 export interface AuthResponse {
+  /** Registration succeeds independently of verification-email delivery. */
+  verificationEmailDelivery?: EmailVerificationDeliveryStatus;
   user: User;
   tokens: AuthTokens;
 }

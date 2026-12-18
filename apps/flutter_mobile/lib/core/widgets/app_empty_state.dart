@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class AppEmptyState extends StatelessWidget {
 
@@ -7,7 +8,7 @@ class AppEmptyState extends StatelessWidget {
     super.key,
     this.subtitle,
     this.message,
-    this.icon = Icons.inbox_outlined,
+    this.icon = LucideIcons.inbox,
     this.actionLabel,
     this.onAction,
   });

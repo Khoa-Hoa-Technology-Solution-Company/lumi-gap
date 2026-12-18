@@ -1,4 +1,5 @@
 import { env } from "../../../config/env.js";
+import { applyOpenAlexKey, openAlexFetch } from "../../api-keys/openalex-key-fetch.js";
 import { logger } from "../../../infrastructure/logger.js";
 import type { OpenAlexGroupPage, OpenAlexPage, OpenAlexWork } from "./openalex.types.js";
 
@@ -23,6 +24,8 @@ export interface FetchPageParams {
   /** OpenAlex sample seed. Required whenever sample is supplied. */
   seed?: number;
   perPage?: number;
+  /** OpenAlex sort expression, e.g. "cited_by_count:desc". Omit for relevance (search) or default order (filter). */
+  sort?: string;
 }
 
 export interface FetchGroupCountsParams {
@@ -97,6 +100,7 @@ export function buildOpenAlexPageUrl(params: FetchPageParams): URL {
     (params.yearFrom ? `from_publication_date:${params.yearFrom}-01-01` : undefined);
   if (filterExpression) url.searchParams.set("filter", filterExpression);
   url.searchParams.set("per_page", String(perPage));
+  if (params.sort) url.searchParams.set("sort", params.sort);
   if (params.sample !== undefined) {
     if (!Number.isInteger(params.sample) || params.sample < 1 || params.sample > 10_000) {
       throw new Error("OpenAlex sample must be an integer between 1 and 10000");
@@ -149,9 +153,10 @@ export async function fetchOpenAlexWorksByIds(
   return json.results ?? [];
 }
 
-function appendOpenAlexIdentity(url: URL): void {
+export function appendOpenAlexIdentity(url: URL): void {
   if (env.OPENALEX_MAILTO) url.searchParams.set("mailto", env.OPENALEX_MAILTO);
-  if (env.OPENALEX_API_KEY) url.searchParams.set("api_key", env.OPENALEX_API_KEY);
+  // The pooled key (or the env key); openAlexFetch swaps it when OpenAlex rejects it.
+  applyOpenAlexKey(url);
 }
 
 /** Interactive DOI lookup: fixed provider host, bounded timeout and no URL redirects. */
@@ -159,7 +164,7 @@ export async function fetchOpenAlexWorkByDoi(doi: string): Promise<OpenAlexWork 
   if (doi.length > 300 || !/^10\.\d{4,9}\/\S+$/i.test(doi)) throw new Error("Invalid DOI");
   const url = new URL(`${BASE_URL}/doi:${encodeURIComponent(doi)}`);
   appendOpenAlexIdentity(url);
-  const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(10_000), headers: { Accept: "application/json" } });
+  const response = await openAlexFetch(url, { redirect: "error", signal: AbortSignal.timeout(10_000), headers: { Accept: "application/json" } });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`OpenAlex lookup failed (${response.status})`);
   return await response.json() as OpenAlexWork;
@@ -169,10 +174,15 @@ export async function fetchOpenAlexWorkByDoi(doi: string): Promise<OpenAlexWork 
 export async function searchOpenAlexWorks(query: string, signal?: AbortSignal): Promise<OpenAlexWork[]> {
   if (query.trim().length < 3 || query.length > 160) throw new Error("Invalid paper search query");
   const url = buildOpenAlexPageUrl({ searchText: query.trim(), cursor: "*", perPage: 20 });
-  const response = await fetch(url, { redirect: "error", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000), headers: { Accept: "application/json" } });
+  const response = await openAlexFetch(url, { redirect: "error", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000), headers: { Accept: "application/json" } });
   if (!response.ok) throw new Error(`OpenAlex search failed (${response.status})`);
   const page = await response.json() as OpenAlexPage;
   return (page.results ?? []).slice(0, 20);
+}
+
+/** Search text without the wildcards (`*`, `?`) the default stemmed search rejects, spaces collapsed. */
+export function openAlexSearchText(query: string): string {
+  return query.replace(/[*?]/g, " ").replace(/\s+/g, " ").trim();
 }
 
 /**
@@ -180,7 +190,9 @@ export async function searchOpenAlexWorks(query: string, signal?: AbortSignal): 
  * throws on final failure: the caller logs the error and the check abstains, never treating it as "no results".
  */
 export async function searchOpenAlexWorksForClosure(params: { query: string; perPage: number; yearFrom?: number; yearTo?: number }): Promise<OpenAlexWork[]> {
-  const query = params.query.trim();
+  // `*` and `?` are wildcards that the stemmed default search rejects with HTTP 400 ("Does X improve Y?" is a
+  // natural research question), so they are dropped; the words still match.
+  const query = openAlexSearchText(params.query);
   if (query.length < 3 || query.length > 300) throw new Error("Invalid closure search query");
   const filters = [
     params.yearFrom !== undefined ? `from_publication_date:${params.yearFrom}-01-01` : undefined,
@@ -209,47 +221,84 @@ export async function fetchOpenAlexWorkById(id: string): Promise<OpenAlexWork | 
   if (!/^W\d{1,20}$/.test(id)) throw new Error("Invalid OpenAlex work identifier");
   const url = new URL(`${BASE_URL}/${id}`);
   appendOpenAlexIdentity(url);
-  const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(10_000), headers: { Accept: "application/json" } });
+  const response = await openAlexFetch(url, { redirect: "error", signal: AbortSignal.timeout(10_000), headers: { Accept: "application/json" } });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`OpenAlex lookup failed (${response.status})`);
   return await response.json() as OpenAlexWork;
 }
 
-async function fetchWithRetry(url: string, attempt = 1): Promise<OpenAlexPage> {
-  await sleep(RATE_LIMIT_DELAY_MS);
-  const t0 = Date.now();
-  try {
-    const res = await fetch(url, {
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      headers: {
-        "User-Agent": `TrendSystem/0.1 (mailto:${env.OPENALEX_MAILTO ?? "unknown"})`,
-        Accept: "application/json",
-      },
-    });
+/**
+ * Failure of an OpenAlex request. `retryable` is false for a request the provider rejected for a reason a retry
+ * cannot fix (400 bad filter, 401/403 bad api_key, 404, ...), so job runners (BullMQ) should stop retrying it too.
+ */
+export class OpenAlexRequestError extends Error {
+  readonly status?: number;
+  readonly retryable: boolean;
 
-    if ((res.status >= 500 || res.status === 429) && attempt <= MAX_RETRIES) {
-      const backoff = 2000 * 2 ** (attempt - 1); // 2s, 4s, 8s
-      logger.warn({ status: res.status, attempt, backoffMs: backoff }, "openalex retry");
-      await sleep(backoff);
-      return fetchWithRetry(url, attempt + 1);
-    }
-    if (!res.ok) {
-      throw new Error(`OpenAlex ${res.status}: ${await res.text().catch(() => res.statusText)}`);
+  constructor(message: string, options: { status?: number; retryable: boolean; cause?: unknown }) {
+    super(message, options.cause === undefined ? undefined : { cause: options.cause });
+    this.name = "OpenAlexRequestError";
+    this.status = options.status;
+    this.retryable = options.retryable;
+  }
+}
+
+/** True when retrying the same OpenAlex request (in process or via a queue) cannot succeed. */
+export function isNonRetryableOpenAlexError(error: unknown): boolean {
+  return error instanceof OpenAlexRequestError && !error.retryable;
+}
+
+const ERROR_BODY_MAX_CHARS = 500;
+
+/**
+ * GET one OpenAlex page. 429/5xx and network/timeout/parse failures are retried in process with exponential backoff
+ * (2s, 4s, 8s); any other non-2xx status fails immediately as a non-retryable OpenAlexRequestError so a bad request
+ * never multiplies against the shared daily key.
+ */
+export async function fetchWithRetry(url: string, attempt = 1): Promise<OpenAlexPage> {
+  for (; ; attempt += 1) {
+    await sleep(RATE_LIMIT_DELAY_MS);
+    const t0 = Date.now();
+    let failure: OpenAlexRequestError;
+    try {
+      const res = await openAlexFetch(url, {
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        headers: {
+          "User-Agent": `TrendSystem/0.1 (mailto:${env.OPENALEX_MAILTO ?? "unknown"})`,
+          Accept: "application/json",
+        },
+      });
+
+      if (res.ok) {
+        const json = (await res.json()) as OpenAlexPage;
+        logger.debug(
+          { ms: Date.now() - t0, results: json.results?.length ?? 0 },
+          "openalex page fetched",
+        );
+        return json;
+      }
+
+      const body = (await res.text().catch(() => res.statusText)).slice(0, ERROR_BODY_MAX_CHARS);
+      const error = new OpenAlexRequestError(`OpenAlex ${res.status}: ${body}`, {
+        status: res.status,
+        retryable: res.status === 429 || res.status >= 500,
+      });
+      // A request the provider rejected will be rejected again: do not spend more of the shared key on it.
+      if (!error.retryable) throw error;
+      failure = error;
+    } catch (err) {
+      if (err instanceof OpenAlexRequestError && !err.retryable) throw err;
+      failure = err instanceof OpenAlexRequestError
+        ? err
+        : new OpenAlexRequestError(`OpenAlex request failed: ${err instanceof Error ? err.message : String(err)}`, {
+          retryable: true,
+          cause: err,
+        });
     }
 
-    const json = (await res.json()) as OpenAlexPage;
-    logger.debug(
-      { ms: Date.now() - t0, results: json.results?.length ?? 0 },
-      "openalex page fetched",
-    );
-    return json;
-  } catch (err) {
-    if (attempt <= MAX_RETRIES) {
-      const backoff = 2000 * 2 ** (attempt - 1);
-      logger.warn({ err, attempt, backoffMs: backoff }, "openalex fetch error — retrying");
-      await sleep(backoff);
-      return fetchWithRetry(url, attempt + 1);
-    }
-    throw err;
+    if (attempt > MAX_RETRIES) throw failure;
+    const backoff = 2000 * 2 ** (attempt - 1); // 2s, 4s, 8s
+    logger.warn({ status: failure.status, err: failure.cause ?? failure, attempt, backoffMs: backoff }, "openalex retry");
+    await sleep(backoff);
   }
 }

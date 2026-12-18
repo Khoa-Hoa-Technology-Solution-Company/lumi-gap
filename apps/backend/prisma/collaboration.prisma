@@ -5,6 +5,8 @@ model Project {
   description       String?
   researchField     String?   @map("research_field") @db.VarChar(200)
   researchAreas     String[]  @default([]) @map("research_areas")
+  researchKeywords  String[]  @default([]) @map("research_keywords")
+  researchClassification Json @default("{}") @map("research_classification")
   publicSummary     String?   @map("public_summary") @db.VarChar(2000)
   createdById       String?   @map("created_by_id") @db.Uuid
   creationKey       String?   @map("creation_key") @db.VarChar(128)
@@ -18,17 +20,30 @@ model Project {
   exclusionCriteria String[]  @default([]) @map("exclusion_criteria")
   status            String    @default("PLANNING") @db.VarChar(24)
   visibility        String    @default("PRIVATE") @db.VarChar(24)
+  exportPolicy      String    @default("ALL_MEMBERS") @map("export_policy") @db.VarChar(24)
+  aiDataPolicy      String    @default("ALLOW_PERSONAL_AI") @map("ai_data_policy") @db.VarChar(24)
+  externalLookupPolicy String @default("ALLOW_PUBLIC_INDEX") @map("external_lookup_policy") @db.VarChar(24)
   mentorshipDiscovery String @default("CLOSED") @map("mentorship_discovery") @db.VarChar(24)
   mentorshipSummary String? @map("mentorship_summary") @db.VarChar(2000)
+  /// Owner-approved classification snapshot for pre-acceptance sharing.
+  mentorshipClassification Json @default("{}") @map("mentorship_classification")
   mentorshipExpertise String[] @default([]) @map("mentorship_expertise")
   mentorshipResearchAreas String[] @default([]) @map("mentorship_research_areas")
   mentorshipNeeds String @default("") @map("mentorship_needs") @db.VarChar(2000)
+  mentorshipSupportTypes String[] @default([]) @map("mentorship_support_types")
+  mentorshipMethodologies String[] @default([]) @map("mentorship_methodologies")
+  mentorshipProfile Json @default("{}") @map("mentorship_profile")
   ownerId           String    @map("owner_id") @db.Uuid
   archivedAt        DateTime? @map("archived_at") @db.Timestamptz(6)
+  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz(6)
+  deletedById       String?   @map("deleted_by_id") @db.Uuid
+  purgeAt           DateTime? @map("purge_at") @db.Timestamptz(6)
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([ownerId])
+  @@index([ownerId, deletedAt])
+  @@index([deletedAt, purgeAt])
   @@unique([createdById, creationKey])
   @@index([status, visibility, updatedAt])
   @@map("projects")
@@ -55,14 +70,17 @@ model ResearchPlan {
 }
 
 model ProjectMember {
-  id        String   @id @default(uuid()) @db.Uuid
-  projectId String   @map("project_id") @db.Uuid
-  userId    String   @map("user_id") @db.Uuid
-  role      String   @default("MEMBER") @db.VarChar(24)
-  status    String   @default("ACTIVE") @db.VarChar(24)
-  joinedAt  DateTime @default(now()) @map("joined_at") @db.Timestamptz(6)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                         String    @id @default(uuid()) @db.Uuid
+  projectId                  String    @map("project_id") @db.Uuid
+  userId                     String    @map("user_id") @db.Uuid
+  role                       String    @default("MEMBER") @db.VarChar(24)
+  status                     String    @default("ACTIVE") @db.VarChar(24)
+  mentorshipProfileShared    Boolean   @default(false) @map("mentorship_profile_shared")
+  mentorshipRoleNote         String?   @map("mentorship_role_note") @db.VarChar(200)
+  mentorshipConsentUpdatedAt DateTime? @map("mentorship_consent_updated_at") @db.Timestamptz(6)
+  joinedAt                   DateTime  @default(now()) @map("joined_at") @db.Timestamptz(6)
+  createdAt                  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@unique([projectId, userId])
   @@index([userId, status])
@@ -70,6 +88,7 @@ model ProjectMember {
 }
 
 model ProjectPaper {
+  proposalReason String @default("") @map("proposal_reason")
   id              String    @id @default(uuid()) @db.Uuid
   projectId       String    @map("project_id") @db.Uuid
   paperId         String    @map("paper_id") @db.Uuid
@@ -143,7 +162,7 @@ model MentorshipRequest {
   mentorUserId String    @map("mentor_user_id") @db.Uuid
   requestedBy  String    @map("requested_by") @db.Uuid
   direction    String    @default("PROJECT_TO_LECTURER") @db.VarChar(32)
-  mentorRole   String    @default("PRIMARY") @map("mentor_role") @db.VarChar(16)
+  mentorRole   String    @default("UNASSIGNED") @map("mentor_role") @db.VarChar(16)
   respondedAt  DateTime? @map("responded_at") @db.Timestamptz(6)
   expiresAt    DateTime? @map("expires_at") @db.Timestamptz(6)
   status       String    @default("PENDING") @db.VarChar(24)
@@ -151,6 +170,14 @@ model MentorshipRequest {
   responseNote String?   @map("response_note")
   closeReason  String?   @map("close_reason") @db.VarChar(48)
   idempotencyKey String? @map("idempotency_key") @db.VarChar(80)
+  invitationSnapshot Json? @map("invitation_snapshot")
+  proposalVersion Int @default(1) @map("proposal_version")
+  previousRequestId String? @map("previous_request_id") @db.Uuid
+  termsSnapshot Json? @map("terms_snapshot")
+  acceptedScope Json? @map("accepted_scope")
+  reservationEnforced Boolean @default(true) @map("reservation_enforced")
+  candidateId String? @unique @map("candidate_id") @db.Uuid
+  applicationId String? @map("application_id") @db.Uuid
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -158,7 +185,52 @@ model MentorshipRequest {
   @@index([mentorUserId, status, createdAt])
   @@index([requestedBy, createdAt])
   @@unique([requestedBy, idempotencyKey])
+  @@index([applicationId, createdAt])
+  @@index([previousRequestId])
   @@map("mentorship_requests")
+}
+
+// Private clarification thread between project owner and candidate mentor; never grants project access.
+model MentorshipRequestMessage {
+  id        String   @id @default(uuid()) @db.Uuid
+  requestId String   @map("request_id") @db.Uuid
+  projectId String   @map("project_id") @db.Uuid
+  authorId  String   @map("author_id") @db.Uuid
+  body      String   @db.VarChar(2000)
+  clientKey String   @map("client_key") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([requestId, authorId, clientKey])
+  @@index([requestId, createdAt])
+  @@index([projectId, requestId])
+  @@map("mentorship_request_messages")
+}
+
+model MentorInvitationPlan {
+  id String @id @default(uuid()) @db.Uuid
+  projectId String @map("project_id") @db.Uuid
+  createdById String @map("created_by_id") @db.Uuid
+  status String @default("ACTIVE") @db.VarChar(16)
+  parallelInvitations Boolean @default(false) @map("parallel_invitations")
+  closedRoles String[] @default([]) @map("closed_roles")
+  version Int @default(1)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  @@index([projectId, status])
+  @@map("mentor_invitation_plans")
+}
+
+model MentorCandidate {
+  id String @id @default(uuid()) @db.Uuid
+  planId String @map("plan_id") @db.Uuid
+  mentorUserId String @map("mentor_user_id") @db.Uuid
+  mentorRole String @map("mentor_role") @db.VarChar(16)
+  priority Int
+  status String @default("PLANNED") @db.VarChar(16)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  @@index([planId, mentorRole, priority])
+  @@map("mentor_candidates")
 }
 
 // A team recommendation is not a consent request and grants no access.
@@ -184,7 +256,7 @@ model MentorRelationship {
   projectId       String    @map("project_id") @db.Uuid
   mentorUserId    String    @map("mentor_user_id") @db.Uuid
   sourceRequestId String    @unique @map("source_request_id") @db.Uuid
-  mentorRole      String    @default("PRIMARY") @map("mentor_role") @db.VarChar(16)
+  mentorRole      String    @default("UNASSIGNED") @map("mentor_role") @db.VarChar(16)
   status          String    @default("ACTIVE") @db.VarChar(24)
   startedAt       DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
   endedAt         DateTime? @map("ended_at") @db.Timestamptz(6)
@@ -206,6 +278,8 @@ model ProjectChatMessage {
   scope               String    @default("private") @db.VarChar(16)
   role                String    @db.VarChar(16)
   content             String
+  clientKey           String?   @map("client_key") @db.Uuid
+  retrievalMeta       Json?     @map("retrieval_meta")
   creditTransactionId String?   @map("credit_transaction_id") @db.Uuid
   creditCost          Int?      @map("credit_cost")
   isPinned            Boolean   @default(false) @map("is_pinned")
@@ -213,15 +287,21 @@ model ProjectChatMessage {
   pinnedById          String?   @map("pinned_by_id") @db.Uuid
   createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
+  @@unique([projectId, userId, scope, role, clientKey])
   @@index([projectId, userId, createdAt])
   @@index([projectId, scope, createdAt])
   @@map("project_chat_messages")
 }
 
 model ProjectChatCitation {
-  messageId String @map("message_id") @db.Uuid
-  paperId   String @map("paper_id") @db.Uuid
-  position  Int
+  messageId      String  @map("message_id") @db.Uuid
+  paperId        String  @map("paper_id") @db.Uuid
+  position       Int
+  citationNumber Int?    @map("citation_number")
+  sourceKind     String? @map("source_kind") @db.VarChar(24)
+  excerpt        String?
+  pageNumber     Int?    @map("page_number")
+  chunkId        String? @map("chunk_id") @db.Uuid
 
   @@id([messageId, paperId])
   @@index([paperId])
@@ -262,6 +342,9 @@ model ProjectTeamMessageRead {
 }
 
 model ProjectContributionProposal {
+  outcome                  String @default("")
+  milestoneId              String? @map("milestone_id") @db.Uuid
+  externalEvidence         Json @default("[]") @map("external_evidence")
   id                       String    @id @default(uuid()) @db.Uuid
   legacyMongoId            String?   @unique @map("legacy_mongo_id") @db.VarChar(24)
   projectId                String    @map("project_id") @db.Uuid
@@ -269,6 +352,7 @@ model ProjectContributionProposal {
   roles                    String[]  @default([])
   description              String
   title                    String @default("") @db.VarChar(240)
+  category                 String @default("EXECUTION_VALIDATION") @db.VarChar(40)
   source                   String @default("LEGACY") @db.VarChar(24)
   workDate                 DateTime @default(now()) @map("work_date") @db.Timestamptz(6)
   version                  Int @default(1)
@@ -372,6 +456,7 @@ model ForumPost {
   legacyMongoId       String?   @unique @map("legacy_mongo_id") @db.VarChar(24)
   authorId            String    @map("author_id") @db.Uuid
   communityId         String?   @map("community_id") @db.Uuid
+  researchCommunityId String?   @map("research_community_id") @db.Uuid
   researchGapId       String?   @map("research_gap_id") @db.Uuid
   linkedPaperId       String?   @map("linked_paper_id") @db.Uuid
   linkedResearchGapId String?   @map("linked_research_gap_id") @db.Uuid
@@ -386,6 +471,7 @@ model ForumPost {
   moderationVersion   Int       @default(0) @map("moderation_version")
   acceptedCommentId   String?   @map("accepted_comment_id") @db.Uuid
   score               Int       @default(0)
+  /// LIKE reactions from members other than the author; ranks the Popular feed (forum.service `react`).
   voteScore           Int       @default(0) @map("vote_score")
   commentCount        Int       @default(0) @map("comment_count")
   viewCount           Int       @default(0) @map("view_count")
@@ -394,6 +480,13 @@ model ForumPost {
   isPinned            Boolean   @default(false) @map("is_pinned")
   pinnedAt            DateTime? @map("pinned_at") @db.Timestamptz(6)
   editedAt            DateTime? @map("edited_at") @db.Timestamptz(6)
+  autoHideExemptAt    DateTime? @map("auto_hide_exempt_at") @db.Timestamptz(6)
+  bodyHash            String?   @map("body_hash") @db.VarChar(64)
+  /// Normalized tag keys that are in the topic vocabulary (relevance 1.0). See modules/personalization.
+  topicKeys           String[]  @default([]) @map("topic_keys")
+  /// Keys found in the title, linked paper keywords or body; derivedTopicWeights holds their relevance in the same order.
+  derivedTopicKeys    String[]  @default([]) @map("derived_topic_keys")
+  derivedTopicWeights Float[]   @default([]) @map("derived_topic_weights") @db.Real
   createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -401,11 +494,15 @@ model ForumPost {
   dailyViews ForumPostDailyView[]
 
   @@index([communityId, status, isPinned, updatedAt])
+  @@index([researchCommunityId, status, createdAt(sort: Desc)])
+  @@index([authorId, bodyHash, createdAt])
   @@index([status, isPinned, lastActivityAt])
   @@index([researchGapId, status, createdAt])
   @@index([type, status, createdAt])
   @@index([tags], type: Gin)
   @@index([publicSlugAliases], type: Gin)
+  @@index([topicKeys], map: "forum_posts_topic_keys_gin", type: Gin)
+  @@index([derivedTopicKeys], map: "forum_posts_derived_topic_keys_gin", type: Gin)
   @@map("forum_posts")
 }
 
@@ -432,8 +529,10 @@ model ForumComment {
   isLocked          Boolean   @default(false) @map("is_locked")
   moderationVersion Int       @default(0) @map("moderation_version")
   score             Int       @default(0)
+  /// LIKE reactions from members other than the author (forum.service `react`).
   voteScore         Int       @default(0) @map("vote_score")
   editedAt          DateTime? @map("edited_at") @db.Timestamptz(6)
+  autoHideExemptAt  DateTime? @map("auto_hide_exempt_at") @db.Timestamptz(6)
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -515,7 +614,8 @@ model ForumThreadFollow {
 
 model ForumModerationAction {
   id             String   @id @default(uuid()) @db.Uuid
-  actorId        String   @map("actor_id") @db.Uuid
+  /// Null for system actions such as auto-hide.
+  actorId        String?  @map("actor_id") @db.Uuid
   communityId    String?  @map("community_id") @db.Uuid
   postId         String?  @map("post_id") @db.Uuid
   commentId      String?  @map("comment_id") @db.Uuid
@@ -577,6 +677,7 @@ model ForumPostView {
 
   @@unique([postId, viewerKey])
   @@index([postId, viewedAt])
+  @@index([viewerKey, viewedAt], map: "forum_post_views_viewer_key_viewed_at_idx")
   @@map("forum_post_views")
 }
 
@@ -597,6 +698,7 @@ model ContentReport {
   postId             String?   @map("post_id") @db.Uuid
   commentId          String?   @map("comment_id") @db.Uuid
   communityId        String?   @map("community_id") @db.Uuid
+  researchCommunityId String?  @map("research_community_id") @db.Uuid
   targetType         String    @default("THREAD") @map("target_type") @db.VarChar(16)
   targetId           String?   @map("target_id") @db.Uuid
   reason             String    @db.VarChar(32)
@@ -618,6 +720,7 @@ model ContentReport {
   updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([communityId, status, createdAt])
+  @@index([researchCommunityId, status, createdAt])
   @@index([reporterId, status])
   @@index([assignedToId, status, createdAt])
   @@index([targetType, targetId, status])
@@ -782,6 +885,8 @@ model DraftWorkspace {
   compilerRelease String? @map("compiler_release") @db.VarChar(4)
   compilerRevision Int @default(1) @map("compiler_revision")
   documentType  String   @default("RESEARCH_PAPER") @map("document_type") @db.VarChar(32)
+  documentTypeLabel String? @map("document_type_label") @db.VarChar(80)
+  templateMetadata Json? @map("template_metadata")
   template      String   @default("ARTICLE") @db.VarChar(32)
   description   String   @default("")
   version       Int      @default(1)
@@ -792,6 +897,7 @@ model DraftWorkspace {
   researchLink  Json?    @map("research_link")
 
   @@unique([projectId, createdById, clientKey])
+  @@unique([id, projectId], map: "draft_workspaces_integrity_scope")
   @@index([projectId, writingMode, updatedAt])
 
   @@map("draft_workspaces")
@@ -857,4 +963,26 @@ model WorkspaceComment {
 
   @@index([workspaceId, sectionId, createdAt])
   @@map("workspace_comments")
+}
+
+/// Topics a user chose to follow for "For you". Never mirrored into users.research_interests (the academic profile).
+model UserTopicFollow {
+  userId    String   @map("user_id") @db.Uuid
+  topicKey  String   @map("topic_key") @db.VarChar(120)
+  label     String   @db.VarChar(200)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@id([userId, topicKey])
+  @@map("user_topic_follows")
+}
+
+/// Topics a user hides from "For you" (including ones that come from the academic profile).
+model UserTopicMute {
+  userId    String   @map("user_id") @db.Uuid
+  topicKey  String   @map("topic_key") @db.VarChar(120)
+  label     String   @db.VarChar(200)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@id([userId, topicKey])
+  @@map("user_topic_mutes")
 }

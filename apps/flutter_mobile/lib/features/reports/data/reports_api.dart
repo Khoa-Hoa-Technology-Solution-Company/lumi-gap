@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_mobile/core/constants/api_routes.dart';
+import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/network/api_client.dart';
+import 'package:flutter_mobile/core/utils/source_locators.dart';
 import 'package:flutter_mobile/features/papers/data/papers_api.dart';
 import 'package:flutter_mobile/features/trends/data/trends_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -87,7 +89,10 @@ class AnalyticalReport extends ReportListItem {
       topic: json['topic']?.toString(),
       status: (json['status'] ?? 'queued').toString(),
       createdAt: json['createdAt']?.toString(),
-      markdown: json['markdown']?.toString(),
+      markdown: switch (json['markdown']) {
+        final String text => withoutSourceLocators(text),
+        _ => null,
+      },
       errorMessage: json['errorMessage']?.toString(),
       groundingPapers: (json['groundingPapers'] as List<dynamic>? ?? [])
           .whereType<Map<String, dynamic>>()
@@ -112,7 +117,7 @@ class ReportGap {
   factory ReportGap.fromJson(Map<String, dynamic> json) {
     return ReportGap(
       title: (json['title'] ?? '').toString(),
-      description: (json['description'] ?? '').toString(),
+      description: withoutSourceLocators((json['description'] ?? '').toString()),
       confidence: (json['confidence'] as num?)?.toDouble() ?? 0,
     );
   }
@@ -146,7 +151,7 @@ class ReportEvidencePaper {
   factory ReportEvidencePaper.fromJson(Map<String, dynamic> json) {
     return ReportEvidencePaper(
       id: (json['id'] ?? json['_id'] ?? '').toString(),
-      title: (json['title'] ?? 'Untitled paper').toString(),
+      title: (json['title'] ?? trNow('Untitled paper')).toString(),
       year: _intFromJson(json['year'] ?? json['publicationYear']),
       authors: (json['authors'] as List<dynamic>? ?? []).map((item) => item.toString()).toList(),
       source: (json['source'] ?? json['journal'] ?? json['venue'])?.toString(),

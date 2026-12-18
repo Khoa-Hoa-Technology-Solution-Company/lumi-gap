@@ -1,24 +1,29 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { ProfileReportMenu } from "@/features/academic-profile/components/profile-report-menu";
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import type { IProject, IProjectMember } from "@trend/shared-types";
-import { Mail, MoreHorizontal, Plus, Users } from "lucide-react";
+import { ChevronDown, ChevronRight, History, Mail, MoreHorizontal, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { AvatarImage } from "@/components/ui/user-avatar";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n";
-import { api } from "@/services/api-client";
-import { useAuthStore } from "@/stores/auth-store";
 import { cn } from "@/utils/cn";
-import { useCancelProjectInvitation, useResendProjectInvitation, useInviteProjectMember, useRemoveMemberFromProject, useTransferProjectOwnership } from "../hooks/use-projects";
+import {
+  useCancelProjectInvitation,
+  useMemberOffboardingImpact,
+  useProjectMemberHistory,
+  useResendProjectInvitation,
+  useRemoveMemberFromProject,
+  useTransferProjectOwnership,
+} from "../hooks/use-projects";
 
-interface SearchUser { id: string; fullName: string | null; email: string; }
-const COLLABORATION_TYPES = ["MEMBER", "MENTOR"] as const;
+import { ProjectMemberInvite } from "./project-member-invite";
+
 interface Props {
   projectId: string;
   projectTitle: string;
@@ -27,119 +32,55 @@ interface Props {
   ownerId: string;
   currentUserId?: string;
   readOnly?: boolean;
+  showInviteAction?: boolean;
 }
 
-export function ProjectMembersTab({ projectId, projectTitle, members, pendingInvitations, ownerId, currentUserId, readOnly = false }: Props) {
+export function ProjectMembersTab({ projectId, projectTitle, members, pendingInvitations, ownerId, currentUserId, readOnly = false, showInviteAction = true }: Props) {
   const { t, language } = useI18n();
-  const inviter = useAuthStore(state => state.user);
+  const navigate = useNavigate();
   const isOwner = currentUserId === ownerId;
   const canManage = isOwner && !readOnly;
-  const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState<"MEMBER" | "MENTOR">("MEMBER");
-  const [email, setEmail] = useState("");
-  const [selected, setSelected] = useState<SearchUser | null>(null);
   const [removeId, setRemoveId] = useState<string | null>(null);
+  const [removeReason, setRemoveReason] = useState("");
+  const [showHistory, setShowHistory] = useState(false);
   const [transfer, setTransfer] = useState<{ id: string; name: string } | null>(null);
-  const [inviteError, setInviteError] = useState("");
   const [cancelId, setCancelId] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now);
-  const submitLock = useRef(false);
   const resend = useResendProjectInvitation(projectId);
-  useEffect(() => { if (!pendingInvitations?.length) return; const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, [pendingInvitations?.length]);
-  const invite = useInviteProjectMember(projectId);
+  const memberImpact = useMemberOffboardingImpact(projectId, canManage ? removeId : null);
+  const memberHistory = useProjectMemberHistory(projectId, showHistory);
+  const hasActiveResendCooldown = Boolean(
+    pendingInvitations?.some(
+      (invitation) => invitation.resendAvailableAt && new Date(invitation.resendAvailableAt).getTime() > now,
+    ),
+  );
+  useEffect(() => {
+    if (!hasActiveResendCooldown) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [hasActiveResendCooldown]);
   const cancel = useCancelProjectInvitation(projectId);
   const remove = useRemoveMemberFromProject(projectId);
   const transferOwnership = useTransferProjectOwnership(projectId);
-  const queryEmail = useDebouncedValue(email.trim(), 250);
-  const search = useQuery({
-    queryKey: ["searchUsers", queryEmail],
-    queryFn: async ({ signal }) => (await api.get<{ data: SearchUser[] }>(`/auth/search?email=${encodeURIComponent(queryEmail)}`, { signal })).data.data,
-    enabled: open && kind === "MEMBER" && !selected && queryEmail.length >= 2,
-    staleTime: 60_000,
-  });
-  const memberIds = new Set(members.map(member => typeof member.targetId === "string" ? member.targetId : member.targetId._id));
-  const reset = () => { setKind("MEMBER"); setEmail(""); setSelected(null); };
-  const changeOpen = (next: boolean) => {
-    if (invite.isPending) return;
-    setOpen(next);
-    if (!next) reset();
-  };
-  const send = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!canManage || kind !== "MEMBER" || (!selected && !email.trim()) || invite.isPending || submitLock.current) return;
-    submitLock.current = true; setInviteError("");
-    try {
-      // The server resolves the selected user's email and prepares the invitation.
-      await invite.mutateAsync(selected ? { userId: selected.id } : { email: email.trim() });
-      toast.success(t("Invitation sent"));
-      setOpen(false);
-      reset();
-    } catch (error) {
-      const status = (error as { response?: { status?: number } }).response?.status;
-      setInviteError(t(status === 409 ? "This person is already a member or has a pending invitation." : "Could not send the invitation. Check the address and try again."));
-    } finally { submitLock.current = false; }
-  };
-
-  return <div className="project-members-card rounded-2xl border border-border/80 bg-card p-6 shadow-xs space-y-6" data-no-i18n>
-    <header className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-border/60">
+  return <div className="project-members-card rounded-[10px] border border-border bg-[hsl(var(--content-bg))] p-5 space-y-5" data-no-i18n>
+    <header className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-border">
       <div>
-        <div className="flex items-center gap-2.5">
-          <h3 className="text-lg font-bold text-foreground">{t("Project Members")}</h3>
-          <Badge variant="secondary" className="font-semibold text-xs py-0.5 px-2 bg-muted/80">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <h3 className="text-base font-semibold text-foreground">{t("Project Members")}</h3>
+          <Badge variant="secondary" className="font-medium text-xs py-0.5 px-2 bg-muted text-muted-foreground tabular-nums">
             {members.length}
           </Badge>
         </div>
-        <p className="mt-1 text-sm text-muted-foreground leading-relaxed">{t("Collaborators join only after accepting an invitation.")}</p>
+        <p className="mt-1 text-xs sm:text-sm text-muted-foreground leading-relaxed">{t("Collaborators join only after accepting an invitation.")}</p>
+        {!isOwner && <p className="mt-1 text-xs text-muted-foreground">{t("Only the project owner can invite members.")}</p>}
       </div>
-      {canManage && <Dialog open={open} onOpenChange={changeOpen}>
-        <DialogTrigger asChild><Button size="sm" className="font-semibold shadow-xs"><Plus className="mr-2 h-4 w-4" />{t("Invite collaborator")}</Button></DialogTrigger>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" closeLabel={t("Close")} data-no-i18n>
-          <DialogHeader><DialogTitle>{t("Invite collaborator")}</DialogTitle><DialogDescription>{t("Choose how this person will collaborate on the project.")}</DialogDescription></DialogHeader>
-          <fieldset disabled={invite.isPending} className="space-y-2">
-            <legend className="mb-2 text-sm font-medium">{t("Collaboration type")}</legend>
-            {COLLABORATION_TYPES.map(value => <label key={value} className={`flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-3 ${kind === value ? "border-primary/50 bg-primary/5" : "bg-background"}`}>
-              <input type="radio" name="collaboration-type" value={value} checked={kind === value} onChange={() => setKind(value)} className="mt-1 accent-primary" />
-              <span><span className="block text-sm font-medium">{t(value === "MEMBER" ? "Project member" : "Academic Mentor")}</span><span className="mt-0.5 block text-xs leading-5 text-muted-foreground">{t(value === "MEMBER" ? "Work with papers, evidence and reports." : "Read research context and provide guidance.")}</span></span>
-            </label>)}
-          </fieldset>
-          {kind === "MENTOR" ? <div className="space-y-4">
-            <p className="text-sm leading-6 text-muted-foreground">{t("Invite a verified academic mentor in Academic Support. Both parties agree before mentor access is granted.")}</p>
-            <DialogFooter><Button type="button" variant="outline" onClick={() => changeOpen(false)}>{t("Cancel")}</Button><Button asChild><Link to={`/projects/${encodeURIComponent(projectId)}?tab=support`} onClick={() => changeOpen(false)}>{t("Continue to Academic Support")}</Link></Button></DialogFooter>
-          </div> : <form onSubmit={send} className="space-y-4">
-            <div className="relative space-y-2">
-              <Label htmlFor="project-invite-email">{t("Recipient email")}</Label>
-              {selected ? <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
-                <div className="min-w-0"><p className="truncate text-sm font-medium">{selected.fullName || selected.email}</p><p className="truncate text-xs text-muted-foreground">{selected.email}</p></div>
-                <Button type="button" size="sm" variant="ghost" disabled={invite.isPending} onClick={() => { setSelected(null); setEmail(""); }}>{t("Change")}</Button>
-              </div> : <>
-                <Input id="project-invite-email" type="email" required maxLength={320} value={email} disabled={invite.isPending} onChange={event => setEmail(event.target.value)} placeholder="user@example.com" autoComplete="off" />
-                {email.trim().length >= 2 && <div className="space-y-1 rounded-md border bg-background p-1">
-                  {queryEmail !== email.trim() || search.isFetching ? <p className="p-2 text-xs text-muted-foreground" role="status">{t("Searching...")}</p>
-                    : search.isError ? <p className="p-2 text-xs text-muted-foreground">{t("Could not search users. You can still invite by email.")}</p>
-                    : search.data?.length ? <ul aria-label={t("Matching users")}>{search.data.map(user => <li key={user.id}><button type="button" disabled={memberIds.has(user.id)} className="w-full rounded p-2 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-60" onClick={() => setSelected(user)}><span className="block break-words text-sm font-medium">{user.fullName || user.email}</span><span className="block break-all text-xs text-muted-foreground">{user.email}{memberIds.has(user.id) ? ` · ${t("Already a project member")}` : ""}</span></button></li>)}</ul>
-                    : <p className="p-2 text-xs text-muted-foreground">{t("No account found. You can invite this email address.")}</p>}
-                </div>}
-              </>}
-              <p className="text-xs leading-5 text-muted-foreground">{t("Choose a user to use their account email, or enter an external email address.")}</p>
-            </div>
-            <section className="space-y-2 rounded-lg border bg-muted/30 p-3" aria-label={t("Invitation email")}>
-              <h4 className="flex items-center gap-2 text-sm font-medium"><Mail className="h-4 w-4 text-primary" />{t("Invitation email")}</h4>
-              <p className="text-xs leading-5 text-muted-foreground">{t("LumiGap prepares the invitation email automatically. No message is required.")}</p>
-              <p className="break-all text-sm leading-6">{t("{{name}} invites you to collaborate on {{project}}.", { name: inviter?.fullName || t("Project owner"), project: projectTitle })}</p>
-              <p className="text-xs leading-5">{t("Project role")}: <span className="font-medium">{t("Member")}</span></p>
-              <p className="text-xs leading-5 text-muted-foreground">{t("The email includes a secure invitation link. They join only after accepting in LumiGap.")}</p>
-            </section>
-            {inviteError ? <p role="alert" className="text-sm text-destructive">{inviteError}</p> : null}
-            <DialogFooter><Button type="button" variant="outline" disabled={invite.isPending} onClick={() => changeOpen(false)}>{t("Cancel")}</Button><Button type="submit" disabled={invite.isPending || (!selected && !email.trim())}>{t(invite.isPending ? "Sending..." : "Send invitation")}</Button></DialogFooter>
-          </form>}
-        </DialogContent>
-      </Dialog>}
+      {canManage && showInviteAction && <ProjectMemberInvite projectId={projectId} projectTitle={projectTitle} ownerId={ownerId} members={members} />}
     </header>
 
-    {isOwner && Boolean(pendingInvitations?.length) && <section className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4.5">
+    {isOwner && Boolean(pendingInvitations?.length) && <section className="space-y-3 rounded-lg border border-amber-500/25 bg-amber-500/[0.04] p-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="flex h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+          <span className="flex h-2 w-2 rounded-full bg-amber-500" />
           <h4 className="text-sm font-semibold text-foreground">{t("Pending invitations")}</h4>
           <Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs py-0 px-1.5">
             {pendingInvitations?.length}
@@ -173,28 +114,28 @@ export function ProjectMembersTab({ projectId, projectTitle, members, pendingInv
       </div>
     </section>}
 
-    {!members.length ? <div className="rounded-xl border border-dashed border-border/80 p-8 text-center bg-muted/10"><Users className="mx-auto h-8 w-8 text-muted-foreground/50 mb-2" /><p className="text-sm font-medium text-foreground">{t("No project members yet")}</p><p className="text-xs text-muted-foreground mt-1">{t("Invite researchers to collaborate on this project.")}</p></div> : <ul className="space-y-3" role="list">
+    {!members.length ? <div className="rounded-lg border border-dashed border-border p-8 text-center bg-muted/15"><Users className="mx-auto h-7 w-7 text-muted-foreground/50 mb-2" /><p className="text-sm font-medium text-foreground">{t("No project members yet")}</p><p className="text-xs text-muted-foreground mt-1">{t("Invite researchers to collaborate on this project.")}</p></div> : <ul className="space-y-2" role="list">
       {members.map(member => {
         const user = typeof member.targetId === "string" ? null : member.targetId;
         const id = user?._id ?? String(member.targetId);
         const primaryOwner = id === ownerId;
         const name = user?.fullName || t("Unknown User");
         const initial = user?.fullName?.trim().charAt(0) || "";
-        return <li key={id} className="group flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border border-border/70 bg-card hover:border-primary/30 hover:shadow-xs transition-all duration-150">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className={cn("relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full font-bold text-base shadow-2xs transition-transform duration-150 group-hover:scale-105", primaryOwner ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 ring-2 ring-amber-500/30" : "bg-primary/10 text-primary ring-2 ring-primary/20")} aria-hidden="true">
-              {initial || <Users className="h-5 w-5" />}
+        return <li key={id} className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-lg border border-border/80 bg-[hsl(var(--content-bg))] hover:bg-muted/35 hover:border-border transition-colors">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className={cn("relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold text-sm border", primaryOwner ? "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25" : "bg-muted text-foreground border-border")} aria-hidden="true">
+              <AvatarImage src={user?.avatarUrl} fallback={initial || <Users className="h-4 w-4 text-muted-foreground" />} />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <Link to={`/academics/${encodeURIComponent(id)}`} className="text-sm font-bold text-foreground hover:text-primary transition-colors hover:underline truncate">
+              <div className="flex items-center gap-2 flex-wrap">
+                <Link to={id === currentUserId ? "/settings/profile" : `/academics/${encodeURIComponent(id)}`} className="text-sm font-semibold text-foreground hover:text-primary transition-colors hover:underline truncate">
                   {name}
                 </Link>
-                <Badge variant={primaryOwner ? "secondary" : "outline"} className={cn("font-semibold text-xs py-0.5 px-2.5 rounded-full inline-flex items-center gap-1 shrink-0", primaryOwner ? "border-amber-500/30 bg-amber-500/15 text-amber-800 dark:text-amber-300" : "border-border/80 bg-muted/50 text-muted-foreground")}>
+                <Badge variant={primaryOwner ? "secondary" : "outline"} className={cn("font-medium text-[11px] py-0 px-2 rounded-md inline-flex items-center gap-1 shrink-0", primaryOwner ? "border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-300" : "border-border bg-muted/50 text-muted-foreground")}>
                   {t(primaryOwner ? "Project owner" : "Member")}
                 </Badge>
               </div>
-              <div className="flex items-center gap-1.5 mt-1 text-xs text-muted-foreground truncate">
+              <div className="flex items-center gap-1.5 mt-0.5 text-xs text-muted-foreground truncate">
                 <Mail className="h-3 w-3 shrink-0 text-muted-foreground/60" aria-hidden="true" />
                 <span className="truncate">{user?.email}</span>
               </div>
@@ -202,18 +143,179 @@ export function ProjectMembersTab({ projectId, projectTitle, members, pendingInv
           </div>
           <div className="flex items-center gap-2 self-end sm:self-center">
             <Button asChild variant="ghost" size="sm" className="h-8 text-xs font-medium text-muted-foreground hover:text-foreground">
-              <Link to={`/academics/${encodeURIComponent(id)}`}>
-                {t("View profile")}
+              <Link to={id === currentUserId ? "/settings/profile" : `/academics/${encodeURIComponent(id)}`}>
+                {t(id === currentUserId ? "My profile" : "View profile")}
               </Link>
             </Button>
+            <ProfileReportMenu targetUserId={id} targetName={name} />
             {canManage && !primaryOwner && <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" className="h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground" aria-label={t("Member actions for {{name}}", { name })}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem disabled={transferOwnership.isPending} onSelect={() => setTransfer({ id, name })}>{t("Transfer ownership")}</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem className="text-destructive font-medium" onSelect={() => setRemoveId(id)}>{t("Remove member")}</DropdownMenuItem></DropdownMenuContent></DropdownMenu>}
           </div>
         </li>;
       })}
     </ul>}
 
+    {/* Collapsible Historical Members Section — Strictly separated from Active Members */}
+    <div className="pt-2 border-t border-border/70">
+      <button
+        type="button"
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+        aria-expanded={showHistory}
+        onClick={() => setShowHistory(v => !v)}
+      >
+        {showHistory ? <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />}
+        <History className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>{language === "vi" ? "Lịch sử thành viên" : "Member history"}</span>
+      </button>
+
+      {showHistory && (
+        <div className="mt-3 space-y-2" role="region" aria-label={language === "vi" ? "Lịch sử thành viên dự án" : "Project member history"}>
+          {memberHistory.isLoading ? (
+            <p className="text-xs text-muted-foreground">{language === "vi" ? "Đang tải lịch sử thành viên…" : "Loading member history…"}</p>
+          ) : memberHistory.isError ? (
+            <p className="text-xs text-muted-foreground">{language === "vi" ? "Không thể tải lịch sử thành viên lúc này." : "Could not load member history right now."}</p>
+          ) : !memberHistory.data?.items.length ? (
+            <p className="text-xs text-muted-foreground">{language === "vi" ? "Chưa có thành viên nào rời dự án hoặc kết thúc cộng tác." : "No former members recorded for this project."}</p>
+          ) : (
+            <ul className="space-y-2" role="list">
+              {memberHistory.data.items.map(former => (
+                <li key={former.userId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/70 bg-muted/20 px-3.5 py-2.5 text-xs">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-foreground">{former.fullName}</span>
+                      <Badge variant="outline" className="text-[11px] font-normal text-muted-foreground">
+                        {former.status === "LEFT"
+                          ? language === "vi" ? "Đã rời nhóm" : "Left project"
+                          : language === "vi" ? "Đã kết thúc cộng tác" : "Collaboration ended"}
+                      </Badge>
+                    </div>
+                    <p className="text-muted-foreground tabular-nums">
+                      {new Date(former.joinedAt).toLocaleDateString(language === "vi" ? "vi-VN" : "en-US")} – {new Date(former.endedAt).toLocaleDateString(language === "vi" ? "vi-VN" : "en-US")}
+                    </p>
+                  </div>
+                  <Link
+                    to={`/projects/${encodeURIComponent(projectId)}?tab=contributions`}
+                    className="text-xs font-medium text-primary hover:underline shrink-0"
+                  >
+                    {language === "vi" ? "Xem đóng góp" : "View contributions"}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+
     <Dialog open={canManage && Boolean(cancelId)} onOpenChange={next => { if (!next && !cancel.isPending) setCancelId(null); }}><DialogContent closeLabel={t("Close")} data-no-i18n><DialogHeader><DialogTitle>{t("Cancel this invitation?")}</DialogTitle><DialogDescription>{t("The recipient will no longer be able to join with this invitation.")}</DialogDescription></DialogHeader><DialogFooter><Button type="button" variant="outline" disabled={cancel.isPending} onClick={() => setCancelId(null)}>{t("Keep invitation")}</Button><Button type="button" variant="destructive" disabled={cancel.isPending} onClick={() => { if (cancelId) void cancel.mutateAsync(cancelId).then(() => { setCancelId(null); toast.success(t("Invitation cancelled")); }).catch(() => toast.error(t("Could not cancel invitation"))); }}>{t("Cancel invitation")}</Button></DialogFooter></DialogContent></Dialog>
-    <Dialog open={canManage && Boolean(removeId)} onOpenChange={next => { if (!next && !remove.isPending) setRemoveId(null); }}><DialogContent closeLabel={t("Close")} data-no-i18n><DialogHeader><DialogTitle>{t("Remove Member")}</DialogTitle><DialogDescription>{t("Are you sure you want to remove this member? They will lose permissions to add papers and generate reports.")}</DialogDescription></DialogHeader><DialogFooter><Button type="button" variant="outline" disabled={remove.isPending} onClick={() => setRemoveId(null)}>{t("Cancel")}</Button><Button type="button" variant="destructive" disabled={remove.isPending} onClick={async () => { if (!removeId) return; try { await remove.mutateAsync(removeId); toast.success(t("Member removed")); setRemoveId(null); } catch { toast.error(t("Failed to remove member")); } }}>{t(remove.isPending ? "Removing..." : "Remove")}</Button></DialogFooter></DialogContent></Dialog>
+    <Dialog open={canManage && Boolean(removeId)} onOpenChange={next => { if (!next && !remove.isPending) { setRemoveId(null); setRemoveReason(""); } }}>
+      <DialogContent closeLabel={t("Close")} data-no-i18n>
+        <DialogHeader>
+          <DialogTitle>
+            {language === "vi" ? "Kết thúc cộng tác?" : "End collaboration?"}
+          </DialogTitle>
+          <DialogDescription>
+            {language === "vi"
+              ? "Thành viên này sẽ không còn quyền truy cập dự án. Những đóng góp trước đây vẫn được bảo toàn theo hồ sơ nghiên cứu."
+              : "This member will lose access to the project workspace. Previously recorded contributions remain preserved."}
+          </DialogDescription>
+        </DialogHeader>
+
+        {/* Live Offboarding Impact Summary (from real DB counts, non-blocking on load failure) */}
+        <div className="rounded-lg border border-border/80 bg-muted/25 px-3.5 py-2.5 text-xs space-y-1.5" role="region" aria-label={language === "vi" ? "Tóm tắt ảnh hưởng" : "Impact summary"}>
+          {memberImpact.isLoading ? (
+            <p className="text-muted-foreground">{language === "vi" ? "Đang kiểm tra công việc và phân công liên quan…" : "Checking affected work and assignments…"}</p>
+          ) : memberImpact.isError ? (
+            <p className="text-muted-foreground">
+              {language === "vi"
+                ? "Không thể tải số liệu ảnh hưởng lúc này. Bạn vẫn có thể kết thúc cộng tác an toàn."
+                : "Impact summary is temporarily unavailable. You can still end collaboration safely."}
+            </p>
+          ) : memberImpact.data ? (
+            <ul className="space-y-1 text-muted-foreground list-disc pl-4">
+              <li>
+                {language === "vi"
+                  ? `Công việc cần phân công lại: ${memberImpact.data.unfinishedTasks}`
+                  : `Unfinished tasks to reassign: ${memberImpact.data.unfinishedTasks}`}
+              </li>
+              <li>
+                {language === "vi"
+                  ? `Phân công đánh giá tài liệu cần xử lý: ${memberImpact.data.activeScreeningAssignments}`
+                  : `Active screening assignments to handle: ${memberImpact.data.activeScreeningAssignments}`}
+              </li>
+              <li>
+                {language === "vi"
+                  ? `Nội dung ghi nhận công lao & tác giả liên quan: ${memberImpact.data.pendingContributionAcknowledgements + memberImpact.data.manuscriptAttributions}`
+                  : `Related contribution & authorship items: ${memberImpact.data.pendingContributionAcknowledgements + memberImpact.data.manuscriptAttributions}`}
+              </li>
+              {memberImpact.data.openDisputes > 0 ? (
+                <li className="text-foreground font-medium">
+                  {language === "vi"
+                    ? `Tranh chấp đang mở (sẽ được giữ nguyên): ${memberImpact.data.openDisputes}`
+                    : `Open disputes (will remain preserved): ${memberImpact.data.openDisputes}`}
+                </li>
+              ) : null}
+            </ul>
+          ) : null}
+        </div>
+
+        <div className="space-y-1.5 py-1">
+          <Label htmlFor="remove-member-reason" className="text-xs font-medium">
+            {language === "vi" ? "Lý do kết thúc cộng tác (tùy chọn)" : "Reason for ending collaboration (optional)"}
+          </Label>
+          <Input
+            id="remove-member-reason"
+            placeholder={language === "vi" ? "VD: Thay đổi phân công nhóm hoặc thành viên chuyển hướng đề tài" : "e.g., Team scope change or member moved to another topic"}
+            value={removeReason}
+            onChange={e => setRemoveReason(e.target.value)}
+            maxLength={500}
+          />
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={remove.isPending} onClick={() => { setRemoveId(null); setRemoveReason(""); }}>
+            {language === "vi" ? "Hủy" : t("Cancel")}
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={remove.isPending}
+            onClick={async () => {
+              if (!removeId) return;
+              try {
+                const res = await remove.mutateAsync({ memberId: removeId, reason: removeReason.trim() || undefined });
+                const unassignedCount = res?.offboardingSummary?.unassignedTaskCount ?? 0;
+                if (unassignedCount > 0) {
+                  toast.success(
+                    language === "vi"
+                      ? `Đã kết thúc cộng tác. Có ${unassignedCount} công việc cần phân công lại.`
+                      : `Collaboration ended. ${unassignedCount} task(s) need reassignment.`,
+                    {
+                      action: {
+                        label: language === "vi" ? "Xem công việc" : "View tasks",
+                        onClick: () => navigate(`/projects/${encodeURIComponent(projectId)}?tab=tasks&assignee=unassigned`),
+                      },
+                    },
+                  );
+                } else {
+                  toast.success(
+                    language === "vi"
+                      ? "Đã kết thúc cộng tác. Lịch sử đóng góp vẫn được bảo toàn."
+                      : "Collaboration ended. Contribution history is preserved.",
+                  );
+                }
+                setRemoveId(null);
+                setRemoveReason("");
+              } catch {
+                toast.error(t("Failed to remove member"));
+              }
+            }}
+          >
+            {remove.isPending
+              ? language === "vi" ? "Đang xử lý…" : t("Removing...")
+              : language === "vi" ? "Kết thúc cộng tác" : "End collaboration"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
     <Dialog open={canManage && Boolean(transfer)} onOpenChange={next => { if (!next && !transferOwnership.isPending) setTransfer(null); }}><DialogContent closeLabel={t("Close")} data-no-i18n><DialogHeader><DialogTitle>{t("Transfer project ownership?")}</DialogTitle><DialogDescription>{transfer ? t("{{name}} will become the project owner. You will become a regular member and lose owner-only controls.", { name: transfer.name }) : null}</DialogDescription></DialogHeader><DialogFooter><Button type="button" variant="outline" disabled={transferOwnership.isPending} onClick={() => setTransfer(null)}>{t("Cancel")}</Button><Button type="button" disabled={transferOwnership.isPending} onClick={async () => { if (!transfer) return; try { await transferOwnership.mutateAsync(transfer.id); toast.success(t("Ownership transferred")); setTransfer(null); } catch { toast.error(t("Could not transfer ownership")); } }}>{t(transferOwnership.isPending ? "Transferring…" : "Transfer ownership")}</Button></DialogFooter></DialogContent></Dialog>
   </div>;
 }

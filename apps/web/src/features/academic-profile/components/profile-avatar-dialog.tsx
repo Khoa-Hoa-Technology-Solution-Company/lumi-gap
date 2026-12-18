@@ -3,7 +3,7 @@ import { Camera, ImageMinus, ZoomIn } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useRemoveAcademicAvatar, useUploadAcademicAvatar } from "../hooks/use-academic-profile";
+import { useAcademicAvatar, useRemoveAcademicAvatar, useUploadAcademicAvatar } from "../hooks/use-academic-profile";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ACCEPTED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -39,8 +39,9 @@ export function ProfileAvatarDialog({ open, currentAvatar, onOpenChange }: { ope
   const [offsetY, setOffsetY] = useState(0);
   const [error, setError] = useState("");
   const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
+  const resolvedCurrentAvatar = useAcademicAvatar(currentAvatar ?? undefined);
   const objectUrl = useMemo(() => file ? URL.createObjectURL(file) : null, [file]);
-  const preview = objectUrl ?? currentAvatar ?? null;
+  const preview = objectUrl ?? resolvedCurrentAvatar ?? null;
   const dirty = Boolean(file) || zoom !== 1 || offsetX !== 0 || offsetY !== 0;
 
   useEffect(() => () => { if (objectUrl) URL.revokeObjectURL(objectUrl); }, [objectUrl]);
@@ -115,7 +116,7 @@ export function ProfileAvatarDialog({ open, currentAvatar, onOpenChange }: { ope
         {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/30 dark:text-red-300">{error}</p>}
       </div>
       <DialogFooter className="gap-2">
-        {currentAvatar && <Button type="button" variant="outline" className="mr-auto gap-2 text-red-700" disabled={remove.isPending || upload.isPending} onClick={removeCurrent}><ImageMinus className="h-4 w-4" />Remove photo</Button>}
+        {currentAvatar && <Button type="button" variant="outline" className="mr-auto gap-2 text-destructive" disabled={remove.isPending || upload.isPending} onClick={removeCurrent}><ImageMinus className="h-4 w-4" />Remove photo</Button>}
         <Button type="button" variant="ghost" onClick={() => close(false)}>Cancel</Button>
         <Button type="button" disabled={!file || upload.isPending || remove.isPending} onClick={save}>{upload.isPending ? "Saving…" : "Save photo"}</Button>
       </DialogFooter>

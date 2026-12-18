@@ -27,19 +27,29 @@ export const API_BASE_URL = rawBaseURL && rawBaseURL.length > 0 ? rawBaseURL : "
 
 export const api = axios.create({ baseURL: API_BASE_URL });
 
-if (import.meta.env.DEV) {
-  console.info("[api] Base URL resolved to:", API_BASE_URL);
-}
-
-api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   if (config._authSession && !ownsSession(config._authSession)) {
     throw new axios.CanceledError("The original sign-in session has ended.");
   }
   if (config.expectedUserId && useAuthStore.getState().user?.id !== config.expectedUserId) {
     throw new axios.CanceledError("Delivery paused until the original account signs in.");
   }
-  const token = useAuthStore.getState().tokens?.accessToken;
-  config._authSession ??= currentSession();
+  const session = config._authSession ??= currentSession();
+  const tokens = useAuthStore.getState().tokens;
+  let token = tokens?.accessToken;
+  // Refresh before dispatch, including the first /auth/me after a long idle period.
+  // Sessions without an expiry still use the 401 fallback below.
+  if (token && tokens?.refreshToken && !config._retry && isProtectedRequest(config)
+    && Date.parse(tokens.accessTokenExpiresAt) <= Date.now() + 15_000) {
+    const fresh = await refreshOnce(tokens.refreshToken, session);
+    if (!ownsSession(session)) throw new axios.CanceledError("The original sign-in session has ended.");
+    if (!fresh) {
+      useAuthStore.getState().clear();
+      throw new axios.CanceledError("The sign-in session has expired.");
+    }
+    token = fresh;
+    config._retry = true;
+  }
   config._accessToken = token;
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
@@ -47,9 +57,19 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 
 let activeRefresh: { session: AuthSession; promise: Promise<string | null> } | null = null;
 
+function refreshOnce(refreshToken: string, session: AuthSession) {
+  if (activeRefresh && ownsSession(activeRefresh.session)) return activeRefresh.promise;
+  const promise = refreshAccessToken(refreshToken, session).finally(() => {
+    if (activeRefresh?.promise === promise) activeRefresh = null;
+  });
+  activeRefresh = { session, promise };
+  return promise;
+}
+
 function isProtectedRequest(config?: InternalAxiosRequestConfig): boolean {
   const url = config?.url ?? "";
   return !url.includes("/auth/login")
+    && !url.includes("/auth/logout")
     && !url.includes("/auth/register")
     && !url.includes("/auth/refresh")
     && !url.includes("/auth/oauth/exchange")
@@ -71,14 +91,7 @@ api.interceptors.response.use(
       original._retry = true;
       // A concurrent request may already have rotated these tokens.
       if (tokens.accessToken && tokens.accessToken !== original._accessToken) return api(original);
-      if (!activeRefresh || !ownsSession(activeRefresh.session)) {
-        const refresh = { session, promise: refreshAccessToken(refreshToken, session) };
-        activeRefresh = refresh;
-        void refresh.promise.finally(() => {
-          if (activeRefresh === refresh) activeRefresh = null;
-        });
-      }
-      const newAccess = await activeRefresh.promise;
+      const newAccess = await refreshOnce(refreshToken, session);
       if (!ownsSession(session)) return Promise.reject(error);
       if (newAccess) {
         original.headers.Authorization = `Bearer ${newAccess}`;
@@ -105,8 +118,9 @@ async function refreshAccessToken(refreshToken: string, session: AuthSession): P
       useAuthStore.getState().setTokens(tokens);
       return tokens.accessToken as string;
     }
-  } catch {
-    // fall through
+  } catch (error) {
+    // A network outage or a temporary server error does not revoke the session.
+    if (!axios.isAxiosError(error) || error.response?.status !== 401) throw error;
   }
   return null;
 }

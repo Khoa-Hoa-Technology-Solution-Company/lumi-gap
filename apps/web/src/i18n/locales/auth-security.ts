@@ -19,6 +19,7 @@ export const authSecurityStrings = {
   "Independent Researcher": "Independent Researcher",
   "Industry Practitioner": "Industry Practitioner",
   "Industry Researcher / Practitioner": "Industry Researcher / Practitioner",
+  "Invalid email or password. Please try again.": "Invalid email or password. Please try again.",
   "Lecturer": "Lecturer",
   "Lecturer / Faculty": "Lecturer / Faculty",
   "LECTURER": "LECTURER",

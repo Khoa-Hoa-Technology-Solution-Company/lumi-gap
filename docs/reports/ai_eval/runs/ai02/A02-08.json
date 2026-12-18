@@ -1,0 +1,800 @@
+{
+  "analysis": {
+    "promptVersion": "gaps-v11-grounded-research-question",
+    "id": "9a0c01d7-72eb-4ef6-82bc-b78ab33f2472",
+    "topic": "explainable artificial intelligence in healthcare",
+    "status": "ready",
+    "gapIds": [
+      "5dd91e08-1d47-428c-90ba-08468213d0f5",
+      "be12e8ec-0749-4f5d-9bbf-63dc1ff7015c",
+      "ac1e9d73-0306-4293-9e52-9db276447f1e"
+    ],
+    "evidenceSnapshot": [
+      {
+        "id": "b8784bbd-62b6-48e6-b32e-43843999c33a",
+        "score": 0.9339514273550766,
+        "title": "Explainable Artificial Intelligence (XAI) in Healthcare: Enhancing Transparency and Trust",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Jaishankar Inukonda",
+          "Vidya Rajasekhara Reddy Tetala",
+          "Jayanna Hallur"
+        ],
+        "journalName": "International Journal For Multidisciplinary Research",
+        "abstractText": "Artificial Intelligence has now taken a full-fledged role in healthcare and has started driving innovations not only in diagnostics and treatment planning but also in patient monitoring and operational efficiency. This will enable complex medical data analysis, extracting patterns and insights that no human is capable of. However, most of these models are per se opaque-that is, the so-called \"black-box\" problem-there are still great challenges in areas such as transparency, trust, and ethical applications in a clinical setting. This lack of interpretability can stand in the way of acceptance or integration for AI technologies when issues of understanding and accountability are relevant. Explainable AI solves these problems by making real artificial intelligence decisions understand the decisions made to humans. XAI techniques offer well-understandable and interpretable explanations of the models with minimum degradations in performance. This review article explains in detail the critical role of XAI in healthcare, underpinning how this field can bring more transparency into AI applications. We explain some of the current methods of XAI: model-agnostic techniques like LIME and SHAP, interpretable models relating to decision trees and linear models, and visualization techniques like saliency maps and mechanisms of attention.",
+        "citationCount": 25,
+        "publicationYear": 2024
+      },
+      {
+        "id": "7be71d5e-8cc1-4301-b39b-4ec340726019",
+        "score": 0.9295476670961003,
+        "title": "Explainable Artificial Intelligence (XAI): Concepts and Challenges in Healthcare",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Tim Hulsen"
+        ],
+        "journalName": "AI",
+        "abstractText": "Artificial Intelligence (AI) describes computer systems able to perform tasks that normally require human intelligence, such as visual perception, speech recognition, decision-making, and language translation. Examples of AI techniques are machine learning, neural networks, and deep learning. AI can be applied in many different areas, such as econometrics, biometry, e-commerce, and the automotive industry. In recent years, AI has found its way into healthcare as well, helping doctors make better decisions (“clinical decision support”), localizing tumors in magnetic resonance images, reading and analyzing reports written by radiologists and pathologists, and much more. However, AI has one big risk: it can be perceived as a “black box”, limiting trust in its reliability, which is a very big issue in an area in which a decision can mean life or death. As a result, the term Explainable Artificial Intelligence (XAI) has been gaining momentum. XAI tries to ensure that AI algorithms (and the resulting decisions) can be understood by humans. In this narrative review, we will have a look at some central concepts in XAI, describe several challenges around XAI in healthcare, and discuss whether it can really help healthcare to advance, for example, by increasing understanding and trust. Finally, alternatives to increase trust in AI are discussed, as well as future research possibilities in the area of XAI.",
+        "citationCount": 428,
+        "publicationYear": 2023
+      },
+      {
+        "id": "8134a76e-7aba-4e9a-9e0d-6fa81a44f07c",
+        "score": 0.9250772140621693,
+        "title": "Designing an Interpretability-Based Model to Explain the Artificial Intelligence Algorithms in Healthcare",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Mohammad Ennab",
+          "Hamid Mcheick"
+        ],
+        "journalName": "Diagnostics",
+        "abstractText": "The lack of interpretability in artificial intelligence models (i.e., deep learning, machine learning, and rules-based) is an obstacle to their widespread adoption in the healthcare domain. The absence of understandability and transparency frequently leads to (i) inadequate accountability and (ii) a consequent reduction in the quality of the predictive results of the models. On the other hand, the existence of interpretability in the predictions of AI models will facilitate the understanding and trust of the clinicians in these complex models. The data protection regulations worldwide emphasize the relevance of the plausibility and verifiability of AI models' predictions. In response and to take a role in tackling this challenge, we designed the interpretability-based model with algorithms that achieve human-like reasoning abilities through statistical analysis of the datasets by calculating the relative weights of the variables of the features from the medical images and the patient symptoms. The relative weights represented the importance of the variables in predictive decision-making. In addition, the relative weights were used to find the positive and negative probabilities of having the disease, which indicated high fidelity explanations. Hence, the primary goal of our model is to shed light and give insights into the prediction process of the models, as well as to explain how the model predictions have resulted. Consequently, our model contributes by demonstrating accuracy. Furthermore, two experiments on COVID-19 datasets demonstrated the effectiveness and interpretability of the new model.",
+        "citationCount": 106,
+        "publicationYear": 2022
+      },
+      {
+        "id": "b3f3369e-32bf-420e-909f-1922f505d16f",
+        "score": 0.9223666011512999,
+        "title": "Case Study on Explainable Artificial Intelligence in Healthcare Diagnostics",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Muskan Jalan",
+          "Malhar Desai",
+          "Sunik Malik",
+          "Gurpreet Kaur Grewal"
+        ],
+        "journalName": "CRC Press eBooks",
+        "abstractText": "Artificial intelligence (AI) is defined as a computer system's ability to fulfill tasks that usually need human intelligence, such as image processing, decision-making, and speech recognition. Recent research has emerged AI in the field of healthcare and diagnostics by utilizing Machine Learning, Deep Learning and Neural Networking, however, certain limitations have rendered AI a “black box”. Explainable Artificial Intelligence (XAI) has emerged for dealing with the “black box” issue by rendering transparency in explanation, processing, and justification of inferences, thereby providing human understanding and transparency in the system. The goal of this chapter is to explore deep insight into XAI in terms of healthcare diagnostics. We have covered an introduction to XAI using case studies from the field of healthcare. Segregation of different sections is done based on different organs/tissues viz. brain, heart, lungs, and intestine. Using different XAI models, case studies related to the early diagnosis of Alzheimer's, CAD, pneumonia, and COVID-19 have been elaborated. Furthermore, we have discussed the limitations of XAI. Having the potential to predict health risks and providing early detection with preventive care for a better clinical outcome, XAI has emerged as an important milestone.",
+        "citationCount": 0,
+        "publicationYear": 2025
+      },
+      {
+        "id": "112c679f-558b-409c-bb9d-3e65a307c5dc",
+        "score": 0.9293216078365392,
+        "title": "A review of Explainable Artificial Intelligence in healthcare",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Zahra Sadeghi",
+          "Roohallah Alizadehsani",
+          "Mehmet Akif Çifçi",
+          "Samina Kausar",
+          "Rizwan Rehman",
+          "Priyakshi Mahanta",
+          "Pranjal Kumar Bora",
+          "Ammar K. Almasri",
+          "Rami S. Alkhawaldeh",
+          "Sadiq Hussain",
+          "Bilal Alataş",
+          "Afshin Shoeibi",
+          "Hossein Moosaei",
+          "Milan Hladík",
+          "Saeid Nahavandi",
+          "Pãnos M. Pardalos"
+        ],
+        "journalName": "Computers & Electrical Engineering",
+        "abstractText": "Explainable Artificial Intelligence (XAI) encompasses the strategies and methodologies used in constructing AI systems that enable end-users to comprehend and interpret the outputs and predictions made by AI models. The increasing deployment of opaque AI applications in high-stakes fields, particularly healthcare, has amplified the need for clarity and explainability. This stems from the potential high-impact consequences of erroneous AI predictions in such critical sectors. The effective integration of AI models in healthcare hinges on the capacity of these models to be both explainable and interpretable. Gaining the trust of healthcare professionals necessitates AI applications to be transparent about their decision-making processes and underlying logic. Our paper conducts a systematic review of the various facets and challenges of XAI within the healthcare realm. It aims to dissect a range of XAI methodologies and their applications in healthcare, categorizing them into six distinct groups: feature-oriented methods, global methods, concept models, surrogate models, local pixel-based methods, and human-centric approaches. Specifically, this study focuses on the significance of XAI in addressing healthcare-related challenges, underscoring its vital role in safety-critical scenarios. Our objective is to provide an exhaustive exploration of XAI's applications in healthcare, alongside an analysis of relevant experimental outcomes, thereby fostering a holistic understanding of XAI's role and potential in this critical domain.",
+        "citationCount": 939,
+        "publicationYear": 2024
+      },
+      {
+        "id": "0c456214-21b7-4b59-994c-cda90cf7c38d",
+        "score": 0.9291893963877258,
+        "title": "Explainable Artificial Intelligence in Healthcare: Techniques, Applications and Challenges",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Narayanan Booshanan",
+          "L N Manchenko M"
+        ],
+        "journalName": "International Conference on Responsible, Generative and Explainable AI (ResGenXAI)",
+        "abstractText": "Artificial Intelligence (AI) will transform the healthcare sector through technical revamping of patients monitoring, medication development, and diagnosis. The development of AI is however stunted by the fact that the models lack transparency in its decision making commonly referred to as the black box. An example of such an antagonism has seen the development of the Explainable Artificial Intelligence (XAI), which are designed to fill in the gap between interpretability and the distinguished outcomes of XAI especially to the medical practitioners. The paper justifies why there is a necessity to apply XAI to healthcare with references to the application of XAI to advance trust, accountability and adherence to ethical and legal principles. We discussed some of the largest-sized XAI methods, Viz., Grad-CAM, SHAP, LIME, and Decision Trees, how they are functioning in oncology, radiology, pathology and emergency care. We also discuss how such things are implemented as the criteria of evaluation, accuracy/interpretability trade-offs, and privacy data. As per case articles and cross-reading, we provide collaborative solutions where we bring together the designers of AI and clinicians to make sure that there is ethical and clinically viable integration of XAI.",
+        "citationCount": 1,
+        "publicationYear": 2025
+      },
+      {
+        "id": "d46b375d-bd37-4fb0-b057-a4becf8dda45",
+        "score": 0.9242697556634547,
+        "title": "Explainable Artificial Intelligence in Healthcare",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Sakshi",
+          "Gunjan Verma"
+        ],
+        "journalName": "Wiley eBooks",
+        "abstractText": "This chapter explores the growing importance of Explainable Artificial Intelligence (XAI) in healthcare, focusing on its role in enhancing transparency and fostering trust in AI-powered medical tools. As AI increasingly impacts diagnostics, treatment planning, and patient outcomes, the ability to understand and interpret AI decisions is critical. The chapter highlights various XAI methodologies that make complex models, such as deep learning, more interpretable for clinicians, patients, and stakeholders. It also examines real-world examples where XAI has improved clarity in AI-driven healthcare applications, ensuring that AI systems are not only accurate but also offer clear explanations behind their decisions. Ethical considerations, including the need for fairness, accountability, and patient safety, are discussed in detail, alongside the challenges of implementing XAI in clinical environments. By addressing these issues, this chapter underscores the transformative potential of XAI in building trust and ensuring responsible AI use in healthcare, while maintaining human oversight and ethical responsibility.",
+        "citationCount": 5,
+        "publicationYear": 2025
+      },
+      {
+        "id": "a1ee98b9-8d7f-44d1-853e-e52474b0799a",
+        "score": 0.9271773620767509,
+        "title": "A Review on Explainable Artificial Intelligence for Healthcare: Why, How, and When?",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Subrato Bharati",
+          "Md. Rubaiyat Hossain Mondal",
+          "Prajoy Podder"
+        ],
+        "journalName": "IEEE Transactions on Artificial Intelligence",
+        "abstractText": "Artificial intelligence (AI) models are increasingly finding applications in the field of medicine. Concerns have been raised about the explainability of the decisions that are made by these AI models. In this article, we give a systematic analysis of explainable artificial intelligence (XAI), with a primary focus on models that are currently being used in the field of healthcare. The literature search is conducted following the preferred reporting items for systematic reviews and meta-analyses standards for relevant work published from 1 January 2012 to 2 February 2022. The review analyzes the prevailing trends in XAI and lays out the major directions in which research is headed. We investigate the why, how, and when of the uses of these XAI models and their implications. We present a comprehensive examination of XAI methodologies as well as an explanation of how a trustworthy AI can be derived from describing AI models for healthcare fields. The discussion of this work will contribute to the formalization of the XAI field.",
+        "citationCount": 323,
+        "publicationYear": 2023
+      },
+      {
+        "id": "dcf79a4d-9168-48b9-a7ce-245f7064e495",
+        "score": 0.922775681417705,
+        "title": "Explainable Artificial Intelligence Techniques in Healthcare Applications",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Hareem Ayesha",
+          "Sajid Iqbal",
+          "Mehreen Tariq",
+          "Abdullah A. Alaulamie",
+          "Aiesha Ahmad"
+        ],
+        "journalName": "Auerbach Publications eBooks",
+        "abstractText": "Artificial intelligence (AI) techniques such as deep learning, image processing (IP), expert systems, and neural networks are being witnessed in revolutionizing healthcare industry by solving several complex healthcare problems. This includes but not limited to disease prediction, segmentation, classification, diagnosis, and prognosis using different imaging modalities. The reasons why AI is giving good performance in these complex medical imaging tasks are the availability of high volumetric databases, high computing power, and constantly improving methodologies. Extensive literature about usage of AI methods in healthcare has been presented by research community. Despite giving outstanding results in terms of prediction and decision-making in medical industry, these computer-aided diagnosis systems have not achieved substantial real-world clinical deployment. Reason behind their moderate adoption in clinics is that AI systems, especially deep learning-based deep neural networks, are nonlinear in structure and have billions of parameters. This makes it almost impossible to know why these systems are making such crucial and life-changing decision in diagnosis. This nontransparency further raises the issue for patients, practitioners, and other stakeholders because entrusting a system which cannot explain its decision-making process presents apparent dangers. Here comes explainable artificial intelligence (XAI) to address these issues and make AI models more transparent. XAI techniques aim to produce more explainable diagnosis while preserving high accuracy level. XAI interpretability methods help in understanding the internal working principles of AI model which assist in developing the trust in model's prediction and accelerate the computer-aided diagnosis.",
+        "citationCount": 2,
+        "publicationYear": 2025
+      },
+      {
+        "id": "827bd259-8d6d-416b-8fd6-3d039cbc0f69",
+        "score": 0.9160094165746141,
+        "title": "Explainable Artificial Intelligence in Healthcare Decision-Making: Ethical Justice, Clinical Trust, and Human-Centered Interpretability",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Elena Marovic"
+        ],
+        "journalName": "Ethiopian International Journal of Multidisciplinary Research",
+        "abstractText": "Explainable Artificial Intelligence (XAI) has emerged as a foundational requirement for the responsible deployment of machine learning systems in healthcare. While predictive accuracy has historically dominated the evaluation of medical AI, recent scholarship emphasizes that transparency, interpretability, fairness, and trustworthiness are equally critical for real-world clinical adoption. This research article presents an extensive theoretical and analytical examination of explainable artificial intelligence in healthcare decision-making, drawing strictly from established academic literature. The study integrates perspectives from algorithmic justice, clinical machine learning, human–computer interaction, and medical ethics to explore how explainability reshapes the relationship between clinicians, patients, and intelligent systems. Through a qualitative synthesis of prior empirical and conceptual studies, this article investigates how opaque models influence perceptions of fairness, accountability, and legitimacy, particularly in high-stakes medical contexts. The methodology relies on structured interpretive analysis of peer-reviewed research, focusing on intelligible model design, explainability frameworks, bias mitigation, system causability, and clinical workflow integration. The results highlight that explainability is not a singular technical feature but a socio-technical property shaped by context, user expertise, and institutional norms. The discussion critically evaluates limitations of current XAI approaches, including cognitive overload, false transparency, and ethical trade-offs between performance and interpretability. The article concludes by positioning explainable AI as a moral, epistemic, and clinical necessity, arguing that sustainable medical AI must prioritize human understanding alongside algorithmic capability. This work contributes a comprehensive, theory-driven foundation for future research and policy development in explainable healthcare AI.",
+        "citationCount": 0,
+        "publicationYear": 2025
+      }
+    ],
+    "yearFrom": 2019,
+    "yearTo": 2025,
+    "selectedPaperIds": [],
+    "evidenceMode": "hybrid",
+    "createdAt": "2026-12-06T04:57:15.454Z",
+    "updatedAt": "2026-12-06T04:57:51.416Z"
+  },
+  "gaps": [
+    {
+      "id": "ac1e9d73-0306-4293-9e52-9db276447f1e",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "explainable artificial intelligence in healthcare",
+      "normalizedTopic": "explainable artificial intelligence in healthcare",
+      "title": "Empirical Evaluation of Cognitive Load and Workflow Efficiency in XAI-Integrated Clinical Decision Support",
+      "description": "While existing reviews (C1, C2, C3) identify the need for XAI in clinical practice, they lack empirical data on the impact of specific XAI interface designs on clinician cognitive load and workflow efficiency in time-constrained environments.",
+      "rationale": "Papers C1, C2, and C3 provide theoretical frameworks and reviews of XAI methods but do not report empirical studies measuring the specific impact of XAI integration on clinical workflow duration or cognitive burden.",
+      "supportingPaperIds": [
+        "b8784bbd-62b6-48e6-b32e-43843999c33a",
+        "0c456214-21b7-4b59-994c-cda90cf7c38d",
+        "dcf79a4d-9168-48b9-a7ce-245f7064e495"
+      ],
+      "supportingPapers": [
+        {
+          "id": "b8784bbd-62b6-48e6-b32e-43843999c33a",
+          "title": "Explainable Artificial Intelligence (XAI) in Healthcare: Enhancing Transparency and Trust",
+          "publicationYear": 2024,
+          "journalName": "International Journal For Multidisciplinary Research",
+          "citationCount": 25
+        },
+        {
+          "id": "0c456214-21b7-4b59-994c-cda90cf7c38d",
+          "title": "Explainable Artificial Intelligence in Healthcare: Techniques, Applications and Challenges",
+          "publicationYear": 2025,
+          "journalName": "International Conference on Responsible, Generative and Explainable AI (ResGenXAI)",
+          "citationCount": 1
+        },
+        {
+          "id": "dcf79a4d-9168-48b9-a7ce-245f7064e495",
+          "title": "Explainable Artificial Intelligence Techniques in Healthcare Applications",
+          "publicationYear": 2025,
+          "journalName": "Auerbach Publications eBooks",
+          "citationCount": 2
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [
+        "c8bbde2f-525c-4457-9c29-39ae0cf6663b",
+        "4939f7a4-c981-4c41-b27e-d36e86cbe1c3",
+        "70238579-3feb-47ba-88ad-af7e0b31b9a8"
+      ],
+      "possibleCounterPapers": [
+        {
+          "id": "c8bbde2f-525c-4457-9c29-39ae0cf6663b",
+          "title": "EXPLAINABLE ARTIFICIAL INTELLIGENCE IN HEALTHCARE: FROM ALGORITHMIC TRANSPARENCY TO TRUST AND SOCIAL ACCEPTANCE IN CLINICAL PRACTICE",
+          "publicationYear": 2026,
+          "journalName": "International Journal of Innovative Technologies in Social Science",
+          "citationCount": 2
+        },
+        {
+          "id": "4939f7a4-c981-4c41-b27e-d36e86cbe1c3",
+          "title": "Explainable Artificial Intelligence (XAI): Methods, Challenges, and Applications in Healthcare",
+          "publicationYear": 2026,
+          "journalName": "International Journal of Computing and Artificial Intelligence",
+          "citationCount": 0
+        },
+        {
+          "id": "70238579-3feb-47ba-88ad-af7e0b31b9a8",
+          "title": "Explainable Artificial Intelligence in Healthcare: Current Landscape, Challenges, and Future Directions",
+          "publicationYear": 2026,
+          "journalName": "Health Science Reports",
+          "citationCount": 27
+        }
+      ],
+      "evidencePaperIds": [
+        "b8784bbd-62b6-48e6-b32e-43843999c33a",
+        "7be71d5e-8cc1-4301-b39b-4ec340726019",
+        "8134a76e-7aba-4e9a-9e0d-6fa81a44f07c",
+        "b3f3369e-32bf-420e-909f-1922f505d16f",
+        "112c679f-558b-409c-bb9d-3e65a307c5dc",
+        "0c456214-21b7-4b59-994c-cda90cf7c38d",
+        "d46b375d-bd37-4fb0-b057-a4becf8dda45",
+        "a1ee98b9-8d7f-44d1-853e-e52474b0799a",
+        "dcf79a4d-9168-48b9-a7ce-245f7064e495",
+        "827bd259-8d6d-416b-8fd6-3d039cbc0f69"
+      ],
+      "evidencePapers": [
+        {
+          "id": "b8784bbd-62b6-48e6-b32e-43843999c33a",
+          "title": "Explainable Artificial Intelligence (XAI) in Healthcare: Enhancing Transparency and Trust",
+          "publicationYear": 2024,
+          "journalName": "International Journal For Multidisciplinary Research",
+          "citationCount": 25
+        },
+        {
+          "id": "7be71d5e-8cc1-4301-b39b-4ec340726019",
+          "title": "Explainable Artificial Intelligence (XAI): Concepts and Challenges in Healthcare",
+          "publicationYear": 2023,
+          "journalName": "AI",
+          "citationCount": 428
+        },
+        {
+          "id": "8134a76e-7aba-4e9a-9e0d-6fa81a44f07c",
+          "title": "Designing an Interpretability-Based Model to Explain the Artificial Intelligence Algorithms in Healthcare",
+          "publicationYear": 2022,
+          "journalName": "Diagnostics",
+          "citationCount": 106
+        },
+        {
+          "id": "b3f3369e-32bf-420e-909f-1922f505d16f",
+          "title": "Case Study on Explainable Artificial Intelligence in Healthcare Diagnostics",
+          "publicationYear": 2025,
+          "journalName": "CRC Press eBooks",
+          "citationCount": 0
+        },
+        {
+          "id": "112c679f-558b-409c-bb9d-3e65a307c5dc",
+          "title": "A review of Explainable Artificial Intelligence in healthcare",
+          "publicationYear": 2024,
+          "journalName": "Computers & Electrical Engineering",
+          "citationCount": 939
+        },
+        {
+          "id": "0c456214-21b7-4b59-994c-cda90cf7c38d",
+          "title": "Explainable Artificial Intelligence in Healthcare: Techniques, Applications and Challenges",
+          "publicationYear": 2025,
+          "journalName": "International Conference on Responsible, Generative and Explainable AI (ResGenXAI)",
+          "citationCount": 1
+        },
+        {
+          "id": "d46b375d-bd37-4fb0-b057-a4becf8dda45",
+          "title": "Explainable Artificial Intelligence in Healthcare",
+          "publicationYear": 2025,
+          "journalName": "Wiley eBooks",
+          "citationCount": 5
+        },
+        {
+          "id": "a1ee98b9-8d7f-44d1-853e-e52474b0799a",
+          "title": "A Review on Explainable Artificial Intelligence for Healthcare: Why, How, and When?",
+          "publicationYear": 2023,
+          "journalName": "IEEE Transactions on Artificial Intelligence",
+          "citationCount": 323
+        },
+        {
+          "id": "dcf79a4d-9168-48b9-a7ce-245f7064e495",
+          "title": "Explainable Artificial Intelligence Techniques in Healthcare Applications",
+          "publicationYear": 2025,
+          "journalName": "Auerbach Publications eBooks",
+          "citationCount": 2
+        },
+        {
+          "id": "827bd259-8d6d-416b-8fd6-3d039cbc0f69",
+          "title": "Explainable Artificial Intelligence in Healthcare Decision-Making: Ethical Justice, Clinical Trust, and Human-Centered Interpretability",
+          "publicationYear": 2025,
+          "journalName": "Ethiopian International Journal of Multidisciplinary Research",
+          "citationCount": 0
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refined",
+        "counterCount": 3,
+        "globalWellCovered": false
+      },
+      "refinement": {
+        "action": "narrow",
+        "reason": "",
+        "original": {
+          "title": "Integration of XAI in Real-Time Clinical Workflows",
+          "description": "The literature focuses on the 'black box' problem and theoretical interpretability, but provides little evidence on the practical integration of XAI tools into existing, time-constrained clinical workflows."
+        },
+        "counterCount": 3,
+        "promptVersion": "gap-refine-v1"
+      },
+      "source": "standalone",
+      "analysisId": "9a0c01d7-72eb-4ef6-82bc-b78ab33f2472",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:57:51.412Z",
+      "probe": {
+        "topicA": "Explainable Artificial Intelligence",
+        "topicB": "clinical decision-making",
+        "yearFrom": 2022,
+        "yearTo": 2025
+      },
+      "intersectionCount": 10,
+      "parentCounts": {
+        "a": 45,
+        "b": 13
+      },
+      "parentTrend": {
+        "topic": "Explainable Artificial Intelligence",
+        "growthRatePct": 55.4,
+        "cagrPct": 55.4,
+        "slope": 3.9
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.5652173913043478,
+        "ratio": 17.692307692307693,
+        "pValue": 0.9999999999719057,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 1035,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "How does the presentation format of XAI explanations affect clinician decision-making time and cognitive load in high-acuity clinical settings?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "context": "high-acuity clinical settings",
+        "outcome": "cognitive load and workflow duration",
+        "population": "clinicians",
+        "intervention": "XAI explanation interfaces"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "be12e8ec-0749-4f5d-9bbf-63dc1ff7015c",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "explainable artificial intelligence in healthcare",
+      "normalizedTopic": "explainable artificial intelligence in healthcare",
+      "title": "Absence of Standardized Metrics for Ethical Justice in XAI",
+      "description": "Although ethical justice is identified as a requirement for XAI in healthcare, the literature lacks a consensus on quantitative metrics to measure fairness and bias mitigation within interpretable models.",
+      "rationale": "Paper [10] identifies ethical justice as a foundational requirement, but the corpus lacks specific methodologies or benchmarks to evaluate whether XAI techniques actually reduce algorithmic bias in clinical settings.",
+      "supportingPaperIds": [
+        "8134a76e-7aba-4e9a-9e0d-6fa81a44f07c",
+        "827bd259-8d6d-416b-8fd6-3d039cbc0f69"
+      ],
+      "supportingPapers": [
+        {
+          "id": "8134a76e-7aba-4e9a-9e0d-6fa81a44f07c",
+          "title": "Designing an Interpretability-Based Model to Explain the Artificial Intelligence Algorithms in Healthcare",
+          "publicationYear": 2022,
+          "journalName": "Diagnostics",
+          "citationCount": 106
+        },
+        {
+          "id": "827bd259-8d6d-416b-8fd6-3d039cbc0f69",
+          "title": "Explainable Artificial Intelligence in Healthcare Decision-Making: Ethical Justice, Clinical Trust, and Human-Centered Interpretability",
+          "publicationYear": 2025,
+          "journalName": "Ethiopian International Journal of Multidisciplinary Research",
+          "citationCount": 0
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "b8784bbd-62b6-48e6-b32e-43843999c33a",
+        "7be71d5e-8cc1-4301-b39b-4ec340726019",
+        "8134a76e-7aba-4e9a-9e0d-6fa81a44f07c",
+        "b3f3369e-32bf-420e-909f-1922f505d16f",
+        "112c679f-558b-409c-bb9d-3e65a307c5dc",
+        "0c456214-21b7-4b59-994c-cda90cf7c38d",
+        "d46b375d-bd37-4fb0-b057-a4becf8dda45",
+        "a1ee98b9-8d7f-44d1-853e-e52474b0799a",
+        "dcf79a4d-9168-48b9-a7ce-245f7064e495",
+        "827bd259-8d6d-416b-8fd6-3d039cbc0f69"
+      ],
+      "evidencePapers": [
+        {
+          "id": "b8784bbd-62b6-48e6-b32e-43843999c33a",
+          "title": "Explainable Artificial Intelligence (XAI) in Healthcare: Enhancing Transparency and Trust",
+          "publicationYear": 2024,
+          "journalName": "International Journal For Multidisciplinary Research",
+          "citationCount": 25
+        },
+        {
+          "id": "7be71d5e-8cc1-4301-b39b-4ec340726019",
+          "title": "Explainable Artificial Intelligence (XAI): Concepts and Challenges in Healthcare",
+          "publicationYear": 2023,
+          "journalName": "AI",
+          "citationCount": 428
+        },
+        {
+          "id": "8134a76e-7aba-4e9a-9e0d-6fa81a44f07c",
+          "title": "Designing an Interpretability-Based Model to Explain the Artificial Intelligence Algorithms in Healthcare",
+          "publicationYear": 2022,
+          "journalName": "Diagnostics",
+          "citationCount": 106
+        },
+        {
+          "id": "b3f3369e-32bf-420e-909f-1922f505d16f",
+          "title": "Case Study on Explainable Artificial Intelligence in Healthcare Diagnostics",
+          "publicationYear": 2025,
+          "journalName": "CRC Press eBooks",
+          "citationCount": 0
+        },
+        {
+          "id": "112c679f-558b-409c-bb9d-3e65a307c5dc",
+          "title": "A review of Explainable Artificial Intelligence in healthcare",
+          "publicationYear": 2024,
+          "journalName": "Computers & Electrical Engineering",
+          "citationCount": 939
+        },
+        {
+          "id": "0c456214-21b7-4b59-994c-cda90cf7c38d",
+          "title": "Explainable Artificial Intelligence in Healthcare: Techniques, Applications and Challenges",
+          "publicationYear": 2025,
+          "journalName": "International Conference on Responsible, Generative and Explainable AI (ResGenXAI)",
+          "citationCount": 1
+        },
+        {
+          "id": "d46b375d-bd37-4fb0-b057-a4becf8dda45",
+          "title": "Explainable Artificial Intelligence in Healthcare",
+          "publicationYear": 2025,
+          "journalName": "Wiley eBooks",
+          "citationCount": 5
+        },
+        {
+          "id": "a1ee98b9-8d7f-44d1-853e-e52474b0799a",
+          "title": "A Review on Explainable Artificial Intelligence for Healthcare: Why, How, and When?",
+          "publicationYear": 2023,
+          "journalName": "IEEE Transactions on Artificial Intelligence",
+          "citationCount": 323
+        },
+        {
+          "id": "dcf79a4d-9168-48b9-a7ce-245f7064e495",
+          "title": "Explainable Artificial Intelligence Techniques in Healthcare Applications",
+          "publicationYear": 2025,
+          "journalName": "Auerbach Publications eBooks",
+          "citationCount": 2
+        },
+        {
+          "id": "827bd259-8d6d-416b-8fd6-3d039cbc0f69",
+          "title": "Explainable Artificial Intelligence in Healthcare Decision-Making: Ethical Justice, Clinical Trust, and Human-Centered Interpretability",
+          "publicationYear": 2025,
+          "journalName": "Ethiopian International Journal of Multidisciplinary Research",
+          "citationCount": 0
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "9a0c01d7-72eb-4ef6-82bc-b78ab33f2472",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:57:51.409Z",
+      "probe": {
+        "topicA": "Explainable Artificial Intelligence",
+        "topicB": "ethical justice",
+        "yearFrom": 2022,
+        "yearTo": 2025
+      },
+      "intersectionCount": 1,
+      "parentCounts": {
+        "a": 45,
+        "b": 2
+      },
+      "parentTrend": {
+        "topic": "ethical justice",
+        "growthRatePct": 100,
+        "cagrPct": null,
+        "slope": 0.2
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.08695652173913043,
+        "ratio": 11.5,
+        "pValue": 0.99643146959292,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 1035,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Do standardized fairness metrics in XAI models significantly reduce diagnostic bias compared to non-interpretable models in diverse patient populations?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "diagnostic bias",
+        "comparison": "non-interpretable models",
+        "population": "diverse patient populations",
+        "intervention": "standardized fairness metrics in XAI"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "5dd91e08-1d47-428c-90ba-08468213d0f5",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "explainable artificial intelligence in healthcare",
+      "normalizedTopic": "explainable artificial intelligence in healthcare",
+      "title": "Lack of Empirical Validation for Patient-Centric Interpretability",
+      "description": "While current literature emphasizes the need for clinician trust and transparency, there is a notable absence of empirical studies evaluating how XAI outputs specifically influence patient-level understanding and shared decision-making processes.",
+      "rationale": "Papers [1, 3, 7, 10] focus heavily on clinician trust and technical interpretability, but fail to provide evidence or frameworks for how patients interpret these explanations in a clinical encounter.",
+      "supportingPaperIds": [
+        "b8784bbd-62b6-48e6-b32e-43843999c33a",
+        "8134a76e-7aba-4e9a-9e0d-6fa81a44f07c",
+        "d46b375d-bd37-4fb0-b057-a4becf8dda45",
+        "827bd259-8d6d-416b-8fd6-3d039cbc0f69"
+      ],
+      "supportingPapers": [
+        {
+          "id": "b8784bbd-62b6-48e6-b32e-43843999c33a",
+          "title": "Explainable Artificial Intelligence (XAI) in Healthcare: Enhancing Transparency and Trust",
+          "publicationYear": 2024,
+          "journalName": "International Journal For Multidisciplinary Research",
+          "citationCount": 25
+        },
+        {
+          "id": "8134a76e-7aba-4e9a-9e0d-6fa81a44f07c",
+          "title": "Designing an Interpretability-Based Model to Explain the Artificial Intelligence Algorithms in Healthcare",
+          "publicationYear": 2022,
+          "journalName": "Diagnostics",
+          "citationCount": 106
+        },
+        {
+          "id": "d46b375d-bd37-4fb0-b057-a4becf8dda45",
+          "title": "Explainable Artificial Intelligence in Healthcare",
+          "publicationYear": 2025,
+          "journalName": "Wiley eBooks",
+          "citationCount": 5
+        },
+        {
+          "id": "827bd259-8d6d-416b-8fd6-3d039cbc0f69",
+          "title": "Explainable Artificial Intelligence in Healthcare Decision-Making: Ethical Justice, Clinical Trust, and Human-Centered Interpretability",
+          "publicationYear": 2025,
+          "journalName": "Ethiopian International Journal of Multidisciplinary Research",
+          "citationCount": 0
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [
+        "c8bbde2f-525c-4457-9c29-39ae0cf6663b",
+        "4939f7a4-c981-4c41-b27e-d36e86cbe1c3",
+        "4c179132-1488-47df-919f-20a42195918a"
+      ],
+      "possibleCounterPapers": [
+        {
+          "id": "c8bbde2f-525c-4457-9c29-39ae0cf6663b",
+          "title": "EXPLAINABLE ARTIFICIAL INTELLIGENCE IN HEALTHCARE: FROM ALGORITHMIC TRANSPARENCY TO TRUST AND SOCIAL ACCEPTANCE IN CLINICAL PRACTICE",
+          "publicationYear": 2026,
+          "journalName": "International Journal of Innovative Technologies in Social Science",
+          "citationCount": 2
+        },
+        {
+          "id": "4939f7a4-c981-4c41-b27e-d36e86cbe1c3",
+          "title": "Explainable Artificial Intelligence (XAI): Methods, Challenges, and Applications in Healthcare",
+          "publicationYear": 2026,
+          "journalName": "International Journal of Computing and Artificial Intelligence",
+          "citationCount": 0
+        },
+        {
+          "id": "4c179132-1488-47df-919f-20a42195918a",
+          "title": "A Comprehensive Review of Artificial Intelligence in Healthcare: Emphasizing the Need for Explainability in Patient-Centric Applications",
+          "publicationYear": 2026,
+          "journalName": "International Journal of Fuzzy Logic and Intelligent Systems",
+          "citationCount": 0
+        }
+      ],
+      "evidencePaperIds": [
+        "b8784bbd-62b6-48e6-b32e-43843999c33a",
+        "7be71d5e-8cc1-4301-b39b-4ec340726019",
+        "8134a76e-7aba-4e9a-9e0d-6fa81a44f07c",
+        "b3f3369e-32bf-420e-909f-1922f505d16f",
+        "112c679f-558b-409c-bb9d-3e65a307c5dc",
+        "0c456214-21b7-4b59-994c-cda90cf7c38d",
+        "d46b375d-bd37-4fb0-b057-a4becf8dda45",
+        "a1ee98b9-8d7f-44d1-853e-e52474b0799a",
+        "dcf79a4d-9168-48b9-a7ce-245f7064e495",
+        "827bd259-8d6d-416b-8fd6-3d039cbc0f69"
+      ],
+      "evidencePapers": [
+        {
+          "id": "b8784bbd-62b6-48e6-b32e-43843999c33a",
+          "title": "Explainable Artificial Intelligence (XAI) in Healthcare: Enhancing Transparency and Trust",
+          "publicationYear": 2024,
+          "journalName": "International Journal For Multidisciplinary Research",
+          "citationCount": 25
+        },
+        {
+          "id": "7be71d5e-8cc1-4301-b39b-4ec340726019",
+          "title": "Explainable Artificial Intelligence (XAI): Concepts and Challenges in Healthcare",
+          "publicationYear": 2023,
+          "journalName": "AI",
+          "citationCount": 428
+        },
+        {
+          "id": "8134a76e-7aba-4e9a-9e0d-6fa81a44f07c",
+          "title": "Designing an Interpretability-Based Model to Explain the Artificial Intelligence Algorithms in Healthcare",
+          "publicationYear": 2022,
+          "journalName": "Diagnostics",
+          "citationCount": 106
+        },
+        {
+          "id": "b3f3369e-32bf-420e-909f-1922f505d16f",
+          "title": "Case Study on Explainable Artificial Intelligence in Healthcare Diagnostics",
+          "publicationYear": 2025,
+          "journalName": "CRC Press eBooks",
+          "citationCount": 0
+        },
+        {
+          "id": "112c679f-558b-409c-bb9d-3e65a307c5dc",
+          "title": "A review of Explainable Artificial Intelligence in healthcare",
+          "publicationYear": 2024,
+          "journalName": "Computers & Electrical Engineering",
+          "citationCount": 939
+        },
+        {
+          "id": "0c456214-21b7-4b59-994c-cda90cf7c38d",
+          "title": "Explainable Artificial Intelligence in Healthcare: Techniques, Applications and Challenges",
+          "publicationYear": 2025,
+          "journalName": "International Conference on Responsible, Generative and Explainable AI (ResGenXAI)",
+          "citationCount": 1
+        },
+        {
+          "id": "d46b375d-bd37-4fb0-b057-a4becf8dda45",
+          "title": "Explainable Artificial Intelligence in Healthcare",
+          "publicationYear": 2025,
+          "journalName": "Wiley eBooks",
+          "citationCount": 5
+        },
+        {
+          "id": "a1ee98b9-8d7f-44d1-853e-e52474b0799a",
+          "title": "A Review on Explainable Artificial Intelligence for Healthcare: Why, How, and When?",
+          "publicationYear": 2023,
+          "journalName": "IEEE Transactions on Artificial Intelligence",
+          "citationCount": 323
+        },
+        {
+          "id": "dcf79a4d-9168-48b9-a7ce-245f7064e495",
+          "title": "Explainable Artificial Intelligence Techniques in Healthcare Applications",
+          "publicationYear": 2025,
+          "journalName": "Auerbach Publications eBooks",
+          "citationCount": 2
+        },
+        {
+          "id": "827bd259-8d6d-416b-8fd6-3d039cbc0f69",
+          "title": "Explainable Artificial Intelligence in Healthcare Decision-Making: Ethical Justice, Clinical Trust, and Human-Centered Interpretability",
+          "publicationYear": 2025,
+          "journalName": "Ethiopian International Journal of Multidisciplinary Research",
+          "citationCount": 0
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 3,
+        "globalWellCovered": false
+      },
+      "refinement": {
+        "action": "keep",
+        "reason": "While the papers acknowledge the importance of patient-centric XAI, they are narrative or systematic reviews that synthesize existing literature rather than providing the requested empirical validation or experimental evidence of patient-level understanding.",
+        "counterCount": 3,
+        "promptVersion": "gap-refine-v1"
+      },
+      "source": "standalone",
+      "analysisId": "9a0c01d7-72eb-4ef6-82bc-b78ab33f2472",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:57:51.400Z",
+      "probe": {
+        "topicA": "Explainable Artificial Intelligence",
+        "topicB": "patients",
+        "yearFrom": 2022,
+        "yearTo": 2025
+      },
+      "intersectionCount": 20,
+      "parentCounts": {
+        "a": 45,
+        "b": 32
+      },
+      "parentTrend": {
+        "topic": "patients",
+        "growthRatePct": 71,
+        "cagrPct": 71,
+        "slope": 4.2
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 1.391304347826087,
+        "ratio": 14.375,
+        "pValue": 1,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 1035,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does the provision of XAI-generated explanations improve patient comprehension of treatment plans compared to standard clinical communication?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "patient comprehension of treatment plans",
+        "comparison": "standard clinical communication",
+        "population": "patients",
+        "intervention": "XAI-generated explanations"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    }
+  ]
+}

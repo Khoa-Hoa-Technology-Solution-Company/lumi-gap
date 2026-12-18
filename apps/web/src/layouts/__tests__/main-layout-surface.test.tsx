@@ -21,8 +21,10 @@ function render(path: string) {
   return renderToStaticMarkup(<StaticRouter location={path}><MainLayout /></StaticRouter>);
 }
 
-function communityLink(markup: string) {
-  return markup.match(/<a[^>]*href="\/forum"[^>]*>Community<\/a>/)?.[0] ?? "";
+/** The current sidebar link(s) in the server-rendered shell. */
+function currentLinks(markup: string) {
+  const sidebar = markup.match(/<aside[\s\S]*?<\/aside>/)?.[0] ?? "";
+  return [...sidebar.matchAll(/<a[^>]*aria-current="page"[^>]*href="([^"]+)"|<a[^>]*href="([^"]+)"[^>]*aria-current="page"/g)].map((match) => match[1] ?? match[2]);
 }
 
 describe("Community area shell", () => {
@@ -37,7 +39,7 @@ describe("Community area shell", () => {
     expect(community).toContain("lumi-surface");
     expect(community).not.toContain("forum-app-shell");
     expect(community).not.toContain("forum-app-header");
-    expect(community).toContain("container mx-auto");
+    expect(community).toContain("lumi-app-content mx-auto");
     expect(community).toContain("<footer");
     expect(community).not.toContain("bg-slate-50");
   });
@@ -46,30 +48,31 @@ describe("Community area shell", () => {
     for (const path of ["/trends", "/docs", "/lecturers", "/communities-archive"]) {
       const markup = render(path);
       expect(markup, path).not.toContain("lumi-surface");
-      expect(markup, path).toContain("bg-slate-50");
+      expect(markup, path).toContain("lumi-glass-canvas");
     }
   });
 
-  it("highlights the Community menu on forum and community pages only", () => {
-    for (const path of ["/forum", "/forum/categories", "/communities", "/communities/new", "/communities/data-science"]) {
-      const link = communityLink(render(path));
-      expect(link, path).toContain('aria-current="page"');
-      expect(link, path).toContain("bg-muted");
-    }
-    const other = communityLink(render("/trends"));
-    expect(other).not.toContain("aria-current");
-    expect(other).not.toContain("bg-muted text-primary");
+  it("highlights the matching Community item on forum and community pages only", () => {
+    for (const path of ["/forum", "/forum/categories", "/u/x/activity"]) expect(currentLinks(render(path)), path).toEqual(["/forum"]);
+    for (const path of ["/communities", "/communities/new", "/communities/data-science"]) expect(currentLinks(render(path)), path).toEqual(["/communities"]);
+    expect(currentLinks(render("/trends"))).toEqual(["/trends"]);
   });
 
   it("restyles the footer only on community pages", () => {
     const footer = (path: string) => render(path).match(/<footer class="[^"]*"/)?.[0] ?? "";
     expect(footer("/communities")).toContain("font-sans");
     expect(footer("/communities")).toContain("dark:bg-[var(--lumi-surface)]");
-    expect(footer("/communities")).not.toContain("#0f0f11");
+    expect(footer("/communities")).not.toContain("lumi-app-footer");
     for (const path of ["/trends", "/docs", "/lecturers"]) {
-      expect(footer(path), path).toContain("dark:bg-[#0f0f11]");
+      expect(footer(path), path).toContain("lumi-app-footer");
       expect(footer(path), path).not.toContain("font-sans");
       expect(footer(path), path).not.toContain("--lumi-surface");
     }
+  });
+
+  it("links the footer only to pages that exist", () => {
+    const footer = render("/trends").match(/<footer[\s\S]*<\/footer>/)?.[0] ?? "";
+    expect(footer).toContain('href="/docs"');
+    expect(footer).not.toMatch(/href="#"/);
   });
 });

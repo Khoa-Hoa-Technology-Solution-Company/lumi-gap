@@ -1,0 +1,127 @@
+.writing-pdf-stage {
+  position: relative;
+  display: inline-block;
+  margin: 0 auto;
+  line-height: 0;
+}
+
+.writing-pdf-stage.is-pin-mode {
+  cursor: crosshair;
+}
+
+.writing-pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  text-align: initial;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 2;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor, 1) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+
+.writing-pdf-text-layer.is-pin-mode {
+  pointer-events: none;
+  user-select: none;
+}
+
+.writing-pdf-text-layer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+}
+
+.writing-pdf-text-layer > :not(.markedContent),
+.writing-pdf-text-layer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.writing-pdf-text-layer .markedContent {
+  display: contents;
+}
+
+.writing-pdf-text-layer ::selection {
+  background: hsl(var(--primary) / 0.28);
+  color: transparent;
+}
+
+.writing-pdf-text-layer br::selection {
+  background: transparent;
+}
+
+.writing-pdf-text-layer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  user-select: none;
+}
+
+.writing-pdf-pins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.writing-pdf-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  border: 2px solid #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: #ffffff;
+  background: hsl(var(--primary));
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35);
+  cursor: pointer;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.writing-pdf-pin:hover,
+.writing-pdf-pin:focus-visible {
+  transform: translate(-50%, -50%) scale(1.14);
+  outline: none;
+  box-shadow: 0 0 0 3px hsl(var(--primary) / 0.35), 0 3px 8px rgba(15, 23, 42, 0.35);
+}
+
+.writing-pdf-pin.is-note {
+  background: #d97706;
+}
+
+.writing-pdf-pin.is-pending {
+  background: hsl(var(--primary));
+  animation: writing-pdf-pin-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes writing-pdf-pin-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 hsl(var(--primary) / 0.45), 0 2px 6px rgba(15, 23, 42, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 0 6px hsl(var(--primary) / 0), 0 2px 6px rgba(15, 23, 42, 0.3);
+  }
+}

@@ -21,10 +21,21 @@ vi.mock("../collaboration-provider", async () => {
     readonly text = this.doc.getText("source");
     readonly awareness = new Awareness(this.doc);
     readonly undoManager = new Y.UndoManager(this.text, { trackedOrigins: new Set() });
+    readonly listeners = new Set<() => void>();
     private state = { status: "SAVED", canWrite: true, ready: true, pending: 0, sequence: 1, fileVersion: 1, error: null };
-    constructor(_project: string, _draft: string, readonly fileId: string) { this.text.insert(0, fileId === "main" ? "Main source quotation" : "Other file source"); }
+    constructor(_project: string, _draft: string, readonly fileId: string) {
+      this.text.insert(0, fileId === "main" ? "Main source quotation" : "Other file source");
+      data.lastProvider = this;
+    }
     getSnapshot = () => this.state;
-    subscribe = () => () => {};
+    subscribe = (fn: () => void) => {
+      this.listeners.add(fn);
+      return () => { this.listeners.delete(fn); };
+    };
+    notify = () => {
+      this.state = { ...this.state };
+      for (const listener of this.listeners) listener();
+    };
     waitForSaved = async () => {};
     destroy() { this.undoManager.destroy(); this.awareness.destroy(); this.doc.destroy(); }
   }
@@ -32,16 +43,18 @@ vi.mock("../collaboration-provider", async () => {
 });
 vi.mock("@/features/projects/api/workspace.api", () => ({ workspaceApi: { discussion: data.discussion } }));
 vi.mock("@/features/academic-profile/components/private-evidence-pdf-preview", () => ({ default: () => <div>Rendered private PDF</div> }));
-const data = vi.hoisted(() => ({ userId: "", canWrite: true, available: false, detailFailed: false, removedFiles: [] as string[], changeFile: vi.fn(), olderComments: [] as ManuscriptComment[], discussion: vi.fn(), versions: [] as ManuscriptSnapshot[], viewSnapshot: vi.fn(), extraFiles: [] as ManuscriptFile[], references: [] as ManuscriptReference[], insertCitation: vi.fn(), state: { latest: null, successful: null } as ManuscriptCompilationState, compile: vi.fn(), snapshot: vi.fn(), assist: vi.fn(), aiRun: vi.fn(), comments: [] as ManuscriptComment[], comment: vi.fn(), reply: vi.fn() }));
+const data = vi.hoisted(() => ({ lastProvider: null as any, userId: "", canWrite: true, available: false, compilerReason: "COMPILER_NOT_CONFIGURED" as string, detailFailed: false, removedFiles: [] as string[], changeFile: vi.fn(), olderComments: [] as ManuscriptComment[], discussion: vi.fn(), versions: [] as ManuscriptSnapshot[], viewSnapshot: vi.fn(), extraFiles: [] as ManuscriptFile[], references: [] as ManuscriptReference[], insertCitation: vi.fn(), state: { latest: null, successful: null } as ManuscriptCompilationState, compile: vi.fn(), snapshot: vi.fn(), assist: vi.fn(), aiRun: vi.fn(), comments: [] as ManuscriptComment[], comment: vi.fn(), reply: vi.fn() }));
 const file = (id: string, path: string, kind: ManuscriptFile["kind"] = "TEXT"): ManuscriptFile => ({ id, path, kind, version: 1, sequence: 0, sizeBytes: 0, mimeType: null, checksum: null, updatedAt: "2026-10-19" });
+vi.mock("../github-connection.api", () => ({ githubConnectionApi: { status: async () => ({ configured: false, connected: false }) } }));
 vi.mock("../manuscripts.api", () => ({ manuscriptsApi: {
-  detail: async () => { if (data.detailFailed) throw new Error("Network interrupted"); return { id: "draft", title: "Team research paper", files: [{ id: "main", path: "main.tex", kind: "TEXT", version: 1 }, { id: "intro", path: "sections/introduction.tex", kind: "TEXT", version: 1 }, ...data.extraFiles].filter(file => !data.removedFiles.includes(file.id)), collaborators: [], compiler: { available: data.available, reason: "READY" }, version: 2, mainFileId: "main", canWrite: data.canWrite }; },
+  remote: async () => null, remoteHistory: async () => [],
+  detail: async () => { if (data.detailFailed) throw new Error("Network interrupted"); return { id: "draft", title: "Team research paper", files: [{ id: "main", path: "main.tex", kind: "TEXT", version: 1 }, { id: "intro", path: "sections/introduction.tex", kind: "TEXT", version: 1 }, ...data.extraFiles].filter(file => !data.removedFiles.includes(file.id)), collaborators: [], compiler: { available: data.available, reason: data.available ? "READY" : data.compilerReason }, version: 2, mainFileId: "main", canWrite: data.canWrite, canManageGithub: data.canWrite }; },
   changeFile: data.changeFile,
   compilations: async () => data.state, compile: data.compile, snapshot: data.snapshot,
   assist: data.assist, aiRun: data.aiRun,
   pdf: async () => new Blob(["%PDF-fixture"], { type: "application/pdf" }),
   context: async () => ({ references: data.references, gaps: [], evidence: [] }), insertCitation: data.insertCitation,
-  comments: async () => data.comments, commentPage: async (_project: string, _id: string, _snapshot?: string, cursor?: string) => ({ items: cursor ? data.olderComments : data.comments, nextCursor: !cursor && data.olderComments.length ? "older" : null }), comment: data.comment, reply: data.reply, snapshots: async () => data.versions, viewSnapshot: data.viewSnapshot, mentors: async () => [], suggestions: async () => [],
+  comments: async () => data.comments, commentPage: async (_project: string, _id: string, _snapshot?: string, cursor?: string) => ({ items: cursor ? data.olderComments : data.comments, nextCursor: !cursor && data.olderComments.length ? "older" : null }), comment: data.comment, reply: data.reply, snapshots: async () => data.versions, viewSnapshot: data.viewSnapshot, mentors: async () => [],
 }, saveDownload: vi.fn() }));
 
 let cleanup: (() => Promise<void>) | undefined;
@@ -51,13 +64,13 @@ beforeAll(() => {
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
   Range.prototype.getBoundingClientRect = () => new DOMRect();
 });
-afterEach(async () => { await cleanup?.(); vi.unstubAllGlobals(); data.userId = ""; data.canWrite = true; data.available = false; data.detailFailed = false; data.removedFiles = []; data.olderComments = []; data.versions = []; data.state = { latest: null, successful: null }; data.comments = []; data.extraFiles = []; data.references = []; vi.clearAllMocks(); });
-async function render(node: React.ReactNode) {
+afterEach(async () => { await cleanup?.(); vi.unstubAllGlobals(); data.userId = ""; data.canWrite = true; data.available = false; data.compilerReason = "COMPILER_NOT_CONFIGURED"; data.detailFailed = false; data.removedFiles = []; data.olderComments = []; data.versions = []; data.state = { latest: null, successful: null }; data.comments = []; data.extraFiles = []; data.references = []; vi.clearAllMocks(); });
+async function render(node: React.ReactNode, githubConnected = false, search = "") {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   workspaceClient = client;
-  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/projects/project/manuscripts/draft"]}>{node}</MemoryRouter></QueryClientProvider>); });
+  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[{ pathname: "/projects/project/manuscripts/draft", search, state: githubConnected ? { githubConnected: true } : null }]}>{node}</MemoryRouter></QueryClientProvider>); });
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
   cleanup = async () => { await act(async () => root.unmount()); client.clear(); host.remove(); };
   return host;
@@ -105,31 +118,25 @@ it("retains and disables a local visual draft when a teammate removes its source
   expect(host.textContent).toContain("A file was removed while this tab had unsaved edits.");
   expect(EditorView.findFromDOM(host.querySelector<HTMLElement>(".writing-source-code-host .cm-editor")!)!.state.readOnly).toBe(true);
   await act(async () => [...draft.querySelectorAll<HTMLButtonElement>("button")].find(node => node.textContent === "Cancel")!.click());
-  expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("introduction.tex");
+  expect(host.querySelector('.writing-file-tabs [role="tab"][aria-selected="true"]')?.textContent).toBe("introduction.tex");
 });
 
-it("keeps an unfinished tracked buffer on its removed file and blocks proposal saves", async () => {
-  data.userId = "writer";
-  const host = await render(workspace());
-  await act(async () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(node => node.textContent === "Track changes")!.click());
-  const proposal = EditorView.findFromDOM(host.querySelector<HTMLElement>(".writing-tracked-editing .cm-editor")!)!;
-  await act(async () => proposal.dispatch({ changes: { from: 0, insert: "Retain this proposal " } }));
-  data.removedFiles = ["main"];
-  await act(async () => { await workspaceClient.invalidateQueries({ queryKey: ["manuscript", "writer", "project", "draft"], exact: true }); });
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
-  expect(EditorView.findFromDOM(host.querySelector<HTMLElement>(".writing-tracked-editing .cm-editor")!)).toBe(proposal);
-  expect(proposal.state.doc.toString()).toContain("Retain this proposal");
-  expect(proposal.state.readOnly).toBe(true);
-  expect([...host.querySelectorAll<HTMLButtonElement>(".writing-tracked-editing button")].find(node => node.textContent === "Save proposal")!.disabled).toBe(true);
-  expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("main.tex");
-});
+function renderSnapshot() {
+  data.viewSnapshot.mockResolvedValue({
+    id: "saved", label: "Saved version", sourceVersion: 1, createdAt: new Date().toISOString(),
+    createdBy: { id: "writer", name: "Writer" }, checksum: "snapshot", canComment: true, canResolve: true,
+    manifest: { title: "Team research paper", documentType: "RESEARCH_PAPER", mainFileId: "main",
+      files: [{ ...file("main", "main.tex"), text: "Saved text" }, { ...file("intro", "intro.tex"), text: "Introduction" }] },
+  });
+  return render(workspace(), false, "?snapshot=saved");
+}
 
 it("loads older comment pages and opens the complete paginated conversation", async () => {
   const author = { id: "writer", name: "Writer" };
   data.comments = [{ id: "new-thread", title: "Latest", body: "Latest comment", status: "OPEN", version: 1, author, context: {}, mentorRelationshipId: null, hasMoreMessages: true, messages: [{ id: "recent-reply", body: "Recent reply", author, createdAt: new Date().toISOString() }] }];
   data.olderComments = [{ ...data.comments[0]!, id: "old-thread", body: "Older comment", hasMoreMessages: false, messages: [] }];
   data.discussion.mockImplementation(async (_project, _thread, page) => ({ messages: { items: [{ id: `reply-${page}`, body: `Full conversation page ${page}`, author }], hasNext: page === 1 } }));
-  const host = await render(workspace());
+  const host = await renderSnapshot();
   await act(async () => button(host, "Comments").click());
   await act(async () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(node => node.textContent === "Load older comments")!.click());
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
@@ -145,11 +152,12 @@ it("loads older comment pages and opens the complete paginated conversation", as
 
 it("retains an unsent reply when changing panels or filtering comments", async () => {
   data.comments = [{ id: "thread", title: "Review", body: "Clarify this argument", status: "OPEN", version: 1, author: { id: "writer", name: "Writer" }, context: {}, mentorRelationshipId: null, messages: [] }];
-  const host = await render(workspace());
+  const host = await renderSnapshot();
   await act(async () => button(host, "Comments").click());
   const input = host.querySelector<HTMLInputElement>(".writing-comment form input")!;
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Unsent reasoning"); input.dispatchEvent(new Event("input", { bubbles: true })); });
-  await act(async () => button(host, "Research context").click());
+  const selector = host.querySelector<HTMLSelectElement>("#writing-context-panel")!;
+  await act(async () => { selector.value = "preview"; selector.dispatchEvent(new Event("change", { bubbles: true })); });
   await act(async () => button(host, "Comments").click());
   expect(host.querySelector<HTMLInputElement>(".writing-comment form input")?.value).toBe("Unsent reasoning");
   const filter = host.querySelector<HTMLSelectElement>(".writing-context select")!;
@@ -165,7 +173,7 @@ it("pauses hidden comment conversations when switching mobile panes and follows 
   Object.defineProperty(media, "matches", { get: () => compact });
   vi.stubGlobal("matchMedia", vi.fn(() => media));
   data.comments = [{ id: "thread", title: "Review", body: "Keep this discussion", status: "OPEN", version: 1, author: { id: "writer", name: "Writer" }, context: {}, mentorRelationshipId: null, messages: [] }];
-  const host = await render(workspace());
+  const host = await renderSnapshot();
   await act(async () => button(host, "Comments").click());
   const thread = host.querySelector<HTMLElement>(".writing-comment")!;
   expect(thread.hidden).toBe(false);
@@ -180,15 +188,15 @@ it("pauses hidden comment conversations when switching mobile panes and follows 
   expect(thread.hidden).toBe(false);
 });
 
-it("keeps the unsaved tracked buffer mounted when a background metadata refresh fails", async () => {
+it("keeps direct source edits mounted when a background metadata refresh fails", async () => {
   data.userId = "writer";
   const host = await render(workspace());
-  await act(async () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(node => node.textContent === "Track changes")!.click());
-  const proposal = EditorView.findFromDOM(host.querySelector<HTMLElement>(".writing-tracked-editing .cm-editor")!)!;
-  await act(async () => proposal.dispatch({ changes: { from: 0, insert: "Unfinished proposal " } }));
+  const editor = EditorView.findFromDOM(host.querySelector<HTMLElement>(".writing-source-code-host .cm-editor")!)!;
+  await act(async () => editor.dispatch({ changes: { from: 0, insert: "Direct edit " } }));
   data.detailFailed = true;
   await act(async () => { await workspaceClient.invalidateQueries({ queryKey: ["manuscript", "writer", "project", "draft"], exact: true }); });
-  expect(host.querySelector(".writing-tracked-editing .cm-content")?.textContent).toContain("Unfinished proposal");
+  expect(EditorView.findFromDOM(host.querySelector<HTMLElement>(".writing-source-code-host .cm-editor")!)).toBe(editor);
+  expect(editor.state.doc.toString()).toContain("Direct edit");
   expect(host.textContent).not.toContain("Manuscript unavailable");
 });
 
@@ -199,51 +207,34 @@ it("uses only the immutable source for the outline after opening a saved version
   data.viewSnapshot.mockResolvedValue({ ...version, manifest: { title: "Team research paper", documentType: "RESEARCH_PAPER", mainFileId: "main", files: [{ ...file("main", "main.tex"), text: "\\section{Archived introduction}" }] } });
   const host = await render(workspace());
   await act(async () => button(host, "Version history").click());
+  expect([...host.querySelectorAll<HTMLAnchorElement>("a")].find(node => node.textContent === "Share with team")?.getAttribute("href")).toBe("/projects/project?tab=chat&channel=team-chat&shareKind=MANUSCRIPT_SNAPSHOT&shareId=saved");
   await act(async () => [...host.querySelectorAll<HTMLAnchorElement>("a")].find(node => node.textContent?.includes("View version"))!.click());
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
   expect(host.querySelector(".writing-outline")?.textContent).toContain("Archived introduction");
 });
 
-it("mounts suggested edits when opened through the side-panel selector", async () => {
+it("offers direct editing and collaboration without a proposal workflow", async () => {
+  data.userId = "writer";
   const host = await render(workspace());
-  await act(async () => {
-    const selector = host.querySelector<HTMLSelectElement>("#writing-context-panel")!;
-    selector.value = "suggestions";
-    selector.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-  expect(host.querySelector(".writing-suggestions")?.textContent).toContain("Proposals keep the source unchanged until a team member accepts.");
+  expect([...host.querySelectorAll(".writing-editor-modes button")].map(node => node.textContent)).toEqual(["Source", "Visual writing"]);
+  expect(button(host, "Suggested edits")).toBeNull();
+  const panels = [...host.querySelectorAll<HTMLOptionElement>("#writing-context-panel option")].map(option => option.value);
+  expect(panels).toEqual(expect.arrayContaining(["versions", "writing"]));
+  expect(panels).not.toContain("suggestions");
+  expect(workspaceClient.getQueryCache().getAll().some(query => query.queryKey.includes("suggestions"))).toBe(false);
 });
 
-it("keeps tracked typing out of shared source and blocks hidden citation edits", async () => {
-  data.userId = "writer";
-  data.references = [{ id: "paper", title: "Project source", authors: ["Demo"], year: 2026, doi: null, citationKey: "demo", bibtex: "" }];
-  const host = await render(workspace());
-  const shared = EditorView.findFromDOM(host.querySelector<HTMLElement>(".cm-editor")!)!;
-  const original = shared.state.doc.toString();
-  await act(async () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(node => node.textContent === "Track changes")!.click());
-  const proposal = EditorView.findFromDOM(host.querySelector<HTMLElement>(".writing-tracked-editing .cm-editor")!)!;
-  await act(async () => proposal.dispatch({ changes: { from: 0, insert: "Proposed only " } }));
-  expect(shared.state.doc.toString()).toBe(original);
-  await act(async () => button(host, "Research context").click());
-  expect([...host.querySelectorAll<HTMLButtonElement>("button")].find(node => node.textContent === "Insert citation")!.disabled).toBe(true);
-  expect(data.insertCitation).not.toHaveBeenCalled();
-});
-
-it("exits a saved tracked scope when navigating to a comment in the same file", async () => {
-  data.userId = "writer";
-  data.comments = [{ id: "thread", title: "Review", body: "Clarify", status: "OPEN", version: 1, author: { id: "member", name: "Member" }, context: { fileId: "main" }, mentorRelationshipId: null, messages: [] }];
-  const host = await render(workspace());
-  await act(async () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(node => node.textContent === "Track changes")!.click());
-  expect(host.querySelector(".writing-tracked-editing")).not.toBeNull();
+it("keeps file navigation available for feedback on a saved version", async () => {
+  data.comments = [{ id: "thread", title: "Review", body: "Clarify", status: "OPEN", version: 1, author: { id: "member", name: "Member" }, context: { fileId: "intro" }, mentorRelationshipId: null, messages: [] }];
+  const host = await renderSnapshot();
   await act(async () => button(host, "Comments").click());
   await act(async () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(node => node.textContent === "Open commented file")!.click());
-  expect(host.querySelector(".writing-tracked-editing")).toBeNull();
-  expect(host.querySelector<HTMLElement>(".writing-source-code-host")!.hidden).toBe(false);
+  expect(host.querySelector('.writing-file-tabs [role="tab"][aria-selected="true"]')?.textContent).toBe("intro.tex");
 });
 
 async function citationWorkspace() {
   data.userId = "writer";
-  data.references = [{ id: "paper", title: "Project source", authors: ["Demo"], year: 2026, doi: null, citationKey: "demo", bibtex: "" }];
+  data.references = [{ id: "paper", title: "Project source", authors: ["Demo"], year: 2026, doi: null, citationKey: "demo", bibtex: "", screeningStatus: "INCLUDED", eligible: true, citationPolicy: "APPROVED" }];
   const host = await render(workspace());
   await act(async () => button(host, "Research context").click());
   const editor = EditorView.findFromDOM(host.querySelector<HTMLElement>(".cm-editor")!)!;
@@ -311,15 +302,13 @@ it("preserves editor space when a resized side panel is reopened", async () => {
   expect(handles[1]!.getAttribute("aria-valuenow")).toBe("36");
 });
 it.each([['references.bib', 'BibTeX'], ['notes.txt', 'Plain text']])("does not insert LaTeX formatting into writable %s files", async (filename, mode) => {
-  const comment = vi.fn();
-  const host = await render(<ManuscriptSourceToolbar filename={filename} getView={() => null} canEdit canSearch canComment onComment={comment} />);
+  const host = await render(<ManuscriptSourceToolbar filename={filename} getView={() => null} canEdit canSearch />);
   expect(host.querySelector('.writing-source-mode')?.textContent).toBe(mode);
   expect(button(host, "Bold text").disabled).toBe(true);
   expect(button(host, "Insert section").disabled).toBe(true);
   expect(button(host, "Undo local edit").disabled).toBe(false);
   expect(button(host, "Find in file").disabled).toBe(false);
-  await act(async () => button(host, "Comment on selection").click());
-  expect(comment).toHaveBeenCalledOnce();
+  expect(button(host, "Comment on selection")).toBeNull();
 });
 it("builds nested folders, collapses their contents, and selects stable file IDs", async () => {
   const select = vi.fn(), host = await render(<ManuscriptFileTree files={[file("main", "main.tex"), file("intro", "sections/introduction.tex"), file("method", "sections/methodology.tex")]} selectedId="main" mainFileId="main" onSelect={select} />);
@@ -339,14 +328,12 @@ it("shows truthful unavailable PDF status separately from source sync", async ()
   expect(host.querySelector(".writing-toolbar")?.textContent).not.toContain("Create task");
   expect(host.querySelector(".writing-toolbar-actions")?.textContent).not.toContain("Export source");
 });
-it("restores a collapsed information panel when comments or history is requested", async () => {
+it("restores a collapsed information panel when history is requested", async () => {
   const host = await render(workspace());
   await act(async () => button(host, "Hide information panel").click());
   expect(host.querySelector(".writing-panes")?.getAttribute("data-aside-open")).toBe("false");
-  await act(async () => button(host, "Comments").click());
-  expect(host.querySelector(".writing-panes")?.getAttribute("data-aside-open")).toBe("true");
-  expect(host.querySelector(".writing-aside")?.textContent).toContain("Manuscript comments");
   await act(async () => button(host, "Version history").click());
+  expect(host.querySelector(".writing-panes")?.getAttribute("data-aside-open")).toBe("true");
   expect(host.querySelector(".writing-aside")?.textContent).toContain("Immutable source versions");
 });
 it("hides and restores files without replacing the source editor", async () => {
@@ -411,7 +398,7 @@ it("opens the errored file and requests a whole-file AI repair without editing s
   const host = await render(workspace());
   for (let i = 0; i < 30 && !button(host, "Ask AI to fix errors"); i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
   await act(async () => button(host, "Ask AI to fix errors").click());
-  expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("introduction.tex");
+  expect(host.querySelector('.writing-file-tabs [role="tab"][aria-selected="true"]')?.textContent).toBe("introduction.tex");
   expect(host.querySelector<HTMLSelectElement>(".writing-ai form select")?.value).toBe("repair");
   expect(host.querySelector(".writing-error-hint")).toBeNull();
   const analyze = [...host.querySelectorAll<HTMLButtonElement>("button")].find(node => node.textContent === "Analyze LaTeX errors")!;
@@ -422,6 +409,41 @@ it("opens the errored file and requests a whole-file AI repair without editing s
   await act(async () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(node => node.textContent === "Apply proposed fix")!.click());
   expect(host.querySelector(".cm-content")?.textContent).toBe("Fixed source");
   expect(data.compile).not.toHaveBeenCalled();
+});
+it("keeps a proposal bound to its file and allows another repair after switching files", async () => {
+  data.userId = "writer";
+  data.assist.mockImplementation(async (_project, _id, input) => ({ id: input.fileId, status: "queued", input, result: null }));
+  data.aiRun.mockImplementation(async (_project, _id, id) => ({ id, status: "completed", input: data.assist.mock.calls.at(-1)![2], result: { text: "Repaired", explanation: "Fixed", citations: [], warnings: [] } }));
+  const host = await render(workspace());
+  await act(async () => button(host, "AI Assistant").click());
+  const action = host.querySelector<HTMLSelectElement>(".writing-ai form select")!;
+  const control = (label: string) => [...host.querySelectorAll<HTMLButtonElement>(".writing-ai button")].find(b => b.textContent === label)!;
+  await act(async () => { action.value = "repair"; action.dispatchEvent(new Event("change", { bubbles: true })); });
+  await act(async () => control("Analyze LaTeX errors").click());
+  for (let i = 0; i < 30 && !control("Apply proposed fix"); i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+  await act(async () => host.querySelector<HTMLButtonElement>('.writing-file[title="sections/introduction.tex"]')!.click());
+  expect(control("Apply proposed fix").disabled).toBe(true);
+  expect(control("Regenerate suggestion").disabled).toBe(true);
+  expect(control("Analyze LaTeX errors").disabled).toBe(false);
+  await act(async () => control("Analyze LaTeX errors").click());
+  expect(data.assist.mock.calls.map(call => call[2].fileId)).toEqual(["main", "intro"]);
+  expect(host.querySelector(".cm-content")?.textContent).toBe("Other file source");
+});
+it("explains how to leave Visual mode and offers explanation only for bibliography files", async () => {
+  data.userId = "writer";
+  data.extraFiles = [file("bib", "references.bib")];
+  const host = await render(workspace());
+  await act(async () => host.querySelector<HTMLButtonElement>(".writing-editor-modes button:last-child")!.click());
+  await act(async () => button(host, "AI Assistant").click());
+  const control = (label: string) => [...host.querySelectorAll<HTMLButtonElement>(".writing-ai button")].find(b => b.textContent === label)!;
+  expect(control("Ask AI").disabled).toBe(true);
+  await act(async () => control("Open source").click());
+  expect(host.querySelector(".writing-editor-modes button")?.getAttribute("aria-pressed")).toBe("true");
+  await act(async () => host.querySelector<HTMLButtonElement>('.writing-file[title="references.bib"]')!.click());
+  expect(control("Ask AI").disabled).toBe(true);
+  await act(async () => control("Explain LaTeX").click());
+  expect(control("Ask AI").disabled).toBe(false);
+  expect(data.assist).not.toHaveBeenCalled();
 });
 it("does not offer AI repairs in a read-only manuscript", async () => {
   data.canWrite = false;
@@ -434,13 +456,13 @@ it("does not offer AI repairs in a read-only manuscript", async () => {
 it("opens and closes file tabs without deleting project files", async () => {
   const host = await render(workspace());
   await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".writing-file")].find(node => node.title === "sections/introduction.tex")!.click());
-  expect(host.querySelectorAll('[role="tab"]')).toHaveLength(2);
-  expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("introduction.tex");
-  await act(async () => host.querySelector('[role="tab"][aria-selected="true"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
-  expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("main.tex");
+  expect(host.querySelectorAll('.writing-file-tabs [role="tab"]')).toHaveLength(2);
+  expect(host.querySelector('.writing-file-tabs [role="tab"][aria-selected="true"]')?.textContent).toBe("introduction.tex");
+  await act(async () => host.querySelector('.writing-file-tabs [role="tab"][aria-selected="true"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
+  expect(host.querySelector('.writing-file-tabs [role="tab"][aria-selected="true"]')?.textContent).toBe("main.tex");
   await act(async () => button(host, "Close file {{name}}").click());
-  expect(host.querySelectorAll('[role="tab"]')).toHaveLength(1);
-  expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("main.tex");
+  expect(host.querySelectorAll('.writing-file-tabs [role="tab"]')).toHaveLength(1);
+  expect(host.querySelector('.writing-file-tabs [role="tab"][aria-selected="true"]')?.textContent).toBe("main.tex");
   expect(host.querySelector('.writing-file[title="sections/introduction.tex"]')).not.toBeNull();
 });
 it("disables formatting while the collaborative editor is not writable", async () => {
@@ -448,7 +470,7 @@ it("disables formatting while the collaborative editor is not writable", async (
   const host = await render(workspace());
   expect(button(host, "Bold text").disabled).toBe(true);
   expect(button(host, "Insert equation").disabled).toBe(true);
-  expect(button(host, "Comment on selection").disabled).toBe(true);
+  expect(button(host, "Comment on selection")).toBeNull();
 });
 it("explains compiler timeouts while keeping the saved source intact", async () => {
   data.available = true; data.state = { successful: null, latest: { ...compiled, status: "TIMED_OUT", diagnostics: "Wall time exceeded" } };
@@ -462,7 +484,7 @@ it("explains compiler timeouts while keeping the saved source intact", async () 
 it("retains a failed reply and retries its idempotency key, clearing only after success", async () => {
   data.comments = [{ id: "thread", title: "Review", body: "Please clarify", status: "OPEN", version: 1, author: { id: "member", name: "Member" }, context: {}, mentorRelationshipId: null, messages: [] }];
   data.reply.mockRejectedValueOnce(new Error("Offline")).mockResolvedValueOnce({});
-  const host = await render(workspace());
+  const host = await renderSnapshot();
   await act(async () => button(host, "Comments").click());
   const input = host.querySelector<HTMLInputElement>(".writing-comment form input")!;
   await act(async () => {
@@ -479,19 +501,103 @@ it("retains a failed reply and retries its idempotency key, clearing only after 
   expect(input.value).toBe("");
 });
 
-it("posts a selection against its original file after switching the active editor", async () => {
-  data.userId = "owner"; data.comment.mockResolvedValue({ id: "thread" });
+it("omits draft comments and does not fetch them even when source text is selected", async () => {
+  data.userId = "owner";
   const host = await render(workspace());
   const view = EditorView.findFromDOM(host.querySelector<HTMLElement>(".cm-editor")!)!;
   await act(async () => view.dispatch({ selection: { anchor: 0, head: 4 } }));
-  await act(async () => button(host, "Comment on selection").click());
-  await act(async () => host.querySelector<HTMLButtonElement>('.writing-file[title="sections/introduction.tex"]')!.click());
-  expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("introduction.tex");
+  expect(button(host, "Comment on selection")).toBeNull();
+  expect(button(host, "Comments")).toBeNull();
+  expect(host.querySelector('#writing-context-panel option[value="comments"]')).toBeNull();
+  expect(host.textContent).not.toContain("Manuscript comments");
+  expect(workspaceClient.getQueryState(["manuscript", "owner", "project", "draft", "comment-pages", undefined])?.dataUpdatedAt ?? 0).toBe(0);
+});
+
+it("posts feedback only to the saved version", async () => {
+  data.comment.mockResolvedValue({ id: "thread" });
+  const host = await renderSnapshot();
+  await act(async () => button(host, "Comments").click());
   const input = host.querySelector<HTMLTextAreaElement>(".writing-context form textarea")!;
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, "Check this source quote");
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, "Check this version");
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await act(async () => input.closest("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
-  expect(data.comment).toHaveBeenCalledWith("project", "draft", expect.objectContaining({ fileId: "main", quote: "Main", body: "Check this source quote", start: expect.any(Object), end: expect.any(Object) }));
+  expect(data.comment).toHaveBeenCalledWith("project", "draft", { fileId: "main", snapshotId: "saved", body: "Check this version", clientKey: expect.any(String) });
+});
+
+it("opens the GitHub dialog after OAuth without replacing PDF preview with a permanent GitHub panel", async () => {
+  data.userId = "writer";
+  const host = await render(workspace(), true);
+  expect(host.querySelector("#writing-github-tab")).toBeNull();
+  expect(host.querySelector("#writing-github-tabpanel")).toBeNull();
+  expect(host.querySelector("#writing-preview-tabpanel")).not.toBeNull();
+  const dialog = document.querySelector('[role="dialog"]');
+  expect(dialog).not.toBeNull();
+  expect(dialog?.textContent).toContain("Connect manuscript to GitHub");
+  expect(host.querySelector('button[aria-label="GitHub"]')).toBeNull();
+  expect(button(host, "Integrations")).not.toBeNull();
+});
+
+it("keeps GitHub and reference libraries in the integrations menu with Dropbox hidden", async () => {
+  const host = await render(workspace());
+  await act(async () => {
+    button(host, "Integrations").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+  });
+  const menuItems = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+  expect(menuItems.map(item => item.textContent?.trim())).toEqual(["GitHub", "Reference libraries"]);
+
+  await act(async () => menuItems[1]!.click());
+  const dialog = document.querySelector('[role="dialog"]');
+  expect(dialog?.querySelector("h2")?.textContent).toBe("Reference libraries");
+  expect(Array.from(dialog?.querySelectorAll("option") ?? [], option => option.value)).toEqual(["ZOTERO", "MENDELEY"]);
+  expect(dialog?.textContent).not.toContain("Dropbox");
+});
+
+it("deduplicates multiple presence sessions for the same user into a single avatar in the toolbar", async () => {
+  data.userId = "writer";
+  const host = await render(workspace());
+  const provider = data.lastProvider;
+  expect(provider).toBeDefined();
+
+  await act(async () => {
+    provider.awareness.setLocalStateField("user", { id: "user-1", name: "Nguyen Dinh", color: "#3b82f6" });
+    const { applyAwarenessUpdate } = await import("y-protocols/awareness");
+    const encoding = await import("lib0/encoding");
+    const encoder = encoding.createEncoder();
+    encoding.writeVarUint(encoder, 1);
+    encoding.writeVarUint(encoder, 9999);
+    encoding.writeVarUint(encoder, 1);
+    encoding.writeVarString(encoder, JSON.stringify({ user: { id: "user-1", name: "Nguyen Dinh", color: "#3b82f6" } }));
+    applyAwarenessUpdate(provider.awareness, encoding.toUint8Array(encoder), provider);
+    provider.notify();
+  });
+
+  const onlineSection = host.querySelector(".writing-online");
+  expect(onlineSection).not.toBeNull();
+  const avatars = onlineSection!.querySelectorAll("span");
+  expect(avatars).toHaveLength(1);
+  expect(avatars[0]!.getAttribute("title")).toBe("Nguyen Dinh");
+  expect(avatars[0]!.textContent).toBe("ND");
+});
+
+it.each([
+  ["COMPILER_UNAVAILABLE", "The PDF compiler service is temporarily unavailable."],
+  ["WORKER_UNAVAILABLE", "The PDF compilation queue worker is temporarily offline."],
+  ["COMPILER_NOT_CONFIGURED", "PDF compilation is not available on this server."],
+] as const)("renders truthful state-specific PDF copy and export recovery for %s", async (reason, detail) => {
+  data.available = false;
+  data.compilerReason = reason;
+  const host = await render(workspace());
+  expect(host.textContent).toContain("Cannot compile PDF yet.");
+  expect(host.textContent).toContain(detail);
+  expect(host.querySelector(".writing-preview")?.textContent).toContain("Export source");
+  expect(host.querySelector(".writing-mentor-trigger")?.textContent).toContain("Send for mentor feedback");
+});
+
+it("renders compile prompt when compiler is ready and uses localized Cite literature toolbar label", async () => {
+  data.available = true;
+  const host = await render(workspace());
+  expect(host.querySelector(".writing-preview")?.textContent).toContain("Compile manuscript to preview PDF.");
+  expect(button(host, "Cite literature")).not.toBeNull();
 });

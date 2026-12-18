@@ -151,10 +151,14 @@ export class ManuscriptProvider {
           else if (frame.type === "error") this.set({ status: "SYNC_ERROR", error: frame.code });
         } catch { this.set({ status: "SYNC_ERROR", error: "SYNC_ERROR" }); socket.close(); }
       };
-      socket.onclose = () => {
+      socket.onclose = event => {
         if (this.socket !== socket || this.stopped) return;
         clearTimeout(this.renewal); clearTimeout(this.responseTimer); clearTimeout(this.livenessTimer); this.sent = false;
         removeAwarenessStates(this.awareness, [...this.awareness.getStates().keys()].filter(id => id !== this.doc.clientID), this);
+        if (event?.code === 4401 || event?.code === 4403) {
+          this.set({ ready: false, canWrite: false, status: "SYNC_ERROR", error: "ACCESS_REVOKED" });
+          return;
+        }
         this.set({ ready: false, status: navigator.onLine ? "RECONNECTING" : "OFFLINE" });
         this.retry = setTimeout(() => void this.connect(), Math.min(1000 * 2 ** this.failures++, 10000));
       };

@@ -1,0 +1,785 @@
+{
+  "analysis": {
+    "promptVersion": "gaps-v11-grounded-research-question",
+    "id": "26d269c6-e726-44d9-826c-bf4b39666da7",
+    "topic": "neural architecture search",
+    "status": "ready",
+    "gapIds": [
+      "f7c40ba6-f2d1-49ef-8fb9-759d761dd365",
+      "48589a0e-d5ce-41f0-8bb3-27751d2bd1df",
+      "ae9c675d-0983-4aab-b9eb-9e83ee0031da"
+    ],
+    "evidenceSnapshot": [
+      {
+        "id": "60897918-678c-4905-bd76-01f2ed294ee3",
+        "score": 0.7530149105409353,
+        "title": "Neural Architecture Search",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Kelvin K. L. Wong"
+        ],
+        "journalName": "Wiley eBooks",
+        "abstractText": "Neural Architecture Search (NAS) is an automated approach for finding the best neural network architecture for a given task. Neural networks are a type of machine learning model that is inspired by the structure and function of the human brain. This chapter presents the Neural Architecture Search (NAS) and its application in cybernetical intelligent systems. It covers various NAS approaches such as Reinforcement Learning-based NAS, Evolutionary Algorithms-based NAS, Bayesian Optimization-based NAS, Gradient-based NAS, One-Shot NAS, Meta-Learning-based NAS, and NAS for specific domains. The chapter also discusses how NAS can help solve challenges in intelligent control by automating the design and optimization of neural network architectures. Overall, NAS and neural networks are closely related and work together to create more efficient and effective machine learning models. In the future, NAS continue to play an important role in the development of cybernetical intelligent systems.",
+        "citationCount": 18,
+        "publicationYear": 2023
+      },
+      {
+        "id": "1eece33a-2e64-46bb-ab17-7ebc21758fbb",
+        "score": 0.7514090098752932,
+        "title": "Binarized Neural Architecture Search",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Hanlin Chen",
+          "Li’an Zhuo",
+          "Baochang Zhang",
+          "Xiawu Zheng",
+          "Jianzhuang Liu",
+          "David Doermann",
+          "Rongrong Ji"
+        ],
+        "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+        "abstractText": "Neural architecture search (NAS) can have a significant impact in computer vision by automatically designing optimal neural network architectures for various tasks. A variant, binarized neural architecture search (BNAS), with a search space of binarized convolutions, can produce extremely compressed models. Unfortunately, this area remains largely unexplored. BNAS is more challenging than NAS due to the learning inefficiency caused by optimization requirements and the huge architecture space. To address these issues, we introduce channel sampling and operation space reduction into a differentiable NAS to significantly reduce the cost of searching. This is accomplished through a performance-based strategy used to abandon less potential operations. Two optimization methods for binarized neural networks are used to validate the effectiveness of our BNAS. Extensive experiments demonstrate that the proposed BNAS achieves a performance comparable to NAS on both CIFAR and ImageNet databases. An accuracy of 96.53% vs. 97.22% is achieved on the CIFAR-10 dataset, but with a significantly compressed model, and a 40% faster search than the state-of-the-art PC-DARTS.",
+        "citationCount": 28,
+        "publicationYear": 2020
+      },
+      {
+        "id": "ef05f44c-f40f-4d23-b381-c1618a2d1cf9",
+        "score": 0.7525329753640655,
+        "title": "RENAS: Reinforced Evolutionary Neural Architecture Search",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Yukang Chen",
+          "Gaofeng Meng",
+          "Qian Zhang",
+          "Shiming Xiang",
+          "Chang Huang",
+          "Lisen Mu",
+          "Xinggang Wang"
+        ],
+        "journalName": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+        "abstractText": "Neural Architecture Search (NAS) is an important yet challenging task in network design due to its high computational consumption. To address this issue, we propose the Reinforced Evolutionary Neural Architecture Search (RENAS), which is an evolutionary method with reinforced mutation for NAS. Our method integrates reinforced mutation into an evolution algorithm for neural architecture exploration, in which a mutation controller is introduced to learn the effects of slight modifications and make mutation actions. The reinforced mutation controller guides the model population to evolve efficiently. Furthermore, as child models can inherit parameters from their parents during evolution, our method requires very limited computational resources. In experiments, we conduct the proposed search method on CIFAR-10 and obtain a powerful network architecture, RENASNet. This architecture achieves a competitive result on CIFAR-10. The explored network architecture is transferable to ImageNet and achieves a new state-of-the-art accuracy, i.e., 75.7% top-1 accuracy with 5.36M parameters on mobile ImageNet. We further test its performance on semantic segmentation with DeepLabv3 on the PASCAL VOC. RENASNet outperforms MobileNet-v1, MobileNet-v2 and NASNet. It achieves 75.83% mIOU without being pretrained on COCO.",
+        "citationCount": 192,
+        "publicationYear": 2019
+      },
+      {
+        "id": "538e9324-21c8-4c32-8b26-780459131e29",
+        "score": 0.7435897498597915,
+        "title": "Evaluating the Search Phase of Neural Architecture Search",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Kaicheng Yu",
+          "Christian Sciuto",
+          "Martin Jaggi",
+          "Claudiu Musat",
+          "Mathieu Salzmann"
+        ],
+        "journalName": "International Conference on Learning Representations",
+        "abstractText": "Neural Architecture Search (NAS) aims to facilitate the design of deep networks for new tasks. Existing techniques rely on two stages: searching over the architecture space and validating the best architecture. NAS algorithms are currently compared solely based on their results on the downstream task. While intuitive, this fails to explicitly evaluate the effectiveness of their search strategies. In this paper, we propose to evaluate the NAS search phase. To this end, we compare the quality of the solutions obtained by NAS search policies with that of random architecture selection. We find that: (i) On average, the state-of-the-art NAS algorithms perform similarly to the random policy; (ii) the widely-used weight sharing strategy degrades the ranking of the NAS candidates to the point of not reflecting their true performance, thus reducing the effectiveness of the search process. We believe that our evaluation framework will be key to designing NAS strategies that consistently discover architectures superior to random ones.",
+        "citationCount": 385,
+        "publicationYear": 2020
+      },
+      {
+        "id": "fb1eb35d-55b6-40c7-b7c0-50c302bb669b",
+        "score": 0.7331966123387305,
+        "title": "From federated learning to federated neural architecture search: a survey",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Hangyu Zhu",
+          "Haoyu Zhang",
+          "Yaochu Jin"
+        ],
+        "journalName": "Complex & Intelligent Systems",
+        "abstractText": "Federated learning is a recently proposed distributed machine learning paradigm for privacy preservation, which has found a wide range of applications where data privacy is of primary concern. Meanwhile, neural architecture search has become very popular in deep learning for automatically tuning the architecture and hyperparameters of deep neural networks. While both federated learning and neural architecture search are faced with many open challenges, searching for optimized neural architectures in the federated learning framework is particularly demanding. This survey paper starts with a brief introduction to federated learning, including both horizontal, vertical, and hybrid federated learning. Then neural architecture search approaches based on reinforcement learning, evolutionary algorithms and gradient-based are presented. This is followed by a description of federated neural architecture search that has recently been proposed, which is categorized into online and offline implementations, and single- and multi-objective search approaches. Finally, remaining open research questions are outlined and promising research topics are suggested.",
+        "citationCount": 237,
+        "publicationYear": 2021
+      },
+      {
+        "id": "be1167c0-fe3f-4da7-b26c-ec3571476108",
+        "score": 0.7408337873871451,
+        "title": "Contrastive Neural Architecture Search with Neural Architecture Comparators",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Yaofo Chen",
+          "Yong Fang Guo",
+          "Qi Chen",
+          "Minli Li",
+          "Wei Zeng",
+          "Yaowei Wang",
+          "Mingkui Tan"
+        ],
+        "journalName": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+        "abstractText": "One of the key steps in Neural Architecture Search (NAS) is to estimate the performance of candidate architectures. Existing methods either directly use the validation performance or learn a predictor to estimate the performance. However, these methods can be either computationally expensive or very inaccurate, which may severely affect the search efficiency and performance. Moreover, as it is very difficult to annotate architectures with accurate performance on specific tasks, learning a promising performance predictor is often non-trivial due to the lack of labeled data. In this paper, we argue that it may not be necessary to estimate the absolute performance for NAS. On the contrary, we may need only to understand whether an architecture is better than a baseline one. However, how to exploit this comparison information as the reward and how to well use the limited labeled data remains two great challenges. In this paper, we propose a novel Contrastive Neural Architecture Search (CTNAS) method which performs architecture search by taking the comparison results between architectures as the reward. Specifically, we design and learn a Neural Architecture Comparator (NAC) to compute the probability of candidate architectures being better than a baseline one. Moreover, we present a baseline updating scheme to improve the baseline iteratively in a curriculum learning manner. More critically, we theoretically show that learning NAC is equivalent to optimizing the ranking over architectures. Extensive experiments in three search spaces demonstrate the superiority of our CTNAS over existing methods.",
+        "citationCount": 116,
+        "publicationYear": 2021
+      },
+      {
+        "id": "2cd7b19e-008e-41a7-bd4f-a0537469bcf5",
+        "score": 0.7382429423704409,
+        "title": "Densely Connected Search Space for More Flexible Neural Architecture Search",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Jiemin Fang",
+          "Yuzhu Sun",
+          "Qian Zhang",
+          "Yuan Li",
+          "Wenyu Liu",
+          "Xinggang Wang"
+        ],
+        "journalName": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+        "abstractText": "Neural architecture search (NAS) has dramatically advanced the development of neural network design. We revisit the search space design in most previous NAS methods and find the number and widths of blocks are set manually. However, block counts and block widths determine the network scale (depth and width) and make a great influence on both the accuracy and the model cost (FLOPs/latency). In this paper, we propose to search block counts and block widths by designing a densely connected search space, i.e., DenseNAS. The new search space is represented as a dense super network, which is built upon our designed routing blocks. In the super network, routing blocks are densely connected and we search for the best path between them to derive the final architecture. We further propose a chained cost estimation algorithm to approximate the model cost during the search. Both the accuracy and model cost are optimized in DenseNAS. For experiments on the MobileNetV2-based search space, DenseNAS achieves 75.3% top-1 accuracy on ImageNet with only 361MB FLOPs and 17.9ms latency on a single TITAN-XP. The larger model searched by DenseNAS achieves 76.1% accuracy with only 479M FLOPs. DenseNAS further promotes the ImageNet classification accuracies of ResNet-18, -34 and -50-B by 1.5%, 0.5% and 0.3% with 200M, 600M and 680M FLOPs reduction respectively. The related code is available at https://github.com/JaminFong/DenseNAS.",
+        "citationCount": 172,
+        "publicationYear": 2020
+      },
+      {
+        "id": "0b164d35-41b8-4813-a04c-e09571421ce9",
+        "score": 0.732937680169634,
+        "title": "A Study on Encodings for Neural Architecture Search",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Colin White",
+          "Willie Neiswanger",
+          "Sam Nolen",
+          "Yash Savani"
+        ],
+        "journalName": "neural information processing systems",
+        "abstractText": "Neural architecture search (NAS) has been extensively studied in the past few years. A popular approach is to represent each neural architecture in the search space as a directed acyclic graph (DAG), and then search over all DAGs by encoding the adjacency matrix and list of operations as a set of hyperparameters. Recent work has demonstrated that even small changes to the way each architecture is encoded can have a significant effect on the performance of NAS algorithms. In this work, we present the first formal study on the effect of architecture encodings for NAS, including a theoretical grounding and an empirical study. First we formally define architecture encodings and give a theoretical characterization on the scalability of the encodings we study Then we identify the main encoding-dependent subroutines which NAS algorithms employ, running experiments to show which encodings work best with each subroutine for many popular algorithms. The experiments act as an ablation study for prior work, disentangling the algorithmic and encoding-based contributions, as well as a guideline for future work. Our results demonstrate that NAS encodings are an important design decision which can have a significant impact on overall performance. Our code is available at https://github.com/naszilla/nas-encodings.",
+        "citationCount": 95,
+        "publicationYear": 2020
+      },
+      {
+        "id": "1bca4b5b-34df-4a76-87af-0b7c6acc54e4",
+        "score": 0.7379912620109869,
+        "title": "Random Search and Reproducibility for Neural Architecture Search",
+        "source": "retrieved",
+        "aiAnalysis": {
+          "dataset": "PTB; CIFAR-10; CIFAR-10; Penn Treebank (PTB); CIFAR-10",
+          "methods": "Random search with early-stopping (ASHA); Random search with weight-sharing; Random search with weight-sharing; ASHA (Asynchronous Successive Halving Algorithm); Three-stage evaluation process (search, intermediate evaluation, full evaluation); Random search with weight-sharing; Independent experimental runs with multiple random seeds; Ablation studies on meta-hyperparameters; Retraining architectures from scratch for 600 epochs for evaluation",
+          "summary": "This paper evaluates the effectiveness of random search as a baseline for Neural Architecture Search (NAS). The authors demonstrate that random search with early-stopping and random search with weight-sharing are highly competitive with,...; This paper investigates the effectiveness of random search and weight-sharing in Neural Architecture Search (NAS). The authors demonstrate that simple random search methods, when properly tuned and evaluated, achieve performance comparab...; This paper investigates the reproducibility of Neural Architecture Search (NAS) methods, specifically focusing on DARTS and random search with weight-sharing. The authors demonstrate that current NAS methods often lack reproducibility du...",
+          "findings": [
+            "Random search with early-stopping is a competitive NAS baseline, performing at least as well as ENAS on PTB and CIFAR-10.",
+            "Random search with weight-sharing achieves state-of-the-art results on PTB and highly competitive results on CIFAR-10.",
+            "Existing NAS research suffers from inadequate baselines, excessive algorithmic complexity, and a lack of reproducibility.",
+            "None of the 12 NAS papers published at NeurIPS, ICML, and ICLR since 2018 are exactly reproducible.",
+            "There is non-trivial variance across independent runs of NAS experiments, highlighting the need for more robust statistics.",
+            "Random search with weight-sharing achieves performance comparable to top weight-sharing algorithms like DARTS and SNAS.",
+            "ASHA is a competitive baseline for NAS, outperforming previous random search baselines.",
+            "The performance gap between state-of-the-art NAS methods and standard hyperparameter optimization is smaller than previously reported.",
+            "None of the 12 surveyed NAS papers satisfy exact reproducibility criteria.",
+            "Random search with weight-sharing allows for searching on larger proxyless networks because the memory footprint is reduced to that of a single model.",
+            "The ranking of architectures in NAS is unstable between 100 and 600 epochs of training.",
+            "Random search with weight-sharing achieves performance comparable to leading NAS methods like DARTS and ENAS.",
+            "Random search with weight-sharing exhibits high variance between independent runs.",
+            "The performance gap between general-purpose hyperparameter optimization and specialized NAS methods is smaller than previously thought."
+          ],
+          "keyTerms": [
+            "neural architecture search (nas)",
+            "random search",
+            "hyperparameter optimization",
+            "weight-sharing",
+            "reproducibility",
+            "early-stopping",
+            "asha",
+            "proxyless networks",
+            "neural architecture search",
+            "darts",
+            "meta-hyperparameters"
+          ],
+          "warnings": [],
+          "futureWork": [
+            "Performing random search with weight-sharing on a proxyless network for the CIFAR-10 benchmark.",
+            "Applying random search with weight-sharing to the same search space as ProxylessNAS.",
+            "Development of more computationally tractable benchmarks to lower the barrier for empirical evaluation.",
+            "Conducting ablation studies to isolate the impact of search space, search method, and evaluation methods."
+          ],
+          "sourceKind": "open_access_pdf",
+          "contentHash": "54d7014598437a997eefb69ab5825913daa871c959c1c268254564005dfcee01",
+          "extractedAt": "2026-12-06T06:13:17.156Z",
+          "extractedBy": "llm",
+          "limitations": [
+            "Broad reproducibility is difficult to measure due to the computational burden of NAS methods and high variance associated with extremal statistics.",
+            "The code for the CIFAR-10 benchmark in the DARTS repository is not deterministic.",
+            "Weight-sharing evaluation methods have decreased fidelity to true performance compared to full training.",
+            "Many NAS methods lack publicly available code or documentation for hyperparameter tuning.",
+            "High variance in extremal statistics makes it difficult to isolate the impact of novel contributions in NAS papers.",
+            "Exact reproducibility is often not feasible due to non-deterministic code.",
+            "High computational cost of performing multiple independent runs for NAS.",
+            "Unstable rankings during the search process make it difficult to select the best architecture reliably.",
+            "Lack of standard reporting practices (e.g., reporting over a single run) in the NAS field."
+          ],
+          "contributions": [
+            "Provided a new perspective on the gap between traditional hyperparameter optimization and leading NAS methods.",
+            "Identified a small subset of NAS components sufficient for achieving good empirical results.",
+            "Open-sourced code, random seeds, and documentation to ensure exact reproducibility.",
+            "Demonstrated that properly tuned random search with weight-sharing is competitive with complex methods.",
+            "Introduced a random search with weight-sharing algorithm for arbitrary DAG-based search spaces.",
+            "Demonstrated that random search with weight-sharing can be applied to larger proxyless networks.",
+            "Evaluated the broad reproducibility of NAS results using multiple random seeds.",
+            "Provided a comprehensive analysis of reproducibility in recent NAS publications.",
+            "Demonstrated the importance of reproducibility and reporting variance in NAS research.",
+            "Provided a strong random search baseline for NAS.",
+            "Identified that meta-hyperparameters and training duration significantly impact NAS performance and reproducibility.",
+            "Proposed that future NAS research should include better baselines and ablation studies to isolate the impact of individual components."
+          ],
+          "researchQuestions": [],
+          "analysisPromptVersion": "full-text-rag-v1-questions-v3"
+        },
+        "authorNames": [
+          "Liam Li",
+          "Ameet Talwalkar"
+        ],
+        "journalName": "Uncertainty in Artificial Intelligence",
+        "abstractText": "Neural architecture search (NAS) is a promising research direction that has the potential to replace expert-designed networks with learned, task-specific architectures. In this work, in order to help ground the empirical results in this field, we propose new NAS baselines that build off the following observations: (i) NAS is a specialized hyperparameter optimization problem; and (ii) random search is a competitive baseline for hyperparameter optimization. Leveraging these observations, we evaluate both random search with early-stopping and a novel random search with weight-sharing algorithm on two standard NAS benchmarks---PTB and CIFAR-10. Our results show that random search with early-stopping is a competitive NAS baseline, e.g., it performs at least as well as ENAS, a leading NAS method, on both benchmarks. Additionally, random search with weight-sharing outperforms random search with early-stopping, achieving a state-of-the-art NAS result on PTB and a highly competitive result on CIFAR-10. Finally, we explore the existing reproducibility issues of published NAS results. We note the lack of source material needed to exactly reproduce these results, and further discuss the robustness of published results given the various sources of variability in NAS experimental setups. Relatedly, we provide all information (code, random seeds, documentation) needed to exactly reproduce our results, and report our random search with weight-sharing results for each benchmark on multiple runs.",
+        "citationCount": 730,
+        "publicationYear": 2020,
+        "knowledgeEvidence": {
+          "passages": [
+            {
+              "id": "db929b9c-7a6d-4fd8-8dbb-441ef888e38b",
+              "text": "Random Search and Reproducibility for Neural Architecture Search Liam Li Carnegie Mellon University Ameet Talwalkar Carnegie Mellon University Abstract Neural architecture search (NAS) is a promis- ing research direction that has the potential to replace expert-designed networks with learned, task-speciﬁc architectures. In order to help ground the empirical results in this ﬁeld, we propose new NAS baselines that build off the following observations: (i) NAS is a special- ized hyperparameter optimization problem; and (ii) random search is a competitive baseline for hyperparameter optimization. Leveraging these observations, we evaluate both random search with early-stopping and a novel random search with weight-sharing algorithm on two standard NAS benchmarks—PTB and CIFAR- 10. Our results show that random search with early-stopping is a competitive NAS baseline, e.g., it performs at least as well as ENAS [ 39], a leading NAS method, on both benchmarks. Ad- ditionally, random search with weight-sharing outperforms random search with early-stopping, achieving a state-of-the-art NAS result on PTB and a highly competitive result on CIFAR-10. Finally, we explore the existing reproducibility issues of published NAS results. 1 INTRODUCTION Deep learning offers the promise of bypassing the process of manual feature engineering by learning representations in conjunction with statistical models in an end-to-end fashion. However, neural network architectures them- selves are typically designed by experts in a painstak- ing, ad-hoc fashion. Neural architecture search (NAS) presents a promising path for alleviating this pain by au- tomatically identifying architectures that are superior to hand-designed ones. Since the work by Zoph and Le [49], there has been explosion of research activity on this problem [29, 30, 37, 11, 41, 1, 21, 5, 39, 48, 32, 45, 7]. Notably, there has been great industry interest in NAS, as evidenced by the vast computational [ 49, 50, 41] and mar- keting resources [16] committed to industry-driven NAS research. However, despite a steady stream of promising empirical results [ 49, 50, 41, 32, 33, 7], we see three fun- damental issues with the current state of NAS research: Inadequate Baselines. Leading NAS methods exploit many of the strategies that were initially explored in the context of traditional hyperparameter optimization tasks, e.g.,",
+              "relations": [
+                "REPORTS_FINDING → Random search competitiveness; source quote: Our results show that random search with early-stopping is a competitive NAS baseline, e.g., it performs at least as well as ENAS [ 39], a leading NAS method, on both benchmarks."
+              ],
+              "pageNumber": 1
+            },
+            {
+              "id": "a4356851-f674-4996-8761-4a8cfc84fc75",
+              "text": "ularized Evolution for Image Classiﬁer Architecture Search. arXiv:1802.01548, 2018. [42] J. Snoek, H. Larochelle, and R. P . Adams. Practical Bayesian optimization of machine learning algo- rithms. In Advances in Neural Information Process- ing Systems, 2012. [43] K. Swersky, J. Snoek, and R. Adams. Multi-task Bayesian optimization. In Advances in Neural In- formation Processing Systems, 2013. [44] T. Wei, C. Wang, Y . Rui, and C. W. Chen. Network morphism. In International Conference on Machine Learning, 2016. [45] S. Xie, H. Zheng, C. Liu, and L. Lin. SNAS: stochas- tic neural architecture search. In International Con- ference on Learning Representations, 2019. [46] Y . Y amada, M. Iwamura, and K. Kise. Shakedrop regularization. arXiv:1802.02375, 2018. [47] Z. Y ang, Z. Dai, R. Salakhutdinov, and W. W. Cohen. Breaking the softmax bottleneck: A high-rank RNN language model. In International Conference on Learning Representations, 2018. [48] C. Zhang, M. Ren, and R. Urtasun. Graph hyper- networks for neural architecture search. In Inter- national Conference on Learning Representations , 2019. [49] B. Zoph and Q. V . Le. Neural Architecture Search with Reinforcement Learning. International Confer- ence on Learning Representation , 2017. [50] B. Zoph, V . V asudevan, J. Shlens, and Q. V . Le. Learning transferable architectures for scalable im- age recognition. In Conference on Computer Vision and Pattern Recognition, 2018.",
+              "relations": [],
+              "pageNumber": 11
+            },
+            {
+              "id": "67a84aa8-fb5f-41e8-a574-d188cd8a976c",
+              "text": "fﬁcient and robust automated machine learning. In Advances in Neural Information Processing Systems, 2015. [15] D. Golovin, B. Sonik, S. Moitra, G. Kochanski, J. Karro, and D.Sculley. Google vizier: A service for black-box optimization. In SIGKDD Conference on Knowledge Discovery and Data Mining , 2017. [16] Google. Google AutoML. https://cloud. google.com/automl/, 2018. [17] E. Hoffer, I. Hubara, and D. Soudry. Train longer, generalize better: closing the generalization gap in large batch training of neural networks. In Advances in Neural Information Processing Systems , 2017. [18] F. Hutter, H. Hoos, and K. Leyton-Brown. Sequen- tial model-based optimization for general algorithm conﬁguration. In Proc. of LION-5, 2011. [19] M. Jaderberg, V . Dalibard, S. Osindero, W. Czar- necki, J. Donahue, A. Razavi, O. Vinyals, T. Green, I. Dunning, K. Simonyan, et al. Population based training of neural networks. arXiv:1711.09846, 2017. [20] K. Jamieson and A. Talwalkar. Non-stochastic best arm identiﬁcation and hyperparameter optimization. In International Conference on Artiﬁcial Intelli- gence and Statistics, 2015. [21] H. Jin, Q. Song, and X. Hu. Auto-Keras: Efﬁ- cient Neural Architecture Search with Network Mor- phism. arXiv:1806.10282, 2018. [22] K. Kandasamy, G. Dasarathy, J. B. Oliva, J. Schnei- der, and B. Póczos. Gaussian process bandit optimi- sation with multi-ﬁdelity evaluations. In Advances in Neural Information Processing Systems , 2016. [23] K. Kandasamy, G. Dasarathy, J. Schneider, and B. Póczos. Multi-ﬁdelity Bayesian optimisation with continuous approximations. In International Conference on Machine Learning, 2017. [24] K. Kandasamy, W. Neiswanger, J. Schneider, B. Poc- zos, and E. Xing. Neural Architecture Search with Bayesian Optimization and Optimal Transport. Ad- vances in Neural Information Processing Systems , 2018. [25] A. Klein, S. Falkner, S. Bartels, P . Hennig, and F. Hutter. Fast Bayesian optimization of machine learning hyperparameters on large datasets. Inter- national Conference on Artiﬁcial Intelligence and Statistics, 2017. [26] A. Krizhevsky. Learning multiple layers of features from tiny images. In Technical report, Department of Computer Science, Univsersity of Toronto, 2009. [27] L. Li, K. Jamieson, G. DeSalvo, A. Rostamizadeh, and A. Talwalkar. Hyperband: Bandit-based conﬁg- uration evaluation for hyperparameter optimization.",
+              "relations": [],
+              "pageNumber": 10
+            }
+          ],
+          "warnings": [],
+          "sourceKind": "open_access_pdf",
+          "contentHash": "54d7014598437a997eefb69ab5825913daa871c959c1c268254564005dfcee01"
+        }
+      },
+      {
+        "id": "3d9b55e3-b3fb-4531-a03c-e0b6f0fb94f3",
+        "score": 0.7322977825153083,
+        "title": "Evolving Search Space for Neural Architecture Search",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Yuanzheng Ci",
+          "Chen Lin",
+          "Ming Sun",
+          "Boyu Chen",
+          "Hongwen Zhang",
+          "Wanli Ouyang"
+        ],
+        "journalName": "IEEE/CVF International Conference on Computer Vision (ICCV)",
+        "abstractText": "Automation of neural architecture design has been a coveted alternative to human experts. Various search methods have been proposed aiming to find the optimal architecture in the search space. One would expect the search results to improve when the search space grows larger since it would potentially contain more performant candidates. Surprisingly, we observe that enlarging search space is unbeneficial or even detrimental to existing NAS methods such as DARTS, ProxylessNAS, and SPOS. This counterintuitive phenomenon suggests that enabling existing methods to large search space regimes is non-trivial. However, this problem is less discussed in the literature. We present a Neural Search-space Evolution (NSE) scheme, the first neural architecture search scheme designed especially for large space neural architecture search problems. The necessity of a well-designed search space with constrained size is a tacit consent in existing methods, and our NSE aims at minimizing such necessity. Specifically, the NSE starts with a search space subset, then evolves the search space by repeating two steps: 1) search an optimized space from the search space subset, 2) refill this subset from a large pool of operations that are not traversed. We further extend the flexibility of obtainable architectures by introducing a learnable multi-branch setting. With the proposed method, we achieve 77.3% top-1 retrain accuracy on ImageNet with 333M FLOPs, which yielded a state-of-the-art performance among previous auto-generated architectures that do not involve knowledge distillation or weight pruning. When the latency constraint is adopted, our result also performs better than the previous best-performing mobile models with a 77.9% Top-1 retrain accuracy. Code is available at https://github.com/orashi/NSENAS.",
+        "citationCount": 64,
+        "publicationYear": 2021
+      }
+    ],
+    "yearFrom": 2019,
+    "yearTo": 2025,
+    "selectedPaperIds": [],
+    "evidenceMode": "hybrid",
+    "createdAt": "2026-12-06T06:16:44.629Z",
+    "updatedAt": "2026-12-06T06:17:18.245Z"
+  },
+  "gaps": [
+    {
+      "id": "f7c40ba6-f2d1-49ef-8fb9-759d761dd365",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "neural architecture search",
+      "normalizedTopic": "neural architecture search",
+      "title": "Binarized Neural Architecture Search (BNAS) Efficiency",
+      "description": "BNAS remains largely unexplored despite its potential for creating compressed models, with current research hindered by learning inefficiencies.",
+      "rationale": "Evidence [2] identifies BNAS as a critical but under-explored area, specifically noting that the combination of binarized convolutions and architecture search creates unique optimization challenges not addressed by standard NAS.",
+      "supportingPaperIds": [
+        "1eece33a-2e64-46bb-ab17-7ebc21758fbb"
+      ],
+      "supportingPapers": [
+        {
+          "id": "1eece33a-2e64-46bb-ab17-7ebc21758fbb",
+          "title": "Binarized Neural Architecture Search",
+          "publicationYear": 2020,
+          "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+          "citationCount": 28
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "60897918-678c-4905-bd76-01f2ed294ee3",
+        "1eece33a-2e64-46bb-ab17-7ebc21758fbb",
+        "ef05f44c-f40f-4d23-b381-c1618a2d1cf9",
+        "538e9324-21c8-4c32-8b26-780459131e29",
+        "fb1eb35d-55b6-40c7-b7c0-50c302bb669b",
+        "be1167c0-fe3f-4da7-b26c-ec3571476108",
+        "2cd7b19e-008e-41a7-bd4f-a0537469bcf5",
+        "0b164d35-41b8-4813-a04c-e09571421ce9",
+        "1bca4b5b-34df-4a76-87af-0b7c6acc54e4",
+        "3d9b55e3-b3fb-4531-a03c-e0b6f0fb94f3"
+      ],
+      "evidencePapers": [
+        {
+          "id": "60897918-678c-4905-bd76-01f2ed294ee3",
+          "title": "Neural Architecture Search",
+          "publicationYear": 2023,
+          "journalName": "Wiley eBooks",
+          "citationCount": 18
+        },
+        {
+          "id": "1eece33a-2e64-46bb-ab17-7ebc21758fbb",
+          "title": "Binarized Neural Architecture Search",
+          "publicationYear": 2020,
+          "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+          "citationCount": 28
+        },
+        {
+          "id": "ef05f44c-f40f-4d23-b381-c1618a2d1cf9",
+          "title": "RENAS: Reinforced Evolutionary Neural Architecture Search",
+          "publicationYear": 2019,
+          "journalName": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+          "citationCount": 192
+        },
+        {
+          "id": "538e9324-21c8-4c32-8b26-780459131e29",
+          "title": "Evaluating the Search Phase of Neural Architecture Search",
+          "publicationYear": 2020,
+          "journalName": "International Conference on Learning Representations",
+          "citationCount": 385
+        },
+        {
+          "id": "fb1eb35d-55b6-40c7-b7c0-50c302bb669b",
+          "title": "From federated learning to federated neural architecture search: a survey",
+          "publicationYear": 2021,
+          "journalName": "Complex & Intelligent Systems",
+          "citationCount": 237
+        },
+        {
+          "id": "be1167c0-fe3f-4da7-b26c-ec3571476108",
+          "title": "Contrastive Neural Architecture Search with Neural Architecture Comparators",
+          "publicationYear": 2021,
+          "journalName": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+          "citationCount": 116
+        },
+        {
+          "id": "2cd7b19e-008e-41a7-bd4f-a0537469bcf5",
+          "title": "Densely Connected Search Space for More Flexible Neural Architecture Search",
+          "publicationYear": 2020,
+          "journalName": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+          "citationCount": 172
+        },
+        {
+          "id": "0b164d35-41b8-4813-a04c-e09571421ce9",
+          "title": "A Study on Encodings for Neural Architecture Search",
+          "publicationYear": 2020,
+          "journalName": "neural information processing systems",
+          "citationCount": 95
+        },
+        {
+          "id": "1bca4b5b-34df-4a76-87af-0b7c6acc54e4",
+          "title": "Random Search and Reproducibility for Neural Architecture Search",
+          "publicationYear": 2020,
+          "journalName": "Uncertainty in Artificial Intelligence",
+          "citationCount": 730
+        },
+        {
+          "id": "3d9b55e3-b3fb-4531-a03c-e0b6f0fb94f3",
+          "title": "Evolving Search Space for Neural Architecture Search",
+          "publicationYear": 2021,
+          "journalName": "IEEE/CVF International Conference on Computer Vision (ICCV)",
+          "citationCount": 64
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "26d269c6-e726-44d9-826c-bf4b39666da7",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:17:18.242Z",
+      "probe": {
+        "topicA": "binarized",
+        "topicB": "NAS"
+      },
+      "intersectionCount": 1,
+      "parentCounts": {
+        "a": 1,
+        "b": 87
+      },
+      "parentTrend": {
+        "topic": "binarized",
+        "growthRatePct": 0,
+        "cagrPct": null,
+        "slope": -0.07
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.06113843991567112,
+        "ratio": 16.356321839080458,
+        "pValue": 0.998205503840498,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 1423,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does the introduction of channel sampling improve the convergence rate of BNAS compared to standard NAS search strategies?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "context": "binarized neural architecture search",
+        "outcome": "convergence rate",
+        "comparison": "standard NAS search strategies",
+        "intervention": "channel sampling"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "ae9c675d-0983-4aab-b9eb-9e83ee0031da",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "neural architecture search",
+      "normalizedTopic": "neural architecture search",
+      "title": "Reproducibility and Baseline Standardization in NAS",
+      "description": "There is a lack of standardized, rigorous baselines in NAS research, leading to potential overestimation of the performance of novel algorithms.",
+      "rationale": "Evidence [9] (PDF p.1) explicitly highlights 'inadequate baselines' and reproducibility issues, noting that simple random search with weight-sharing can outperform complex, published NAS methods.",
+      "supportingPaperIds": [
+        "1bca4b5b-34df-4a76-87af-0b7c6acc54e4"
+      ],
+      "supportingPapers": [
+        {
+          "id": "1bca4b5b-34df-4a76-87af-0b7c6acc54e4",
+          "title": "Random Search and Reproducibility for Neural Architecture Search",
+          "publicationYear": 2020,
+          "journalName": "Uncertainty in Artificial Intelligence",
+          "citationCount": 730
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "60897918-678c-4905-bd76-01f2ed294ee3",
+        "1eece33a-2e64-46bb-ab17-7ebc21758fbb",
+        "ef05f44c-f40f-4d23-b381-c1618a2d1cf9",
+        "538e9324-21c8-4c32-8b26-780459131e29",
+        "fb1eb35d-55b6-40c7-b7c0-50c302bb669b",
+        "be1167c0-fe3f-4da7-b26c-ec3571476108",
+        "2cd7b19e-008e-41a7-bd4f-a0537469bcf5",
+        "0b164d35-41b8-4813-a04c-e09571421ce9",
+        "1bca4b5b-34df-4a76-87af-0b7c6acc54e4",
+        "3d9b55e3-b3fb-4531-a03c-e0b6f0fb94f3"
+      ],
+      "evidencePapers": [
+        {
+          "id": "60897918-678c-4905-bd76-01f2ed294ee3",
+          "title": "Neural Architecture Search",
+          "publicationYear": 2023,
+          "journalName": "Wiley eBooks",
+          "citationCount": 18
+        },
+        {
+          "id": "1eece33a-2e64-46bb-ab17-7ebc21758fbb",
+          "title": "Binarized Neural Architecture Search",
+          "publicationYear": 2020,
+          "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+          "citationCount": 28
+        },
+        {
+          "id": "ef05f44c-f40f-4d23-b381-c1618a2d1cf9",
+          "title": "RENAS: Reinforced Evolutionary Neural Architecture Search",
+          "publicationYear": 2019,
+          "journalName": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+          "citationCount": 192
+        },
+        {
+          "id": "538e9324-21c8-4c32-8b26-780459131e29",
+          "title": "Evaluating the Search Phase of Neural Architecture Search",
+          "publicationYear": 2020,
+          "journalName": "International Conference on Learning Representations",
+          "citationCount": 385
+        },
+        {
+          "id": "fb1eb35d-55b6-40c7-b7c0-50c302bb669b",
+          "title": "From federated learning to federated neural architecture search: a survey",
+          "publicationYear": 2021,
+          "journalName": "Complex & Intelligent Systems",
+          "citationCount": 237
+        },
+        {
+          "id": "be1167c0-fe3f-4da7-b26c-ec3571476108",
+          "title": "Contrastive Neural Architecture Search with Neural Architecture Comparators",
+          "publicationYear": 2021,
+          "journalName": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+          "citationCount": 116
+        },
+        {
+          "id": "2cd7b19e-008e-41a7-bd4f-a0537469bcf5",
+          "title": "Densely Connected Search Space for More Flexible Neural Architecture Search",
+          "publicationYear": 2020,
+          "journalName": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+          "citationCount": 172
+        },
+        {
+          "id": "0b164d35-41b8-4813-a04c-e09571421ce9",
+          "title": "A Study on Encodings for Neural Architecture Search",
+          "publicationYear": 2020,
+          "journalName": "neural information processing systems",
+          "citationCount": 95
+        },
+        {
+          "id": "1bca4b5b-34df-4a76-87af-0b7c6acc54e4",
+          "title": "Random Search and Reproducibility for Neural Architecture Search",
+          "publicationYear": 2020,
+          "journalName": "Uncertainty in Artificial Intelligence",
+          "citationCount": 730
+        },
+        {
+          "id": "3d9b55e3-b3fb-4531-a03c-e0b6f0fb94f3",
+          "title": "Evolving Search Space for Neural Architecture Search",
+          "publicationYear": 2021,
+          "journalName": "IEEE/CVF International Conference on Computer Vision (ICCV)",
+          "citationCount": 64
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "26d269c6-e726-44d9-826c-bf4b39666da7",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:17:18.239Z",
+      "probe": {
+        "topicA": "random search",
+        "topicB": "reproducibility"
+      },
+      "intersectionCount": 1,
+      "parentCounts": {
+        "a": 16,
+        "b": 8
+      },
+      "parentTrend": {
+        "topic": "reproducibility",
+        "growthRatePct": 300,
+        "cagrPct": null,
+        "slope": 0.5
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.08995080815179199,
+        "ratio": 11.1171875,
+        "pValue": 0.9961890371561143,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 1423,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does random search with weight-sharing achieve statistically equivalent performance to state-of-the-art NAS methods on non-standardized datasets?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "context": "non-standardized datasets",
+        "outcome": "performance equivalence",
+        "comparison": "state-of-the-art NAS methods",
+        "intervention": "random search with weight-sharing"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "48589a0e-d5ce-41f0-8bb3-27751d2bd1df",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "neural architecture search",
+      "normalizedTopic": "neural architecture search",
+      "title": "Impact of Search Space Scaling on NAS Performance",
+      "description": "While enlarging search spaces is theoretically expected to yield better architectures, empirical evidence suggests it can be detrimental to existing algorithms like DARTS and ProxylessNAS.",
+      "rationale": "Evidence [10] identifies a counterintuitive phenomenon where larger search spaces degrade performance, yet the underlying mechanisms causing this failure in established NAS methods remain under-investigated.",
+      "supportingPaperIds": [
+        "3d9b55e3-b3fb-4531-a03c-e0b6f0fb94f3"
+      ],
+      "supportingPapers": [
+        {
+          "id": "3d9b55e3-b3fb-4531-a03c-e0b6f0fb94f3",
+          "title": "Evolving Search Space for Neural Architecture Search",
+          "publicationYear": 2021,
+          "journalName": "IEEE/CVF International Conference on Computer Vision (ICCV)",
+          "citationCount": 64
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "60897918-678c-4905-bd76-01f2ed294ee3",
+        "1eece33a-2e64-46bb-ab17-7ebc21758fbb",
+        "ef05f44c-f40f-4d23-b381-c1618a2d1cf9",
+        "538e9324-21c8-4c32-8b26-780459131e29",
+        "fb1eb35d-55b6-40c7-b7c0-50c302bb669b",
+        "be1167c0-fe3f-4da7-b26c-ec3571476108",
+        "2cd7b19e-008e-41a7-bd4f-a0537469bcf5",
+        "0b164d35-41b8-4813-a04c-e09571421ce9",
+        "1bca4b5b-34df-4a76-87af-0b7c6acc54e4",
+        "3d9b55e3-b3fb-4531-a03c-e0b6f0fb94f3"
+      ],
+      "evidencePapers": [
+        {
+          "id": "60897918-678c-4905-bd76-01f2ed294ee3",
+          "title": "Neural Architecture Search",
+          "publicationYear": 2023,
+          "journalName": "Wiley eBooks",
+          "citationCount": 18
+        },
+        {
+          "id": "1eece33a-2e64-46bb-ab17-7ebc21758fbb",
+          "title": "Binarized Neural Architecture Search",
+          "publicationYear": 2020,
+          "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+          "citationCount": 28
+        },
+        {
+          "id": "ef05f44c-f40f-4d23-b381-c1618a2d1cf9",
+          "title": "RENAS: Reinforced Evolutionary Neural Architecture Search",
+          "publicationYear": 2019,
+          "journalName": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+          "citationCount": 192
+        },
+        {
+          "id": "538e9324-21c8-4c32-8b26-780459131e29",
+          "title": "Evaluating the Search Phase of Neural Architecture Search",
+          "publicationYear": 2020,
+          "journalName": "International Conference on Learning Representations",
+          "citationCount": 385
+        },
+        {
+          "id": "fb1eb35d-55b6-40c7-b7c0-50c302bb669b",
+          "title": "From federated learning to federated neural architecture search: a survey",
+          "publicationYear": 2021,
+          "journalName": "Complex & Intelligent Systems",
+          "citationCount": 237
+        },
+        {
+          "id": "be1167c0-fe3f-4da7-b26c-ec3571476108",
+          "title": "Contrastive Neural Architecture Search with Neural Architecture Comparators",
+          "publicationYear": 2021,
+          "journalName": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+          "citationCount": 116
+        },
+        {
+          "id": "2cd7b19e-008e-41a7-bd4f-a0537469bcf5",
+          "title": "Densely Connected Search Space for More Flexible Neural Architecture Search",
+          "publicationYear": 2020,
+          "journalName": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+          "citationCount": 172
+        },
+        {
+          "id": "0b164d35-41b8-4813-a04c-e09571421ce9",
+          "title": "A Study on Encodings for Neural Architecture Search",
+          "publicationYear": 2020,
+          "journalName": "neural information processing systems",
+          "citationCount": 95
+        },
+        {
+          "id": "1bca4b5b-34df-4a76-87af-0b7c6acc54e4",
+          "title": "Random Search and Reproducibility for Neural Architecture Search",
+          "publicationYear": 2020,
+          "journalName": "Uncertainty in Artificial Intelligence",
+          "citationCount": 730
+        },
+        {
+          "id": "3d9b55e3-b3fb-4531-a03c-e0b6f0fb94f3",
+          "title": "Evolving Search Space for Neural Architecture Search",
+          "publicationYear": 2021,
+          "journalName": "IEEE/CVF International Conference on Computer Vision (ICCV)",
+          "citationCount": 64
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "26d269c6-e726-44d9-826c-bf4b39666da7",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:17:18.232Z",
+      "probe": {
+        "topicA": "search space",
+        "topicB": "NAS"
+      },
+      "intersectionCount": 49,
+      "parentCounts": {
+        "a": 68,
+        "b": 87
+      },
+      "parentTrend": {
+        "topic": "search space",
+        "growthRatePct": 35.7,
+        "cagrPct": 35.7,
+        "slope": -3
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 4.157413914265636,
+        "ratio": 11.786173089925626,
+        "pValue": 1,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 1423,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does increasing the search space size decrease the validation accuracy of DARTS compared to smaller, constrained search spaces?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "validation accuracy",
+        "comparison": "constrained search space",
+        "population": "DARTS algorithm",
+        "intervention": "enlarged search space"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    }
+  ]
+}

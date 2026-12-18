@@ -4,19 +4,26 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { MentorRole, MentorshipDraft } from "@trend/shared-types";
-import { useInvitationContent } from "../components/mentorship-invitation-content";
+import { InvitationAttachments, useInvitationContent } from "../components/mentorship-invitation-content";
 
-const api = vi.hoisted(() => ({ draft: vi.fn(), saveDraft: vi.fn(), uploadAttachment: vi.fn() }));
+const api = vi.hoisted(() => ({ draft: vi.fn(), saveDraft: vi.fn(), uploadAttachment: vi.fn(), attachment: vi.fn() }));
 const auth = vi.hoisted(() => ({ user: { id: "owner" } as { id: string } | null }));
 vi.mock("../api/academic-support.api", () => ({ academicSupportApi: api }));
+vi.mock("@/features/academic-profile/components/private-evidence-pdf-preview", () => ({
+  default: ({ blob, zoomable, continuous }: { blob: Blob; zoomable?: boolean; continuous?: boolean }) => (
+    <div data-testid="mock-invitation-pdf" data-size={blob.size} data-zoomable={String(Boolean(zoomable))} data-continuous={String(Boolean(continuous))}>
+      PDF Preview
+    </div>
+  ),
+}));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: Object.assign((select: (state: unknown) => unknown) => select(auth), { getState: () => auth }) }));
-vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "vi", t: (key: string) => key }) }));
 let root: Root, host: HTMLDivElement, client: QueryClient;
 let form: ReturnType<typeof useInvitationContent>;
 let saved: MentorshipDraft;
 const file = { id: "pdf", fileName: "Project.pdf", mimeType: "application/pdf", byteSize: 200 };
-function Harness({ roles = ["PRIMARY"], projectId = "project" }: { roles?: MentorRole[]; projectId?: string }) {
-  form = useInvitationContent(projectId, "PROJECT_TO_LECTURER", true, roles);
+function Harness({ roles = ["PRIMARY"], projectId = "project", recipientId }: { roles?: MentorRole[]; projectId?: string; recipientId?: string }) {
+  form = useInvitationContent(projectId, "PROJECT_TO_LECTURER", true, roles, recipientId);
   return <output>{form.message}</output>;
 }
 async function tick() { await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); }); }
@@ -44,6 +51,34 @@ it("restores text and attachments when reopened for another mentor", async () =>
   await act(async () => root.render(null));
   await mount();
   expect(form.message).toBe("The team's introduction"); expect(form.attachments).toEqual([file]); expect(form.dirty).toBe(false);
+});
+it("does not label an empty server response as a saved draft", async () => {
+  saved = { message: "", mentorRole: "PRIMARY", attachments: [], version: 0 };
+  await mount();
+  expect(form.ready).toBe(true); expect(form.status).not.toBe("saved");
+  await act(async () => form.change({ message: "A new draft" }));
+  await act(async () => { await form.persist(); });
+  expect(form.status).toBe("saved");
+});
+it("does not create a draft just by opening and closing an empty composer", async () => {
+  saved = { message: "", mentorRole: "PRIMARY", attachments: [], version: 0 };
+  await mount(); await act(async () => root.render(null));
+  expect(api.saveDraft).not.toHaveBeenCalled();
+});
+it("restores only the selected recipient's durable draft, separate from reusable and other recipient drafts", async () => {
+  api.draft.mockImplementation(async (_p, _d, recipient) => recipient === "lecturer-a" ? { ...saved, message: "Private A" } : { message: "", attachments: [], mentorRole: "PRIMARY", version: 0 });
+  await act(async () => root.render(<QueryClientProvider client={client}><Harness recipientId="lecturer-a" /></QueryClientProvider>)); await tick();
+  expect(form.message).toBe("Private A"); expect(form.attachments).toEqual([file]); expect(form.dirty).toBe(false);
+  await act(async () => form.change({ message: "Edited A" })); await act(async () => { await form.persist(); });
+  expect(api.saveDraft).toHaveBeenCalledWith("project", "PROJECT_TO_LECTURER", expect.objectContaining({ recipientId: "lecturer-a", message: "Edited A" }));
+  await act(async () => root.render(<QueryClientProvider client={client}><Harness recipientId="lecturer-b" /></QueryClientProvider>)); await tick();
+  expect(form.message).toBe(""); expect(form.attachments).toEqual([]);
+});
+
+it("does not silently change a chosen role when availability changes during composition", async () => {
+  await mount(["PRIMARY", "SECONDARY"]);
+  await act(async () => root.render(<QueryClientProvider client={client}><Harness roles={["SECONDARY"]} /></QueryClientProvider>)); await tick();
+  expect(form.mentorRole).toBe("PRIMARY");
 });
 it("serializes successive saves with the latest database version", async () => {
   await mount();
@@ -164,4 +199,33 @@ it.each([null, { id: "another-owner" }])("never flushes the previous account's d
   auth.user = nextUser;
   await act(async () => root.render(null));
   expect(api.saveDraft).not.toHaveBeenCalled();
+});
+
+it("previews attached PDF files directly in the browser without forcing download, while keeping DOCX download-only", async () => {
+  const pdfBlob = new Blob(["%PDF-1.4 sample"], { type: "application/pdf" });
+  api.attachment.mockResolvedValue(pdfBlob);
+  const docx = { id: "doc-1", fileName: "Proposal.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", byteSize: 4096 };
+  await act(async () => {
+    root.render(
+      <QueryClientProvider client={client}>
+        <InvitationAttachments attachments={[file, docx]} />
+      </QueryClientProvider>,
+    );
+  });
+  await tick();
+
+  // Only the PDF attachment shows a "Xem" preview button
+  const previewButtons = [...host.querySelectorAll<HTMLButtonElement>("button")].filter(b => b.textContent?.trim() === "Xem");
+  expect(previewButtons).toHaveLength(1);
+  expect(previewButtons[0]!.getAttribute("aria-label")).toContain("Project.pdf");
+
+  await act(async () => { previewButtons[0]!.click(); });
+  await tick();
+
+  expect(api.attachment).toHaveBeenCalledTimes(1);
+  expect(api.attachment).toHaveBeenCalledWith("pdf");
+  const pdfEl = document.body.querySelector('[data-testid="mock-invitation-pdf"]');
+  expect(pdfEl).not.toBeNull();
+  expect(pdfEl?.getAttribute("data-zoomable")).toBe("true");
+  expect(pdfEl?.getAttribute("data-continuous")).toBe("true");
 });

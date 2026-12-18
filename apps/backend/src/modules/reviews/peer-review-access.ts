@@ -1,3 +1,4 @@
+import { mailboxPolicyForUser } from "../identity/email-ownership.service.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { parseDatabaseId } from "../../infrastructure/database/database-id.js";
@@ -5,6 +6,7 @@ import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { capabilityService } from "../authorization/capability.service.js";
 import { eligiblePeerReviewer, submissionReviewStatus } from "./academic-review.rules.js";
 import { reviewCapacityIssue } from "./review.rules.js";
+import { acceptedMentorReviewPolicy } from "./mentor-review-access.js";
 
 export async function assertPeerReviewer(input: string) {
   const parsed = parseDatabaseId(input);
@@ -13,7 +15,7 @@ export async function assertPeerReviewer(input: string) {
   const user = await prisma.user.findUnique({ where: parsed.kind === "uuid" ? { id: parsed.value } : { legacyMongoId: parsed.value } });
   if (!user || !user.isActive || user.accountStatus !== "ACTIVE") throw AppError.forbidden("An active reviewer account is required");
   const profile = await prisma.academicProfile.findUnique({ where: { userId: user.id } });
-  if (!user.emailVerifiedAt || profile?.positionStatus !== "VERIFIED" || !eligiblePeerReviewer(profile?.academicRole, profile?.roleVerificationStatus)) {
+  if (profile?.academicRestrictionCaseId || !user.emailVerifiedAt || profile?.positionStatus !== "VERIFIED" || !eligiblePeerReviewer(profile?.academicRole, profile?.roleVerificationStatus)) {
     throw AppError.forbidden("Formal Academic Review requires a verified Lecturer position and an explicit assignment.");
   }
   let capabilities = await capabilityService.list(user.id);
@@ -34,35 +36,53 @@ export async function assertReviewerInTransaction(tx: Prisma.TransactionClient, 
     tx.user.findUnique({ where: { id: reviewerId } }),
     tx.academicProfile.findUnique({ where: { userId: reviewerId } }),
   ]);
-  if (!user?.isActive || user.accountStatus !== "ACTIVE" || (!user.emailVerifiedAt || profile?.positionStatus !== "VERIFIED" || !eligiblePeerReviewer(profile?.academicRole, profile?.roleVerificationStatus))) throw AppError.forbidden("An active, email-verified Lecturer with verified position is required");
+  if (profile?.academicRestrictionCaseId || !user?.isActive || user.accountStatus !== "ACTIVE" || (!user.emailVerifiedAt || profile?.positionStatus !== "VERIFIED" || !eligiblePeerReviewer(profile?.academicRole, profile?.roleVerificationStatus))) throw AppError.forbidden("An active, email-verified Lecturer with verified position is required");
+  if (!(await mailboxPolicyForUser(reviewerId, tx)).primaryTrusted) throw new AppError(403, "EMAIL_REVERIFICATION_REQUIRED", "Confirm your login mailbox before using formal academic capabilities.", { statusUrl: "/settings/security" });
   return profile!;
 }
 
-export async function assertReviewAdmission(tx: Prisma.TransactionClient, submissionId: string, reviewerId: string, options: { excludeAssignmentId?: string; requireAvailable?: boolean } = {}) {
+export async function assertReviewAdmission(tx: Prisma.TransactionClient, submissionId: string, reviewerId: string, options: { excludeAssignmentId?: string; requireAvailable?: boolean; mentorGuidance?: boolean } = {}) {
   await assertReviewerInTransaction(tx, reviewerId);
   const submission = await tx.submission.findUniqueOrThrow({ where: { id: submissionId } });
   await tx.$queryRaw`SELECT id FROM projects WHERE id = ${submission.projectId}::uuid FOR UPDATE`;
-  const [author, declared, conflict, project, member, duplicate, profile, workload] = await Promise.all([
+  const [author, declared, conflict, project, member, pastPeriod, pastOrActiveMentor, duplicate, profile, workload] = await Promise.all([
     tx.submissionAuthor.findUnique({ where: { submissionId_userId: { submissionId, userId: reviewerId } } }),
     tx.submissionDeclaredConflict.findUnique({ where: { submissionId_userId: { submissionId, userId: reviewerId } } }),
     tx.reviewConflict.findUnique({ where: { submissionId_reviewerId: { submissionId, reviewerId } } }),
     tx.project.findUniqueOrThrow({ where: { id: submission.projectId } }),
-    tx.projectMember.findFirst({ where: { projectId: submission.projectId, userId: reviewerId, status: "ACTIVE" } }),
+    tx.projectMember.findFirst({ where: { projectId: submission.projectId, userId: reviewerId, status: { in: ["ACTIVE", "REMOVED", "LEFT"] } } }),
+    tx.projectMembershipPeriod.findFirst({ where: { projectId: submission.projectId, userId: reviewerId }, select: { id: true } }),
+    tx.mentorRelationship.findFirst({ where: { projectId: submission.projectId, mentorUserId: reviewerId, status: { in: ["ACTIVE", "ENDED"] } }, select: { status: true } }),
     tx.reviewerAssignment.findFirst({ where: { submissionId, reviewerId, status: { in: ["assigned", "accepted"] }, ...(options.excludeAssignmentId ? { id: { not: options.excludeAssignmentId } } : {}) } }),
     tx.academicProfile.findUnique({ where: { userId: reviewerId } }),
-    tx.reviewerAssignment.count({ where: { reviewerId, status: { in: ["assigned", "accepted"] }, ...(options.excludeAssignmentId ? { id: { not: options.excludeAssignmentId } } : {}) } }),
+    options.mentorGuidance
+      ? Promise.resolve(0)
+      : tx.$queryRaw<Array<{ count: number }>>`
+          SELECT count(*)::int AS count
+          FROM reviewer_assignments a
+          LEFT JOIN review_requests r ON r.id = a.review_request_id
+          WHERE a.reviewer_id = ${reviewerId}::uuid
+            AND a.status IN ('assigned', 'accepted')
+            AND (${options.excludeAssignmentId ?? null}::uuid IS NULL OR a.id <> ${options.excludeAssignmentId ?? null}::uuid)
+            AND (r.id IS NULL OR (r.origin <> 'MENTOR_GUIDANCE' AND r.status NOT IN ('REVISION_REQUESTED', 'COMPLETED', 'CANCELLED', 'DECLINED', 'EXPIRED')))
+        `.then(rows => rows[0]?.count ?? 0),
   ]);
-  if (project.status === "ARCHIVED" || ["withdrawn", "accepted", "rejected"].includes(submission.status)) throw AppError.conflict("This research no longer accepts reviews");
-  if (submission.createdById === reviewerId || author || declared || project.ownerId === reviewerId || member || (conflict && ["DECLARED", "SYSTEM_DETECTED", "BLOCKED"].includes(conflict.status))) {
-    throw AppError.conflict("Authors, project contributors and reviewers with a declared conflict cannot review this research");
+  if (["ARCHIVED", "COMPLETED"].includes(project.status) || Boolean(project.deletedAt) || ["withdrawn", "accepted", "rejected"].includes(submission.status)) throw AppError.conflict("This research no longer accepts reviews");
+  if (!options.mentorGuidance && pastOrActiveMentor?.status === "ACTIVE") throw AppError.conflict("Use the assigned mentor guidance workflow for an active project mentor");
+  if (!options.mentorGuidance && pastOrActiveMentor?.status === "ENDED") throw AppError.conflict("Former project mentors have a conflict of interest and cannot serve as independent peer reviewers");
+  if (submission.createdById === reviewerId || author || declared || project.ownerId === reviewerId || member || pastPeriod || (conflict && ["DECLARED", "SYSTEM_DETECTED", "BLOCKED"].includes(conflict.status))) {
+    throw AppError.conflict("Authors, current or former project contributors and reviewers with a declared conflict cannot review this research");
   }
   if (duplicate) throw AppError.conflict("This reviewer already has an active assignment for this research");
+  if (options.mentorGuidance) await acceptedMentorReviewPolicy(tx, submission.projectId, reviewerId);
   if (profile?.positionStatus !== "VERIFIED" || !eligiblePeerReviewer(profile?.academicRole, profile?.roleVerificationStatus)) throw AppError.forbidden("Lecturer position verification is required");
-  const availability = profile?.reviewAvailability as { enabled?: boolean; maximumActiveReviews?: number; temporarilyUnavailableUntil?: string } | null;
-  const issue = reviewCapacityIssue({ availableForReview: options.requireAvailable ? availability?.enabled === true : true,
-    maximumActiveReviews: availability?.maximumActiveReviews ?? 3, activeReviewCount: workload,
-    temporarilyUnavailableUntil: availability?.temporarilyUnavailableUntil, acceptedFields: [], acceptedTopics: [], acceptedSubmissionTypes: [], autoRecommendationEnabled: true });
-  if (issue) throw AppError.conflict(issue);
+  if (!options.mentorGuidance) {
+    const availability = profile?.reviewAvailability as { enabled?: boolean; maximumActiveReviews?: number; temporarilyUnavailableUntil?: string } | null;
+    const issue = reviewCapacityIssue({ availableForReview: options.requireAvailable ? availability?.enabled === true : true,
+      maximumActiveReviews: availability?.maximumActiveReviews ?? 3, activeReviewCount: workload,
+      temporarilyUnavailableUntil: availability?.temporarilyUnavailableUntil, acceptedFields: [], acceptedTopics: [], acceptedSubmissionTypes: [], autoRecommendationEnabled: true });
+    if (issue) throw AppError.conflict(issue);
+  }
   return submission;
 }
 
@@ -79,7 +99,8 @@ export async function refreshSubmissionReviewStatus(tx: Prisma.TransactionClient
 
 export async function defaultPeerReviewTemplate(tx: Prisma.TransactionClient, submissionType: string | null) {
   const templates = await tx.reviewTemplate.findMany({ where: { source: "SYSTEM", status: "PUBLISHED", active: true, activeVersionId: { not: null } }, orderBy: { createdAt: "asc" } });
-  const template = templates.find((item) => item.artifactType === submissionType || item.submissionType === submissionType)
+  const template = templates.find((item) => item.name.startsWith("LumiGap Scientific Manuscript Review Rubric") && (item.artifactType === submissionType || item.submissionType === submissionType))
+    ?? templates.find((item) => item.artifactType === submissionType || item.submissionType === submissionType)
     ?? templates.find((item) => !item.artifactType && !item.submissionType)
     ?? ([null, "THESIS_DRAFT", "SOFTWARE_RESEARCH_PROJECT"].includes(submissionType) ? templates.find((item) => item.submissionType === "RESEARCH_PAPER") : undefined);
   const version = template?.activeVersionId ? await tx.reviewTemplateVersion.findUnique({ where: { id: template.activeVersionId } }) : null;

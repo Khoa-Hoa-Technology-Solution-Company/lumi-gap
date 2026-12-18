@@ -1,3 +1,4 @@
+import { provenMailboxEmails } from "../identity/email-ownership.service.js";
 import crypto from "node:crypto";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { parseDatabaseId } from "../../infrastructure/database/database-id.js";
@@ -70,7 +71,7 @@ export const affiliationService = {
     });
   },
 
-  async verifyFromEmail(userId: string, emailInput: string, options: { requireCurrentProfileEmail?: boolean } = {}) {
+  async verifyFromEmail(userId: string, emailInput: string, options: { requireCurrentProfileEmail?: boolean; preserveSelectedInstitution?: boolean } = {}) {
     const user = await resolveUser(userId);
     const trusted = await trustedInstitutionForEmail(emailInput);
     if (!trusted) return null;
@@ -81,20 +82,58 @@ export const affiliationService = {
     if (claimedEmail && claimedEmail.userId !== user.id) {
       throw AppError.conflict("Institutional email is already linked to another account");
     }
-    if (!claimedEmail?.verifiedAt) throw AppError.badRequest("Verify ownership of the institutional email first");
+    if (!claimedEmail?.verifiedAt || !(await provenMailboxEmails(user.id, prisma)).has(email)) throw AppError.badRequest("Verify ownership of the institutional email first");
     const now = new Date();
     let affiliationId: string | undefined;
+    let alreadyVerified = false;
+    let preservedSelection = false;
     await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${user.id}::uuid FOR UPDATE`;
       const liveUser = await tx.user.findUniqueOrThrow({ where: { id: user.id } });
       const ownership = await tx.userEmail.findUnique({ where: { normalizedEmail: email } });
-      if (!liveUser.isActive || liveUser.accountStatus !== "ACTIVE" || ownership?.userId !== user.id || !ownership.verifiedAt) throw AppError.forbidden("Verified email ownership and an active account are required");
+      if (!liveUser.isActive || liveUser.accountStatus !== "ACTIVE" || ownership?.userId !== user.id || !ownership.verifiedAt || !(await provenMailboxEmails(user.id, tx)).has(email)) throw AppError.forbidden("Verified email ownership and an active account are required");
       if (options.requireCurrentProfileEmail) {
         const liveProfile = await tx.academicProfile.findUnique({ where: { userId: user.id } });
         if (liveProfile?.institutionalEmail?.toLowerCase() !== email || !liveProfile.institutionalEmailVerifiedAt) throw AppError.conflict("Institutional email changed; verify the current email first");
       }
       const current = await tx.affiliation.findFirst({ where: { userId: user.id, isPrimary: true, isCurrent: true } });
       const sameInstitution = current?.institutionId === institution.id;
+      // Passive sign-in recognition must not replace a user-corrected institution or revoke its position.
+      // Email ownership remains in UserEmail, independently of the selected affiliation.
+      if (options.preserveSelectedInstitution && current && !sameInstitution) {
+        preservedSelection = true;
+        return;
+      }
+      // Idempotent: repeated sign-ins (e.g. Google login) must not append another VERIFIED
+      // evidence row or audit entry while a live verification for this institution/email exists.
+      if (current && sameInstitution && current.verificationStatus === "VERIFIED"
+        && current.verificationMethod === verificationMethod
+        && current.institutionDomain === domain
+        && (!current.validUntil || current.validUntil > now)) {
+        const profileNow = await tx.academicProfile.findUnique({ where: { userId: user.id } });
+        const [liveEvidence, openEvidence] = profileNow
+          && profileNow.institutionalEmail?.toLowerCase() === email
+          && profileNow.institutionalEmailVerifiedAt
+          && profileNow.affiliationStatus === "VERIFIED"
+          ? await Promise.all([
+              tx.verificationEvidence.findFirst({
+                where: {
+                  userId: user.id, verificationType: "AFFILIATION", sourceType: verificationMethod,
+                  sourceReference: domain, status: "VERIFIED", supersededAt: null, invalidatedAt: null,
+                  OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+                },
+              }),
+              tx.verificationEvidence.findFirst({
+                where: { userId: user.id, verificationType: "AFFILIATION", status: { in: ["PENDING", "NEEDS_MORE_INFORMATION"] }, supersededAt: null },
+              }),
+            ])
+          : [null, null];
+        if (liveEvidence && !openEvidence) {
+          alreadyVerified = true;
+          affiliationId = current.id;
+          return;
+        }
+      }
       if (options.requireCurrentProfileEmail && !sameInstitution) throw AppError.conflict("Your selected institution changed; refresh before linking affiliation evidence");
       const changedPosition = !sameInstitution ? {
         positionStatus: "NOT_SUBMITTED", roleVerificationStatus: "SELF_DECLARED", roleVerificationMethod: null,
@@ -185,7 +224,8 @@ export const affiliationService = {
         },
       });
     });
-    await auditService.log("AFFILIATION_VERIFIED", {
+    if (preservedSelection) return null;
+    if (!alreadyVerified) await auditService.log("AFFILIATION_VERIFIED", {
       userId: user.id, targetTableName: "affiliations", targetRecordId: affiliationId,
       details: { institutionId: institution.id, domain, method: verificationMethod },
     });

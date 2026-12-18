@@ -51,7 +51,7 @@ describe("resolveValidationStatus", () => {
   });
 
   it("does not validate while another expert asks for more evidence or rejects", () => {
-    expect(resolveValidationStatus([decision("e1", "VALIDATE"), decision("e2", "VALIDATE"), decision("e3", "REQUEST_EVIDENCE")], "VALIDATE", 2)).toBe("UNDER_VALIDATION");
+    expect(resolveValidationStatus([decision("e1", "VALIDATE"), decision("e2", "VALIDATE"), decision("e3", "REQUEST_EVIDENCE")], "VALIDATE", 2)).toBe("REFINED");
     expect(resolveValidationStatus([decision("e1", "VALIDATE"), decision("e2", "VALIDATE"), decision("e3", "REJECT")], "VALIDATE", 2)).toBe("UNDER_VALIDATION");
   });
 
@@ -71,6 +71,11 @@ describe("resolveValidationStatus", () => {
 
   it("treats REFINE_SCOPE as a refinement whatever the votes are", () => {
     expect(resolveValidationStatus([decision("e1", "VALIDATE"), decision("e2", "REFINE_SCOPE")], "REFINE_SCOPE", 2)).toBe("REFINED");
+  });
+
+  it("does not reach quorum on the unchanged packet after a scope objection", () => {
+    const decisions = [decision("e1", "VALIDATE"), decision("e2", "REFINE_SCOPE"), decision("e3", "VALIDATE")];
+    expect(resolveValidationStatus(decisions, "VALIDATE", 2)).toBe("REFINED");
   });
 
   it("behaves like a single decision when the quorum is 1", () => {

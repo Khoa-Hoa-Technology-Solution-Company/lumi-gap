@@ -1,0 +1,70 @@
+Capstone Project Report
+Report 6 – Software User Guides – Guideline
+– SEP490 –
+I. Giới thiệu
+Report 6 gồm Software Configuration, Product Operation Guide và Software User Documentation theo 29110. Tiêu chuẩn đạt: một người ngoài nhóm, chỉ với Report 6 và repo, dựng lại được sản phẩm và chạy được các workflow lõi. Report 6 không có diagram bắt buộc.
+Đi kèm tài liệu này: template SEP490_Report6_Software_User_Guides_v2.docx để điền, và sample SEP490_Report6_Software_User_Guides_Sample.docx viết theo ví dụ PRMS. Căn cứ: Software Configuration; Product Operation Guide; Software User Documentation.
+# | Section | Mục tiêu
+1 | Deliverable Package | Liệt kê chính xác những gì được bàn giao trong bản phát hành cuối.
+2 | Installation & Configuration | Giúp người khác cài đặt và cấu hình hệ thống từ đầu dựa trên tài liệu bàn giao.
+3 | User Documentation by Workflow | Hướng dẫn người dùng hoàn thành công việc, không phải mô tả từng menu.
+4 | Operation & Maintenance | Giúp người vận hành giữ hệ thống chạy ổn sau khi nhóm bàn giao.
+5 | Troubleshooting | Ghi các lỗi thường gặp và cách xử lý.
+II. Hướng dẫn từng mục
+1. Deliverable Package
+Mục tiêu. Liệt kê chính xác những gì được bàn giao trong bản phát hành cuối.
+Viết gì. Bảng Artefact · Phiên bản hoặc tag · Vị trí (link) · Ghi chú: mã nguồn từng ứng dụng, bản build hoặc image, script CSDL, model AI và dữ liệu nếu có, tài liệu, link bản chạy.
+Cách viết. Mọi link mở được với tài khoản GVHD và hội đồng. Tag phiên bản trùng với bản dùng khi bảo vệ.
+Ví dụ.
+API service – tag release-1.0 – github.com/<org>/prms-api – Docker image prms-api:1.0. Duplicate detection model – sentence-embedding model name and version – downloaded at build time, see README.
+Tham khảo. 29110 (Software Configuration).
+2. Installation & Configuration
+Mục tiêu. Giúp người khác cài đặt và cấu hình hệ thống từ đầu mà không cần hỏi nhóm.
+Viết gì.
+Yêu cầu hệ thống: phần cứng, phần mềm, tài khoản dịch vụ ngoài.
+Các bước cài đặt đánh số, kèm lệnh chạy được.
+Biến môi trường và ý nghĩa (không ghi giá trị bí mật).
+Dữ liệu demo: tài khoản theo từng actor, seed data, script reset.
+Cách kiểm tra cài đặt thành công.
+Cách viết. Đã thử trên một máy sạch và ghi ngày thử. Ưu tiên script hoặc container thay cho nhiều bước tay. Không chụp màn hình terminal thay cho lệnh.
+Ví dụ.
+1. git clone <repo> && cd prms
+2. cp .env.example .env   # set SMTP_HOST, SMTP_USER, SMTP_PASSWORD
+3. docker compose up -d
+4. docker compose exec api dotnet run --seed-demo
+5. Open https://localhost and log in as manager1@demo.local / Demo@123
+Check: the approval queue shows 5 pending requests.
+Tested on a clean Ubuntu 22.04 VM on 2026-08-01.
+Tham khảo. 29110 (Product Operation Guide); ISO/IEC/IEEE 26514.
+Dùng cho slide. V11 slide 17 Demo Plan (seed data, tài khoản theo actor, script reset).
+3. User Documentation by Workflow
+Mục tiêu. Hướng dẫn người dùng hoàn thành công việc, không phải mô tả từng menu.
+Viết gì. Mỗi workflow lõi WF-xx một mục: ai dùng, khi nào dùng, các bước có ảnh màn hình chính, kết quả mong đợi, lỗi thường gặp và cách xử lý. Các chức năng phụ gộp vào một bảng ngắn.
+Cách viết. Viết theo ngôn ngữ người dùng, không dùng thuật ngữ kỹ thuật. Ảnh màn hình dùng dữ liệu demo, không dùng dữ liệu thật.
+Ví dụ.
+WF-02 Approve a request (Manager). 1. Open Approval queue. 2. Select a request to see items and total. 3. Choose Approve, or Reject and enter a reason. If you created the request yourself, Approve is disabled: ask another manager.
+Tham khảo. 29110 (Software User Documentation); 26514.
+Dùng cho slide. V11 slide 18–20 Demo WF-01..03.
+4. Operation & Maintenance
+Điều kiện. Khi hệ thống có thiết bị phần cứng, model AI cần cập nhật, job định kỳ, hoặc dữ liệu cần sao lưu. Không có thì gộp vào README.
+Mục tiêu. Giúp người vận hành giữ hệ thống chạy ổn sau khi nhóm bàn giao.
+Viết gì. Cách giám sát (log, health check), sao lưu và khôi phục, cập nhật phiên bản hoặc model, xử lý sự cố thường gặp.
+Tham khảo. 29110 (Product Operation Guide, Maintenance Documentation).
+5. Troubleshooting (nếu cần)
+Viết gì. Bảng Lỗi · Nguyên nhân · Cách xử lý, lấy từ lỗi thật nhóm đã gặp khi cài đặt và demo. Tham khảo. 26514.
+III. Trước khi nộp
+Rà lại report theo checklist dưới đây trước mỗi lần nộp. Trang SEP490 (phần Reports) có nút copy prompt chứa checklist này để rà soát bằng công cụ AI; kết quả của AI chỉ là gợi ý, người chịu trách nhiệm vẫn tự kiểm tra từng mục.
+Mục 1: mọi artefact có phiên bản hoặc tag và link mở được với tài khoản GVHD và hội đồng; tag trùng với bản dùng khi bảo vệ.
+Mục 2: có yêu cầu hệ thống và các bước cài đặt đánh số kèm lệnh chạy được; không dùng ảnh chụp terminal thay cho lệnh.
+Mục 2: biến môi trường có giải thích, không ghi giá trị bí mật; có tài khoản demo theo actor, seed data và script reset.
+Mục 2: có cách kiểm tra cài đặt thành công; đã thử trên máy sạch và ghi ngày thử.
+Mục 2 khớp deployment diagram ở Report 4 mục 1.2.
+Mục 3: mỗi workflow lõi WF-xx có một mục: ai dùng, khi nào dùng, các bước, kết quả mong đợi, lỗi thường gặp và cách xử lý.
+Mục 3: viết bằng ngôn ngữ người dùng; ảnh màn hình dùng dữ liệu demo.
+Mục 4 (khi có): giám sát, sao lưu và khôi phục, cập nhật phiên bản hoặc model.
+Mục 5 (khi có): lỗi lấy từ lỗi thật nhóm đã gặp khi cài đặt và demo.
+Đã xóa toàn bộ hướng dẫn màu xanh và các dòng <<Sample>> của template.
+Record of Changes ghi lại thay đổi của lần nộp này.
+Mã định danh (PB, OBJ, WF, BR, UC, FR, NFR, UI, ADR, TC) khớp với các reports trước.
+Mỗi hình và bảng có số, chú thích; diagram dùng đúng ký pháp đã học và nguồn lưu trong repo.
+Việc dùng AI đã khai báo theo chính sách ở Report 2 mục 8.

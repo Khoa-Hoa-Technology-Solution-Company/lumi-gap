@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
+import { AppError } from "../../common/exceptions/app-error.js";
 import { createRateLimiter } from "../../common/middleware/rate-limit.js";
-import { requireAuth } from "../../common/middleware/auth.js";
+import { optionalAuth, requireAuth, requireVerifiedAuth } from "../../common/middleware/auth.js";
 import { validate } from "../../common/middleware/validate.js";
 import { authController } from "./auth.controller.js";
 import {
@@ -10,17 +11,24 @@ import {
   UpdateProfileSchema,
   ChangePasswordSchema,
   OAuthExchangeSchema,
+  GoogleStartQuerySchema,
   RankingsQuerySchema,
   UpdateAcademicProfileSchema,
   type RankingsQueryInput,
   VerifyEmailSchema,
   ResendEmailVerificationSchema,
+  UpdateUnverifiedEmailSchema,
   ForgotPasswordSchema,
   ResetPasswordSchema,
+  InspectAccountInvitationSchema,
+  ActivateAccountSchema,
   AddEmailSchema,
+  GoogleLinkSchema,
 } from "./dto/auth.schema.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
+import { RANKED_USERS_WHERE, RANKING_ORDER_BY, rankedAheadWhere } from "./ranking-order.js";
+import { resolveCanonicalAvatarMap, resolveCanonicalAvatarUrl } from "../academic-profiles/canonical-avatar.js";
 
 export const authRouter: Router = Router();
 
@@ -51,31 +59,36 @@ authRouter.post("/register", credentialLimiter, validate(RegisterSchema), authCo
 authRouter.post("/login", credentialLimiter, validate(LoginSchema), authController.login);
 authRouter.post("/refresh", tokenLimiter, validate(RefreshSchema), authController.refresh);
 authRouter.post("/logout", validate(RefreshSchema), authController.logout);
-authRouter.post("/email/verify", tokenLimiter, validate(VerifyEmailSchema), authController.verifyEmail);
-authRouter.post("/email/resend", recoveryLimiter, validate(ResendEmailVerificationSchema), authController.resendEmailVerification);
-authRouter.post("/me/emails", requireAuth, recoveryLimiter, validate(AddEmailSchema), authController.addEmail);
+authRouter.post("/email/verify", optionalAuth, tokenLimiter, validate(VerifyEmailSchema), authController.verifyEmail);
+authRouter.post("/email/resend", optionalAuth, recoveryLimiter, validate(ResendEmailVerificationSchema), authController.resendEmailVerification);
+authRouter.get("/email/verification-state", requireAuth, authController.emailVerificationState);
+authRouter.patch("/email/unverified", requireAuth, recoveryLimiter, validate(UpdateUnverifiedEmailSchema), authController.updateUnverifiedEmail);
+authRouter.post("/me/emails", requireVerifiedAuth, recoveryLimiter, validate(AddEmailSchema), authController.addEmail);
 authRouter.post("/password/forgot", recoveryLimiter, validate(ForgotPasswordSchema), authController.forgotPassword);
 authRouter.post("/password/reset", recoveryLimiter, validate(ResetPasswordSchema), authController.resetPassword);
+authRouter.post("/invitations/inspect", tokenLimiter, validate(InspectAccountInvitationSchema), authController.inspectAccountInvitation);
+authRouter.post("/invitations/activate", credentialLimiter, validate(ActivateAccountSchema), authController.activateAccount);
 authRouter.post("/oauth/exchange", validate(OAuthExchangeSchema), authController.exchangeOAuthCode);
 authRouter.get("/me", requireAuth, authController.me);
 authRouter.get("/status", requireAuth, authController.status);
 authRouter.get("/academic-onboarding/options", requireAuth, authController.academicOnboardingOptions);
-authRouter.patch("/me", requireAuth, validate(UpdateProfileSchema), authController.updateProfile);
+authRouter.patch("/me", requireVerifiedAuth, validate(UpdateProfileSchema), authController.updateProfile);
 authRouter.patch(
   "/me/academic-profile",
-  requireAuth,
+  requireVerifiedAuth,
   validate(UpdateAcademicProfileSchema),
   authController.updateAcademicProfile,
 );
-authRouter.post("/change-password", requireAuth, validate(ChangePasswordSchema), authController.changePassword);
+authRouter.post("/change-password", requireVerifiedAuth, validate(ChangePasswordSchema), authController.changePassword);
 
-authRouter.get("/google", recoveryLimiter, authController.googleStart);
+authRouter.get("/google", recoveryLimiter, validate(GoogleStartQuerySchema, "query"), authController.googleStart);
+authRouter.post("/google/link", requireVerifiedAuth, credentialLimiter, validate(GoogleLinkSchema), authController.googleLink);
 authRouter.get("/google/callback", authController.googleCallback);
 
 /**
  * GET /auth/search?email=... — Search users by email for adding to projects.
  */
-authRouter.get("/search", requireAuth, async (req: Request, res: Response) => {
+authRouter.get("/search", requireVerifiedAuth, async (req: Request, res: Response) => {
   const emailQuery = req.query.email as string;
   if (!emailQuery || emailQuery.length < 2) {
     res.json({ success: true, data: [] });
@@ -87,6 +100,7 @@ authRouter.get("/search", requireAuth, async (req: Request, res: Response) => {
     select: { id: true, legacyMongoId: true, email: true, fullName: true, avatarUrl: true },
     take: 10,
   });
+  const avatarById = await resolveCanonicalAvatarMap(users, { viewerId: (req as any).user?.sub?.toString(), authenticatedViewer: true });
     
   res.json({
     success: true,
@@ -94,34 +108,39 @@ authRouter.get("/search", requireAuth, async (req: Request, res: Response) => {
       id: publicDatabaseId(u),
       email: u.email,
       fullName: u.fullName,
-      avatarUrl: u.avatarUrl
+      avatarUrl: avatarById.get(u.id) ?? null
     }))
   });
 });
 
+const rankingPreviewSize = 20;
+
 /**
- * GET /auth/rankings/top?page=1&limit=20 — Paginated public leaderboard by points.
+ * GET /auth/rankings/top?page=1&limit=20 — Guests may read the first page only.
  * Returns the standard { success, data, meta } envelope (§6).
  */
-authRouter.get("/rankings/top", validate(RankingsQuerySchema, "query"), async (req: Request, res: Response) => {
-  const { page, limit } = req.query as unknown as RankingsQueryInput;
+authRouter.get("/rankings/top", optionalAuth, validate(RankingsQuerySchema, "query"), async (req: Request, res: Response) => {
+  const { page, limit: requestedLimit } = req.query as unknown as RankingsQueryInput;
+  if (!req.user && page > 1) throw AppError.unauthorized("Sign in to see the full rankings");
+  const limit = req.user ? requestedLimit : Math.min(requestedLimit, rankingPreviewSize);
 
   const prisma = getPrisma();
-  const total = await prisma.user.count({ where: { isActive: true, role: { not: "admin" } } });
+  const total = await prisma.user.count({ where: RANKED_USERS_WHERE });
   const totalPages = Math.max(1, Math.ceil(total / limit));
   const currentPage = Math.min(page, totalPages);
   const skip = (currentPage - 1) * limit;
 
   const users = await prisma.user.findMany({
-    where: { isActive: true, role: { not: "admin" } },
+    where: RANKED_USERS_WHERE,
     select: {
       id: true, legacyMongoId: true, fullName: true, institution: true, points: true,
       credits: true, role: true, academicProfileType: true, avatarUrl: true,
     },
-    orderBy: [{ points: "desc" }, { credits: "desc" }, { fullName: "asc" }],
+    orderBy: RANKING_ORDER_BY,
     skip,
     take: limit,
   });
+  const avatarById = await resolveCanonicalAvatarMap(users, { viewerId: req.user?.sub });
 
   const rankings = users.map((u, i) => ({
     rank: skip + i + 1,
@@ -131,7 +150,7 @@ authRouter.get("/rankings/top", validate(RankingsQuerySchema, "query"), async (r
     role: u.academicProfileType ?? (u.role === "student" || u.role === "researcher" || u.role === "lecturer" ? u.role : undefined),
     points: u.points ?? 0,
     credits: u.credits ?? 0,
-    avatarUrl: u.avatarUrl ?? null,
+    avatarUrl: avatarById.get(u.id) ?? null,
   }));
 
   res.json({
@@ -145,47 +164,46 @@ authRouter.get("/rankings/top", validate(RankingsQuerySchema, "query"), async (r
  * GET /auth/rankings/me — Get current user's rank and detailed stats.
  * Returns { success, data: { rank, user, stats } } for the "Your Position" sidebar.
  */
-authRouter.get("/rankings/me", requireAuth, async (req: Request, res: Response) => {
+authRouter.get("/rankings/me", requireVerifiedAuth, async (req: Request, res: Response) => {
   const userId = (req as any).user?.sub?.toString();
   if (!userId) {
     res.status(401).json({ success: false, message: "Unauthorized" });
     return;
   }
 
-  // Get how many users have MORE points (to determine rank)
   const prisma = getPrisma();
   const parsedId = parseDatabaseId(userId);
-  const userDoc = parsedId
-    ? await prisma.user.findUnique({
-        where: parsedId.kind === "uuid" ? { id: parsedId.value } : { legacyMongoId: parsedId.value },
-        select: {
-          id: true, legacyMongoId: true, points: true, fullName: true, institution: true,
-          role: true, academicProfileType: true, avatarUrl: true, penaltyPoints: true,
-        },
-      })
+  // The user's row and the count of users ahead come from one snapshot, so
+  // a points change between the two reads cannot skew the rank.
+  const found = parsedId
+    ? await prisma.$transaction(async (tx) => {
+        const doc = await tx.user.findUnique({
+          where: parsedId.kind === "uuid" ? { id: parsedId.value } : { legacyMongoId: parsedId.value },
+          select: {
+            id: true, legacyMongoId: true, points: true, credits: true, fullName: true,
+            institution: true, role: true, academicProfileType: true, avatarUrl: true,
+            penaltyPoints: true, isActive: true,
+          },
+        });
+        // Admins and deactivated accounts are not on the leaderboard.
+        if (!doc || doc.role === "admin" || !doc.isActive) return { doc, usersAhead: null };
+        // Same order as /rankings/top, so the rank here is the list's place.
+        const usersAhead = await tx.user.count({ where: rankedAheadWhere(doc) });
+        return { doc, usersAhead };
+      }, { isolationLevel: "RepeatableRead" })
     : null;
-  if (!userDoc) {
+  if (!found?.doc) {
     res.status(404).json({ success: false, message: "User not found" });
     return;
   }
+  const userDoc = found.doc;
 
-  if (userDoc.role === "admin") {
+  if (found.usersAhead === null) {
     res.json({ success: true, data: null });
     return;
   }
 
-  const usersAhead = await prisma.user.count({
-    where: {
-      isActive: true,
-      role: { not: "admin" },
-      OR: [
-        { points: { gt: userDoc.points } },
-        { points: userDoc.points, fullName: { lt: userDoc.fullName } },
-      ],
-    },
-  });
-
-  const rank = usersAhead + 1;
+  const rank = found.usersAhead + 1;
   const [uploadAggregate, uploadedPdfs, requestedPapers, ratedPapers] = await Promise.all([
     prisma.paper.aggregate({
       where: {
@@ -224,6 +242,11 @@ authRouter.get("/rankings/me", requireAuth, async (req: Request, res: Response) 
     penaltyPoints: userDoc.penaltyPoints,
   };
 
+  const myProfile = await prisma.academicProfile.findUnique({
+    where: { userId: userDoc.id },
+    select: { avatarStorageKey: true, avatarUpdatedAt: true, profileVisibility: true },
+  });
+
   res.json({
     success: true,
     data: {
@@ -233,7 +256,7 @@ authRouter.get("/rankings/me", requireAuth, async (req: Request, res: Response) 
         name: userDoc.fullName,
         university: userDoc.institution ?? "",
         role: userDoc.academicProfileType ?? (userDoc.role === "student" || userDoc.role === "researcher" || userDoc.role === "lecturer" ? userDoc.role : undefined),
-        avatarUrl: userDoc.avatarUrl ?? null,
+        avatarUrl: resolveCanonicalAvatarUrl(userDoc, myProfile, { isSelf: true }) ?? null,
       },
       stats,
     },
@@ -244,17 +267,19 @@ authRouter.get("/rankings/me", requireAuth, async (req: Request, res: Response) 
  * GET /auth/rankings?limit=20 — Legacy simple endpoint (kept for backwards compat).
  * @deprecated Use /auth/rankings/top instead.
  */
-authRouter.get("/rankings", async (req: Request, res: Response) => {
-  const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
+authRouter.get("/rankings", optionalAuth, async (req: Request, res: Response) => {
+  if (!req.user && Number(req.query.page) > 1) throw AppError.unauthorized("Sign in to see the full rankings");
+  const limit = Math.min(req.user ? 50 : rankingPreviewSize, Math.max(1, Number(req.query.limit) || 20));
   const users = await getPrisma().user.findMany({
-    where: { isActive: true, role: { not: "admin" } },
+    where: RANKED_USERS_WHERE,
     select: {
       id: true, legacyMongoId: true, fullName: true, institution: true, points: true,
       credits: true, role: true, academicProfileType: true, avatarUrl: true,
     },
-    orderBy: [{ points: "desc" }, { credits: "desc" }],
+    orderBy: RANKING_ORDER_BY,
     take: limit,
   });
+  const avatarById = await resolveCanonicalAvatarMap(users, { viewerId: req.user?.sub });
 
   const data = users.map((u, i) => ({
     rank: i + 1,
@@ -264,7 +289,7 @@ authRouter.get("/rankings", async (req: Request, res: Response) => {
     role: u.academicProfileType ?? (u.role === "student" || u.role === "researcher" || u.role === "lecturer" ? u.role : undefined),
     points: u.points ?? 0,
     credits: u.credits ?? 0,
-    avatarUrl: u.avatarUrl ?? null,
+    avatarUrl: avatarById.get(u.id) ?? null,
   }));
 
   res.json({ success: true, data });

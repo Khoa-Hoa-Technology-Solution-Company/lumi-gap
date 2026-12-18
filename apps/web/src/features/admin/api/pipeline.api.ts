@@ -1,8 +1,9 @@
+import type { BacklogTriggerResult } from "./admin.api";
 import { api } from "@/services/api-client";
 import { API_ROUTES } from "@/constants/api";
 
 export interface QueueStatus {
-  name: "api-sync" | "openalex-ingest" | "embedding" | "paper-analysis" | "report" | "gaps" | "notifications";
+  name: "api-sync" | "openalex-ingest" | "embedding" | "paper-analysis" | "report" | "gaps" | "notifications" | "trend-forecast";
   label: string;
   waiting: number;
   active: number;
@@ -106,5 +107,11 @@ export interface PipelineStatusResponse {
 
 export async function getPipelineStatus(): Promise<PipelineStatusResponse> {
   const res = await api.get<{ data: PipelineStatusResponse }>(API_ROUTES.admin.pipelineStatus);
+  return res.data.data;
+}
+
+/** Queues an AI knowledge extraction run now; the worker keeps draining the backlog until it is empty or out of quota. */
+export async function triggerPaperAnalysis(): Promise<BacklogTriggerResult> {
+  const res = await api.post<{ data: BacklogTriggerResult }>(API_ROUTES.admin.triggerPaperAnalysis);
   return res.data.data;
 }

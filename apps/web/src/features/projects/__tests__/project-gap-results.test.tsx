@@ -26,12 +26,27 @@ async function render(value = gap) {
 it("shows an actionable question, its source limitation and actual supporting papers", async () => {
   const { host, open } = await render();
   expect(host.textContent).toContain(gap.suggestedResearchQuestion); expect(host.textContent).toContain(gap.observedLimitation);
-  expect(host.textContent).toContain("1 supporting papers"); expect(host.querySelector('a[href="/projects/project?tab=papers&source=p1"]')).not.toBeNull();
+  expect(host.textContent).toContain("1 supporting papers"); expect(host.querySelector('a[href="/papers/p1"]')).not.toBeNull();
+  expect(host.querySelector('a[href*="tab=papers&source="]')).toBeNull();
   expect(host.textContent).not.toContain("99%"); expect(host.textContent).not.toContain("v1");
   await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Review evidence"))!.click());
   expect(open).toHaveBeenCalledWith(gap);
 });
+it.each(["HUMAN", "AI_ASSISTED"] as const)("uses the AI indicator only when the candidate's recorded origin is AI-assisted: %s", async origin => {
+  const { host, open } = await render({ ...gap, origin });
+  expect(host.querySelectorAll("svg.lucide-sparkles")).toHaveLength(origin === "AI_ASSISTED" ? 1 : 0);
+  expect(host.textContent).toContain(origin === "HUMAN" ? "Human proposal" : "AI-suggested candidate");
+  await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Review evidence"))!.click());
+  expect(open).toHaveBeenCalledWith(expect.objectContaining({ origin }));
+});
 it("preserves earlier candidates and explains that reanalysis is needed for the new format", async () => {
   const { host } = await render({ ...gap, suggestedResearchQuestion: undefined });
   expect(host.textContent).toContain("These earlier results are saved"); expect(host.textContent).toContain(gap.description);
+});
+it("labels imported sources as unreviewed references and opens corpus metadata instead of implying project inclusion", async () => {
+  const { host } = await render({ ...gap, importedFrom: { kind: "GLOBAL_GAP", gapId: "original", version: 3, title: gap.title, topic: gap.topic, importedAt: "2026-11-29T00:00:00Z", sourceUpdatedAt: "2026-11-29T00:00:00Z", source: "standalone", paperReferences: [], evidenceReferences: [] } });
+  expect(host.textContent).toContain("Imported opportunity · needs review");
+  expect(host.textContent).toContain("Original opportunity references");
+  expect(host.querySelector('a[href="/papers/p1"]')).not.toBeNull();
+  expect(host.querySelector('a[href*="tab=papers"]')).toBeNull();
 });

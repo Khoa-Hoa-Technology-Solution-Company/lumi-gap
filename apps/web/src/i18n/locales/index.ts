@@ -48,6 +48,10 @@ export async function loadDictionary(locale: SupportedLocale): Promise<Dictionar
   if (locale === "en") return loadEnglish();
 
   const [, dictionary] = await Promise.all([loadEnglish(), dictionaryLoaders[locale]()]);
+  // Retain only English + the currently active locale in memory to avoid pinning multiple multi-MB dictionaries.
+  for (const key of dictionaryCache.keys()) {
+    if (key !== "en" && key !== locale) dictionaryCache.delete(key);
+  }
   dictionaryCache.set(locale, dictionary);
   return dictionary;
 }

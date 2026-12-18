@@ -30,12 +30,18 @@ const mocks = vi.hoisted(() => ({
   prisma: {
     user: {
       findUnique: vi.fn(),
+      findMany: vi.fn(),
       update: vi.fn(),
     },
     academicProfile: {
       findUnique: vi.fn(),
+      findMany: vi.fn(),
       upsert: vi.fn(),
     },
+    // Mailbox ownership (email-ownership.service): a verified password account with no Google link.
+    oAuthAccount: { findMany: vi.fn() },
+    emailVerificationToken: { findMany: vi.fn() },
+    academicVerificationEvidence: { findMany: vi.fn() },
     affiliation: {
       findFirst: vi.fn(),
       update: vi.fn(),
@@ -74,6 +80,12 @@ describe("authService.updateAcademicProfile", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.prisma.user.findUnique.mockResolvedValue(baseUser);
+    // The batch lookup returns the same account the test set up with findUnique.
+    mocks.prisma.user.findMany.mockImplementation(async () => { const row = await mocks.prisma.user.findUnique({ where: { id: USER_ID } }); return row ? [row] : []; });
+    mocks.prisma.academicProfile.findMany.mockResolvedValue([{ id: PROFILE_ID, userId: USER_ID }]);
+    mocks.prisma.oAuthAccount.findMany.mockResolvedValue([]);
+    mocks.prisma.emailVerificationToken.findMany.mockResolvedValue([]);
+    mocks.prisma.academicVerificationEvidence.findMany.mockResolvedValue([]);
     mocks.prisma.user.update.mockResolvedValue({ ...baseUser, institution: "FPT University", onboardingCompletedAt: new Date() });
     mocks.prisma.academicProfile.findUnique.mockResolvedValue({
       id: PROFILE_ID,

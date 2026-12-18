@@ -38,9 +38,12 @@ async function settle(predicate: () => boolean) {
 }
 async function render(route = "/home?q=Medicine", resultsExpected = true) {
   await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[route]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Routes><Route path="/home" element={<HomePage />} /><Route path="/literature" element={<LiteraturePage />} /></Routes><Location /></MemoryRouter></QueryClientProvider>));
-  await settle(() => Boolean(container.querySelector(resultsExpected ? "#home-search-results" : 'form[role="search"]')));
+  await settle(() => Boolean(container.querySelector(resultsExpected ? "#home-search-results" : 'form[role="search"], [role="tab"]')));
 }
 async function submit(query: string) {
+  // Signed-in Home opens on the agent chat; paper search is the second tab.
+  const searchTab = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find((tab) => tab.textContent === "Search papers");
+  if (searchTab && !container.querySelector('input[type="search"]')) await act(async () => searchTab.click());
   await act(async () => {
     const input = container.querySelector<HTMLInputElement>('input[type="search"]')!;
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, query);
@@ -104,6 +107,16 @@ describe("literature search navigation", () => {
     await submit("Economics"); await settle(() => mocks.keyword.mock.calls.some(([request]) => request.q === "Economics"));
     expect(mocks.keyword.mock.calls.at(-1)![0]).toMatchObject({ q: "Economics", yearFrom: 2023, yearTo: 2023, fieldIds: ["12"], paperKind: ["article", "preprint"] });
   });
+  it("shows applied filters as removable facets and sorts with pills", async () => {
+    await render("/home?q=Medicine&mode=keyword&provider=openalex&yearFrom=2023&yearTo=2024&openAccess=true");
+    await settle(() => mocks.keyword.mock.calls.length > 0);
+    const chips = Array.from(container.querySelectorAll<HTMLButtonElement>('button[aria-label="Remove filter"]')).map((button) => button.parentElement!.textContent);
+    expect(chips).toEqual(["Sourceopenalex", "Year2023–2024", "Open access only"]);
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Remove filter"]')!.click());
+    expect(container.querySelector("[data-location]")?.textContent).not.toContain("provider=");
+    await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="group"] button')).find((button) => button.textContent === "Most cited")!.click());
+    expect(container.querySelector("[data-location]")?.textContent).toContain("sort=citations");
+  });
   it("browses papers for a year link without sending an empty semantic query", async () => {
     await render("/home?yearFrom=2023&yearTo=2023"); await settle(() => mocks.keyword.mock.calls.length > 0);
     expect(mocks.semantic).not.toHaveBeenCalled();
@@ -153,5 +166,57 @@ describe("literature search navigation", () => {
     await act(async () => Array.from(container.querySelectorAll<HTMLAnchorElement>("#home-search-results a")).find((link) => link.textContent === "Search without AI reranking")!.click());
     await settle(() => Boolean(container.querySelector('a[href="/papers/medicine-paper"]')));
     expect(mocks.semantic.mock.calls[0]![0].rerank).toBeUndefined();
+  });
+  describe("query understanding", () => {
+    const tag = (name: string, key: string, value: string, kind = "topic") => ({ kind, id: "id-" + value, name, paperCount: 42, confidence: 0.9, source: "name", matchedText: name.toLowerCase(), filter: { key, value } });
+    const withUnderstanding = (understanding: unknown) => ({ ...response(), meta: { ...response().meta, understanding } });
+    const locationText = () => container.querySelector("[data-location]")?.textContent;
+    const buttonNamed = (label: string) => container.querySelector<HTMLButtonElement>(`#home-search-results button[aria-label="${label}"]`)!;
+    it("shows the applied tag and refetches with autoTags=false when it is removed", async () => {
+      const applied = tag("Topic modelling", "topicIds", "T10028");
+      mocks.semantic.mockResolvedValue(withUnderstanding({ mode: "filter", detectedTags: [applied], appliedTag: applied, fellBack: false }));
+      await render("/literature?q=lda&page=1");
+      await settle(() => Boolean(container.querySelector('[data-testid="search-understanding"]')));
+      expect(container.querySelector('[data-testid="search-understanding"]')?.textContent).toContain("Showing papers in Topic modelling (42 papers)");
+      expect(mocks.semantic.mock.calls[0]![0].autoTags).toBeUndefined();
+      await act(async () => buttonNamed("Search all papers instead").click());
+      await settle(() => mocks.semantic.mock.calls.some(([request]) => request.autoTags === false));
+      expect(locationText()).toContain("autoTags=false");
+      expect(locationText()).not.toContain("page=");
+    });
+    it("pins a suggested tag, sends it as a filter, and drops it when a new query is submitted", async () => {
+      const related = tag("Machine learning", "subfieldIds", "1702", "subfield");
+      mocks.semantic.mockResolvedValue(withUnderstanding({ mode: "boost", detectedTags: [related], appliedTag: null, fellBack: false }));
+      await render("/literature?q=lda");
+      await settle(() => Boolean(buttonNamed("Filter results by Research subfield: Machine learning")));
+      await act(async () => buttonNamed("Filter results by Research subfield: Machine learning").click());
+      await settle(() => mocks.semantic.mock.calls.some(([request]) => request.subfieldIds?.includes("1702")));
+      expect(locationText()).toContain("tag=subfieldIds%3A1702");
+      expect(locationText()).toContain("tagLabel=Machine+learning");
+      await settle(() => Boolean(buttonNamed("Remove filter: Machine learning")));
+      await submit("Economics");
+      await settle(() => mocks.semantic.mock.calls.at(-1)?.[0].q === "Economics");
+      expect(locationText()).toBe("/literature?q=Economics");
+      expect(mocks.semantic.mock.calls.at(-1)![0].subfieldIds).toBeUndefined();
+    });
+    it("keeps raw scope filters but not tag state when submitting a new query", async () => {
+      await render("/literature?q=lda&tag=topicIds:T1&tagLabel=Graphs&autoTags=false&fieldIds=12&keywordIds=k1");
+      await submit("Economics");
+      await settle(() => mocks.semantic.mock.calls.at(-1)?.[0].q === "Economics");
+      expect(locationText()).toBe("/literature?q=Economics&fieldIds=12&keywordIds=k1");
+      expect(mocks.semantic.mock.calls.at(-1)![0]).toMatchObject({ fieldIds: ["12"], keywordIds: ["k1"] });
+      expect(mocks.semantic.mock.calls.at(-1)![0].autoTags).toBeUndefined();
+    });
+    it("hides the bar in keyword mode without a pinned tag", async () => {
+      await render("/literature?q=lda&mode=keyword&autoTags=false");
+      await settle(() => mocks.keyword.mock.calls.length > 0);
+      expect(container.querySelector('[data-testid="search-understanding"]')).toBeNull();
+    });
+    it("keeps the pinned tag in keyword mode", async () => {
+      await render("/literature?q=lda&mode=keyword&tag=topicIds:T1&tagLabel=LDA");
+      await settle(() => mocks.keyword.mock.calls.length > 0);
+      expect(mocks.keyword.mock.calls.at(-1)?.[0]).toMatchObject({ topicIds: ["T1"] });
+      expect(container.querySelector('[data-testid="search-understanding"]')?.textContent).toContain("LDA");
+    });
   });
 });
