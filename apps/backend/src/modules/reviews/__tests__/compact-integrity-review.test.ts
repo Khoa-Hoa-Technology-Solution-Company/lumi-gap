@@ -139,6 +139,11 @@ describe("Compact Research Integrity — Backend Sanitization & Evidence Scoping
       ],
       aiPreReviews: [
         {
+          rawStructuredOutput: { sourceRevisionId: "rev-v3" },
+          citationIssues: ["Private note from a newer revision"],
+          unsupportedClaims: ["Claim from a newer revision", "Another unrelated claim"],
+        },
+        {
           rawStructuredOutput: { sourceRevisionId: "rev-v1" },
           citationIssues: ["A different version's citation warning"],
         },

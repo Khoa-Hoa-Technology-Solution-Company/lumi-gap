@@ -786,10 +786,8 @@ export function ReviewWorkspacePage() {
     return acc;
   }, {});
 
-  const isExcerptScope =
-    workspace.integrityTools?.reviewScopeMode === "EXCERPT" ||
-    workspace.artifactRevision?.reviewScope?.mode === "EXCERPT" ||
-    workspace.artifactRevision?.reviewScope?.mode === "FOCUSED";
+  // A focused review still shares the full PDF. Only a true excerpt blocks approval.
+  const isExcerptScope = (workspace.artifactRevision?.reviewScope?.mode ?? workspace.integrityTools?.reviewScopeMode) === "EXCERPT";
 
   const readiness = computeRubricReadiness({
     criteria: workspace.criteria,

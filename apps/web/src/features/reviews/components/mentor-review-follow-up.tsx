@@ -704,7 +704,7 @@ export function MentorReviewFollowUp({
                     : requestTemplate ? t("mentorLifecycle.templateValue", {
                         version: requestTemplate.versionNumber,
                         count: requestTemplate.criteria.length,
-                      }) : t("reviewTemplates.selector.noTemplateShort")}
+                      }) : t(detail.status === "COMPLETED" ? "mentorLifecycle.noTemplate" : "reviewTemplates.selector.noTemplateShort")}
                 </span>
                 {detail.templateSelection?.mandatoryProjectTemplate ? (
                   <Badge variant="outline" className="h-4 gap-0.5 px-1.5 text-[10px] text-amber-800 dark:text-amber-300">
