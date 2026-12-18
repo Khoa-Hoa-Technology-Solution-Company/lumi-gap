@@ -40,7 +40,7 @@ export async function officialInstitutionUrl(value: string, institutionId: strin
   return url.href;
 }
 
-/** No fetching: unregistered domains remain a claim requiring explicit Admin validation. */
+/** Never fetch a submitted link. Registry matches indicate provenance, not eligibility to submit. */
 export async function lecturerEvidenceUrl(value: string, institutionId: string, db: DomainDb = getPrisma()) {
   let url: URL;
   try { url = new URL(value); } catch { throw AppError.badRequest("Use a valid HTTPS institution URL"); }
@@ -48,9 +48,10 @@ export async function lecturerEvidenceUrl(value: string, institutionId: string, 
   if (url.protocol !== "https:" || url.username || url.password || url.port || !host || url.hash) throw AppError.badRequest("Use a valid public HTTPS institution URL without credentials or fragments");
   const approved = await approvedInstitutionDomains(institutionId, "WEBSITE", db);
   if (approved.some(domain => institutionHostMatches(host, domain.domain, domain.allowSubdomains))) return { reference: url.href, urlTrustStatus: "REGISTRY_APPROVED" as const };
-  const configured = await db.institutionDomain.findMany();
-  if (approved.length || configured.some(domain => (domain.institutionId !== institutionId || domain.status !== "ACTIVE") && institutionHostMatches(host, domain.domain, true) || host.includes(`${domain.domain}.`))) {
-    throw AppError.badRequest("This URL is not on an approved website domain for your institution. Use institution-issued documents or ask support to register the official domain.");
+  // Reject deceptive hosts such as university.edu.example.org, while allowing other institutions.
+  const configured = await db.institutionDomain.findMany({ select: { domain: true } });
+  if (configured.some(({ domain }) => `.${host}`.includes(`.${domain}.`))) {
+    throw AppError.badRequest("Use a valid public HTTPS institution URL without credentials or fragments");
   }
   return { reference: url.href, urlTrustStatus: "PENDING_ADMIN_VALIDATION" as const };
 }

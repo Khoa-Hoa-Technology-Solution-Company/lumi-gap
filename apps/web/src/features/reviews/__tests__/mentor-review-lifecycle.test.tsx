@@ -37,6 +37,64 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); client.clear(); host.remove(); vi.unstubAllGlobals(); });
 
+it("opens a completed mentor manuscript and its submitted feedback without a recorded template", async () => {
+  detail.status = "COMPLETED";
+  detail.assignment.status = "completed";
+  delete detail.templateVersion;
+  delete detail.reviews[0]!.templateVersion;
+  const path = "/mentor-workspace?view=manuscript&requestId=request";
+  await mount("&reader=1&reviewId=review-v1&revisionId=v1&returnTo=%2Fmentor-workspace%3Fview%3Dresources", path);
+  expect(host.textContent).toContain("Immutable first manuscript snapshot");
+  expect(host.querySelector('a[href*="view=resources"]')).not.toBeNull();
+  await mount("&detailTab=feedback&reviewId=review-v1");
+  expect(host.textContent).toContain("Document the comparison group.");
+  expect(host.textContent).toContain("No template recorded");
+  expect(host.textContent).not.toContain("Preview Criteria");
+  expect(mocks.save).not.toHaveBeenCalled();
+  expect(mocks.submit).not.toHaveBeenCalled();
+});
+
+it("offers retry for server errors and returns to the resources list", async () => {
+  mocks.detail.mockRejectedValueOnce({ response: { status: 500 } });
+  await mount("&reader=1&revisionId=v1&reviewId=review-v1&returnTo=%2Fmentor-workspace%3Fview%3Dresources");
+  const alert = host.querySelector('[role="alert"]')!;
+  expect(alert.textContent).toContain("Could not load this review request");
+  expect(alert.querySelector("a")?.getAttribute("href")).toContain("view=resources");
+  await act(async () => alert.querySelector("button")!.click());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  expect(host.textContent).toContain("Immutable first manuscript snapshot");
+  expect(mocks.detail).toHaveBeenCalledTimes(2);
+});
+
+it.each([403, 404])("keeps the unavailable message for status %i", async status => {
+  mocks.detail.mockRejectedValueOnce({ response: { status } });
+  await mount("&reader=1");
+  const alert = host.querySelector('[role="alert"]')!;
+  expect(alert.textContent).toContain("Không tìm thấy yêu cầu đánh giá");
+  expect(alert.querySelector("button")).toBeNull();
+  expect(host.textContent).not.toContain("manuscript snapshot");
+});
+
+it("links a new assignment to its authorized previous delivery separately from feedback", async () => {
+  detail.status = "ACCEPTED";
+  detail.reviews = [];
+  detail.artifact.revisionId = "v3";
+  detail.artifact.revisionNumber = 3;
+  detail.previousDelivery = { id: "v2", revisionNumber: 2 };
+  await mount();
+  const compare = host.querySelector('a[href*="mode=compare"]');
+  expect(compare?.textContent).toContain("Compare v2 / v3");
+  expect(compare?.getAttribute("href")).toContain("assignmentId=assignment");
+  expect(host.querySelector('a[href*="assignmentId=assignment"]:not([href*="mode=compare"])')).not.toBeNull();
+});
+
+it("does not infer a comparison from unrelated versions in the manuscript list", async () => {
+  detail.status = "ACCEPTED";
+  detail.reviews = [];
+  await mount();
+  expect(host.querySelector('a[href*="mode=compare"]')).toBeNull();
+});
+
 it("shows the mentor's next step and keeps manuscript viewing in the mentor shell", async () => {
   await mount();
   expect(host.textContent).toContain("The team is addressing your revision requests");

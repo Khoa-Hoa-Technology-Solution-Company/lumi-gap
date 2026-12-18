@@ -1,22 +1,98 @@
-import { ArrowRight, CalendarDays, Folder, Globe2, Lock } from "lucide-react";
-import { Link } from "react-router-dom";
+import { ArrowRight, CalendarDays, ChevronDown, CircleCheck, EyeOff, Folder, Globe2, GraduationCap, Lock, Users } from "lucide-react";
+import { Link, useLocation, type LinkProps } from "react-router-dom";
 import { toast } from "sonner";
 import type { AcademicProfileVisibility, CreditRole, ProfilePortfolioProject, ProjectStatus } from "@trend/shared-types";
+import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import { mentorshipHistoryLabel, ResearchTeamCounts, researchRoleLabel } from "@/features/projects/components/public-research-presentation";
 import { formatCreditRole } from "@/features/projects/components/personal-contribution-helpers";
 import { useSetPublicParticipation } from "@/features/projects/hooks/use-projects";
 import { PROJECT_STATUS_LABELS } from "@/features/projects/utils/project-directory";
+import { cn } from "@/utils/cn";
+
+function PortfolioProjectLink(props: LinkProps) {
+  const { pathname, search, hash } = useLocation();
+  return <Link {...props} state={{ fromPortfolio: pathname + search + hash }} />;
+}
 
 function ResultCount({ value, label, href, titles }: { value: number; label: string; href?: string; titles?: string[] }) {
-  const content = <><strong className="block text-base tabular-nums text-foreground">{value}</strong>{label}</>;
+  const content = <><strong className="text-lg font-semibold tabular-nums leading-6">{value}</strong> {label}</>;
   return <div className="min-w-0">
     {value > 0 && href
-      ? <Link className="rounded-sm underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring" to={href}>{content}</Link>
-      : <span>{content}</span>}
-    {!!titles?.length && <ul className="mt-1 space-y-0.5">
-      {titles.map((title, index) => <li key={index} className="line-clamp-2 break-words">{title}</li>)}
+      ? <PortfolioProjectLink className="rounded-sm text-primary underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring" to={href}>{content}</PortfolioProjectLink>
+      : <span className="text-foreground-2">{content}</span>}
+    {!!titles?.length && <ul className="mt-1 space-y-1 text-xs text-muted-foreground">
+      {titles.map((title, index) => <li key={index} className="line-clamp-2 break-words" title={title}>{title}</li>)}
     </ul>}
+  </div>;
+}
+
+function TeamLine({ people, label, mentor }: {
+  people: ProfilePortfolioProject["members"]; label: string; mentor?: boolean;
+}) {
+  if (!people?.length) return null;
+  const Icon = mentor ? GraduationCap : Users;
+  return <div className="text-[13px] leading-5 sm:flex sm:items-start sm:gap-2">
+    <Icon className="mt-0.5 hidden size-4 shrink-0 text-muted-foreground sm:block" aria-hidden />
+    <span className="mr-2 text-muted-foreground sm:mr-0 sm:w-20 sm:shrink-0">{label}</span>
+    <p className="inline min-w-0 text-foreground-2 sm:block">
+      {people.map((person, index) => <span key={index}>
+        {index > 0 && ", "}
+        {person.href ? <Link to={person.href} className="font-medium underline-offset-2 hover:text-primary hover:underline">{person.name}</Link> : person.name}
+      </span>)}
+    </p>
+  </div>;
+}
+
+function ParticipationSettings({ project, profileVisibility }: {
+  project: ProfilePortfolioProject; profileVisibility?: AcademicProfileVisibility;
+}) {
+  const vi = useI18n().language === "vi";
+  const mutation = useSetPublicParticipation();
+  const shared = !!project.sharingParticipation;
+  const privateProfile = profileVisibility === "PRIVATE";
+  const Icon = !shared || privateProfile ? EyeOff : CircleCheck;
+  const status = !shared
+    ? (vi ? "Đang ẩn trên hồ sơ công khai" : "Hidden from public profile")
+    : privateProfile
+      ? (vi ? "Đã cho phép chia sẻ · Hồ sơ riêng tư" : "Sharing enabled · Private profile")
+      : (vi ? "Đã cho phép chia sẻ" : "Sharing enabled");
+
+  function updateParticipation() {
+    mutation.mutate({ id: project.projectId, allowed: !shared }, {
+      onSuccess: () => toast.success(shared
+        ? (vi ? "Đã thu hồi quyền chia sẻ trên hồ sơ." : "Profile sharing revoked.")
+        : (vi ? "Đã cho phép chia sẻ trên hồ sơ." : "Profile sharing enabled.")),
+      onError: () => toast.error(vi ? "Không thể cập nhật trạng thái hiển thị." : "Could not update sharing setting."),
+    });
+  }
+
+  if (!project.canShareParticipation) return <p className="border-t border-border px-4 py-3 text-[13px] text-foreground-2 sm:px-5">{status}</p>;
+
+  return <div className="border-t border-border bg-surface-2 px-4 sm:px-5">
+    <details className="group">
+      <summary className="flex min-h-11 list-none flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 text-[13px] [&::-webkit-details-marker]:hidden cursor-pointer rounded-sm focus-visible:ring-2 focus-visible:ring-ring">
+        <span className="inline-flex items-center gap-2 text-foreground-2">
+          <Icon aria-hidden className={cn("size-4 shrink-0", shared && !privateProfile && "text-success")} />
+          {status}
+        </span>
+        <span className="inline-flex min-h-8 items-center gap-1 font-medium text-primary">
+          {vi ? "Cài đặt chia sẻ" : "Sharing settings"}
+          <ChevronDown className="size-4 group-open:rotate-180" aria-hidden />
+        </span>
+      </summary>
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
+        <p className="max-w-prose text-[13px] leading-5 text-foreground-2">
+          {vi ? "Khi hồ sơ công khai, khách có thể xem vai trò và đóng góp đã xác nhận của bạn trong phạm vi dự án cho phép."
+            : "When your profile is public, visitors can see your role and confirmed contributions within the project’s public scope."}
+          {privateProfile && (vi ? " Hồ sơ của bạn hiện đang riêng tư." : " Your profile is currently private.")}
+        </p>
+        <Button type="button" size="sm" variant={shared ? "outline" : "default"} loading={mutation.isPending}
+          className="h-auto min-h-10 whitespace-normal py-2 sm:min-h-8" onClick={updateParticipation}>
+          {shared ? (vi ? "Thu hồi chia sẻ trên hồ sơ" : "Revoke profile sharing") : (vi ? "Cho phép chia sẻ trên hồ sơ" : "Allow profile sharing")}
+        </Button>
+      </div>
+    </details>
   </div>;
 }
 
@@ -27,7 +103,7 @@ export function ResearchProjectCard({ project, owner, profileVisibility }: {
 }) {
   const { language, t } = useI18n();
   const vi = language === "vi";
-  const setParticipation = useSetPublicParticipation();
+
   const date = new Intl.DateTimeFormat(language, { month: "2-digit", year: "numeric" });
   const month = (value?: string) => value && Number.isFinite(Date.parse(value)) ? date.format(new Date(value)) : undefined;
   const range = (from?: string, to?: string, ongoing = false) => {
@@ -48,132 +124,100 @@ export function ResearchProjectCard({ project, owner, profileVisibility }: {
   const hasPersonalWork = !!(project.personalContributionCount || project.personalOutputCount || project.creditRoles?.length);
   const hasResults = !!(publications || outputs || hasPersonalWork);
   const compact = !hasResults && ["PLANNING", "ACTIVE", "ON_HOLD"].includes(project.status);
-  const privacyText = project.visibility === "PRIVATE"
-    ? (vi ? "Dự án này chỉ hiển thị trong hồ sơ riêng của bạn." : "This project appears only in your private portfolio.")
-    : !project.sharingParticipation ? (vi ? "Mối liên hệ của bạn với dự án đang được giữ riêng tư." : "Your connection to this project is private.")
-      : profileVisibility === "PRIVATE" ? (vi ? "Đã cho phép theo dự án. Hồ sơ hiện đang riêng tư." : "Project sharing is enabled. Your profile is private.")
-        : (vi ? "Đã cho phép hiển thị trong phạm vi công khai của dự án." : "Sharing is enabled within this project’s public scope.");
-  const projectDates = range(project.createdAt, project.completedAt, !["COMPLETED", "ARCHIVED"].includes(project.status));
+  const projectDates = range(project.createdAt, project.completedAt, !!month(project.createdAt) && !["COMPLETED", "ARCHIVED"].includes(project.status));
   const participationDates = range(project.joinedAt, project.leftAt);
 
-  return <article className="rounded-xl border border-border/80 bg-card px-4 py-3.5 sm:px-5 sm:py-4">
-    <header className="space-y-1.5">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 className="flex min-w-0 items-baseline gap-2 text-base font-semibold tracking-tight">
-          <Folder className="relative top-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-          {project.href ? <Link className="underline-offset-4 hover:underline" to={project.href}>{project.title}</Link> : project.title}
-        </h3>
-        {owner && <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-          <VisibilityIcon className="size-3" aria-hidden />{visibility}
-        </span>}
+  const privateProject = project.visibility === "PRIVATE";
+  const active = project.status === "ACTIVE" || project.status === "COMPLETED";
+  return <article className="rounded-xl border border-border bg-card text-card-foreground shadow-xs [overflow-wrap:anywhere]">
+    <div className="grid min-w-0 gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,1.8fr)_minmax(16rem,1fr)] lg:gap-6">
+      <div className="min-w-0 space-y-3.5">
+        <header className="flex items-start gap-3">
+          <span className="hidden size-10 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary sm:grid">
+            <Folder className="size-5" aria-hidden />
+          </span>
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <h3 className="min-w-0 text-base font-semibold leading-snug tracking-tight sm:text-[17px]">
+                {project.href ? <PortfolioProjectLink className="underline-offset-4 hover:text-primary hover:underline" to={project.href}>{project.title}</PortfolioProjectLink> : project.title}
+              </h3>
+              {owner && <span className={cn("inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium",
+                privateProject ? "bg-muted text-foreground-2" : "bg-primary-soft text-primary")}>
+                <VisibilityIcon className="size-3" aria-hidden />{visibility}
+              </span>}
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:text-[13px]">
+              <span className="inline-flex items-center gap-1.5 text-foreground-2">
+                <span aria-hidden className={cn("size-1.5 rounded-full", active ? "bg-success" : project.status === "PLANNING" ? "bg-primary" : "bg-muted-foreground")} />
+                {status}
+              </span>
+              {project.researchField && <span>{t(project.researchField)}</span>}
+              {projectDates && <span className="inline-flex items-center gap-1.5 tabular-nums">
+                <CalendarDays className="size-3.5 shrink-0" aria-hidden />{projectDates}
+              </span>}
+            </div>
+          </div>
+        </header>
+        {project.description && <p className={cn("whitespace-pre-wrap text-sm leading-relaxed text-foreground-2", compact && "line-clamp-3 sm:line-clamp-2")}>{project.description}</p>}
+        {!compact && !!project.topics?.length && <p className="text-[13px] text-muted-foreground">{project.topics.join(" · ")}</p>}
+        {(project.members?.length || project.mentors?.length || (!compact && project.teamCounts)) ? <div className="space-y-1.5">
+          <TeamLine people={project.members} label={vi ? "Thành viên" : "Members"} />
+          <TeamLine people={project.mentors} label={vi ? "Cố vấn" : "Mentors"} mentor />
+          {!compact && project.teamCounts && <ResearchTeamCounts value={project.teamCounts} />}
+        </div> : null}
       </div>
-      <p className="text-xs text-muted-foreground">
-        {[project.researchField && t(project.researchField), status, compact && role, compact && (participationDates || projectDates)].filter(Boolean).join(" · ")}
-      </p>
-    </header>
 
-    {project.description && <p className={compact ? "mt-2 line-clamp-2 text-sm text-muted-foreground" : "mt-2 whitespace-pre-wrap text-sm leading-relaxed"}>{project.description}</p>}
-    {!!project.members?.length && <p className="mt-2 break-words text-xs text-muted-foreground">
-      <span className="font-medium">{vi ? "Thành viên" : "Members"}</span>
-      {project.members.map((person, index) => <span key={index}>
-        {" · "}{person.href ? <Link to={person.href} className="text-foreground/90 underline-offset-2 hover:text-primary hover:underline">{person.name}</Link> : person.name}
-      </span>)}
-    </p>}
-    {!!project.mentors?.length && <p className="mt-1.5 break-words text-xs text-muted-foreground">
-      <span className="font-medium">{vi ? "Cố vấn" : "Mentors"}</span>
-      {project.mentors.map((person, index) => <span key={index}>
-        {" · "}{person.href ? <Link to={person.href} className="text-foreground/90 underline-offset-2 hover:text-primary hover:underline">{person.name}</Link> : person.name}
-      </span>)}
-    </p>}
-    {compact ? <p className="mt-2 text-xs text-muted-foreground">
-      {project.workspaceResults ? (vi ? "Chưa có thành quả nghiên cứu được ghi nhận." : "No research results have been recorded.")
-        : (vi ? "Chưa có thành quả trong phạm vi hiển thị." : "No research results in this view.")}
-    </p> : <>
-      {!!project.topics?.length && <p className="mt-2 text-xs text-muted-foreground">{project.topics.join(" · ")}</p>}
-      {(projectDates || project.teamCounts) && <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
-        {project.teamCounts && <ResearchTeamCounts value={project.teamCounts} />}
-        {projectDates && <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><CalendarDays className="size-3.5" aria-hidden />{projectDates}</span>}
-      </div>}
-      <div className="mt-3 space-y-1 border-t border-border/70 pt-3">
-        <p className="text-xs text-muted-foreground">{owner ? (vi ? "Vai trò của bạn" : "Your role") : (vi ? "Vai trò trong dự án" : "Project role")}</p>
-        <p className="text-sm font-medium">{role}</p>
-        {(participationDates || project.mentorshipStatus) && <p className="text-xs text-muted-foreground">
-          {[participationDates, project.mentorshipStatus && mentorshipHistoryLabel(project.mentorshipStatus, language)].filter(Boolean).join(" · ")}
-        </p>}
-        {!!project.creditRoles?.length && <p className="text-xs leading-relaxed text-muted-foreground">
-          <span className="font-medium">{vi ? "CRediT đã xác nhận" : "Confirmed CRediT roles"}</span>
-          {" · "}{project.creditRoles.map(value => formatCreditRole(value as CreditRole, language)).join(" · ")}
-        </p>}
-      </div>
-      {(publications !== undefined || outputs !== undefined || project.personalContributionCount !== undefined) &&
-        <dl className="mt-3.5 grid gap-3 border-t border-border/70 pt-3 sm:grid-cols-[2fr_1fr]">
-          {(publications !== undefined || outputs !== undefined) && <div className="space-y-2">
+      <div className="min-w-0 space-y-3 border-t border-border pt-3 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 lg:block lg:space-y-1">
+            <p className="text-xs font-medium text-muted-foreground">{owner ? (vi ? "Vai trò của bạn" : "Your role") : (vi ? "Vai trò trong dự án" : "Project role")}</p>
+            <p className="text-sm font-semibold">{role}</p>
+          </div>
+          {(participationDates || project.mentorshipStatus) && <p className="text-xs text-muted-foreground">
+            {[participationDates, project.mentorshipStatus && mentorshipHistoryLabel(project.mentorshipStatus, language)].filter(Boolean).join(" · ")}
+          </p>}
+          {!!project.creditRoles?.length && <p className="text-[13px] leading-5 text-foreground-2">
+            <span className="font-medium">{vi ? "CRediT đã xác nhận" : "Confirmed CRediT roles"}</span>
+            {" · "}{project.creditRoles.map(value => formatCreditRole(value as CreditRole, language)).join(" · ")}
+          </p>}
+        </div>
+        {compact ? <p className="text-[13px] text-muted-foreground">
+          {project.workspaceResults ? (vi ? "Chưa ghi nhận kết quả nghiên cứu." : "No research results recorded yet.")
+            : (vi ? "Chưa có kết quả trong phạm vi hiển thị." : "No research results in this view.")}
+        </p> : <dl className="space-y-3">
+          {(publications !== undefined || outputs !== undefined) && <div className="space-y-1">
             <dt className="text-xs font-medium text-muted-foreground">{project.workspaceResults
               ? (vi ? "Kết quả dự án · Nội bộ" : "Project results · Workspace")
               : (vi ? "Kết quả công khai của dự án" : "Public project results")}</dt>
-            <dd className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
+            <dd className="grid grid-cols-2 gap-3 text-[13px]">
               {publications !== undefined && <ResultCount value={publications} label={vi ? "Công bố" : "Publications"} href={publicationsHref} titles={project.projectResultsPreview?.publications} />}
               {outputs !== undefined && <ResultCount value={outputs} label={vi ? "Sản phẩm" : "Outputs"} href={outputsHref} titles={project.projectResultsPreview?.outputs} />}
             </dd>
           </div>}
-          {project.personalContributionCount !== undefined && <div className="space-y-2 sm:border-l sm:border-border/70 sm:pl-4">
+          {project.personalContributionCount !== undefined && <div className="space-y-1 border-t border-border pt-3">
             <dt className="text-xs font-medium text-muted-foreground">{vi ? "Đóng góp cá nhân" : "Personal contributions"}</dt>
-            <dd className="text-xs text-muted-foreground">
-              <strong className="block text-base tabular-nums text-foreground">{project.personalContributionCount}</strong>
-              {vi ? "Hồ sơ đã xác nhận" : project.personalContributionCount === 1 ? "Confirmed record" : "Confirmed records"}
+            <dd className="text-[13px] text-foreground-2">
+              <strong className="text-lg font-semibold tabular-nums leading-6">{project.personalContributionCount}</strong>{" "}
+              {vi ? "hồ sơ đã xác nhận" : project.personalContributionCount === 1 ? "confirmed record" : "confirmed records"}
               {!!project.personalOutputCount && <span className="block">{project.personalOutputCount} {vi ? "sản phẩm liên quan" : project.personalOutputCount === 1 ? "linked output" : "linked outputs"}</span>}
             </dd>
           </div>}
         </dl>}
-    </>}
-    {owner && (
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-        <span className="flex min-w-0 items-start gap-1.5">
-          <VisibilityIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-          <span>{privacyText}</span>
-        </span>
-        {project.visibility !== "PRIVATE" && project.canShareParticipation ? (
-          <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 font-medium text-foreground">
-            <input
-              type="checkbox"
-              className="h-3.5 w-3.5 rounded border-border accent-primary"
-              checked={Boolean(project.sharingParticipation)}
-              disabled={setParticipation.isPending}
-              onChange={event => {
-                const allowed = event.target.checked;
-                setParticipation.mutate(
-                  { id: project.projectId, allowed },
-                  {
-                    onSuccess: () => {
-                      toast.success(
-                        allowed
-                          ? (vi ? "Đã bật hiển thị dự án trên hồ sơ công khai." : "Project is now shown on your public profile.")
-                          : (vi ? "Đã ẩn dự án khỏi hồ sơ công khai." : "Project hidden from your public profile."),
-                      );
-                    },
-                    onError: () => {
-                      toast.error(vi ? "Không thể cập nhật trạng thái hiển thị." : "Could not update sharing setting.");
-                    },
-                  },
-                );
-              }}
-            />
-            <span>{vi ? "Hiển thị trên hồ sơ công khai" : "Show on public profile"}</span>
-          </label>
-        ) : null}
       </div>
-    )}
-    {owner || project.href ? <footer className="mt-3 flex flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-border/60 pt-2.5 text-xs">
-      {owner && <Link to={`/profile?tab=contributions&contributionProjectId=${encodeURIComponent(project.projectId)}`} className="text-muted-foreground hover:underline">
+    </div>
+
+    {owner && !privateProject && <ParticipationSettings project={project} profileVisibility={profileVisibility} />}
+    {(owner || project.href) && <footer className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2 text-[13px] font-medium sm:px-5">
+      {owner && <Link to={`/profile?tab=contributions&contributionProjectId=${encodeURIComponent(project.projectId)}`} className="inline-flex min-h-10 items-center text-foreground-2 hover:text-primary hover:underline sm:min-h-8">
         {vi ? "Hồ sơ đóng góp riêng" : "Private contribution record"}
       </Link>}
-      {owner && project.workspaceResults && project.publicProjectHref && <Link to={project.publicProjectHref} className="text-muted-foreground hover:underline">
+      {owner && project.workspaceResults && project.publicProjectHref && <PortfolioProjectLink to={project.publicProjectHref} className="inline-flex min-h-10 items-center text-foreground-2 hover:text-primary hover:underline sm:min-h-8">
         {vi ? "Trang công khai" : "Public page"}
-      </Link>}
-      {project.href && <Link to={project.href} className="inline-flex items-center gap-1 font-medium hover:underline">
+      </PortfolioProjectLink>}
+      {project.href && <PortfolioProjectLink to={project.href} className="ml-auto inline-flex min-h-10 items-center gap-1.5 text-primary hover:underline sm:min-h-8">
         {project.workspaceResults ? (vi ? "Mở dự án" : "Open project") : (vi ? "Xem trang dự án" : "View project page")}
-        <ArrowRight className="size-3.5" aria-hidden />
-      </Link>}
-    </footer> : null}
+        <ArrowRight className="size-4" aria-hidden />
+      </PortfolioProjectLink>}
+    </footer>}
   </article>;
 }

@@ -40,7 +40,7 @@ interface ProjectChatPanelProps {
   paperCount: number;
   currentUserName: string;
   scope?: ProjectChatScope;
-  onAddPapers?: () => void;
+  onAddPapers?: (semanticQuery?: string) => void;
   draft?: string;
   onDraftChange?: (val: string) => void;
   onSent?: (content: string) => void;
@@ -579,6 +579,16 @@ export function ProjectChatPanel({
   const aiDisabledByPolicy = sourcesQuery.data?.aiDataPolicy === "DISABLED";
   const eligibleCount = sourcesQuery.data?.eligibleCount ?? paperCount;
 
+  const canFindPapers = scope === "private" && onAddPapers && !aiDisabledByPolicy &&
+    !sourcesQuery.isError && sourcesQuery.data?.externalLookupPolicy === "ALLOW_PUBLIC_INDEX";
+  const emptyLibraryPrompt = eligibleCount === 0 && !historyUnavailable && !historyQuery.isLoading && visibleMessages.length === 0;
+  const findPapers = () => {
+    const latestQuestion = [...historyMessages].reverse().find(item => item.role === "user")?.content;
+    const query = message.trim() || latestQuestion?.trim() || "";
+    // Only prepare a local draft. The picker submits the reviewed query explicitly.
+    onAddPapers?.(query.length <= 500 ? query : "");
+  };
+
   const submit = () => {
     const text = message.trim();
     if (!text || sending.current || sendMutation.isPending || historyUnavailable || historyQuery.isLoading || aiDisabledByPolicy) return;
@@ -591,7 +601,10 @@ export function ProjectChatPanel({
   };
 
   const sendErrorStatus = isAxiosError(sendMutation.error) ? sendMutation.error.response?.status : undefined;
-  const sendErrorMessage = sendErrorStatus === 402
+  const needsSources = sendErrorStatus === 400 && eligibleCount === 0;
+  const sendErrorMessage = needsSources
+    ? t("Add an eligible paper before asking about project evidence.")
+    : sendErrorStatus === 402
     ? t("Insufficient credits to run this AI request.")
     : sendErrorStatus === 403
     ? t("AI processing is disabled by this project's security policy.")
@@ -615,7 +628,13 @@ export function ProjectChatPanel({
             {t(streamStatus === "live" ? "Connected" : streamStatus === "reconnecting" ? "Reconnecting" : "Connecting")}
           </span>
         )}
-        <div className="shrink-0">
+        <div className="flex min-w-0 flex-wrap items-center gap-1">
+          {canFindPapers && !emptyLibraryPrompt && (
+            <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-primary" onClick={findPapers}>
+              <Search className="size-3.5" aria-hidden />
+              {t("Find more papers")}
+            </Button>
+          )}
           <Button
             type="button"
             variant="ghost"
@@ -688,9 +707,9 @@ export function ProjectChatPanel({
                       <h4>{t("This project does not have research papers for AI analysis yet.")}</h4>
                       <p>{t("You can still ask about LumiGap AI's capabilities or general research methodology.")}</p>
                       {onAddPapers ? (
-                        <Button type="button" size="sm" variant="outline" className="mt-1 gap-1.5" onClick={onAddPapers}>
+                        <Button type="button" size="sm" variant="outline" className="mt-1 gap-1.5" onClick={canFindPapers ? findPapers : () => onAddPapers()}>
                           <Search className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{t("Add research papers")}</span>
+                          <span>{t(canFindPapers ? "Find more papers" : "Add research papers")}</span>
                         </Button>
                       ) : null}
                     </>
@@ -756,7 +775,7 @@ export function ProjectChatPanel({
           <div className="project-chat-error project-chat-stream" role="alert">
             <XCircle size={15} aria-hidden="true" />
             <span>{sendErrorMessage}</span>
-            {sendErrorStatus === 402 ? (
+            {needsSources ? null : sendErrorStatus === 402 ? (
               <Button asChild size="sm" variant="outline" className="h-7 text-xs">
                 <Link to="/credits">{t("Manage credits")}</Link>
               </Button>

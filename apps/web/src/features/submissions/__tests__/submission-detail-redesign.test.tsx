@@ -236,6 +236,25 @@ it("selects the newest repeated request and requires exact revision IDs", () => 
   expect(resolveVersionReviewContext({ history, version: history.versions[0]!, isCurrentVersion: true, submissionStatus: "submitted" }).hasOpenReviewOnCurrentVersion).toBe(false);
 });
 
+it("keeps a cancelled request's recipient and date together and only suggests resending to editors", async () => {
+  const history = makeHistory();
+  history.reviewRequests = [{ ...history.reviewRequests![0]!, status: "CANCELLED" }];
+  mocks.history.mockReturnValue({ data: history, refetch: vi.fn() });
+  await renderPage(<SubmissionDetailPage submissionId="sub-1" projectId="proj-1" />);
+
+  const feedback = container.querySelector('[data-testid="feedback-empty-state"]');
+  expect(feedback?.textContent).toContain("TS. Phạm Bảo Ngọc");
+  expect(feedback?.textContent).toContain("Gửi lúc");
+  expect(feedback?.textContent).toContain("Yêu cầu đã hủy");
+  expect(feedback?.textContent).toContain("Bạn có thể gửi yêu cầu góp ý mới");
+  expect(container.querySelector('select[aria-label="Chọn phiên bản bản thảo"]')).toBeNull();
+  expect(container.querySelector('[data-testid="review-summary-text"]')).toBeNull();
+
+  await renderPage(<SubmissionDetailPage submissionId="sub-1" projectId="proj-1" readOnly />);
+  expect(container.textContent).not.toContain("Bạn có thể gửi yêu cầu góp ý mới");
+  expect(container.textContent).toContain("Yêu cầu đã hủy");
+});
+
 it("renders clean header, review summary, in-app PDF viewer, single empty state and removes cluttered legacy sections", async () => {
   await renderPage(<SubmissionDetailPage submissionId="sub-1" projectId="proj-1" />);
 
@@ -492,6 +511,7 @@ it("supports version switching between v1 and v2 without auto-jumping back and u
   await renderPage(<SubmissionDetailPage submissionId="sub-1" projectId="proj-1" />);
 
   // Defaults to v2
+  expect(container.querySelector<HTMLSelectElement>('select[aria-label="Chọn phiên bản bản thảo"]')?.value).toBe("rev-2");
   expect(mocks.revisionBlob).toHaveBeenLastCalledWith("sub-1", "rev-2", expect.any(AbortSignal));
   expect(container.textContent).toContain("LumiGap-v2.pdf");
   expect(container.textContent).toContain("So sánh phiên bản");

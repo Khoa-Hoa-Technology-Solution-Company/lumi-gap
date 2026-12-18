@@ -294,10 +294,23 @@ describe("RevisionCompareView — Previous Review Feedback Panel (AC-01..AC-13)"
     });
     expect(panel.textContent).toContain("Round 1 overall comment on v1.");
     expect(panel.textContent).toContain("Add baseline comparison.");
-    // Mismatch notice because left pane is v3 while Round 1 reviewed v1
+    expect(onSelectBaseline).toHaveBeenCalledWith("rev-1");
+    // Until the parent changes the PDF, the mismatch notice stays visible.
     expect(panel.textContent).toContain("Show v1 on the left");
     // No rubric section when responses is empty
     expect(panel.textContent).not.toContain("Rubric evaluation");
+  });
+
+  it("follows the selected older PDF even when a new assignment restarts at round one", async () => {
+    mocks.previousFeedback.mockResolvedValue({ ...multiRoundPayload, currentRoundNumber: 1 });
+    await renderCompare({ before: ver1, currentRoundNumber: 1 });
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="compare-previous-feedback-toggle"]')!.click());
+    await flush();
+    expect(host.textContent).toContain("Round 1 overall comment on v1.");
+    expect(host.textContent).not.toContain("Round 2 overall comment on v3.");
+    await renderCompare({ before: ver3, currentRoundNumber: 1 });
+    expect(host.textContent).toContain("Round 2 overall comment on v3.");
+    expect(host.textContent).not.toContain("Round 1 overall comment on v1.");
   });
 
   it("handles API error with working Retry (AC-10)", async () => {
@@ -390,7 +403,7 @@ describe("RevisionCompareView — Previous Review Feedback Panel (AC-01..AC-13)"
     mocks.lang = "vi";
     await renderCompare();
     const toggle = host.querySelector<HTMLButtonElement>('[data-testid="compare-previous-feedback-toggle"]')!;
-    expect(toggle.textContent).toContain("Nhận xét vòng trước");
+    expect(toggle.textContent).toContain("Góp ý đã gửi");
     await act(async () => toggle.click());
     await flush();
     const panel = host.querySelector('[data-testid="compare-previous-feedback-panel"]')!;

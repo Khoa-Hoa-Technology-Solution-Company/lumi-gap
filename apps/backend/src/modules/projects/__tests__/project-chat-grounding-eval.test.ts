@@ -134,6 +134,29 @@ describe("Citation number mapping & code-block safety", () => {
 });
 
 describe("Question intent classification", () => {
+  it.each([
+    ["Chào bạn. Hãy tóm tắt các bài báo này.", "grounded"],
+    ["Xin chào, so sánh các phương pháp trong dự án này.", "grounded"],
+    ["Hi! Summarize our papers.", "grounded"],
+    ["Chào bạn!", "capability"],
+    ["Xin chào, bạn là ai?", "capability"],
+    ["Xin chào bạn, bạn làm được gì?", "capability"],
+    ["Dự án này có bao nhiêu bài báo?", "project_context"],
+    ["Chào bạn. Nhóm mình đang có mấy tài liệu?", "project_context"],
+    ["Du an nay co bao nhieu bai bao?", "project_context"],
+    ["Có bao nhiêu tài liệu trong dự án này?", "project_context"],
+    ["Hãy tóm tắt các bài báo trong dự án này", "grounded"],
+    ["Dự án này có bao nhiêu bài báo về y tế?", "grounded"],
+    ["Cách viết tổng quan tài liệu như thế nào?", "methodology"],
+    ["Làm sao để đặt câu hỏi nghiên cứu?".normalize("NFD"), "methodology"],
+    ["Huong dan minh cach viet tong quan tai lieu", "methodology"],
+    ["Chào bạn, PRISMA là gì?", "methodology"],
+    ["What is a scoping review?", "methodology"],
+    ["Cách viết tổng quan tài liệu dựa trên các bài báo này?", "grounded"],
+  ])("routes %s to %s", (question, intent) => {
+    expect(classifyChatIntent(question)).toBe(intent);
+  });
+
   it("distinguishes capability, project inventory, methodology, and document-grounded questions", () => {
     expect(classifyChatIntent("Xin chào")).toBe("capability");
     expect(classifyChatIntent("Bạn là một AI thực thụ hay chỉ là RAG?")).toBe("capability");
@@ -193,6 +216,18 @@ describe("ProjectChatService policy, capability routing, idempotency, and citati
     expect(mocks.chargeCreditsChecked).not.toHaveBeenCalled();
     expect(mocks.generate).not.toHaveBeenCalled();
   });
+
+  it.each(["Dự án này có bao nhiêu bài báo?", "Chao ban, du an nay co bao nhieu bai bao?"])(
+    "answers %s directly in Vietnamese without calling the model or charging credits", async question => {
+      db.projectChatMessage.create.mockImplementation(async ({ data }) => ({ ...data, id: data.role, createdAt: new Date() }));
+      const result = await projectChatService.sendMessage(PROJECT_ID, USER_ID, question, "private");
+      expect(result.retrievalMeta.intent).toBe("project_context");
+      expect(result.answer).toContain("0 bài báo");
+      expect(result.creditCost).toBe(0);
+      expect(mocks.generate).not.toHaveBeenCalled();
+      expect(mocks.chargeCreditsChecked).not.toHaveBeenCalled();
+    },
+  );
 
   it("replays an existing turn on duplicate clientKey without double-charging credits", async () => {
     const clientKey = "44444444-4444-4444-8444-444444444444";

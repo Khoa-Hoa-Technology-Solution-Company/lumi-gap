@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, Outlet, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { LogOut, User, Bookmark, Coins, GraduationCap, KeyRound, Menu, Trophy } from "lucide-react";
 
 import logoImage from "@/assets/logo.png";
@@ -36,11 +36,10 @@ import { isLecturerWorkspaceEligible } from "@/features/auth/utils/lecturer-elig
 import { lecturerWorkspaceEntry } from "@/features/auth/utils/lecturer-workspace-entry";
 import { storePostLogoutProjectPath } from "@/features/projects/utils/project-workspace-navigation";
 import { mentorWorkspaceDestination } from "@/features/projects/utils/mentor-workspace-navigation";
-import { AppNav, AppSidebarHeader, MobileNavDrawer, SidebarAccountCard, TopbarBreadcrumb, TopbarSearch } from "./main-layout-shell";
+import { AppNav, AppSidebarHeader, GuestProjectHeader, MobileNavDrawer, SidebarAccountCard, TopbarBreadcrumb, TopbarSearch } from "./main-layout-shell";
 import "./app-header.css";
 
 const NotificationMenu = lazy(() => import("@/features/notifications/components/notification-menu"));
-const AgentLauncher = lazy(() => import("@/features/agent/components/agent-launcher").then((m) => ({ default: m.AgentLauncher })));
 
 function PageLoadingFallback() {
   return <RouteAwarePageSkeleton />;
@@ -54,6 +53,24 @@ function PageLoadingFallback() {
  * Below 900px it becomes a drawer behind "Toggle Menu".
  */
 export function MainLayout() {
+  const project = useMatch("/projects/:id");
+  const signedIn = useAuthStore(s => !!s.tokens?.accessToken);
+  if (project && !signedIn) {
+    return (
+      <div className="project-workspace flex h-dvh flex-col bg-card">
+        <GuestProjectHeader />
+        <main key={project.params.id} className="min-h-0 flex-1 overflow-y-auto">
+          <Suspense fallback={<PageLoadingFallback />}>
+            <Outlet />
+          </Suspense>
+        </main>
+      </div>
+    );
+  }
+  return <AppLayout />;
+}
+
+function AppLayout() {
   const location = useLocation();
   const isHomeSurface = location.pathname === "/home" || location.pathname === "/" || location.pathname === "/literature";
   const isProjectsSurface = location.pathname === "/projects" || location.pathname.startsWith("/projects/");
@@ -232,7 +249,6 @@ export function MainLayout() {
           </div>
         </footer> : null}
       </div>
-      {isAuthed && currentUserData?.user ? <Suspense fallback={null}><AgentLauncher /></Suspense> : null}
     </div>
   );
 }

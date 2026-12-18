@@ -4,11 +4,34 @@ import {
   citationAuditToSourceDetails,
   extractDoisFromArtifactText,
   getAssignmentIntegrityToolsState,
+  previousFeedbackContext,
   runReviewIntegrityToolsSchema,
 } from "../review-integrity-tools.service.js";
 import type { IntegrityCitationAudit } from "@trend/shared-types";
+import { reviewService } from "../review.service.js";
 
 describe("Review Integrity Tools Service — Functional & Security Checks", () => {
+  it("passes only submitted points from the most recent earlier version to the comparison", async () => {
+    const prior = vi.spyOn(reviewService, "getPreviousFeedback").mockResolvedValue({
+      currentRevisionId: "v3",
+      rounds: [
+        { id: "old", revisionNumber: 1, overallComment: "Obsolete note" },
+        { id: "recent", revisionNumber: 2, reviewerName: "Private name", weightedScore: 5,
+          revisionItems: [{ description: "State sample size", responses: [{ responseText: "Private reply" }] }],
+          keyConcerns: "State sample size", overallComment: "Explain the design",
+          responses: [{ comment: "Cite source" }, { comment: "Not applicable", notApplicable: true }] },
+      ],
+    } as never);
+    try {
+      expect(await previousFeedbackContext("a", "mentor", { id: "v3", revisionNumber: 3 })).toEqual({
+        reviewId: "recent", revisionNumber: 2, total: 3, points: ["State sample size", "Explain the design", "Cite source"],
+      });
+      expect(await previousFeedbackContext("a", "mentor", { id: "another", revisionNumber: 3 })).toBeUndefined();
+    } finally {
+      prior.mockRestore();
+    }
+  });
+
   it("extracts syntactically valid DOIs from PDF/Markdown text without fabricating entries", () => {
     const text = "See https://doi.org/10.1136/bmj.n71. Also 10.1000/xyz-123, and invalid 10.12/bad.";
     const dois = extractDoisFromArtifactText(text);

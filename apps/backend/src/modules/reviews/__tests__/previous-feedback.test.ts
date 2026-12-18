@@ -19,6 +19,7 @@ const prismaMock = vi.hoisted(() => ({
 const authMocks = vi.hoisted(() => ({
   assertPeerReviewer: vi.fn(),
   assertMentorReviewAccess: vi.fn(),
+  mentorComparisonHistory: vi.fn(),
 }));
 
 vi.mock("../../../infrastructure/database/prisma.js", () => ({
@@ -34,6 +35,7 @@ vi.mock("../peer-review-access.js", () => ({
 
 vi.mock("../mentor-review-access.js", () => ({
   assertMentorReviewAccess: authMocks.assertMentorReviewAccess,
+  mentorComparisonHistory: authMocks.mentorComparisonHistory,
   visibleMentorReviewAssignments: vi.fn(),
 }));
 
@@ -241,6 +243,24 @@ describe("reviewService.getPreviousFeedback (BR-01..BR-15, AC-01..AC-09)", () =>
         where: expect.objectContaining({ status: { not: "DRAFT" } }),
       }),
     );
+  });
+
+  it("reads authorized submitted feedback across deliveries without comparing unrelated round numbers", async () => {
+    prismaMock.reviewerAssignment.findFirst.mockResolvedValueOnce({
+      id: ASSIGNMENT_ID, reviewerId: REVIEWER_ID, submissionId: SUBMISSION_ID,
+      reviewRequestId: REQUEST_ID, mentorAccessId: "grant", artifactRevisionId: REV_4, status: "accepted",
+    });
+    authMocks.mentorComparisonHistory.mockResolvedValueOnce({ reviewIds: ["old"], versions: [{ id: REV_3, revisionNumber: 3 }] });
+    prismaMock.humanReview.findMany
+      .mockResolvedValueOnce([{ id: "draft", roundNumber: 1, status: "DRAFT", revisionId: REV_4 }])
+      .mockResolvedValueOnce([{ id: "old", roundNumber: 2, status: "SUBMITTED", revisionId: REV_3, overallComment: "Earlier feedback" }]);
+    prismaMock.submissionRevision.findMany.mockResolvedValueOnce([{ id: REV_3, revisionNumber: 3 }]);
+    const result = await reviewService.getPreviousFeedback(ASSIGNMENT_ID, REVIEWER_ID);
+    expect(result.currentRoundNumber).toBe(1);
+    expect(result.rounds).toMatchObject([{ id: "old", roundNumber: 2, revisionNumber: 3, overallComment: "Earlier feedback" }]);
+    expect(prismaMock.humanReview.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { id: { in: ["old"] }, submissionId: SUBMISSION_ID, status: "SUBMITTED", revisionId: { not: REV_4 } },
+    }));
   });
 
   it("blocks IDOR/BOLA when another reviewer requests someone else's assignmentId (AC-09, BR-12)", async () => {

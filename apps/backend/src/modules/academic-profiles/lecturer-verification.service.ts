@@ -3,7 +3,7 @@ import type { Prisma } from "../../generated/prisma/client.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { assertPdfMagic } from "../../common/middleware/upload.js";
-import { officialInstitutionUrl, lecturerEvidenceUrl } from "../identity/institution-domain.service.js";
+import { lecturerEvidenceUrl } from "../identity/institution-domain.service.js";
 import { verifiedInstitutionalIdentity } from "./institutional-identity.service.js";
 import { verificationEvidenceStorage } from "./verification-evidence-storage.service.js";
 import type { VerificationRequestInput, VerificationDecisionInput } from "./dto/academic-profile.schema.js";
@@ -31,7 +31,7 @@ async function prepareSource(slot: number, type: string | undefined, reference: 
   }
   if (file || !reference) throw AppError.badRequest("Provide an official institution URL for this source");
   if (type === "OTHER_INSTITUTION_SOURCE") throw AppError.badRequest("Describe your custom evidence");
-  return { slot, type, sourceKind: "URL", reference: await officialInstitutionUrl(reference, institutionId), urlTrustStatus: "REGISTRY_APPROVED" };
+  return { slot, type, sourceKind: "URL", ...await lecturerEvidenceUrl(reference, institutionId) };
 }
 
 function safeName(name: string, extension: string) { return `${name.split(/[\\/]/).pop()!.replace(/\.[^.]*$/, "").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 170) || "evidence"}.${extension}`; }
@@ -136,7 +136,7 @@ export async function submitLecturerVerification(userId: string, input: Verifica
       if (predecessor) for (const source of sources) if (source.reference) source.previousSourceId = (await tx.verificationEvidenceSource.findFirst({ where: { requestId: predecessor.id, reference: source.reference, type: source.type } }))?.id;
       const identity = await verifiedInstitutionalIdentity(userId, affiliation.institutionId, tx);
       if (standard && !identity) throw AppError.badRequest("Verify an institutional email for this institution first, or use manual verification");
-      for (const source of sources) if (source.reference) Object.assign(source, input.sources ? await lecturerEvidenceUrl(source.reference, affiliation.institutionId, tx) : { reference: await officialInstitutionUrl(source.reference, affiliation.institutionId, tx) });
+      for (const source of sources) if (source.reference) Object.assign(source, await lecturerEvidenceUrl(source.reference, affiliation.institutionId, tx));
       for (const source of sources) if (source.uploadId) {
         const consumed = await tx.verificationEvidenceUpload.updateMany({ where: { id: source.uploadId, userId, institutionId: affiliation.institutionId, positionTitle: live.positionTitle!, consumedAt: null, expiresAt: { gt: new Date() } }, data: { consumedAt: new Date() } });
         if (consumed.count !== 1) throw AppError.conflict("This document upload is unavailable or expired. Upload it again.");
@@ -184,7 +184,15 @@ export async function reviewLecturerEvidence(tx: Prisma.TransactionClient, reque
   }
   const checks = input.evidenceChecks ?? [];
   if (new Set(checks.map(c => c.id)).size !== checks.length || checks.some(check => !request.sources.some(s => s.id === check.id))) throw AppError.badRequest("Evidence checks must belong to this request and be unique");
-  for (const check of checks) await tx.verificationEvidenceSource.update({ where: { id: check.id }, data: { status: check.status, checkedById: adminId, checkedAt: new Date(), reviewerNote: check.note ?? null, ...(input.decision === "approve" && check.institutionDomainConfirmed && request.sources.find(s => s.id === check.id)?.urlTrustStatus === "PENDING_ADMIN_VALIDATION" ? { urlTrustStatus: "ADMIN_VALIDATED" } : {}) } });
+  for (const check of checks) {
+    const reviewedUrl = input.decision === "approve" && check.status === "VALID" &&
+      input.assessment?.institutionSourceIds.includes(check.id) &&
+      request.sources.find(s => s.id === check.id)?.urlTrustStatus === "PENDING_ADMIN_VALIDATION";
+    await tx.verificationEvidenceSource.update({ where: { id: check.id }, data: {
+      status: check.status, checkedById: adminId, checkedAt: new Date(), reviewerNote: check.note ?? null,
+      ...(reviewedUrl ? { urlTrustStatus: "ADMIN_VALIDATED" } : {}),
+    } });
+  }
   const sanitizedOutcome = input.decision === "approve"
     ? { identityStatus: "CONFIRMED", positionStatus: "CONFIRMED", officialSourceIds: input.assessment?.institutionSourceIds ?? [] }
     : input.reviewOutcome

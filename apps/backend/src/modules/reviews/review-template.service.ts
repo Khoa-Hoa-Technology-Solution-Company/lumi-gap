@@ -53,7 +53,9 @@ async function assertManage(templateId: string, actorId: string, systemRole: Sys
   return template;
 }
 
-async function hydrateVersion(versionId: string) {
+async function hydrateVersion(versionId: string | null | undefined) {
+  // Older completed mentor requests may have no template. Preserve their original feedback.
+  if (versionId == null) return undefined;
   const prisma = getPrisma();
   const version = await prisma.reviewTemplateVersion.findUnique({ where: { id: versionId } });
   if (!version) return undefined;

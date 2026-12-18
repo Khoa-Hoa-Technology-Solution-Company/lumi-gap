@@ -69,36 +69,46 @@ export interface ParsedCitationEntry {
   paper: ChatEvidencePaper;
 }
 
-const CAPABILITY_PATTERNS: RegExp[] = [
-  /^(xin\s+chào|chào(\s+bạn|\s+ai)?|hello|hi|hey)(?=$|[!.?\s])/i,
-  /(?:^|[\s,(])(bạn\s+là\s+(ai|gì|một\s+ai)|ai\s+thực\s+thụ|chỉ\s+là\s+rag|are\s+you\s+(a\s+)?rag|who\s+are\s+you|what\s+are\s+you)(?=$|[\s?!.,)])/i,
-  /(?:^|[\s,(])(bạn\s+(có\s+thể\s+)?làm\s+được\s+gì|bạn\s+hỗ\s+trợ\s+(được\s+)?gì|what\s+can\s+you\s+do|your\s+capabilities)(?=$|[\s?!.,)])/i,
-  /(?:^|[\s,(])(bạn\s+có\s+đọc\s+được\s+(pdf|toàn\s+văn|full\s*text)|do\s+you\s+read\s+(pdf|full\s*text)|how\s+do\s+you\s+work)(?=$|[\s?!.,)])/i,
+// Fold Vietnamese accents only for routing. Keep the original question for retrieval and the model.
+function intentText(question: string): string {
+  return question.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+const GREETING = /^(?:(?:xin )?chao|hello|hi|hey)(?: |$)/;
+const CAPABILITY_PATTERNS = [
+  /\b(?:ban la (?:ai|gi|mot ai)|ai thuc thu|chi la rag|are you (?:a )?rag|who are you|what are you)\b/,
+  /\b(?:ban (?:co the )?lam duoc gi|ban ho tro (?:duoc )?gi|what can you do|your capabilities)\b/,
+  /\b(?:ban co doc duoc (?:pdf|toan van|full text|fulltext)|do you read (?:pdf|full text|fulltext)|how do you work)\b/,
 ];
 
-const PROJECT_CONTEXT_PATTERNS: RegExp[] = [
-  /(?:^|[\s,(])(nhóm|dự\s+án)\s+(hiện\s+)?(có|đang\s+có)\s+(những\s+|bao\s+nhiêu\s+)?(tài\s+liệu|bài\s+báo)(?=$|[\s?!.,)])/i,
-  /(?:^|[\s,(])(danh\s+sách\s+(tài\s+liệu|bài\s+báo)|bài\s+(nào|báo\s+nào)\s+(đã\s+được\s+chọn|đã\s+chọn|included))(?=$|[\s?!.,)])/i,
-  /(?:^|[\s,(])(what\s+papers\s+are\s+in\s+this\s+project|list\s+(the\s+)?project\s+papers|which\s+papers\s+are\s+included)(?=$|[\s?!.,)])/i,
+// A topic qualifier or a request to analyse the papers needs evidence, not just a library count.
+const PROJECT_CONTEXT_PATTERNS = [
+  /\b(?:nhom|du an|thu vien)(?: nay| minh| cua (?:nhom|toi|minh)| du an(?: nay)?)? (?:hien |hien dang |dang )?co (?:nhung |bao nhieu |may )?(?:tai lieu|bai bao|bai|papers?)(?: nao)?(?: trong thu vien)?(?: roi| vay| khong| a)?$/,
+  /^(?:hay |cho (?:toi|minh) (?:xem |biet )?)?(?:(?:co )?(?:bao nhieu|may)|liet ke(?: cac| nhung)?|danh sach(?: cac)?) (?:tai lieu|bai bao|bai|papers?) trong (?:du an|thu vien)(?: nay| cua nhom| minh)?(?: vay| a)?$/,
+  /\b(?:danh sach (?:tai lieu|bai bao)|bai (?:bao )?nao (?:da (?:duoc )?chon|included))(?: cua du an(?: nay)?)?$/,
+  /\b(?:what papers are in this project|list (?:the )?project papers|which papers are included|how many papers (?:are in (?:this|the) project|does this project have))$/,
 ];
 
-const METHODOLOGY_PATTERNS: RegExp[] = [
-  /^\s*(research\s+gap|khoảng\s+trống\s+nghiên\s+cứu|literature\s+review|systematic\s+review|prisma|pico|scoping\s+review)\s+(là\s+gì|khác\s+.+\s+như\s+thế\s+nào|nghĩa\s+là\s+gì|what\s+is)(?=$|[\s?!.,)])/i,
-  /(?:^|[\s,(])(làm\s+thế\s+nào\s+để\s+(xây\s+dựng|viết|xác\s+định)\s+(câu\s+hỏi\s+nghiên\s+cứu|giả\s+thuyết|phương\s+pháp\s+nghiên\s+cứu|tổng\s+quan\s+tài\s+liệu))(?=$|[\s?!.,)])/i,
-  /(?:^|[\s,(])(how\s+to\s+(write|formulate|design)\s+(a\s+)?(research\s+question|literature\s+review|systematic\s+review|hypothesis|methodology))(?=$|[\s?!.,)])/i,
-  /(?:^|[\s,(])(difference\s+between\s+literature\s+review\s+and\s+systematic\s+review|literature\s+review\s+khác\s+systematic\s+review)(?=$|[\s?!.,)])/i,
+const METHODOLOGY_PATTERNS = [
+  /\b(?:research gap|khoang trong nghien cuu|literature review|tong quan tai lieu|systematic review|prisma|pico|scoping review) (?:la gi|khac .+ nhu the nao|nghia la gi|what is)\b/,
+  /\b(?:cach|lam (?:the nao|sao) de|huong dan(?: (?:toi|minh))?(?: cach)?) (?:xay dung|viet|xac dinh|dat|thiet ke|tim) (?:cau hoi nghien cuu|gia thuyet|phuong phap nghien cuu|tong quan tai lieu|khoang trong nghien cuu|research gap|literature review)\b/,
+  /\b(?:viet|xay dung|dat|xac dinh) (?:cau hoi nghien cuu|gia thuyet|tong quan tai lieu|phuong phap nghien cuu) (?:nhu the nao|ra sao)\b/,
+  /\bhow to (?:write|formulate|design) (?:a )?(?:research question|literature review|systematic review|hypothesis|methodology)\b/,
+  /\b(?:difference between literature review and systematic review|literature review khac systematic review|what is (?:a )?(?:research gap|literature review|systematic review|prisma|pico|scoping review))\b/,
 ];
 
-const PROJECT_EVIDENCE_CUE = /(?:^|[\s,(])(dự\s+án\s+này|các\s+bài\s+(báo\s+)?này|tài\s+liệu\s+(này|trong\s+dự\s+án|hiện\s+có)|in\s+this\s+project|these\s+papers|our\s+papers)(?=$|[\s?!.,)])/i;
+const PROJECT_EVIDENCE_CUE = /\b(?:du an nay|trong du an|thu vien du an|(?:cac )?bai (?:bao )?nay|tai lieu (?:nay|hien co|cua nhom)|in this project|these papers|our papers)\b/;
 
 export function classifyChatIntent(question: string): ProjectChatIntent {
-  const normalized = question.trim();
-  if (!normalized) return "grounded";
-  if (CAPABILITY_PATTERNS.some((pattern) => pattern.test(normalized))) return "capability";
-  if (PROJECT_CONTEXT_PATTERNS.some((pattern) => pattern.test(normalized))) return "project_context";
-  if (!PROJECT_EVIDENCE_CUE.test(normalized) && METHODOLOGY_PATTERNS.some((pattern) => pattern.test(normalized))) {
-    return "methodology";
-  }
+  const text = intentText(question);
+  if (!text) return "grounded";
+  const request = text.replace(GREETING, "");
+  if (!request || (request !== text && /^(?:ban|ai|lumigap|lumigap ai)$/.test(request))) return "capability";
+  if (PROJECT_CONTEXT_PATTERNS.some(pattern => pattern.test(request))) return "project_context";
+  if (PROJECT_EVIDENCE_CUE.test(request)) return "grounded";
+  if (METHODOLOGY_PATTERNS.some(pattern => pattern.test(request))) return "methodology";
+  if (CAPABILITY_PATTERNS.some(pattern => pattern.test(request))) return "capability";
   return "grounded";
 }
 

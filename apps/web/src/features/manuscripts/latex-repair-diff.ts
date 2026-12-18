@@ -180,9 +180,10 @@ export function selectRepairWindow(
   docText: string,
   anchorLine = 1,
   maxChars = 11_500,
+  caretOffset?: number,
 ): RepairWindow {
   const lines = docText.split("\n");
-  if (docText.length <= 12_000 || lines.length <= 1) {
+  if (docText.length <= 12_000) {
     return { from: 0, to: docText.length, startLine: 1, endLine: Math.max(1, lines.length), windowed: false };
   }
 
@@ -194,6 +195,16 @@ export function selectRepairWindow(
   }
 
   const center = Math.max(0, Math.min(lines.length - 1, Math.floor(anchorLine) - 1));
+  // A single long paragraph can exceed the budget even before adding context lines.
+  if (lines[center]!.length > maxChars) {
+    const first = offsets[center]!, last = first + lines[center]!.length;
+    const focus = caretOffset !== undefined && caretOffset >= first && caretOffset <= last ? caretOffset : first;
+    let from = Math.max(first, Math.min(last - maxChars, focus - Math.floor(maxChars / 2)));
+    let to = from + maxChars;
+    if (/[\uDC00-\uDFFF]/.test(docText.charAt(from))) from++;
+    if (/[\uD800-\uDBFF]/.test(docText.charAt(to - 1))) to--;
+    return { from, to, startLine: center + 1, endLine: center + 1, windowed: true };
+  }
   let start = center;
   let end = center;
   let total = lines[center]!.length;

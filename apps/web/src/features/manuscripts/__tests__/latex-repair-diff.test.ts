@@ -48,6 +48,17 @@ describe("latex-repair-diff", () => {
     expect(composeSelectedHunks(original, proposed, new Set())).toBe(original);
   });
 
+  it.each(["", "intro\n"])("bounds a very long line around the cursor without splitting Unicode (%j)", prefix => {
+    const doc = prefix + "😀".repeat(7500) + "error" + "😀".repeat(7500);
+    const line = prefix ? 2 : 1;
+    const win = selectRepairWindow(doc, line, 11500, doc.indexOf("error") + 1);
+    const slice = doc.slice(win.from, win.to);
+    expect(win).toMatchObject({ windowed: true, startLine: line, endLine: line });
+    expect(slice.length).toBeLessThanOrEqual(11500);
+    expect(slice).toContain("error");
+    expect(slice).not.toMatch(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/);
+  });
+
   it("auto-windows files exceeding 12,000 characters centered around the compiler error line", () => {
     const lines = Array.from({ length: 300 }, (_, i) => `Line ${i + 1}: ${"a".repeat(60)}`);
     const doc = lines.join("\n");

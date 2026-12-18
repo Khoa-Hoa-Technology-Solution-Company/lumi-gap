@@ -122,7 +122,7 @@ const ASSESSMENT_LABELS: Record<string, string> = {
 };
 
 export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?: boolean } = {}) {
-  const { embedded, param, navigate, href } = useReviewPageNavigation();
+  const { embedded, param, navigate, href, returnTo } = useReviewPageNavigation();
   const Container = embedded ? "section" : "main";
   const requestId = param("requestId") ?? "";
   const { t, language } = useI18n();
@@ -213,15 +213,29 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
   }
 
   if (!detail || query.error) {
+    const error = query.error as { response?: { status?: number }; status?: number } | null;
+    const status = error?.response?.status ?? error?.status;
+    const unavailable = status === 403 || status === 404;
     return (
       <Container className="mx-auto max-w-3xl px-4 py-12">
         <div className="flex items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-sm text-destructive" role="alert">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <div className="space-y-2">
-            <p className="font-medium">Không tìm thấy yêu cầu đánh giá này hoặc bạn không có quyền truy cập.</p>
-            <Button variant="outline" size="sm" asChild>
-              <Link to={href("/reviews")}>Quay lại Trung tâm phản biện</Link>
-            </Button>
+            <p className="font-medium">
+              {unavailable
+                ? t("Không tìm thấy yêu cầu đánh giá này hoặc bạn không có quyền truy cập.")
+                : t("mentorLifecycle.loadFailed")}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {!unavailable ? (
+                <Button size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
+                  {t("Try again")}
+                </Button>
+              ) : null}
+              <Button variant="outline" size="sm" asChild>
+                <Link to={returnTo ?? href("/reviews")}>{returnTo ? t("Back") : t("Quay lại Trung tâm phản biện")}</Link>
+              </Button>
+            </div>
           </div>
         </div>
       </Container>
@@ -406,8 +420,7 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
               <span className="font-medium text-foreground/80">{artifactTypeLabel}</span>
               <span aria-hidden="true">·</span>
               <span>Phiên bản v{detail.artifact.revisionNumber}</span>
-              <span aria-hidden="true">·</span>
-              <span>{reviewModeLabel}</span>
+              {reviewModeLabel ? <><span aria-hidden="true">·</span><span>{reviewModeLabel}</span></> : null}
             </div>
           </div>
 

@@ -103,16 +103,18 @@ export function PreviousFeedbackPanel({
   const query = usePreviousReviewFeedback(assignmentId, open);
   const [selectedRoundId, setSelectedRoundId] = useState<string>("");
 
-  // Reset selected round strictly on assignment switch so stale rounds never bleed across assignments
-  useEffect(() => {
-    setSelectedRoundId("");
-  }, [assignmentId]);
-
-  // Only consume payload matching the current assignmentId
+  // Round numbers restart for each delivery. Match feedback by version first.
   const rounds = useMemo<PreviousReviewRound[]>(() => {
-    if (!query.data || query.data.assignmentId !== assignmentId) return [];
-    return [...query.data.rounds].sort((a, b) => b.roundNumber - a.roundNumber);
-  }, [query.data, assignmentId]);
+    if (query.isError || !query.data || query.data.assignmentId !== assignmentId) return [];
+    return [...query.data.rounds].sort((a, b) =>
+      (b.revisionNumber ?? 0) - (a.revisionNumber ?? 0) ||
+      (b.submittedAt ?? "").localeCompare(a.submittedAt ?? "") || b.roundNumber - a.roundNumber,
+    );
+  }, [query.data, query.isError, assignmentId]);
+
+  useEffect(() => {
+    setSelectedRoundId(id => rounds.some(round => round.id === id && round.revisionId === activeBeforeVersion.id) ? id : "");
+  }, [rounds, activeBeforeVersion.id]);
 
   const activeRound = useMemo<PreviousReviewRound | undefined>(() => {
     if (!rounds.length) return undefined;
@@ -120,9 +122,8 @@ export function PreviousFeedbackPanel({
       const matched = rounds.find(r => r.id === selectedRoundId);
       if (matched) return matched;
     }
-    // Default to the most recent valid submitted round before current round
-    return rounds[0];
-  }, [rounds, selectedRoundId]);
+    return rounds.find(round => round.revisionId === activeBeforeVersion.id);
+  }, [rounds, selectedRoundId, activeBeforeVersion.id]);
 
   if (!open) return null;
 
@@ -148,6 +149,7 @@ export function PreviousFeedbackPanel({
   ): string => {
     const cleanKey = resp.criterionKey.replace(/^rubric:/, "");
     const matchedCurrent = currentCriteria?.find(c => c.key === cleanKey || c.key === resp.criterionKey);
+    if (resp.criterionTitle && !isLumiGapSystemRubric(round.guidelines)) return resp.criterionTitle;
     const guidelines = round.guidelines ?? currentTemplateGuidelines;
     if (matchedCurrent) {
       const isSys = isLumiGapSystemRubric(guidelines);
@@ -243,7 +245,14 @@ export function PreviousFeedbackPanel({
               aria-label={t("reviewWorkspace.compare.previousFeedback.roundSelector")}
               data-testid="previous-feedback-round-select"
               value={activeRound.id}
-              onChange={event => setSelectedRoundId(event.target.value)}
+              onChange={event => {
+                const selected = rounds.find(round => round.id === event.target.value);
+                if (!selected) return;
+                setSelectedRoundId(selected.id);
+                if (selected.revisionId !== activeBeforeVersion.id && selectableBaselines.some(v => v.id === selected.revisionId)) {
+                  onSelectBaseline(selected.revisionId);
+                }
+              }}
               className="h-7 max-w-[210px] rounded-md border border-input bg-background px-2 text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {rounds.map(round => (

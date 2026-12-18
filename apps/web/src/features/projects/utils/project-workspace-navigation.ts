@@ -1,6 +1,18 @@
 const LAST_PROJECT_STORAGE_PREFIX = "lumigap.lastProject:";
 const POST_LOGOUT_PROJECT_PREFIX = "lumigap.postLogoutProject:";
 
+/** Only return to a public profile, preserving its selected tab and anchor. */
+export function publicPortfolioPath(value: unknown): string | undefined {
+  if (typeof value !== "string") return;
+  const match = /^\/(?:u|academics)\/([^/?#\\]+)\/?(?:[?#].*)?$/.exec(value);
+  if (!match || /^(?:\.|%2e){1,2}$/i.test(match[1]!)) return;
+  return value;
+}
+
+export function projectDetailKey(actor: string, id: string | undefined, preview?: "public") {
+  return preview ? ["project", actor, id, preview] as const : ["project", actor, id] as const;
+}
+
 export interface LastVisitedProject {
   projectId: string;
   tab?: string;

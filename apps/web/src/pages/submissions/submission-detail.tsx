@@ -381,6 +381,9 @@ export function SubmissionDetailPage({
   const showOverflowPeerReviewOption = !projectId && canRequestReview;
   const hasOverflowMenu = showOverflowSendOption || showOverflowAiOption || showOverflowPeerReviewOption;
 
+  const inactiveRequest = reviewContext.threads.length === 1 &&
+    reviewContext.activeThread?.status.isUnavailable && !reviewContext.activeThread.latestReview;
+  const hasVersionPicker = !history.error && versions.length > 1;
   const contributions = visibleHistory?.contributions ?? [];
   const activeRoundNumber =
     reviewContext.activeThread?.latestReview?.roundNumber ??
@@ -446,22 +449,26 @@ export function SubmissionDetailPage({
         </div>
       )}
 
-      {/* A. Unified Header + Integrated Review Status Bar */}
-      <header className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-xs overflow-hidden">
-        <div className="flex flex-col gap-3 px-4 py-3 sm:px-5 md:flex-row md:items-center md:justify-between">
+      <header className="submission-heading">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <Heading className="text-lg font-bold tracking-tight break-words text-foreground sm:text-xl leading-snug">
+              <Heading className="min-w-0 font-display text-xl font-semibold leading-snug tracking-tight text-foreground [overflow-wrap:anywhere] sm:text-2xl">
                 {data.title}
               </Heading>
               <ReviewStatusBadge status={reviewContext.overallVersionStatus} />
             </div>
-            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
               <span className="font-medium text-foreground/80">
                 {t(formatSubmissionTypeLabel(data.submissionType))}
               </span>
-              <span aria-hidden="true">·</span>
-              <span>{t("Phiên bản v")}{currentVersion.revisionNumber}</span>
+              {!hasVersionPicker && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{t("Phiên bản v")}{currentVersion.revisionNumber}</span>
+                  {versions.length === 1 && isLatestVersion && <span>({t("Mới nhất")})</span>}
+                </>
+              )}
               {activeRoundNumber != null && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -478,12 +485,13 @@ export function SubmissionDetailPage({
           </div>
 
           {/* Context-aware Single Primary CTA + Refresh + Overflow */}
-          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          <div className="submission-heading-actions flex flex-wrap items-center gap-2">
             {actionPlan.secondaryEditLink && editManuscriptUrl && (
               <Button asChild variant="outline" size="sm" className="h-8 gap-1.5 text-xs">
-                <Link to={editManuscriptUrl}>
-                  <Pencil className="h-3.5 w-3.5" />
-                  {t("Tiếp tục chỉnh sửa")}
+                <Link to={editManuscriptUrl} aria-label={t("Tiếp tục chỉnh sửa")} title={t("Tiếp tục chỉnh sửa")}>
+                  <Pencil className="h-4 w-4" aria-hidden="true" />
+                  <span className="hidden sm:inline">{t("Tiếp tục chỉnh sửa")}</span>
+                  <span className="sm:hidden">{t("Chỉnh sửa")}</span>
                 </Link>
               </Button>
             )}
@@ -514,7 +522,7 @@ export function SubmissionDetailPage({
                   disabled={revisionPending}
                   onClick={() => handleOpenSendOrRevision()}
                 >
-                  <Upload className="h-3.5 w-3.5" />
+                  {actionPlan.kind === "SEND_TO_MENTOR" ? <Send className="h-4 w-4" /> : <Upload className="h-4 w-4" />}
                   {t(actionPlan.label)}
                 </Button>
               )}
@@ -580,14 +588,14 @@ export function SubmissionDetailPage({
           </div>
         </div>
 
-        {/* Integrated Compact Status Sub-Bar */}
-        <div
+        {/* Inactive single requests already show the recipient and date in the feedback pane. */}
+        {!inactiveRequest && <div
           aria-label={t("Tóm tắt trạng thái góp ý")}
-          className="flex flex-col gap-1 border-t border-border/70 bg-muted/25 px-4 py-2 text-xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4 sm:px-5"
+          className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[13px] text-muted-foreground"
         >
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <User className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-            <p className="font-medium leading-snug text-foreground sm:truncate" data-testid="review-summary-text" title={reviewContext.summaryText}>
+            <p className="leading-snug" data-testid="review-summary-text" title={reviewContext.summaryText}>
               {reviewContext.summaryText}
             </p>
           </div>
@@ -599,7 +607,7 @@ export function SubmissionDetailPage({
                 : ""}
             </p>
           )}
-        </div>
+        </div>}
       </header>
 
       {/* Optional Revision Upload Drawer (for non-mentor/standalone submissions) */}
@@ -739,13 +747,12 @@ export function SubmissionDetailPage({
         </div>
       )}
 
-      {/* Accessible Version Selector Bar (when history loaded with >= 1 version) */}
-      {!history.error && versions.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] px-3.5 py-2 text-xs shadow-2xs">
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
+      <div className="submission-context">
+        {hasVersionPicker && (
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
             <label className="inline-flex min-w-0 flex-wrap items-center gap-2 text-muted-foreground">
               <History className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-              <span className="font-medium text-foreground/80">{t("Phiên bản đang xem:")}</span>
+              <span className="sr-only">{t("Phiên bản đang xem:")}</span>
               <select
                 aria-label={t("Chọn phiên bản bản thảo")}
                 value={currentVersion.id}
@@ -770,6 +777,12 @@ export function SubmissionDetailPage({
                 })}
               </select>
             </label>
+            {canCompare && (
+              <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 px-2.5 text-xs" onClick={() => setCompareOpen(true)}>
+                <GitCompare className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("So sánh")}
+              </Button>
+            )}
 
             {!isLatestVersion && visibleHistory?.currentRevisionId && (
               <span className="inline-flex flex-wrap items-center gap-2 text-amber-800 dark:text-amber-300">
@@ -788,32 +801,13 @@ export function SubmissionDetailPage({
               </span>
             )}
           </div>
-
-          <div className="flex shrink-0 items-center gap-1.5">
-            {canCompare && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-7 gap-1 px-2.5 text-xs"
-                onClick={() => setCompareOpen(true)}
-              >
-                <GitCompare className="h-3.5 w-3.5" aria-hidden="true" />
-                {t("So sánh")}
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
-
-      <MentorReviewScopeNote
-        scope={currentVersion.reviewScope}
-        className="mt-2.5 rounded-lg border border-border/70 bg-muted/25"
-      />
+        )}
+        <MentorReviewScopeNote scope={currentVersion.reviewScope} className="submission-scope" />
+      </div>
 
       {/* Mobile & Narrow Tablet Tab Switcher (Bản thảo | Góp ý) */}
       <div
-        className={`mt-3 flex rounded-lg border border-border bg-muted/40 p-1 ${projectId ? "xl:hidden" : "lg:hidden"}`}
+        className={`submission-panel-tabs mt-3 flex rounded-lg border border-border bg-muted/40 p-1 ${projectId ? "xl:hidden" : "lg:hidden"}`}
         role="tablist"
         aria-label={t("Chuyển khu vực xem")}
       >
@@ -846,8 +840,8 @@ export function SubmissionDetailPage({
         </button>
       </div>
 
-      {/* C. Main Content — Balanced Two-Column Workspace (Desktop: ~58% PDF Left / ~42% Feedback & History Right) */}
-      <div className={`submission-detail-grid mt-3 grid grid-cols-1 gap-4 ${projectId ? "xl:grid-cols-12" : "lg:grid-cols-12"}`} data-layout={layoutMode}>
+      {/* The reader and the feedback panel scroll independently in the project workspace. */}
+      <div className={`submission-detail-grid mt-4 grid grid-cols-1 gap-4 ${projectId ? "xl:grid-cols-12" : "lg:grid-cols-12"}`} data-layout={layoutMode}>
         {/* Left Column: In-App PDF / Document Viewer + Secondary Collapsible Panels */}
         <div
           className={`submission-detail-document min-w-0 space-y-4 ${projectId
@@ -918,12 +912,13 @@ export function SubmissionDetailPage({
             : `${layoutMode === "pdf" ? "lg:hidden" : layoutMode === "feedback" ? "lg:col-span-12" : "lg:col-span-5 lg:sticky lg:top-20 lg:self-start"} ${mobileTab === "document" ? "hidden lg:block" : "block"}`
             }`}
         >
-          <div className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-xs divide-y divide-border/75 overflow-hidden">
+          <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
             <SubmissionFeedbackPanel
               embedded
               submissionId={id}
               projectId={effectiveProjectId}
               versionNumber={currentVersion.revisionNumber}
+              sentAtLabel={formattedSentAt}
               threads={reviewContext.threads}
               activeThread={reviewContext.activeThread}
               onSelectMentor={setSelectedMentorKey}

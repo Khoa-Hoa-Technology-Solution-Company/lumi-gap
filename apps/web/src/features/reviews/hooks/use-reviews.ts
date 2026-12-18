@@ -135,7 +135,14 @@ export function useReviewCenter() {
 }
 export function useReviewRequest(requestId?: string) {
   const actor = useAuthStore(state => state.user?.id);
-  return useQuery({ queryKey: ["review-requests", requestId, actor], queryFn: () => reviewsApi.requestDetail(requestId!), enabled: Boolean(requestId && actor), retry: false, refetchOnWindowFocus: "always", refetchInterval: 15000 });
+  return useQuery({
+    queryKey: ["review-requests", requestId, actor],
+    queryFn: () => reviewsApi.requestDetail(requestId!),
+    enabled: Boolean(requestId && actor),
+    retry: false,
+    refetchOnWindowFocus: query => query.state.status !== "error" && "always",
+    refetchInterval: query => query.state.status === "error" ? false : 15000,
+  });
 }
 export function useReviewerCandidates(query = "", scope: { reportId?: string; submissionId?: string; projectId?: string } = {}) { const actor = useAuthStore(state => state.user?.id); return useQuery({ queryKey: ["review-reviewers", actor, query, scope.reportId ?? null, scope.submissionId ?? null, scope.projectId ?? null], queryFn: () => reviewsApi.reviewerCandidates(query || undefined, scope), staleTime: 30_000 }); }
 export function useCreateReviewRequest() {

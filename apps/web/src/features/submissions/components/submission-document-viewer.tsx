@@ -109,12 +109,12 @@ function SubmissionDocumentReader({
   }
 
   return (
-    <section className="submission-viewer-card rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-xs overflow-hidden">
+    <section className="submission-viewer-card overflow-hidden rounded-lg border border-border bg-card">
       {/* Slim Single-Line Viewer Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/75 bg-muted/20 px-3.5 py-2 sm:px-4">
+      <div className="submission-pane-heading flex items-center justify-between gap-2 border-b border-border px-3 sm:px-4">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <FileText className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-          <h3 className="truncate text-xs font-semibold text-foreground sm:text-[13px]" title={displayFileName}>
+          <h3 className="min-w-0 truncate text-[13px] font-semibold text-foreground sm:text-sm" title={displayFileName}>
             {displayFileName}
           </h3>
           <Badge variant="secondary" className="h-5 shrink-0 px-1.5 text-[11px] font-semibold">
@@ -123,7 +123,7 @@ function SubmissionDocumentReader({
           {!isLatestVersion && (
             <Badge variant="outline" className="h-5 shrink-0 border-amber-300 bg-amber-50 px-1.5 text-[11px] text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300"> {t("Phiên bản cũ")} </Badge>
           )}
-          <span className="hidden truncate text-[11.5px] text-muted-foreground sm:inline">
+          <span className="hidden truncate text-xs text-muted-foreground sm:inline">
             · {t(sourceLabel)}
             {sizeLabel ? ` · ${sizeLabel}` : ""}
           </span>
@@ -134,7 +134,7 @@ function SubmissionDocumentReader({
             <Button
               size="sm"
               variant="outline"
-              className="h-7 gap-1.5 px-2.5 text-xs"
+              className="h-8 gap-1.5 px-2.5 text-xs"
               disabled={downloading}
               onClick={() => void handleDownload()}
             >
@@ -146,13 +146,13 @@ function SubmissionDocumentReader({
               type="button"
               size="sm"
               variant="ghost"
-              className="hidden h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground xl:inline-flex"
+              className="hidden h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground xl:inline-flex"
               onClick={onToggleExpand}
               title={t(expanded ? "Hiện bảng góp ý" : "Mở rộng vùng đọc")}
               aria-label={t(expanded ? "Hiện bảng góp ý" : "Mở rộng vùng đọc")}
             >
               {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-              <span>{t(expanded ? "Hiện góp ý" : "Mở rộng")}</span>
+              <span className={expanded ? undefined : "sr-only"}>{t(expanded ? "Hiện góp ý" : "Mở rộng")}</span>
             </Button>
           )}
         </div>

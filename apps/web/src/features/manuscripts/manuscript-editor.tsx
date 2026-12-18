@@ -127,7 +127,7 @@ function ManuscriptWorkspace() {
   const [visualDirty, setVisualDirty] = useState(false);
   const [openFiles, setOpenFiles] = useState<string[]>([]);
   const [cursor, setCursor] = useState<SourceSelection>({ line: 1, column: 1, length: 0 });
-  const onSelection = (next: SourceSelection) => setCursor(current => current.line === next.line && current.column === next.column && current.length === next.length ? current : next);
+  const onSelection = (next: SourceSelection) => setCursor(current => current.line === next.line && current.column === next.column && current.length === next.length && current.position === next.position ? current : next);
   const [error, setError] = useState(""), [success, setSuccess] = useState(""), [busy, setBusy] = useState(false), [fileForm, setFileForm] = useState<"TEXT" | "FOLDER" | "RENAME" | "DELETE" | null>(null), [path, setPath] = useState("");
   const [fileTarget, setFileTarget] = useState<ManuscriptFile>();
   const [note, setNote] = useState("");
@@ -368,6 +368,7 @@ function ManuscriptWorkspace() {
       if (!await confirmUnsavedChanges()) return false;
       setVisualDirty(false);
     }
+    if (!files.find(file => file.id === target)?.path.endsWith(".tex")) setVisual(false);
     setFileId(target);
     if (files.find(file => file.id === target)?.kind !== "FOLDER") {
       setOpenFiles(current => current.includes(target) ? current : [...current, target]);
@@ -388,7 +389,7 @@ function ManuscriptWorkspace() {
   const mainFileId = snapshot.data?.manifest?.mainFileId ?? detail.data?.mainFileId;
   const captureWritingTarget = (wholeFileIfEmpty = false, anchorLine?: number) => {
     const editor = view.current, live = provider?.getSnapshot();
-    if ((visual && !wholeFileIfEmpty) || !editor || !provider || !selected || !selectedAvailable || !canWrite || !live?.canWrite || !live.ready || live.pending) throw new Error("Wait for synchronization");
+    if (visual || visualDirty || !editor || !provider || !selected || !selectedAvailable || !canWrite || !live?.canWrite || !live.ready || live.pending) throw new Error("Wait for synchronization");
     const selection = editor.state.selection.main;
     const docText = editor.state.doc.toString();
     let range: { from: number; to: number };
@@ -396,7 +397,7 @@ function ManuscriptWorkspace() {
     let endLine: number;
     let windowed = false;
     if (wholeFileIfEmpty && selection.empty) {
-      const win = selectRepairWindow(docText, anchorLine ?? editor.state.doc.lineAt(selection.from).number);
+      const win = selectRepairWindow(docText, anchorLine ?? editor.state.doc.lineAt(selection.from).number, undefined, selection.from);
       range = { from: win.from, to: win.to };
       startLine = win.startLine;
       endLine = win.endLine;
@@ -497,6 +498,13 @@ function ManuscriptWorkspace() {
   const failedCompileErrors = compilations.data?.latest && ["FAILED", "BLOCKED", "TIMED_OUT"].includes(compilations.data.latest.status)
     ? latexErrors(compilations.data.latest.diagnostics)
     : [];
+  const aiUnavailableReason = !selectedAvailable || selected?.kind !== "TEXT" ? t("Open a .tex file to use LaTeX AI assistance.")
+    : visualDirty ? t("Save or cancel your visual edit before using AI.")
+    : visual ? t("Switch to Source to select text and use AI.")
+    : sync.error || ["OFFLINE", "RECONNECTING", "SYNC_ERROR"].includes(sync.status) ? t("AI will be available when the editor reconnects.")
+    : !sync.ready || sync.pending ? t("Wait for the current file to finish syncing.")
+    : !sync.canWrite ? t("This manuscript is read-only.")
+    : "";
   const activeRepairAnchorLine = repairAnchor?.path === selected?.path
     ? repairAnchor?.line
     : failedCompileErrors.find(item => item.path === selected?.path)?.line;
@@ -691,7 +699,37 @@ function ManuscriptWorkspace() {
         </section>} aside={
           <aside id="writing-aside" className="writing-aside" aria-label={t("Context panel")}><header><label className="sr-only" htmlFor="writing-context-panel">{t("Context panel")}</label><select id="writing-context-panel" value={aside} onChange={e => openSide(e.target.value as Aside)}><option value="preview">{t("PDF preview")}</option>{!snapshotId && canWrite ? <option value="ai">{t("AI Assistant")}</option> : null}{!snapshotId ? <option value="references">{t("Research context")}</option> : null}{snapshotId ? <option value="comments">{t("Comments")}</option> : null}{!snapshotId ? <><option value="versions">{t("Version history")}</option><option value="writing">{t("Manuscript contributions")}</option></> : null}</select><button className="writing-collapse-aside" aria-label={t("Hide information panel")} onClick={() => { setAsideOpen(false); setPane("editor"); }}><X className="h-4 w-4" /></button></header>
             {aside === "preview" ? <div className="writing-preview-tabpanel" id="writing-preview-tabpanel">{compilations.error ? <div role="alert" className="writing-notice"><p>{t("Could not load the PDF. Check your access and try again.")}</p><Button size="sm" variant="outline" onClick={() => void compilations.refetch()}>{t("Try again")}</Button></div> : <ManuscriptPdf sourceTarget={pdfSourceTarget} projectId={projectId} id={id} userId={userId} state={compilations.data} sourceVersion={snapshot.data?.sourceVersion ?? detail.data?.version} pending={pendingAny} available={canWrite && Boolean(detail.data?.compiler.available)} compilerReason={detail.data?.compiler.reason} compiling={compiling} onCompile={() => void compile()} onExportSource={!snapshotId ? () => void exportSource() : undefined} onRepair={canWrite && !snapshotId ? requestRepair : undefined} onSource={(path, line) => { const target = files.find(file => file.path === path); if (target) void navigateSource(target.id, line); }} />}</div> : null}
-            {!snapshotId && canWrite ? <div className="writing-ai-scroll" hidden={aside !== "ai"}><ManuscriptAi key={`${projectId}:${id}:${userId}`} project={projectId} manuscript={id} filename={selected?.path ?? ""} selectionLength={cursor.length} canWrite={selectedAvailable && !visual && canWrite && sync.canWrite && sync.ready && !sync.pending && selected?.kind === "TEXT"} capture={captureWritingTarget} apply={applyWritingSuggestion} onAccepted={async (runId, fileId, paperId) => { await flush(); const source = providers.current.get(fileId); if (!source) throw new Error("Source unavailable"); await manuscriptIntegrityApi.acceptAi(projectId, id, runId, { fileId, sequence: source.getSnapshot().sequence, clientKey: crypto.randomUUID(), ...(paperId ? { paperId } : {}) }); void client.invalidateQueries({ queryKey: ["manuscript-research-sources", projectId, id] }); void client.invalidateQueries({ queryKey: ["manuscript-integrity"] }); void client.invalidateQueries({ queryKey: ["project-research"] }); }} sourceVersion={detail.data?.version} repairRequest={repairRequest} repairAnchorLine={activeRepairAnchorLine} compileErrors={failedCompileErrors} onNavigateLine={(path, line) => { const target = files.find(file => file.path === path); if (target) void navigateSource(target.id, line); }} onCompile={() => void compile()} canCompile={Boolean(detail.data?.compiler.available) && !compileRunning} repairCompiled={!pendingAny && compilations.data?.latest?.status === "SUCCESS" && compilations.data.latest.sourceVersion === detail.data?.version} selectedEvidence={selectedAiEvidence} onRemoveEvidence={evidenceId => setSelectedAiEvidence(prev => prev.filter(item => item.id !== evidenceId))} onClearEvidence={() => setSelectedAiEvidence([])} onOpenResearchSources={() => openSide("references")} /></div> : null}
+            {!snapshotId && canWrite ? <div className="writing-ai-scroll" hidden={aside !== "ai"}>
+              <ManuscriptAi
+                key={`${projectId}:${id}:${userId}`}
+                project={projectId} manuscript={id} filename={selected?.path ?? ""} activeFileId={selected?.id ?? ""}
+                selectionLength={cursor.length} canWrite={canWrite && !aiUnavailableReason} unavailableReason={aiUnavailableReason}
+                onOpenSource={visual && !visualDirty ? () => { setVisual(false); setPane("editor"); } : undefined}
+                capture={captureWritingTarget} apply={applyWritingSuggestion}
+                onAccepted={async (runId, fileId, paperId) => {
+                  const source = providers.current.get(fileId);
+                  if (!source) throw new Error("Source unavailable");
+                  await source.waitForSaved();
+                  await manuscriptIntegrityApi.acceptAi(projectId, id, runId, {
+                    fileId, sequence: source.getSnapshot().sequence, clientKey: crypto.randomUUID(), ...(paperId ? { paperId } : {}),
+                  });
+                  void client.invalidateQueries({ queryKey: ["manuscript-research-sources", projectId, id] });
+                  void client.invalidateQueries({ queryKey: ["manuscript-integrity"] });
+                  void client.invalidateQueries({ queryKey: ["project-research"] });
+                }}
+                sourceVersion={detail.data?.version} repairRequest={repairRequest}
+                repairAnchorLine={activeRepairAnchorLine} compileErrors={failedCompileErrors}
+                onNavigateLine={async (path, line) => {
+                  const target = files.find(file => file.path === path && file.kind === "TEXT");
+                  if (target && await navigateSource(target.id, line)) setRepairAnchor({ path, line });
+                }}
+                onCompile={() => void compile()} canCompile={Boolean(detail.data?.compiler.available) && !compileRunning}
+                repairCompiled={compiledSuccess}
+                selectedEvidence={selectedAiEvidence}
+                onRemoveEvidence={evidenceId => setSelectedAiEvidence(prev => prev.filter(item => item.id !== evidenceId))}
+                onClearEvidence={() => setSelectedAiEvidence([])} onOpenResearchSources={() => openSide("references")}
+              />
+            </div> : null}
             {aside === "writing" && !snapshotId ? <ManuscriptWriting key={`${projectId}:${id}:${userId}`} projectId={projectId} manuscriptId={id} manuscriptTitle={title} currentVersion={detail.data?.version} canWrite={canWrite} selectedFileId={selected?.id} selectedFilePath={selected?.path} activeOutline={activeOutline} onNavigateSource={(targetFileId, line) => { void navigateSource(targetFileId, line ?? 1); }} prepare={async () => {
               await flush();
               const minimumSequences = Object.fromEntries([...providers.current].map(([file, source]) => [file, source.getSnapshot().sequence]));

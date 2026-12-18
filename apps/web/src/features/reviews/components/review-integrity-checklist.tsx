@@ -7,7 +7,6 @@ import {
   type IntegrityExecutionStatus,
   type IntegrityFindingSeverity,
   type IntegrityToolFinding,
-  type ReviewCitationSourceDetail,
   type ReviewIntegrityAiSuggestion,
   type ReviewIntegrityEvidenceMap,
   type ReviewIntegrityWorkspaceState,
@@ -17,22 +16,18 @@ import {
 import {
   AlertCircle,
   AlertTriangle,
-  BookOpen,
   Check,
   ChevronDown,
   ChevronUp,
-  Database,
   ExternalLink,
-  FileSearch,
   HelpCircle,
   Info,
   Lightbulb,
   Loader2,
   Lock,
   Minus,
-  Paperclip,
   Plus,
-  RefreshCw,
+  Save,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
@@ -48,6 +43,16 @@ type Checks = NonNullable<AcademicReviewInput["integrityChecks"]>;
 type CheckStatus = ScientificIntegrityCheckStatus;
 
 const CONCERN_MIN_CHARS = 10;
+
+function focusIntegrityNote(key: ScientificIntegrityCheckKey) {
+  const note = document.getElementById(`integrity-note-${key}`);
+  if (!(note instanceof HTMLTextAreaElement)) return false;
+  note.focus({ preventScroll: true });
+  // Keep the save action in view along with the editor in the split review pane.
+  const editor = note.closest(".rw-integrity-concern-box") ?? note;
+  editor.scrollIntoView?.({ block: "nearest" });
+  return true;
+}
 
 /** Extract an explicit positive page number only when a real page locator is present (never invent coordinates). */
 function extractValidPageNumber(locator?: string): number | null {
@@ -148,40 +153,6 @@ function formatSeverityLabel(severity: IntegrityFindingSeverity, vi: boolean): s
   return vi ? "Lưu ý tham khảo" : "Advisory note";
 }
 
-function formatCitationStatus(
-  status: ReviewCitationSourceDetail["verificationStatus"],
-  vi: boolean,
-): string {
-  switch (status) {
-    case "VERIFIED":
-      return vi ? "Khớp metadata" : "Metadata matched";
-    case "MISMATCH":
-      return vi ? "Không khớp" : "Mismatch";
-    case "RETRACTED":
-      return vi ? "Đã thu hồi" : "Retracted";
-    case "CORRECTED":
-      return vi ? "Có đính chính" : "Correction notice";
-    case "MISSING_ENTRY":
-      return vi ? "Thiếu trong danh mục" : "Missing entry";
-    default:
-      return vi ? "Chưa xác minh" : "Unverified";
-  }
-}
-
-interface ScreeningIssueItem {
-  id: string;
-  criterionKey: ScientificIntegrityCheckKey;
-  title: string;
-  description: string;
-  sourceLabel: string;
-  locator?: string;
-  evidenceQuote?: string;
-  clarificationDraft: string;
-  severity: IntegrityFindingSeverity;
-  suggestionId?: string;
-  isAi: boolean;
-}
-
 export function ReviewIntegrityChecklist({
   value,
   onChange,
@@ -189,6 +160,7 @@ export function ReviewIntegrityChecklist({
   variant = "workspace",
   evidence,
   integrityTools,
+  hasPriorFeedback = false,
   revisionNumber,
   isNarrowPanel = false,
   focusedCheckKey = null,
@@ -196,9 +168,10 @@ export function ReviewIntegrityChecklist({
   commentOnly = false,
   previousIntegrity,
   runningTools = false,
-  attachingSimilarity = false,
-  onRunAssistedChecks,
-  onAttachSimilarityReport,
+  onRunAi,
+  onSaveDraft,
+  draftState,
+  submitting = false,
   onSuggestionDecision,
   onCreateRevisionFromConcern,
   onNavigateToRevisions,
@@ -210,6 +183,7 @@ export function ReviewIntegrityChecklist({
   variant?: "workspace" | "readonly";
   evidence?: ReviewIntegrityEvidenceMap;
   integrityTools?: ReviewIntegrityWorkspaceState;
+  hasPriorFeedback?: boolean;
   revisionNumber?: number;
   isNarrowPanel?: boolean;
   focusedCheckKey?: ScientificIntegrityCheckKey | null;
@@ -217,17 +191,10 @@ export function ReviewIntegrityChecklist({
   commentOnly?: boolean;
   previousIntegrity?: { roundNumber: number; checks?: Checks };
   runningTools?: boolean;
-  attachingSimilarity?: boolean;
-  onRunAssistedChecks?: (tools?: Array<"references" | "ai_assistant">, forceRerun?: boolean) => void;
-  onAttachSimilarityReport?: (input: {
-    provider: "Turnitin" | "iThenticate" | "Other";
-    reportId?: string;
-    checkedAt: string;
-    similarityPercent?: number | null;
-    reportUrl?: string;
-    scope?: string;
-    notes?: string;
-  }) => Promise<void>;
+  onRunAi?: (forceRerun: boolean) => void;
+  onSaveDraft?: () => void;
+  draftState?: "pending" | "saving" | "saved" | "error";
+  submitting?: boolean;
   onSuggestionDecision?: (suggestionId: string, action: "DISMISS" | "RESTORE") => Promise<void> | void;
   onCreateRevisionFromConcern?: (draft: {
     description: string;
@@ -243,29 +210,14 @@ export function ReviewIntegrityChecklist({
 
   // Single-open accordion for checklist criteria
   const [expandedKey, setExpandedKey] = useState<ScientificIntegrityCheckKey | null>(null);
-  // Progressive disclosure: Screening details collapsed by default unless a tool failed/needs retry
-  const hasToolError = Boolean(
-    integrityTools?.tools?.some(tool => tool.status === "FAILED" || tool.status === "UNAVAILABLE"),
-  );
-  const [detailsOpen, setDetailsOpen] = useState(hasToolError);
-  const [showSimilarityForm, setShowSimilarityForm] = useState(false);
-  const [showCitationSources, setShowCitationSources] = useState(false);
+  const [comparisonOpen, setComparisonOpen] = useState(false);
   const [expandedIssueId, setExpandedIssueId] = useState<string | null>(null);
   const [convertedIssueIds, setConvertedIssueIds] = useState<Record<string, boolean>>({});
-  const [acknowledgedFindingIds, setAcknowledgedFindingIds] = useState<Record<string, boolean>>({});
-
-  // External similarity form state
-  const [simProvider, setSimProvider] = useState<"Turnitin" | "iThenticate" | "Other">("Turnitin");
-  const [simPercent, setSimPercent] = useState("");
-  const [simDate, setSimDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [simReportId, setSimReportId] = useState("");
-  const [simReportUrl, setSimReportUrl] = useState("");
-  const [simScope, setSimScope] = useState("");
-  const [simNotes, setSimNotes] = useState("");
 
   // Human-confirmed AI suggestion local overrides (synced with persisted dismissedSuggestionIds)
   const [localDismissedOverrides, setLocalDismissedOverrides] = useState<Record<string, boolean>>({});
-  const [applyingSuggestionNotice, setApplyingSuggestionNotice] = useState<Record<string, string>>({});
+  const savingDecisions = useRef(new Set<string>());
+  const [decisionError, setDecisionError] = useState(false);
   const noteDraftsRef = useRef<Record<string, string>>({});
 
   // Inline clarification/revision composer state
@@ -282,25 +234,17 @@ export function ReviewIntegrityChecklist({
 
   const isExcerptScope = integrityTools?.reviewScopeMode === "EXCERPT";
 
-  // Layer D: Mentor Assessment Progress — strictly independent of tool completion, AI findings, or evidence availability
+  // Assessment progress counts only decisions made by the mentor.
   const stats = useMemo(() => {
-    let answered = 0;
     let valid = 0;
-    let checked = 0;
     let concern = 0;
     let insufficient = 0;
-    let na = 0;
     let missingNotes = 0;
     for (const check of scientificIntegrityChecks) {
       const entry = value[check.key];
       if (!entry?.status) continue;
       if (entry.status === "NOT_APPLICABLE" && !check.allowNotApplicable) continue;
-      answered += 1;
-      if (entry.status === "CHECKED") {
-        checked += 1;
-        valid += 1;
-      } else if (entry.status === "NOT_APPLICABLE") {
-        na += 1;
+      if (entry.status === "CHECKED" || entry.status === "NOT_APPLICABLE") {
         valid += 1;
       } else if (entry.status === "CONCERN") {
         concern += 1;
@@ -320,13 +264,9 @@ export function ReviewIntegrityChecklist({
     }
     return {
       total: scientificIntegrityChecks.length,
-      answered,
       valid,
-      unchecked: scientificIntegrityChecks.length - answered,
-      checked,
       concern,
       insufficient,
-      na,
       missingNotes,
     };
   }, [value]);
@@ -340,268 +280,53 @@ export function ReviewIntegrityChecklist({
     return next;
   }, [integrityTools?.dismissedSuggestionIds, localDismissedOverrides]);
 
-  const suggestionsByCriterion = useMemo(() => {
-    const map: Partial<Record<ScientificIntegrityCheckKey, ReviewIntegrityAiSuggestion[]>> = {};
-    for (const s of integrityTools?.aiSuggestions ?? []) {
-      const list = map[s.criterionKey] ?? [];
-      list.push(s);
-      map[s.criterionKey] = list;
+  // Only AI suggestions belong in screening. Stored evidence remains available per criterion.
+  const aiTool = integrityTools?.tools.find(tool => tool.toolId === "ai_assistant");
+  const aiStatus = aiTool?.status ?? integrityTools?.aiJobStatus ?? "UNAVAILABLE";
+  const aiRunning = runningTools || aiStatus === "RUNNING" || aiStatus === "QUEUED";
+  const aiDone = aiStatus === "COMPLETED" || aiStatus === "PARTIAL";
+  const canRunAi = !disabled && integrityTools?.canRunChecks && aiTool?.canRun &&
+    aiStatus !== "RESTRICTED" && aiStatus !== "UNAVAILABLE";
+  const comparison = !isExcerptScope && aiDone ? integrityTools?.feedbackComparison : undefined;
+  const suggestions = aiDone ? integrityTools?.aiSuggestions ?? [] : [];
+  const suggestionsByCriterion: Partial<Record<ScientificIntegrityCheckKey, ReviewIntegrityAiSuggestion[]>> = {};
+  for (const suggestion of suggestions) {
+    (suggestionsByCriterion[suggestion.criterionKey] ??= []).push(suggestion);
+  }
+  const reviewedSuggestions = suggestions.filter(s => dismissedSet.has(s.id));
+  const screeningIssues = suggestions.filter(s => !dismissedSet.has(s.id)).map(s => ({
+    ...s,
+    id: `sug:${s.id}`,
+    suggestionId: s.id,
+    description: s.rationale || s.suggestedExplanation,
+    clarificationDraft: s.suggestedClarification || s.suggestedExplanation,
+    needsInformation: s.category !== "REAL_CONCERN" || s.suggestedStatus === "INSUFFICIENT_EVIDENCE",
+  }));
+
+  const screeningStatus = () => {
+    if (aiRunning) return formatExecutionStatus(runningTools ? "RUNNING" : aiStatus, vi);
+    if (aiStatus === "RESTRICTED") return vi ? "Dự án đã tắt tính năng AI." : "AI is disabled for this project.";
+    if (aiStatus === "FAILED") return vi ? "AI chưa thể rà soát bản thảo." : "AI could not review the manuscript.";
+    if (aiStatus !== "COMPLETED") return formatExecutionStatus(aiStatus, vi);
+    if (screeningIssues.length) {
+      const concerns = screeningIssues.filter(issue => !issue.needsInformation).length;
+      const gaps = screeningIssues.length - concerns;
+      return [
+        concerns && (vi ? `${concerns} vấn đề cần xem xét` : `${concerns} to review`),
+        gaps && (vi ? `${gaps} mục cần bổ sung thông tin` : `${gaps} needing more information`),
+      ].filter(Boolean).join(" · ");
     }
-    return map;
-  }, [integrityTools?.aiSuggestions]);
-
-  // Layer C: Research evidence support count (used ONLY in Screening Details — never as assessment progress)
-  const evidenceSupportCount = useMemo(() => {
-    if (!evidence) return 0;
-    return scientificIntegrityChecks.filter(c => evidence[c.key]?.access === "AVAILABLE").length;
-  }, [evidence]);
-
-  const firstAvailableEvidenceKey = useMemo<ScientificIntegrityCheckKey>(() => {
-    if (evidence) {
-      for (const check of scientificIntegrityChecks) {
-        if (check.key !== "conflicts" && evidence[check.key]?.access === "AVAILABLE") {
-          return check.key;
-        }
-      }
-    }
-    return "data";
-  }, [evidence]);
-
-  // Layer B: Screening Findings — unified, deduplicated list of real issues needing mentor review
-  const screeningIssues = useMemo<ScreeningIssueItem[]>(() => {
-    const items: ScreeningIssueItem[] = [];
-    const seenFindingIds = new Set<string>();
-
-    // 1. Active AI suggestions (grounded findings with suggestions)
-    for (const sug of integrityTools?.aiSuggestions ?? []) {
-      if (dismissedSet.has(sug.id)) continue;
-      if (sug.findingId) seenFindingIds.add(sug.findingId);
-      items.push({
-        id: `sug:${sug.id}`,
-        criterionKey: sug.criterionKey,
-        title: sug.title,
-        description: sug.rationale || sug.suggestedExplanation,
-        sourceLabel: vi ? "AI hỗ trợ rà soát" : "AI screening assistant",
-        locator: sug.locator,
-        evidenceQuote: sug.evidenceQuote,
-        clarificationDraft: sug.suggestedClarification || sug.suggestedExplanation,
-        severity: sug.category === "REAL_CONCERN" ? "WARNING" : "INFO",
-        suggestionId: sug.id,
-        isAi: true,
-      });
-    }
-
-    // 2. Objective tool findings from evidence (citation issues, non-suggestion AI findings)
-    if (evidence) {
-      for (const check of scientificIntegrityChecks) {
-        for (const f of evidence[check.key]?.findings ?? []) {
-          if (seenFindingIds.has(f.id) || acknowledgedFindingIds[f.id]) continue;
-          // Exclude pure informational "no DOI" notes from headline issues (they remain visible inside criterion evidence)
-          if (f.code === "NO_DOI_MANUAL_VERIFICATION") continue;
-          seenFindingIds.add(f.id);
-          const isAi = f.checker === "AI_INTEGRITY_ASSISTANT";
-          items.push({
-            id: f.id,
-            criterionKey: check.key,
-            title: f.title,
-            description: f.description,
-            sourceLabel: isAi
-              ? (vi ? "AI hỗ trợ rà soát" : "AI screening assistant")
-              : (vi ? "Đối chiếu tài liệu tham khảo" : "Reference verification"),
-            locator: f.locator,
-            clarificationDraft: f.recommendedAction || f.description,
-            severity: f.severity,
-            isAi,
-          });
-        }
-      }
-    }
-
-    // 3. High-signal citation source issues (RETRACTED / MISMATCH / MISSING_ENTRY) if not already in evidence findings
-    const hasCitationFinding = items.some(item => item.criterionKey === "sources" && !item.isAi);
-    if (!hasCitationFinding && integrityTools?.citationSources?.length) {
-      for (const src of integrityTools.citationSources) {
-        if (!["RETRACTED", "MISMATCH", "MISSING_ENTRY"].includes(src.verificationStatus)) continue;
-        const issueId = `cite:${src.key}:${src.verificationStatus}`;
-        if (acknowledgedFindingIds[issueId]) continue;
-        items.push({
-          id: issueId,
-          criterionKey: "sources",
-          title:
-            src.verificationStatus === "RETRACTED"
-              ? vi
-                ? `Nguồn tham khảo có thông báo thu hồi: ${src.title || src.key}`
-                : `Retraction notice reported: ${src.title || src.key}`
-              : src.verificationStatus === "MISSING_ENTRY"
-                ? vi
-                  ? `Trích dẫn thiếu trong danh mục tài liệu: ${src.key}`
-                  : `Citation missing from bibliography: ${src.key}`
-                : vi
-                  ? `Thông tin nguồn tham khảo không khớp: ${src.title || src.key}`
-                  : `Reference metadata mismatch: ${src.title || src.key}`,
-          description:
-            src.reason ||
-            (vi
-              ? "Cần đối chiếu lại tiêu đề, tác giả, năm xuất bản và ngữ cảnh sử dụng nguồn này."
-              : "Verify title, authors, publication year, and citation context."),
-          sourceLabel: vi ? "Đối chiếu tài liệu tham khảo" : "Reference verification",
-          locator: src.locator,
-          clarificationDraft:
-            vi
-              ? `Vui lòng kiểm tra và làm rõ nguồn tham khảo "${src.title || src.key}" (${formatCitationStatus(src.verificationStatus, true)}).`
-              : `Please verify and clarify reference "${src.title || src.key}" (${formatCitationStatus(src.verificationStatus, false)}).`,
-          severity: src.verificationStatus === "RETRACTED" ? "BLOCKER" : "WARNING",
-          isAi: false,
-        });
-      }
-    }
-
-    return items;
-  }, [acknowledgedFindingIds, dismissedSet, evidence, integrityTools?.aiSuggestions, integrityTools?.citationSources, vi]);
-
-  // Layer A: Screening Execution Summary & Always-visible Limitations
-  const refTool = integrityTools?.tools?.find(tool => tool.toolId === "references");
-  const aiTool = integrityTools?.tools?.find(tool => tool.toolId === "ai_assistant");
-
-  const screeningOverview = useMemo(() => {
-    const refDone = refTool?.status === "COMPLETED" || refTool?.status === "PARTIAL";
-    const aiDone = aiTool?.status === "COMPLETED";
-    const aiRunning = aiTool?.status === "QUEUED" || aiTool?.status === "RUNNING";
-    const aiFailed = aiTool?.status === "FAILED";
-    const refFailed = refTool?.status === "FAILED" || refTool?.status === "UNAVAILABLE";
-    const aiRestricted = aiTool?.status === "RESTRICTED";
-    const isStale = refTool?.status === "STALE" || aiTool?.status === "STALE";
-
-    const issueCount = screeningIssues.length;
-
-    let headline: string;
-    let tone: "neutral" | "attention" | "error" | "running" = "neutral";
-    let primaryAction: { label: string; tools: Array<"references" | "ai_assistant">; forceRerun: boolean } | null = null;
-
-    if (aiRunning) {
-      headline = vi ? "Đang rà soát bản thảo bằng AI…" : "AI screening is in progress…";
-      tone = "running";
-    } else if (isStale) {
-      headline = vi
-        ? "Kết quả rà soát trước đó thuộc phiên bản hoặc phạm vi cũ."
-        : "Previous screening results belong to an older revision or scope.";
-      tone = "attention";
-      primaryAction = {
-        label: vi ? "Rà soát phiên bản này" : "Screen this revision",
-        tools: ["references", "ai_assistant"],
-        forceRerun: true,
-      };
-    } else if (aiFailed && refDone) {
-      headline = vi
-        ? "Đã có kết quả đối chiếu tài liệu tham khảo. AI chưa thể hoàn thành rà soát."
-        : "Reference check completed. AI screening could not be completed.";
-      tone = "error";
-      primaryAction = {
-        label: vi ? "Thử lại AI" : "Retry AI",
-        tools: ["ai_assistant"],
-        forceRerun: true,
-      };
-    } else if (aiFailed || refFailed) {
-      headline = vi
-        ? "Một phần rà soát tự động chưa hoàn thành. Bạn vẫn có thể tiếp tục nhận định thủ công."
-        : "Automated screening could not be completed. You can continue manual review.";
-      tone = "error";
-      primaryAction = {
-        label: vi ? "Thử lại" : "Retry",
-        tools: aiFailed && refFailed ? ["references", "ai_assistant"] : aiFailed ? ["ai_assistant"] : ["references"],
-        forceRerun: true,
-      };
-    } else if (issueCount > 0) {
-      headline = vi ? `${issueCount} vấn đề cần xem xét.` : `${issueCount} item(s) need review.`;
-      tone = "attention";
-    } else if (aiDone) {
-      headline = vi
-        ? "AI chưa phát hiện vấn đề cụ thể trong phần đã phân tích."
-        : "AI found no specific issues within the analyzed scope.";
-    } else if (!aiRestricted && aiTool?.canRun) {
-      headline = vi
-        ? "Thông tin và minh chứng hiện có đã được tải. AI chưa rà soát bản thảo này."
-        : "Available submission evidence is loaded. AI has not screened this revision yet.";
-      primaryAction = {
-        label: refDone ? (vi ? "Rà soát bằng AI" : "Screen with AI") : (vi ? "Bắt đầu rà soát" : "Start screening"),
-        tools: refDone ? ["ai_assistant"] : ["references", "ai_assistant"],
-        forceRerun: false,
-      };
-    } else if (refDone) {
-      headline = vi
-        ? "Đã hoàn thành rà soát nội bộ trong phạm vi được chia sẻ."
-        : "Internal screening completed within the shared scope.";
-    } else {
-      headline = vi
-        ? "Thông tin hiện có của bản thảo đã sẵn sàng để giảng viên rà soát."
-        : "Available manuscript context is ready for mentor review.";
-      if (refTool?.canRun) {
-        primaryAction = {
-          label: vi ? "Bắt đầu rà soát" : "Start screening",
-          tools: ["references"],
-          forceRerun: false,
-        };
-      }
-    }
-
-    // Always-visible important limitations (never hidden inside collapsed details)
-    const limitations: string[] = [];
-    if (integrityTools && !integrityTools.similarityReport) {
-      limitations.push(vi ? "Chưa kiểm tra tương đồng văn bản." : "Text similarity has not been checked.");
-    }
-    if (isExcerptScope) {
-      const sections = integrityTools?.sharedSectionTitles?.length
-        ? ` (${integrityTools.sharedSectionTitles.join(", ")})`
-        : "";
-      limitations.push(
-        vi
-          ? `Chỉ rà soát bản trích được chia sẻ${sections}.`
-          : `Screening covers only the shared excerpt${sections}.`,
-      );
-    }
-    if (
-      refTool?.status === "COMPLETED" &&
-      (integrityTools?.citationSources?.length ?? 0) === 0 &&
-      (isExcerptScope || /không có danh mục|không tìm thấy/i.test(refTool.summary))
-    ) {
-      limitations.push(
-        isExcerptScope
-          ? (vi ? "Không có danh mục tài liệu tham khảo trong phạm vi này." : "No reference list is included in this excerpt.")
-          : (vi ? "Không tìm thấy danh mục tài liệu tham khảo trong bản thảo." : "No reference list was detected in this document."),
-      );
-    }
-    if (aiRestricted) {
-      limitations.push(
-        vi
-          ? "Chính sách dữ liệu của dự án không bật tính năng rà soát bằng AI."
-          : "Project data policy disables AI-assisted screening.",
-      );
-    }
-
-    return {
-      headline,
-      tone,
-      primaryAction,
-      limitations,
-      hasCompletedAny: Boolean(refDone || aiDone),
-    };
-  }, [aiTool, integrityTools, isExcerptScope, refTool, screeningIssues.length, vi]);
-
-  // Auto-open details if a tool fails so mentor sees the exact reason
-  useEffect(() => {
-    if (hasToolError) setDetailsOpen(true);
-  }, [hasToolError]);
+    if (reviewedSuggestions.length) return vi ? "Đã xem xét hết các gợi ý." : "All suggestions reviewed.";
+    if (aiTool?.findingCount) return vi ? "Đã có kết quả AI từ lần rà soát trước." : "Previous AI results available.";
+    return vi ? "AI chưa phát hiện vấn đề cụ thể trong phần đã phân tích." : "AI found no specific issues in the text reviewed.";
+  };
 
   // Auto-open and focus a specific check when navigated to from Bottom Bar / Summary / Submit Dialog
   useEffect(() => {
     if (!focusedCheckKey) return;
     setExpandedKey(focusedCheckKey);
     window.requestAnimationFrame(() => {
-      const noteEl = document.getElementById(`integrity-note-${focusedCheckKey}`);
-      if (noteEl instanceof HTMLTextAreaElement) {
-        noteEl.focus();
-        return;
-      }
+      if (focusIntegrityNote(focusedCheckKey)) return;
       const rowEl = document.getElementById(`integrity-row-${focusedCheckKey}`);
       if (rowEl && typeof rowEl.scrollIntoView === "function") {
         rowEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -627,19 +352,9 @@ export function ReviewIntegrityChecklist({
     return t("reviewWorkspace.integrity.unchecked");
   };
 
-  const clearApplyingNotice = (checkKey: ScientificIntegrityCheckKey) => {
-    setApplyingSuggestionNotice(prev => {
-      if (!(checkKey in prev)) return prev;
-      const next = { ...prev };
-      delete next[checkKey];
-      return next;
-    });
-  };
-
   const setCheckStatus = (checkKey: ScientificIntegrityCheckKey, allowNA: boolean, nextStatus: CheckStatus) => {
     if (disabled) return;
     if (nextStatus === "NOT_APPLICABLE" && !allowNA) return;
-    clearApplyingNotice(checkKey);
 
     const currentEntry = value[checkKey];
     if ((currentEntry?.status === "CONCERN" || currentEntry?.status === "INSUFFICIENT_EVIDENCE") && currentEntry.note?.trim()) {
@@ -656,10 +371,7 @@ export function ReviewIntegrityChecklist({
         },
       });
       setExpandedKey(checkKey);
-      window.requestAnimationFrame(() => {
-        const noteEl = document.getElementById(`integrity-note-${checkKey}`);
-        if (noteEl instanceof HTMLTextAreaElement) noteEl.focus();
-      });
+      window.requestAnimationFrame(() => focusIntegrityNote(checkKey));
       return;
     }
 
@@ -676,7 +388,6 @@ export function ReviewIntegrityChecklist({
 
   const updateConcernNote = (checkKey: ScientificIntegrityCheckKey, note: string) => {
     if (disabled) return;
-    clearApplyingNotice(checkKey);
     noteDraftsRef.current[checkKey] = note;
     const currentStatus = value[checkKey]?.status === "INSUFFICIENT_EVIDENCE" ? "INSUFFICIENT_EVIDENCE" : "CONCERN";
     onChange({
@@ -779,32 +490,23 @@ export function ReviewIntegrityChecklist({
     }
 
     setExpandedKey(check.key);
-    setApplyingSuggestionNotice(prev => ({
-      ...prev,
-      [check.key]: vi
-        ? "Đã áp dụng đề xuất vào nhận định của bạn — bạn có thể chỉnh sửa lại giải thích hoặc đổi trạng thái bất cứ lúc nào."
-        : "Suggestion applied to your assessment — you can edit the explanation or change status anytime.",
-    }));
-
     if (targetStatus === "CONCERN" || targetStatus === "INSUFFICIENT_EVIDENCE") {
-      window.requestAnimationFrame(() => {
-        const noteEl = document.getElementById(`integrity-note-${check.key}`);
-        if (noteEl instanceof HTMLTextAreaElement) noteEl.focus();
-      });
+      window.requestAnimationFrame(() => focusIntegrityNote(check.key));
     }
   };
 
   /** Dismiss or restore an AI suggestion — strictly independent of Mentor Assessment (NEVER marks CHECKED). */
-  const handleSuggestionDecision = (suggestionId: string, action: "DISMISS" | "RESTORE") => {
-    setLocalDismissedOverrides(prev => ({ ...prev, [suggestionId]: action === "DISMISS" }));
-    void onSuggestionDecision?.(suggestionId, action);
-  };
-
-  const acknowledgeScreeningIssue = (issue: ScreeningIssueItem) => {
-    if (issue.suggestionId) {
-      handleSuggestionDecision(issue.suggestionId, "DISMISS");
-    } else {
-      setAcknowledgedFindingIds(prev => ({ ...prev, [issue.id]: true }));
+  const handleSuggestionDecision = async (suggestionId: string, action: "DISMISS" | "RESTORE") => {
+    if (savingDecisions.current.has(suggestionId)) return;
+    savingDecisions.current.add(suggestionId);
+    setDecisionError(false);
+    try {
+      await onSuggestionDecision?.(suggestionId, action);
+      setLocalDismissedOverrides(prev => ({ ...prev, [suggestionId]: action === "DISMISS" }));
+    } catch {
+      setDecisionError(true);
+    } finally {
+      savingDecisions.current.delete(suggestionId);
     }
   };
 
@@ -831,7 +533,6 @@ export function ReviewIntegrityChecklist({
       return { suggestion, effectiveSuggestedStatus, isApplied };
     });
     const hasUnappliedActiveSuggestion = activeWithState.some(item => !item.isApplied);
-    const allActiveApplied = activeWithState.length > 0 && !hasUnappliedActiveSuggestion;
 
     return (
       <div
@@ -841,13 +542,9 @@ export function ReviewIntegrityChecklist({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-foreground">
             <Sparkles size={12} className="text-primary shrink-0" aria-hidden="true" />
-            <span>
-              {vi
-                ? "Đề xuất từ AI (tham khảo — cần giảng viên xác nhận)"
-                : "AI suggestion (advisory — requires mentor confirmation)"}
-            </span>
+            <span>{vi ? "Đề xuất từ AI" : "AI suggestions"}</span>
           </p>
-          {activeSuggestions.length > 0 ? (
+          {activeSuggestions.length > 1 ? (
             <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
               {vi ? `${activeSuggestions.length} đề xuất` : `${activeSuggestions.length} suggestion(s)`}
             </span>
@@ -859,21 +556,6 @@ export function ReviewIntegrityChecklist({
             {vi
               ? `Bạn đã có nhận định (${formatStatusLabel(currentEntry?.status)}). Đề xuất từ AI hiển thị riêng bên dưới và không tự động ghi đè nhận định của bạn.`
               : `You already recorded an assessment (${formatStatusLabel(currentEntry?.status)}). AI suggestions are shown separately below and never overwrite your assessment automatically.`}
-          </p>
-        ) : hasExistingMentorAssessment && allActiveApplied ? (
-          <p
-            role="status"
-            className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
-          >
-            {vi
-              ? `Bạn đã có nhận định (${formatStatusLabel(currentEntry?.status)}) theo đề xuất từ AI — bạn có thể chỉnh sửa lại giải thích hoặc đổi trạng thái bất cứ lúc nào.`
-              : `Your assessment (${formatStatusLabel(currentEntry?.status)}) matches this AI suggestion — you can edit the explanation or change status anytime.`}
-          </p>
-        ) : null}
-
-        {applyingSuggestionNotice[check.key] && !allActiveApplied ? (
-          <p role="status" className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-            {applyingSuggestionNotice[check.key]}
           </p>
         ) : null}
 
@@ -917,10 +599,13 @@ export function ReviewIntegrityChecklist({
                     </blockquote>
                   ) : null}
 
-                  <div className="rounded bg-muted/40 px-2 py-1.5 space-y-1">
-                    <p className="text-[10px] font-semibold text-foreground/80">
-                      {vi ? "Giải thích soạn sẵn:" : "Drafted explanation:"}
-                    </p>
+                  <details
+                    open={!hasExistingMentorAssessment}
+                    className="space-y-1 rounded bg-muted/40 px-2 py-1.5"
+                  >
+                    <summary className="cursor-pointer font-medium">
+                      {vi ? "Giải thích và gợi ý của AI" : "AI explanation and suggestions"}
+                    </summary>
                     <p className="text-[11px] text-foreground/90 leading-relaxed">{suggestion.suggestedExplanation}</p>
                     {suggestion.suggestedClarification ? (
                       <p className="text-[10px] text-muted-foreground">
@@ -930,7 +615,7 @@ export function ReviewIntegrityChecklist({
                         {suggestion.suggestedClarification}
                       </p>
                     ) : null}
-                  </div>
+                  </details>
 
                   {suggestion.scopeLimitationNote ? (
                     <p className="text-[10px] italic text-muted-foreground">{suggestion.scopeLimitationNote}</p>
@@ -1048,8 +733,12 @@ export function ReviewIntegrityChecklist({
     preview: IntegrityEvidencePreview | undefined,
   ) => {
     if (!preview) return null;
-    const hasFindings = Boolean(preview.findings?.length);
+    const findings = (preview.findings ?? []).filter(f => f.checker !== "AI_INTEGRITY_ASSISTANT" ||
+      (integrityTools?.aiJobStatus === "COMPLETED" && !suggestionsByCriterion[checkKey]?.some(s => s.findingId === f.id)));
+    const hasFindings = findings.length > 0;
     const hasFacts = preview.facts.length > 0;
+    if (suggestionsByCriterion[checkKey]?.length && preview.access !== "RESTRICTED" && !hasFacts &&
+      !hasFindings && !preview.advisoryNotes?.length && !preview.limitations?.length) return null;
     return (
       <div className="rw-integrity-evidence">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1093,7 +782,7 @@ export function ReviewIntegrityChecklist({
                   {vi ? "Phát hiện từ rà soát hỗ trợ (tham khảo)" : "Screening findings (advisory)"}
                 </p>
                 <ul className="space-y-1.5">
-                  {preview.findings!.map((finding: IntegrityToolFinding) => {
+                  {findings.map((finding: IntegrityToolFinding) => {
                     const pageNum = extractValidPageNumber(finding.locator);
                     return (
                       <li
@@ -1202,10 +891,7 @@ export function ReviewIntegrityChecklist({
         {/* 1. AI Suggestions (if any — human-confirmed only) */}
         {hasSuggestionsForCheck ? renderAiSuggestionsBlock(check) : null}
 
-        {/* 2. Supporting Evidence & Findings */}
-        {!noteOnly && renderEvidenceBlock(check.key, preview)}
-
-        {/* 3. Prior Round Reference (read-only) */}
+        {/* Prior round reference (read-only) */}
         {!noteOnly && previousIntegrity?.checks?.[check.key]?.status ? (() => {
           const prevEntry = previousIntegrity.checks![check.key]!;
           const prevStatusText = formatStatusLabel(prevEntry.status);
@@ -1240,7 +926,7 @@ export function ReviewIntegrityChecklist({
           );
         })() : null}
 
-        {/* 4. Mentor Explanation Editor (progressive — shown when CONCERN or INSUFFICIENT_EVIDENCE) */}
+        {/* The explanation belongs to the review draft. Clarification requests are separate. */}
         {needsNote ? (
           <div className={noteOnly ? undefined : "rw-integrity-concern-box"}>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1268,7 +954,7 @@ export function ReviewIntegrityChecklist({
             </div>
             <textarea
               id={`integrity-note-${check.key}`}
-              rows={2}
+              rows={hasSuggestionsForCheck ? (isNarrowPanel ? 6 : 4) : 2}
               disabled={disabled}
               maxLength={2000}
               placeholder={t("reviewWorkspace.integrity.notePlaceholder")}
@@ -1279,8 +965,35 @@ export function ReviewIntegrityChecklist({
               onChange={e => updateConcernNote(check.key, e.target.value)}
             />
 
+            {!disabled && !noteOnly && onSaveDraft && draftState ? (
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2" data-draft-state={draftState}>
+                <span
+                  role="status"
+                  className={`inline-flex items-center gap-1 text-xs ${draftState === "error" ? "text-destructive" : "text-muted-foreground"}`}
+                >
+                  {draftState === "saved" ? <Check size={14} className="text-success" aria-hidden="true" /> : null}
+                  {draftState === "saving" ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : null}
+                  {draftState === "saved" ? t("reviewWorkspace.draftSaved")
+                    : draftState === "saving" ? t("reviewWorkspace.savingDraft")
+                    : draftState === "error" ? (vi ? "Chưa lưu được" : "Save failed")
+                    : (vi ? "Chưa lưu" : "Unsaved changes")}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={draftState === "saved" ? "outline" : "default"}
+                  className="h-8 gap-1.5 px-3 text-xs"
+                  disabled={draftState === "saving" || draftState === "saved" || submitting}
+                  onClick={onSaveDraft}
+                >
+                  <Save size={13} aria-hidden="true" />
+                  {draftState === "error" ? (vi ? "Thử lưu lại" : "Retry save") : (vi ? "Lưu nhận định" : "Save assessment")}
+                </Button>
+              </div>
+            ) : null}
+
             {!noteOnly && !disabled && onCreateRevisionFromConcern && !isComposerOpen ? (
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t pt-2">
                 <Button
                   type="button"
                   variant="outline"
@@ -1327,7 +1040,7 @@ export function ReviewIntegrityChecklist({
           </div>
         ) : null}
 
-        {/* 5. Shared Inline Clarification/Revision Composer */}
+        {/* Shared inline clarification composer */}
         {!noteOnly && !disabled && onCreateRevisionFromConcern && isComposerOpen ? (
           <div
             className="rw-inline-composer"
@@ -1442,7 +1155,9 @@ export function ReviewIntegrityChecklist({
           </div>
         ) : null}
 
-        {/* 6. Optional Criterion Guidance (collapsed by default) */}
+        {!noteOnly && renderEvidenceBlock(check.key, preview)}
+
+        {/* Optional criterion guidance */}
         {guidance ? (
           <details className="rw-integrity-guidance text-xs">
             <summary className="cursor-pointer font-medium text-muted-foreground hover:text-foreground">
@@ -1512,462 +1227,137 @@ export function ReviewIntegrityChecklist({
     );
   }
 
-  const scopeDescriptor = integrityTools
-    ? isExcerptScope
-      ? vi
-        ? `Bản trích${integrityTools.analyzedPageCount ? ` ${integrityTools.analyzedPageCount} trang` : ""}`
-        : `Excerpt${integrityTools.analyzedPageCount ? ` · ${integrityTools.analyzedPageCount}p` : ""}`
-      : vi
-        ? `Toàn văn${integrityTools.analyzedPageCount ? ` · ${integrityTools.analyzedPageCount} trang` : ""}`
-        : `Full manuscript${integrityTools.analyzedPageCount ? ` · ${integrityTools.analyzedPageCount}p` : ""}`
-    : null;
+  const pageCount = aiDone && !aiRunning && integrityTools?.analyzedPageCount;
+  const scope = isExcerptScope ? (vi ? "Bản trích" : "Excerpt") : (vi ? "Toàn văn" : "Full manuscript");
+  const runLabel = aiStatus === "FAILED"
+    ? (vi ? "Thử lại" : "Retry")
+    : aiStatus === "NOT_RUN"
+      ? (vi ? "Rà soát bằng AI" : "Review with AI")
+      : (vi ? "Rà soát lại" : "Run again");
 
   return (
     <section id="review-integrity" data-no-i18n className="rw-integrity-card scroll-mt-24">
-      {/* =====================================================================
-          SECTION A — KẾT QUẢ RÀ SOÁT (Result-centric screening overview)
-          ===================================================================== */}
       <header className="rw-integrity-header" data-section="screening-results">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0 space-y-0.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <ShieldCheck size={16} className="text-primary shrink-0" aria-hidden="true" />
-              <h2 className="text-sm font-semibold text-foreground">{t("reviewWorkspace.integrityTitle")}</h2>
-              {revisionNumber ? (
-                <span className="rounded border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground tabular-nums">
-                  v{revisionNumber}
-                </span>
-              ) : null}
-              {scopeDescriptor ? (
-                <span className="text-[11px] text-muted-foreground">{scopeDescriptor}</span>
-              ) : null}
-            </div>
-            <p className="text-[11px] text-muted-foreground">{t("reviewWorkspace.integrityHint")}</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Sparkles size={15} className="shrink-0 text-primary" aria-hidden="true" />
+            <h2 className="text-sm font-semibold">{vi ? "AI hỗ trợ rà soát" : "AI-assisted review"}</h2>
+            {revisionNumber ? <span className="rounded bg-muted px-1.5 text-xs font-medium">v{revisionNumber}</span> : null}
           </div>
-
-          {!disabled && onRunAssistedChecks && integrityTools?.canRunChecks && screeningOverview.primaryAction ? (
+          {canRunAi && onRunAi ? (
             <Button
               type="button"
               size="sm"
               variant="outline"
-              className="h-7 gap-1.5 px-2.5 text-xs shrink-0"
-              disabled={runningTools}
-              onClick={() =>
-                onRunAssistedChecks(
-                  screeningOverview.primaryAction!.tools,
-                  screeningOverview.primaryAction!.forceRerun,
-                )
-              }
+              className="h-7 px-2.5 text-xs"
+              disabled={aiRunning}
+              onClick={() => {
+                if (hasPriorFeedback && !isExcerptScope) setComparisonOpen(true);
+                onRunAi(aiStatus !== "NOT_RUN");
+              }}
             >
-              {runningTools ? (
-                <Loader2 size={12} className="animate-spin" aria-hidden="true" />
-              ) : (
-                <Sparkles size={12} aria-hidden="true" />
-              )}
-              <span>{screeningOverview.primaryAction.label}</span>
+              {runLabel}
             </Button>
           ) : null}
         </div>
-
-        {/* Result-first status statement (honest, never certifies misconduct-free) */}
-        {integrityTools ? (
-          <div className="rw-screening-outcome" data-tone={screeningOverview.tone} role="status" aria-live="polite">
-            <p className="text-xs font-medium text-foreground">{screeningOverview.headline}</p>
-            {screeningOverview.limitations.length > 0 ? (
-              <div className="mt-1.5 space-y-0.5 text-[11px] text-muted-foreground">
-                <p className="font-medium text-foreground/75">
-                  {vi ? "Giới hạn rà soát:" : "Screening limitations:"}
-                </p>
-                <ul className="list-disc pl-4 space-y-0.5">
-                  {screeningOverview.limitations.map((lim, i) => (
-                    <li key={i}>{lim}</li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-
-        {/* Progressive Disclosure: Chi tiết rà soát (4 screening sources + single optional similarity attachment point) */}
-        {(integrityTools || evidenceSupportCount > 0) ? (
-          <details
-            open={detailsOpen || showSimilarityForm || showCitationSources}
-            onToggle={event => setDetailsOpen(event.currentTarget.open)}
-            className="rw-integrity-assisted-strip mt-1 rounded-lg border border-border/75"
-          >
-            <summary className="rw-integrity-assisted-summary flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                {detailsOpen || showSimilarityForm || showCitationSources ? (
-                  <ChevronUp size={13} className="text-muted-foreground shrink-0" aria-hidden="true" />
-                ) : (
-                  <ChevronDown size={13} className="text-muted-foreground shrink-0" aria-hidden="true" />
-                )}
-                <span>{vi ? "Chi tiết rà soát" : "Screening details"}</span>
-                {evidenceSupportCount > 0 ? (
-                  <span className="text-[11px] font-normal text-muted-foreground">
-                    · {vi ? `${evidenceSupportCount}/8 tiêu chí có thông tin hỗ trợ` : `${evidenceSupportCount}/8 criteria with supporting info`}
-                  </span>
-                ) : null}
-              </span>
-              {!disabled && onRunAssistedChecks && integrityTools?.canRunChecks && screeningOverview.hasCompletedAny ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
-                  disabled={runningTools}
-                  onClick={event => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    onRunAssistedChecks(["references", "ai_assistant"], true);
-                  }}
-                >
-                  {runningTools ? (
-                    <Loader2 size={11} className="mr-1 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <RefreshCw size={11} className="mr-1" aria-hidden="true" />
-                  )}
-                  {vi ? "Kiểm tra lại" : "Re-run"}
-                </Button>
-              ) : null}
-            </summary>
-
-            <div className="mt-2.5 space-y-2 border-t border-border/60 pt-2.5 text-[11px]">
-              {integrityTools?.tools?.length ? (
-                <ul className="divide-y divide-border/60 rounded-md border border-border/75 bg-background">
-                  {integrityTools.tools.map(tool => {
-                    const ToolIcon =
-                      tool.toolId === "similarity"
-                        ? FileSearch
-                        : tool.toolId === "references"
-                          ? BookOpen
-                          : tool.toolId === "ai_assistant"
-                            ? Sparkles
-                            : Database;
-                    const toolLabel =
-                      tool.toolId === "similarity"
-                        ? (vi ? "Báo cáo tương đồng bên ngoài" : "External similarity report")
-                        : tool.toolId === "references"
-                          ? (vi ? "Tài liệu tham khảo" : "References & citations")
-                          : tool.toolId === "ai_assistant"
-                            ? (vi ? "AI hỗ trợ rà soát" : "AI screening assistant")
-                            : (vi ? "Minh chứng nghiên cứu" : "Research evidence");
-                    const dotTone =
-                      tool.status === "FAILED"
-                        ? "bg-destructive"
-                        : tool.findingCount > 0
-                          ? "bg-amber-500"
-                          : tool.status === "COMPLETED"
-                            ? "bg-emerald-500"
-                            : "bg-muted-foreground/40";
-                    return (
-                      <li key={tool.toolId} className="flex flex-wrap items-start justify-between gap-2 px-2.5 py-2">
-                        <div className="flex min-w-0 flex-1 items-start gap-2">
-                          <ToolIcon size={13} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className={`inline-block h-1.5 w-1.5 rounded-full shrink-0 ${dotTone}`} aria-hidden="true" />
-                              <p className="font-medium text-foreground">{toolLabel}</p>
-                              <span className="text-[10px] text-muted-foreground">
-                                · {formatExecutionStatus(tool.status, vi)}
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-muted-foreground leading-snug">{tool.summary}</p>
-                            {tool.toolId === "similarity" && !integrityTools.similarityReport ? (
-                              <p className="text-[10px] text-muted-foreground/85">
-                                {vi
-                                  ? "Nếu đã kiểm tra bản thảo bằng Turnitin hoặc dịch vụ tương đương, bạn có thể bổ sung báo cáo làm minh chứng (tùy chọn)."
-                                  : "Optional: if you checked this manuscript via Turnitin or an equivalent service, attach the report as evidence."}
-                              </p>
-                            ) : null}
-                            {tool.toolId === "similarity" && integrityTools.similarityReport ? (
-                              <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[10px] text-muted-foreground">
-                                <span>{vi ? `Ngày kiểm tra: ${integrityTools.similarityReport.checkedAt}` : `Checked: ${integrityTools.similarityReport.checkedAt}`}</span>
-                                {integrityTools.similarityReport.scope ? <span>· {integrityTools.similarityReport.scope}</span> : null}
-                                {integrityTools.similarityReport.reportUrl ? (
-                                  <a
-                                    href={integrityTools.similarityReport.reportUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="text-primary underline"
-                                  >
-                                    {vi ? "Xem báo cáo" : "Open report"}
-                                  </a>
-                                ) : null}
-                              </div>
-                            ) : null}
-                          </div>
-                        </div>
-
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          {/* SINGLE entry point for external similarity report (no duplicate header button) */}
-                          {tool.toolId === "similarity" && !disabled && onAttachSimilarityReport && integrityTools.canAttachSimilarity ? (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              className="h-6 px-2 text-[11px]"
-                              onClick={() => setShowSimilarityForm(v => !v)}
-                            >
-                              <Paperclip size={11} className="mr-1" aria-hidden="true" />
-                              {integrityTools.similarityReport
-                                ? (vi ? "Cập nhật" : "Update")
-                                : (vi ? "Bổ sung báo cáo" : "Add report")}
-                            </Button>
-                          ) : null}
-
-                          {tool.toolId === "references" ? (
-                            <>
-                              {integrityTools.citationSources.length > 0 ? (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="ghost"
-                                  className="h-6 px-2 text-[11px] text-primary"
-                                  onClick={() => setShowCitationSources(v => !v)}
-                                >
-                                  {showCitationSources
-                                    ? (vi ? "Ẩn nguồn" : "Hide sources")
-                                    : (vi ? `Xem ${integrityTools.citationSources.length} nguồn` : `View ${integrityTools.citationSources.length} sources`)}
-                                </Button>
-                              ) : null}
-                              {!disabled && onRunAssistedChecks && tool.canRun && tool.status !== "COMPLETED" ? (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  className="h-6 px-2 text-[11px]"
-                                  disabled={runningTools}
-                                  onClick={() => onRunAssistedChecks(["references"], tool.status === "FAILED" || tool.status === "PARTIAL" || tool.status === "STALE")}
-                                >
-                                  {tool.status === "FAILED" || tool.status === "UNAVAILABLE"
-                                    ? (vi ? "Thử lại" : "Retry")
-                                    : (vi ? "Kiểm tra" : "Check")}
-                                </Button>
-                              ) : null}
-                            </>
-                          ) : null}
-
-                          {tool.toolId === "ai_assistant" && !disabled && onRunAssistedChecks && tool.canRun && tool.status !== "COMPLETED" ? (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              className="h-6 px-2 text-[11px]"
-                              disabled={runningTools || tool.status === "QUEUED" || tool.status === "RUNNING"}
-                              onClick={() => onRunAssistedChecks(["ai_assistant"], tool.status === "FAILED" || tool.status === "STALE")}
-                            >
-                              {tool.status === "QUEUED" || tool.status === "RUNNING"
-                                ? (vi ? "Đang chạy…" : "Running…")
-                                : tool.status === "FAILED"
-                                  ? (vi ? "Thử lại" : "Retry")
-                                  : (vi ? "Rà soát bằng AI" : "Screen with AI")}
-                            </Button>
-                          ) : null}
-
-                          {tool.toolId === "research_evidence" && evidenceSupportCount > 0 ? (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              className="h-6 px-2 text-[11px]"
-                              onClick={() => openAndScrollCriterion(firstAvailableEvidenceKey)}
-                            >
-                              {vi ? "Xem minh chứng" : "View evidence"}
-                            </Button>
-                          ) : null}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : null}
-
-              {/* Optional External Similarity Report Form */}
-              {showSimilarityForm && onAttachSimilarityReport ? (
-                <form
-                  className="space-y-2 rounded-md border border-border bg-background p-3"
-                  onSubmit={async event => {
-                    event.preventDefault();
-                    await onAttachSimilarityReport({
-                      provider: simProvider,
-                      similarityPercent: simPercent.trim() ? Number(simPercent) : null,
-                      checkedAt: simDate,
-                      reportId: simReportId.trim() || undefined,
-                      reportUrl: simReportUrl.trim() || undefined,
-                      scope: simScope.trim() || undefined,
-                      notes: simNotes.trim() || undefined,
-                    });
-                    setShowSimilarityForm(false);
-                  }}
-                >
-                  <p className="text-xs font-semibold text-foreground">
-                    {vi ? "Bổ sung báo cáo tương đồng bên ngoài" : "Add external similarity report"}
-                  </p>
-                  <p className="text-[11px] text-muted-foreground">
-                    {vi
-                      ? "Báo cáo được lưu với nguồn do giảng viên cung cấp (không phải xác thực trực tiếp từ API Turnitin). Tỷ lệ tương đồng không đồng nghĩa với kết luận đạo văn."
-                      : "Stored as mentor-provided evidence (not Turnitin API verified). Similarity percentage is not a plagiarism verdict."}
-                  </p>
-                  <div className="grid gap-2 sm:grid-cols-3">
-                    <label className="space-y-0.5">
-                      <span className="text-[11px] font-medium text-muted-foreground">{vi ? "Nguồn báo cáo" : "Provider"}</span>
-                      <select
-                        className="w-full rounded border border-border bg-background px-2 py-1 text-xs"
-                        value={simProvider}
-                        onChange={e => setSimProvider(e.target.value as "Turnitin" | "iThenticate" | "Other")}
-                      >
-                        <option value="Turnitin">Turnitin</option>
-                        <option value="iThenticate">iThenticate</option>
-                        <option value="Other">{vi ? "Khác" : "Other"}</option>
-                      </select>
-                    </label>
-                    <label className="space-y-0.5">
-                      <span className="text-[11px] font-medium text-muted-foreground">{vi ? "Tỷ lệ (%) — tuỳ chọn" : "Similarity (%) — opt."}</span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={100}
-                        step={0.1}
-                        className="w-full rounded border border-border bg-background px-2 py-1 text-xs"
-                        value={simPercent}
-                        onChange={e => setSimPercent(e.target.value)}
-                        placeholder="VD: 12"
-                      />
-                    </label>
-                    <label className="space-y-0.5">
-                      <span className="text-[11px] font-medium text-muted-foreground">{vi ? "Ngày kiểm tra" : "Checked date"}</span>
-                      <input
-                        type="date"
-                        required
-                        className="w-full rounded border border-border bg-background px-2 py-1 text-xs"
-                        value={simDate}
-                        onChange={e => setSimDate(e.target.value)}
-                      />
-                    </label>
-                  </div>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <Input
-                      className="h-7 text-xs"
-                      placeholder={vi ? "Mã báo cáo (tuỳ chọn)" : "Report ID (optional)"}
-                      value={simReportId}
-                      onChange={e => setSimReportId(e.target.value)}
-                    />
-                    <Input
-                      type="url"
-                      className="h-7 text-xs"
-                      placeholder={vi ? "Link báo cáo HTTP(S) (tuỳ chọn)" : "Report URL (optional)"}
-                      value={simReportUrl}
-                      onChange={e => setSimReportUrl(e.target.value)}
-                    />
-                  </div>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <Input
-                      className="h-7 text-xs"
-                      placeholder={vi ? "Phạm vi đã kiểm tra (VD: Toàn văn / Bản trích)" : "Checked scope (e.g., Full draft / Excerpt)"}
-                      value={simScope}
-                      onChange={e => setSimScope(e.target.value)}
-                    />
-                    <Input
-                      className="h-7 text-xs"
-                      placeholder={vi ? "Ghi chú bộ lọc / nhận xét thêm (tuỳ chọn)" : "Exclusions & mentor notes (optional)"}
-                      value={simNotes}
-                      onChange={e => setSimNotes(e.target.value)}
-                    />
-                  </div>
-                  <div className="flex items-center gap-2 pt-1">
-                    <Button type="submit" size="sm" className="h-7 text-xs" disabled={attachingSimilarity}>
-                      {attachingSimilarity ? (vi ? "Đang lưu…" : "Saving…") : (vi ? "Lưu báo cáo" : "Save report")}
-                    </Button>
-                    <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setShowSimilarityForm(false)}>
-                      {vi ? "Hủy" : "Cancel"}
-                    </Button>
-                  </div>
-                </form>
-              ) : null}
-
-              {/* Per-source Citation Verification Details */}
-              {showCitationSources && integrityTools?.citationSources.length ? (
-                <div className="space-y-1.5 rounded-md border border-border bg-background p-2.5">
-                  <p className="text-[11px] font-semibold text-foreground">
-                    {vi ? `Chi tiết đối chiếu ${integrityTools.citationSources.length} nguồn tài liệu` : `Per-source verification (${integrityTools.citationSources.length})`}
-                  </p>
-                  <ul className="max-h-56 divide-y divide-border/60 overflow-y-auto pr-1">
-                    {integrityTools.citationSources.map((src, idx) => (
-                      <li key={`${src.key}-${idx}`} className="py-1.5 space-y-0.5 text-[11px]">
-                        <div className="flex flex-wrap items-center justify-between gap-1.5">
-                          <span className="font-medium text-foreground">
-                            {src.title || src.key}
-                            {src.year ? ` (${src.year})` : ""}
-                          </span>
-                          <span
-                            data-verification-status={src.verificationStatus}
-                            className={
-                              src.verificationStatus === "VERIFIED"
-                                ? "rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800 dark:text-emerald-300"
-                                : ["RETRACTED", "MISMATCH", "MISSING_ENTRY"].includes(src.verificationStatus)
-                                  ? "rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300"
-                                  : "rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
-                            }
-                          >
-                            {formatCitationStatus(src.verificationStatus, vi)}
-                          </span>
-                        </div>
-                        {src.authors ? <p className="text-muted-foreground">{src.authors}</p> : null}
-                        {src.reason ? <p className="text-muted-foreground">{src.reason}</p> : null}
-                        <div className="flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
-                          <span>{src.key}</span>
-                          {src.provider ? <span>· {src.provider}</span> : null}
-                          {src.doi ? (
-                            <a
-                              href={`https://doi.org/${encodeURIComponent(src.doi)}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-primary underline"
-                            >
-                              DOI: {src.doi}
-                            </a>
-                          ) : null}
-                          {src.statusNoticeDoi ? (
-                            <a
-                              href={`https://doi.org/${encodeURIComponent(src.statusNoticeDoi)}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-amber-700 dark:text-amber-300 underline"
-                            >
-                              {vi ? "Thông báo rút/đính chính" : "Status notice"}
-                            </a>
-                          ) : null}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-            </div>
-          </details>
-        ) : null}
+        <div role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          {integrityTools ? (
+            <span className="text-muted-foreground">
+              {scope}{pageCount ? (vi ? ` ${pageCount} trang` : ` · ${pageCount}p`) : ""}
+            </span>
+          ) : null}
+          {aiRunning ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : null}
+          <span className={aiStatus === "FAILED" && !aiRunning ? "text-destructive" : "font-medium"}>
+            {screeningStatus()}
+          </span>
+        </div>
+        <div className="space-y-1 text-[11px] leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+          <p>{vi ? "AI chỉ đọc nội dung được chia sẻ, không kiểm tra đạo văn hay chấm điểm." : "AI reads shared content only. It does not check for plagiarism or assign grades."}</p>
+          {isExcerptScope && integrityTools?.sharedSectionTitles?.length ? (
+            <p>{vi ? "Phần được chia sẻ" : "Shared sections"} · {integrityTools.sharedSectionTitles.join(", ")}</p>
+          ) : null}
+          {canRunAi && onRunAi && !aiRunning && hasPriorFeedback && !isExcerptScope && !comparison?.items.length ? (
+            <p>{vi ? "Khi rà soát, AI sẽ đối chiếu với góp ý bạn đã gửi ở bản trước." : "The review will also compare your previous feedback with this revision."}</p>
+          ) : null}
+          {aiDone && !aiRunning ? [...new Set(integrityTools?.aiLimitations)].map(note => <p key={note}>{note}</p>) : null}
+        </div>
       </header>
+
+      {comparison?.items.length ? (
+        <details className="border-b px-3.5 py-2.5 text-xs" data-section="feedback-comparison"
+          open={comparisonOpen} onToggle={event => setComparisonOpen(event.currentTarget.open)}>
+          <summary className="cursor-pointer font-semibold">
+            {vi ? `Đối chiếu góp ý v${comparison.revisionNumber} với v${revisionNumber}` : `Feedback on v${comparison.revisionNumber} compared with v${revisionNumber}`}
+            <span className="ml-2 font-normal text-muted-foreground">
+              {vi ? `${comparison.items.length}/${comparison.total} góp ý` : `${comparison.items.length}/${comparison.total} comments`}
+            </span>
+          </summary>
+          <p className="mt-2 text-[11px] text-muted-foreground">
+            {vi ? "AI đối chiếu tối đa 8 góp ý. Bạn quyết định nội dung nào đã được xử lý." : "AI compares up to 8 comments. You decide which changes to accept."}
+          </p>
+          <ul className="mt-1 divide-y">
+            {comparison.items.map((item, i) => (
+              <li key={i} className="space-y-1 py-2 leading-relaxed [overflow-wrap:anywhere]">
+                <p>{item.feedback}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium">
+                    {({
+                      ADDRESSED: vi ? "Có dấu hiệu đã xử lý" : "Appears addressed",
+                      PARTIAL: vi ? "Đã xử lý một phần" : "Partly addressed",
+                      NOT_ADDRESSED: vi ? "Vẫn cần chỉnh sửa" : "Still needs revision",
+                      UNCLEAR: vi ? "Chưa đủ căn cứ" : "Insufficient evidence",
+                    })[item.status]}
+                  </span>
+                  {item.pageNumber && item.evidenceQuote && onJumpToPdfPage ? (
+                    <button type="button" className="text-primary hover:underline" onClick={() => onJumpToPdfPage(item.pageNumber!)}>
+                      {vi ? `Xem trang ${item.pageNumber}` : `View page ${item.pageNumber}`}
+                    </button>
+                  ) : null}
+                </div>
+                {item.evidenceQuote ? <blockquote className="border-l-2 pl-2 text-muted-foreground">“{item.evidenceQuote}”</blockquote> : null}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      {decisionError ? <p role="alert" className="px-3.5 py-2 text-xs text-destructive">
+        {vi ? "Chưa lưu được trạng thái. Vui lòng thử lại." : "Could not save this decision. Please retry."}
+      </p> : null}
+      {reviewedSuggestions.length > 0 && !disabled ? (
+        <details className="border-b px-3.5 py-2 text-xs">
+          <summary className="cursor-pointer text-muted-foreground">{vi ? "Đã xem xét" : "Reviewed"} ({reviewedSuggestions.length})</summary>
+          {reviewedSuggestions.map(s => (
+            <div key={s.id} className="mt-2 flex items-center justify-between gap-2">
+              <span>{s.title}</span>
+              <button type="button" className="shrink-0 text-primary hover:underline" onClick={() => handleSuggestionDecision(s.id, "RESTORE")}>
+                {vi ? "Hoàn tác" : "Undo"}
+              </button>
+            </div>
+          ))}
+        </details>
+      ) : null}
 
       {/* =====================================================================
           SECTION B — VẤN ĐỀ CẦN XEM XÉT (Only rendered when real findings exist)
           ===================================================================== */}
-      {screeningIssues.length > 0 ? (
-        <div className="rw-screening-issues-section" data-section="screening-issues">
+      {[false, true].map(needsInformation => {
+        const group = screeningIssues.filter(issue => Boolean(issue.needsInformation) === needsInformation);
+        if (!group.length) return null;
+        return (
+        <div key={String(needsInformation)} className="rw-screening-issues-section" data-section={needsInformation ? "information-gaps" : "screening-issues"}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs font-semibold text-foreground">
-              {vi ? `Vấn đề cần xem xét (${screeningIssues.length})` : `Items to review (${screeningIssues.length})`}
+              {needsInformation
+                ? (vi ? "Nội dung cần bổ sung" : "Information needed")
+                : (vi ? `Vấn đề cần xem xét (${group.length})` : `Items to review (${group.length})`)}
             </h3>
-            <span className="text-[10px] text-muted-foreground">
-              {vi ? "Tham khảo hỗ trợ — giảng viên quyết định cuối cùng" : "Advisory only — mentor decides"}
-            </span>
           </div>
           <ul className="mt-2 space-y-1.5">
-            {screeningIssues.map(issue => {
+            {group.map(issue => {
               const checkMeta = scientificIntegrityChecks.find(c => c.key === issue.criterionKey);
               const criterionTitle = checkMeta ? localizeIntegrityTitle(checkMeta.title, language) : issue.criterionKey;
               const pageNum = extractValidPageNumber(issue.locator);
-              const isOpen = expandedIssueId === issue.id;
+              const isOpen = expandedIssueId === issue.id || (needsInformation && expandedIssueId === null && group.length === 1);
               const isConverted = Boolean(convertedIssueIds[issue.id]);
               return (
                 <li
@@ -1975,35 +1365,27 @@ export function ReviewIntegrityChecklist({
                   data-screening-issue-id={issue.id}
                   className="rounded-md border border-border/80 bg-background px-2.5 py-2 text-xs space-y-1.5"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <button
-                      type="button"
-                      className="min-w-0 flex-1 text-left space-y-0.5"
-                      aria-expanded={isOpen}
-                      onClick={() => setExpandedIssueId(prev => (prev === issue.id ? null : issue.id))}
-                    >
-                      <p className="font-semibold text-foreground leading-snug">{issue.title}</p>
-                      <p className="text-[11px] text-muted-foreground">
-                        {[issue.locator, issue.sourceLabel, criterionTitle].filter(Boolean).join(" · ")}
-                      </p>
-                    </button>
-                    <span
-                      className={
-                        issue.severity === "BLOCKER"
-                          ? "shrink-0 rounded bg-destructive/15 px-1.5 py-0.5 text-[10px] font-semibold text-destructive"
-                          : issue.severity === "WARNING"
-                            ? "shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300"
-                            : "shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
-                      }
-                    >
-                      {formatSeverityLabel(issue.severity, vi)}
+                  <button
+                    type="button"
+                    className="flex w-full items-start justify-between gap-2 text-left"
+                    aria-expanded={isOpen}
+                    onClick={() => setExpandedIssueId(isOpen ? "" : issue.id)}
+                  >
+                    <span className="min-w-0 space-y-0.5 [overflow-wrap:anywhere]">
+                      <span className="block font-semibold leading-snug">{issue.title}</span>
+                      <span className="block text-[11px] text-muted-foreground">
+                        {[issue.locator, criterionTitle].filter(Boolean).join(" · ")}
+                      </span>
                     </span>
-                  </div>
+                    {isOpen ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+                  </button>
 
                   {isOpen ? (
-                    <div className="space-y-1.5 border-t border-border/60 pt-1.5 text-[11px]">
+                    <div className="space-y-1.5 border-t border-border/60 pt-1.5 text-[11px] [overflow-wrap:anywhere]">
                       <p className="text-muted-foreground leading-relaxed">{issue.description}</p>
-                      {issue.evidenceQuote ? (
+                      {needsInformation && issue.clarificationDraft !== issue.description ? (
+                        <p className="leading-relaxed">{issue.clarificationDraft}</p>
+                      ) : issue.evidenceQuote ? (
                         <blockquote className="rounded bg-muted/35 px-2 py-1 italic text-foreground/85">
                           “{issue.evidenceQuote}”
                         </blockquote>
@@ -2045,7 +1427,7 @@ export function ReviewIntegrityChecklist({
                             checkKey: issue.criterionKey,
                             description: issue.clarificationDraft,
                             locator: issue.locator,
-                            priority: issue.severity === "BLOCKER" ? "MAJOR" : "MINOR",
+                            priority: "MINOR",
                             sourceIssueId: issue.id,
                           })
                         }
@@ -2054,6 +1436,7 @@ export function ReviewIntegrityChecklist({
                         <span>
                           {isConverted
                             ? (vi ? "Đã tạo yêu cầu làm rõ" : "Clarification added")
+                            : needsInformation ? (vi ? "Tạo yêu cầu bổ sung" : "Request information")
                             : (vi ? "Tạo yêu cầu làm rõ" : "Request clarification")}
                         </span>
                       </Button>
@@ -2064,7 +1447,7 @@ export function ReviewIntegrityChecklist({
                         size="sm"
                         variant="ghost"
                         className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
-                        onClick={() => acknowledgeScreeningIssue(issue)}
+                        onClick={() => handleSuggestionDecision(issue.suggestionId, "DISMISS")}
                       >
                         {vi ? "Đã xem xét" : "Reviewed"}
                       </Button>
@@ -2075,7 +1458,8 @@ export function ReviewIntegrityChecklist({
             })}
           </ul>
         </div>
-      ) : null}
+        );
+      })}
 
       {/* =====================================================================
           SECTION C — NHẬN ĐỊNH CỦA GIẢNG VIÊN (8-criterion checklist)
@@ -2100,57 +1484,19 @@ export function ReviewIntegrityChecklist({
           </span>
         </div>
 
-        {/* Independent Mentor Progress Stats (never counts AI findings or evidence count) */}
-        <div className="rw-integrity-stats" role="status" aria-live="polite">
-          {stats.answered === stats.total && stats.missingNotes > 0 ? (
-            <span className="font-medium text-amber-700 dark:text-amber-300">
-              {t("reviewWorkspace.integrity.answeredMissingNotes", {
-                answered: stats.valid,
-                total: stats.total,
-                count: stats.missingNotes,
-              })}
-            </span>
-          ) : (
-            <>
-              <span className="font-medium text-foreground tabular-nums">
-                {t("reviewWorkspace.integrity.headerStats", {
-                  answered: stats.valid,
-                  total: stats.total,
-                })}
+        {stats.concern || stats.insufficient || stats.missingNotes ? (
+          <div className="rw-integrity-stats" role="status">
+            {stats.concern > 0 ? <span>{t("reviewWorkspace.integrity.statConcerns", { count: stats.concern })}</span> : null}
+            {stats.insufficient > 0 ? (
+              <span>{vi ? `${stats.insufficient} thiếu minh chứng` : `${stats.insufficient} insufficient evidence`}</span>
+            ) : null}
+            {stats.missingNotes > 0 ? (
+              <span className="font-medium text-amber-700 dark:text-amber-300">
+                {t("reviewWorkspace.integrity.statMissingNotes", { count: stats.missingNotes })}
               </span>
-              {stats.unchecked > 0 ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>{t("reviewWorkspace.integrity.statUnchecked", { count: stats.unchecked })}</span>
-                </>
-              ) : null}
-              {stats.concern > 0 ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-medium text-amber-700 dark:text-amber-300">
-                    {t("reviewWorkspace.integrity.statConcerns", { count: stats.concern })}
-                  </span>
-                </>
-              ) : null}
-              {stats.insufficient > 0 ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-medium text-sky-700 dark:text-sky-300">
-                    {vi ? `${stats.insufficient} thiếu minh chứng` : `${stats.insufficient} insufficient evidence`}
-                  </span>
-                </>
-              ) : null}
-              {stats.missingNotes > 0 ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-medium text-amber-700 dark:text-amber-300">
-                    {t("reviewWorkspace.integrity.statMissingNotes", { count: stats.missingNotes })}
-                  </span>
-                </>
-              ) : null}
-            </>
-          )}
-        </div>
+            ) : null}
+          </div>
+        ) : null}
 
         {commentOnly ? (
           <p className="text-[11px] text-muted-foreground">
@@ -2205,7 +1551,6 @@ export function ReviewIntegrityChecklist({
                 const activeSuggestionCount = (suggestionsByCriterion[check.key] ?? []).filter(s => !dismissedSet.has(s.id)).length;
                 const hasDetails = check.key !== "conflicts" || activeSuggestionCount > 0;
                 const isExpanded = isConcern || isInsufficient || (hasDetails && expandedKey === check.key);
-                const findingCount = evidence?.[check.key]?.findings?.length ?? 0;
 
                 return (
                   <Fragment key={check.key}>
@@ -2244,11 +1589,6 @@ export function ReviewIntegrityChecklist({
                           {activeSuggestionCount > 0 ? (
                             <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary shrink-0">
                               {vi ? "Đề xuất AI" : "AI suggestion"}
-                            </span>
-                          ) : null}
-                          {findingCount > 0 ? (
-                            <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:text-amber-300 shrink-0">
-                              {findingCount} {vi ? "lưu ý" : "finding(s)"}
                             </span>
                           ) : null}
                           {missingNote ? (

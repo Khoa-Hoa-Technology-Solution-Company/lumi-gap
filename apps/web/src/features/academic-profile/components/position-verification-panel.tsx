@@ -123,7 +123,8 @@ function LecturerForm({
   const draftLocked = busy;
   const institutionName = profile.affiliation.institutionName || t("your institution");
   const claimReady = Boolean(profile.affiliation.institutionId && profile.positionTitle);
-  const evidenceComplete = sources.length > 0 && sources.every((source) => !evidenceDraftIssue(source));
+  const issues = sources.map(source => evidenceDraftIssue(source));
+  const evidenceComplete = sources.length > 0 && !issues.some(Boolean);
   const supplementNeedsChange = Boolean(supplement) && !dirty;
   const canSubmit = !busy && ready && evidenceComplete && !supplementNeedsChange && Boolean(status?.accountEmailVerified) && !identity.isLoading && !identity.isError && claimReady;
 
@@ -313,11 +314,7 @@ function LecturerForm({
               <div className="space-y-3 border-t pt-4">
                 <h4 className="text-sm font-medium">{t(manual ? "Manual Lecturer Verification" : "Lecturer-position evidence")}</h4>
                 <p className="text-xs leading-5 text-muted-foreground">
-                  {t(
-                    manual
-                      ? "Provide institution-backed evidence that connects you to your current position. An Admin may request more information if identity binding is insufficient."
-                      : "Provide an official source or institution-issued document confirming your current position. An Admin will review it.",
-                  )}
+                  {t("Share a public link or upload a document showing your current position. An Admin will review it.")}
                 </p>
 
                 <details className="rounded-lg border bg-muted/20 px-3 py-2 text-xs">
@@ -375,17 +372,6 @@ function LecturerForm({
                   {t("Add evidence")}
                 </Button>
 
-                {sources.some((source) => source.sourceKind === "URL") &&
-                  (status?.officialDomains?.length ? (
-                    <p className="break-words text-xs text-muted-foreground">
-                      {t("Approved institution websites")}: {status.officialDomains.join(", ")}
-                    </p>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">
-                      {t("Unregistered official website domains require additional Admin validation.")}
-                    </p>
-                  ))}
-
                 {/* Stage 3: Compact privacy & truthful acknowledgement summary */}
                 <div className="rounded-lg border border-border bg-muted/20 p-2.5 text-[11px] leading-4 text-muted-foreground">
                   {isVi
@@ -406,7 +392,7 @@ function LecturerForm({
 
       {ready && !evidenceComplete && <ul className="space-y-1 text-xs leading-5 text-muted-foreground" aria-live="polite">
         {sources.map((source, index) => {
-          const issue = evidenceDraftIssue(source);
+          const issue = issues[index];
           return issue ? <li key={source.id}>{t("Evidence {{number}}", { number: index + 1 })}: {t(issue)}</li> : null;
         })}
       </ul>}

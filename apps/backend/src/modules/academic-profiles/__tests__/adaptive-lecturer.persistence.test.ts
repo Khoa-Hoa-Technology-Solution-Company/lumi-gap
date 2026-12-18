@@ -327,7 +327,7 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
     await profiles.decideVerification(request.id, decision, admin);
     expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).systemRole).toBe("USER");
   });
-  it("holds unregistered websites for explicit Admin validation without allowing unsafe or spoofed URLs", async () => {
+  it("accepts external websites for Admin review without allowing unsafe or spoofed URLs", async () => {
     const user = await account();
     await db.institutionDomain.update({ where: { domain }, data: { type: "EMAIL" } });
     try {
@@ -336,9 +336,9 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
       await profiles.requestVerification(user.id, input);
       const request = await pending(user.id);
       expect(request.sources![0]).toMatchObject({ status: "UNCHECKED", urlTrustStatus: "PENDING_ADMIN_VALIDATION" });
-      const decision = { ...approval(request), note: "The institution independently confirmed its website domain and the applicant's identity." };
-      await expect(profiles.decideVerification(request.id, decision, admin)).rejects.toMatchObject({ statusCode: 400 });
-      await profiles.decideVerification(request.id, { ...decision, evidenceChecks: decision.evidenceChecks.map(check => ({ ...check, institutionDomainConfirmed: true })) }, admin);
+      const decision = approval(request);
+      await expect(profiles.decideVerification(request.id, { ...decision, evidenceChecks: [] }, admin)).rejects.toMatchObject({ statusCode: 400 });
+      await profiles.decideVerification(request.id, decision, admin);
       expect((await profiles.getVerificationDetails(request.id)).request.sources![0]!.urlTrustStatus).toBe("ADMIN_VALIDATED");
     } finally { await db.institutionDomain.update({ where: { domain }, data: { type: "BOTH" } }); }
   });

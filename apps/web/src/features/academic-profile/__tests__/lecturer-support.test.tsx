@@ -22,7 +22,7 @@ vi.mock("../api/academic-profile.api", () => ({ academicProfileApi: { stageLectu
 vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string, values?: Record<string, string>) => (authIdentityEn[key as keyof typeof authIdentityEn] ?? key).replace(/\{\{(\w+)\}\}/g, (_, name: string) => values?.[name] ?? name) }) }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (selector: (s: unknown) => unknown) => selector({ user: { id: mocks.id } }) }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: undefined, isPending: false, isLoading: false, isError: false }), useQueryClient: () => ({ invalidateQueries: vi.fn() }), useMutation: () => ({ mutate: mocks.mutate, isPending: false }) }));
-vi.mock("../hooks/use-academic-profile", () => ({ useAcademicProfile: () => ({ data: { academicRole: "LECTURER", academicRoleVerificationStatus: mocks.verified ? "VERIFIED" : "SELF_DECLARED", verificationStatuses: { position: mocks.verified ? "VERIFIED" : "NOT_SUBMITTED" } } }), useLecturers: vi.fn(), useAcademicAvatar: () => ({ data: undefined }), useRequestAcademicVerification: () => ({ mutateAsync: mocks.mutate }), useSubmitLecturerVerification: () => ({ mutateAsync: mocks.mutate }), useRemoveInstitutionalEmail: () => ({ mutateAsync: vi.fn(), isPending: false }), useInstitutionalEmailStatus: () => ({ data: mocks.identity }), useRequestInstitutionalEmailChallenge: () => ({ mutateAsync: mocks.mutate }), useVerifyInstitutionalEmail: () => ({ mutateAsync: mocks.mutate }) }));
+vi.mock("../hooks/use-academic-profile", () => ({ useAcademicAvatar: (url?: string) => url ?? null, useAcademicProfile: () => ({ data: { academicRole: "LECTURER", academicRoleVerificationStatus: mocks.verified ? "VERIFIED" : "SELF_DECLARED", verificationStatuses: { position: mocks.verified ? "VERIFIED" : "NOT_SUBMITTED" } } }), useLecturers: vi.fn(), useRequestAcademicVerification: () => ({ mutateAsync: mocks.mutate }), useSubmitLecturerVerification: () => ({ mutateAsync: mocks.mutate }), useRemoveInstitutionalEmail: () => ({ mutateAsync: vi.fn(), isPending: false }), useInstitutionalEmailStatus: () => ({ data: mocks.identity }), useRequestInstitutionalEmailChallenge: () => ({ mutateAsync: mocks.mutate }), useVerifyInstitutionalEmail: () => ({ mutateAsync: mocks.mutate }) }));
 let container: HTMLDivElement, root: Root;
 beforeEach(() => { confirmation.discard.mockReset().mockResolvedValue(false); });
 const profile = (status: string) => ({ academicRole: "LECTURER", academicRoleVerificationStatus: status === "VERIFIED" ? "VERIFIED" : "SELF_DECLARED", affiliation: { institutionName: "University X", institutionId: "institution" }, positionTitle: "Lecturer", verificationStatuses: { position: status }, verificationRequests: [{ type: "POSITION", submittedAt: "2026-10-01", rejectionReason: "Provide a current staff record" }] }) as AcademicProfile;
@@ -40,6 +40,15 @@ async function input(selector: string, value: string) {
 }
 const dialogButton = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent === label)!;
 describe("Lecturer verification and consent controls", () => {
+  it("queues a public link from another institution for Admin review", async () => {
+    mocks.identity.verified = true;
+    await render(<PositionVerificationPanel trackingMode profile={profile("NOT_SUBMITTED")} editable open />);
+    await input("#lecturer-primary-evidence", "https://another.edu/teacher");
+    expect(document.querySelector("#lecturer-primary-evidence")?.getAttribute("aria-invalid")).toBe("false");
+    expect(dialogButton("Submit verification").disabled).toBe(false);
+    await act(async () => dialogButton("Submit verification").click());
+    expect(delivery.enqueue).toHaveBeenCalledWith(expect.objectContaining({ sources: [expect.objectContaining({ reference: "https://another.edu/teacher" })] }));
+  });
   it("keeps a complete manual document draft open while typing and submits only on the explicit button", async () => {
     const close = vi.fn();
     await render(<PositionVerificationPanel trackingMode profile={profile("NOT_SUBMITTED")} editable open onOpenChange={close} />);
@@ -85,7 +94,7 @@ describe("Lecturer verification and consent controls", () => {
     await input('#lecturer-primary-evidence', "https://university.edu/person");
     await act(async () => dialogButton("Add evidence").click());
     expect(dialogButton("Submit for manual review").disabled).toBe(true);
-    expect(document.querySelector('[role="dialog"] ul[aria-live="polite"]')!.textContent).toContain("Evidence 2: Enter a public HTTPS institution source URL.");
+    expect(document.querySelector('[role="dialog"] ul[aria-live="polite"]')!.textContent).toContain("Evidence 2: Enter a valid public HTTPS link.");
     const extra = document.querySelector('#lecturer-evidence-source-2')!.closest('fieldset')!;
     await act(async () => [...extra.querySelectorAll('button')].find(button => button.textContent === "Remove evidence")!.click());
     expect(dialogButton("Submit for manual review").disabled).toBe(false);

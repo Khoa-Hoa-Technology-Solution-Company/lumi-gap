@@ -28,7 +28,7 @@ export function evidenceDraftIssue(source: EvidenceDraft): string | undefined {
     try {
       const url = new URL(source.reference.trim());
       if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash || !url.hostname.includes(".") || /^\[|^[\d.]+$/.test(url.hostname) || /(^|\.)(localhost|local|internal|test|invalid)$/.test(url.hostname)) throw new Error();
-    } catch { return "Enter a public HTTPS institution source URL."; }
+    } catch { return "Enter a valid public HTTPS link."; }
   }
   return undefined;
 }
@@ -51,9 +51,16 @@ export function LecturerEvidenceEntry({ value, index, disabled, removable, onCha
     }}>{Object.entries(labels).map(([type, text]) => <option key={type} value={type}>{t(text)}</option>)}</select>
     {custom && <>
       <div className="space-y-1.5"><Label htmlFor={`${id}-name`}>{t("Evidence name / description")} *</Label><Input id={`${id}-name`} required minLength={2} maxLength={200} placeholder={t("e.g. Teaching confirmation issued by your department")} value={value.customEvidenceName} onChange={e => onChange({ ...value, customEvidenceName: e.target.value })} /></div>
-      <fieldset className="space-y-2"><legend className="text-sm font-medium">{t("Evidence format")} *</legend>{(["URL", "DOCUMENT"] as const).map(kind => <label key={kind} className="flex items-center gap-2 text-sm"><input type="radio" name={`${id}-format`} value={kind} checked={value.sourceKind === kind} onChange={() => onChange({ ...value, sourceKind: kind })} />{t(kind === "URL" ? "Official website URL" : "Institution-issued document")}</label>)}</fieldset>
+      <fieldset className="space-y-2"><legend className="text-sm font-medium">{t("Evidence format")} *</legend>{(["URL", "DOCUMENT"] as const).map(kind => <label key={kind} className="flex items-center gap-2 text-sm"><input type="radio" name={`${id}-format`} value={kind} checked={value.sourceKind === kind} onChange={() => onChange({ ...value, sourceKind: kind })} />{t(kind === "URL" ? "Website link" : "Institution-issued document")}</label>)}</fieldset>
     </>}
-    {value.sourceKind === "URL" ? <div className="space-y-1.5"><Label htmlFor={id}>{t("Official profile / source URL")} *</Label><Input id={id} type="url" placeholder="https://" required maxLength={500} aria-invalid={Boolean(urlIssue)} aria-describedby={`${id}-url-issue`} value={value.reference} onChange={e => onChange({ ...value, reference: e.target.value })} /><p id={`${id}-url-issue`} aria-live="polite" className="text-xs text-destructive">{urlIssue ? t(urlIssue) : null}</p></div> : <div className="space-y-1.5">
+    {value.sourceKind === "URL" ? <div className="space-y-1.5">
+      <Label htmlFor={id}>{t("Evidence link")} *</Label>
+      <Input id={id} type="url" placeholder="https://" required maxLength={500} aria-invalid={Boolean(urlIssue)}
+        aria-describedby={`${id}-url-issue`} value={value.reference} onChange={e => onChange({ ...value, reference: e.target.value })} />
+      <p id={`${id}-url-issue`} aria-live="polite" className="break-words text-xs leading-5 text-destructive empty:hidden">
+        {urlIssue ? t(urlIssue) : null}
+      </p>
+    </div> : <div className="space-y-1.5">
       <Label htmlFor={id}>{t("Upload evidence")} *</Label>
       {value.file && <p className="break-all text-xs text-muted-foreground">{value.file.name} · {(value.file.size / 1024 / 1024).toFixed(1)} MB</p>}
       {value.file && !fileIssue && (

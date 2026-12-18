@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { useBookmarks } from "@/features/bookmarks/hooks/use-bookmarks";
 import { useAddPaperToProject } from "@/features/projects/hooks/use-projects";
 import { isValidDoi, matchesExactDoi, normalizeDoi } from "@/features/projects/utils/doi";
+import { searchApi } from "@/features/search/api/search.api";
 import { papersApi } from "@/features/papers/api/papers.api";
 import { useI18n } from "@/i18n";
 
@@ -32,6 +33,7 @@ export function ProjectPaperPickerDialog({
   open,
   onOpenChange,
   initialSource = "search",
+  semanticQuery,
   readOnly = false,
 }: {
   projectId: string;
@@ -39,9 +41,11 @@ export function ProjectPaperPickerDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialSource?: PaperPickerSource;
+  semanticQuery?: string;
   readOnly?: boolean;
 }) {
   const { t } = useI18n();
+  const semantic = semanticQuery !== undefined;
   const [source, setSource] = useState<PaperPickerSource>(initialSource);
   const [searchText, setSearchText] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -57,23 +61,29 @@ export function ProjectPaperPickerDialog({
     if (open) {
       setProposalReason("");
       setSource(initialSource);
-      setSearchText("");
+      setSearchText(semanticQuery ?? "");
       setSearchQuery("");
       setSelectedIds([]);
     }
-  }, [open, initialSource]);
+  }, [open, initialSource, semanticQuery]);
   useEffect(() => {
+    if (semantic) return;
     if (!open || readOnly || source === "library" || queryText.length < 3 || (source === "doi" && !validDoi)) {
       setSearchQuery("");
       return;
     }
     const timer = window.setTimeout(() => setSearchQuery(effectiveSearchQuery), 250);
     return () => window.clearTimeout(timer);
-  }, [effectiveSearchQuery, queryText.length, source, validDoi, open, readOnly]);
+  }, [effectiveSearchQuery, queryText.length, source, validDoi, open, readOnly, semantic]);
   const search = useQuery({
-    queryKey: ["projectPaperPickerSearch", searchQuery],
-    queryFn: async ({ signal }) => (await papersApi.list({ q: searchQuery, page: 1, pageSize: 12 }, signal)).papers as PaperSearchHit[],
-    enabled: open && !readOnly && source !== "library" && searchQuery.length >= 3 && (source !== "doi" || validDoi),
+    queryKey: semantic ? ["projectPaperSemanticSearch", projectId, searchQuery] : ["projectPaperPickerSearch", searchQuery],
+    queryFn: async ({ signal }) => {
+      const params = { q: searchQuery, page: 1, pageSize: 12 };
+      const result = semantic ? await searchApi.semantic(params, signal) : await papersApi.list(params, signal);
+      return result.papers as PaperSearchHit[];
+    },
+    enabled: open && !readOnly && source !== "library" && searchQuery.length >= (semantic ? 1 : 3) && (source !== "doi" || validDoi),
+    ...(semantic ? { gcTime: 0, retry: false, refetchOnWindowFocus: false } : {}),
     staleTime: 30_000,
   });
   const bookmarks = useBookmarks({ enabled: open && !readOnly && source === "library" });
@@ -124,7 +134,7 @@ export function ProjectPaperPickerDialog({
       : search.data ?? [];
   const isLoading = source === "library" ? bookmarks.isLoading || library.isLoading : search.isLoading;
   const isError = source === "library" ? bookmarks.isError || library.isError : search.isError;
-  const waitingForDebounce = source !== "library" && queryText.length >= 3 && (source !== "doi" || validDoi) && searchQuery !== effectiveSearchQuery;
+  const waitingForDebounce = !semantic && source !== "library" && queryText.length >= 3 && (source !== "doi" || validDoi) && searchQuery !== effectiveSearchQuery;
 
   const togglePaper = (paperId: string) => {
     setSelectedIds((current) => current.includes(paperId) ? current.filter((id) => id !== paperId) : [...current, paperId]);
@@ -165,29 +175,64 @@ export function ProjectPaperPickerDialog({
 
   return (
     <Dialog open={open && !readOnly} onOpenChange={closePicker}>
-      <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl" data-no-i18n>
-        <DialogHeader className="border-b px-5 py-4 sm:px-6">
-          <DialogTitle>{t("Add papers to this project")}</DialogTitle>
-          <DialogDescription>{t("Find literature in LumiGap or choose papers saved to your library.")}</DialogDescription>
+      <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl sm:p-0" data-no-i18n>
+        <DialogHeader className="border-b px-4 py-4 text-left sm:px-6">
+          <DialogTitle className="pr-8">{t(semantic ? "Find more papers" : "Add papers to this project")}</DialogTitle>
+          <DialogDescription>{t(semantic ? "Review the query before searching LumiGap. Only selected papers will be added to the project." : "Find literature in LumiGap or choose papers saved to your library.")}</DialogDescription>
         </DialogHeader>
 
-        <div className="grid grid-cols-3 gap-1 border-b px-3 pt-2 sm:px-4" role="group" aria-label={t("Paper source")}>
-          {sources.map(({ value, label, icon: Icon }) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={source === value}
-              disabled={isAdding}
-              onClick={() => { setSource(value); setSearchText(""); setSearchQuery(""); }}
-              className={`inline-flex items-center justify-center gap-2 border-b-2 px-1 py-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 sm:px-3 sm:text-sm ${source === value ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-            >
-              <Icon className="hidden h-4 w-4 shrink-0 sm:block" />{t(label)}
-            </button>
-          ))}
-        </div>
+        {semantic ? (
+          <form
+            role="search"
+            className="space-y-2 px-4 py-3 sm:px-6"
+            onSubmit={event => {
+              event.preventDefault();
+              if (!queryText || isAdding || search.isFetching) return;
+              if (queryText === searchQuery) void search.refetch();
+              else setSearchQuery(queryText);
+            }}
+          >
+            <Label htmlFor="project-paper-search">{t("Topic or research question")}</Label>
+            <div className="flex items-center gap-2">
+              <Input
+                id="project-paper-search"
+                className="min-w-0 flex-1"
+                autoComplete="off"
+                autoFocus
+                maxLength={500}
+                value={searchText}
+                onChange={event => {
+                  setSearchText(event.target.value);
+                  setSearchQuery("");
+                  setSelectedIds([]);
+                }}
+                disabled={isAdding}
+              />
+              <Button type="submit" aria-label={t("Search")} className="shrink-0 px-3" disabled={!queryText || isAdding || search.isFetching}>
+                <Search className="size-4" aria-hidden />
+                <span className="hidden sm:inline">{t("Search")}</span>
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <div className="grid grid-cols-3 gap-1 border-b px-3 pt-2 sm:px-4" role="group" aria-label={t("Paper source")}>
+            {sources.map(({ value, label, icon: Icon }) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={source === value}
+                disabled={isAdding}
+                onClick={() => { setSource(value); setSearchText(""); setSearchQuery(""); }}
+                className={`inline-flex items-center justify-center gap-2 border-b-2 px-1 py-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 sm:px-3 sm:text-sm ${source === value ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+              >
+                <Icon className="hidden h-4 w-4 shrink-0 sm:block" />{t(label)}
+              </button>
+            ))}
+          </div>
+        )}
 
         <form onSubmit={handleAdd} className="flex min-h-0 flex-1 flex-col">
-          <div className="space-y-3 px-5 py-4 sm:px-6">
+          {!semantic && <div className="space-y-3 px-5 py-4 sm:px-6">
             <Label htmlFor="project-paper-search">{t(source === "doi" ? "DOI" : source === "library" ? "Filter saved papers" : "Search papers")}</Label>
             <div className="relative">
               {source === "doi" ? <FileSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /> : <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />}
@@ -206,15 +251,17 @@ export function ProjectPaperPickerDialog({
             {source === "doi" && queryText.length > 0 && !validDoi ? <p className="text-xs text-destructive">{t("Enter a valid DOI, such as 10.1234/example.")}</p> : null}
             {source !== "library" && source !== "doi" && queryText.length < 3 ? <p className="text-xs text-muted-foreground">{t("Type at least 3 characters to search.")}</p> : null}
             {source === "library" ? <p className="text-xs text-muted-foreground">{t("Saved papers that are not already in this project.")}</p> : null}
-          </div>
+          </div>}
 
-          <div className="min-h-0 flex-1 overflow-y-auto border-y px-5 py-3 sm:px-6">
+          <div className="min-h-0 flex-1 overflow-y-auto border-y px-4 py-2 sm:px-6">
             {source === "library" && Boolean(library.data?.unavailable) ? <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted p-3 text-xs"><p>{t("Some saved papers could not be loaded.")}</p><Button type="button" variant="ghost" size="sm" disabled={isAdding} onClick={retry}>{t("Try again")}</Button></div> : null}
-            {source !== "library" && queryText.length === 0 ? (
+            {semantic && !searchQuery ? (
+              <div className="py-8 text-center text-sm text-muted-foreground">{t("Enter a topic or question to search by meaning.")}</div>
+            ) : source !== "library" && queryText.length === 0 ? (
               <div className="py-10 text-center text-sm text-muted-foreground">{t("Your results will appear here.")}</div>
             ) : source === "doi" && !validDoi ? (
               <div className="py-10 text-center text-sm text-muted-foreground">{t("Enter a valid DOI, such as 10.1234/example.")}</div>
-            ) : source !== "library" && source !== "doi" && queryText.length < 3 ? (
+            ) : !semantic && source !== "library" && source !== "doi" && queryText.length < 3 ? (
               <div className="py-10 text-center text-sm text-muted-foreground">{t("Type at least 3 characters to search.")}</div>
             ) : waitingForDebounce || isLoading ? (
               <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />{t("Searching papers…")}</div>
@@ -243,7 +290,7 @@ export function ProjectPaperPickerDialog({
                         className="mt-1 h-4 w-4 rounded border-input accent-primary focus-visible:ring-ring"
                       />
                       <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-medium leading-5 text-foreground">{paper.title}</span>
+                        <span className="block text-sm font-medium leading-5 text-foreground [overflow-wrap:anywhere]">{paper.title}</span>
                         <span className="mt-1 block truncate text-xs text-muted-foreground">
                           {[paperAuthorLine(paper), paper.journalName, paper.publicationYear || t("Year not listed")].filter(Boolean).join(" · ")}
                         </span>
@@ -257,12 +304,25 @@ export function ProjectPaperPickerDialog({
             )}
           </div>
 
-          <label data-no-i18n className="grid gap-2 px-5 text-sm sm:px-6">Lý do đề xuất (không bắt buộc)<textarea className="rounded-md border border-input bg-background px-3 py-2" rows={2} maxLength={2000} value={proposalReason} onChange={e => setProposalReason(e.target.value)} disabled={isAdding} placeholder="Các bài này giúp trả lời câu hỏi nghiên cứu nào? Có thể bổ sung lý do riêng cho từng bài sau khi thêm." /></label>
-          <DialogFooter className="shrink-0 flex-col items-stretch gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          {(!semantic || selectedIds.length > 0) && (
+            <label className="grid gap-2 px-4 pt-3 text-sm sm:px-6">
+              {t("Reason for suggesting these papers (optional)")}
+              <textarea
+                className="rounded-md border border-input bg-background px-3 py-2"
+                rows={semantic ? 1 : 2}
+                maxLength={2000}
+                value={proposalReason}
+                onChange={event => setProposalReason(event.target.value)}
+                disabled={isAdding}
+                placeholder={semantic ? undefined : "Các bài này giúp trả lời câu hỏi nghiên cứu nào? Có thể bổ sung lý do riêng cho từng bài sau khi thêm."}
+              />
+            </label>
+          )}
+          <DialogFooter className="shrink-0 flex-col items-stretch gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <span className="text-xs text-muted-foreground">{selectedIds.length ? t("{{count}} selected", { count: selectedIds.length }) : t("Select one or more papers")}</span>
             <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" onClick={() => closePicker(false)} disabled={isAdding}>{t("Cancel")}</Button>
-              <Button type="submit" disabled={selectedIds.length === 0 || isAdding}>
+              <Button type="button" variant="outline" className="px-3" onClick={() => closePicker(false)} disabled={isAdding}>{t("Cancel")}</Button>
+              <Button type="submit" className="px-3" disabled={selectedIds.length === 0 || isAdding}>
                 {isAdding ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{t("Adding…")}</> : t("Add selected papers")}
               </Button>
             </div>

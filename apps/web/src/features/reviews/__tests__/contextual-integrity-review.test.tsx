@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AcademicReviewInput, ReviewIntegrityEvidenceMap } from "@trend/shared-types";
+import type { AcademicReviewInput, IntegrityExecutionStatus, ReviewIntegrityEvidenceMap } from "@trend/shared-types";
 import { ReviewIntegrityChecklist } from "../components/review-integrity-checklist";
 import { computeRubricReadiness } from "../review-readiness";
 import { scientificIntegrityChecks } from "@trend/shared-types";
@@ -75,7 +75,56 @@ afterEach(async () => {
 });
 
 describe("Result-Centric Research Integrity Screening & Human Review UX", () => {
-  it("renders 3 sections (Results -> Issues -> Mentor Assessment), localizes evidence facts, jumps only to valid PDF pages, and enforces EXCERPT & INSUFFICIENT_EVIDENCE approval gates", async () => {
+  it("keeps a missing-information note out of concerns, persists review and undo without changing assessment", async () => {
+    const onChange = vi.fn();
+    const decide = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(undefined);
+    const jump = vi.fn();
+    const suggestion = {
+      id: "ai-note", findingId: "f1", criterionKey: "data" as const, category: "INSUFFICIENT_EVIDENCE" as const,
+      title: "Thiếu nội dung chi tiết", rationale: "Chỉ có tiêu đề", suggestedExplanation: "Cần thêm thông tin",
+      suggestedClarification: "Bổ sung mô tả cách lấy mẫu.", createdAt: "2026-12-08",
+    };
+    await act(async () => root.render(
+      <ReviewIntegrityChecklist value={{}} onChange={onChange} disabled={false} revisionNumber={3}
+        onSuggestionDecision={decide} onJumpToPdfPage={jump}
+        evidence={{ data: { access: "AVAILABLE", facts: [], findings: [{
+          id: "f1", criterionKey: "data", checker: "AI_INTEGRITY_ASSISTANT", severity: "INFO",
+          code: "MISSING_CONTENT", title: suggestion.title, description: suggestion.rationale,
+          sourceProvider: "AI", checkedAt: "2026-12-08",
+        }] } }}
+        integrityTools={{
+          revisionId: "v3", revisionNumber: 3, reviewScopeMode: "FULL", aiJobStatus: "COMPLETED", canRunChecks: true,
+          canAttachSimilarity: true, citationSources: [], similarityReport: null, aiSuggestions: [suggestion],
+          aiLimitations: ["Chỉ có đề mục trên trang 1."],
+          tools: [{ toolId: "ai_assistant", status: "COMPLETED", summary: "Đã đọc", findingCount: 1, canRun: true }],
+          feedbackComparison: { revisionNumber: 2, total: 2, items: [
+            { feedback: "Mô tả mẫu", status: "UNCLEAR" },
+            { feedback: "Nêu cỡ mẫu", status: "PARTIAL", pageNumber: 2, evidenceQuote: "Cỡ mẫu là 250." },
+          ] },
+        }} />,
+    ));
+    const click = async (label: string) => {
+      const button = [...host.querySelectorAll("button")].find(b => b.textContent?.trim() === label)!;
+      await act(async () => button.click());
+    };
+    expect(host.querySelector('[data-section="screening-issues"]')).toBeNull();
+    expect(host.textContent).toContain("1 mục cần bổ sung thông tin");
+    expect(host.textContent).toContain("Chỉ có đề mục trên trang 1.");
+    expect(host.querySelector('[data-section="feedback-comparison"]')?.textContent).toContain("Chưa đủ căn cứ");
+    await click("Xem trang 2");
+    expect(jump).toHaveBeenCalledWith(2);
+    await click("Đã xem xét");
+    expect(host.textContent).toContain("Chưa lưu được trạng thái");
+    await click("Đã xem xét");
+    expect(host.querySelectorAll("[data-screening-issue-id]")).toHaveLength(0);
+    expect(decide).toHaveBeenCalledWith("ai-note", "DISMISS");
+    await click("Hoàn tác");
+    expect(decide).toHaveBeenCalledWith("ai-note", "RESTORE");
+    expect(host.querySelectorAll("[data-screening-issue-id]")).toHaveLength(1);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("keeps legacy evidence under its criterion, with valid page links and unchanged approval gates", async () => {
     const onChange = vi.fn();
     const onJumpToPdfPage = vi.fn();
     const onCreateRevision = vi.fn().mockReturnValue({ added: true });
@@ -94,19 +143,12 @@ describe("Result-Centric Research Integrity Screening & Human Review UX", () => 
       );
     });
 
-    // Section A: Revision badge v3 & progressive disclosure label (not misleading "có minh chứng" headline)
-    expect(document.body.textContent).toContain("v3");
-    expect(document.body.textContent).toContain("Chi tiết rà soát");
-    expect(document.body.textContent).toContain("2/8 tiêu chí có thông tin hỗ trợ");
-
-    // Section B: Real finding appears with "Xem minh chứng & tiêu chí" and valid page 4 jump
-    const issuesSection = document.querySelector('[data-section="screening-issues"]')!;
-    expect(issuesSection).not.toBeNull();
-    expect(issuesSection.textContent).toContain("smith2024");
-
-    const openCriterionBtn = [...issuesSection.querySelectorAll("button")].find(b =>
-      b.textContent?.includes("Xem minh chứng & tiêu chí"),
-    ) as HTMLButtonElement;
+    expect(host.textContent).toContain("v3");
+    expect(host.textContent).not.toContain("Chi tiết rà soát");
+    expect(host.textContent).not.toContain("tiêu chí có thông tin hỗ trợ");
+    expect(host.querySelector('[data-section="screening-issues"]')).toBeNull();
+    expect(host.textContent).not.toContain("smith2024");
+    const openCriterionBtn = host.querySelector<HTMLButtonElement>("#integrity-row-sources .rw-integrity-title-btn")!;
     await act(async () => openCriterionBtn.click());
 
     // `sources` detail opens with valid PDF jump button ONLY for `Page 4` (never fabricated for `book2020`)
@@ -171,74 +213,63 @@ describe("Result-Centric Research Integrity Screening & Human Review UX", () => 
     expect(readinessExcerptStrong.issues.some(i => i.labelKey === "reviewWorkspace.readiness.excerptBlocksApproval")).toBe(true);
   });
 
-  it("shows single optional external similarity CTA (no duplicate header button), localizes citation statuses, and supports AI CTA when not yet run", async () => {
-    const onRunAssistedChecks = vi.fn();
-    const onAttachSimilarityReport = vi.fn().mockResolvedValue(undefined);
+  it("shows a single AI action, independent of other tools, and respects execution state and permissions", async () => {
+    const onRunAi = vi.fn();
     const onChange = vi.fn();
-
-    await act(async () => {
-      root.render(
+    const render = async (status: IntegrityExecutionStatus, disabled = false, canRun = true) => {
+      await act(async () => root.render(
         <ReviewIntegrityChecklist
           value={{}}
           onChange={onChange}
-          disabled={false}
+          disabled={disabled}
           evidence={sampleEvidence}
           revisionNumber={3}
-          onRunAssistedChecks={onRunAssistedChecks}
-          onAttachSimilarityReport={onAttachSimilarityReport}
+          hasPriorFeedback
+          onRunAi={onRunAi}
           integrityTools={{
-            revisionId: "rev-3",
-            revisionNumber: 3,
-            reviewScopeMode: "FULL",
-            aiJobStatus: "NOT_RUN",
-            canAttachSimilarity: true,
-            canRunChecks: true,
-            similarityReport: null,
-            citationSources: [
-              {
-                key: "smith2024",
-                title: "Evaluated Paper",
-                doi: "10.1000/smith2024",
-                provider: "crossref",
-                verificationStatus: "RETRACTED",
-                reason: "Retraction notice reported",
-                checkedAt: "2026-12-07T00:00:00Z",
-              },
-            ],
+            revisionId: "rev-3", revisionNumber: 3, reviewScopeMode: "FULL", analyzedPageCount: 5,
+            aiJobStatus: status, canAttachSimilarity: true, canRunChecks: true, similarityReport: null,
+            citationSources: [{
+              key: "smith2024", title: "Evaluated Paper", verificationStatus: "RETRACTED", checkedAt: "2026-12-07",
+            }],
             tools: [
-              { toolId: "similarity", status: "NOT_RUN", summary: "Chưa có báo cáo được cung cấp.", findingCount: 0, canRun: true },
-              { toolId: "references", status: "COMPLETED", summary: "1 nguồn cần xem xét", findingCount: 1, canRun: true },
-              { toolId: "ai_assistant", status: "NOT_RUN", summary: "AI chưa rà soát phiên bản này.", findingCount: 0, canRun: true },
+              { toolId: "similarity", status: "NOT_RUN", summary: "Chưa có báo cáo", findingCount: 0, canRun: true },
+              { toolId: "references", status: "FAILED", summary: "Lỗi tra cứu DOI", findingCount: 1, canRun: true },
+              { toolId: "ai_assistant", status, summary: "", findingCount: 0, canRun },
               { toolId: "research_evidence", status: "COMPLETED", summary: "2/8 tiêu chí có thông tin hỗ trợ.", findingCount: 0, canRun: false },
             ],
           }}
         />,
-      );
-    });
+      ));
+      return [...host.querySelectorAll<HTMLButtonElement>('[data-section="screening-results"] button')];
+    };
 
-    // Always-visible limitation in Section A: similarity not checked
-    expect(document.body.textContent).toContain("Chưa kiểm tra tương đồng văn bản.");
-    // No duplicate "Đính kèm Turnitin" button in header; only ONE "Bổ sung báo cáo" entry point inside Chi tiết rà soát
-    const addSimBtns = [...document.querySelectorAll("button")].filter(
-      b => b.textContent?.includes("Bổ sung báo cáo") || b.textContent?.includes("Đính kèm Turnitin"),
-    );
-    expect(addSimBtns).toHaveLength(1);
+    const buttons = await render("NOT_RUN");
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]?.textContent).toBe("Rà soát bằng AI");
+    expect(host.textContent).not.toMatch(/5 trang|Chi tiết rà soát|Bổ sung báo cáo|Turnitin|Lỗi tra cứu DOI|Evaluated Paper|tiêu chí có thông tin hỗ trợ/);
+    expect(host.querySelector("[data-screening-issue-id]")).toBeNull();
+    expect(onRunAi).not.toHaveBeenCalled();
+    await act(async () => buttons[0]!.click());
+    expect(onRunAi).toHaveBeenCalledWith(false);
 
-    // Primary CTA when refs done & AI not run: "Rà soát bằng AI"
-    const aiCta = [...document.querySelectorAll("button")].find(b => b.textContent?.trim() === "Rà soát bằng AI") as HTMLButtonElement;
-    expect(aiCta).toBeDefined();
-    await act(async () => aiCta.click());
-    expect(onRunAssistedChecks).toHaveBeenCalledWith(["ai_assistant"], false);
-
-    // View citation source -> localized Vietnamese "Đã thu hồi" (not raw English RETRACTED)
-    const viewSourcesBtn = [...document.querySelectorAll("button")].find(b => b.textContent?.includes("Xem 1 nguồn")) as HTMLButtonElement;
-    await act(async () => viewSourcesBtn.click());
-    expect(document.body.textContent).toContain("Evaluated Paper");
-    expect(document.body.textContent).toContain("Đã thu hồi");
-
-    // Click single "Bổ sung báo cáo" opens external similarity form
-    await act(async () => addSimBtns[0]!.click());
-    expect(document.body.textContent).toContain("Bổ sung báo cáo tương đồng bên ngoài");
+    for (const status of ["COMPLETED", "PARTIAL", "STALE", "FAILED"] as const) {
+      const actions = await render(status);
+      expect(actions).toHaveLength(1);
+      expect(actions[0]?.textContent).toBe(status === "FAILED" ? "Thử lại" : "Rà soát lại");
+      await act(async () => actions[0]!.click());
+      expect(onRunAi).toHaveBeenLastCalledWith(true);
+    }
+    for (const status of ["QUEUED", "RUNNING"] as const) {
+      expect((await render(status))[0]?.disabled).toBe(true);
+    }
+    expect(await render("RESTRICTED")).toHaveLength(0);
+    expect(host.textContent).toContain("Dự án đã tắt tính năng AI");
+    expect(await render("UNAVAILABLE")).toHaveLength(0);
+    expect(await render("COMPLETED", true)).toHaveLength(0);
+    expect(await render("NOT_RUN", false, false)).toHaveLength(0);
+    expect(onRunAi).toHaveBeenCalledTimes(5);
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("handles Case A (1-page excerpt, 0 findings) without fake alerts, and enforces human-confirmed AI suggestions + non-overwrite in Case B", async () => {
@@ -287,8 +318,8 @@ describe("Result-Centric Research Integrity Screening & Human Review UX", () => 
 
     expect(document.body.textContent).toContain("Bản trích 1 trang");
     expect(document.body.textContent).toContain("AI chưa phát hiện vấn đề cụ thể trong phần đã phân tích.");
-    expect(document.body.textContent).toContain("Chưa kiểm tra tương đồng văn bản.");
-    expect(document.body.textContent).toContain("Không có danh mục tài liệu tham khảo trong phạm vi này.");
+    expect(host.textContent).toContain("không kiểm tra đạo văn hay chấm điểm");
+    expect(host.textContent).toContain("Conclusion and Future Work, Expected Contributions");
     expect(document.body.textContent).toContain("Không bắt buộc hoàn thành toàn bộ tiêu chí để gửi góp ý.");
     expect(document.querySelector('[data-section="screening-issues"]')).toBeNull(); // Zero empty/fake finding box!
 
@@ -402,7 +433,7 @@ describe("Result-Centric Research Integrity Screening & Human Review UX", () => 
     await renderWithValue(currentValue);
     expect(document.body.textContent).toContain("1/8 tiêu chí đã nhận định");
     const updatedDataSection = document.querySelector('[data-ai-suggestion-section="data"]')!;
-    expect(updatedDataSection.textContent).toContain("Bạn đã có nhận định");
+    expect(updatedDataSection.querySelector("details")?.open).toBe(false);
     expect(updatedDataSection.textContent).not.toContain("không tự động ghi đè nhận định của bạn");
     expect(updatedDataSection.textContent).toContain("Đã áp dụng đề xuất");
     expect(updatedDataSection.textContent).not.toContain("Cập nhật theo đề xuất");

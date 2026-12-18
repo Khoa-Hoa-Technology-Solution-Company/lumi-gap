@@ -13,7 +13,6 @@ import {
 import { submissionsApi } from "@/features/submissions";
 import { reviewsApi } from "@/features/reviews/api/reviews.api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLatest } from "@/hooks/use-latest";
 import {
   feedbackRequiresAction,
   requiresScientificIntegrity,
@@ -25,7 +24,7 @@ import {
   type ScientificIntegrityCheckKey,
   type StructuredAssessment,
 } from "@trend/shared-types";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   AlertTriangle,
@@ -218,7 +217,15 @@ export function ReviewWorkspacePage() {
   const [editingRevisionIndex, setEditingRevisionIndex] = useState<number | null>(null);
 
   // Workspace mode & UI state
-  const [workspaceView, setWorkspaceView] = useState<"review" | "compare">("review");
+  const [search, setSearch] = useSearchParams();
+  const workspaceView = search.get("mode") === "compare" ? "compare" : "review";
+  function setWorkspaceView(view: "review" | "compare") {
+    if (view === workspaceView) return;
+    const next = new URLSearchParams(search);
+    if (view === "compare") next.set("mode", "compare");
+    else next.delete("mode");
+    setSearch(next, { replace: true, preventScrollReset: true });
+  }
   const [selectedBaselineId, setSelectedBaselineId] = useState<string>("");
   const [verifyingItemIds, setVerifyingItemIds] = useState<Record<string, boolean>>({});
   const verificationLocks = useRef(new Set<string>());
@@ -226,7 +233,6 @@ export function ReviewWorkspacePage() {
   const [verificationErrors, setVerificationErrors] = useState<Record<string, string>>({});
   const [jumpToPageRequest, setJumpToPageRequest] = useState<{ page: number; nonce: number } | null>(null);
   const [runningIntegrityTools, setRunningIntegrityTools] = useState(false);
-  const [attachingSimilarity, setAttachingSimilarity] = useState(false);
   const [assignedPdfCache, setAssignedPdfCache] = useState<{ revisionId: string; blob: Blob } | null>(null);
   const assignedPdfViewRef = useRef<PdfViewState | null>(null);
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("rubric");
@@ -294,7 +300,6 @@ export function ReviewWorkspacePage() {
     }
   }, [draftScope, draftStorageKey, isEditableReview, modeDraftState]);
 
-  const paramRef = useLatest(param);
   useEffect(() => {
     if (!query.data || initialized.current === draftScope) return;
     initialized.current = draftScope;
@@ -325,11 +330,6 @@ export function ReviewWorkspacePage() {
           ? "feedback"
           : "rubric";
 
-    const requestedCompare =
-      paramRef.current("mode") === "compare" &&
-      (query.data.comparisonVersions?.length ?? 0) >= 2 &&
-      Boolean(query.data.artifactRevision?.id);
-    setWorkspaceView(requestedCompare ? "compare" : "review");
     setSelectedBaselineId("");
     setJumpToPageRequest(null);
     assignedPdfViewRef.current = null;
@@ -412,7 +412,7 @@ export function ReviewWorkspacePage() {
     setOpenKeys(firstKey ? { [firstKey]: true } : {});
     setDirty(false);
     setSaveState("saved");
-  }, [draftScope, draftStorageKey, isEditableReview, query.data, paramRef]);
+  }, [draftScope, draftStorageKey, isEditableReview, query.data]);
 
   // Sync mentorAction to RESUBMIT once per scope when mandatory previous-round items are already REOPENED/OPEN
   // (never fighting subsequent explicit user radio clicks).
@@ -683,6 +683,7 @@ export function ReviewWorkspacePage() {
     comparisonBaseline.status === "available"
       ? comparisonBaseline.selectableBaselines.find(v => v.id === selectedBaselineId) ?? comparisonBaseline.defaultBefore
       : undefined;
+  const comparisonFeedbackCount = workspace.comparisonFeedbackCount ?? workspace.previousReviews?.length ?? 0;
 
   const priorCriteriaMap = buildCompatiblePriorCriteriaMap({
     previousReviews: workspace.previousReviews,
@@ -731,61 +732,29 @@ export function ReviewWorkspacePage() {
     }
   };
 
-  const handleRunAssistedChecks = async (tools?: Array<"references" | "ai_assistant">, forceRerun = false) => {
+  const handleRunAi = async (forceRerun: boolean) => {
     if (!assignmentId || runningIntegrityTools) return;
     setRunningIntegrityTools(true);
     try {
-      const res = await reviewsApi.runIntegrityTools(assignmentId, { tools, forceRerun });
+      const res = await reviewsApi.runIntegrityTools(assignmentId, { tools: ["ai_assistant"], forceRerun });
       await query.refetch();
-      const errorMessages = Object.values(res.toolErrors ?? {}).filter(Boolean);
-      if (errorMessages.length > 0) {
-        toast.error(errorMessages[0]!);
+      if (res.toolErrors?.ai_assistant) {
+        toast.error(res.toolErrors.ai_assistant);
       } else {
-        toast.success(language === "vi" ? "Đã cập nhật kết quả kiểm tra hỗ trợ." : "Assisted integrity checks updated.");
+        toast.success(language === "vi" ? "Đã cập nhật kết quả rà soát bằng AI." : "AI review updated.");
       }
     } catch (err) {
       const msg = (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message;
-      toast.error(msg || (language === "vi" ? "Không thể chạy kiểm tra hỗ trợ lúc này." : "Could not run assisted checks."));
+      toast.error(msg || (language === "vi" ? "Chưa thể rà soát bằng AI lúc này." : "Could not run the AI review."));
     } finally {
       setRunningIntegrityTools(false);
     }
   };
 
-  const handleAttachSimilarityReport = async (input: {
-    provider: "Turnitin" | "iThenticate" | "Other";
-    reportId?: string;
-    checkedAt: string;
-    similarityPercent?: number | null;
-    reportUrl?: string;
-    scope?: string;
-    notes?: string;
-  }) => {
-    if (!assignmentId || attachingSimilarity) return;
-    setAttachingSimilarity(true);
-    try {
-      await reviewsApi.attachSimilarityReport(assignmentId, input);
-      await query.refetch();
-      toast.success(language === "vi" ? "Đã lưu báo cáo tương đồng cho phiên bản này." : "Similarity report saved for this revision.");
-    } catch (err) {
-      const msg = (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message;
-      toast.error(msg || (language === "vi" ? "Không thể lưu báo cáo tương đồng." : "Could not save similarity report."));
-    } finally {
-      setAttachingSimilarity(false);
-    }
-  };
-
   const handleIntegritySuggestionDecision = async (suggestionId: string, action: "DISMISS" | "RESTORE") => {
     if (!assignmentId) return;
-    try {
-      await reviewsApi.recordIntegritySuggestionDecision(assignmentId, { suggestionId, action });
-      await query.refetch();
-    } catch {
-      toast.error(
-        language === "vi"
-          ? "Không thể lưu trạng thái đề xuất AI lúc này."
-          : "Could not save AI suggestion status.",
-      );
-    }
+    await reviewsApi.recordIntegritySuggestionDecision(assignmentId, { suggestionId, action });
+    await query.refetch();
   };
 
   const handleJumpToPdfPage = (pageNum: number) => {
@@ -817,6 +786,9 @@ export function ReviewWorkspacePage() {
     return acc;
   }, {});
 
+  // A focused review still shares the full PDF. Only a true excerpt blocks approval.
+  const isExcerptScope = (workspace.artifactRevision?.reviewScope?.mode ?? workspace.integrityTools?.reviewScopeMode) === "EXCERPT";
+
   const readiness = computeRubricReadiness({
     criteria: workspace.criteria,
     getCriterionTitle: criterion => localizeSystemCriterion(criterion, language, systemRubric, rubricContext).title,
@@ -831,7 +803,7 @@ export function ReviewWorkspacePage() {
     integrityChecks,
     guidelines: workspace.templateVersion?.guidelines ?? [],
     origin: workspace.request?.origin,
-    isExcerptScope: workspace.artifactRevision?.reviewScope?.mode === "EXCERPT",
+    isExcerptScope,
     previousRevisionItems: workspace.previousRevisionItems,
   });
 
@@ -1128,6 +1100,7 @@ export function ReviewWorkspacePage() {
   }
 
   async function saveNow() {
+    if (draftSaving || submitting || sending.current || completed) return;
     const generation = editGeneration.current;
     setSaveState("saving");
     try {
@@ -1136,11 +1109,13 @@ export function ReviewWorkspacePage() {
       if (editGeneration.current === generation) {
         setDirty(false);
         setSaveState("saved");
+        toast.success(t("reviewWorkspace.toast.saved"));
       }
-      toast.success(t("reviewWorkspace.toast.saved"));
     } catch {
-      if (editGeneration.current === generation) setSaveState("error");
-      toast.error(t("reviewWorkspace.toast.saveError"));
+      if (editGeneration.current === generation) {
+        setSaveState("error");
+        toast.error(t("reviewWorkspace.toast.saveError"));
+      }
     }
   }
 
@@ -1368,7 +1343,15 @@ export function ReviewWorkspacePage() {
       </header>
 
       {/* COMPARE MODE (2 PDFs max, full workspace) OR REVIEW MODE (1 PDF + Evaluation Panel) */}
-      {workspaceView === "compare" && comparisonBaseline.status === "available" && activeCompareBefore ? (
+      {workspaceView === "compare" && (comparisonBaseline.status !== "available" || !activeCompareBefore) ? (
+        <div role="status" className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground">
+          <p>{t(query.isFetching ? "loading.reviewWorkspace" : "reviewWorkspace.compare.missingPrevious")}</p>
+          <Button variant="outline" size="sm" onClick={() => setWorkspaceView("review")}>
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            {t("reviewWorkspace.compare.backToReview")}
+          </Button>
+        </div>
+      ) : workspaceView === "compare" && comparisonBaseline.status === "available" && activeCompareBefore ? (
         <RevisionCompareView
           assignmentId={workspace.assignment.id}
           submissionId={workspace.assignment.submissionId.id}
@@ -1378,15 +1361,11 @@ export function ReviewWorkspacePage() {
           onSelectBaseline={setSelectedBaselineId}
           baselineRoundNumber={
             workspace.previousReviews?.find(r => r.revisionId === activeCompareBefore.id)?.roundNumber ??
-            comparisonBaseline.baselineRoundNumber
+            (activeCompareBefore.id === comparisonBaseline.defaultBefore.id ? comparisonBaseline.baselineRoundNumber : undefined)
           }
           currentRoundNumber={workspace.roundNumber}
-          hasPreviousFeedback={(workspace.previousReviews?.length ?? 0) > 0}
-          previousFeedbackCount={
-            workspace.previousRevisionItems.length > 0
-              ? workspace.previousRevisionItems.length
-              : (workspace.previousReviews?.length ?? 0)
-          }
+          hasPreviousFeedback={comparisonFeedbackCount > 0}
+          previousFeedbackCount={comparisonFeedbackCount}
           currentCriteria={workspace.criteria}
           currentTemplateGuidelines={workspace.templateVersion?.guidelines}
           assignedCachedBlob={cachedBlobForAssigned}
@@ -2378,6 +2357,8 @@ export function ReviewWorkspacePage() {
                         {rubricSection === "integrity" && integrityRequired ? (
                           <div role="tabpanel" className="space-y-3">
                             <ReviewIntegrityChecklist
+                              key={workspace.artifactRevision?.id}
+                              hasPriorFeedback={isMentorGuidance && comparisonFeedbackCount > 0}
                               disabled={completed}
                               value={integrityChecks}
                               evidence={workspace.integrityEvidence}
@@ -2389,9 +2370,10 @@ export function ReviewWorkspacePage() {
                               commentOnly={commentOnly}
                               previousIntegrity={priorIntegrity}
                               runningTools={runningIntegrityTools}
-                              attachingSimilarity={attachingSimilarity}
-                              onRunAssistedChecks={handleRunAssistedChecks}
-                              onAttachSimilarityReport={handleAttachSimilarityReport}
+                              onRunAi={handleRunAi}
+                              onSaveDraft={saveNow}
+                              draftState={draftSaving ? "saving" : saveState === "error" ? "error" : dirty ? "pending" : "saved"}
+                              submitting={submitting}
                               onSuggestionDecision={handleIntegritySuggestionDecision}
                               onCreateRevisionFromConcern={isMentorResubmit ? undefined : handleCreateRevisionFromConcern}
                               onNavigateToRevisions={jumpToRevisionItems}
@@ -2811,7 +2793,7 @@ export function ReviewWorkspacePage() {
       )}
 
       {/* Fixed Sticky Action Footer (contextual: Compare Mode returns safely without accidental submit) */}
-      {!completed ? (
+      {!completed && (workspaceView !== "compare" || activeCompareBefore) ? (
         <footer className="rw-footer-shell">
           {workspaceView === "compare" ? (
             <div className="rw-footer-bar">
@@ -2934,7 +2916,7 @@ export function ReviewWorkspacePage() {
                 </div>
 
                 <div className="rw-footer-actions">
-                  <Button variant="outline" size="sm" onClick={saveNow} disabled={save.isPending}>
+                  <Button variant="outline" size="sm" onClick={saveNow} disabled={draftSaving || submitting}>
                     <Save className="h-4 w-4" aria-hidden="true" />
                     <span>{t("reviewWorkspace.saveDraft")}</span>
                   </Button>

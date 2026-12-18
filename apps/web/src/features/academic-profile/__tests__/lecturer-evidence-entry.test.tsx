@@ -16,6 +16,13 @@ async function select(type: string) { const element = container.querySelector("s
 async function input(selector: string, value: string) { const element = container.querySelector(selector) as HTMLInputElement; await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(element, value); element.dispatchEvent(new Event("input", { bubbles: true })); }); }
 const submit = () => [...container.querySelectorAll("button")].find(button => button.textContent === "Submit")!;
 describe("dynamic Lecturer evidence inputs", () => {
+  it("accepts external HTTPS evidence without trusting unsafe links", () => {
+    const check = (reference: string) => evidenceDraftIssue({ ...newEvidenceDraft("source"), reference });
+    expect(check("https://another.edu/staff")).toBeUndefined();
+    for (const url of ["http://another.edu", "https://localhost", "https://127.0.0.1", "https://user@example.org", "https://example.org/#fragment"]) {
+      expect(check(url)).toBe("Enter a valid public HTTPS link.");
+    }
+  });
   it("previews the selected image and revokes its private URL when closed", async () => {
     const create = vi.fn(() => "blob:private-preview"), revoke = vi.fn();
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke }));

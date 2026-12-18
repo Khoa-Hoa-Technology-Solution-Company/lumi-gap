@@ -90,8 +90,7 @@ export async function assessLecturerApproval(db: Prisma.TransactionClient, reque
       if (!source.reference && !source.storageKey) pushBlocker("SOURCE_UNAVAILABLE", id);
       if (source.reference && request.institutionId) {
         try {
-          const trust = await lecturerEvidenceUrl(source.reference, request.institutionId, db);
-          if (trust.urlTrustStatus === "PENDING_ADMIN_VALIDATION" && !check.institutionDomainConfirmed) pushBlocker("INSTITUTION_DOMAIN_UNCONFIRMED", id);
+          await lecturerEvidenceUrl(source.reference, request.institutionId, db);
         } catch { pushBlocker("INSTITUTION_SOURCE_INVALID", id); }
       }
     }
@@ -114,7 +113,10 @@ export async function assessLecturerApproval(db: Prisma.TransactionClient, reque
         } else {
           try {
             const trust = await lecturerEvidenceUrl(ref, request.institutionId, db);
-            valid = trust.urlTrustStatus === "REGISTRY_APPROVED" || request.sources.some(s => s.reference === trust.reference && checks.find(c => c.id === s.id)?.institutionDomainConfirmed);
+            // An external link must be the exact evidence the reviewer marked valid and selected.
+            valid = trust.urlTrustStatus === "REGISTRY_APPROVED" || nonEmailSources.some(s =>
+              s.reference === trust.reference && selected.includes(s.id) && checks.some(c => c.id === s.id && c.status === "VALID")
+            );
           } catch { /* The Admin must supply a safe institution reference, never an arbitrary document count. */ }
         }
       }

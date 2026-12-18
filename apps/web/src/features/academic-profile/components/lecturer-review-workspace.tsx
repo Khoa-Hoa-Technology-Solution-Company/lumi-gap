@@ -73,8 +73,7 @@ const POLICY_LABELS: Record<string, [string, string]> = {
   EVIDENCE_AVAILABLE: ["Minh chứng đính kèm không còn khả dụng", "Submitted evidence is no longer available"],
   SOURCE_UNAVAILABLE: ["Minh chứng đã chọn không còn khả dụng", "Selected evidence is unavailable"],
   EVIDENCE_SCOPE_MISMATCH: ["Danh sách minh chứng không khớp phiên bản hiện tại", "Evidence scope mismatch"],
-  INSTITUTION_SOURCE_INVALID: ["Liên kết nguồn không thuộc tên miền đơn vị hợp lệ", "Source URL is not a valid institutional link"],
-  INSTITUTION_DOMAIN_UNCONFIRMED: ["Cần đối chiếu và đánh giá lại nguồn chính thức đã chọn", "Recheck and assess the selected official source"],
+  INSTITUTION_SOURCE_INVALID: ["Liên kết minh chứng không hợp lệ", "Invalid evidence link"],
   SOURCE_REVIEW_REQUIRED: ["Chưa đánh giá hết tất cả minh chứng đã nộp", "Assess every submitted evidence source"],
   INVALID_EVIDENCE_PRESENT: ["Có minh chứng không hợp lệ — không thể phê duyệt", "An evidence source is marked invalid — cannot approve"],
   INCONCLUSIVE_EVIDENCE_PRESENT: ["Có minh chứng không đủ căn cứ — không thể phê duyệt", "An evidence source is marked insufficient — cannot approve"],
@@ -85,7 +84,7 @@ const POLICY_LABELS: Record<string, [string, string]> = {
   CURRENT_LECTURER_CLAIM_UNSUPPORTED: ["Chưa xác nhận vị trí giảng viên", "Lecturer position not confirmed"],
   MATERIAL_CONTRADICTION_UNRESOLVED: ["Chưa hoàn tất đối chiếu mâu thuẫn", "Contradiction check not completed"],
   RATIONALE_REQUIRED: ["Nhập giải thích ngắn dựa trên minh chứng", "Provide a short evidence-based rationale"],
-  INDEPENDENT_LINKAGE_REFERENCE_REQUIRED: ["Nhập URL hồ sơ chính thức hoặc email đơn vị đã đối chiếu", "Provide a valid official URL or institution contact email"],
+  INDEPENDENT_LINKAGE_REFERENCE_REQUIRED: ["Nhập liên kết minh chứng đã đối chiếu hoặc email liên hệ của đơn vị", "Provide a reviewed evidence link or institution contact email"],
   EXISTING_LINKAGE_EVIDENCE_REQUIRED: ["Chọn minh chứng đáng tin cậy đã lưu của tài khoản", "Select an existing trusted linkage record"],
   ASSESSMENT_REQUIRED: ["Hoàn thành xác minh hồ sơ", "Complete verification assessment"],
 };
@@ -131,8 +130,8 @@ const INVALID_REASON_PRESETS: Array<{ value: Exclude<InvalidReasonPreset, "">; v
   },
   {
     value: "INVALID_OR_UNREACHABLE_LINK",
-    vi: "Liên kết không thuộc trang chính thức của đơn vị hoặc không truy cập được",
-    en: "Link is not an official institutional page or is unreachable",
+    vi: "Liên kết không đáng tin cậy hoặc không truy cập được",
+    en: "Link is unreliable or unreachable",
   },
   {
     value: "OTHER",
@@ -513,10 +512,6 @@ export function LecturerReviewWorkspace({
           id: s.id,
           status: judgmentToStatus(judgment),
           ...(noteText ? { note: noteText } : {}),
-          // Choosing Sufficient evidence on a pending URL explicitly confirms institutional control.
-          ...(judgment === "official" && s.reference &&
-            (s.urlTrustStatus === "PENDING_ADMIN_VALIDATION" || s.urlTrustStatus === "ADMIN_VALIDATED")
-            ? { institutionDomainConfirmed: true } : {}),
         };
       }),
     [request.sources, sourceJudgments, effectiveSourceNote],
@@ -712,7 +707,7 @@ export function LecturerReviewWorkspace({
       push(L("Chưa có minh chứng đủ căn cứ", "No sufficient evidence source"));
     } else if (officialSourceIds.length > 0) {
       for (const b of gate1BlockersFromBackend) {
-        if (["INSTITUTION_DOMAIN_UNCONFIRMED", "INSTITUTION_SOURCE_INVALID", "SOURCE_UNAVAILABLE", "RELIABLE_INSTITUTION_SOURCE_REQUIRED"].includes(b.code)) {
+        if (["INSTITUTION_SOURCE_INVALID", "SOURCE_UNAVAILABLE", "RELIABLE_INSTITUTION_SOURCE_REQUIRED"].includes(b.code)) {
           push(policyText(b.code));
         }
       }
@@ -771,16 +766,16 @@ export function LecturerReviewWorkspace({
         note
           ? L(`Minh chứng "${label}" chưa đủ căn cứ: ${note}.`, `Evidence "${label}" is insufficient: ${note}.`)
           : L(
-              `Minh chứng "${label}" chưa đủ căn cứ để xác nhận. Vui lòng bổ sung minh chứng chính thức do đơn vị công tác cấp hoặc trang danh bạ giảng viên trên tên miền chính thức của đơn vị.`,
-              `Evidence "${label}" is insufficient. Please provide official institutional proof or a faculty directory link on your institution's official domain.`,
+              `Minh chứng "${label}" chưa đủ căn cứ để xác nhận. Vui lòng bổ sung liên kết công khai hoặc tài liệu xác nhận vị trí giảng viên hiện tại.`,
+              `Evidence "${label}" is insufficient. Please provide a public link or document confirming your current teaching position.`,
             ),
       );
     }
     if (officialSourceIds.length === 0 && invalidSources.length === 0 && inconclusiveSources.length === 0) {
       parts.push(
         L(
-          "Vui lòng bổ sung minh chứng chính thức do đơn vị công tác cấp hoặc trang danh bạ giảng viên trên tên miền chính thức của đơn vị.",
-          "Please provide official institutional evidence or a faculty directory link on your institution's official domain.",
+          "Vui lòng bổ sung liên kết công khai hoặc tài liệu xác nhận vị trí giảng viên hiện tại.",
+          "Please provide a public link or document confirming your current teaching position.",
         ),
       );
     }
@@ -941,7 +936,6 @@ export function LecturerReviewWorkspace({
     const names = reviewableSources
       .filter(s => officialSourceIds.includes(s.id))
       .map(sourceDisplayName);
-    const domainPending = gate1BlockersFromBackend.some(b => b.code === "INSTITUTION_DOMAIN_UNCONFIRMED");
     const sourceInvalid = gate1BlockersFromBackend.some(b => b.code === "INSTITUTION_SOURCE_INVALID");
 
     if (invalidSources.length > 0) {
@@ -964,21 +958,12 @@ export function LecturerReviewWorkspace({
         ),
       };
     }
-    if (names.length > 0 && names.length === reviewableSources.length && !domainPending && !sourceInvalid && uncheckedSourceCount === 0) {
+    if (names.length > 0 && names.length === reviewableSources.length && !sourceInvalid && uncheckedSourceCount === 0) {
       return {
         tone: "pass" as const,
         text: L(
           `Đủ căn cứ (${names.length}/${reviewableSources.length}): ${names.join(", ")}.`,
           `Sufficient evidence (${names.length}/${reviewableSources.length}): ${names.join(", ")}.`,
-        ),
-      };
-    }
-    if (names.length > 0 && domainPending) {
-      return {
-        tone: "warn" as const,
-        text: L(
-          `Đã chọn ${names.join(", ")} · cần đối chiếu lại tên miền chính thức ở cột trái.`,
-          `Selected ${names.join(", ")} · recheck the official domain on the left.`,
         ),
       };
     }
@@ -1816,8 +1801,8 @@ export function LecturerReviewWorkspace({
                         {activeSource.urlTrustStatus === "PENDING_ADMIN_VALIDATION" && (
                           <p className="text-xs leading-relaxed text-muted-foreground">
                             {L(
-                              "Chỉ chọn Đủ căn cứ sau khi đã đối chiếu tên miền thuộc đơn vị khai báo.",
-                              "Select Sufficient evidence only after checking that the domain belongs to the declared institution.",
+                              "Liên kết ngoài. Hãy kiểm tra nguồn và nội dung trước khi chọn Đủ căn cứ.",
+                              "External link. Check the source and its content before selecting Sufficient evidence.",
                             )}
                           </p>
                         )}

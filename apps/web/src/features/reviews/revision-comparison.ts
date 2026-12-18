@@ -44,7 +44,7 @@ export function resolveComparisonBaseline(params: {
 
   // Authorized historical candidates present in comparisonVersions (excluding assigned revision)
   const authorizedOtherVersions = comparisonVersions
-    .filter(v => v.id !== artifactRevision.id)
+    .filter(v => v.id !== artifactRevision.id && v.revisionNumber < artifactRevision.revisionNumber)
     .sort((a, b) => b.revisionNumber - a.revisionNumber);
 
   // Priority 1: Exact revision from the most recent submitted review round
@@ -59,15 +59,11 @@ export function resolveComparisonBaseline(params: {
         expectedRoundNumber: mostRecentPrior.roundNumber,
       };
     }
-    const selectableBaselines = orderedPriorReviews
-      .map(r => byId.get(r.revisionId))
-      .filter((v): v is ResearchVersion => Boolean(v))
-      .filter((v, idx, arr) => arr.findIndex(item => item.id === v.id) === idx);
     return {
       status: "available",
       defaultBefore: matchedBefore,
       after,
-      selectableBaselines: selectableBaselines.length > 0 ? selectableBaselines : [matchedBefore],
+      selectableBaselines: authorizedOtherVersions,
       baselineRoundNumber: mostRecentPrior.roundNumber,
     };
   }
@@ -96,7 +92,7 @@ export function resolveComparisonBaseline(params: {
     };
   }
 
-  // Fallback for legacy payloads that supply comparisonVersions without previousReviews metadata
+  // A new mentor assignment can have earlier deliveries but no local rounds yet.
   if (authorizedOtherVersions.length > 0 && after) {
     return {
       status: "available",

@@ -142,6 +142,39 @@ it("loads over 50 Research AI Assistant messages with tied prompt-answer times w
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)); });
   checkMessages();
 });
+it("prepares the last private question or current draft for review without sending it", async () => {
+  const open = vi.fn();
+  ai.listHistory.mockResolvedValue([
+    { id: "q", role: "user", content: "Which papers discuss recall?", createdAt: sent.createdAt, citedPaperIds: [] },
+    { id: "a", role: "assistant", content: "More evidence needed", createdAt: sent.createdAt, citedPaperIds: [] },
+  ]);
+  await render(<ProjectDiscussionPanel projectId="p" paperCount={2} onAddPapers={open} />);
+  expect(container.textContent).not.toContain("Find more papers");
+  await channel("Research AI Assistant");
+  await button("Find more papers");
+  expect(open).toHaveBeenLastCalledWith("Which papers discuss recall?");
+  await fill("  Dataset coverage  ");
+  await button("Find more papers");
+  expect(open).toHaveBeenLastCalledWith("Dataset coverage");
+  expect(container.querySelector("textarea")!.value).toContain("Dataset coverage");
+  await fill("x".repeat(501));
+  await button("Find more papers");
+  expect(open).toHaveBeenLastCalledWith("");
+  expect(ai.sendMessage).not.toHaveBeenCalled();
+});
+
+it.each(["local", "disabled", "unavailable"])("does not offer chat lookup when the policy is %s", async policy => {
+  if (policy === "unavailable") ai.getSources.mockRejectedValue(new Error("offline"));
+  else ai.getSources.mockResolvedValue({
+    eligibleCount: 2,
+    coverage: { fullTextIndexed: 0, abstractAvailable: 2, metadataOnly: 0, withEmbeddings: 2 },
+    aiDataPolicy: policy === "disabled" ? "DISABLED" : "ALLOW_PERSONAL_AI",
+    externalLookupPolicy: policy === "local" ? "LOCAL_CORPUS_ONLY" : "ALLOW_PUBLIC_INDEX",
+  });
+  await render(<ProjectDiscussionPanel projectId="p" paperCount={2} onAddPapers={vi.fn()} />, "/projects/p?tab=chat&channel=private-ai");
+  expect(container.textContent).not.toContain("Find more papers");
+});
+
 it("keeps separate drafts in team chat and private AI and removes Team AI Room", async () => {
   await render(<ProjectDiscussionPanel projectId="p" paperCount={2} />, "/projects/p?tab=chat&channel=team-ai");
   expect([...container.querySelectorAll('[role="tab"]')].map(item => item.textContent)).toEqual(["Research Team Chat", "Research AI Assistant", "Mentor Conversations"]);

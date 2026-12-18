@@ -109,7 +109,8 @@ export function resolveCrumbs(pathname: string, isItemActive: (to: string) => bo
     const crumbs: Crumb[] = [];
     if (group.label) crumbs.push({ label: group.label });
     const nested = pathname !== item.to && pathname.startsWith(`${item.to}/`);
-    crumbs.push(nested ? { label: item.label, to: item.to } : { label: item.label });
+    const parent = item.to === "/projects" ? "/projects?view=directory" : item.to;
+    crumbs.push(nested ? { label: item.label, to: parent } : { label: item.label });
     return crumbs;
   }
   const extra = EXTRA_CRUMBS.find((entry) => pathMatches(pathname, entry.prefix));

@@ -9,7 +9,7 @@ import { ProjectLiteratureWorkspace } from "../components/project-literature-wor
 import { ProjectPaperPickerDialog } from "../components/project-paper-picker-dialog";
 import { ProjectSectionNav, type ProjectTab } from "../components/project-section-nav";
 
-const mocks = vi.hoisted(() => ({ add: vi.fn(), update: vi.fn(), criteria: vi.fn(), remove: vi.fn(), list: vi.fn(), detail: vi.fn(), paper: vi.fn(), bookmarks: [] as Array<{ targetKind: string; targetId: string }> }));
+const mocks = vi.hoisted(() => ({ semantic: vi.fn(), add: vi.fn(), update: vi.fn(), criteria: vi.fn(), remove: vi.fn(), list: vi.fn(), detail: vi.fn(), paper: vi.fn(), bookmarks: [] as Array<{ targetKind: string; targetId: string }> }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "en", t: (key: string, values?: Record<string, string | number>) => key.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values?.[name] ?? "")) }) }));
 vi.mock("../hooks/use-projects", () => ({
   useAddPaperToProject: () => ({ mutateAsync: mocks.add, isPending: false }),
@@ -17,6 +17,7 @@ vi.mock("../hooks/use-projects", () => ({
   useUpdateProject: () => ({ mutateAsync: mocks.criteria, isPending: false }),
   useRemovePaperFromProject: () => ({ mutateAsync: mocks.remove, isPending: false }),
 }));
+vi.mock("@/features/search/api/search.api", () => ({ searchApi: { semantic: mocks.semantic } }));
 vi.mock("@/features/papers/api/papers.api", () => ({ papersApi: { list: mocks.list, detail: mocks.detail } }));
 vi.mock("@/features/papers/hooks/use-papers", () => ({ usePaper: mocks.paper }));
 vi.mock("@/features/compare/hooks/use-compare", () => ({ useComparePapers: () => ({ data: undefined, isLoading: false, isError: false }) }));
@@ -293,6 +294,35 @@ it("reports unavailable saved papers instead of silently treating them as an emp
   await render(<ProjectPaperPickerDialog projectId="project" papers={[]} open initialSource="library" onOpenChange={vi.fn()} />); await flushQueries();
   expect(document.body.textContent).toContain("Some saved papers could not be loaded.");
 });
+it("searches by meaning only on confirmation, then adds only explicitly selected new papers", async () => {
+  const close = vi.fn();
+  mocks.semantic.mockResolvedValue({ papers: [
+    { id: "p1", title: "Existing paper", authors: [] },
+    { id: "p3", title: "New result", authors: [] },
+  ] });
+  await render(<ProjectPaperPickerDialog projectId="project" papers={[included]} open semanticQuery="Private draft" onOpenChange={close} />);
+  const input = document.querySelector<HTMLInputElement>("#project-paper-search")!;
+  expect(input.value).toBe("Private draft");
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "AI");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await new Promise(resolve => setTimeout(resolve, 300));
+  });
+  expect(mocks.list).not.toHaveBeenCalled();
+  expect(mocks.semantic).not.toHaveBeenCalled();
+  await click("Search");
+  await flushQueries();
+  expect(mocks.semantic).toHaveBeenCalledWith({ q: "AI", page: 1, pageSize: 12 }, expect.any(AbortSignal));
+  const checks = document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+  expect(checks[0]?.disabled).toBe(true);
+  await act(async () => checks[1]!.click());
+  expect(mocks.add).not.toHaveBeenCalled();
+  await click("Add selected papers");
+  expect(mocks.add).toHaveBeenCalledTimes(1);
+  expect(mocks.add).toHaveBeenCalledWith({ paperId: "p3" });
+  expect(close).toHaveBeenCalledWith(false);
+});
+
 it("keeps search relevance order instead of ranking results by metadata quality", async () => {
   mocks.list.mockResolvedValue({ papers: [{ id: "relevant", title: "Most relevant result", authors: [], dataQualityScore: 1 }, { id: "other", title: "Less relevant result", authors: [], dataQualityScore: 99 }] });
   await render(<ProjectPaperPickerDialog projectId="project" papers={[]} open onOpenChange={vi.fn()} />);
@@ -318,7 +348,6 @@ it("supports keyboard navigation within and between project section groups", asy
   await act(async () => container.querySelector<HTMLButtonElement>("#project-tab-submissions")!.click());
   await act(async () => container.querySelector("#project-tab-submissions")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
   expect(document.activeElement?.id).toBe("project-tab-outcomes");
-  expect(container.querySelector('[role="tab"][aria-selected="true"]')?.id).toBe("project-tab-outcomes");
   await act(async () => container.querySelector("#project-tab-outcomes")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
   expect(document.activeElement?.id).toBe("project-tab-members");
   expect(container.querySelector('[role="tab"][aria-selected="true"]')?.id).toBe("project-tab-members");

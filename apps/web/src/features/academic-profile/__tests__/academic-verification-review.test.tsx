@@ -59,9 +59,6 @@ function simulateBackendAssessment(input: AcademicVerificationDecision): Lecture
     if (!a.institutionSourceIds.length) blockers.push({ code: "INSTITUTION_EVIDENCE_REQUIRED" });
     for (const id of a.institutionSourceIds) {
       if (checks.find(c => c.id === id)?.status !== "VALID") blockers.push({ code: "RELIABLE_INSTITUTION_SOURCE_REQUIRED", sourceId: id });
-      if (id === "faculty-url" && mocks.urlTrustStatus === "PENDING_ADMIN_VALIDATION" && !checks.find(c => c.id === id)?.institutionDomainConfirmed) {
-        blockers.push({ code: "INSTITUTION_DOMAIN_UNCONFIRMED", sourceId: id });
-      }
     }
     if (!a.applicantLinked) blockers.push({ code: "APPLICANT_LINK_NOT_ESTABLISHED" });
     if (!a.currentLecturerClaimSupported) blockers.push({ code: "CURRENT_LECTURER_CLAIM_UNSUPPORTED" });
@@ -401,13 +398,13 @@ it("enforces simplified 3-option evidence evaluation, blocks approval when any s
   });
 });
 
-it("confirms an unregistered domain only through explicit sufficient-evidence evaluation and removes it when downgraded", async () => {
+it("reviews an external link without attesting to domain ownership and blocks approval when downgraded", async () => {
   mocks.urlTrustStatus = "PENDING_ADMIN_VALIDATION";
   await render();
   await clickRadioByLabel("Sufficient evidence", container.querySelector('[data-source-evaluation="document"]')!);
   await act(async () => findButton("Next evidence", container)!.click());
   expect(container.querySelector('input[type="checkbox"]')).toBeNull();
-  expect(container.textContent).toContain("Select Sufficient evidence only after checking");
+  expect(container.textContent).toContain("External link. Check the source");
   await clickRadioByLabel("Insufficient evidence", container.querySelector('[data-source-evaluation="faculty-url"]')!);
   await settle();
   expect(findButton("Approve")?.disabled).toBe(true);
@@ -417,8 +414,9 @@ it("confirms an unregistered domain only through explicit sufficient-evidence ev
   await clickRadioByLabel("Confirmed", container.querySelector('[data-verification-question="position"]')!);
   await settle();
   expect(mocks.assess.mock.calls.at(-1)?.[1].evidenceChecks).toEqual(expect.arrayContaining([
-    expect.objectContaining({ id: "faculty-url", status: "VALID", institutionDomainConfirmed: true }),
+    expect.objectContaining({ id: "faculty-url", status: "VALID" }),
   ]));
+  expect(mocks.assess.mock.calls.at(-1)?.[1].evidenceChecks.find((source: { id: string }) => source.id === "faculty-url").institutionDomainConfirmed).toBeUndefined();
   expect(findButton("Approve")?.disabled).toBe(false);
   await act(async () => findButton("Approve")!.click());
   await settle();

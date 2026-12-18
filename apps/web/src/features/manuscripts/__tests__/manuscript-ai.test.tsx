@@ -78,6 +78,45 @@ it("previews original and suggestion without mutation, applying only after accep
   expect(calls.apply).toHaveBeenCalledWith(target, "A clearer academic passage.", "replace", undefined, []);
   expect(host.textContent).toContain("Applied to the editor");
 });
+it("captures a fresh selection without requiring rejection, retaining the proposal if submission fails", async () => {
+  const { host, run, target, capture } = await render();
+  await request(host);
+  const input = { ...run.input, from: 9, original: "passage" };
+  capture.mockReturnValue({ target: { ...target, original: input.original }, input });
+  calls.assist.mockRejectedValueOnce({ response: { status: 409, data: { message: "Source revision changed" } } });
+  await act(async () => button(host, "Ask AI").click());
+  expect(calls.assist).toHaveBeenLastCalledWith("project", "draft", input);
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Select the passage again");
+  expect(host.querySelector(".writing-ai-original")?.textContent).toBe("Original passage");
+  expect(calls.apply).not.toHaveBeenCalled();
+});
+it("retries a temporary status error without submitting a second job", async () => {
+  const { host } = await render();
+  calls.get.mockRejectedValueOnce({ response: { status: 503 } });
+  await act(async () => button(host, "Ask AI").click());
+  for (let i = 0; i < 60 && !host.querySelector(".writing-ai-result"); i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  expect(host.querySelector(".writing-ai-proposed")?.textContent).toBe("A clearer academic passage.");
+  expect(calls.get).toHaveBeenCalledTimes(2);
+  expect(calls.assist).toHaveBeenCalledTimes(1);
+});
+it("stops on denied status access and offers a manual retry", async () => {
+  const { host } = await render();
+  calls.get.mockRejectedValueOnce({ response: { status: 403 } });
+  await act(async () => button(host, "Ask AI").click());
+  for (let i = 0; i < 25 && !button(host, "Try again"); i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+  expect(button(host, "Try again")).toBeDefined();
+  expect(calls.get).toHaveBeenCalledTimes(1);
+  expect(host.textContent).not.toContain("Reading permitted project context");
+});
+it("prevents empty and oversized selections before calling the server", async () => {
+  const { host, capture, run, target } = await render();
+  for (const original of ["   \n", "x".repeat(12001)]) {
+    capture.mockReturnValue({ target, input: { ...run.input, original } });
+    await act(async () => button(host, "Ask AI").click());
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  }
+  expect(calls.assist).not.toHaveBeenCalled();
+});
 it("rejects a proposal without touching collaborative source", async () => {
   const { host } = await render(); await request(host);
   await act(async () => button(host, "Reject suggestion").click());
@@ -105,10 +144,39 @@ it("asks for missing context without displaying an invalid-source error or an Ac
   await act(async () => button(host, "Ask AI").click());
   for (let i = 0; i < 30 && !host.textContent?.includes("Please provide your observed findings."); i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
   expect(host.textContent).toContain("More research context is needed");
+  expect(button(host, "Ask AI").disabled).toBe(false);
   expect(host.querySelector('[role="alert"]')).toBeNull();
   expect(button(host, "Accept suggestion")).toBeUndefined();
   expect(button(host, "New suggestion")).toBeDefined();
   expect(calls.apply).not.toHaveBeenCalled();
+});
+it("fills an editable outline prompt without automatically spending a second request", async () => {
+  const { host, run } = await render();
+  const action = host.querySelector<HTMLSelectElement>("select")!;
+  await act(async () => { action.value = "continue"; action.dispatchEvent(new Event("change", { bubbles: true })); });
+  calls.get.mockResolvedValue({ ...run, input: { ...run.input, action: "continue" }, result: {
+    text: "", needsContext: true, explanation: "In Additional direction, describe your data and how you will analyze it, or ask for an outline.", citations: [], warnings: [],
+  } });
+  await act(async () => button(host, "Ask AI").click());
+  for (let i = 0; i < 30 && !button(host, "Use outline prompt"); i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+  await act(async () => button(host, "Use outline prompt").click());
+  expect(host.querySelector("textarea")!.value).toContain("Draft an outline");
+  expect(calls.assist).toHaveBeenCalledTimes(1);
+  expect(calls.apply).not.toHaveBeenCalled();
+  await act(async () => button(host, "Ask AI").click());
+  expect(calls.assist.mock.calls[1]![2]).toMatchObject({ action: "continue", instruction: expect.stringContaining("Draft an outline") });
+});
+it.each([
+  ["AI returned an incomplete or invalid response. Try a shorter passage.", "Try a shorter passage."],
+  ["untrusted provider details", "Writing assistance failed."],
+])("shows only safe failure hints for %s", async (error, expected) => {
+  const { host, run } = await render();
+  calls.get.mockResolvedValue({ ...run, status: "failed", result: null, error });
+  await act(async () => button(host, "Ask AI").click());
+  for (let i = 0; i < 30 && !host.querySelector('[role="alert"]'); i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain(expected);
+  expect(host.textContent).not.toContain("untrusted provider details");
+  expect(button(host, "Ask AI").disabled).toBe(false);
 });
 it("regenerates the same request and target without recapturing or applying content", async () => {
   const { host, run, capture } = await render(); await request(host);
@@ -212,6 +280,7 @@ it.each(["COMPILED", "WARNINGS"] as const)("shows %s as a compiler check without
   await act(async () => button(host, "Analyze LaTeX errors").click());
   for (let i = 0; i < 30 && !host.textContent?.includes("LaTeX check result"); i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
   expect(host.textContent).toContain("PDF compiled successfully");
+  expect(button(host, "Analyze LaTeX errors").disabled).toBe(false);
   expect(host.textContent).toContain("Checked source revision 20");
   expect(host.textContent).not.toContain("The proposed fix has not been compiled.");
   expect(host.textContent).not.toContain("AI may suggest an incomplete fix.");

@@ -19,6 +19,14 @@ export async function visibleMentorReviewAssignments(tx: Prisma.TransactionClien
   const mentorRequests = new Set(requests.filter(r => r.origin === "MENTOR_GUIDANCE").map(r => r.id));
   const scoped = liveAssignments.filter(a => a.mentorAccessId || a.anonymousCode.startsWith("mentor-") || a.reviewRequestId && mentorRequests.has(a.reviewRequestId));
   if (!scoped.length) return liveAssignments;
+  const scopedIds = new Set(scoped.map(a => a.id));
+  const allowedIds = await liveMentorAssignmentIds(tx, scoped);
+  return liveAssignments.filter(a => !scopedIds.has(a.id) || allowedIds.has(a.id));
+}
+
+async function liveMentorAssignmentIds(
+  tx: Prisma.TransactionClient, scoped: Pick<ReviewerAssignment, "id">[], completedOnly = false,
+) {
   const allowed = await tx.$queryRaw<{ id: string }[]>`SELECT DISTINCT assignment.id
     FROM reviewer_assignments assignment
     JOIN submissions submission ON submission.id=assignment.submission_id
@@ -30,12 +38,58 @@ export async function visibleMentorReviewAssignments(tx: Prisma.TransactionClien
     JOIN mentorship_requests invitation ON invitation.id=access.request_id AND invitation.id=relationship.source_request_id AND invitation.status='ACCEPTED' AND invitation.project_id=project.id AND invitation.mentor_user_id=reviewer.id
     LEFT JOIN review_requests request ON request.id=assignment.review_request_id
     WHERE assignment.id IN (${Prisma.join(scoped.map(a => Prisma.sql`${a.id}::uuid`))}) AND assignment.status IN ('assigned','accepted','completed')
+      ${completedOnly ? Prisma.sql`AND assignment.status='completed' AND request.status='COMPLETED'` : Prisma.empty}
       AND (assignment.review_request_id IS NULL OR (request.origin='MENTOR_GUIDANCE' AND request.submission_id=submission.id AND request.project_id=project.id AND request.artifact_revision_id=assignment.artifact_revision_id
         AND request.status IN ('REQUESTED','ACCEPTED','IN_REVIEW','RESUBMITTED','REVISION_REQUESTED','COMPLETED') AND (request.status<>'REQUESTED' OR request.expires_at IS NULL OR request.expires_at>NOW())))
       AND (assignment.mentor_access_id=access.id OR (assignment.mentor_access_id IS NULL AND 'SUBMISSIONS_VIEW'=ANY(access.permissions)
         AND EXISTS (SELECT 1 FROM mentor_resource_shares share WHERE share.access_id=access.id AND share.project_id=project.id AND share.kind='SUBMISSION' AND share.resource_id=submission.id AND share.revoked_at IS NULL)))`;
-  const scopedIds = new Set(scoped.map(a => a.id)), allowedIds = new Set(allowed.map(a => a.id));
-  return liveAssignments.filter(a => !scopedIds.has(a.id) || allowedIds.has(a.id));
+  return new Set(allowed.map(a => a.id));
+}
+
+/** Match the download policy for a completed delivery: its pinned snapshot
+ * and the versions this same mentor already reviewed under the same grant. */
+export async function mentorComparisonHistory(
+  tx: Prisma.TransactionClient, assignment: ReviewerAssignment, revisionNumber: number,
+) {
+  const empty = { versions: [], reviewIds: [] };
+  if (assignment.status !== "accepted" || !assignment.mentorAccessId || revisionNumber <= 1) return empty;
+  const candidates = await tx.reviewerAssignment.findMany({
+    where: {
+      submissionId: assignment.submissionId, reviewerId: assignment.reviewerId,
+      mentorAccessId: assignment.mentorAccessId, id: { not: assignment.id },
+      status: "completed", reviewRequestId: { not: null }, artifactRevisionId: { not: null },
+    },
+    select: { id: true, artifactRevisionId: true },
+  });
+  if (!candidates.length) return empty;
+  const allowedIds = await liveMentorAssignmentIds(tx, candidates, true);
+  if (!allowedIds.size) return empty;
+  const submitted = await tx.humanReview.findMany({
+    where: {
+      assignmentId: { in: [...allowedIds] }, reviewerId: assignment.reviewerId,
+      submissionId: assignment.submissionId, status: "SUBMITTED",
+    },
+    select: { id: true, revisionId: true },
+  });
+  const revisionIds = new Set(submitted.map(review => review.revisionId));
+  for (const item of candidates) {
+    if (allowedIds.has(item.id) && item.artifactRevisionId) revisionIds.add(item.artifactRevisionId);
+  }
+  const versions = await tx.submissionRevision.findMany({
+    where: {
+      submissionId: assignment.submissionId, revisionNumber: { lt: revisionNumber },
+      id: { in: [...revisionIds] },
+    },
+    orderBy: { revisionNumber: "desc" }, select: { id: true, revisionNumber: true },
+  });
+  const earlier = new Set(versions.map(version => version.id));
+  return { versions, reviewIds: submitted.filter(review => earlier.has(review.revisionId)).map(review => review.id) };
+}
+
+export async function previousMentorDelivery(
+  tx: Prisma.TransactionClient, assignment: ReviewerAssignment, revisionNumber: number,
+) {
+  return (await mentorComparisonHistory(tx, assignment, revisionNumber)).versions[0] ?? null;
 }
 
 /** Existing mentor consent, never project membership or broad manuscript access. */
