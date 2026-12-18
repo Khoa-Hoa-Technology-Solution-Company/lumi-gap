@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import type { SubmittedVersionRevisionItem } from "@trend/shared-types";
 import { scientificIntegrityChecks } from "@trend/shared-types";
 import {
-  AlertCircle,
+  CircleSlash2,
   CheckCircle2,
   ChevronRight,
   Clock,
@@ -103,6 +103,7 @@ interface SubmissionFeedbackPanelProps {
   submissionId?: string;
   projectId?: string;
   versionNumber: number;
+  sentAtLabel?: string;
   threads: VersionMentorThread[];
   activeThread?: VersionMentorThread;
   onSelectMentor: (key: string) => void;
@@ -181,6 +182,7 @@ export function SubmissionFeedbackPanel({
   submissionId,
   projectId,
   versionNumber,
+  sentAtLabel,
   threads,
   activeThread,
   onSelectMentor,
@@ -294,10 +296,10 @@ export function SubmissionFeedbackPanel({
       aria-label={t("Phản hồi từ giảng viên")}
     >
       {/* Panel Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-border/75 bg-muted/20 px-4 py-2.5">
+      <div className="submission-pane-heading flex items-center justify-between gap-2 border-b border-border px-4">
         <div className="flex min-w-0 items-center gap-2">
           <MessageSquare className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-          <h3 className="truncate text-[13px] font-semibold text-foreground">{t("Góp ý của giảng viên")}</h3>
+          <h3 className="truncate text-sm font-semibold text-foreground">{t("Góp ý của giảng viên")}</h3>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <span className="whitespace-nowrap rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
@@ -308,13 +310,13 @@ export function SubmissionFeedbackPanel({
               type="button"
               size="sm"
               variant="ghost"
-              className="hidden h-6 gap-1 px-1.5 text-[11px] text-muted-foreground hover:text-foreground xl:inline-flex"
+              className="hidden h-8 gap-1 px-1.5 text-xs text-muted-foreground hover:text-foreground xl:inline-flex"
               onClick={onToggleExpand}
               title={t(expanded ? "Xem song song" : "Mở rộng góp ý")}
               aria-label={t(expanded ? "Xem song song" : "Mở rộng góp ý")}
             >
               {expanded ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
-              <span>{t(expanded ? "Thu gọn" : "Mở rộng")}</span>
+              <span className="sr-only">{t(expanded ? "Thu gọn" : "Mở rộng")}</span>
             </Button>
           )}
         </div>
@@ -908,13 +910,25 @@ export function SubmissionFeedbackPanel({
             </div>
           </div>
         ) : activeThread?.status.isUnavailable ? (
-          <div className="space-y-2 py-6 text-center" data-testid="feedback-empty-state">
-            <AlertCircle className="mx-auto h-7 w-7 text-muted-foreground/70" aria-hidden="true" />
-            <p className="text-sm font-medium text-foreground">{t(activeThread.status.label)}</p>
-            <p className="text-xs leading-5 text-muted-foreground">
-              {t("Yêu cầu góp ý gửi đến")} {activeThread.reviewerName}{" "}
-              {t("không còn hoạt động. Bạn có thể gửi lại yêu cầu mới khi sẵn sàng.")}
-            </p>
+          <div className="space-y-4" data-testid="feedback-empty-state">
+            <div className="flex items-center gap-3">
+              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
+                <User className="h-[18px] w-[18px]" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <p className="break-words text-sm font-semibold text-foreground">{activeThread.reviewerName}</p>
+                {sentAtLabel && <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">{t("Gửi lúc")} {sentAtLabel}</p>}
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5 rounded-md bg-muted/60 p-3">
+              <CircleSlash2 className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <div className="space-y-1">
+                <p className="text-[13px] font-semibold text-foreground">{t(activeThread.status.label)}</p>
+                {canPrepareRevision && (
+                  <p className="text-pretty text-[13px] leading-5 text-muted-foreground">{t("Bạn có thể gửi yêu cầu góp ý mới khi sẵn sàng.")}</p>
+                )}
+              </div>
+            </div>
           </div>
         ) : activeThread ? (
           <div className="space-y-3 py-3" data-testid="feedback-empty-state">

@@ -25,6 +25,8 @@ vi.mock("@/stores/auth-store", () => ({ useAuthStore: (selector: (state: { user:
 vi.mock("../hooks/use-projects", () => ({
   useProjects: mocks.projects,
   useTrashedProjects: () => ({ data: [], isLoading: false, isError: false, isFetching: false, refetch: vi.fn() }),
+  useRestoreProject: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  usePermanentDeleteProject: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useProject: mocks.project,
   useCreateProject: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useMyProjectInvitations: mocks.invitations,
@@ -75,6 +77,29 @@ it("opens the most recently updated non-archived project without a directory cli
   expect(container.querySelector("aside")).toBe(sidebar);
   await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Back")!.click());
   expect(container.querySelector("output")?.textContent).toBe("/projects/shared");
+});
+
+it("keeps an explicit directory visit on the list even with a saved workspace and filters", async () => {
+  localStorage.setItem("lumigap.lastProject:me", JSON.stringify({ projectId: "owned", tab: "tasks" }));
+  const path = "/projects?view=directory&scope=OWNED&status=ACTIVE";
+  await render(path);
+  expect(container.querySelector("output")?.textContent).toBe(path);
+  expect([...container.querySelectorAll(".project-browser-panel .project-directory-title")].map(link => link.textContent)).toEqual([owned.title]);
+  expect(container.querySelector<HTMLDetailsElement>(".coord-project-picker")?.open).toBe(false);
+  expect(readLastVisitedProject("me")).toEqual({ projectId: "owned", tab: "tasks" });
+});
+
+it("opens empty trash from the switcher after automatically selecting a project", async () => {
+  await render();
+  expect(container.querySelector("output")?.textContent).toBe("/projects/shared");
+  const picker = container.querySelector<HTMLDetailsElement>(".coord-project-picker")!;
+  await act(async () => picker.querySelector("summary")!.click());
+  const trash = picker.querySelector<HTMLAnchorElement>('a[href="/projects?view=trash"]');
+  expect(trash?.textContent).toBe("Trash");
+  await act(async () => trash!.click());
+  expect(container.querySelector("output")?.textContent).toBe("/projects?view=trash");
+  expect(container.querySelector(".project-browser-panel")?.textContent).toContain("No deleted projects");
+  expect(container.querySelector<HTMLDetailsElement>(".coord-project-picker")?.open).toBe(false);
 });
 
 it("shows a lecturer's personal directory and preserves filters without auto-opening a project or picker", async () => {
@@ -199,6 +224,7 @@ it("keeps project navigation functional when collapsed and restores the project 
   const tabs = [...container.querySelectorAll('.coord-nav-tabs [role="tab"]')];
   expect(tabs).toHaveLength(12);
   expect(tabs.map(tab => tab.id)).toContain('project-tab-outcomes');
+  expect(container.querySelector("#project-tab-outcomes")?.getAttribute("aria-label")).toBe("Research Outcomes");
   const papers = container.querySelector<HTMLButtonElement>('#project-tab-papers')!;
   expect(papers.getAttribute('aria-label')).toBe('Literature');
   expect(papers.querySelector('svg')).not.toBeNull();

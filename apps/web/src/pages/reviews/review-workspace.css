@@ -2108,37 +2108,14 @@
   color: #7dd3fc;
 }
 
-.rw-integrity-assisted-strip {
-  padding: 8px 11px;
-  background: hsl(var(--background));
-}
-
-.rw-screening-outcome {
-  border-radius: 9px;
-  border: 1px solid hsl(var(--border));
-  background: hsl(var(--background));
-  padding: 9px 11px;
-}
-
-.rw-screening-outcome[data-tone="attention"] {
-  border-color: rgba(217, 119, 6, 0.4);
-  background: rgba(217, 119, 6, 0.06);
-}
-
-.rw-screening-outcome[data-tone="error"] {
-  border-color: hsl(var(--destructive) / 0.4);
-  background: hsl(var(--destructive) / 0.05);
-}
-
-.rw-screening-outcome[data-tone="running"] {
-  border-color: hsl(var(--primary) / 0.35);
-  background: hsl(var(--primary) / 0.05);
-}
-
 .rw-screening-issues-section {
   padding: 11px 14px;
   border-bottom: 1px solid hsl(var(--border));
   background: rgba(217, 119, 6, 0.035);
+}
+
+.rw-screening-issues-section[data-section="information-gaps"] {
+  background: hsl(var(--muted) / 0.18);
 }
 
 .rw-mentor-assessment-head {
@@ -2148,15 +2125,6 @@
   padding: 11px 14px 9px;
   border-bottom: 1px solid hsl(var(--border) / 0.8);
   background: hsl(var(--muted) / 0.12);
-}
-
-.rw-integrity-assisted-summary {
-  list-style: none;
-  cursor: pointer;
-}
-
-.rw-integrity-assisted-summary::-webkit-details-marker {
-  display: none;
 }
 
 .rw-integrity-status-pill[data-tone="insufficient"] {
@@ -2613,6 +2581,22 @@
   gap: 8px;
 }
 
+.rw-compare-focus-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px;
+  height: 28px;
+  border-radius: 6px;
+  color: hsl(var(--primary));
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.rw-compare-focus-btn:hover {
+  background: hsl(var(--primary) / 0.08);
+}
+
 .rw-compare-toggle-btn {
   display: inline-flex;
   align-items: center;
@@ -2906,8 +2890,22 @@
 }
 
 @media (max-width: 1024px) {
+  .rw-compare-feedback-desktop,
+  .rw-compare-focus-btn {
+    display: none;
+  }
+
   .rw-compare-mobile-tabs {
     display: flex;
+  }
+
+  .rw-compare-mobile-tabs .rw-mobile-tab {
+    min-width: 0;
+    height: auto;
+    min-height: 36px;
+    padding: 4px;
+    white-space: normal;
+    line-height: 1.25;
   }
 
   .rw-compare-body {

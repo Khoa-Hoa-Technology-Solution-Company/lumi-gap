@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ResearchVersion } from "@trend/shared-types";
-import { ArrowLeft, Columns2, Download, FileCode2, FileText, Link2, Lock, Maximize2, MessageSquareText, Minimize2 } from "lucide-react";
+import { ArrowLeft, Download, FileCode2, FileText, Link2, Lock, Maximize2, MessageSquareText, Minimize2 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -54,7 +54,7 @@ export function RevisionCompareView({
   onAssignedViewChange,
   onExitCompare,
 }: RevisionCompareViewProps) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [paneFocus, setPaneFocus] = useState<ComparePaneFocus>("split");
   const [mobileSide, setMobileSide] = useState<"before" | "after" | "feedback">("after");
   const [syncZoomEnabled, setSyncZoomEnabled] = useState(false);
@@ -195,16 +195,22 @@ export function RevisionCompareView({
         <div className="rw-compare-header-controls">
           {selectableBaselines.length > 1 ? (
             <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span className="hidden sm:inline">{t("reviewWorkspace.compare.baselineLabel")}</span>
+              <span>{t("reviewWorkspace.compare.baselineLabel")}</span>
               <select
+                data-testid="compare-version-select"
                 aria-label={t("reviewWorkspace.compare.baselineLabel")}
                 value={before.id}
-                onChange={e => onSelectBaseline(e.target.value)}
+                onChange={e => {
+                  setBeforeJumpRequest(null);
+                  if (paneFocus === "after") setPaneFocus("split");
+                  if (mobileSide !== "feedback") setMobileSide("before");
+                  onSelectBaseline(e.target.value);
+                }}
                 className="h-8 rounded-md border bg-background px-2 text-xs font-medium text-foreground"
               >
                 {selectableBaselines.map(ver => (
                   <option key={ver.id} value={ver.id}>
-                    v{ver.revisionNumber} ({new Date(ver.createdAt).toLocaleDateString()})
+                    v{ver.revisionNumber} · {new Date(ver.createdAt).toLocaleDateString(language)}
                   </option>
                 ))}
               </select>
@@ -254,17 +260,14 @@ export function RevisionCompareView({
           {hasPreviousFeedback ? (
             <button
               type="button"
-              className="rw-compare-toggle-btn"
+              className={displayMode === "sideBySide" ? "rw-compare-toggle-btn rw-compare-feedback-desktop" : "rw-compare-toggle-btn"}
               aria-expanded={feedbackPanelOpen}
               aria-pressed={feedbackPanelOpen}
               data-active={feedbackPanelOpen ? "true" : undefined}
               data-testid="compare-previous-feedback-toggle"
               onClick={() => {
-                setFeedbackPanelOpen(open => {
-                  const next = !open;
-                  if (!next && mobileSide === "feedback") setMobileSide("after");
-                  return next;
-                });
+                setFeedbackPanelOpen(!feedbackPanelOpen);
+                setMobileSide(feedbackPanelOpen ? "before" : "feedback");
               }}
             >
               <MessageSquareText size={12} aria-hidden="true" />
@@ -275,18 +278,6 @@ export function RevisionCompareView({
             </button>
           ) : null}
 
-          {displayMode === "sideBySide" && paneFocus !== "split" ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="hidden h-8 gap-1.5 text-xs lg:inline-flex"
-              onClick={() => setPaneFocus("split")}
-            >
-              <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>50 / 50</span>
-            </Button>
-          ) : null}
         </div>
       </header>
 
@@ -350,7 +341,7 @@ export function RevisionCompareView({
               aria-selected={mobileSide === "before"}
               className="rw-mobile-tab"
               data-active={mobileSide === "before" ? "true" : undefined}
-              onClick={() => setMobileSide("before")}
+              onClick={() => { setMobileSide("before"); setPaneFocus("split"); }}
             >
               <span>
                 v{before.revisionNumber} · {t("reviewWorkspace.compare.beforeShort")}
@@ -362,7 +353,7 @@ export function RevisionCompareView({
               aria-selected={mobileSide === "after"}
               className="rw-mobile-tab"
               data-active={mobileSide === "after" ? "true" : undefined}
-              onClick={() => setMobileSide("after")}
+              onClick={() => { setMobileSide("after"); setPaneFocus("split"); }}
             >
               <span>
                 v{after.revisionNumber} · {t("reviewWorkspace.compare.afterShort")}
@@ -381,7 +372,7 @@ export function RevisionCompareView({
                 }}
               >
                 <MessageSquareText size={13} aria-hidden="true" />
-                <span>{t("reviewWorkspace.compare.previousFeedback.button")}</span>
+                <span>{t("reviewWorkspace.compare.feedbackTab")}</span>
               </button>
             ) : null}
           </div>
@@ -422,20 +413,11 @@ export function RevisionCompareView({
                   ) : null}
                   <button
                     type="button"
-                    className="rw-pdf-btn hidden lg:inline-flex"
-                    title={
-                      paneFocus === "before"
-                        ? t("reviewWorkspace.compare.restoreSplit")
-                        : t("reviewWorkspace.compare.expandPane")
-                    }
-                    aria-label={
-                      paneFocus === "before"
-                        ? t("reviewWorkspace.compare.restoreSplit")
-                        : t("reviewWorkspace.compare.expandPane")
-                    }
+                    className="rw-compare-focus-btn"
                     onClick={() => setPaneFocus(prev => (prev === "before" ? "split" : "before"))}
                   >
                     {paneFocus === "before" ? <Minimize2 size={13} aria-hidden="true" /> : <Maximize2 size={13} aria-hidden="true" />}
+                    <span>{paneFocus === "before" ? t("reviewWorkspace.compare.showBoth") : t("reviewWorkspace.compare.onlyVersion", { version: before.revisionNumber })}</span>
                   </button>
                 </div>
               </div>
@@ -485,20 +467,11 @@ export function RevisionCompareView({
                   ) : null}
                   <button
                     type="button"
-                    className="rw-pdf-btn hidden lg:inline-flex"
-                    title={
-                      paneFocus === "after"
-                        ? t("reviewWorkspace.compare.restoreSplit")
-                        : t("reviewWorkspace.compare.expandPane")
-                    }
-                    aria-label={
-                      paneFocus === "after"
-                        ? t("reviewWorkspace.compare.restoreSplit")
-                        : t("reviewWorkspace.compare.expandPane")
-                    }
+                    className="rw-compare-focus-btn"
                     onClick={() => setPaneFocus(prev => (prev === "after" ? "split" : "after"))}
                   >
                     {paneFocus === "after" ? <Minimize2 size={13} aria-hidden="true" /> : <Maximize2 size={13} aria-hidden="true" />}
+                    <span>{paneFocus === "after" ? t("reviewWorkspace.compare.showBoth") : t("reviewWorkspace.compare.onlyVersion", { version: after.revisionNumber })}</span>
                   </button>
                 </div>
               </div>
@@ -540,7 +513,11 @@ export function RevisionCompareView({
             setFeedbackPanelOpen(false);
             if (mobileSide === "feedback") setMobileSide("after");
           }}
-          onSelectBaseline={onSelectBaseline}
+          onSelectBaseline={revisionId => {
+            setBeforeJumpRequest(null);
+            if (paneFocus === "after") setPaneFocus("split");
+            onSelectBaseline(revisionId);
+          }}
           onJumpToReviewedPage={handleJumpToReviewedPage}
         />
       ) : null}

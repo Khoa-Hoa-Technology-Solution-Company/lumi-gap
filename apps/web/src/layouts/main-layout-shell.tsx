@@ -1,13 +1,15 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ChevronRight, Coins, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react";
+import { ArrowLeft, ChevronRight, Coins, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react";
 import logoImage from "@/assets/logo.png";
 import logoDarkImage from "@/assets/logo-dark.png";
 import iconImage from "@/assets/icon.png";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { prefetchRouteChunk } from "@/routes/route-prefetch";
-import { APP_NAV_GROUPS, resolveCrumbs } from "@/components/layout/app-shell/nav-config";
+import { APP_NAV_GROUPS, resolveCrumbs, type Crumb } from "@/components/layout/app-shell/nav-config";
+import { Button } from "@/components/ui/button";
+import { publicPortfolioPath } from "@/features/projects/utils/project-workspace-navigation";
 import { SidebarBrand, SidebarLink, SidebarSection } from "@/components/layout/app-shell/sidebar";
 import { LanguageSwitcher, useI18n } from "@/i18n";
 import { formatNumber } from "@/utils";
@@ -144,11 +146,43 @@ export function MobileNavDrawer({ isItemActive, onClose, footer }: { isItemActiv
   );
 }
 
+export function GuestProjectHeader() {
+  const { state } = useLocation();
+  const source = publicPortfolioPath(state?.fromPortfolio);
+  const { t, language } = useI18n();
+  return (
+    <header className="shrink-0 border-b border-border px-2 min-[360px]:px-4 sm:px-6">
+      <div className="project-content-frame flex h-14 items-center gap-1 min-[360px]:gap-2 sm:gap-5" data-content-layout="contained">
+        <Link to="/" aria-label="LumiGap" className="shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <img src={iconImage} alt="" className="size-8 sm:hidden" />
+          <img src={logoImage} alt="" className="hidden h-7 sm:block dark:sm:hidden" />
+          <img src={logoDarkImage} alt="" className="hidden h-7 dark:sm:block" />
+        </Link>
+        {source && (
+          <Link to={source} data-no-i18n className="inline-flex min-h-10 items-center gap-1.5 rounded-md text-[13px] font-medium text-foreground-2 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <ArrowLeft className="size-4 shrink-0" aria-hidden />
+            {language === "vi" ? "Quay lại hồ sơ" : "Back to profile"}
+          </Link>
+        )}
+        <div className="ml-auto flex shrink-0 items-center sm:gap-1">
+          <div className="hidden sm:block"><LanguageSwitcher /></div>
+          <ThemeToggle />
+          <Button variant="ghost" size="sm" className="px-2 sm:px-3" asChild><Link to="/login">{t("Sign in")}</Link></Button>
+          <Button size="sm" className="hidden sm:inline-flex" asChild><Link to="/register">{t("Sign up")}</Link></Button>
+        </div>
+      </div>
+    </header>
+  );
+}
+
 /** "Group / Page" trail for the top bar. */
 export function TopbarBreadcrumb({ isItemActive }: { isItemActive: (to: string) => boolean }) {
   const { pathname } = useLocation();
+  return <BreadcrumbTrail crumbs={resolveCrumbs(pathname, isItemActive)} />;
+}
+
+function BreadcrumbTrail({ crumbs }: { crumbs: Crumb[] }) {
   const { t } = useI18n();
-  const crumbs = resolveCrumbs(pathname, isItemActive);
   if (crumbs.length === 0) return null;
   return (
     <nav aria-label={t("Breadcrumb")} className="hidden min-w-0 items-center gap-1.5 text-[13px] sm:flex">

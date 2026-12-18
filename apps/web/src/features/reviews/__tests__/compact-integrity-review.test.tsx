@@ -13,6 +13,7 @@ import { computeRubricReadiness } from "@/features/reviews/review-readiness";
 import { ReviewWorkspacePage } from "@/pages/reviews/review-workspace";
 
 const mocks = vi.hoisted(() => ({
+  runIntegrityTools: vi.fn(),
   save: vi.fn(),
   submit: vi.fn(),
   workspace: null as any,
@@ -48,6 +49,9 @@ vi.mock("@/features/reviews/components/assigned-revision-reader", () => ({
     }, []);
     return <div data-testid="pdf-reader">PDF Reader</div>;
   },
+}));
+vi.mock("@/features/reviews/api/reviews.api", () => ({
+  reviewsApi: { runIntegrityTools: mocks.runIntegrityTools },
 }));
 vi.mock("@/features/reviews", () => ({
   useReviewWorkspace: () => ({ data: mocks.workspace, isLoading: false, error: null, refetch: vi.fn() }),
@@ -198,6 +202,30 @@ describe("Compact Research Integrity & Ethics Review (INT/SCORE/SUB/SEC/STATE/UI
     expect(host.querySelector('#integrity-row-ethics [data-choice="na"]')).not.toBeNull();
   });
 
+  it.each(["NOT_RUN", "COMPLETED", "FAILED"])("requests only AI from the workspace for %s", async status => {
+    mocks.runIntegrityTools.mockResolvedValue({ toolErrors: {} });
+    mocks.workspace = makeIntegrityWorkspace({
+      integrityTools: {
+        revisionId: "rev-int", revisionNumber: 1, reviewScopeMode: "FULL", canRunChecks: true, aiJobStatus: status,
+        tools: [
+          { toolId: "references", status: "NOT_RUN", canRun: true },
+          { toolId: "ai_assistant", status, canRun: true },
+        ],
+      },
+    });
+    await mountWorkspace();
+    await act(async () => host.querySelectorAll<HTMLButtonElement>(".rw-subnav [role='tab']")[1]!.click());
+    expect(mocks.runIntegrityTools).not.toHaveBeenCalled();
+    const run = host.querySelector<HTMLButtonElement>('[data-section="screening-results"] button')!;
+    await act(async () => run.click());
+    expect(mocks.runIntegrityTools).toHaveBeenCalledTimes(1);
+    expect(mocks.runIntegrityTools).toHaveBeenCalledWith("assign-int", {
+      tools: ["ai_assistant"], forceRerun: status !== "NOT_RUN",
+    });
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(mocks.submit).not.toHaveBeenCalled();
+  });
+
   it("hides Integrity tab when review policy does not require scientific integrity", async () => {
     mocks.workspace = makeIntegrityWorkspace({
       templateVersion: { versionNumber: 1, reviewMode: "RUBRIC_ASSESSMENT", guidelines: ["Custom seminar rubric"] },
@@ -206,6 +234,56 @@ describe("Compact Research Integrity & Ethics Review (INT/SCORE/SUB/SEC/STATE/UI
     const tabs = [...host.querySelectorAll<HTMLButtonElement>(".rw-subnav [role='tab']")];
     expect(tabs).toHaveLength(2);
     expect(host.textContent).not.toContain("reviewWorkspace.subTab.integrity");
+  });
+
+  it("saves an edited AI explanation inline, retries failures and leaves submission and clarification separate", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.workspace = makeIntegrityWorkspace({
+        integrityTools: {
+          tools: [], aiJobStatus: "COMPLETED", reviewScopeMode: "FULL",
+          aiSuggestions: [{
+            id: "outline", criterionKey: "sources", category: "INSUFFICIENT_EVIDENCE",
+            title: "Bản thảo đang ở dạng dàn ý", rationale: "Chỉ có đề mục.",
+            suggestedStatus: "INSUFFICIENT_EVIDENCE", suggestedExplanation: "Cần bổ sung nội dung từng phần.",
+          }],
+        },
+      });
+      await mountWorkspace();
+      await act(async () => host.querySelectorAll<HTMLButtonElement>(".rw-subnav [role='tab']")[1]!.click());
+      await act(async () => host.querySelector<HTMLButtonElement>("#integrity-row-sources .rw-integrity-title-btn")!.click());
+      const detail = host.querySelector("#integrity-detail-sources")!;
+      const apply = [...detail.querySelectorAll("button")].find(b => b.textContent?.includes("Áp dụng đề xuất"))!;
+      await act(async () => apply.click());
+      const note = detail.querySelector<HTMLTextAreaElement>("#integrity-note-sources")!;
+      const save = detail.querySelector<HTMLButtonElement>("[data-draft-state] button")!;
+      expect(note.value).toBe("Cần bổ sung nội dung từng phần.");
+      expect(save.textContent).toContain("Lưu nhận định");
+      expect(save.disabled).toBe(false);
+      const edited = "Cần bổ sung nguồn cho số liệu ở phần kết quả.";
+      await setTextarea(note, edited);
+      mocks.save.mockRejectedValueOnce(new Error("offline"));
+      await act(async () => save.click());
+      expect(save.textContent).toContain("Thử lưu lại");
+      expect(note.value).toBe(edited);
+      await act(async () => save.click());
+      expect(mocks.save).toHaveBeenLastCalledWith(expect.objectContaining({
+        integrityChecks: { sources: { status: "INSUFFICIENT_EVIDENCE", note: edited } },
+        requiredRevisions: [],
+      }));
+      expect(detail.querySelector('[data-draft-state="saved"]')?.textContent).toContain("reviewWorkspace.draftSaved");
+      expect(save.disabled).toBe(true);
+      await act(async () => { vi.advanceTimersByTime(2000); });
+      expect(mocks.save).toHaveBeenCalledTimes(2);
+      await setTextarea(note, edited + " Nêu rõ năm công bố.");
+      expect(save.disabled).toBe(false);
+      await act(async () => { vi.advanceTimersByTime(1200); });
+      expect(mocks.save).toHaveBeenCalledTimes(3);
+      expect(save.disabled).toBe(true);
+      expect(mocks.submit).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("handles CHECKED, CONCERN note validation, stale-note stripping on status change, scoped evidence, and concern-to-revision creation without changing weighted score (INT-02..09, SCORE-01..04, SEC-01..07)", async () => {

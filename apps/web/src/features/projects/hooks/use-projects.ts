@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { projectsApi } from "../api/projects.api";
+import { projectDetailKey } from "../utils/project-workspace-navigation";
 import { useAuthStore } from "@/stores/auth-store";
 import type {
   CreateProjectRequest,
@@ -28,6 +29,7 @@ function refreshProject(client: QueryClient, id: string) {
 function refreshProjectLiterature(client: QueryClient, id: string) {
   return Promise.all([
     refreshProject(client, id),
+    client.invalidateQueries({ queryKey: ["project-chat-sources", id] }),
     client.invalidateQueries({ queryKey: ["gaps"] }),
   ]);
 }
@@ -53,7 +55,7 @@ export function useProjects(options?: { enabled?: boolean }) {
 export function useProject(id: string | undefined, preview?: "public") {
   const actorId = useAuthStore(s => s.user?.id ?? "guest");
   return useQuery({
-    queryKey: preview ? ["project", actorId, id, preview] : ["project", actorId, id],
+    queryKey: projectDetailKey(actorId, id, preview),
     queryFn: () => projectsApi.detail(id!, preview),
     staleTime: 0,
     refetchOnMount: "always",

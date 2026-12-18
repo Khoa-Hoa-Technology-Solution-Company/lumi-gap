@@ -17,7 +17,7 @@ import { normalizeEmail } from "../identity/identity-foundation.rules.js";
 import { createOpaqueToken, hashOpaqueToken } from "../auth/token.service.js";
 import { hydrateReviewTemplateSummary, hydrateReviewTemplateVersion } from "./review-template.service.js";
 import { ACTIVE_REVIEW_REQUEST_STATUSES } from "./review.constants.js";
-import { assertMentorReviewAccess, acceptedMentorReviewPolicy, isMentorReviewAssignment, visibleMentorReviewAssignments } from "./mentor-review-access.js";
+import { assertMentorReviewAccess, acceptedMentorReviewPolicy, isMentorReviewAssignment, previousMentorDelivery, visibleMentorReviewAssignments } from "./mentor-review-access.js";
 import { mentorReviewScopeView, reviewDocumentView } from "../submissions/mentor-review-artifact.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import {
@@ -575,6 +575,10 @@ export const reviewRequestService = {
     const activeDraft = reviewDetails.find(r => r.status === "DRAFT" && r.revisionId === request.artifactRevisionId);
     const draftResponseCount = activeDraft?.responses.length ?? 0;
     const submittedRoundCount = reviewDetails.filter(r => r.status === "SUBMITTED").length;
+    const previousDelivery = canWork && request.origin === "MENTOR_GUIDANCE" && assignment.status === "accepted"
+      && !reviews.some(review => review.status === "SUBMITTED" && review.revisionId !== revision.id)
+      ? await previousMentorDelivery(prisma, assignment, revision.revisionNumber)
+      : null;
     const mandatoryProjectTemplate = request.origin !== "MENTOR_GUIDANCE" && templateVersion?.templateSource === "PROJECT";
     const canChangeTemplate = Boolean(
       !request.formalReviewRequired &&
@@ -588,6 +592,7 @@ export const reviewRequestService = {
     return {
       ...base,
       canRespond,
+      ...(previousDelivery ? { previousDelivery } : {}),
       templateVersion: request.status === "COMPLETED" && reviewDetails.at(-1)?.feedbackOnly ? undefined : templateVersion,
       templateSelection: {
         canChangeTemplate,

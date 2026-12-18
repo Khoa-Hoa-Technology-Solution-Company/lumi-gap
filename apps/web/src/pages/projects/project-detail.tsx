@@ -117,7 +117,7 @@ export function ProjectDetailPage() {
   };
   const [autoOpenGap, setAutoOpenGap] = useState(false);
   const [paperPickerOpen, setPaperPickerOpen] = useState(false);
-  const [paperPickerSource, setPaperPickerSource] = useState<PaperPickerSource>("search");
+  const [paperPickerSource, setPaperPickerSource] = useState<PaperPickerSource | { semanticQuery: string }>("search");
   const [manuscriptDraft, setManuscriptDraft] = useState<ManuscriptCreationDraft>();
   const isQuickChatOpen = useQuickChatStore((s) => s.isOpen && s.activeProjectId === project?._id);
   const canAccessChat = Boolean(project && !project.isPublicSummary && project.accessRole);
@@ -142,17 +142,17 @@ export function ProjectDetailPage() {
     return (
       <div className="project-workspace">
         <div className="project-page-width">
-          <Link to="/projects" className="project-breadcrumb hover:text-primary">{t("Back to projects")}</Link>
+          {currentUser && <Link to="/projects" className="project-breadcrumb hover:text-primary">{t("Back to projects")}</Link>}
           <div className="border-y py-12 text-center text-muted-foreground space-y-3" role="status">
             <p>{isError && !unavailable ? t("The project could not be loaded. Refresh and try again.") : t("Project not found or you do not have access.")}</p>
-            {unavailable ? (
+            {unavailable && currentUser ? (
               <p className="text-xs max-w-md mx-auto">
                 {t("If you previously participated in this project, your recorded contributions and authorship items remain accessible in your personal contribution history.")}
               </p>
             ) : null}
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
               {isError && !unavailable ? <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>{t("Try again")}</Button> : null}
-              {unavailable ? (
+              {unavailable && currentUser ? (
                 <Button asChild variant="outline" size="sm">
                   <Link to={`/profile?tab=contributions&contributionProjectId=${encodeURIComponent(id ?? "")}`}>{t("View personal contribution history")}</Link>
                 </Button>
@@ -165,20 +165,23 @@ export function ProjectDetailPage() {
   }
 
   if (project.isPublicSummary) {
+    if (!currentUser) {
+      return <div className="px-4 sm:px-6"><PublicProjectView project={project} guest /></div>;
+    }
     return (
-      <div className="project-workspace">
-        {publicPreview && currentUser && (
-          <div className="border-b border-border bg-muted/40" data-no-i18n>
-            <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs sm:px-6">
+      <div className="project-workspace min-w-0 flex-1 overflow-y-auto bg-card max-[899px]:min-h-[calc(100dvh-var(--app-header-height))]">
+        {publicPreview && (
+          <div className="border-b border-border bg-surface-2 px-4 sm:px-6" data-no-i18n>
+            <div className="project-content-frame flex flex-wrap items-center justify-between gap-3 py-2.5 text-[13px]" data-content-layout="contained">
               <div className="flex items-center gap-2 text-foreground">
                 <Eye className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                 <span>
                   {language === "vi"
-                    ? "Bạn đang xem trước trang công khai của dự án — các tài liệu nội bộ vẫn được giữ riêng tư."
-                    : "You are previewing the public project page — internal workspace records remain private."}
+                    ? "Bạn đang xem dự án như khách truy cập. Tài liệu nội bộ được giữ riêng tư."
+                    : "You’re viewing this project as a visitor. Internal documents remain private."}
                 </span>
               </div>
-              <Button asChild variant="outline" size="sm" className="h-7 gap-1.5 text-xs">
+              <Button asChild variant="outline" size="sm" className="gap-1.5">
                 <Link to={"/projects/" + project._id}>
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{language === "vi" ? "Quay lại dự án" : t("Back to project")}</span>
@@ -187,7 +190,7 @@ export function ProjectDetailPage() {
             </div>
           </div>
         )}
-        <div className="project-page-width px-4 sm:px-6">
+        <div className="px-4 sm:px-6">
           <PublicProjectView project={project} />
         </div>
       </div>
@@ -226,7 +229,7 @@ export function ProjectDetailPage() {
                   return [
                     ...base,
                     { label: activeSectionLabel, href: `/projects/${project._id}?tab=submissions` },
-                    { label: "Chi tiết bản thảo", active: true },
+                    { label: t("Chi tiết bản thảo"), active: true },
                   ];
                 }
                 return [
@@ -349,7 +352,10 @@ export function ProjectDetailPage() {
                           projectId={project._id}
                           paperCount={project.papers?.length || 0}
                           ownerId={project.ownerId}
-                          onAddPapers={() => { if (project.status !== "ARCHIVED") { setPaperPickerSource("search"); setPaperPickerOpen(true); } }}
+                          onAddPapers={project.status === "ARCHIVED" || project.status === "COMPLETED" || !project.accessRole ? undefined : semanticQuery => {
+                            setPaperPickerSource(semanticQuery === undefined ? "search" : { semanticQuery });
+                            setPaperPickerOpen(true);
+                          }}
                         />} />
                       </section>
                     )}
@@ -363,12 +369,16 @@ export function ProjectDetailPage() {
             {paperPickerOpen ? (
               <Suspense fallback={null}>
                 <ProjectPaperPickerDialog
-                  initialSource={paperPickerSource}
+                  initialSource={typeof paperPickerSource === "string" ? paperPickerSource : "search"}
+                  semanticQuery={typeof paperPickerSource === "string" ? undefined : paperPickerSource.semanticQuery}
                   readOnly={project.status === "ARCHIVED" || !project.accessRole}
                   projectId={project._id}
                   papers={project.papers ?? []}
                   open={paperPickerOpen}
-                  onOpenChange={setPaperPickerOpen}
+                  onOpenChange={open => {
+                    setPaperPickerOpen(open);
+                    if (!open) setPaperPickerSource("search");
+                  }}
                 />
               </Suspense>
             ) : null}

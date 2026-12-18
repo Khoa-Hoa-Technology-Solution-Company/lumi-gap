@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MainLayout } from "../MainLayout";
+import { useAuthStore } from "@/stores/auth-store";
 
 vi.mock("@/i18n", () => ({
   useI18n: () => ({ t: (key: string) => key, language: "en" }),
@@ -87,6 +88,44 @@ describe("Sidebar navigation", () => {
     const crumbs = container.querySelector("header nav[aria-label='Breadcrumb']")!;
     expect(crumbs.textContent).toBe("ExploreTrends");
     expect(crumbs.querySelector("[aria-current='page']")!.textContent).toBe("Trends");
+  });
+
+  it.each(["/u/member?tab=portfolio", "/academics/mentor?tab=portfolio#results"])(
+    "returns guests to the exact portfolio at %s without workspace controls", async source => {
+      await act(async () => root.render(
+        <MemoryRouter initialEntries={[{ pathname: "/projects/study", search: "?preview=public", hash: "#research-outputs", state: { fromPortfolio: source } }]}>
+          <Routes><Route element={<MainLayout />}><Route path="*" element={<Where />} /></Route></Routes>
+        </MemoryRouter>,
+      ));
+      expect(container.querySelector("#app-sidebar, [aria-label='Breadcrumb'], [aria-label='Toggle Menu']")).toBeNull();
+      const link = container.querySelector<HTMLAnchorElement>(`header a[href="${source}"]`)!;
+      expect(link.textContent).toBe("Back to profile");
+      await act(async () => link.click());
+      expect(where()).toBe(source.split("?")[0]);
+    },
+  );
+
+  it.each([undefined, "//outside.example", "/u/..", "/u/%2e%2e", "/projects", "/u/someone/activity"])(
+    "keeps direct guest visits public without guessing a return profile for %s", async source => {
+      await act(async () => root.render(
+        <MemoryRouter initialEntries={[{ pathname: "/projects/study", state: { fromPortfolio: source } }]}>
+          <Routes><Route element={<MainLayout />}><Route path="*" element={<Where />} /></Route></Routes>
+        </MemoryRouter>,
+      ));
+      expect(container.querySelector("#app-sidebar")).toBeNull();
+      expect(Array.from(container.querySelectorAll("header a"), a => a.getAttribute("href"))).toEqual(["/", "/login", "/register"]);
+    },
+  );
+
+  it("retains the workspace for signed-in public previews", async () => {
+    useAuthStore.setState({ tokens: { accessToken: "fixture", refreshToken: "fixture", accessTokenExpiresAt: new Date(Date.now() + 60_000).toISOString() } });
+    try {
+      await render("/projects/study?preview=public");
+      expect(sidebarNav()).not.toBeNull();
+      expect(container.querySelector("header nav[aria-label='Breadcrumb']")).not.toBeNull();
+    } finally {
+      act(() => useAuthStore.getState().clear());
+    }
   });
 
   it("the mobile drawer lists both community items with descriptions, and navigating closes it", async () => {

@@ -1,0 +1,32 @@
+.public-project-body {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+
+@container project-content (min-width: 900px) {
+  .public-project-body:has(> .public-project-team) {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    grid-template-rows: auto 1fr;
+    column-gap: 36px;
+  }
+
+  .public-project-team {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+/* A short project may already fit on screen when a portfolio link opens. */
+.public-project-body section[data-linked] > h2 {
+  border-inline-start: 3px solid hsl(var(--primary));
+  padding: 8px 12px;
+  background: hsl(var(--primary-soft));
+  color: hsl(var(--primary));
+}
+
+.public-project-body section[data-linked] > h2 > svg {
+  color: currentColor;
+}

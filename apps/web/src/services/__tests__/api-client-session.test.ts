@@ -23,8 +23,58 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 const rotated = { accessToken: "rotated-access", refreshToken: "rotated-refresh" } as AuthTokens;
+function expireAccess() {
+  useAuthStore.getState().setTokens({ ...useAuthStore.getState().tokens!, accessTokenExpiresAt: new Date(Date.now() - 1000).toISOString() });
+}
 beforeEach(() => signIn());
 afterEach(() => { vi.restoreAllMocks(); useAuthStore.getState().clear(); });
+
+it("refreshes once before sending /auth/me and verification queries after an idle period", async () => {
+  expireAccess();
+  const refresh = vi.spyOn(axios, "post").mockResolvedValue({ data: { data: rotated } });
+  const adapter = vi.fn(async config => {
+    expect(config.headers.Authorization).toBe("Bearer rotated-access");
+    return ok(config);
+  });
+  await Promise.all([api.get("/auth/me", { adapter }), api.get("/academic-profiles/me/verification-status", { adapter })]);
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(adapter).toHaveBeenCalledTimes(2);
+});
+
+it("does not rotate a valid token or the refresh token being logged out", async () => {
+  const refresh = vi.spyOn(axios, "post");
+  const adapter = vi.fn(async config => ok(config));
+  useAuthStore.getState().setTokens({ ...useAuthStore.getState().tokens!, accessTokenExpiresAt: new Date(Date.now() + 60000).toISOString() });
+  await api.get("/auth/me", { adapter });
+  expireAccess();
+  await api.post("/auth/logout", { refreshToken: "first-refresh" }, { adapter });
+  expect(refresh).not.toHaveBeenCalled();
+});
+
+it("cancels the waiting request if the user switches accounts during proactive refresh", async () => {
+  expireAccess();
+  const response = deferred<Awaited<ReturnType<typeof axios.post>>>();
+  const refresh = vi.spyOn(axios, "post").mockReturnValue(response.promise);
+  const adapter = vi.fn();
+  const request = api.get("/auth/me", { adapter }).catch(error => error);
+  await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  signIn("second");
+  response.resolve({ data: { data: rotated } } as Awaited<ReturnType<typeof axios.post>>);
+  expect(axios.isCancel(await request)).toBe(true);
+  expect(adapter).not.toHaveBeenCalled();
+  expect(useAuthStore.getState().tokens?.accessToken).toBe("second-access");
+});
+
+it.each([401, 503])("prevents sending expired credentials when refresh returns %s", async status => {
+  expireAccess();
+  const adapter = vi.fn();
+  const config = {} as InternalAxiosRequestConfig;
+  vi.spyOn(axios, "post").mockRejectedValue(new AxiosError("Refresh failed", undefined, config, undefined,
+    { status, statusText: "Refresh failed", headers: {}, config, data: {} }));
+  await expect(api.get("/auth/me", { adapter })).rejects.toThrow();
+  expect(adapter).not.toHaveBeenCalled();
+  expect(useAuthStore.getState().user?.id).toBe(status === 401 ? undefined : "first");
+});
 
 it.each(["logout", "switch account", "sign in again"])("ignores a delayed successful refresh after %s", async action => {
   const response = deferred<Awaited<ReturnType<typeof axios.post>>>();

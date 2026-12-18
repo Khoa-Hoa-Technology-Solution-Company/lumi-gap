@@ -11,6 +11,10 @@ describe("compiler-backed repair checks", () => {
   it("uses only the final compiler pass, not warnings resolved by subsequent passes", () => {
     expect(compiledManuscriptRepair(compiled, 8)).toMatchObject({ text: "", warnings: [], repair: { outcome: "COMPILED", sourceVersion: 8 } });
   });
+  it("does not replace explicit repair instructions with a successful build report", () => {
+    expect(compiledManuscriptRepair(compiled, 8, "Check the misplaced abstract")).toBeNull();
+    expect(compiledManuscriptRepair(compiled, 8, "  ")?.repair?.outcome).toBe("COMPILED");
+  });
   it("reports remaining warnings as nonblocking and offers no source replacement", () => {
     const check = compiledManuscriptRepair({ ...compiled, diagnostics: compiled.diagnostics + "\nLaTeX Warning: Reference `missing' undefined.\nOverfull \\hbox (2pt too wide)\nLaTeX Font Warning: Some font shapes were not available." }, 8);
     expect(check).toMatchObject({ text: "", repair: { outcome: "WARNINGS" } });
@@ -28,6 +32,17 @@ describe("manuscript AI output boundary", () => {
     const question = { text: "", explanation: "Please provide the observed findings before writing the results.", citations: [], needsContext: true };
     expect(validateManuscriptAiOutput(question, [], [], "continue")).toMatchObject({ text: "", needsContext: true, citations: [] });
     expect(() => validateManuscriptAiOutput({ ...question, text: "Invented findings" }, [], [], "continue")).toThrow();
+  });
+  it("starts continued prose on a visible line after a LaTeX template comment", () => {
+    const original = "\\section{Methodology}\n% Write your research here.";
+    const scope = { fullSource: original + "\n", from: 0, to: original.length, paths: [] };
+    const output = { text: "Study design", explanation: "Outline", citations: [] };
+    for (const text of ["Study design", "\nStudy design"]) {
+      expect(validateManuscriptAiOutput({ ...output, text }, [], [], "continue", original, scope).text).toBe("\nStudy design");
+    }
+    expect(() => validateManuscriptAiOutput({ ...output, text: "\\write18{bad}" }, [], [], "continue", original, scope)).toThrow();
+    const prose = "Progress: 50\\%";
+    expect(validateManuscriptAiOutput(output, [], [], "continue", prose, { ...scope, fullSource: prose, to: prose.length }).text).toBe(output.text);
   });
   it("resolves references from canonical metadata and labels unreviewed support", () => {
     const output = validateManuscriptAiOutput(result, [source], [source.citationKey], "improve");

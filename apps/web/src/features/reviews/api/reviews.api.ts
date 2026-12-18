@@ -137,6 +137,7 @@ export interface ReviewWorkspace {
   projectTitle?: string;
   delivery?: { sentAt: string; authors: string[] };
   comparisonVersions?: import("@trend/shared-types").ResearchVersion[];
+  comparisonFeedbackCount?: number;
   assignment: ReviewAssignmentSummary;
   request?: { id: string; origin?: string; status: ReviewRequestStatus; message?: string; dueAt?: string; formalReviewRequired?: boolean; templateVersionId?: string | null };
   review?: {
@@ -165,6 +166,7 @@ export interface ReviewWorkspace {
 }
 
 export interface ReviewRequestDetail extends ReviewCenterItem {
+  previousDelivery?: { id: string; revisionNumber: number };
   canRespond?: boolean;
   templateVersion?: ReviewTemplateVersionDetail;
   templateSelection?: ReviewTemplateSelectionState;

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ManuscriptAiAdoptedEvidence, ManuscriptAiInput, ManuscriptAiResult, ManuscriptAiRun, ManuscriptReference, ManuscriptCompilation } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
+import { logger } from "../../infrastructure/logger.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { aiJobsQueue } from "../../infrastructure/queue.js";
 import { cachedGenerateJSON } from "../llm/llm.run.js";
@@ -13,7 +14,7 @@ import { markAiRunStarted, completeAiRun, failAiRun } from "../ai-jobs/ai-run.se
 import { manuscriptService } from "./manuscript.service.js";
 import { sourceText } from "./manuscript-source.js";
 import { manuscriptAiSchema } from "./dto/manuscript-ai.schema.js";
-import { manuscriptAiOperations, manuscriptAiSystem, validateManuscriptProposal } from "./manuscript-ai-policy.js";
+import { continuationQuestion, continuationText, manuscriptAiOperations, manuscriptAiSystem, validateManuscriptProposal } from "./manuscript-ai-policy.js";
 
 export const MANUSCRIPT_AI_JOB = "manuscript_writing";
 const outputSchema = z.object({
@@ -22,10 +23,53 @@ const outputSchema = z.object({
   citations: z.array(z.object({ paperId: z.string().uuid(), reason: z.string().max(700), supportQuote: z.string().trim().min(20).max(1000).optional() }).strict()).max(8),
 }).strict();
 type Output = z.infer<typeof outputSchema>;
+
+// Native structured output helps prevent malformed LaTeX JSON. All responses still pass the full local policy.
+const responseJsonSchema = {
+  type: "object",
+  required: ["text", "explanation", "citations", "needsContext"],
+  properties: {
+    text: { type: "string" }, explanation: { type: "string" }, needsContext: { type: "boolean" },
+    citations: {
+      type: "array",
+      items: {
+        type: "object", required: ["paperId", "reason"],
+        properties: { paperId: { type: "string" }, reason: { type: "string" }, supportQuote: { type: "string" } },
+      },
+    },
+  },
+};
+
+function writingFailure(error: unknown) {
+  if (error instanceof AppError && error.statusCode === 409 && error.message.startsWith("Source changed")) {
+    return { code: "SOURCE_CHANGED", message: "Source changed during AI processing." };
+  }
+  if (error instanceof AppError && error.statusCode === 409) {
+    return { code: "CONTEXT_CHANGED", message: "The research context changed. Check your selected sources and try again." };
+  }
+  if (error instanceof AppError && error.statusCode === 400) {
+    return { code: "UNSAFE_PROPOSAL", message: "The suggestion did not pass source or evidence checks. Add details or select a shorter passage." };
+  }
+  if (error instanceof z.ZodError || (error instanceof Error && ["LlmContentError", "LlmTruncationError"].includes(error.name))) {
+    return { code: "INVALID_OUTPUT", message: "AI returned an incomplete or invalid response. Try a shorter passage." };
+  }
+  const status = error instanceof AppError ? error.statusCode : (error as { status?: number } | null)?.status;
+  if (status === 429) return { code: "RATE_LIMIT", message: "Too many AI requests. Please wait a moment and try again." };
+  if (status === 503 || status === 502 || status === 504) {
+    return { code: "UNAVAILABLE", message: "AI is temporarily unavailable. Please try again later." };
+  }
+  if (error instanceof AppError && [401, 403, 404].includes(error.statusCode)) {
+    return { code: "ACCESS_CHANGED", message: "Check your manuscript access and the project's AI policy." };
+  }
+  return { code: "FAILED", message: "Writing assistance failed or access changed. Your source is unchanged; please try again." };
+}
+
 type Source = Omit<ManuscriptReference, "evidenceStatus"> & { abstract: string; excerpts?: Array<{ quotation: string; locator: string }>; evidenceStatus: "PROJECT_SOURCE" | "REVIEWED_EVIDENCE" };
 
 // The compiler runs multiple passes. Earlier undefined citations can be resolved by the final pass.
-export function compiledManuscriptRepair(compilation: Pick<ManuscriptCompilation, "id" | "status" | "sourceVersion" | "diagnostics"> | null, version: number): ManuscriptAiResult | null {
+export function compiledManuscriptRepair(compilation: Pick<ManuscriptCompilation, "id" | "status" | "sourceVersion" | "diagnostics"> | null, version: number, instruction = ""): ManuscriptAiResult | null {
+  // A successful PDF build cannot answer a specific request about the source.
+  if (instruction.trim()) return null;
   if (!compilation || compilation.status !== "SUCCESS" || compilation.sourceVersion !== version) return null;
   const passes = [...compilation.diagnostics.matchAll(/^This is (?:pdfTeX|XeTeX|Lua(?:HB)?TeX)\b/gm)];
   const finalLog = compilation.diagnostics.slice(passes.at(-1)?.index ?? 0);
@@ -45,6 +89,7 @@ export function validateManuscriptAiOutput(raw: unknown, sources: Source[], allo
   }
   if (action === "citations" && output.text !== "") throw AppError.badRequest("Citation searches cannot return insertable prose");
   if (action === "explain" && !output.text.trim()) throw AppError.badRequest("AI returned an empty explanation");
+  if (action === "continue" && scope) output.text = continuationText(scope.fullSource, scope.to, output.text);
   const proposalWarnings = validateManuscriptProposal(action, original, output.text, scope);
   // Validate complete tokens: a cursor or selection can split a command, key or DOI.
   const editScope = !["explain", "citations"].includes(action) ? scope : undefined;
@@ -184,7 +229,7 @@ export const manuscriptAiService = {
       const sameSelected = JSON.stringify(input.selectedEvidence ?? []) === JSON.stringify(previousInput.selectedEvidence ?? []);
       if (previous.status !== "completed" || !sameSelected || input.sectionIntent !== previousInput.sectionIntent || (["fileId", "action", "from", "to", "original", "instruction", "language", "sourceSequence"] as const).some(key => input[key] !== previousInput[key])) throw AppError.conflict("Regenerate only a completed proposal for the unchanged source and operation");
     }
-    if (!file.path.endsWith(".tex") && input.action !== "explain") throw AppError.badRequest("Choose a LaTeX file for writing assistance");
+    if (!/\.tex$/i.test(file.path) && input.action !== "explain") throw AppError.badRequest("Choose a LaTeX file for writing assistance");
     const db = getPrisma();
     const row = await db.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${scope.actor}::uuid FOR UPDATE`;
@@ -237,8 +282,20 @@ export const manuscriptAiService = {
         const current = await manuscriptService.fileContent(row.projectId!, row.ownerId, row.workspaceId!, input.fileId);
         if (current.sequence !== target.sequence) throw AppError.conflict("Source changed while AI was processing");
       };
+      if (input.action === "continue") {
+        const question = continuationQuestion(target.fullSource, input.to, input.instruction);
+        if (question) {
+          await ensureSourceCurrent();
+          const clarification: ManuscriptAiResult = {
+            text: "", explanation: question, needsContext: true, citations: [], warnings: [],
+            scope: { fileId: input.fileId, path: target.path, sourceSequence: target.sequence, sourceVersion: detail.version },
+          };
+          await completeAiRun(runId, { resultSummary: JSON.stringify(clarification) });
+          return;
+        }
+      }
       if (input.action === "repair") {
-        const compiled = compiledManuscriptRepair(latest.latest, detail.version);
+        const compiled = compiledManuscriptRepair(latest.latest, detail.version, input.instruction);
         if (compiled) {
           await ensureSourceCurrent();
           compiled.scope = { fileId: input.fileId, path: target.path, sourceSequence: target.sequence, sourceVersion: detail.version };
@@ -384,9 +441,9 @@ export const manuscriptAiService = {
       const verifiedPayload = rankedVerified.map(({ score: _score, ...rest }) => rest);
       const payload = { action: input.action, sectionIntent: input.sectionIntent, operation: manuscriptAiOperations[input.action], instruction: input.instruction, targetLanguage: input.language, selection: input.original, before: target.fullSource.slice(Math.max(0, input.from - 4000), input.from), after: target.fullSource.slice(input.to, input.to + 4000), sourceSequence: target.sequence, sourceVersion: detail.version, targetFile: target.path, selectionFrom: input.from, selectionTo: input.to, mainFile: detail.files.find(f => f.id === detail.mainFileId)?.path, compilation, files, research: context.plan, sources, verifiedEvidence: verifiedPayload, allowedCitationKeys: allowedKeys };
       const result = await withProjectAi(row.projectId, row.ownerId, () => cachedGenerateJSON<Output>({
-        task: "chat", promptVersion: "manuscript-writing-v7", keyParts: { owner: row.ownerId, manuscript: row.workspaceId, ...(input.regenerateOf ? { regeneration: row.id } : {}) }, ttlSeconds: 3600,
-        prompt: JSON.stringify(payload), options: { temperature: 0.2, maxOutputTokens: 6000, system: manuscriptAiSystem(input.action, input.sectionIntent) },
-        validate: raw => { outputSchema.parse(raw); validateManuscriptAiOutput(raw, sources, allowedKeys, input.action, input.original, proposalScope); return raw; },
+        task: "chat", promptVersion: "manuscript-writing-v8", keyParts: { owner: row.ownerId, manuscript: row.workspaceId, ...(input.regenerateOf ? { regeneration: row.id } : {}) }, ttlSeconds: 3600,
+        prompt: JSON.stringify(payload), options: { temperature: 0.2, maxOutputTokens: 6000, responseJsonSchema, system: manuscriptAiSystem(input.action, input.sectionIntent) },
+        validate: raw => { validateManuscriptAiOutput(raw, sources, allowedKeys, input.action, input.original, proposalScope); return raw; },
       }));
       await ensureSourceCurrent();
       const validated = validateManuscriptAiOutput(result, sources, allowedKeys, input.action, input.original, proposalScope);
@@ -435,8 +492,12 @@ export const manuscriptAiService = {
         if (!changed) validated.warnings = [];
       }
       await completeAiRun(runId, { resultSummary: JSON.stringify(validated) });
-    } catch {
-      await failAiRun(runId, { code: "MANUSCRIPT_AI_FAILED", message: "Writing assistance failed or access changed. Your source is unchanged; please try again." });
+    } catch (error) {
+      const failure = writingFailure(error);
+      const code = "MANUSCRIPT_AI_" + failure.code;
+      // Do not log manuscript text, provider responses, prompts, or credentials.
+      logger.warn({ runId, code, errorType: error instanceof Error ? error.name : "unknown" }, "Manuscript AI request failed");
+      await failAiRun(runId, { code, message: failure.message });
     }
   },
 };

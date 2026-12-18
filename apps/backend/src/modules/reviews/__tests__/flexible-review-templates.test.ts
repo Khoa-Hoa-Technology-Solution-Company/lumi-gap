@@ -5,10 +5,16 @@ import {
   planDraftResponseMigration,
   validateTemplateCriteriaConfig,
 } from "../academic-review.rules.js";
+import { hydrateReviewTemplateVersion } from "../review-template.service.js";
 import { validateScientificIntegrity } from "../scientific-review.rules.js";
 import { scientificIntegrityChecks, type AcademicReviewInput } from "@trend/shared-types";
 
 describe("flexible academic review template rules", () => {
+  it("reads legacy feedback without looking up or substituting a missing template", async () => {
+    await expect(hydrateReviewTemplateVersion(null)).resolves.toBeUndefined();
+    await expect(hydrateReviewTemplateVersion(undefined)).resolves.toBeUndefined();
+  });
+
   it("validates rubric, structured qualitative, and guided feedback criteria cleanly", () => {
     // Rubric requires >= 2 levels with unique integer scores; relative weights do not need to sum to 100
     expect(

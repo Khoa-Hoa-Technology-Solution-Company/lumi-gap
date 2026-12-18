@@ -336,7 +336,7 @@ describe("ReviewWorkspacePage — 3-PDF fix, Compare Mode, Revision-First & Stat
     vi.unstubAllGlobals();
   });
 
-  async function renderWorkspace(workspaceData: ReviewWorkspace) {
+  async function renderWorkspace(workspaceData: ReviewWorkspace, entry = "/reviews/assign-1") {
     mocks.useReviewWorkspace.mockReturnValue({
       data: workspaceData,
       isLoading: false,
@@ -347,9 +347,10 @@ describe("ReviewWorkspacePage — 3-PDF fix, Compare Mode, Revision-First & Stat
     await act(async () => {
       root.render(
         <QueryClientProvider client={client}>
-          <MemoryRouter initialEntries={["/reviews/assign-1"]}>
+          <MemoryRouter initialEntries={[entry]}>
             <Routes>
               <Route path="/reviews/:assignmentId" element={<ReviewWorkspacePage />} />
+              <Route path="/mentor-workspace" element={<ReviewWorkspacePage />} />
             </Routes>
           </MemoryRouter>
         </QueryClientProvider>,
@@ -359,6 +360,40 @@ describe("ReviewWorkspacePage — 3-PDF fix, Compare Mode, Revision-First & Stat
       await vi.dynamicImportSettled();
     });
   }
+
+  const compareEntry = "/mentor-workspace?view=review&assignmentId=assign-1&mode=compare&returnTo=%2Fmentor-workspace%3Fview%3Dwork";
+  function newDelivery(versions: ResearchVersion[]) {
+    return makeRound2Workspace({
+      roundNumber: 1,
+      request: { id: "req-3", origin: "MENTOR_GUIDANCE", status: "ACCEPTED" },
+      artifactRevision: { id: "rev-3", revisionNumber: 3, contentType: "PDF" },
+      comparisonVersions: versions,
+      previousReviews: [],
+      previousRevisionItems: [],
+    });
+  }
+
+  it("opens the prior delivery and assigned PDF directly from a mentor comparison link", async () => {
+    await renderWorkspace(newDelivery([makeVersion("rev-2", 2), makeVersion("rev-3", 3)]), compareEntry);
+    expect(host.querySelector('[data-testid="review-mode-reader"]')).toBeNull();
+    expect(host.querySelector('[data-testid="compare-pane-before"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="compare-pane-after"]')).not.toBeNull();
+    expect(mocks.revisionBlob).toHaveBeenCalledTimes(2);
+    for (const id of ["rev-2", "rev-3"]) {
+      expect(mocks.revisionBlob).toHaveBeenCalledWith("sub-1", id, expect.any(AbortSignal));
+    }
+    const back = [...host.querySelectorAll("button")].find(b => b.textContent?.includes("Quay lại rà soát"))!;
+    await act(async () => back.click());
+    expect(host.querySelector('[data-testid="review-compare-mode"]')).toBeNull();
+    expect(host.querySelectorAll('[data-testid="review-mode-reader"]')).toHaveLength(1);
+  });
+
+  it("explains a stale comparison link instead of silently opening feedback", async () => {
+    await renderWorkspace(newDelivery([makeVersion("rev-3", 3)]), compareEntry);
+    expect(host.textContent).toContain("Bản thảo trước không còn khả dụng");
+    expect(host.querySelector('[data-testid="review-mode-reader"]')).toBeNull();
+    expect(host.querySelector('[data-testid="review-compare-mode"]')).toBeNull();
+  });
 
   it("loads the assigned PDF for a mentor even when an older workspace payload contains LaTeX source", async () => {
     await renderWorkspace(makeRound2Workspace({

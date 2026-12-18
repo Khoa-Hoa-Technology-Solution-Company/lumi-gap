@@ -559,6 +559,50 @@ describe("shared academic profile presentation and editing", () => {
     });
   });
 
+  it("distinguishes project visibility from sharing consent on a private profile", async () => {
+    const own = profile({
+      profileVisibility: "PRIVATE",
+      portfolio: {
+        projects: [
+          { projectId: "one", title: "Planning study", role: "OWNER", status: "PLANNING", visibility: "PRIVATE" },
+          {
+            projectId: "two", title: "Shared study", role: "MEMBER", status: "ACTIVE", visibility: "PUBLIC_SUMMARY",
+            workspaceResults: { publications: 1, outputs: 3 }, personalContributionCount: 2,
+            canShareParticipation: true, sharingParticipation: true, href: "/projects/two",
+          },
+        ],
+        contributions: [],
+      },
+    });
+    await render(<AcademicProfileView profile={own} editableProfile={own} />, "/profile?tab=portfolio");
+    const filters = container.querySelectorAll<HTMLButtonElement>('[aria-label="Filter projects by visibility"] button');
+    expect(filters).toHaveLength(3);
+    await act(async () => filters[1]!.click());
+    expect(filters[1]?.getAttribute("aria-pressed")).toBe("true");
+    expect(container.textContent).not.toContain("Planning study");
+    expect(container.textContent).toContain("Sharing enabled · Private profile");
+    expect(container.querySelector('a[href="/projects/two?tab=outcomes"]')?.textContent).toContain("3 Outputs");
+    expect(container.textContent).toContain("2 confirmed records");
+    const settings = container.querySelector("article details");
+    expect(settings?.hasAttribute("open")).toBe(false);
+    await act(async () => settings!.querySelector("summary")!.click());
+    expect(settings?.querySelector("button")?.textContent).toBe("Revoke profile sharing");
+    await act(async () => filters[2]!.click());
+    expect(container.textContent).toContain("Planning study");
+    expect(container.querySelector("article details")).toBeNull();
+    expect(container.textContent).not.toContain("Shared study");
+  });
+
+  it("keeps owner controls out of the visitor view and links to public results", async () => {
+    await render(<ResearchProjectCard owner={false} project={{
+      projectId: "public", title: "Public research", role: "MENTOR", status: "COMPLETED", visibility: "PUBLIC",
+      publicProjectHref: "/projects/public?preview=public", projectOutputCount: 1, canShareParticipation: true,
+    }} />);
+    expect(container.querySelector('a[href="/projects/public?preview=public#research-outputs"]')).toBeTruthy();
+    expect(container.querySelector("details, button, a[href*='contributionProjectId']")).toBeNull();
+    expect(container.textContent).toContain("Public project results");
+  });
+
   it("renders clickable profile links for project members and mentors while keeping private profiles unlinked", async () => {
     await render(
       <ResearchProjectCard

@@ -54,6 +54,8 @@ const copy = {
   "mentorLifecycle.requester": ["Submitted by", "Người gửi"],
   "mentorLifecycle.dueDate": ["Review deadline", "Hạn phản biện"],
   "mentorLifecycle.noDeadline": ["No deadline", "Không đặt hạn"],
+  "mentorLifecycle.noTemplate": ["No template recorded", "Không có thông tin biểu mẫu"],
+  "mentorLifecycle.loadFailed": ["Could not load this review request. Please try again.", "Chưa tải được yêu cầu đánh giá. Vui lòng thử lại."],
   "mentorLifecycle.templateInfo": ["Review template", "Biểu mẫu đánh giá"],
   "mentorLifecycle.senderMessage": ["Author note", "Lời nhắn khi gửi"],
   "mentorLifecycle.noRevisionsYet": ["No revision items yet.", "Chưa có yêu cầu chỉnh sửa nào."],

@@ -1,6 +1,6 @@
 import type { LecturerVerificationSubmission, LecturerVerificationSubmitInput } from "@trend/shared-types";
 import { academicProfileApi } from "../api/academic-profile.api";
-import { lecturerVerificationError } from "../utils/lecturer-verification-form";
+import { lecturerVerificationError, WEBSITE_REJECTION } from "../utils/lecturer-verification-form";
 import { evidenceDraftIssue } from "../components/lecturer-evidence-entry";
 import { lecturerDeliveryStore, type DeliveryStore, type LecturerDelivery } from "./lecturer-delivery-store";
 
@@ -11,9 +11,33 @@ type DeliveryApi = {
 };
 export const activeDelivery = (job?: LecturerDelivery) => Boolean(job && ["QUEUED", "UPLOADING", "SENDING"].includes(job.state));
 
+function validateSources(sources: LecturerDelivery["sources"]) {
+  if (!sources.length || sources.length > 6 || sources.some(source => evidenceDraftIssue(source))) throw new Error("Provide complete evidence for each entry.");
+}
+
 export async function enqueueLecturerDelivery(job: LecturerDelivery) {
-  if (!job.sources.length || job.sources.length > 6 || job.sources.some(evidenceDraftIssue)) throw new Error("Provide complete evidence for each entry.");
+  validateSources(job.sources);
   await lecturerDeliveryStore.enqueue(job);
+}
+
+// Replace the rejected draft atomically. A timeout may already have a receipt and must only be reconciled.
+export async function correctLecturerEvidence(job: LecturerDelivery, sources: LecturerDelivery["sources"]) {
+  validateSources(sources);
+  const id = crypto.randomUUID();
+  const saved = await lecturerDeliveryStore.update(job.userId, current => {
+    if (current.id !== job.id || current.state !== "FAILED" || current.error !== WEBSITE_REJECTION || current.lease) return current;
+    const uploads: LecturerDelivery["uploads"] = {};
+    for (const source of sources) {
+      const original = job.sources.find(item => item.id === source.id);
+      const staged = current.uploads[source.id];
+      if (staged && source.sourceKind === "DOCUMENT" && source.file === original?.file) uploads[source.id] = staged;
+    }
+    return {
+      id, userId: current.userId, institutionName: current.institutionName, state: "QUEUED",
+      input: { ...current.input, submissionKey: id }, sources, uploads,
+    };
+  });
+  return saved?.id === id;
 }
 
 /** Independent of the form's lifetime; files and the exact submitted payload survive reloads. */

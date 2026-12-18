@@ -181,6 +181,14 @@ export function MentorReviewFollowUp({
     [detail.reviews],
   );
   const latest = submitted[0];
+  const priorReview = submitted.find(review => review.revisionId !== detail.artifact.revisionId);
+  const baseline = priorReview ? priorReview.artifactRevision : detail.previousDelivery;
+  const compareHref = canReview && baseline && baseline.revisionNumber < detail.artifact.revisionNumber
+    ? href(`/reviews/${encodeURIComponent(detail.assignment.id)}?mode=compare`)
+    : undefined;
+  const compareLabel = compareHref && baseline
+    ? t("mentorLifecycle.compareVersions", { prev: baseline.revisionNumber, curr: detail.artifact.revisionNumber })
+    : undefined;
   const requestedReviewId = param("reviewId");
   const selectedReview = requestedReviewId ? submitted.find(review => review.id === requestedReviewId) : undefined;
   const invalidReviewSelection = Boolean(requestedReviewId && !selectedReview);
@@ -437,12 +445,6 @@ export function MentorReviewFollowUp({
       })
       .sort((a, b) => b.revisionNumber - a.revisionNumber);
 
-    const hasPreviousForCompare = canReview && authorizedVersions.length >= 2;
-    const compareHref = hasPreviousForCompare
-      ? href(`/reviews/${encodeURIComponent(detail.assignment.id)}?mode=compare`)
-      : undefined;
-    const prevVersionNum = authorizedVersions[1]?.revisionNumber ?? Math.max(1, detail.artifact.revisionNumber - 1);
-
     const primaryAction = canReview ? (
       <Button asChild size="sm" className="h-8 text-xs">
         <Link to={href(`/reviews/${encodeURIComponent(detail.assignment.id)}`)}>
@@ -466,6 +468,7 @@ export function MentorReviewFollowUp({
         ? t("mentorLifecycle.historicalNotice", { version: version.revisionNumber, round: historical.roundNumber })
         : undefined;
 
+    const readerTemplate = historical ? historical.templateVersion : detail.templateVersion;
     const contextPanel = (
       <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div>
@@ -481,10 +484,9 @@ export function MentorReviewFollowUp({
         <div>
           <dt className="text-[11px] font-medium text-muted-foreground">{t("mentorLifecycle.templateInfo")}</dt>
           <dd className="mt-0.5 font-medium text-foreground">
-            {requestTemplate ? t("mentorLifecycle.templateValue", {
-              version: requestTemplate.versionNumber,
-              count: requestTemplate.criteria.length,
-            }) : t("reviewTemplates.selector.noTemplateShort")}
+            {readerTemplate
+              ? t("mentorLifecycle.templateValue", { version: readerTemplate.versionNumber, count: readerTemplate.criteria.length })
+              : t("mentorLifecycle.noTemplate")}
           </dd>
         </div>
         <div>
@@ -510,7 +512,9 @@ export function MentorReviewFollowUp({
       (targetId === detail.artifact.revisionId ? currentRound : undefined);
 
     const returnParams = new URLSearchParams(returnTo?.split("?")[1]);
-    const fromResources = !historical && (returnParams.get("view") === "resources" || returnParams.get("tab") === "papers");
+    // A direct resource link may include a submitted review ID to pin its revision.
+    const fromResources = (!historical || !param("detailTab")) &&
+      (returnParams.get("view") === "resources" || returnParams.get("tab") === "papers");
 
     return (
       <ReadOnlyReviewManuscript
@@ -527,11 +531,7 @@ export function MentorReviewFollowUp({
         backLabel={fromResources ? t("mentorLifecycle.backResources") : undefined}
         primaryAction={primaryAction}
         compareHref={compareHref}
-        compareLabel={
-          hasPreviousForCompare
-            ? t("mentorLifecycle.compareVersions", { prev: prevVersionNum, curr: detail.artifact.revisionNumber })
-            : undefined
-        }
+        compareLabel={compareLabel}
         availableVersions={!historical && authorizedVersions.length > 1 ? authorizedVersions : undefined}
         onSelectVersion={
           !historical
@@ -562,9 +562,6 @@ export function MentorReviewFollowUp({
   const statusTitle = statusKey ? t(`mentorLifecycle.${statusKey}Title`) : statusShortLabel;
 
   const visibleTimeline = showFullTimeline ? fullTimeline : fullTimeline.slice(-6);
-
-  const canCompare = canReview && (versions.data?.length ?? 0) >= 2;
-  const prevVersion = versions.data?.find(v => (v._id || v.id) !== detail.artifact.revisionId)?.revisionNumber ?? Math.max(1, detail.artifact.revisionNumber - 1);
 
   // Deduplicate project title when identical to artifact title
   const distinctProjectTitle =
@@ -631,11 +628,11 @@ export function MentorReviewFollowUp({
                 </Link>
               </Button>
             ) : null}
-            {canCompare ? (
+            {compareHref ? (
               <Button asChild size="sm" variant="ghost" className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground">
-                <Link to={href(`/reviews/${encodeURIComponent(detail.assignment.id)}?mode=compare`)}>
+                <Link to={compareHref}>
                   <GitCompare className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{t("mentorLifecycle.compareVersions", { prev: prevVersion, curr: detail.artifact.revisionNumber })}</span>
+                  <span>{compareLabel}</span>
                 </Link>
               </Button>
             ) : null}

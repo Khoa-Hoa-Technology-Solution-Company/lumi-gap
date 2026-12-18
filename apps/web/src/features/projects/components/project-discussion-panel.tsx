@@ -13,7 +13,7 @@ interface ProjectDiscussionPanelProps {
   projectId: string;
   paperCount: number;
   ownerId?: string;
-  onAddPapers?: () => void;
+  onAddPapers?: (semanticQuery?: string) => void;
   mentorView?: boolean;
 }
 

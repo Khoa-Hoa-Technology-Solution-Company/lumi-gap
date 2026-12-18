@@ -16,18 +16,37 @@ import type {
   UserRole,
 } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
+import { withProjectAi } from "../user-ai/user-ai.runtime.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { parseDatabaseId } from "../../infrastructure/database/database-id.js";
 import { assertMentorReviewAccess } from "./mentor-review-access.js";
-import { mentorReviewScopeView } from "../submissions/mentor-review-artifact.js";
+import { mentorReviewScopeView, reviewDocumentView } from "../submissions/mentor-review-artifact.js";
 import { analyzeSnapshotCitations, integrityDigest, type CitationMetadata } from "../workspaces/integrity-citations.js";
 import { isValidDoiSyntax, lookupExternalDois } from "../workspaces/integrity-doi-lookup.js";
 import { normalizeProjectDoi } from "../projects/project-paper-identity.js";
 import { jsonSnapshot } from "../projects/workspace-access.js";
 import { extractPdfPagesLocal, readStoredPdf } from "../knowledge/knowledge.source.js";
 import { runPdfReferenceChecker, type ExtractedDocumentPage } from "./pdf-reference-checker.js";
-import { runAiIntegrityAnalysis } from "./review-ai-integrity.js";
-import { buildScopedIntegrityEvidence } from "./review.service.js";
+import { presentComparison, runAiIntegrityAnalysis, type FeedbackContext } from "./review-ai-integrity.js";
+import { buildScopedIntegrityEvidence, reviewService } from "./review.service.js";
+
+/** Only the reviewer's submitted remarks on the latest readable earlier version.
+ * No student replies, draft text, rubric scores, identities or old PDF are sent. */
+export async function previousFeedbackContext(assignmentId: string, actorId: string, revision: { id: string; revisionNumber: number }): Promise<FeedbackContext | undefined> {
+  const history = await reviewService.getPreviousFeedback(assignmentId, actorId);
+  if (history.currentRevisionId !== revision.id) return;
+  const previous = history.rounds
+    .filter(round => round.revisionNumber && round.revisionNumber < revision.revisionNumber)
+    .sort((a, b) => b.revisionNumber! - a.revisionNumber! || (b.submittedAt ?? "").localeCompare(a.submittedAt ?? ""))[0];
+  if (!previous?.revisionNumber) return;
+  const points = [...new Set([
+    ...previous.revisionItems.map(item => item.description),
+    previous.keyConcerns, previous.overallComment,
+    ...previous.responses.filter(response => !response.notApplicable).map(response => response.comment),
+  ].flatMap(text => text?.trim() ? [text.trim().slice(0, 500)] : []))];
+  if (!points.length) return;
+  return { reviewId: previous.id, revisionNumber: previous.revisionNumber, points: points.slice(0, 8), total: points.length };
+}
 
 export const runReviewIntegrityToolsSchema = z.object({
   tools: z.array(z.enum(["references", "ai_assistant"])).min(1).max(2).optional(),
@@ -231,7 +250,6 @@ async function resolveAuthorizedAssignment(assignmentInput: string, actorInput: 
         submissionType: true,
         methodology: true,
         sourceReportId: true,
-        currentRevisionId: true,
       },
     }),
     assignment.reviewRequestId
@@ -242,12 +260,17 @@ async function resolveAuthorizedAssignment(assignmentInput: string, actorInput: 
       : Promise.resolve(null),
   ]);
   if (!submission) throw AppError.notFound("Submission not found");
+  if (!["accepted", "completed"].includes(assignment.status) ||
+      (assignment.reviewRequestId && (!request || !["ACCEPTED", "IN_REVIEW", "RESUBMITTED", "REVISION_REQUESTED", "COMPLETED"].includes(request.status) ||
+        request.artifactRevisionId !== assignment.artifactRevisionId))) {
+    throw AppError.forbidden("This review assignment is not available.");
+  }
 
-  if (request?.origin === "MENTOR_GUIDANCE") {
+  if (request?.origin === "MENTOR_GUIDANCE" || assignment.mentorAccessId) {
     await assertMentorReviewAccess(prisma, submission.projectId, actor.id, submission.id, assignment.id);
   }
 
-  const revisionId = request?.artifactRevisionId ?? assignment.artifactRevisionId ?? submission.currentRevisionId;
+  const revisionId = request?.artifactRevisionId ?? assignment.artifactRevisionId;
   if (!revisionId) throw AppError.conflict("No manuscript revision is pinned to this review assignment.");
 
   const [revision, project, authorCount] = await Promise.all([
@@ -319,7 +342,7 @@ export async function getAssignmentIntegrityToolsState(params: {
   project: { status: string; externalLookupPolicy?: string | null; aiDataPolicy?: string | null };
   integrityEvidence?: ReviewIntegrityEvidenceMap;
 }): Promise<ReviewIntegrityWorkspaceState> {
-  const { prisma, assignment, submission, revision, project } = params;
+  const { prisma, assignment, request, submission, revision, project } = params;
   const scopeView = mentorReviewScopeView(revision.reviewScope);
   const reviewScopeMode: "FULL" | "EXCERPT" =
     scopeView.mode === "EXCERPT" || scopeView.mode === "FOCUSED" ? "EXCERPT" : "FULL";
@@ -484,7 +507,11 @@ export async function getAssignmentIntegrityToolsState(params: {
   ).length;
 
   // 3. AI Integrity Assistant (prefer revision-pinned REVIEW_AI_INTEGRITY_ANALYSIS, fallback to revision-pinned AiPreReview)
-  const mentorAiEvent = reviewEvents.find(e => e.resourceKind === "REVIEW_AI_INTEGRITY_ANALYSIS");
+  const mentorAiEvent = reviewEvents.find(e => {
+    if (e.resourceKind !== "REVIEW_AI_INTEGRITY_ANALYSIS" || e.actorId !== assignment.reviewerId) return false;
+    const meta = e.metadata as Record<string, unknown> | null;
+    return !meta?.assignmentId || meta.assignmentId === assignment.id;
+  });
   const pinnedAi = aiPreReviews.find(pr => {
     const raw = pr.rawStructuredOutput as Record<string, unknown> | null;
     return raw?.sourceRevisionId === revision.id;
@@ -497,6 +524,8 @@ export async function getAssignmentIntegrityToolsState(params: {
   let aiUnavailableReason: string | undefined;
   let aiSuggestions: ReviewIntegrityAiSuggestion[] = [];
   let aiAnalyzedPages: number | null = null;
+  let aiLimitations: string[] = [];
+  let feedbackComparison: ReviewIntegrityWorkspaceState["feedbackComparison"];
 
   if (project.aiDataPolicy === "DISABLED") {
     aiJobStatus = "RESTRICTED";
@@ -508,6 +537,13 @@ export async function getAssignmentIntegrityToolsState(params: {
     aiJobStatus = compatible ? ((m.status as IntegrityExecutionStatus) ?? "COMPLETED") : "STALE";
     const findings = compatible && Array.isArray(m.findings) ? (m.findings as IntegrityToolFinding[]) : [];
     aiSuggestions = compatible && Array.isArray(m.suggestions) ? (m.suggestions as ReviewIntegrityAiSuggestion[]) : [];
+    if (compatible && aiJobStatus === "COMPLETED") {
+      if (Array.isArray(m.limitations)) aiLimitations = m.limitations.filter((s): s is string => typeof s === "string" && !!s.trim()).slice(0, 5);
+      if (m.comparison && m.assignmentId === assignment.id && request?.origin === "MENTOR_GUIDANCE" && reviewScopeMode === "FULL") {
+        const feedback = await previousFeedbackContext(assignment.id, assignment.reviewerId, revision);
+        if (feedback) feedbackComparison = presentComparison(feedback, m.comparison);
+      }
+    }
     aiFindingCount = findings.length;
     if (compatible && typeof m.analyzedPages === "number" && Number.isFinite(m.analyzedPages) && m.analyzedPages > 0) {
       aiAnalyzedPages = m.analyzedPages;
@@ -522,6 +558,10 @@ export async function getAssignmentIntegrityToolsState(params: {
             ? `Đã phân tích${aiAnalyzedPages ? ` ${aiAnalyzedPages} trang` : ""} · ${aiFindingCount} vấn đề cần xem xét.`
             : "AI chưa phát hiện vấn đề cụ thể trong phần đã phân tích.";
     aiUpdatedAt = mentorAiEvent.createdAt.toISOString();
+    if (aiJobStatus === "COMPLETED" && aiSuggestions.length) {
+      const concerns = aiSuggestions.filter(s => s.category === "REAL_CONCERN").length;
+      aiSummary = `${concerns} vấn đề có minh chứng · ${aiSuggestions.length - concerns} mục cần bổ sung thông tin.`;
+    }
   } else if (pinnedAi) {
     aiUpdatedAt = pinnedAi.completedAt?.toISOString() ?? pinnedAi.createdAt.toISOString();
     if (pinnedAi.status === "QUEUED") {
@@ -667,6 +707,8 @@ export async function getAssignmentIntegrityToolsState(params: {
     citationSources,
     similarityReport,
     aiSuggestions,
+    aiLimitations,
+    feedbackComparison,
     dismissedSuggestionIds,
     aiJobStatus,
     ...(mentorAiEvent ? { aiJobId: mentorAiEvent.id } : pinnedAi ? { aiJobId: pinnedAi.id } : {}),
@@ -708,13 +750,15 @@ export const reviewIntegrityToolsService = {
 
     const requestedTools = new Set<ReviewIntegrityToolId>(input.tools ?? ["references", "ai_assistant"]);
     const currentState = await getAssignmentIntegrityToolsState(ctx);
+    if (!currentState.canRunChecks) throw AppError.forbidden("This review is read-only.");
     const toolErrors: Partial<Record<ReviewIntegrityToolId, string>> = {};
 
     // Extract actual authorized document pages ONCE and share across Reference Checker & AI Assistant
     let extractedDoc: Awaited<ReturnType<typeof extractAuthorizedRevisionPages>> | null = null;
     const ensureExtracted = async () => {
       if (!extractedDoc) {
-        extractedDoc = await extractAuthorizedRevisionPages(ctx.revision);
+        const view = reviewDocumentView(ctx.revision, ctx.request?.origin === "MENTOR_GUIDANCE" || !!ctx.assignment.mentorAccessId);
+        extractedDoc = await extractAuthorizedRevisionPages({ ...ctx.revision, ...view });
       }
       return extractedDoc;
     };
@@ -826,7 +870,7 @@ export const reviewIntegrityToolsService = {
       const aiTool = currentState.tools.find(t => t.toolId === "ai_assistant");
       const shouldRunAi =
         ctx.project.aiDataPolicy !== "DISABLED" &&
-        (input.forceRerun || !aiTool || ["NOT_RUN", "FAILED"].includes(aiTool.status));
+        (input.forceRerun || !aiTool || ["NOT_RUN", "FAILED", "STALE"].includes(aiTool.status));
 
       if (shouldRunAi && !["QUEUED", "RUNNING"].includes(currentState.aiJobStatus)) {
         try {
@@ -855,14 +899,16 @@ export const reviewIntegrityToolsService = {
                   checkedAt: new Date().toISOString(),
                   errorMessage: "PDF không có lớp văn bản (scan/ảnh).",
                 }
-              : await runAiIntegrityAnalysis({
+              : await withProjectAi(ctx.submission.projectId, ctx.actor.id, async () => runAiIntegrityAnalysis({
                   revisionId: ctx.revision.id,
                   title: ctx.submission.title,
                   pages: doc.pages,
                   reviewScopeMode: ctx.reviewScopeMode,
                   sharedSectionTitles: ctx.sharedSectionTitles,
                   forceRerun: input.forceRerun,
-                });
+                  feedback: ctx.request?.origin === "MENTOR_GUIDANCE" && ctx.reviewScopeMode === "FULL" && ctx.revision.revisionNumber > 1
+                    ? await previousFeedbackContext(ctx.assignment.id, ctx.actor.id, ctx.revision) : undefined,
+                }));
 
           if (aiResult.status === "FAILED" && aiResult.errorMessage) {
             toolErrors.ai_assistant = aiResult.errorMessage;
@@ -895,8 +941,9 @@ export const reviewIntegrityToolsService = {
             },
           });
         } catch (err) {
-          const msg = err instanceof Error ? err.message : "AI integrity analysis failed";
-          toolErrors.ai_assistant = msg;
+          toolErrors.ai_assistant = err instanceof AppError && err.statusCode === 403
+            ? "Bạn không còn quyền chạy AI cho bản thảo này."
+            : "Chưa thể hoàn thành rà soát AI. Vui lòng thử lại.";
         }
       }
     }

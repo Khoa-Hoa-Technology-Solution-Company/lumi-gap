@@ -131,8 +131,13 @@ function normalizeSourceKind(raw?: string | null): ProjectChatCitationSourceKind
   return "ABSTRACT";
 }
 
+function isEnglishChatQuestion(question: string) {
+  return /^[a-z0-9\s?!.,'"-]+$/i.test(question.trim())
+    && !/\b(chao|ban|tai lieu|du an|bai bao|nhom|thu vien|bao nhieu|danh sach|da chon|khong)\b/i.test(question);
+}
+
 function buildCapabilityAnswer(question: string, overview: ProjectChatSourcesOverview): string {
-  const isEnglish = /^[a-z0-9\s?!.,'"-]+$/i.test(question.trim()) && !/\b(chào|bạn|tài liệu|nghiên cứu|của|không)\b/i.test(question);
+  const isEnglish = isEnglishChatQuestion(question);
   if (isEnglish) {
     const lines = [
       "I am **LumiGap AI**, a research assistant powered by a language model that answers questions using your conversation and the authorized papers retrieved from this project's library.",
@@ -172,7 +177,7 @@ function buildProjectContextAnswer(
   overview: ProjectChatSourcesOverview,
   papers: Array<{ title: string; publicationYear?: number | null; screeningStatus: string }>,
 ): string {
-  const isEnglish = /^[a-z0-9\s?!.,'"-]+$/i.test(question.trim()) && !/\b(nhóm|dự án|tài liệu|bài báo|chọn)\b/i.test(question);
+  const isEnglish = isEnglishChatQuestion(question);
   const statusLabelVi: Record<string, string> = {
     INCLUDED: "Đã chọn",
     MAYBE: "Cân nhắc",

@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { applyScopeAwareGuardrails, type RawAiIntegrityFinding } from "../review-ai-integrity.js";
+import { describe, expect, it, vi } from "vitest";
+import { applyScopeAwareGuardrails, compareFeedback, presentComparison, runAiIntegrityAnalysis, verifyQuoteInPages, type RawAiIntegrityFinding } from "../review-ai-integrity.js";
+import { cachedGenerateJSON } from "../../llm/llm.run.js";
+
+vi.mock("../../llm/llm.run.js", () => ({ cachedGenerateJSON: vi.fn() }));
 
 const excerptPages = [
   {
@@ -9,6 +12,44 @@ const excerptPages = [
 ];
 
 describe("Scope-aware AI Integrity Guardrails & Human-confirmed Suggestions", () => {
+  const feedback = { revisionNumber: 2, reviewId: "review-2", total: 2, points: ["Give the sample size", "Explain exclusions"] };
+
+  it("requires a complete matching quote on a real page, even when the prefix matches", () => {
+    const pages = [{ pageNumber: 7, text: excerptPages[0]!.text }];
+    expect(verifyQuoteInPages("Our survey included 500 participants", 1, pages)).toEqual({ quoteVerified: true, verifiedPage: 7 });
+    expect(verifyQuoteInPages("", 1, pages).verifiedPage).toBeNull();
+    expect(verifyQuoteInPages(pages[0]!.text.slice(0, 85) + " invented ending", 7, pages).quoteVerified).toBe(false);
+    expect(verifyQuoteInPages("Our survey included 100 participants", 7, pages).quoteVerified).toBe(false);
+  });
+
+  it("only displays feedback that is still authorized and never infers an unresolved item from missing pages", () => {
+    const rows = compareFeedback(feedback, [
+      { index: 0, status: "ADDRESSED", evidenceQuote: "Our survey included 500 participants" },
+      { index: 1, status: "NOT_ADDRESSED", evidenceQuote: "only 50 responses" },
+    ], excerptPages, true);
+    expect(rows.matches.map(m => m.status)).toEqual(["ADDRESSED", "UNCLEAR"]);
+    expect(JSON.stringify(rows)).not.toContain("Explain exclusions");
+    expect(presentComparison({ ...feedback, reviewId: "another-review" }, rows)).toBeUndefined();
+    expect(presentComparison(feedback, rows)?.items[0]).toMatchObject({ feedback: feedback.points[0], pageNumber: 1 });
+  });
+
+  it("does not accept proof from pages that were never passed to the model", async () => {
+    vi.mocked(cachedGenerateJSON).mockResolvedValueOnce({
+      findings: [], limitations: [], summary: "Review complete",
+      comparison: [{ index: 0, status: "ADDRESSED", evidenceQuote: "Our survey included 500 participants", pageNumber: 2 }],
+    });
+    const result = await runAiIntegrityAnalysis({
+      revisionId: "rev-3", title: "Test", reviewScopeMode: "FULL", feedback,
+      pages: [{ pageNumber: 1, text: "Methods. ".repeat(3400) }, { pageNumber: 2, text: excerptPages[0]!.text }],
+    });
+    expect(result.analyzedPages).toBe(1);
+    expect(result.limitations[0]).toContain("28.000");
+    expect(result.comparison?.matches.map(m => m.status)).toEqual(["UNCLEAR", "UNCLEAR"]);
+    const call = vi.mocked(cachedGenerateJSON).mock.calls.at(-1)![0];
+    expect(call.prompt).toContain("Give the sample size");
+    expect(call.prompt).not.toContain("Our survey included 500 participants");
+  });
+
   it("never flags missing AI disclosure, ethics, COI, authorship, or references inside an EXCERPT as integrity findings", () => {
     const rawFindings: RawAiIntegrityFinding[] = [
       {

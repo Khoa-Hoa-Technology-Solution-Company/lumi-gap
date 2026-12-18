@@ -70,7 +70,8 @@ export function ProjectsWorkspacePage() {
   // Public summary links remain available without loading a personal project library.
   if (publicPreview || !user || (user.systemRole !== "ADMIN" && !user.emailVerifiedAt)) return <Outlet />;
   // Old links must not hide projects behind controls that no longer exist.
-  if ((id || user.academicRole !== "LECTURER") && ["scope", "status", "sort"].some(key => params.has(key))) {
+  const showDirectory = !id && (user.academicRole === "LECTURER" || params.get("view") === "directory");
+  if (!showDirectory && ["scope", "status", "sort"].some(key => params.has(key))) {
     const search = new URLSearchParams(params);
     ["scope", "status", "sort"].forEach(key => search.delete(key));
     return <Navigate to={{ pathname: location.pathname, search: search.toString(), hash: location.hash }} replace />;
@@ -171,7 +172,7 @@ function WorkspaceSidebar({
   const loading = !!id && !unavailable && !project && (projectsLoading || projectLoading);
   // The directory redirects as soon as its query settles. Opening its picker
   // before that decision flashes a dropdown on the first visit.
-  const directoryNeedsChoice = user?.academicRole !== "LECTURER" && !id && !mentoring.isLoading && !mentoring.data?.length && !mentoring.isError && !["invitations", "trash"].includes(params.get("view") ?? "") && (
+  const directoryNeedsChoice = user?.academicRole !== "LECTURER" && !id && !mentoring.isLoading && !mentoring.data?.length && !mentoring.isError && !["directory", "invitations", "trash"].includes(params.get("view") ?? "") && (
     params.get("create") === "1" ||
     (!projectsLoading && !projectsFetching && (
       projectsError ||
@@ -285,7 +286,8 @@ export function ProjectWorkspaceStart() {
   const first = candidates.find(project => project.status !== "ARCHIVED") ?? candidates[0];
   if (params.get("view") === "trash") return <ProjectsListPage trashOnly />;
   if (params.get("view") === "invitations") return <ProjectsListPage invitationsOnly />;
-  if (user?.academicRole === "LECTURER") return <ProjectsListPage />;
+  // A breadcrumb explicitly requests the list. Plain /projects still resumes the last workspace.
+  if (params.get("view") === "directory" || user?.academicRole === "LECTURER") return <ProjectsListPage />;
   if (isLoading || mentoring.isLoading) return <ProjectWorkspaceLoading />;
   if (mentoring.isError || (!mentoring.error && mentoring.data?.length)) return <ProjectsListPage />;
   // Confirm the refreshed library before redirecting: a cached project may have

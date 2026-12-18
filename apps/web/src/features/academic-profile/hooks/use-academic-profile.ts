@@ -207,7 +207,8 @@ export function useAcademicVerificationStatus(enabled = true) {
 }
 export function useLecturerVerificationTracking(requestId?: string, page = 1) {
   const queryClient = useQueryClient();
-  const authUser = useAuthStore((state) => state.user);
+  const userId = useAuthStore((state) => state.user?.id);
+  const eligible = useAuthStore((state) => isLecturerWorkspaceEligible(state.user));
   const query = useQuery({
     queryKey: ["academic-profile", "verification-status", requestId ?? "current", page],
     queryFn: () => academicProfileApi.lecturerTracking(requestId, page),
@@ -217,18 +218,18 @@ export function useLecturerVerificationTracking(requestId?: string, page = 1) {
     refetchInterval: 60000,
   });
 
-  // Immediately synchronize authoritative user & capability caches when verification status
-  // transitions to VERIFIED or loses eligibility so Lecturer Workspace activates/deactivates without re-login.
+  // A fresh /auth/me response replaces the user object. Retry a mismatch on the
+  // next tracking result, never on every replacement of that object.
   const lecturerStatus = query.data?.lecturer?.status;
   const allowsWorkspace = Boolean(query.data?.lecturer?.allowedActions?.includes("WORKSPACE"));
   useEffect(() => {
-    if (!lecturerStatus || !authUser) return;
+    if (!lecturerStatus || !userId) return;
     const trackingVerified = lecturerStatus === "VERIFIED" && allowsWorkspace;
-    if (trackingVerified !== isLecturerWorkspaceEligible(authUser)) {
+    if (trackingVerified !== eligible) {
       void queryClient.invalidateQueries({ queryKey: ["current-user"] });
       void queryClient.invalidateQueries({ queryKey: ["academic-profile", "me"] });
     }
-  }, [lecturerStatus, allowsWorkspace, authUser, queryClient]);
+  }, [lecturerStatus, allowsWorkspace, userId, eligible, query.dataUpdatedAt, queryClient]);
 
   return query;
 }

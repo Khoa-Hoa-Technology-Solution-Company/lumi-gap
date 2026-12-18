@@ -37,12 +37,37 @@ describe.skipIf(!isolated).sequential("manuscript writing in disposable PostgreS
       await manuscriptService.applyUpdate(d.p, owner, d.id, d.file, { clientSessionId: crypto.randomUUID(), clientSequence: 1, update: Buffer.from(Y.encodeStateAsUpdate(doc, vector)).toString("base64") });
     } finally { doc.destroy(); }
   }
+  it("handles an untouched methodology section, then continues on a visible line when given direction", async () => {
+    const d = await fixture();
+    const detail = await manuscriptService.detail(d.p, owner, d.id);
+    const fileId = detail.files.find(f => f.path === "sections/methodology.tex")!.id;
+    const original = "\\section{Methodology}\n% Write your research here.";
+    const input = { ...d.input, fileId, from: 0, to: original.length, original, action: "continue" as const, instruction: "" };
+    mocks.generate.mockClear();
+    const first = await ai.create(d.p, owner, d.id, input);
+    await ai.process(first.id);
+    expect(await ai.get(d.p, owner, d.id, first.id)).toMatchObject({
+      status: "completed", result: { text: "", needsContext: true, explanation: expect.stringContaining("describe your data"), scope: { fileId } },
+    });
+    expect(mocks.generate).not.toHaveBeenCalled();
+    mocks.generate.mockImplementation(async (args: { validate: (value: unknown) => unknown }) =>
+      args.validate({ text: "\\subsection{Study design}", explanation: "Outline", citations: [] }));
+    const next = await ai.create(d.p, owner, d.id, { ...input, instruction: "Draft an outline" });
+    await ai.process(next.id);
+    expect(await ai.get(d.p, owner, d.id, next.id)).toMatchObject({
+      status: "completed", result: { text: "\n\\subsection{Study design}", scope: { fileId } },
+    });
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
+    expect(mocks.generate.mock.calls[0]![0].options.responseJsonSchema.required).toContain("citations");
+    const file = await manuscriptService.fileContent(d.p, owner, d.id, fileId);
+    expect(sourceText(Buffer.from(file.state!, "base64"))).toBe(original + "\n");
+  });
   it("pins source sequence and refuses stale queued work before calling the model", async () => {
     const d = await fixture(), run = await ai.create(d.p, owner, d.id, d.input);
     expect(run.input.sourceSequence).toBeTypeOf("number");
     await appendCollaborativeEdit(d); mocks.generate.mockClear(); await ai.process(run.id);
     expect(mocks.generate).not.toHaveBeenCalled();
-    expect((await ai.get(d.p, owner, d.id, run.id)).status).toBe("failed");
+    expect(await ai.get(d.p, owner, d.id, run.id)).toMatchObject({ status: "failed", error: "Source changed during AI processing." });
     await expect(ai.create(d.p, owner, d.id, { ...d.input, sourceSequence: run.input.sourceSequence })).rejects.toMatchObject({ statusCode: 409 });
   });
   it("discards a proposal if a collaborator edits the file during model generation", async () => {
@@ -161,7 +186,9 @@ describe.skipIf(!isolated).sequential("manuscript writing in disposable PostgreS
     expect((await ai.get(d.p, owner, d.id, cancelled.id)).status).toBe("cancelled");
     mocks.generate.mockImplementation(async (args: { validate: (value: unknown) => unknown }) => args.validate({ text: "\\cite{Invented}", explanation: "", citations: [] }));
     const bad = await ai.create(d.p, owner, d.id, d.input); await ai.process(bad.id);
-    expect((await ai.get(d.p, owner, d.id, bad.id)).status).toBe("failed");
+    expect(await ai.get(d.p, owner, d.id, bad.id)).toMatchObject({
+      status: "failed", error: "AI returned an incomplete or invalid response. Try a shorter passage.",
+    });
     expect(sourceText(Buffer.from((await manuscriptService.fileContent(d.p, owner, d.id, d.file)).state!, "base64"))).toBe(d.text);
   });
   it("limits concurrent requests atomically across the user's projects", async () => {
@@ -210,13 +237,21 @@ describe.skipIf(!isolated).sequential("manuscript writing in disposable PostgreS
     const compiled = await compile(); expect(compiled.status, compiled.diagnostics).toBe("SUCCESS");
     expect(Buffer.from(compiled.pdfData!).subarray(0, 5).toString()).toBe("%PDF-");
     mocks.generate.mockClear();
-    const check = await ai.create(d.p, owner, d.id, { ...d.input, action: "repair", from: 0, to: fixed.length, original: fixed }); await ai.process(check.id);
+    const check = await ai.create(d.p, owner, d.id, { ...d.input, action: "repair", instruction: "", from: 0, to: fixed.length, original: fixed }); await ai.process(check.id);
     const checked = await ai.get(d.p, owner, d.id, check.id);
     expect(checked.status).toBe("completed");
     expect(checked.result?.text).toBe("");
     expect(["COMPILED", "WARNINGS"]).toContain(checked.result?.repair?.outcome);
     expect(checked.result?.repair?.compilationId).toBe(compiled.id);
     expect(mocks.generate).not.toHaveBeenCalled();
+    mocks.generate.mockImplementation(async (args: { prompt: string; validate: (value: unknown) => unknown }) => {
+      expect(JSON.parse(args.prompt)).toMatchObject({ instruction: "Check the abstract placement", compilation: { status: "SUCCESS", stale: false } });
+      return args.validate({ text: fixed, explanation: "The abstract is already inside the document.", citations: [] });
+    });
+    const specific = await ai.create(d.p, owner, d.id, { ...check.input, instruction: "Check the abstract placement" });
+    await ai.process(specific.id);
+    expect((await ai.get(d.p, owner, d.id, specific.id)).result?.repair?.outcome).toBe("NO_CHANGE");
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
     // The earlier failure must not be treated as an error in a later, uncompiled source revision.
     await replace(fixed + "\n% New saved revision\n");
     mocks.generate.mockImplementation(async (args: { prompt: string; validate: (value: unknown) => unknown }) => {

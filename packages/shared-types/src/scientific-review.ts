@@ -117,6 +117,17 @@ export interface ReviewIntegrityAiSuggestion {
   createdAt: string;
 }
 
+export interface IntegrityFeedbackComparison {
+  revisionNumber: number;
+  total: number;
+  items: Array<{
+    feedback: string;
+    status: "ADDRESSED" | "PARTIAL" | "NOT_ADDRESSED" | "UNCLEAR";
+    evidenceQuote?: string;
+    pageNumber?: number;
+  }>;
+}
+
 export interface ReviewIntegrityWorkspaceState {
   revisionId: string;
   revisionNumber: number;
@@ -129,6 +140,8 @@ export interface ReviewIntegrityWorkspaceState {
   citationSources: ReviewCitationSourceDetail[];
   similarityReport: ReviewExternalSimilarityReport | null;
   aiSuggestions?: ReviewIntegrityAiSuggestion[];
+  aiLimitations?: string[];
+  feedbackComparison?: IntegrityFeedbackComparison;
   dismissedSuggestionIds?: string[];
   aiJobStatus: IntegrityExecutionStatus;
   aiJobId?: string;

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { BookOpen, Eye, FolderOpen, History, Package, UserCheck, type LucideIcon } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { AcademicProfileVisibility, CreditRole, ProfilePortfolio } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
@@ -10,14 +11,20 @@ import { ResearchProjectCard } from "./research-project-card";
 import { formatCreditRole } from "@/features/projects/components/personal-contribution-helpers";
 import { academicProfileApi } from "../api/academic-profile.api";
 
-function PortfolioSection({ title, count, action, children, empty }: { title: string; count?: number; action?: ReactNode; children: ReactNode; empty?: string }) {
-  return <section className="space-y-2.5 border-t border-border/70 pt-4">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="flex items-baseline gap-2 font-semibold">{title}{count !== undefined && <span className="text-sm font-normal tabular-nums text-muted-foreground">{count}</span>}</h2>
+function PortfolioSection({ icon: Icon, title, count, action, children, empty }: {
+  icon: LucideIcon; title: string; count?: number; action?: ReactNode; children: ReactNode; empty?: string;
+}) {
+  return <section className="space-y-3">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
+      <h2 className="flex items-center gap-2 font-display text-lg font-semibold tracking-tight">
+        <Icon aria-hidden className="size-[18px] shrink-0 text-muted-foreground" />
+        {title}
+        {count !== undefined && <span className="rounded-md border border-border bg-card px-1.5 font-sans text-xs font-medium tabular-nums text-foreground-2">{count}</span>}
+      </h2>
       {action}
     </div>
-    {empty && <p className="text-sm text-muted-foreground">{empty}</p>}
-    <div className="divide-y divide-border/60">{children}</div>
+    {empty && <p className="rounded-lg border border-dashed border-border-strong bg-card/60 px-4 py-3 text-sm text-muted-foreground">{empty}</p>}
+    <div className="divide-y divide-border/60 empty:hidden">{children}</div>
   </section>;
 }
 
@@ -44,12 +51,14 @@ export function ResearchPortfolio({ portfolio: initial, userId, owner, profileVi
   const date = new Intl.DateTimeFormat(language, { month: "2-digit", year: "numeric" });
   const empty = (count: number | undefined, text: string) => !count && page === 1 ? text : undefined;
 
-  return <div className="max-w-4xl space-y-5 [overflow-wrap:anywhere]">
-    {owner && <div className="flex flex-wrap items-center justify-between gap-3">
-      <Link to="/profile?tab=contributions" className="text-sm font-medium text-primary hover:underline">
+  return <div className="w-full min-w-0 space-y-6 [overflow-wrap:anywhere]">
+    {owner && <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border pb-4">
+      <Link to="/profile?tab=contributions" className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-primary hover:underline sm:min-h-8">
+        <History className="size-4" aria-hidden />
         {vi ? "Hồ sơ đóng góp riêng" : "Private contribution history"}
       </Link>
       {previewHref && <Button asChild size="sm" variant="outline"><Link to={previewHref}>
+        <Eye aria-hidden />
         {vi ? "Xem như khách truy cập" : "Preview as a visitor"}
       </Link></Button>}
     </div>}
@@ -58,6 +67,7 @@ export function ResearchPortfolio({ portfolio: initial, userId, owner, profileVi
     </p>}
     {portfolio && <>
       {(page === 1 || portfolio.publications?.length || portfolio.publicationReferences?.length) ? <PortfolioSection
+        icon={BookOpen}
         title={vi ? "Công bố khoa học" : "Scholarly publications"} count={counts?.publications}
         empty={empty(counts?.publications, vi ? "Chưa có công bố liên kết với hồ sơ." : "No publications linked to this profile.")}>
         {portfolio.publications?.map(item => <PublicationRow key={item.id} item={item} />)}
@@ -76,6 +86,7 @@ export function ResearchPortfolio({ portfolio: initial, userId, owner, profileVi
           : portfolio.projects;
         return (
           <PortfolioSection
+            icon={FolderOpen}
             title={vi ? "Dự án nghiên cứu" : "Research projects"}
             count={counts?.projects}
             action={
@@ -83,7 +94,7 @@ export function ResearchPortfolio({ portfolio: initial, userId, owner, profileVi
                 <div
                   role="group"
                   aria-label={vi ? "Lọc dự án theo chế độ hiển thị" : "Filter projects by visibility"}
-                  className="inline-flex items-center rounded-lg border border-border bg-muted/40 p-0.5 text-xs"
+                  className="flex w-full items-center rounded-lg border border-border bg-muted p-1 text-xs min-[360px]:text-[13px] sm:w-auto"
                 >
                   {([
                     ["ALL", vi ? "Tất cả" : "All", portfolio.projects.length],
@@ -96,13 +107,13 @@ export function ResearchPortfolio({ portfolio: initial, userId, owner, profileVi
                       aria-pressed={projectFilter === key}
                       onClick={() => setProjectFilter(key)}
                       className={
-                        "rounded-md px-2.5 py-1 font-medium transition-colors " +
+                        "inline-flex min-h-10 flex-auto items-center justify-center gap-1 rounded-md px-1 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-[360px]:gap-1.5 min-[360px]:px-2 sm:min-h-8 sm:px-3 " +
                         (projectFilter === key
-                          ? "bg-background text-foreground shadow-xs"
-                          : "text-muted-foreground hover:text-foreground")
+                          ? "bg-card text-primary shadow-xs ring-1 ring-border"
+                          : "text-foreground-2 hover:bg-card/60 hover:text-foreground")
                       }
                     >
-                      {label} <span className="tabular-nums text-[11px] opacity-75">{num}</span>
+                      {label} <span className="text-xs tabular-nums">{num}</span>
                     </button>
                   ))}
                 </div>
@@ -118,7 +129,7 @@ export function ResearchPortfolio({ portfolio: initial, userId, owner, profileVi
                 : undefined
             }
           >
-            <div className="space-y-3">
+            <div className="space-y-4">
               {visibleProjects.map(project => (
                 <ResearchProjectCard
                   key={project.projectId}
@@ -132,6 +143,7 @@ export function ResearchPortfolio({ portfolio: initial, userId, owner, profileVi
         );
       })()}
       {(page === 1 || !!portfolio.outputs?.length) && <PortfolioSection
+        icon={Package}
         title={vi ? "Sản phẩm nghiên cứu" : "Research outputs"} count={counts?.outputs}
         empty={empty(counts?.outputs, vi ? "Chưa có sản phẩm gắn với đóng góp đã xác nhận." : "No outputs with confirmed contributions.")}>
         {portfolio.outputs?.map(item => <div key={item.id}>
@@ -140,6 +152,7 @@ export function ResearchPortfolio({ portfolio: initial, userId, owner, profileVi
         </div>)}
       </PortfolioSection>}
       {(page === 1 || portfolio.contributions.length > 0) && <PortfolioSection
+        icon={UserCheck}
         title={vi ? "Đóng góp đã xác nhận" : "Confirmed contributions"} count={counts?.contributions}
         empty={empty(counts?.contributions ?? portfolio.contributions.length, vi ? "Chưa có hồ sơ đóng góp hiển thị." : "No confirmed contributions to show.")}>
         {portfolio.contributions.map(item => <article className="space-y-1 py-3.5" key={item.id}>

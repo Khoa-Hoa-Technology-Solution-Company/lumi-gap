@@ -3,6 +3,9 @@ import type { InstitutionalEmailVerificationStatus } from "@trend/shared-types";
 
 const emailSchema = z.string().trim().email().max(320);
 
+// Also used to recognize rejections already saved in the browser.
+export const WEBSITE_REJECTION = "This URL is not on an approved website domain for your institution. Use institution-issued documents or ask support to register the official domain.";
+
 export function institutionalEmailIssue(email: string, status?: InstitutionalEmailVerificationStatus): string | undefined {
   if (!emailSchema.safeParse(email).success) return "Enter a valid institutional email address.";
   const domains = status?.approvedEmailDomains;
@@ -50,10 +53,10 @@ export function lecturerVerificationError(error: unknown, fallback: string, step
     "Institutional email changed; request a new code": "The email has changed. Request a new verification code.",
     "Lecturer verification is already pending": "Your Lecturer verification request is already pending. Refresh to view its status.",
     "Your academic claim changed; refresh before submitting": "Your institution or account changed. Refresh this page and try again.",
-    "Use an approved official website of the claimed institution": "Provide a valid official institution URL and all required evidence.",
-    "This URL is not on an approved website domain for your institution. Use institution-issued documents or ask support to register the official domain.": "This URL is not on an approved website domain for your institution. Use institution-issued documents or ask support to register the official domain.",
-    "Use a valid HTTPS institution URL": "Provide a valid official institution URL and all required evidence.",
-    "Use a valid public HTTPS institution URL without credentials or fragments": "Provide a valid official institution URL and all required evidence.",
+    "Use an approved official website of the claimed institution": "Enter a valid public HTTPS link.",
+    [WEBSITE_REJECTION]: WEBSITE_REJECTION,
+    "Use a valid HTTPS institution URL": "Enter a valid public HTTPS link.",
+    "Use a valid public HTTPS institution URL without credentials or fragments": "Enter a valid public HTTPS link.",
     "Provide two independent institution evidence sources": "Provide two different institution evidence sources.",
   };
   const message = failure?.message ? messages[failure.message] : undefined;

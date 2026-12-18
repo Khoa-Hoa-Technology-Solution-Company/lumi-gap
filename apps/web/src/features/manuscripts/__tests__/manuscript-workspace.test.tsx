@@ -410,6 +410,41 @@ it("opens the errored file and requests a whole-file AI repair without editing s
   expect(host.querySelector(".cm-content")?.textContent).toBe("Fixed source");
   expect(data.compile).not.toHaveBeenCalled();
 });
+it("keeps a proposal bound to its file and allows another repair after switching files", async () => {
+  data.userId = "writer";
+  data.assist.mockImplementation(async (_project, _id, input) => ({ id: input.fileId, status: "queued", input, result: null }));
+  data.aiRun.mockImplementation(async (_project, _id, id) => ({ id, status: "completed", input: data.assist.mock.calls.at(-1)![2], result: { text: "Repaired", explanation: "Fixed", citations: [], warnings: [] } }));
+  const host = await render(workspace());
+  await act(async () => button(host, "AI Assistant").click());
+  const action = host.querySelector<HTMLSelectElement>(".writing-ai form select")!;
+  const control = (label: string) => [...host.querySelectorAll<HTMLButtonElement>(".writing-ai button")].find(b => b.textContent === label)!;
+  await act(async () => { action.value = "repair"; action.dispatchEvent(new Event("change", { bubbles: true })); });
+  await act(async () => control("Analyze LaTeX errors").click());
+  for (let i = 0; i < 30 && !control("Apply proposed fix"); i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+  await act(async () => host.querySelector<HTMLButtonElement>('.writing-file[title="sections/introduction.tex"]')!.click());
+  expect(control("Apply proposed fix").disabled).toBe(true);
+  expect(control("Regenerate suggestion").disabled).toBe(true);
+  expect(control("Analyze LaTeX errors").disabled).toBe(false);
+  await act(async () => control("Analyze LaTeX errors").click());
+  expect(data.assist.mock.calls.map(call => call[2].fileId)).toEqual(["main", "intro"]);
+  expect(host.querySelector(".cm-content")?.textContent).toBe("Other file source");
+});
+it("explains how to leave Visual mode and offers explanation only for bibliography files", async () => {
+  data.userId = "writer";
+  data.extraFiles = [file("bib", "references.bib")];
+  const host = await render(workspace());
+  await act(async () => host.querySelector<HTMLButtonElement>(".writing-editor-modes button:last-child")!.click());
+  await act(async () => button(host, "AI Assistant").click());
+  const control = (label: string) => [...host.querySelectorAll<HTMLButtonElement>(".writing-ai button")].find(b => b.textContent === label)!;
+  expect(control("Ask AI").disabled).toBe(true);
+  await act(async () => control("Open source").click());
+  expect(host.querySelector(".writing-editor-modes button")?.getAttribute("aria-pressed")).toBe("true");
+  await act(async () => host.querySelector<HTMLButtonElement>('.writing-file[title="references.bib"]')!.click());
+  expect(control("Ask AI").disabled).toBe(true);
+  await act(async () => control("Explain LaTeX").click());
+  expect(control("Ask AI").disabled).toBe(false);
+  expect(data.assist).not.toHaveBeenCalled();
+});
 it("does not offer AI repairs in a read-only manuscript", async () => {
   data.canWrite = false;
   data.state = { successful: null, latest: { ...compiled, status: "FAILED", diagnostics: "main.tex:9: LaTeX Error: Missing \\begin{document}." } };

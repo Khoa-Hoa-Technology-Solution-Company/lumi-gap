@@ -1,10 +1,12 @@
 // Student manuscript review workspace. Keys retain the product's Vietnamese copy.
 export const submissionDetailEn = {
+  "Chi tiết bản thảo": "Manuscript details",
   "Cần cải thiện": "Needs improvement",
   "Tốt": "Strong",
   "Đạt": "Adequate",
   "Không áp dụng": "Not applicable",
   "Gửi lúc": "Sent",
+  "Bạn có thể gửi yêu cầu góp ý mới khi sẵn sàng.": "You can send a new feedback request when you’re ready.",
   "Hạn dự kiến:": "Due:",
   "Quay lại danh sách bản thảo": "Back to manuscripts",
   "Quay về bản mới nhất (v": "Return to latest (v",
@@ -348,11 +350,13 @@ export const submissionDetailEn = {
 } as const;
 
 export const submissionDetailVi: Record<keyof typeof submissionDetailEn, string> = {
+  "Chi tiết bản thảo": "Chi tiết bản thảo",
   "Cần cải thiện": "Cần cải thiện",
   "Tốt": "Tốt",
   "Đạt": "Đạt",
   "Không áp dụng": "Không áp dụng",
   "Gửi lúc": "Gửi lúc",
+  "Bạn có thể gửi yêu cầu góp ý mới khi sẵn sàng.": "Bạn có thể gửi yêu cầu góp ý mới khi sẵn sàng.",
   "Hạn dự kiến:": "Hạn dự kiến:",
   "Quay lại danh sách bản thảo": "Quay lại danh sách bản thảo",
   "Quay về bản mới nhất (v": "Quay về bản mới nhất (v",

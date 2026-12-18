@@ -24,7 +24,7 @@ import { hydrateReviewTemplateVersion } from "./review-template.service.js";
 import { decodeFeedbackItem, encodeFeedbackPriority, isLowRubricScore, revisionItemRequiresAction, reviewOutcome, weightedRubricScore } from "./academic-review.rules.js";
 import { resolveFeaturedWorks } from "../academic-profiles/academic-featured-works.service.js";
 import { createHash } from "node:crypto";
-import { assertMentorReviewAccess, isMentorReviewAssignment, visibleMentorReviewAssignments } from "./mentor-review-access.js";
+import { assertMentorReviewAccess, isMentorReviewAssignment, mentorComparisonHistory, visibleMentorReviewAssignments } from "./mentor-review-access.js";
 import { validateScientificIntegrity } from "./scientific-review.rules.js";
 import { getAssignmentIntegrityToolsState } from "./review-integrity-tools.service.js";
 
@@ -129,7 +129,7 @@ export async function buildScopedIntegrityEvidence(params: {
         },
         orderBy: { createdAt: "desc" },
         take: 10,
-        select: { id: true, resourceKind: true, createdAt: true, metadata: true },
+        select: { id: true, actorId: true, resourceKind: true, createdAt: true, metadata: true },
       })
       : Promise.resolve([]),
   ]);
@@ -146,7 +146,8 @@ export async function buildScopedIntegrityEvidence(params: {
     return true;
   };
   const latestReviewAiEvent = reviewToolEvents.find(
-    e => e.resourceKind === "REVIEW_AI_INTEGRITY_ANALYSIS" && matchesArtifactAndScope(e.metadata),
+    e => e.resourceKind === "REVIEW_AI_INTEGRITY_ANALYSIS" && e.actorId === assignment.reviewerId &&
+      (e.metadata as { assignmentId?: string } | null)?.assignmentId === assignment.id && matchesArtifactAndScope(e.metadata),
   );
   const latestReviewCitationEvent = reviewToolEvents.find(
     e => e.resourceKind === "REVIEW_CITATION_CHECK" && matchesArtifactAndScope(e.metadata),
@@ -574,7 +575,8 @@ export async function loadAuthorizedReviewAssignment(assignmentInput: string, re
 
 /**
  * Assemble strictly read-only, batched (N+1-free) prior submitted review rounds
- * belonging exclusively to this reviewer's assignment before the current round.
+ * from this assignment. The read-only comparison endpoint may also include
+ * explicitly authorized deliveries whose round numbers restart independently.
  */
 async function buildPriorSubmittedFeedback(params: {
   prisma: ReturnType<typeof getPrisma>;
@@ -583,11 +585,19 @@ async function buildPriorSubmittedFeedback(params: {
   pinnedRevisionId: string;
   currentRoundNumber: number;
   reviews: Awaited<ReturnType<ReturnType<typeof getPrisma>["humanReview"]["findMany"]>>;
+  comparisonReviewIds?: string[];
 }) {
   const { prisma, reviewerName, submissionId, pinnedRevisionId, currentRoundNumber, reviews } = params;
   const priorSubmittedRows = reviews
     .filter(item => item.status === "SUBMITTED" && item.revisionId !== pinnedRevisionId && item.roundNumber < currentRoundNumber)
     .sort((a, b) => b.roundNumber - a.roundNumber);
+  if (params.comparisonReviewIds?.length) {
+    const earlier = await prisma.humanReview.findMany({
+      where: { id: { in: params.comparisonReviewIds }, submissionId, status: "SUBMITTED", revisionId: { not: pinnedRevisionId } },
+      orderBy: { submittedAt: "desc" },
+    });
+    priorSubmittedRows.push(...earlier);
+  }
 
   const priorReviewIds = priorSubmittedRows.map(item => item.id);
   const priorReviewById = new Map(priorSubmittedRows.map(item => [item.id, item]));
@@ -1090,12 +1100,15 @@ export const reviewService = {
   },
 
   async getPreviousFeedback(assignmentInput: string, reviewerInput: string) {
-    const { prisma, reviewer, assignment, pinnedRevisionId } = await loadAuthorizedReviewAssignment(assignmentInput, reviewerInput);
+    const { prisma, reviewer, assignment, pinnedRevisionId, revision, request } = await loadAuthorizedReviewAssignment(assignmentInput, reviewerInput);
     const reviews = await prisma.humanReview.findMany({ where: { assignmentId: assignment.id }, orderBy: { roundNumber: "desc" } });
     const currentReview =
       reviews.find(item => item.status === "DRAFT" && item.revisionId === pinnedRevisionId) ??
       reviews.find(item => item.revisionId === pinnedRevisionId);
     const currentRoundNumber = currentReview?.roundNumber ?? (reviews[0]?.roundNumber ?? 0) + 1;
+    const history = request?.origin === "MENTOR_GUIDANCE" && assignment.mentorAccessId
+      ? await mentorComparisonHistory(prisma, assignment, revision.revisionNumber)
+      : undefined;
     const { previousReviews } = await buildPriorSubmittedFeedback({
       prisma,
       reviewerName: reviewer.fullName,
@@ -1103,6 +1116,7 @@ export const reviewService = {
       pinnedRevisionId,
       currentRoundNumber,
       reviews,
+      comparisonReviewIds: history?.reviewIds,
     });
     return {
       assignmentId: publicDatabaseId(assignment),
@@ -1120,8 +1134,12 @@ export const reviewService = {
     const review = reviews.find((item) => item.status === "DRAFT" && item.revisionId === pinnedRevisionId) ?? reviews.find((item) => item.revisionId === pinnedRevisionId);
     const versionId = review?.status === "SUBMITTED" ? review.templateVersionId : request?.templateVersionId;
     const templateVersion = versionId ? await hydrateReviewTemplateVersion(versionId) : undefined;
-    const oldRevisionIds = [...new Set(reviews.filter(review => review.status === "SUBMITTED").map(review => review.revisionId))];
-    const previousVersions = await prisma.submissionRevision.findMany({ where: { submissionId: assignment.submissionId, id: { in: oldRevisionIds } }, orderBy: { revisionNumber: "asc" } });
+    const history = request?.origin === "MENTOR_GUIDANCE" && assignment.mentorAccessId
+      ? await mentorComparisonHistory(prisma, assignment, revision.revisionNumber)
+      : undefined;
+    const oldRevisionIds = new Set(reviews.filter(item => item.status === "SUBMITTED" && item.revisionId !== pinnedRevisionId).map(item => item.revisionId));
+    for (const version of history?.versions ?? []) oldRevisionIds.add(version.id);
+    const previousVersions = await prisma.submissionRevision.findMany({ where: { submissionId: assignment.submissionId, id: { in: [...oldRevisionIds] } }, orderBy: { revisionNumber: "asc" } });
     const mentorGuidance = isMentorReviewAssignment(assignment, request?.origin);
     const artifact = reviewDocumentView(revision, mentorGuidance);
     const manuscriptSnapshot = !mentorGuidance && artifact.manuscriptSnapshotId ? await prisma.manuscriptSnapshot.findUnique({ where: { id: artifact.manuscriptSnapshotId }, select: { id: true, projectId: true, workspaceId: true } }) : null;
@@ -1187,7 +1205,8 @@ export const reviewService = {
       integrityEvidence,
       integrityTools,
       delivery: request?.origin === "MENTOR_GUIDANCE" ? { sentAt: request.createdAt.toISOString(), authors: authorLinks.map(row => authorPeople.find(person => person.id === row.userId)?.fullName).filter(Boolean) } : undefined,
-      comparisonVersions: [...previousVersions, ...(previousVersions.some(item => item.id === revision.id) ? [] : [revision])].map(item => {
+      comparisonFeedbackCount: previousSubmittedReviews.length + (history?.reviewIds.length ?? 0),
+      comparisonVersions: [...previousVersions, revision].map(item => {
         const { contentType, contentSnapshot } = reviewDocumentView(item, mentorGuidance);
         return { id: item.id, revisionNumber: item.revisionNumber, contentType, contentSnapshot, reviewScope: mentorReviewScopeView(item.reviewScope), checksumSha256: item.checksumSha256, sizeBytes: item.sizeBytes, sourceRevisionId: item.sourceRevisionId, responseToReview: item.responseToReview, createdAt: item.createdAt.toISOString(), hasPdf: Boolean(item.storageUri), reviews: [] };
       }),
