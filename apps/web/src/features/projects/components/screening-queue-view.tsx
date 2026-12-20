@@ -4,6 +4,7 @@ import { Search, BookOpen } from "lucide-react";
 import { isAxiosError } from "axios";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { Link } from "react-router-dom";
 import type { ScreeningClaimNextResult, ScreeningPaperRow } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -111,6 +112,7 @@ export function ScreeningQueueView({ projectId, readOnly, onOpenPaper, onSequenc
     {claimBlockedReason && <div role="status" className="queue-help border-amber-500/35 bg-amber-500/10 text-amber-900 dark:text-amber-200"><p>{claimBlockedReason}</p></div>}
     {board?.teamGuidance?.mismatchKind === "TEAM_WITH_SIMPLE_SETTINGS" && <div role="status" className="queue-help">
       <p>{t("This team has {{count}} eligible reviewers, but the saved workflow still uses one reviewer. Update the workflow to enable two independent assessments.", { count: board.teamGuidance.eligibleReviewerCount })}</p>
+      {board.canManage && !readOnly && <Button asChild variant="outline" size="sm"><Link to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=screening`}>{t("Configure independent assessment")}</Link></Button>}
     </div>}
     <div className="queue-toolbar">
       <div className="queue-search-input-wrap">

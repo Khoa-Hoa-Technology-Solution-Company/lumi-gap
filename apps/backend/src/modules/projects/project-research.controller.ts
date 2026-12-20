@@ -8,8 +8,9 @@ import { projectSourcesService as sources } from "./project-sources.service.js";
 import { projectGapResearchService as gaps } from "./project-gap-research.service.js";
 import { projectSynthesisService as synthesis } from "./project-synthesis.service.js";
 import { projectPaperAnalysisService as paperAnalysis } from "./project-paper-analysis.service.js";
+import { projectPaperNotesService as paperNotes } from "./project-paper-notes.service.js";
 import { gapsService } from "../gaps/gaps.service.js";
-const id = (req: Request) => String(req.params.id), item = (req: Request) => String(req.params.itemId), actor = (req: Request) => req.user!.sub;
+const id = (req: Request) => String(req.params.id), item = (req: Request) => String(req.params.itemId), note = (req: Request) => String(req.params.noteId), actor = (req: Request) => req.user!.sub;
 const send = (res: Response, data: unknown, status = 200) => res.status(status).json({ success: true, data });
 export const projectResearchController = {
   discovery: async (req: Request, res: Response) => send(res, await gapsService.projectDiscoveryOverview(id(req), actor(req))),
@@ -45,4 +46,8 @@ export const projectResearchController = {
   assessGap: async (req: Request, res: Response) => send(res, await gaps.assess(id(req), actor(req), item(req), req.body)),
   linkGap: async (req: Request, res: Response) => send(res, await gaps.link(id(req), actor(req), item(req), req.body)),
   deriveQuestion: async (req: Request, res: Response) => send(res, await gaps.derive(id(req), actor(req), item(req), req.body)),
+  listPaperNotes: async (req: Request, res: Response) => send(res, await paperNotes.list(id(req), actor(req), item(req))),
+  createPaperNote: async (req: Request, res: Response) => send(res, await paperNotes.create(id(req), actor(req), item(req), req.body), 201),
+  updatePaperNote: async (req: Request, res: Response) => send(res, await paperNotes.update(id(req), actor(req), item(req), note(req), req.body)),
+  deletePaperNote: async (req: Request, res: Response) => send(res, await paperNotes.remove(id(req), actor(req), item(req), note(req))),
 };

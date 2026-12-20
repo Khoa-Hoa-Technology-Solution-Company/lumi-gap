@@ -444,11 +444,11 @@ export function ManuscriptsPanel({ projectId, readOnly, canManageGithub = false,
                       <Link
                         className="writing-integrity-link"
                         to={`/projects/${projectId}/manuscripts/${row.id}/integrity`}
-                        title={t("Research Integrity Center")}
-                        aria-label={`${t("Research Integrity Center")} — ${row.title}`}
+                        title={t("Pre-submission review")}
+                        aria-label={`${t("Pre-submission review")} — ${row.title}`}
                       >
                         <ShieldCheck size={14} aria-hidden="true" />
-                        <span>{t("Integrity")}</span>
+                        <span>{t("Pre-submission review")}</span>
                       </Link>
                       <Button
                         type="button"
@@ -486,11 +486,11 @@ export function ManuscriptsPanel({ projectId, readOnly, canManageGithub = false,
                     <Link
                       className="writing-integrity-link"
                       to={`/projects/${projectId}/manuscripts/${row.id}/integrity`}
-                      title={t("Research Integrity Center")}
-                      aria-label={`${t("Research Integrity Center")} — ${row.title}`}
+                      title={t("Pre-submission review")}
+                      aria-label={`${t("Pre-submission review")} — ${row.title}`}
                     >
                       <ShieldCheck size={14} aria-hidden="true" />
-                      <span>{t("Integrity")}</span>
+                      <span>{t("Pre-submission review")}</span>
                     </Link>
                   )}
                   <Button asChild size="sm" variant="outline" className="writing-open-doc-btn">

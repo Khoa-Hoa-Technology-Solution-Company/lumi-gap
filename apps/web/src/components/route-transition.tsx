@@ -8,7 +8,7 @@ import { isViewTransitionActive } from "@/utils/view-transition";
  * navigation, without remounting forms or moving the app chrome.
  */
 export function RouteTransition({ children }: { children: ReactNode }) {
-  const { pathname, hash } = useLocation();
+  const { pathname, search, hash } = useLocation();
   const navigationType = useNavigationType();
   const content = useRef<HTMLDivElement>(null);
   const previousPath = useRef<string>();
@@ -30,6 +30,9 @@ export function RouteTransition({ children }: { children: ReactNode }) {
     // The workspace has a persistent sidebar and its own loading states. Moving
     // an ancestor while lazy routes resolve makes that navigation feel unstable.
     if (pathname === "/projects" || pathname.startsWith("/projects/")) return;
+    // Redirect-only /profile trampoline and destinations opening an ?edit= modal immediately
+    // should keep the background surface stationary so it does not compete with dialog entry.
+    if (pathname === "/profile" || new URLSearchParams(search).has("edit")) return;
     // Forum navigation stays stationary while its reading surface settles in.
     const reading = content.current?.querySelector<HTMLElement>(".forum-content");
     const surface = reading ?? content.current;
@@ -41,7 +44,7 @@ export function RouteTransition({ children }: { children: ReactNode }) {
       { duration: reading ? DURATION.slow : DURATION.page, easing: EASE_SPRING },
     );
     return () => animation.cancel();
-  }, [pathname, hash, navigationType]);
+  }, [pathname, search, hash, navigationType]);
 
   return <div ref={content} className="app-route-content min-w-0">{children}</div>;
 }

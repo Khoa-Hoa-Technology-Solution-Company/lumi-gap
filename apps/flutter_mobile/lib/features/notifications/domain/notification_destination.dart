@@ -51,15 +51,20 @@ String? notificationDestination(AppNotification n, {required bool isAdmin}) {
     return '/projects/${e(target)}/manuscripts/${e(manuscript)}/integrity?snapshot=${e(snapshot)}&declaration=${e(integrity)}';
   }
   final round = _present(n.screeningRoundId);
-  if (type == 'SCREENING_DISCUSSION_MESSAGE' &&
+  if ((type == 'SCREENING_DISCUSSION_MESSAGE' ||
+          type == 'SCREENING_REVIEW_SUBMITTED') &&
       kind == 'project' &&
       target != null &&
       paper != null &&
       round != null) {
-    return '/projects/${e(target)}?tab=papers&view=my-work&paper=${e(paper)}&round=${e(round)}&section=discussion';
+    final section = type == 'SCREENING_REVIEW_SUBMITTED'
+        ? 'history'
+        : 'discussion';
+    return '/projects/${e(target)}?tab=papers&view=my-work&paper=${e(paper)}&round=${e(round)}&section=$section';
   }
   if (const {
         'SCREENING_REVIEW_ASSIGNED',
+        'SCREENING_REVIEW_SUBMITTED',
         'SCREENING_ACTION_REQUIRED',
         'SCREENING_STAGE_COMPLETED',
       }.contains(type) &&

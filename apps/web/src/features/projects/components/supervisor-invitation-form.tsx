@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { researchContextText, hasMeaningfulResearchText, MENTOR_SUPPORT_AREAS, type AvailableMentor, type InvitationDossier, type InvitationDossierInput, type MentorPlanCandidate, type ResearchSupportType } from "@trend/shared-types";
-import { Eye, Loader2, Users } from "lucide-react";
+import { researchContextText, hasMeaningfulResearchText, type AvailableMentor, type InvitationDossier, type InvitationDossierInput, type InvitationProjectDetails, type MentorPlanCandidate } from "@trend/shared-types";
+import { Eye, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { Switch } from "@/components/ui/switch";
 import { useAuthStore } from "@/stores/auth-store";
 import { useI18n } from "@/i18n";
 import { academicSupportApi, type MentorPreview } from "../api/academic-support.api";
@@ -15,22 +14,14 @@ import { canLeaveWorkspace } from "./workspace-common";
 import { defaultMentorPolicy, MentorAssignmentNotice } from "./mentor-access-workspace";
 import { LecturerInvitationCard } from "./lecturer-invitation-card";
 import { MentorInvitationBrief, MentorInvitationProjectDetails } from "./mentor-invitation-brief";
-import { formatSupportType } from "./mentor-recommendation-helpers";
-import { InvitationAttachments, InvitationUpload, useInvitationContent } from "./mentorship-invitation-content";
+import { useInvitationContent } from "./mentorship-invitation-content";
 import "../supervisor-invitation.css";
 
 type Lecturer = Pick<AvailableMentor, "_id" | "fullName"> & Partial<AvailableMentor>;
 type Draft = {
   summary: string;
   message: string;
-  teamOverviewNote?: string;
-  supportAreas?: ResearchSupportType[];
-  customSupportEnabled?: boolean;
-  customSupport?: string;
-  shareRepresentativeProfile?: boolean;
-  shareTeamOverview?: boolean;
   shareProjectDetails?: boolean;
-  sharedNeedScopeIds?: string[];
   signature?: string;
   key?: string;
 };
@@ -38,17 +29,22 @@ type Draft = {
 function draftDossier(draft: Draft): InvitationDossierInput {
   return {
     researchSummary: draft.summary,
-    ...(draft.shareProjectDetails !== undefined ? { shareProjectDetails: draft.shareProjectDetails } : {}),
-    ...(draft.sharedNeedScopeIds ? { sharedNeedScopeIds: draft.sharedNeedScopeIds } : {}),
-    ...(draft.teamOverviewNote?.trim() ? { teamOverviewNote: draft.teamOverviewNote.trim() } : {}),
-    ...(draft.shareRepresentativeProfile !== undefined ? { shareRepresentativeProfile: draft.shareRepresentativeProfile } : {}),
-    ...(draft.shareTeamOverview !== undefined ? { shareTeamOverview: draft.shareTeamOverview } : {}),
-    expectations: {
-      supportAreas: [
-        ...(draft.supportAreas ?? []),
-        ...(draft.customSupportEnabled && draft.customSupport?.trim() ? [draft.customSupport.trim()] : []),
-      ],
-    },
+    ...(draft.shareProjectDetails !== undefined ? {
+      shareProjectDetails: draft.shareProjectDetails,
+      ...(draft.shareProjectDetails ? { sharedNeedScopeIds: [] } : {}),
+    } : {}),
+    expectations: { supportAreas: [] },
+  };
+}
+
+function projectOverviewDetails(details: InvitationProjectDetails): InvitationProjectDetails {
+  return {
+    ...(details.discoveryTitle ? { discoveryTitle: details.discoveryTitle } : {}),
+    ...(details.description ? { description: details.description } : {}),
+    ...(details.keywords?.length ? { keywords: details.keywords } : {}),
+    ...(details.topics?.length ? { topics: details.topics } : {}),
+    ...(details.researchApproach ? { researchApproach: details.researchApproach } : {}),
+    ...(details.researchStage ? { researchStage: details.researchStage } : {}),
   };
 }
 type Props = { project: MentorPreview; mentor: Lecturer; initialMessage?: string; onClose: () => void; onSent?: () => void; planned?: { candidate: MentorPlanCandidate; version: number }; application?: { id: string; version: number } };
@@ -57,18 +53,9 @@ function recoverDraft(storageKey: string): Draft | undefined {
   try {
     const value = JSON.parse(sessionStorage.getItem(storageKey) || "null");
     if (!value || typeof value.summary !== "string" || !(typeof value.message === "string" || typeof value.reason === "string")) return;
-    const recoveredAreas: unknown[] = Array.isArray(value.supportAreas) ? value.supportAreas : [];
-    const supportAreas = [...new Set(recoveredAreas.filter((area): area is ResearchSupportType => MENTOR_SUPPORT_AREAS.some(option => option.id === area)))];
     return {
       summary: value.summary,
       message: value.message ?? [value.reason, value.additional].filter(v => typeof v === "string" && v.trim()).join("\n\n"),
-      teamOverviewNote: typeof value.teamOverviewNote === "string" ? value.teamOverviewNote.slice(0, 400) : undefined,
-      ...(Array.isArray(value.supportAreas) ? { supportAreas } : {}),
-      customSupportEnabled: value.customSupportEnabled === true,
-      customSupport: typeof value.customSupport === "string" ? value.customSupport.slice(0, 80) : "",
-      ...(typeof value.shareRepresentativeProfile === "boolean" ? { shareRepresentativeProfile: value.shareRepresentativeProfile } : {}),
-      ...(typeof value.shareTeamOverview === "boolean" ? { shareTeamOverview: value.shareTeamOverview } : {}),
-      ...(Array.isArray(value.sharedNeedScopeIds) ? { sharedNeedScopeIds: value.sharedNeedScopeIds.filter((id: unknown): id is string => typeof id === "string" && /^specific-[a-f0-9]{64}$/.test(id)) } : {}),
       ...(typeof value.shareProjectDetails === "boolean" ? { shareProjectDetails: value.shareProjectDetails } : {}),
       signature: typeof value.signature === "string" ? value.signature : undefined,
       key: typeof value.key === "string" ? value.key : undefined,
@@ -100,9 +87,6 @@ function SupervisorInvitationFormInner({ project, mentor, initialMessage, onClos
     if (!content.ready || hydrated) return;
     setHydrated(true);
     if (!initial && !edited.current && (content.hasSavedDraft || content.message.trim())) {
-      const areas = content.dossier?.expectations?.supportAreas ?? [];
-      const known = areas.filter((area): area is ResearchSupportType => MENTOR_SUPPORT_AREAS.some(option => option.id === area));
-      const custom = areas.find(area => !known.includes(area as ResearchSupportType));
       if (content.dossier) seeded.current = true;
       setDraft(current => ({
         ...current,
@@ -110,13 +94,6 @@ function SupervisorInvitationFormInner({ project, mentor, initialMessage, onClos
         ...(content.dossier
           ? {
               summary: content.dossier.researchSummary ?? current.summary,
-              teamOverviewNote: content.dossier.teamOverviewNote,
-              supportAreas: known,
-              customSupportEnabled: Boolean(custom),
-              customSupport: custom ?? "",
-              ...(typeof content.dossier.shareRepresentativeProfile === "boolean" ? { shareRepresentativeProfile: content.dossier.shareRepresentativeProfile } : {}),
-              ...(typeof content.dossier.shareTeamOverview === "boolean" ? { shareTeamOverview: content.dossier.shareTeamOverview } : {}),
-              ...(content.dossier.sharedNeedScopeIds ? { sharedNeedScopeIds: content.dossier.sharedNeedScopeIds } : {}),
               ...(typeof content.dossier.shareProjectDetails === "boolean" ? { shareProjectDetails: content.dossier.shareProjectDetails } : {}),
             }
           : {}),
@@ -138,8 +115,6 @@ function SupervisorInvitationFormInner({ project, mentor, initialMessage, onClos
     setDraft(current => ({
       ...current,
       summary: current.summary || researchContextText(settings.data!.summary),
-      supportAreas: current.supportAreas ?? (settings.data!.dossierDefaults?.defaultExpectations.supportAreas ?? settings.data!.supportTypes ?? [])
-        .filter((area): area is ResearchSupportType => MENTOR_SUPPORT_AREAS.some(option => option.id === area)),
     }));
   }, [settings.data, hydrated]);
   useEffect(() => { if (!saved) { try { sessionStorage.setItem(storageKey, JSON.stringify({ ...draft, ...receipt.current })); } catch { /* In-memory recovery remains available. */ } } }, [draft, saved, storageKey]);
@@ -158,33 +133,15 @@ function SupervisorInvitationFormInner({ project, mentor, initialMessage, onClos
   const errors = {
     summary: onlyNumbersAndSymbols(draft.summary) ? t("supervisor.summaryNumbersError") : !hasMeaningfulResearchText(draft.summary) ? t("supervisor.summaryError") : "",
     message: onlyNumbersAndSymbols(draft.message) ? t("supervisor.reasonNumbersError") : !hasMeaningfulResearchText(draft.message) ? t("supervisor.reasonError") : "",
-    customSupport: draft.customSupportEnabled && (!hasMeaningfulResearchText(draft.customSupport ?? "") || (draft.customSupport?.trim().length ?? 0) > 80 || MENTOR_SUPPORT_AREAS.some(area => area.id === draft.customSupport?.trim().toUpperCase())) ? t("supervisor.customSupportError") : "",
   };
   const context = settings.data?.invitationContext;
   const shareProjectDetails = Boolean(context?.details && context.detailsToken && draft.shareProjectDetails !== false);
-  const contextualNeeds = context?.details?.sharedNeeds ?? [];
-  const selectedSharedNeedIds = contextualNeeds.filter(need => !draft.sharedNeedScopeIds || draft.sharedNeedScopeIds.includes(need.scopeId)).map(need => need.scopeId);
-  const dossierDefaults = settings.data?.dossierDefaults;
-  const memberConsentSummary = settings.data?.memberConsentSummary;
-  const totalMembers = context?.memberCount ?? dossierDefaults?.teamMemberCount ?? memberConsentSummary?.totalMembers ?? project.teamMemberCount ?? 1;
-  const shareableMembers = dossierDefaults?.shareableMembers ?? [];
-  const representative = dossierDefaults?.representative;
-  const shareRepEnabled = Boolean(representative) && draft.shareRepresentativeProfile !== false;
-  const shareTeamEnabled = shareableMembers.length > 0 && draft.shareTeamOverview !== false;
-  const selectedSupportAreas = [
-    ...(draft.supportAreas ?? []),
-    ...(draft.customSupportEnabled && draft.customSupport?.trim() ? [draft.customSupport.trim()] : []),
-  ];
   const dossier: InvitationDossierInput = {
     presentation: "BRIEF",
     researchSummary: draft.summary.trim(),
-    ...(shareProjectDetails ? { shareProjectDetails: true, ...(contextualNeeds.length ? { sharedNeedScopeIds: selectedSharedNeedIds } : {}) } : {}),
+    ...(shareProjectDetails ? { shareProjectDetails: true, sharedNeedScopeIds: [] } : {}),
     sharingConfirmed: true,
-    ...(draft.teamOverviewNote?.trim() ? { teamOverviewNote: draft.teamOverviewNote.trim() } : {}),
-    ...(dossierDefaults || draft.shareRepresentativeProfile !== undefined ? { shareRepresentativeProfile: shareRepEnabled, shareRepresentativeLinks: shareRepEnabled, shareRepresentativeWorks: shareRepEnabled } : {}),
-    ...(dossierDefaults || draft.shareTeamOverview !== undefined ? { shareTeamOverview: shareTeamEnabled } : {}),
-    ...(shareRepEnabled || shareTeamEnabled ? { shareCompetencies: true } : {}),
-    expectations: { supportAreas: selectedSupportAreas },
+    expectations: { supportAreas: [] },
   };
   const accessPolicy = defaultMentorPolicy();
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -209,7 +166,7 @@ function SupervisorInvitationFormInner({ project, mentor, initialMessage, onClos
       setPreviewLoading(false);
     }
   };
-  const payload = { ...(application ? { applicationId: application.id, expectedApplicationVersion: application.version } : {}), mentorRole: "UNASSIGNED" as const, attachmentIds: content.attachments.map(item => item.id), dossier, access: accessPolicy, expectedPreviewToken: shareProjectDetails ? context?.detailsToken : context?.token, ...(planned ? { candidateId: planned.candidate.id, expectedPlanVersion: planned.version } : {}) };
+  const payload = { ...(application ? { applicationId: application.id, expectedApplicationVersion: application.version } : {}), mentorRole: "UNASSIGNED" as const, attachmentIds: [], dossier, access: accessPolicy, expectedPreviewToken: shareProjectDetails ? context?.detailsToken : context?.token, ...(planned ? { candidateId: planned.candidate.id, expectedPlanVersion: planned.version } : {}) };
   const signature = JSON.stringify({ payload, message: draft.message.trim() });
   const send = useMutation({ mutationFn: async () => {
     if (useAuthStore.getState().user?.id !== actor) throw new Error("Your account changed. Reopen the invitation before continuing.");
@@ -231,14 +188,12 @@ function SupervisorInvitationFormInner({ project, mentor, initialMessage, onClos
   const errorFor = (field: keyof typeof errors) => attempted && errors[field] ? <p id={`invite-${field}-error`} className="supervisor-field-error" role="alert">{errors[field]}</p> : null;
   const blocked = send.isPending || settings.isFetching || settings.isError || !context || !content.ready || content.uploading || Boolean(content.error);
   const meta = settings.data ?? project;
-  const attachedBytes = content.attachments.reduce((sum, file) => sum + file.byteSize, 0);
-  const savedIntroFiles = settings.data?.sharedAttachments?.filter(file => !content.attachments.some(item => item.id === file.id)) ?? [];
   return <Sheet open onOpenChange={open => { if (!open) void close(); }}><SheetContent className="supervisor-invitation-sheet" closeLabel={t("Close")}>
     <header><SheetTitle>{t("supervisor.invite")}</SheetTitle><SheetDescription>{t("supervisor.description")}</SheetDescription></header>
     <form noValidate onSubmit={async e => {
       e.preventDefault(); setAttempted(true);
       if (busy.current || blocked) return;
-      if (Object.values(errors).some(Boolean)) { document.getElementById(errors.summary ? "invite-summary" : errors.message ? "invite-message" : "invite-customSupport")?.focus(); return; }
+      if (Object.values(errors).some(Boolean)) { document.getElementById(errors.summary ? "invite-summary" : "invite-message")?.focus(); return; }
       busy.current = true; try { await send.mutateAsync(); } catch { /* Preserve every field for retry. */ } finally { busy.current = false; }
     }}>
       <div className="supervisor-invitation-body">
@@ -257,86 +212,17 @@ function SupervisorInvitationFormInner({ project, mentor, initialMessage, onClos
         <fieldset disabled={send.isPending}>
           <label htmlFor="invite-summary">{t("supervisor.summary")} *<textarea id="invite-summary" autoFocus rows={4} placeholder={t("supervisor.summaryPlaceholder")} maxLength={2000} value={draft.summary} onChange={e => update("summary", e.target.value)} aria-invalid={attempted && !!errors.summary} aria-describedby={attempted && errors.summary ? "invite-summary-error" : undefined} /><small>{t("supervisor.summaryHint")}</small>{errorFor("summary")}</label>
           <label htmlFor="invite-message">{t("supervisor.reason")} *<textarea id="invite-message" rows={4} maxLength={1000} value={draft.message} placeholder={t("supervisor.reasonPlaceholder")} onChange={e => update("message", e.target.value)} aria-invalid={attempted && !!errors.message} aria-describedby={attempted && errors.message ? "invite-message-error" : undefined} />{errorFor("message")}</label>
-          <div role="group" aria-labelledby="invite-scope-heading" className="supervisor-scope-options" data-no-i18n>
-            <h3 id="invite-scope-heading">{isVi ? "Nội dung muốn giảng viên xác nhận (tùy chọn)" : "Areas to confirm with the lecturer (optional)"}</h3>
-            <p>{isVi ? "Chọn nội dung nhóm muốn xin góp ý. Giảng viên có thể xác nhận từng mục, cần trao đổi thêm hoặc ngoài phạm vi; đây chưa phải cam kết hướng dẫn." : "Choose areas where your team wants advice. The lecturer can mark each as supportable, needing discussion or outside scope; these are not mentoring commitments."}</p>
-            <div>{MENTOR_SUPPORT_AREAS.map(area => <label key={area.id} className="supervisor-scope-option"><input type="checkbox" checked={draft.supportAreas?.includes(area.id) ?? false} onChange={event => update("supportAreas", event.target.checked ? [...(draft.supportAreas ?? []), area.id] : (draft.supportAreas ?? []).filter(id => id !== area.id))} />{formatSupportType(area.id, isVi)}</label>)}<label className="supervisor-scope-option"><input type="checkbox" checked={draft.customSupportEnabled ?? false} aria-controls="invite-customSupport" onChange={event => update("customSupportEnabled", event.target.checked)} />{t("supervisor.customSupportOption")}</label></div>
-            {draft.customSupportEnabled && <label htmlFor="invite-customSupport">{t("supervisor.customSupportLabel")}<textarea id="invite-customSupport" rows={2} maxLength={80} value={draft.customSupport ?? ""} placeholder={t("supervisor.customSupportPlaceholder")} onChange={event => update("customSupport", event.target.value)} aria-invalid={attempted && !!errors.customSupport} aria-describedby={attempted && errors.customSupport ? "invite-customSupport-error" : "invite-customSupport-hint"} /><small id="invite-customSupport-hint">{t("supervisor.customSupportHint")} · {(draft.customSupport ?? "").length}/80</small>{errorFor("customSupport")}</label>}
-          </div>
         </fieldset>
         {context?.details && context.detailsToken && <section className="space-y-3 border-t pt-4" data-no-i18n>
           <label className="flex cursor-pointer items-start gap-2.5 text-sm font-medium leading-snug">
             <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-primary" checked={shareProjectDetails} disabled={send.isPending}
               onChange={event => update("shareProjectDetails", event.target.checked)} />
-            <span>{isVi ? "Đính kèm thông tin chung và nhu cầu của nhóm" : "Include project information and team needs"}</span>
+            <span>{t("supervisor.includeProjectOverview")}</span>
           </label>
-          {shareProjectDetails && <>
-            <MentorInvitationProjectDetails details={{ ...context.details, sharedNeeds: undefined, supportTypes: undefined }} summary={draft.summary} />
-            {contextualNeeds.length > 0 && <fieldset className="space-y-2 text-sm">
-              <legend className="font-medium">{isVi ? "Nhu cầu cụ thể đính kèm" : "Specific needs to include"}</legend>
-              {contextualNeeds.map(need => <label key={need.scopeId} className="flex cursor-pointer items-start gap-2.5">
-                <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-primary" checked={selectedSharedNeedIds.includes(need.scopeId)}
-                  onChange={event => update("sharedNeedScopeIds", event.target.checked
-                    ? [...selectedSharedNeedIds, need.scopeId] : selectedSharedNeedIds.filter(id => id !== need.scopeId))} />
-                <span>{need.title}<span className="block text-xs text-muted-foreground">{need.description}</span></span>
-              </label>)}
-            </fieldset>}
-          </>}
+          {shareProjectDetails && context.details && <MentorInvitationProjectDetails details={projectOverviewDetails(context.details)} summary={draft.summary} />}
         </section>}
-        {context && (
-          <section className="space-y-3 border-t pt-4" aria-labelledby="invite-team-sharing-heading" data-testid="composer-team-sharing">
-            <div className="space-y-1">
-              <h3 id="invite-team-sharing-heading" className="flex items-center gap-1.5 text-sm font-semibold">
-                <Users className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                {t("supervisor.teamSharingTitle")}
-              </h3>
-              <p className="text-sm text-muted-foreground">{totalMembers} {t("supervisor.members")} · {context.senderDisplayName} ({t("supervisor.teamLeadRole")})</p>
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="invite-team-overview" className="text-sm font-medium">{t("supervisor.teamOverviewOptional")}</label>
-              <textarea id="invite-team-overview" rows={3} maxLength={400} disabled={send.isPending}
-                className="block w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                value={draft.teamOverviewNote ?? ""} onChange={event => update("teamOverviewNote", event.target.value)}
-                placeholder={t("supervisor.teamOverviewPlaceholder")} aria-describedby="invite-team-overview-hint" />
-              <p id="invite-team-overview-hint" className="text-xs leading-5 text-muted-foreground">{t("supervisor.teamOverviewHint")}</p>
-            </div>
-            {(representative || shareableMembers.length > 0) && <div className="divide-y divide-border/70 border-y text-sm">
-              {representative && (
-                <div className="flex items-center justify-between gap-3 py-2.5">
-                  <label htmlFor="invite-attach-representative" className="font-medium">{t("supervisor.shareRepProfile")}</label>
-                  <Switch id="invite-attach-representative" checked={shareRepEnabled} disabled={send.isPending}
-                    onCheckedChange={checked => update("shareRepresentativeProfile", checked)} />
-                </div>
-              )}
-              {shareableMembers.length > 0 && (
-                <div className="flex items-start justify-between gap-3 py-2.5">
-                  <div className="min-w-0 space-y-1">
-                    <label htmlFor="invite-attach-team" className="font-medium">{isVi ? "Đính kèm hồ sơ thành viên" : "Attach team members’ profiles"}</label>
-                    <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{shareableMembers.map(member => member.fullName).join(", ")}</p>
-                  </div>
-                  <Switch id="invite-attach-team" checked={shareTeamEnabled} disabled={send.isPending}
-                    onCheckedChange={checked => update("shareTeamOverview", checked)} />
-                </div>
-              )}
-            </div>}
-          </section>
-        )}
         <section className="space-y-3 border-t pt-4">
           <MentorAssignmentNotice policy={accessPolicy} />
-          <InvitationAttachments attachments={content.attachments} onRemove={send.isPending ? undefined : id => content.change({ attachments: content.attachments.filter(item => item.id !== id) })} />
-          <InvitationUpload disabled={!content.ready || send.isPending || content.attachments.length >= 5} uploading={content.uploading} onUpload={files => void content.upload(files)} />
-          {savedIntroFiles.length > 0 && <details className="text-sm">
-            <summary className="cursor-pointer font-medium">{isVi ? "Dùng tệp giới thiệu đã lưu" : "Use a saved introduction file"}</summary>
-            <ul className="space-y-2 pt-2">
-              {savedIntroFiles.map(file => <li key={file.id}>
-                <Button type="button" size="sm" variant="outline" className="h-auto max-w-full whitespace-normal break-all text-left"
-                  disabled={!content.ready || content.uploading || send.isPending || content.attachments.length >= 5 || attachedBytes + file.byteSize > 20 * 1024 * 1024}
-                  onClick={() => content.change({ attachments: [...content.attachments, file] })}
-                >{isVi ? "Đính kèm" : "Attach"} {file.fileName}</Button>
-              </li>)}
-            </ul>
-          </details>}
-          <p className="text-xs text-muted-foreground">{isVi ? "Chỉ những tệp đính kèm tại đây được chia sẻ trong lời mời." : "Only these attachments are shared in the invitation."}</p>
           {content.ready && <p role="status" className="text-xs text-muted-foreground">{content.status === "saving" ? (isVi ? "Đang lưu nháp…" : "Saving draft…") : content.status === "error" ? (isVi ? "Chưa lưu được bản nháp. Hãy thử lại." : "Draft could not be saved. Please retry.") : content.dirty ? (isVi ? "Có thay đổi chưa lưu" : "Unsaved changes") : content.status === "saved" ? (isVi ? "Đã lưu nháp" : "Draft saved") : (isVi ? "Chưa lưu nháp" : "Draft not saved yet")}</p>}
           {content.error && <p role="alert" className="text-sm text-destructive">{content.error}</p>}
           <div className="flex flex-wrap gap-2">
@@ -375,11 +261,6 @@ function SupervisorInvitationFormInner({ project, mentor, initialMessage, onClos
                 dossier={previewDossier}
                 showTeamPreview
               />
-              {content.attachments.length > 0 && (
-                <div className="border-t border-border/70 pt-4">
-                  <InvitationAttachments attachments={content.attachments} />
-                </div>
-              )}
             </div>
           ) : (
             <div role="alert" className="space-y-2 text-sm">

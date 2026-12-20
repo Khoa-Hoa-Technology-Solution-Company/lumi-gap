@@ -16,6 +16,10 @@ export function viewTransitionTarget(event: MouseEvent, currentPath: string): st
   // Same page (filters, tabs, anchors) keeps its own handling.
   if (url.pathname === currentPath) return null;
   if (STATIONARY.test(url.pathname) || STATIONARY.test(currentPath)) return null;
+  // Redirect-only profile alias and ?edit= modal destinations must not run a root/page
+  // View Transition: redirect hops snapshot an empty/skeleton frame, and portaled dialogs
+  // in document.body sit behind lumi-page/lumi-header until the transition finishes.
+  if (url.pathname === "/profile" || url.searchParams.has("edit")) return null;
   return `${url.pathname}${url.search}${url.hash}`;
 }
 

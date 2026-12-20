@@ -5,7 +5,7 @@ import { ScreeningStatus } from "./screening-common";
 import { useState, useEffect, useRef } from "react";
 import { useLatest } from "@/hooks/use-latest";
 import { Link, useSearchParams } from "react-router-dom";
-import { BookOpen, Plus, Search, ArrowRight, SlidersHorizontal, ArrowUpDown, X, Filter, RotateCcw, LayoutGrid, List, ChevronRight, ChevronLeft, StickyNote } from "lucide-react";
+import { BookOpen, Plus, Search, ArrowRight, SlidersHorizontal, ArrowUpDown, X, Filter, RotateCcw, LayoutGrid, List, ChevronRight, ChevronLeft, StickyNote, MessagesSquare } from "lucide-react";
 import type { ScreeningPaperRow, ScreeningBoard, ScreeningClaimResult } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,6 +19,7 @@ import { ScreeningPaperDetail } from "./screening-round";
 import { PaperNotesDialog } from "./paper-notes-dialog";
 import { ProjectPdfUploadButton } from "./project-pdf-upload-button";
 import { buildEvidenceParams, buildPaperEvidenceIntent, evidenceRedirectParams } from "../utils/literature-navigation";
+import { useQuickChatStore } from "../stores/quick-chat-store";
 import "../screening.css";
 import "../collaborative-library.css";
 
@@ -603,7 +604,7 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
                       paperId={p.paperId}
                       label={t("Add PDF")}
                       variant="outline"
-                      size="xs"
+                      size="sm"
                     />
                   )}
                   {sourceHref && (
@@ -660,16 +661,47 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
           <Button size="sm" variant="outline" disabled={navigating || position < 0 || (position === (board?.items.length ?? 0) - 1 && !board?.hasNext)} onClick={() => void navigatePaper(1)}>{t("Next paper")} <ChevronRight className="h-4 w-4" aria-hidden="true" /></Button>
         </nav>
         <ScreeningError error={navigationError} />
-        <ScreeningPaperDetail settings={board?.settings} collaborative={board?.settings.reviewMode === "COLLABORATIVE"} key={`detail-${focused.paperId}`} projectId={projectId} paper={focused} people={board?.people ?? []} readOnly={readOnly} onOpenNotes={() => setNotesPaper(focused)} />
+        <ScreeningPaperDetail
+          settings={board?.settings}
+          collaborative={board?.settings.reviewMode === "COLLABORATIVE"}
+          key={`detail-${focused.paperId}`}
+          projectId={projectId}
+          paper={focused}
+          people={board?.people ?? []}
+          readOnly={readOnly}
+          onOpenNotes={() => setNotesPaper(focused)}
+        />
         <PaperMentorComments key={`mentor-comments-${focused.paperId}`} projectId={projectId} paperId={focused.paperId} />
         <ResearchAttribution projectId={projectId} kind="PAPER" resourceId={focused.paperId} />
         <footer className="library-dialog-footer">
           <div className="screening-actions">
+            {!readOnly && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="gap-1.5"
+                onClick={() => {
+                  const targetPaperId = focused.paperId;
+                  open(null);
+                  useQuickChatStore.getState().openChat(projectId, { kind: "PAPER", id: targetPaperId });
+                }}
+              >
+                <MessagesSquare className="h-4 w-4 text-primary" aria-hidden="true" />
+                <span>Chia sẻ vào Trò chuyện nhóm</span>
+              </Button>
+            )}
             {!readOnly && <MentorPaperSharing projectId={projectId} paperId={focused.paperId} />}
-            <Button size="sm" variant="outline" onClick={() => setNotesPaper(focused)} className={focused.notes?.trim() ? "library-notes-btn--saved" : undefined}>
-              <StickyNote size={14} aria-hidden="true" />
-              {focused.notes?.trim() ? t("Sửa ghi chú tài liệu") : t("Ghi chú tài liệu")}
-              {focused.notes?.trim() && <span className="library-notes-saved-dot" aria-hidden="true" />}
+            <Button
+              size="sm"
+              variant="outline"
+              className="gap-1.5"
+              onClick={() => setNotesPaper(focused)}
+            >
+              <StickyNote size={14} className={focused.notes?.trim() ? "text-amber-600 dark:text-amber-400" : undefined} aria-hidden="true" />
+              <span>{focused.notes?.trim() ? "Sửa ghi chú tài liệu" : "Ghi chú tài liệu"}</span>
+              {focused.notes?.trim() && (
+                <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />
+              )}
             </Button>
             {(focused.manuscriptCitationCount ?? 0) > 0 && (() => {
               const citedBody = (focused.citedInManuscripts ?? []).filter(m => m.citedInTex !== false);
@@ -699,8 +731,8 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
     </DialogContent></Dialog>}
     {notesPaper && (() => {
       const liveNotesPaper =
-        board?.items.find(item => item.paperId === notesPaper.paperId) ??
-        (focused?.paperId === notesPaper.paperId ? focused : notesPaper);
+        (focused?.paperId === notesPaper.paperId ? focused : board?.items.find(item => item.paperId === notesPaper.paperId)) ??
+        notesPaper;
       return (
         <PaperNotesDialog
           projectId={projectId}

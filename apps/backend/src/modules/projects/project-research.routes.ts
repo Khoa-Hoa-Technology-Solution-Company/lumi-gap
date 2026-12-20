@@ -24,6 +24,7 @@ function extractAfterScreeningWrite(req: Request, res: Response, next: NextFunct
 projectResearchRouter.use(["/screening", "/screening-v2"], extractAfterScreeningWrite);
 projectResearchRouter.use("/screening-v2", screeningRouter);
 const params = validate(workspaceParams, "params"), item = validate(workspaceParams.extend({ itemId: z.string().uuid() }), "params");
+const noteParams = validate(workspaceParams.extend({ itemId: z.string().uuid(), noteId: z.string().uuid() }), "params");
 const gapParams = validate(workspaceParams.extend({ itemId: databaseIdSchema }), "params");
 const writes = createRateLimiter("projects:research-writes", { windowMs: 3600000, limit: 300, keyGenerator: req => req.user!.sub });
 const uploads = createRateLimiter("projects:private-source-uploads", { windowMs: 3600000, limit: 20, keyGenerator: req => req.user!.sub });
@@ -42,6 +43,10 @@ projectResearchRouter.get("/papers/:itemId/suggestions", item, c.suggestions);
 projectResearchRouter.post("/papers", writes, params, validate(s.importPaperSchema), c.import);
 projectResearchRouter.patch("/papers/:itemId", writes, item, validate(s.organizePaperSchema), c.organize);
 projectResearchRouter.post("/papers/:itemId/pdf", uploads, item, uploadPrivateProjectPdf, c.upload);
+projectResearchRouter.get("/papers/:itemId/notes", item, c.listPaperNotes);
+projectResearchRouter.post("/papers/:itemId/notes", writes, item, validate(s.createPaperNoteSchema), c.createPaperNote);
+projectResearchRouter.patch("/papers/:itemId/notes/:noteId", writes, noteParams, validate(s.updatePaperNoteSchema), c.updatePaperNote);
+projectResearchRouter.delete("/papers/:itemId/notes/:noteId", writes, noteParams, c.deletePaperNote);
 projectResearchRouter.get("/files/:itemId", item, c.file);
 projectResearchRouter.patch("/screening", writes, params, validate(s.screeningPolicySchema), c.policy);
 projectResearchRouter.post("/screening/:itemId/assign", writes, item, validate(s.assignScreeningSchema), c.assign);

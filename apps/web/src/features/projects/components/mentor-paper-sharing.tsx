@@ -33,7 +33,9 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useAuthStore } from "@/stores/auth-store";
 import { useI18n } from "@/i18n";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { toast } from "sonner";
 import { mentorAccessApi } from "../api/mentor-access.api";
+import { mentorChatInboxKey } from "../hooks/use-mentor-chat-inbox";
 import {
   buildMentorResourcesReturn,
   mentorProjectDocumentsHref,
@@ -78,8 +80,15 @@ function PaperSharingDialog({ projectId, paperId, initialAccessId, onClose }: { 
       if (revoke && current) return mentorAccessApi.unshare(projectId, mentor.policy.id, current.id, { expectedVersion: mentor.policy.version, confirmed: true });
       return mentorAccessApi.sharePaper(projectId, mentor.policy.id, { kind: "PAPER", resourceId: paperId, accessMode: selectedMode, expectedVersion: mentor.policy.version, ...(!current && message.trim() ? { message: message.trim() } : {}) });
     },
-    onSuccess: async () => {
-      await Promise.all([cache.invalidateQueries({ queryKey: ["mentor-access"] }), cache.invalidateQueries({ queryKey: ["mentor-workspace"] })]);
+    onSuccess: async (_data, revoke) => {
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ["mentor-access"] }),
+        cache.invalidateQueries({ queryKey: ["mentor-workspace"] }),
+        cache.invalidateQueries({ queryKey: mentorChatInboxKey }),
+      ]);
+      if (revoke) toast.success(t("Đã ngừng chia sẻ bài báo với cố vấn."));
+      else if (current) toast.success(t("Đã cập nhật quyền truy cập bài báo."));
+      else toast.success(t("Đã chia sẻ bài báo và gửi vào trao đổi với cố vấn."));
       onClose();
     },
     onError: () => { void workspace.refetch(); },
@@ -89,7 +98,7 @@ function PaperSharingDialog({ projectId, paperId, initialAccessId, onClose }: { 
     busy.current = true;
     try { await mutation.mutateAsync(revoke); } catch { /* Keep input available for retry. */ } finally { busy.current = false; }
   };
-  return <Dialog open onOpenChange={v => { if (!v && !mutation.isPending) onClose(); }}><DialogContent className="max-w-md"><DialogHeader><DialogTitle>{t("Chia sẻ với cố vấn")}</DialogTitle><DialogDescription>{t("Cố vấn chỉ được truy cập bài báo này, không phải toàn bộ thư viện.")}</DialogDescription></DialogHeader>
+  return <Dialog open onOpenChange={v => { if (!v && !mutation.isPending) onClose(); }}><DialogContent className="max-w-md"><DialogHeader><DialogTitle>{t("Chia sẻ với cố vấn")}</DialogTitle><DialogDescription>{t("Cố vấn chỉ được truy cập bài báo này (không phải toàn bộ thư viện) và thẻ bài báo sẽ được gửi vào đoạn trao đổi với cố vấn.")}</DialogDescription></DialogHeader>
     {workspace.isLoading ? <p role="status">{t("Đang tải cố vấn…")}</p> : workspace.error ? <div role="alert"><p>{t("Không thể tải danh sách cố vấn.")}</p><Button variant="outline" onClick={() => void workspace.refetch()}>{t("Thử lại")}</Button></div> : !mentors.length ? <p>{t("Chưa có cố vấn đã chấp nhận và đang hướng dẫn.")}</p> : <form className="space-y-4" onSubmit={e => { e.preventDefault(); void run(false); }}>
       <label className="block space-y-1.5 text-sm font-medium">{t("Chọn cố vấn")}<select className={`${selectClass} w-full`} value={mentor?.policy.id ?? ""} disabled={mutation.isPending} onChange={e => { setSelected(e.target.value); setConfirmedRevoke(false); setMode(null); }}>{mentors.map(m => <option key={m.policy.id} value={m.policy.id}>{m.mentorName}</option>)}</select></label>
       <fieldset disabled={mutation.isPending || !canManage} className="space-y-2"><legend className="mb-2 text-sm font-medium">{t("Quyền truy cập")}</legend>{(["COMMENT", "VIEW"] as const).map(value => <label key={value} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border p-3 text-sm"><input type="radio" name="paper-share-mode" checked={selectedMode === value} onChange={() => setMode(value)} />{t(value === "COMMENT" ? "Xem và góp ý" : "Chỉ xem")}</label>)}</fieldset>

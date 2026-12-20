@@ -148,6 +148,37 @@ void main() {
   );
 
   test(
+    'sign-in reaches the API when the previous session cannot be read',
+    () async {
+      final loginClient = ApiClient(const _UnavailableTokenStore());
+      addTearDown(() => loginClient.dio.close(force: true));
+      loginClient.dio.httpClientAdapter = _Adapter((options) async {
+        expect(options.headers['Authorization'], isNull);
+        return _response(200, {'ok': true});
+      });
+
+      final response = await loginClient.dio.post<dynamic>('/auth/login');
+      expect(response.data, {'ok': true});
+    },
+  );
+
+  test(
+    'session storage failure completes a protected request as an error',
+    () async {
+      final protectedClient = ApiClient(const _UnavailableTokenStore());
+      addTearDown(() => protectedClient.dio.close(force: true));
+      protectedClient.dio.httpClientAdapter = _Adapter((_) async {
+        fail('The protected request should wait for valid session state');
+      });
+
+      await expectLater(
+        protectedClient.dio.get<dynamic>('/auth/me'),
+        throwsA(isA<DioException>()),
+      );
+    },
+  );
+
+  test(
     'retries only once when refreshed credentials are still unauthorized',
     () async {
       var refreshes = 0;

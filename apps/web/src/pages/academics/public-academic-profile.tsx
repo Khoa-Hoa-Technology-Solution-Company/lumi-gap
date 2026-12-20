@@ -1,6 +1,5 @@
-import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
 import type { AcademicProfile } from "@trend/shared-types";
 import { ArrowLeft, Eye, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,7 +21,6 @@ import { useI18n } from "@/i18n";
 export function PublicAcademicProfilePage() {
   const { t } = useI18n();
   const location = useLocation();
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { userId = "", handle = "" } = useParams();
   const queryClient = useQueryClient();
@@ -64,14 +62,6 @@ export function PublicAcademicProfilePage() {
       { replace: true },
     );
 
-  useEffect(() => {
-    if (!isOwnEditableView || !ownProfileQuery.data) return;
-    const canonicalPath = resolveAcademicProfilePath(ownProfileQuery.data);
-    if (location.pathname !== canonicalPath) {
-      navigate(`${canonicalPath}${location.search}${location.hash}`, { replace: true });
-    }
-  }, [isOwnEditableView, ownProfileQuery.data, location.pathname, location.search, location.hash, navigate]);
-
   if (isOwnEditableView) {
     if (ownProfileQuery.isLoading) {
       return (
@@ -96,6 +86,10 @@ export function PublicAcademicProfilePage() {
           />
         </main>
       );
+    }
+    const canonicalPath = resolveAcademicProfilePath(ownProfileQuery.data);
+    if (location.pathname !== canonicalPath) {
+      return <Navigate to={`${canonicalPath}${location.search}${location.hash}`} replace />;
     }
     return (
       <AcademicProfileView

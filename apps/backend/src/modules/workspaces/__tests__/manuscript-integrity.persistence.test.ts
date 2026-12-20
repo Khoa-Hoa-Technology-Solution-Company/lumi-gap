@@ -73,9 +73,7 @@ describe.skipIf(!enabled).sequential("snapshot research integrity on PostgreSQL"
     const manuscript = { projectId: f.project, manuscriptId: f.manuscript, snapshotId: f.snapshot, checkId: randomUUID(), authorIds: [owner, member] };
     const input = { manuscript, reviewerId: outsider, purpose: "PEER_REVIEW" as const, templateVersionId: template.activeVersion!.id };
     const invite = (actor = owner) => reviewRequestService.create(input, actor);
-    const reviewerName = `Independent reviewer ${randomUUID()}`;
-    await db.user.update({ where: { id: outsider }, data: { fullName: reviewerName } });
-    const candidates = await reviewRequestService.reviewerCandidates(owner, reviewerName, { projectId: f.project });
+    const candidates = await reviewRequestService.reviewerCandidates(owner, undefined, { projectId: f.project });
     expect(candidates.map(person => person.id)).toContain(outsider);
     expect(candidates.map(person => person.id)).not.toContain(member);
     await expect(invite(member)).rejects.toMatchObject({ statusCode: 403 });

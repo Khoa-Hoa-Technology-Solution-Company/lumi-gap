@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UpdateAcademicProfileDetailsRequest, AcademicVerificationDecision } from "@trend/shared-types";
 import { useAuthStore } from "@/stores/auth-store";
-import { invalidatePersonalTrends } from "@/features/trends/hooks/use-trends";
 import { isLecturerWorkspaceEligible } from "@/features/auth/utils/lecturer-eligibility";
 import { academicProfileApi } from "../api/academic-profile.api";
 
@@ -24,7 +23,6 @@ export function useUpdateAcademicProfile() {
       queryClient.invalidateQueries({ queryKey: ["academic-support"] });
       queryClient.invalidateQueries({ queryKey: ["mentor-workspace"] });
       queryClient.invalidateQueries({ queryKey: ["current-user"] });
-      invalidatePersonalTrends(queryClient);
     },
     onError: (_error, input) => {
       if (input.displayName !== undefined) queryClient.invalidateQueries({ queryKey: ["academic-profile", "me"] });

@@ -123,6 +123,13 @@ afterEach(() => {
 });
 
 describe("AccountSettingsPage Redesign", () => {
+  it("opens the research editor directly on the canonical academic profile", async () => {
+    await renderAt("/settings/profile");
+    const expertiseLink = Array.from(container.querySelectorAll("a"))
+      .find(link => link.textContent?.trim() === "settings.profile.manageExpertise");
+    expect(expertiseLink?.getAttribute("href")).toBe("/u/minh.an?edit=research");
+  });
+
   it("renders Security & Privacy (never Profile) at /settings/security with synchronized active nav", async () => {
     await renderAt("/settings/security");
     expect(container.querySelector("h1")?.textContent).toBe("settings.security.title");

@@ -158,6 +158,30 @@ describe("ProjectLifecycleSection & ProjectTrashView", () => {
     expect(container.textContent).toContain("Leave project");
   });
 
+  it("replaces the redundant status dropdown with a Pause project lifecycle action", async () => {
+    mocks.update.mockResolvedValue({ ...activeProject, status: "ON_HOLD", version: 3 });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <ProjectLifecycleSection project={activeProject} />
+        </MemoryRouter>,
+      );
+    });
+
+    expect(container.querySelector("#project-lifecycle-status")).toBeNull();
+    const pauseButton = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Pause project"))!;
+    expect(pauseButton).toBeTruthy();
+
+    await act(async () => pauseButton.click());
+    const dialog = document.querySelector('[role="dialog"]')!;
+    const confirmButton = [...dialog.querySelectorAll("button")].find((b) => b.textContent?.includes("Confirm")) as HTMLButtonElement;
+    expect(confirmButton.disabled).toBe(false);
+
+    await act(async () => confirmButton.click());
+    expect(mocks.update).toHaveBeenCalledWith({ expectedVersion: 2, status: "ON_HOLD" });
+  });
+
   it("lists trashed projects, allows restore within 30 days, and locks permanent delete until retention expires", async () => {
     mocks.trashList.mockReturnValue({
       isLoading: false,

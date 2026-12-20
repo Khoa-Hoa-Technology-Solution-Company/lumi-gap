@@ -105,4 +105,13 @@ describe("Route transitions", () => {
     expect(animate).not.toHaveBeenCalled();
     expect(scroll).toHaveBeenCalledOnce();
   });
+
+  it("keeps the page surface stationary when navigating to /profile or ?edit= modal destinations", async () => {
+    function Settings() { return <Link to="/u/minh.an?edit=research">Edit expertise</Link>; }
+    function Profile() { return <div>Profile page</div>; }
+    await act(async () => root.render(<MemoryRouter initialEntries={["/settings/profile"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><RouteTransition><Routes><Route path="/settings/profile" element={<Settings />} /><Route path="/u/:handle" element={<Profile />} /></Routes></RouteTransition></MemoryRouter>));
+    const initialCalls = animate.mock.calls.length;
+    await act(async () => container.querySelector<HTMLAnchorElement>("a")!.click());
+    expect(animate).toHaveBeenCalledTimes(initialCalls);
+  });
 });

@@ -286,7 +286,22 @@ export async function researchContributions(projectId: string, actorId: string, 
         CASE WHEN records.source_type='CONTRIBUTION'
           THEN GREATEST(records.created_at, COALESCE(p.updated_at, p.created_at, records.created_at))
           ELSE records.created_at END AS sort_at,
-        COALESCE(p.title, task_revision.snapshot->>'title', task.title, paper.title) AS work_title,
+        COALESCE(
+          p.title,
+          task_revision.snapshot->>'title',
+          task.title,
+          paper.title,
+          NULLIF(trim(evidence_item.claim), ''),
+          evidence_paper.title,
+          CASE
+            WHEN manuscript_snap.id IS NOT NULL THEN COALESCE(NULLIF(trim(snap_workspace.name), '') || ' · ', '') || manuscript_snap.label
+            ELSE NULL
+          END,
+          manuscript_ws.name,
+          gap_item.title,
+          submission_item.title,
+          review_submission.title
+        ) AS work_title,
         COALESCE(NULLIF(records.description,''), task_revision.snapshot->>'description', task.description, '') AS work_description,
         p.proposed_by_id AS declared_by,
         COALESCE(p.category, CASE
@@ -300,6 +315,20 @@ export async function researchContributions(projectId: string, actorId: string, 
       LEFT JOIN project_workspace_revisions task_revision ON task_revision.project_id=task.project_id
         AND task_revision.entity_kind='TASK' AND task_revision.entity_id::text=records.link_id AND task_revision.version=records.version
       LEFT JOIN papers paper ON paper.id=CASE WHEN records.link_kind='PAPER' AND records.link_id ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN records.link_id::uuid END
+      LEFT JOIN project_evidence_items evidence_item ON evidence_item.project_id=${c.project.id}::uuid
+        AND evidence_item.id=CASE WHEN records.link_kind='EVIDENCE' AND records.link_id ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN records.link_id::uuid END
+      LEFT JOIN papers evidence_paper ON evidence_paper.id=evidence_item.paper_id
+      LEFT JOIN draft_workspaces manuscript_ws ON manuscript_ws.project_id=${c.project.id}::uuid
+        AND manuscript_ws.id=CASE WHEN records.link_kind='MANUSCRIPT' AND records.link_id ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN records.link_id::uuid END
+      LEFT JOIN manuscript_snapshots manuscript_snap ON manuscript_snap.project_id=${c.project.id}::uuid
+        AND manuscript_snap.id=CASE WHEN records.link_kind='MANUSCRIPT_SNAPSHOT' AND records.link_id ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN records.link_id::uuid END
+      LEFT JOIN draft_workspaces snap_workspace ON snap_workspace.id=manuscript_snap.workspace_id AND snap_workspace.project_id=${c.project.id}::uuid
+      LEFT JOIN research_gaps gap_item ON gap_item.project_id=${c.project.id}::uuid
+        AND gap_item.id=CASE WHEN records.link_kind='GAP' AND records.link_id ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN records.link_id::uuid END
+      LEFT JOIN submissions submission_item ON submission_item.project_id=${c.project.id}::uuid
+        AND submission_item.id=CASE WHEN records.link_kind='SUBMISSION' AND records.link_id ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN records.link_id::uuid END
+      LEFT JOIN human_reviews review_item ON review_item.id=CASE WHEN records.link_kind='HUMAN_REVIEW' AND records.link_id ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN records.link_id::uuid END
+      LEFT JOIN submissions review_submission ON review_submission.id=review_item.submission_id AND review_submission.project_id=${c.project.id}::uuid
       WHERE records.source_type<>'CONTRIBUTION' OR records.status<>'DRAFT' OR p.proposed_by_id=${c.actorId}::uuid
     )` : projection;
     const scopes = includeProfiles || query.scopeKey

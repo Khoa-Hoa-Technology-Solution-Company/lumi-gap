@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mailboxPolicyForUser } from "../identity/email-ownership.service.js";
 import { resolveCanonicalAvatarMap, resolveCanonicalAvatarUrl } from "../academic-profiles/canonical-avatar.js";
 import { mentorAllowsDirectAssignment, mentorGuidanceSection, type GuidanceTaskState, type MentorGuidanceSection } from "@trend/shared-types";
@@ -261,6 +262,35 @@ export const mentorAccessService = {
       const share = current ? await c.tx.mentorResourceShare.update({ where: { id: current.id }, data: { accessMode: input.accessMode } }) : await c.tx.mentorResourceShare.create({ data: { projectId: c.project.id, accessId: id, kind: "PAPER", resourceId: input.resourceId, sectionKey: "", sharedById: c.actorId, sourceFileId: sourceFile?.id ?? null, message: input.message || null, ...data } });
       await c.tx.mentorAccess.update({ where: { id }, data: { version: { increment: 1 } } });
       await mentorAccessEvent(c.tx, row, c.actorId, current ? "PERMISSION_CHANGED" : "RESOURCE_SHARED", { shareId: share.id, kind: "PAPER", resourceId: input.resourceId, previous: current?.accessMode ?? null, next: input.accessMode });
+      if (!current && row.permissions.includes("MENTOR_CHAT")) {
+        const chatReference: ProjectChatReference = { kind: "PAPER", id: input.resourceId };
+        const trimmedMessage = input.message?.trim() ?? "";
+        const bodyOmitted = !trimmedMessage;
+        const storedBody = bodyOmitted
+          ? (paper.title.trim() || "Bài báo được chia sẻ").slice(0, 5000)
+          : trimmedMessage.slice(0, 5000);
+        const feedback = await c.tx.mentorFeedback.create({
+          data: {
+            projectId: c.project.id,
+            accessId: id,
+            authorId: c.actorId,
+            shareId: null,
+            replyToId: null,
+            kind: "MESSAGE",
+            body: storedBody,
+            creditRoles: [],
+            clientKey: randomUUID(),
+          },
+        });
+        await mentorAccessEvent(c.tx, row, c.actorId, "FEEDBACK_CREATED", {
+          feedbackId: feedback.id,
+          shareId: null,
+          kind: "MESSAGE",
+          creditRoles: [],
+          chatReference,
+          ...(bodyOmitted ? { bodyOmitted: true } : {}),
+        });
+      }
       await notificationService.create({ userId: row.mentorUserId, type: "MENTOR_RESOURCE_SHARED", ...notificationText("mentor.resource_shared"), targetKind: "project", targetId: c.project.id, paperId: input.resourceId, eventKey: "MENTORSHIP_RESOURCE:" + share.id + ":" + (row.version + 1), emailStatus: "SKIPPED" }, c.tx);
       return shareDto(share);
     });

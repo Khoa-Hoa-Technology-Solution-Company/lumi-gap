@@ -99,8 +99,20 @@ export const projectOverviewService = {
     return withWorkspace(projectId, actorId, { write: true, owner: true }, async context => {
       expectWorkspaceVersion(context.project.version, input.expectedVersion);
       if (context.project.researchStage === input.stage) return { version: context.project.version };
-      const project = await context.tx.project.update({ where: { id: context.project.id }, data: { researchStage: input.stage, version: { increment: 1 } } });
-      await workspaceEvent(context, "RESEARCH_STAGE_CHANGED", "PROJECT", project.id, { previous: context.project.researchStage, stage: input.stage });
+      const promoteToActive = context.project.status === "PLANNING" && Boolean(input.stage && input.stage !== "DISCOVERY");
+      const project = await context.tx.project.update({
+        where: { id: context.project.id },
+        data: {
+          researchStage: input.stage,
+          ...(promoteToActive ? { status: "ACTIVE" } : {}),
+          version: { increment: 1 },
+        },
+      });
+      await workspaceEvent(context, "RESEARCH_STAGE_CHANGED", "PROJECT", project.id, {
+        previous: context.project.researchStage,
+        stage: input.stage,
+        ...(promoteToActive ? { previousStatus: "PLANNING", status: "ACTIVE" } : {}),
+      });
       return { version: project.version };
     });
   },

@@ -2,7 +2,7 @@ import { api } from "@/services/api-client";
 import type { ProjectGapDiscoveryOverview } from "@trend/shared-types";
 import type { EvidenceWorkflowInput, PrivatePdfUploadResult, ResearchSynthesisWorkspace } from "@trend/shared-types";
 import type { CreateLimitation, FeasibilityTargetKind, FeasibilityView, LiteratureMatrix, LiteratureMatrixQuery, MatrixCriterion, ProjectLimitation, ProjectLimitationList, PromoteLimitation, SaveFeasibility, SaveMatrixCriterion, SetLimitationStatus, UpdateLimitation, UpdateMatrixCriterion } from "@trend/shared-types";
-import type { EvidenceContent, ExtractionSuggestion, GapAssessment, GapResearchView, ProjectEvidencePage, ProjectResearchLibrary, SaveProjectEvidence, ScreeningPhase, ProjectSynthesis, SaveSynthesis, ProjectResearchQuestion, ProjectPaperAnalysis, SynthesisRevision } from "@trend/shared-types";
+import type { EvidenceContent, ExtractionSuggestion, GapAssessment, GapResearchView, ProjectEvidencePage, ProjectPaperNote, ProjectPaperNoteList, ProjectResearchLibrary, SaveProjectEvidence, ScreeningPhase, ProjectSynthesis, SaveSynthesis, ProjectResearchQuestion, ProjectPaperAnalysis, SynthesisRevision } from "@trend/shared-types";
 const path = (id: string, suffix: string) => `/projects/${encodeURIComponent(id)}/research/${suffix}`;
 async function get<T>(id: string, suffix: string, params?: Record<string, string | number | undefined>) { return (await api.get<{ data: T }>(path(id, suffix), { params })).data.data; }
 async function write<T = unknown>(id: string, suffix: string, data: unknown, method = "post") { return (await api.request<{ data: T }>({ url: path(id, suffix), method, data })).data.data; }
@@ -11,6 +11,13 @@ export const researchApi = {
   discovery: (id: string) => get<ProjectGapDiscoveryOverview>(id, "discovery"),
   paperAnalysis: (id: string, paperId: string) => get<ProjectPaperAnalysis>(id, `papers/${encodeURIComponent(paperId)}/analysis`),
   requestPaperAnalysis: (id: string, paperId: string) => write(id, `papers/${encodeURIComponent(paperId)}/analysis`, {}),
+  paperNotes: (id: string, paperId: string) => get<ProjectPaperNoteList>(id, `papers/${encodeURIComponent(paperId)}/notes`),
+  createPaperNote: (id: string, paperId: string, data: { content: string; quote?: string; locator?: string }) =>
+    write<ProjectPaperNote>(id, `papers/${encodeURIComponent(paperId)}/notes`, data, "post"),
+  updatePaperNote: (id: string, paperId: string, noteId: string, data: { content: string }) =>
+    write<ProjectPaperNote>(id, `papers/${encodeURIComponent(paperId)}/notes/${encodeURIComponent(noteId)}`, data, "patch"),
+  deletePaperNote: (id: string, paperId: string, noteId: string) =>
+    write<{ deleted: true; id: string }>(id, `papers/${encodeURIComponent(paperId)}/notes/${encodeURIComponent(noteId)}`, {}, "delete"),
   synthesis: (id: string) => get<ProjectSynthesis | null>(id, "synthesis"),
   synthesisHistory: (id: string) => get<SynthesisRevision[]>(id, "synthesis/history"),
   saveSynthesis: (id: string, data: SaveSynthesis) => write(id, "synthesis", data, "put"),

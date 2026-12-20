@@ -135,3 +135,20 @@ model ProjectFeasibilityAssessment {
   @@index([projectId, targetKind, targetId])
   @@map("project_feasibility_assessments")
 }
+
+// Per-paper collaborative reading notes. Each member posts their own timestamped note
+// (optionally quoting a passage) so teammates never overwrite each other.
+model ProjectPaperNote {
+  id        String   @id @default(uuid()) @db.Uuid
+  projectId String   @map("project_id") @db.Uuid
+  paperId   String   @map("paper_id") @db.Uuid
+  authorId  String   @map("author_id") @db.Uuid
+  content   String
+  quote     String   @default("")
+  locator   String   @default("") @db.VarChar(500)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([projectId, paperId, createdAt])
+  @@map("project_paper_notes")
+}

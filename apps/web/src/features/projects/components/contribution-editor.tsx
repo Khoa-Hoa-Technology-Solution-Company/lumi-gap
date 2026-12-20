@@ -18,9 +18,9 @@ import { CreditRolePicker } from "./credit-role-picker";
 import "../project-contributions.css";
 
 export interface ContributionEditorInitialScope { manuscriptId: string; manuscriptTitle?: string; snapshotId?: string; filePath?: string; sectionHeading?: string; defaultTitle?: string; defaultEvidence?: string }
-export function ContributionEditor({ projectId, currentUserId, existing, readOnly, close, saved, mentorView = false, initialScope, initialWork, suggestedRoles = [] }: {
+export function ContributionEditor({ projectId, currentUserId, existing, readOnly, close, saved, mentorView = false, initialScope, initialWork, initialParticipantNames, suggestedRoles = [] }: {
   projectId: string; currentUserId: string; existing?: WorkContribution; readOnly: boolean; close: () => void; saved: (record: WorkContribution) => void;
-  mentorView?: boolean; initialScope?: ContributionEditorInitialScope; initialWork?: Partial<ContributionInput>; suggestedRoles?: CreditRole[];
+  mentorView?: boolean; initialScope?: ContributionEditorInitialScope; initialWork?: Partial<ContributionInput>; initialParticipantNames?: Record<string, string>; suggestedRoles?: CreditRole[];
 }) {
   const { t, language } = useI18n();
   const isCorrection = existing !== undefined && existing.status !== "DRAFT";
@@ -30,7 +30,7 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
   const [source, setSource] = useState<ContributionInput["source"]>(existing?.source === "WORKSPACE" || initialScope || initialWork?.source === "WORKSPACE" ? "WORKSPACE" : "MANUAL");
   // A projected activity category is context, not a previously approved declaration category.
   const [category, setCategory] = useState<ContributionCategoryKey | undefined>(existing?.category ?? (initialWork?.sourceRecord ? undefined : initialWork?.category));
-  const [adjustCategory, setAdjustCategory] = useState(false), [dirty, setDirty] = useState(false), [peopleOpen, setPeopleOpen] = useState(false), [personSearch, setPersonSearch] = useState("");
+  const [dirty, setDirty] = useState(false), [peopleOpen, setPeopleOpen] = useState(false), [personSearch, setPersonSearch] = useState("");
   const [participants, setParticipants] = useState<ContributionInput["participants"]>(existing?.participants.map(person => ({ userId: person.userId, roles: person.roles, participation: person.participation })) ?? initialWork?.participants ?? [{ userId: currentUserId, roles: [] }]);
   const [suggestionsApplied, setSuggestionsApplied] = useState(false);
   const [refs, setRefs] = useState<ContributionArtifactLink[]>(existing?.evidenceRefs ?? initialWork?.evidenceRefs ?? (initialScope ? [{ kind: "MANUSCRIPT", id: initialScope.manuscriptId }, ...(initialScope.snapshotId ? [{ kind: "MANUSCRIPT_SNAPSHOT" as const, id: initialScope.snapshotId }] : [])] : []));
@@ -51,6 +51,11 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
   const requiresWritingRoles = Boolean(existing?.writingEvidence && !allRoles.length);
   const resolvedCategory = category ?? (allRoles.length ? inferContributionCategoryFromRoles(allRoles) : undefined);
   const roster = new Map<string, WorkspacePerson>((people.isError ? [] : people.data?.items ?? []).map(person => [person.id, person]));
+  if (initialParticipantNames) {
+    Object.entries(initialParticipantNames).forEach(([id, fullName]) => {
+      if (fullName && !roster.has(id)) roster.set(id, { id, name: fullName });
+    });
+  }
   existing?.participants.forEach(person => { if (!roster.has(person.userId)) roster.set(person.userId, { id: person.userId, name: person.name }); });
   if (!roster.has(currentUserId)) roster.set(currentUserId, { id: currentUserId, name: t("You") });
   const canSelfRecord = !mentorView && people.data?.canSelfRecord === true;
@@ -58,7 +63,7 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
   const blocked = readOnly || save.isPending || opening;
   useUnsavedWorkspace(dirty || save.isPending);
   const roleName = (role: CreditRole) => language === "vi" ? creditRoleMetadata[role].nameVi : creditRoleMetadata[role].name;
-  const name = (id: string) => roster.get(id)?.name ?? t("Former contributor");
+  const name = (id: string) => roster.get(id)?.name ?? (people.isLoading ? t("Loading…") : t("Former contributor"));
   const closeEditor = async () => { if (!saving.current && !save.isPending && !opening && await canLeaveWorkspace()) close(); };
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); if (readOnly || saving.current || opening) return;
@@ -100,8 +105,15 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
                 {description.trim().length >= 20 ? `${description.trim().length} ${language === "vi" ? "ký tự" : "chars"}` : `${description.trim().length}/20+`}
               </span>
             </label>
-            <div className="contribution-work-meta"><label>{t("Work date")}<input type="date" required max={contributionDate()} value={date} onChange={event => setDate(event.target.value)} /></label><div><span className="contribution-field-hint">{t("Contribution category")}</span><p>{resolvedCategory ? t(CONTRIBUTION_CATEGORY_META[resolvedCategory].title) : t("Category follows the selected roles")}</p><button type="button" className="contribution-text-action" aria-expanded={adjustCategory} onClick={() => setAdjustCategory(value => !value)}>{t("Adjust category or source")}</button></div></div>
-            {adjustCategory && <div className="coord-form-pair"><label>{t("Contribution category")}<select value={category ?? ""} onChange={event => setCategory(event.target.value ? event.target.value as ContributionCategoryKey : undefined)}><option value="">{t("Infer from selected CRediT roles")}</option>{contributionCategories.map(value => <option key={value} value={value}>{t(CONTRIBUTION_CATEGORY_META[value].title)}</option>)}</select></label><label>{t("Source")}<select value={source} onChange={event => setSource(event.target.value as ContributionInput["source"])}><option value="MANUAL">{t("Offline or external work")}</option><option value="WORKSPACE">{t("Work in LumiGap")}</option></select></label></div>}
+            <div className="contribution-work-meta">
+              <label>{t("Work date")}<input type="date" required max={contributionDate()} value={date} onChange={event => setDate(event.target.value)} /></label>
+              {resolvedCategory && (
+                <div>
+                  <span className="contribution-field-hint">{t("Contribution category")}</span>
+                  <p>{t(CONTRIBUTION_CATEGORY_META[resolvedCategory].title)}</p>
+                </div>
+              )}
+            </div>
             {isCorrection && <label>{t("Correction reason")}<textarea aria-label={t("Correction reason")} required minLength={10} maxLength={1000} rows={2} value={reason} onChange={event => setReason(event.target.value)} /></label>}
           </section>
           <section aria-labelledby="contribution-people-heading" className="contribution-editor-section">
@@ -182,7 +194,26 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
             ) : (
               <p className="contribution-field-hint">{t("Evidence supports review; choosing work in LumiGap does not verify a declaration.")}</p>
             )}
-            <details className="contribution-optional" onToggle={event => setAdvanced(event.currentTarget.open)}><summary>{t("Outcome, milestone and additional information (optional)")}</summary><label>{t("Research outcome")}<textarea maxLength={5000} rows={2} value={outcome} onChange={event => setOutcome(event.target.value)} /></label>{!mentorView && <label>{t("Research milestone")}<select value={milestoneId} onChange={event => setMilestoneId(event.target.value)}><option value="">{t("No milestone selected")}</option>{!milestones.isError && milestones.data?.items.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}{milestones.isError && <WorkspaceError error={milestones.error} retry={() => void milestones.refetch()} />}</details>
+            <details className="contribution-optional" onToggle={event => setAdvanced(event.currentTarget.open)}>
+              <summary>{t("Outcome, milestone and additional information (optional)")}</summary>
+              <div className="coord-form-pair">
+                <label>{t("Contribution category")}
+                  <select value={category ?? ""} onChange={event => setCategory(event.target.value ? event.target.value as ContributionCategoryKey : undefined)}>
+                    <option value="">{t("Infer from selected CRediT roles")}</option>
+                    {contributionCategories.map(value => <option key={value} value={value}>{t(CONTRIBUTION_CATEGORY_META[value].title)}</option>)}
+                  </select>
+                </label>
+                <label>{t("Source")}
+                  <select value={source} onChange={event => setSource(event.target.value as ContributionInput["source"])}>
+                    <option value="MANUAL">{t("Offline or external work")}</option>
+                    <option value="WORKSPACE">{t("Work in LumiGap")}</option>
+                  </select>
+                </label>
+              </div>
+              <label>{t("Research outcome")}<textarea maxLength={5000} rows={2} value={outcome} onChange={event => setOutcome(event.target.value)} /></label>
+              {!mentorView && <label>{t("Research milestone")}<select value={milestoneId} onChange={event => setMilestoneId(event.target.value)}><option value="">{t("No milestone selected")}</option>{!milestones.isError && milestones.data?.items.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}
+              {milestones.isError && <WorkspaceError error={milestones.error} retry={() => void milestones.refetch()} />}
+            </details>
           </section>
           {localError && <p role="alert" className="text-sm text-destructive">{localError}</p>}
           {save.isError && <div className="contribution-editor-error"><WorkspaceError error={save.error} />{savedRecordId && <><p>{t(flow.current.record?.status === "DRAFT" ? "A draft is saved. The send result is unconfirmed; retry or inspect the saved record." : "This declaration already exists. Open its saved version before changing it.")}</p><Button type="button" variant="outline" disabled={opening} onClick={() => void openSavedRecord()}>{t("Open saved declaration")}</Button></>}</div>}

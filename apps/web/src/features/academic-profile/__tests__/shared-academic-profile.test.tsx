@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AcademicProfile } from "@trend/shared-types";
@@ -9,6 +9,7 @@ import { AcademicProfileView } from "../components/academic-profile-view";
 import { AcademicProfileInlineEditor } from "../components/academic-profile-inline-editor";
 import { ResearchProjectCard } from "../components/research-project-card";
 import { ProfilePage } from "@/pages/profile-overview";
+import { PublicAcademicProfilePage } from "@/pages/academics/public-academic-profile";
 import { ConfirmationDialog } from "@/components/confirmation-dialog";
 
 const mocks = vi.hoisted(() => ({ save: vi.fn(), saveMentoring: vi.fn(), close: vi.fn(), options: vi.fn(), recognizedInstitution: undefined as { id: string; name: string; domain: string } | undefined }));
@@ -78,10 +79,12 @@ vi.mock("@/features/auth/api/auth.api", () => ({
   },
 }));
 vi.mock("../api/academic-profile.api", () => ({ academicProfileApi: { featuredWorkOptions: mocks.options } }));
-vi.mock("@/features/auth", () => ({ useCurrentUser: () => ({ data: { user: { primaryPosition: "STUDENT" } } }) }));
+vi.mock("@/features/auth", () => ({ useCurrentUser: () => ({ data: { user: { id: "student", primaryPosition: "STUDENT" } } }) }));
 vi.mock("@/features/academic-profile", async () => ({
   AcademicProfileView: (await import("../components/academic-profile-view")).AcademicProfileView,
   useAcademicProfile: () => ({ data: profile() }),
+  usePublicAcademicProfile: () => ({}),
+  usePublicAcademicProfileByHandle: () => ({}),
 }));
 
 let root: Root;
@@ -387,7 +390,13 @@ describe("shared academic profile presentation and editing", () => {
   });
 
   it("preserves legacy deep links (?tab=affiliation, ?tab=identities) by mapping to Academic Profile tab", async () => {
-    await render(<ProfilePage />, "/profile?tab=affiliation&from=directory");
+    await render(
+      <Routes>
+        <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/academics/:userId" element={<PublicAcademicProfilePage />} />
+      </Routes>,
+      "/profile?tab=affiliation&from=directory",
+    );
     expect(container.textContent).toContain("identity.profile.education");
     expect(container.textContent).toContain("ORCID");
     expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("profileRedesign.tab.academic");

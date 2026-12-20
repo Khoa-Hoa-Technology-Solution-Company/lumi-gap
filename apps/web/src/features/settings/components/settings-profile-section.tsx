@@ -25,6 +25,8 @@ import {
 } from "@/features/academic-profile/hooks/use-academic-profile";
 import { ProfileAvatarDialog } from "@/features/academic-profile/components/profile-avatar-dialog";
 import { normalizeAcademicExpertise } from "@/features/academic-profile/utils/expertise-normalization";
+import { resolveAcademicProfilePath } from "@/features/academic-profile/utils/profile-route";
+import { prefetchAcademicProfileEditor } from "@/routes/route-prefetch";
 import { getLevel } from "@/utils/level";
 import { formatNumber } from "@/utils";
 import {
@@ -380,7 +382,12 @@ export function SettingsProfileSection({ user, isAdmin }: { user: User; isAdmin:
                   <p className="text-xs text-muted-foreground">{t("settings.profile.expertiseHint")}</p>
                 </div>
                 <Button asChild variant="outline" size="sm" className="gap-1.5">
-                  <Link to="/profile?edit=research">
+                  <Link
+                    to={`${resolveAcademicProfilePath(profile)}?edit=research`}
+                    data-view-transition="off"
+                    onMouseEnter={prefetchAcademicProfileEditor}
+                    onFocus={prefetchAcademicProfileEditor}
+                  >
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>{t("settings.profile.manageExpertise")}</span>
                   </Link>
@@ -419,7 +426,12 @@ export function SettingsProfileSection({ user, isAdmin }: { user: User; isAdmin:
         description={t("settings.profile.identifiersDesc")}
         action={
           <Button asChild variant="outline" size="sm" className="gap-1.5">
-            <Link to="/profile?edit=links">
+            <Link
+              to={`${profile ? resolveAcademicProfilePath(profile) : "/profile"}?edit=links`}
+              data-view-transition="off"
+              onMouseEnter={prefetchAcademicProfileEditor}
+              onFocus={prefetchAcademicProfileEditor}
+            >
               <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t("settings.profile.manageIdentifiers")}</span>
             </Link>

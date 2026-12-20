@@ -143,6 +143,24 @@ export interface ProjectEvidence extends EvidenceContent {
   relatedGaps?: Array<{ id: string; title: string }>;
 }
 export interface ProjectEvidencePage extends WorkspacePage<ProjectEvidence> { legacyGapId?: string }
+export interface ProjectPaperNote {
+  id: string;
+  projectId: string;
+  paperId: string;
+  authorId: string;
+  authorName: string;
+  content: string;
+  quote: string;
+  locator: string;
+  createdAt: string;
+  updatedAt: string;
+  canEdit: boolean;
+  canDelete: boolean;
+}
+export interface ProjectPaperNoteList {
+  items: ProjectPaperNote[];
+  legacyNote: string | null;
+}
 export interface SaveProjectEvidence extends EvidenceContent, EvidenceWorkflowInput { paperId: string; origin: "HUMAN" | "AI_SUGGESTED"; clientKey: string; sourceChunkId?: string; corpusPaperId?: string; analysisHash?: string }
 export type EvidenceOverviewEntry = Pick<ProjectEvidence, "id" | "version" | "origin" | "reviewState" | "claim" | "methodology" | "results" | "limitations" | "themes" | "relatedQuestions" | "verificationStatus" | "sourceScope" | "evidenceKind">;
 /** Automatic extraction of a project paper's AI suggestions, see the paper-analysis worker. */

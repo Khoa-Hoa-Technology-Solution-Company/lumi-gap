@@ -354,12 +354,13 @@ export const workContributionsService = {
       const rows = await context.tx.projectContributionProposal.findMany({ where: { projectId: context.project.id, status: { not: "DRAFT" }, ...(own ? { id: { in: own.map(p => p.proposalId) } } : {}) }, select: { id: true, status: true, version: true, proposedById: true, contributorId: true, roles: true, evidenceRefs: true } });
       const participants = await context.tx.contributionParticipant.findMany({ where: { proposalId: { in: rows.map(r => r.id) } } });
       const reviews = await context.tx.contributionReview.findMany({ where: { proposalId: { in: rows.map(r => r.id) }, decision: "ACCEPT" } });
-      const people = await workspacePeople(context.tx, [...participants.map(p => p.userId), ...rows.map(r => r.contributorId)]);
+      const people = await workspacePeople(context.tx, [...participants.map(p => p.userId), ...rows.map(r => r.contributorId)], context.actorId);
       const result = new Map<string, ContributionOverview["people"][number]>(), artifacts = new Set<string>();
       for (const row of rows) {
         const parts = participants.filter(p => p.proposalId === row.id);
         for (const part of parts.length ? parts : [{ userId: row.contributorId, roles: row.roles }]) {
-          const item = result.get(part.userId) ?? { userId: part.userId, name: workspacePerson(people, part.userId).name, declaredRoles: [], independentlyAcknowledgedRoles: [] };
+          const person = workspacePerson(people, part.userId);
+          const item = result.get(part.userId) ?? { userId: part.userId, name: person.name, ...(person.avatarUrl ? { avatarUrl: person.avatarUrl } : {}), declaredRoles: [], independentlyAcknowledgedRoles: [] };
           item.declaredRoles = creditRoles.filter(role => item.declaredRoles.includes(role) || part.roles.includes(role));
           if (row.status === "ACCEPTED" && reviews.some(r => r.proposalId === row.id && r.version === row.version && r.userId !== row.proposedById && !parts.some(p => p.userId === r.userId))) item.independentlyAcknowledgedRoles = creditRoles.filter(role => item.independentlyAcknowledgedRoles.includes(role) || part.roles.includes(role));
           result.set(part.userId, item);

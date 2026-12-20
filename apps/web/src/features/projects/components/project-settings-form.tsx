@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { IProject, ResearchApproach, ResearchClassificationInput, UpdateProjectRequest } from "@trend/shared-types";
 import { normalizeResearchTerm } from "@trend/shared-types";
-import { ArrowUpRight, Globe, Lock } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { toast } from "sonner";
 import { authApi } from "@/features/auth/api/auth.api";
 import { ResearchClassificationFields } from "@/features/academic-profile/components/research-classification-fields";
@@ -321,6 +321,7 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
   const archived = project.status === "ARCHIVED";
   const writable = project.accessRole === "OWNER" && (!archived || isPublic(project.visibility));
   const publicDraft = isPublic(draft.visibility);
+  const visibilityChoice = publicDraft ? draft.visibility : "PRIVATE";
   const publishing = publicDraft && draft.visibility !== baseline.visibility;
   const vi = language === "vi";
   const generalDescription = researchContextText(project.description)?.trim() ?? "";
@@ -394,43 +395,27 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
       <ChangedNotice visible={state.latest} reload={state.reload} />
 
       <fieldset disabled={!writable || update.isPending} className="min-w-0 space-y-4">
-        <legend className="sr-only">{t("Project visibility")}</legend>
-        <div className="grid gap-3 md:grid-cols-3">
-          {(["PRIVATE", "PUBLIC_SUMMARY", "PUBLIC"] as const).map(value => {
-            const Icon = value === "PRIVATE" ? Lock : Globe;
-            return (
-              <label
-                key={String(value)}
-                className="flex cursor-pointer items-start gap-3 rounded-lg border p-3.5 transition-colors has-[:checked]:border-primary has-[:checked]:bg-primary/5"
-              >
-                <input
-                  type="radio"
-                  name="project-visibility"
-                  className="mt-1 accent-primary shrink-0"
-                  checked={draft.visibility === value || (value === "PRIVATE" && !publicDraft)}
-                  disabled={archived && value !== "PRIVATE"}
+        <legend className="text-sm font-medium text-foreground">{t("Project visibility")}</legend>
+        <div className="space-y-2 pt-1">
+          <div className="grid grid-cols-3 gap-1 rounded-lg border border-border bg-muted/35 p-1">
+            {(["PRIVATE", "PUBLIC_SUMMARY", "PUBLIC"] as const).map(value => (
+              <label key={value}
+                className="relative flex min-h-11 min-w-0 cursor-pointer items-center justify-center rounded-md border border-transparent px-1 py-1.5 text-center text-[13px] font-medium leading-tight text-muted-foreground hover:bg-card/70 has-[:checked]:border-border has-[:checked]:bg-card has-[:checked]:text-foreground has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring has-[:disabled]:cursor-default has-[:disabled]:opacity-60 sm:text-sm">
+                <input type="radio" name="project-visibility" className="sr-only" checked={visibilityChoice === value}
+                  disabled={archived && value !== "PRIVATE"} aria-describedby="project-visibility-help"
                   onChange={() => {
                     setError("");
-                    setDraft(current => ({
-                      ...current,
-                      visibility: value,
-                    }));
-                  }}
-                />
-                <span className="min-w-0 text-sm">
-                  <strong className="flex items-center gap-1.5 font-medium text-foreground">
-                    <Icon className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-                    <span>{value === "PUBLIC_SUMMARY" ? (vi ? "Công khai tóm tắt" : "Public summary") : t(value === "PUBLIC" ? "Public" : "Private")}</span>
-                  </strong>
-                  <span className="mt-1 block text-xs leading-5 text-muted-foreground">
-                    {value === "PRIVATE" ? (vi ? "Chỉ người có quyền mới xem được dự án." : "Only authorized people can see the project.")
-                      : value === "PUBLIC_SUMMARY" ? (vi ? "Hiện tiêu đề, mô tả công khai, lĩnh vực và trạng thái." : "Show the title, public description, fields and status.")
-                        : (vi ? "Hiện thêm nội dung bạn chọn bên dưới." : "Include the public details you select below.")}
-                  </span>
-                </span>
+                    setDraft(current => ({ ...current, visibility: value }));
+                  }} />
+                <span>{value === "PUBLIC_SUMMARY" ? (vi ? "Công khai tóm tắt" : "Public summary") : t(value === "PUBLIC" ? "Public" : "Private")}</span>
               </label>
-            );
-          })}
+            ))}
+          </div>
+          <p id="project-visibility-help" className="text-xs leading-5 text-muted-foreground">
+            {visibilityChoice === "PRIVATE" ? (vi ? "Chỉ người có quyền mới xem được dự án." : "Only authorized people can see the project.")
+              : visibilityChoice === "PUBLIC_SUMMARY" ? (vi ? "Hiện tiêu đề, mô tả công khai, lĩnh vực và trạng thái." : "Show the title, public description, fields and status.")
+                : (vi ? "Hiện thêm nội dung bạn chọn bên dưới." : "Include the public details you select below.")}
+          </p>
         </div>
 
         {publicDraft ? (
@@ -470,21 +455,24 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
                 {t("This text appears on the project introduction page.")}
               </p>
             </div>
-            {draft.visibility === "PUBLIC" && !archived && <ProjectPublicSettingsFields projectId={project._id} value={draft.publicSettings}
-              onChange={publicSettings => { setError(""); setDraft(current => ({ ...current, publicSettings })); }} />}
-            {isPublic(project.visibility) && (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
-                <Link to={"/projects/" + project._id + "?preview=public"} className="font-medium text-primary hover:underline">
-                  {vi ? "Xem trang công khai đã lưu" : "View saved public page"}
-                </Link>
-                <Link to="/profile?tab=portfolio" className="text-muted-foreground hover:text-foreground hover:underline">
-                  {vi ? "Quản lý hiển thị trên hồ sơ cá nhân" : "Manage display on your profile"}
-                </Link>
-              </div>
-            )}
           </div>
         ) : null}
       </fieldset>
+
+      {draft.visibility === "PUBLIC" && !archived && (
+        <ProjectPublicSettingsFields projectId={project._id} value={draft.publicSettings} canEdit={writable && !update.isPending}
+          onChange={publicSettings => { setError(""); setDraft(current => ({ ...current, publicSettings })); }} />
+      )}
+      {publicDraft && isPublic(project.visibility) && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
+          <Link to={"/projects/" + project._id + "?preview=public"} className="font-medium text-primary hover:underline">
+            {vi ? "Xem trang công khai đã lưu" : "View saved public page"}
+          </Link>
+          <Link to="/profile?tab=portfolio" className="text-muted-foreground hover:text-foreground hover:underline">
+            {vi ? "Quản lý hiển thị trên hồ sơ cá nhân" : "Manage display on your profile"}
+          </Link>
+        </div>
+      )}
 
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 

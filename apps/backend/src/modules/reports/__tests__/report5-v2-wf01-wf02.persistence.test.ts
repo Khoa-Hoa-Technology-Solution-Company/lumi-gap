@@ -92,7 +92,7 @@ describe.skipIf(!report5Enabled).sequential("Report 5 v2 added WF-01 / WF-02 cas
     const owner = await h.user("f06-07-owner", { academicRole: "STUDENT" });
     const word = `gapv2${h.marker}`;
     const gap = await h.db.researchGap.create({ data: { topic: `${word} gap`, normalizedTopic: `${word} gap`, title: "R5v2 gap candidate", description: "R5v2 gap description", rationale: "R5v2 rationale", source: "standalone", userId: owner.id, validationStatus: "UNDER_VALIDATION" } });
-    const noCapability = await h.user("f06-07-researcher", { academicRole: "RESEARCHER" });
+    const noCapability = await h.user("f06-07-lecturer", { academicRole: "LECTURER", lecturerVerified: true });
     const res = await h.api(noCapability, `/gaps/${gap.id}/validations`, "POST", { expectedVersion: gap.version, action: "VALIDATE", comment: "R5v2 VALIDATE decision text" });
     expect(res.status, JSON.stringify(res.body).slice(0, 200)).toBe(403);
     expect(res.error?.message).toBe("Verified academic identity and GAP_VALIDATION capability are required");
