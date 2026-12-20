@@ -336,7 +336,7 @@ export function SubmissionReadinessPackage({
       {section === "integrity" ? (
         <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-border/70 bg-muted/50 p-1">
           {[
-            { key: "ai" as const, label: `Minh bạch AI (${overview.aiTransparency.manualDeclarationsCount})`, Icon: Bot },
+            { key: "ai" as const, label: `Minh bạch AI (${overview.aiTransparency.items.length})`, Icon: Bot },
             { key: "citations" as const, label: `Kiểm chứng trích dẫn (${overview.citations.totalCount})`, Icon: FileCheck },
           ].map(({ key, label, Icon }) => (
             <button
@@ -359,7 +359,7 @@ export function SubmissionReadinessPackage({
             { key: "authorship", label: `Danh sách tác giả (${overview.contributions.authors.length})` },
             { key: "credit", label: `Vai trò CRediT (${overview.contributions.members.length})` },
             { key: "mentors", label: `Ghi nhận Cố vấn (${mentors.length})` },
-            { key: "ai", label: `Minh bạch AI (${overview.aiTransparency.manualDeclarationsCount})` },
+            { key: "ai", label: `Minh bạch AI (${overview.aiTransparency.items.length})` },
             { key: "citations", label: `Kiểm chứng trích dẫn (${overview.citations.totalCount})` },
           ].map(tab => (
             <button
@@ -607,6 +607,11 @@ export function SubmissionReadinessPackage({
               </h4>
               <p className="text-xs text-muted-foreground mt-0.5">
                 Khai báo công cụ, mục đích, phạm vi hỗ trợ và người kiểm tra. Khai báo không thay thế trách nhiệm của người nghiên cứu.
+                {(overview.aiTransparency.manualDeclarationsCount > 0 || overview.aiTransparency.platformRunsCount > 0) && (
+                  <span className="ml-1.5 text-foreground/80 font-medium">
+                    ({overview.aiTransparency.manualDeclarationsCount} khai báo thủ công · {overview.aiTransparency.platformRunsCount} lượt AI hệ thống)
+                  </span>
+                )}
               </p>
             </div>
             {!readOnly && (
@@ -784,7 +789,7 @@ export function SubmissionReadinessPackage({
                                   {isRowPending
                                     ? "Đang lưu…"
                                     : citStatus === "VALID"
-                                      ? "Hủy xác thực"
+                                      ? "Hủy xác nhận"
                                       : "Xác nhận nguồn"}
                                 </Button>
                               )
@@ -857,8 +862,28 @@ export function SubmissionReadinessPackage({
                 onChange={e => setAiHumanOversightNote(e.target.value)}
               />
             </div>
-            <label htmlFor="contribution-ai-scope" className="block font-semibold">Phạm vi nội dung hoặc phiên bản liên quan<Input id="contribution-ai-scope" maxLength={500} value={aiScope} onChange={event => setAiScope(event.target.value)} /></label>
-            <label className="flex items-start gap-2"><input type="checkbox" checked={aiOversightVerified} onChange={event => setAiOversightVerified(event.target.checked)} />Tôi đã kiểm tra phần nội dung được AI hỗ trợ trong phạm vi khai báo.</label>
+            <div>
+              <label htmlFor="contribution-ai-scope" className="font-semibold block mb-1">
+                Phạm vi nội dung hoặc phiên bản liên quan
+              </label>
+              <Input
+                id="contribution-ai-scope"
+                maxLength={500}
+                className="text-xs h-9"
+                placeholder="VD: Phần Tổng quan tài liệu, phiên bản v2..."
+                value={aiScope}
+                onChange={event => setAiScope(event.target.value)}
+              />
+            </div>
+            <label className="flex items-start gap-2 pt-1 cursor-pointer leading-relaxed">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-primary"
+                checked={aiOversightVerified}
+                onChange={event => setAiOversightVerified(event.target.checked)}
+              />
+              <span>Tôi đã kiểm tra phần nội dung được AI hỗ trợ trong phạm vi khai báo.</span>
+            </label>
           </div>
 
           <div className="flex justify-end gap-2 pt-2 border-t">

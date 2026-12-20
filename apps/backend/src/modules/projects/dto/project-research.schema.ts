@@ -53,3 +53,11 @@ export const synthesisSourcesSchema = z.object({
 }).strict();
 export const saveSynthesisSchema = synthesisSourcesSchema.extend(synthesisContentSchema.shape).strict();
 export const reviewSynthesisSchema = z.object({ expectedVersion: z.number().int().positive(), rationale: text(2000).min(3) }).strict();
+export const createPaperNoteSchema = z.object({
+  content: text(5000).min(1),
+  quote: text(5000).default(""),
+  locator: text(500).default(""),
+}).strict();
+export const updatePaperNoteSchema = z.object({
+  content: text(5000).min(1),
+}).strict();

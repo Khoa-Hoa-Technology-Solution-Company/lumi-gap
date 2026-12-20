@@ -9,7 +9,7 @@ import { useI18n } from "@/i18n";
 import { contributionsApi } from "../api/contributions.api";
 import { useWorkspaceResource } from "../hooks/use-workspace";
 import { CONTRIBUTION_CATEGORY_META } from "../utils/contribution-percentage";
-import { activityLabels } from "./contribution-activity";
+import { activityLabels, activityTypeLabels } from "./contribution-activity";
 import { ContributionArtifactReference } from "./contribution-artifact-link";
 import { ContributionEditor, contributionStatusLabels, WorkDetail } from "./work-contributions";
 import { canLeaveWorkspace, WorkspaceError, WorkspaceLoading, WorkspacePager } from "./workspace-common";
@@ -117,10 +117,16 @@ export function UnifiedContributionList({ projectId, currentUserId, readOnly, me
     }, true);
   }
 
+  function activityLabel(record: ResearchContributionRecord) {
+    if (record.type === "MENTOR_REVIEW_SUBMITTED") return t("researchContribution.versionReview");
+    if (record.type === "MENTOR_FEEDBACK_RECORDED") return t("researchContribution.academicFeedback");
+    const specificKey = activityTypeLabels[record.type];
+    return specificKey ? t(specificKey) : t(activityLabels[record.category]);
+  }
+
   function title(record: ResearchContributionRecord) {
-    return record.title || t(record.type === "MENTOR_REVIEW_SUBMITTED" ? "researchContribution.versionReview"
-      : record.type === "MENTOR_FEEDBACK_RECORDED" ? "researchContribution.academicFeedback"
-      : record.sourceType === "CONTRIBUTION" ? "researchContribution.declaredWork" : activityLabels[record.category]);
+    if (record.title) return record.title;
+    return record.sourceType === "CONTRIBUTION" ? t("researchContribution.declaredWork") : activityLabel(record);
   }
 
   function status(record: ResearchContributionRecord) {
@@ -350,14 +356,27 @@ export function UnifiedContributionList({ projectId, currentUserId, readOnly, me
           t(CONTRIBUTION_CATEGORY_META[item.category ?? inferContributionCategoryFromRoles(item.participants.flatMap(person => person.roles))].title),
           dateOnlyFormatter.format(new Date(item.workDate))].filter(Boolean).join(" · "),
           t(item.reviewActions.includes("ACKNOWLEDGE") ? "contributionFlow.ackMine" : "contributionFlow.reviewWork"), () => openDeclaration(item.id), "pending")
-      ) : work.data?.items.map(record =>
-        row(record.id, title(record), [(record.participants ?? [record.actor]).map(person => person.name).join(", "),
-          t(record.workCategory ? CONTRIBUTION_CATEGORY_META[record.workCategory].title : activityLabels[record.category]),
-          (record.sourceType === "CONTRIBUTION" ? dateOnlyFormatter : dateFormatter).format(new Date(record.createdAt))].filter(Boolean).join(" · "), status(record),
-        () => record.sourceType === "CONTRIBUTION" ? openDeclaration(record.sourceId) : setSelectedActivity(record), statusTone(record))
-      )}
+      ) : work.data?.items.map(record => {
+        const isDeclared = record.sourceType === "CONTRIBUTION";
+        const detailContextLabel = !isDeclared && record.title
+          ? activityLabel(record)
+          : t(record.workCategory ? CONTRIBUTION_CATEGORY_META[record.workCategory].title : activityLabels[record.category]);
+        return row(record.id, title(record), [(record.participants ?? [record.actor]).map(person => person.name).join(", "),
+          detailContextLabel,
+          (isDeclared ? dateOnlyFormatter : dateFormatter).format(new Date(record.createdAt))].filter(Boolean).join(" · "), status(record),
+        () => isDeclared ? openDeclaration(record.sourceId) : setSelectedActivity(record), statusTone(record));
+      })}
     </ul>}
-    <WorkspacePager data={loadingResults || data.isError ? undefined : data.data} page={page} onPage={setPage} />
+    {!loadingResults && !data.isError && data.data && data.data.total > 0 && (
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-muted-foreground tabular-nums">
+        <span>
+          {language === "vi"
+            ? `Hiển thị ${(page - 1) * 20 + 1}–${Math.min(page * 20, data.data.total)} / ${data.data.total} mục`
+            : `Showing ${(page - 1) * 20 + 1}–${Math.min(page * 20, data.data.total)} of ${data.data.total} items`}
+        </span>
+        <WorkspacePager data={data.data} page={page} onPage={setPage} />
+      </div>
+    )}
 
     {dialogOpen && <Dialog open onOpenChange={open => { if (!open) void dismissDetail(); }}>
       <DialogContent className="w-[calc(100%-1.5rem)] max-w-2xl" closeLabel={t("Close")} data-no-i18n>
@@ -369,7 +388,10 @@ export function UnifiedContributionList({ projectId, currentUserId, readOnly, me
           <WorkDetail key={detailRecord.id + ":" + detailRecord.version} projectId={projectId} item={detailRecord} currentUserId={editorActorId} readOnly={readOnly || detailRecord.readOnly} edit={() => setCorrection(detailRecord)} />
         ))}
         {!recordId && selectedActivity && <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">{t("contributionFlow.recorded")}</p>
+          <p className="text-xs font-medium text-foreground">{activityLabel(selectedActivity)}</p>
+          <p className="rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+            {t("contributionFlow.systemActivityHint")}
+          </p>
           {selectedActivity.description && <p className="contribution-prose">{selectedActivity.description}</p>}
           <ContributionArtifactReference projectId={projectId} link={selectedActivity.link ?? selectedActivity.sourceRecord ?? null} />
           {selectedActivity.linkedDeclarationId ? <div>
@@ -382,6 +404,7 @@ export function UnifiedContributionList({ projectId, currentUserId, readOnly, me
     </Dialog>}
     {activeEditor && <ContributionEditor projectId={projectId} currentUserId={editorActorId} readOnly={readOnly} mentorView={mentorView}
       existing={correction ?? linkedEdit ?? undefined} suggestedRoles={supplement?.suggestedRoles}
+      initialParticipantNames={supplement ? { [supplement.actor.id]: supplement.actor.name } : undefined}
       initialWork={supplement ? {
         sourceRecord: supplement.sourceRecord,
         title: title(supplement).slice(0, 240),

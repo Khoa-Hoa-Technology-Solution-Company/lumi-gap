@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle,
   ArrowLeft,
   BookOpen,
-  Check,
   ChevronDown,
   ChevronRight,
   ExternalLink,
@@ -13,10 +11,7 @@ import {
   MapPin,
   PanelRightClose,
   PanelRightOpen,
-  Pencil,
   Quote,
-  RotateCcw,
-  Save,
   Send,
   SlidersHorizontal,
   Sparkles,
@@ -33,13 +28,14 @@ import type {
   ExtractionSuggestion,
   ProjectChatCitation,
   ProjectEvidence,
+  ProjectPaperNote,
   ScreeningPaperRow,
 } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { projectChatApi } from "../api/project-chat.api";
 import { researchApi } from "../api/project-research.api";
-import { useUpdateProjectPaper } from "../hooks/use-projects";
 import { useResearchCommand, useResearchResource } from "../hooks/use-project-research";
 import { PaperReadingPanel, type SourceCapturePayload } from "./paper-reading-panel";
 import type { PdfPinMarker } from "@/features/academic-profile/components/private-evidence-pdf-preview";
@@ -94,6 +90,25 @@ function parsePdfPageFromLocator(locator?: string | null): number | null {
   if (!match) return null;
   const page = Number(match[1]);
   return Number.isInteger(page) && page >= 1 && page <= 1000 ? page : null;
+}
+
+function renderNoteTextWithLinks(text: string) {
+  const parts = text.split(/(https?:\/\/[^\s<>"']+)/g);
+  return parts.map((part, idx) =>
+    /^https?:\/\//i.test(part) ? (
+      <a
+        key={idx}
+        href={part}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-primary underline underline-offset-2 break-all hover:opacity-85"
+      >
+        {part}
+      </a>
+    ) : (
+      <span key={idx}>{part}</span>
+    ),
+  );
 }
 
 const PAPER_AI_QUICK_PROMPTS = [
@@ -198,7 +213,8 @@ export function EvidenceEditor({
   const [mobilePane, setMobilePane] = useState<"source" | "work">("source");
   const [sessionPins, setSessionPins] = useState<PdfPinMarker[]>([]);
   const [jumpToPage, setJumpToPage] = useState<{ page: number; key: number } | undefined>(undefined);
-  const [expandedEvidenceId, setExpandedEvidenceId] = useState<string | null>(null);
+  const [selectedEvidenceId, setSelectedEvidenceId] = useState<string | null>(null);
+  const [selectedEvidenceStartReview, setSelectedEvidenceStartReview] = useState(false);
   const [quoteExpanded, setQuoteExpanded] = useState(false);
   const [composerOpen, setComposerOpen] = useState(true);
   const [savedSearch, setSavedSearch] = useState("");
@@ -215,17 +231,19 @@ export function EvidenceEditor({
     sourceScope?: EvidenceSourceScope;
   } | null>(null);
 
-  // Team reading notes state (strictly separate from Evidence & Direct Quotation)
-  const [savedNotes, setSavedNotes] = useState("");
-  const [paperNotes, setPaperNotes] = useState("");
-  const [notesEditing, setNotesEditing] = useState(false);
-  const [notesSavedAt, setNotesSavedAt] = useState<string | null>(null);
-  const [notesConflict, setNotesConflict] = useState(false);
+  // Team reading notes feed state (per-author timestamped notes, zero overwriting)
+  const [newNoteText, setNewNoteText] = useState("");
+  const [noteAttachment, setNoteAttachment] = useState<{ quote: string; locator: string } | null>(null);
+  const [noteBusy, setNoteBusy] = useState(false);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [editingNoteText, setEditingNoteText] = useState("");
   const lastPaperIdRef = useRef(paperId);
-  const lastSyncedServerNotesRef = useRef<string | undefined>(undefined);
+  const workStackRef = useRef<HTMLDivElement>(null);
+  const claimInputRef = useRef<HTMLTextAreaElement>(null);
+  const noteInputRef = useRef<HTMLTextAreaElement>(null);
+  const skipDialogCloseFocusRef = useRef(false);
 
   const command = useResearchCommand(projectId);
-  const updatePaper = useUpdateProjectPaper(projectId);
 
   const criteria = useResearchResource(
     projectId,
@@ -249,6 +267,15 @@ export function EvidenceEditor({
     () => (typeof researchApi.evidence === "function" ? researchApi.evidence(projectId, { paperId, page: 1, pageSize: 20 }) : Promise.resolve({ items: [], total: 0, page: 1, pageSize: 20, hasNext: false })),
     Boolean(paperId),
   );
+  const paperNotesQuery = useResearchResource(
+    projectId,
+    ["paper-notes", paperId],
+    () =>
+      typeof researchApi.paperNotes === "function"
+        ? researchApi.paperNotes(projectId, paperId)
+        : Promise.resolve({ items: [], legacyNote: null }),
+    Boolean(paperId),
+  );
   const suggestions = useResearchResource(
     projectId,
     ["suggestions", paperId],
@@ -260,84 +287,79 @@ export function EvidenceEditor({
     selectedSource.data?.items.find(paper => paper.paperId === paperId) ??
     sources.data?.items.find(paper => paper.paperId === paperId);
 
-  // Follow server notes while keeping an unsaved draft or an optimistic local save.
-  const notesDirty = paperNotes !== savedNotes;
-  const serverNotes = selectedPaperMeta ? (selectedPaperMeta.notes ?? "") : undefined;
+  const noteItems: ProjectPaperNote[] = paperNotesQuery.data?.items ?? [];
+  const legacyNote = paperNotesQuery.data?.legacyNote ?? (selectedPaperMeta?.notes?.trim() || null);
+  const totalNotesCount = noteItems.length + (legacyNote ? 1 : 0);
+  const notesDirty = Boolean(newNoteText.trim()) || Boolean(editingNoteId);
+
   useEffect(() => {
-    if (!paperId) return;
-    const paperChanged = lastPaperIdRef.current !== paperId;
-    if (paperChanged) {
-      lastPaperIdRef.current = paperId;
-      lastSyncedServerNotesRef.current = serverNotes;
-      const incoming = serverNotes ?? "";
-      setSavedNotes(incoming);
-      setPaperNotes(incoming);
-      setNotesSavedAt(selectedPaperMeta?.paperUpdatedAt ?? null);
-      setNotesEditing(false);
-      setNotesConflict(false);
-      setSessionPins([]);
-      return;
-    }
-    if (serverNotes === undefined || serverNotes === lastSyncedServerNotesRef.current) return;
-    if (notesDirty) return;
-    lastSyncedServerNotesRef.current = serverNotes;
-    setSavedNotes(serverNotes);
-    setPaperNotes(serverNotes);
-    if (selectedPaperMeta?.paperUpdatedAt) {
-      setNotesSavedAt(selectedPaperMeta.paperUpdatedAt);
-    }
-    setNotesConflict(false);
-  }, [paperId, serverNotes, selectedPaperMeta?.paperUpdatedAt, notesDirty]);
+    if (!paperId || lastPaperIdRef.current === paperId) return;
+    lastPaperIdRef.current = paperId;
+    setNewNoteText("");
+    setNoteAttachment(null);
+    setEditingNoteId(null);
+    setEditingNoteText("");
+    setSessionPins([]);
+  }, [paperId]);
 
-const evidenceDirty =
-  JSON.stringify(content) !== JSON.stringify(base) ||
-  themes !== (editingItem?.themes.join(", ") ?? "") ||
-  JSON.stringify(questionIds) !== JSON.stringify(editingItem?.relatedQuestions?.map(question => question.id) ?? []) ||
-  scope !== snapshotScope(editingItem) ||
-  evidenceKind !== editingItem?.evidenceKind ||
-  Boolean(suggestion);
+  const evidenceDirty =
+    JSON.stringify(content) !== JSON.stringify(base) ||
+    themes !== (editingItem?.themes.join(", ") ?? "") ||
+    JSON.stringify(questionIds) !== JSON.stringify(editingItem?.relatedQuestions?.map(question => question.id) ?? []) ||
+    scope !== snapshotScope(editingItem) ||
+    evidenceKind !== editingItem?.evidenceKind ||
+    Boolean(suggestion);
 
-useUnsavedWorkspace(!readOnly && (evidenceDirty || notesDirty));
+  useUnsavedWorkspace(!readOnly && (evidenceDirty || notesDirty));
 
-const isEligibleToCreate = Boolean(
-  editingItem || selectedSource.data?.items.some(paper => paper.paperId === paperId && paper.eligible),
-);
-const canSave = Boolean(!readOnly && paperId && content.claim.trim().length >= 3 && !command.isPending && !sources.isError && isEligibleToCreate);
+  const isEligibleToCreate = Boolean(
+    editingItem || selectedSource.data?.items.some(paper => paper.paperId === paperId && paper.eligible),
+  );
+  const canSave = Boolean(!readOnly && paperId && content.claim.trim().length >= 3 && !command.isPending && !sources.isError && isEligibleToCreate);
 
-const resetComposerForNew = () => {
-  setEditingItem(undefined);
-  setBase({ ...blank, criteriaValues: {} });
-  setContent({ ...blank, criteriaValues: {} });
-  setThemes("");
-  setQuestions([]);
-  setScope("UNSPECIFIED");
-  setEvidenceKind(undefined);
-  setSuggestion(null);
-  setSourceChunk(undefined);
-  setClientKey(crypto.randomUUID());
-  setStructuredMode(false);
-  setAdvancedOpen(false);
-  setQuoteExpanded(false);
-};
+  const resetComposerForNew = () => {
+    setEditingItem(undefined);
+    setBase({ ...blank, criteriaValues: {} });
+    setContent({ ...blank, criteriaValues: {} });
+    setThemes("");
+    setQuestions([]);
+    setScope("UNSPECIFIED");
+    setEvidenceKind(undefined);
+    setSuggestion(null);
+    setSourceChunk(undefined);
+    setClientKey(crypto.randomUUID());
+    setStructuredMode(false);
+    setAdvancedOpen(false);
+    setQuoteExpanded(false);
+  };
 
-const loadItemIntoComposer = async (target: ProjectEvidence) => {
-  if (evidenceDirty && !(await canLeaveWorkspace())) return;
-  const nextContent = contentOf(target);
-  setEditingItem(target);
-  setBase(nextContent);
-  setContent(nextContent);
-  setThemes(target.themes.join(", "));
-  setQuestions(target.relatedQuestions?.map(q => q.id) ?? []);
-  setScope(snapshotScope(target));
-  setEvidenceKind(target.evidenceKind);
-  setSuggestion(null);
-  setSourceChunk(undefined);
-  setStructuredMode(hasStructuredFields(target));
-  setAdvancedOpen(hasStructuredFields(target));
-  setRightTab("evidence");
-  setMobilePane("work");
-  setComposerOpen(true);
-};
+  const loadItemIntoComposer = async (target: ProjectEvidence): Promise<boolean> => {
+    if (evidenceDirty && !(await canLeaveWorkspace())) return false;
+    const nextContent = contentOf(target);
+    setEditingItem(target);
+    setBase(nextContent);
+    setContent(nextContent);
+    setThemes(target.themes.join(", "));
+    setQuestions(target.relatedQuestions?.map(q => q.id) ?? []);
+    setScope(snapshotScope(target));
+    setEvidenceKind(target.evidenceKind);
+    setSuggestion(null);
+    setSourceChunk(undefined);
+    setStructuredMode(hasStructuredFields(target));
+    setAdvancedOpen(hasStructuredFields(target));
+    setRightTab("evidence");
+    setMobilePane("work");
+    setComposerOpen(true);
+    window.requestAnimationFrame(() => {
+      workStackRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+      const textarea = claimInputRef.current;
+      if (textarea) {
+        textarea.focus();
+        textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+      }
+    });
+    return true;
+  };
 
   const handleAddPdfPin = (pin: { page: number; xPct: number; yPct: number }): string => {
     const pinId = `session-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -419,17 +441,17 @@ const loadItemIntoComposer = async (target: ProjectEvidence) => {
       return;
     }
     if (payload.action === "note") {
-      const snippet = payload.quotation.trim()
-        ? `> "${payload.quotation.slice(0, 400)}"${payload.locator ? ` (${payload.locator})` : ""}\n`
-        : `[${payload.locator || "PDF"}] `;
-      setPaperNotes(prev => (prev.trim() ? `${prev.trimEnd()}\n\n${snippet}` : snippet));
-      setNotesEditing(true);
+      setNoteAttachment({
+        quote: payload.quotation.trim().slice(0, 1000),
+        locator: payload.locator.trim(),
+      });
       setPanelCollapsed(false);
       setRightTab("notes");
       setMobilePane("work");
+      window.requestAnimationFrame(() => noteInputRef.current?.focus());
       toast.success(
         payload.quotation.trim()
-          ? "Đã chèn đoạn trích vào Ghi chú nhóm."
+          ? "Đã đính kèm đoạn trích vào Ghi chú nhóm — nhập ý kiến rồi bấm Gửi."
           : `Đã ghim vị trí ${payload.locator} vào Ghi chú nhóm.`,
       );
       return;
@@ -462,393 +484,422 @@ const loadItemIntoComposer = async (target: ProjectEvidence) => {
         ? "Đã gắn đoạn trích & vị trí nguồn vào minh chứng."
         : `Đã gắn vị trí ${payload.locator} vào minh chứng.`,
     );
-};
-
-const handleAskPaperAi = async (promptOverride?: string) => {
-  const clean = (promptOverride ?? aiQuestion).trim();
-  if (!clean || !paperId || aiSending || readOnly) return;
-  setAiError(null);
-  setAiSending(true);
-  const passageToSend = selectedAiPassage ?? undefined;
-  const userTurn: PaperAiTurn = {
-    id: crypto.randomUUID(),
-    role: "user",
-    content: clean,
-    sourceLabel: passageToSend?.locator ? `Đoạn đính kèm (${passageToSend.locator})` : passageToSend?.quote ? "Đoạn nguồn đính kèm" : undefined,
-    attachedQuote: passageToSend?.quote,
-    attachedLocator: passageToSend?.locator,
   };
-  setAiTurns(prev => [...prev, userTurn]);
-  setAiQuestion("");
-  try {
-    const result = await projectChatApi.sendMessage(
-      projectId,
-      clean,
-      "private",
-      crypto.randomUUID(),
-      { paperId, ...(passageToSend ? { selectedPassage: passageToSend } : {}) },
-    );
-    setSelectedAiPassage(null);
-    setAiTurns(prev => [
-      ...prev,
-      {
-        id: result.assistantMessage?.id ?? crypto.randomUUID(),
-        role: "assistant",
-        content: result.answer,
-        citations: result.citations,
-      },
-    ]);
-  } catch (error) {
-    const data = (error as { response?: { data?: { error?: { message?: string }; message?: string } } })?.response?.data;
-    const msg = data?.error?.message ?? data?.message;
-    setAiError(typeof msg === "string" && msg.trim() ? msg.trim() : "Không thể gửi câu hỏi AI lúc này. Vui lòng thử lại.");
-  } finally {
-    setAiSending(false);
-  }
-};
 
-const saveEvidence = async (draft: boolean) => {
-  if (!canSave) return;
-  const active = new Set((criteria.data ?? []).map(column => column.id));
-  const fields = {
-    ...content,
-    criteriaValues: Object.fromEntries(Object.entries(content.criteriaValues ?? {}).filter(([key]) => active.has(key))),
-    themes: [...new Set(themes.split(",").map(value => value.trim()).filter(Boolean))],
-    questionIds,
-    draft,
-    sourceScope: scope,
-    ...(evidenceKind ? { evidenceKind } : {}),
-  };
-  try {
-    await command.mutateAsync(() =>
-      editingItem
-        ? researchApi.editEvidence(projectId, editingItem.id, { ...fields, expectedVersion: editingItem.version })
-        : researchApi.createEvidence(projectId, {
-          ...fields,
-          paperId,
-          origin: suggestion ? "AI_SUGGESTED" : "HUMAN",
-          clientKey,
-          ...(suggestion?.analysisHash ? { analysisHash: suggestion.analysisHash } : {}),
-          ...(suggestion?.corpusPaperId ? { corpusPaperId: suggestion.corpusPaperId } : {}),
-          ...(sourceChunkId ? { sourceChunkId } : {}),
-        }),
-    );
-    toast.success(
-      editingItem
-        ? "Đã cập nhật bản trích xuất minh chứng."
-        : draft
-          ? "Đã lưu bản nháp minh chứng."
-          : "Đã lưu minh chứng để đối chiếu & kiểm chứng.",
-    );
-    if (item) {
-      onClose();
-    } else {
-      resetComposerForNew();
+  const handleAskPaperAi = async (promptOverride?: string) => {
+    const clean = (promptOverride ?? aiQuestion).trim();
+    if (!clean || !paperId || aiSending || readOnly) return;
+    setAiError(null);
+    setAiSending(true);
+    const passageToSend = selectedAiPassage ?? undefined;
+    const userTurn: PaperAiTurn = {
+      id: crypto.randomUUID(),
+      role: "user",
+      content: clean,
+      sourceLabel: passageToSend?.locator ? `Đoạn đính kèm (${passageToSend.locator})` : passageToSend?.quote ? "Đoạn nguồn đính kèm" : undefined,
+      attachedQuote: passageToSend?.quote,
+      attachedLocator: passageToSend?.locator,
+    };
+    setAiTurns(prev => [...prev, userTurn]);
+    setAiQuestion("");
+    try {
+      const result = await projectChatApi.sendMessage(
+        projectId,
+        clean,
+        "private",
+        crypto.randomUUID(),
+        { paperId, ...(passageToSend ? { selectedPassage: passageToSend } : {}) },
+      );
+      setSelectedAiPassage(null);
+      setAiTurns(prev => [
+        ...prev,
+        {
+          id: result.assistantMessage?.id ?? crypto.randomUUID(),
+          role: "assistant",
+          content: result.answer,
+          citations: result.citations,
+        },
+      ]);
+    } catch (error) {
+      const data = (error as { response?: { data?: { error?: { message?: string }; message?: string } } })?.response?.data;
+      const msg = data?.error?.message ?? data?.message;
+      setAiError(typeof msg === "string" && msg.trim() ? msg.trim() : "Không thể gửi câu hỏi AI lúc này. Vui lòng thử lại.");
+    } finally {
+      setAiSending(false);
     }
-  } catch {
-    // Keep the entire draft and its provenance for correction; expand advanced fields if needed.
-    if (content.quotation || content.locator || themes) setAdvancedOpen(true);
-  }
-};
+  };
 
-const saveTeamNotes = async () => {
-  if (readOnly || !paperId) return;
-  setNotesConflict(false);
-  const normalized = paperNotes.trim();
-  try {
-    await updatePaper.mutateAsync({
+  const saveEvidence = async (draft: boolean) => {
+    if (!canSave) return;
+    const active = new Set((criteria.data ?? []).map(column => column.id));
+    const fields = {
+      ...content,
+      criteriaValues: Object.fromEntries(Object.entries(content.criteriaValues ?? {}).filter(([key]) => active.has(key))),
+      themes: [...new Set(themes.split(",").map(value => value.trim()).filter(Boolean))],
+      questionIds,
+      draft,
+      sourceScope: scope,
+      ...(evidenceKind ? { evidenceKind } : {}),
+    };
+    try {
+      await command.mutateAsync(() =>
+        editingItem
+          ? researchApi.editEvidence(projectId, editingItem.id, { ...fields, expectedVersion: editingItem.version })
+          : researchApi.createEvidence(projectId, {
+            ...fields,
+            paperId,
+            origin: suggestion ? "AI_SUGGESTED" : "HUMAN",
+            clientKey,
+            ...(suggestion?.analysisHash ? { analysisHash: suggestion.analysisHash } : {}),
+            ...(suggestion?.corpusPaperId ? { corpusPaperId: suggestion.corpusPaperId } : {}),
+            ...(sourceChunkId ? { sourceChunkId } : {}),
+          }),
+      );
+      toast.success(
+        editingItem
+          ? "Đã cập nhật bản trích xuất minh chứng."
+          : draft
+            ? "Đã lưu bản nháp minh chứng."
+            : "Đã lưu minh chứng để đối chiếu & kiểm chứng.",
+      );
+      if (item) {
+        onClose();
+      } else {
+        resetComposerForNew();
+      }
+    } catch {
+      // Keep the entire draft and its provenance for correction; expand advanced fields if needed.
+      if (content.quotation || content.locator || themes) setAdvancedOpen(true);
+    }
+  };
+
+  const handleAddPaperNote = async () => {
+    const clean = newNoteText.trim();
+    if (readOnly || !paperId || !clean || noteBusy) return;
+    setNoteBusy(true);
+    try {
+      await researchApi.createPaperNote(projectId, paperId, {
+        content: clean,
+        ...(noteAttachment?.quote ? { quote: noteAttachment.quote } : {}),
+        ...(noteAttachment?.locator ? { locator: noteAttachment.locator } : {}),
+      });
+      setNewNoteText("");
+      setNoteAttachment(null);
+      await paperNotesQuery.refetch();
+      toast.success("Đã thêm ghi chú cho nhóm.");
+    } catch {
+      toast.error("Không thể gửi ghi chú lúc này. Vui lòng thử lại.");
+    } finally {
+      setNoteBusy(false);
+    }
+  };
+
+  const handleSaveEditedNote = async (noteId: string) => {
+    const clean = editingNoteText.trim();
+    if (readOnly || !paperId || !clean || noteBusy) return;
+    setNoteBusy(true);
+    try {
+      await researchApi.updatePaperNote(projectId, paperId, noteId, { content: clean });
+      setEditingNoteId(null);
+      setEditingNoteText("");
+      await paperNotesQuery.refetch();
+      toast.success("Đã cập nhật ghi chú.");
+    } catch {
+      toast.error("Không thể cập nhật ghi chú lúc này.");
+    } finally {
+      setNoteBusy(false);
+    }
+  };
+
+  const handleDeletePaperNote = async (noteId: string) => {
+    if (readOnly || !paperId || noteBusy) return;
+    setNoteBusy(true);
+    try {
+      await researchApi.deletePaperNote(projectId, paperId, noteId);
+      if (editingNoteId === noteId) {
+        setEditingNoteId(null);
+        setEditingNoteText("");
+      }
+      await paperNotesQuery.refetch();
+      toast.success("Đã xóa ghi chú.");
+    } catch {
+      toast.error("Không thể xóa ghi chú lúc này.");
+    } finally {
+      setNoteBusy(false);
+    }
+  };
+
+  const readingPaperRow: ScreeningPaperRow | null = useMemo(() => {
+    if (!paperId) return null;
+    const title = selectedPaperMeta?.title ?? editingItem?.sourceTitle ?? "Bài báo nghiên cứu";
+    const year =
+      selectedPaperMeta?.publicationYear ??
+      (typeof editingItem?.sourceSnapshot.publicationYear === "number" ? editingItem.sourceSnapshot.publicationYear : null);
+    const doi =
+      selectedPaperMeta?.doi ??
+      (typeof editingItem?.sourceSnapshot.doi === "string" ? editingItem.sourceSnapshot.doi : null);
+    return {
       paperId,
-      data: {
-        notes: normalized || null,
-        expectedUpdatedAt: selectedPaperMeta?.paperUpdatedAt,
-      },
-    });
-    setSavedNotes(normalized);
-    setPaperNotes(current => current === paperNotes ? normalized : current);
-    setNotesSavedAt(new Date().toISOString());
-    setNotesEditing(false);
-    toast.success("Đã lưu ghi chú đọc bài cho nhóm.");
-  } catch (error) {
-    const status = (error as { response?: { status?: number } } | null)?.response?.status;
-    if (status === 409) {
-      setNotesConflict(true);
-      toast.error("Ghi chú vừa được thành viên khác cập nhật. Hãy tải bản mới nhất trước khi lưu.");
-    } else {
-      toast.error("Không thể lưu ghi chú lúc này. Vui lòng thử lại.");
+      title,
+      authors: selectedPaperMeta?.authors ?? [],
+      publicationYear: year ?? 0,
+      journalName: selectedPaperMeta?.journalName ?? null,
+      doi,
+      abstractText: selectedPaperMeta?.abstractText ?? null,
+      paperLink: selectedPaperMeta?.paperLink ?? null,
+      fullTextAvailable: Boolean(selectedPaperMeta?.fullTextAvailable),
+      tags: selectedPaperMeta?.themes ?? [],
+      notes: selectedPaperMeta?.notes ?? null,
+      proposer: null,
+      proposedAt: "",
+      proposalReason: "",
+      updatedAt: selectedPaperMeta?.paperUpdatedAt ?? "",
+      canEditProposal: false,
+      legacyStatus: selectedPaperMeta?.screeningStatus ?? "INCLUDED",
+      legacyProvenance: false,
+      round: null,
+    };
+  }, [paperId, selectedPaperMeta, editingItem]);
+
+  const optionalFilledCount =
+    (content.quotation.trim() ? 1 : 0) +
+    (content.locator.trim() ? 1 : 0) +
+    (scope !== "UNSPECIFIED" ? 1 : 0) +
+    (themes.trim() ? 1 : 0) +
+    (questionIds.length > 0 ? 1 : 0) +
+    [content.context, content.methodology, content.population, content.results, content.limitations].filter(v => v.trim().length > 0).length +
+    Object.values(content.criteriaValues ?? {}).filter(v => v.trim().length > 0).length;
+
+  const savedList = useMemo(() => savedExtractions.data?.items ?? [], [savedExtractions.data?.items]);
+  const contributorCount =
+    selectedPaperMeta?.contributorCount ??
+    new Set(savedList.map(entry => entry.extractedById)).size;
+  const availableQuestions = selectedSource.data?.questions ?? sources.data?.questions ?? [];
+
+  // Derive visual PDF margin pins for saved evidence items that reference a PDF page, plus session pins placed directly on the PDF
+  const pdfPins: PdfPinMarker[] = useMemo(() => {
+    const perPageCount = new Map<number, number>();
+    const savedPins: PdfPinMarker[] = [];
+    for (const saved of savedList) {
+      const pageNum = parsePdfPageFromLocator(saved.locator);
+      if (!pageNum) continue;
+      const idx = perPageCount.get(pageNum) ?? 0;
+      perPageCount.set(pageNum, idx + 1);
+      savedPins.push({
+        id: `evidence:${saved.id}`,
+        page: pageNum,
+        xPct: 0.955,
+        yPct: Math.min(0.9, 0.1 + idx * 0.085),
+        label: saved.claim.slice(0, 90),
+        kind: "evidence",
+      });
     }
-  }
-};
+    return [...savedPins, ...sessionPins];
+  }, [savedList, sessionPins]);
 
-const readingPaperRow: ScreeningPaperRow | null = useMemo(() => {
-  if (!paperId) return null;
-  const title = selectedPaperMeta?.title ?? editingItem?.sourceTitle ?? "Bài báo nghiên cứu";
-  const year =
-    selectedPaperMeta?.publicationYear ??
-    (typeof editingItem?.sourceSnapshot.publicationYear === "number" ? editingItem.sourceSnapshot.publicationYear : null);
-  const doi =
-    selectedPaperMeta?.doi ??
-    (typeof editingItem?.sourceSnapshot.doi === "string" ? editingItem.sourceSnapshot.doi : null);
-  return {
-    paperId,
-    title,
-    authors: selectedPaperMeta?.authors ?? [],
-    publicationYear: year ?? 0,
-    journalName: selectedPaperMeta?.journalName ?? null,
-    doi,
-    abstractText: selectedPaperMeta?.abstractText ?? null,
-    paperLink: selectedPaperMeta?.paperLink ?? null,
-    fullTextAvailable: Boolean(selectedPaperMeta?.fullTextAvailable),
-    tags: selectedPaperMeta?.themes ?? [],
-    notes: selectedPaperMeta?.notes ?? null,
-    proposer: null,
-    proposedAt: "",
-    proposalReason: "",
-    updatedAt: selectedPaperMeta?.paperUpdatedAt ?? "",
-    canEditProposal: false,
-    legacyStatus: selectedPaperMeta?.screeningStatus ?? "INCLUDED",
-    legacyProvenance: false,
-    round: null,
+  const handlePdfPinClick = (pinId: string) => {
+    if (pinId.startsWith("evidence:")) {
+      const evId = pinId.slice("evidence:".length);
+      setPanelCollapsed(false);
+      setRightTab("evidence");
+      setMobilePane("work");
+      setSelectedEvidenceStartReview(false);
+      setSelectedEvidenceId(evId);
+      return;
+    }
+    const found = sessionPins.find(p => p.id === pinId);
+    if (found) {
+      setPanelCollapsed(false);
+      setRightTab(found.kind === "note" ? "notes" : "evidence");
+      setMobilePane("work");
+    }
   };
-}, [paperId, selectedPaperMeta, editingItem]);
 
-const optionalFilledCount =
-  (content.quotation.trim() ? 1 : 0) +
-  (content.locator.trim() ? 1 : 0) +
-  (scope !== "UNSPECIFIED" ? 1 : 0) +
-  (themes.trim() ? 1 : 0) +
-  (questionIds.length > 0 ? 1 : 0) +
-  [content.context, content.methodology, content.population, content.results, content.limitations].filter(v => v.trim().length > 0).length +
-  Object.values(content.criteriaValues ?? {}).filter(v => v.trim().length > 0).length;
+  const renderStructuredField = (
+    key: keyof Omit<EvidenceContent, "themes" | "criteriaValues">,
+    label: string,
+    placeholder: string,
+  ) => (
+    <label key={key} className="evidence-field-label">
+      <span>{label}</span>
+      <textarea
+        rows={2}
+        maxLength={key === "locator" ? 500 : 5000}
+        placeholder={placeholder}
+        value={content[key]}
+        onChange={event => {
+          if (key === "quotation") setSourceChunk(undefined);
+          setContent(value => ({ ...value, [key]: event.target.value }));
+        }}
+      />
+    </label>
+  );
 
-const savedList = useMemo(() => savedExtractions.data?.items ?? [], [savedExtractions.data?.items]);
-const contributorCount =
-  selectedPaperMeta?.contributorCount ??
-  new Set(savedList.map(entry => entry.extractedById)).size;
-const availableQuestions = selectedSource.data?.questions ?? sources.data?.questions ?? [];
-
-// Derive visual PDF margin pins for saved evidence items that reference a PDF page, plus session pins placed directly on the PDF
-const pdfPins: PdfPinMarker[] = useMemo(() => {
-  const perPageCount = new Map<number, number>();
-  const savedPins: PdfPinMarker[] = [];
-  for (const saved of savedList) {
-    const pageNum = parsePdfPageFromLocator(saved.locator);
-    if (!pageNum) continue;
-    const idx = perPageCount.get(pageNum) ?? 0;
-    perPageCount.set(pageNum, idx + 1);
-    savedPins.push({
-      id: `evidence:${saved.id}`,
-      page: pageNum,
-      xPct: 0.955,
-      yPct: Math.min(0.9, 0.1 + idx * 0.085),
-      label: saved.claim.slice(0, 90),
-      kind: "evidence",
-    });
-  }
-  return [...savedPins, ...sessionPins];
-}, [savedList, sessionPins]);
-
-const handlePdfPinClick = (pinId: string) => {
-  if (pinId.startsWith("evidence:")) {
-    const evId = pinId.slice("evidence:".length);
-    setPanelCollapsed(false);
-    setRightTab("evidence");
-    setMobilePane("work");
-    setExpandedEvidenceId(evId);
-    return;
-  }
-  const found = sessionPins.find(p => p.id === pinId);
-  if (found) {
-    setPanelCollapsed(false);
-    setRightTab(found.kind === "note" ? "notes" : "evidence");
-    setMobilePane("work");
-  }
-};
-
-const renderStructuredField = (
-  key: keyof Omit<EvidenceContent, "themes" | "criteriaValues">,
-  label: string,
-  placeholder: string,
-) => (
-  <label key={key} className="evidence-field-label">
-    <span>{label}</span>
-    <textarea
-      rows={2}
-      maxLength={key === "locator" ? 500 : 5000}
-      placeholder={placeholder}
-      value={content[key]}
-      onChange={event => {
-        if (key === "quotation") setSourceChunk(undefined);
-        setContent(value => ({ ...value, [key]: event.target.value }));
-      }}
-    />
-  </label>
-);
-
-return (
-  <section className="evidence-reading-shell" aria-label="Không gian đọc và trích xuất minh chứng">
-    {/* Single Clean Flat Header Bar — Zero Redundant Metadata */}
-    <header className="evidence-reading-topbar">
-      <div className="evidence-reading-topbar-left">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="evidence-back-btn"
-          onClick={async () => {
-            if (await canLeaveWorkspace()) onClose();
-          }}
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          <span>{backLabel}</span>
-        </Button>
-
-        {paperId ? (
-          <div className="evidence-reading-title-block">
-            <h2>{readingPaperRow?.title ?? "Bài báo nghiên cứu"}</h2>
-            <p className="evidence-reading-meta-line">
-              {readingPaperRow?.authors?.length ? `${readingPaperRow.authors.slice(0, 3).join(", ")}${readingPaperRow.authors.length > 3 ? " et al." : ""} · ` : ""}
-              {readingPaperRow?.publicationYear ?? "Chưa rõ năm"}
-              {readingPaperRow?.journalName ? ` · ${readingPaperRow.journalName}` : ""}
-              {readingPaperRow?.doi ? ` · DOI: ${readingPaperRow.doi}` : ""}
-            </p>
-          </div>
-        ) : (
-          <div className="evidence-reading-title-block">
-            <h2>Chọn tài liệu để đọc và trích xuất minh chứng</h2>
-            <p className="evidence-reading-meta-line">Chọn một bài báo đã đủ điều kiện từ Thư viện đề tài.</p>
-          </div>
-        )}
-      </div>
-
-      <div className="evidence-reading-topbar-actions">
-        {selectedPaperMeta?.eligible && (
-          <span className="evidence-accepted-pill">Đã chấp nhận</span>
-        )}
-        {!readOnly && paperId && !selectedPaperMeta?.fullTextAvailable && (
-          <ProjectPdfUploadButton
-            projectId={projectId}
-            paperId={paperId}
-            label="Bổ sung PDF"
-            variant="outline"
-            size="sm"
-          />
-        )}
-        {!editingItem && !readOnly && paperId && !initialPaperId && (
-          <Button type="button" variant="ghost" size="sm" onClick={() => setShowPaperPicker(v => !v)}>
-            {showPaperPicker ? "Ẩn chọn bài" : "Đổi bài báo"}
-          </Button>
-        )}
-        {paperId && (
+  return (
+    <section className="evidence-reading-shell" aria-label="Không gian đọc và trích xuất minh chứng">
+      {/* Single Clean Flat Header Bar — Zero Redundant Metadata */}
+      <header className="evidence-reading-topbar">
+        <div className="evidence-reading-topbar-left">
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            className="evidence-collapse-panel-btn"
-            onClick={() => setPanelCollapsed(v => !v)}
-            title={panelCollapsed ? "Mở lại panel nghiên cứu" : "Thu gọn panel để đọc tập trung"}
-          >
-            {panelCollapsed ? <PanelRightOpen className="h-4 w-4 mr-1" aria-hidden="true" /> : <PanelRightClose className="h-4 w-4 mr-1" aria-hidden="true" />}
-            <span>{panelCollapsed ? "Mở panel" : "Đọc tập trung"}</span>
-          </Button>
-        )}
-        {paperId && (
-          <Button asChild variant="outline" size="sm">
-            <Link to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=library&source=${encodeURIComponent(paperId)}`}>
-              <ExternalLink className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-              Mở trong Thư viện
-            </Link>
-          </Button>
-        )}
-      </div>
-    </header>
-
-    {/* Compact Source Picker — ONLY shown when no paper is selected or explicitly requested */}
-    {showPaperPicker && !editingItem && !readOnly && (
-      <div className="evidence-inline-picker" role="region" aria-label="Chọn bài báo đủ điều kiện">
-        <label className="evidence-field-label">
-          <span>Tìm nguồn đủ điều kiện</span>
-          <Input
-            type="search"
-            maxLength={200}
-            placeholder="Tìm theo tên bài báo, DOI..."
-            value={sourceQ}
-            onChange={event => {
-              setSourceQ(event.target.value);
-              setSourcePage(1);
-            }}
-          />
-        </label>
-        <label className="evidence-field-label">
-          <span>Bài báo</span>
-          <select
-            value={paperId}
-            required
-            onChange={async event => {
-              const next = event.target.value;
-              if (next === paperId) return;
-              if (!(await canLeaveWorkspace())) return;
-              setPaperId(next);
-              resetComposerForNew();
-              setShowSuggestions(false);
-              if (next) setShowPaperPicker(false);
+            className="evidence-back-btn"
+            onClick={async () => {
+              if (await canLeaveWorkspace()) onClose();
             }}
           >
-            <option value="">Chọn bài báo</option>
-            {paperId && !sources.data?.items.some(paper => paper.paperId === paperId) && (
-              <option value={paperId}>{selectedPaperMeta?.title ?? "Bài báo đang chọn"}</option>
-            )}
-            {sources.data?.items.map(paper => (
-              <option key={paper.paperId} value={paper.paperId}>
-                {paper.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        {(sourcePage > 1 || sources.data?.hasNext) && (
-          <div className="research-actions">
-            <Button variant="ghost" type="button" size="sm" disabled={sourcePage === 1} onClick={() => setSourcePage(v => v - 1)}>
-              Nguồn trước
-            </Button>
-            <Button variant="ghost" type="button" size="sm" disabled={!sources.data?.hasNext} onClick={() => setSourcePage(v => v + 1)}>
-              Nguồn sau
-            </Button>
-          </div>
-        )}
-        {sources.isLoading && <p className="research-help">Đang tải nguồn…</p>}
-        {sources.isError && <WorkspaceError error={sources.error} retry={() => void sources.refetch()} />}
-        {sources.isSuccess && !sources.data.items.length && (
-          <p role="status" className="research-help">
-            Chưa có nguồn phù hợp. Hoàn tất sàng lọc trong Thư viện hoặc đổi từ khóa tìm kiếm.
-          </p>
-        )}
-      </div>
-    )}
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <span>{backLabel}</span>
+          </Button>
 
-    {/* Mobile Pane Switcher (visible below 960px container width) */}
-    {paperId && (
-      <div className="evidence-mobile-switch" role="tablist" aria-label="Chuyển đổi khung đọc và ghi chú">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mobilePane === "source"}
-          className={mobilePane === "source" ? "is-active" : ""}
-          onClick={() => setMobilePane("source")}
-        >
-          <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Tài liệu nguồn</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mobilePane === "work"}
-          className={mobilePane === "work" ? "is-active" : ""}
-          onClick={() => setMobilePane("work")}
-        >
-          <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Minh chứng &amp; Ghi chú ({savedList.length})</span>
-        </button>
-      </div>
-    )}
+          {paperId ? (
+            <div className="evidence-reading-title-block">
+              <h2>{readingPaperRow?.title ?? "Bài báo nghiên cứu"}</h2>
+              <p className="evidence-reading-meta-line">
+                {selectedPaperMeta?.eligible && (
+                  <span className="evidence-accepted-pill mr-2">Đã chấp nhận</span>
+                )}
+                {readingPaperRow?.authors?.length ? `${readingPaperRow.authors.slice(0, 3).join(", ")}${readingPaperRow.authors.length > 3 ? " et al." : ""} · ` : ""}
+                {readingPaperRow?.publicationYear ?? "Chưa rõ năm"}
+                {readingPaperRow?.journalName ? ` · ${readingPaperRow.journalName}` : ""}
+                {readingPaperRow?.doi ? ` · DOI: ${readingPaperRow.doi}` : ""}
+              </p>
+            </div>
+          ) : (
+            <div className="evidence-reading-title-block">
+              <h2>Chọn tài liệu để đọc và trích xuất minh chứng</h2>
+              <p className="evidence-reading-meta-line">Chọn một bài báo đã đủ điều kiện từ Thư viện đề tài.</p>
+            </div>
+          )}
+        </div>
+
+        <div className="evidence-reading-topbar-actions">
+          {!readOnly && paperId && !selectedPaperMeta?.fullTextAvailable && (
+            <ProjectPdfUploadButton
+              projectId={projectId}
+              paperId={paperId}
+              label="Bổ sung PDF"
+              variant="outline"
+              size="sm"
+            />
+          )}
+          {!editingItem && !readOnly && paperId && !initialPaperId && (
+            <Button type="button" variant="ghost" size="sm" onClick={() => setShowPaperPicker(v => !v)}>
+              {showPaperPicker ? "Ẩn chọn bài" : "Đổi bài báo"}
+            </Button>
+          )}
+          {paperId && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="evidence-collapse-panel-btn"
+              onClick={() => setPanelCollapsed(v => !v)}
+              title={panelCollapsed ? "Mở lại panel nghiên cứu" : "Thu gọn panel để đọc tập trung"}
+            >
+              {panelCollapsed ? <PanelRightOpen className="h-4 w-4 mr-1" aria-hidden="true" /> : <PanelRightClose className="h-4 w-4 mr-1" aria-hidden="true" />}
+              <span>{panelCollapsed ? "Mở panel" : "Đọc tập trung"}</span>
+            </Button>
+          )}
+          {paperId && backLabel !== "Quay lại Thư viện" && (
+            <Button asChild variant="outline" size="sm">
+              <Link to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=library&source=${encodeURIComponent(paperId)}`}>
+                <ExternalLink className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                Mở trong Thư viện
+              </Link>
+            </Button>
+          )}
+        </div>
+      </header>
+
+      {/* Compact Source Picker — ONLY shown when no paper is selected or explicitly requested */}
+      {showPaperPicker && !editingItem && !readOnly && (
+        <div className="evidence-inline-picker" role="region" aria-label="Chọn bài báo đủ điều kiện">
+          <label className="evidence-field-label">
+            <span>Tìm nguồn đủ điều kiện</span>
+            <Input
+              type="search"
+              maxLength={200}
+              placeholder="Tìm theo tên bài báo, DOI..."
+              value={sourceQ}
+              onChange={event => {
+                setSourceQ(event.target.value);
+                setSourcePage(1);
+              }}
+            />
+          </label>
+          <label className="evidence-field-label">
+            <span>Bài báo</span>
+            <select
+              value={paperId}
+              required
+              onChange={async event => {
+                const next = event.target.value;
+                if (next === paperId) return;
+                if (!(await canLeaveWorkspace())) return;
+                setPaperId(next);
+                resetComposerForNew();
+                setShowSuggestions(false);
+                if (next) setShowPaperPicker(false);
+              }}
+            >
+              <option value="">Chọn bài báo</option>
+              {paperId && !sources.data?.items.some(paper => paper.paperId === paperId) && (
+                <option value={paperId}>{selectedPaperMeta?.title ?? "Bài báo đang chọn"}</option>
+              )}
+              {sources.data?.items.map(paper => (
+                <option key={paper.paperId} value={paper.paperId}>
+                  {paper.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          {(sourcePage > 1 || sources.data?.hasNext) && (
+            <div className="research-actions">
+              <Button variant="ghost" type="button" size="sm" disabled={sourcePage === 1} onClick={() => setSourcePage(v => v - 1)}>
+                Nguồn trước
+              </Button>
+              <Button variant="ghost" type="button" size="sm" disabled={!sources.data?.hasNext} onClick={() => setSourcePage(v => v + 1)}>
+                Nguồn sau
+              </Button>
+            </div>
+          )}
+          {sources.isLoading && <p className="research-help">Đang tải nguồn…</p>}
+          {sources.isError && <WorkspaceError error={sources.error} retry={() => void sources.refetch()} />}
+          {sources.isSuccess && !sources.data.items.length && (
+            <p role="status" className="research-help">
+              Chưa có nguồn phù hợp. Hoàn tất sàng lọc trong Thư viện hoặc đổi từ khóa tìm kiếm.
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Mobile Pane Switcher (visible below 960px container width) */}
+      {paperId && (
+        <div className="evidence-mobile-switch" role="tablist" aria-label="Chuyển đổi khung đọc và ghi chú">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobilePane === "source"}
+            className={mobilePane === "source" ? "is-active" : ""}
+            onClick={() => setMobilePane("source")}
+          >
+            <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Tài liệu nguồn</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobilePane === "work"}
+            className={mobilePane === "work" ? "is-active" : ""}
+            onClick={() => setMobilePane("work")}
+          >
+            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Minh chứng &amp; Ghi chú ({savedList.length})</span>
+          </button>
+        </div>
+      )}
 
       {/* Main Container-Responsive Reading + Capture Split (60-65% Source Reader / 35-40% Research Panel) */}
       <div
@@ -873,50 +924,51 @@ return (
               onCapturePassage={handleCapturePassage}
             />
           </div>
-      ) : (
-        <div className="evidence-reading-source-pane evidence-reading-empty-source">
-          <BookOpen className="h-7 w-7 text-muted-foreground" aria-hidden="true" />
-          <p className="text-sm font-medium text-foreground">Chọn một bài báo ở trên để bắt đầu đọc</p>
-          <p className="text-xs text-muted-foreground">
-            Tài liệu nguồn (PDF toàn văn, Abstract, các đoạn đã lập chỉ mục và phân tích AI có sẵn) sẽ hiển thị trực tiếp tại đây.
-          </p>
-        </div>
-      )}
-        {/* RIGHT PANE: Minimal 3-Tab Research Panel (AI Assistant | Evidence | Shared Team Notes) */}
-        {!panelCollapsed && (
-          <div className="evidence-reading-work-pane" aria-label="Công cụ nghiên cứu của bài báo">
-            <div className="evidence-work-tabs" role="tablist" aria-label="Phân tách Trợ lý AI, Minh chứng và Ghi chú">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={rightTab === "ai"}
-                className={rightTab === "ai" ? "is-active" : ""}
-                onClick={() => setRightTab("ai")}
-              >
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Trợ lý AI</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={rightTab === "evidence"}
-                className={rightTab === "evidence" ? "is-active" : ""}
-                onClick={() => setRightTab("evidence")}
-              >
-                <Quote className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Minh chứng ({savedList.length})</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={rightTab === "notes"}
-                className={rightTab === "notes" ? "is-active" : ""}
-                onClick={() => setRightTab("notes")}
-              >
-                <StickyNote className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Ghi chú nhóm{paperNotes.trim() ? " •" : ""}</span>
-              </button>
-            </div>
+        ) : (
+          <div className="evidence-reading-source-pane evidence-reading-empty-source">
+            <BookOpen className="h-7 w-7 text-muted-foreground" aria-hidden="true" />
+            <p className="text-sm font-medium text-foreground">Chọn một bài báo ở trên để bắt đầu đọc</p>
+            <p className="text-xs text-muted-foreground">
+              Tài liệu nguồn (PDF toàn văn, Abstract, các đoạn đã lập chỉ mục và phân tích AI có sẵn) sẽ hiển thị trực tiếp tại đây.
+            </p>
+          </div>
+        )}
+
+        {/* RIGHT PANE: AI Assistant | Evidence Extraction | Shared Team Reading Notes */}
+        <div className="evidence-reading-work-pane" aria-label="Phân tích và ghi chú">
+          <div className="evidence-work-tabs" role="tablist" aria-label="Chế độ làm việc với tài liệu">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={rightTab === "ai"}
+              className={rightTab === "ai" ? "is-active" : ""}
+              onClick={() => setRightTab("ai")}
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Trợ lý AI</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={rightTab === "evidence"}
+              className={rightTab === "evidence" ? "is-active" : ""}
+              onClick={() => setRightTab("evidence")}
+            >
+              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Minh chứng{savedList.length > 0 ? ` (${savedList.length})` : ""}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={rightTab === "notes"}
+              className={rightTab === "notes" ? "is-active" : ""}
+              onClick={() => setRightTab("notes")}
+            >
+              <StickyNote className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Ghi chú nhóm{totalNotesCount > 0 ? ` (${totalNotesCount})` : ""}</span>
+            </button>
+          </div>
+
           {rightTab === "ai" ? (
             <div className="evidence-ai-chat-panel" role="region" aria-label="Trợ lý AI hỗ trợ đọc hiểu bài báo">
               <div className="evidence-ai-grounding-bar" role="status">
@@ -1063,7 +1115,7 @@ return (
               )}
             </div>
           ) : rightTab === "evidence" ? (
-            <div className="evidence-work-stack">
+            <div ref={workStackRef} className="evidence-work-stack">
               {!readOnly && savedList.length > 0 && !composerOpen && !editingItem && !content.claim.trim() && !content.quotation.trim() && !content.locator.trim() ? (
                 <div className="evidence-composer-collapsed-bar">
                   <span className="text-xs text-muted-foreground">
@@ -1075,7 +1127,7 @@ return (
                 </div>
               ) : !readOnly && (
                 <form
-                  className="evidence-capture-composer research-editor"
+                  className={`evidence-capture-composer research-editor${editingItem ? " is-editing" : ""}`}
                   aria-label="Trích xuất nghiên cứu"
                   onSubmit={event => {
                     event.preventDefault();
@@ -1164,152 +1216,155 @@ return (
                     </div>
                   )}
 
-                  {/* Minimal Single Primary Input */}
-                  <label className="evidence-field-label evidence-primary-field">
-                    <span>Nội dung trích xuất</span>
-                    <textarea
-                      required
-                      rows={3}
-                      maxLength={5000}
-                      placeholder="Ghi lại phát hiện, phương pháp hoặc nhận định chính bằng lời của bạn…"
-                      value={content.claim}
-                      onChange={event => setContent(value => ({ ...value, claim: event.target.value }))}
-                    />
-                  </label>
-
-                  {/* Single Compact Control Row: Kind dropdown | Unified Mở rộng toggle | On-demand AI button */}
-                  <div className="evidence-compact-toolbar" role="toolbar" aria-label="Tùy chọn trích xuất">
-                    <select
-                      aria-label="Phân loại nội dung"
-                      className="evidence-kind-select"
-                      value={evidenceKind ?? ""}
-                      onChange={event =>
-                        setEvidenceKind((event.target.value || undefined) as EvidenceCaptureKind | undefined)
-                      }
-                    >
-                      <option value="">Loại: Chung</option>
-                      {QUICK_KIND_OPTIONS.map(option => (
-                        <option key={option.id} value={option.id}>
-                          {option.shortLabel}
-                        </option>
-                      ))}
-                    </select>
-
-                    <button
-                      type="button"
-                      className={`evidence-disclosure-toggle evidence-toolbar-chip ${advancedOpen || structuredMode ? "is-active" : ""}`}
-                      aria-expanded={advancedOpen || structuredMode}
-                      onClick={() => {
-                        if (advancedOpen || structuredMode) {
-                          setAdvancedOpen(false);
-                          setStructuredMode(false);
-                        } else {
-                          setAdvancedOpen(true);
-                        }
-                      }}
-                    >
-                      <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{advancedOpen || structuredMode ? "Ẩn chi tiết" : "Thêm nguồn & chi tiết"}</span>
-                      {optionalFilledCount > 0 && (
-                        <span className="evidence-disclosure-count">{optionalFilledCount}</span>
-                      )}
-                    </button>
-                  </div>
-
-                  {/* Unified Progressive Disclosure Drawer (Provenance + Optional Structured Analysis) */}
-                  {(advancedOpen || structuredMode) && (
-                    <div className="evidence-disclosure-panel" role="region" aria-label="Thông tin mở rộng của minh chứng">
-                      <p className="evidence-disclosure-section-title">Nguồn đối chiếu &amp; phân loại</p>
-                      <div className="evidence-locator-row">
-                        <label className="evidence-field-label">
-                          <span>Vị trí nguồn</span>
-                          <Input
-                            maxLength={500}
-                            placeholder="VD: PDF p. 4, Table 2…"
-                            value={content.locator}
-                            onChange={event => setContent(value => ({ ...value, locator: event.target.value }))}
-                          />
-                        </label>
-                        <label className="evidence-field-label">
-                          <span>Phạm vi nguồn</span>
-                          <select value={scope} onChange={event => setScope(event.target.value as EvidenceSourceScope)}>
-                            <option value="UNSPECIFIED">Chưa xác định</option>
-                            <option value="ABSTRACT">Từ tóm tắt</option>
-                            <option value="FULL_TEXT">Từ toàn văn</option>
-                          </select>
-                        </label>
-                      </div>
-
-                      <label className="evidence-field-label">
-                        <span>Đoạn trích nguyên văn</span>
+                      {/* Minimal Single Primary Input */}
+                      <label className="evidence-field-label evidence-primary-field">
+                        <span>Nội dung trích xuất</span>
                         <textarea
+                          ref={claimInputRef}
+                          required
                           rows={2}
                           maxLength={5000}
-                          placeholder="Bôi đen trên PDF bên trái hoặc dán câu nguyên văn từ bài báo…"
-                          value={content.quotation}
-                          onChange={event => {
-                            setSourceChunk(undefined);
-                            setContent(value => ({ ...value, quotation: event.target.value }));
-                          }}
+                          placeholder="Ghi lại phát hiện, phương pháp hoặc nhận định chính bằng lời của bạn…"
+                          value={content.claim}
+                          onChange={event => setContent(value => ({ ...value, claim: event.target.value }))}
                         />
                       </label>
 
-                      <label className="evidence-field-label">
-                        <span>Chủ đề</span>
-                        <Input
-                          value={themes}
-                          maxLength={1000}
-                          placeholder="Ngăn cách bằng dấu phẩy (vd: transformer, clinical trial)"
-                          onChange={event => setThemes(event.target.value)}
-                        />
-                      </label>
+                      {/* Single Compact Control Row: Kind dropdown | Unified Mở rộng toggle */}
+                      <div className="evidence-compact-toolbar" role="toolbar" aria-label="Tùy chọn trích xuất">
+                        <select
+                          aria-label="Phân loại nội dung"
+                          className="evidence-kind-select"
+                          value={evidenceKind ?? ""}
+                          onChange={event =>
+                            setEvidenceKind((event.target.value || undefined) as EvidenceCaptureKind | undefined)
+                          }
+                        >
+                          <option value="">Loại: Chung</option>
+                          {QUICK_KIND_OPTIONS.map(option => (
+                            <option key={option.id} value={option.id}>
+                              {option.shortLabel}
+                            </option>
+                          ))}
+                        </select>
 
-                      {availableQuestions.length > 0 && (
-                        <div className="evidence-rq-inline">
-                          <span className="evidence-rq-inline-label">Research Question liên quan</span>
-                          <div className="evidence-rq-checkbox-list">
-                            {availableQuestions.map((question, index) => (
-                              <label className="research-check" key={question.id}>
-                                <input
-                                  type="checkbox"
-                                  checked={questionIds.includes(question.id)}
-                                  onChange={event =>
-                                    setQuestions(value =>
-                                      event.target.checked ? [...value, question.id] : value.filter(id => id !== question.id),
-                                    )
-                                  }
-                                />
-                                <span>
-                                  RQ{index + 1}: {question.text}
-                                </span>
-                              </label>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="evidence-structured-toggle-row">
                         <button
                           type="button"
-                          className="evidence-inline-toggle-link"
-                          aria-expanded={structuredMode}
-                          onClick={() => setStructuredMode(v => !v)}
+                          className={`evidence-disclosure-toggle evidence-toolbar-chip ${advancedOpen || structuredMode ? "is-active" : ""}`}
+                          aria-expanded={advancedOpen || structuredMode}
+                          onClick={() => {
+                            if (advancedOpen || structuredMode) {
+                              setAdvancedOpen(false);
+                              setStructuredMode(false);
+                            } else {
+                              setAdvancedOpen(true);
+                            }
+                          }}
                         >
-                          {structuredMode ? <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />}
-                          <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{structuredMode ? "Ẩn trường phân tích cấu trúc" : "Phân tích có cấu trúc (phương pháp, mẫu, kết quả, hạn chế)"}</span>
+                          <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{advancedOpen || structuredMode ? "Ẩn chi tiết" : "Thêm nguồn & chi tiết"}</span>
+                          {optionalFilledCount > 0 && (
+                            <span className="evidence-disclosure-count">{optionalFilledCount}</span>
+                          )}
                         </button>
                       </div>
 
-                      {structuredMode && (
-                        <div className="evidence-structured-section" role="region" aria-label="Trường phân tích có cấu trúc">
-                          <div className="evidence-structured-grid">
-                            {renderStructuredField("context", "Mục tiêu & bối cảnh", "Mục tiêu hoặc bài toán chính…")}
-                            {renderStructuredField("methodology", "Phương pháp", "Thiết kế, mô hình hoặc quy trình…")}
-                            {renderStructuredField("population", "Dữ liệu / Mẫu", "Bộ dữ liệu, kích thước mẫu…")}
-                            {renderStructuredField("results", "Kết quả & chỉ số", "Số liệu thực nghiệm cụ thể…")}
-                            {renderStructuredField("limitations", "Hạn chế", "Giới hạn về mẫu, dữ liệu hoặc giả định…")}
+                      {/* Unified Progressive Disclosure Drawer (Provenance + Optional Structured Analysis) */}
+                      {(advancedOpen || structuredMode) && (
+                        <div className="evidence-disclosure-panel" role="region" aria-label="Thông tin mở rộng của minh chứng">
+                          <p className="evidence-disclosure-section-title">Nguồn đối chiếu &amp; phân loại</p>
+                          <div className="evidence-locator-row">
+                            <label className="evidence-field-label">
+                              <span>Vị trí nguồn</span>
+                              <Input
+                                maxLength={500}
+                                placeholder="VD: PDF p. 4, Table 2…"
+                                value={content.locator}
+                                onChange={event => setContent(value => ({ ...value, locator: event.target.value }))}
+                              />
+                            </label>
+                            <label className="evidence-field-label">
+                              <span>Phạm vi nguồn</span>
+                              <select value={scope} onChange={event => setScope(event.target.value as EvidenceSourceScope)}>
+                                <option value="UNSPECIFIED">Chưa xác định</option>
+                                <option value="ABSTRACT">Từ tóm tắt</option>
+                                <option value="FULL_TEXT">Từ toàn văn</option>
+                              </select>
+                            </label>
                           </div>
+
+                          <label className="evidence-field-label">
+                            <span>Đoạn trích nguyên văn</span>
+                            <textarea
+                              rows={2}
+                              maxLength={5000}
+                              placeholder="Bôi đen trên PDF bên trái hoặc dán câu nguyên văn từ bài báo…"
+                              value={content.quotation}
+                              onChange={event => {
+                                setSourceChunk(undefined);
+                                setContent(value => ({ ...value, quotation: event.target.value }));
+                              }}
+                            />
+                          </label>
+
+                          <label className="evidence-field-label">
+                            <span>Chủ đề</span>
+                            <Input
+                              value={themes}
+                              maxLength={1000}
+                              placeholder="Ngăn cách bằng dấu phẩy (vd: transformer, clinical trial)"
+                              onChange={event => setThemes(event.target.value)}
+                            />
+                          </label>
+
+                          {availableQuestions.length > 0 && (
+                            <div className="evidence-rq-inline">
+                              <span className="evidence-rq-inline-label">Research Question liên quan</span>
+                              <div className="evidence-rq-checkbox-list">
+                                {availableQuestions.map((question, index) => (
+                                  <label className="research-check" key={question.id}>
+                                    <input
+                                      type="checkbox"
+                                      checked={questionIds.includes(question.id)}
+                                      onChange={event =>
+                                        setQuestions(value =>
+                                          event.target.checked ? [...value, question.id] : value.filter(id => id !== question.id),
+                                        )
+                                      }
+                                    />
+                                    <span>
+                                      RQ{index + 1}: {question.text}
+                                    </span>
+                                  </label>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="evidence-structured-toggle-row">
+                            <button
+                              type="button"
+                              className="evidence-inline-toggle-link"
+                              aria-expanded={structuredMode}
+                              onClick={() => setStructuredMode(v => !v)}
+                            >
+                              {structuredMode ? <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />}
+                              <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>{structuredMode ? "Ẩn trường phân tích cấu trúc" : "Phân tích có cấu trúc (phương pháp, mẫu, kết quả, hạn chế)"}</span>
+                            </button>
+                          </div>
+
+                          {structuredMode && (
+                            <div className="evidence-structured-section" role="region" aria-label="Trường phân tích có cấu trúc">
+                              <div className="evidence-structured-grid">
+                                {renderStructuredField("context", "Mục tiêu & bối cảnh", "Mục tiêu hoặc bài toán chính…")}
+                                {renderStructuredField("methodology", "Phương pháp", "Thiết kế, mô hình hoặc quy trình…")}
+                                {renderStructuredField("population", "Dữ liệu / Mẫu", "Bộ dữ liệu, kích thước mẫu…")}
+                                {renderStructuredField("results", "Kết quả & chỉ số", "Số liệu thực nghiệm cụ thể…")}
+                                {renderStructuredField("limitations", "Hạn chế", "Giới hạn về mẫu, dữ liệu hoặc giả định…")}
+                              </div>
+                            </div>
+                          )}
 
                           {!!criteria.data?.length && (
                             <fieldset className="evidence-matrix-fields">
@@ -1337,392 +1392,585 @@ return (
                           )}
                         </div>
                       )}
-                    </div>
-                  )}
 
-                  {/* Inline On-Demand AI Suggestions Drawer — Zero footprint until clicked, zero auto-fetch */}
-                  {showSuggestions && !editingItem && paperId && (
-                    <div className="evidence-ai-inline-drawer" role="region" aria-label="Gợi ý AI cho bài báo">
-                      <div className="evidence-ai-inline-head">
-                        <span className="evidence-meta">
-                          Chọn từng ý hữu ích làm bản nháp — không tự chép hay kiểm chứng thay bạn.
-                        </span>
-                        <button
-                          type="button"
-                          className="evidence-icon-close"
-                          aria-label="Đóng gợi ý AI"
-                          onClick={() => setShowSuggestions(false)}
-                        >
-                          <X className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                      </div>
-                      {suggestions.isLoading ? (
-                        <WorkspaceLoading />
-                      ) : suggestions.isError ? (
-                        <WorkspaceError error={suggestions.error} />
-                      ) : !suggestions.data?.length ? (
-                        <p className="research-help">
-                          Chưa có gợi ý lưu sẵn. Bạn có thể dùng tab &ldquo;Trợ lý AI&rdquo; hoặc bôi đen trực tiếp trên PDF.
-                        </p>
-                      ) : (
-                        <ul className="evidence-ai-item-list">
-                          {suggestions.data.map((value, index) => (
-                            <li key={`${value.corpusPaperId ?? value.analysisHash}-${index}`} className="evidence-ai-item-card">
-                              <div className="evidence-ai-item-top">
-                                <EvidenceKindTag kind={value.evidenceKind} />
-                                {value.content.locator && <span className="evidence-meta">{value.content.locator}</span>}
-                                <span className="evidence-meta">AI gợi ý</span>
-                              </div>
-                              <p className="evidence-ai-item-text">{value.content.claim}</p>
-                              {value.content.quotation && (
-                                <blockquote className="evidence-ai-item-quote">“{value.content.quotation}”</blockquote>
-                              )}
-                              <div className="research-actions">
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={async () => {
-                                    if (evidenceDirty && !(await canLeaveWorkspace())) return;
-                                    setSuggestion(value);
-                                    setContent(value.content);
-                                    setThemes(value.content.themes.join(", "));
-                                    setEvidenceKind(value.evidenceKind);
-                                    setSourceChunk(value.sourceChunkId);
-                                    setScope(
-                                      value.sourceScope ??
-                                      (selectedPaperMeta?.fullTextAvailable ? "UNSPECIFIED" : "ABSTRACT"),
-                                    );
-                                    setShowSuggestions(false);
-                                  }}
-                                >
-                                  Dùng làm bản nháp
-                                </Button>
-                                {suggestion === value && (
-                                  <Button type="button" variant="ghost" size="sm" onClick={() => setSuggestion(null)}>
-                                    Bỏ chọn gợi ý
-                                  </Button>
-                                )}
-                              </div>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  )}
-
-                  {suggestion && (
-                    <p role="status" className="evidence-warning">
-                      AI gợi ý / Bản nháp. Nguồn gốc AI vẫn được giữ sau khi bạn sửa; lưu không đồng nghĩa đã kiểm chứng.
-                    </p>
-                  )}
-
-                  {command.isError && <WorkspaceError error={command.error} />}
-
-                  <div className="research-actions evidence-editor-actions">
-                    <Button type="submit" size="sm" disabled={!canSave}>
-                      {editingItem ? "Cập nhật trích xuất" : "Lưu để kiểm chứng"}
-                    </Button>
-                    <Button type="button" variant="outline" size="sm" disabled={!canSave} onClick={() => void saveEvidence(true)}>
-                      Lưu bản nháp
-                    </Button>
-                  </div>
-                </form>
-              )}
-
-              {/* Saved Evidence Items & Active PDF Pins for THIS Paper */}
-              {paperId && (() => {
-                const q = savedSearch.trim().toLowerCase();
-                const filteredSaved = savedList.filter(saved => {
-                  if (savedFilterPinnedOnly && !parsePdfPageFromLocator(saved.locator)) return false;
-                  if (!q) return true;
-                  return (
-                    saved.claim.toLowerCase().includes(q) ||
-                    saved.quotation.toLowerCase().includes(q) ||
-                    saved.locator.toLowerCase().includes(q)
-                  );
-                });
-                return (
-                  <div className="evidence-saved-list-panel" aria-label="Minh chứng đã lưu của bài báo">
-                    <div className="evidence-saved-list-header">
-                      <h4>
-                        Minh chứng đã lưu ({savedList.length}
-                        {contributorCount > 0 ? ` · ${contributorCount} người đóng góp` : ""})
-                      </h4>
-                      {savedList.length > 0 && (
-                        <button
-                          type="button"
-                          className={`evidence-pin-filter-chip ${savedFilterPinnedOnly ? "is-active" : ""}`}
-                          onClick={() => setSavedFilterPinnedOnly(v => !v)}
-                        >
-                          <MapPin className="h-3 w-3" aria-hidden="true" />
-                          <span>Có vị trí PDF</span>
-                        </button>
-                      )}
-                    </div>
-
-                    {savedList.length > 2 && (
-                      <Input
-                        className="h-8 text-xs"
-                        placeholder="Tìm nhanh trong minh chứng đã lưu…"
-                        value={savedSearch}
-                        onChange={e => setSavedSearch(e.target.value)}
-                      />
-                    )}
-
-                    {sessionPins.length > 0 && (
-                      <div className="evidence-session-pins-bar" role="region" aria-label="Vị trí vừa ghim trên PDF">
-                        <span className="text-[11px] font-medium text-muted-foreground">
-                          Vị trí vừa ghim trên PDF ({sessionPins.length}):
-                        </span>
-                        <div className="flex flex-wrap gap-1.5 mt-1">
-                          {sessionPins.map((pin, idx) => (
-                            <button
-                              key={pin.id}
-                              type="button"
-                              className="evidence-page-jump-btn"
-                              style={{ marginLeft: 0 }}
-                              onClick={() => {
-                                setJumpToPage({ page: pin.page, key: Date.now() });
-                                setMobilePane("source");
-                              }}
-                            >
-                              <MapPin className="h-3 w-3" aria-hidden="true" />
-                              <span>#{idx + 1} · Trang {pin.page}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {savedExtractions.isLoading ? (
-                      <WorkspaceLoading />
-                    ) : savedExtractions.isError ? (
-                      <WorkspaceError error={savedExtractions.error} retry={() => void savedExtractions.refetch()} />
-                    ) : !savedList.length ? (
-                      <p className="research-help">
-                        Chưa có minh chứng. Bôi đen chữ hoặc ghim vị trí trên PDF bên trái để lưu nhanh.
-                      </p>
-                    ) : !filteredSaved.length ? (
-                      <p className="research-help">Không tìm thấy minh chứng phù hợp với bộ lọc hiện tại.</p>
-                    ) : (
-                      filteredSaved.map(saved => {
-                        const pdfPage = parsePdfPageFromLocator(saved.locator);
-                        return (
-                          <details
-                            className="evidence-record"
-                            key={saved.id}
-                            open={expandedEvidenceId === saved.id ? true : undefined}
-                            onToggle={event => {
-                              if (event.currentTarget.open) setExpandedEvidenceId(saved.id);
-                              else if (expandedEvidenceId === saved.id) setExpandedEvidenceId(null);
-                            }}
-                          >
-                            <summary>
-                              <div className="evidence-record-summary-body">
-                                <div className="evidence-record-top-row">
-                                  <span className="evidence-record-claim">{saved.claim}</span>
-                                  <VerificationBadge status={saved.verificationStatus} />
-                                </div>
-                                <div className="evidence-record-meta-row">
-                                  {pdfPage && (
-                                    <button
-                                      type="button"
-                                      className="evidence-page-jump-btn"
-                                      style={{ marginLeft: 0 }}
-                                      title={`Đi tới trang ${pdfPage} trên PDF`}
-                                      onClick={event => {
-                                        event.preventDefault();
-                                        event.stopPropagation();
-                                        setJumpToPage({ page: pdfPage, key: Date.now() });
-                                        setMobilePane("source");
-                                      }}
-                                    >
-                                      <MapPin className="h-3 w-3" aria-hidden="true" />
-                                      <span>Trang {pdfPage}</span>
-                                    </button>
-                                  )}
-                                  {saved.evidenceKind && <EvidenceKindTag kind={saved.evidenceKind} />}
-                                  <span className="evidence-meta">
-                                    v{saved.version} · {saved.origin === "AI_SUGGESTED" ? "AI gợi ý" : saved.extractedByName ?? "Thành viên"}
-                                  </span>
-                                </div>
-                              </div>
-                            </summary>
-                            <EvidenceDetail
-                              projectId={projectId}
-                              item={saved}
-                              readOnly={readOnly}
-                              onEdit={() => void loadItemIntoComposer(saved)}
-                            />
-                          </details>
-                        );
-                      })
-                    )}
-                  </div>
-                );
-              })()}
-            </div>
-          ) : (
-            /* TAB 2: SHARED TEAM READING NOTES (Strictly Separate from Evidence & Quotation!) */
-            (() => {
-                const hasSavedNotes = savedNotes.trim().length > 0;
-                const showNotesEditor = !readOnly && (notesEditing || notesDirty || !hasSavedNotes);
-                const formattedSavedAt = notesSavedAt ? new Date(notesSavedAt).toLocaleString("vi-VN", {
-                  hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric",
-                }) : null;
-              return (
-              <div className="evidence-notes-panel" role="region" aria-label="Ghi chú đọc bài dùng chung của nhóm">
-                {notesConflict && (
-                  <div role="alert" className="evidence-notes-conflict">
-                    <span className="flex items-center gap-1.5">
-                      <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      Ghi chú vừa được cập nhật ở nơi khác. Nội dung bạn đang viết vẫn được giữ lại.
+              {/* Inline On-Demand AI Suggestions Drawer — Zero footprint until clicked, zero auto-fetch */}
+              {showSuggestions && !editingItem && paperId && (
+                <div className="evidence-ai-inline-drawer" role="region" aria-label="Gợi ý AI cho bài báo">
+                  <div className="evidence-ai-inline-head">
+                    <span className="evidence-meta">
+                      Chọn từng ý hữu ích làm bản nháp — không tự chép hay kiểm chứng thay bạn.
                     </span>
-                    <Button
+                    <button
                       type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        const latest = selectedPaperMeta?.notes ?? "";
-                        lastSyncedServerNotesRef.current = latest;
-                        setNotesSavedAt(selectedPaperMeta?.paperUpdatedAt ?? null);
-                        setSavedNotes(latest);
-                        setPaperNotes(latest);
-                        setNotesConflict(false);
-                        setNotesEditing(false);
-                      }}
+                      className="evidence-icon-close"
+                      aria-label="Đóng gợi ý AI"
+                      onClick={() => setShowSuggestions(false)}
                     >
-                      <RotateCcw className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
-                      Tải bản mới
-                    </Button>
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
                   </div>
-                )}
-                {showNotesEditor ? (
-                  <>
-                    <div className="evidence-notes-integrity-banner" role="status">
-                      <StickyNote className="h-4 w-4 shrink-0 mt-0.5 text-primary" aria-hidden="true" />
-                      <div>
-                        <strong>Ghi chú tự do dùng chung của nhóm</strong>
-                        <p>
-                          Dùng để lưu ý tưởng cá nhân, câu hỏi, nhận định phản biện hoặc điểm cần trao đổi với mentor. Ghi chú KHÔNG phải minh chứng khoa học đã kiểm chứng và không được dùng làm đoạn trích nguyên văn cho Trợ lý AI bản thảo.
-                        </p>
-                      </div>
-                    </div>
-                    <label className="evidence-field-label">
-                      <span className="flex items-center justify-between gap-2">
-                        <span>Nội dung ghi chú của nhóm</span>
-                        <small className="evidence-meta">{paperNotes.length} / 5000 ký tự</small>
-                      </span>
-                      <textarea
-                        rows={8}
-                        maxLength={5000}
-                        disabled={readOnly || !paperId || updatePaper.isPending}
-                        placeholder="Ví dụ: Có thể thử áp dụng cách chia tập dữ liệu của bài này vào thực nghiệm của nhóm; cần hỏi mentor về giả định ở mục 3..."
-                        value={paperNotes}
-                        onChange={event => setPaperNotes(event.target.value)}
-                      />
-                    </label>
-                        <div className="research-actions">
-                          <Button
-                            type="button"
-                            size="sm"
-                            disabled={!paperId || updatePaper.isPending || !notesDirty}
-                            onClick={() => void saveTeamNotes()}
-                          >
-                            <Save className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-                            {updatePaper.isPending ? "Đang lưu…" : "Lưu ghi chú"}
-                          </Button>
-                          {hasSavedNotes && (
+                  {suggestions.isLoading ? (
+                    <WorkspaceLoading />
+                  ) : suggestions.isError ? (
+                    <WorkspaceError error={suggestions.error} />
+                  ) : !suggestions.data?.length ? (
+                    <p className="research-help">
+                      Chưa có gợi ý lưu sẵn. Bạn có thể dùng tab &ldquo;Trợ lý AI&rdquo; hoặc bôi đen trực tiếp trên PDF.
+                    </p>
+                  ) : (
+                    <ul className="evidence-ai-item-list">
+                      {suggestions.data.map((value, index) => (
+                        <li key={`${value.corpusPaperId ?? value.analysisHash}-${index}`} className="evidence-ai-item-card">
+                          <div className="evidence-ai-item-top">
+                            <EvidenceKindTag kind={value.evidenceKind} />
+                            {value.content.locator && <span className="evidence-meta">{value.content.locator}</span>}
+                            <span className="evidence-meta">AI gợi ý</span>
+                          </div>
+                          <p className="evidence-ai-item-text">{value.content.claim}</p>
+                          {value.content.quotation && (
+                            <blockquote className="evidence-ai-item-quote">“{value.content.quotation}”</blockquote>
+                          )}
+                          <div className="research-actions">
                             <Button
                               type="button"
+                              variant="outline"
                               size="sm"
-                              variant="ghost"
-                              disabled={updatePaper.isPending}
-                              onClick={() => {
-                                setPaperNotes(savedNotes);
-                                setNotesEditing(false);
-                                setNotesConflict(false);
+                              onClick={async () => {
+                                if (evidenceDirty && !(await canLeaveWorkspace())) return;
+                                setSuggestion(value);
+                                setContent(value.content);
+                                setThemes(value.content.themes.join(", "));
+                                setEvidenceKind(value.evidenceKind);
+                                setSourceChunk(value.sourceChunkId);
+                                setScope(
+                                  value.sourceScope ??
+                                  (selectedPaperMeta?.fullTextAvailable ? "UNSPECIFIED" : "ABSTRACT"),
+                                );
+                                setShowSuggestions(false);
                               }}
                             >
-                              Hủy
+                              Dùng làm bản nháp
                             </Button>
-                          )}
-                        </div>
-                      </>
-                    ) : hasSavedNotes ? (
-                    <div className="evidence-notes-view" data-testid="saved-team-notes">
-                      <div className="evidence-notes-view-header">
-                        <div className="evidence-notes-view-title">
-                          <StickyNote className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
-                          <span>Ghi chú chung của nhóm</span>
-                          <span className="evidence-notes-saved-badge">
-                            <Check className="h-3 w-3" aria-hidden="true" />
-                            Đã lưu{formattedSavedAt ? ` · ${formattedSavedAt}` : ""}
-                          </span>
-                        </div>
-                        {!readOnly && (
-                          <Button
+                            {suggestion === value && (
+                              <Button type="button" variant="ghost" size="sm" onClick={() => setSuggestion(null)}>
+                                Bỏ chọn gợi ý
+                              </Button>
+                            )}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+
+              {
+                suggestion && (
+                  <p role="status" className="evidence-warning">
+                    AI gợi ý / Bản nháp. Nguồn gốc AI vẫn được giữ sau khi bạn sửa; lưu không đồng nghĩa đã kiểm chứng.
+                  </p>
+                )
+              }
+
+              {command.isError && <WorkspaceError error={command.error} />}
+
+              <div className="research-actions evidence-editor-actions">
+                <Button type="button" variant="outline" size="sm" disabled={!canSave} onClick={() => void saveEvidence(true)}>
+                  Lưu bản nháp
+                </Button>
+                <Button type="submit" size="sm" disabled={!canSave}>
+                  {editingItem ? "Cập nhật trích xuất" : "Lưu để kiểm chứng"}
+                </Button>
+              </div>
+            </form >
+          )}
+
+          {/* Saved Evidence Items & Active PDF Pins for THIS Paper */}
+          {
+            paperId && (() => {
+              const q = savedSearch.trim().toLowerCase();
+              const filteredSaved = savedList.filter(saved => {
+                if (savedFilterPinnedOnly && !parsePdfPageFromLocator(saved.locator)) return false;
+                if (!q) return true;
+                return (
+                  saved.claim.toLowerCase().includes(q) ||
+                  saved.quotation.toLowerCase().includes(q) ||
+                  saved.locator.toLowerCase().includes(q)
+                );
+              });
+              const hasAnyPdfPin = savedList.some(saved => Boolean(parsePdfPageFromLocator(saved.locator)));
+              return (
+                <div className="evidence-saved-list-panel" aria-label="Minh chứng đã lưu của bài báo">
+                  <div className="evidence-saved-list-header">
+                    <h4>
+                      Minh chứng đã lưu ({savedList.length}
+                      {contributorCount > 0 ? ` · ${contributorCount} người đóng góp` : ""})
+                    </h4>
+                    {hasAnyPdfPin && (
+                      <button
+                        type="button"
+                        className={`evidence-pin-filter-chip ${savedFilterPinnedOnly ? "is-active" : ""}`}
+                        onClick={() => setSavedFilterPinnedOnly(v => !v)}
+                      >
+                        <MapPin className="h-3 w-3" aria-hidden="true" />
+                        <span>Có vị trí PDF</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {savedList.length > 2 && (
+                    <Input
+                      className="h-8 text-xs"
+                      placeholder="Tìm nhanh trong minh chứng đã lưu…"
+                      value={savedSearch}
+                      onChange={e => setSavedSearch(e.target.value)}
+                    />
+                  )}
+
+                  {sessionPins.length > 0 && (
+                    <div className="evidence-session-pins-bar" role="region" aria-label="Vị trí vừa ghim trên PDF">
+                      <span className="text-[11px] font-medium text-muted-foreground">
+                        Vị trí vừa ghim trên PDF ({sessionPins.length}):
+                      </span>
+                      <div className="flex flex-wrap gap-1.5 mt-1">
+                        {sessionPins.map((pin, idx) => (
+                          <button
+                            key={pin.id}
                             type="button"
-                            size="sm"
-                            variant="outline"
-                            className="h-7 px-2.5 text-xs gap-1"
-                            onClick={() => setNotesEditing(true)}
+                            className="evidence-page-jump-btn"
+                            style={{ marginLeft: 0 }}
+                            onClick={() => {
+                              setJumpToPage({ page: pin.page, key: Date.now() });
+                              setMobilePane("source");
+                            }}
                           >
-                            <Pencil className="h-3 w-3" aria-hidden="true" />
-                            Chỉnh sửa
-                          </Button>
+                            <MapPin className="h-3 w-3" aria-hidden="true" />
+                            <span>#{idx + 1} · Trang {pin.page}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {savedExtractions.isLoading ? (
+                    <WorkspaceLoading />
+                  ) : savedExtractions.isError ? (
+                    <WorkspaceError error={savedExtractions.error} retry={() => void savedExtractions.refetch()} />
+                  ) : !savedList.length ? (
+                    <p className="research-help">
+                      Chưa có minh chứng. Bôi đen chữ hoặc ghim vị trí trên PDF bên trái để lưu nhanh.
+                    </p>
+                  ) : !filteredSaved.length ? (
+                    <p className="research-help">Không tìm thấy minh chứng phù hợp với bộ lọc hiện tại.</p>
+                  ) : (
+                    <div className="evidence-saved-card-list">
+                      {filteredSaved.map(saved => {
+                        const pdfPage = parsePdfPageFromLocator(saved.locator);
+                        return (
+                          <article className="evidence-saved-card" key={saved.id}>
+                            <button
+                              type="button"
+                              className="evidence-saved-card-main"
+                              onClick={() => {
+                                setSelectedEvidenceStartReview(false);
+                                setSelectedEvidenceId(saved.id);
+                              }}
+                            >
+                              <div className="evidence-record-top-row">
+                                <span className="evidence-record-claim">{saved.claim}</span>
+                                <VerificationBadge status={saved.verificationStatus} />
+                              </div>
+                              {saved.quotation.trim().length > 0 && (
+                                <p className="evidence-saved-card-quote">“{saved.quotation}”</p>
+                              )}
+                            </button>
+                            <div className="evidence-saved-card-footer">
+                              <div className="evidence-record-meta-row">
+                                {pdfPage && (
+                                  <button
+                                    type="button"
+                                    className="evidence-page-jump-btn"
+                                    style={{ marginLeft: 0 }}
+                                    title={`Đi tới trang ${pdfPage} trên PDF`}
+                                    onClick={() => {
+                                      setJumpToPage({ page: pdfPage, key: Date.now() });
+                                      setMobilePane("source");
+                                    }}
+                                  >
+                                    <MapPin className="h-3 w-3" aria-hidden="true" />
+                                    <span>Trang {pdfPage}</span>
+                                  </button>
+                                )}
+                                {saved.evidenceKind && <EvidenceKindTag kind={saved.evidenceKind} />}
+                                <span className="evidence-meta">
+                                  v{saved.version} · {saved.origin === "AI_SUGGESTED" ? "AI gợi ý" : saved.extractedByName ?? "Thành viên"}
+                                </span>
+                              </div>
+                              <div className="evidence-saved-card-actions">
+                                {!readOnly ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      className="evidence-card-action-btn"
+                                      onClick={() => {
+                                        setSelectedEvidenceStartReview(true);
+                                        setSelectedEvidenceId(saved.id);
+                                      }}
+                                    >
+                                      Đối chiếu
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="evidence-card-action-btn"
+                                      onClick={() => void loadItemIntoComposer(saved)}
+                                    >
+                                      Sửa
+                                    </button>
+                                  </>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="evidence-card-action-btn"
+                                    onClick={() => {
+                                      setSelectedEvidenceStartReview(false);
+                                      setSelectedEvidenceId(saved.id);
+                                    }}
+                                  >
+                                    Xem
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {(() => {
+                    const activeSaved = selectedEvidenceId
+                      ? savedList.find(entry => entry.id === selectedEvidenceId) ?? null
+                      : null;
+                    return (
+                      <Dialog
+                        open={Boolean(activeSaved)}
+                        onOpenChange={open => {
+                          if (!open) {
+                            setSelectedEvidenceId(null);
+                            setSelectedEvidenceStartReview(false);
+                          }
+                        }}
+                      >
+                        <DialogContent
+                          className="evidence-workspace flex max-h-[86dvh] max-w-2xl flex-col overflow-hidden rounded-2xl"
+                          data-no-i18n
+                          onCloseAutoFocus={event => {
+                            if (!skipDialogCloseFocusRef.current) return;
+                            skipDialogCloseFocusRef.current = false;
+                            event.preventDefault();
+                            workStackRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+                            const textarea = claimInputRef.current;
+                            if (textarea) {
+                              textarea.focus();
+                              textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+                            }
+                          }}
+                        >
+                          <DialogHeader>
+                            <DialogTitle>Chi tiết minh chứng</DialogTitle>
+                            <DialogDescription>
+                              {readingPaperRow?.title ?? "Bài báo nghiên cứu"}
+                            </DialogDescription>
+                          </DialogHeader>
+                          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+                            {activeSaved && (
+                              <EvidenceDetail
+                                key={`${activeSaved.id}-${selectedEvidenceStartReview ? "review" : "view"}`}
+                                projectId={projectId}
+                                item={activeSaved}
+                                readOnly={readOnly}
+                                compact
+                                defaultReviewOpen={selectedEvidenceStartReview}
+                                onEdit={async () => {
+                                  const loaded = await loadItemIntoComposer(activeSaved);
+                                  if (loaded) {
+                                    skipDialogCloseFocusRef.current = true;
+                                    setSelectedEvidenceId(null);
+                                    setSelectedEvidenceStartReview(false);
+                                  }
+                                }}
+                              />
+                            )}
+                          </div>
+                        </DialogContent>
+                      </Dialog>
+                    );
+                  })()}
+                </div>
+              );
+            })()
+          }
+        </div >
+        ) : (
+          /* TAB 3: SHARED TEAM READING NOTES FEED (Per-Author Timestamped Notes, Zero Overwrite) */
+          <div className="evidence-notes-panel" role="region" aria-label="Ghi chú đọc bài dùng chung của nhóm">
+            <div className="evidence-notes-scope-bar" role="status">
+              <StickyNote className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+              <span>Ghi chú tự do của nhóm — không phải minh chứng đã kiểm chứng.</span>
+            </div>
+
+            <div className="evidence-notes-feed" data-testid="saved-team-notes">
+              {paperNotesQuery.isLoading ? (
+                <WorkspaceLoading />
+              ) : paperNotesQuery.isError ? (
+                <WorkspaceError error={paperNotesQuery.error} retry={() => void paperNotesQuery.refetch()} />
+              ) : (
+                <>
+                  {legacyNote && (
+                    <article className="evidence-note-card is-legacy">
+                      <div className="evidence-note-card-head">
+                        <span className="evidence-note-author">Ghi chú trước đây</span>
+                        {selectedPaperMeta?.paperUpdatedAt && (
+                          <span className="evidence-meta">
+                            {new Date(selectedPaperMeta.paperUpdatedAt).toLocaleString("vi-VN", {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                              day: "2-digit",
+                              month: "2-digit",
+                              year: "numeric",
+                            })}
+                          </span>
                         )}
                       </div>
-
-                      <div className="evidence-notes-view-body">
-                        {savedNotes.split("\n").map((line, index) =>
+                      <div className="evidence-note-card-body">
+                        {legacyNote.split("\n").map((line, index) =>
                           line.trimStart().startsWith(">") ? (
                             <blockquote key={index} className="evidence-notes-quote">
                               {line.replace(/^\s*>\s?/, "")}
                             </blockquote>
                           ) : line.trim() === "" ? (
-                            <div key={index} className="h-2" aria-hidden="true" />
+                            <div key={index} className="h-1.5" aria-hidden="true" />
                           ) : (
-                            <p key={index}>{line}</p>
+                            <p key={index}>{renderNoteTextWithLinks(line)}</p>
                           ),
                         )}
                       </div>
+                    </article>
+                  )}
 
-                      <p className="evidence-notes-footnote" role="status">
-                        Ghi chú KHÔNG phải minh chứng khoa học đã kiểm chứng và không được dùng làm trích dẫn nguyên văn cho Trợ lý AI bản thảo.
-                      </p>
-                    </div>
-                    ) : (
+                  {noteItems.map(note => {
+                    const isEditingThis = editingNoteId === note.id;
+                    const notePage = parsePdfPageFromLocator(note.locator);
+                    const edited = note.updatedAt !== note.createdAt;
+                    const timestamp = new Date(note.createdAt).toLocaleString("vi-VN", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      day: "2-digit",
+                      month: "2-digit",
+                      year: "numeric",
+                    });
+                    return (
+                      <article className="evidence-note-card" key={note.id}>
+                        <div className="evidence-note-card-head">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                            <span className="evidence-note-author">{note.authorName}</span>
+                            <span className="evidence-meta">
+                              {timestamp}
+                              {edited ? " · đã sửa" : ""}
+                            </span>
+                          </div>
+                          {!isEditingThis && (note.canEdit || note.canDelete) && (
+                            <div className="evidence-saved-card-actions">
+                              {note.canEdit && (
+                                <button
+                                  type="button"
+                                  className="evidence-card-action-btn"
+                                  disabled={noteBusy}
+                                  onClick={() => {
+                                    setEditingNoteId(note.id);
+                                    setEditingNoteText(note.content);
+                                  }}
+                                >
+                                  Sửa
+                                </button>
+                              )}
+                              {note.canDelete && (
+                                <button
+                                  type="button"
+                                  className="evidence-card-action-btn hover:text-destructive"
+                                  disabled={noteBusy}
+                                  onClick={() => void handleDeletePaperNote(note.id)}
+                                >
+                                  Xóa
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {(note.quote || note.locator) && (
+                          <div className="evidence-note-attached-quote">
+                            <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                              <span className="inline-flex items-center gap-1 font-medium">
+                                <Quote className="h-3 w-3" aria-hidden="true" />
+                                {note.locator || "Đoạn trích đính kèm"}
+                              </span>
+                              {notePage && (
+                                <button
+                                  type="button"
+                                  className="evidence-page-jump-btn"
+                                  style={{ marginLeft: 0 }}
+                                  onClick={() => {
+                                    setJumpToPage({ page: notePage, key: Date.now() });
+                                    setMobilePane("source");
+                                  }}
+                                >
+                                  <MapPin className="h-3 w-3" aria-hidden="true" />
+                                  <span>Trang {notePage}</span>
+                                </button>
+                              )}
+                            </div>
+                            {note.quote && <p className="line-clamp-3 mt-1">“{note.quote}”</p>}
+                          </div>
+                        )}
+
+                        {isEditingThis ? (
+                          <div className="space-y-2 pt-1">
+                            <textarea
+                              className="evidence-note-edit-textarea"
+                              rows={3}
+                              maxLength={5000}
+                              value={editingNoteText}
+                              disabled={noteBusy}
+                              onChange={event => setEditingNoteText(event.target.value)}
+                            />
+                            <div className="flex items-center justify-end gap-1.5">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                disabled={noteBusy}
+                                onClick={() => {
+                                  setEditingNoteId(null);
+                                  setEditingNoteText("");
+                                }}
+                              >
+                                Hủy
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={noteBusy || !editingNoteText.trim()}
+                                onClick={() => void handleSaveEditedNote(note.id)}
+                              >
+                                Lưu
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="evidence-note-card-body">
+                            {note.content.split("\n").map((line, index) =>
+                              line.trim() === "" ? (
+                                <div key={index} className="h-1.5" aria-hidden="true" />
+                              ) : (
+                                <p key={index}>{renderNoteTextWithLinks(line)}</p>
+                              ),
+                            )}
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+
+                  {!legacyNote && noteItems.length === 0 && (
                     <div className="evidence-notes-empty">
                       <StickyNote className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
-                      <p>Chưa có ghi chú chung cho bài báo này.</p>
+                      <p>Chưa có ghi chú nào. Viết câu hỏi, ý tưởng hoặc dán liên kết cho nhóm bên dưới.</p>
                     </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            {!readOnly && (
+              <div className="evidence-note-composer-wrap">
+                {noteAttachment && (
+                  <div className="evidence-attached-quote mb-2" role="region" aria-label="Đoạn nguồn đính kèm cho ghi chú">
+                    <div className="evidence-attached-quote-head">
+                      <span className="evidence-attached-quote-meta">
+                        <Quote className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{noteAttachment.locator || "Đoạn trích đính kèm"}</span>
+                      </span>
+                      <button
+                        type="button"
+                        className="evidence-icon-close"
+                        aria-label="Bỏ đoạn trích khỏi ghi chú"
+                        onClick={() => setNoteAttachment(null)}
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                    {noteAttachment.quote && (
+                      <blockquote className="is-clamped">“{noteAttachment.quote}”</blockquote>
                     )}
+                  </div>
+                )}
+                <form
+                  className="evidence-note-composer"
+                  onSubmit={event => {
+                    event.preventDefault();
+                    void handleAddPaperNote();
+                  }}
+                >
+                  <textarea
+                    ref={noteInputRef}
+                    rows={1}
+                    maxLength={5000}
+                    aria-label="Viết ghi chú cho nhóm về bài báo này"
+                    placeholder="Viết ghi chú, câu hỏi hoặc dán liên kết cho nhóm…"
+                    value={newNoteText}
+                    disabled={!paperId || noteBusy}
+                    onChange={event => setNewNoteText(event.target.value)}
+                    onKeyDown={event => {
+                      if (event.key === "Enter" && !event.shiftKey) {
+                        event.preventDefault();
+                        void handleAddPaperNote();
+                      }
+                    }}
+                  />
+                  <Button type="submit" size="sm" className="h-10 shrink-0 px-3.5" disabled={!paperId || noteBusy || !newNoteText.trim()}>
+                    {noteBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Send className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />}
+                    Gửi
+                  </Button>
+                </form>
               </div>
-              );
-            })()
-          )}
-        </div>
-      )}
+            )}
+          </div>
+        )}
+      </div>
     </div>
-    </section>
-);
+    </section >
+  );
 }
 
 export function EvidenceDetail({
   projectId,
   item,
   readOnly,
+  compact = false,
+  defaultReviewOpen = false,
   onEdit,
 }: {
   projectId: string;
   item: ProjectEvidence;
   readOnly: boolean;
+  compact?: boolean;
+  defaultReviewOpen?: boolean;
   onEdit: () => void;
 }) {
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(defaultReviewOpen && !readOnly);
+  const [quoteFull, setQuoteFull] = useState(false);
   const [reviewVersion, setReviewVersion] = useState(item.version);
   const [confirmed, setConfirmed] = useState(false);
   const [rationale, setRationale] = useState("");
@@ -1738,7 +1986,27 @@ export function EvidenceDetail({
   useUnsavedWorkspace(reviewOpen && (confirmed || Boolean(rationale)));
   const currentScope = snapshotScope(item);
   const criteriaEntries = Object.entries(item.criteriaValues ?? {}).filter(([, val]) => val.trim().length > 0);
+  const structuredFields = (
+    [
+      ["methodology", "Phương pháp"],
+      ["results", "Kết quả bổ sung"],
+      ["limitations", "Hạn chế"],
+      ["context", "Bối cảnh"],
+      ["population", "Dữ liệu / mẫu"],
+    ] as const
+  ).filter(([key]) => Boolean(item[key]) && !(key === "results" && item.results === item.claim));
   const missingLocatorOrScope = !item.locator.trim() || currentScope === "UNSPECIFIED";
+  const formattedCreatedAt = item.createdAt
+    ? new Date(item.createdAt).toLocaleString("vi-VN", {
+      hour: "2-digit",
+      minute: "2-digit",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    })
+    : "";
+  const historyStateLabel = (raw: unknown) =>
+    raw === "ACCEPTED" ? "Đã đối chiếu" : raw === "REJECTED" ? "Cần xem lại" : "Chờ đối chiếu";
 
   const review = async (state: "ACCEPTED" | "REJECTED") => {
     try {
@@ -1763,34 +2031,55 @@ export function EvidenceDetail({
   };
 
   return (
-    <article className="evidence-detail" data-extraction-id={item.id}>
-      <header>
-        <div>
-          <span className="evidence-meta">
-            Bản trích xuất · v{item.version} · {item.origin === "AI_SUGGESTED" ? "Nguồn gốc: AI gợi ý" : "Trích xuất của thành viên"}
-          </span>
-          {item.evidenceKind && (
-            <span className="ml-2">
-              <EvidenceKindTag kind={item.evidenceKind} />
+    <article className={`evidence-detail${compact ? " is-compact" : ""}`} data-extraction-id={item.id}>
+      {!compact ? (
+        <>
+          <header>
+            <div>
+              <span className="evidence-meta">
+                Bản trích xuất · v{item.version} · {item.origin === "AI_SUGGESTED" ? "Nguồn gốc: AI gợi ý" : "Trích xuất của thành viên"}
+              </span>
+              {item.evidenceKind && (
+                <span className="ml-2">
+                  <EvidenceKindTag kind={item.evidenceKind} />
+                </span>
+              )}
+              <h4>{item.claim}</h4>
+            </div>
+            <VerificationBadge status={status} />
+          </header>
+          <p className="evidence-meta">
+            {item.extractedByName ?? "Thành viên"}
+            {formattedCreatedAt ? ` · ${formattedCreatedAt}` : ""}
+            {item.reviewedByName ? ` · Đối chiếu bởi ${item.reviewedByName}` : ""}
+          </p>
+          <p className="evidence-scope">{scopeLabel(currentScope, item.sourceScopeOrigin)}</p>
+          <div className="evidence-cross-links">
+            <Link className="research-source-link" to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=library&source=${encodeURIComponent(item.paperId)}`}>
+              Mở nguồn trong Thư viện
+            </Link>
+            <Link className="research-source-link" to={`/projects/${encodeURIComponent(projectId)}?tab=manuscripts`}>
+              Mở bản thảo LaTeX
+            </Link>
+          </div>
+        </>
+      ) : (
+        <div className="evidence-dialog-summary">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <p className="text-[15px] font-semibold leading-snug text-foreground">{item.claim}</p>
+            <VerificationBadge status={status} />
+          </div>
+          <div className="evidence-compact-meta flex flex-wrap items-center gap-x-2 gap-y-1">
+            {item.evidenceKind && <EvidenceKindTag kind={item.evidenceKind} />}
+            <span>
+              v{item.version} · {item.origin === "AI_SUGGESTED" ? "AI gợi ý" : item.extractedByName ?? "Thành viên"}
             </span>
-          )}
-          <h4>{item.claim}</h4>
+            <span>· {scopeLabel(currentScope)}</span>
+            {formattedCreatedAt && <span>· {formattedCreatedAt}</span>}
+            {item.reviewedByName && <span>· Đối chiếu bởi {item.reviewedByName}</span>}
+          </div>
         </div>
-        <VerificationBadge status={status} />
-      </header>
-      <p className="evidence-meta">
-        {item.extractedByName ?? item.extractedById} · {item.createdAt ? new Date(item.createdAt).toLocaleString("vi-VN") : ""}
-        {item.reviewedByName ? ` · Đối chiếu bởi ${item.reviewedByName}` : ""}
-      </p>
-      <p className="evidence-scope">{scopeLabel(currentScope, item.sourceScopeOrigin)}</p>
-      <div className="evidence-cross-links">
-        <Link className="research-source-link" to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=library&source=${encodeURIComponent(item.paperId)}`}>
-          Mở nguồn trong Thư viện
-        </Link>
-        <Link className="research-source-link" to={`/projects/${encodeURIComponent(projectId)}?tab=manuscripts`}>
-          Mở bản thảo LaTeX
-        </Link>
-      </div>
+      )}
       {item.sourceNeedsReview && (
         <p role="status" className="evidence-warning">
           Nguồn, điều kiện phân tích hoặc kết quả sàng lọc đã thay đổi. Giữ trích xuất và lịch sử để xem xét lại; nếu văn bản nguồn đã đổi, tạo bản trích xuất mới từ nguồn hiện tại.
@@ -1805,33 +2094,25 @@ export function EvidenceDetail({
             </Link>
           ))}
         </div>
-      ) : (
+      ) : !compact ? (
         <p className="research-help">Chưa liên kết RQ.</p>
-      )}
-      <dl className="evidence-detail-fields">
-        {(
-          [
-            ["methodology", "Phương pháp"],
-            ["results", "Kết quả bổ sung"],
-            ["limitations", "Hạn chế"],
-            ["context", "Bối cảnh"],
-            ["population", "Dữ liệu / mẫu"],
-          ] as const
-        ).map(([key, label]) =>
-          item[key] && !(key === "results" && item.results === item.claim) ? (
+      ) : null}
+      {(structuredFields.length > 0 || criteriaEntries.length > 0) && (
+        <dl className="evidence-detail-fields">
+          {structuredFields.map(([key, label]) => (
             <div key={key}>
               <dt>{label}</dt>
               <dd>{item[key]}</dd>
             </div>
-          ) : null,
-        )}
-        {criteriaEntries.map(([criterionId, val]) => (
-          <div key={criterionId}>
-            <dt>Tiêu chí dự án</dt>
-            <dd>{val}</dd>
-          </div>
-        ))}
-      </dl>
+          ))}
+          {criteriaEntries.map(([criterionId, val]) => (
+            <div key={criterionId}>
+              <dt>Tiêu chí dự án</dt>
+              <dd>{val}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {item.themes.length > 0 && (
         <div className="research-tags">
           {item.themes.map(theme => (
@@ -1839,34 +2120,70 @@ export function EvidenceDetail({
           ))}
         </div>
       )}
-      <details className="evidence-provenance">
-        <summary>Đoạn nguồn và nguồn gốc</summary>
-        <p>{item.sourceTitle}</p>
-        {item.quotation ? (
-          <blockquote>
-            <p>{item.quotation}</p>
-            <cite>{item.locator || "Chưa ghi vị trí nguồn"}</cite>
-          </blockquote>
-        ) : (
+      {compact ? (
+        item.quotation || item.locator ? (
+          <div className="evidence-compact-quote">
+            <div className="evidence-compact-quote-head">
+              <span className="evidence-meta">
+                <Quote className="mr-1 inline h-3 w-3" aria-hidden="true" />
+                {item.locator || "Đoạn trích nguồn"}
+                {item.sourceSnapshot.quoteCheckedAgainstIndexedSource ? " · Khớp nguồn" : ""}
+              </span>
+              {item.quotation.trim().length > 180 && (
+                <button
+                  type="button"
+                  className="evidence-inline-link"
+                  onClick={() => setQuoteFull(v => !v)}
+                >
+                  {quoteFull ? "Thu gọn" : "Xem thêm"}
+                </button>
+              )}
+            </div>
+            {item.quotation ? (
+              <p className={`evidence-compact-quote-text${quoteFull ? "" : " is-clamped"}`}>
+                “{item.quotation}”
+              </p>
+            ) : null}
+          </div>
+        ) : null
+      ) : (
+        <details className="evidence-provenance">
+          <summary>Đoạn nguồn và nguồn gốc</summary>
+          <p>{item.sourceTitle}</p>
+          {item.quotation ? (
+            <blockquote>
+              <p className={quoteFull ? "" : "line-clamp-5"}>{item.quotation}</p>
+              {item.quotation.trim().length > 260 && (
+                <button
+                  type="button"
+                  className="evidence-inline-link mt-1"
+                  onClick={() => setQuoteFull(v => !v)}
+                >
+                  {quoteFull ? "Thu gọn đoạn trích" : "Xem toàn bộ đoạn trích"}
+                </button>
+              )}
+              <cite>{item.locator || "Chưa ghi vị trí nguồn"}</cite>
+            </blockquote>
+          ) : (
+            <p className="research-help">
+              Chưa đính kèm đoạn trích nguyên văn (bản diễn giải / paraphrase).{item.locator ? ` Vị trí nguồn: ${item.locator}.` : ""}
+            </p>
+          )}
           <p className="research-help">
-            Chưa đính kèm đoạn trích nguyên văn (bản diễn giải / paraphrase).{item.locator ? ` Vị trí nguồn: ${item.locator}.` : ""}
+            {item.sourceSnapshot.quoteCheckedAgainstIndexedSource
+              ? "Đoạn trích khớp với văn bản nguồn đã lưu. Đây là kiểm tra văn bản, không tự xác nhận diễn giải."
+              : "Đoạn trích chưa được kiểm tra khớp với văn bản đã lập chỉ mục."}
           </p>
-        )}
-        <p className="research-help">
-          {item.sourceSnapshot.quoteCheckedAgainstIndexedSource
-            ? "Đoạn trích khớp với văn bản nguồn đã lưu. Đây là kiểm tra văn bản, không tự xác nhận diễn giải."
-            : "Đoạn trích chưa được kiểm tra khớp với văn bản đã lập chỉ mục."}
-        </p>
-        {typeof item.sourceSnapshot.doi === "string" && <p>DOI: {item.sourceSnapshot.doi}</p>}
-        {typeof item.sourceSnapshot.chunkId === "string" && <p className="evidence-meta">Source chunk: {item.sourceSnapshot.chunkId}</p>}
-        {item.relatedGaps?.map(gap => (
-          <p key={gap.id}>
-            <Link className="research-source-link" to={`/projects/${projectId}?tab=gaps&gap=${encodeURIComponent(gap.id)}`}>
-              {gap.title}
-            </Link>
-          </p>
-        ))}
-      </details>
+          {typeof item.sourceSnapshot.doi === "string" && <p className="evidence-meta">DOI: {item.sourceSnapshot.doi}</p>}
+          {item.relatedGaps?.map(gap => (
+            <p key={gap.id}>
+              <Link className="research-source-link" to={`/projects/${projectId}?tab=gaps&gap=${encodeURIComponent(gap.id)}`}>
+                {gap.title}
+              </Link>
+            </p>
+          ))}
+        </details>
+      )}
       {item.reviewRationale && <p className="research-help">Ghi chú đối chiếu: {item.reviewRationale}</p>}
       {!readOnly && (
         <div className="research-actions">
@@ -1901,9 +2218,15 @@ export function EvidenceDetail({
             <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
             <span>Tôi đã đối chiếu nội dung trích xuất với nguồn đã đọc</span>
           </label>
-          <label>
-            Ghi chú đối chiếu (không bắt buộc)
-            <textarea maxLength={2000} value={rationale} onChange={event => setRationale(event.target.value)} />
+          <label className="evidence-review-note-field">
+            <span>Ghi chú đối chiếu (không bắt buộc)</span>
+            <textarea
+              rows={3}
+              maxLength={2000}
+              placeholder="Nhập ghi chú đối chiếu ngắn gọn (nếu cần)…"
+              value={rationale}
+              onChange={event => setRationale(event.target.value)}
+            />
           </label>
           <div className="research-actions">
             <Button
@@ -1930,41 +2253,41 @@ export function EvidenceDetail({
         </div>
       )}
       {command.isError && <WorkspaceError error={command.error} />}
-      <details onToggle={event => setHistoryOpen(event.currentTarget.open)}>
+      <details className="evidence-history-toggle" onToggle={event => setHistoryOpen(event.currentTarget.open)}>
         <summary>Lịch sử và phiên bản</summary>
         {history.isLoading ? (
           <WorkspaceLoading />
         ) : history.isError ? (
           <WorkspaceError error={history.error} />
         ) : (
-          history.data?.map(row => (
-            <details className="research-history" key={row.id}>
-              <summary>
-                v{row.version} · {row.createdAt ? new Date(row.createdAt).toLocaleString("vi-VN") : ""} ·{" "}
-                {String(row.snapshot.reviewState ?? "PENDING")}
-              </summary>
-              {(
-                [
-                  ["claim", "Nội dung trích xuất"],
-                  ["methodology", "Phương pháp"],
-                  ["limitations", "Hạn chế"],
-                  ["quotation", "Đoạn nguồn"],
-                  ["locator", "Vị trí"],
-                  ["reviewRationale", "Ghi chú đối chiếu"],
-                ] as const
-              ).map(([key, label]) =>
-                row.snapshot[key] ? (
-                  <p key={key}>
-                    <strong>{label}: </strong>
-                    {String(row.snapshot[key])}
-                  </p>
-                ) : null,
-              )}
-              <p className="evidence-meta">
-                Người trích xuất: {String(row.snapshot.extractedById ?? "")} · Người đối chiếu: {String(row.snapshot.reviewedById ?? "")}
-              </p>
-            </details>
-          ))
+          <div className="evidence-history-list">
+            {history.data?.map(row => (
+              <div className="evidence-history-item" key={row.id}>
+                <div className="evidence-history-item-head">
+                  <strong>v{row.version}</strong>
+                  <span>{row.createdAt ? new Date(row.createdAt).toLocaleString("vi-VN") : ""}</span>
+                  <span>· {historyStateLabel(row.snapshot.reviewState)}</span>
+                </div>
+                {(
+                  [
+                    ["claim", "Nội dung"],
+                    ["methodology", "Phương pháp"],
+                    ["limitations", "Hạn chế"],
+                    ["quotation", "Đoạn nguồn"],
+                    ["locator", "Vị trí"],
+                    ["reviewRationale", "Ghi chú đối chiếu"],
+                  ] as const
+                ).map(([key, label]) =>
+                  row.snapshot[key] ? (
+                    <p key={key} className={key === "quotation" ? "line-clamp-3" : undefined}>
+                      <strong>{label}: </strong>
+                      {String(row.snapshot[key])}
+                    </p>
+                  ) : null,
+                )}
+              </div>
+            ))}
+          </div>
         )}
       </details>
     </article>

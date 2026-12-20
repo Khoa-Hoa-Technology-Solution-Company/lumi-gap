@@ -472,7 +472,7 @@ export function AcademicProfileInlineEditor({
   const compactOnly = section === "link" || section === "cover";
 
   return (
-    <form onSubmit={save} className="space-y-5" data-no-i18n>
+    <form onSubmit={save} className="flex min-h-full flex-col gap-5" data-no-i18n>
       {!isStandaloneSection && !compactOnly ? (
         <div
           role="tablist"
@@ -812,6 +812,7 @@ export function AcademicProfileInlineEditor({
               }}
               options={areaOptions}
               allowCustom
+              reserveSuggestionsSpace
               max={30}
             />
             <p className="text-[11px] text-muted-foreground">{t("profileRedesign.group.areasHint")}</p>
@@ -1001,7 +1002,7 @@ export function AcademicProfileInlineEditor({
         </p>
       ) : null}
 
-      <div className="flex justify-end gap-2 border-t pt-4">
+      <div className="mt-auto flex justify-end gap-2 border-t pt-4">
         <Button type="button" variant="ghost" onClick={handleSafeClose}>
           {t("Cancel")}
         </Button>

@@ -25,6 +25,7 @@ import { useI18n } from "@/i18n";
 import { manuscriptsApi } from "../manuscripts.api";
 import type { CreditRole, DetectedScopeContributor, ProposedManuscriptAcknowledgement, ManuscriptPublicationPolicy } from "@trend/shared-types";
 import { AttributionAuthorFields } from "./attribution-author-fields";
+import { useUnsavedWorkspace } from "@/features/projects/components/workspace-common";
 import { CreditStatement } from "./credit-statement";
 import { AttributionReviewDocument } from "./attribution-review-document";
 import { attributionReadinessItems } from "./attribution-readiness";
@@ -44,6 +45,8 @@ interface Props {
   onDismissReview?: () => void;
   defaultOpen?: boolean;
   inline?: boolean;
+  trigger?: React.ReactElement;
+  onClose?: () => void;
 }
 
 function extractAttributionError(err: unknown, fallback = ""): string {
@@ -63,6 +66,8 @@ export function ManuscriptAttributionDialog({
   onDismissReview,
   defaultOpen = false,
   inline = false,
+  trigger,
+  onClose,
 }: Props) {
   const { t, language } = useI18n();
   const isVi = language === "vi";
@@ -94,6 +99,7 @@ export function ManuscriptAttributionDialog({
   const [acks, setAcks] = useState<ProposedManuscriptAcknowledgement[]>([]);
   const [policy, setPolicy] = useState<ManuscriptPublicationPolicy>({ name: "Team publication policy", version: "1", requireAcknowledgementPermission: true });
   const [decisionNote, setDecisionNote] = useState("");
+  useUnsavedWorkspace(inline && (dirty || Boolean(decisionNote.trim())));
   useEffect(() => { setDirty(false); }, [snapshotId]);
 
   useEffect(() => {
@@ -750,12 +756,12 @@ export function ManuscriptAttributionDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={next => { setOpen(next); if (!next) onDismissReview?.(); }}>
+    <Dialog open={open} onOpenChange={next => { setOpen(next); if (!next) { onDismissReview?.(); onClose?.(); } }}>
       {!onDismissReview && <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-2">
+        {trigger ?? <Button variant="outline" size="sm" className="gap-2">
           <ShieldCheck className="h-4 w-4 text-primary" />
           {t("Pre-Submission Attribution Check")}
-        </Button>
+        </Button>}
       </DialogTrigger>}
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto space-y-6" closeLabel={t("Close")} data-no-i18n>
         <DialogHeader className="space-y-1 pr-10 text-left">

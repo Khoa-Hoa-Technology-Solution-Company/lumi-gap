@@ -124,6 +124,60 @@ it("keeps the saved summary when privacy switches back to private", async () => 
   await submit('form[aria-labelledby="project-privacy-heading"]');
   expect(mocks.update).toHaveBeenCalledWith({ visibility: "PRIVATE", expectedVersion: 3 });
 });
+
+it("keeps optional controls off the page and saves edits from their focused editors", async () => {
+  mocks.catalog.mockImplementation(async (url: string) => ({ data: { data: url.endsWith("/research-outputs") ? [
+    { id: "output", title: "Research dataset", accessLevel: "RESTRICTED_METADATA_ONLY", currentVersion: { versionId: "version-1", versionLabel: "v1" } },
+    { id: "private", title: "Private notes", accessLevel: "PROJECT_PRIVATE", currentVersion: { versionId: "version-2", versionLabel: "v1" } },
+  ] : [] } }));
+  await render({ ...project, visibility: "PUBLIC", publicSummary: "Saved introduction" }, "/projects/project?tab=members&team=settings&section=privacy");
+  const form = container.querySelector('form[aria-labelledby="project-privacy-heading"]')!;
+  const click = async (root: ParentNode, label: string) => {
+    const button = [...root.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent?.includes(label));
+    if (!button) throw new Error("Missing button " + label);
+    await act(async () => button.click());
+  };
+
+  expect(form.querySelectorAll("textarea")).toHaveLength(1);
+  expect(form.querySelector("textarea")?.id).toBe("project-public-summary");
+  expect(mocks.catalog).not.toHaveBeenCalled();
+  await click(form, "projectPublic.researchTitle");
+  const research = document.querySelector('[role="dialog"]')!;
+  expect(research.querySelectorAll("textarea")).toHaveLength(1);
+  const keywords = research.querySelector("textarea")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(keywords, "Literature review");
+    keywords.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await click(research, "projectPublic.questions");
+  expect(research.querySelectorAll("textarea")).toHaveLength(1);
+  await click(research, "projectPublic.done");
+  expect(mocks.update).not.toHaveBeenCalled();
+
+  await click(form, "projectPublic.sharingTitle");
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  const sharing = document.querySelector('[role="dialog"]')!;
+  expect(sharing.textContent).toContain("Research dataset");
+  expect(sharing.textContent).not.toContain("Private notes");
+  expect(mocks.catalog.mock.calls.some(([url]) => url.endsWith("/publication-attempts"))).toBe(false);
+  await act(async () => sharing.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  expect(sharing.querySelector('input[type="date"]')).toBeNull();
+  expect(sharing.querySelector("textarea")).toBeNull();
+  await click(sharing, "projectPublic.itemOptions");
+  expect(sharing.querySelector('input[type="date"]')).not.toBeNull();
+  await click(sharing, "projectPublic.backToList");
+  expect(sharing.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(true);
+  await click(sharing, "projectPublic.done");
+  await submit('form[aria-labelledby="project-privacy-heading"]');
+  expect(mocks.update).toHaveBeenCalledWith({
+    expectedVersion: 3,
+    publicSettings: expect.objectContaining({
+      keywords: ["Literature review"],
+      outputs: [{ id: "output", versionId: "version-1", exposure: "METADATA", description: "" }],
+    }),
+  });
+});
+
 it("requires an explicit choice to copy the short description and omits the internal README",  async () => {
   await render({ ...project, description: "LumiGap short overview", publicSummary: undefined, publicReadme: "# LumiGap\n\nFull README content" }, "/projects/project?tab=members&team=settings&section=privacy");
   await act(async () => container.querySelectorAll<HTMLInputElement>('input[type=radio]')[1]!.click());

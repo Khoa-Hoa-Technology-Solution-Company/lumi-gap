@@ -16,7 +16,9 @@ import {
   BriefcaseBusiness,
   Building2,
   Camera,
+  CheckCircle2,
   ExternalLink,
+  FileText,
   GraduationCap,
   HandHeart,
   Link2,
@@ -1623,19 +1625,27 @@ export function AcademicProfileView({
       {/* Unified Edit Profile Dialog & Avatar Dialog */}
       {owner && editableProfile ? (
         <>
-          <Dialog
-            open={Boolean(activeEdit)}
-            onOpenChange={async open => {
-              if (!open && (!editorDirty.current || await confirmDiscardChanges())) close();
-            }}
-          >
-            <DialogContent className="flex max-h-[88dvh] max-w-2xl flex-col overflow-hidden rounded-2xl">
-              <DialogHeader>
-                <DialogTitle>{editDialogTitle}</DialogTitle>
-                <DialogDescription>{t("profileRedesign.editor.subtitle")}</DialogDescription>
-              </DialogHeader>
-              <div className="min-h-0 overflow-y-auto pr-1">
-                <Suspense fallback={<p role="status" className="py-5 text-sm">{t("Loading…")}</p>}>
+          {/* Open only once the form is ready so a centered dialog does not resize mid-entry. */}
+          <Suspense fallback={null}>
+            <Dialog
+              open={Boolean(activeEdit)}
+              onOpenChange={async open => {
+                if (!open && (!editorDirty.current || await confirmDiscardChanges())) close();
+              }}
+            >
+              <DialogContent
+                className={cn(
+                  "flex max-w-2xl flex-col overflow-hidden rounded-2xl",
+                  activeEdit === "link" || activeEdit === "cover"
+                    ? "max-h-[88dvh]"
+                    : "h-[min(680px,88dvh)] max-h-[88dvh]",
+                )}
+              >
+                <DialogHeader>
+                  <DialogTitle>{editDialogTitle}</DialogTitle>
+                  <DialogDescription>{t("profileRedesign.editor.subtitle")}</DialogDescription>
+                </DialogHeader>
+                <div className="min-h-0 flex-1 overflow-y-auto pr-1">
                   {activeEdit ? (
                     <InlineEditor
                       key={`${editableProfile.updatedAt}-${activeEdit}`}
@@ -1646,10 +1656,10 @@ export function AcademicProfileView({
                       onOpenAvatar={() => setAvatarOpen(true)}
                     />
                   ) : null}
-                </Suspense>
-              </div>
-            </DialogContent>
-          </Dialog>
+                </div>
+              </DialogContent>
+            </Dialog>
+          </Suspense>
           <ProfileAvatarDialog open={avatarOpen} currentAvatar={avatar} onOpenChange={setAvatarOpen} />
           {lecturer && positionVerified ? (
             <>

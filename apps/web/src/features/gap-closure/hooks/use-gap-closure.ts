@@ -91,7 +91,6 @@ export function useDecideGapClosure(checkId: string, projectId?: string) {
       void queryClient.invalidateQueries({ queryKey: ["gaps"] });
       void queryClient.invalidateQueries({ queryKey: ["gaps", check.targetId, "evidence-records"] });
       if (projectId) void queryClient.invalidateQueries({ predicate: query => query.queryKey[0] === "project-research" && query.queryKey[2] === projectId && query.queryKey[3] === "gap" && query.queryKey[4] === check.targetId });
-      void queryClient.invalidateQueries({ queryKey: ["gapValidationQueue"] });
     },
   });
 }

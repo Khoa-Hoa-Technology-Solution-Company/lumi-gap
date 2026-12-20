@@ -4,7 +4,10 @@ const ROUTE_CHUNK_LOADERS: Record<string, () => Promise<unknown>> = {
   "/dashboard": () => import("@/pages/dashboard"),
   "/projects": () => import("@/pages/projects/projects-workspace"),
   "/literature": () => import("@/pages/literature"),
-  "/profile": () => import("@/pages/profile-overview"),
+  "/profile": () => Promise.all([
+    import("@/pages/profile-overview"),
+    import("@/pages/academics/public-academic-profile"),
+  ]),
   "/notifications": () => import("@/pages/notifications"),
   "/mentor-workspace": () => import("@/pages/academics/mentor-workspace"),
   "/reports": () => import("@/pages/reports/reports-list"),
@@ -28,5 +31,22 @@ export function prefetchRouteChunk(to: string): void {
   prefetched.add(path);
   void loader().catch(() => {
     prefetched.delete(path);
+  });
+}
+
+/**
+ * Prefetches the canonical academic profile page and inline editor chunks on hover/focus
+ * for deep links like `?edit=research` or `?edit=links` (chunk-only, no API calls).
+ */
+export function prefetchAcademicProfileEditor(): void {
+  if (import.meta.env.MODE === "test") return;
+  const key = "__academic-profile-editor__";
+  if (prefetched.has(key)) return;
+  prefetched.add(key);
+  void Promise.all([
+    import("@/pages/academics/public-academic-profile"),
+    import("@/features/academic-profile/components/academic-profile-inline-editor"),
+  ]).catch(() => {
+    prefetched.delete(key);
   });
 }

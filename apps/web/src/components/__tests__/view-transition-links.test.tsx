@@ -36,6 +36,12 @@ describe("viewTransitionTarget", () => {
     expect(viewTransitionTarget(clickOn('<a href="/forum/topic">x</a>'), "/docs")).toBeNull();
     expect(viewTransitionTarget(clickOn('<a href="/trends">x</a>'), "/projects/p1")).toBeNull();
   });
+
+  it("skips view transitions for /profile redirect links and ?edit= modal destinations", () => {
+    expect(viewTransitionTarget(clickOn('<a href="/profile?edit=research">x</a>'), "/settings/profile")).toBeNull();
+    expect(viewTransitionTarget(clickOn('<a href="/u/minh.an?edit=research">x</a>'), "/settings/profile")).toBeNull();
+    expect(viewTransitionTarget(clickOn('<a href="/profile">x</a>'), "/settings/profile")).toBeNull();
+  });
 });
 
 describe("runViewTransition", () => {

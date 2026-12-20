@@ -563,6 +563,7 @@ void main() {
     );
     for (final type in [
       'SCREENING_REVIEW_ASSIGNED',
+      'SCREENING_REVIEW_SUBMITTED',
       'SCREENING_ACTION_REQUIRED',
     ]) {
       expect(
@@ -581,6 +582,18 @@ void main() {
         ),
       ),
       '/projects/p?tab=papers&view=my-work&paper=paper&round=round&section=discussion',
+    );
+    expect(
+      _d(
+        _n(
+          'SCREENING_REVIEW_SUBMITTED',
+          kind: 'project',
+          target: 'p',
+          paperId: 'paper',
+          screeningRoundId: 'round',
+        ),
+      ),
+      '/projects/p?tab=papers&view=my-work&paper=paper&round=round&section=history',
     );
   });
 

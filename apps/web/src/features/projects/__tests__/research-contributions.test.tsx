@@ -136,6 +136,46 @@ it("links open attribution cases and clarification requests to their existing re
   expect(host.querySelector('a[href*="section=audit"]')?.getAttribute("href")).toContain("#integrity-case-open");
   expect(host.querySelector('a[href*="contributionId=work"]')).not.toBeNull();
 });
+it("counts exact backend totals when disputed or clarification items exceed pageSize", async () => {
+  mocks.work.mockImplementation(async (_id: string, query: { status: string }) => ({
+    items: query.status === "DISPUTED"
+      ? [{ id: "d1", title: "Disputed item", status: "DISPUTED", participants: [] }]
+      : [{ id: "c1", title: "Clarify item", status: "NEEDS_CHANGES", participants: [] }],
+    total: query.status === "DISPUTED" ? 7 : 6,
+  }));
+  mocks.cases.mockResolvedValue([]);
+  await mount(<ContributionIntegrityIssues projectId="p" />);
+  expect(host.textContent).toContain("13 to review");
+  expect(host.textContent).toContain("View all 13 declarations to review");
+});
+it("displays specific system activity actions instead of generic category labels", async () => {
+  data = {
+    ...data,
+    items: [
+      {
+        id: "ACTIVITY:a1", projectId: "p", actor: { id: "me", name: "Actual student" }, participantKind: "MEMBER",
+        type: "SCREENING_VOTE_RECORDED", category: "SCREENING", title: "LLM Survey Paper",
+        description: "", createdAt: "2026-12-07T10:00:00Z", provenance: "SYSTEM_RECORDED",
+        sourceType: "PAPER", sourceId: "paper-1", manuscriptKeys: [], manuscriptVersionId: null,
+        artifactVersion: 1, link: { kind: "PAPER", id: "paper-1" }, suggestedRoles: [], declaredRoles: [],
+        status: "RECORDED", evidence: "", workCategory: "LITERATURE_DATA",
+      },
+      {
+        id: "ACTIVITY:a2", projectId: "p", actor: { id: "me", name: "Actual student" }, participantKind: "MEMBER",
+        type: "MANUSCRIPT_REVISION_SAVED", category: "MANUSCRIPT",
+        description: "", createdAt: "2026-12-08T10:00:00Z", provenance: "SYSTEM_RECORDED",
+        sourceType: "MANUSCRIPT", sourceId: "ms-1", manuscriptKeys: [], manuscriptVersionId: null,
+        artifactVersion: 2, link: { kind: "MANUSCRIPT", id: "ms-1" }, suggestedRoles: [], declaredRoles: [],
+        status: "RECORDED", evidence: "", workCategory: "WRITING_REVISION",
+      },
+    ],
+    total: 2,
+  };
+  await mount(<ProjectContributionsWorkspace projectId="p" currentUserId="me" isOwner readOnly={false} />);
+  expect(host.textContent).toContain("LLM Survey Paper");
+  expect(host.textContent).toContain(researchContributionEn["contributionActivity.SCREENING_VOTE_RECORDED"]);
+  expect(host.textContent).toContain(researchContributionEn["contributionActivity.MANUSCRIPT_REVISION_SAVED"]);
+});
 it("supports switching to Mine and filtering Declared records via the collapsible filter popover with semantic status badges", async () => {
   data = {
     ...data,

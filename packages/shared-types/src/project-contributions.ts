@@ -87,7 +87,7 @@ export interface ContributionPeople {
   canSelfRecord: boolean;
 }
 export interface ContributionOverview {
-  people: Array<{ userId: string; name: string; declaredRoles: CreditRole[]; independentlyAcknowledgedRoles: CreditRole[] }>;
+  people: Array<{ userId: string; name: string; avatarUrl?: string; declaredRoles: CreditRole[]; independentlyAcknowledgedRoles: CreditRole[] }>;
   distinctArtifactCount: number;
 }
 export interface ContributionSummary {

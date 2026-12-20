@@ -19,7 +19,8 @@ const mocks = vi.hoisted(() => ({
   matrixCriteria: vi.fn(),
   upload: vi.fn(),
   download: vi.fn(),
-  updatePaper: vi.fn(),
+  paperNotes: vi.fn(),
+  createPaperNote: vi.fn(),
   sendChatMessage: vi.fn(),
   confirm: vi.fn(),
 }));
@@ -65,7 +66,6 @@ vi.mock("@/features/academic-profile/components/private-evidence-pdf-preview", (
 }));
 
 vi.mock("../api/project-research.api", () => ({ researchApi: mocks }));
-vi.mock("../api/projects.api", () => ({ projectsApi: { updatePaper: mocks.updatePaper } }));
 vi.mock("../api/project-chat.api", () => ({ projectChatApi: { sendMessage: mocks.sendChatMessage } }));
 vi.mock("@/services/confirmation", () => ({ confirmUnsavedChanges: mocks.confirm }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (value: { user: { id: string } }) => unknown) => select({ user: { id: "actor" } }) }));
@@ -127,6 +127,8 @@ beforeEach(() => {
   mocks.evidence.mockResolvedValue({ page: 1, pageSize: 20, total: 0, hasNext: false, items: [] });
   mocks.matrixCriteria.mockResolvedValue([]);
   mocks.suggestions.mockResolvedValue([]);
+  mocks.paperNotes.mockResolvedValue({ items: [], legacyNote: null });
+  mocks.createPaperNote.mockResolvedValue({});
   mocks.upload.mockResolvedValue({ id: "file-new", sha256: "a".repeat(64), byteSize: 4096, duplicate: false, identityStatus: "DOI_MATCHED" });
   mocks.sendChatMessage.mockResolvedValue({
     scope: "private",
@@ -168,19 +170,19 @@ describe("PDF-First Deep Research Workspace & Minimal 3-Tab Research Panel", () 
     const collapseBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("Đọc tập trung"))!;
     await act(async () => collapseBtn.click());
     await settle();
-    expect(container.querySelector(".evidence-reading-work-pane")).toBeNull();
+    expect(container.querySelector(".evidence-reading-grid.is-panel-collapsed")).not.toBeNull();
 
     const reopenBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("Mở panel"))!;
     await act(async () => reopenBtn.click());
     await settle();
-    expect(container.querySelector(".evidence-reading-work-pane")).not.toBeNull();
+    expect(container.querySelector(".evidence-reading-grid.is-panel-collapsed")).toBeNull();
   });
 
   it("renders minimal 3-tab panel (Trợ lý AI | Minh chứng | Ghi chú nhóm), never auto-calls AI, and scopes Q&A strictly to the current paper", async () => {
     await renderAt("/projects/proj-1?tab=papers&view=evidence&extract=paper-nopdf&from=my-work");
 
     const tabs = [...container.querySelectorAll<HTMLButtonElement>(".evidence-work-tabs [role='tab']")];
-    expect(tabs.map(t => t.textContent?.trim())).toEqual(["Trợ lý AI", "Minh chứng (0)", "Ghi chú nhóm"]);
+    expect(tabs.map(t => t.textContent?.trim())).toEqual(["Trợ lý AI", "Minh chứng", "Ghi chú nhóm"]);
 
     // Switch to Trợ lý AI tab — zero auto-AI call!
     await act(async () => tabs[0]!.click());
@@ -292,7 +294,21 @@ describe("PDF-First Deep Research Workspace & Minimal 3-Tab Research Panel", () 
     await settle();
 
     const notesTextarea = container.querySelector<HTMLTextAreaElement>(".evidence-notes-panel textarea")!;
-    expect(notesTextarea.value).toContain("[PDF p. 4]");
+    const attachment = container.querySelector('.evidence-notes-panel [role="region"]');
+    expect(attachment?.textContent).toContain("PDF p. 4");
+    expect(notesTextarea.value).toBe("");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(notesTextarea, "Kiểm tra vị trí này.");
+      notesTextarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const sendButton = [...container.querySelectorAll<HTMLButtonElement>(".evidence-notes-panel button")]
+      .find(button => button.textContent?.trim() === "Gửi")!;
+    await act(async () => sendButton.click());
+    await settle();
+    expect(mocks.createPaperNote).toHaveBeenCalledWith("proj-1", "paper-pdf", {
+      content: "Kiểm tra vị trí này.",
+      locator: "PDF p. 4",
+    });
     expect(container.querySelectorAll('[data-pdf-pin^="session-"]')).toHaveLength(2);
   });
 });

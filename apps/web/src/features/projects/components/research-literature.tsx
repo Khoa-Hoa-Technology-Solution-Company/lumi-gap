@@ -165,10 +165,13 @@ export function ResearchLiterature({
   }
 
   const activePrimaryTabButtonId = `literature-primary-tab-${primaryTab}`;
+  const isFocusedEvidenceReader =
+    view === "evidence" && Boolean(params.get("extract") || params.get("paper"));
 
   return (
     <div className="research-workflow" data-no-i18n>
-      {/* Unified 4-Tab Primary Navigation */}
+      {/* Keep navigation out of the focused evidence reader. */}
+      {!isFocusedEvidenceReader && (
       <div className="papers-workspace-nav-bar">
         <nav
           className="papers-primary-tabs"
@@ -211,6 +214,7 @@ export function ResearchLiterature({
           {t("Notes & Sources")}
         </Button>
       </div>
+      )}
 
       {/* Queue Secondary Navigation */}
       {primaryTab === "queue" && (

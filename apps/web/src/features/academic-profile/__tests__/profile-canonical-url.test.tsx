@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   currentUserId: "user-1" as string | undefined,
   ownProfile: null as AcademicProfile | null,
   publicProfile: null as PublicAcademicProfile | null,
+  viewPaths: [] as string[],
 }));
 
 vi.mock("@/i18n", () => ({
@@ -46,13 +47,16 @@ vi.mock("@/features/academic-profile", () => ({
   AcademicProfileView: ({
     profile,
     editableProfile,
+    editingSection,
   }: {
     profile: PublicAcademicProfile | AcademicProfile;
     editableProfile?: AcademicProfile;
+    editingSection?: string | null;
   }) => {
     const location = useLocation();
+    mocks.viewPaths.push(location.pathname);
     return (
-      <div data-testid="profile-view" data-owner={editableProfile ? "true" : "false"} data-user-id={profile.userId}>
+      <div data-testid="profile-view" data-owner={editableProfile ? "true" : "false"} data-user-id={profile.userId} data-edit={editingSection}>
         <span>{profile.displayName}</span>
         <span data-testid="tab-param">{new URLSearchParams(location.search).get("tab") ?? "overview"}</span>
       </div>
@@ -130,6 +134,7 @@ describe("Canonical shareable profile URLs", () => {
     document.body.append(container);
     root = createRoot(container);
     mocks.currentUserId = "user-1";
+    mocks.viewPaths = [];
     const base = makeProfile();
     mocks.ownProfile = base;
     mocks.publicProfile = base;
@@ -159,6 +164,13 @@ describe("Canonical shareable profile URLs", () => {
     await renderApp("/profile?tab=portfolio");
     expect(container.querySelector('[data-testid="location"]')?.textContent).toBe("/academics/user-1?tab=portfolio");
     expect(container.querySelector('[data-testid="profile-view"]')?.getAttribute("data-owner")).toBe("true");
+  });
+
+  it.each(["/profile", "/academics/user-1"])("skips the intermediate editor at %s and preserves the research edit section", async path => {
+    await renderApp(`${path}?edit=research`);
+    expect(container.querySelector('[data-testid="location"]')?.textContent).toBe("/u/thanh-dinh?edit=research");
+    expect(container.querySelector('[data-testid="profile-view"]')?.getAttribute("data-edit")).toBe("research");
+    expect(mocks.viewPaths).not.toContain(path);
   });
 
   it("shows the sender's read-only profile on the portfolio tab when another user opens the shared link", async () => {

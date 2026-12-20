@@ -17,17 +17,21 @@ export function ContributionIntegrityIssues({ projectId }: { projectId: string }
       contributionsApi.work(projectId, { status: "DISPUTED", page: 1, pageSize: 5 }),
       contributionsApi.work(projectId, { status: "NEEDS_CHANGES", page: 1, pageSize: 5 }),
     ]);
-    return [...disputed.items, ...clarification.items];
+    const items = [...disputed.items, ...clarification.items];
+    const total = (typeof disputed.total === "number" ? disputed.total : disputed.items.length)
+      + (typeof clarification.total === "number" ? clarification.total : clarification.items.length);
+    return { items, total };
   });
   const cases = useWorkspaceResource(projectId, "contribution-integrity-cases", () => projectsApi.integrityCases(projectId));
-  const work = issues.data ?? [];
+  const work = issues.data?.items ?? [];
+  const workTotal = issues.data?.total ?? work.length;
   const openCases = (cases.data ?? []).filter(item =>
     item.kind !== "DATA_LEAK_INCIDENT" && !["CLOSED", "RESOLVED"].includes(item.status),
   );
   if (issues.isLoading || cases.isLoading) return <WorkspaceLoading />;
   if (issues.isError || cases.isError) return <WorkspaceError error={issues.error ?? cases.error} retry={() => { void issues.refetch(); void cases.refetch(); }} />;
 
-  const totalOpen = work.length + openCases.length;
+  const totalOpen = workTotal + openCases.length;
 
   return (
     <section className="rounded-xl border border-border/80 bg-card overflow-hidden">
@@ -105,6 +109,16 @@ export function ContributionIntegrityIssues({ projectId }: { projectId: string }
               </li>
             ))}
           </ul>
+        )}
+        {workTotal > work.length && (
+          <div className="flex justify-end">
+            <Link
+              className="text-xs font-medium text-primary hover:underline underline-offset-2"
+              to={projectSectionHref(projectId, "contributions", { contributionTab: "declarations" })}
+            >
+              {isVi ? `Xem toàn bộ ${workTotal} bản khai cần rà soát →` : `View all ${workTotal} declarations to review →`}
+            </Link>
+          </div>
         )}
 
         {openCases.length > 0 && (

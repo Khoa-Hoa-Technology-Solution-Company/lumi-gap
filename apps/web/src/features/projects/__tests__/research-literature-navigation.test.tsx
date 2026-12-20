@@ -274,9 +274,62 @@ it("builds clusters and comparison only from eligible papers, across result page
   expect(container.textContent).toContain("Accepted second paper");
   expect(container.textContent).not.toContain("Ineligible topic");
   expect(container.textContent).not.toContain("Awaiting full text");
-  expect(container.textContent).not.toContain("Side-by-Side Paper Comparison");
+  expect(container.textContent).not.toContain("So sánh đối chiếu tài liệu");
 
-  await clickTab("button", "Compare Cluster (2)");
-  expect(container.textContent).toContain("Side-by-Side Paper Comparison (2/5 selected)");
+  await clickTab("button", "So sánh cụm (2)");
+  expect(container.textContent).toContain("So sánh đối chiếu tài liệu (2/5 đã chọn)");
   expect(container.textContent).not.toContain("Awaiting full text");
+});
+
+it("renders each multi-topic paper once in its primary cluster so comparing does not light up duplicate cards", async () => {
+  navMocks.evidenceWorkspace.mockResolvedValue({
+    items: [
+      {
+        paperId: "p-multi",
+        title: "Qualitative Research Methods for LLMs",
+        doi: null,
+        publicationYear: 2023,
+        eligible: true,
+        verifiedCount: 0,
+        extractionCount: 1,
+        themes: ["large language models", "qualitative research", "chatgpt", "bard"],
+        questions: [],
+      },
+      {
+        paperId: "p-plain",
+        title: "AI in Medicine",
+        doi: null,
+        publicationYear: 2020,
+        eligible: true,
+        verifiedCount: 0,
+        extractionCount: 0,
+        themes: [],
+        questions: [],
+      },
+    ],
+    questions: [],
+    total: 2,
+    page: 1,
+    hasNext: false,
+  });
+
+  await renderPath("/projects/proj-1?tab=papers&view=clusters");
+  expect(container.textContent).toContain("2 tài liệu đã chấp nhận");
+  expect(container.textContent).toContain("2 cụm");
+  expect(container.querySelectorAll("article")).toHaveLength(2);
+
+  const compareButtons = Array.from(container.querySelectorAll("button")).filter(
+    (btn) => btn.textContent?.trim() === "So sánh"
+  );
+  expect(compareButtons).toHaveLength(2);
+
+  await act(async () => {
+    compareButtons[0]!.click();
+  });
+  await settle();
+
+  const activeCompareButtons = Array.from(container.querySelectorAll("button")).filter(
+    (btn) => btn.textContent?.trim() === "Đang so sánh"
+  );
+  expect(activeCompareButtons).toHaveLength(1);
 });

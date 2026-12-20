@@ -379,7 +379,7 @@ export function MentorCandidateCard({
 
         <div className="mentor-card-evidence-bar">
           {visibleChips.length > 0 && (
-            <div className="mentor-card-chips" aria-label={isVi ? "Chuyên môn khai báo" : "Declared expertise"}>
+            <div className="mentor-card-chips" aria-label={isVi ? "Chuyên môn & lĩnh vực" : "Expertise & areas"}>
               {visibleChips.map(label => {
                 const isMatched = matchedTermSet.has(label.trim().toLocaleLowerCase("vi-VN"));
                 return (

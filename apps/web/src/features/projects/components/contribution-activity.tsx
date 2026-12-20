@@ -11,7 +11,7 @@ import { ContributionArtifactReference } from "./contribution-artifact-link";
 import { contributionDate } from "../utils/contribution-date";
 
 export const activityLabels: Record<ActivityCategory, string> = { PLAN: "Research plan", LITERATURE: "Literature", SCREENING: "Screening", EVIDENCE: "Evidence", GAP: "Research gaps", TASK: "Completed deliverables", DECISION: "Research decisions", MANUSCRIPT: "Manuscript revisions" };
-const activityTypeLabels: Record<string, string> = {
+export const activityTypeLabels: Record<string, string> = {
   PLAN_UPDATED: "contributionActivity.PLAN_UPDATED",
   PLAN_SNAPSHOT_CREATED: "contributionActivity.PLAN_SNAPSHOT_CREATED",
   PAPER_ADDED: "contributionActivity.PAPER_ADDED",

@@ -1,24 +1,17 @@
-import { useEffect } from "react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router-dom";
 import { Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { PageSkeleton, SectionErrorState } from "@/components/loading";
 import { useCurrentUser } from "@/features/auth";
-import { AcademicProfileView, useAcademicProfile } from "@/features/academic-profile";
-import type { EditSection } from "@/features/academic-profile/components/academic-profile-inline-editor";
-import {
-  resolveAcademicProfilePath,
-  resolveProfileEditSection,
-} from "@/features/academic-profile/utils/profile-route";
+import { useAcademicProfile } from "@/features/academic-profile";
+import { resolveAcademicProfilePath } from "@/features/academic-profile/utils/profile-route";
 import { useI18n } from "@/i18n";
 
 export function ProfilePage() {
   const { t } = useI18n();
   const location = useLocation();
-  const navigate = useNavigate();
   const { data: currentUser, isLoading: userLoading } = useCurrentUser();
-  const [searchParams, setSearchParams] = useSearchParams();
   const user = currentUser?.user;
   const hasAcademicProfile = Boolean(user?.primaryPosition || user?.onboarding?.completed);
   const {
@@ -28,20 +21,6 @@ export function ProfilePage() {
     error,
     refetch,
   } = useAcademicProfile(hasAcademicProfile);
-  const editingSection = resolveProfileEditSection(searchParams.get("edit"));
-  const setEditing = (section: EditSection | null) => setSearchParams(current => {
-    const next = new URLSearchParams(current);
-    if (section) next.set("edit", section);
-    else next.delete("edit");
-    return next;
-  }, { replace: true });
-
-  useEffect(() => {
-    if (!profile || location.pathname !== "/profile") return;
-    const canonicalPath = resolveAcademicProfilePath(profile);
-    navigate(`${canonicalPath}${location.search}${location.hash}`, { replace: true });
-  }, [profile, location.pathname, location.search, location.hash, navigate]);
-
   if (userLoading || (hasAcademicProfile && profileLoading)) {
     return (
       <main>
@@ -90,5 +69,5 @@ export function ProfilePage() {
     );
   }
 
-  return <AcademicProfileView profile={profile} editableProfile={profile} editingSection={editingSection} onEdit={setEditing} onCloseEdit={() => setEditing(null)} />;
+  return <Navigate to={`${resolveAcademicProfilePath(profile)}${location.search}${location.hash}`} replace />;
 }

@@ -325,25 +325,19 @@ describe("Paper Reading & Assessment Workspace", () => {
     expect(extractBtn).toBeUndefined();
   });
 
-  it("supports explicit on-demand Vietnamese translation with provenance notice and never auto-translates on mount", async () => {
+  it("keeps abstract toolbar minimal without translate, search, or copy buttons and preserves font size controls", async () => {
     await renderModal(<ReadingPaperModal projectId="p1" paperId="paper-1" readOnly={false} onClose={vi.fn()} />);
 
     expect(papersMocks.translate).not.toHaveBeenCalled();
 
-    const translateBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b =>
-      b.textContent?.includes("Dịch tiếng Việt"),
-    );
-    expect(translateBtn).toBeDefined();
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>("button")];
+    expect(buttons.find(b => b.textContent?.includes("Dịch tiếng Việt"))).toBeUndefined();
+    expect(buttons.find(b => b.textContent?.includes("Tìm kiếm"))).toBeUndefined();
+    expect(buttons.find(b => b.textContent?.includes("Sao chép"))).toBeUndefined();
 
-    await act(async () => translateBtn!.click());
-    await settle();
-
-    expect(papersMocks.translate).toHaveBeenCalledWith("paper-1", "vi");
-    const text = document.body.textContent ?? "";
-    expect(text).toContain("Bản dịch hỗ trợ đọc hiểu");
-    expect(text).toContain("Sàng lọc tài liệu hệ thống đòi hỏi độ tin cậy mù cao");
-    // Original abstract remains visible
-    expect(text).toContain("Background: Literature screening requires blind reliability.");
+    // Font size controls and original abstract remain visible
+    expect(buttons.find(b => b.textContent?.trim() === "A+")).toBeDefined();
+    expect(document.body.textContent ?? "").toContain("Background: Literature screening requires blind reliability.");
   });
 
   it("renders unified neutral AI reading profile (no duplicate infographic), grouped missing fields, and ZERO include/exclude recommendation", async () => {

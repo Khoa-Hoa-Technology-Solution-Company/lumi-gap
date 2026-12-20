@@ -24,7 +24,7 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
   onSwitchView: (view: string, extraParams?: Record<string, string>) => void;
 }) {
   const { t, language } = useI18n();
-  const summaryQuery = useResearchResource(projectId, ["screening-workspace-summary"], () => screeningApi.workspaceSummary(projectId), true, () => true, 30000);
+  const summaryQuery = useResearchResource(projectId, ["screening-workspace-summary"], () => screeningApi.workspaceSummary(projectId), true, () => true, 15000);
   const summary = summaryQuery.data;
   const now = useScreeningClock(summary, summaryQuery.refetch);
   const command = useScreeningCommand(projectId);
