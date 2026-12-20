@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ProjectEvidence, ResearchSynthesisPaper } from "@trend/shared-types";
+import type { ProjectEvidence, ProjectPaperNote, ResearchSynthesisPaper } from "@trend/shared-types";
 import { ResearchEvidence } from "../components/research-evidence";
 
 const mocks = vi.hoisted(() => ({
@@ -17,12 +17,12 @@ const mocks = vi.hoisted(() => ({
   suggestions: vi.fn(),
   paperAnalysis: vi.fn(),
   matrixCriteria: vi.fn(),
-  updatePaper: vi.fn(),
+  paperNotes: vi.fn(),
+  updatePaperNote: vi.fn(),
   confirm: vi.fn(),
 }));
 
 vi.mock("../api/project-research.api", () => ({ researchApi: mocks }));
-vi.mock("../api/projects.api", () => ({ projectsApi: { updatePaper: mocks.updatePaper } }));
 vi.mock("@/services/confirmation", () => ({ confirmUnsavedChanges: mocks.confirm }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (value: { user: { id: string } }) => unknown) => select({ user: { id: "actor" } }) }));
 vi.mock("@/i18n", async () => {
@@ -127,7 +127,7 @@ beforeEach(() => {
   mocks.suggestions.mockResolvedValue([]);
   mocks.createEvidence.mockResolvedValue({});
   mocks.editEvidence.mockResolvedValue({});
-  mocks.updatePaper.mockResolvedValue({});
+  mocks.paperNotes.mockResolvedValue({ items: [], legacyNote: null });
   mocks.confirm.mockResolvedValue(true);
 
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
@@ -222,41 +222,48 @@ describe("Reading-first Evidence & Notes Workspace", () => {
     );
   });
 
-  it("keeps shared team reading notes strictly separate from evidence extraction and transitions cleanly between saved reading view and edit mode", async () => {
+  it("updates a team reading note without modifying legacy notes or creating evidence", async () => {
+    const note: ProjectPaperNote = {
+      id: "note-1", projectId: "proj-1", paperId: "paper-1", authorId: "actor", authorName: "Nguyen Van A",
+      content: "Check the current dataset.", quote: "", locator: "",
+      createdAt: "2026-12-06T00:00:00Z", updatedAt: "2026-12-06T00:00:00Z", canEdit: true, canDelete: true,
+    };
+    const updatedContent = "Có thể áp dụng cách chia 5-fold cho thực nghiệm của nhóm.";
+    mocks.paperNotes.mockResolvedValue({ items: [note], legacyNote: paper.notes });
+    mocks.updatePaperNote.mockImplementation(async () => {
+      const updated = { ...note, content: updatedContent, updatedAt: "2026-12-07T00:00:00Z" };
+      mocks.paperNotes.mockResolvedValue({ items: [updated], legacyNote: paper.notes });
+      return updated;
+    });
     await renderAt("/projects/proj-1?tab=papers&view=evidence&extract=paper-1&from=my-work");
-
     const notesTab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(b => b.textContent?.includes("Ghi chú nhóm"))!;
     await act(async () => notesTab.click());
     await settle();
 
-    // Existing saved note opens in clean reading view (not stuck in a raw textarea box)
-    expect(container.querySelector('[data-testid="saved-team-notes"]')).not.toBeNull();
-    expect(container.textContent).toContain("Initial team thought about dataset split.");
-    expect(container.textContent).toContain("Ghi chú KHÔNG phải minh chứng khoa học");
-    expect(container.querySelector(".evidence-notes-panel textarea")).toBeNull();
+    const feed = container.querySelector('[data-testid="saved-team-notes"]')!;
+    expect(feed.textContent).toContain("Initial team thought about dataset split.");
+    expect(feed.textContent).toContain(note.content);
+    expect(container.textContent).toContain("Ghi chú tự do của nhóm — không phải minh chứng đã kiểm chứng.");
+    expect(feed.querySelector("textarea")).toBeNull();
 
-    // Clicking "Chỉnh sửa" opens the editor
-    const editNoteBtn = [...container.querySelectorAll<HTMLButtonElement>(".evidence-notes-panel button")].find(b => b.textContent?.includes("Chỉnh sửa"))!;
+    const card = feed.querySelector(".evidence-note-card:not(.is-legacy)")!;
+    const editNoteBtn = [...card.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.trim() === "Sửa")!;
     await act(async () => editNoteBtn.click());
-    await settle();
-
-    await fillTextarea("Nội dung ghi chú của nhóm", "Có thể áp dụng cách chia 5-fold cho thực nghiệm của nhóm.");
-
-    const saveNoteBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("Lưu ghi chú"))!;
+    const editor = card.querySelector<HTMLTextAreaElement>("textarea")!;
+    expect(editor.value).toBe(note.content);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(editor, updatedContent);
+      editor.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const saveNoteBtn = [...card.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.trim() === "Lưu")!;
     await act(async () => saveNoteBtn.click());
     await settle();
 
-    expect(mocks.updatePaper).toHaveBeenCalledWith("proj-1", "paper-1", {
-      notes: "Có thể áp dụng cách chia 5-fold cho thực nghiệm của nhóm.",
-      expectedUpdatedAt: "2026-12-06T00:00:00Z",
-    });
+    expect(mocks.updatePaperNote).toHaveBeenCalledWith("proj-1", "paper-1", note.id, { content: updatedContent });
     expect(mocks.createEvidence).not.toHaveBeenCalled();
-
-    // After saving, collapses editor back into clean saved reading view
-    expect(container.querySelector(".evidence-notes-panel textarea")).toBeNull();
-    expect(container.querySelector('[data-testid="saved-team-notes"]')?.textContent).toContain(
-      "Có thể áp dụng cách chia 5-fold cho thực nghiệm của nhóm.",
-    );
+    expect(feed.querySelector("textarea")).toBeNull();
+    expect(feed.textContent).toContain(updatedContent);
+    expect(feed.textContent).toContain("Initial team thought about dataset split.");
   });
 
   it("preserves legacy multi-field extractions when editing and enforces read-only view cleanly", async () => {
@@ -267,7 +274,9 @@ describe("Reading-first Evidence & Notes Workspace", () => {
 
     // 2. Writable mode: clicking Edit on legacy multi-field item opens Structured mode with all fields retained
     await renderAt("/projects/proj-1?tab=papers&view=evidence&extract=paper-1&from=my-work", false);
-    const editBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.trim() === "Chỉnh sửa")!;
+    const editBtn = [...container.querySelectorAll<HTMLButtonElement>(".evidence-saved-card-actions button")].find(b => b.textContent?.trim() === "Sửa")!;
+    const workPane = container.querySelector<HTMLElement>(".evidence-work-stack")!;
+    workPane.scrollTo = vi.fn();
     await act(async () => editBtn.click());
     await settle();
 

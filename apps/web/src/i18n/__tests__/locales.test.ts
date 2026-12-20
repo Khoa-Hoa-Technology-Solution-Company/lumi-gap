@@ -100,6 +100,14 @@ describe("UI i18n dictionaries", () => {
     expect(vi["Your academic role and institution are self-declared. Ordinary research does not require approval."]).toBe("Vai trò và đơn vị do bạn tự khai. Nghiên cứu thông thường không cần phê duyệt.");
   });
 
+  it("translates research workspace updates written in either source language", async () => {
+    const vi = await loadDictionary("vi");
+    expect(englishDictionary["Bỏ đoạn trích khỏi ghi chú"]).toBe("Remove passage from note");
+    expect(englishDictionary["Bổ sung từ tab Đóng góp →"]).toBe("Supplement from Contributions →");
+    expect(vi["CRediT roles ·"]).toBe("vai trò CRediT ·");
+    expect(vi["Save report"]).toBe("Lưu báo cáo");
+  });
+
   it("requires a translation for every new static UI label", () => {
     const repoSrc = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
     const missing = new Set([...collectUiStrings(repoSrc)].filter(text => !Object.hasOwn(englishDictionary, text)));

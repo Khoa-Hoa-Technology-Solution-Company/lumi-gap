@@ -176,8 +176,15 @@ it("keeps the global claim-next action available when a search has no matches", 
 });
 it("clamps the page after the final result on a later page disappears", async () => {
   api.board.mockImplementation(async (_id, query) => query.page === 1 ? { ...board(), hasNext: true, total: 13 } : { ...board([]), page: 2, total: 1 });
-  await render(); await act(async () => button("Trang sau").click()); await settle(); await settle();
-  expect(api.board).toHaveBeenLastCalledWith("project", expect.objectContaining({ page: 1 }));
+  await render();
+  await act(async () => button("Next").click());
+  await settle();
+  expect(api.board).toHaveBeenCalledWith("project", expect.objectContaining({ page: 2 }));
+  await vi.waitFor(async () => {
+    await settle();
+    expect(api.board).toHaveBeenLastCalledWith("project", expect.objectContaining({ page: 1 }));
+    expect(button("Previous").disabled).toBe(true);
+  });
 });
 it("hides full/finalized cards and never offers mutation controls in read-only mode", async () => {
   const full = paper(2, 1); api.board.mockResolvedValue(board([full])); await render();
