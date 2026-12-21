@@ -236,7 +236,7 @@ it("reports manual saving only after the server succeeds and preserves input on 
   expect(mocks.request).not.toHaveBeenCalled();
 });
 
-it("keeps the invitation concise and does not attach saved files or consented profiles implicitly", async () => {
+it("shares eligible team academic profiles by default while keeping private members and saved files unattached, and allows opting out", async () => {
   mocks.draft.mockResolvedValue({
     message: "", attachments: [{ id: "saved-file", fileName: "team-introduction.pdf", mimeType: "application/pdf", byteSize: 1024 }],
     mentorRole: "UNASSIGNED", version: 1,
@@ -250,7 +250,7 @@ it("keeps the invitation concise and does not attach saved files or consented pr
     invitationContext: { title: project.title, researchField: project.researchField, researchAreas: project.researchAreas, senderDisplayName: "Student Owner", memberCount: 3, token: "b".repeat(64) },
     memberConsentSummary: {
       totalMembers: 3,
-      consentedCount: 1,
+      consentedCount: 2,
       members: [
         { userId: "owner", fullName: "Student Owner", role: "OWNER", consented: true, profileVisibility: "PUBLIC", effectiveVisibleToLecturers: true },
         { userId: "m1", fullName: "Consented Member", role: "MEMBER", consented: true, profileVisibility: "PUBLIC", effectiveVisibleToLecturers: true },
@@ -260,8 +260,8 @@ it("keeps the invitation concise and does not attach saved files or consented pr
     dossierDefaults: {
       teamMemberCount: 3,
       shareableMemberCount: 1,
-      representative: { _id: "owner", fullName: "Student Owner", institutionName: "FPT University", programName: "CS", researchInterests: ["AI"], skills: ["Python"], expertiseAreas: [], featuredWorks: [], publicLinks: [], affiliationVerified: true, provenance: ["VERIFIED_AFFILIATION"] },
-      shareableMembers: [{ _id: "m1", fullName: "Consented Member", projectRole: "MEMBER", institutionName: "FPT University", skills: ["PyTorch"], researchInterests: ["CV"], affiliationVerified: false, provenance: "SELF_DECLARED" }],
+      representative: { _id: "owner", fullName: "Student Owner", profileUrl: "/academics/owner", institutionName: "FPT University", programName: "CS", researchInterests: ["AI"], skills: ["Python"], expertiseAreas: [], featuredWorks: [], publicLinks: [], affiliationVerified: true, provenance: ["VERIFIED_AFFILIATION"] },
+      shareableMembers: [{ _id: "m1", fullName: "Consented Member", profileUrl: "/academics/m1", projectRole: "MEMBER", institutionName: "FPT University", skills: ["PyTorch"], researchInterests: ["CV"], affiliationVerified: false, provenance: "SELF_DECLARED" }],
       keywords: ["Imaging"],
       competencies: { researchMethods: [], technicalSkills: [], researchTools: [], experienceHighlights: [], integrityNotice: "" },
       defaultExpectations: { supportAreas: [] },
@@ -275,10 +275,10 @@ it("keeps the invitation concise and does not attach saved files or consented pr
     project: { id: "project", title: project.title, abstract: summary, abstractApproved: true, researchField: project.researchField, researchAreas: project.researchAreas, keywords: [], stage: "PLANNING", teamMemberCount: 3 },
     team: {
       teamMemberCount: 3,
-      representative: null,
-      sharedMembersCount: 0,
-      sharedMembers: [],
-      privacyRedactedCount: 2,
+      representative: { _id: "owner", fullName: "Student Owner", profileUrl: "/academics/owner", institutionName: "FPT University", programName: "CS", researchInterests: ["AI"], skills: ["Python"], expertiseAreas: [], featuredWorks: [], publicLinks: [], affiliationVerified: true, provenance: ["VERIFIED_AFFILIATION"] },
+      sharedMembersCount: 1,
+      sharedMembers: [{ _id: "m1", fullName: "Consented Member", profileUrl: "/academics/m1", projectRole: "MEMBER", institutionName: "FPT University", skills: ["PyTorch"], researchInterests: ["CV"], affiliationVerified: false, provenance: "SELF_DECLARED" }],
+      privacyRedactedCount: 1,
     },
     competencies: { researchMethods: [], technicalSkills: [], researchTools: [], experienceHighlights: [], integrityNotice: "" },
     whyThisLecturer: { message: "Please guide our medical imaging evaluation protocol." },
@@ -290,25 +290,34 @@ it("keeps the invitation concise and does not attach saved files or consented pr
   await valid();
   expect(document.querySelectorAll("textarea")).toHaveLength(2);
   expect(document.querySelector('[data-testid="composer-team-sharing"]')).toBeNull();
-  expect(document.body.textContent).not.toContain("Attach team members’ profiles");
   expect(document.body.textContent).not.toContain("team-introduction.pdf");
 
-  // Open live recipient preview dialog
+  // Open live recipient preview dialog with team academic profiles enabled by default
   await click("Preview invitation");
   await tick();
   const previewInput = mocks.previewDossier.mock.calls[0]?.[1];
-  expect(previewInput.dossier).not.toHaveProperty("shareRepresentativeProfile");
-  expect(previewInput.dossier).not.toHaveProperty("shareTeamOverview");
+  expect(previewInput.dossier.shareRepresentativeProfile).toBe(true);
+  expect(previewInput.dossier.shareTeamOverview).toBe(true);
   expect(previewInput.dossier).not.toHaveProperty("teamOverviewNote");
   expect(previewInput.dossier.expectations.supportAreas).toEqual([]);
   const previewDialog = document.querySelector('[data-testid="invitation-composer-preview-dialog"]')!;
   expect(previewDialog).not.toBeNull();
-  expect(previewDialog.textContent).not.toContain("Consented Member");
+  expect(previewDialog.textContent).toContain("Consented Member");
   expect(previewDialog.textContent).not.toContain("Private Member");
+  expect(previewDialog.querySelector('a[href="/academics/m1"]')).not.toBeNull();
+  expect(previewDialog.querySelector('a[href="/academics/owner"]')).not.toBeNull();
   await submit();
   expect(mocks.request.mock.calls[0]?.[4].attachmentIds).toEqual([]);
-  expect(mocks.request.mock.calls[0]?.[4].dossier).not.toHaveProperty("shareRepresentativeProfile");
-  expect(mocks.request.mock.calls[0]?.[4].dossier).not.toHaveProperty("shareTeamOverview");
+  expect(mocks.request.mock.calls[0]?.[4].dossier.shareRepresentativeProfile).toBe(true);
+  expect(mocks.request.mock.calls[0]?.[4].dossier.shareTeamOverview).toBe(true);
+
+  // Unchecking the team academic profile checkbox opts out cleanly
+  const checkbox = [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(el => el.parentElement?.textContent?.includes("Include team academic profiles"))!;
+  await act(async () => { checkbox.click(); });
+  await tick();
+  await submit();
+  expect(mocks.request.mock.calls[1]?.[4].dossier.shareRepresentativeProfile).toBe(false);
+  expect(mocks.request.mock.calls[1]?.[4].dossier.shareTeamOverview).toBe(false);
 });
 
 it("rejects copied scope-confirmation instructions in summary and invitation message", async () => {

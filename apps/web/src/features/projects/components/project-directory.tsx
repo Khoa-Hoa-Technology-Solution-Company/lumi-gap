@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import type { MouseEvent } from "react";
 import { ArrowUpRight, BookOpen, FolderKanban, Globe2, LockKeyhole, UsersRound } from "lucide-react";
 import type { IProject } from "@trend/shared-types";
+import { AvatarImage } from "@/components/ui/user-avatar";
 import { useI18n } from "@/i18n";
 import { ownsProject, PROJECT_STATUS_LABELS } from "../utils/project-directory";
 
@@ -21,7 +22,8 @@ function ProjectDirectoryRow({ project, userId }: { project: IProject; userId?: 
   const number = new Intl.NumberFormat(language);
   const visibility = ["PUBLIC", "PUBLIC_SUMMARY"].includes(project.visibility) ? "Public summary" : project.visibility === "INVITE_ONLY" ? "Invite only" : "Private";
   const VisibilityIcon = ["PUBLIC", "PUBLIC_SUMMARY"].includes(project.visibility) ? Globe2 : project.visibility === "INVITE_ONLY" ? UsersRound : LockKeyhole;
-  const names = project.members.flatMap(member => typeof member.targetId === "object" && member.targetId.fullName ? [member.targetId.fullName] : []);
+  const members = project.members.flatMap(member => typeof member.targetId === "object" && member.targetId.fullName ? [{ name: member.targetId.fullName, avatarUrl: member.targetId.avatarUrl }] : []);
+  const names = members.map(member => member.name);
 
   return <tr className="project-directory-row" onClick={openProjectFromRow}>
     <th scope="row" className="project-directory-name">
@@ -52,7 +54,7 @@ function ProjectDirectoryRow({ project, userId }: { project: IProject; userId?: 
     <td className="project-directory-team">
       <span className="project-directory-mobile-label">{t("Members")}</span>
       <Link to={`${path}?tab=members`} className="project-directory-count" title={names.join(", ") || undefined} aria-label={t(project.memberCount === 1 ? "Open team in {{project}}: {{count}} member" : "Open team in {{project}}: {{count}} members", { project: project.title, count: number.format(project.memberCount) })}>
-        {names.length ? <span className="project-directory-avatars" aria-hidden="true">{names.slice(0, 2).map((name, index) => <span key={index}>{name.trim().split(/\s+/).slice(-2).map(word => word[0]).join("").toLocaleUpperCase(language)}</span>)}</span> : <UsersRound aria-hidden="true" />}
+        {members.length ? <span className="project-directory-avatars" aria-hidden="true">{members.slice(0, 2).map((member, index) => <span key={index} className="overflow-hidden"><AvatarImage src={member.avatarUrl} fallback={member.name.trim().split(/\s+/).slice(-2).map(word => word[0]).join("").toLocaleUpperCase(language)} /></span>)}</span> : <UsersRound aria-hidden="true" />}
         <span>{number.format(project.memberCount)}</span>
       </Link>
     </td>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ScreeningWorkspaceSummary } from "@trend/shared-types";
-import { evaluationGroupLabel, matchesEvaluationHistory, myWorkTasks, personalEvaluations, screeningTaskGroup, screeningWorkLink } from "../my-work-model";
+import { evaluationGroupLabel, matchesEvaluationHistory, myWorkTasks, personalEvaluations, screeningTaskGroup, screeningWorkLink, workPaperStatus } from "../my-work-model";
 const base: ScreeningWorkspaceSummary = {
   myActiveClaims: [], pendingConsensus: [], pendingDiscussions: [], pendingAdjudications: [],
   myProposalsCount: 0, recentProposals: [], eligibleQueueCount: 0, nextEligiblePaperId: null,
@@ -49,5 +49,8 @@ describe("my work actions", () => {
       expect(url.searchParams.get(dossier ? "screeningPaper" : "paper")).toBe("p");
       expect(url.searchParams.get(dossier ? "screeningSection" : "section")).toBe(section);
     }
+  });
+  it("labels CLOSED_UNRESOLVED papers accurately instead of falling back to Đang đánh giá", () => {
+    expect(workPaperStatus({ paperId: "p", roundId: "r", title: "Study", status: "CLOSED_UNRESOLVED" })).toBe("Đã đóng — Không đạt đồng thuận");
   });
 });

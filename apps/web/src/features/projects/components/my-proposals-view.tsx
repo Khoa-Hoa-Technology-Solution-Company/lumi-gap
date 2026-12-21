@@ -27,7 +27,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 
-type ProposalFilter = "ALL" | "NOT_REVIEWED" | "IN_REVIEW" | "INCLUDED" | "EXCLUDED" | "NEEDS_RESOLUTION" | "NEEDS_MORE_INFO";
+type ProposalFilter = "ALL" | "NOT_REVIEWED" | "IN_REVIEW" | "INCLUDED" | "EXCLUDED" | "CLOSED_UNRESOLVED" | "NEEDS_RESOLUTION" | "NEEDS_MORE_INFO";
 
 export function MyProposalsView({
   projectId,
@@ -207,6 +207,18 @@ export function MyProposalsView({
           <button
             type="button"
             role="tab"
+            aria-selected={filter === "CLOSED_UNRESOLVED"}
+            className={`proposals-tab ${filter === "CLOSED_UNRESOLVED" ? "active" : ""}`}
+            onClick={() => {
+              setFilter("CLOSED_UNRESOLVED");
+              setPage(1);
+            }}
+          >
+            Không đồng thuận
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={filter === "NEEDS_MORE_INFO"}
             className={`proposals-tab ${filter === "NEEDS_MORE_INFO" ? "active" : ""}`}
             onClick={() => {
@@ -361,7 +373,7 @@ export function MyProposalsView({
                         {t("Tiến độ đánh giá:")} <strong>{round?.legacyNeedsAudit ? t("Cần rà soát dữ liệu cũ")
                           : round?.settings.reviewMode === "COLLABORATIVE" ? t("Legacy reviews: {{count}}", { count: completedCount })
                           : t("Votes submitted: {{count}}/{{total}}", { count: completedCount, total: requiredCount })}</strong>
-                        {round?.assignments && round.assignments.some(a => !a.completed && a.dueAt && new Date(a.dueAt) > new Date()) && (
+                        {round?.assignments && round.assignments.some(a => !a.completed && a.active && (!a.dueAt || new Date(a.dueAt) > new Date())) && (
                           <span className="ml-1 text-primary">· {t("Review slot claimed")}</span>
                         )}
                       </span>

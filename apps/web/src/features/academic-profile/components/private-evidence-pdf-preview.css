@@ -1,6 +1,6 @@
 .writing-pdf-stage {
   position: relative;
-  display: inline-block;
+  display: block;
   margin: 0 auto;
   line-height: 0;
 }

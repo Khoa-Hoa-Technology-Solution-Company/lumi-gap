@@ -41,6 +41,7 @@ export function MentorInvitationBrief({
   support = [],
   dossier,
   showTeamPreview = false,
+  showConsentDetails = false,
 }: {
   context: Omit<MentorInvitationContext, "token">;
   summary: string;
@@ -48,10 +49,14 @@ export function MentorInvitationBrief({
   support?: string[];
   dossier?: InvitationDossier;
   showTeamPreview?: boolean;
+  showConsentDetails?: boolean;
 }) {
   const { t } = useI18n();
   const cleanSummary = summary.trim();
   const cleanMessage = message.trim();
+  const representativeProfile = dossier?.team.representative && !dossier.team.representative.redacted ? dossier.team.representative : null;
+  const hasSharedTeamProfiles = Boolean(representativeProfile || dossier?.team.sharedMembers.length || dossier?.team.teamOverviewNote);
+  const showTeamSection = showTeamPreview && (hasSharedTeamProfiles || showConsentDetails);
   return (
     <div className="space-y-6" data-no-i18n>
       <dl className="supervisor-brief space-y-4 text-sm [overflow-wrap:anywhere]">
@@ -67,7 +72,32 @@ export function MentorInvitationBrief({
         )}
         <div>
           <dt className="text-xs text-muted-foreground">{t("supervisor.representative")}</dt>
-          <dd className="mt-1">{context.senderDisplayName} · {context.memberCount} {t("supervisor.members")}</dd>
+          <dd className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            {representativeProfile?.profileUrl ? (
+              <a
+                href={representativeProfile.profileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
+              >
+                {context.senderDisplayName}
+              </a>
+            ) : (
+              <span>{context.senderDisplayName}</span>
+            )}
+            <span aria-hidden="true">·</span>
+            {showTeamSection ? (
+              <button
+                type="button"
+                onClick={() => document.getElementById("invitation-team-preview")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                className="font-medium text-primary underline-offset-4 hover:underline"
+              >
+                {context.memberCount} {t("supervisor.members")}
+              </button>
+            ) : (
+              <span>{context.memberCount} {t("supervisor.members")}</span>
+            )}
+          </dd>
         </div>
         <div>
           <dt className="text-xs text-muted-foreground">{t("supervisor.summary")}</dt>
@@ -91,12 +121,13 @@ export function MentorInvitationBrief({
         )}
       </dl>
       {dossier?.project.details && <MentorInvitationProjectDetails details={dossier.project.details} summary={cleanSummary} showTitle={false} />}
-      {showTeamPreview && (Boolean(dossier?.team.representative && !dossier.team.representative.redacted) || Boolean(dossier?.team.sharedMembers.length) || dossier?.team.teamOverviewNote) && (
-        <div className="border-t border-border/70 pt-5">
+      {showTeamSection && (
+        <div id="invitation-team-preview" className="border-t border-border/70 pt-5">
           <MentorshipInvitationTeamTab
             dossier={dossier}
             fallbackRepresentativeName={context.senderDisplayName}
             fallbackTeamCount={context.memberCount}
+            showConsentDetails={showConsentDetails}
             compact
           />
         </div>

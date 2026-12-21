@@ -12,7 +12,7 @@ import { acceptedScreeningPapers } from "./screening-accepted.js";
 import { screeningWorkPapers } from "./screening-work-papers.js";
 import { latestCase, caseReady, caseView, closeCase, ensureAssignment } from "./screening-case-context.js";
 import { screeningClassification, validateResolutionEvidence, notifyScreeningParticipants } from "./screening-resolution-context.js";
-import { checkProposerEligibility, assertScreeningCapacity, occupiedScreeningSlot, claimScreeningSlot, screeningQueue, expireScreeningClaims, claimGraceEndsAt, CLAIM_HOURS, CLAIM_GRACE_HOURS, MAX_ACTIVE_QUEUE_CLAIMS, countActiveTimedQueueClaims } from "./screening-slots.js";
+import { checkProposerEligibility, assertScreeningCapacity, occupiedScreeningSlot, claimScreeningSlot, screeningQueue, expireScreeningClaims, claimGraceEndsAt, CLAIM_HOURS, CLAIM_GRACE_HOURS, MAX_ACTIVE_QUEUE_CLAIMS, MAX_CLAIM_EXTENSIONS, countActiveTimedQueueClaims, countClaimExtensions, countClaimExtensionsByRound } from "./screening-slots.js";
 import { evaluateRescreenGovernance, describeRescreenRestrictions, loadPendingRescreenProposal, listPendingRescreenProposals, RESCREEN_PROPOSAL_CREATED_AUDIT, RESCREEN_PROPOSAL_APPROVED_AUDIT, RESCREEN_PROPOSAL_DECLINED_AUDIT } from "./screening-rescreen-policy.js";
 import { initializePaperScreening } from "./screening-bootstrap.js";
 import { notifyAssignedReviewers, notifyReviewSubmitted } from "./screening-assignments.js";
@@ -34,6 +34,7 @@ import { notificationService } from "../notifications/notification.service.js";
 import * as s from "./dto/screening.schema.js";
 import { assessmentContext, meaningfulLegacyScreening } from "./screening-review-context.js";
 import { reviewedProposalPapers } from "./screening-proposal.js";
+import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
 
 type Page = Omit<z.infer<typeof s.screeningPageSchema>, "sort" | "slots"> & { slots?: "ALL" | "UNCLAIMED" | "LAST_SLOT"; sort?: "newest" | "oldest" | "title" | "year" };
 
@@ -501,9 +502,13 @@ export const screeningService = {
       // so a concurrent claim cannot be displaced by an older queue card.
       if (input.mode === "ADD") {
         const [roundId] = input.roundIds;
-        if (!roundId || input.roundIds.length !== 1 || input.dueAt || !input.reviewerIds.length
+        if (!roundId || input.roundIds.length !== 1 || !input.reviewerIds.length
           || new Set(input.reviewerIds).size !== input.reviewerIds.length) {
           throw AppError.badRequest("Chọn một bài báo và người đánh giá khác nhau");
+        }
+        const dueAt = input.dueAt ? new Date(input.dueAt) : null;
+        if (dueAt && dueAt.getTime() <= Date.now()) {
+          throw AppError.badRequest("Thời hạn đánh giá phải ở trong tương lai");
         }
         const [slot] = await screeningQueue(c, { includeAssignable: true, roundId });
         const round = await screeningRound(c, roundId);
@@ -520,12 +525,12 @@ export const screeningService = {
           await assertWorkspaceAssignee(c, reviewerId);
           const old = await c.tx.screeningAssignment.findUnique({ where: { roundId_reviewerId: { roundId, reviewerId } } });
           if (old?.submittedAt || old?.active) throw AppError.conflict("Thành viên đã nhận đánh giá bài này");
-          if (old) await c.tx.screeningAssignment.update({ where: { id: old.id }, data: { active: true, dueAt: null } });
-          else await c.tx.screeningAssignment.create({ data: { projectId: c.project.id, roundId, reviewerId } });
+          if (old) await c.tx.screeningAssignment.update({ where: { id: old.id }, data: { active: true, dueAt } });
+          else await c.tx.screeningAssignment.create({ data: { projectId: c.project.id, roundId, reviewerId, dueAt } });
         }
         await recomputeScreening(c, round);
         await notifyAssignedReviewers(c, round, input.reviewerIds, input.clientKey);
-        return { result: { roundIds: input.roundIds }, roundAudits: [{ roundId, details: { mode: input.mode, reviewerIds: input.reviewerIds } }] };
+        return { result: { roundIds: input.roundIds }, roundAudits: [{ roundId, details: { mode: input.mode, reviewerIds: input.reviewerIds, dueAt: dueAt?.toISOString() ?? null } }] };
       }
       const livePeople = new Set((await screeningPeople(c)).map(p => p.id)), eligible = candidates.map(p => p.id).filter(id => livePeople.has(id));
       if (input.mode === "MANUAL" && eligible.length !== input.reviewerIds.length) throw AppError.badRequest("Chỉ phân công thành viên đang hoạt động");
@@ -862,7 +867,7 @@ export const screeningService = {
       const reviewerRounds = new Set(allAssignments.filter(a => a.reviewerId === query.reviewerId).map(a => a.roundId));
       const classified = new Map<string, string | null>();
       if (query.status && ["CONFLICT", "NEEDS_CLARIFICATION", "NEEDS_MORE_INFORMATION", "EXCLUSION_REASON_MISMATCH", "RESOLVED"].includes(query.status)) {
-        for (const r of rounds) classified.set(r.paperId, ["INCLUDED", "EXCLUDED", "BACKGROUND"].includes(r.status) && !r.legacyNeedsAudit ? "RESOLVED" : ["CONSENSUS_REQUIRED", "CONSENSUS_IN_PROGRESS", "NEEDS_RESOLUTION", "NEEDS_MORE_INFO"].includes(r.status) ? await screeningClassification(c, r) : null);
+        for (const r of rounds) classified.set(r.paperId, ["INCLUDED", "EXCLUDED", "BACKGROUND", "CLOSED_UNRESOLVED"].includes(r.status) && !r.legacyNeedsAudit ? "RESOLVED" : ["CONSENSUS_REQUIRED", "CONSENSUS_IN_PROGRESS", "NEEDS_RESOLUTION", "NEEDS_MORE_INFO"].includes(r.status) ? await screeningClassification(c, r) : null);
       }
       // Shared legacy labels are evidence of a past classification, never of a completed protocol.
       const state = (l: typeof allLinks[number]) => {
@@ -1002,6 +1007,14 @@ export const screeningService = {
       const round = await screeningRound(c, roundId), where = { projectId: c.project.id, ...(kind === "DISCUSSION" ? { type: "DISCUSSION" } : kind === "HISTORY" ? { type: { not: "DISCUSSION" } } : {}), OR: [{ roundId }, { type: "PROPOSAL_REASON_UPDATED", details: { path: ["paperId"], equals: round.paperId } }] };
       const [rows, total] = await Promise.all([c.tx.screeningAudit.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (page - 1) * 20, take: 20 }), c.tx.screeningAudit.count({ where })]);
       const reviewsVisible = screeningReviewsVisible(round, roundSettings(round.settings), await effectiveAssignments(c, round.id));
+      const actorIds = [...new Set(rows.map(r => r.actorId))];
+      const actors = actorIds.length
+        ? await c.tx.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, legacyMongoId: true, fullName: true, avatarUrl: true } })
+        : [];
+      const actorNames = new Map(actors.map(u => [u.id, u.fullName]));
+      const actorAvatars = actors.length
+        ? await resolveCanonicalAvatarMap(actors, { viewerId: c.actorId, authenticatedViewer: true, db: c.tx })
+        : new Map<string, string | undefined>();
       const items = await Promise.all(rows.map(async r => {
         const visible = ["PROPOSAL_REASON_UPDATED", "RESCREENING_STARTED", "SCREENING_REOPENED_NEW_ATTEMPT", "DEPENDENCY_INVALIDATED", "ROUND_REPLACED_MISCONFIGURED", "SIMPLE_DECISION_RECORDED"].includes(r.type) || reviewsVisible;
         let details = visible || r.actorId === c.actorId ? r.details as Record<string, unknown> : null;
@@ -1010,8 +1023,8 @@ export const screeningService = {
           const assignment = review ? await c.tx.screeningAssignment.findFirst({ where: { id: review.assignmentId, roundId, projectId: c.project.id } }) : null;
           if (review && assignment && (visible || assignment.reviewerId === c.actorId)) details = { ...details, review: { decision: review.decision, exclusionReason: review.exclusionReason, comment: review.comment, revision: review.revision, scope: review.scope, fullTextReference: review.fullTextReference, researchQuestions: review.researchQuestions, submittedAt: review.submittedAt.toISOString() } };
         }
-        const author = await c.tx.user.findUnique({ where: { id: r.actorId }, select: { fullName: true } });
-        return { id: r.id, type: r.type, actorId: r.actorId, actorName: author?.fullName || "Thành viên", createdAt: r.createdAt.toISOString(), details };
+        const actorAvatarUrl = actorAvatars.get(r.actorId);
+        return { id: r.id, type: r.type, actorId: r.actorId, actorName: actorNames.get(r.actorId) || "Thành viên", ...(actorAvatarUrl ? { actorAvatarUrl } : {}), createdAt: r.createdAt.toISOString(), details };
       }));
       return { items, page, pageSize: 20, total, hasNext: page * 20 < total };
     });
@@ -1173,6 +1186,10 @@ export const screeningService = {
         throw AppError.conflict("Phiếu đánh giá đã được gửi, không cần gia hạn giữ chỗ");
       }
       if (!assignment.dueAt) throw AppError.conflict("Phân công này không có thời hạn nên không cần gia hạn");
+      const extensionCount = await countClaimExtensions(c, roundId, c.actorId);
+      if (extensionCount >= MAX_CLAIM_EXTENSIONS) {
+        throw AppError.conflict("Bạn đã dùng hết lượt gia hạn (+24 giờ) cho bài này");
+      }
       const nowMs = Date.now();
       const currentDue = assignment.dueAt.getTime();
       const base = currentDue > nowMs ? currentDue : nowMs;
@@ -1187,10 +1204,14 @@ export const screeningService = {
           roundId,
           assignmentId: updated.id,
           dueAt: updated.dueAt?.toISOString() ?? null,
+          extensionCount: extensionCount + 1,
+          maxExtensions: MAX_CLAIM_EXTENSIONS,
         },
         details: {
           reviewerId: c.actorId,
           dueAt: updated.dueAt?.toISOString() ?? null,
+          extensionCount: extensionCount + 1,
+          maxExtensions: MAX_CLAIM_EXTENSIONS,
         }
       };
     });
@@ -1836,6 +1857,7 @@ export const screeningService = {
 
       const claimAssignments = await c.tx.screeningAssignment.findMany({ where: { projectId: c.project.id, roundId: { in: claimRounds.map(r => r.id) }, active: true } });
       const claimNames = await c.tx.user.findMany({ where: { id: { in: claimAssignments.map(a => a.reviewerId) } }, select: { id: true, fullName: true } });
+      const claimExtensions = await countClaimExtensionsByRound(c, claimRounds.map(r => r.id), [c.actorId]);
       const myActiveClaims = claimRounds.filter(r => !r.legacyNeedsAudit).map(r => {
         const assign = myActiveAssigns.find(a => a.roundId === r.id)!;
         const paper = claimPapers.find(p => p.id === r.paperId);
@@ -1845,6 +1867,7 @@ export const screeningService = {
         const overdue = Boolean(dueAt && dueAt.getTime() <= now.getTime());
         const expiresInSeconds = dueAt ? Math.max(0, Math.floor((dueAt.getTime() - now.getTime()) / 1000)) : null;
         const graceRemainingSeconds = graceEndsAt ? Math.max(0, Math.floor((graceEndsAt.getTime() - now.getTime()) / 1000)) : null;
+        const extensionCount = claimExtensions.get(`${r.id}:${c.actorId}`) ?? 0;
         return {
           paperId: r.paperId,
           roundId: r.id,
@@ -1859,7 +1882,7 @@ export const screeningService = {
           overdue,
           expiresInSeconds,
           graceRemainingSeconds,
-          canExtend: Boolean(dueAt && !r.unblindedAt),
+          canExtend: Boolean(dueAt && !r.unblindedAt && extensionCount < MAX_CLAIM_EXTENSIONS),
           canRelease: !r.unblindedAt,
           partner: (() => { const a = claimAssignments.find(a => a.roundId === r.id && a.reviewerId !== c.actorId && effectiveSlot(a)); return a ? { name: claimNames.find(p => p.id === a.reviewerId)?.fullName || "Thành viên", completed: Boolean(a.submittedAt) } : null; })(),
         };
@@ -2165,7 +2188,7 @@ export const screeningService = {
           const latestFinal = finalDecisionMap.get(r.id);
           const fd = latestFinal?.decision === r.status ? latestFinal : undefined;
           const ac = consensusPending(r.status) || r.consensusStartedAt ? undefined : adjudicationCaseMap.get(r.id);
-          const finalDecision = fd?.decision ?? (["INCLUDED", "EXCLUDED", "BACKGROUND"].includes(r.status) ? r.status : null);
+          const finalDecision = fd?.decision ?? (["INCLUDED", "EXCLUDED", "BACKGROUND", "CLOSED_UNRESOLVED"].includes(r.status) ? r.status : null);
           const isAdjudicated = fd?.resolutionType === "ADJUDICATION" || Boolean(fd?.resolverId && adjudicatedRoundIds.has(r.id));
           const classification = r.status === "NEEDS_RESOLUTION" || consensusPending(r.status) ? await screeningClassification(c, await screeningRound(c, r.id)) : null;
           // Own ballot and team outcome are independent. Never infer a ballot from the final decision.

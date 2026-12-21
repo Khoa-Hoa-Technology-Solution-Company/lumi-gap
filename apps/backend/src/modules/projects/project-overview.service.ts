@@ -117,11 +117,40 @@ export const projectOverviewService = {
     });
   },
   async people(projectId: string, actorId: string, query: { q: string; page: number; pageSize: number }): Promise<WorkspacePage<WorkspacePerson>> {
-    return withWorkspace(projectId, actorId, {}, async ({ tx, project }) => {
+    return withWorkspace(projectId, actorId, {}, async ({ tx, project, actorId: currentActorId }) => {
       const memberships = await tx.projectMember.findMany({ where: { projectId: project.id, status: "ACTIVE" }, select: { userId: true } });
-      const where = { id: { in: [project.ownerId, ...memberships.map(row => row.userId)] }, isActive: true, accountStatus: "ACTIVE", emailVerifiedAt: { not: null }, ...(query.q ? { fullName: { contains: query.q, mode: "insensitive" as const } } : {}) };
-      const [rows, total] = await Promise.all([tx.user.findMany({ where, select: { id: true, fullName: true }, take: query.pageSize, skip: (query.page - 1) * query.pageSize, orderBy: [{ fullName: "asc" }, { id: "asc" }] }), tx.user.count({ where })]);
-      return { items: rows.map(row => ({ id: row.id, name: row.fullName || "Researcher" })), ...query, total, hasNext: query.page * query.pageSize < total };
+      const where = {
+        id: { in: [project.ownerId, ...memberships.map(row => row.userId)] },
+        isActive: true,
+        accountStatus: "ACTIVE",
+        emailVerifiedAt: { not: null },
+        ...(query.q ? {
+          OR: [
+            { fullName: { contains: query.q, mode: "insensitive" as const } },
+            { email: { contains: query.q, mode: "insensitive" as const } },
+          ],
+        } : {}),
+      };
+      const [rows, total] = await Promise.all([
+        tx.user.findMany({ where, select: { id: true, fullName: true, email: true }, take: query.pageSize, skip: (query.page - 1) * query.pageSize, orderBy: [{ fullName: "asc" }, { id: "asc" }] }),
+        tx.user.count({ where }),
+      ]);
+      const canonical = await workspacePeople(tx, rows.map(row => row.id), currentActorId);
+      return {
+        items: rows.map(row => {
+          const person = canonical.get(row.id);
+          return {
+            id: row.id,
+            name: person?.name || row.fullName || "Researcher",
+            ...(person?.avatarUrl ? { avatarUrl: person.avatarUrl } : {}),
+            ...(row.email ? { email: row.email } : {}),
+            ...(row.id === currentActorId ? { isSelf: true } : {}),
+          };
+        }),
+        ...query,
+        total,
+        hasNext: query.page * query.pageSize < total,
+      };
     });
   },
   async artifacts(projectId: string, actorId: string, kind: WorkspaceLink["kind"], q: string): Promise<WorkspaceLink[]> {

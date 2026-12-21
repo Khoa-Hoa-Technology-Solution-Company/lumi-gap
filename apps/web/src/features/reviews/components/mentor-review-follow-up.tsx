@@ -28,11 +28,9 @@ import { resolveManuscriptDestination } from "@/features/projects/utils/mentor-w
 import type { ReviewRequestDetail, ReviewWorkspace } from "../api/reviews.api";
 import { useReviewRequestAction, useVerifyReviewRevision } from "../hooks/use-reviews";
 import { useReviewPageNavigation } from "../hooks/use-review-page-navigation";
-import { feedbackRequiresAction } from "@trend/shared-types";
 import { internalAssessmentLabel } from "../scientific-review-model";
 import { ReadOnlyReviewManuscript } from "./assigned-revision-reader";
 import { ReviewIntegrityChecklist } from "./review-integrity-checklist";
-import { RevisionResponseText } from "./revision-response-text";
 import {
   formatFriendlyTemplateName,
   ReviewTemplatePreviewDialog,
@@ -49,7 +47,6 @@ import {
   deriveCurrentRoundNumber,
   hasOfficialRubricScore,
   humanizeCriterionFallback,
-  isAdvisoryReview,
   isMentorReviewReady,
   isRevisionItemVerifiable,
   rubricMaxScale,
@@ -204,8 +201,7 @@ export function MentorReviewFollowUp({
       : artifactType;
 
   const feedbackLabel = (review: ReviewRequestDetail["reviews"][number]) =>
-    t(internalAssessmentLabel(review.overallAssessment, review.status, review.recommendation, review.mentorAction));
-  const requestTemplate = detail.templateVersion;
+    t(internalAssessmentLabel(review.overallAssessment, review.status, review.recommendation));
 
   const formatScore = (value: number) =>
     value.toLocaleString(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -470,17 +466,19 @@ export function MentorReviewFollowUp({
 
     const readerTemplate = historical ? historical.templateVersion : detail.templateVersion;
     const contextPanel = (
-      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <dl className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${detail.dueAt ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
         <div>
           <dt className="text-[11px] font-medium text-muted-foreground">{t("mentorLifecycle.requester")}</dt>
           <dd className="mt-0.5 font-medium text-foreground">{detail.requester.fullName}</dd>
         </div>
-        <div>
-          <dt className="text-[11px] font-medium text-muted-foreground">{t("mentorLifecycle.dueDate")}</dt>
-          <dd className="mt-0.5 font-medium text-foreground tabular-nums">
-            {detail.dueAt ? new Date(detail.dueAt).toLocaleDateString(language) : t("mentorLifecycle.noDeadline")}
-          </dd>
-        </div>
+        {detail.dueAt && (
+          <div>
+            <dt className="text-[11px] font-medium text-muted-foreground">{t("mentorLifecycle.dueDate")}</dt>
+            <dd className="mt-0.5 font-medium text-foreground tabular-nums">
+              {new Date(detail.dueAt).toLocaleDateString(language)}
+            </dd>
+          </div>
+        )}
         <div>
           <dt className="text-[11px] font-medium text-muted-foreground">{t("mentorLifecycle.templateInfo")}</dt>
           <dd className="mt-0.5 font-medium text-foreground">
@@ -498,7 +496,7 @@ export function MentorReviewFollowUp({
           </dd>
         </div>
         {detail.message ? (
-          <div className="sm:col-span-2 lg:col-span-4 border-t border-border/60 pt-2">
+          <div className={`sm:col-span-2 ${detail.dueAt ? "lg:col-span-4" : "lg:col-span-3"} border-t border-border/60 pt-2`}>
             <dt className="text-[11px] font-medium text-muted-foreground">{t("mentorLifecycle.senderMessage")}</dt>
             <dd className="mt-0.5 whitespace-pre-wrap leading-5 text-foreground/90">{detail.message}</dd>
           </div>
@@ -577,7 +575,7 @@ export function MentorReviewFollowUp({
     if (event.kind === "completed") return t("mentorLifecycle.timelineCompleted");
     const base = t("mentorLifecycle.sentRound", { round: event.roundNumber ?? "—", version: event.versionNumber ?? "—" });
     const outcome = event.assessment || event.recommendation
-      ? t(internalAssessmentLabel(event.assessment ?? undefined, event.status ?? "SUBMITTED", event.recommendation, event.mentorAction))
+      ? t(internalAssessmentLabel(event.assessment ?? undefined, event.status ?? "SUBMITTED", event.recommendation))
       : null;
     return outcome ? `${base} · ${outcome}` : base;
   };
@@ -674,7 +672,7 @@ export function MentorReviewFollowUp({
         </div>
 
         {/* Structured Metadata Strip with clear template vs manuscript distinction */}
-        <dl className="grid grid-cols-1 gap-3 border-t border-border/75 bg-muted/20 px-5 py-3 text-xs sm:grid-cols-3">
+        <dl className={`grid grid-cols-1 gap-3 border-t border-border/75 bg-muted/20 px-5 py-3 text-xs ${detail.dueAt ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
           <div className="min-w-0 space-y-0.5">
             <dt className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
               <User className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -682,62 +680,73 @@ export function MentorReviewFollowUp({
             </dt>
             <dd className="truncate font-medium text-foreground">{detail.requester.fullName}</dd>
           </div>
-          <div className="min-w-0 space-y-0.5">
-            <dt className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
-              <Calendar className="h-3 w-3 shrink-0" aria-hidden="true" />
-              {t("mentorLifecycle.dueDate")}
-            </dt>
-            <dd className="font-medium text-foreground tabular-nums">
-              {detail.dueAt ? new Date(detail.dueAt).toLocaleDateString(language) : t("mentorLifecycle.noDeadline")}
-            </dd>
-          </div>
+          {detail.dueAt && (
+            <div className="min-w-0 space-y-0.5">
+              <dt className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+                <Calendar className="h-3 w-3 shrink-0" aria-hidden="true" />
+                {t("mentorLifecycle.dueDate")}
+              </dt>
+              <dd className="font-medium text-foreground tabular-nums">
+                {new Date(detail.dueAt).toLocaleDateString(language)}
+              </dd>
+            </div>
+          )}
           <div className="min-w-0 space-y-1">
             <dt className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
               <ClipboardList className="h-3 w-3 shrink-0" aria-hidden="true" />
               {t("mentorLifecycle.templateInfo")}
             </dt>
-            <dd className="space-y-1">
-              <div className="flex flex-wrap items-center gap-1.5 font-medium text-foreground">
-                <span className="truncate">
-                  {requestTemplate?.templateName
-                    ? formatFriendlyTemplateName(requestTemplate.templateName, detail.artifact.type, t)
-                    : requestTemplate ? t("mentorLifecycle.templateValue", {
-                        version: requestTemplate.versionNumber,
-                        count: requestTemplate.criteria.length,
-                      }) : t(detail.status === "COMPLETED" ? "mentorLifecycle.noTemplate" : "reviewTemplates.selector.noTemplateShort")}
-                </span>
-                {detail.templateSelection?.mandatoryProjectTemplate ? (
-                  <Badge variant="outline" className="h-4 gap-0.5 px-1.5 text-[10px] text-amber-800 dark:text-amber-300">
-                    <Lock className="h-2.5 w-2.5" aria-hidden="true" />
-                    {t("reviewTemplates.selector.mandatoryBadge")}
-                  </Badge>
-                ) : null}
-              </div>
-              {requestTemplate && <p className="text-[11px] text-muted-foreground">
-                {t("mentorLifecycle.templateValue", { version: requestTemplate.versionNumber, count: requestTemplate.criteria.length })}
-                {" · " + t("reviewTemplates.mode." + requestTemplate.reviewMode)}
-              </p>}
-              <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                {requestTemplate && <button
-                  type="button"
-                  onClick={() => setTemplatePreviewOpen(true)}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
-                >
-                  <Eye className="h-3 w-3" aria-hidden="true" />
-                  <span>{t("reviewTemplates.selector.previewAction")}</span>
-                </button>}
-                {detail.templateSelection?.canChangeTemplate ? (
+            {detail.templateVersion ? (
+              <dd className="space-y-1">
+                <div className="flex flex-wrap items-center gap-1.5 font-medium text-foreground">
+                  <span className="truncate">
+                    {detail.templateVersion.templateName
+                      ? formatFriendlyTemplateName(detail.templateVersion.templateName, detail.artifact.type, t)
+                      : t("mentorLifecycle.templateValue", {
+                          version: detail.templateVersion.versionNumber,
+                          count: detail.templateVersion.criteria.length,
+                        })}
+                  </span>
+                  {detail.templateSelection?.mandatoryProjectTemplate ? (
+                    <Badge variant="outline" className="h-4 gap-0.5 px-1.5 text-[10px] text-amber-800 dark:text-amber-300">
+                      <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                      {t("reviewTemplates.selector.mandatoryBadge")}
+                    </Badge>
+                  ) : null}
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  {t("mentorLifecycle.templateValue", {
+                    version: detail.templateVersion.versionNumber,
+                    count: detail.templateVersion.criteria.length,
+                  })}
+                  {detail.templateVersion.reviewMode
+                    ? ` · ${t(`reviewTemplates.mode.${detail.templateVersion.reviewMode}`)}`
+                    : ""}
+                </p>
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   <button
                     type="button"
-                    onClick={() => setTemplateSelectorOpen(true)}
+                    onClick={() => setTemplatePreviewOpen(true)}
                     className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
                   >
-                    <Shapes className="h-3 w-3" aria-hidden="true" />
-                    <span>{t("reviewTemplates.selector.changeAction")}</span>
+                    <Eye className="h-3 w-3" aria-hidden="true" />
+                    <span>{t("reviewTemplates.selector.previewAction")}</span>
                   </button>
-                ) : null}
-              </div>
-            </dd>
+                  {detail.templateSelection?.canChangeTemplate ? (
+                    <button
+                      type="button"
+                      onClick={() => setTemplateSelectorOpen(true)}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                    >
+                      <Shapes className="h-3 w-3" aria-hidden="true" />
+                      <span>{t("reviewTemplates.selector.changeAction")}</span>
+                    </button>
+                  ) : null}
+                </div>
+              </dd>
+            ) : (
+              <dd className="text-muted-foreground">{t("mentorLifecycle.noTemplate")}</dd>
+            )}
           </div>
         </dl>
 
@@ -1355,11 +1364,11 @@ export function MentorReviewFollowUp({
                   <section className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 space-y-3 shadow-glass">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-sm font-semibold text-foreground">
-                        {isAdvisoryReview(review) ? t("reviewWorkspace.feedbackFirst.issuesTitle") : t("mentorLifecycle.roundRevisionsTitle", { round: review.roundNumber })}
+                        {t("mentorLifecycle.roundRevisionsTitle", { round: review.roundNumber })}
                       </h3>
-                      {!isAdvisoryReview(review) && <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => selectTab("revisions")}>
+                      <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => selectTab("revisions")}>
                         {t("mentorLifecycle.openRevisionTracking")}
-                      </Button>}
+                      </Button>
                     </div>
                     <ul className="divide-y divide-border/70 rounded-lg border border-border/75">
                       {review.requiredRevisions.map((item, idx) => {
@@ -1378,13 +1387,12 @@ export function MentorReviewFollowUp({
                               </p>
                               {item.locator ? <p className="text-muted-foreground">{item.locator}</p> : null}
                             </div>
-                            {isAdvisoryReview(review) && feedbackRequiresAction(item) && <span className="text-muted-foreground">{t("reviewWorkspace.feedbackFirst.selfRevisionItem")}</span>}
-                            {!isAdvisoryReview(review) && <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                               <span className="text-[11px] text-muted-foreground">{t("mentorLifecycle.currentResolutionStatus")}:</span>
                               <Badge variant="outline" className={`text-[11px] ${REV_STATE_BADGE_CLASSES[st] ?? ""}`}>
                                 {t(`mentorLifecycle.${st}`)}
                               </Badge>
-                            </div>}
+                            </div>
                           </li>
                         );
                       })}
@@ -1536,7 +1544,7 @@ export function MentorReviewFollowUp({
                           <span aria-hidden="true">·</span>
                           <Badge variant="outline" className={`h-5 px-2 text-[11px] font-medium ${PRIORITY_BADGE_CLASSES[item.priority] ?? ""}`}>
                             {t(
-                              !feedbackRequiresAction(item)
+                              item.priority === "SUGGESTION"
                                 ? "mentorLifecycle.optional"
                                 : item.priority === "MAJOR"
                                   ? "Major revision"
@@ -1581,7 +1589,7 @@ export function MentorReviewFollowUp({
                             </Link>
                           ) : null}
                         </div>
-                        <p className="whitespace-pre-wrap text-sm leading-6 text-foreground/90"><RevisionResponseText text={displayResponse.responseText} /></p>
+                        <p className="whitespace-pre-wrap text-sm leading-6 text-foreground/90">{displayResponse.responseText}</p>
                       </div>
                     ) : (
                       <p className="rounded-lg border border-dashed border-border/80 bg-muted/15 px-3.5 py-2.5 text-xs text-muted-foreground">
@@ -1603,7 +1611,7 @@ export function MentorReviewFollowUp({
                                 <p className="font-semibold text-muted-foreground">
                                   {t("mentorLifecycle.teamResponse", { version: hVer?.revisionNumber ?? "—" })}
                                 </p>
-                                <p className="whitespace-pre-wrap text-foreground/85"><RevisionResponseText text={hr.responseText} /></p>
+                                <p className="whitespace-pre-wrap text-foreground/85">{hr.responseText}</p>
                               </div>
                             );
                           })}

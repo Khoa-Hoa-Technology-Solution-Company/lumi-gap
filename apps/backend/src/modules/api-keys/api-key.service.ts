@@ -3,6 +3,7 @@ import type { PlatformApiKey, PlatformApiKeyBulkDeleteResult, PlatformApiKeyImpo
 import { AppError } from "../../common/exceptions/app-error.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { env } from "../../config/env.js";
+import { parseDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { auditService } from "../audit/audit.service.js";
 import { probeGeminiKey } from "../llm/gemini.client.js";
@@ -90,6 +91,18 @@ async function existing(id: string) {
   const row = await getPrisma().platformApiKey.findUnique({ where: { id } });
   if (!row) throw AppError.notFound("API key not found");
   return row;
+}
+
+async function resolveAdminUuid(rawAdminId: string): Promise<string | null> {
+  const parsed = parseDatabaseId(rawAdminId);
+  if (parsed?.kind === "legacyMongoId") {
+    const user = await getPrisma().user.findUnique({
+      where: { legacyMongoId: parsed.value },
+      select: { id: true },
+    });
+    return user?.id ?? null;
+  }
+  return parsed?.value ?? rawAdminId;
 }
 
 async function presentOne(row: Row): Promise<PlatformApiKey> {
@@ -199,8 +212,9 @@ export const apiKeyService = {
     const endpoint = input.provider === "OPENAI_COMPATIBLE" ? { baseUrl: normalizeAiBaseUrl(input.baseUrl!, "openai-compatible"), model: input.model! } : null;
     // The id is fixed before encrypting, because the key is bound to it.
     const id = crypto.randomUUID();
+    const createdById = await resolveAdminUuid(adminId);
     await getPrisma().platformApiKey.create({
-      data: { id, provider: input.provider, label: input.label, priority: input.priority, purpose: input.purpose, ...(endpoint ?? {}), encryptedKey: encryptAiKey(input.apiKey, apiKeyScope(id)), keyHint: hint(input.apiKey), createdById: adminId },
+      data: { id, provider: input.provider, label: input.label, priority: input.priority, purpose: input.purpose, ...(endpoint ?? {}), encryptedKey: encryptAiKey(input.apiKey, apiKeyScope(id)), keyHint: hint(input.apiKey), createdById },
     });
     await auditService.log("platform_api_key.created", { userId: adminId, targetTableName: "platform_api_keys", targetRecordId: id, details: { provider: input.provider, label: input.label, priority: input.priority, purpose: input.purpose, ...(endpoint ?? {}) } });
     const result = await probe(input.provider, input.apiKey, endpoint, input.purpose);
@@ -227,6 +241,7 @@ export const apiKeyService = {
     let room = MAX_KEYS_PER_PROVIDER - existingRows.length;
     const seen = new Set<string>();
     const data: Prisma.PlatformApiKeyCreateManyInput[] = [];
+    const createdById = await resolveAdminUuid(adminId);
     for (const key of input.keys) {
       if (saved.has(key.apiKey)) { skipped.push({ label: key.label, reason: "ALREADY_IN_POOL" }); continue; }
       if (seen.has(key.apiKey)) { skipped.push({ label: key.label, reason: "DUPLICATE_IN_FILE" }); continue; }
@@ -235,7 +250,7 @@ export const apiKeyService = {
       room--;
       // The id is fixed before encrypting, because the key is bound to it.
       const id = crypto.randomUUID();
-      data.push({ id, provider: input.provider, label: key.label, priority: input.priority, purpose: input.purpose, encryptedKey: encryptAiKey(key.apiKey, apiKeyScope(id)), keyHint: hint(key.apiKey), createdById: adminId });
+      data.push({ id, provider: input.provider, label: key.label, priority: input.priority, purpose: input.purpose, encryptedKey: encryptAiKey(key.apiKey, apiKeyScope(id)), keyHint: hint(key.apiKey), createdById });
     }
     if (data.length) await getPrisma().platformApiKey.createMany({ data });
     invalidateApiKeys();

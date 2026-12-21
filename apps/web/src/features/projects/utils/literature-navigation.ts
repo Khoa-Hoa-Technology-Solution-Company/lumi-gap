@@ -46,6 +46,8 @@ export function buildLiteratureViewParams(current: URLSearchParams, nextView: st
   next.delete("extract");
   next.delete("evidence");
   next.delete("from");
+  next.delete("automaticTask");
+  next.delete("taskReturn");
   if (nextView !== "library") {
     next.delete("status");
   }
@@ -92,6 +94,8 @@ export function buildEvidenceParams(
   next.delete("extract");
   next.delete("from");
   next.delete("status");
+  next.delete("automaticTask");
+  next.delete("taskReturn");
   if (options.surface === "papers") {
     next.set("tab", "papers");
     next.set("view", "evidence");

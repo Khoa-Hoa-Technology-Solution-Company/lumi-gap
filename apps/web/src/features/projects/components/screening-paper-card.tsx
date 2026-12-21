@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { confirmAction } from "@/services/confirmation";
 import type { ScreeningPersonalEvaluation, ScreeningWorkspaceSummary } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import { useAuthStore } from "@/stores/auth-store";
 import { screeningApi } from "../api/screening.api";
 import { personalEvaluations, workPaperFor, workPaperStatus, workPaperTone, workCaseLabel, type ScreeningCardPaper, type MyWorkTask } from "../my-work-model";
@@ -23,9 +24,12 @@ function PublicBallots({ paper }: { paper: ScreeningCardPaper }) {
     <summary>Xem {paper.reviews.length} phiếu đánh giá</summary>
     <dl className="screening-paper-card-ballots" aria-label="Hai phiếu đã công bố">
       {paper.reviews.map(review => {
-        const isYou = Boolean(currentUserId && review.reviewerId === currentUserId);
+        const isYou = Boolean(review.isSelf || (currentUserId && review.reviewerId === currentUserId));
         return <div key={review.reviewerId} className="screening-ballot-row">
-          <dt>{review.name}{isYou && <span className="text-muted-foreground"> (Bạn)</span>}</dt>
+          <dt className="inline-flex min-w-0 items-center gap-2">
+            <UserAvatar src={review.avatarUrl} name={review.name} className="h-5 w-5 shrink-0 rounded-full text-[10px]" />
+            <span className="truncate">{review.name}{isYou && <span className="text-muted-foreground"> (Bạn)</span>}</span>
+          </dt>
           <dd className="screening-tone screening-status-text" data-tone={screeningChoiceTone(review.decision)}>
             {review.decision === "INCLUDE" ? <Check size={14} aria-hidden="true" /> : review.decision === "EXCLUDE" ? <X size={14} aria-hidden="true" /> : <HelpCircle size={14} aria-hidden="true" />}
             {choices[review.decision]}
@@ -125,7 +129,7 @@ export function EvaluationPaperCard({ summary, item, onOpen, href, actions, chil
     deadline={paper.consensusDeadline && ["CONSENSUS_REQUIRED", "CONSENSUS_IN_PROGRESS"].includes(paper.status ?? "") ? { kind: "CONSENSUS", at: paper.consensusDeadline } : tracked?.caseStatus === "COLLECTING" && tracked.deadline ? { kind: "STATEMENT", at: tracked.deadline } : undefined}
     actions={actions ?? <CardAction onOpen={onOpen} href={href} secondary>Xem lại bài</CardAction>}>
     <EvaluationSummary item={item} paper={paper} />
-    {["CONSENSUS_REQUIRED", "CONSENSUS_IN_PROGRESS", "CONFLICT", "NEEDS_MORE_INFO", "ADJUDICATING"].includes(item.groupStatus) && <PublicBallots paper={paper} />}
+    {["CONSENSUS_REQUIRED", "CONSENSUS_IN_PROGRESS", "CONFLICT", "NEEDS_MORE_INFO", "ADJUDICATING", "CLOSED_UNRESOLVED"].includes(item.groupStatus) && <PublicBallots paper={paper} />}
     {!item.resolverName && tracked?.adjudicatorName && <p className="text-xs text-muted-foreground">Người phân xử: {tracked.adjudicatorName}</p>}
     {item.submittedAt && <p className="text-xs text-muted-foreground">Đã gửi phiếu {date(item.submittedAt)}</p>}
     {children}

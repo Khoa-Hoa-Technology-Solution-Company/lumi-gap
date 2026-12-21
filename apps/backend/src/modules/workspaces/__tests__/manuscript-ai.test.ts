@@ -92,6 +92,13 @@ describe("manuscript AI output boundary", () => {
   it("requires a traceable quotation for citation searches and rejects invented evidence", () => {
     for (const supportQuote of [undefined, "An invented quotation never present in the source."]) expect(() => validateManuscriptAiOutput({ text: "", explanation: "Check support", citations: [{ paperId: id, reason: "Claim support", ...(supportQuote ? { supportQuote } : {}) }] }, [source], [], "citations")).toThrow();
   });
+  it.each([null, "", " "])("treats a blank optional quote as absent without weakening citation searches", supportQuote => {
+    const unquoted = { ...result, citations: [{ ...result.citations[0], supportQuote }] };
+    expect(validateManuscriptAiOutput(unquoted, [source], [source.citationKey], "expand").citations[0]).not.toHaveProperty("support");
+    expect(() => validateManuscriptAiOutput({ ...unquoted, text: "" }, [source], [], "citations")).toThrow("traceable source quotation");
+    const untraceable = { ...result, citations: [{ ...result.citations[0], supportQuote: "A quote that does not appear in the real evidence." }] };
+    expect(() => validateManuscriptAiOutput(untraceable, [source], [source.citationKey], "expand")).toThrow("traceable source quotation");
+  });
   it("bounds requests and requires source selections for rewriting", () => {
     const input = { fileId: id, from: 0, to: 0, original: "", action: "continue", instruction: "", language: "English" };
     expect(manuscriptAiSchema.safeParse(input).success).toBe(true);

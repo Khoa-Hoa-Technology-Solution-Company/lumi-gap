@@ -412,10 +412,10 @@ it("keeps oversight separate and requires deliberate legacy reopening", async ()
   mocks.board.mockResolvedValue({ ...board, canManage: true, items: [{ ...board.items[0], round: { ...round, legacyNeedsAudit: true } }] });
   await render(<ScreeningWorkspace projectId="p" readOnly={false} />);
   expect(document.querySelector('input[type="radio"][value="INCLUDE"]')).toBeNull();
-  const start = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Mở vòng mới đã xác nhận")!;
+  const start = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Mở vòng đánh giá mới")!;
   expect(start.disabled).toBe(true);
-  const check = [...document.querySelectorAll("label")].find(l => l.textContent?.startsWith("Tạo vòng mới"))!.querySelector<HTMLInputElement>("input")!;
-  await act(async () => check.click()); await click("Mở vòng mới đã xác nhận");
+  const check = [...document.querySelectorAll("label")].find(l => l.textContent?.includes("mở vòng đánh giá mới"))!.querySelector<HTMLInputElement>("input")!;
+  await act(async () => check.click()); await click("Mở vòng đánh giá mới");
   expect(mocks.start).toHaveBeenCalledWith("p", expect.objectContaining({ paperIds: ["paper"], confirmRescreen: true }));
 });
 it("focuses the independent ballot when the Reader opens at the review section", async () => {
@@ -432,7 +432,8 @@ it.each([[true, false], [false, false], [true, true]])("shows legacy recovery in
   expect(document.querySelector('[aria-label="Rà soát vòng đánh giá cũ"]')).not.toBeNull();
   expect(document.querySelector('input[type="radio"][value="INCLUDE"]')).toBeNull();
   expect(document.body.textContent).toContain("Vòng này chỉ được xem");
-  const reopen = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Mở vòng mới đã xác nhận");
+  expect(document.body.textContent).not.toContain("Chế độ chỉ xem.");
+  const reopen = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Mở vòng đánh giá mới");
   if (canManage && !readOnly) {
     expect(reopen?.disabled).toBe(true);
     expect(mocks.start).not.toHaveBeenCalled();
@@ -445,7 +446,7 @@ it.each([[true, false], [false, false], [true, true]])("shows legacy recovery in
     });
     const checkbox = document.querySelector<HTMLInputElement>('[aria-label="Rà soát vòng đánh giá cũ"] input[type="checkbox"]')!;
     await act(async () => checkbox.click());
-    await click("Mở vòng mới đã xác nhận");
+    await click("Mở vòng đánh giá mới");
     expect(mocks.start).toHaveBeenCalledWith("p", expect.objectContaining({ paperIds: ["paper"], phase: "TITLE_ABSTRACT", confirmRescreen: true }));
     expect(document.querySelector('[aria-label="Rà soát vòng đánh giá cũ"]')).toBeNull();
     expect(document.body.textContent).toContain("Lịch sử (2)");

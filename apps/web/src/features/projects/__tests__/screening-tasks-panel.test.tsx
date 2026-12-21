@@ -72,7 +72,7 @@ it("filters outcomes while preserving my vote and shows the adjudicator's reason
   expect(container.querySelector(".screening-paper-card-reason")?.textContent).toContain(final.groupReason);
   expect(container.querySelectorAll('[role="tab"]')[1]?.textContent).toBe("Đã đánh giá1");
   const select = container.querySelector("select")!;
-  expect([...select.options].map(o => o.value)).toEqual(["ALL", "INCLUDED", "EXCLUDED", "BACKGROUND"]);
+  expect([...select.options].map(o => o.value)).toEqual(["ALL", "WAITING_REVIEWER", "INCLUDED", "EXCLUDED", "CLOSED_UNRESOLVED", "BACKGROUND"]);
   await act(async () => { select.value = "INCLUDED"; select.dispatchEvent(new Event("change", { bubbles: true })); });
   expect(container.textContent).not.toContain("Final study");
   await act(async () => { select.value = "EXCLUDED"; select.dispatchEvent(new Event("change", { bubbles: true })); });

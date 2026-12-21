@@ -52,7 +52,57 @@ export function ContributionEvidenceComposer({
   );
   const research = useWorkspaceResource(projectId, "contribution-evidence-choices", () => contributionsApi.research(projectId, { page, pageSize: 50 }), { page }, kind === "MANUSCRIPT" || kind === "REVIEW");
   const people = useWorkspaceResource(projectId, "contribution-people", () => contributionsApi.people(projectId), undefined, kind === "REVIEW");
-  const reviewChoices = [...(people.isError ? [] : people.data?.feedbackReferences ?? []), ...(research.isError ? [] : research.data?.items.flatMap(record => record.link && ["HUMAN_REVIEW", "MENTOR_FEEDBACK"].includes(record.link.kind) ? [{ ...record.link, label: record.description || t("Academic feedback"), version: record.artifactVersion }] : []) ?? [])];
+  const manuscriptTitleByKey = new Map(
+    (research.isError ? [] : research.data?.manuscripts ?? []).map(item => [item.key, item.title]),
+  );
+  const rawReviewChoices: Array<{
+    kind: "HUMAN_REVIEW" | "MENTOR_FEEDBACK";
+    id: string;
+    label: string;
+    version?: number | null;
+    actorName?: string;
+    manuscriptTitle?: string;
+    createdAt?: string;
+  }> = [
+    ...(people.isError ? [] : people.data?.feedbackReferences ?? []).map(item => ({
+      kind: item.kind,
+      id: item.id,
+      label: item.label.replace(/\s+/g, " ").trim() || t("Academic feedback"),
+    })),
+    ...(research.isError
+      ? []
+      : research.data?.items.flatMap(record => {
+          if (!record.link || (record.link.kind !== "HUMAN_REVIEW" && record.link.kind !== "MENTOR_FEEDBACK")) return [];
+          const cleanText = (record.description || "").replace(/\s+/g, " ").trim() || record.title?.trim() || t("Academic feedback");
+          const manuscriptTitle = record.manuscriptKeys.map(key => manuscriptTitleByKey.get(key)).find(Boolean);
+          return [{
+            kind: record.link.kind,
+            id: record.link.id,
+            label: cleanText,
+            version: record.artifactVersion,
+            actorName: record.actor?.name,
+            manuscriptTitle,
+            createdAt: record.createdAt,
+          }];
+        }) ?? []),
+  ];
+  const reviewChoices = rawReviewChoices.filter(
+    (item, index, items) => items.findIndex(other => other.id === item.id && other.kind === item.kind) === index,
+  );
+  const normalizedReviewQuery = debouncedSearch.toLocaleLowerCase(isVi ? "vi" : "en");
+  const filteredReviewChoices = normalizedReviewQuery
+    ? reviewChoices.filter(item =>
+        [item.label, item.actorName ?? "", item.manuscriptTitle ?? "", item.version ? `v${item.version}` : ""]
+          .some(value => value.toLocaleLowerCase(isVi ? "vi" : "en").includes(normalizedReviewQuery)),
+      )
+    : reviewChoices;
+  const formatShortDate = (iso?: string) => {
+    if (!iso) return undefined;
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return undefined;
+    return date.toLocaleDateString(isVi ? "vi-VN" : "en-US", { day: "2-digit", month: "2-digit", year: "numeric" });
+  };
+  const compactEvidenceTitle = (text: string) => (text.length > 120 ? `${text.slice(0, 117).trimEnd()}…` : text);
 
   const hasDraft = kind === "EXTERNAL"
     ? Boolean(url.trim() || label.trim() || revision.trim() || scope.trim())
@@ -112,7 +162,7 @@ export function ContributionEvidenceComposer({
     }
     if (kind === "REVIEW" && !research.isError && !people.isError) {
       const choice = reviewChoices.find(item => `${item.kind}:${item.id}` === selected);
-      if (choice) addReference({ kind: choice.kind, id: choice.id }, { title: choice.label ?? t("Academic feedback"), version: "version" in choice && choice.version ? `v${choice.version}` : undefined });
+      if (choice) addReference({ kind: choice.kind, id: choice.id }, { title: compactEvidenceTitle(choice.label || t("Academic feedback")), version: choice.version ? `v${choice.version}` : undefined });
       return;
     }
     if (kind === "MANUSCRIPT" && !research.isError) {
@@ -240,16 +290,72 @@ export function ContributionEvidenceComposer({
       )}
     </>}
 
-    {kind === "REVIEW" && <>
-      {research.isError || people.isError ? <WorkspaceError error={research.error ?? people.error} retry={() => { void research.refetch(); void people.refetch(); }} /> : research.isLoading || people.isLoading ? <WorkspaceLoading /> : <>
-        {reviewChoices.length > 0 ? (
-          <label>{t("Choose feedback evidence")}<select value={selected} onChange={event => { setSelected(event.target.value); setError(""); }}><option value="">{t("Choose feedback evidence")}</option>{reviewChoices.filter((item, index, items) => items.findIndex(other => other.id === item.id && other.kind === item.kind) === index).map(item => <option key={`${item.kind}:${item.id}`} value={`${item.kind}:${item.id}`}>{item.label}</option>)}</select></label>
+    {kind === "REVIEW" && (
+      <div className="space-y-2.5">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <input
+            type="search"
+            aria-label={t("Choose feedback evidence")}
+            maxLength={200}
+            value={search}
+            placeholder={isVi ? "Lọc theo nội dung, người góp ý, bản thảo…" : "Filter by comment, reviewer, manuscript…"}
+            className="w-full pl-8"
+            onChange={event => { setSearch(event.target.value); setError(""); }}
+          />
+        </div>
+        {research.isError || people.isError ? (
+          <WorkspaceError error={research.error ?? people.error} retry={() => { void research.refetch(); void people.refetch(); }} />
+        ) : research.isLoading || people.isLoading ? (
+          <WorkspaceLoading />
+        ) : filteredReviewChoices.length > 0 ? (
+          <div className="max-h-56 overflow-y-auto rounded-lg border border-border bg-background divide-y divide-border/70" role="listbox" aria-label={t("Choose feedback evidence")}>
+            {filteredReviewChoices.map(item => {
+              const value = `${item.kind}:${item.id}`;
+              const isSelected = selected === value;
+              const meta = [
+                item.kind === "MENTOR_FEEDBACK"
+                  ? (isVi ? "Góp ý cố vấn" : "Mentor feedback")
+                  : (isVi ? "Phản biện" : "Peer review"),
+                item.actorName,
+                item.version ? `v${item.version}` : undefined,
+                item.manuscriptTitle,
+                formatShortDate(item.createdAt),
+              ].filter(Boolean).join(" · ");
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  onClick={() => { setSelected(value); setError(""); }}
+                  className={`flex w-full items-start justify-between gap-2 px-3 py-2.5 text-left transition-colors ${
+                    isSelected ? "bg-primary/10 text-primary" : "text-foreground hover:bg-muted/50"
+                  }`}
+                >
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p className={`text-xs leading-snug line-clamp-2 break-words ${isSelected ? "font-medium" : ""}`} title={item.label}>
+                      {item.label}
+                    </p>
+                    <p className="text-[11px] leading-snug text-muted-foreground truncate" title={meta}>
+                      {meta}
+                    </p>
+                  </div>
+                  {isSelected && <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </div>
         ) : (
-          <p className="contribution-field-hint">{t("No permitted feedback on this page.")}</p>
+          <p className="contribution-field-hint">
+            {normalizedReviewQuery
+              ? (isVi ? `Không tìm thấy phản hồi khớp "${debouncedSearch}".` : `No feedback matching "${debouncedSearch}".`)
+              : t("No permitted feedback on this page.")}
+          </p>
         )}
         <WorkspacePager data={research.data} page={page} onPage={setPage} />
-      </>}
-    </>}
+      </div>
+    )}
 
     {kind === "EXTERNAL" && <>
       <div className="grid gap-3 sm:grid-cols-2">

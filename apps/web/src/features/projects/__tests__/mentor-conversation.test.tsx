@@ -305,3 +305,43 @@ it("retries a failed mentor message with the same receipt without losing its dra
   expect(api.comment.mock.calls[1]![2].clientKey).toBe(receipt);
   expect(host.querySelector("textarea")!.value).toBe("");
 });
+
+it("deduplicates re-invited sessions of the same mentor in conversation mode and maps legacy access links", async () => {
+  const basePolicy = data.policies[0]!.policy;
+  api.workspace.mockResolvedValue({
+    projectId: "p",
+    title: "Dự án AI",
+    viewerId: "owner",
+    canManage: true,
+    readOnly: false,
+    policies: [
+      {
+        policy: { ...basePolicy, id: "access-old", relationshipId: "rel-old", revokedAt: "2026-12-06T00:00:00Z", effective: false },
+        mentorId: "an",
+        mentorName: "Giảng viên An",
+        invitationState: "ACCEPTED",
+        shares: [],
+      },
+      {
+        policy: { ...basePolicy, id: "access-active", relationshipId: "rel-new", revokedAt: null, effective: true },
+        mentorId: "an",
+        mentorName: "Giảng viên An",
+        invitationState: "ACCEPTED",
+        shares: [],
+      },
+    ],
+    total: 2,
+    page: 1,
+    pageSize: 20,
+    hasNext: false,
+  });
+
+  await mount(<MentorAccessWorkspace projectId="p" mode="conversation" />, "/projects/p?tab=chat&channel=mentors&mentorAccess=access-old");
+
+  // Single mentor -> no redundant duplicate select dropdown
+  expect(host.querySelector('select[aria-label="Chọn cố vấn để trao đổi"]')).toBeNull();
+  // Redirects cleanly from revoked access-old to active access-active so user can keep chatting
+  expect(host.textContent).toContain("Đang hướng dẫn");
+  expect(host.querySelector("textarea")).not.toBeNull();
+  expect(api.feedback).toHaveBeenCalledWith("p", "access-active", 1, undefined, { section: "messages" }, expect.anything());
+});

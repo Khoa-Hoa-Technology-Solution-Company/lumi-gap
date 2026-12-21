@@ -1,12 +1,12 @@
 import { useRef, useState, type FormEvent } from "react";
-import { contributionCategories, creditRoleMetadata, inferContributionCategoryFromRoles, type ContributionArtifactLink, type ContributionCategoryKey, type ContributionInput, type ContributionParticipation, type CreditRole, type WorkContribution, type WorkspacePerson } from "@trend/shared-types";
+import { creditRoleMetadata, inferContributionCategoryFromRoles, type ContributionArtifactLink, type ContributionCategoryKey, type ContributionInput, type CreditRole, type WorkContribution, type WorkspacePerson } from "@trend/shared-types";
 import { X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import { useI18n } from "@/i18n";
 import { contributionsApi } from "../api/contributions.api";
-import { workspaceApi } from "../api/workspace.api";
 import { useWorkspaceCommand, useWorkspaceResource } from "../hooks/use-workspace";
 import { ContributionEditorPersistence } from "../utils/contribution-editor-persistence";
 import { contributionDate } from "../utils/contribution-date";
@@ -27,9 +27,9 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
   const [title, setTitle] = useState(existing?.title ?? initialWork?.title ?? initialScope?.defaultTitle ?? "");
   const [description, setDescription] = useState(existing?.description ?? initialWork?.description ?? "");
   const [date, setDate] = useState(contributionDate(existing?.workDate ?? initialWork?.workDate));
-  const [source, setSource] = useState<ContributionInput["source"]>(existing?.source === "WORKSPACE" || initialScope || initialWork?.source === "WORKSPACE" ? "WORKSPACE" : "MANUAL");
+  const [source] = useState<ContributionInput["source"]>(existing?.source === "WORKSPACE" || initialScope || initialWork?.source === "WORKSPACE" ? "WORKSPACE" : "MANUAL");
   // A projected activity category is context, not a previously approved declaration category.
-  const [category, setCategory] = useState<ContributionCategoryKey | undefined>(existing?.category ?? (initialWork?.sourceRecord ? undefined : initialWork?.category));
+  const [category] = useState<ContributionCategoryKey | undefined>(existing?.category ?? (initialWork?.sourceRecord ? undefined : initialWork?.category));
   const [dirty, setDirty] = useState(false), [peopleOpen, setPeopleOpen] = useState(false), [personSearch, setPersonSearch] = useState("");
   const [participants, setParticipants] = useState<ContributionInput["participants"]>(existing?.participants.map(person => ({ userId: person.userId, roles: person.roles, participation: person.participation })) ?? initialWork?.participants ?? [{ userId: currentUserId, roles: [] }]);
   const [suggestionsApplied, setSuggestionsApplied] = useState(false);
@@ -37,15 +37,13 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
   const [labels, setLabels] = useState<Record<string, EvidenceLabel>>(() => initialWork?.sourceRecord && initialWork.title ? { [`${initialWork.sourceRecord.kind}:${initialWork.sourceRecord.id}`]: { title: initialWork.title } } : {});
   const [evidence, setEvidence] = useState(existing?.evidence ?? initialWork?.evidence ?? initialScope?.defaultEvidence ?? [initialScope?.filePath, initialScope?.sectionHeading].filter(Boolean).join(" · "));
   const [externalEvidence, setExternalEvidence] = useState(existing?.externalEvidence ?? initialWork?.externalEvidence ?? []);
-  const [outcome, setOutcome] = useState(existing?.outcome ?? initialWork?.outcome ?? ""), [milestoneId, setMilestoneId] = useState(existing?.milestoneId ?? initialWork?.milestoneId ?? "");
+  const [outcome] = useState(existing?.outcome ?? initialWork?.outcome ?? ""), [milestoneId] = useState(existing?.milestoneId ?? initialWork?.milestoneId ?? "");
   const [reason, setReason] = useState(""), [evidenceOpen, setEvidenceOpen] = useState(false), [composerHasDraft, setComposerHasDraft] = useState(false), [noteOpen, setNoteOpen] = useState(() => Boolean((existing?.evidence ?? initialWork?.evidence ?? initialScope?.defaultEvidence ?? "").trim())), [localError, setLocalError] = useState("");
-  const [advanced, setAdvanced] = useState(false);
   const [opening, setOpening] = useState(false);
   const saving = useRef(false);
   const flow = useRef<ContributionEditorPersistence>();
   if (!flow.current) flow.current = new ContributionEditorPersistence({ save: (input, id) => contributionsApi.save(projectId, input, id), detail: id => contributionsApi.detail(projectId, id), submit: (id, version) => contributionsApi.submit(projectId, id, version) }, existing);
   const people = useWorkspaceResource(projectId, "contribution-people", () => contributionsApi.people(projectId));
-  const milestones = useWorkspaceResource(projectId, "contribution-milestones", () => workspaceApi.milestones(projectId), undefined, !mentorView && advanced);
   const sourceRecord = existing?.sourceRecord ?? initialWork?.sourceRecord;
   const allRoles = participants.flatMap(person => person.roles);
   const requiresWritingRoles = Boolean(existing?.writingEvidence && !allRoles.length);
@@ -119,16 +117,61 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
           <section aria-labelledby="contribution-people-heading" className="contribution-editor-section">
             <h3 id="contribution-people-heading">{t("Contributors")}</h3>
             {requiresWritingRoles && <p className="contribution-field-hint">{t("Choose the CRediT roles that describe the work before submitting this writing declaration.")}</p>}
-            <ul className="contribution-selected-people">{participants.map(person => <li key={person.userId}>
-              <div className="contribution-person-heading"><strong>{name(person.userId)}</strong><button type="button" aria-label={`${t("Remove contributor")}: ${name(person.userId)}`} onClick={() => { setParticipants(current => current.filter(item => item.userId !== person.userId)); setDirty(true); }}>×</button></div>
-              <CreditRolePicker compact value={person.roles} disabled={blocked} onChange={roles => { setParticipants(current => current.map(item => item.userId === person.userId ? { ...item, roles, participation: Object.fromEntries(Object.entries(item.participation ?? {}).filter(([role]) => roles.includes(role as CreditRole))) } : item)); setDirty(true); }} />
-            </li>)}</ul>
+            <ul className="contribution-selected-people">{participants.map(person => {
+              const info = roster.get(person.userId);
+              const displayName = name(person.userId);
+              const isSelf = Boolean(info?.isSelf || person.userId === currentUserId);
+              return (
+                <li key={person.userId}>
+                  <div className="contribution-person-heading">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <UserAvatar src={info?.avatarUrl} name={displayName} className="h-7 w-7 shrink-0 rounded-full text-[11px]" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <strong className="truncate">{displayName}</strong>
+                          {isSelf && (
+                            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground">
+                              {language === "vi" ? "Bạn" : "You"}
+                            </span>
+                          )}
+                        </div>
+                        {info?.email && <span className="block truncate text-xs text-muted-foreground">{info.email}</span>}
+                      </div>
+                    </div>
+                    <button type="button" aria-label={`${t("Remove contributor")}: ${displayName}`} onClick={() => { setParticipants(current => current.filter(item => item.userId !== person.userId)); setDirty(true); }}>×</button>
+                  </div>
+                  <CreditRolePicker compact value={person.roles} disabled={blocked} onChange={roles => { setParticipants(current => current.map(item => item.userId === person.userId ? { ...item, roles, participation: Object.fromEntries(Object.entries(item.participation ?? {}).filter(([role]) => roles.includes(role as CreditRole))) } : item)); setDirty(true); }} />
+                </li>
+              );
+            })}</ul>
             {!mentorView && <Button type="button" variant="outline" size="sm" className="contribution-add-person" aria-expanded={peopleOpen} onClick={() => setPeopleOpen(value => !value)}>{t("+ Add contributor")}</Button>}
-            {peopleOpen && !mentorView && !people.isError && <div className="contribution-person-picker"><label>{t("Find a contributor")}<input type="search" value={personSearch} maxLength={120} onChange={event => setPersonSearch(event.target.value)} /></label><div role="group" aria-label={t("Eligible contributors")}>{[...roster.values()].filter(person => !participants.some(selected => selected.userId === person.id) && person.name.toLocaleLowerCase().includes(personSearch.trim().toLocaleLowerCase())).map(person => <button key={person.id} type="button" onClick={() => { setParticipants(current => [...current, { userId: person.id, roles: [] }]); setPeopleOpen(false); setPersonSearch(""); setDirty(true); }}>{person.name}</button>)}</div></div>}
+            {peopleOpen && !mentorView && !people.isError && <div className="contribution-person-picker"><label>{t("Find a contributor")}<input type="search" value={personSearch} maxLength={120} placeholder={language === "vi" ? "Tìm theo tên hoặc email…" : "Search by name or email…"} onChange={event => setPersonSearch(event.target.value)} /></label><div role="group" aria-label={t("Eligible contributors")}>{[...roster.values()].filter(person => {
+              if (participants.some(selected => selected.userId === person.id)) return false;
+              const needle = personSearch.trim().toLocaleLowerCase();
+              if (!needle) return true;
+              return person.name.toLocaleLowerCase().includes(needle) || Boolean(person.email?.toLocaleLowerCase().includes(needle));
+            }).map(person => {
+              const isSelf = Boolean(person.isSelf || person.id === currentUserId);
+              return (
+                <button key={person.id} type="button" className="flex w-full items-center gap-2.5 px-2.5 py-2 text-left hover:bg-muted/60 rounded-md transition-colors" onClick={() => { setParticipants(current => [...current, { userId: person.id, roles: [] }]); setPeopleOpen(false); setPersonSearch(""); setDirty(true); }}>
+                  <UserAvatar src={person.avatarUrl} name={person.name} className="h-7 w-7 shrink-0 rounded-full text-[11px]" />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5">
+                      <span className="truncate font-medium text-foreground">{person.name}</span>
+                      {isSelf && (
+                        <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground">
+                          {language === "vi" ? "Bạn" : "You"}
+                        </span>
+                      )}
+                    </span>
+                    {person.email && <span className="block truncate text-xs text-muted-foreground">{person.email}</span>}
+                  </span>
+                </button>
+              );
+            })}</div></div>}
             {people.isError && <WorkspaceError error={people.error} retry={() => void people.refetch()} />}
             {!suggestionsApplied && suggestedRoles.length > 0 && <div className="contribution-role-suggestions"><p>{t("Suggested roles — confirm before using")}: {suggestedRoles.map(roleName).join(", ")}</p><Button type="button" variant="outline" size="sm" onClick={() => { const actorId = initialWork?.participants?.[0]?.userId ?? currentUserId; setParticipants(current => current.map(person => person.userId === actorId ? { ...person, roles: [...new Set([...person.roles, ...suggestedRoles])] } : person)); setSuggestionsApplied(true); setDirty(true); }}>{t("Use suggested roles")}</Button></div>}
             <p className="contribution-field-hint">{t("CRediT describes types of work, not percentages or authorship eligibility.")}</p>
-            {participants.some(person => person.roles.length) && <details className="contribution-optional"><summary>{t("Participation level (optional)")}</summary>{participants.map(person => person.roles.map(role => <label key={`${person.userId}:${role}`}>{name(person.userId)} · {roleName(role)}<select value={person.participation?.[role] ?? "UNSPECIFIED"} onChange={event => { const level = event.target.value as ContributionParticipation; setParticipants(current => current.map(item => item.userId === person.userId ? { ...item, participation: { ...item.participation, [role]: level } } : item)); }} >{["UNSPECIFIED", "LEAD", "EQUAL", "SUPPORTING"].map(level => <option key={level} value={level}>{t(`recognition.level.${level}`)}</option>)}</select></label>))}</details>}
           </section>
           <section aria-labelledby="contribution-evidence-heading" className="contribution-editor-section">
             <h3 id="contribution-evidence-heading">{t("contributionEditor.evidence")}</h3>
@@ -181,12 +224,18 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
                 </div>
                 <textarea
                   id="contribution-evidence-note"
-                  rows={2}
+                  className="w-full"
+                  rows={3}
                   maxLength={5000}
                   value={evidence}
                   placeholder={t("contributionEditor.textNotePlaceholder")}
                   onChange={event => { setEvidence(event.target.value); setDirty(true); }}
                 />
+                <p className="text-[11px] leading-snug text-muted-foreground">
+                  {language === "vi"
+                    ? "Dùng khi công việc làm ngoài hệ thống hoặc không có đường dẫn. Nội dung sẽ lưu cùng bản khai khi bạn bấm Lưu bản nháp / Gửi xác nhận."
+                    : "Use for work done outside LumiGap or without a link. Saved together with this declaration."}
+                </p>
               </div>
             )}
             {!canSelfRecord && !refs.length && !externalEvidence.length && !evidence.trim() && !existing?.writingEvidence ? (
@@ -194,26 +243,6 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
             ) : (
               <p className="contribution-field-hint">{t("Evidence supports review; choosing work in LumiGap does not verify a declaration.")}</p>
             )}
-            <details className="contribution-optional" onToggle={event => setAdvanced(event.currentTarget.open)}>
-              <summary>{t("Outcome, milestone and additional information (optional)")}</summary>
-              <div className="coord-form-pair">
-                <label>{t("Contribution category")}
-                  <select value={category ?? ""} onChange={event => setCategory(event.target.value ? event.target.value as ContributionCategoryKey : undefined)}>
-                    <option value="">{t("Infer from selected CRediT roles")}</option>
-                    {contributionCategories.map(value => <option key={value} value={value}>{t(CONTRIBUTION_CATEGORY_META[value].title)}</option>)}
-                  </select>
-                </label>
-                <label>{t("Source")}
-                  <select value={source} onChange={event => setSource(event.target.value as ContributionInput["source"])}>
-                    <option value="MANUAL">{t("Offline or external work")}</option>
-                    <option value="WORKSPACE">{t("Work in LumiGap")}</option>
-                  </select>
-                </label>
-              </div>
-              <label>{t("Research outcome")}<textarea maxLength={5000} rows={2} value={outcome} onChange={event => setOutcome(event.target.value)} /></label>
-              {!mentorView && <label>{t("Research milestone")}<select value={milestoneId} onChange={event => setMilestoneId(event.target.value)}><option value="">{t("No milestone selected")}</option>{!milestones.isError && milestones.data?.items.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}
-              {milestones.isError && <WorkspaceError error={milestones.error} retry={() => void milestones.refetch()} />}
-            </details>
           </section>
           {localError && <p role="alert" className="text-sm text-destructive">{localError}</p>}
           {save.isError && <div className="contribution-editor-error"><WorkspaceError error={save.error} />{savedRecordId && <><p>{t(flow.current.record?.status === "DRAFT" ? "A draft is saved. The send result is unconfirmed; retry or inspect the saved record." : "This declaration already exists. Open its saved version before changing it.")}</p><Button type="button" variant="outline" disabled={opening} onClick={() => void openSavedRecord()}>{t("Open saved declaration")}</Button></>}</div>}

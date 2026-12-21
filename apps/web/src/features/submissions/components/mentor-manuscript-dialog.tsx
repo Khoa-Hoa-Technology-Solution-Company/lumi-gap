@@ -242,12 +242,16 @@ function MentorManuscriptForm(props: Props) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const submitting = useRef(false);
   const generation = useRef(0);
+  const preparingRef = useRef(false);
   const autoPrepared = useRef(false);
   const autoPreviewRevision = useRef(true);
   const retry = useRef({ signature: "", key: crypto.randomUUID() });
 
   useEffect(() => () => {
     generation.current++;
+    preparingRef.current = false;
+    autoPrepared.current = false;
+    setPreparing(false);
   }, []);
   const preparedId = prepared?.compilationId;
   useEffect(() => {
@@ -396,7 +400,7 @@ function MentorManuscriptForm(props: Props) {
   const waiting = request && ["REQUESTED", "ACCEPTED", "IN_REVIEW", "RESUBMITTED"].includes(request.status);
   const canChoosePurpose = !waiting && request?.status !== "REVISION_REQUESTED";
   const items = request?.status === "REVISION_REQUESTED" ? request.items : [];
-  const mandatoryItems = items.filter((item) => !(item.optional ?? item.priority?.toUpperCase() === "SUGGESTION"));
+  const mandatoryItems = items.filter((item) => !item.optional && item.priority?.toUpperCase() !== "SUGGESTION");
   const title =
     source === "SNAPSHOT"
       ? manuscript?.title
@@ -441,13 +445,14 @@ function MentorManuscriptForm(props: Props) {
     },
   });
 
-  const busy = preparing || send.isPending;
-  const editingLocked = busy;
+  const sending = send.isPending;
+  const editingLocked = sending;
 
   async function prepare(kind: "pdf" | "sections" = "pdf") {
-    if (preparing || !manuscriptId) return false;
+    if (preparingRef.current || !manuscriptId) return false;
     const previousSnapshotId = sectionSnapshot?.snapshotId;
     const current = ++generation.current;
+    preparingRef.current = true;
     setPreparing(true);
     setError("");
     if (kind === "pdf") {
@@ -504,7 +509,10 @@ function MentorManuscriptForm(props: Props) {
         );
       return false;
     } finally {
-      if (current === generation.current) setPreparing(false);
+      if (current === generation.current) {
+        preparingRef.current = false;
+        setPreparing(false);
+      }
     }
   }
 
@@ -523,7 +531,7 @@ function MentorManuscriptForm(props: Props) {
 
   useEffect(() => {
     if (!autoPreviewRevision.current || !threadSubmissionId || !isRevisionFlow || source !== "SNAPSHOT" ||
-        mode !== "EXCERPT" || previousScope?.mode !== "EXCERPT") return;
+      mode !== "EXCERPT" || previousScope?.mode !== "EXCERPT") return;
     if (sectionExcerpt) {
       if (!manifest || !sectionSnapshot) return;
       autoPreviewRevision.current = false;
@@ -550,6 +558,7 @@ function MentorManuscriptForm(props: Props) {
   function reset() {
     autoPreviewRevision.current = false;
     generation.current++;
+    preparingRef.current = false;
     setPrepared(undefined);
     setSavedManuscript(undefined);
     setValidatedBlob(undefined);
@@ -702,6 +711,7 @@ function MentorManuscriptForm(props: Props) {
 
   const submitDisabled =
     editingLocked ||
+    preparing ||
     pdf.isFetching ||
     !mentorId ||
     Boolean(waiting) ||
@@ -734,7 +744,7 @@ function MentorManuscriptForm(props: Props) {
       .map((item) => ({
         revisionItemId: item.id,
         responseText: responses[item.id]?.trim() ?? "",
-        optional: item.optional ?? item.priority?.toUpperCase() === "SUGGESTION",
+        optional: Boolean(item.optional || item.priority?.toUpperCase() === "SUGGESTION"),
       }))
       .filter((item) => !item.optional || item.responseText.length > 0)
       .map(({ revisionItemId, responseText }) => ({ revisionItemId, responseText }));
@@ -781,11 +791,11 @@ function MentorManuscriptForm(props: Props) {
     <DialogContent
       className="mentor-manuscript-dialog"
       data-no-i18n
-      showClose={!busy}
+      showClose={!sending}
       closeLabel={t("Close")}
       onInteractOutside={(event) => event.preventDefault()}
       onEscapeKeyDown={(event) => {
-        if (busy) event.preventDefault();
+        if (sending) event.preventDefault();
       }}
     >
       <DialogHeader>
@@ -945,10 +955,10 @@ function MentorManuscriptForm(props: Props) {
                     handleSelectedFile(e.dataTransfer.files?.[0]);
                   }}
                   className={`rounded-lg border border-dashed p-3.5 transition-colors ${isDragging
-                      ? "border-primary bg-primary/5"
-                      : fileError
-                        ? "border-destructive/60 bg-destructive/5"
-                        : "border-border bg-muted/15"
+                    ? "border-primary bg-primary/5"
+                    : fileError
+                      ? "border-destructive/60 bg-destructive/5"
+                      : "border-border bg-muted/15"
                     }`}
                 >
                   <input
@@ -1067,7 +1077,7 @@ function MentorManuscriptForm(props: Props) {
             )}
             {source === "SNAPSHOT" && mode !== "FULL" && <>
               {!sectionSnapshot && manuscript && (
-                <Button type="button" variant="outline" size="sm" onClick={() => void prepare("sections")}>
+                <Button type="button" variant="outline" size="sm" disabled={preparing} onClick={() => void prepare("sections")}>
                   {t(preparing ? "Loading manuscript sections…" : "Load manuscript sections")}
                 </Button>
               )}
@@ -1204,8 +1214,8 @@ function MentorManuscriptForm(props: Props) {
                             aria-pressed={selected}
                             onClick={event => togglePage(pageNumber, event.shiftKey)}
                             className={`inline-flex h-8 min-w-8 items-center justify-center rounded-md border px-2 text-xs font-semibold tabular-nums transition-colors ${selected
-                                ? "border-primary bg-primary text-primary-foreground shadow-xs"
-                                : "border-border bg-background text-foreground hover:border-primary/60 hover:bg-primary/5"
+                              ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                              : "border-border bg-background text-foreground hover:border-primary/60 hover:bg-primary/5"
                               }`}
                           >
                             {pageNumber}
@@ -1484,7 +1494,7 @@ function MentorManuscriptForm(props: Props) {
                 </span>
               </legend>
               {items.map((item, idx) => {
-                const isOptional = item.optional ?? item.priority?.toUpperCase() === "SUGGESTION";
+                const isOptional = Boolean(item.optional || item.priority?.toUpperCase() === "SUGGESTION");
                 const value = responses[item.id] ?? "";
                 const missingThis = attemptedSubmit && !isOptional && !value.trim();
                 const fieldId = `revision-response-${item.id}`;
@@ -1629,14 +1639,14 @@ function MentorManuscriptForm(props: Props) {
             <div className="basis-full text-xs text-muted-foreground" role="status">
               {sectionExcerpt && (preparing || savedSnapshot.isFetching) ? t("Loading manuscript sections…")
                 : sectionExcerpt && pdf.isFetching ? t("Building selected sections…")
-                : preparing || isCompiling || pdf.isFetching ? t("Preparing preview…")
-                : context.isFetching ? t("Loading…")
-                : readinessReasons.length > 0 && (
-                  <><span className="font-medium text-foreground">{t("Chưa thể gửi:")} </span>{readinessReasons.join(" · ")}</>
-                )}
+                  : preparing || isCompiling || pdf.isFetching ? t("Preparing preview…")
+                    : context.isFetching ? t("Loading…")
+                      : readinessReasons.length > 0 && (
+                        <><span className="font-medium text-foreground">{t("Chưa thể gửi:")} </span>{readinessReasons.join(" · ")}</>
+                      )}
             </div>
           )}
-          <Button type="button" variant="outline" disabled={busy} onClick={() => props.onOpenChange(false)}>
+          <Button type="button" variant="outline" disabled={sending} onClick={() => { reset(); props.onOpenChange(false); }}>
             {t("Cancel")}
           </Button>
           <Button type="submit" disabled={submitDisabled}>

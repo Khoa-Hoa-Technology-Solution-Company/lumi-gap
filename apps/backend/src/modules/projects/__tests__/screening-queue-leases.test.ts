@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
+import { countLeaseExtensionsFromAudits, MAX_CLAIM_EXTENSIONS } from "../screening-slots.js";
 import {
   screeningClaimSchema,
   screeningReleaseSchema,
@@ -112,5 +113,22 @@ describe("Reviewer Queue, Leases & Discovery Goal Schemas", () => {
     const pastDueAt = new Date(now - 1000);
     const isExpired = pastDueAt.getTime() <= now;
     expect(isExpired).toBe(true);
+  });
+
+  it("caps lease extensions at MAX_CLAIM_EXTENSIONS and resets after a new claim or assignment", () => {
+    expect(MAX_CLAIM_EXTENSIONS).toBe(1);
+    const auditsNewestFirst = [
+      { roundId: "r1", actorId: "u1", type: "LEASE_EXTENDED", details: {} },
+      { roundId: "r1", actorId: "u1", type: "ROUND_CLAIMED", details: {} },
+      { roundId: "r1", actorId: "u1", type: "LEASE_EXTENDED", details: {} },
+    ];
+    expect(countLeaseExtensionsFromAudits(auditsNewestFirst, "r1", "u1")).toBe(1);
+
+    // Fresh claim/assignment after previous extension resets count to 0
+    const resetAfterReclaim = [
+      { roundId: "r1", actorId: "owner", type: "ASSIGNED", details: { reviewerIds: ["u1"] } },
+      { roundId: "r1", actorId: "u1", type: "LEASE_EXTENDED", details: {} },
+    ];
+    expect(countLeaseExtensionsFromAudits(resetAfterReclaim, "r1", "u1")).toBe(0);
   });
 });

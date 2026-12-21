@@ -9,7 +9,7 @@ import { useWorkspaceResource } from "../hooks/use-workspace";
 import { projectSectionHref, WorkspaceError, WorkspaceLoading } from "./workspace-common";
 
 /** Uses the existing work and case permissions for summaries and destinations. */
-export function ContributionIntegrityIssues({ projectId }: { projectId: string }) {
+export function ContributionIntegrityIssues({ projectId, hideWhenClear = false }: { projectId: string; hideWhenClear?: boolean }) {
   const { t, language } = useI18n();
   const isVi = language === "vi";
   const issues = useWorkspaceResource(projectId, "contribution-integrity-issues", async () => {
@@ -28,10 +28,15 @@ export function ContributionIntegrityIssues({ projectId }: { projectId: string }
   const openCases = (cases.data ?? []).filter(item =>
     item.kind !== "DATA_LEAK_INCIDENT" && !["CLOSED", "RESOLVED"].includes(item.status),
   );
-  if (issues.isLoading || cases.isLoading) return <WorkspaceLoading />;
-  if (issues.isError || cases.isError) return <WorkspaceError error={issues.error ?? cases.error} retry={() => { void issues.refetch(); void cases.refetch(); }} />;
+  if (hideWhenClear) {
+    if (issues.isLoading || cases.isLoading || issues.isError || cases.isError) return null;
+  } else {
+    if (issues.isLoading || cases.isLoading) return <WorkspaceLoading />;
+    if (issues.isError || cases.isError) return <WorkspaceError error={issues.error ?? cases.error} retry={() => { void issues.refetch(); void cases.refetch(); }} />;
+  }
 
   const totalOpen = workTotal + openCases.length;
+  if (hideWhenClear && totalOpen === 0) return null;
 
   return (
     <section className="rounded-xl border border-border/80 bg-card overflow-hidden">
@@ -102,7 +107,7 @@ export function ContributionIntegrityIssues({ projectId }: { projectId: string }
                   <p className="text-xs text-muted-foreground">{item.participants.map(person => person.name).join(", ")}</p>
                 </div>
                 <Button asChild size="sm" variant="outline" className="h-8 text-xs shrink-0">
-                  <Link to={projectSectionHref(projectId, "contributions", { contributionTab: "declarations", contributionId: item.id })}>
+                  <Link to={projectSectionHref(projectId, "contributions", { contributionTab: hideWhenClear ? "work" : "integrity", contributionId: item.id })}>
                     {t("View contribution evidence")}
                   </Link>
                 </Button>

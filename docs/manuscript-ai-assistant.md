@@ -6,6 +6,11 @@ The right panel compares the original passage and proposed source. Nothing chang
 until a member accepts, inserts, or replaces the selection. Explain LaTeX also
 uses the latest compilation diagnostics and never offers a source replacement.
 
+**Mở rộng** works on prose that is already written. A selection containing only
+a heading, comments, or LaTeX setup gets guidance without calling the AI
+provider. For an unwritten section, use **Viết tiếp** with a few notes. To
+understand setup commands, use **Giải thích LaTeX**.
+
 ## LaTeX error repair
 
 After a compilation failure, **Nhờ AI sửa lỗi** opens the affected source file
@@ -39,6 +44,10 @@ AI must explain those limits rather than invent a replacement file.
 - LLM access goes through `withUserAi` and `cachedGenerateJSON`; private cache
   keys include the actor, manuscript, full prompt hash, model and personal provider
   namespace. Results are validated before caching. Cache lifetime is one hour.
+  A response that fails format or proposal checks can get one corrected attempt
+  after the worker rechecks the file and request status. This attempt passes the
+  same validation as the first. Rejected text is never applied or sent back to
+  the provider.
 - Existing workspace authorization is checked on request, worker execution,
   completion, polling and cancellation. Archived projects/manuscripts cannot use
   writing assistance. Generic AI-run endpoints cannot read or retry these runs.

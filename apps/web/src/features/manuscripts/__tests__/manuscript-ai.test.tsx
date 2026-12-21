@@ -150,6 +150,21 @@ it("asks for missing context without displaying an invalid-source error or an Ac
   expect(button(host, "New suggestion")).toBeDefined();
   expect(calls.apply).not.toHaveBeenCalled();
 });
+it.each([
+  "There is no paragraph to expand. Select existing prose or use Continue writing with a few notes.",
+  "This selection contains only LaTeX structure. Select a paragraph to expand, or use Explain LaTeX for these commands.",
+])("shows actionable expansion guidance without offering an edit", async explanation => {
+  const { host, run } = await render();
+  const action = host.querySelector<HTMLSelectElement>("select")!;
+  await act(async () => { action.value = "expand"; action.dispatchEvent(new Event("change", { bubbles: true })); });
+  calls.get.mockResolvedValue({ ...run, input: { ...run.input, action: "expand" }, result: { ...run.result, text: "", needsContext: true, explanation } });
+  await act(async () => button(host, "Ask AI").click());
+  for (let i = 0; i < 30 && !host.textContent?.includes(explanation); i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+  expect(host.querySelector('[role="status"]')?.textContent).toBe(explanation);
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(button(host, "Accept suggestion")).toBeUndefined();
+  expect(calls.apply).not.toHaveBeenCalled();
+});
 it("fills an editable outline prompt without automatically spending a second request", async () => {
   const { host, run } = await render();
   const action = host.querySelector<HTMLSelectElement>("select")!;

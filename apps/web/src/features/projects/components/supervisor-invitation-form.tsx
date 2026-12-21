@@ -22,17 +22,21 @@ type Draft = {
   summary: string;
   message: string;
   shareProjectDetails?: boolean;
+  shareTeamProfiles?: boolean;
   signature?: string;
   key?: string;
 };
 
 function draftDossier(draft: Draft): InvitationDossierInput {
+  const shareTeam = draft.shareTeamProfiles !== false;
   return {
     researchSummary: draft.summary,
     ...(draft.shareProjectDetails !== undefined ? {
       shareProjectDetails: draft.shareProjectDetails,
       ...(draft.shareProjectDetails ? { sharedNeedScopeIds: [] } : {}),
     } : {}),
+    shareRepresentativeProfile: shareTeam,
+    shareTeamOverview: shareTeam,
     expectations: { supportAreas: [] },
   };
 }
@@ -57,6 +61,7 @@ function recoverDraft(storageKey: string): Draft | undefined {
       summary: value.summary,
       message: value.message ?? [value.reason, value.additional].filter(v => typeof v === "string" && v.trim()).join("\n\n"),
       ...(typeof value.shareProjectDetails === "boolean" ? { shareProjectDetails: value.shareProjectDetails } : {}),
+      ...(typeof value.shareTeamProfiles === "boolean" ? { shareTeamProfiles: value.shareTeamProfiles } : {}),
       signature: typeof value.signature === "string" ? value.signature : undefined,
       key: typeof value.key === "string" ? value.key : undefined,
     };
@@ -95,6 +100,9 @@ function SupervisorInvitationFormInner({ project, mentor, initialMessage, onClos
           ? {
               summary: content.dossier.researchSummary ?? current.summary,
               ...(typeof content.dossier.shareProjectDetails === "boolean" ? { shareProjectDetails: content.dossier.shareProjectDetails } : {}),
+              ...(typeof content.dossier.shareRepresentativeProfile === "boolean" || typeof content.dossier.shareTeamOverview === "boolean"
+                ? { shareTeamProfiles: Boolean(content.dossier.shareRepresentativeProfile || content.dossier.shareTeamOverview) }
+                : {}),
             }
           : {}),
       }));
@@ -136,10 +144,18 @@ function SupervisorInvitationFormInner({ project, mentor, initialMessage, onClos
   };
   const context = settings.data?.invitationContext;
   const shareProjectDetails = Boolean(context?.details && context.detailsToken && draft.shareProjectDetails !== false);
+  const shareTeamProfiles = draft.shareTeamProfiles !== false;
+  const consentSummary = settings.data?.memberConsentSummary;
+  const eligibleProfileCount = consentSummary
+    ? consentSummary.members.filter(member => member.effectiveVisibleToLecturers).length
+    : undefined;
+  const totalMemberCount = consentSummary?.totalMembers ?? context?.memberCount;
   const dossier: InvitationDossierInput = {
     presentation: "BRIEF",
     researchSummary: draft.summary.trim(),
     ...(shareProjectDetails ? { shareProjectDetails: true, sharedNeedScopeIds: [] } : {}),
+    shareRepresentativeProfile: shareTeamProfiles,
+    shareTeamOverview: shareTeamProfiles,
     sharingConfirmed: true,
     expectations: { supportAreas: [] },
   };
@@ -221,6 +237,27 @@ function SupervisorInvitationFormInner({ project, mentor, initialMessage, onClos
           </label>
           {shareProjectDetails && context.details && <MentorInvitationProjectDetails details={projectOverviewDetails(context.details)} summary={draft.summary} />}
         </section>}
+        <section className="space-y-1.5 border-t pt-4" data-no-i18n>
+          <label className="flex cursor-pointer items-start gap-2.5 text-sm font-medium leading-snug">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+              checked={shareTeamProfiles}
+              disabled={send.isPending}
+              onChange={event => update("shareTeamProfiles", event.target.checked)}
+            />
+            <span>{t("supervisor.includeTeamProfiles")}</span>
+          </label>
+          <p className="pl-6 text-xs leading-5 text-muted-foreground">
+            {eligibleProfileCount !== undefined && totalMemberCount !== undefined
+              ? eligibleProfileCount === 0
+                ? (isVi ? "Chưa có thành viên nào bật chia sẻ hồ sơ công khai." : "No team members currently have shareable academic profiles.")
+                : eligibleProfileCount < totalMemberCount
+                  ? (isVi ? `${eligibleProfileCount}/${totalMemberCount} thành viên đủ điều kiện chia sẻ; thành viên đặt riêng tư vẫn được giữ kín.` : `${eligibleProfileCount}/${totalMemberCount} members can be shared; private profiles stay hidden.`)
+                  : (isVi ? `${eligibleProfileCount}/${totalMemberCount} thành viên sẽ hiển thị kèm liên kết hồ sơ học thuật.` : `${eligibleProfileCount}/${totalMemberCount} members will be shown with links to their academic profiles.`)
+              : (isVi ? "Giảng viên có thể bấm xem hồ sơ học thuật của các thành viên công khai; thành viên đặt riêng tư vẫn được giữ kín." : "Lecturers can open public academic profiles of eligible members; private profiles remain hidden.")}
+          </p>
+        </section>
         <section className="space-y-3 border-t pt-4">
           <MentorAssignmentNotice policy={accessPolicy} />
           {content.ready && <p role="status" className="text-xs text-muted-foreground">{content.status === "saving" ? (isVi ? "Đang lưu nháp…" : "Saving draft…") : content.status === "error" ? (isVi ? "Chưa lưu được bản nháp. Hãy thử lại." : "Draft could not be saved. Please retry.") : content.dirty ? (isVi ? "Có thay đổi chưa lưu" : "Unsaved changes") : content.status === "saved" ? (isVi ? "Đã lưu nháp" : "Draft saved") : (isVi ? "Chưa lưu nháp" : "Draft not saved yet")}</p>}
@@ -260,6 +297,7 @@ function SupervisorInvitationFormInner({ project, mentor, initialMessage, onClos
                 support={previewDossier.expectations.supportAreas}
                 dossier={previewDossier}
                 showTeamPreview
+                showConsentDetails
               />
             </div>
           ) : (

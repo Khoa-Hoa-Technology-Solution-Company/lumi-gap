@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { hasMeaningfulResearchText, type ScreeningChoice, type ScreeningPaperRow, type ScreeningPhase, type ScreeningRescreenReasonCategory, type ScreeningRescreenRestrictionReason, type ScreeningRoundView, type ScreeningSettings, type WorkspacePerson } from "@trend/shared-types";
 import { AssessmentContextFields, initialAssessmentContext, ReviewContextSummary } from "./assessment-context";
 import { Button } from "@/components/ui/button";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { researchApi } from "../api/project-research.api";
@@ -451,6 +452,7 @@ function RoundContentInner({
         people={people}
         readOnly={readOnly}
         roundCount={roundCount}
+        hideInlineHistory={hideInlineHistory}
         onShowHistory={onShowHistory}
         onRescreened={onRescreened}
       />
@@ -712,6 +714,31 @@ function RoundContentInner({
 
         const showReviewForm = !deadlockedUnsubmitted && ((!round.legacyNeedsAudit && round.canReview) || hadReviewAccess || isEditingVote);
 
+        if (round.legacyNeedsAudit && !hadReviewAccess) {
+          return (
+            <div className="space-y-4">
+              {data.isError && <ScreeningError error={data.error} retry={() => void data.refetch()} />}
+              {!round.hiddenReviews && round.reviews.length > 0 && (
+                <section className="space-y-2.5 border-t border-border/70 pt-3">
+                  <h4 className="text-xs font-semibold text-muted-foreground">Phiếu đã ghi ở vòng cũ</h4>
+                  <ul className="screening-team-reviews">
+                    {round.reviews.map(r => (
+                      <li key={r.id}>
+                        <strong>
+                          {round.assignments.find(a => a.id === r.assignmentId)?.name ?? "Thành viên"} ·{" "}
+                          <ScreeningStatusBadge tone={screeningChoiceTone(r.decision)}>{choiceLabels[r.decision]}</ScreeningStatusBadge>
+                        </strong>
+                        {r.exclusionReason && <p>Lý do loại: {r.exclusionReason}</p>}
+                        {r.comment && <p>{r.comment}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </div>
+          );
+        }
+
         return (
           <div className="space-y-5">
             {/* 1. Mode + Short Status (Zero 0/2 or blind noise in Solo mode) */}
@@ -741,7 +768,7 @@ function RoundContentInner({
               {!isSoloMode && !deadlockedUnsubmitted && (
                 <div className="space-y-2" data-screening-section="claim-slot">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                    <span>
+                    <span className="inline-flex flex-wrap items-center gap-x-1 gap-y-1">
                       {myAssignment
                         ? myAssignment.completed
                           ? round.finalDecision
@@ -749,9 +776,31 @@ function RoundContentInner({
                             : "Bạn đã gửi phiếu · Đang chờ reviewer còn lại"
                           : myAssignment.dueAt
                             ? myAssignment.overdue && myAssignment.graceEndsAt
-                              ? `Bạn đang đánh giá · Quá hạn (tự trả về hàng đợi sau ${new Date(myAssignment.graceEndsAt).toLocaleString("vi-VN")})`
-                              : `Bạn đang đánh giá · Hạn ${new Date(myAssignment.dueAt).toLocaleDateString("vi-VN")}`
-                            : "Bạn đang đánh giá tài liệu này"
+                              ? <>
+                                <span>Bạn đang đánh giá ·</span>
+                                <span className="font-medium text-rose-700 dark:text-rose-400">Quá hạn</span>
+                                <span>(tự trả về hàng đợi sau</span>
+                                <time
+                                  dateTime={myAssignment.graceEndsAt}
+                                  className="inline-flex items-center rounded bg-rose-500/12 px-1.5 py-0.5 font-medium tabular-nums text-rose-800 dark:bg-rose-400/15 dark:text-rose-300"
+                                >
+                                  {new Date(myAssignment.graceEndsAt).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" })}
+                                </time>
+                                <span>)</span>
+                              </>
+                              : <>
+                                <span>Bạn đang đánh giá · Hạn</span>
+                                <time
+                                  dateTime={myAssignment.dueAt}
+                                  className="inline-flex items-center rounded bg-amber-500/12 px-1.5 py-0.5 font-medium tabular-nums text-amber-800 dark:bg-amber-400/15 dark:text-amber-300"
+                                >
+                                  {new Date(myAssignment.dueAt).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" })}
+                                </time>
+                                {myAssignment.canExtend === false && (
+                                  <span>· Đã gia hạn {myAssignment.extensionCount ?? 1}/{myAssignment.maxExtensions ?? 1}</span>
+                                )}
+                              </>
+                            : "Bạn đang đánh giá · Không giới hạn thời gian"
                         : round.finalDecision
                           ? "Vòng đánh giá đã hoàn tất"
                           : round.canClaim && !readOnly
@@ -766,7 +815,7 @@ function RoundContentInner({
                                     ? "Chế độ chỉ xem"
                                     : "Bạn chưa giữ suất đánh giá."}
                     </span>
-                    {!round.finalDecision && !readOnly && round.active && !round.unblindedAt && myAssignment && myAssignment.active && !myAssignment.completed && myAssignment.dueAt && (
+                    {!round.finalDecision && !readOnly && round.active && !round.unblindedAt && myAssignment && myAssignment.active && !myAssignment.completed && myAssignment.dueAt && myAssignment.canExtend !== false && (
                       <Button
                         type="button"
                         size="sm"
@@ -814,12 +863,26 @@ function RoundContentInner({
                   </div>
                   <ScreeningError error={claimCommand.error} />
                   {round.assignments.length > 0 && (
-                    <ul className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground" aria-label="Reviewer được phân công">
+                    <ul className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground" aria-label="Reviewer được phân công">
                       {round.assignments.map(a => (
-                        <li key={a.id} className="inline-flex items-center gap-1">
+                        <li key={a.id} className="inline-flex items-center gap-1.5">
+                          <UserAvatar
+                            src={a.avatarUrl ?? people.find(p => p.id === a.reviewerId)?.avatarUrl}
+                            name={a.name}
+                            className="h-5 w-5 shrink-0 rounded-full text-[10px]"
+                          />
                           <span className="font-medium text-foreground">{a.name}{a.id === round.myAssignmentId ? " (Bạn)" : ""}</span>
-                          <span className="screening-tone screening-status-text" data-tone={a.completed ? "success" : a.overdue ? "warning" : "neutral"}>
-                            · {a.completed ? "Đã gửi" : a.overdue ? "Quá hạn" : "Đang chờ"}
+                          <span
+                            className={`inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium leading-none ring-1 ring-inset ${
+                              a.completed
+                                ? "bg-emerald-500/12 text-emerald-700 ring-emerald-500/20 dark:bg-emerald-400/15 dark:text-emerald-300 dark:ring-emerald-400/25"
+                                : a.overdue
+                                  ? "bg-rose-500/12 text-rose-700 ring-rose-500/20 dark:bg-rose-400/15 dark:text-rose-300 dark:ring-rose-400/25"
+                                  : "bg-amber-500/12 text-amber-800 ring-amber-500/20 dark:bg-amber-400/15 dark:text-amber-300 dark:ring-amber-400/25"
+                            }`}
+                            data-tone={a.completed ? "success" : a.overdue ? "warning" : "neutral"}
+                          >
+                            {a.completed ? "Đã gửi" : a.overdue ? "Quá hạn" : "Đang chờ"}
                           </span>
                         </li>
                       ))}
@@ -1006,21 +1069,29 @@ function RoundContentInner({
               <section className="pt-4 border-t border-border/70 space-y-2.5">
                 <h4 className="text-sm font-semibold text-foreground">Phiếu nhóm</h4>
                 <ul className="screening-team-reviews">
-                  {round.reviews.map(r => (
-                    <li key={r.id} aria-label={r.assignmentId === round.myAssignmentId ? "Phiếu của bạn" : undefined}>
-                      <strong>
-                        {round.assignments.find(a => a.id === r.assignmentId)?.name ?? "Thành viên"}
-                        {r.assignmentId === round.myAssignmentId && <span className="ml-1.5 text-xs font-normal text-muted-foreground">(Bạn)</span>}
-                        {" · "}
-                        {choiceLabels[r.decision]}
-                      </strong>
-                      {r.exclusionReason && <p>{r.exclusionReason}</p>}
-                      {r.comment && <p>{r.comment}</p>}
-                      <ReviewContextSummary review={r} />
-                      <small>Phiên bản {r.revision} · {new Date(r.submittedAt).toLocaleString("vi-VN")}</small>
-                      {round.consensus && <ReviewVersionHistory round={round} assignmentId={r.assignmentId} beforeRevision={r.revision} />}
-                    </li>
-                  ))}
+                  {round.reviews.map(r => {
+                    const reviewerAssignment = round.assignments.find(a => a.id === r.assignmentId);
+                    const reviewerName = reviewerAssignment?.name ?? "Thành viên";
+                    const reviewerAvatar = reviewerAssignment?.avatarUrl ?? people.find(p => p.id === r.reviewerId)?.avatarUrl;
+                    return (
+                      <li key={r.id} aria-label={r.assignmentId === round.myAssignmentId ? "Phiếu của bạn" : undefined}>
+                        <strong className="inline-flex flex-wrap items-center gap-1.5">
+                          <UserAvatar src={reviewerAvatar} name={reviewerName} className="h-5 w-5 shrink-0 rounded-full text-[10px]" />
+                          <span>
+                            {reviewerName}
+                            {r.assignmentId === round.myAssignmentId && <span className="ml-1.5 text-xs font-normal text-muted-foreground">(Bạn)</span>}
+                            {" · "}
+                            {choiceLabels[r.decision]}
+                          </span>
+                        </strong>
+                        {r.exclusionReason && <p>{r.exclusionReason}</p>}
+                        {r.comment && <p>{r.comment}</p>}
+                        <ReviewContextSummary review={r} />
+                        <small>Phiên bản {r.revision} · {new Date(r.submittedAt).toLocaleString("vi-VN")}</small>
+                        {round.consensus && <ReviewVersionHistory round={round} assignmentId={r.assignmentId} beforeRevision={r.revision} />}
+                      </li>
+                    );
+                  })}
                 </ul>
               </section>
             )}
@@ -1101,11 +1172,12 @@ function RoundContentInner({
   );
 }
 
-function ClosedUnresolvedRound({ projectId, round, paper, people, readOnly, roundCount = 1, onShowHistory, onRescreened }: { projectId: string; round: ScreeningRoundView; paper?: ScreeningPaperRow; people: WorkspacePerson[]; readOnly: boolean; roundCount?: number; onShowHistory?: () => void; onRescreened?: () => void }) {
-  const isTeamScreening = round.settings?.workflowKind === "TEAM_SCREENING";
-  const roundHeaderLabel = isTeamScreening
-    ? (round.number > 1 ? `Đánh giá mức độ phù hợp (Lần ${round.number})` : "Đánh giá mức độ phù hợp")
-    : `Vòng ${round.number} · ${round.phase === "FULL_TEXT" ? "Toàn văn" : "Tiêu đề và tóm tắt"}`;
+function ClosedUnresolvedRound({ projectId, round, paper, people, readOnly, roundCount = 1, hideInlineHistory = false, onShowHistory, onRescreened }: { projectId: string; round: ScreeningRoundView; paper?: ScreeningPaperRow; people: WorkspacePerson[]; readOnly: boolean; roundCount?: number; hideInlineHistory?: boolean; onShowHistory?: () => void; onRescreened?: () => void }) {
+  const isSystematicMode = round.settings?.workflowKind === "SYSTEMATIC_REVIEW" || round.settings?.screeningMode === "TWO_STAGE";
+  const modeTitle = isSystematicMode
+    ? `Tổng quan hệ thống · ${round.phase === "FULL_TEXT" ? "Toàn văn" : "Tiêu đề & Tóm tắt"}`
+    : `Đánh giá độc lập${round.phase === "FULL_TEXT" ? " · Toàn văn" : ""}`;
+  const roundHeaderLabel = round.number > 1 ? `${modeTitle} · Vòng ${round.number}` : modeTitle;
 
   const closureDetails = round.closureDetails;
   const reasonLabel = closureDetails?.reason === "DEADLINE_EXPIRED"
@@ -1125,18 +1197,25 @@ function ClosedUnresolvedRound({ projectId, round, paper, people, readOnly, roun
 
   return (
     <div className="space-y-4" data-screening-section="closed-unresolved">
-      <div className="screening-resolution-round-heading flex items-center justify-between">
-        <h4 className="text-sm font-semibold">{roundHeaderLabel}</h4>
-        <ScreeningStatus status={round.status} round={round} />
-      </div>
+      <header className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border/70">
+        <span className="text-[13px] font-semibold text-foreground">{roundHeaderLabel}</span>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="text-xs font-medium tabular-nums text-muted-foreground">
+            {round.completed}/{round.settings.requiredReviewers} đã đánh giá
+          </span>
+          <ScreeningStatus status={round.status} round={round} />
+        </div>
+      </header>
 
-      <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-2 text-xs">
+      <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-3.5 space-y-2 text-xs">
         <div className="flex items-center gap-2 font-semibold text-amber-900 dark:text-amber-200">
-          <AlertTriangle size={16} className="text-amber-600 dark:text-amber-400 shrink-0" />
-          <span className="text-sm">Đã đóng — Không đạt đồng thuận</span>
+          <AlertTriangle size={15} className="text-amber-600 dark:text-amber-400 shrink-0" />
+          <span className="text-[13px]">Kết quả: Không đạt đồng thuận</span>
         </div>
         <p className="text-muted-foreground leading-relaxed">
-          {closureDetails?.actorType === "REVIEWERS" ? "Hai reviewer đã xác nhận không đạt kết luận chung. Bài không được đưa vào tập nghiên cứu được chọn theo chính sách của nhóm." : "Vòng lịch sử đã đóng không đạt đồng thuận. Xem nhật ký để kiểm tra cách kết thúc; chưa có bản ghi xác nhận của cả hai reviewer theo quy trình mới."}
+          {closureDetails?.actorType === "REVIEWERS"
+            ? "Hai reviewer đã xác nhận không đạt kết luận chung. Bài không được đưa vào tập nghiên cứu được chọn theo chính sách của nhóm. "
+            : "Vòng lịch sử đã đóng không đạt đồng thuận. Xem nhật ký để kiểm tra cách kết thúc; chưa có bản ghi xác nhận của cả hai reviewer theo quy trình mới. "}
           Kết quả này <strong>không</strong> đồng nghĩa với việc bài báo bị loại vì không đạt tiêu chí khoa học.
         </p>
         <div className="pt-2 border-t border-amber-500/20 text-[11px] text-muted-foreground space-y-1">
@@ -1151,16 +1230,25 @@ function ClosedUnresolvedRound({ projectId, round, paper, people, readOnly, roun
       </div>
 
       {/* Two independent ballots preserved */}
-      <div className="space-y-2 pt-1">
+      <div className="space-y-2">
         <h5 className="text-xs font-semibold text-muted-foreground">Hai phiếu đánh giá độc lập ban đầu (bảo lưu)</h5>
         <div className="space-y-2">
           {round.reviews.map(current => ({ ...current, ...round.reviewHistory?.find(h => h.assignmentId === current.assignmentId && h.revision === 1) })).map(r => {
-            const reviewerName = round.assignments.find(a => a.id === r.assignmentId)?.name ?? "Reviewer";
+            const reviewerAssignment = round.assignments.find(a => a.id === r.assignmentId);
+            const reviewerName = reviewerAssignment?.name ?? "Reviewer";
+            const reviewerAvatar = reviewerAssignment?.avatarUrl ?? people.find(p => p.id === r.reviewerId)?.avatarUrl;
+            const isOwn = r.assignmentId === round.myAssignmentId;
             return (
               <div key={r.id} className="p-3 rounded-lg border text-xs bg-[hsl(var(--content-bg))] space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <strong>{reviewerName}</strong>
-                  <ScreeningStatusBadge tone={screeningChoiceTone(r.decision)}>{choiceLabels[r.decision]}</ScreeningStatusBadge>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <UserAvatar src={reviewerAvatar} name={reviewerName} className="h-6 w-6 shrink-0 rounded-full text-[10px]" />
+                    <strong className="truncate text-foreground">
+                      {reviewerName}
+                      {isOwn && <span className="ml-1 font-normal text-muted-foreground">(Bạn)</span>}
+                    </strong>
+                  </div>
+                  <ScreeningStatusBadge className="shrink-0" tone={screeningChoiceTone(r.decision)}>{choiceLabels[r.decision]}</ScreeningStatusBadge>
                 </div>
                 {r.exclusionReason && <p className="text-rose-700 dark:text-rose-400"><strong>Lý do loại:</strong> {r.exclusionReason}</p>}
                 {r.comment && <p className="text-muted-foreground italic">{r.comment}</p>}
@@ -1172,14 +1260,16 @@ function ClosedUnresolvedRound({ projectId, round, paper, people, readOnly, roun
         </div>
       </div>
 
-      {/* Discussion history */}
-      <div className="pt-2">
-        <h5 className="text-xs font-semibold text-muted-foreground mb-2">Lịch sử trao đổi và sự kiện</h5>
-        <RoundHistory projectId={projectId} round={round} people={people} readOnly={true} />
-      </div>
+      {/* Discussion history (only inline when outside ReadingPaperModal where the footer Lịch sử button lives) */}
+      {!hideInlineHistory && (
+        <div className="pt-2">
+          <h5 className="text-xs font-semibold text-muted-foreground mb-2">Lịch sử trao đổi và sự kiện</h5>
+          <RoundHistory projectId={projectId} round={round} people={people} readOnly={true} />
+        </div>
+      )}
 
       <div className="rescreen-result-actions">
-        {onShowHistory && (
+        {onShowHistory && !hideInlineHistory && (
           <Button type="button" variant="ghost" size="sm" className="text-xs gap-1.5" onClick={onShowHistory}>
             <History size={13} aria-hidden="true" />
             Lịch sử đánh giá{roundCount > 1 ? ` (${roundCount})` : ""}

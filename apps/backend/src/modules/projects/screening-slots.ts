@@ -8,6 +8,74 @@ import { screeningPeople } from "./screening-assignments.js";
 export const CLAIM_HOURS = 24; // Standard queue lease window (24h).
 export const CLAIM_GRACE_HOURS = 12; // Grace window after dueAt before auto-release back to queue (total 36h).
 export const MAX_ACTIVE_QUEUE_CLAIMS = 5; // Max simultaneous unfinished timed queue claims per reviewer per project.
+export const MAX_CLAIM_EXTENSIONS = 1; // Max +24h extensions per active timed lease/assignment.
+
+type LeaseAuditRow = { roundId: string | null; actorId: string; type: string; details: unknown };
+
+/**
+ * Counts how many LEASE_EXTENDED audits occurred since the reviewer's most recent
+ * claim/assignment/release/expiry boundary for each round.
+ */
+export function countLeaseExtensionsFromAudits(
+  audits: LeaseAuditRow[],
+  roundId: string,
+  reviewerId: string
+): number {
+  let count = 0;
+  for (const audit of audits) {
+    if (audit.roundId !== roundId) continue;
+    if (audit.type === "LEASE_EXTENDED" && audit.actorId === reviewerId) {
+      count++;
+      continue;
+    }
+    if ((audit.type === "ROUND_CLAIMED" || audit.type === "NEXT_ROUND_CLAIMED" || audit.type === "ROUND_RELEASED") && audit.actorId === reviewerId) {
+      break;
+    }
+    const details = (audit.details ?? null) as Record<string, unknown> | null;
+    if (audit.type === "CLAIM_EXPIRED" && details?.reviewerId === reviewerId) {
+      break;
+    }
+    if (audit.type === "ASSIGNED" && Array.isArray(details?.reviewerIds) && details.reviewerIds.includes(reviewerId)) {
+      break;
+    }
+  }
+  return count;
+}
+
+export async function countClaimExtensionsByRound(
+  c: WorkspaceContext,
+  roundIds: string[],
+  reviewerIds: string[]
+): Promise<Map<string, number>> {
+  const uniqueRounds = [...new Set(roundIds)];
+  const uniqueReviewers = [...new Set(reviewerIds)];
+  const result = new Map<string, number>();
+  if (!uniqueRounds.length || !uniqueReviewers.length) return result;
+  const audits = await c.tx.screeningAudit.findMany({
+    where: {
+      projectId: c.project.id,
+      roundId: { in: uniqueRounds },
+      type: { in: ["LEASE_EXTENDED", "ROUND_CLAIMED", "NEXT_ROUND_CLAIMED", "ROUND_RELEASED", "CLAIM_EXPIRED", "ASSIGNED"] },
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { roundId: true, actorId: true, type: true, details: true },
+  });
+  for (const roundId of uniqueRounds) {
+    for (const reviewerId of uniqueReviewers) {
+      result.set(`${roundId}:${reviewerId}`, countLeaseExtensionsFromAudits(audits, roundId, reviewerId));
+    }
+  }
+  return result;
+}
+
+export async function countClaimExtensions(
+  c: WorkspaceContext,
+  roundId: string,
+  reviewerId = c.actorId
+): Promise<number> {
+  const counts = await countClaimExtensionsByRound(c, [roundId], [reviewerId]);
+  return counts.get(`${roundId}:${reviewerId}`) ?? 0;
+}
 
 export function claimGraceEndsAt(dueAt: Date | null | undefined): Date | null {
   return dueAt ? new Date(dueAt.getTime() + CLAIM_GRACE_HOURS * 3600000) : null;

@@ -58,14 +58,16 @@ it("uses real submitted counts, ordered metadata and exact round navigation for 
   await act(async () => { await client.invalidateQueries(); }); await settle();
   expect(container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('1');
 });
-it("omits unfinished ballots from completed work without disclosing the peer's choice or a final outcome", async () => {
+it("lists submitted ballots awaiting a second reviewer under Reviewed without disclosing the peer's choice or a final outcome", async () => {
   data.myEvaluations = [ballot]; data.workPapers = [{ ...card, completed: 1, hiddenReviews: true, reviews: [{ reviewerId: 'b', name: 'Private peer', decision: 'EXCLUDE' }] }];
   await render(); await reviewed();
-  expect(container.querySelector('article')).toBeNull();
-  expect(container.querySelectorAll('[role="tab"]')[1]?.textContent).toBe('Đã đánh giá0');
-  expect(container.textContent).toContain('Chưa có bài đã đánh giá xong');
+  expect(container.querySelectorAll('article')).toHaveLength(1);
+  expect(container.querySelectorAll('[role="tab"]')[1]?.textContent).toBe('Đã đánh giá1');
+  expect(container.textContent).toContain('Chờ đánh giá thứ hai');
   expect(container.textContent).not.toContain('Private peer');
   expect(container.textContent).not.toContain('Đã chọn cho phân tích');
+  await act(async () => button('Xem lại bài').click());
+  expect(openPaper).toHaveBeenCalledWith('paper', { roundId: 'round', section: 'review' });
 });
 it("shows two public choices on disagreements and opens the discussion section", async () => {
   data.myEvaluations = [{ ...ballot, groupStatus: 'CONFLICT' }];
@@ -119,7 +121,8 @@ it("does not infer clarification color from hidden peer ballots", async () => {
   expect(container.querySelector('.screening-paper-card-status')?.getAttribute('data-tone')).not.toBe('warning');
   expect(container.textContent).not.toContain('Hidden B');
   await reviewed();
-  expect(container.querySelector('article')).toBeNull();
+  expect(container.querySelectorAll('article')).toHaveLength(1);
+  expect(container.querySelector('.screening-paper-card-status')?.getAttribute('data-tone')).toBe('neutral');
   expect(container.textContent).not.toContain('Hidden B');
 });
 it.each([

@@ -70,7 +70,7 @@ export interface ScreeningWorkPaper {
   publicationYear: number | null; journalName: string | null;
   roundNumber: number; phase: ScreeningPhase; status: ScreeningState;
   completed: number; required: number; hiddenReviews: boolean;
-  reviews: Array<{ reviewerId: string; name: string; decision: ScreeningChoice }>;
+  reviews: Array<{ reviewerId: string; name: string; avatarUrl?: string; isSelf?: boolean; decision: ScreeningChoice }>;
   acceptedForAnalysis: boolean; resolutionType: ScreeningResolutionType | null;
   groupReason: string | null;
 }
@@ -238,8 +238,9 @@ export interface ScreeningReview {
   researchQuestions?: Array<{ id: string; text: string }>;
 }
 export interface ScreeningAssignment {
-  id: string; reviewerId: string; name: string; revision: number; completed: boolean; active: boolean;
+  id: string; reviewerId: string; name: string; avatarUrl?: string; revision: number; completed: boolean; active: boolean;
   dueAt: string | null; graceEndsAt?: string | null; overdue: boolean;
+  extensionCount?: number; maxExtensions?: number; canExtend?: boolean;
 }
 export type ScreeningClosureReason = "NO_CONSENSUS" | "NO_RESPONSE" | "INSUFFICIENT_INFORMATION" | "DEADLINE_EXPIRED";
 
@@ -525,7 +526,7 @@ export interface ScreeningAiResult {
   evidence: { field: "title" | "abstract"; quote: string }[]; missingInformation: string[];
 }
 export interface ScreeningAiView { id: string; status: "QUEUED" | "COMPLETED" | "FAILED"; createdAt: string; generatedAt: string | null; result: ScreeningAiResult | null }
-export interface ScreeningAuditView { id: string; type: string; actorId: string; actorName?: string; createdAt: string; details: Record<string, unknown> | null }
+export interface ScreeningAuditView { id: string; type: string; actorId: string; actorName?: string; actorAvatarUrl?: string; createdAt: string; details: Record<string, unknown> | null }
 
 /** Invalidation only: clients refetch content through authorized screening APIs. */
 export interface ScreeningLiveEvent {

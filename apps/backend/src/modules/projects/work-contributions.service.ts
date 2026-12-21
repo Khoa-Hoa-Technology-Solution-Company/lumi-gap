@@ -89,6 +89,29 @@ export async function resolveContributionArtifactRefs(
         else if (link.kind === "MANUSCRIPT_SNAPSHOT") { const snapshot = await context.tx.manuscriptSnapshot.findUnique({ where: { id: link.id }, select: { label: true, sourceVersion: true } }); label = snapshot ? `${snapshot.label} · v${snapshot.sourceVersion}` : null; }
         else if (link.kind === "SUBMISSION") label = (await context.tx.submission.findUnique({ where: { id: link.id }, select: { title: true } }))?.title ?? null;
         else if (link.kind === "SUBMISSION_REVISION") { const revision = await context.tx.submissionRevision.findUnique({ where: { id: link.id }, select: { revisionNumber: true } }); label = revision ? `v${revision.revisionNumber}` : null; }
+        else if (link.kind === "HUMAN_REVIEW") {
+          const review = await context.tx.humanReview.findUnique({
+            where: { id: link.id },
+            select: { overallComment: true, keyConcerns: true, roundNumber: true, submissionId: true, revisionId: true },
+          });
+          if (review) {
+            const snippet = (review.overallComment || review.keyConcerns || "").replace(/\s+/g, " ").trim();
+            if (snippet) {
+              label = snippet.length > 90 ? `${snippet.slice(0, 87).trimEnd()}…` : snippet;
+            } else {
+              const [sub, rev] = await Promise.all([
+                context.tx.submission.findUnique({ where: { id: review.submissionId }, select: { title: true } }),
+                context.tx.submissionRevision.findUnique({ where: { id: review.revisionId }, select: { revisionNumber: true } }),
+              ]);
+              label = [sub?.title, rev ? `v${rev.revisionNumber}` : `Round ${review.roundNumber}`].filter(Boolean).join(" · ") || null;
+            }
+          }
+        } else if (link.kind === "MENTOR_FEEDBACK") {
+          const feedback = await context.tx.mentorFeedback.findUnique({ where: { id: link.id }, select: { body: true } });
+          const rawText = feedback?.body ?? (await context.tx.projectDiscussion.findUnique({ where: { id: link.id }, select: { title: true, body: true } }).then(d => d?.title?.trim() || d?.body || "")) ?? "";
+          const snippet = rawText.replace(/\s+/g, " ").trim();
+          label = snippet ? (snippet.length > 90 ? `${snippet.slice(0, 87).trimEnd()}…` : snippet) : null;
+        }
       }
     } catch {
       available = false;
@@ -351,7 +374,7 @@ export const workContributionsService = {
   async overview(projectId: string, actorId: string): Promise<ContributionOverview> {
     return withResearchContributions(projectId, actorId, async context => {
       const own = context.role ? undefined : await context.tx.contributionParticipant.findMany({ where: { userId: context.actorId }, select: { proposalId: true } });
-      const rows = await context.tx.projectContributionProposal.findMany({ where: { projectId: context.project.id, status: { not: "DRAFT" }, ...(own ? { id: { in: own.map(p => p.proposalId) } } : {}) }, select: { id: true, status: true, version: true, proposedById: true, contributorId: true, roles: true, evidenceRefs: true } });
+      const rows = await context.tx.projectContributionProposal.findMany({ where: { projectId: context.project.id, status: { notIn: ["DRAFT", "DISPUTED", "NEEDS_CHANGES"] }, ...(own ? { id: { in: own.map(p => p.proposalId) } } : {}) }, select: { id: true, status: true, version: true, proposedById: true, contributorId: true, roles: true, evidenceRefs: true } });
       const participants = await context.tx.contributionParticipant.findMany({ where: { proposalId: { in: rows.map(r => r.id) } } });
       const reviews = await context.tx.contributionReview.findMany({ where: { proposalId: { in: rows.map(r => r.id) }, decision: "ACCEPT" } });
       const people = await workspacePeople(context.tx, [...participants.map(p => p.userId), ...rows.map(r => r.contributorId)], context.actorId);
@@ -375,7 +398,17 @@ export const workContributionsService = {
       const members = context.role ? await context.tx.projectMember.findMany({ where: { projectId: context.project.id }, select: { userId: true, status: true } }) : [];
       const mentors = context.role ? await context.tx.mentorRelationship.findMany({ where: { projectId: context.project.id, status: "ACTIVE" }, select: { mentorUserId: true } }) : [];
       const feedback = !context.role ? await context.tx.mentorFeedback.findMany({ where: { projectId: context.project.id, authorId: context.actorId }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, body: true } }) : [];
-      return { items: [...(await workspacePeople(context.tx, [context.actorId, context.project.ownerId, ...members.map(m => m.userId), ...mentors.map(m => m.mentorUserId)])).values()], feedbackReferences: feedback.map(item => ({ kind: "MENTOR_FEEDBACK" as const, id: item.id, label: item.body.slice(0, 120) })), canSelfRecord: Boolean(context.role && context.actorId === context.project.ownerId && members.every(member => member.status !== "ACTIVE" || member.userId === context.actorId)) };
+      const ids = [context.actorId, context.project.ownerId, ...members.map(m => m.userId), ...mentors.map(m => m.mentorUserId)];
+      const basePeople = [...(await workspacePeople(context.tx, ids, context.actorId)).values()];
+      const emails = context.role && basePeople.length
+        ? new Map((await context.tx.user.findMany({ where: { id: { in: basePeople.map(p => p.id) } }, select: { id: true, email: true } })).map(row => [row.id, row.email]))
+        : new Map<string, string>();
+      const items = basePeople.map(person => ({
+        ...person,
+        ...(person.id === context.actorId ? { isSelf: true } : {}),
+        ...(emails.get(person.id) ? { email: emails.get(person.id) } : {}),
+      }));
+      return { items, feedbackReferences: feedback.map(item => ({ kind: "MENTOR_FEEDBACK" as const, id: item.id, label: item.body.slice(0, 120) })), canSelfRecord: Boolean(context.role && context.actorId === context.project.ownerId && members.every(member => member.status !== "ACTIVE" || member.userId === context.actorId)) };
     });
   },
   async list(projectId: string, actorId: string, query: z.infer<typeof contributionsPageSchema>) {

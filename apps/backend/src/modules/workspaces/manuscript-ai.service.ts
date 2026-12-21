@@ -14,15 +14,17 @@ import { markAiRunStarted, completeAiRun, failAiRun } from "../ai-jobs/ai-run.se
 import { manuscriptService } from "./manuscript.service.js";
 import { sourceText } from "./manuscript-source.js";
 import { manuscriptAiSchema } from "./dto/manuscript-ai.schema.js";
-import { continuationQuestion, continuationText, manuscriptAiOperations, manuscriptAiSystem, validateManuscriptProposal } from "./manuscript-ai-policy.js";
+import { continuationQuestion, continuationText, expansionQuestion, manuscriptAiOperations, manuscriptAiSystem, validateManuscriptProposal } from "./manuscript-ai-policy.js";
 
 export const MANUSCRIPT_AI_JOB = "manuscript_writing";
 const outputSchema = z.object({
   text: z.string().max(16000), explanation: z.string().trim().min(1).max(3000),
   needsContext: z.boolean().optional(),
-  citations: z.array(z.object({ paperId: z.string().uuid(), reason: z.string().max(700), supportQuote: z.string().trim().min(20).max(1000).optional() }).strict()).max(8),
+  citations: z.array(z.object({
+    paperId: z.string().uuid(), reason: z.string().max(700),
+    supportQuote: z.preprocess(value => value === null || (typeof value === "string" && !value.trim()) ? undefined : value, z.string().trim().min(20).max(1000).optional()),
+  }).strict()).max(8),
 }).strict();
-type Output = z.infer<typeof outputSchema>;
 
 // Native structured output helps prevent malformed LaTeX JSON. All responses still pass the full local policy.
 const responseJsonSchema = {
@@ -48,10 +50,10 @@ function writingFailure(error: unknown) {
     return { code: "CONTEXT_CHANGED", message: "The research context changed. Check your selected sources and try again." };
   }
   if (error instanceof AppError && error.statusCode === 400) {
-    return { code: "UNSAFE_PROPOSAL", message: "The suggestion did not pass source or evidence checks. Add details or select a shorter passage." };
+    return { code: "UNSAFE_PROPOSAL", message: "The suggestion could not preserve the LaTeX or evidence. Your source is unchanged. Select the paragraph itself or add more context." };
   }
   if (error instanceof z.ZodError || (error instanceof Error && ["LlmContentError", "LlmTruncationError"].includes(error.name))) {
-    return { code: "INVALID_OUTPUT", message: "AI returned an incomplete or invalid response. Try a shorter passage." };
+    return { code: "INVALID_OUTPUT", message: "The AI response was incomplete or unreadable. Your source is unchanged. Try again." };
   }
   const status = error instanceof AppError ? error.statusCode : (error as { status?: number } | null)?.status;
   if (status === 429) return { code: "RATE_LIMIT", message: "Too many AI requests. Please wait a moment and try again." };
@@ -282,17 +284,16 @@ export const manuscriptAiService = {
         const current = await manuscriptService.fileContent(row.projectId!, row.ownerId, row.workspaceId!, input.fileId);
         if (current.sequence !== target.sequence) throw AppError.conflict("Source changed while AI was processing");
       };
-      if (input.action === "continue") {
-        const question = continuationQuestion(target.fullSource, input.to, input.instruction);
-        if (question) {
-          await ensureSourceCurrent();
-          const clarification: ManuscriptAiResult = {
-            text: "", explanation: question, needsContext: true, citations: [], warnings: [],
-            scope: { fileId: input.fileId, path: target.path, sourceSequence: target.sequence, sourceVersion: detail.version },
-          };
-          await completeAiRun(runId, { resultSummary: JSON.stringify(clarification) });
-          return;
-        }
+      const question = input.action === "continue" ? continuationQuestion(target.fullSource, input.to, input.instruction)
+        : input.action === "expand" ? expansionQuestion(input.original) : undefined;
+      if (question) {
+        await ensureSourceCurrent();
+        const clarification: ManuscriptAiResult = {
+          text: "", explanation: question, needsContext: true, citations: [], warnings: [],
+          scope: { fileId: input.fileId, path: target.path, sourceSequence: target.sequence, sourceVersion: detail.version },
+        };
+        await completeAiRun(runId, { resultSummary: JSON.stringify(clarification) });
+        return;
       }
       if (input.action === "repair") {
         const compiled = compiledManuscriptRepair(latest.latest, detail.version, input.instruction);
@@ -440,11 +441,40 @@ export const manuscriptAiService = {
       const compilation = latest.latest ? { id: latest.latest.id, status: latest.latest.status, engine: latest.latest.engine, sourceVersion: latest.latest.sourceVersion, stale: latest.latest.sourceVersion !== detail.version, diagnostics: latest.latest.sourceVersion === detail.version ? latest.latest.diagnostics.slice(-12000) : "" } : null;
       const verifiedPayload = rankedVerified.map(({ score: _score, ...rest }) => rest);
       const payload = { action: input.action, sectionIntent: input.sectionIntent, operation: manuscriptAiOperations[input.action], instruction: input.instruction, targetLanguage: input.language, selection: input.original, before: target.fullSource.slice(Math.max(0, input.from - 4000), input.from), after: target.fullSource.slice(input.to, input.to + 4000), sourceSequence: target.sequence, sourceVersion: detail.version, targetFile: target.path, selectionFrom: input.from, selectionTo: input.to, mainFile: detail.files.find(f => f.id === detail.mainFileId)?.path, compilation, files, research: context.plan, sources, verifiedEvidence: verifiedPayload, allowedCitationKeys: allowedKeys };
-      const result = await withProjectAi(row.projectId, row.ownerId, () => cachedGenerateJSON<Output>({
-        task: "chat", promptVersion: "manuscript-writing-v8", keyParts: { owner: row.ownerId, manuscript: row.workspaceId, ...(input.regenerateOf ? { regeneration: row.id } : {}) }, ttlSeconds: 3600,
-        prompt: JSON.stringify(payload), options: { temperature: 0.2, maxOutputTokens: 6000, responseJsonSchema, system: manuscriptAiSystem(input.action, input.sectionIntent) },
-        validate: raw => { validateManuscriptAiOutput(raw, sources, allowedKeys, input.action, input.original, proposalScope); return raw; },
+      const system = manuscriptAiSystem(input.action, input.sectionIntent);
+      const generate = (correction?: string) => withProjectAi(row.projectId, row.ownerId, () => cachedGenerateJSON<unknown>({
+        task: "chat", promptVersion: "manuscript-writing-v9", keyParts: { owner: row.ownerId, manuscript: row.workspaceId, ...(input.regenerateOf ? { regeneration: row.id } : {}) }, ttlSeconds: 3600,
+        prompt: JSON.stringify(payload), options: { temperature: correction ? 0 : 0.2, maxOutputTokens: 6000, responseJsonSchema, system: correction ? system + "\n" + correction : system },
+        validate: raw => {
+          try { validateManuscriptAiOutput(raw, sources, allowedKeys, input.action, input.original, proposalScope); }
+          catch (error) {
+            if (error instanceof AppError && error.statusCode === 400) {
+              throw new AppError(400, "MANUSCRIPT_AI_PROPOSAL_REJECTED", error.message);
+            }
+            throw error;
+          }
+          return raw;
+        },
       }));
+      let result: unknown;
+      try {
+        result = await generate();
+      } catch (error) {
+        const correction = error instanceof AppError && error.code === "MANUSCRIPT_AI_PROPOSAL_REJECTED"
+          ? "The previous proposal failed validation. Preserve all existing LaTeX commands, numbers, and evidence. Use only authorized citation keys and exact supporting quotes. If a safe edit is not possible, ask for context as specified above."
+          : error instanceof z.ZodError || (error instanceof Error && error.name === "LlmContentError")
+            ? "The previous response did not match the JSON format. Return one complete JSON object with all four required fields, a nonempty explanation, and no extra fields."
+            : undefined;
+        if (!correction) throw error;
+        // A single corrected attempt, without forwarding rejected output or reusing its cache key.
+        await ensureSourceCurrent();
+        const active = await db.aiRun.findUnique({ where: { id: runId }, select: { status: true, cancelRequestedAt: true } });
+        if (active?.status !== "running" || active.cancelRequestedAt) return;
+        if (selectedEvidenceInput.length) {
+          await withWorkspace(row.projectId, row.ownerId, {}, scope => validateSelectedEvidenceInScope(scope, selectedEvidenceInput));
+        }
+        result = await generate(correction);
+      }
       await ensureSourceCurrent();
       const validated = validateManuscriptAiOutput(result, sources, allowedKeys, input.action, input.original, proposalScope);
       if (validated.citations.length || selectedEvidenceInput.length) {

@@ -2,6 +2,7 @@ import type { WorkspaceContext } from "./workspace-access.js";
 import { occupiedScreeningSlot } from "./screening-slots.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { notificationText } from "../notifications/notification-messages.js";
+import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
 
 export async function notifyAssignedReviewers(
   c: WorkspaceContext,
@@ -61,9 +62,19 @@ export async function screeningPeople(c: WorkspaceContext) {
       accountStatus: "ACTIVE",
       emailVerifiedAt: { not: null },
     },
-    select: { id: true, fullName: true },
+    select: { id: true, legacyMongoId: true, fullName: true, email: true, avatarUrl: true },
   });
-  return rows.map(p => ({ id: p.id, name: p.fullName || "Thành viên" }));
+  const avatars = await resolveCanonicalAvatarMap(rows, { viewerId: c.actorId, authenticatedViewer: true, db: c.tx });
+  return rows.map(p => {
+    const avatarUrl = avatars.get(p.id);
+    return {
+      id: p.id,
+      name: p.fullName || "Thành viên",
+      ...(p.email ? { email: p.email } : {}),
+      ...(avatarUrl ? { avatarUrl } : {}),
+      ...(p.id === c.actorId ? { isSelf: true } : {}),
+    };
+  });
 }
 
 export async function effectiveAssignments(c: WorkspaceContext, roundId: string) {

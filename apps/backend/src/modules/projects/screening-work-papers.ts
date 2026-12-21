@@ -5,6 +5,7 @@ import type { WorkspaceContext } from "./workspace-access.js";
 import { roundSettings, screeningReviewsVisible } from "./screening-context.js";
 import { screeningPeople } from "./screening-assignments.js";
 import { occupiedScreeningSlot } from "./screening-slots.js";
+import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
 
 /** Batch the rounds already authorized by workspaceSummary; never expand task or project access. */
 export async function screeningWorkPapers(c: WorkspaceContext, roundIds: string[]): Promise<ScreeningWorkPaper[]> {
@@ -27,8 +28,11 @@ export async function screeningWorkPapers(c: WorkspaceContext, roundIds: string[
   const disclosed = effective.filter(a => a.submittedAt && visible.has(a.roundId));
   const [reviews, names] = await Promise.all([
     disclosed.length ? c.tx.screeningReview.findMany({ where: { projectId: c.project.id, OR: disclosed.map(a => ({ assignmentId: a.id, revision: a.revision })) }, select: { assignmentId: true, decision: true } }) : [],
-    disclosed.length ? c.tx.user.findMany({ where: { id: { in: disclosed.map(a => a.reviewerId) } }, select: { id: true, fullName: true } }) : [],
+    disclosed.length ? c.tx.user.findMany({ where: { id: { in: disclosed.map(a => a.reviewerId) } }, select: { id: true, legacyMongoId: true, fullName: true, avatarUrl: true } }) : [],
   ]);
+  const reviewerAvatars = names.length
+    ? await resolveCanonicalAvatarMap(names, { viewerId: c.actorId, authenticatedViewer: true, db: c.tx })
+    : new Map<string, string | undefined>();
   const invalidations = await c.tx.screeningAudit.findMany({ where: { projectId: c.project.id, roundId: { in: roundIds }, type: "DEPENDENCY_INVALIDATED" }, select: { roundId: true } });
   const invalidated = new Set(invalidations.map(a => a.roundId));
   const paperMap = new Map(papers.map(p => [p.id, p]));
@@ -51,7 +55,15 @@ export async function screeningWorkPapers(c: WorkspaceContext, roundIds: string[
       hiddenReviews: !visible.has(r.id),
       reviews: visible.has(r.id) ? slots.flatMap(a => {
         const review = reviews.find(review => review.assignmentId === a.id);
-        return review ? [{ reviewerId: a.reviewerId, name: names.find(n => n.id === a.reviewerId)?.fullName || "Reviewer", decision: review.decision as ScreeningChoice }] : [];
+        if (!review) return [];
+        const avatarUrl = reviewerAvatars.get(a.reviewerId);
+        return [{
+          reviewerId: a.reviewerId,
+          name: names.find(n => n.id === a.reviewerId)?.fullName || "Reviewer",
+          ...(avatarUrl ? { avatarUrl } : {}),
+          isSelf: a.reviewerId === c.actorId,
+          decision: review.decision as ScreeningChoice,
+        }];
       }) : [],
       acceptedForAnalysis: published.get(r.paperId)?.id === r.id && Boolean(eligibility.get(r.paperId)?.eligible),
       resolutionType: matchingFinal?.resolutionType as ScreeningResolutionType | null ?? null,

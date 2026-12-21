@@ -15,11 +15,12 @@ import { screeningAgreement } from "./screening-agreement-context.js";
 import { projectQuestionOptions } from "./screening-review-context.js";
 import { latestCase, ensureAssignment, closeCase } from "./screening-case-context.js";
 import { screeningClassification, notifyScreeningParticipants } from "./screening-resolution-context.js";
-import { checkProposerEligibility, claimGraceEndsAt, countActiveTimedQueueClaims, invalidScreeningMetadata, MAX_ACTIVE_QUEUE_CLAIMS } from "./screening-slots.js";
+import { checkProposerEligibility, claimGraceEndsAt, countActiveTimedQueueClaims, countClaimExtensionsByRound, invalidScreeningMetadata, MAX_ACTIVE_QUEUE_CLAIMS, MAX_CLAIM_EXTENSIONS } from "./screening-slots.js";
 import { evaluateRescreenGovernance, loadPendingRescreenProposal } from "./screening-rescreen-policy.js";
 import { screeningPeople, effectiveAssignments } from "./screening-assignments.js";
 import { reconcileScreeningObligations, screeningTaskFeedback } from "./screening-obligations.js";
 import { notifyScreeningDiscussion } from "./screening-discussion-notifications.js";
+import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
 export { screeningPeople, effectiveAssignments } from "./screening-assignments.js";
 
 export const screeningHash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -167,7 +168,10 @@ export async function roundView(c: WorkspaceContext, row: ScreeningRound, publis
   const protocol = independentWorkflow(settings);
   const finalizerId = row.finalizerId ?? (protocol ? "" : c.project.ownerId);
   const finalizer = finalizerId ? await c.tx.user.findUnique({ where: { id: finalizerId }, select: { fullName: true } }) : null;
-  const names = await c.tx.user.findMany({ where: { id: { in: assignments.map(a => a.reviewerId) } }, select: { id: true, fullName: true } });
+  const names = await c.tx.user.findMany({ where: { id: { in: assignments.map(a => a.reviewerId) } }, select: { id: true, legacyMongoId: true, fullName: true, avatarUrl: true } });
+  const assignmentAvatars = names.length
+    ? await resolveCanonicalAvatarMap(names, { viewerId: c.actorId, authenticatedViewer: true, db: c.tx })
+    : new Map<string, string | undefined>();
   const submitted = assignments.filter(a => a.submittedAt);
   const reviews = await c.tx.screeningReview.findMany({ where: { projectId: c.project.id, OR: assignments.filter(a => visible || a.reviewerId === c.actorId).map(a => ({ assignmentId: a.id, revision: a.revision })) } });
   const shown = reviews.map(r => ({ id: r.id, assignmentId: r.assignmentId, reviewerId: assignments.find(a => a.id === r.assignmentId)!.reviewerId, revision: r.revision, decision: r.decision as "INCLUDE" | "EXCLUDE" | "UNSURE", exclusionReason: r.exclusionReason, comment: r.comment, scope: r.scope as ScreeningReview["scope"], fullTextReference: r.fullTextReference, researchQuestions: r.researchQuestions as unknown as ScreeningReview["researchQuestions"], submittedAt: r.submittedAt.toISOString() }));
@@ -341,9 +345,25 @@ export async function roundView(c: WorkspaceContext, row: ScreeningRound, publis
     : null;
   const deadlockedUnsubmitted = Boolean(roundRecovery?.kind === "UNSUBMITTED_MISMATCH" && roundRecovery.eligibleReviewerCount < roundRecovery.requiredReviewers);
   const canAssignReviewers = writable && c.role === "OWNER" && !row.unblindedAt && ["NOT_REVIEWED", "IN_REVIEW"].includes(row.status) && assignments.length < settings.requiredReviewers;
+  const timedUnfinishedReviewerIds = assignments.filter(a => !a.submittedAt && a.dueAt).map(a => a.reviewerId);
+  const assignmentExtensions = timedUnfinishedReviewerIds.length
+    ? await countClaimExtensionsByRound(c, [row.id], timedUnfinishedReviewerIds)
+    : new Map<string, number>();
   return { rescreening: row.active && Boolean(published && published.id !== row.id), publishedResult: published && published.id !== row.id ? { roundId: published.id, number: published.number, status: published.status as ScreeningRoundView["status"], phase: published.phase as ScreeningRoundView["phase"] } : null, rescreenContext, canRescreenStages, canAssignReviewers, createdAt: row.createdAt.toISOString(), closureDetails: await getClosureDetails(c, row), canReopenUnresolved, canProposeRescreen, canReviewRescreenProposal, ...(rescreenRestrictionReasons.length ? { rescreenRestrictionReasons } : {}), pendingRescreenProposal, consensus: visible ? await consensusView(c, row) : null, adjudicationBlockedReason, invalidated, outcome, canResumeFullText, reviewHistory, canClaim: deadlockedUnsubmitted ? false : canClaim, canSoloAutoClaim: deadlockedUnsubmitted ? false : canSoloAutoClaim, claimBlockedReason, roundRecovery, isProposer: proposerEligibility.isProposer, proposerExcluded: proposerEligibility.proposerExcluded, proposerExceptionGranted: proposerEligibility.hasException, classification, resolutionType, legacyNeedsAudit: row.legacyNeedsAudit, adjudicationCase, canReassess: row.status !== "CLOSED_UNRESOLVED" && (usesTwoReviewerConsensus(row.settings) ? Boolean(writable && row.active && liveIds.has(c.actorId) && own?.submittedAt && ["CONSENSUS_REQUIRED", "CONSENSUS_IN_PROGRESS"].includes(row.status) && row.consensusDeadline) : (settings.screeningMode ? writable && !final : openDisagreement) && !(dispute?.active && caseReady) && !pendingResolution && Boolean(own?.submittedAt)), provisionalAdvance, canAdvanceConservatively: !dispute?.active && !pendingResolution && (settings.workflowVersion ?? 0) < 8 && writable && visible && !row.finalizerId && needsAdjudication && discussionReady && row.phase === "TITLE_ABSTRACT" && settings.allowConservativeFullText === true && Boolean(settings.stages?.includes("FULL_TEXT")) && Boolean(own?.submittedAt) && adjudicators.length === 0, resolution: pendingResolution ? { decision: "NEEDS_MORE_INFO" as const, reason: pendingResolution.reason, createdAt: pendingResolution.createdAt.toISOString() } : null, canRequestAdjudication: !usesTwoReviewerConsensus(row.settings) && !adjudicationBlockedReason && openDisagreement && !pendingResolution && !dispute?.active && settings.resolutionPolicy === "ADJUDICATION" && Boolean(own?.submittedAt), reviewerIntakeClosed: protocol && Boolean(row.unblindedAt), canProposeAgreement: !usesTwoReviewerConsensus(row.settings) && !dispute?.active && (settings.workflowVersion ?? 0) < 8 && writable && protocol && (row.status === "NEEDS_RESOLUTION" || (settings.workflowVersion ?? 0) >= 5 && row.status === "NEEDS_MORE_INFO") && !row.finalizerId && Boolean(own?.submittedAt), agreement: protocol && visible ? await screeningAgreement(c, row) : null, finalizerAssigned: Boolean(row.finalizerId), ...(protocol ? { discussionReady, canReopenOwn: !usesTwoReviewerConsensus(row.settings) && writable && !(dispute?.active && caseReady) && !pendingResolution && !final && Boolean(own?.submittedAt), ...(c.role === "OWNER" ? { adjudicators } : {}) } : {}), id: row.id, paperId: row.paperId, number: row.number, phase: row.phase as ScreeningRoundView["phase"], version: row.version, active: row.active, status: row.status as ScreeningRoundView["status"], settings: { ...settings, researchObjectives: settings.researchObjectives?.length ? settings.researchObjectives : projectSettings.researchObjectives, questionOptions: projectSettings.questionOptions }, extractionReady: row.active && row.status === "INCLUDED" && !(row.phase !== "FULL_TEXT" && automaticFullTextStage(settings)),
     unblindedAt: row.unblindedAt?.toISOString() ?? null, independenceCompromised: row.independenceCompromised, assigned: assignments.length, completed: submitted.length,
-    assignments: assignments.map(a => ({ id: a.id, reviewerId: a.reviewerId, name: names.find(n => n.id === a.reviewerId)?.fullName || "Thành viên", revision: a.revision, completed: Boolean(a.submittedAt), active: a.active, dueAt: a.submittedAt ? null : a.dueAt?.toISOString() ?? null, graceEndsAt: a.submittedAt ? null : claimGraceEndsAt(a.dueAt)?.toISOString() ?? null, overdue: !a.submittedAt && Boolean(a.dueAt && a.dueAt < new Date()) })),
+    assignments: assignments.map(a => {
+      const extensionCount = !a.submittedAt && a.dueAt ? (assignmentExtensions.get(`${row.id}:${a.reviewerId}`) ?? 0) : 0;
+      const avatarUrl = assignmentAvatars.get(a.reviewerId);
+      return {
+        id: a.id, reviewerId: a.reviewerId, name: names.find(n => n.id === a.reviewerId)?.fullName || "Thành viên", ...(avatarUrl ? { avatarUrl } : {}), revision: a.revision, completed: Boolean(a.submittedAt), active: a.active,
+        dueAt: a.submittedAt ? null : a.dueAt?.toISOString() ?? null,
+        graceEndsAt: a.submittedAt ? null : claimGraceEndsAt(a.dueAt)?.toISOString() ?? null,
+        overdue: !a.submittedAt && Boolean(a.dueAt && a.dueAt < new Date()),
+        extensionCount,
+        maxExtensions: MAX_CLAIM_EXTENSIONS,
+        canExtend: Boolean(!a.submittedAt && a.dueAt && !row.unblindedAt && extensionCount < MAX_CLAIM_EXTENSIONS),
+      };
+    }),
     canDefer: writable && settings.reviewMode === "COLLABORATIVE" && (c.actorId === finalizerId || c.role === "OWNER"),
     finalizer: { id: finalizerId, name: finalizer?.fullName || (protocol ? "Chưa chỉ định" : "Người chốt") }, canFinalize: writable && c.actorId === finalizerId && ["AWAITING_FINALIZATION", "NEEDS_RESOLUTION", "NEEDS_MORE_INFO", "ADJUDICATING"].includes(row.status),
     myAssignmentId: own?.id ?? null, reviews: shown, myReview: shown.find(r => r.reviewerId === c.actorId) ?? null, hiddenReviews: !visible,

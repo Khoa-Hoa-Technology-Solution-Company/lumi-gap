@@ -1,13 +1,16 @@
 import { useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { isAxiosError } from "axios";
 import { Link, useSearchParams } from "react-router-dom";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { WorkspaceComment, WorkspaceLink, WorkspaceLinkKind, WorkspacePage, WorkspacePerson, WorkspaceRevision } from "@trend/shared-types";
-import { AlertCircle, ChevronLeft, ChevronRight, Link2 } from "lucide-react";
+import { AlertCircle, Check, ChevronLeft, ChevronRight, Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import { useI18n } from "@/i18n";
 import { workspaceApi } from "../api/workspace.api";
-import { useWorkspaceCommand, useWorkspaceResource } from "../hooks/use-workspace";
+import { useWorkspaceResource } from "../hooks/use-workspace";
+import { useAuthStore } from "@/stores/auth-store";
 import { confirmUnsavedChanges } from "@/services/confirmation";
 
 export const stageLabels = { DISCOVERY: "Literature discovery", SCREENING: "Screening", EXTRACTION: "Evidence extraction", GAP_VALIDATION: "Gap validation", DESIGN: "Research design", WRITING: "Writing", REVIEW: "Review" } as const;
@@ -78,19 +81,113 @@ export function WorkspacePager({ data, page, onPage }: { data?: Pick<WorkspacePa
   if (!data || page === 1 && !data.hasNext) return null;
   return <nav className="coord-pagination" aria-label={t("Pagination")}><Button size="sm" variant="ghost" disabled={page === 1} onClick={() => onPage(page - 1)} aria-label={t("Previous page")}><ChevronLeft size={16} /></Button><span>{t("Page {{page}}", { page })}</span><Button size="sm" variant="ghost" disabled={!data.hasNext} onClick={() => onPage(page + 1)} aria-label={t("Next page")}><ChevronRight size={16} /></Button></nav>;
 }
-export function WorkspacePeoplePicker({ projectId, value, onChange, multiple = false }: { projectId: string; value: string[]; onChange: (ids: string[]) => void; multiple?: boolean }) {
-  const { t } = useI18n(); const id = useId();
-  const [q, setQ] = useState(""); const [page, setPage] = useState(1);
+export function WorkspacePeoplePicker({ projectId, value, onChange, multiple = false, hideLabel = false }: { projectId: string; value: string[]; onChange: (ids: string[]) => void; multiple?: boolean; hideLabel?: boolean }) {
+  const { t, language } = useI18n();
+  const isVi = language === "vi";
+  const id = useId();
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
   const people = useWorkspaceResource(projectId, "people", () => workspaceApi.people(projectId, q, page), { q, page });
-  return <div className="coord-people-picker"><label htmlFor={id}>{t(multiple ? "Notify team members" : "Assignee")}</label>
-    <input type="search" aria-label={t("Find a team member")} value={q} onChange={e => { setQ(e.target.value); setPage(1); }} placeholder={t("Find a team member")} maxLength={200} />
-    <select id={id} multiple={multiple} value={multiple ? value : value[0] ?? ""} onChange={e => onChange(multiple ? [...e.target.selectedOptions].map(o => o.value) : e.target.value ? [e.target.value] : [])}>
-      {!multiple && <option value="">{t("Unassigned")}</option>}
-      {value.filter(selected => !people.data?.items.some(person => person.id === selected)).map(selected => <option key={selected} value={selected}>{t("Current selection")}</option>)}
-      {people.data?.items.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
-    </select>{people.isError && <WorkspaceError error={people.error} retry={() => void people.refetch()} />}<WorkspacePager data={people.data} page={page} onPage={setPage} />
-    {multiple && <small>{t("Selected members receive a notification. Use Ctrl or Cmd to select more than one.")}</small>}
-  </div>;
+  const togglePerson = (personId: string) => {
+    if (multiple) {
+      onChange(value.includes(personId) ? value.filter(selected => selected !== personId) : [...value, personId]);
+    } else {
+      onChange(personId ? [personId] : []);
+    }
+  };
+  return (
+    <div className="coord-people-picker space-y-2">
+      {!hideLabel && (
+        <label htmlFor={id} className="block text-xs font-medium text-foreground">
+          {t(multiple ? "Notify team members" : "Assignee")}
+        </label>
+      )}
+      <input
+        id={id}
+        type="search"
+        aria-label={t("Find a team member")}
+        value={q}
+        onChange={e => { setQ(e.target.value); setPage(1); }}
+        placeholder={isVi ? "Tìm theo tên hoặc email…" : t("Find a team member")}
+        maxLength={200}
+        className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/30"
+      />
+      <div
+        role="listbox"
+        aria-label={t(multiple ? "Notify team members" : "Assignee")}
+        aria-multiselectable={multiple || undefined}
+        className="max-h-48 overflow-y-auto rounded-md border border-border bg-background divide-y divide-border/70"
+      >
+        {!multiple && (
+          <button
+            type="button"
+            role="option"
+            aria-selected={!value[0]}
+            onClick={() => togglePerson("")}
+            className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors ${
+              !value[0] ? "bg-primary/10 text-primary font-medium" : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+            }`}
+          >
+            <span>{t("Unassigned")}</span>
+            {!value[0] && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+          </button>
+        )}
+        {value.filter(selected => !people.data?.items.some(person => person.id === selected)).map(selected => (
+          <button
+            key={selected}
+            type="button"
+            role="option"
+            aria-selected
+            onClick={() => togglePerson(selected)}
+            className="flex w-full items-center justify-between gap-2 bg-primary/10 px-3 py-2 text-left text-xs font-medium text-primary"
+          >
+            <span>{t("Current selection")}</span>
+            <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          </button>
+        ))}
+        {people.data?.items.map(person => {
+          const isSelected = value.includes(person.id);
+          return (
+            <button
+              key={person.id}
+              type="button"
+              role="option"
+              aria-selected={isSelected}
+              onClick={() => togglePerson(person.id)}
+              className={`flex w-full items-center gap-2.5 px-3 py-2 text-left transition-colors ${
+                isSelected ? "bg-primary/10 text-primary" : "text-foreground hover:bg-muted/50"
+              }`}
+            >
+              <UserAvatar src={person.avatarUrl} name={person.name} className="h-7 w-7 shrink-0 rounded-full text-[11px]" />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5">
+                  <span className={`truncate text-xs ${isSelected ? "font-semibold" : "font-medium"}`}>{person.name}</span>
+                  {person.isSelf && (
+                    <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                      {isVi ? "Bạn" : "You"}
+                    </span>
+                  )}
+                </span>
+                {person.email && (
+                  <span className="block truncate text-[11px] text-muted-foreground">{person.email}</span>
+                )}
+              </span>
+              {isSelected && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+            </button>
+          );
+        })}
+      </div>
+      {people.isError && <WorkspaceError error={people.error} retry={() => void people.refetch()} />}
+      <WorkspacePager data={people.data} page={page} onPage={setPage} />
+      {multiple && (
+        <small className="block text-[11px] leading-snug text-muted-foreground">
+          {isVi
+            ? "Thành viên đã chọn sẽ nhận thông báo. Nhấn để chọn nhiều người."
+            : "Selected members receive a notification. Click to select more than one."}
+        </small>
+      )}
+    </div>
+  );
 }
 export function WorkspaceArtifactPicker({ projectId, value, onChange, allowedKinds, onSelectItem }: { projectId: string; value: WorkspaceLink | null; onChange: (link: WorkspaceLink | null) => void; allowedKinds?: WorkspaceLink["kind"][]; onSelectItem?: (item: WorkspaceLink | null) => void }) {
   const { t } = useI18n(); const inputId = useId(); const [q, setQ] = useState("");
@@ -150,24 +247,109 @@ export function WorkspaceArtifactLink({
   return <Link className="coord-inline-link" to={url} {...linkTargetProps} onClick={event => handleClick(event, url)}><Link2 size={14} aria-hidden="true" />{linkLabel}</Link>;
 }
 export function WorkspaceComments({ projectId, targetKind, targetId, readOnly, mentor = false }: { projectId: string; targetKind: "TASK" | "PLAN_REVISION"; targetId: string; readOnly: boolean; mentor?: boolean }) {
-  const { t } = useI18n(); const [page, setPage] = useState(1);
+  const { t } = useI18n();
+  const userId = useAuthStore(state => state.user?.id);
+  const client = useQueryClient();
+  const [page, setPage] = useState(1);
   const comments = useWorkspaceResource(projectId, "comments", () => workspaceApi.comments(projectId, targetKind, targetId, page), { targetKind, targetId, page });
-  const add = useWorkspaceCommand(projectId, (data: { body: string; mentions: string[]; clientKey: string }) => workspaceApi.comment(projectId, { ...data, targetKind, targetId }));
+  const add = useMutation({
+    mutationFn: (data: { body: string; mentions: string[]; clientKey: string }) => workspaceApi.comment(projectId, { ...data, targetKind, targetId }),
+    onSuccess: () => {
+      void Promise.all([
+        client.invalidateQueries({ queryKey: ["project-workspace", userId, projectId, "comments"] }),
+        client.invalidateQueries({ queryKey: ["project-workspace", userId, projectId, "task"] }),
+        client.invalidateQueries({ queryKey: ["notifications"] }),
+      ]);
+    },
+  });
   return <section className="coord-comments"><h3>{t("Comments")}</h3>{comments.isLoading ? <Skeleton className="h-16 w-full" /> : comments.isError ? <WorkspaceError error={comments.error} retry={() => void comments.refetch()} /> : <><CommentItems items={comments.data?.items ?? []} /><WorkspacePager data={comments.data} page={page} onPage={setPage} /></>}
     {!readOnly && <WorkspaceComposer projectId={projectId} allowMentions={!mentor} pending={add.isPending} error={add.error} onSubmit={data => add.mutateAsync(data)} />}</section>;
 }
 export function CommentItems({ items }: { items: WorkspaceComment[] }) {
   const { t } = useI18n();
-  return items.length ? <ol className="coord-comment-list">{items.map(item => <li key={item.id}><div><strong>{item.author.name}</strong><WorkspaceDate value={item.createdAt} /></div><p>{item.body}</p></li>)}</ol> : <p className="coord-muted">{t("No comments yet. Leave a question or a suggestion for the team.")}</p>;
+  return items.length ? (
+    <ol className="coord-comment-list space-y-2.5">
+      {items.map(item => (
+        <li key={item.id} className="flex items-start gap-2.5 rounded-lg border border-border/70 bg-muted/20 px-3 py-2.5">
+          <UserAvatar src={item.author.avatarUrl} name={item.author.name} className="mt-0.5 h-7 w-7 shrink-0 rounded-full text-[11px]" />
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <strong className="text-xs font-semibold text-foreground">{item.author.name}</strong>
+              <span className="text-[11px] text-muted-foreground"><WorkspaceDate value={item.createdAt} /></span>
+            </div>
+            <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/90">{item.body}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+  ) : (
+    <p className="coord-muted text-xs text-muted-foreground">{t("No comments yet. Leave a question or a suggestion for the team.")}</p>
+  );
 }
 export function WorkspaceComposer({ projectId, allowMentions = true, pending, error, onSubmit }: { projectId: string; allowMentions?: boolean; pending: boolean; error: unknown; onSubmit: (data: { body: string; mentions: string[]; clientKey: string }) => Promise<unknown> }) {
-  const { t } = useI18n(); const [body, setBody] = useState(""); const [mentions, setMentions] = useState<string[]>([]); const attempt = useRef<{ content: string; key: string }>(); const busy = useRef(false);
+  const { t, language } = useI18n();
+  const isVi = language === "vi";
+  const [body, setBody] = useState("");
+  const [mentions, setMentions] = useState<string[]>([]);
+  const attempt = useRef<{ content: string; key: string }>();
+  const busy = useRef(false);
+  const detailsRef = useRef<HTMLDetailsElement>(null);
   useUnsavedWorkspace(Boolean(body.trim()) || pending);
-  return <form className="coord-composer" onSubmit={async e => { e.preventDefault(); if (pending || busy.current || !body.trim()) return; const content = JSON.stringify({ body, mentions }); if (attempt.current?.content !== content) attempt.current = { content, key: crypto.randomUUID() }; busy.current = true; try { await onSubmit({ body, mentions, clientKey: attempt.current.key }); setBody(""); setMentions([]); attempt.current = undefined; } catch { /* Input remains available for retry. */ } finally { busy.current = false; } }}>
-    <label>{t("Add a comment")}<textarea value={body} onChange={e => setBody(e.target.value)} maxLength={10000} rows={3} required disabled={pending} /></label>
-    {allowMentions && <fieldset disabled={pending}><details><summary>{t("Notify a teammate")}</summary><WorkspacePeoplePicker projectId={projectId} value={mentions} onChange={setMentions} multiple /></details></fieldset>}
-    {Boolean(error) && <WorkspaceError error={error} />}<Button size="sm" disabled={pending || !body.trim()}>{t(pending ? "Sending…" : "Send comment")}</Button>
-  </form>;
+  return (
+    <form
+      className="coord-composer space-y-3"
+      onSubmit={async e => {
+        e.preventDefault();
+        if (pending || busy.current || !body.trim()) return;
+        const content = JSON.stringify({ body, mentions });
+        if (attempt.current?.content !== content) attempt.current = { content, key: crypto.randomUUID() };
+        busy.current = true;
+        try {
+          await onSubmit({ body, mentions, clientKey: attempt.current.key });
+          setBody("");
+          setMentions([]);
+          if (detailsRef.current) detailsRef.current.open = false;
+          attempt.current = undefined;
+        } catch { /* Input remains available for retry. */ }
+        finally { busy.current = false; }
+      }}
+    >
+      <label className="flex flex-col gap-1.5 text-xs font-medium text-foreground">
+        <span>{t("Add a comment")}</span>
+        <textarea
+          value={body}
+          onChange={e => setBody(e.target.value)}
+          maxLength={10000}
+          rows={3}
+          required
+          disabled={pending}
+          placeholder={isVi ? "Nhập câu hỏi hoặc góp ý cho nhóm…" : "Write a question or suggestion for the team…"}
+          className="min-h-[84px] w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm font-normal text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/30"
+        />
+      </label>
+      {allowMentions && (
+        <fieldset disabled={pending} className="rounded-md border border-border/70 bg-muted/20 px-3 py-2">
+          <details ref={detailsRef} className="space-y-2">
+            <summary className="cursor-pointer select-none text-xs font-medium text-foreground">
+              {t("Notify a teammate")}
+              {mentions.length > 0 && (
+                <span className="ml-1.5 text-muted-foreground">({mentions.length})</span>
+              )}
+            </summary>
+            <div className="pt-1">
+              <WorkspacePeoplePicker projectId={projectId} value={mentions} onChange={setMentions} multiple hideLabel />
+            </div>
+          </details>
+        </fieldset>
+      )}
+      {Boolean(error) && <WorkspaceError error={error} />}
+      <div className="flex justify-end">
+        <Button size="sm" disabled={pending || !body.trim()}>
+          {t(pending ? "Sending…" : "Send comment")}
+        </Button>
+      </div>
+    </form>
+  );
 }
 export function WorkspaceHistory({ items }: { items: WorkspaceRevision[] }) {
   const { t } = useI18n();

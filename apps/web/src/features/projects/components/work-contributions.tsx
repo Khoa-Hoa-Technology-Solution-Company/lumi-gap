@@ -122,7 +122,13 @@ export function WorkDetail({ projectId, item, currentUserId, readOnly, edit }: {
                 : t("Attribution awaiting acknowledgement");
           const rolesSummary =
             p.roles
-              .map(role => [t(creditLabels[role] ?? role), p.participation?.[role] ? t(`recognition.level.${p.participation[role]}`) : ""].filter(Boolean).join(" · "))
+              .map(role => {
+                const level = p.participation?.[role];
+                return [
+                  t(creditLabels[role] ?? role),
+                  level && level !== "UNSPECIFIED" ? t(`recognition.level.${level}`) : "",
+                ].filter(Boolean).join(" · ");
+              })
               .join(", ") || t("No role specified");
           return (
             <li key={p.userId} className="py-2.5 space-y-0.5">
@@ -153,13 +159,16 @@ export function WorkDetail({ projectId, item, currentUserId, readOnly, edit }: {
           {item.evidenceRefs.map(r => {
             const detail = item.evidenceRefDetails?.find(d => d.kind === r.kind && d.id === r.id);
             const typeText = t(r.kind === "MANUSCRIPT" || r.kind === "SUBMISSION" ? "Manuscript scope for this work" : r.kind === "TASK" ? "Task or deliverable" : linkLabels[r.kind as keyof typeof linkLabels] ?? r.kind);
+            const heading = detail?.available === false ? t("Artifact unavailable or removed") : (detail?.label?.trim() || typeText);
             return (
               <li key={`${r.kind}:${r.id}`} className="flex flex-wrap items-start justify-between gap-3 py-2.5">
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <strong className="block text-sm font-medium text-foreground break-words">
-                    {detail?.available === false ? t("Artifact unavailable or removed") : detail?.label ?? typeText}
+                    {heading}
                   </strong>
-                  <small className="block text-xs text-muted-foreground">{typeText}</small>
+                  {heading !== typeText && (
+                    <small className="block text-xs text-muted-foreground">{typeText}</small>
+                  )}
                 </div>
                 <div className="shrink-0 pt-0.5 text-xs">
                   <ContributionArtifactReference projectId={projectId} link={r} detail={detail} compactLabel />
@@ -193,7 +202,10 @@ export function WorkDetail({ projectId, item, currentUserId, readOnly, edit }: {
       )}
       <ContributionWritingEvidenceLink projectId={projectId} evidence={item.writingEvidence} />
       {item.evidence.trim() ? (
-        <p className="contribution-prose !text-xs !leading-relaxed text-muted-foreground">{item.evidence}</p>
+        <div className="rounded-md border border-border/60 bg-muted/25 px-3 py-2 space-y-1">
+          <p className="text-[11px] font-medium text-muted-foreground">{t("Text explanation")}</p>
+          <p className="contribution-prose !text-xs !leading-relaxed text-foreground/90 whitespace-pre-wrap break-words">{item.evidence}</p>
+        </div>
       ) : !hasEvidence ? (
         <p className="text-xs text-muted-foreground">{t("No explanatory evidence provided")}</p>
       ) : null}
@@ -209,55 +221,90 @@ export function WorkDetail({ projectId, item, currentUserId, readOnly, edit }: {
     {!readOnly && creator && item.canManage && <div className="contribution-actions">{edit && <Button size="sm" variant="outline" onClick={async () => { if (await canLeaveWorkspace()) edit?.(); }}>{t(item.status === "DRAFT" ? "Edit draft" : "Create a visible correction")}</Button>}{item.status === "DRAFT" && <Button size="sm" disabled={submit.isPending} onClick={() => submit.mutate()}>{t("Submit for acknowledgement")}</Button>}</div>}
     {!readOnly && item.reviewActions.length > 0 && <div className="contribution-response space-y-2.5">
       {responded && (
-        <p role="status" className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-          {t("contributionFlow.alreadyAcknowledged", { version: item.version })}
-        </p>
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+          <span>{t("contributionFlow.alreadyAcknowledged", { version: item.version })}</span>
+          {secondaryActions.length > 0 && (
+            <div className="relative" ref={feedbackMenuRef}>
+              <button
+                type="button"
+                disabled={review.isPending}
+                aria-expanded={feedbackMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => setFeedbackMenuOpen(open => !open)}
+                className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
+              >
+                <span>{language === "vi" ? "Báo sai sót / Phản hồi lại" : "Report an issue"}</span>
+                <ChevronDown className="h-3 w-3" aria-hidden="true" />
+              </button>
+              {feedbackMenuOpen && (
+                <div className="contribution-feedback-menu right-0 left-auto" role="menu">
+                  {secondaryActions.map(action => (
+                    <button
+                      key={action}
+                      type="button"
+                      role="menuitem"
+                      className={action === "DISPUTE" ? "contribution-feedback-item contribution-feedback-item--danger" : "contribution-feedback-item"}
+                      onClick={() => {
+                        setSelectedFeedback(action);
+                        setFeedbackMenuOpen(false);
+                      }}
+                    >
+                      {secondaryActionLabel(action)}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       )}
       {needsEvidenceForAccept && !responded && (
         <p role="status" className="rounded-md border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-200">
           {t("contributionFlow.evidenceRequiredBeforeAccept")}
         </p>
       )}
-      <div className="contribution-actions">
-        {!responded && (acknowledge || accept) && (
-          <Button disabled={review.isPending || item.evidenceChanged || needsEvidenceForAccept} onClick={() => review.mutate(acknowledge ? "ACKNOWLEDGE" : "ACCEPT", { onSuccess: () => { setNote(""); setSelectedFeedback(null); } })}>
-            {t(acknowledge ? "contributionFlow.ackMine" : "contributionFlow.ackIndependent")}
-          </Button>
-        )}
-        {secondaryActions.length > 0 && (
-          <div className="relative" ref={feedbackMenuRef}>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={review.isPending}
-              aria-expanded={feedbackMenuOpen}
-              aria-haspopup="menu"
-              onClick={() => setFeedbackMenuOpen(open => !open)}
-            >
-              <span>{t("contributionFlow.otherFeedback")}</span>
-              <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+      {!responded && (
+        <div className="contribution-actions">
+          {(acknowledge || accept) && (
+            <Button disabled={review.isPending || item.evidenceChanged || needsEvidenceForAccept} onClick={() => review.mutate(acknowledge ? "ACKNOWLEDGE" : "ACCEPT", { onSuccess: () => { setNote(""); setSelectedFeedback(null); } })}>
+              {t(acknowledge ? "contributionFlow.ackMine" : "contributionFlow.ackIndependent")}
             </Button>
-            {feedbackMenuOpen && (
-              <div className="contribution-feedback-menu" role="menu">
-                {secondaryActions.map(action => (
-                  <button
-                    key={action}
-                    type="button"
-                    role="menuitem"
-                    className={action === "DISPUTE" ? "contribution-feedback-item contribution-feedback-item--danger" : "contribution-feedback-item"}
-                    onClick={() => {
-                      setSelectedFeedback(action);
-                      setFeedbackMenuOpen(false);
-                    }}
-                  >
-                    {secondaryActionLabel(action)}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+          )}
+          {secondaryActions.length > 0 && (
+            <div className="relative" ref={feedbackMenuRef}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={review.isPending}
+                aria-expanded={feedbackMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => setFeedbackMenuOpen(open => !open)}
+              >
+                <span>{t("contributionFlow.otherFeedback")}</span>
+                <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+              </Button>
+              {feedbackMenuOpen && (
+                <div className="contribution-feedback-menu" role="menu">
+                  {secondaryActions.map(action => (
+                    <button
+                      key={action}
+                      type="button"
+                      role="menuitem"
+                      className={action === "DISPUTE" ? "contribution-feedback-item contribution-feedback-item--danger" : "contribution-feedback-item"}
+                      onClick={() => {
+                        setSelectedFeedback(action);
+                        setFeedbackMenuOpen(false);
+                      }}
+                    >
+                      {secondaryActionLabel(action)}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       {selectedFeedback && (
         <div className="contribution-feedback-box">
           <div className="flex items-center justify-between gap-2">
@@ -377,7 +424,7 @@ export function WorkDetail({ projectId, item, currentUserId, readOnly, edit }: {
 
 export function WorkContributionsPanel({ projectId, currentUserId, readOnly, mentorView = false, initialFilter = "TEAM", initialCreate = false, initialRecordId, showCreateAction = true }: { projectId: string; currentUserId: string; readOnly: boolean; mentorView?: boolean; initialFilter?: string; initialCreate?: boolean; initialRecordId?: string; showCreateAction?: boolean }) {
   const [routeParams, setRouteParams] = useSearchParams();
-  const { t } = useI18n(); const [q, setQ] = useState(""); const [filter, setFilter] = useState(mentorView ? "MINE" : initialFilter); const [page, setPage] = useState(1); const [selected, setSelected] = useState<string | null>(initialRecordId ?? routeParams.get("contributionId")); const [editor, setEditor] = useState<"new" | WorkContribution | null>(initialCreate ? "new" : null);
+  const { t, language } = useI18n(); const [q, setQ] = useState(""); const [filter, setFilter] = useState(mentorView ? "MINE" : initialFilter); const [page, setPage] = useState(1); const [selected, setSelected] = useState<string | null>(initialRecordId ?? routeParams.get("contributionId")); const [editor, setEditor] = useState<"new" | WorkContribution | null>(initialCreate ? "new" : null);
   const list = useWorkspaceResource(projectId, "work-contributions", () => contributionsApi.work(projectId, { q, filter, page, pageSize: 20, ...(routeParams.get("memberId") ? { memberId: routeParams.get("memberId") } : {}), ...(routeParams.get("creditRole") ? { role: routeParams.get("creditRole") } : {}) }), { q, filter, page, memberId: routeParams.get("memberId"), role: routeParams.get("creditRole") });
   const detail = useWorkspaceResource(projectId, "work-contribution-detail", () => contributionsApi.detail(projectId, selected!), selected, Boolean(selected));
   const finish = (record?: WorkContribution) => { setEditor(null); if (record) setSelected(record.id); setRouteParams(previous => { const next = new URLSearchParams(previous); next.delete("newContribution"); next.delete("editContribution"); if (record) next.set("contributionId", record.id); return next; }, { replace: true }); };
@@ -385,7 +432,7 @@ export function WorkContributionsPanel({ projectId, currentUserId, readOnly, men
   const activeEditor = editor ?? editLinkedDraft;
   if (activeEditor) return <ContributionEditor mentorView={mentorView} key={typeof activeEditor === "string" ? "new" : `${activeEditor.id}:${activeEditor.version}`} projectId={projectId} currentUserId={list.data?.currentActorId ?? currentUserId} existing={typeof activeEditor === "string" ? undefined : activeEditor} readOnly={readOnly} close={() => finish()} saved={record => finish(record)} />;
   return <div data-no-i18n className="contribution-section"><div className="contribution-filters"><label>{t("Search contributions")}<input type="search" value={q} maxLength={200} onChange={e => { setQ(e.target.value); setPage(1); }} /></label><label>{t("Show")}<select value={filter} onChange={e => { setFilter(e.target.value); setPage(1); }}>{!mentorView && <option value="TEAM">{t("Team contributions")}</option>}<option value="MINE">{t("My contributions")}</option><option value="PENDING">{t("Pending acknowledgements")}</option><option value="DISPUTED">{t("Disputed records")}</option></select></label>{!readOnly && showCreateAction && <Button disabled={!list.data?.currentActorId} onClick={async () => { if (await canLeaveWorkspace()) setEditor("new"); }}>{t("Declare contribution")}</Button>}</div>
-    {list.isLoading ? <WorkspaceLoading /> : list.isError ? <WorkspaceError error={list.error} retry={() => void list.refetch()} /> : <>{!list.data?.items.length && <p className="contribution-empty">{t("Record literature synthesis, experiments, analysis or other work, including work done outside LumiGap.")}</p>}<ul className="contribution-list">{list.data?.items.map(item => { const cat = item.category ?? inferContributionCategoryFromRoles(item.participants.flatMap(p => p.roles)); return <li key={item.id}><button type="button" aria-pressed={selected === item.id} onClick={async () => { if (item.id === selected || await canLeaveWorkspace()) setSelected(item.id); }}><span><strong>{item.title}</strong><small>{t(CONTRIBUTION_CATEGORY_META[cat]?.title ?? cat)} · {item.participants.map(p => p.name).join(", ")} · {new Date(item.workDate).toLocaleDateString()}</small></span><Badge variant="outline">{t(contributionStatusLabels[item.status] ?? item.status)}</Badge></button></li>; })}</ul><WorkspacePager data={list.data} page={page} onPage={setPage} /></>}
+    {list.isLoading ? <WorkspaceLoading /> : list.isError ? <WorkspaceError error={list.error} retry={() => void list.refetch()} /> : <>{!list.data?.items.length && <p className="contribution-empty">{t("Record literature synthesis, experiments, analysis or other work, including work done outside LumiGap.")}</p>}<ul className="contribution-list">{list.data?.items.map(item => { const cat = item.category ?? inferContributionCategoryFromRoles(item.participants.flatMap(p => p.roles)); return <li key={item.id}><button type="button" aria-pressed={selected === item.id} onClick={async () => { if (item.id === selected || await canLeaveWorkspace()) setSelected(item.id); }}><span><strong>{item.title}</strong><small>{t(CONTRIBUTION_CATEGORY_META[cat]?.title ?? cat)} · {item.participants.map(p => p.name).join(", ")} · {new Date(item.workDate).toLocaleDateString(language)}</small></span><Badge variant="outline">{t(contributionStatusLabels[item.status] ?? item.status)}</Badge></button></li>; })}</ul><WorkspacePager data={list.data} page={page} onPage={setPage} /></>}
     {selected && (detail.isLoading ? <WorkspaceLoading /> : detail.isError ? <WorkspaceError error={detail.error} retry={() => void detail.refetch()} /> : detail.data && <WorkDetail key={detail.data.id} projectId={projectId} item={detail.data} currentUserId={currentUserId} readOnly={readOnly} edit={() => setEditor(detail.data!)} />)}
   </div>;
 }

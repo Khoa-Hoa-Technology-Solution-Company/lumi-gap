@@ -58,6 +58,8 @@ const writingFailures = new Set([
   "The research context changed. Check your selected sources and try again.",
   "The suggestion did not pass source or evidence checks. Add details or select a shorter passage.",
   "AI returned an incomplete or invalid response. Try a shorter passage.",
+  "The suggestion could not preserve the LaTeX or evidence. Your source is unchanged. Select the paragraph itself or add more context.",
+  "The AI response was incomplete or unreadable. Your source is unchanged. Try again.",
   "Too many AI requests. Please wait a moment and try again.",
   "AI is temporarily unavailable. Please try again later.",
   "Check your manuscript access and the project's AI policy.",
@@ -67,6 +69,10 @@ const outlineQuestions = new Set([
   "In Additional direction, describe your data and how you will analyze it, or ask for an outline.",
 ]);
 const commentHint = "Move the cursor to the end of the comment or to a new line before continuing.";
+const expansionHints = new Set([
+  "There is no paragraph to expand. Select existing prose or use Continue writing with a few notes.",
+  "This selection contains only LaTeX structure. Select a paragraph to expand, or use Explain LaTeX for these commands.",
+]);
 
 function runErrorMessage(run: ManuscriptAiRun | null, t: (key: string) => string): string {
   if (run?.status !== "failed") return "";
@@ -170,6 +176,7 @@ export function ManuscriptAi({
     && (!current.result?.scope || current.result.scope.fileId === target?.fileId);
   const result = current?.status === "completed" ? current.result : null;
   const outlineQuestion = result?.needsContext && outlineQuestions.has(result.explanation);
+  const expansionHint = result?.needsContext && expansionHints.has(result.explanation);
   const hasAccepted = applied || inserted.length > 0;
   const repairing = current?.input?.action === "repair";
   const repairChanged = Boolean(repairing && result?.text && result.text.replace(/\r\n/g, "\n").trim() !== current?.input.original.replace(/\r\n/g, "\n").trim());
@@ -421,13 +428,13 @@ export function ManuscriptAi({
           : t("Line {{line}}", { line: targetMeta.startLine })}
       </p> : null}
       {otherFile ? <p role="status" className="writing-small">{t("Open the original file to use this suggestion, or send a new request for the current file.")}</p> : null}
-      {result.needsContext ? <p role="status">{t("More research context is needed before proposing an edit.")}</p> : null}
+      {result.needsContext && !expansionHint ? <p role="status">{t("More research context is needed before proposing an edit.")}</p> : null}
       {!compiledReport && !result.needsContext && !insertable && !["explain", "citations"].includes(current!.input.action) ? <p role="alert" className="writing-error">{t("AI returned no valid editable source. Regenerate or reject this proposal.")}</p> : null}
       {compiledReport ? <p role="status">{t(result.repair?.outcome === "WARNINGS" ? "PDF compiled successfully; warnings remain." : "PDF compiled successfully. No source fix is needed.")}</p> : null}
       {compiledReport ? <p className="writing-small">{t("To check a specific issue, describe it in the instruction and run the check again.")}</p> : null}
       {repairing && result.repair ? <p className="writing-small">{t("Checked source revision {{version}}", { version: result.repair.sourceVersion })}</p> : null}
       {repairStale ? <p className="writing-small">{t("Source changed since this check. Request a new check for the current source.")}</p> : null}
-      <p className="writing-ai-explanation">{outlineQuestion || result.explanation === commentHint ? t(result.explanation) : result.explanation}</p>
+      <p className="writing-ai-explanation" role={expansionHint ? "status" : undefined}>{outlineQuestion || expansionHint || result.explanation === commentHint ? t(result.explanation) : result.explanation}</p>
       {outlineQuestion && canUseResult && action === "continue" && !instruction.trim() ? (
         <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => {
           setInstruction(t("Draft an outline for this section. Leave placeholders for missing details and do not invent data or findings."));

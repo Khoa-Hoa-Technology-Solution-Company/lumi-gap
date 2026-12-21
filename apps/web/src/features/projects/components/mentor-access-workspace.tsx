@@ -163,7 +163,8 @@ export function MentorAccessWorkspace({
   const [params, setParams] = useSearchParams();
   const guidanceMode = mode === "guidance" || mode === "conversation";
   const isConversationMode = mode === "conversation";
-  const hasLegacyGuidanceDeepLink = isConversationMode && (params.get("guidance") === "1" || params.has("feedback"));
+  const embeddedConversation = embedded && isConversationMode;
+  const hasLegacyGuidanceDeepLink = isConversationMode && !embedded && (params.get("guidance") === "1" || params.has("feedback"));
   const sectionParam = params.get("guidanceSection");
   const guidanceSection: VisibleGuidanceSection = sectionParam === "proposals" ? "proposals" : "progress";
   const section: VisibleGuidanceSection | "messages" = isConversationMode && !hasLegacyGuidanceDeepLink
@@ -187,19 +188,34 @@ export function MentorAccessWorkspace({
       return next;
     }, { replace: true });
   };
-  const requestedPage = Number(params.get("mentorPage"));
-  const actorId = useAuthStore(s => s.user?.id), [selected, setSelected] = useState(params.get("mentorAccess") ?? ""), [page, setPage] = useState(mode === "conversation" && Number.isInteger(requestedPage) && requestedPage > 0 && requestedPage <= 10000 ? requestedPage : 1);
+  const requestedPage = embeddedConversation ? 1 : Number(params.get("mentorPage"));
+  const actorId = useAuthStore(s => s.user?.id), [selected, setSelected] = useState(embeddedConversation ? "" : (params.get("mentorAccess") ?? "")), [page, setPage] = useState(mode === "conversation" && Number.isInteger(requestedPage) && requestedPage > 0 && requestedPage <= 10000 ? requestedPage : 1);
   const [showInactive, setShowInactive] = useState(false);
-  const mentorAccessParam = params.get("mentorAccess"), mentorUserParam = params.get("mentorUser");
-  useEffect(() => { setSelected(mentorAccessParam ?? ""); }, [mentorAccessParam]);
-  const query = useQuery({ queryKey: ["mentor-access", actorId, projectId, "workspace", page, params.get("mentorAccess")], queryFn: () => mentorAccessApi.workspace(projectId, page, false, params.get("mentorAccess") || undefined), retry: false, refetchInterval: 5000 });
+  const mentorAccessParam = embeddedConversation ? null : params.get("mentorAccess");
+  const mentorUserParam = embeddedConversation ? null : params.get("mentorUser");
+  useEffect(() => {
+    if (!embeddedConversation) setSelected(mentorAccessParam ?? "");
+  }, [embeddedConversation, mentorAccessParam]);
+  const query = useQuery({ queryKey: ["mentor-access", actorId, projectId, "workspace", page, mentorAccessParam], queryFn: () => mentorAccessApi.workspace(projectId, page, false, mentorAccessParam || undefined), retry: false, refetchInterval: 5000 });
   const forbidden = denied(query.error);
 
-  const rawPolicies = useMemo(() => query.data
+  const allSortedPolicies = useMemo(() => query.data
     ? (guidanceMode
-        ? query.data.policies.filter(p => p.invitationState === "ACCEPTED" || p.policy.relationshipId).sort((a, b) => policyPriority(a) - policyPriority(b))
-        : [...query.data.policies].sort((a, b) => policyPriority(a) - policyPriority(b)))
+      ? query.data.policies.filter(p => p.invitationState === "ACCEPTED" || p.policy.relationshipId).sort((a, b) => policyPriority(a) - policyPriority(b))
+      : [...query.data.policies].sort((a, b) => policyPriority(a) - policyPriority(b)))
     : [], [query.data, guidanceMode]);
+
+  // In conversation mode, chat history continues seamlessly across prior sessions
+  // of the same mentor on this project, so list each mentor once (preferring their active policy).
+  const rawPolicies = useMemo(() => {
+    if (!isConversationMode) return allSortedPolicies;
+    const seen = new Set<string>();
+    return allSortedPolicies.filter(p => {
+      if (seen.has(p.mentorId)) return false;
+      seen.add(p.mentorId);
+      return true;
+    });
+  }, [allSortedPolicies, isConversationMode]);
 
   // Preselect the focused mentor's policy once it is known. Depending on its id (not on the list) keeps a refetch
   // from pulling the selection back after the user picked another policy.
@@ -216,7 +232,14 @@ export function MentorAccessWorkspace({
   const activePolicies = policies.filter(p => policyPriority(p) <= 2);
   const inactivePolicies = policies.filter(p => policyPriority(p) > 2);
   const visibleManagePolicies = mode === "manage" && !showInactive && activePolicies.length > 0 ? activePolicies : policies;
-  const entry = selected ? policies.find(p => p.policy.id === selected) : (visibleManagePolicies[0] ?? policies[0]);
+  const matchedSelected = selected ? policies.find(p => p.policy.id === selected) : undefined;
+  const redirectedConversationEntry = !matchedSelected && selected && isConversationMode
+    ? (() => {
+      const archived = allSortedPolicies.find(p => p.policy.id === selected);
+      return archived ? policies.find(p => p.mentorId === archived.mentorId) : undefined;
+    })()
+    : undefined;
+  const entry = selected ? (matchedSelected ?? redirectedConversationEntry) : (visibleManagePolicies[0] ?? policies[0]);
 
   return <section className={`mentor-access-workspace ${mode === "conversation" ? "mentor-conversation-workspace" : ""} ${embedded ? "is-embedded" : ""}`} data-no-i18n>
     {!embedded && mode !== "conversation" && (
@@ -253,13 +276,13 @@ export function MentorAccessWorkspace({
             {((!entry || policies.length > 1) && policies.length > 0) && (
               <label className="mentor-chat-picker">
                 <span className="sr-only">Cuộc trò chuyện</span>
-                <select aria-label="Chọn cố vấn để trao đổi" value={entry?.policy.id ?? ""} onChange={async e => { const next = e.target.value; if (await canLeaveWorkspace()) { setSelected(next); setParams(current => { const search = new URLSearchParams(current); search.set("mentorAccess", next); search.delete("feedback"); search.delete("mentorUser"); return search; }); } }}>
+                <select aria-label="Chọn cố vấn để trao đổi" value={entry?.policy.id ?? ""} onChange={async e => { const next = e.target.value; if (await canLeaveWorkspace()) { setSelected(next); if (!embedded) { setParams(current => { const search = new URLSearchParams(current); search.set("mentorAccess", next); search.delete("feedback"); search.delete("mentorUser"); return search; }); } } }}>
                   {!entry && <option value="" disabled>Chọn cố vấn trên trang này</option>}
                   {policies.map(p => <option key={p.policy.id} value={p.policy.id}>{`${p.mentorName}${p.policy.effective ? "" : " · Chỉ đọc"}`}</option>)}
                 </select>
               </label>
             )}
-            {entry && <MentorChatParticipants entry={entry} basics={data.basics} />}
+            {entry && <MentorChatParticipants entry={entry} basics={data.basics} compact={embeddedConversation} />}
           </div>
         }
       />
@@ -303,16 +326,14 @@ export function MentorAccessWorkspace({
                   role="tab"
                   aria-selected={isSelected}
                   onClick={async () => { if (await canLeaveWorkspace()) setSelected(p.policy.id); }}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    isSelected
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${isSelected
                       ? "border-primary/40 bg-background text-foreground shadow-2xs ring-1 ring-primary/15"
                       : "border-border/70 bg-muted/30 text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                  }`}
+                    }`}
                 >
                   <span
-                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                      isEffective ? "bg-emerald-500" : isPending ? "bg-amber-500" : "bg-muted-foreground/45"
-                    }`}
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${isEffective ? "bg-emerald-500" : isPending ? "bg-amber-500" : "bg-muted-foreground/45"
+                      }`}
                     aria-hidden="true"
                   />
                   <span className="max-w-[200px] truncate">{p.mentorName}</span>
@@ -400,7 +421,7 @@ export function MentorAccessWorkspace({
           )}
           {guidanceMode ? section === "messages"
             ? <MentorMessageThread key={`${data.viewerId}:${entry.policy.id}`} projectId={data.projectId} accessId={entry.policy.id} actorId={data.viewerId}
-                mentorView={data.viewerId === entry.mentorId} effective={entry.policy.effective} readOnly={data.readOnly || !entry.policy.effective} canChat={entry.policy.permissions.includes("MENTOR_CHAT")} />
+              mentorView={data.viewerId === entry.mentorId} effective={entry.policy.effective} readOnly={data.readOnly || !entry.policy.effective} canChat={entry.policy.permissions.includes("MENTOR_CHAT")} />
             : <MentorResearchGuidance key={entry.policy.id} section={section} projectId={projectId} entry={entry} actorId={data.viewerId} assignableMembers={data.assignableMembers} teamMembers={data.basics?.team} readOnly={data.readOnly || !entry.policy.effective} />
             : mode === "reviews" ? <MentorProjectReviewHistory projectId={projectId} entry={entry} /> : <AccessEntry key={entry.policy.id} projectId={projectId} data={data} entry={entry} actorId={data.viewerId} showCollaboration={mode === "all" || mode === "documents"} documentsOnly={mode === "documents"} page={page} embedded={embedded} hideMentorHeader={hideMentorHeader} />}
         </>
@@ -412,27 +433,29 @@ export function MentorAccessWorkspace({
 }
 
 type Entry = WorkspaceData["policies"][number];
-function MentorChatParticipants({ entry, basics }: { entry: Entry; basics: WorkspaceData["basics"] }) {
+function MentorChatParticipants({ entry, basics, compact = false }: { entry: Entry; basics: WorkspaceData["basics"]; compact?: boolean }) {
   const people = [...new Map([
     { id: entry.mentorId, name: entry.mentorName, role: "Cố vấn", avatarUrl: entry.mentorAvatarUrl ?? null, publicHandle: null as string | null, profileAccessible: true },
     ...(basics?.team.filter(person => person.id !== entry.mentorId).map(person => ({ ...person, role: person.role === "OWNER" ? "Chủ dự án" : "Thành viên" })) ?? []),
   ].map(person => [person.id, person])).values()];
-  return <Dialog><DialogTrigger asChild><Button type="button" variant="outline" size="sm" className="mentor-chat-participants-btn h-8 gap-1.5 rounded-full px-3 text-xs font-medium text-muted-foreground hover:text-foreground">
-    <Users size={14} className="shrink-0" aria-hidden="true" /><span className="min-w-0 truncate max-w-[260px]">{entry.mentorName} · {basics ? `${people.length} người tham gia` : "Cố vấn và nhóm dự án"}</span>
+  const fullLabel = `${entry.mentorName} · ${basics ? `${people.length} người tham gia` : "Cố vấn và nhóm dự án"}`;
+  const compactLabel = basics ? `${people.length} người` : "Người tham gia";
+  return <Dialog><DialogTrigger asChild><Button type="button" variant="outline" size="sm" title={fullLabel} aria-label={fullLabel} className="mentor-chat-participants-btn h-8 gap-1.5 rounded-full px-3 text-xs font-medium text-muted-foreground hover:text-foreground">
+    <Users size={14} className="shrink-0" aria-hidden="true" /><span className="min-w-0 truncate max-w-[260px]">{compact ? compactLabel : fullLabel}</span>
   </Button></DialogTrigger><DialogContent className="sm:max-w-md" closeLabel="Đóng danh sách người tham gia" data-no-i18n>
-    <DialogTitle className="pr-8">Người tham gia{basics ? ` (${people.length})` : ""}</DialogTitle>
-    <DialogDescription>Cuộc trò chuyện giữa cố vấn và các thành viên dự án.</DialogDescription>
-    <ul className="max-h-[55dvh] divide-y overflow-y-auto">{people.map(person => {
-      const accessible = person.profileAccessible !== false;
-      const profileHref = person.publicHandle ? `/u/${encodeURIComponent(person.publicHandle)}` : `/academics/${encodeURIComponent(person.id)}`;
-      const avatar = <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-sm font-semibold" aria-hidden="true"><AvatarImage src={person.avatarUrl} fallback={person.name.trim().charAt(0).toLocaleUpperCase("vi-VN")} /></span>;
-      const copy = <div className="min-w-0 flex-1"><p className="break-words text-sm font-medium">{person.name}</p><p className="text-xs text-muted-foreground">{person.role}{!accessible ? " · Hồ sơ học thuật giới hạn" : ""}</p></div>;
-      return <li key={person.id}>{accessible ? <Link to={profileHref} target="_blank" rel="noopener noreferrer" aria-label={`Mở hồ sơ ${person.name} (tab mới)`} className="flex items-center gap-3 rounded-md px-2 py-3 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        {avatar}{copy}<ExternalLink size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />
-      </Link> : <div className="flex items-center gap-3 px-2 py-3 opacity-85">{avatar}{copy}</div>}</li>;
-    })}</ul>
-    {!basics && <p className="text-sm text-muted-foreground">Danh sách thành viên nhóm hiện chưa khả dụng.</p>}
-  </DialogContent></Dialog>;
+      <DialogTitle className="pr-8">Người tham gia{basics ? ` (${people.length})` : ""}</DialogTitle>
+      <DialogDescription>Cuộc trò chuyện giữa cố vấn và các thành viên dự án.</DialogDescription>
+      <ul className="max-h-[55dvh] divide-y overflow-y-auto">{people.map(person => {
+        const accessible = person.profileAccessible !== false;
+        const profileHref = person.publicHandle ? `/u/${encodeURIComponent(person.publicHandle)}` : `/academics/${encodeURIComponent(person.id)}`;
+        const avatar = <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-sm font-semibold" aria-hidden="true"><AvatarImage src={person.avatarUrl} fallback={person.name.trim().charAt(0).toLocaleUpperCase("vi-VN")} /></span>;
+        const copy = <div className="min-w-0 flex-1"><p className="break-words text-sm font-medium">{person.name}</p><p className="text-xs text-muted-foreground">{person.role}{!accessible ? " · Hồ sơ học thuật giới hạn" : ""}</p></div>;
+        return <li key={person.id}>{accessible ? <Link to={profileHref} target="_blank" rel="noopener noreferrer" aria-label={`Mở hồ sơ ${person.name} (tab mới)`} className="flex items-center gap-3 rounded-md px-2 py-3 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          {avatar}{copy}<ExternalLink size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+        </Link> : <div className="flex items-center gap-3 px-2 py-3 opacity-85">{avatar}{copy}</div>}</li>;
+      })}</ul>
+      {!basics && <p className="text-sm text-muted-foreground">Danh sách thành viên nhóm hiện chưa khả dụng.</p>}
+    </DialogContent></Dialog>;
 }
 export function MentorSubmissionTasks({ projectId, excludeSubmissionIds }: { projectId: string; excludeSubmissionIds?: string[] }) {
   const query = useSubmissions(projectId);
@@ -529,11 +552,10 @@ function AccessEntry({ projectId, data, entry, actorId, showCollaboration, docum
                 </Link>
                 <Badge
                   variant="outline"
-                  className={`h-5 px-2 text-[11px] font-medium ${
-                    entry.policy.effective && !entry.policy.revokedAt
+                  className={`h-5 px-2 text-[11px] font-medium ${entry.policy.effective && !entry.policy.revokedAt
                       ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
                       : "border-border bg-muted/60 text-muted-foreground"
-                  }`}
+                    }`}
                 >
                   {policyStatusText(entry)}
                 </Badge>
@@ -623,12 +645,12 @@ function AccessEntry({ projectId, data, entry, actorId, showCollaboration, docum
               : `/mentor-workspace?view=review-request&requestId=${encodeURIComponent(resource.id)}`;
             const mentorReadOnlyTo =
               !data.canManage &&
-              ["ACCEPTED", "IN_REVIEW", "RESUBMITTED", "REVISION_REQUESTED", "COMPLETED"].includes(resource.status)
+                ["ACCEPTED", "IN_REVIEW", "RESUBMITTED", "REVISION_REQUESTED", "COMPLETED"].includes(resource.status)
                 ? resolveManuscriptDestination({
-                    actorRole: "REVIEWER",
-                    requestId: resource.id,
-                    revisionId: resource.revisionId,
-                  })
+                  actorRole: "REVIEWER",
+                  requestId: resource.id,
+                  revisionId: resource.revisionId,
+                })
                 : null;
             return (
               <article key={resource.id} className="flex flex-col gap-2 rounded-lg border border-border/75 bg-background px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between">
@@ -1063,9 +1085,9 @@ function AgreementItem({ agreement: a, actorId, projectId, accessId, canRespond 
   const command = useAccessCommand(projectId), [confirmed, setConfirmed] = useState(false);
   return <li><p className="mentor-shared-text">{a.acknowledgement}</p><small>{a.creditRoles.map(r => roleLabels[r]).join(", ")} · {statusLabels[a.status]}</small>
     {a.status === "PROPOSED" && canRespond && <><label className="mentor-access-check"><input type="checkbox" checked={confirmed} disabled={command.isPending} onChange={e => setConfirmed(e.target.checked)} />Tôi đã đọc nội dung và vai trò đóng góp trong thỏa thuận này.</label><div className="mentor-access-actions">
-    {(a.proposedById === actorId ? ["WITHDRAWN"] : ["ACCEPTED", "REJECTED"]).map(status => <Button type="button" key={status} variant="outline" disabled={command.isPending || !confirmed} onClick={async () => {
-      if (await command.run({ agreementId: a.id, status }, () => mentorAccessApi.respond(projectId, accessId, a.id, status))) setConfirmed(false);
-    }}>{status === "ACCEPTED" ? "Chấp nhận thỏa thuận" : status === "REJECTED" ? "Từ chối thỏa thuận" : "Rút đề xuất"}</Button>)}</div><AccessError error={command.error} /></>}
+      {(a.proposedById === actorId ? ["WITHDRAWN"] : ["ACCEPTED", "REJECTED"]).map(status => <Button type="button" key={status} variant="outline" disabled={command.isPending || !confirmed} onClick={async () => {
+        if (await command.run({ agreementId: a.id, status }, () => mentorAccessApi.respond(projectId, accessId, a.id, status))) setConfirmed(false);
+      }}>{status === "ACCEPTED" ? "Chấp nhận thỏa thuận" : status === "REJECTED" ? "Từ chối thỏa thuận" : "Rút đề xuất"}</Button>)}</div><AccessError error={command.error} /></>}
   </li>;
 }
 function FeedbackItem({ projectId, accessId, item, contextLabel, canManage, canReply, onReply }: { projectId: string; accessId: string; item: MentorFeedback; contextLabel: string; canManage: boolean; canReply: boolean; onReply: () => void }) {
@@ -1099,9 +1121,9 @@ function FeedbackItem({ projectId, accessId, item, contextLabel, canManage, canR
       </div>
 
       <div className="flex items-start gap-3">
-        <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl font-bold text-xs ring-1 ${item.mentor ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 ring-amber-500/20" : "bg-primary/10 text-primary ring-primary/20"}`}>
-          {item.authorName.charAt(0) || (item.mentor ? "M" : "T")}
-        </div>
+        <span className={`flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold text-xs ring-1 ${item.mentor ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 ring-amber-500/20" : "bg-primary/10 text-primary ring-primary/20"}`} aria-hidden="true">
+          <AvatarImage src={item.authorAvatarUrl} fallback={item.authorName.trim().charAt(0).toLocaleUpperCase("vi-VN") || (item.mentor ? "M" : "T")} />
+        </span>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
             <strong className="text-sm font-semibold text-foreground">{item.authorName}</strong>

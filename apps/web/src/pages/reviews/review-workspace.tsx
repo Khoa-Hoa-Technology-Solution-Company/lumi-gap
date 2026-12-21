@@ -968,7 +968,7 @@ export function ReviewWorkspacePage() {
   function jumpToRevisionItems() {
     switchRubricSection("summary");
     setMobileTab("feedback");
-    window.requestAnimationFrame(() => scrollInnerTo(isMentorResubmit ? "review-overall-comment" : "review-revision-items"));
+    window.requestAnimationFrame(() => scrollInnerTo("review-revision-items"));
   }
 
   function jumpToIntegrityCheck(checkKey?: ScientificIntegrityCheckKey) {
@@ -1029,11 +1029,17 @@ export function ReviewWorkspacePage() {
     }
   }
 
+  const hasMajorDraftIssue = requiredRevisions.some(item => item.priority === "MAJOR");
+  const hasMajorNonEmptyIssue = nonEmptyIssues.some(item => item.priority === "MAJOR");
+
   const feedbackValidationError = (() => {
     if (!effectiveFeedbackMode) return null;
     if (isMentorResubmit) {
       const issue = readiness.issues[0];
       return issue ? t(issue.labelKey, issue.labelValues) : null;
+    }
+    if (hasMajorNonEmptyIssue) {
+      return t("reviewWorkspace.feedbackFirst.majorRequiresResubmit");
     }
     if (readiness.addressedPreviousCount > 0) {
       return t("reviewWorkspace.readiness.verifyPreviousAddressed", { count: readiness.addressedPreviousCount });
@@ -1629,7 +1635,7 @@ export function ReviewWorkspacePage() {
                           />
                         </section>
 
-                        {(!isMentorResubmit || (completed && nonEmptyIssues.length > 0)) && (
+                        {(!completed || nonEmptyIssues.length > 0) && (
                           <section className="rw-card p-4 sm:p-5 space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div>
@@ -1678,6 +1684,10 @@ export function ReviewWorkspacePage() {
                                                 setRequiredRevisions(current =>
                                                   current.map((cur, i) => (i === index ? { ...cur, priority: level } : cur)),
                                                 );
+                                                if (level === "MAJOR" && mentorAction !== "RESUBMIT") {
+                                                  setMentorAction("RESUBMIT");
+                                                  setCommentOnly(false);
+                                                }
                                                 markDirty();
                                               }}
                                             >
@@ -1743,19 +1753,26 @@ export function ReviewWorkspacePage() {
                                 && !completed
                                 && readiness.addressedPreviousCount === 0
                                 && readiness.unresolvedPreviousCount > 0;
+                              const continueBlockedByMajor =
+                                action === "CONTINUE"
+                                && !completed
+                                && hasMajorDraftIssue;
+                              const actionDisabled = completed || continueBlockedByMajor;
                               return (
                                 <label
                                   key={action}
-                                  className="rw-action-card"
+                                  className={`rw-action-card${continueBlockedByMajor ? " opacity-60 cursor-not-allowed" : ""}`}
                                   data-selected={selected ? "true" : undefined}
+                                  aria-disabled={continueBlockedByMajor || undefined}
                                 >
                                   <input
                                     type="radio"
                                     name="mentor-feedback-action"
                                     className="mt-0.5 accent-primary"
-                                    disabled={completed}
+                                    disabled={actionDisabled}
                                     checked={selected}
                                     onChange={() => {
+                                      if (continueBlockedByMajor) return;
                                       setMentorAction(action);
                                       markDirty();
                                     }}
@@ -1765,11 +1782,13 @@ export function ReviewWorkspacePage() {
                                       {t(`reviewWorkspace.feedbackFirst.action.${action}`)}
                                     </span>
                                     <span className="mt-0.5 block text-xs text-muted-foreground leading-5">
-                                      {continueBlockedByReopened
-                                        ? t("reviewWorkspace.readiness.resolvePreviousForCommentOnly", {
-                                          count: readiness.unresolvedPreviousCount,
-                                        })
-                                        : t(`reviewWorkspace.feedbackFirst.action.${action}_DESC`)}
+                                      {continueBlockedByMajor
+                                        ? t("reviewWorkspace.feedbackFirst.majorRequiresResubmit")
+                                        : continueBlockedByReopened
+                                          ? t("reviewWorkspace.readiness.resolvePreviousForCommentOnly", {
+                                            count: readiness.unresolvedPreviousCount,
+                                          })
+                                          : t(`reviewWorkspace.feedbackFirst.action.${action}_DESC`)}
                                     </span>
                                   </span>
                                 </label>
@@ -2508,7 +2527,7 @@ export function ReviewWorkspacePage() {
                                   </div>
                                 ) : null}
 
-                                {(!isMentorResubmit || (completed && nonEmptyIssues.length > 0)) && (
+                                {(!completed || nonEmptyIssues.length > 0) && (
                                   <section id="review-revision-items" className="space-y-3 border-t pt-4" aria-labelledby="review-revision-items-title" tabIndex={-1}>
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                       <h2 id="review-revision-items-title" className="text-sm font-semibold">{t("reviewWorkspace.revisions.currentTitle")}</h2>
@@ -2861,7 +2880,7 @@ export function ReviewWorkspacePage() {
                             <AlertCircle size={13} aria-hidden="true" />
                             <span>{feedbackValidationError}</span>
                           </button>
-                        ) : !isMentorResubmit && readiness.unresolvedPreviousCount > 0 ? (
+                        ) : !isMentorResubmit && (readiness.unresolvedPreviousCount > 0 || hasMajorNonEmptyIssue) ? (
                           <button
                             type="button"
                             className="rw-missing-toggle-btn"
