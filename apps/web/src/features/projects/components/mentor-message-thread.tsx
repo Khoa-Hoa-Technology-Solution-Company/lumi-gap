@@ -317,7 +317,7 @@ export function MentorMessageThread({ projectId, actorId, accessId, mentorView, 
                   </button> : item.replyToId && <div className="mentor-message-reply-context" data-own={own}><Reply size={13} aria-hidden="true" /><span>{vi ? "Trả lời tin nhắn trước" : "Reply to an earlier message"}</span></div>}
                   {item.chatReference && <ChatReferenceCard projectId={projectId} mentorAccessId={accessId} reference={item.chatReference} />}
                 </ProjectChatMessage>
-                {item.response && <ProjectChatMessage own={item.handledById === actorId} author={item.handledByName ?? (vi ? "Nhóm dự án" : "Project team")} createdAt={item.handledAt ?? item.createdAt} locale={locale} content={item.response} />}
+                {item.response && <ProjectChatMessage own={item.handledById === actorId} avatarUrl={item.handledByAvatarUrl} author={item.handledByName ?? (vi ? "Nhóm dự án" : "Project team")} createdAt={item.handledAt ?? item.createdAt} locale={locale} content={item.response} />}
               </div>;
             })}
           </div>

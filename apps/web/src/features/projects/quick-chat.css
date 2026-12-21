@@ -25,6 +25,99 @@
   }
 }
 
+/* Dock top channel switcher bar (Nhóm | Cố vấn + Expand/Close) */
+.project-quick-chat-dock .quick-chat-channel-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 10px;
+  background: hsl(var(--surface-2));
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+.project-quick-chat-dock .quick-chat-channel-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid hsl(var(--border) / 0.8);
+  background: hsl(var(--muted) / 0.55);
+}
+
+.project-quick-chat-dock .quick-chat-channel-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.project-quick-chat-dock .quick-chat-channel-tab:hover:not([aria-selected="true"]) {
+  color: hsl(var(--foreground));
+}
+
+.project-quick-chat-dock .quick-chat-channel-tab[aria-selected="true"] {
+  background: hsl(var(--background));
+  border-color: hsl(var(--border) / 0.85);
+  color: hsl(var(--foreground));
+  font-weight: 600;
+  box-shadow: 0 1px 2px hsl(var(--foreground) / 0.05);
+}
+
+.project-quick-chat-dock .quick-chat-channel-tab[data-channel="mentors"][aria-selected="true"] {
+  border-color: hsl(38 85% 48% / 0.45);
+  color: hsl(32 82% 28%);
+}
+
+.dark .project-quick-chat-dock .quick-chat-channel-tab[data-channel="mentors"][aria-selected="true"] {
+  border-color: hsl(42 88% 58% / 0.45);
+  color: hsl(44 92% 72%);
+}
+
+.project-quick-chat-dock .quick-chat-tab-unread {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  background: hsl(var(--destructive));
+  color: hsl(var(--destructive-foreground));
+}
+
+.project-quick-chat-dock .quick-chat-channel-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.project-quick-chat-dock .quick-chat-dock-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow: hidden;
+}
+
 /* Internal surface and body */
 .project-quick-chat-dock .project-quick-chat-surface {
   --chat-text-size: 14px;
@@ -33,6 +126,7 @@
   --chat-input-max-height: min(120px, 25dvh);
   display: flex;
   flex-direction: column;
+  flex: 1 1 0%;
   height: 100%;
   min-height: 0;
   max-height: 100%;
@@ -45,8 +139,93 @@
 
 .project-quick-chat-dock .quick-chat-dock-header {
   flex-shrink: 0;
-  min-height: 48px;
-  background: hsl(var(--surface-2));
+  min-height: 40px;
+  padding: 6px 12px;
+  background: hsl(var(--card));
+}
+
+/* Mentor channel inside Quick Chat dock */
+.project-quick-chat-dock .quick-chat-mentor-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.project-quick-chat-dock .quick-chat-mentor-scope {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  border-bottom: 1px solid hsl(38 85% 48% / 0.25);
+  background: hsl(38 92% 50% / 0.1);
+  color: hsl(32 82% 28%);
+}
+
+.dark .project-quick-chat-dock .quick-chat-mentor-scope {
+  border-bottom-color: hsl(42 88% 58% / 0.28);
+  background: hsl(42 88% 50% / 0.14);
+  color: hsl(44 92% 76%);
+}
+
+.project-quick-chat-dock .quick-chat-mentor-channel {
+  --chat-text-size: 14px;
+  --chat-padding-inline: 12px;
+  --chat-avatar-size: 28px;
+  --chat-input-max-height: min(120px, 25dvh);
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.project-quick-chat-dock .quick-chat-mentor-channel .mentor-chat-header {
+  padding: 8px 12px;
+  gap: 6px;
+}
+
+.project-quick-chat-dock .quick-chat-mentor-channel .mentor-chat-header .cui-chat-header-main {
+  flex: 1 1 180px;
+}
+
+.project-quick-chat-dock .quick-chat-mentor-channel .mentor-chat-header-controls {
+  width: 100%;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.project-quick-chat-dock .quick-chat-mentor-channel .mentor-chat-picker {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.project-quick-chat-dock .quick-chat-mentor-channel .mentor-access-workspace .mentor-chat-picker select,
+.project-quick-chat-dock .quick-chat-mentor-channel .mentor-chat-picker select {
+  width: 100%;
+  height: 32px;
+  padding: 0 28px 0 10px;
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+
+.project-quick-chat-dock .quick-chat-mentor-channel .mentor-chat-participants-btn {
+  height: 32px;
+  flex-shrink: 0;
+  padding: 0 10px;
+  font-size: 11.5px;
+}
+
+.project-quick-chat-dock .quick-chat-mentor-channel .mentor-message-chat {
+  --chat-text-size: 14px;
+  --chat-padding-inline: 12px;
+  --chat-avatar-size: 28px;
+  --chat-input-max-height: min(120px, 25dvh);
 }
 
 .project-quick-chat-dock .project-chat-body {

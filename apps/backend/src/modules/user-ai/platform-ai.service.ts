@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import type { PlatformAiSettings } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { env } from "../../config/env.js";
+import { parseDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { auditService } from "../audit/audit.service.js";
 import { invalidatePlatformAi, platformKeyScope } from "./platform-ai.runtime.js";
@@ -21,6 +22,18 @@ async function existing(id: string) {
   const row = await getPrisma().platformAiConnection.findUnique({ where: { id } });
   if (!row) throw AppError.notFound("Platform AI connection not found");
   return row;
+}
+
+async function resolveAdminUuid(rawAdminId: string): Promise<string | null> {
+  const parsed = parseDatabaseId(rawAdminId);
+  if (parsed?.kind === "legacyMongoId") {
+    const user = await getPrisma().user.findUnique({
+      where: { legacyMongoId: parsed.value },
+      select: { id: true },
+    });
+    return user?.id ?? null;
+  }
+  return parsed?.value ?? rawAdminId;
 }
 
 /** Same rules as a personal draft: a saved key is reused only for the same endpoint and protocol. */
@@ -60,7 +73,7 @@ export const platformAiService = {
     const data = { name: input.name, provider: connection.provider, baseUrl: connection.baseUrl, fastModel: input.fastModel, deepModel: input.deepModel, encryptedKey: connection.apiKey ? encryptAiKey(connection.apiKey, platformKeyScope(id)) : null };
     const saved = connection.saved
       ? await getPrisma().platformAiConnection.update({ where: { id }, data })
-      : await getPrisma().platformAiConnection.create({ data: { ...data, id, createdById: adminId } });
+      : await getPrisma().platformAiConnection.create({ data: { ...data, id, createdById: await resolveAdminUuid(adminId) } });
     invalidatePlatformAi();
     await auditService.log("platform_ai.connection.saved", { userId: adminId, targetTableName: "platform_ai_connections", targetRecordId: id, details: { name: input.name, provider: connection.provider, baseUrl: connection.baseUrl, fastModel: input.fastModel, deepModel: input.deepModel } });
     return publicConnection(saved);

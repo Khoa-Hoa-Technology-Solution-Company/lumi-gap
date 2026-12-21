@@ -54,7 +54,13 @@ it("starts with exactly three sections, only the current contributor and no assi
 });
 
 it("lets users add eligible people and select all fourteen bilingual CRediT roles only when requested", async () => {
-  await mount(); await click('+ Add contributor'); await click('Quoc Bao');
+  await mount(); await click('+ Add contributor');
+  await act(async () => {
+    [...document.querySelectorAll<HTMLButtonElement>('.contribution-person-picker button')]
+      .find(item => item.textContent?.includes('Quoc Bao'))!
+      .click();
+  });
+  await tick();
   expect(document.querySelectorAll('.contribution-selected-people > li')).toHaveLength(2);
   await click('+ Choose roles');
   const choices = [...document.querySelectorAll<HTMLInputElement>('.contribution-role-choices input')]; expect(choices).toHaveLength(14);

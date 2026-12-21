@@ -775,4 +775,41 @@ describe("Paper Reading & Assessment Workspace", () => {
       expect.objectContaining({ clientKey: expect.any(String) }),
     );
   });
+
+  it("shows exact hour and date on dueAt and hides Gia hạn +24h once the single extension is used", async () => {
+    const extendedRound: ScreeningRoundView = {
+      ...baseRound,
+      myAssignmentId: "assign-1",
+      canClaim: false,
+      canReview: true,
+      assigned: 1,
+      assignments: [
+        {
+          id: "assign-1",
+          reviewerId: "user-1",
+          name: "Reviewer 1",
+          revision: 1,
+          completed: false,
+          active: true,
+          dueAt: "2026-12-09T12:30:00.000Z",
+          overdue: false,
+          extensionCount: 1,
+          maxExtensions: 1,
+          canExtend: false,
+        },
+      ],
+    };
+    screeningMocks.detail.mockResolvedValue(extendedRound);
+    screeningMocks.board.mockResolvedValue(makeBoard({ ...basePaper, round: extendedRound }));
+
+    await renderModal(<ReadingPaperModal projectId="p1" paperId="paper-1" readOnly={false} onClose={vi.fn()} />);
+
+    const claimSection = document.querySelector('[data-screening-section="claim-slot"]')!;
+    expect(claimSection.textContent).toMatch(/\d{2}:\d{2}/);
+    expect(claimSection.textContent).toContain("Đã gia hạn 1/1");
+    const extendBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b =>
+      b.textContent?.includes("Gia hạn +24h"),
+    );
+    expect(extendBtn).toBeUndefined();
+  });
 });

@@ -3,6 +3,7 @@ import type { PlatformEmbeddingSettings } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { env } from "../../config/env.js";
 import { Prisma } from "../../generated/prisma/client.js";
+import { parseDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { auditService } from "../audit/audit.service.js";
 import { embeddingProviderFor } from "../embeddings/embedding.factory.js";
@@ -29,6 +30,18 @@ async function existing(id: string) {
   const row = await getPrisma().platformEmbeddingConnection.findUnique({ where: { id } });
   if (!row) throw AppError.notFound("Embedding connection not found");
   return row;
+}
+
+async function resolveAdminUuid(rawAdminId: string): Promise<string | null> {
+  const parsed = parseDatabaseId(rawAdminId);
+  if (parsed?.kind === "legacyMongoId") {
+    const user = await getPrisma().user.findUnique({
+      where: { legacyMongoId: parsed.value },
+      select: { id: true },
+    });
+    return user?.id ?? null;
+  }
+  return parsed?.value ?? rawAdminId;
 }
 
 const savedKey = (row: { id: string; encryptedKey: string | null }) => row.encryptedKey ? decryptAiKey(row.encryptedKey, platformEmbeddingKeyScope(row.id)) : "";
@@ -90,7 +103,7 @@ export const platformEmbeddingService = {
     const data = { name: input.name, baseUrl, model: input.model, verifiedSimilarity, encryptedKey: apiKey ? encryptAiKey(apiKey, platformEmbeddingKeyScope(id)) : null };
     const row = saved
       ? await getPrisma().platformEmbeddingConnection.update({ where: { id }, data })
-      : await getPrisma().platformEmbeddingConnection.create({ data: { ...data, id, createdById: adminId } });
+      : await getPrisma().platformEmbeddingConnection.create({ data: { ...data, id, createdById: await resolveAdminUuid(adminId) } });
     invalidatePlatformEmbedding();
     await auditService.log("platform_embedding.connection.saved", { userId: adminId, targetTableName: "platform_embedding_connections", targetRecordId: id, details: { name: input.name, baseUrl, model: input.model, verifiedSimilarity } });
     return publicConnection(row);

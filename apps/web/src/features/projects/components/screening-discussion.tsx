@@ -144,6 +144,7 @@ export function ScreeningDiscussion({ projectId, round, people, readOnly, query,
                 messages.map((item, index) => {
                   const own = item.actorId === actorId;
                   const name = item.actorName ?? people.find(p => p.id === item.actorId)?.name ?? round.assignments.find(a => a.reviewerId === item.actorId)?.name ?? "Thành viên";
+                  const avatarUrl = item.actorAvatarUrl ?? people.find(p => p.id === item.actorId)?.avatarUrl ?? round.assignments.find(a => a.reviewerId === item.actorId)?.avatarUrl;
                   const date = new Date(item.createdAt);
                   const previous = messages[index - 1];
                   const newDay = !previous || date.toDateString() !== new Date(previous.createdAt).toDateString();
@@ -153,6 +154,7 @@ export function ScreeningDiscussion({ projectId, round, people, readOnly, query,
                     <ProjectChatMessage
                       grouped={grouped}
                       own={own}
+                      avatarUrl={avatarUrl}
                       author={name}
                       createdAt={item.createdAt}
                       locale="vi-VN"
@@ -163,7 +165,7 @@ export function ScreeningDiscussion({ projectId, round, people, readOnly, query,
           </div>
         </div>
         <ChatScrollToBottomButton
-          visible={!atBottom}
+          visible={!atBottom && messages.length > 0}
           hasNewMessages={hasNewMessages}
           label={hasNewMessages ? "Có tin nhắn mới" : "Về tin mới nhất"}
           onClick={jumpToLatest}

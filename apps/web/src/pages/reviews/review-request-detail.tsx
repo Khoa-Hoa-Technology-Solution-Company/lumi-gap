@@ -435,7 +435,7 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
         </div>
 
         {/* Structured Metadata Strip (Replaces loose dl + separate Template card) */}
-        <dl className="grid grid-cols-1 gap-3 border-t border-border/75 bg-muted/20 px-5 py-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
+        <dl className={`grid grid-cols-1 gap-3 border-t border-border/75 bg-muted/20 px-5 py-3 text-xs sm:grid-cols-2 ${detail.dueAt ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
           <div className="space-y-0.5 min-w-0">
             <dt className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
               <User className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -458,15 +458,17 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
               </Link>
             </dd>
           </div>
-          <div className="space-y-0.5 min-w-0">
-            <dt className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
-              <Calendar className="h-3 w-3 shrink-0" aria-hidden="true" />
-              Hạn phản biện
-            </dt>
-            <dd className="font-medium text-foreground tabular-nums">
-              {detail.dueAt ? new Date(detail.dueAt).toLocaleDateString("vi-VN") : "Không đặt hạn"}
-            </dd>
-          </div>
+          {detail.dueAt && (
+            <div className="space-y-0.5 min-w-0">
+              <dt className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+                <Calendar className="h-3 w-3 shrink-0" aria-hidden="true" />
+                Hạn phản biện
+              </dt>
+              <dd className="font-medium text-foreground tabular-nums">
+                {new Date(detail.dueAt).toLocaleDateString("vi-VN")}
+              </dd>
+            </div>
+          )}
           <div className="space-y-0.5 min-w-0">
             <dt className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
               <ClipboardList className="h-3 w-3 shrink-0" aria-hidden="true" />

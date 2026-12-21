@@ -380,30 +380,30 @@ describe("Compact Rubric Review Workspace", () => {
     expect(dialog.textContent).not.toContain("reviewWorkspace.submitDialog.currentRevisions");
     expect(dialog.textContent).toContain("reviewWorkspace.submitDialog.commentOnlyExcluded");
 
-    // The quick resubmission form hides the list without clearing the earlier draft.
+    // Switching to Request changes keeps the revision list visible and preserves the earlier draft.
     const cancelBtn = [...dialog.querySelectorAll("button")].find(b => b.textContent?.includes("reviewWorkspace.continueEditing"))!;
     await act(async () => cancelBtn.click());
     await act(async () => host.querySelector<HTMLInputElement>('input[value="CHANGES"]')!.click());
-    expect(host.querySelector("#review-revision-items")).toBeNull();
+    expect(host.querySelector("#review-revision-items")).not.toBeNull();
+    expect(host.querySelector<HTMLTextAreaElement>("#review-revision-items textarea")?.value ?? host.querySelector("#review-revision-items")?.textContent).toContain("Tighten abstract");
     await act(async () => host.querySelector<HTMLInputElement>('input[value="COMMENT"]')!.click());
     expect(host.querySelector<HTMLTextAreaElement>("#review-revision-items textarea")?.value).toBe("Tighten abstract");
   });
 
-  it.each(["rubric", "feedback"])("requests resubmission with only an overall comment in %s mode", async workspaceMode => {
+  it.each(["rubric", "feedback"])("requests resubmission with only an overall comment in %s mode while keeping add-issue available", async workspaceMode => {
     mocks.workspace = makeWorkspace({ responses: [] });
     await mountWorkspace("/mentor-workspace?view=review&assignmentId=assign-1");
     const feedbackMode = workspaceMode === "feedback";
     if (feedbackMode) {
       const actions = host.querySelectorAll<HTMLInputElement>('input[name="mentor-feedback-action"]');
       await act(async () => actions[1]!.click());
-      expect(host.textContent).not.toContain("reviewWorkspace.feedbackFirst.addIssue");
-      expect(host.textContent).not.toContain("reviewWorkspace.feedbackFirst.issuesTitle");
+      expect(host.textContent).toContain("reviewWorkspace.feedbackFirst.addIssue");
+      expect(host.textContent).toContain("reviewWorkspace.feedbackFirst.issuesTitle");
     } else {
       await clickButtonContaining("reviewWorkspace.modeTab.rubric");
       await clickButtonContaining("reviewWorkspace.subTab.summary");
       await act(async () => host.querySelector<HTMLInputElement>('input[value="CHANGES"]')!.click());
-      expect(host.querySelector("#review-revision-items")).toBeNull();
-      expect(host.querySelectorAll("#review-summary textarea")).toHaveLength(1);
+      expect(host.querySelector("#review-revision-items")).not.toBeNull();
     }
 
     const overallComment = "Please explain how the sample was selected.";
@@ -486,14 +486,14 @@ describe("Compact Rubric Review Workspace", () => {
     }
   });
 
-  it("reopens a saved mentor resubmission with a required comment and no revision editor", async () => {
+  it("reopens a saved mentor resubmission with a required comment and optional revision editor", async () => {
     mocks.workspace = makeWorkspace({
       review: { status: "DRAFT", overallAssessment: "MAJOR_REVISION" },
       responses: [{ criterionKey: "problem", performanceLevelId: "p-4", comment: "", notApplicable: false }],
     });
     await mountWorkspace();
     await clickButtonContaining("reviewWorkspace.subTab.summary");
-    expect(host.querySelector("#review-revision-items")).toBeNull();
+    expect(host.querySelector("#review-revision-items")).not.toBeNull();
     expect(host.querySelector<HTMLInputElement>('#review-decision-section input[value="CHANGES"]')?.checked).toBe(true);
 
     await clickButtonContaining("reviewWorkspace.submitReview");
@@ -598,5 +598,31 @@ describe("Compact Rubric Review Workspace", () => {
         expect.objectContaining({ criterionKey: "problem", performanceLevelId: "p-4" }),
       ]),
     }));
+  });
+
+  it("auto-switches to RESUBMIT and disables CONTINUE when a Major revision item is added in feedback mode", async () => {
+    mocks.workspace = makeWorkspace({ responses: [] });
+    await mountWorkspace("/mentor-workspace?view=review&assignmentId=assign-1");
+
+    const actions = () => host.querySelectorAll<HTMLInputElement>('input[name="mentor-feedback-action"]');
+    expect(actions()[0]!.checked).toBe(true);
+    expect(actions()[0]!.disabled).toBe(false);
+
+    await clickButtonContaining("reviewWorkspace.feedbackFirst.addIssue");
+    const majorBtn = [...host.querySelectorAll<HTMLButtonElement>("button.rw-severity-btn")].find(b =>
+      b.textContent?.includes("reviewWorkspace.feedbackFirst.severity.MAJOR"),
+    )!;
+    await act(async () => majorBtn.click());
+
+    expect(actions()[1]!.checked).toBe(true);
+    expect(actions()[0]!.disabled).toBe(true);
+    expect(host.textContent).toContain("reviewWorkspace.feedbackFirst.majorRequiresResubmit");
+
+    // Lowering back to Minor re-enables CONTINUE
+    const minorBtn = [...host.querySelectorAll<HTMLButtonElement>("button.rw-severity-btn")].find(b =>
+      b.textContent?.includes("reviewWorkspace.feedbackFirst.severity.MINOR"),
+    )!;
+    await act(async () => minorBtn.click());
+    expect(actions()[0]!.disabled).toBe(false);
   });
 });

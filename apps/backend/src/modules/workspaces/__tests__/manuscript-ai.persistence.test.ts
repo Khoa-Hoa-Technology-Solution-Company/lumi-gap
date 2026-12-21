@@ -70,6 +70,45 @@ describe.skipIf(!isolated).sequential("manuscript writing in disposable PostgreS
     expect(await ai.get(d.p, owner, d.id, run.id)).toMatchObject({ status: "failed", error: "Source changed during AI processing." });
     await expect(ai.create(d.p, owner, d.id, { ...d.input, sourceSequence: run.input.sourceSequence })).rejects.toMatchObject({ statusCode: 409 });
   });
+  it.each([
+    [String.raw`\section{Research Problem}
+% Add details here.`, "There is no paragraph"],
+    [String.raw`\else
+\usepackage{fontspec}
+\setmainfont{Latin Modern Roman}`, "use Explain LaTeX"],
+  ])("guides expansion without calling the model on command-only selections", async (original, hint) => {
+    const d = await fixture();
+    const file = await manuscriptService.createFile(d.p, owner, d.id, { path: "expand.tex", kind: "TEXT", content: original, clientKey: crypto.randomUUID() });
+    mocks.generate.mockClear();
+    const run = await ai.create(d.p, owner, d.id, { ...d.input, fileId: file.id, from: 0, to: original.length, original, action: "expand", instruction: "" });
+    await ai.process(run.id);
+    expect(await ai.get(d.p, owner, d.id, run.id)).toMatchObject({
+      status: "completed", result: { text: "", needsContext: true, explanation: expect.stringContaining(hint), scope: { fileId: file.id } },
+    });
+    expect(mocks.generate).not.toHaveBeenCalled();
+    const saved = await manuscriptService.fileContent(d.p, owner, d.id, file.id);
+    expect(sourceText(Buffer.from(saved.state!, "base64"))).toBe(original);
+  });
+  it.each([
+    [{ text: "First response" }, "did not match the JSON format"],
+    [{ text: "\\cite{Invented}", explanation: "Invalid citation", citations: [] }, "failed validation"],
+  ])("asks once for a corrected response and publishes only a validated expansion", async (badOutput, hint) => {
+    const d = await fixture();
+    type Call = { validate: (value: unknown) => unknown; options: { system: string } };
+    mocks.generate.mockClear()
+      .mockImplementationOnce(async (args: Call) => args.validate(badOutput))
+      .mockImplementationOnce(async (args: Call) => {
+        expect(args.options.system).toContain(hint);
+        expect(args.options.system).not.toContain("Invented");
+        return args.validate({ text: "A clearer academic passage.", explanation: "Clarified the supplied wording.", citations: [], needsContext: false });
+      });
+    const run = await ai.create(d.p, owner, d.id, { ...d.input, action: "expand" });
+    await ai.process(run.id);
+    expect(mocks.generate).toHaveBeenCalledTimes(2);
+    expect(await ai.get(d.p, owner, d.id, run.id)).toMatchObject({ status: "completed", result: { text: "A clearer academic passage." } });
+    const file = await manuscriptService.fileContent(d.p, owner, d.id, d.file);
+    expect(sourceText(Buffer.from(file.state!, "base64"))).toBe(d.text);
+  });
   it("discards a proposal if a collaborator edits the file during model generation", async () => {
     const d = await fixture(), run = await ai.create(d.p, owner, d.id, d.input);
     mocks.generate.mockImplementation(async (args: { validate: (value: unknown) => unknown }) => {
@@ -154,13 +193,14 @@ describe.skipIf(!isolated).sequential("manuscript writing in disposable PostgreS
     const detail = await manuscriptService.detail(d.p, owner, d.id), bib = detail.files.find(file => file.path === "references.bib")!;
     expect(sourceText(Buffer.from((await manuscriptService.fileContent(d.p, owner, d.id, bib.id)).state!, "base64"))).not.toContain(paper.id);
   });
-  it("does not publish results cancelled while the provider is running", async () => {
+  it("does not retry or publish invalid results cancelled while the provider is running", async () => {
     const d = await fixture(), run = await ai.create(d.p, owner, d.id, d.input);
-    mocks.generate.mockImplementation(async () => {
+    mocks.generate.mockClear().mockImplementation(async (args: { validate: (value: unknown) => unknown }) => {
       await ai.cancel(d.p, owner, d.id, run.id);
-      return { text: "Cancelled proposal", explanation: "", citations: [] };
+      return args.validate({ text: "Cancelled proposal", explanation: "", citations: [] });
     });
     await ai.process(run.id);
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
     expect(await ai.get(d.p, owner, d.id, run.id)).toMatchObject({ status: "cancelled", result: null });
   });
   it("does not publish results after membership is revoked during generation", async () => {
@@ -185,9 +225,11 @@ describe.skipIf(!isolated).sequential("manuscript writing in disposable PostgreS
     await ai.cancel(d.p, owner, d.id, cancelled.id); await ai.process(cancelled.id);
     expect((await ai.get(d.p, owner, d.id, cancelled.id)).status).toBe("cancelled");
     mocks.generate.mockImplementation(async (args: { validate: (value: unknown) => unknown }) => args.validate({ text: "\\cite{Invented}", explanation: "", citations: [] }));
+    mocks.generate.mockClear();
     const bad = await ai.create(d.p, owner, d.id, d.input); await ai.process(bad.id);
+    expect(mocks.generate).toHaveBeenCalledTimes(2);
     expect(await ai.get(d.p, owner, d.id, bad.id)).toMatchObject({
-      status: "failed", error: "AI returned an incomplete or invalid response. Try a shorter passage.",
+      status: "failed", result: null, error: "The AI response was incomplete or unreadable. Your source is unchanged. Try again.",
     });
     expect(sourceText(Buffer.from((await manuscriptService.fileContent(d.p, owner, d.id, d.file)).state!, "base64"))).toBe(d.text);
   });

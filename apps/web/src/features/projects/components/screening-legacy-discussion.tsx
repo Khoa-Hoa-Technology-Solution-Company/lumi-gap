@@ -9,6 +9,7 @@ import { useUnsavedWorkspace } from "./workspace-common";
 import React, { useEffect, useId, useState } from "react";
 import type { ScreeningRoundView, ScreeningPaperRow, WorkspacePerson, ScreeningChoice } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { screeningApi } from "../api/screening.api";
@@ -255,9 +256,11 @@ export function LegacyScreeningConflictResolution({ projectId, round, people, re
             >
               <div className="screening-review-row-heading">
                 <div className="screening-review-person">
-                  <span className="screening-review-avatar" aria-hidden="true">
-                    {reviewerName.slice(0, 1).toUpperCase()}
-                  </span>
+                  <UserAvatar
+                    src={round.assignments.find(a => a.reviewerId === r.reviewerId)?.avatarUrl ?? people.find(p => p.id === r.reviewerId)?.avatarUrl}
+                    name={reviewerName}
+                    className="h-7 w-7 shrink-0 rounded-full text-[11px]"
+                  />
                   <div className="screening-review-identity">
                     <strong className="block truncate">
                       {reviewerName}{isMe && <span> (Bạn)</span>}

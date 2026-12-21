@@ -8,7 +8,7 @@ export interface MoveWorkspaceTask { expectedVersion: number; expectedBoardVersi
 export type DiscussionCategory = "GENERAL" | "RESEARCH_QUESTION" | "EVIDENCE" | "DECISION_NEEDED" | "MENTOR_QUESTION";
 export type WorkspaceLinkKind = "PAPER" | "SCREENING" | "EVIDENCE" | "GAP" | "QUESTION" | "MANUSCRIPT" | "MANUSCRIPT_SNAPSHOT" | "MENTOR_FEEDBACK" | "PLAN" | "REVIEW_REQUEST" | "PLAN_REVISION" | "REPORT" | "TREND" | "TEAM_MESSAGE";
 export interface WorkspaceLink { kind: WorkspaceLinkKind; id: string; label?: string }
-export interface WorkspacePerson { id: string; name: string; avatarUrl?: string }
+export interface WorkspacePerson { id: string; name: string; avatarUrl?: string; email?: string; isSelf?: boolean }
 export interface WorkspacePage<T> { items: T[]; page: number; pageSize: number; total: number; hasNext: boolean }
 export interface PlanQuestion { id: string; text: string; sourceGapId?: string; evidenceIds?: string[]; sourceGapVersion?: number; sourceEvidenceRevisionIds?: string[] }
 export interface ResearchPlanContent {

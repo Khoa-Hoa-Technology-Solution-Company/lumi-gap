@@ -185,6 +185,14 @@ export interface ResearchSynthesisPaper {
     collectionName: string | null;
     hasProjectFile: boolean;
     evidence: Array<Pick<ProjectEvidence, "claim" | "methodology" | "population" | "results" | "limitations" | "sourceScope">>;
+    aiProfile?: {
+      summary: string | null;
+      methods: string[];
+      dataset: string[];
+      findings: string[];
+      limitations: string[];
+      sourceKind: string | null;
+    };
   };
 }
 export interface PrivatePdfUploadResult {

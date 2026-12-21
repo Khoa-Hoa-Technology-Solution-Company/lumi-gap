@@ -27,7 +27,7 @@ async function requireTask(context: WorkspaceContext, id: string, includeDeleted
 async function commentsFor(context: WorkspaceContext, targetKind: string, targetId: string, query: Page): Promise<WorkspacePage<WorkspaceComment>> {
   const where = { projectId: context.project.id, targetKind, targetId };
   const [rows, total] = await Promise.all([context.tx.projectWorkspaceComment.findMany({ where, ...paging(query), orderBy: [{ createdAt: "asc" }, { id: "asc" }] }), context.tx.projectWorkspaceComment.count({ where })]);
-  const people = await workspacePeople(context.tx, rows.map(row => row.authorId));
+  const people = await workspacePeople(context.tx, rows.map(row => row.authorId), context.actorId);
   return pageOf(rows.map(row => ({ id: row.id, body: row.body, author: workspacePerson(people, row.authorId), createdAt: row.createdAt.toISOString() })), total, query);
 }
 export async function workspaceHistory(context: WorkspaceContext, entityKind: string, entityId: string, query: Page): Promise<WorkspacePage<WorkspaceRevision>> {
@@ -340,7 +340,7 @@ export const projectTasksService = {
       }
       const row = await context.tx.projectWorkspaceComment.create({ data: { projectId: context.project.id, authorId: context.actorId, targetKind: input.targetKind, targetId: input.targetId, body: input.body, clientKey: input.clientKey } });
       await workspaceEvent(context, context.role ? "WORKSPACE_COMMENT_ADDED" : "MENTOR_PLAN_FEEDBACK", input.targetKind, input.targetId, { commentId: row.id });
-      await workspaceNotify(context, input.mentions, "MENTION", row.id, 1);
+      await workspaceNotify(context, input.mentions, "MENTION", row.id, 1, input.targetKind === "TASK" ? input.targetId : undefined);
       if (!context.role) await workspaceNotify(context, [context.project.ownerId], "MENTOR_FEEDBACK", row.id, 1);
       return { id: row.id };
     });

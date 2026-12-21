@@ -126,3 +126,23 @@ it("scrolls through consecutive pages, updates the page counter and releases off
     expect(first.querySelector("canvas")).not.toBeNull();
   } finally { await act(async () => root.unmount()); container.remove(); context.mockRestore(); vi.unstubAllGlobals(); }
 });
+
+it("observes the outer PDF viewport instead of the sized stage in non-continuous fit-width mode", async () => {
+  const pdfPage = { getViewport: ({ scale }: { scale: number }) => ({ width: 595 * scale, height: 842 * scale, scale }), render: mocks.render };
+  mocks.load.mockReturnValue({ promise: Promise.resolve({ numPages: 1, getPage: vi.fn().mockResolvedValue(pdfPage), cleanup: mocks.cleanup }), destroy: mocks.destroy });
+  const context = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({} as CanvasRenderingContext2D);
+  const observed: Element[] = [];
+  vi.stubGlobal("ResizeObserver", class {
+    observe(element: Element) { observed.push(element); }
+    disconnect() {}
+  });
+  const blob = { arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer } as Blob;
+  const container = document.createElement("div"); document.body.append(container); const root = createRoot(container);
+  try {
+    await act(async () => root.render(<PrivateEvidencePdfPreview blob={blob} compact zoomable />));
+    const scrollContainer = container.querySelector(".writing-pdf-canvas")!;
+    const stage = container.querySelector(".writing-pdf-stage")!;
+    expect(observed).toContain(scrollContainer);
+    expect(observed).not.toContain(stage);
+  } finally { await act(async () => root.unmount()); container.remove(); context.mockRestore(); vi.unstubAllGlobals(); }
+});

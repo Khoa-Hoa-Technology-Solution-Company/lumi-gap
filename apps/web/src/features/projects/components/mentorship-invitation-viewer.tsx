@@ -369,7 +369,13 @@ function InvitationViewer({
                     ) : (
                       <>
                         {teamMemberCount ? (
-                          <span>{teamMemberCount} {t("supervisor.members")}</span>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab("profile")}
+                            className="font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
+                          >
+                            {teamMemberCount} {t("supervisor.members")}
+                          </button>
                         ) : null}
                         {item.createdAt ? (
                           <span className="tabular-nums">

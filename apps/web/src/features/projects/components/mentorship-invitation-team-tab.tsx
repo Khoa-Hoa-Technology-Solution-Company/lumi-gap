@@ -126,7 +126,21 @@ export function MemberProfileRow({
           <AvatarBadge name={fullName} avatarUrl={avatarUrl} />
           <div className="min-w-0 space-y-0.5">
             <div className="flex flex-wrap items-center gap-2">
-              <h4 className="text-sm font-semibold text-foreground [overflow-wrap:anywhere]">{fullName}</h4>
+              <h4 className="text-sm font-semibold text-foreground [overflow-wrap:anywhere]">
+                {!redacted && profileUrl ? (
+                  <a
+                    href={profileUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
+                  >
+                    {fullName}
+                    <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  </a>
+                ) : (
+                  fullName
+                )}
+              </h4>
               <span className="text-xs font-medium text-muted-foreground">
                 {roleLabel}
               </span>
@@ -149,17 +163,6 @@ export function MemberProfileRow({
             )}
           </div>
         </div>
-        {!redacted && profileUrl && (
-          <a
-            href={profileUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline"
-          >
-            <span>{t("supervisor.viewAcademicProfile")}</span>
-            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
-        )}
       </div>
 
       {redacted ? (

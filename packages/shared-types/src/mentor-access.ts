@@ -70,6 +70,7 @@ export interface MentorFeedback {
   canReportResult?: boolean;
   assignmentShare?: { id: string; title: string };
   authorAvatarUrl?: string;
+  handledByAvatarUrl?: string;
   chatReference?: ProjectChatReference | null;
   bodyOmitted?: boolean;
 }

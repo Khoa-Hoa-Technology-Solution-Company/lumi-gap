@@ -18,7 +18,7 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { auditService } from "../audit/audit.service.js";
-import { assertPeerReviewer, assertReviewerInTransaction, lockReviewerAndSubmission, refreshSubmissionReviewStatus } from "./peer-review-access.js";
+import { assertPeerReviewer, assertReviewerInTransaction, countActiveReviewWorkload, lockReviewerAndSubmission, refreshSubmissionReviewStatus } from "./peer-review-access.js";
 import { defaultReviewCriteria } from "./review.constants.js";
 import { hydrateReviewTemplateVersion } from "./review-template.service.js";
 import { decodeFeedbackItem, encodeFeedbackPriority, isLowRubricScore, revisionItemRequiresAction, reviewOutcome, weightedRubricScore } from "./academic-review.rules.js";
@@ -515,7 +515,7 @@ async function resolveUser(input: string) {
 
 async function reviewerContext(userInput: string) {
   const { user, profile } = await assertPeerReviewer(userInput);
-  const activeReviewCount = await getPrisma().reviewerAssignment.count({ where: { reviewerId: user.id, status: { in: ["assigned", "accepted"] } } });
+  const activeReviewCount = await countActiveReviewWorkload(getPrisma(), user.id);
   return { user, profile, availability: jsonRecord(profile?.reviewAvailability), activeReviewCount };
 }
 
@@ -883,6 +883,9 @@ export const reviewService = {
     const legacyResubmit = ["MINOR_REVISION", "MAJOR_REVISION", "NOT_READY"].includes(input.overallAssessment ?? "");
     const feedbackAction = isMentorFeedbackOnly ? input.mentorAction ?? (legacyResubmit ? "RESUBMIT" : "CONTINUE") : undefined;
     const isFeedbackResubmit = feedbackAction === "RESUBMIT";
+    if (submit && isMentorFeedbackOnly && !isFeedbackResubmit && input.requiredRevisions?.some(item => item.priority === "MAJOR")) {
+      throw AppError.badRequest("Major revision items require requesting a resubmission instead of continuing without revision");
+    }
     if (submit && isMentorFeedbackOnly && input.overallAssessment && !(isFeedbackResubmit && legacyResubmit)) {
       throw AppError.badRequest("Choose a feedback action without an academic assessment");
     }

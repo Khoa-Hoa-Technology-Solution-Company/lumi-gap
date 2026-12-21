@@ -1,21 +1,24 @@
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Activity, ArrowLeft, Award, ClipboardList, FileText, History, MoreHorizontal, Plus, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Award, ClipboardList, Plus } from "lucide-react";
+import type { WorkContribution } from "@trend/shared-types";
 import { useI18n } from "@/i18n";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { contributionsApi } from "../api/contributions.api";
+import { useWorkspaceResource } from "../hooks/use-workspace";
 import { ContributionActivityPanel } from "./contribution-activity";
 import { ContributionAllocationPanel } from "./contribution-allocation";
 import { PersonalContributionEvidencePanel } from "./personal-contribution-evidence-panel";
-import { SubmissionReadinessPackage } from "./submission-readiness-package";
 import { ResearchContributionsPanel } from "./research-contributions-panel";
-import { canLeaveWorkspace } from "./workspace-common";
+import { canLeaveWorkspace, WorkspaceError, WorkspaceLoading } from "./workspace-common";
 import { ContributionOverviewPanel } from "./contribution-overview";
 import { ContributionIntegrityIssues } from "./contribution-integrity-issues";
 import { UnifiedContributionList } from "./unified-contribution-list";
-import { ContributionEditor } from "./work-contributions";
+import { ContributionEditor, WorkDetail } from "./work-contributions";
 import "../project-contributions.css";
 
-export function ProjectContributionsWorkspace({ projectId, currentUserId, isOwner, readOnly }: {
+export function ProjectContributionsWorkspace({ projectId, currentUserId, readOnly }: {
   projectId: string; currentUserId: string; isOwner: boolean; readOnly: boolean;
 }) {
   const { t, language } = useI18n();
@@ -36,6 +39,38 @@ export function ProjectContributionsWorkspace({ projectId, currentUserId, isOwne
   }
 
   const creditCreateOpen = section === "credit" && !readOnly && params.get("newContribution") === "1";
+  const integrityRecordId = section === "integrity" ? params.get("contributionId") : null;
+  const [integrityCorrection, setIntegrityCorrection] = useState<WorkContribution | null>(null);
+  const integrityDetail = useWorkspaceResource(
+    projectId,
+    "work-contribution-detail",
+    () => contributionsApi.detail(projectId, integrityRecordId!),
+    integrityRecordId,
+    Boolean(integrityRecordId),
+  );
+  const integrityDetailRecord = integrityDetail.isError ? undefined : integrityDetail.data;
+  const integrityLinkedEdit = params.get("editContribution") === "1" && integrityDetailRecord?.canManage && integrityDetailRecord.status === "DRAFT" ? integrityDetailRecord : null;
+  const integrityEditing = !readOnly ? (integrityCorrection ?? integrityLinkedEdit) : null;
+
+  function closeIntegrityDetail() {
+    setIntegrityCorrection(null);
+    setParams(current => {
+      const next = new URLSearchParams(current);
+      next.delete("contributionId");
+      next.delete("editContribution");
+      return next;
+    }, { replace: true });
+  }
+
+  function closeIntegrityEditor(record?: WorkContribution) {
+    setIntegrityCorrection(null);
+    setParams(current => {
+      const next = new URLSearchParams(current);
+      next.delete("editContribution");
+      if (record) next.set("contributionId", record.id);
+      return next;
+    }, { replace: true });
+  }
 
   function closeCreditEditor() {
     setParams(current => {
@@ -45,44 +80,17 @@ export function ProjectContributionsWorkspace({ projectId, currentUserId, isOwne
     }, { replace: true });
   }
 
-  const tabIcons = { work: ClipboardList, credit: Award, integrity: ShieldCheck } as const;
+  const tabIcons = { work: ClipboardList, credit: Award } as const;
 
   return <div className="contributions-workspace coord-panel" data-no-i18n>
     <header className="coord-heading flex flex-wrap items-start justify-between gap-3">
       <div><h2>{t("researchContribution.research")}</h2><p>{t("contributionFlow.intro")}</p></div>
       <div className="flex items-center gap-2">
         {!readOnly && section === "work" && <Button onClick={() => void selectTab(history ? "work" : tab, true)}><Plus className="h-4 w-4" aria-hidden="true" />{t("contributionFlow.create")}</Button>}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="outline" size="icon" className="h-9 w-9" aria-label={t("contributionFlow.moreViews")}>
-              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-64">
-            <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">{t("researchContribution.more")}</DropdownMenuLabel>
-            <DropdownMenuItem onSelect={() => void selectTab("activity")}>
-              <Activity className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-              <span>{t("researchContribution.activity")}</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void selectTab("manuscript")}>
-              <FileText className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-              <span>{t("researchContribution.manuscriptTab")}</span>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => void selectTab("history")}>
-              <History className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-              <span>{t("contributionFlow.personalHistory")}</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void selectTab("allocation")}>
-              <History className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-              <span>{t("researchContribution.legacyHistory")}</span>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
       </div>
     </header>
     <nav className="contribution-tabs" aria-label={t("Contribution sections")}>
-      {([["work", "Contributions"], ["credit", "Credit recognition"], ["integrity", "Research integrity"]] as const).map(([key, label]) => {
+      {([["work", "Contributions"], ["credit", "Credit recognition"]] as const).map(([key, label]) => {
         const Icon = tabIcons[key];
         return (
           <button key={key} type="button" aria-current={section === key ? "page" : undefined} onClick={() => void selectTab(key)}>
@@ -92,19 +100,61 @@ export function ProjectContributionsWorkspace({ projectId, currentUserId, isOwne
         );
       })}
     </nav>
-    {section === "integrity" ? <div className="space-y-5">
+    {section === "integrity" ? <div className="space-y-4">
       <ContributionIntegrityIssues projectId={projectId} />
-      <section className="rounded-xl border border-border/80 bg-card overflow-hidden">
-        <header className="flex flex-wrap items-start justify-between gap-2 border-b border-border/70 bg-muted/20 px-4 py-3 sm:px-5">
-          <div className="min-w-0 space-y-0.5">
-            <h3 className="text-sm font-semibold text-foreground">{t("contributionFlow.projectChecks")}</h3>
-            <p className="text-xs text-muted-foreground">{t("Integrity checks identify information to review, not a certificate of research integrity.")}</p>
-          </div>
-        </header>
-        <div className="p-4 sm:p-5">
-          <SubmissionReadinessPackage section="integrity" projectId={projectId} currentUserId={currentUserId} isOwner={isOwner} readOnly={readOnly} />
-        </div>
-      </section>
+      {integrityRecordId && !integrityEditing && (
+        <Dialog open onOpenChange={open => { if (!open) void canLeaveWorkspace().then(ok => { if (ok) closeIntegrityDetail(); }); }}>
+          <DialogContent
+            className="w-[calc(100%-1.5rem)] max-w-2xl"
+            closeLabel={t("Close")}
+            data-no-i18n
+            onEscapeKeyDown={event => {
+              event.preventDefault();
+              void canLeaveWorkspace().then(ok => { if (ok) closeIntegrityDetail(); });
+            }}
+          >
+            <DialogTitle className="pr-9">{t("contributionFlow.detail")}</DialogTitle>
+            <DialogDescription className="sr-only">{t("contributionFlow.detailContext")}</DialogDescription>
+            {integrityDetail.isLoading ? (
+              <WorkspaceLoading />
+            ) : integrityDetail.isError ? (
+              <WorkspaceError error={integrityDetail.error} retry={() => void integrityDetail.refetch()} />
+            ) : integrityDetailRecord ? (
+              <WorkDetail
+                key={integrityDetailRecord.id + ":" + integrityDetailRecord.version}
+                projectId={projectId}
+                item={integrityDetailRecord}
+                currentUserId={currentUserId}
+                readOnly={readOnly || integrityDetailRecord.readOnly}
+                edit={integrityDetailRecord.canManage ? () => setIntegrityCorrection(integrityDetailRecord) : undefined}
+              />
+            ) : null}
+          </DialogContent>
+        </Dialog>
+      )}
+      {integrityEditing && (
+        <ContributionEditor
+          projectId={projectId}
+          currentUserId={currentUserId}
+          readOnly={readOnly}
+          existing={integrityEditing}
+          close={() => closeIntegrityEditor()}
+          saved={record => closeIntegrityEditor(record)}
+        />
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-border/60 pt-3 text-xs text-muted-foreground">
+        <span>
+          {isVi
+            ? "Khai báo sử dụng AI, kiểm toán trích dẫn và rà soát trước khi nộp được thực hiện theo từng phiên bản trong Bản thảo."
+            : "AI disclosures, citation audits, and pre-submission checks are managed per snapshot in the manuscript workspace."}
+        </span>
+        <Link
+          className="shrink-0 font-medium text-primary underline-offset-2 hover:underline"
+          to={projectPath + "?tab=manuscripts"}
+        >
+          {isVi ? "Mở trung tâm liêm chính bản thảo →" : "Open manuscript integrity →"}
+        </Link>
+      </div>
     </div> : section === "credit" ? (
       tab === "manuscript" ? (
         <div className="space-y-4">
@@ -157,6 +207,9 @@ export function ProjectContributionsWorkspace({ projectId, currentUserId, isOwne
     ) : history ? <div className="space-y-4">
       <Button type="button" variant="outline" size="sm" onClick={() => void selectTab("work")}>{t("contributionFlow.backToWork")}</Button>
       {tab === "activity" ? <ContributionActivityPanel projectId={projectId} /> : <PersonalContributionEvidencePanel projectId={projectId} />}
-    </div> : <UnifiedContributionList key={projectId} projectId={projectId} currentUserId={currentUserId} readOnly={readOnly} />}
+    </div> : <div className="space-y-4">
+      <ContributionIntegrityIssues projectId={projectId} hideWhenClear />
+      <UnifiedContributionList key={projectId} projectId={projectId} currentUserId={currentUserId} readOnly={readOnly} />
+    </div>}
   </div>;
 }

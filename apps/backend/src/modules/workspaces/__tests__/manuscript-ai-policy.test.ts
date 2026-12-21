@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { continuationQuestion, manuscriptAiOperations, manuscriptAiSystem, validateManuscriptProposal as validate } from "../manuscript-ai-policy.js";
+import { continuationQuestion, expansionQuestion, manuscriptAiOperations, manuscriptAiSystem, validateManuscriptProposal as validate } from "../manuscript-ai-policy.js";
 import { MANUSCRIPT_AI_ACTIONS } from "@trend/shared-types";
 
 describe("operation-specific manuscript safeguards", () => {
@@ -15,6 +15,17 @@ describe("operation-specific manuscript safeguards", () => {
   it.each(MANUSCRIPT_AI_ACTIONS)("defines a precise operation and output mode for %s", action => {
     expect(manuscriptAiSystem(action)).toContain(`OPERATION ${action}:`);
     expect(manuscriptAiSystem(action)).toContain(manuscriptAiOperations[action].rule);
+  });
+  it("guides expansion selections that contain a heading or LaTeX setup rather than prose", () => {
+    expect(expansionQuestion(String.raw`\section{Research Problem}
+% Write your research here.`)).toContain("There is no paragraph to expand");
+    expect(expansionQuestion(String.raw`\else
+\usepackage{fontspec}
+\setmainfont{Latin Modern Roman}`)).toContain("use Explain LaTeX");
+    expect(expansionQuestion(String.raw`\section{Background}
+We analyzed data from the public archive.`)).toBeUndefined();
+    expect(expansionQuestion(String.raw`\textbf{Our hypothesis} concerns the public archive.`)).toBeUndefined();
+    expect(expansionQuestion(String.raw`Our retention rate was 80\%.`)).toBeUndefined();
   });
   it.each(["improve", "rewrite", "expand", "shorten", "grammar", "translate"] as const)("protects numbers, math, citations, labels and file paths for %s", action => {
     const original = "We measured 40 samples, $x=2$ \\cite{Study} \\label{sec:x} \\ref{tab:y} \\input{sections/results}.";

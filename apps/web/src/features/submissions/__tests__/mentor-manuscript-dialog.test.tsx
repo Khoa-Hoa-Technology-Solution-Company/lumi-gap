@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useEffect } from "react";
+import { act, StrictMode, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -404,4 +404,59 @@ it("syncs page picker chips and reference PDF page toggle two-way without unlock
   await act(async () => button("Preview selected pages").click());
   await ready();
   expect(api.previewMentorArtifact).toHaveBeenLastCalledWith(expect.objectContaining({ reviewScope: { mode: "EXCERPT", pages: [1, 2, 3, 4, 5] } }));
+});
+
+it("recovers cleanly under React.StrictMode and keeps Cancel and response inputs usable while preparing a snapshot", async () => {
+  api.mentorFeedbackContext.mockResolvedValue({
+    submission: { id: "submission", sourceManuscriptId: "manuscript", currentRevisionNumber: 1, reviewScope: { mode: "FULL" } },
+    requests: [{
+      id: "request",
+      mentorId: "mentor",
+      status: "REVISION_REQUESTED",
+      items: [{ id: "item-req", description: "Confirm the timeline dates", priority: "MINOR" }],
+    }],
+  });
+
+  // 1. Under StrictMode, auto-prepare must not get stuck at "Saving snapshot…"
+  const onOpenChange = vi.fn();
+  await act(async () => root.render(
+    <StrictMode>
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <MentorManuscriptDialog open projectId="project" manuscriptId="manuscript" submissionId="submission" onOpenChange={onOpenChange} onSent={vi.fn()} />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </StrictMode>,
+  ));
+  await act(async () => { await vi.dynamicImportSettled(); });
+  await vi.waitFor(() => {
+    expect(document.body.textContent).not.toContain("Saving snapshot…");
+    expect(document.body.textContent).toContain("Confirm the timeline dates");
+  });
+  await act(async () => {
+    const response = document.getElementById("revision-response-item-req") as HTMLTextAreaElement;
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(response, "Updated dates on page 1.");
+    response.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await ready();
+  expect(submitButton().disabled).toBe(false);
+
+  // 2. While snapshot preparation is pending, Cancel and text inputs remain enabled
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  client.clear();
+  api.snapshot.mockImplementation(() => new Promise(() => undefined));
+  await act(async () => root.render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <MentorManuscriptDialog open projectId="project" manuscriptId="manuscript" submissionId="submission" onOpenChange={onOpenChange} onSent={vi.fn()} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  ));
+  await vi.waitFor(() => expect(document.body.textContent).toContain("Saving snapshot…"));
+  const cancelBtn = button("Cancel");
+  expect(cancelBtn.disabled).toBe(false);
+  expect((document.getElementById("revision-response-item-req") as HTMLTextAreaElement).disabled).toBe(false);
+  await act(async () => cancelBtn.click());
+  expect(onOpenChange).toHaveBeenCalledWith(false);
 });

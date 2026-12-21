@@ -81,7 +81,7 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
   const navigatePaper = async (direction: -1 | 1) => {
     if (!board || navigating || position < 0 || !(await canLeaveWorkspace())) return;
     const adjacent = board.items[position + direction];
-    if (adjacent) { const next = new URLSearchParams(params); next.set("source", adjacent.paperId); setParams(next); return; }
+    if (adjacent) { const next = new URLSearchParams(params); next.set("source", adjacent.paperId); next.delete("automaticTask"); next.delete("taskReturn"); setParams(next); return; }
     const nextPage = page + direction;
     if (nextPage < 1 || (direction === 1 && !board.hasNext)) return;
     setNavigating(true);
@@ -89,7 +89,7 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
     try {
       const result = await screeningApi.board(projectId, { ...query, page: nextPage });
       const target = direction === 1 ? result.items[0] : result.items[result.items.length - 1];
-      if (target) { setPage(nextPage); const next = new URLSearchParams(params); next.set("source", target.paperId); setParams(next); }
+      if (target) { setPage(nextPage); const next = new URLSearchParams(params); next.set("source", target.paperId); next.delete("automaticTask"); next.delete("taskReturn"); setParams(next); }
     } catch (error) { setNavigationError(error); }
     finally { setNavigating(false); }
   };
@@ -140,7 +140,7 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
   };
   const [selected, setSelected] = useState<Map<string, string>>(new Map()), [makingSet, setMakingSet] = useState(false);
   const move = async (next: URLSearchParams) => { if (await canLeaveWorkspace()) setParams(next); };
-  const open = (id: string | null) => { const next = new URLSearchParams(params); if (id) next.set("source", id); else next.delete("source"); void move(next); };
+  const open = (id: string | null) => { const next = new URLSearchParams(params); if (id) next.set("source", id); else next.delete("source"); next.delete("automaticTask"); next.delete("taskReturn"); void move(next); };
   const claimReview = async (paper: ScreeningPaperRow) => {
     if (claimBusy.current || !canClaimIndependentReview(paper, readOnly)) return;
     claimBusy.current = true;
@@ -156,6 +156,8 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
       if (ok && claimed?.paperId && claimed.roundId) {
         const next = new URLSearchParams(params);
         next.delete("source");
+        next.delete("automaticTask");
+        next.delete("taskReturn");
         next.set("paper", claimed.paperId);
         next.set("round", claimed.roundId);
         next.set("section", "review");
@@ -167,7 +169,7 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
     const next = buildEvidenceParams(params, buildPaperEvidenceIntent(paperId, status, readOnly, "library"));
     void move(next);
   };
-  const analyzeSet = (id: string, saved = false) => { const next = new URLSearchParams(params); next.set("tab", "gaps"); next.set("analysisSet", id); next.delete("source"); next.delete("view"); if (saved) setParams(next); else void move(next); };
+  const analyzeSet = (id: string, saved = false) => { const next = new URLSearchParams(params); next.set("tab", "gaps"); next.set("analysisSet", id); next.delete("source"); next.delete("view"); next.delete("automaticTask"); next.delete("taskReturn"); if (saved) setParams(next); else void move(next); };
   function toggle(p: ScreeningPaperRow) { setSelected(old => { const next = new Map(old); if (next.has(p.paperId)) next.delete(p.paperId); else if (next.size < 10) next.set(p.paperId, p.title); return next; }); }
   const change = (run: () => void) => { void canLeaveWorkspace().then(ok => { if (ok) { run(); setPage(1); } }); };
 
@@ -648,8 +650,8 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
     )}
     {focusId && <Dialog open onOpenChange={v => { if (!v) open(null); }}><DialogContent closeLabel={t("Close")} className="screening-workspace library-paper-dialog" data-no-i18n onOpenAutoFocus={e => e.preventDefault()}>
       <div className="library-dialog-header">
-        <DialogTitle>{t("Đọc và đánh giá tài liệu")}</DialogTitle>
-        <DialogDescription>{t("Keep individual reviews private, check the criteria, and record the team’s decision.")}</DialogDescription>
+        <DialogTitle className="line-clamp-2 pr-8 text-base font-semibold leading-snug">{focused?.title || t("Paper details")}</DialogTitle>
+        <DialogDescription className="sr-only">{t("Read the paper, check the criteria, and follow the team’s screening decision.")}</DialogDescription>
       </div>
       {!focused ? focus.isError ? <ScreeningError error={focus.error} retry={() => void focus.refetch()} /> : focus.isLoading || data.isLoading ? <WorkspaceLoading /> : <p>{t("Paper not found. The library may have changed.")}</p> : <>
         <nav className="paper-reading-navigation" aria-label={t("Chuyển bài báo")}>
@@ -755,6 +757,6 @@ function CreateAnalysisSet({ projectId, selected, canConfirm, onClose, onCreated
   const [mode, setMode] = useState("DRAFT"), [topic, setTopic] = useState("");
   const command = useScreeningCommand(projectId); useUnsavedWorkspace(Boolean(topic) || command.isPending);
   return <Dialog open onOpenChange={async open => { if (!open && !command.isPending && await canLeaveWorkspace()) onClose(); }}><DialogContent className="screening-workspace" data-no-i18n><DialogTitle>{t("Create analysis set")}</DialogTitle><DialogDescription>{t("Save the current papers, decisions, and evidence versions. This step uses no AI credits.")}</DialogDescription><form className="screening-form" onSubmit={async e => { e.preventDefault(); let id = ""; const payload = { mode, topic: topic.trim(), paperIds: [...selected.keys()] }; if (await command.run(payload, async clientKey => { const result = await screeningApi.createSet(projectId, { ...payload, clientKey }); id = result.id; return result; })) { setTopic(""); onCreated(id); } }}>
-    <fieldset disabled={command.isPending}><label>{t("Research question or analysis topic")}<Input value={topic} onChange={e => setTopic(e.target.value)} required minLength={3} maxLength={200} /></label><label>{t("Analysis set type")}<select value={mode} onChange={e => setMode(e.target.value)}><option value="DRAFT">{t("Draft for exploration and preliminary results")}</option>{canConfirm && <option value="OFFICIAL">{t("Official set of accepted papers")}</option>}</select></label><p>{mode === "DRAFT" ? t("Draft sets can include papers awaiting a decision. The team’s official screening decisions stay in place.") : t("The project owner confirms the set. Each paper needs a current inclusion decision. Historical classifications alone are insufficient.")}</p><ul>{[...selected].map(([id, title]) => <li key={id}>{title}</li>)}</ul></fieldset><ScreeningError error={command.error} /><Button disabled={command.isPending || topic.trim().length < 3}>{t("Save set and open analysis")}</Button>
+    <fieldset disabled={command.isPending}><label>{t("Research question or analysis topic")}<Input value={topic} onChange={e => setTopic(e.target.value)} required minLength={3} maxLength={200} /></label><label>{t("Analysis set type")}<select value={mode} onChange={e => setMode(e.target.value)}><option value="DRAFT">{t("Draft for exploration and preliminary results")}</option>{canConfirm && <option value="OFFICIAL">{t("Official set of accepted papers")}</option>}</select></label><p>{mode === "DRAFT" ? t("Draft sets can include papers awaiting a decision. The team’s official screening decisions stay in place.") : t("The project owner confirms the set. Each paper needs a current inclusion decision. Historical classifications alone are insufficient.")}</p><ul>{[...selected].map(([id, title]) => <li key={id}>{title}</li>)}</ul></fieldset><ScreeningError error={command.error} /><div className="flex flex-wrap items-center gap-2"><Button disabled={command.isPending || topic.trim().length < 3}>{t("Save set and open analysis")}</Button>{topic.trim().length < 3 && <span className="text-xs text-muted-foreground">{t("Enter at least 3 characters to save the analysis set.")}</span>}</div>
   </form></DialogContent></Dialog>;
 }

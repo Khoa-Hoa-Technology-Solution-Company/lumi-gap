@@ -115,6 +115,7 @@ export function ResearchLiterature({
     setActivePaperId(paperId);
     const next = new URLSearchParams(params);
     next.delete("round"); next.delete("section");
+    next.delete("automaticTask"); next.delete("taskReturn");
     if (context) { next.set("round", context.roundId); next.set("section", context.section); }
     next.set("paper", paperId);
     setParams(next);
@@ -133,6 +134,7 @@ export function ResearchLiterature({
     const next = new URLSearchParams(params);
     next.delete("paper");
     next.delete("round"); next.delete("section");
+    next.delete("automaticTask"); next.delete("taskReturn");
     setParams(next);
   };
 

@@ -162,7 +162,9 @@ function TaskDetail({ projectId, selected, readOnly, onClose, onSaved, onSelect,
   </div>;
 }
 function TaskEditor({ projectId, task, readOnly, onSaved, initialStatus, parentTaskId, initialLink, onRefresh }: { projectId: string; task?: WorkspaceTask; readOnly: boolean; onSaved: (id: string) => void; initialStatus: WorkspaceTaskStatus; parentTaskId: string | null; initialLink: WorkspaceLink | null; onRefresh: () => Promise<unknown> }) {
-  const { t } = useI18n(); const initial = task ? taskToForm(task) : { ...newTask, status: initialStatus, parentTaskId, link: initialLink };
+  const { t, language } = useI18n(); const initial = task ? taskToForm(task) : { ...newTask, status: initialStatus, parentTaskId, link: initialLink };
+  const isVi = language === "vi";
+  const todayUtc = new Date().toISOString().slice(0, 10);
   const [form, setForm] = useState<SaveWorkspaceTask>(initial); const [advanced, setAdvanced] = useState(Boolean(task || parentTaskId || initialLink || initialStatus === "BLOCKED"));
   const receipt = useRef<{ payload: string; key: string }>(); const busy = useRef(false); const [saved, setSaved] = useState(false);
   const [baseline, setBaseline] = useState<SaveWorkspaceTask>(initial); const [expectedVersion, setExpectedVersion] = useState(task?.version);
@@ -187,7 +189,24 @@ function TaskEditor({ projectId, task, readOnly, onSaved, initialStatus, parentT
         {!readOnly && task?.mentorOrigin?.proposalStatus !== "ASSIGNED" && <WorkspaceArtifactPicker projectId={projectId} value={form.link} onChange={value => field("link", value)} />}
       </div><aside className="task-properties"><h3>{t("Properties")}</h3><label>{t("Status")}<select value={form.status} onChange={e => field("status", e.target.value as SaveWorkspaceTask["status"])}>{Object.entries(taskLabels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label><label>{t("Priority")}<select value={form.priority ?? "MEDIUM"} onChange={e => field("priority", e.target.value as SaveWorkspaceTask["priority"])}>{Object.entries(taskPriorities).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label>
           {!readOnly ? <WorkspacePeoplePicker projectId={projectId} value={form.assigneeId ? [form.assigneeId] : []} onChange={ids => field("assigneeId", ids[0] ?? null)} /> : <label>{t("Assignee")}<input value={task?.assignee?.name ?? t("Unassigned")} readOnly /></label>}
-          <label>{t("Deadline, optional")}<input type="date" value={dateValue(form.dueAt)} onChange={e => field("dueAt", fromDate(e.target.value))} /><small>{t("Deadlines use the UTC calendar date.")}</small></label>
+          <label>
+            {t("Deadline, optional")}
+            <input
+              type="date"
+              value={dateValue(form.dueAt)}
+              onChange={e => field("dueAt", fromDate(e.target.value))}
+              className={form.dueAt && form.status !== "DONE" && dateValue(form.dueAt) < todayUtc ? "border-amber-500/70" : undefined}
+            />
+            {form.dueAt && form.status !== "DONE" && dateValue(form.dueAt) < todayUtc ? (
+              <small role="status" className="text-amber-700 dark:text-amber-400">
+                {isVi
+                  ? "Ngày hạn đã qua — công việc sẽ được đánh dấu Quá hạn."
+                  : "This deadline is in the past — the task will be marked Overdue."}
+              </small>
+            ) : (
+              <small>{t("Deadlines use the UTC calendar date.")}</small>
+            )}
+          </label>
           {form.parentTaskId && <button type="button" className="task-expand" onClick={() => field("parentTaskId", null)}>{t("Detach from parent task")}</button>}
         </aside></div></>}
     </fieldset>

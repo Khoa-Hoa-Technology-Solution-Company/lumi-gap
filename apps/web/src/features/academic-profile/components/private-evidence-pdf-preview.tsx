@@ -168,7 +168,7 @@ export default function PrivateEvidencePdfPreview({
       const current = pages.find(element => element.getBoundingClientRect().bottom > readingLine);
       if (current) setPage(Number(current.dataset.pdfPage));
     } : undefined}>
-      {continuous ? <div className="writing-pdf-pages">{Array.from({ length: document.numPages }, (_, index) => <PdfPage key={index + 1} document={document} page={index + 1} zoom={zoomable ? zoom : undefined} fitWidth={fitWidth} onFitScale={index + 1 === page ? setFitScale : undefined} scrollRoot={scrollRoot} onPoint={onPoint} selectable={selectable} pinMode={pinMode} pins={pins?.filter(p => p.page === index + 1)} onSelectText={onSelectText} onPinClick={onPinClick} />)}</div> : <PdfPage key={visiblePage} document={document} page={visiblePage} zoom={zoomable ? zoom : undefined} fitWidth={fitWidth} onFitScale={setFitScale} onPoint={onPoint} selectable={selectable} pinMode={pinMode} pins={pins?.filter(p => p.page === visiblePage)} onSelectText={onSelectText} onPinClick={onPinClick} />}
+      {continuous ? <div className="writing-pdf-pages">{Array.from({ length: document.numPages }, (_, index) => <PdfPage key={index + 1} document={document} page={index + 1} zoom={zoomable ? zoom : undefined} fitWidth={fitWidth} onFitScale={index + 1 === page ? setFitScale : undefined} containerRef={scrollRoot} scrollRoot={scrollRoot} onPoint={onPoint} selectable={selectable} pinMode={pinMode} pins={pins?.filter(p => p.page === index + 1)} onSelectText={onSelectText} onPinClick={onPinClick} />)}</div> : <PdfPage key={visiblePage} document={document} page={visiblePage} zoom={zoomable ? zoom : undefined} fitWidth={fitWidth} onFitScale={setFitScale} containerRef={scrollRoot} onPoint={onPoint} selectable={selectable} pinMode={pinMode} pins={pins?.filter(p => p.page === visiblePage)} onSelectText={onSelectText} onPinClick={onPinClick} />}
     </div>
   </div>;
 }
@@ -179,6 +179,7 @@ function PdfPage({
   zoom,
   fitWidth,
   onFitScale,
+  containerRef,
   scrollRoot,
   onPoint,
   selectable = false,
@@ -192,6 +193,7 @@ function PdfPage({
   zoom?: number;
   fitWidth: boolean;
   onFitScale?: (scale: number) => void;
+  containerRef?: RefObject<HTMLDivElement>;
   scrollRoot?: RefObject<HTMLDivElement>;
   onPoint?: (page: number, x: number, y: number, xPct?: number, yPct?: number) => void;
   selectable?: boolean;
@@ -216,7 +218,17 @@ function PdfPage({
     observer.observe(slot.current); return () => observer.disconnect();
   }, [scrollRoot]);
   const zoomEnabled = zoom !== undefined;
-  useEffect(() => { const parent = scrollRoot?.current ?? canvas.current?.parentElement; if (!parent || !zoomEnabled) return; const measure = () => { if (parent.clientWidth > 0) setWidth(Math.max(100, parent.clientWidth - 16)); }; measure(); const observer = new ResizeObserver(measure); observer.observe(parent); return () => observer.disconnect(); }, [zoomEnabled, scrollRoot]);
+  useEffect(() => {
+    const parent = containerRef?.current ?? scrollRoot?.current;
+    if (!parent || !zoomEnabled) return;
+    const measure = () => {
+      if (parent.clientWidth > 0) setWidth(Math.max(100, parent.clientWidth - 16));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(parent);
+    return () => observer.disconnect();
+  }, [zoomEnabled, containerRef, scrollRoot]);
   const displayScale = zoom === undefined ? Math.min(1.5, 680 / naturalSize.width, 1500 / naturalSize.height) : Math.min(fitWidth ? width / naturalSize.width : zoom, 5000 / naturalSize.width, 8000 / naturalSize.height);
   useEffect(() => {
     let cancelled = false, render: RenderTask | undefined, textLayer: TextLayer | undefined;

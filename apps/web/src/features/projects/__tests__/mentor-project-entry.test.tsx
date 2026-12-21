@@ -53,7 +53,7 @@ it("opens the mentor conversation at the original project link despite member de
   expect(host.querySelector('.mentor-guidance-subnav')).toBeNull();
   expect(host.querySelector('.project-chat-channels')).toBeNull();
   expect(host.querySelector(".mentor-conversation-workspace ul")).toBeNull();
-  await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("3 người tham gia"))!.click());
+  await act(async () => [...host.querySelectorAll("button")].find(button => button.getAttribute("aria-label")?.includes("3 người tham gia"))!.click());
   expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Team owner");
   expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Team member");
   await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] button')!.click());

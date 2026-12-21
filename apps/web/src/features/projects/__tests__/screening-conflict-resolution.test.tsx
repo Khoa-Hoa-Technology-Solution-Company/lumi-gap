@@ -186,6 +186,7 @@ describe("ScreeningConflictResolution Component", () => {
     const composer = container.querySelector<HTMLTextAreaElement>('.screening-discussion textarea')!;
     await inputText(composer, "Trao đổi đang soạn");
     await act(async () => button("Hai phiếu đánh giá")!.click());
+    await act(async () => button("Đổi đánh giá của tôi")!.click());
     const reason = container.querySelector<HTMLTextAreaElement>('form[aria-label="Cập nhật đánh giá của tôi"] textarea')!;
     await inputText(reason, "Lý do cập nhật đang soạn");
     await act(async () => container.querySelector<HTMLInputElement>('input[value="EXCLUDE"]')!.click());
@@ -221,15 +222,28 @@ describe("ScreeningConflictResolution Component", () => {
     mocks.actorId = "legacy-public-id"; await renderRound(mockRound);
     expect(container.textContent).toContain("Thanh Đình (Bạn)"); expect(container.textContent).not.toContain("Nguyễn Đình Thanh (Bạn)");
   });
-  it("offers only binary choices with the personal current decision selected", async () => {
-    await renderRound(mockRound);
-    expect(container.querySelectorAll('input[type="radio"]')).toHaveLength(2);
-    expect(container.querySelector<HTMLInputElement>('input[value="INCLUDE"]')?.checked).toBe(true);
-    expect(container.querySelector('input[value="UNSURE"]')).toBeNull();
+  it("keeps reassessment collapsed by default, pre-selects the opposite binary choice when opened, and blocks submitting the unchanged decision", async () => {
+    await renderRound({
+      ...mockRound,
+      assignments: mockRound.assignments.map((a, idx) => idx === 0 ? { ...a, avatarUrl: "https://cdn.example.com/thanh.png" } : a),
+    });
+    expect(container.querySelector('img[src="https://cdn.example.com/thanh.png"]')).not.toBeNull();
+    expect(container.querySelector('form[aria-label="Cập nhật đánh giá của tôi"]')).toBeNull();
     expect(container.querySelector('time[aria-label="Thời gian thảo luận còn lại"]')).not.toBeNull();
+
+    await act(async () => button("Đổi đánh giá của tôi")!.click());
+    expect(container.querySelectorAll('input[type="radio"]')).toHaveLength(2);
+    expect(container.querySelector<HTMLInputElement>('input[value="EXCLUDE"]')?.checked).toBe(true);
+    expect(container.querySelector('input[value="UNSURE"]')).toBeNull();
+
+    // Selecting the same current decision (INCLUDE) keeps submit disabled and guides to Discussion tab
+    await act(async () => container.querySelector<HTMLInputElement>('input[value="INCLUDE"]')!.click());
+    expect(container.textContent).toContain("Đây đang là đánh giá hiện tại của bạn");
+    expect(button("Cập nhật đánh giá")!.disabled).toBe(true);
   });
   it("updates the own ballot through reassess without a separate confirmation or peer identifier", async () => {
     await renderRound(mockRound);
+    await act(async () => button("Đổi đánh giá của tôi")!.click());
     await act(async () => container.querySelector<HTMLInputElement>('input[value="EXCLUDE"]')!.click());
     await inputText(container.querySelector<HTMLTextAreaElement>('form[aria-label="Cập nhật đánh giá của tôi"] textarea')!, "Căn cứ mới sau khi trao đổi");
     expect(mocks.action).not.toHaveBeenCalled();
@@ -260,7 +274,7 @@ describe("ScreeningConflictResolution Component", () => {
   it("sender cannot confirm their own closure proposal in the UI", async () => {
     await renderRound({ ...mockRound, agreement: { ...pendingClosure, proposedById: "user-1", canConfirm: false, canDecline: false } });
     expect(button("Đồng ý kết thúc")).toBeUndefined(); expect(button("Tiếp tục thảo luận")).toBeUndefined();
-    expect(button("Cập nhật đánh giá")).toBeDefined();
+    expect(button("Đổi đánh giá của tôi")).toBeDefined();
   });
   it("retains the closure reason in the dialog after an API error", async () => {
     mocks.proposeAgreement.mockRejectedValueOnce(new Error("Offline")); await renderRound(mockRound);
@@ -273,26 +287,29 @@ describe("ScreeningConflictResolution Component", () => {
   });
   it("requires a written justification before updating", async () => {
     await renderRound(mockRound);
+    await act(async () => button("Đổi đánh giá của tôi")!.click());
     expect(button("Cập nhật đánh giá")!.disabled).toBe(true);
     await inputText(container.querySelector<HTMLTextAreaElement>('form[aria-label="Cập nhật đánh giá của tôi"] textarea')!, "abcd");
     expect(button("Cập nhật đánh giá")!.disabled).toBe(true);
   });
   it("does not lock editing because a historical separate confirmation exists", async () => {
     await renderRound({ ...mockRound, consensus: { ...mockRound.consensus!, canUpdate: true, confirmations: [{ reviewerId: "user-1", decision: "INCLUDE", reason: "Historical confirmation", confirmedAt: new Date().toISOString() }] } });
+    await act(async () => button("Đổi đánh giá của tôi")!.click());
     expect(container.querySelector('input[type="radio"]')).not.toBeNull();
     expect(container.textContent).not.toContain("Quyết định đã khóa");
   });
   it.each([true, false])("prevents updating without backend permission (readOnly=%s)", async readOnly => {
     await renderRound({ ...mockRound, consensus: { ...mockRound.consensus!, canUpdate: false } }, readOnly);
-    expect(container.querySelector('input[type="radio"]')).toBeNull(); expect(button("Cập nhật đánh giá")).toBeUndefined();
+    expect(container.querySelector('input[type="radio"]')).toBeNull(); expect(button("Đổi đánh giá của tôi")).toBeUndefined();
   });
   it("keeps discussion and evaluation available after the deadline", async () => {
     await renderRound({ ...mockRound, consensus: { ...mockRound.consensus!, deadline: new Date(Date.now() - 1000).toISOString() } });
-    expect(button("Cập nhật đánh giá")).toBeDefined(); expect(container.textContent).toContain("Quá hạn");
+    expect(button("Đổi đánh giá của tôi")).toBeDefined(); expect(container.textContent).toContain("Quá hạn");
     expect(button("Gửi bình luận")).toBeDefined();
   });
   it("preserves a draft and shows errors when an update fails", async () => {
     mocks.action.mockRejectedValue(new Error("Offline")); await renderRound(mockRound);
+    await act(async () => button("Đổi đánh giá của tôi")!.click());
     const selector = 'form[aria-label="Cập nhật đánh giá của tôi"]';
     await inputText(container.querySelector<HTMLTextAreaElement>(selector + ' textarea')!, "Lý do đang soạn không bị mất");
     await act(async () => container.querySelector(selector)!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
@@ -301,6 +318,7 @@ describe("ScreeningConflictResolution Component", () => {
   });
   it("refreshes the peer card without discarding a locally composed reason", async () => {
     await renderRound(mockRound);
+    await act(async () => button("Đổi đánh giá của tôi")!.click());
     const selector = 'form[aria-label="Cập nhật đánh giá của tôi"] textarea';
     await inputText(container.querySelector<HTMLTextAreaElement>(selector)!, "Căn cứ đang soạn");
     await renderRound({ ...mockRound, reviews: mockRound.reviews.map((r, i) => i ? { ...r, revision: 2, comment: "Căn cứ mới của reviewer còn lại" } : r) });
@@ -308,6 +326,7 @@ describe("ScreeningConflictResolution Component", () => {
   });
   it("prevents stale own versions from being submitted while retaining the draft", async () => {
     await renderRound(mockRound);
+    await act(async () => button("Đổi đánh giá của tôi")!.click());
     await inputText(container.querySelector<HTMLTextAreaElement>('form[aria-label="Cập nhật đánh giá của tôi"] textarea')!, "Căn cứ đang soạn");
     await renderRound({ ...mockRound, myReview: { ...mockRound.myReview!, revision: 2 } });
     expect(button("Cập nhật đánh giá")!.disabled).toBe(true); expect(container.textContent).toContain("Phiếu của bạn đã đổi ở nơi khác");
@@ -336,7 +355,7 @@ describe("ScreeningConflictResolution Component", () => {
     mocks.board.mockResolvedValue({ items: [{ paperId: "paper-1", title: "Study for review", abstractText: "Source abstract", round: mockRound }], settings: mockRound.settings, people });
     await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/projects/proj-1?tab=papers&round=round-1&paper=paper-1&section=discussion"]}><ReadingPaperModal projectId="proj-1" paperId="paper-1" readOnly={false} onClose={vi.fn()} /></MemoryRouter></QueryClientProvider>));
     await settle(); await settle(); expect(document.body.textContent).toContain("Hai Reviewer chưa thống nhất");
-    expect(button("Quay lại")).toBeDefined(); expect(button("Cập nhật đánh giá")).toBeDefined();
+    expect(button("Quay lại")).toBeDefined(); expect(button("Đổi đánh giá của tôi")).toBeDefined();
   });
   it("separates ballots and discussion into accessible tabs with shared actions", async () => {
     await renderRound({ ...mockRound, reviews: mockRound.reviews.map(r => ({ ...r, exclusionReason: "", comment: "Cần đối chiếu đối tượng nghiên cứu.", fullTextReference: undefined })) });
@@ -353,7 +372,7 @@ describe("ScreeningConflictResolution Component", () => {
     await act(async () => tabs[0]!.click());
     expect(panel(tabs[1]!).hidden).toBe(true);
     expect(panel(tabs[0]!).hidden).toBe(false);
-    expect(button('Cập nhật đánh giá')!.closest('[role="tabpanel"]')).toBe(panel(tabs[1]!));
+    expect(button('Đổi đánh giá của tôi')!.closest('[role="tabpanel"]')).toBe(panel(tabs[1]!));
     expect(button('Nhờ người phân xử')).toBeUndefined();
     expect(container.querySelector('.screening-conflict-container')?.getAttribute('data-focus-chat')).toBe('true');
     await act(async () => tabs[1]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true })));

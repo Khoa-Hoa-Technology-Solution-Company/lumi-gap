@@ -31,7 +31,7 @@ vi.mock("@/stores/auth-store", () => ({
 vi.mock("@/i18n", async () => {
   const { vietnameseWorkspaceI18n } = await import("./workspace-ui-locale");
   const { researchChatVi } = await import("@/i18n/locales/research-chat");
-  return { useI18n: () => vietnameseWorkspaceI18n({ ...researchChatVi, "Team Chat": "Trò chuyện nhóm", Close: "Đóng" }) };
+  return { useI18n: () => vietnameseWorkspaceI18n({ ...researchChatVi, "Team Chat": "Trò chuyện nhóm", Chat: "Trò chuyện", Close: "Đóng" }) };
 });
 
 // Mock useProject hook
@@ -79,6 +79,14 @@ vi.mock("@/features/gaps", () => ({
 
 vi.mock("../components/project-submissions-panel", () => ({
   ProjectSubmissionsPanel: () => <p>Project submissions</p>,
+}));
+
+vi.mock("../components/mentor-access-workspace", () => ({
+  MentorAccessWorkspace: ({ projectId, mode, embedded }: { projectId: string; mode?: string; embedded?: boolean }) => (
+    <div data-testid="mentor-quick-chat-mock" data-project-id={projectId} data-mode={mode} data-embedded={String(Boolean(embedded))}>
+      Mentor conversation mock
+    </div>
+  ),
 }));
 
 let root: Root;
@@ -160,7 +168,7 @@ describe("Contextual Quick Chat", () => {
     });
     vi.resetAllMocks();
     sessionStorage.clear();
-    useQuickChatStore.setState({ isOpen: false, activeProjectId: null, pendingReference: null });
+    useQuickChatStore.setState({ isOpen: false, activeProjectId: null, activeChannel: "team", pendingReference: null });
 
     projectApi.getProject.mockReturnValue(mockProject);
     api.listMessages.mockResolvedValue(sampleMessages);
@@ -201,7 +209,7 @@ describe("Contextual Quick Chat", () => {
     const trigger = container.querySelector(".quick-chat-trigger-btn");
     expect(trigger).not.toBeNull();
     expect(trigger?.getAttribute("aria-expanded")).toBe("false");
-    expect(trigger?.textContent).toContain("Trò chuyện nhóm");
+    expect(trigger?.textContent).toContain("Trò chuyện");
 
     // msg-1 is from user-2 and unread by user-1 -> unread badge should be 1
     const badge = container.querySelector(".quick-chat-unread-badge");
@@ -351,5 +359,46 @@ describe("Contextual Quick Chat", () => {
     });
 
     expect(api.reference).toHaveBeenCalledWith("proj-1", { kind: "MANUSCRIPT_SNAPSHOT", id: "snap-99" });
+  });
+
+  it("switches between Nhóm and Cố vấn channels cleanly inside the dock", async () => {
+    useQuickChatStore.setState({ isOpen: true, activeProjectId: "proj-1", activeChannel: "team" });
+    await render(<ProjectDetailPage />);
+
+    const dock = container.querySelector(".project-quick-chat-dock")!;
+    const teamTab = dock.querySelector<HTMLButtonElement>('button[role="tab"][data-channel="team"]')!;
+    const mentorTab = dock.querySelector<HTMLButtonElement>('button[role="tab"][data-channel="mentors"]')!;
+
+    expect(teamTab.getAttribute("aria-selected")).toBe("true");
+    expect(mentorTab.getAttribute("aria-selected")).toBe("false");
+    expect(dock.querySelector('[data-testid="mentor-quick-chat-mock"]')).toBeNull();
+
+    // Switch to Cố vấn channel
+    await act(async () => {
+      mentorTab.click();
+    });
+
+    expect(useQuickChatStore.getState().activeChannel).toBe("mentors");
+    expect(teamTab.getAttribute("aria-selected")).toBe("false");
+    expect(mentorTab.getAttribute("aria-selected")).toBe("true");
+    expect(dock.querySelector(".quick-chat-mentor-scope")?.textContent).toContain("Tách biệt với chat nội bộ nhóm");
+    const mentorMock = dock.querySelector('[data-testid="mentor-quick-chat-mock"]');
+    expect(mentorMock).not.toBeNull();
+    expect(mentorMock?.getAttribute("data-mode")).toBe("conversation");
+    expect(mentorMock?.getAttribute("data-embedded")).toBe("true");
+
+    // Team unread badge appears on Nhóm tab when viewing Cố vấn
+    expect(teamTab.querySelector(".quick-chat-tab-unread")?.textContent).toBe("1");
+
+    // Sharing a reference via openChat switches back to Nhóm so team reference is consumed
+    await act(async () => {
+      useQuickChatStore.getState().openChat("proj-1", { kind: "PAPER", id: "paper-1" });
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+
+    expect(useQuickChatStore.getState().activeChannel).toBe("team");
+    expect(api.reference).toHaveBeenCalledWith("proj-1", { kind: "PAPER", id: "paper-1" });
   });
 });

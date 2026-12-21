@@ -30,10 +30,10 @@ beforeEach(()=>{
 afterEach(async()=>{await act(async()=>root.unmount());client.clear();host.remove();vi.unstubAllGlobals();});
 async function mount(element:React.ReactNode,url="/projects/p"){await act(async()=>root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[url]} future={{v7_startTransition:true,v7_relativeSplatPath:true}}>{element}</MemoryRouter></QueryClientProvider>));await act(async()=>{await new Promise(resolve=>setTimeout(resolve,25));});}
 async function settle(){for(let i=0;i<3;i++)await act(async()=>{await new Promise(resolve=>setTimeout(resolve,25));});}
-it("uses the three contribution, integrity and credit sections",async()=>{
+it("uses the core contribution and credit sections while keeping integrity deep links working",async()=>{
   await mount(<ProjectContributionsWorkspace projectId="p" currentUserId="me" isOwner readOnly={false}/>);
-  const tabs=host.querySelector(".contribution-tabs")!;expect(tabs.querySelectorAll("button")).toHaveLength(3);expect(tabs.querySelector('[aria-current="page"]')?.textContent).toBe("Contributions");expect(tabs.textContent).not.toContain("allocation");
-  expect(tabs.textContent).toContain("Research integrity");expect(tabs.textContent).toContain("Credit recognition");expect(tabs.textContent).not.toContain("Contribution recognition");expect(host.textContent).not.toContain("100%");
+  const tabs=host.querySelector(".contribution-tabs")!;expect(tabs.querySelectorAll("button")).toHaveLength(2);expect(tabs.querySelector('[aria-current="page"]')?.textContent).toBe("Contributions");expect(tabs.textContent).not.toContain("allocation");
+  expect(tabs.textContent).toContain("Credit recognition");expect(tabs.textContent).not.toContain("Research integrity");expect(tabs.textContent).not.toContain("Contribution recognition");expect(host.textContent).not.toContain("100%");
 });
 it("shows former contributors before the work feed loads and keeps the contributor filter when switching people", async () => {
   const finish = { initial: (_result: ResearchContributionResult) => {}, next: (_result: ResearchContributionResult) => {} };

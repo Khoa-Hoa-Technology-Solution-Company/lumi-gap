@@ -50,6 +50,14 @@ interface EnrichedPaperItem {
   verifiedCount: number;
   extractionCount: number;
   hasFullTextEvidence: boolean;
+  aiProfile?: {
+    summary: string | null;
+    methods: string[];
+    dataset: string[];
+    findings: string[];
+    limitations: string[];
+    sourceKind: string | null;
+  };
 }
 
 function buildCitationKey(title: string, authors?: string[], year?: number | null): string {
@@ -166,6 +174,7 @@ export function LiteratureTopicClustersView({
         verifiedCount: paper.verifiedCount,
         extractionCount: paper.extractionCount,
         hasFullTextEvidence: Boolean(details?.hasProjectFile || evidence.some(item => item.sourceScope === "FULL_TEXT")),
+        aiProfile: details?.aiProfile,
       };
     }), [workspaceQuery.data]);
 
@@ -279,10 +288,9 @@ export function LiteratureTopicClustersView({
       let best = items[0]!;
       let bestCount = freq.get(getKey(best)) ?? 0;
       for (let i = 1; i < items.length; i++) {
-        const item = items[i]!;
-        const count = freq.get(getKey(item)) ?? 0;
+        const count = freq.get(getKey(items[i]!)) ?? 0;
         if (count > bestCount) {
-          best = item;
+          best = items[i]!;
           bestCount = count;
         }
       }
@@ -972,26 +980,35 @@ export function LiteratureTopicClustersView({
                   <td className="p-3 font-semibold text-muted-foreground align-top">
                     Phạm vi bằng chứng
                   </td>
-                  {comparedPapers.map((p) => (
-                    <td key={p.paperId} className="p-3 align-top border-l border-border/60">
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ${p.hasFullTextEvidence
-                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                            : "bg-amber-500/15 text-amber-800 dark:text-amber-300"
-                          }`}
-                      >
-                        {p.hasFullTextEvidence ? (
-                          <CheckCircle2 className="h-3 w-3" />
-                        ) : (
-                          <ShieldAlert className="h-3 w-3" />
-                        )}
-                        {p.hasFullTextEvidence ? "Bằng chứng toàn văn" : "Chỉ từ tóm tắt"}
-                      </span>
-                      <span className="ml-2 text-[11px] text-muted-foreground tabular-nums">
-                        ({p.verifiedCount}/{p.extractionCount} đã kiểm chứng)
-                      </span>
-                    </td>
-                  ))}
+                  {comparedPapers.map((p) => {
+                    const aiReadPdf = !p.hasFullTextEvidence && (p.aiProfile?.sourceKind === "open_access_pdf" || p.aiProfile?.sourceKind === "uploaded_pdf");
+                    return (
+                      <td key={p.paperId} className="p-3 align-top border-l border-border/60">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ${p.hasFullTextEvidence
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : aiReadPdf
+                                ? "bg-blue-500/12 text-blue-700 dark:text-blue-300"
+                                : "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                            }`}
+                        >
+                          {p.hasFullTextEvidence ? (
+                            <CheckCircle2 className="h-3 w-3" />
+                          ) : (
+                            <ShieldAlert className="h-3 w-3" />
+                          )}
+                          {p.hasFullTextEvidence
+                            ? "Bằng chứng toàn văn"
+                            : aiReadPdf
+                              ? "AI đọc từ PDF · Chưa kiểm chứng"
+                              : "Chỉ từ tóm tắt"}
+                        </span>
+                        <span className="ml-2 text-[11px] text-muted-foreground tabular-nums">
+                          ({p.verifiedCount}/{p.extractionCount} đã kiểm chứng)
+                        </span>
+                      </td>
+                    );
+                  })}
                 </tr>
                 <tr>
                   <td className="p-3 font-semibold text-muted-foreground align-top">
@@ -1005,8 +1022,15 @@ export function LiteratureTopicClustersView({
                             <li key={idx}>{c}</li>
                           ))}
                         </ul>
+                      ) : p.aiProfile?.summary ? (
+                        <div className="space-y-1">
+                          <span className="block text-[10.5px] font-medium text-amber-700 dark:text-amber-400">
+                            Tham khảo AI · Chưa kiểm chứng
+                          </span>
+                          <p className="leading-relaxed text-foreground/90">{p.aiProfile.summary}</p>
+                        </div>
                       ) : (
-                        <p className="text-muted-foreground italic line-clamp-3">
+                        <p className="text-muted-foreground italic line-clamp-4">
                           {p.abstractText || "Chưa có luận điểm nào được trích xuất."}
                         </p>
                       )}
@@ -1025,6 +1049,17 @@ export function LiteratureTopicClustersView({
                             <li key={idx}>{m}</li>
                           ))}
                         </ul>
+                      ) : p.aiProfile && p.aiProfile.methods.length > 0 ? (
+                        <div className="space-y-1">
+                          <span className="block text-[10.5px] font-medium text-amber-700 dark:text-amber-400">
+                            Tham khảo AI · Chưa kiểm chứng
+                          </span>
+                          <ul className="list-disc pl-4 space-y-1 text-foreground/85">
+                            {p.aiProfile.methods.map((m, idx) => (
+                              <li key={idx}>{m}</li>
+                            ))}
+                          </ul>
+                        </div>
                       ) : (
                         <span className="text-muted-foreground italic">Chưa trích xuất</span>
                       )}
@@ -1043,6 +1078,17 @@ export function LiteratureTopicClustersView({
                             <li key={idx}>{pop}</li>
                           ))}
                         </ul>
+                      ) : p.aiProfile && p.aiProfile.dataset.length > 0 ? (
+                        <div className="space-y-1">
+                          <span className="block text-[10.5px] font-medium text-amber-700 dark:text-amber-400">
+                            Tham khảo AI · Chưa kiểm chứng
+                          </span>
+                          <ul className="list-disc pl-4 space-y-1 text-foreground/85">
+                            {p.aiProfile.dataset.map((d, idx) => (
+                              <li key={idx}>{d}</li>
+                            ))}
+                          </ul>
+                        </div>
                       ) : (
                         <span className="text-muted-foreground italic">Chưa ghi nhận trong trích xuất</span>
                       )}
@@ -1061,6 +1107,17 @@ export function LiteratureTopicClustersView({
                             <li key={idx}>{r}</li>
                           ))}
                         </ul>
+                      ) : p.aiProfile && p.aiProfile.findings.length > 0 ? (
+                        <div className="space-y-1">
+                          <span className="block text-[10.5px] font-medium text-amber-700 dark:text-amber-400">
+                            Tham khảo AI · Chưa kiểm chứng
+                          </span>
+                          <ul className="list-disc pl-4 space-y-1 text-foreground/85">
+                            {p.aiProfile.findings.map((f, idx) => (
+                              <li key={idx}>{f}</li>
+                            ))}
+                          </ul>
+                        </div>
                       ) : (
                         <span className="text-muted-foreground italic">Trích xuất minh chứng để đối chiếu kết quả</span>
                       )}
@@ -1079,6 +1136,17 @@ export function LiteratureTopicClustersView({
                             <li key={idx}>{lim}</li>
                           ))}
                         </ul>
+                      ) : p.aiProfile && p.aiProfile.limitations.length > 0 ? (
+                        <div className="space-y-1">
+                          <span className="block text-[10.5px] font-medium text-amber-700 dark:text-amber-400">
+                            Tham khảo AI · Chưa kiểm chứng
+                          </span>
+                          <ul className="list-disc pl-4 space-y-1 text-amber-800/90 dark:text-amber-300/90">
+                            {p.aiProfile.limitations.map((lim, idx) => (
+                              <li key={idx}>{lim}</li>
+                            ))}
+                          </ul>
+                        </div>
                       ) : (
                         <span className="text-muted-foreground italic">Chưa ghi nhận</span>
                       )}
@@ -1179,9 +1247,10 @@ export function LiteratureTopicClustersView({
                 }`}
             >
               {clusters.map((cluster) => {
-                const isSinglePaper = cluster.papers.length === 1;
+                const singlePaper = cluster.papers.length === 1 ? cluster.papers[0] : undefined;
+                const isSinglePaper = Boolean(singlePaper);
                 const isWideCluster = !isSinglePaper || singlePaperClusterCount === 1;
-                const singleSelected = isSinglePaper && selectedPaperIds.includes(cluster.papers[0]!.paperId);
+                const singleSelected = Boolean(singlePaper && selectedPaperIds.includes(singlePaper.paperId));
 
                 return (
                   <section
@@ -1231,8 +1300,8 @@ export function LiteratureTopicClustersView({
                     </div>
 
                     {/* Papers inside this Cluster */}
-                    {isSinglePaper ? (
-                      renderPaperContent(cluster.papers[0]!, true, cluster.label)
+                    {singlePaper ? (
+                      renderPaperContent(singlePaper, true, cluster.label)
                     ) : (
                       <div className="literature-cluster-papers p-4">
                         {cluster.papers.map((paper) => renderPaperContent(paper, false, cluster.label))}

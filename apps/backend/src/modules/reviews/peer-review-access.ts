@@ -1,5 +1,5 @@
 import { mailboxPolicyForUser } from "../identity/email-ownership.service.js";
-import type { Prisma } from "../../generated/prisma/client.js";
+import { Prisma } from "../../generated/prisma/client.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { parseDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
@@ -41,6 +41,42 @@ export async function assertReviewerInTransaction(tx: Prisma.TransactionClient, 
   return profile!;
 }
 
+/**
+ * Counts active review assignments that currently require the reviewer's attention.
+ * Excludes items waiting on the author/team (`REVISION_REQUESTED`), expired invitations,
+ * terminal requests/submissions, and deleted/archived/completed projects.
+ */
+export async function countActiveReviewWorkload(
+  db: Prisma.TransactionClient | ReturnType<typeof getPrisma>,
+  reviewerId: string,
+  excludeAssignmentId?: string,
+): Promise<number> {
+  const excludeSql = excludeAssignmentId
+    ? Prisma.sql`AND a.id <> ${excludeAssignmentId}::uuid`
+    : Prisma.empty;
+  const [row] = await db.$queryRaw<Array<{ count: bigint }>>(Prisma.sql`
+    SELECT COUNT(*)::bigint AS count
+    FROM reviewer_assignments a
+    LEFT JOIN review_requests r ON r.id = a.review_request_id
+    LEFT JOIN submissions s ON s.id = a.submission_id
+    LEFT JOIN projects p ON p.id = s.project_id
+    WHERE a.reviewer_id = ${reviewerId}::uuid
+      AND a.status IN ('assigned', 'accepted')
+      ${excludeSql}
+      AND (
+        a.review_request_id IS NULL
+        OR (
+          r.origin <> 'MENTOR_GUIDANCE'
+          AND r.status IN ('REQUESTED', 'ACCEPTED', 'IN_REVIEW', 'SUBMITTED', 'RESUBMITTED')
+          AND (r.status <> 'REQUESTED' OR r.expires_at IS NULL OR r.expires_at > NOW())
+        )
+      )
+      AND (s.id IS NULL OR s.status NOT IN ('withdrawn', 'accepted', 'rejected'))
+      AND (p.id IS NULL OR (p.deleted_at IS NULL AND p.status NOT IN ('ARCHIVED', 'COMPLETED')))
+  `);
+  return Number(row?.count ?? 0);
+}
+
 export async function assertReviewAdmission(tx: Prisma.TransactionClient, submissionId: string, reviewerId: string, options: { excludeAssignmentId?: string; requireAvailable?: boolean; mentorGuidance?: boolean } = {}) {
   await assertReviewerInTransaction(tx, reviewerId);
   const submission = await tx.submission.findUniqueOrThrow({ where: { id: submissionId } });
@@ -55,17 +91,7 @@ export async function assertReviewAdmission(tx: Prisma.TransactionClient, submis
     tx.mentorRelationship.findFirst({ where: { projectId: submission.projectId, mentorUserId: reviewerId, status: { in: ["ACTIVE", "ENDED"] } }, select: { status: true } }),
     tx.reviewerAssignment.findFirst({ where: { submissionId, reviewerId, status: { in: ["assigned", "accepted"] }, ...(options.excludeAssignmentId ? { id: { not: options.excludeAssignmentId } } : {}) } }),
     tx.academicProfile.findUnique({ where: { userId: reviewerId } }),
-    options.mentorGuidance
-      ? Promise.resolve(0)
-      : tx.$queryRaw<Array<{ count: number }>>`
-          SELECT count(*)::int AS count
-          FROM reviewer_assignments a
-          LEFT JOIN review_requests r ON r.id = a.review_request_id
-          WHERE a.reviewer_id = ${reviewerId}::uuid
-            AND a.status IN ('assigned', 'accepted')
-            AND (${options.excludeAssignmentId ?? null}::uuid IS NULL OR a.id <> ${options.excludeAssignmentId ?? null}::uuid)
-            AND (r.id IS NULL OR (r.origin <> 'MENTOR_GUIDANCE' AND r.status NOT IN ('REVISION_REQUESTED', 'COMPLETED', 'CANCELLED', 'DECLINED', 'EXPIRED')))
-        `.then(rows => rows[0]?.count ?? 0),
+    options.mentorGuidance ? Promise.resolve(0) : countActiveReviewWorkload(tx, reviewerId, options.excludeAssignmentId),
   ]);
   if (["ARCHIVED", "COMPLETED"].includes(project.status) || Boolean(project.deletedAt) || ["withdrawn", "accepted", "rejected"].includes(submission.status)) throw AppError.conflict("This research no longer accepts reviews");
   if (!options.mentorGuidance && pastOrActiveMentor?.status === "ACTIVE") throw AppError.conflict("Use the assigned mentor guidance workflow for an active project mentor");

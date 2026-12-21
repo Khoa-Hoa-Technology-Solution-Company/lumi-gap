@@ -124,7 +124,7 @@ export async function assertWorkspaceLink(context: WorkspaceContext, link: Works
   if (!valid) throw AppError.badRequest("The linked item does not belong to this project or is unavailable");
 }
 /** Minimal durable in-app/push intent. Private research text never enters a notification. */
-export async function workspaceNotify(context: WorkspaceContext, recipients: string[], type: string, entityId: string, version: number) {
+export async function workspaceNotify(context: WorkspaceContext, recipients: string[], type: string, entityId: string, version: number, taskId?: string) {
   const allowed = await context.tx.projectMember.findMany({ where: { projectId: context.project.id, status: "ACTIVE", userId: { in: recipients } }, select: { userId: true } });
   const ids = new Set(allowed.map(row => row.userId));
   if (recipients.includes(context.project.ownerId)) ids.add(context.project.ownerId);
@@ -145,12 +145,13 @@ export async function workspaceNotify(context: WorkspaceContext, recipients: str
   } as const;
   const key = keys[type as keyof typeof keys] ?? "workspace.milestone";
   const taskLink = ["ASSIGNMENT", "REASSIGNMENT", "TASK_BLOCKED", "TASK_UNBLOCKED", "TASK_DEADLINE", "MENTOR_TASK_ASSIGNED", "MENTOR_TASK_WITHDRAWN", "MENTOR_TASK_REQUIREMENTS", "MENTOR_TASK_REASSIGN_NEEDED"].includes(type);
+  const resolvedTaskId = taskLink ? entityId : taskId;
   for (const userId of ids) {
     await notificationService.create({
       userId, type: `PROJECT_WORKSPACE_${type}`,
       ...notificationText(key),
       targetKind: "project", targetId: context.project.id, eventKey: `WORKSPACE:${type}:${entityId}:${version}:${userId}`,
-      ...(taskLink ? { emailPayload: { taskId: entityId } } : {}), emailStatus: "SKIPPED",
+      ...(resolvedTaskId ? { emailPayload: { taskId: resolvedTaskId } } : {}), emailStatus: "SKIPPED",
     }, context.tx);
   }
 }

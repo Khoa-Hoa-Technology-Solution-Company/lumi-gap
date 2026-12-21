@@ -68,7 +68,13 @@ export function personalEvaluations(summary: ScreeningWorkspaceSummary): Screeni
   return (summary.myCompletedEvaluations ?? []).map(t => ({
     ...t,
     submittedAt: t.decidedAt ?? "",
-    groupStatus: (t.finalDecision === "INCLUDE" || t.finalDecision === "INCLUDED" ? "INCLUDED" : t.finalDecision === "EXCLUDE" || t.finalDecision === "EXCLUDED" ? "EXCLUDED" : "BACKGROUND") as ScreeningEvaluationStatus,
+    groupStatus: (t.finalDecision === "INCLUDE" || t.finalDecision === "INCLUDED"
+      ? "INCLUDED"
+      : t.finalDecision === "EXCLUDE" || t.finalDecision === "EXCLUDED"
+        ? "EXCLUDED"
+        : t.finalDecision === "CLOSED_UNRESOLVED"
+          ? "CLOSED_UNRESOLVED"
+          : "BACKGROUND") as ScreeningEvaluationStatus,
     publicationYear: t.publicationYear ?? null,
     journalName: t.journalName ?? null,
     isAdjudicated: "isAdjudicated" in t && Boolean(t.isAdjudicated),
@@ -116,10 +122,15 @@ export function groupPersonalEvaluations(evaluations: ScreeningPersonalEvaluatio
 /** Filter after grouping: an earlier final round cannot hide a newer unresolved ballot. */
 export function completedEvaluationGroups(summary: ScreeningWorkspaceSummary) {
   return groupPersonalEvaluations(personalEvaluations(summary)).filter(([latest]) => {
-    if (!latest || latest.invalidated || !matchesEvaluationHistory(latest, "DECIDED")) return false;
+    if (!latest || latest.invalidated) return false;
     const paper = workPaperFor(summary, latest);
+    if (paper.invalidated) return false;
+    if (latest.groupStatus === "WAITING_REVIEWER") {
+      return !paper.status || ["IN_REVIEW", "NOT_REVIEWED"].includes(paper.status);
+    }
+    if (!matchesEvaluationHistory(latest, "DECIDED")) return false;
     if (paper.status && !["INCLUDED", "EXCLUDED", "BACKGROUND", "CLOSED_UNRESOLVED"].includes(paper.status)) return false;
-    return !paper.invalidated && (latest.groupStatus !== "INCLUDED" || (paper.acceptedForAnalysis ?? latest.acceptedForAnalysis) !== false);
+    return latest.groupStatus !== "INCLUDED" || (paper.acceptedForAnalysis ?? latest.acceptedForAnalysis) !== false;
   });
 }
 export type ScreeningCardPaper = Pick<ScreeningWorkPaper, "paperId" | "roundId" | "title"> & Partial<ScreeningWorkPaper> & { classification?: ScreeningClassification | null; caseStatus?: string | null };
@@ -133,7 +144,7 @@ export function workPaperFor(summary: ScreeningWorkspaceSummary, item: Screening
   return { ...paper, classification: classification ?? (publicUnsure ? "NEEDS_CLARIFICATION" : null), caseStatus };
 }
 export function workPaperTone(paper: ScreeningCardPaper, evaluation?: ScreeningPersonalEvaluation) {
-  const status = paper.status === "INCLUDED" || paper.status === "EXCLUDED" ? paper.status : evaluation?.groupStatus ?? paper.status;
+  const status = paper.status === "INCLUDED" || paper.status === "EXCLUDED" || paper.status === "CLOSED_UNRESOLVED" ? paper.status : evaluation?.groupStatus ?? paper.status;
   return screeningStatusTone({ status, classification: paper.classification,
     caseStatus: paper.caseStatus ?? evaluation?.caseStatus, invalidated: paper.invalidated || evaluation?.invalidated });
 }
@@ -152,6 +163,7 @@ export function workPaperStatus(paper: ScreeningCardPaper, evaluation?: Screenin
   if (group === "WAITING_FULLTEXT" || paper.status === "WAITING_FULLTEXT") return "Chờ nguồn toàn văn";
   if (group === "ADVANCE_TO_FULLTEXT") return "Qua vòng tiêu đề / tóm tắt";
   if (group === "EXCLUDED" || paper.status === "EXCLUDED") return "Đã loại";
+  if (group === "CLOSED_UNRESOLVED" || paper.status === "CLOSED_UNRESOLVED") return "Đã đóng — Không đạt đồng thuận";
   const caseLabel = workCaseLabel(caseStatus ?? paper.caseStatus ?? evaluation?.caseStatus);
   if (caseLabel) return caseLabel;
   if (["CONFLICT", "NEEDS_MORE_INFO"].includes(group ?? "") || ["NEEDS_RESOLUTION", "NEEDS_MORE_INFO"].includes(paper.status ?? "")) {

@@ -24,9 +24,17 @@ it.each(['DONE', 'EXPIRED', 'CANCELLED', 'REPLACED', 'BLOCKED'])('does not expos
   mocks.automaticTasks.mockResolvedValue([{ id: 'task', status, endedAt: status === 'BLOCKED' ? null : '2026-11-03T00:00:00Z', dueAt: null, reason: 'Backend transition reason' }]);
   await render(); expect(host.querySelector('form')).toBeNull(); expect(host.textContent).toContain('Backend transition reason');
 });
-it('does not show a form for an unknown task and rejects external return links', async () => {
-  mocks.automaticTasks.mockResolvedValue([]); await render('/projects/p?automaticTask=missing&taskReturn=https%3A%2F%2Fevil.example');
-  expect(host.querySelector('form')).toBeNull(); expect(host.querySelector('a')?.getAttribute('href')).toBe('/projects/p?tab=tasks');
+it('does not show a form for an unknown task, rejects external return links, and keeps a link to current state', async () => {
+  mocks.automaticTasks.mockResolvedValue([]); await render('/projects/p?tab=papers&paper=p1&automaticTask=missing&taskReturn=https%3A%2F%2Fevil.example');
+  expect(host.querySelector('form')).toBeNull();
+  const links = [...host.querySelectorAll('a')];
+  expect(links[0]?.getAttribute('href')).toBe('/projects/p?tab=tasks');
+  expect(links[1]?.getAttribute('href')).toBe('/projects/p?tab=papers&paper=p1');
+});
+it('keeps an overdue REVIEW task inside its grace window actionable until endedAt is set', async () => {
+  mocks.automaticTasks.mockResolvedValue([{ id: 'task', actionType: 'REVIEW', status: 'TODO', endedAt: null, dueAt: '2020-01-01T00:00:00Z' }]);
+  await render();
+  expect(host.querySelector('form')).not.toBeNull();
 });
 function Action() { const command = useScreeningCommand('p'); return <button onClick={() => void command.run({ action: 'STATEMENT' }, mocks.save)}>Save</button>; }
 it('ignores backend handoff copy after a successful action without caching or rendering a completion banner', async () => {

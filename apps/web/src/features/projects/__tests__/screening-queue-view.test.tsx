@@ -215,3 +215,29 @@ it("displays the queue claim limit notice and disables claiming when at 5/5 acti
   expect(button("Nhận đánh giá").disabled).toBe(true);
   expect(button("Xem trước").disabled).toBe(false);
 });
+it("sends an optional future dueAt when the owner selects a review deadline in assignment dialog", async () => {
+  api.board.mockResolvedValue(ownerQueue(1));
+  await render();
+  await act(async () => button("Phân công đánh giá").click());
+  const dialog = document.querySelector('[role="dialog"]')!;
+  const checkbox = dialog.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+  const select = dialog.querySelector<HTMLSelectElement>("select")!;
+  await act(async () => checkbox.click());
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, "24");
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  const before = Date.now();
+  const confirm = [...dialog.querySelectorAll("button")].find(b => b.textContent === "Xác nhận phân công")!;
+  api.board.mockResolvedValue({ ...ownerQueue(), items: [], total: 0 });
+  await act(async () => confirm.click());
+  await settle();
+  expect(api.assign).toHaveBeenCalledOnce();
+  const payload = api.assign.mock.calls[0]![1] as { dueAt: string | null; reviewerIds: string[]; mode: string };
+  expect(payload.mode).toBe("ADD");
+  expect(payload.reviewerIds).toEqual(["a"]);
+  expect(typeof payload.dueAt).toBe("string");
+  const deltaHours = (Date.parse(payload.dueAt!) - before) / 3600000;
+  expect(deltaHours).toBeGreaterThanOrEqual(23.9);
+  expect(deltaHours).toBeLessThanOrEqual(24.1);
+});
