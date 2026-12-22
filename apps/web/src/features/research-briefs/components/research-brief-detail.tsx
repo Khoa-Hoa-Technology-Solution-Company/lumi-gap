@@ -23,17 +23,6 @@ function errorInfo(error: unknown): { status?: number; message?: string; project
   return { status: response?.status, message: response?.data?.error?.message, projectId: response?.data?.error?.details?.projectId };
 }
 
-export function buildGapAnalysisUrl(brief: Pick<ResearchBrief, "id" | "topicId" | "topicName">, question: string): string {
-  const params = new URLSearchParams({
-    topic: brief.topicName.slice(0, 200),
-    topicId: brief.topicId,
-    researchQuestion: question.slice(0, 500),
-    from: "forecast",
-    brief: brief.id,
-  });
-  return `/research-gaps?${params.toString()}`;
-}
-
 function formatDate(iso: string, language: string): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString(language, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
@@ -238,36 +227,18 @@ function CoverageSection({ brief }: { brief: ResearchBrief }) {
   );
 }
 
-function GapStep({ brief }: { brief: ResearchBrief }) {
+/** Gap analyses now run inside the project; a brief analysed before that change still shows its result here. */
+function PreviousGapAnalysis({ brief }: { brief: ResearchBrief }) {
   const { t } = useI18n();
   const analysis = brief.gapAnalysis;
-  const question = brief.selectedQuestion?.question;
-  const state: StepState = !analysis ? "todo" : analysis.status === "ready" ? "done" : analysis.status === "failed" ? "todo" : "running";
+  if (!analysis || analysis.status === "failed") return null;
   return (
-    <StepSection number={2} title={t("Evidence-checked gaps")} state={state}>
-      {analysis ? (
-        <div className="space-y-2 text-sm">
-          <p className="text-foreground-2">{t("Analysis status: {{status}}", { status: analysis.status })}</p>
-          {analysis.status === "ready" && <p className="font-medium text-foreground">{t("{{count}} gaps found", { count: analysis.gapCount })}</p>}
-          <Button asChild size="sm" variant="outline"><Link to="/research-gaps">{t("View gaps")}</Link></Button>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          <p className="text-sm font-medium text-foreground">{t("No gap confirmed yet")}</p>
-          <p className="text-sm text-foreground-2">{t("A gap is only confirmed after the analysis reads real papers. Running it costs credits, as in the Research Gaps page.")}</p>
-        </div>
-      )}
-      {(!analysis || analysis.status === "failed") && (
-        question ? (
-          <Button asChild size="sm"><Link to={buildGapAnalysisUrl(brief, question)}>{t("Analyze gaps")}</Link></Button>
-        ) : (
-          <div>
-            <Button type="button" size="sm" disabled aria-describedby="brief-gap-hint">{t("Analyze gaps")}</Button>
-            <p id="brief-gap-hint" className="mt-1 text-xs text-muted-foreground">{t("Select a research question first.")}</p>
-          </div>
-        )
-      )}
-    </StepSection>
+    <Panel aria-labelledby="brief-gap-analysis" className="space-y-2 p-4 text-sm sm:p-5">
+      <h2 id="brief-gap-analysis" className="font-display text-base font-semibold text-foreground">{t("Gap analysis from the research brief")}</h2>
+      <p className="text-foreground-2">{t("Analysis status: {{status}}", { status: analysis.status })}</p>
+      {analysis.status === "ready" && <p className="font-medium text-foreground">{t("{{count}} gaps found", { count: analysis.gapCount })}</p>}
+      <Button asChild size="sm" variant="outline"><Link to="/research-gaps">{t("View gaps")}</Link></Button>
+    </Panel>
   );
 }
 
@@ -358,6 +329,10 @@ function ProjectForm({ brief }: { brief: ResearchBrief }) {
         <input type="checkbox" checked={follow} onChange={(event) => setFollow(event.target.checked)} className="size-4" />
         {t("Follow this topic")}
       </label>
+      <p role="note" className="flex items-start gap-2 rounded-lg bg-surface-3 px-3 py-2 text-xs text-foreground-2">
+        <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+        {t("Next, in the project: screen the papers, then find research gaps from at least 2 included papers.")}
+      </p>
       <Button type="submit" disabled={!question || create.isPending}>
         {create.isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
         {create.isPending ? t("Creating project…") : t("Create project")}
@@ -380,7 +355,7 @@ function ProjectStep({ brief }: { brief: ResearchBrief }) {
   const { t } = useI18n();
   const converted = brief.status === "CONVERTED";
   return (
-    <StepSection number={3} title={t("Start a project")} state={converted ? "done" : "todo"}>
+    <StepSection number={2} title={t("Start a project")} state={converted ? "done" : "todo"}>
       {converted && brief.projectId ? <ConvertedNotice projectId={brief.projectId} /> : (
         // Remount when the question changes so the prefilled values follow it.
         <ProjectForm key={brief.selectedQuestion?.question ?? "none"} brief={brief} />
@@ -454,7 +429,7 @@ export function ResearchBriefDetail({ id }: { id: string }) {
       <SourceHeader brief={brief} t={t} language={language} />
       <QuestionStep brief={brief} locked={converted} />
       <CoverageSection brief={brief} />
-      <GapStep brief={brief} />
+      <PreviousGapAnalysis brief={brief} />
       <ProjectStep brief={brief} />
     </main>
   );

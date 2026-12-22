@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { ResearchBrief } from "@trend/shared-types";
 import { I18nProvider } from "@/i18n";
 import { loadDictionary } from "@/i18n/locales";
-import { ResearchBriefDetail, buildGapAnalysisUrl } from "../components/research-brief-detail";
+import { ResearchBriefDetail } from "../components/research-brief-detail";
 
 const hooks = vi.hoisted(() => ({ brief: undefined as unknown, update: vi.fn(), createProject: vi.fn(), compute: vi.fn(), computePending: false, generate: vi.fn(), generatePending: false }));
 
@@ -64,7 +64,6 @@ describe("ResearchBriefDetail", () => {
     expect(container.textContent).toContain("2026");
     expect(container.textContent).toContain("This is a statistical forecast, not a conclusion.");
     expect(container.textContent).toContain("A seed paper");
-    expect(container.textContent).toContain("No gap confirmed yet");
     done();
   });
 
@@ -78,16 +77,14 @@ describe("ResearchBriefDetail", () => {
     done();
   });
 
-  it("disables project creation and gap analysis until a question is selected", async () => {
+  it("disables project creation until a question is selected", async () => {
     const none = await mount(makeBrief());
     expect((button(none.container, "Create project") as HTMLButtonElement).disabled).toBe(true);
-    expect((button(none.container, "Analyze gaps") as HTMLButtonElement).disabled).toBe(true);
     none.done();
 
     const picked = await mount(makeBrief({ selectedQuestion: { question: "Does it transfer?", scope: "One method", evidenceToSeek: "Two datasets", whyNow: "", paperIds: [], kind: "transfer", edited: false } }));
     expect((button(picked.container, "Create project") as HTMLButtonElement).disabled).toBe(false);
     expect((picked.container.querySelector("#brief-project-title") as HTMLInputElement).value).toBe("Does it transfer?");
-    expect(picked.container.querySelector('a[href^="/research-gaps?"]')).not.toBeNull();
     picked.done();
   });
 
@@ -119,9 +116,23 @@ describe("ResearchBriefDetail", () => {
     done();
   });
 
-  it("builds the gap analysis link with the brief id", async () => {
-    const url = new URL(buildGapAnalysisUrl({ id: "b1", topicId: "T1", topicName: "Federated learning" }, "Q?"), "http://x");
-    expect(Object.fromEntries(url.searchParams)).toEqual({ topic: "Federated learning", topicId: "T1", researchQuestion: "Q?", from: "forecast", brief: "b1" });
+  it("goes from the question straight to the project and points to gap finding there", async () => {
+    const { container, done } = await mount(makeBrief());
+    expect(Array.from(container.querySelectorAll('h2[id^="brief-step-"]')).map((heading) => heading.textContent)).toEqual(["Step 1Research question", "Step 2Start a project"]);
+    expect(container.querySelector('a[href^="/research-gaps"]')).toBeNull();
+    expect(container.textContent).toContain("Next, in the project: screen the papers, then find research gaps from at least 2 included papers.");
+    done();
+  });
+
+  it("still shows a gap analysis run before the step was removed, unless it failed", async () => {
+    const ready = await mount(makeBrief({ gapAnalysis: { id: "a1", status: "ready", gapCount: 3 } as never }));
+    expect(ready.container.textContent).toContain("3 gaps found");
+    expect(ready.container.querySelector('a[href="/research-gaps"]')).not.toBeNull();
+    ready.done();
+
+    const failed = await mount(makeBrief({ gapAnalysis: { id: "a1", status: "failed", gapCount: 0 } as never }));
+    expect(failed.container.querySelector('a[href="/research-gaps"]')).toBeNull();
+    failed.done();
   });
 
   it("lists coverage per lens with the not-a-gap note and offers to compute it", async () => {

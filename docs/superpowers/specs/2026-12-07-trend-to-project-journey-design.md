@@ -198,6 +198,10 @@ Hàm thuần `lensCoverage()` và `opportunityLabel()` đặt trong `modules/tre
 
 ### 4.3 Bước 4b — Gap Analysis từ brief
 
+> **Cập nhật 2026-12-22:** đã bỏ bước Khoảng trống khỏi trang brief. Luồng còn hai bước: Câu hỏi → Bắt đầu dự án;
+> khoảng trống được tìm trong dự án, từ ít nhất 2 bài đã duyệt. Brief đã phân tích trước đó vẫn hiện kết quả. Thiết kế dưới đây
+> (và stepper 3 bước ở §5) giữ lại để tham khảo.
+
 Tái dùng trang `/research-gaps` (đã nhận `topic`, `researchQuestion`, `from=forecast`). Thay đổi:
 
 - Link từ brief: `/research-gaps?brief=<id>`. Trang đọc brief qua `GET /research-briefs/:id` để điền `topic`,
