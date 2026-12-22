@@ -62,6 +62,7 @@ const INGEST_SOURCE_LABELS: Record<PaperIngestSource, string> = {
   campaign: "Campaign",
   "gap-enrichment": "Gap analysis",
   "forum-citation": "Forum citation",
+  "brief-seed": "Research brief",
   legacy: "Before sources were recorded",
 };
 

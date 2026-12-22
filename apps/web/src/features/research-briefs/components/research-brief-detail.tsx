@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Archive, ArrowLeft, Check, Circle, Info, Loader2, RefreshCw, Sparkles } from "lucide-react";
-import type { ResearchBrief, ResearchBriefQuestion, ResearchBriefSelectedQuestion } from "@trend/shared-types";
+import type { ResearchBrief, ResearchBriefQuestion, UpdateResearchBriefRequest } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Panel } from "@/components/ui/panel";
@@ -11,12 +11,19 @@ import { truncateAtWord } from "../truncate-at-word";
 import { formatForecastProbability } from "@/features/trends/components/forecast-tab";
 import { cn } from "@/utils/cn";
 import { coverageSummary, LENS_KEYS } from "@/features/trends/coverage-format";
+import { QuestionGrounding } from "./question-grounding";
+import { StarterPapers } from "./starter-papers";
 import { useComputeBriefCoverage, useCreateProjectFromBrief, useGenerateBriefQuestions, useResearchBrief, useUpdateResearchBrief } from "../hooks/use-research-briefs";
 
 type StepState = "todo" | "running" | "done";
 type Translate = ReturnType<typeof useI18n>["t"];
 
 const TEXTAREA_CLASS = "w-full rounded-md border border-border bg-card px-3 py-2 text-sm focus-visible:border-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/15 disabled:opacity-50";
+
+type QuestionToSave = NonNullable<UpdateResearchBriefRequest["selectedQuestion"]>;
+
+/** Only the fields the API accepts: the server copies the grounding itself and rejects one sent by the client. */
+const questionFields = ({ question, scope, evidenceToSeek, whyNow, paperIds, kind }: Omit<QuestionToSave, "edited">) => ({ question, scope, evidenceToSeek, whyNow, paperIds, kind });
 
 function errorInfo(error: unknown): { status?: number; message?: string; projectId?: string } {
   const response = (error as { response?: { status?: number; data?: { error?: { message?: string; details?: { projectId?: string } } } } })?.response;
@@ -58,20 +65,18 @@ function QuestionStep({ brief, locked }: { brief: ResearchBrief; locked: boolean
     setSyncedFrom(selected?.question ?? "");
     setDraft(selected?.question ?? "");
   }
-  const save = (body: ResearchBriefSelectedQuestion, successMessage?: string) =>
+  const save = (body: QuestionToSave, successMessage?: string) =>
     update.mutate({ selectedQuestion: body }, {
       onSuccess: () => { if (successMessage) toast.success(successMessage); },
       onError: () => toast.error(t("Could not save the question.")),
     });
-  const select = (candidate: ResearchBriefQuestion) => {
-    const { origin: _origin, ...rest } = candidate;
-    save({ ...rest, edited: false });
-  };
+  const select = (candidate: ResearchBriefQuestion) => save({ ...questionFields(candidate), edited: false });
   const trimmed = draft.trim();
   const generate = useGenerateBriefQuestions(brief.id);
   const [noSeeds, setNoSeeds] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
   const inFlight = brief.questionsStatus === "queued" || brief.questionsStatus === "running";
+  const seedsPending = brief.seedsStatus === "queued" || brief.seedsStatus === "running";
   const hasAi = brief.questionsStatus === "ready";
   const runGenerate = () => {
     setNoSeeds(false);
@@ -87,11 +92,11 @@ function QuestionStep({ brief, locked }: { brief: ResearchBrief; locked: boolean
       <p className="text-sm text-foreground-2">{t("Pick one question to work on. You can edit it.")}</p>
       {!converted && (
         <div className="space-y-2">
-          <Button type="button" size="sm" variant="outline" onClick={runGenerate} disabled={generate.isPending || inFlight}>
+          <Button type="button" size="sm" variant="outline" onClick={runGenerate} disabled={generate.isPending || inFlight || seedsPending}>
             {generate.isPending || inFlight ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
             {hasAi ? t("Brief questions regenerate") : t("Brief questions generate")}
           </Button>
-          <p className="text-xs text-muted-foreground">{t("Brief questions explainer")}</p>
+          <p className="text-xs text-muted-foreground">{seedsPending ? t("Brief questions wait for papers") : t("Brief questions explainer")}</p>
         </div>
       )}
       {inFlight && (
@@ -105,7 +110,7 @@ function QuestionStep({ brief, locked }: { brief: ResearchBrief; locked: boolean
           <p className="text-xs text-foreground-2">{t("Brief questions refunded")}</p>
         </div>
       )}
-      {noSeeds && <p role="status" className="text-sm text-foreground-2">{t("Brief questions no seed papers")}</p>}
+      {noSeeds && !seedsPending && brief.seedPapers.length === 0 && <p role="status" className="text-sm text-foreground-2">{t("Brief questions no seed papers")}</p>}
       {requestError && <p role="alert" className="text-sm text-destructive">{requestError}</p>}
       <ul className="grid gap-3">
         {brief.questions.map((candidate) => {
@@ -129,6 +134,7 @@ function QuestionStep({ brief, locked }: { brief: ResearchBrief; locked: boolean
                   ))}
                 </ul>
               )}
+              <QuestionGrounding brief={brief} grounding={candidate} />
               <Button
                 type="button"
                 size="sm"
@@ -152,30 +158,17 @@ function QuestionStep({ brief, locked }: { brief: ResearchBrief; locked: boolean
             type="button"
             size="sm"
             disabled={locked || update.isPending || trimmed.length < 3 || trimmed === selected.question}
-            onClick={() => save({ ...selected, question: trimmed, edited: true }, t("Question saved."))}
+            onClick={() => save({ ...questionFields(selected), question: trimmed, edited: true }, t("Question saved."))}
           >
             {t("Save question")}
           </Button>
+          {/* A listed question shows its basis in the list; an edited one, or one replaced by newer suggestions, only here. */}
+          {!brief.questions.some((candidate) => candidate.question === selected.question) && (
+            <QuestionGrounding brief={brief} grounding={selected} note={selected.edited ? t("Brief question grounding original") : undefined} />
+          )}
         </div>
       )}
-      <div>
-        <h3 className="text-sm font-semibold text-foreground">{t("Starter papers")}</h3>
-        {brief.seedPapers.length === 0 ? (
-          <p className="mt-1 text-sm text-foreground-2">
-            {t("The corpus has no papers for this topic yet.")}{" "}
-            <Link className="font-medium text-primary hover:underline" to={`/home?q=${encodeURIComponent(brief.topicName)}`}>{t("Search papers for this topic")}</Link>
-          </p>
-        ) : (
-          <ul className="mt-2 divide-y divide-border rounded-lg border border-border text-sm">
-            {brief.seedPapers.map((paper) => (
-              <li key={paper.id} className="flex flex-wrap items-baseline justify-between gap-2 px-3 py-2">
-                <Link to={`/papers/${paper.id}`} className="min-w-0 break-words font-medium text-primary hover:underline">{paper.title}</Link>
-                <span className="text-xs text-muted-foreground">{paper.publicationYear ?? "—"} · {t("{{count}} citations", { count: paper.citationCount })}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <StarterPapers brief={brief} />
     </StepSection>
   );
 }
@@ -319,6 +312,9 @@ function ProjectForm({ brief }: { brief: ResearchBrief }) {
         <input type="checkbox" checked={attach} onChange={(event) => setAttach(event.target.checked)} className="size-4" />
         {t("Add the starter papers to the project")}
       </label>
+      {attach && (brief.seedsStatus === "queued" || brief.seedsStatus === "running") && (
+        <p role="note" className="text-xs text-foreground-2">{t("Starter papers pending project note")}</p>
+      )}
       {hasReadyGapAnalysis && (
         <label className="flex items-center gap-2 text-sm text-foreground">
           <input type="checkbox" checked={attachGap} onChange={(event) => setAttachGap(event.target.checked)} className="size-4" />

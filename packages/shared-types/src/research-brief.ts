@@ -21,8 +21,55 @@ export interface ResearchBriefSourceSnapshot {
   direction?: { kind: TrendForecastResearchKind; researchQuestion: string; scope: string; evidenceToSeek: string; searchQuery: string };
 }
 
+/** Part of a study a quote shows or a question changes. */
+export type ResearchBriefStudyAspect = "method" | "data" | "population" | "setting" | "measure" | "result";
+
+/** A passage copied word for word from a starting paper's title or abstract, checked by the server when it was written. */
+export interface ResearchBriefQuote {
+  /** Public id of the quoted paper. */
+  paperId: string;
+  /** What the passage shows; null when the model gave no known aspect. */
+  about: ResearchBriefStudyAspect | null;
+  text: string;
+}
+
+/** How a question differs from one paper that already did this kind of study; never a claim about the whole literature. */
+export interface ResearchBriefDifference {
+  /** Public id of the compared paper. */
+  comparedTo: string;
+  dimension: Exclude<ResearchBriefStudyAspect, "result">;
+  text: string;
+}
+
+/** A paper on OpenAlex that shares most keywords with a question; it may not be in the system. */
+export interface ResearchBriefNearestPaper {
+  /** Bare OpenAlex id (W…). */
+  openalexId: string;
+  title: string;
+  publicationYear: number | null;
+  citationCount: number;
+  doi: string | null;
+}
+
+/**
+ * What an AI question rests on. Absent on template questions and on AI questions written before prompt v4. Written by
+ * the server only: PATCH rejects these fields.
+ */
+export interface ResearchBriefQuestionGrounding {
+  quotes?: ResearchBriefQuote[];
+  /** Null when the question cites no paper picked for its kind of study. */
+  difference?: ResearchBriefDifference | null;
+  /** English keywords to look for similar work; absent when the model gave no usable ones. */
+  searchQuery?: string;
+  /**
+   * Up to three papers closest to the question, for the reader to check. Empty: a keyword search found none, which does
+   * not mean nobody did it. Null: the search could not run. Absent on questions written before it existed.
+   */
+  nearestPapers?: ResearchBriefNearestPaper[] | null;
+}
+
 /** One candidate research question. */
-export interface ResearchBriefQuestion {
+export interface ResearchBriefQuestion extends ResearchBriefQuestionGrounding {
   question: string;
   scope: string;
   evidenceToSeek: string;
@@ -46,6 +93,33 @@ export interface ResearchBriefSeedPaper {
   publicationYear: number | null;
   citationCount: number;
   doi: string | null;
+  /** Why OpenAlex selection picked it; null when it did not (a corpus paper, one the user picked, or an older brief). */
+  chosenAs: ResearchBriefSeedRole | null;
+  openalexId: string | null;
+  /** True when the user added it from a question's closest papers. */
+  addedByUser: boolean;
+}
+
+/** The kind of study a paper was picked for, or "topic" for one of the topic's most cited recent papers. */
+export type ResearchBriefSeedRole = TrendForecastResearchKind | "topic";
+
+/** Selection of a brief's starting papers: idle for briefs older than the feature; poll the brief while queued or running. */
+export type ResearchBriefSeedsStatus = "idle" | "queued" | "running" | "ready" | "failed";
+
+/** Why the papers do not come from OpenAlex. */
+export type ResearchBriefSeedFallbackReason = "openalex_unavailable" | "openalex_budget_exhausted" | "no_match" | "disabled";
+
+/** Where a brief's starting papers come from. They are a place to start reading, never a sample of the topic. */
+export interface ResearchBriefSeedSource {
+  /** openalex: chosen among all matching works; corpus: the topic's papers already in the system; user: picked by hand. */
+  origin: "openalex" | "corpus" | "user";
+  /** Papers of the topic that met the filters on OpenAlex; null for another origin. */
+  eligiblePapers: number | null;
+  yearFrom: number | null;
+  yearTo: number | null;
+  fallbackReason: ResearchBriefSeedFallbackReason | null;
+  rulesVersion: string | null;
+  selectedAt: ISODateString;
 }
 
 export interface ResearchBrief {
@@ -60,6 +134,9 @@ export interface ResearchBrief {
   language: TrendForecastLanguage;
   source: ResearchBriefSourceSnapshot;
   seedPapers: ResearchBriefSeedPaper[];
+  seedsStatus: ResearchBriefSeedsStatus;
+  /** Null until papers were selected with this feature. */
+  seedSource: ResearchBriefSeedSource | null;
   questions: ResearchBriefQuestion[];
   selectedQuestion: ResearchBriefSelectedQuestion | null;
   /** AI question generation: template until requested; poll the brief while queued or running. */
@@ -90,9 +167,15 @@ export interface CreateResearchBriefRequest {
 
 /** PATCH /research-briefs/:id */
 export interface UpdateResearchBriefRequest {
-  selectedQuestion?: ResearchBriefSelectedQuestion | null;
+  /** Without the grounding: the server copies it from the question it stored. */
+  selectedQuestion?: Omit<ResearchBriefSelectedQuestion, keyof ResearchBriefQuestionGrounding> | null;
   seedPaperIds?: string[];
   status?: "DRAFT" | "ARCHIVED";
+}
+
+/** POST /research-briefs/:id/papers: adds one of the closest papers of the brief's questions. */
+export interface AddResearchBriefPaperRequest {
+  openalexId: string;
 }
 
 /** POST /research-briefs/:id/project: the project form values plus what to carry over. */
@@ -140,8 +223,8 @@ export interface GenerateBriefQuestionsResponse {
   brief: ResearchBrief;
   /** False when nothing was queued and no credit was charged. */
   queued: boolean;
-  /** Why nothing was queued: the corpus has no seed paper to ground the questions on. */
-  reason: "no_seed_papers" | null;
+  /** Why nothing was queued: the brief has no seed paper to ground the questions on, or they are still being chosen. */
+  reason: "no_seed_papers" | "seeds_pending" | null;
   /** Credits charged (0 when not queued). A cache hit is refunded by the worker. */
   creditCost: number;
 }

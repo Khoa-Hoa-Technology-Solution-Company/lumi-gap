@@ -575,6 +575,10 @@ model ResearchBrief {
   questionsError       String?   @map("questions_error")
   questionsCreditTxId  String?   @map("questions_credit_tx_id") @db.Uuid
   questionsRequestedAt DateTime? @map("questions_requested_at") @db.Timestamptz(6)
+  /// idle | queued | running | ready | failed (starting papers chosen on OpenAlex, spec 2026-12-22 §4)
+  seedsStatus          String    @default("idle") @map("seeds_status") @db.VarChar(16)
+  seedSource           Json?     @map("seed_source")
+  seedsRequestedAt     DateTime? @map("seeds_requested_at") @db.Timestamptz(6)
   gapAnalysisId    String?  @map("gap_analysis_id") @db.Uuid
   projectId        String?  @map("project_id") @db.Uuid
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)

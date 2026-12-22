@@ -25,7 +25,6 @@ import { getAiActionCost } from "../credits/credit-policy.js";
 import { LlmContentError } from "../llm/gemini.client.js";
 import { cachedGenerateJSON } from "../llm/llm.run.js";
 import { aiModel, withUserAi } from "../user-ai/user-ai.runtime.js";
-import { retrieve } from "../retrieval/retriever.js";
 import { projectService } from "../projects/project.service.js";
 import { screeningService } from "../projects/screening.service.js";
 import { briefGapEvidencePaperIds } from "../gaps/brief-gap-evidence.js";
@@ -37,6 +36,10 @@ import { findUserId } from "../trends/trend.service.js";
 import { buildForecastResearchDirections, forecastResearchTemplates } from "../trends/trend-forecast-research.js";
 import { fetchTopicLensCoverage, LENS_KINDS, storedCoverage } from "../trends/trend-forecast-coverage.js";
 import { OpenAlexBudgetError } from "../trends/trend.openalex-client.js";
+import { papersByPublicIds } from "./research-brief-papers.js";
+import { localNearestPaper, withNearestPapers } from "./research-brief-nearest.service.js";
+import { MAX_BRIEF_PAPERS, MAX_SEED_PAPERS } from "./research-brief-seeds.rules.js";
+import { enqueueSeedSelection } from "./research-brief-seeds.service.js";
 import type { CreateProjectFromBriefBody, CreateResearchBriefBody, ListResearchBriefsQuery, UpdateResearchBriefBody } from "./dto/research-brief.schema.js";
 import {
   buildSourceSnapshot,
@@ -44,13 +47,16 @@ import {
   gapEvidenceInclusionComment,
   gapEvidencePaperReason,
   isUniqueViolation,
+  listedNearestPaper,
   planFromBrief,
   seedPaperReason,
   starterTaskTitles,
+  storedSeedSource,
+  type StoredSeedSource,
   toBriefDto,
   toBriefSummary,
-  distinctWorks,
   directionQuestion,
+  withStoredGrounding,
 } from "./research-brief.mapping.js";
 import {
   RESEARCH_BRIEF_QUESTIONS_PROMPT_VERSION,
@@ -64,8 +70,6 @@ import {
 
 export const RESEARCH_BRIEF_QUESTIONS_JOB = "research-brief-questions";
 
-const MAX_SEED_PAPERS = 5;
-
 async function requireOwner(subject: string): Promise<string> {
   const id = await findUserId(subject);
   if (!id) throw AppError.unauthorized();
@@ -78,60 +82,13 @@ async function publicProjectId(projectId: string | null): Promise<string | null>
   return project ? publicDatabaseId(project) : null;
 }
 
-/** Local papers of a list of public ids (uuid or legacy), in the order given; unknown ids are dropped. */
-async function papersByPublicIds(ids: readonly string[]) {
-  const parsed = ids.map((id) => ({ raw: id, parsed: parseDatabaseId(id) }));
-  const uuids = parsed.flatMap((item) => (item.parsed?.kind === "uuid" ? [item.parsed.value] : []));
-  const legacy = parsed.flatMap((item) => (item.parsed?.kind === "legacyMongoId" ? [item.parsed.value] : []));
-  if (!uuids.length && !legacy.length) return [];
-  const rows = await getPrisma().paper.findMany({
-    where: { OR: [...(uuids.length ? [{ id: { in: uuids } }] : []), ...(legacy.length ? [{ legacyMongoId: { in: legacy } }] : [])] },
-    select: { id: true, legacyMongoId: true },
-  });
-  const byKey = new Map<string, { id: string; legacyMongoId: string | null }>();
-  for (const row of rows) { byKey.set(row.id, row); if (row.legacyMongoId) byKey.set(row.legacyMongoId, row); }
-  const seen = new Set<string>();
-  const out: Array<{ id: string; legacyMongoId: string | null }> = [];
-  for (const item of parsed) {
-    const row = item.parsed ? byKey.get(item.parsed.value) : undefined;
-    if (row && !seen.has(row.id)) { seen.add(row.id); out.push(row); }
-  }
-  return out;
-}
-
-/** Up to 5 recent, most-cited local papers whose primary topic it is (same query as the forecast explanation), as local uuids. */
-async function primaryTopicSeedPaperIds(topicId: string, decisionYear: number): Promise<string[]> {
-  const prisma = getPrisma();
-  const links = await prisma.paperTopic.findMany({ where: { openalexTopicId: { equals: topicId, mode: "insensitive" }, isPrimary: true }, select: { paperId: true }, take: 5000 });
-  if (links.length === 0) return [];
-  const papers = await prisma.paper.findMany({
-    where: { id: { in: links.map((link) => link.paperId) }, dataStatus: "active", publicationYear: { gte: decisionYear - 2 } },
-    select: { id: true, title: true, doi: true },
-    orderBy: { citationCount: "desc" },
-    take: MAX_SEED_PAPERS * 4,
-  });
-  return distinctWorks(papers).slice(0, MAX_SEED_PAPERS).map((paper) => paper.id);
-}
-
-async function retrievedSeedPaperIds(query: string): Promise<string[]> {
-  try {
-    const found = await retrieve({ queryText: query, topK: MAX_SEED_PAPERS * 3 });
-    const rows = await papersByPublicIds(found.map((paper) => paper.id));
-    const details = new Map((await getPrisma().paper.findMany({ where: { id: { in: rows.map((row) => row.id) } }, select: { id: true, title: true, doi: true } })).map((row) => [row.id, row]));
-    return distinctWorks(rows.flatMap((row) => details.get(row.id) ?? [])).slice(0, MAX_SEED_PAPERS).map((paper) => paper.id);
-  } catch (err) {
-    logger.warn({ err }, "research brief: seed paper retrieval unavailable");
-    return [];
-  }
-}
-
-async function loadSeedPapers(ids: readonly string[]): Promise<ResearchBriefSeedPaper[]> {
+async function loadSeedPapers(ids: readonly string[], source: StoredSeedSource | null): Promise<ResearchBriefSeedPaper[]> {
   if (!ids.length) return [];
-  const rows = await getPrisma().paper.findMany({ where: { id: { in: [...ids] } }, select: { id: true, legacyMongoId: true, title: true, publicationYear: true, citationCount: true, doi: true } });
+  const rows = await getPrisma().paper.findMany({ where: { id: { in: [...ids] } }, select: { id: true, legacyMongoId: true, openalexId: true, title: true, publicationYear: true, citationCount: true, doi: true } });
   const byId = new Map(rows.map((row) => [row.id, row]));
   return ids.flatMap((id) => {
     const row = byId.get(id);
-    return row ? [{ id: publicDatabaseId(row), title: row.title, publicationYear: row.publicationYear ?? null, citationCount: row.citationCount ?? 0, doi: row.doi ?? null }] : [];
+    return row ? [{ id: publicDatabaseId(row), title: row.title, publicationYear: row.publicationYear ?? null, citationCount: row.citationCount ?? 0, doi: row.doi ?? null, openalexId: row.openalexId ?? null, chosenAs: source?.chosenAs[id] ?? null, addedByUser: source?.addedPaperIds.includes(id) ?? false }] : [];
   });
 }
 
@@ -155,7 +112,7 @@ type BriefRow = NonNullable<Awaited<ReturnType<ReturnType<typeof getPrisma>["res
 async function present(row: BriefRow): Promise<ResearchBrief> {
   const prisma = getPrisma();
   const [seedPapers, projectPublicId, analysis] = await Promise.all([
-    loadSeedPapers(row.seedPaperIds),
+    loadSeedPapers(row.seedPaperIds, storedSeedSource(row.seedSource)),
     publicProjectId(row.projectId),
     row.gapAnalysisId ? prisma.gapAnalysis.findUnique({ where: { id: row.gapAnalysisId }, select: { id: true, legacyMongoId: true, status: true } }) : Promise.resolve(null),
   ]);
@@ -223,9 +180,10 @@ async function runQuestionsJob(briefId: string): Promise<void> {
       ? await prisma.paper.findMany({ where: { id: { in: row.seedPaperIds } }, select: { id: true, legacyMongoId: true, title: true, publicationYear: true, abstractText: true } })
       : [];
     const byId = new Map(paperRows.map((paper) => [paper.id, paper]));
+    const chosenAs = storedSeedSource(row.seedSource)?.chosenAs ?? {};
     const papers = row.seedPaperIds.flatMap((id) => {
       const paper = byId.get(id);
-      return paper ? [{ id: publicDatabaseId(paper), title: paper.title, publicationYear: paper.publicationYear ?? null, abstractText: paper.abstractText }] : [];
+      return paper ? [{ id: publicDatabaseId(paper), title: paper.title, publicationYear: paper.publicationYear ?? null, abstractText: paper.abstractText, role: chosenAs[id] ?? null }] : [];
     }).slice(0, MAX_SEED_PAPERS);
     if (!papers.length) throw new LlmContentError("No seed papers to ground the questions on");
 
@@ -248,9 +206,9 @@ async function runQuestionsJob(briefId: string): Promise<void> {
         prompt: text,
         onCacheHit: () => { cacheHit = true; },
         validate: (output) => { requireBriefQuestions(output, ctx); return output; },
-        options: { system: RESEARCH_BRIEF_QUESTIONS_SYSTEM_PROMPT, temperature: 0.4, maxOutputTokens: 2048 },
+        options: { system: RESEARCH_BRIEF_QUESTIONS_SYSTEM_PROMPT, temperature: 0.4, maxOutputTokens: 4096 },
       }), prompt, { bypassCache: regenerate });
-      const aiQuestions = requireBriefQuestions(raw, ctx);
+      const aiQuestions = await withNearestPapers(requireBriefQuestions(raw, ctx), row.seedPaperIds, snapshot.decisionYear);
       const stored = Array.isArray(row.questions) ? (row.questions as unknown as ResearchBriefQuestion[]) : [];
       const kept = stored.filter((question) => question.origin !== "ai");
       const templateQuestions = kept.length ? kept : templates.map((item) => directionQuestion({ kind: item.kind!, researchQuestion: item.question, scope: item.scope, evidenceToSeek: item.evidenceToSeek }));
@@ -303,14 +261,14 @@ export const researchBriefService = {
       if (!direction) throw AppError.notFound("Research direction not found for this topic");
     }
 
-    let seedPaperIds = await primaryTopicSeedPaperIds(topic.topicId, run.decisionYear);
-    if (!seedPaperIds.length) seedPaperIds = await retrievedSeedPaperIds(direction?.searchQuery ?? topic.topicName);
 
     const snapshot = buildSourceSnapshot(run, topic, direction);
     const forecastCoverage = storedCoverage(topic.coverage);
     const coverage = briefLenses(directionKind).flatMap((kind) => (forecastCoverage[kind] ? [forecastCoverage[kind]] : []));
+    const seedsRequestedAt = new Date();
+    let row: BriefRow;
     try {
-      const row = await prisma.researchBrief.create({
+      row = await prisma.researchBrief.create({
         data: {
           ownerId,
           status: "DRAFT",
@@ -322,18 +280,84 @@ export const researchBriefService = {
           directionKind,
           language,
           sourceSnapshot: snapshot as unknown as Prisma.InputJsonValue,
-          seedPaperIds,
+          seedsStatus: "queued",
+          seedsRequestedAt,
           coverage: coverage as unknown as Prisma.InputJsonValue,
           questions: buildTemplateQuestions(topic.topicName, language, direction) as unknown as Prisma.InputJsonValue,
         },
       });
-      return { brief: await present(row), created: true };
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;
       const raced = await existingDraft(ownerId, input.topicId, directionKind);
       if (!raced) throw error;
       return { brief: await present(raced), created: false };
     }
+    try {
+      await enqueueSeedSelection(row.id, seedsRequestedAt);
+    } catch (err) {
+      // The brief is usable without papers, and the user can ask for them again.
+      logger.warn({ err, briefId: row.id }, "research brief: could not queue the paper selection");
+      row = { ...row, seedsStatus: "failed" };
+    }
+    return { brief: await present(row), created: true };
+  },
+
+  /** Chooses the brief's starting papers again (or for the first time on an older brief). Free: no LLM call. */
+  async requestSeeds(userSub: string, id: string): Promise<ResearchBrief> {
+    const ownerId = await requireOwner(userSub);
+    const brief = await ownedBrief(ownerId, id);
+    if (brief.status !== "DRAFT") throw AppError.conflict("Only an open brief can look for starting papers");
+    const seedsRequestedAt = new Date();
+    const claimed = await getPrisma().researchBrief.updateMany({
+      where: { id: brief.id, ownerId, status: "DRAFT", seedsStatus: { notIn: ["queued", "running"] }, questionsStatus: { notIn: ["queued", "running"] } },
+      data: { seedsStatus: "queued", seedsRequestedAt },
+    });
+    if (claimed.count === 0) throw AppError.conflict("Starting papers or questions are already being prepared for this brief");
+    await enqueueSeedSelection(brief.id, seedsRequestedAt);
+    return present(await ownedBrief(ownerId, id));
+  },
+
+  /**
+   * Adds one of the closest papers of the brief's questions, importing it when the corpus does not hold it. The prompt
+   * reads the first five papers only, so on a full list the paper goes along to the project without changing the questions.
+   */
+  async addPaper(userSub: string, id: string, openalexId: string): Promise<ResearchBrief> {
+    const ownerId = await requireOwner(userSub);
+    const editable = async () => {
+      const brief = await ownedBrief(ownerId, id);
+      if (brief.status !== "DRAFT") throw AppError.conflict("Papers can only be added to an open brief");
+      if (brief.seedsStatus === "queued" || brief.seedsStatus === "running") throw AppError.conflict("Starting papers are still being chosen for this brief");
+      return brief;
+    };
+    const requireRoom = (brief: BriefRow) => {
+      if (brief.seedPaperIds.length >= MAX_BRIEF_PAPERS) throw AppError.conflict(`A brief can hold up to ${MAX_BRIEF_PAPERS} papers`);
+    };
+    let brief = await editable();
+    const paper = listedNearestPaper(brief, openalexId);
+    if (!paper) throw AppError.badRequest("This paper is not listed for any question of the brief");
+    const listed = await loadSeedPapers(brief.seedPaperIds, null);
+    if (listed.some((item) => item.openalexId === openalexId)) return present(brief);
+    requireRoom(brief);
+    const paperId = await localNearestPaper(paper, brief.topicName);
+
+    // The list and its source are written together only when the list is still the one read, so two adds cannot lose one.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      brief = await editable();
+      if (brief.seedPaperIds.includes(paperId)) return present(brief);
+      requireRoom(brief);
+      const previous = storedSeedSource(brief.seedSource);
+      const source: StoredSeedSource = {
+        // Briefs older than the selection have no source; their papers came from the corpus.
+        ...(previous ?? { origin: "corpus", eligiblePapers: null, yearFrom: null, yearTo: null, fallbackReason: null, rulesVersion: null, selectedAt: new Date().toISOString(), chosenAs: {} }),
+        addedPaperIds: [...(previous?.addedPaperIds ?? []), paperId],
+      };
+      const added = await getPrisma().researchBrief.updateMany({
+        where: { id: brief.id, ownerId, status: "DRAFT", seedsStatus: { notIn: ["queued", "running"] }, seedPaperIds: { equals: brief.seedPaperIds } },
+        data: { seedPaperIds: [...brief.seedPaperIds, paperId], seedSource: source as unknown as Prisma.InputJsonValue },
+      });
+      if (added.count) return present(await ownedBrief(ownerId, id));
+    }
+    throw AppError.conflict("The brief is being changed. Please try again.");
   },
 
   async list(userSub: string, query: ListResearchBriefsQuery): Promise<{ items: ResearchBriefSummary[]; meta: { page: number; pageSize: number; total: number; totalPages: number } }> {
@@ -364,12 +388,27 @@ export const researchBriefService = {
     if (current.status === "CONVERTED") throw AppError.conflict("This brief already became a project and can no longer be edited");
 
     const data: Prisma.ResearchBriefUpdateManyMutationInput & { seedPaperIds?: string[] } = {};
-    if (input.selectedQuestion !== undefined) data.selectedQuestion = input.selectedQuestion === null ? Prisma.DbNull : (input.selectedQuestion as unknown as Prisma.InputJsonValue);
+    if (input.selectedQuestion !== undefined) {
+      const questions = Array.isArray(current.questions) ? (current.questions as unknown as ResearchBriefQuestion[]) : [];
+      data.selectedQuestion = input.selectedQuestion === null
+        ? Prisma.DbNull
+        : (withStoredGrounding(input.selectedQuestion, questions, current.selectedQuestion as ResearchBriefSelectedQuestion | null) as unknown as Prisma.InputJsonValue);
+    }
     if (input.status) data.status = input.status;
     if (input.seedPaperIds) {
       const papers = await papersByPublicIds(input.seedPaperIds);
       if (papers.length !== new Set(input.seedPaperIds.map((value) => parseDatabaseId(value)?.value)).size) throw AppError.badRequest("Some seed papers do not exist");
-      data.seedPaperIds = papers.map((paper) => paper.id);
+      const chosen = papers.map((paper) => paper.id);
+      const previous = storedSeedSource(current.seedSource);
+      const source: StoredSeedSource = {
+        origin: "user", eligiblePapers: null, yearFrom: null, yearTo: null, fallbackReason: null, rulesVersion: null, selectedAt: new Date().toISOString(),
+        chosenAs: Object.fromEntries(Object.entries(previous?.chosenAs ?? {}).filter(([paperId]) => chosen.includes(paperId))),
+        addedPaperIds: (previous?.addedPaperIds ?? []).filter((paperId) => chosen.includes(paperId)),
+      };
+      data.seedPaperIds = chosen;
+      data.seedSource = source as unknown as Prisma.InputJsonValue;
+      // A selection still running sees this and drops its result.
+      data.seedsStatus = "ready";
     }
     try {
       const result = await getPrisma().researchBrief.updateMany({ where: { id: current.id, ownerId, status: { not: "CONVERTED" } }, data });
@@ -431,6 +470,7 @@ export const researchBriefService = {
     const brief = await ownedBrief(ownerId, id);
     if (brief.status === "CONVERTED") throw AppError.conflict("This brief already became a project and can no longer be edited");
     if (brief.questionsStatus === "queued" || brief.questionsStatus === "running") throw AppError.conflict("Questions are already being generated for this brief");
+    if (brief.seedsStatus === "queued" || brief.seedsStatus === "running") return { brief: await present(brief), queued: false, reason: "seeds_pending", creditCost: 0 };
     if (!brief.seedPaperIds.length) return { brief: await present(brief), queued: false, reason: "no_seed_papers", creditCost: 0 };
 
     const cost = getAiActionCost("generate_brief_questions");
@@ -441,7 +481,7 @@ export const researchBriefService = {
     let claimed;
     try {
       claimed = await getPrisma().researchBrief.updateMany({
-        where: { id: brief.id, ownerId, status: { not: "CONVERTED" }, questionsStatus: { notIn: ["queued", "running"] } },
+        where: { id: brief.id, ownerId, status: { not: "CONVERTED" }, questionsStatus: { notIn: ["queued", "running"] }, seedsStatus: { notIn: ["queued", "running"] } },
         data: { questionsStatus: "queued", questionsError: null, questionsCreditTxId: txId ?? null, questionsRequestedAt: new Date() },
       });
     } catch (error) {
@@ -498,6 +538,7 @@ export const researchBriefService = {
     const gapSet = new Set(gapPaperIds);
     const seedIds = body.attachSeedPapers ? brief.seedPaperIds.filter((paperId) => !gapSet.has(paperId)) : [];
     const wanted = [...gapPaperIds, ...seedIds];
+    const addedByUser = new Set(storedSeedSource(brief.seedSource)?.addedPaperIds ?? []);
     const rows = wanted.length ? await getPrisma().paper.findMany({ where: { id: { in: wanted } }, select: { id: true, legacyMongoId: true } }) : [];
     const byId = new Map(rows.map((row) => [row.id, row]));
     const papers = wanted.flatMap((paperUuid) => { const row = byId.get(paperUuid); return row ? [{ uuid: paperUuid, id: publicDatabaseId(row) }] : []; });
@@ -505,7 +546,7 @@ export const researchBriefService = {
       const paperUuid = paper.uuid;
       const isEvidence = gapSet.has(paperUuid);
       try {
-        await projectService.addPaperToProject(projectId, paper.id, userSub, isEvidence ? gapEvidencePaperReason(language) : seedPaperReason(language));
+        await projectService.addPaperToProject(projectId, paper.id, userSub, isEvidence ? gapEvidencePaperReason(language) : seedPaperReason(language, addedByUser.has(paperUuid)));
       } catch (err) {
         logger.warn({ err, briefId: brief.id, paperId: paper.id }, "research brief: could not add paper to project");
         skippedPaperIds.push(paper.id);

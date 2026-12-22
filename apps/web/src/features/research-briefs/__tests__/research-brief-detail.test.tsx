@@ -8,9 +8,12 @@ import { I18nProvider } from "@/i18n";
 import { loadDictionary } from "@/i18n/locales";
 import { ResearchBriefDetail } from "../components/research-brief-detail";
 
-const hooks = vi.hoisted(() => ({ brief: undefined as unknown, update: vi.fn(), createProject: vi.fn(), compute: vi.fn(), computePending: false, generate: vi.fn(), generatePending: false }));
+const hooks = vi.hoisted(() => ({ brief: undefined as unknown, update: vi.fn(), createProject: vi.fn(), compute: vi.fn(), computePending: false, generate: vi.fn(), generatePending: false, requestSeeds: vi.fn(), addPaper: vi.fn() }));
 
-vi.mock("../hooks/use-research-briefs", () => ({
+vi.mock("../hooks/use-research-briefs", async (importOriginal) => ({
+  isBriefBusy: (await importOriginal<typeof import("../hooks/use-research-briefs")>()).isBriefBusy,
+  useRequestBriefSeeds: () => ({ mutate: hooks.requestSeeds, isPending: false }),
+  useAddBriefPaper: () => ({ mutate: hooks.addPaper, isPending: false, variables: undefined }),
   useResearchBrief: () => ({ data: hooks.brief, isLoading: false, isError: false, refetch: vi.fn() }),
   useUpdateResearchBrief: () => ({ mutate: hooks.update, isPending: false }),
   useCreateProjectFromBrief: () => ({ mutate: hooks.createProject, isPending: false }),
@@ -28,12 +31,12 @@ function makeBrief(over: Partial<ResearchBrief> = {}): ResearchBrief {
       decisionYear: 2026, horizon: 1, dataCutoff: "2026-06-30", scopeVersion: "v1", probability: 1, outlook: "likely",
       signals: {} as never,
     },
-    seedPapers: [{ id: "p1", title: "A seed paper", publicationYear: 2024, citationCount: 12, doi: null }],
+    seedPapers: [{ id: "p1", title: "A seed paper", publicationYear: 2024, citationCount: 12, doi: null, chosenAs: null, openalexId: "W1", addedByUser: false }],
     questions: [
       { question: "Does it transfer?", scope: "One method", evidenceToSeek: "Two datasets", whyNow: "", paperIds: ["p1"], kind: "transfer", origin: "template" },
       { question: "Is it reproducible?", scope: "One dataset", evidenceToSeek: "Replications", whyNow: "", paperIds: [], kind: "reproducibility", origin: "template" },
     ],
-    questionsStatus: "template", questionsError: null,
+    seedsStatus: "ready", seedSource: null, questionsStatus: "template", questionsError: null,
     selectedQuestion: null, gapAnalysis: null, projectId: null, coverage: [],
     createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z",
     ...over,
@@ -192,11 +195,108 @@ describe("ResearchBriefDetail", () => {
     done();
   });
 
+  describe("starter papers", () => {
+    const paper = (id: string, chosenAs: ResearchBrief["seedPapers"][number]["chosenAs"]) => ({ id, title: `Paper ${id}`, publicationYear: 2025, citationCount: 3, doi: null, chosenAs, openalexId: null, addedByUser: false });
+    const source = (over: Partial<NonNullable<ResearchBrief["seedSource"]>> = {}) => ({ origin: "openalex" as const, eligiblePapers: 12345, yearFrom: 2024, yearTo: 2026, fallbackReason: null, rulesVersion: "seeds-v1", selectedAt: "2026-12-22T00:00:00Z", ...over });
+    const section = (container: HTMLElement) => container.querySelector<HTMLElement>("[data-seeds-status]")!;
+
+    it("shows progress and holds question suggestions while papers are being chosen", async () => {
+      for (const seedsStatus of ["queued", "running"] as const) {
+        const { container, done } = await mount(makeBrief({ seedsStatus, seedPapers: [] }));
+        expect(section(container).querySelector('[role="status"]')?.textContent).toContain("Choosing starter papers on OpenAlex…");
+        expect(section(container).querySelector("button")).toBeNull();
+        expect(section(container).textContent).not.toContain("No starter papers yet.");
+        expect((button(container, "Suggest topic-specific questions (5 credits)") as HTMLButtonElement).disabled).toBe(true);
+        expect(container.textContent).toContain("You can ask for questions once the starter papers are chosen.");
+        expect(container.textContent).toContain("A project created now will start without them.");
+        // The template questions do not need the papers.
+        expect((button(container, "Select this question") as HTMLButtonElement).disabled).toBe(false);
+        done();
+      }
+    });
+
+    it("says how many papers were chosen from how many, and why each one was", async () => {
+      const { container, done } = await mount(makeBrief({ seedSource: source(), seedPapers: [paper("a", "transfer"), paper("b", "topic"), paper("kept", null)] }));
+      expect(section(container).textContent).toContain("2 papers chosen from 12,345 matching papers on OpenAlex (2024–2026)");
+      expect(section(container).textContent).toContain("do not represent the whole topic");
+      expect(section(container).textContent).not.toContain("in its title");
+      expect(section(container).querySelector('[data-chosen-as="transfer"]')?.textContent).toContain("Transfer to a new dataset");
+      expect(section(container).querySelector('[data-chosen-as="topic"]')?.textContent).toContain("Represents the topic");
+      expect(section(container).querySelectorAll("li")).toHaveLength(3);
+      expect(section(container).querySelectorAll("li[data-chosen-as]")).toHaveLength(2);
+      expect(section(container).querySelector("button")).toBeNull();
+      done();
+    });
+
+    it("says when no paper of the brief's direction was found, without calling it a gap", async () => {
+      const direction = await mount(makeBrief({ seedSource: source(), seedPapers: [paper("a", "topic")] }));
+      expect(section(direction.container).textContent).toContain("No paper names “Transfer to a new dataset” in its title");
+      expect(section(direction.container).textContent).toContain("That does not mean nobody has done it.");
+      direction.done();
+      const topic = await mount(makeBrief({ directionKind: null, seedSource: source(), seedPapers: [paper("a", "topic")] }));
+      expect(section(topic.container).textContent).not.toContain("in its title");
+      topic.done();
+    });
+
+    it("explains library papers and offers a retry only after an outage", async () => {
+      for (const [fallbackReason, text, retry] of [
+        ["openalex_unavailable", "OpenAlex could not be reached", true],
+        ["openalex_budget_exhausted", "quota for the day was used up", true],
+        ["no_match", "OpenAlex has no suitable paper", false],
+        ["disabled", "These papers come from our own library", false],
+      ] as const) {
+        const { container, done } = await mount(makeBrief({ seedSource: source({ origin: "corpus", eligiblePapers: null, fallbackReason }), seedPapers: [paper("a", null)] }));
+        expect(section(container).textContent).toContain(text);
+        expect(section(container).textContent).toContain("important ones may be missing");
+        expect(Boolean(button(section(container), "Retry"))).toBe(retry);
+        done();
+      }
+    });
+
+    it("gives the reason and no pointless request when neither OpenAlex nor the library has papers", async () => {
+      const { container, done } = await mount(makeBrief({ seedSource: source({ origin: "corpus", eligiblePapers: null, fallbackReason: "no_match" }), seedPapers: [] }));
+      expect(section(container).textContent).toContain("OpenAlex has no suitable paper for this topic.");
+      expect(section(container).textContent).toContain("No starter papers yet.");
+      expect(section(container).textContent).not.toContain("These papers come from our own library");
+      expect(section(container).querySelector("button")).toBeNull();
+      expect(section(container).querySelector('a[href^="/home?q="]')).not.toBeNull();
+      done();
+    });
+
+    it("offers a retry after a failure and says whether papers were kept", async () => {
+      hooks.requestSeeds.mockReset();
+      const empty = await mount(makeBrief({ seedsStatus: "failed", seedPapers: [] }));
+      expect(section(empty.container).querySelector('[role="alert"]')?.textContent).toBe("Could not get starter papers.");
+      expect(section(empty.container).querySelector('a[href^="/home?q="]')).not.toBeNull();
+      act(() => button(section(empty.container), "Retry")!.click());
+      expect(hooks.requestSeeds).toHaveBeenCalledTimes(1);
+      act(() => hooks.requestSeeds.mock.calls[0]![1].onError(new Error("429")));
+      expect(section(empty.container).textContent).toContain("Could not request papers. Try again later.");
+      empty.done();
+      const kept = await mount(makeBrief({ seedsStatus: "failed", seedSource: source() }));
+      expect(section(kept.container).querySelector('[role="alert"]')?.textContent).toBe("Could not get new papers. The current ones were kept.");
+      kept.done();
+    });
+
+    it("lets an older brief ask for papers, but not a converted one or one writing questions", async () => {
+      const idle = await mount(makeBrief({ seedsStatus: "idle" }));
+      expect((button(section(idle.container), "Get papers from OpenAlex") as HTMLButtonElement).disabled).toBe(false);
+      idle.done();
+      const busy = await mount(makeBrief({ seedsStatus: "idle", questionsStatus: "running" }));
+      expect((button(section(busy.container), "Get papers from OpenAlex") as HTMLButtonElement).disabled).toBe(true);
+      busy.done();
+      const converted = await mount(makeBrief({ status: "CONVERTED", projectId: "pr1", seedsStatus: "failed", seedPapers: [] }));
+      expect(section(converted.container).querySelector("button")).toBeNull();
+      expect(section(converted.container).querySelector('[role="alert"]')).toBeNull();
+      converted.done();
+    });
+  });
+
   it("explains when there are no seed papers", async () => {
     hooks.generate.mockImplementation((_: unknown, options: { onSuccess: (r: unknown) => void }) => options.onSuccess({ brief: makeBrief(), queued: false, reason: "no_seed_papers", creditCost: 5 }));
-    const { container, done } = await mount(makeBrief());
+    const { container, done } = await mount(makeBrief({ seedPapers: [] }));
     act(() => button(container, "Suggest topic-specific questions (5 credits)")!.click());
-    expect(container.textContent).toContain("No seed papers in the corpus for this topic yet");
+    expect(container.textContent).toContain("There are no starter papers yet, so specific questions cannot be suggested.");
     hooks.generate.mockReset();
     done();
   });
@@ -225,6 +325,101 @@ describe("ResearchBriefDetail", () => {
     expect(template!.textContent).toContain("Template");
     expect(template!.textContent).not.toContain("Why now");
     done();
+  });
+
+  describe("basis of an AI question", () => {
+    const grounding = {
+      quotes: [{ paperId: "p1", about: "data" as const, text: "a large-scale field study" }, { paperId: "gone", about: null, text: "a benchmark of tutoring dialogues" }],
+      difference: { comparedTo: "p1", dimension: "population" as const, text: "Pupils instead of students." },
+      searchQuery: "field study pupils feedback",
+    };
+    const ai = { question: "Does it help pupils?", scope: "s", evidenceToSeek: "e", whyNow: "", paperIds: ["p1"], kind: "transfer" as const };
+
+    it("shows the quotes with their papers and the difference, folded", async () => {
+      const { container, done } = await mount(makeBrief({ questions: [{ ...ai, ...grounding, origin: "ai" }, { ...ai, question: "Template?", origin: "template" }] }));
+      const details = container.querySelectorAll<HTMLDetailsElement>("details[data-grounding]");
+      expect(details).toHaveLength(1);
+      expect(details[0]!.open).toBe(false);
+      expect(details[0]!.querySelector("q")?.textContent).toBe("a large-scale field study");
+      expect(details[0]!.querySelector('a[href="/papers/p1"]')?.textContent).toBe("A seed paper");
+      expect(details[0]!.textContent).toContain("a paper no longer in this brief");
+      expect(details[0]!.textContent).toContain("Population: Pupils instead of students.");
+      expect(details[0]!.textContent).toContain("Read the papers to be sure");
+      done();
+    });
+
+    it("sends only the question's own fields when it is picked or edited", async () => {
+      hooks.update.mockClear();
+      const { container, done } = await mount(makeBrief({ questions: [{ ...ai, ...grounding, origin: "ai" }], selectedQuestion: { ...ai, ...grounding, question: "Does it help younger pupils?", edited: true } }));
+      act(() => button(container, "Select this question")!.click());
+      expect(hooks.update.mock.calls[0]![0]).toEqual({ selectedQuestion: { ...ai, edited: false } });
+      const area = container.querySelector<HTMLTextAreaElement>("#brief-question-edit")!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, "Does it help older pupils?");
+        area.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      act(() => button(container, "Save question")!.click());
+      expect(hooks.update.mock.calls[1]![0]).toEqual({ selectedQuestion: { ...ai, question: "Does it help older pupils?", edited: true } });
+      done();
+    });
+
+    it("says an edited question shows the basis of the original one", async () => {
+      const { container, done } = await mount(makeBrief({ questions: [], selectedQuestion: { ...ai, ...grounding, edited: true } }));
+      expect(container.querySelector("details[data-grounding]")?.textContent).toContain("before you edited it");
+      done();
+      const replaced = await mount(makeBrief({ questions: [], selectedQuestion: { ...ai, ...grounding, edited: false } }));
+      expect(replaced.container.querySelector("details[data-grounding]")?.textContent).not.toContain("before you edited it");
+      replaced.done();
+      const listed = await mount(makeBrief({ questions: [{ ...ai, ...grounding, origin: "ai" }], selectedQuestion: { ...ai, ...grounding, edited: false } }));
+      expect(listed.container.querySelectorAll("details[data-grounding]")).toHaveLength(1);
+      listed.done();
+    });
+  });
+
+  describe("closest papers of an AI question", () => {
+    const near = (openalexId: string) => ({ openalexId, title: `Near ${openalexId}`, publicationYear: 2025, citationCount: 3, doi: null });
+    const withNearest = (nearestPapers: ReturnType<typeof near>[] | null, over: Partial<ResearchBrief> = {}) =>
+      makeBrief({ questions: [{ question: "Does it help pupils?", scope: "s", evidenceToSeek: "e", whyNow: "", paperIds: [], kind: "transfer", origin: "ai", nearestPapers }], ...over });
+    const nearest = (container: HTMLElement) => container.querySelector<HTMLElement>("[data-nearest]")!;
+    const addButtons = (container: HTMLElement) => Array.from(nearest(container).querySelectorAll("button"));
+
+    it("links to OpenAlex and adds a paper, but not one the brief has", async () => {
+      const { container, done } = await mount(withNearest([near("W1"), near("W2")]));
+      const link = nearest(container).querySelectorAll("a")[1]!;
+      expect([link.getAttribute("href"), link.target, link.rel]).toEqual(["https://openalex.org/W2", "_blank", "noopener noreferrer"]);
+      expect(nearest(container).textContent).toContain("Already in the brief");
+      expect(addButtons(container)).toHaveLength(1);
+      act(() => addButtons(container)[0]!.click());
+      expect(hooks.addPaper.mock.calls[0]![0]).toEqual({ openalexId: "W2" });
+      done();
+    });
+
+    it("never presents an empty or failed search as a gap", async () => {
+      const none = await mount(withNearest([]));
+      expect(nearest(none.container).textContent).toContain("That does not mean nobody has done it.");
+      none.done();
+      const failed = await mount(withNearest(null));
+      expect(nearest(failed.container).textContent).toContain("We could not look up the closest papers");
+      failed.done();
+      const older = await mount(makeBrief());
+      expect(nearest(older.container)).toBeNull();
+      older.done();
+    });
+
+    it("offers no adding on a converted brief, and holds it while papers are chosen or the brief is full", async () => {
+      const converted = await mount(withNearest([near("W2")], { status: "CONVERTED", projectId: "pr1" }));
+      expect(addButtons(converted.container)).toHaveLength(0);
+      converted.done();
+      const choosing = await mount(withNearest([near("W2")], { seedsStatus: "running" }));
+      expect(addButtons(choosing.container)[0]!.disabled).toBe(true);
+      choosing.done();
+      const seed = makeBrief().seedPapers[0]!;
+      const full = await mount(withNearest([near("W2")], { seedPapers: Array.from({ length: 10 }, (_, n) => ({ ...seed, id: `p${n}`, openalexId: `W10${n}`, addedByUser: n === 9 })) }));
+      expect(addButtons(full.container)[0]!.disabled).toBe(true);
+      expect(nearest(full.container).textContent).toContain("already has 10 papers");
+      expect(full.container.textContent).toContain("Added by you");
+      full.done();
+    });
   });
 
   it("hides question suggestions once converted", async () => {

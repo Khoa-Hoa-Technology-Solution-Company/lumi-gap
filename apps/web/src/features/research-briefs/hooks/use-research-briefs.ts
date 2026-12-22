@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CreateProjectFromBriefRequest, CreateResearchBriefRequest, UpdateResearchBriefRequest } from "@trend/shared-types";
+import type { AddResearchBriefPaperRequest, CreateProjectFromBriefRequest, CreateResearchBriefRequest, ResearchBrief, UpdateResearchBriefRequest } from "@trend/shared-types";
 import { researchBriefsApi, type ResearchBriefListParams } from "../api/research-briefs.api";
 
 export const researchBriefKeys = {
@@ -16,17 +16,41 @@ export function useResearchBriefs(params: ResearchBriefListParams) {
   });
 }
 
+const IN_FLIGHT = ["queued", "running"];
+
+/** True while a worker is still choosing the brief's papers or writing its questions. */
+export function isBriefBusy(brief: Pick<ResearchBrief, "questionsStatus" | "seedsStatus"> | undefined): boolean {
+  return brief !== undefined && (IN_FLIGHT.includes(brief.questionsStatus) || IN_FLIGHT.includes(brief.seedsStatus));
+}
+
 export function useResearchBrief(id: string | undefined) {
   return useQuery({
     queryKey: researchBriefKeys.detail(id ?? ""),
     queryFn: () => researchBriefsApi.get(id!),
     enabled: Boolean(id),
-    refetchInterval: (query) => {
-      const status = query.state.data?.questionsStatus;
-      return status === "queued" || status === "running" ? 3000 : false;
-    },
-    // Question generation takes a few seconds; keep polling when the user switches tabs so the result is there on return.
+    refetchInterval: (query) => (isBriefBusy(query.state.data) ? 3000 : false),
+    // Both take a few seconds; keep polling when the user switches tabs so the result is there on return.
     refetchIntervalInBackground: true,
+  });
+}
+
+export function useRequestBriefSeeds(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => researchBriefsApi.requestSeeds(id),
+    onSuccess: (brief) => {
+      queryClient.setQueryData(researchBriefKeys.detail(id), brief);
+    },
+  });
+}
+
+export function useAddBriefPaper(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: AddResearchBriefPaperRequest) => researchBriefsApi.addPaper(id, body),
+    onSuccess: (brief) => {
+      queryClient.setQueryData(researchBriefKeys.detail(id), brief);
+    },
   });
 }
 

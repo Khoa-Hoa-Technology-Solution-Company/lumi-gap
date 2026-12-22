@@ -30,6 +30,9 @@ const mocks = vi.hoisted(() => ({
   charge: vi.fn(),
   refund: vi.fn(),
   queueAdd: vi.fn(),
+  enqueueSeeds: vi.fn(),
+  withNearest: vi.fn(),
+  localNearest: vi.fn(),
   generateJson: vi.fn(),
 }));
 vi.mock("../../credits/credit.service.js", () => ({ creditService: { chargeCreditsChecked: mocks.charge, refundCreditsOnce: mocks.refund } }));
@@ -38,7 +41,8 @@ vi.mock("../../user-ai/user-ai.runtime.js", () => ({ aiModel: () => "test-model"
 vi.mock("../../llm/llm.run.js", () => ({ cachedGenerateJSON: mocks.generateJson }));
 vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => mocks.prisma }));
 vi.mock("../../trends/trend.service.js", () => ({ findUserId: (id: string) => Promise.resolve(id) }));
-vi.mock("../../retrieval/retriever.js", () => ({ retrieve: vi.fn().mockResolvedValue([]) }));
+vi.mock("../research-brief-seeds.service.js", () => ({ enqueueSeedSelection: mocks.enqueueSeeds }));
+vi.mock("../research-brief-nearest.service.js", () => ({ withNearestPapers: mocks.withNearest, localNearestPaper: mocks.localNearest }));
 vi.mock("../../projects/project.service.js", () => ({ projectService: { createProject: mocks.createProject, addPaperToProject: mocks.addPaper } }));
 vi.mock("../../projects/screening.service.js", () => ({ screeningService: { submit: mocks.submitScreening } }));
 vi.mock("../../projects/project-auto-extraction.service.js", () => ({ scheduleProjectAutoExtraction: mocks.scheduleExtraction }));
@@ -53,6 +57,7 @@ vi.mock("../../trends/trend-forecast-coverage.js", async (importOriginal) => ({
 }));
 
 import { researchBriefQuestionsJob, researchBriefService } from "../research-brief.service.js";
+import { AddResearchBriefPaperSchema, UpdateResearchBriefSchema } from "../dto/research-brief.schema.js";
 import { LlmContentError } from "../../llm/gemini.client.js";
 import { OpenAlexBudgetError } from "../../trends/trend.openalex-client.js";
 
@@ -71,6 +76,7 @@ describe("researchBriefService", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.prisma.paper.findMany.mockResolvedValue([]);
+    mocks.withNearest.mockImplementation(async (questions: unknown[]) => questions);
   });
 
   it("returns the existing draft instead of creating a duplicate", async () => {
@@ -100,10 +106,128 @@ describe("researchBriefService", () => {
     mocks.prisma.researchBrief.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(row());
     mocks.prisma.trendForecastRun.findFirst.mockResolvedValue({ id: RUN, decisionYear: 2025, horizon: 2, dataCutoff: now, scopeVersion: "v" });
     mocks.prisma.trendForecastTopic.findUnique.mockResolvedValue({ topicId: "T1", topicName: "Graph learning", subfieldName: "AI", probability: 0.4, outlook: "possible", signals: {}, flagged: false });
-    mocks.prisma.paperTopic.findMany.mockResolvedValue([]);
     mocks.prisma.researchBrief.create.mockRejectedValue({ code: "P2002" });
     const result = await researchBriefService.create(OWNER, { forecastRunId: RUN, topicId: "T1", language: "vi" });
     expect(result).toMatchObject({ created: false, brief: { id: BRIEF } });
+  });
+
+  describe("starting papers", () => {
+    const PAPER = "55555555-5555-4555-8555-555555555555";
+    const input = { forecastRunId: RUN, topicId: "T1", language: "vi" as const };
+    beforeEach(() => {
+      mocks.prisma.trendForecastRun.findFirst.mockResolvedValue({ id: RUN, decisionYear: 2025, horizon: 2, dataCutoff: now, scopeVersion: "v" });
+      mocks.prisma.trendForecastTopic.findUnique.mockResolvedValue({ topicId: "T1", topicName: "Graph learning", subfieldName: "AI", probability: 0.4, outlook: "possible", signals: {}, flagged: false });
+      mocks.prisma.researchBrief.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => row(data));
+      mocks.prisma.researchBrief.updateMany.mockResolvedValue({ count: 1 });
+    });
+
+    it("queues the selection instead of choosing papers in the request", async () => {
+      mocks.prisma.researchBrief.findFirst.mockResolvedValue(null);
+      const { brief, created } = await researchBriefService.create(OWNER, input);
+      expect(created).toBe(true);
+      expect(brief).toMatchObject({ seedsStatus: "queued", seedSource: null, seedPapers: [] });
+      const { data } = mocks.prisma.researchBrief.create.mock.calls[0]![0];
+      expect(mocks.enqueueSeeds).toHaveBeenCalledWith(BRIEF, data.seedsRequestedAt);
+    });
+
+    it("still creates the brief when the selection cannot be queued", async () => {
+      mocks.prisma.researchBrief.findFirst.mockResolvedValue(null);
+      mocks.enqueueSeeds.mockRejectedValue(new Error("redis down"));
+      await expect(researchBriefService.create(OWNER, input)).resolves.toMatchObject({ created: true, brief: { seedsStatus: "failed" } });
+    });
+
+    it("chooses papers again on request, only for a draft that is not busy", async () => {
+      mocks.prisma.researchBrief.findFirst.mockResolvedValue(row());
+      await researchBriefService.requestSeeds(OWNER, BRIEF);
+      const claim = mocks.prisma.researchBrief.updateMany.mock.calls[0]![0];
+      expect(claim.where).toMatchObject({ ownerId: OWNER, status: "DRAFT", seedsStatus: { notIn: ["queued", "running"] }, questionsStatus: { notIn: ["queued", "running"] } });
+      expect(mocks.enqueueSeeds).toHaveBeenCalledWith(BRIEF, claim.data.seedsRequestedAt);
+
+      mocks.enqueueSeeds.mockClear();
+      mocks.prisma.researchBrief.updateMany.mockResolvedValue({ count: 0 });
+      await expect(researchBriefService.requestSeeds(OWNER, BRIEF)).rejects.toMatchObject({ statusCode: 409 });
+      mocks.prisma.researchBrief.findFirst.mockResolvedValue(row({ status: "ARCHIVED" }));
+      await expect(researchBriefService.requestSeeds(OWNER, BRIEF)).rejects.toMatchObject({ statusCode: 409 });
+      expect(mocks.enqueueSeeds).not.toHaveBeenCalled();
+    });
+
+    it("records papers the user picked, which ends a running selection", async () => {
+      mocks.prisma.researchBrief.findFirst.mockResolvedValue(row({ seedsStatus: "running", seedSource: { origin: "openalex", chosenAs: { [PAPER]: "transfer", other: "transfer" }, addedPaperIds: [] } }));
+      mocks.prisma.paper.findMany.mockResolvedValue([{ id: PAPER, legacyMongoId: null }]);
+      await researchBriefService.update(OWNER, BRIEF, { seedPaperIds: [PAPER] });
+      expect(mocks.prisma.researchBrief.updateMany.mock.calls[0]![0].data).toMatchObject({ seedPaperIds: [PAPER], seedsStatus: "ready", seedSource: { origin: "user", chosenAs: { [PAPER]: "transfer" } } });
+    });
+
+    it("shows the lens of each paper but not the internal record", async () => {
+      mocks.prisma.researchBrief.findFirst.mockResolvedValue(row({ seedPaperIds: [PAPER], seedsStatus: "ready", seedSource: { origin: "openalex", eligiblePapers: 9, chosenAs: { [PAPER]: "transfer" }, addedPaperIds: [] } }));
+      mocks.prisma.paper.findMany.mockResolvedValue([{ id: PAPER, legacyMongoId: null, title: "P", publicationYear: 2025, citationCount: 1, doi: null }]);
+      const brief = await researchBriefService.get(OWNER, BRIEF);
+      expect(brief.seedPapers[0]).toMatchObject({ chosenAs: "transfer" });
+      expect(brief.seedSource).toMatchObject({ origin: "openalex", eligiblePapers: 9 });
+      expect(brief.seedSource).not.toHaveProperty("chosenAs");
+    });
+
+    it("neither queues nor charges questions while papers are being chosen", async () => {
+      mocks.prisma.researchBrief.findFirst.mockResolvedValue(row({ seedPaperIds: [PAPER], seedsStatus: "running" }));
+      await expect(researchBriefService.requestQuestions(OWNER, BRIEF)).resolves.toMatchObject({ queued: false, reason: "seeds_pending", creditCost: 0 });
+      expect(mocks.charge).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("adding a closest paper", () => {
+    const uuid = (n: number) => `55555555-5555-4555-8555-${String(n).padStart(12, "0")}`;
+    const near = { openalexId: "W9", title: "Near", publicationYear: 2025, citationCount: 1, doi: null };
+    const source = { origin: "openalex", eligiblePapers: 9, chosenAs: { [uuid(1)]: "transfer" }, addedPaperIds: [] };
+    const open = (over: Record<string, unknown> = {}) => row({ seedsStatus: "ready", seedPaperIds: [uuid(1)], seedSource: source, questions: [{ question: "q", origin: "ai", nearestPapers: [near] }], ...over });
+    const add = (openalexId = "W9") => researchBriefService.addPaper(OWNER, BRIEF, openalexId);
+    beforeEach(() => {
+      mocks.localNearest.mockResolvedValue(uuid(9));
+      mocks.prisma.researchBrief.updateMany.mockResolvedValue({ count: 1 });
+    });
+
+    it("puts it last and remembers that the user added it", async () => {
+      mocks.prisma.researchBrief.findFirst.mockResolvedValue(open());
+      await add();
+      const { where, data } = mocks.prisma.researchBrief.updateMany.mock.calls[0]![0];
+      expect(data).toEqual({ seedPaperIds: [uuid(1), uuid(9)], seedSource: { ...source, addedPaperIds: [uuid(9)] } });
+      expect(where).toMatchObject({ ownerId: OWNER, status: "DRAFT", seedsStatus: { notIn: ["queued", "running"] }, seedPaperIds: { equals: [uuid(1)] } });
+    });
+
+    it("accepts a paper of the selected question and a brief without a stored source", async () => {
+      mocks.prisma.researchBrief.findFirst.mockResolvedValue(open({ questions: [], selectedQuestion: { ...selected, nearestPapers: [near] }, seedSource: null }));
+      await add();
+      expect(mocks.prisma.researchBrief.updateMany.mock.calls[0]![0].data.seedSource).toMatchObject({ origin: "corpus", chosenAs: {}, addedPaperIds: [uuid(9)] });
+    });
+
+    it("refuses a paper no question lists", async () => {
+      mocks.prisma.researchBrief.findFirst.mockResolvedValue(open({ questions: [{ question: "q", origin: "ai", nearestPapers: null }, { question: "t", origin: "template" }] }));
+      await expect(add()).rejects.toMatchObject({ statusCode: 400 });
+      expect(AddResearchBriefPaperSchema.safeParse({ openalexId: "W9|W10" }).success).toBe(false);
+      expect(mocks.localNearest).not.toHaveBeenCalled();
+    });
+
+    it("refuses a closed, busy or full brief before looking anything up", async () => {
+      for (const over of [{ status: "CONVERTED" }, { status: "ARCHIVED" }, { seedsStatus: "running" }, { seedPaperIds: Array.from({ length: 10 }, (_, n) => uuid(n + 20)) }]) {
+        mocks.prisma.researchBrief.findFirst.mockResolvedValue(open(over));
+        await expect(add()).rejects.toMatchObject({ statusCode: 409 });
+      }
+      expect(mocks.localNearest).not.toHaveBeenCalled();
+    });
+
+    it("changes nothing when the brief already has the paper", async () => {
+      mocks.prisma.researchBrief.findFirst.mockResolvedValue(open());
+      mocks.prisma.paper.findMany.mockResolvedValue([{ id: uuid(1), legacyMongoId: null, openalexId: "W9", title: "Near", publicationYear: 2025, citationCount: 1, doi: null }]);
+      await expect(add()).resolves.toMatchObject({ id: BRIEF });
+      expect(mocks.localNearest).not.toHaveBeenCalled();
+      expect(mocks.prisma.researchBrief.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("keeps a paper added at the same time", async () => {
+      mocks.prisma.researchBrief.findFirst.mockResolvedValueOnce(open()).mockResolvedValueOnce(open()).mockResolvedValue(open({ seedPaperIds: [uuid(1), uuid(8)], seedSource: { ...source, addedPaperIds: [uuid(8)] } }));
+      mocks.prisma.researchBrief.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValue({ count: 1 });
+      await add();
+      expect(mocks.prisma.researchBrief.updateMany.mock.calls[1]![0].data).toMatchObject({ seedPaperIds: [uuid(1), uuid(8), uuid(9)], seedSource: { addedPaperIds: [uuid(8), uuid(9)] } });
+    });
   });
 
   it("refuses to edit a converted brief", async () => {
@@ -292,6 +416,35 @@ describe("researchBriefService", () => {
       expect(mocks.prisma.researchBrief.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ questionsStatus: "failed" }) }));
     });
 
+    describe("picking a question", () => {
+      const grounding = { quotes: [{ paperId: SEED, about: "data", text: "a large-scale field study" }], difference: { comparedTo: SEED2, dimension: "population", text: "Pupils instead of students." }, searchQuery: "field study pupils feedback", nearestPapers: null };
+      const ai = { question: "Does feedback help pupils?", scope: "s", evidenceToSeek: "e", whyNow: "", paperIds: [SEED], kind: "reproducibility" as const };
+      const saved = async (stored: Record<string, unknown>, input: Record<string, unknown>) => {
+        mocks.prisma.researchBrief.findFirst.mockResolvedValue(row(stored));
+        await researchBriefService.update(OWNER, BRIEF, { selectedQuestion: input as never });
+        return mocks.prisma.researchBrief.updateMany.mock.calls[0]![0].data.selectedQuestion;
+      };
+
+      it("copies the stored grounding of the listed question", async () => {
+        expect(await saved({ questions: [{ ...ai, ...grounding, origin: "ai" }, template] }, { ...ai, edited: false })).toEqual({ ...ai, ...grounding, edited: false });
+      });
+
+      it("keeps the grounding of the original question when the text is edited", async () => {
+        expect(await saved({ selectedQuestion: { ...ai, ...grounding, edited: false } }, { ...ai, question: "Does it help younger pupils?", edited: true })).toMatchObject({ question: "Does it help younger pupils?", edited: true, ...grounding });
+      });
+
+      it("adds none to a template question picked after an AI one", async () => {
+        const { origin: _origin, ...rest } = template;
+        const data = await saved({ questions: [{ ...ai, ...grounding, origin: "ai" }, template], selectedQuestion: { ...ai, ...grounding, edited: false } }, { ...rest, edited: false });
+        expect(data).toEqual({ ...rest, edited: false });
+      });
+
+      it("rejects grounding sent by the client", () => {
+        expect(UpdateResearchBriefSchema.safeParse({ selectedQuestion: { ...ai, edited: false } }).success).toBe(true);
+        for (const [key, value] of Object.entries(grounding)) expect(UpdateResearchBriefSchema.safeParse({ selectedQuestion: { ...ai, edited: false, [key]: value } }).success).toBe(false);
+      });
+    });
+
     describe("process", () => {
       beforeEach(() => {
         mocks.prisma.researchBrief.findUnique.mockResolvedValue(queuedRow());
@@ -316,6 +469,25 @@ describe("researchBriefService", () => {
         expect(questions.map((item) => item.origin)).toEqual(["ai", "ai", "template"]);
         expect(questions[0]!.paperIds).toEqual([SEED]);
         expect(mocks.refund).not.toHaveBeenCalled();
+      });
+
+      it("tells the model which papers already did this kind of study and asks for the difference", async () => {
+        mocks.prisma.researchBrief.findUnique.mockResolvedValue(queuedRow({ seedSource: { origin: "openalex", chosenAs: { [SEED]: "reproducibility", [SEED2]: "topic" } } }));
+        await researchBriefQuestionsJob.process(BRIEF);
+        const { prompt } = mocks.generateJson.mock.calls[0]![0] as { prompt: string };
+        expect(prompt).toContain("role: already-studies-reproducibility");
+        expect(prompt).toContain("role: representative");
+        // The mocked answer states no difference, so it is asked once more and then fails.
+        expect(mocks.generateJson).toHaveBeenCalledTimes(2);
+        expect(mocks.generateJson.mock.calls[1]![0].prompt).toContain("difference.comparedTo must be one of P1");
+      });
+
+      it("stores the closest papers with the ai questions", async () => {
+        mocks.withNearest.mockImplementation(async (questions: object[]) => questions.map((item) => ({ ...item, nearestPapers: [] })));
+        await researchBriefQuestionsJob.process(BRIEF);
+        expect(mocks.withNearest.mock.calls[0]![1]).toEqual([SEED, SEED2]);
+        const call = mocks.prisma.researchBrief.updateMany.mock.calls.find(([arg]) => arg.data.questionsStatus === "ready")![0];
+        expect(call.data.questions.map((item: { nearestPapers?: unknown }) => item.nearestPapers)).toEqual([[], [], undefined]);
       });
 
       it("uses the cache on a first request", async () => {
