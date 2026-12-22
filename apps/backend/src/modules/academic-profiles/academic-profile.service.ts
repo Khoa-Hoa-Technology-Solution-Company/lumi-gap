@@ -1,3 +1,4 @@
+import { notificationText } from "../notifications/notification-messages.js";
 import { mailboxPolicyForUser, mailboxPolicyForUsers } from "../identity/email-ownership.service.js";
 import { recordAdministrativeRevocationCase } from "../academic-safety/academic-safety-case-records.js";
 import { dispatchAcademicSafetyNotifications } from "../academic-safety/academic-safety.notifications.js";
@@ -28,7 +29,6 @@ import { auditService } from "../audit/audit.service.js";
 import { capabilityService } from "../authorization/capability.service.js";
 import { resolveAcademicInstitution } from "../verification/affiliation.service.js";
 import { notificationService } from "../notifications/notification.service.js";
-import { notificationText } from "../notifications/notification-messages.js";
 import { mapAcademicIdentity, visibleAcademicIdentityLinks } from "./academic-identity.service.js";
 import { orcidImportService } from "./orcid-import.service.js";
 import { buildSafePortfolio } from "./academic-portfolio.service.js";
@@ -44,6 +44,7 @@ import { prepareFeaturedWorks, resolveFeaturedWorks } from "./academic-featured-
 import { authMailService } from "../auth/auth-mail.service.js";
 import { submitLecturerVerification, reviewLecturerEvidence, type EvidenceUpload } from "./lecturer-verification.service.js";
 import { lecturerTracking } from "./lecturer-verification-tracking.service.js";
+import { resolveCanonicalAvatarUrl } from "./canonical-avatar.js";
 import { dispatchLecturerVerificationNotification, lecturerVerificationNotification } from "./lecturer-verification-delivery.service.js";
 import { claimLecturerReview, parseActiveReviewClaim, releaseLecturerReview } from "./lecturer-review-claim.service.js";
 import { assertVerifiedLecturer, isVerifiedLecturer } from "../projects/academic-relationship-access.js";
@@ -214,7 +215,10 @@ async function buildPrivateProfile(userId: string, context: { viewerId?: string;
     positionCategory: profile.positionCategory as AcademicProfile["positionCategory"], positionSource: profile.positionSource as AcademicProfile["positionSource"],
     displayName: user.fullName,
     displayNamePolicy,
-    avatarUrl: profile.avatarStorageKey ? `/academic-profiles/${publicUserId}/avatar?v=${profile.avatarUpdatedAt?.getTime() ?? 1}` : user.avatarUrl ?? undefined,
+    avatarUrl: resolveCanonicalAvatarUrl(user, profile, {
+      viewerId: context.viewerId,
+      authenticatedViewer: Boolean(context.viewerId),
+    }),
     coverUrl: profile.coverStorageKey ? `/academic-profiles/${publicUserId}/cover?v=${profile.coverUpdatedAt?.getTime() ?? 1}` : undefined,
     profileVisibility: profile.profileVisibility as AcademicProfile["profileVisibility"],
     discoverability: {

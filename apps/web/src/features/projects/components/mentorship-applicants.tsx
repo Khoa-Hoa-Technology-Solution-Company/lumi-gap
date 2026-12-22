@@ -899,7 +899,7 @@ export function MentorshipApplicantPool({ projectId, onInvite }: { projectId: st
   );
 }
 
-export function MyMentorshipApplications() {
+export function MyMentorshipApplications({ hideHeading = false, hideWhenEmpty = false }: { hideHeading?: boolean; hideWhenEmpty?: boolean } = {}) {
   const { t } = useI18n(), userId = useAuthStore(s => s.user?.id), refresh = useRefreshApplications();
   const [page, setPage] = useState(1), [detail, setDetail] = useState<MentorshipApplicationView>();
   const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
@@ -919,9 +919,13 @@ export function MyMentorshipApplications() {
     onSettled: () => setWithdrawingId(null),
   });
 
+  if (hideWhenEmpty && !query.isError && !query.data?.items.length) {
+    return null;
+  }
+
   return (
     <section className="space-y-3" aria-label={t("My mentoring applications")}>
-      <h2 className="font-semibold text-base">{t("My mentoring applications")}</h2>
+      {!hideHeading && <h2 className="font-semibold text-base">{t("My mentoring applications")}</h2>}
       {withdraw.isError && <ErrorMessage error={withdraw.error} />}
       {query.isLoading ? (
         <Skeleton className="h-32 rounded-xl" />

@@ -1,16 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { ArrowDown, ArrowUp, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { AvatarImage } from "@/components/ui/user-avatar";
+import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 
-function authorInitials(name: string): string {
-  const clean = name.replace(/\([^)]*\)/g, "").replace(/\b(TS|ThS|GS|PGS|Dr|Prof)\b\.?/gi, "").trim() || name.trim();
-  const parts = clean.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toLocaleUpperCase();
-  }
-  return (parts[0]?.slice(0, 2) || "?").toLocaleUpperCase();
-}
+const authorInitials = (name: string) => getUserInitials(name);
 
 export function ChatLayout({
   chrome = "embedded",

@@ -18,6 +18,14 @@
 | Đề nghị hướng dẫn | Giảng viên xem hồ sơ cùng phiên bản và chính sách dự kiến, phản hồi theo từng phạm vi rồi gửi cho trưởng nhóm. |
 | Đang hướng dẫn | Hiển thị các mục có thể hỗ trợ, cần trao đổi thêm, ngoài phạm vi và chưa thống nhất. Công việc nghiên cứu có vòng đời riêng. |
 
+### Hồ sơ dùng chung
+
+Trưởng nhóm đi qua ba bước Giới thiệu, Nhu cầu và Xem lại. Ở bước đầu, nhóm chọn từ các mục có sẵn hoặc tìm trực tiếp trong danh mục lĩnh vực và chủ đề. Các mục được chọn dùng để tìm giảng viên và chia sẻ. Chủ đề nội bộ của dự án vẫn quản lý ở cài đặt dự án và không tự động được chia sẻ.
+
+Ở bước Nhu cầu, nhóm có thể thêm hoặc sửa nhu cầu cụ thể và yêu cầu gợi ý nếu muốn. Áp dụng chỉ cập nhật bản nháp trong biểu mẫu. Khi lưu, máy chủ kiểm tra phiên bản dự án và ghi hồ sơ cùng các thay đổi nhu cầu trong một giao dịch. Trường `sharedCollaboration` lưu mong muốn hợp tác do nhóm nhập riêng để chia sẻ. Hệ thống không chuyển các ghi chú tiến độ hay lịch làm việc cũ sang trường này.
+
+Lời mời mới mặc định đính kèm hồ sơ. Máy chủ đối chiếu `discoveryProfileToken`, các mã nhu cầu đã duyệt và nhóm hỗ trợ với hồ sơ hiện hành khi xem trước và gửi. Nếu nội dung thay đổi, người gửi phải xem lại hoặc bỏ đính kèm. Bản nháp cũ chỉ đính kèm tổng quan cho đến khi người gửi chủ động chọn hồ sơ mới. Nhóm có thể chỉnh riêng tóm tắt và lời nhắn cho từng giảng viên. Hồ sơ học thuật của thành viên có lựa chọn chia sẻ riêng, luôn tuân theo quyền hiện tại.
+
 Khi nhóm mời trước, giảng viên chỉ xác nhận mục có trong snapshot lời mời. Khi giảng viên đề nghị trước, câu trả lời được lưu cùng phiên bản hồ sơ và chính sách dự kiến. Trưởng nhóm chấp nhận lượt đề nghị cụ thể để kích hoạt quan hệ. Mã phiên bản đề nghị và quyền truy cập, `previewToken`, `expectedDiscoveryVersion` và `expectedPolicyHash` được kiểm tra ở máy chủ. Tài nguyên nội bộ cần quan hệ và quyền truy cập có hiệu lực.
 
 Mục chi tiết dùng `ResearchSupportNeed.id` để đối chiếu nội bộ. Mã phạm vi cụ thể được tạo từ ID, phiên bản và nội dung đã duyệt. Chỉnh sửa nội dung, rút chia sẻ hoặc chuyển sang phiên bản khác sẽ loại cam kết cũ khỏi đối chiếu nhu cầu hiện tại. Snapshot đã gửi giữ nội dung gốc. Cột `mentorship_requests.accepted_scope` ghi nhận câu trả lời một lần khi giảng viên chấp nhận lời mời. Điều khoản đề nghị tiếp tục lưu ở `terms_snapshot`. Phản hồi ở mức nhóm hỗ trợ chỉ tính cho chính nhóm hỗ trợ. Lời mời cũ dùng mã phạm vi chung và được đọc theo định dạng lịch sử.

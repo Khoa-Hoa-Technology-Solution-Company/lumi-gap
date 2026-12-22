@@ -13,6 +13,18 @@ export function projectDetailKey(actor: string, id: string | undefined, preview?
   return preview ? ["project", actor, id, preview] as const : ["project", actor, id] as const;
 }
 
+export function isProjectDetailQuery(
+  query: { queryKey: readonly unknown[]; state?: { data?: unknown } },
+  id: string,
+): boolean {
+  return (
+    query.queryKey[0] === "project" &&
+    (query.queryKey[1] === id ||
+      query.queryKey[2] === id ||
+      (query.state?.data as { _id?: string } | undefined)?._id === id)
+  );
+}
+
 export interface LastVisitedProject {
   projectId: string;
   tab?: string;

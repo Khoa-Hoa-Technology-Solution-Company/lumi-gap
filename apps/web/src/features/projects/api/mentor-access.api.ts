@@ -1,6 +1,26 @@
 import { api } from "@/services/api-client";
 import type { AssignMentorTaskInput, AssignMentorTaskResult, GuidanceTaskState, MentorGuidanceSection, ProjectChatReference, ProjectChatReferenceCard, ReviewMentorTaskResultInput } from "@trend/shared-types";
 import type { AcceptMentorTaskProposalInput, AcceptMentorTaskProposalResult, MentorResourceInbox, MentorResourceInboxQuery, MentorPaperShareInput, MentorAssignedTask, MentorAccessWorkspace, MentorAccessPage, MentorSharedResource, MentorShareInput, MentorResourceKind, MentorPolicyInput, MentorFeedback, MentorAgreement, ProgressMetricsPreview, ProgressPeriodPreset, ReportMentorTaskResultInput } from "@trend/shared-types";
+import { openAuthenticatedSseStream, resolveProjectApiUrl } from "../utils/sse-stream";
+
+export interface MentorChatStreamEvent {
+  type: "ready" | "message.created" | "read.updated";
+  projectId: string;
+  mentorUserId?: string;
+  accessId?: string;
+  messageId?: string;
+  occurredAt: string;
+}
+
+function parseMentorSseFrame(frame: string): MentorChatStreamEvent | null {
+  const dataLine = frame.split("\n").find(line => line.startsWith("data:"));
+  if (!dataLine) return null;
+  try {
+    return JSON.parse(dataLine.slice("data:".length).trim()) as MentorChatStreamEvent;
+  } catch {
+    return null;
+  }
+}
 const base = (id: string) => `/projects/${encodeURIComponent(id)}/mentor-access`;
 const get = async <T>(id: string, suffix = "", params?: object, signal?: AbortSignal): Promise<T> => (await api.get(`${base(id)}${suffix}`, { params, signal })).data.data;
 const send = async (id: string, suffix: string, body: unknown, method = "post") => (await api.request({ url: `${base(id)}${suffix}`, method, data: body })).data.data;
@@ -23,6 +43,32 @@ export const mentorAccessApi = {
   chatReferences: (id: string, accessId: string, kind: ProjectChatReference["kind"], q = "", page = 1) => get<ProjectChatReferenceCard[]>(id, `/${accessId}/chat-references`, { kind, q, page }),
   chatReference: (id: string, accessId: string, reference: ProjectChatReference) => get<ProjectChatReferenceCard>(id, `/${accessId}/chat-reference`, reference),
   markChatRead: (id: string, accessId: string, messageId: string) => send(id, `/${accessId}/chat-read`, { messageId }, "put"),
+  async streamChatEvents(
+    id: string,
+    options: { signal: AbortSignal; onEvent: (event: MentorChatStreamEvent) => void; onOpen?: () => void },
+  ): Promise<void> {
+    const response = await openAuthenticatedSseStream(
+      resolveProjectApiUrl(`${base(id)}/chat-events`),
+      { signal: options.signal, label: "Mentor chat event stream" },
+    );
+    options.onOpen?.();
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) throw new Error("Mentor chat event stream closed");
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+      let frameEnd = buffer.indexOf("\n\n");
+      while (frameEnd >= 0) {
+        const frame = buffer.slice(0, frameEnd);
+        buffer = buffer.slice(frameEnd + 2);
+        const event = parseMentorSseFrame(frame);
+        if (event) options.onEvent(event);
+        frameEnd = buffer.indexOf("\n\n");
+      }
+    }
+  },
   handle: (id: string, accessId: string, feedbackId: string, body: object) => send(id, `/${accessId}/feedback/${feedbackId}`, body, "put"),
   assignTask: (id: string, accessId: string, body: AssignMentorTaskInput): Promise<AssignMentorTaskResult> => send(id, `/${accessId}/assignments`, body),
   withdrawTask: (id: string, accessId: string, feedbackId: string, body: { expectedVersion: number; reason: string }): Promise<{ id: string }> => send(id, `/${accessId}/feedback/${feedbackId}/withdraw-assignment`, body),

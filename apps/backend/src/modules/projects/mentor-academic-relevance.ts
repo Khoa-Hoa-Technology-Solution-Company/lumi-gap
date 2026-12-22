@@ -9,6 +9,7 @@ export type MentorTaxonomyNode = {
   id: string;
   level: string;
   name: string;
+  labelVi?: string | null;
   parentId: string | null;
   aliases?: string[];
 };
@@ -16,6 +17,7 @@ export type MentorTaxonomyNode = {
 export interface ProjectAcademicContext {
   specificTopicIds: string[];
   subfieldIds: string[];
+  primarySubfieldIds?: string[];
   primaryFieldIds: string[];
   relatedFieldIds: string[];
 }
@@ -103,9 +105,15 @@ export function classifyMentorAcademicRelevance(
 
   if (sharedSubfields.length || topicSubfieldMatches.length) {
     const closeTopicIds = unique(topicSubfieldMatches).sort();
+    const primarySubfieldSet = new Set(project.primarySubfieldIds ?? []);
+    const matchedSubfieldIds = sharedSubfields.length
+      ? [...sharedSubfields].sort((a, b) => Number(primarySubfieldSet.has(b)) - Number(primarySubfieldSet.has(a)) || a.localeCompare(b))
+      : declaredSubfields.filter(id => closeTopicIds.some(topicId => taxonomyNodes.get(topicId)?.parentId === id));
+    const hasPrimarySubfield = matchedSubfieldIds.some(id => primarySubfieldSet.has(id));
     return {
       relevanceClass: "CLOSELY_RELATED",
       reasonCodes: [
+        ...(hasPrimarySubfield ? ["PRIMARY_FIELD_MATCH" as const] : []),
         ...(sharedSubfields.length ? ["SHARED_SUBFIELD" as const] : []),
         ...(closeTopicIds.length ? ["PROJECT_TOPIC_IN_DECLARED_SUBFIELD" as const] : []),
       ],
@@ -114,9 +122,7 @@ export function classifyMentorAcademicRelevance(
         name: taxonomyNodes.get(id)!.name,
         sources: ["PROFILE_DECLARATION"],
       })),
-      matchedSubfields: mapNodes(sharedSubfields.length ? sharedSubfields : declaredSubfields.filter(id =>
-        closeTopicIds.some(topicId => taxonomyNodes.get(topicId)?.parentId === id),
-      ), taxonomyNodes),
+      matchedSubfields: mapNodes(matchedSubfieldIds, taxonomyNodes),
       matchedFields: [],
       eligibleForSuggestion,
     };
@@ -154,19 +160,17 @@ export function classifyMentorAcademicRelevance(
 
 function baseRankKey(candidate: MentorAcademicCandidate): string {
   const relevance = candidate.relevance;
-  const fieldRank = relevance.relevanceClass === "SAME_FIELD" &&
-      relevance.reasonCodes.includes("PRIMARY_FIELD_MATCH")
-    ? 1
-    : 0;
+  const primaryRank = relevance.reasonCodes.includes("PRIMARY_FIELD_MATCH") ? 1 : 0;
   const linkedPublicationRank = relevance.relevanceClass === "DIRECTLY_RELATED" &&
       relevance.matchedTopics.some(topic => topic.sources.includes("LINKED_PUBLICATION"))
     ? 1
     : 0;
   return [
     relevanceOrder[relevance.relevanceClass],
-    fieldRank,
+    primaryRank,
     linkedPublicationRank,
     new Set(relevance.matchedTopics.map(topic => topic.id)).size,
+    new Set(relevance.matchedSubfields.map(subfield => subfield.id)).size,
   ].join(":");
 }
 
@@ -187,7 +191,11 @@ function compareBaseRank(a: MentorAcademicCandidate, b: MentorAcademicCandidate)
 
   const aTopicCount = new Set(a.relevance.matchedTopics.map(topic => topic.id)).size;
   const bTopicCount = new Set(b.relevance.matchedTopics.map(topic => topic.id)).size;
-  return bTopicCount - aTopicCount;
+  if (aTopicCount !== bTopicCount) return bTopicCount - aTopicCount;
+
+  const aSubfieldCount = new Set(a.relevance.matchedSubfields.map(subfield => subfield.id)).size;
+  const bSubfieldCount = new Set(b.relevance.matchedSubfields.map(subfield => subfield.id)).size;
+  return bSubfieldCount - aSubfieldCount;
 }
 
 function stableHash(projectId: string, lecturerId: string): string {

@@ -72,6 +72,10 @@ import { settingsRedesignEn } from "./settings-redesign";
 
 // Preserve inferred translation keys without serializing every text as a literal type.
 export const en = {
+  "Maximum active review workload reached": "Maximum active review workload reached",
+  "Enable Available for Review before accepting opportunities": "Enable Available for Review before accepting opportunities",
+  "Your reviewer availability is temporarily paused": "Your reviewer availability is temporarily paused",
+  "Major revision items require requesting a resubmission instead of continuing without revision": "Major revision items require requesting a resubmission instead of continuing without revision",
   ...mentorWorkspaceUpdatesEn,
   ...authIdentityEn,
   ...sourceUpdatesEn,

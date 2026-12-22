@@ -11,10 +11,10 @@ import { projectWorkspaceHref, readLastVisitedProject, writeLastVisitedProject }
 import { ProjectsListPage } from "./projects-list";
 import { ProjectSectionNav, projectSections, resolveProjectTab, type ProjectTab } from "@/features/projects/components/project-section-nav";
 import { canLeaveWorkspace } from "@/features/projects/components/workspace-common";
-import { projectAccessDenied, useMentorProjectEntry } from "@/features/projects/hooks/use-mentor-project-entry";
+import { useMentorProjectEntry } from "@/features/projects/hooks/use-mentor-project-entry";
+import { useProjectChatUnread } from "@/features/projects/hooks/use-project-team-chat-unread";
 import { MentorProjectNav } from "@/features/projects/components/mentor-project-workspace";
 import { useMentoredProjects } from "@/features/projects/hooks/use-mentored-projects";
-import { QuickChatTrigger } from "@/features/projects/components/quick-chat-panel";
 import { AppSingleSidebar, useSidebarCollapse } from "@/components/layout/app-single-sidebar";
 import { cn } from "@/utils/cn";
 import "@/features/projects/project-browser.css";
@@ -39,12 +39,9 @@ export function ProjectsWorkspacePage() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
   const publicPreview = params.get("preview") === "public";
-  const { data: currentProject, error: projectError } = useProject(publicPreview ? undefined : id);
-  const visibleProject = projectAccessDenied(projectError) ? undefined : currentProject;
+  const { data: currentProject } = useProject(publicPreview ? undefined : id);
   const activeTab = resolveProjectTab(params.get("tab"));
   const activeSectionLabel = t(projectSections.find(section => section.key === activeTab)?.label ?? "Overview");
-  const showMobileChat = visibleProject && !visibleProject.isPublicSummary && visibleProject.accessRole
-    && activeTab !== "chat" && activeTab !== "submissions";
 
   useEffect(() => {
     setMobileNavOpen(false);
@@ -86,16 +83,15 @@ export function ProjectsWorkspacePage() {
         onClick={() => setMobileNavOpen(open => !open)}
       >
         <PanelLeft className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate font-semibold text-foreground">{visibleProject?.title ?? t("Projects")}</span>
+        <span className="min-w-0 truncate font-semibold text-foreground">{currentProject?.title ?? t("Projects")}</span>
         {id && (
           <>
             <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" aria-hidden="true" />
-            <span className="max-w-[50%] shrink-0 truncate text-muted-foreground">{activeSectionLabel}</span>
+            <span className="truncate text-muted-foreground">{activeSectionLabel}</span>
           </>
         )}
         <ChevronDown className={cn("ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform", mobileNavOpen && "rotate-180")} aria-hidden="true" />
       </button>
-      {showMobileChat && <QuickChatTrigger projectId={visibleProject._id} />}
     </div>
     {mobileNavOpen ? (
       <div
@@ -169,6 +165,7 @@ function WorkspaceSidebar({
   const mentorEntry = useMentorProjectEntry(id, Boolean(id && (unavailable || currentProject?.isPublicSummary)));
   const mentor = !mentorEntry.error && mentorEntry.data?.policies.some(p => p.mentorId === mentorEntry.data.viewerId && p.policy.effective) ? mentorEntry.data : undefined;
   const project = unavailable ? undefined : currentProject ? (currentProject.accessRole ? currentProject : undefined) : projects?.find(item => item._id === id);
+  const { totalUnreadCount: chatUnreadCount } = useProjectChatUnread(id, Boolean(id && project));
   const loading = !!id && !unavailable && !project && (projectsLoading || projectLoading);
   // The directory redirects as soon as its query settles. Opening its picker
   // before that decision flashes a dropdown on the first visit.
@@ -260,7 +257,7 @@ function WorkspaceSidebar({
           <ProjectsListPage compact />
         </div>
       </details>
-      {id && (project || loading) && <ProjectSectionNav activeTab={active} onChange={navigate} paperCount={project?.paperCount ?? 0} memberCount={project?.memberCount ?? 0} loading={loading} collapsed={collapsed} />}
+      {id && (project || loading) && <ProjectSectionNav activeTab={active} onChange={navigate} paperCount={project?.paperCount ?? 0} memberCount={project?.memberCount ?? 0} chatUnreadCount={chatUnreadCount} loading={loading} collapsed={collapsed} />}
     </AppSingleSidebar>
   );
 }

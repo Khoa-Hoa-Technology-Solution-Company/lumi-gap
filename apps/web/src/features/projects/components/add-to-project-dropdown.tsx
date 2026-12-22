@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useProjects } from "@/features/projects/hooks/use-projects";
 import { projectsApi } from "@/features/projects/api/projects.api";
+import { isProjectDetailQuery } from "@/features/projects/utils/project-workspace-navigation";
 import { toast } from "sonner";
 import { Link } from "react-router-dom";
 import { useAuthStore } from "@/stores/auth-store";
@@ -66,7 +67,7 @@ export function AddToProjectDropdown({ paperId, paper, children }: AddToProjectD
   const addMutation = useMutation({
     mutationFn: (projectId: string) => projectsApi.addPaper(projectId, { paperId }),
     onSuccess: (_, projectId) => {
-      queryClient.invalidateQueries({ queryKey: ["project", projectId] });
+      queryClient.invalidateQueries({ predicate: query => isProjectDetailQuery(query, projectId) });
       queryClient.invalidateQueries({ queryKey: ["projects"] });
       toast.success(t("Added paper to project") || "Đã thêm bài báo vào dự án");
     },

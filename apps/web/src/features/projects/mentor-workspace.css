@@ -1181,13 +1181,21 @@
 }
 
 .mentor-work-row-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  display: block;
   font-size: 0.83rem;
-  line-height: 1.45;
+  line-height: 1.55;
   color: hsl(var(--muted-foreground));
   overflow-wrap: anywhere;
+}
+
+.mentor-meta-token {
+  display: inline;
+}
+
+.mentor-meta-sep {
+  margin: 0 0.42em;
+  color: hsl(var(--muted-foreground) / 0.5);
+  user-select: none;
 }
 
 .mentor-meta-kind {
@@ -1452,9 +1460,12 @@
     border-radius: 9px;
   }
   .mentor-work-row-aside {
-    justify-content: space-between;
+    justify-content: flex-start;
     padding-top: 10px;
     border-top: 1px solid hsl(var(--border) / 0.55);
+  }
+  .mentor-work-row-cta {
+    margin-left: auto;
   }
 }
 

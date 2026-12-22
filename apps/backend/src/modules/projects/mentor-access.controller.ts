@@ -1,14 +1,68 @@
 import type { Request, Response } from "express";
+import { assertLiveRequestSession } from "../../common/middleware/auth.js";
+import { manuscriptEvents, type MemberRevokedEvent } from "../workspaces/manuscript-events.js";
 import { mentorAccessService as service } from "./mentor-access.service.js";
 import { readMentorChatInbox } from "./mentor-chat-inbox.service.js";
 import { mentorChatReferences } from "./mentor-chat-references.service.js";
+import { mentorChatEventHub, type MentorChatStreamEvent } from "./mentor-chat.events.js";
 import { mentorAccessPageSchema, mentorChatInboxSchema, mentorChatReferenceListSchema, mentorChatReferenceSchema, mentorFeedbackPageSchema, mentorResourceInboxSchema, progressMetricsQuerySchema } from "./dto/mentor-access.schema.js";
 const project = (r: Request) => String(r.params.id), actor = (r: Request) => r.user!.sub, access = (r: Request) => String(r.params.accessId), item = (r: Request) => String(r.params.itemId);
 const send = (r: Response, data: unknown, status = 200) => r.status(status).json({ success: true, data });
+function writeSse(res: Response, event: MentorChatStreamEvent): void {
+  res.write(`event: ${event.type}\n`);
+  res.write(`data: ${JSON.stringify(event)}\n\n`);
+}
 export const mentorAccessController = {
   chatInbox: async (r: Request, res: Response) => {
     res.set("Cache-Control", "private, no-store");
     return send(res, await readMentorChatInbox(actor(r), mentorChatInboxSchema.parse(r.query)));
+  },
+  streamChatEvents: async (r: Request, res: Response) => {
+    const projectId = project(r);
+    const userId = actor(r);
+    const { canonicalProjectId, allowedMentorUserId } = await service.assertCanOpenChatEvents(projectId, userId);
+
+    r.socket.setTimeout(0);
+    res.status(200);
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders?.();
+
+    writeSse(res, {
+      type: "ready",
+      projectId,
+      occurredAt: new Date().toISOString(),
+    });
+
+    let closed = false;
+    const onRevoked = (payload: MemberRevokedEvent) => {
+      if (payload.projectId === canonicalProjectId && payload.userId === userId) cleanup();
+    };
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      clearInterval(heartbeat);
+      unsubscribe();
+      manuscriptEvents.off("member-revoked", onRevoked);
+      res.end();
+    };
+    manuscriptEvents.on("member-revoked", onRevoked);
+    const unsubscribe = mentorChatEventHub.subscribe(canonicalProjectId, event => {
+      if (allowedMentorUserId && event.mentorUserId && event.mentorUserId !== allowedMentorUserId) return;
+      void assertLiveRequestSession(r)
+        .then(() => service.assertCanOpenChatEvents(projectId, userId))
+        .then(() => { if (!closed) writeSse(res, event); })
+        .catch(cleanup);
+    });
+    const heartbeat = setInterval(() => {
+      void assertLiveRequestSession(r)
+        .then(() => service.assertCanOpenChatEvents(projectId, userId))
+        .then(() => { if (!closed) res.write(`: heartbeat ${Date.now()}\n\n`); })
+        .catch(cleanup);
+    }, 25_000);
+    r.on("close", cleanup);
   },
   markChatRead: async (r: Request, res: Response) => send(res, await service.markChatRead(project(r), actor(r), access(r), r.body.messageId)),
   chatReferences: async (r: Request, res: Response) => {

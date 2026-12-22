@@ -252,7 +252,7 @@ export function ReviewTemplateBuilderPage() {
                 <label className="text-xs font-medium text-foreground">
                   <span>{t("reviewTemplates.builder.artifactTypeLabel")}</span>
                   <select
-                    className="mt-1.5 h-9 w-full rounded-md border border-input bg-background px-3 text-sm font-normal"
+                    className="mt-1.5 h-9 w-full rounded-md border border-input bg-background px-3 text-sm font-normal disabled:cursor-not-allowed disabled:opacity-70"
                     value={artifactType}
                     onChange={(event) => setArtifactType(event.target.value)}
                     disabled={isReadOnly || (editing && hasPublishedVersion)}
@@ -263,6 +263,13 @@ export function ReviewTemplateBuilderPage() {
                       </option>
                     ))}
                   </select>
+                  {editing && hasPublishedVersion && !isReadOnly ? (
+                    <p className="mt-1 text-[11px] font-normal text-muted-foreground">
+                      {language === "vi"
+                        ? "Đã khóa sau khi phát hành v1. Dùng Sao chép biểu mẫu nếu muốn đổi loại tài liệu."
+                        : "Locked after v1 is published. Duplicate this template to target a different document type."}
+                    </p>
+                  ) : null}
                 </label>
 
                 <label className="text-xs font-medium text-foreground">

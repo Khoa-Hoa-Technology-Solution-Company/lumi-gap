@@ -9,7 +9,7 @@ import { mentorshipCooldownWindows, mentorshipPolicy } from "./mentorship-positi
 import { trustedPrimaryMailboxWhere } from "../identity/email-ownership.service.js";
 import { resolveCanonicalAvatarUrl } from "../academic-profiles/canonical-avatar.js";
 import { pageMeta, mentorshipPreview, mentorshipTeamCounts, type AcademicSearch } from "./project-mentorship.service.js";
-import { loadMemberConsentSummaries, parseMentorshipProfile, projectSharedResearchNeeds } from "./mentorship-two-way.js";
+import { loadMemberConsentSummaries, parseMentorshipProfile, sharedMentoringNeeds } from "./mentorship-two-way.js";
 import { batchLoadLecturerPublications, type CandidatePublicationInput } from "./mentor-recommendation.engine.js";
 import {
   classifyMentorAcademicRelevance,
@@ -36,8 +36,33 @@ function readClassificationNodeIds(value: unknown): string[] {
   return [...new Set(readStringArray(nodeIds))];
 }
 
+const TAXONOMY_TERM_ALIASES: Record<string, string> = {
+  "software engineering": "Software",
+  "kỹ thuật phần mềm": "Software",
+  "business and management": "Business, Management and Accounting",
+  "kinh doanh và quản trị": "Business, Management and Accounting",
+  "cybersecurity": "Computer Networks and Communications",
+  "an ninh mạng": "Computer Networks and Communications",
+  "trí tuệ nhân tạo": "Artificial Intelligence",
+  "giáo dục": "Education",
+  "khoa học máy tính": "Computer Science",
+  "hệ thống thông tin": "Information Systems",
+};
+
+function expandTaxonomyTerms(values: string[]): string[] {
+  const expanded = new Set<string>();
+  for (const value of values) {
+    const clean = value.trim();
+    if (!clean) continue;
+    expanded.add(clean);
+    const alias = TAXONOMY_TERM_ALIASES[normalizeResearchTerm(clean)];
+    if (alias) expanded.add(alias);
+  }
+  return [...expanded];
+}
+
 function uniqueStrings(values: string[]): string[] {
-  return [...new Set(values.map(normalizeResearchTerm).filter(Boolean))];
+  return [...new Set(expandTaxonomyTerms(values).map(normalizeResearchTerm).filter(Boolean))];
 }
 
 async function loadActiveMentorTaxonomy(
@@ -50,13 +75,14 @@ async function loadActiveMentorTaxonomy(
   if (nodeIds.length) or.push({ id: { in: [...new Set(nodeIds)] } });
   if (normalizedTerms.length) {
     or.push({ topicName: { in: normalizedTerms, mode: "insensitive" } });
+    or.push({ labelVi: { in: normalizedTerms, mode: "insensitive" } });
     or.push({ aliases: { hasSome: normalizedTerms } });
   }
   if (!or.length) return new Map();
 
   const found = await db.researchTopic.findMany({
     where: { status: "active", OR: or },
-    select: { id: true, level: true, topicName: true, parentTopicId: true, aliases: true },
+    select: { id: true, level: true, topicName: true, labelVi: true, parentTopicId: true, aliases: true },
   });
   const nodes = new Map(found.map(node => [node.id, node]));
   for (let depth = 0; depth < 3; depth += 1) {
@@ -66,7 +92,7 @@ async function loadActiveMentorTaxonomy(
     if (!missingParents.length) break;
     const parents = await db.researchTopic.findMany({
       where: { id: { in: missingParents }, status: "active" },
-      select: { id: true, level: true, topicName: true, parentTopicId: true, aliases: true },
+      select: { id: true, level: true, topicName: true, labelVi: true, parentTopicId: true, aliases: true },
     });
     parents.forEach(node => nodes.set(node.id, node));
   }
@@ -75,6 +101,7 @@ async function loadActiveMentorTaxonomy(
     id: node.id,
     level: node.level,
     name: node.topicName,
+    labelVi: node.labelVi,
     parentId: node.parentTopicId,
     aliases: node.aliases,
   }]));
@@ -88,7 +115,7 @@ function exactTaxonomyNodeIds(
   const byTerm = new Map<string, Set<string>>();
   for (const node of nodes.values()) {
     if (allowedLevels && !allowedLevels.includes(node.level)) continue;
-    for (const value of [node.name, ...(node.aliases ?? [])]) {
+    for (const value of [node.name, ...(node.labelVi ? [node.labelVi] : []), ...(node.aliases ?? [])]) {
       const term = normalizeResearchTerm(value);
       if (!term) continue;
       const matches = byTerm.get(term) ?? new Set<string>();
@@ -97,7 +124,7 @@ function exactTaxonomyNodeIds(
     }
   }
   const matches = new Set<string>();
-  for (const term of terms) {
+  for (const term of expandTaxonomyTerms(terms)) {
     const ids = byTerm.get(normalizeResearchTerm(term));
     if (ids?.size === 1) matches.add([...ids][0]!);
   }
@@ -116,15 +143,24 @@ function ancestorNodeIdsAtLevel(nodeIds: string[], targetLevel: string, nodes: R
   return [...result];
 }
 
-function projectAcademicContext(
-  project: Project,
+export function projectAcademicContext(
+  project: Pick<
+    Project,
+    | "researchClassification"
+    | "mentorshipClassification"
+    | "researchField"
+    | "researchAreas"
+    | "mentorshipResearchAreas"
+    | "researchKeywords"
+  >,
   nodes: ReadonlyMap<string, MentorTaxonomyNode>,
 ): ProjectAcademicContext {
-  const selected = readClassificationNodeIds(project.researchClassification);
+  const selected = [...new Set([...readClassificationNodeIds(project.researchClassification), ...readClassificationNodeIds(project.mentorshipClassification)])];
   const selectedNodes = selected.map(id => nodes.get(id)).filter((node): node is MentorTaxonomyNode => Boolean(node));
   const main = exactTaxonomyNodeIds(project.researchField ? [project.researchField] : [], nodes, ["field", "subfield"]);
-  const related = exactTaxonomyNodeIds(project.researchAreas ?? [], nodes, ["field", "subfield"]);
-  const keywordTopics = exactTaxonomyNodeIds(project.researchKeywords ?? [], nodes, ["topic"]);
+  const sharedAreas = project.mentorshipResearchAreas ?? [];
+  const related = exactTaxonomyNodeIds([...(project.researchAreas ?? []), ...sharedAreas], nodes, ["field", "subfield"]);
+  const keywordTopics = exactTaxonomyNodeIds([...(project.researchKeywords ?? []), ...sharedAreas], nodes, ["topic"]);
   const specificTopicIds = new Set([
     ...selectedNodes.filter(node => node.level === "topic").map(node => node.id),
     ...keywordTopics,
@@ -152,14 +188,18 @@ function projectAcademicContext(
   const relatedFieldIds = new Set([
     ...related.filter(id => nodes.get(id)?.level === "field"),
     ...ancestorNodeIdsAtLevel(related, "field", nodes),
+    ...ancestorNodeIdsAtLevel([...subfieldIds], "field", nodes),
     ...selectedFields.filter(id => !primaryFieldIds.has(id)),
     ...selectedAncestorFields.filter(id => !primaryFieldIds.has(id)),
   ]);
   for (const id of primaryFieldIds) relatedFieldIds.delete(id);
 
+  const primarySubfieldIds = [...new Set(main.filter(id => nodes.get(id)?.level === "subfield"))];
+
   return {
     specificTopicIds: [...specificTopicIds],
     subfieldIds: [...subfieldIds],
+    primarySubfieldIds,
     primaryFieldIds: [...primaryFieldIds],
     relatedFieldIds: [...relatedFieldIds],
   };
@@ -180,7 +220,7 @@ linkedPublicationTopicIds: string[]): LecturerAcademicEvidence {
   const declaredByTerms = exactTaxonomyNodeIds([...row.areas, ...row.specializations], nodes, ["field", "subfield"]);
   const declaredKeywordTopics = exactTaxonomyNodeIds([...row.interests, ...row.keywords], nodes, ["topic"]);
   const explicitAndDeclared = [...explicitNodes.map(node => node.id), ...declaredByTerms];
-  const declaredNodeIds = [...new Set([...explicitAndDeclared, ...declaredKeywordTopics])];
+  const declaredNodeIds = [...new Set(explicitAndDeclared)];
   return {
     declaredTopicIds: [...new Set([
       ...explicitNodes.filter(node => node.level === "topic").map(node => node.id),
@@ -209,10 +249,11 @@ function readSupportMeta(raw: unknown) {
   const expectedFrequency = typeof obj.expectedFrequency === "string" && obj.expectedFrequency.trim() ? obj.expectedFrequency.trim() : undefined;
   const expectedDuration = typeof obj.expectedDuration === "string" && obj.expectedDuration.trim() ? obj.expectedDuration.trim() : undefined;
   const communicationMode = typeof obj.communicationMode === "string" && obj.communicationMode.trim() ? obj.communicationMode.trim() : undefined;
+  const note = typeof obj.note === "string" && obj.note.trim() ? obj.note.trim() : undefined;
   const maxActiveProjects = typeof obj.maxActiveProjects === "number" && Number.isInteger(obj.maxActiveProjects) && obj.maxActiveProjects > 0
     ? obj.maxActiveProjects
     : null;
-  return { enabled: obj.enabled === true, types, preferredTopics, preferredTopicIds, preferredRoles, expectedFrequency, expectedDuration, communicationMode, maxActiveProjects };
+  return { enabled: obj.enabled === true, types, preferredTopics, preferredTopicIds, preferredRoles, expectedFrequency, expectedDuration, communicationMode, note, maxActiveProjects };
 }
 
 export const mentorshipDiscoveryService = {
@@ -223,7 +264,10 @@ export const mentorshipDiscoveryService = {
     const wanted = [...new Set((configured.length ? configured : [project?.researchField ?? query.area ?? "", ...(project?.researchAreas ?? []), ...projectKeywords]).map(term => term.trim()).filter(term => term.length > 0 && term.length <= 120))];
     const wantedMethods = [...new Set((project?.mentorshipMethodologies ?? []).map(m => m.trim()).filter(Boolean))];
     const classification = readResearchClassification(project?.researchClassification);
-    const wantedNodeIds = (level: string) => classification?.nodes.filter(node => node.level === level).map(node => node.id) ?? [];
+    const sharedClassification = readResearchClassification(project?.mentorshipClassification);
+    const wantedNodeIds = (level: string) => [...new Set([classification, sharedClassification].flatMap(value =>
+      value?.nodes.filter(node => node.level === level).map(node => node.id) ?? [],
+    ))];
     const skillKey = Prisma.sql`CASE ${Prisma.join(TECHNICAL_SKILLS.map(skill => Prisma.sql`WHEN LOWER(TRIM(t))=ANY(${termsArray([skill.id, skill.label, ...skill.aliases])}) THEN ${skill.id}`), " ")} ELSE LOWER(TRIM(t)) END`;
     const wantedSkills = [...(classification?.skillIds ?? []), ...wanted.map(normalizeTechnicalSkill)];
     const cooldown = mentorshipCooldownWindows(new Date(), env.ACADEMIC_RELATIONSHIP_COOLDOWN_HOURS);
@@ -258,7 +302,7 @@ export const mentorshipDiscoveryService = {
     // Only visible fields participate in filtering/matching (plus exact verified email lookup without exposing emails in results).
     const candidates = Prisma.sql`SELECT u.id, COALESCE(u.legacy_mongo_id,u.id::text) AS public_id, u.full_name, u.avatar_url, u.institution,
       p.avatar_storage_key, p.avatar_updated_at, p.profile_visibility,
-      p.position_title,
+      p.position_title, p.affiliation_department AS department, p.biography,
       CASE WHEN COALESCE(p.privacy_settings->>'expertise','PUBLIC') IN ('PUBLIC','REGISTERED_USERS') THEN p.research_classification ELSE '{}'::jsonb END AS classification,
       p.support_availability AS support,
       CASE WHEN COALESCE(p.privacy_settings->>'expertise','PUBLIC') IN ('PUBLIC','REGISTERED_USERS') THEN p.expertise_areas ELSE ARRAY[]::text[] END AS areas,
@@ -298,7 +342,10 @@ export const mentorshipDiscoveryService = {
           : Prisma.sql`(max_active_projects IS NULL OR active_project_count < max_active_projects) AND NOT has_project_relation AND cooldown_until IS NULL`,
       );
     }
-    if (query.q && !exactEmail) conditions.push(Prisma.sql`(full_name ILIKE ${pattern(query.q)} OR institution ILIKE ${pattern(query.q)} OR position_title ILIKE ${pattern(query.q)} OR EXISTS(SELECT 1 FROM unnest(areas||interests||specializations||skills||methods||keywords) t WHERE t ILIKE ${pattern(query.q)}) OR EXISTS(SELECT 1 FROM jsonb_array_elements(COALESCE(classification->'nodes','[]'::jsonb)) node WHERE node->>'name' ILIKE ${pattern(query.q)}))`);
+    if (query.q && !exactEmail) conditions.push(Prisma.sql`(full_name ILIKE ${pattern(query.q)} OR institution ILIKE ${pattern(query.q)} OR position_title ILIKE ${pattern(query.q)} OR EXISTS(SELECT 1 FROM unnest(areas||interests||specializations||skills||methods||keywords) t WHERE t ILIKE ${pattern(query.q)}) OR EXISTS(
+      SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(support->'preferredTopics') = 'array'
+        THEN support->'preferredTopics' ELSE '[]'::jsonb END) topic WHERE topic ILIKE ${pattern(query.q)}
+    ) OR EXISTS(SELECT 1 FROM jsonb_array_elements(COALESCE(classification->'nodes','[]'::jsonb)) node WHERE node->>'name' ILIKE ${pattern(query.q)}))`);
     if (query.institution) conditions.push(Prisma.sql`institution ILIKE ${pattern(query.institution)}`);
     if (query.position) conditions.push(Prisma.sql`position_title ILIKE ${pattern(query.position)}`);
     if (query.area) conditions.push(Prisma.sql`(EXISTS(SELECT 1 FROM unnest(areas) t WHERE LOWER(t)=LOWER(${query.area})) OR EXISTS(SELECT 1 FROM jsonb_array_elements(COALESCE(classification->'nodes','[]'::jsonb)) node WHERE node->>'level'=${"field"} AND (LOWER(node->>'name')=LOWER(${query.area}) OR node->>'id'=${query.area})))`);
@@ -316,6 +363,8 @@ export const mentorshipDiscoveryService = {
       profile_visibility: string | null;
       institution: string | null;
       position_title: string | null;
+      department: string | null;
+      biography: string | null;
       areas: string[];
       interests: string[];
       specializations: string[];
@@ -330,19 +379,8 @@ export const mentorshipDiscoveryService = {
       cooldown_until: Date | null;
     };
 
-    const manualSearch = Boolean(
-      query.q?.trim() || query.institution?.trim() || query.position?.trim() || query.area?.trim()
-      || query.specialization?.trim() || query.technology?.trim() || query.interest?.trim()
-      || query.availability === "all",
-    );
-    const automaticSuggestions = Boolean(project && !manualSearch);
-    // Rank exact matches to saved mentor needs within each availability group in manual search only.
-    const manualTermOrder = manualSearch && configured.length
-      ? Prisma.sql`EXISTS(SELECT 1 FROM unnest(areas||interests||specializations||skills||methods||keywords) t WHERE LOWER(t)=ANY(${termsArray(wanted)})) DESC,`
-      : Prisma.empty;
     const projectOrderByClause = Prisma.sql`ORDER BY
       CASE WHEN (max_active_projects IS NULL OR active_project_count < max_active_projects) AND NOT has_project_relation AND cooldown_until IS NULL THEN 0 ELSE 1 END ASC,
-      ${manualTermOrder}
       LOWER(full_name) ASC, id ASC`;
     const generalOrderByClause = Prisma.sql`ORDER BY
       LEAST(3, (SELECT COUNT(DISTINCT node->>'id') FROM jsonb_array_elements(COALESCE(classification->'nodes','[]'::jsonb)) node WHERE node->>'level'='topic' AND node->>'id'=ANY(${termsArray(wantedNodeIds("topic"))}))) DESC,
@@ -371,7 +409,7 @@ export const mentorshipDiscoveryService = {
 
     const allRows = rows;
     const candidateIds = allRows.map(r => r.id);
-    const [pending, active] = candidateIds.length
+    const [pending, active, plan] = candidateIds.length
       ? await Promise.all([
           project
             ? db.mentorshipRequest.findMany({ where: { projectId: project.id, mentorUserId: { in: candidateIds }, status: "PENDING", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }, select: { id: true, mentorUserId: true, direction: true } })
@@ -379,17 +417,24 @@ export const mentorshipDiscoveryService = {
           project
             ? db.mentorRelationship.findMany({ where: { projectId: project.id, mentorUserId: { in: candidateIds }, status: "ACTIVE" }, select: { mentorUserId: true, sourceRequestId: true } })
             : Promise.resolve([]),
+          project ? db.researchPlan.findUnique({ where: { projectId: project.id }, select: { searchStrategy: true } }) : null,
         ])
-      : [[], []];
+      : [[], [], null];
 
+    // Team-only exact term hints. Neither the plan nor these hints contribute to academic relevance or invitation data.
+    const internalTerms = new Set([...wanted, ...(plan?.searchStrategy?.split(/[,;\n]/) ?? [])]
+      .map(normalizeResearchTerm).filter(term => term && term.length <= 120));
     let taxonomyNodes = new Map<string, MentorTaxonomyNode>();
     let projectContext: ProjectAcademicContext | null = null;
     let publicationsByLecturer = new Map<string, CandidatePublicationInput[]>();
     if (project && candidateIds.length) {
-      const projectNodeIds = readClassificationNodeIds(project.researchClassification);
+      const projectNodeIds = [...readClassificationNodeIds(project.researchClassification), ...readClassificationNodeIds(project.mentorshipClassification)];
       const candidateNodeIds = allRows.flatMap(row => readClassificationNodeIds(row.classification));
       const allTerms = [
-        project.researchField ?? "", ...(project.researchAreas ?? []), ...(project.researchKeywords ?? []),
+        project.researchField ?? "",
+        ...(project.researchAreas ?? []),
+        ...(project.mentorshipResearchAreas ?? []),
+        ...(project.researchKeywords ?? []),
         ...allRows.flatMap(row => [...row.areas, ...row.specializations, ...row.interests, ...row.keywords]),
       ];
       taxonomyNodes = await loadActiveMentorTaxonomy(db, [...projectNodeIds, ...candidateNodeIds], allTerms);
@@ -429,17 +474,14 @@ export const mentorshipDiscoveryService = {
             supportMeta.enabled && !capacityReached && !activeMatch && !pendingMatch && !inCooldown,
           )
         : undefined;
-      // Free-text overlap explains manual results without promoting them to taxonomy-based suggestions.
-      const manualTerms = manualSearch || !academicRelevance
-        ? overlap([...r.areas, ...r.interests, ...r.specializations, ...r.skills, ...r.methods, ...r.keywords], wanted)
-        : [];
-      const matchedTerms = [...new Set(academicRelevance && !manualTerms.length
-        ? [
+      const matchedTerms = academicRelevance
+        ? [...new Set([
             ...academicRelevance.matchedTopics.map(item => item.name),
             ...academicRelevance.matchedSubfields.map(item => item.name),
             ...academicRelevance.matchedFields.map(item => item.name),
-          ]
-        : manualTerms)];
+            ...[...r.areas, ...r.specializations, ...r.skills, ...r.methods, ...r.keywords].filter(term => internalTerms.has(normalizeResearchTerm(term))),
+          ])]
+        : [...new Set(overlap([...r.areas, ...r.interests, ...r.specializations, ...r.skills, ...r.methods, ...r.keywords], wanted))];
 
       return {
         lecturerId: r.id,
@@ -465,6 +507,10 @@ export const mentorshipDiscoveryService = {
                 }
               : {}),
           expertiseAreas: r.areas, researchInterests: r.interests, researchSpecializations: r.specializations, skills: r.skills, researchMethods: r.methods, researchKeywords: r.keywords,
+          ...(r.department?.trim() ? { department: r.department.trim() } : {}),
+          ...(r.biography?.trim() ? { biography: r.biography.trim() } : {}),
+          ...(supportMeta.note ? { mentoringNote: supportMeta.note } : {}),
+          ...(supportMeta.preferredTopics.length ? { preferredSupervisionTopics: supportMeta.preferredTopics } : {}),
           ...(supportMeta.types.length ? { supportTypes: supportMeta.types } : {}),
           ...(supportMeta.preferredRoles.length ? { preferredRoles: supportMeta.preferredRoles } : {}),
           ...(supportMeta.expectedFrequency ? { expectedFrequency: supportMeta.expectedFrequency } : {}),
@@ -479,6 +525,12 @@ export const mentorshipDiscoveryService = {
     };
 
     const enriched = allRows.map(enrichRow);
+    const manualSearch = Boolean(
+      query.q?.trim() || query.institution?.trim() || query.position?.trim() || query.area?.trim()
+      || query.specialization?.trim() || query.technology?.trim() || query.interest?.trim()
+      || query.availability === "all",
+    );
+    const automaticSuggestions = Boolean(project && !manualSearch);
     const suggested = automaticSuggestions
       ? rankMentorAcademicCandidates(project!.id, enriched.flatMap(entry =>
           entry.academicRelevance?.eligibleForSuggestion
@@ -492,8 +544,59 @@ export const mentorshipDiscoveryService = {
       : enriched.slice(offset, offset + meta.pageSize);
     const responseCount = automaticSuggestions ? suggested.length : totalCount;
 
+    // Load up to 5 hydrated public representative publications for the selected page only
+    // so students can evaluate each mentor's actual research work in detail.
+    const selectedIds = selected.map(entry => entry.lecturerId);
+    const pagePublications = selectedIds.length
+      ? await batchLoadLecturerPublications(selectedIds, {
+          matchTopicIds: projectContext?.specificTopicIds,
+          maxPapersPerLecturer: 5,
+        })
+      : new Map<string, CandidatePublicationInput[]>();
+    const mapRepresentativePublications = (lecturerId: string) => {
+      // `publicationsByLecturer` was loaded with `topicMatchesOnly: true` (lightweight ID stubs
+      // without titles). Use those IDs only to prioritize matched works, never emit title-less stubs.
+      const matchedIds = new Set(
+        (publicationsByLecturer.get(lecturerId) ?? [])
+          .map(pub => pub.paperId ?? pub.id)
+          .filter((value): value is string => Boolean(value)),
+      );
+      const hydrated = (pagePublications.get(lecturerId) ?? [])
+        .filter(pub => typeof pub.title === "string" && pub.title.trim().length > 0);
+      if (!hydrated.length) return undefined;
+      const prioritized = [
+        ...hydrated.filter(pub => matchedIds.has(pub.paperId ?? pub.id)),
+        ...hydrated.filter(pub => !matchedIds.has(pub.paperId ?? pub.id)),
+      ];
+      const seen = new Set<string>();
+      const combined: CandidatePublicationInput[] = [];
+      for (const pub of prioritized) {
+        const key = pub.paperId ?? pub.id ?? pub.title.trim().toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        combined.push(pub);
+        if (combined.length >= 5) break;
+      }
+      if (!combined.length) return undefined;
+      return combined.map(pub => ({
+        title: pub.title.trim(),
+        source: pub.source,
+        ...(pub.year ? { year: pub.year } : {}),
+        ...(pub.venue ? { venue: pub.venue } : {}),
+        ...(pub.href ? { href: pub.href } : {}),
+        relatedNeedIds: [],
+        evidenceScope: pub.fullTextExcerpt ? ("FULLTEXT_EXCERPT" as const) : pub.abstractText ? ("ABSTRACT" as const) : ("METADATA" as const),
+        attributionStatus: pub.attributionStatus,
+      }));
+    };
+
     return {
-      items: selected.map(entry => entry.dto),
+      items: selected.map(entry => {
+        const representativePublications = mapRepresentativePublications(entry.lecturerId);
+        return representativePublications
+          ? { ...entry.dto, representativePublications }
+          : entry.dto;
+      }),
       meta: pageMeta(responseCount, query),
     };
   },
@@ -581,12 +684,12 @@ export const mentorshipDiscoveryService = {
       const relatedTopics = [...new Set([...matches.topics, ...matches.subfields, ...matches.fields])].slice(0, 3);
       const { guidedResearchStage: _stage, ...preview } = mentorshipPreview(p, teamCounts.get(p.id));
       const guidedResearchStage = resolveDiscoveryProfileStage(p.researchStage, profileData.guidedResearchStage);
-      const sharedNeeds = projectSharedResearchNeeds(profileData.researchSupportNeeds);
+      const needs = sharedMentoringNeeds(p, profileData);
       return [{
         ...preview,
         ...(guidedResearchStage ? { guidedResearchStage } : {}),
+        ...needs,
         ...(profileData.discoveryTitle ? { discoveryTitle: profileData.discoveryTitle } : {}),
-        ...(sharedNeeds.length ? { sharedNeeds } : {}),
         expertise: [],
         methodologies: [],
         ...(preview.researchClassification ? {

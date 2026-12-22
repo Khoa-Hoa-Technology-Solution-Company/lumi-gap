@@ -1,7 +1,8 @@
 import { useI18n } from "@/i18n";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import type { ResearchVersion } from "@trend/shared-types";
-import { AlertCircle, Download, FileText, Loader2, Maximize2, Minimize2, RefreshCw } from "lucide-react";
+import { AlertCircle, Download, FileText, Loader2, Maximize2, Minimize2, PanelRightClose, PanelRightOpen, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,14 +43,33 @@ function SubmissionDocumentReader({
   expanded = false,
   onToggleExpand,
 }: SubmissionDocumentViewerProps) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const isVi = language !== "en";
   const userId = useAuthStore((state) => state.user?.id ?? "anonymous");
   const [downloading, setDownloading] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
   const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
   const [pdfLoading, setPdfLoading] = useState(false);
   const [pdfError, setPdfError] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const failPreview = useCallback(() => setPdfError(true), []);
+
+  useEffect(() => {
+    if (!fullscreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setFullscreen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [fullscreen]);
 
   useEffect(() => {
     setPdfBlob(null);
@@ -108,8 +128,20 @@ function SubmissionDocumentReader({
     }
   }
 
-  return (
-    <section className="submission-viewer-card overflow-hidden rounded-lg border border-border bg-card">
+  const canFullscreen = !historyLoading && (Boolean(pdfBlob) || paragraphs.length > 0);
+
+  const viewer = (
+    <section
+      className={
+        fullscreen
+          ? "submission-viewer-card is-fullscreen bg-card"
+          : "submission-viewer-card overflow-hidden rounded-lg border border-border bg-card"
+      }
+      role={fullscreen ? "dialog" : undefined}
+      aria-modal={fullscreen ? true : undefined}
+      aria-label={fullscreen ? displayFileName : undefined}
+      data-fullscreen={fullscreen ? "true" : "false"}
+    >
       {/* Slim Single-Line Viewer Toolbar */}
       <div className="submission-pane-heading flex items-center justify-between gap-2 border-b border-border px-3 sm:px-4">
         <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -141,7 +173,24 @@ function SubmissionDocumentReader({
               {downloading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} {t("Tải PDF")} </Button>
           )}
 
-          {onToggleExpand && (
+          {canFullscreen && (
+            <Button
+              type="button"
+              size="sm"
+              variant={fullscreen ? "outline" : "ghost"}
+              className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => setFullscreen((current) => !current)}
+              title={fullscreen ? (isVi ? "Thoát toàn màn hình (Esc)" : "Exit fullscreen (Esc)") : (isVi ? "Toàn màn hình" : "Fullscreen")}
+              aria-label={fullscreen ? (isVi ? "Thoát toàn màn hình" : "Exit fullscreen") : (isVi ? "Toàn màn hình" : "Fullscreen")}
+            >
+              {fullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+              <span className={fullscreen ? undefined : "hidden sm:inline"}>
+                {fullscreen ? (isVi ? "Thu nhỏ" : "Exit fullscreen") : (isVi ? "Toàn màn hình" : "Fullscreen")}
+              </span>
+            </Button>
+          )}
+
+          {!fullscreen && onToggleExpand && (
             <Button
               type="button"
               size="sm"
@@ -151,7 +200,7 @@ function SubmissionDocumentReader({
               title={t(expanded ? "Hiện bảng góp ý" : "Mở rộng vùng đọc")}
               aria-label={t(expanded ? "Hiện bảng góp ý" : "Mở rộng vùng đọc")}
             >
-              {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+              {expanded ? <PanelRightOpen className="h-3.5 w-3.5" /> : <PanelRightClose className="h-3.5 w-3.5" />}
               <span className={expanded ? undefined : "sr-only"}>{t(expanded ? "Hiện góp ý" : "Mở rộng")}</span>
             </Button>
           )}
@@ -211,8 +260,8 @@ function SubmissionDocumentReader({
             </div>
           ) : null
         ) : paragraphs.length > 0 ? (
-          <div className="max-h-[75vh] overflow-y-auto p-5 sm:p-6">
-            <div className="space-y-3.5">
+          <div className="submission-text-body max-h-[75vh] overflow-y-auto p-5 sm:p-6">
+            <div className="mx-auto max-w-3xl space-y-3.5">
               {paragraphs.map((paragraph, index) => (
                 <div
                   key={index}
@@ -234,4 +283,6 @@ function SubmissionDocumentReader({
       </div>
     </section>
   );
+
+  return fullscreen && typeof document !== "undefined" ? createPortal(viewer, document.body) : viewer;
 }

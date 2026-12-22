@@ -243,8 +243,21 @@ export const mentorWorkspaceService = {
       );
       const invitationCounts = await tx.$queryRaw<{ count: bigint }[]>`SELECT COUNT(*) AS count FROM mentorship_requests invitation
         JOIN projects p ON p.id=invitation.project_id AND p.deleted_at IS NULL
-        WHERE invitation.mentor_user_id=${actor.id}::uuid AND invitation.direction='PROJECT_TO_LECTURER' AND invitation.status='PENDING'
-          AND (invitation.expires_at IS NULL OR invitation.expires_at>NOW())`;
+        WHERE invitation.mentor_user_id=${actor.id}::uuid AND invitation.status='PENDING'
+          AND (invitation.expires_at IS NULL OR invitation.expires_at>NOW())
+          AND (
+            invitation.direction='PROJECT_TO_LECTURER'
+            OR (
+              invitation.direction='LECTURER_TO_PROJECT'
+              AND (
+                SELECT m.author_id
+                FROM mentorship_request_messages m
+                WHERE m.project_id=invitation.project_id AND m.request_id=invitation.id
+                ORDER BY m.created_at DESC, m.id DESC
+                LIMIT 1
+              ) = p.owner_id
+            )
+          )`;
       const escapedProjectSearch = query.projectSearch ? `%${query.projectSearch.replace(/[\\%_]/g, "\\$&")}%` : null;
       const projectSearchWhere = escapedProjectSearch
         ? Prisma.sql`AND (title ILIKE ${escapedProjectSearch} OR COALESCE("researchField",'') ILIKE ${escapedProjectSearch} OR "teamLead" ILIKE ${escapedProjectSearch})`

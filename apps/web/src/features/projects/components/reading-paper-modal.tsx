@@ -23,6 +23,7 @@ import { canLeaveWorkspace, WorkspaceLoading } from "./workspace-common";
 import { PaperNotesDialog } from "./paper-notes-dialog";
 import { ProjectPdfUploadButton } from "./project-pdf-upload-button";
 import { buildEvidenceParams, buildPaperEvidenceIntent } from "../utils/literature-navigation";
+import { safeDoiUrl, safeHttpUrl } from "../utils/safe-url";
 import { cn } from "@/utils/cn";
 
 export function ReadingPaperModal({
@@ -199,11 +200,7 @@ export function ReadingPaperModal({
   };
 
   const validDoi = focused?.doi && /^10\.\d{4,9}\/\S+$/i.test(focused.doi) ? focused.doi : null;
-  const externalPdfOrSourceHref = focused?.paperLink
-    ? focused.paperLink
-    : validDoi
-      ? `https://doi.org/${encodeURIComponent(validDoi)}`
-      : null;
+  const externalPdfOrSourceHref = safeHttpUrl(focused?.paperLink) ?? safeDoiUrl(validDoi);
 
   const externalActionLabel =
     focused?.fullTextStatus === "EXTERNAL_PDF_LINK" || focused?.fullTextStatus === "AUTHORIZED_PROJECT_PDF" || focused?.fullTextStatus === "AUTHORIZED_CORPUS_PDF"

@@ -3,7 +3,7 @@ import { visibleOrcidFeaturedWorks } from "../academic-profiles/orcid-featured-v
 import { resolveCanonicalAvatarUrl } from "../academic-profiles/canonical-avatar.js";
 import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { readResearchClassification } from "../taxonomy/research-classification.service.js";
-import { canShareMentorshipProfile, parseMentorshipProfile, projectSharedResearchNeeds } from "./mentorship-two-way.js";
+import { canShareMentorshipProfile, parseMentorshipProfile, sharedMentoringNeeds } from "./mentorship-two-way.js";
 import {
   mentorDefaultPermissions,
   type DossierAccessSummary,
@@ -27,7 +27,7 @@ import {
 import { z } from "zod";
 import { createHash } from "node:crypto";
 import type { MentorInvitationContext } from "@trend/shared-types";
-import { hasMeaningfulResearchText, MENTOR_SUPPORT_AREAS, researchContextText, resolveDiscoveryProfileStage } from "@trend/shared-types";
+import { hasMeaningfulResearchText, MENTOR_SUPPORT_AREAS, resolveDiscoveryProfileStage } from "@trend/shared-types";
 import { validateMentorPermissions } from "./mentor-access.service.js";
 import type { WorkspaceDb } from "./workspace-access.js";
 
@@ -52,6 +52,7 @@ export const dossierExpectationsSchema = z.object({
 export const invitationDossierInputSchema = z.object({
   presentation: z.literal("BRIEF").optional(),
   shareProjectDetails: z.boolean().optional(),
+  discoveryProfileToken: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   sharedNeedScopeIds: z.array(z.string().regex(/^specific-[a-f0-9]{64}$/)).max(16).refine(ids => new Set(ids).size === ids.length).optional(),
   researchField: trimmedString(120).optional(),
   researchSummary: trimmedString(2000).optional(),
@@ -80,6 +81,7 @@ export const officialInvitationDossierSchema = invitationDossierInputSchema.exte
   const allowed = new Set([
     "presentation",
     "shareProjectDetails",
+    "discoveryProfileToken",
     "sharedNeedScopeIds",
     "researchSummary",
     "sharingConfirmed",
@@ -583,22 +585,18 @@ export async function buildMentorInvitationContext(db: WorkspaceDb, project: Dos
     return classification?.nodes.filter(node => classification.nodeIds?.includes(node.id)).map(node => node.name) ?? [];
   });
   const profile = parseMentorshipProfile(project.mentorshipProfile);
-  const sharedNeeds = projectSharedResearchNeeds(profile.researchSupportNeeds);
+  const needs = sharedMentoringNeeds(project, profile);
   const details: InvitationProjectDetails = {
     ...(profile.discoveryTitle ? { discoveryTitle: profile.discoveryTitle } : {}),
-    ...(sharedNeeds.length ? { sharedNeeds } : {}),
-    topics: cleanList([...project.mentorshipResearchAreas, ...selectedTopics]).filter(topic => topic !== fields.researchField && !fields.researchAreas.includes(topic)),
+    ...needs,
+    topics: cleanList(selectedTopics, selectedTopics.length).filter(topic => topic !== fields.researchField && !fields.researchAreas.includes(topic)),
     researchStage: resolveDiscoveryProfileStage(project.researchStage, profile.guidedResearchStage),
-    mentoringNeeds: researchContextText(project.mentorshipNeeds) || undefined,
-    supportTypes: MENTOR_SUPPORT_AREAS.filter(area => project.mentorshipSupportTypes?.includes(area.id)).map(area => area.id),
-    supportUndecided: profile.supportUndecided || undefined,
-    ongoingSupport: profile.ongoingSupport || undefined,
   };
   return {
     ...fields,
     token: createHash("sha256").update(JSON.stringify(fields)).digest("hex"),
     details,
-    detailsToken: createHash("sha256").update(JSON.stringify({ ...fields, details, status: project.status })).digest("hex"),
+    detailsToken: createHash("sha256").update(JSON.stringify({ ...fields, details, summary: project.mentorshipSummary, status: project.status })).digest("hex"),
   };
 }
 
@@ -616,6 +614,17 @@ async function briefDossier(
   expiresAt?: string,
 ): Promise<InvitationDossier> {
   const selectedScope = new Set(input.sharedNeedScopeIds ?? []);
+  const attachProfile = input.discoveryProfileToken !== undefined;
+  if (attachProfile) {
+    // Drafts and older clients may request only an overview. Never expand those implicitly.
+    const support = new Set(input.expectations?.supportAreas ?? []);
+    const approved = context.details?.supportTypes ?? [];
+    if (!input.shareProjectDetails || !context.details || input.discoveryProfileToken !== context.detailsToken
+      || selectedScope.size !== (context.details.sharedNeeds?.length ?? 0)
+      || support.size !== approved.length || approved.some(type => !support.has(type))) {
+      throw AppError.conflict("The shared mentor profile changed. Review the invitation again.");
+    }
+  }
   if (selectedScope.size && (!input.shareProjectDetails || [...selectedScope].some(id => !context.details?.sharedNeeds?.some(need => need.scopeId === id)))) {
     throw AppError.conflict("The selected shared research needs changed. Review the invitation again.");
   }
@@ -640,6 +649,10 @@ async function briefDossier(
       ...(context.details.topics?.length ? { topics: context.details.topics } : {}),
       ...(context.details.researchApproach ? { researchApproach: context.details.researchApproach } : {}),
       ...(context.details.researchStage ? { researchStage: context.details.researchStage } : {}),
+      ...(attachProfile && context.details.mentoringNeeds ? { mentoringNeeds: context.details.mentoringNeeds } : {}),
+      ...(attachProfile && context.details.sharedCollaboration ? { sharedCollaboration: context.details.sharedCollaboration } : {}),
+      ...(attachProfile && context.details.ongoingSupport ? { ongoingSupport: true } : {}),
+      ...(attachProfile && context.details.supportUndecided ? { supportUndecided: true } : {}),
       ...(sharedNeeds?.length ? { sharedNeeds } : {}),
       ...(context.details.supportTypes?.some(type => input.expectations?.supportAreas.includes(type))
         ? { supportTypes: context.details.supportTypes.filter(type => input.expectations?.supportAreas.includes(type)) }
@@ -783,6 +796,7 @@ export async function buildInvitationDossier(
   },
 ): Promise<InvitationDossier> {
   const { project, representativeUserId, mentorUserId, viewerId, message, mentorRole = "UNASSIGNED", access, dossier } = params;
+  if (dossier?.discoveryProfileToken && dossier.presentation !== "BRIEF") throw AppError.badRequest("A shared discovery profile requires a brief invitation.");
   if (dossier?.presentation === "BRIEF") {
     return briefDossier(
       db,

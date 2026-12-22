@@ -481,6 +481,7 @@ async function buildSummary(
     return {
       userId,
       name: person.name,
+      ...(person.avatarUrl ? { avatarUrl: person.avatarUrl } : {}),
       participantKind,
       membershipStatus,
       declaredRoles: creditRoles.filter(r => declaredRoleSet.has(r)),

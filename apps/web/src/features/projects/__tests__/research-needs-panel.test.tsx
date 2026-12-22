@@ -53,6 +53,27 @@ it("groups difficulties into eight stages and includes unsure students", async (
   expect(document.querySelector('.research-needs-unsure')?.textContent).toContain("Nhóm chưa biết mình cần hỗ trợ gì");
   expect(document.querySelectorAll('.research-needs-stage-grid input[type="checkbox"]')).toHaveLength(11);
 });
+it("combines approval and sharing, preserving private decisions and clearing sharing after edits", async () => {
+  mocks.get.mockResolvedValue(result([{ ...need("method"), status: "CONFIRMED", sharedWithMentors: false }, need("evaluation")]));
+  await mount(); await click(buttons("Chỉnh sửa nhu cầu")[0]!);
+  const action = (id: string, label: string) => click([...row(id).querySelectorAll("button")].find(button => button.textContent === label)!);
+  expect(row("method").textContent).toContain("Chỉ nhóm xem");
+  expect(row("method").querySelector('input[type="checkbox"]')).toBeNull();
+  await action("evaluation", "Xác nhận và chia sẻ");
+  expect(row("evaluation").textContent).toContain("Có trong hồ sơ tìm cố vấn");
+  await action("evaluation", "Giữ riêng");
+  expect(row("evaluation").textContent).toContain("Chỉ nhóm xem");
+  await action("evaluation", "Chia sẻ với giảng viên");
+  await action("method", "Chia sẻ với giảng viên");
+  await action("method", "Sửa");
+  await fill(row("method").querySelector("textarea")!, "Nhóm mới cập nhật mô tả và cần xem lại.");
+  expect(row("method").textContent).toContain("Xác nhận và chia sẻ");
+  await click(buttons("Lưu nhu cầu & cập nhật đề xuất")[0]!);
+  expect(mocks.save).toHaveBeenCalledWith("project", expect.objectContaining({ needs: [
+    expect.objectContaining({ id: "method", status: "SUGGESTED", sharedWithMentors: false }),
+    expect.objectContaining({ id: "evaluation", status: "CONFIRMED", sharedWithMentors: true }),
+  ] }));
+});
 it("changes priority, edits, confirms and saves a need with its project version", async () => {
   await mount(); await open();
   const priority = row("method").querySelector('select')!;
@@ -62,10 +83,10 @@ it("changes priority, edits, confirms and saves a need with its project version"
   await fill(title, "Chọn quy trình lấy bằng chứng cho nước biển");
   const description = row("method").querySelector('textarea')!;
   await fill(description, "Xin góp ý sơ đồ lấy mẫu và quyền tiếp cận nguồn, chưa chọn cách phân tích.");
-  await click([...row("method").querySelectorAll('button')].find(button => button.textContent === "Xác nhận")!);
+  await click([...row("method").querySelectorAll('button')].find(button => button.textContent === "Xác nhận nội bộ")!);
   expect(document.querySelector('.research-needs-progress')?.textContent).toContain("1 đã xác nhận");
   await click(buttons("Lưu nhu cầu & cập nhật đề xuất")[0]!);
-  expect(mocks.save).toHaveBeenCalledWith("project", expect.objectContaining({ expectedVersion: 7, needs: expect.arrayContaining([expect.objectContaining({ title: "Chọn quy trình lấy bằng chứng cho nước biển", priority: "ESSENTIAL", status: "CONFIRMED", source: "GROUP_DECLARED" })]) }));
+  expect(mocks.save).toHaveBeenCalledWith("project", expect.objectContaining({ expectedVersion: 7, needs: expect.arrayContaining([expect.objectContaining({ title: "Chọn quy trình lấy bằng chứng cho nước biển", priority: "ESSENTIAL", status: "CONFIRMED", sharedWithMentors: false, source: "GROUP_DECLARED" })]) }));
   expect(mocks.saved).toHaveBeenCalledTimes(1);
   expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
@@ -84,7 +105,7 @@ it("preserves unsaved edits, confirmations, priorities and dismissals on reanaly
   await mount(); await open();
   await click([...row("method").querySelectorAll('button')].find(button => button.textContent === "Sửa")!);
   await fill(row("method").querySelector<HTMLInputElement>('input')!, "Nhiệm vụ nhóm đã sửa");
-  await click([...row("method").querySelectorAll('button')].find(button => button.textContent === "Xác nhận")!);
+  await click([...row("method").querySelectorAll('button')].find(button => button.textContent === "Xác nhận nội bộ")!);
   await click([...row("evaluation").querySelectorAll('button')].find(button => button.textContent === "Bỏ qua")!);
   mocks.analyze.mockResolvedValue({ ...result([need("method"), need("evaluation"), { ...need("new"), title: "Một nhiệm vụ bổ sung", relatedTerms: ["New Expertise"] }]), selectedChallenges: ["RESULT_EVALUATION"] });
   await click(buttons("Gợi ý từ dữ liệu dự án")[0]!);
@@ -114,7 +135,7 @@ it("disables analysis and editing while a request is pending", async () => {
 });
 it("preserves the draft after analysis failure and after a version-conflict save", async () => {
   await mount(); await open();
-  await click([...row("method").querySelectorAll('button')].find(button => button.textContent === "Xác nhận")!);
+  await click([...row("method").querySelectorAll('button')].find(button => button.textContent === "Xác nhận nội bộ")!);
   mocks.analyze.mockRejectedValue(new Error("temporary failure"));
   await click(buttons("Gợi ý từ dữ liệu dự án")[0]!);
   expect(row("method").textContent).toContain("Hủy xác nhận");
@@ -134,7 +155,7 @@ it("keeps read-only members from analyzing, editing, confirming or saving", asyn
 });
 it("requires an explicit discard action to close unsaved changes", async () => {
   await mount(); await open();
-  await click([...row("method").querySelectorAll('button')].find(button => button.textContent === "Xác nhận")!);
+  await click([...row("method").querySelectorAll('button')].find(button => button.textContent === "Xác nhận nội bộ")!);
   await click(buttons("Close")[0]!);
   expect(document.body.textContent).toContain("Bạn có thay đổi chưa lưu");
   await click(buttons("Tiếp tục chỉnh sửa")[0]!);
@@ -144,7 +165,7 @@ it("requires an explicit discard action to close unsaved changes", async () => {
 });
 it("clears drafts when project/account scope changes", async () => {
   await mount(); await open();
-  await click([...row("method").querySelectorAll('button')].find(button => button.textContent === "Xác nhận")!);
+  await click([...row("method").querySelectorAll('button')].find(button => button.textContent === "Xác nhận nội bộ")!);
   mocks.actor = "another-owner";
   await mount(true, "another-project");
   expect(document.querySelector('[role="dialog"]')).toBeNull();

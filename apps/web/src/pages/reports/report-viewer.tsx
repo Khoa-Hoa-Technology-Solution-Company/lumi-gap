@@ -5,6 +5,7 @@ import { Link, useParams, useNavigate } from "react-router-dom";
 import { Compass, Download, CheckCircle2, Sparkles, Loader2, XCircle, Star, Trash2, Bookmark as BookmarkIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { PageHeader } from "@/components/page-header";
 import { useReport } from "@/features/reports/hooks/use-reports";
@@ -601,15 +602,15 @@ function ReportRatingWidget({ reportId }: { reportId: string }) {
           </h4>
           <div className="divide-y divide-slate-100 dark:divide-zinc-800 max-h-[220px] overflow-y-auto pr-1 space-y-2.5">
             {allRatings.map((rating: any, index: number) => {
-              const userInit = rating.user?.fullName?.charAt(0) || "?";
+              const userInit = getUserInitials(rating.user?.fullName);
               const userName = rating.user?.fullName || "Anonymous";
               const isMyReview = rating.user?.id === currentUser?.id;
               return (
                 <div key={rating.id || index} className="pt-2.5 first:pt-0">
                   <div className="flex items-center justify-between mb-1">
                     <div className="flex items-center gap-1.5">
-                      <div className="w-5.5 h-5.5 rounded-full bg-blue-50 dark:bg-blue-900/30 border border-blue-100 dark:border-blue-800/40 flex items-center justify-center text-[9px] font-bold text-blue-700 dark:text-blue-400">
-                        {userInit}
+                      <div className="w-5.5 h-5.5 overflow-hidden rounded-full bg-blue-50 dark:bg-blue-900/30 border border-blue-100 dark:border-blue-800/40 flex items-center justify-center text-[9px] font-bold text-blue-700 dark:text-blue-400">
+                        <AvatarImage src={rating.user?.avatarUrl} fallback={userInit} />
                       </div>
                       <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 truncate max-w-[100px]" title={userName}>
                         {userName}

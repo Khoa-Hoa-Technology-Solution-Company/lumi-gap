@@ -318,7 +318,24 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
   const [error, setError] = useState("");
   const [confirm, setConfirm] = useState(false);
   const [showOnProfile, setShowOnProfile] = useState(true);
+  const [myParticipationOverride, setMyParticipationOverride] = useState<boolean | null>(null);
+  const myVisible = myParticipationOverride ?? (project.myPublicParticipation !== false);
   const archived = project.status === "ARCHIVED";
+
+  async function toggleMyParticipation() {
+    const next = !myVisible;
+    try {
+      await setParticipation.mutateAsync({ id: project._id, allowed: next });
+      setMyParticipationOverride(next);
+      toast.success(
+        next
+          ? (vi ? "Đã hiển thị lại tên bạn trên trang công khai dự án." : "Your name is now shown on this public project page.")
+          : (vi ? "Đã ẩn tên bạn khỏi trang công khai dự án." : "Your name is now hidden from this public project page."),
+      );
+    } catch (failure) {
+      toast.error(t(settingsSaveError(failure)));
+    }
+  }
   const writable = project.accessRole === "OWNER" && (!archived || isPublic(project.visibility));
   const publicDraft = isPublic(draft.visibility);
   const visibilityChoice = publicDraft ? draft.visibility : "PRIVATE";
@@ -460,7 +477,7 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
       </fieldset>
 
       {draft.visibility === "PUBLIC" && !archived && (
-        <ProjectPublicSettingsFields projectId={project._id} value={draft.publicSettings} canEdit={writable && !update.isPending}
+        <ProjectPublicSettingsFields projectId={project._id} projectKeywords={project.keywords} value={draft.publicSettings} canEdit={writable && !update.isPending}
           onChange={publicSettings => { setError(""); setDraft(current => ({ ...current, publicSettings })); }} />
       )}
       {publicDraft && isPublic(project.visibility) && (
@@ -471,6 +488,31 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
           <Link to="/profile?tab=portfolio" className="text-muted-foreground hover:text-foreground hover:underline">
             {vi ? "Quản lý hiển thị trên hồ sơ cá nhân" : "Manage display on your profile"}
           </Link>
+        </div>
+      )}
+      {isPublic(project.visibility) && project.accessRole && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/80 bg-muted/25 px-3.5 py-3">
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p className="text-sm font-medium text-foreground">
+              {vi ? "Hiển thị tên bạn trên trang công khai dự án" : "Show your name on this public project page"}
+            </p>
+            <p className="text-xs leading-5 text-muted-foreground">
+              {vi
+                ? "Khi hồ sơ học thuật ở chế độ Công khai, tên bạn mặc định xuất hiện trong danh sách nhóm nghiên cứu. Bạn có thể ẩn tên bất cứ lúc nào."
+                : "When your academic profile is public, your name appears in the project team by default. You can hide it anytime."}
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant={myVisible ? "outline" : "default"}
+            disabled={setParticipation.isPending}
+            onClick={() => void toggleMyParticipation()}
+          >
+            {myVisible
+              ? (vi ? "Ẩn tên tôi" : "Hide my name")
+              : (vi ? "Hiển thị lại tên tôi" : "Show my name")}
+          </Button>
         </div>
       )}
 

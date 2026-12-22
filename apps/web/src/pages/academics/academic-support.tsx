@@ -4,7 +4,7 @@ import { MentorIncomingInvitationCard } from "@/features/projects/components/men
 import { MentorshipHistorySection } from "@/features/projects/components/mentorship-history-section";
 import { mentorshipViewer } from "@/features/projects/utils/mentorship-viewer";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { AvatarImage } from "@/components/ui/user-avatar";
+import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import { academicProfileApi } from "@/features/academic-profile/api/academic-profile.api";
 import { SupervisorInvitationForm } from "@/features/projects/components/supervisor-invitation-form";
 import { mentorRoleLabelKeys } from "@trend/shared-types";
@@ -21,9 +21,9 @@ import { useI18n } from "@/i18n";
 import { useAcademicProfile } from "@/features/academic-profile/hooks/use-academic-profile";
 import { PositionVerificationPanel } from "@/features/academic-profile/components/position-verification-panel";
 import { MentorDiscoverySettings } from "@/features/projects/components/mentor-discovery-settings";
-import { resolveDiscoveryProfileStage } from "@trend/shared-types";
+import { isMentorDiscoveryPlaceholder, researchContextText } from "@trend/shared-types";
 import { MentoringScopeSummary } from "@/features/projects/components/mentoring-scope";
-import { DiscoveryProfilePrivacyHint, MentorDiscoveryProfile } from "@/features/projects/components/mentor-discovery-profile";
+import { DiscoveryProfilePrivacyHint, MentorDiscoveryProfile, mentorSupportLabels } from "@/features/projects/components/mentor-discovery-profile";
 import { academicSupportApi, type MentorshipItem, type MentorPreview, type AcademicSearch } from "@/features/projects/api/academic-support.api";
 import { MentoringPreferencesPanel, useMentoringPreferences, mentorshipError } from "@/features/projects/components/mentoring-preferences";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -52,12 +52,8 @@ import { useInvitationContent, InvitationAttachments, InvitationUpload } from "@
 import { MentorMatchEvidenceDialog } from "@/features/projects/components/mentor-match-evidence-dialog";
 import { MentorComparisonBar } from "@/features/projects/components/mentor-comparison-bar";
 import { MentorComparisonDialog } from "@/features/projects/components/mentor-comparison-dialog";
-import { ResearchNeedsPanel } from "@/features/projects/components/research-needs-panel";
 import { MentorDiscoveryToolbar } from "@/features/projects/components/mentor-discovery-toolbar";
-import { MentorCandidateCard } from "@/features/projects/components/mentor-candidate-card";
-import { ResearchClassificationFields } from "@/features/academic-profile/components/research-classification-fields";
-import { classificationInput } from "@/features/academic-profile/utils/research-classification";
-import { useProject, useUpdateProject } from "@/features/projects/hooks/use-projects";
+import { MentorCandidateCard, localizeTaxonomyLabel } from "@/features/projects/components/mentor-candidate-card";
 import {
   MentorCapacityOverviewCard,
   PendingInvitationCard,
@@ -79,12 +75,7 @@ function Pager({ meta, onPage }: { meta?: AcademicPageMeta; onPage: (page: numbe
     <span>{meta.page} / {meta.totalPages}</span><Button size="sm" variant="ghost" disabled={meta.page >= meta.totalPages} onClick={() => onPage(meta.page + 1)}>{t("Next")}</Button>
   </nav>;
 }
-function personInitials(name?: string) {
-  const clean = (name ?? "").replace(/\([^)]*\)/g, "").replace(/\b(TS|ThS|GS|PGS|Dr|Prof)\b\.?/gi, "").trim() || name || "";
-  const parts = clean.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) return `${parts[parts.length - 2]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toLocaleUpperCase("vi-VN");
-  return parts[0]?.slice(0, 2).toLocaleUpperCase("vi-VN") || "GV";
-}
+const personInitials = (name?: string) => getUserInitials(name);
 function mentorshipStatusTone(item: MentorshipItem): "emerald" | "amber" | "slate" {
   if (item.kind === "RELATIONSHIP") return item.status === "ACTIVE" ? "emerald" : "slate";
   if (item.status === "PENDING") return "amber";
@@ -233,7 +224,7 @@ export function AcademicSupportPage({ embedded = false }: { embedded?: boolean }
   });
   // Keep same-actor tab counts visually stable across incoming/outgoing/history transitions;
   // strictly clear when userId changes or authorization/fetch fails.
-  const stableCountsRef = useRef<{ userId?: string; counts?: { incoming: number; active: number } }>({});
+  const stableCountsRef = useRef<{ userId?: string; counts?: { incoming: number; active: number; outgoing?: number; outgoingNeedsReply?: number } }>({});
   if (mine.isError || stableCountsRef.current.userId !== userId) {
     stableCountsRef.current = { userId };
   }
@@ -304,6 +295,24 @@ export function AcademicSupportPage({ embedded = false }: { embedded?: boolean }
                 {tab === "incoming" ? navCounts.incoming : navCounts.active}
               </span>
             )}
+            {tab === "outgoing" && navCounts && (navCounts.outgoingNeedsReply || navCounts.outgoing) ? (
+              <span
+                className={
+                  navCounts.outgoingNeedsReply
+                    ? "academic-nav-count !bg-primary !text-primary-foreground"
+                    : "academic-nav-count"
+                }
+                title={
+                  navCounts.outgoingNeedsReply
+                    ? (language === "vi"
+                        ? `${navCounts.outgoingNeedsReply} đề nghị có tin nhắn mới từ nhóm`
+                        : `${navCounts.outgoingNeedsReply} proposal(s) with a new message from the team`)
+                    : undefined
+                }
+              >
+                {navCounts.outgoingNeedsReply || navCounts.outgoing}
+              </span>
+            ) : null}
           </button>
         );
       })}
@@ -353,7 +362,9 @@ export function AcademicSupportPage({ embedded = false }: { embedded?: boolean }
             <div className="team-opportunities" aria-busy={opportunities.isFetching}>{!opportunities.isError && opportunities.data?.items.map(p => <Opportunity key={p.id} preview={p} alreadyOffered={pendingOfferProjectIds.has(p.id)} onViewDossier={() => setDossierProjectId(p.id)} onOffer={() => { if (p.hasProspectiveAccessPolicy) setProposalState({ project: p }); else setOfferProject(p); }} />)}</div><Pager meta={opportunities.data?.meta} onPage={setOpportunityPage} />
           </>}</section> : view === "history" ? <MentorshipHistorySection lecturer={lecturer} /> : <section className="space-y-4" aria-label={t(tabLabels[view])}><div className="academic-section-heading"><div>{lecturer && !embedded && view === "incoming" && <p className="mb-1 text-xs font-medium text-muted-foreground">Lecturer Dashboard / Supervision Requests</p>}<h2>{lecturer && view === "incoming" ? (language === "vi" ? "Yêu cầu hướng dẫn mới" : t("Incoming Requests")) : t(tabLabels[view])}</h2>
             {lecturer && <p>{t(view === "incoming" ? "Review the team's request before accepting a mentoring role." : view === "active" ? "Open a team to review its research and provide guidance." : view === "outgoing" ? "Follow the offers you have sent. Teams decide whether to accept." : "Review previous requests and completed mentorships.")}</p>}</div></div>
-            {lecturer && view === "outgoing" && <MyMentorshipApplications />}
+            {lecturer && view === "outgoing" && (
+              <MyMentorshipApplications hideHeading hideWhenEmpty={Boolean(mine.data?.requests.length || mine.isLoading)} />
+            )}
             {mine.isLoading ? (
               <div role="status" aria-label={t("Loading…")} className="space-y-3">
                 <Skeleton className="h-32 w-full rounded-xl" />
@@ -619,7 +630,7 @@ function ConsentComposerInner({ project, mentor, suggestion = false, onClose, pl
       <div className="rounded-xl border border-border/80 bg-muted/20 p-3.5 space-y-2.5">
         <div className="flex items-start gap-3">
           <div className="mentor-composer-recipient-avatar shrink-0" aria-hidden="true">
-            <AvatarImage src={mentor.avatarUrl} fallback={mentor.fullName?.slice(0, 2).toUpperCase() || "?"} />
+            <AvatarImage src={mentor.avatarUrl} fallback={getUserInitials(mentor.fullName)} />
           </div>
           <div className="min-w-0 flex-1 space-y-0.5">
             {invitation && <p className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5"><GraduationCap size={14} aria-hidden="true" /><span>Giảng viên đã chọn</span></p>}
@@ -852,9 +863,18 @@ export function MentorshipList({
   const responseLock = useRef(false);
 
   const acceptRequest = action?.kind === "accept" && action.item.kind === "REQUEST" ? action.item : undefined;
+  const endRelationship = action?.kind === "end" && action.item.kind === "RELATIONSHIP" ? action.item : undefined;
   const details = useQuery({
     queryKey: ["academic-support", userId, "invitation-detail", acceptRequest?.projectId, acceptRequest?.id],
     queryFn: () => academicSupportApi.requestDetail(acceptRequest!.projectId, acceptRequest!.id), enabled: Boolean(action?.open && acceptRequest), retry: false, staleTime: 0, refetchOnWindowFocus: false
+  });
+  const endImpact = useQuery({
+    queryKey: ["project", endRelationship?.projectId, "mentorship-impact", endRelationship?.id],
+    queryFn: () => projectsApi.mentorshipEndImpact(endRelationship!.projectId, endRelationship!.id),
+    enabled: Boolean(action?.open && endRelationship && typeof projectsApi.mentorshipEndImpact === "function"),
+    retry: false,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
   });
   const reviewedItem = acceptRequest && details.data ? details.data : action?.item;
   const canConfirm = Boolean(
@@ -1077,8 +1097,8 @@ export function MentorshipList({
                 )}
                 {item.status === "ACTIVE" && onManageAccess && (
                   <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs font-medium" onClick={() => onManageAccess(item.mentorUser._id)}>
-                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                    {t("Manage sharing")}
+                    <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                    {isVi ? "Tài liệu đã chia sẻ" : "Shared documents"}
                   </Button>
                 )}
                 <Button size="sm" variant="ghost" className="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground" asChild>
@@ -1196,8 +1216,8 @@ export function MentorshipList({
       <li key={`${item.kind}-${item.id}`} className="mentorship-history-card">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-1 items-start gap-3">
-            <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border text-xs font-bold ${avatarTint}`} aria-hidden="true">
-              {personInitials(primaryTitle)}
+            <div className={`flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border text-xs font-bold ${avatarTint}`} aria-hidden="true">
+              <AvatarImage src={isMentorSide ? (item.kind === "REQUEST" ? item.dossier?.team.representative?.avatarUrl : undefined) : item.mentorUser.avatarUrl} fallback={personInitials(primaryTitle)} />
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -1358,6 +1378,10 @@ export function MentorshipList({
               </div>
             ) : null}
 
+            {(item.status === "PENDING" || Boolean(item.clarificationCount) || Boolean(item.latestClarificationMessage)) ? (
+              <InvitationConversationShortcut item={item} onOpen={() => openConversation(item)} />
+            ) : null}
+
             {item.closeReason === "MENTOR_POSITION_FILLED" ? (
               <p className="text-xs text-muted-foreground">{t("The mentor position has been filled.")}</p>
             ) : null}
@@ -1372,7 +1396,49 @@ export function MentorshipList({
       </li>
     );
   })}</ul>}
-    <Dialog open={action?.open ?? false} onOpenChange={open => { if (!open && !response.isPending) closeAction(); }}><DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl" data-no-i18n><DialogHeader><DialogTitle>{action?.kind === "request-info" ? "Yêu cầu bổ sung thông tin (Request More Info)" : t(action?.kind === "accept" ? "Accept mentorship" : action?.kind === "decline" ? "Decline mentorship" : action?.kind === "end" ? "End mentorship" : "Cancel mentorship request")}</DialogTitle><DialogDescription>{action?.kind === "request-info" ? "Giảng viên có thể yêu cầu sinh viên làm rõ Abstract, phương pháp hoặc phạm vi đề tài trước khi quyết định. Lời mời vẫn giữ trạng thái Pending." : t(action?.kind === "end" ? "Mentor access will end immediately. Previous guidance remains in project history." : "Mentorship remains separate from formal academic review.")}</DialogDescription></DialogHeader>
+    <Dialog open={action?.open ?? false} onOpenChange={open => { if (!open && !response.isPending) closeAction(); }}><DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg" data-no-i18n><DialogHeader><DialogTitle>{action?.kind === "request-info" ? "Yêu cầu bổ sung thông tin (Request More Info)" : action?.kind === "end" && action.item.mentorUser?.fullName ? (isVi ? `Kết thúc hướng dẫn với ${action.item.mentorUser.fullName}` : `End mentorship with ${action.item.mentorUser.fullName}`) : t(action?.kind === "accept" ? "Accept mentorship" : action?.kind === "decline" ? "Decline mentorship" : action?.kind === "end" ? "End mentorship" : "Cancel mentorship request")}</DialogTitle><DialogDescription>{action?.kind === "request-info" ? "Giảng viên có thể yêu cầu sinh viên làm rõ Abstract, phương pháp hoặc phạm vi đề tài trước khi quyết định. Lời mời vẫn giữ trạng thái Pending." : action?.kind === "end" ? (isVi ? "Giảng viên sẽ ngừng quyền truy cập dự án này. Toàn bộ đóng góp học thuật (CRediT), góp ý đã nộp và lịch sử hướng dẫn vẫn được giữ nguyên." : "This lecturer will lose access to the project workspace. All recorded academic contributions (CRediT), submitted feedback, and mentoring history are preserved.") : t("Mentorship remains separate from formal academic review.")}</DialogDescription></DialogHeader>
+      {action?.kind === "end" && (
+        <div
+          className="rounded-lg border border-border/80 bg-muted/25 divide-y divide-border/60 text-xs"
+          role="region"
+          aria-label={isVi ? "Tóm tắt thay đổi khi kết thúc hướng dẫn" : "Mentorship offboarding summary"}
+        >
+          {endImpact.isLoading ? (
+            <div className="px-3.5 py-2.5 text-muted-foreground">
+              {isVi ? "Đang kiểm tra các mục đang chờ xử lý…" : "Checking pending items…"}
+            </div>
+          ) : (
+            <>
+              {endImpact.data && endImpact.data.pendingReviewRequests > 0 && (
+                <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                  <span className="text-foreground">{isVi ? "Yêu cầu góp ý bản thảo đang chờ sẽ bị hủy" : "Pending manuscript review requests cancelled"}</span>
+                  <span className="font-semibold tabular-nums text-amber-700 dark:text-amber-400">{endImpact.data.pendingReviewRequests}</span>
+                </div>
+              )}
+              {endImpact.data && endImpact.data.unrespondedProgressReports > 0 && (
+                <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                  <span className="text-foreground">{isVi ? "Báo cáo tiến độ chưa phản hồi" : "Unresponded progress reports"}</span>
+                  <span className="font-semibold tabular-nums text-foreground">{endImpact.data.unrespondedProgressReports}</span>
+                </div>
+              )}
+              {endImpact.data && endImpact.data.activeSharesCount > 0 && (
+                <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                  <span className="text-foreground">{isVi ? "Tài liệu đang chia sẻ sẽ ngừng chia sẻ" : "Shared documents revoked"}</span>
+                  <span className="font-semibold tabular-nums text-foreground">{endImpact.data.activeSharesCount}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <span className="text-muted-foreground">{isVi ? "Quyền truy cập dự án & trao đổi" : "Project workspace & chat access"}</span>
+                <span className="font-medium text-foreground">{isVi ? "Ngừng ngay" : "Revoked immediately"}</span>
+              </div>
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <span className="text-muted-foreground">{isVi ? "Đóng góp (CRediT), góp ý & lịch sử" : "CRediT contributions, feedback & history"}</span>
+                <span className="font-medium text-foreground">{isVi ? "Giữ nguyên" : "Preserved"}</span>
+              </div>
+            </>
+          )}
+        </div>
+      )}
       {action?.kind === "accept" && reviewedItem && <>
         {acceptRequest && details.isFetching && <p role="status" className="text-sm text-muted-foreground">{t("Checking the latest invitation…")}</p>}
         {acceptRequest && details.isError && <div role="alert" className="space-y-2 text-sm"><p>{t("Could not verify the current invitation. Your note is kept.")}</p><Button variant="outline" size="sm" onClick={() => void details.refetch()}>{t("Reload invitation")}</Button></div>}
@@ -1388,7 +1454,11 @@ export function MentorshipList({
         )}
         {reviewedItem.kind === "REQUEST" && <>{reviewedItem.message && <div><p className="text-xs font-medium text-muted-foreground">{t(reviewedItem.direction === "PROJECT_TO_LECTURER" ? "Guidance requested" : "Message")}</p><p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6">{reviewedItem.message}</p></div>}<InvitationAttachments attachments={reviewedItem.attachments ?? []} /></>}<MentorInvitationAccessNotice /><MentorPolicySummary policy={reviewedItem.accessPolicy} />
       </>}
-      <label className="space-y-1.5 text-sm"><span>{action?.kind === "request-info" ? "Nội dung cần sinh viên làm rõ (ít nhất 5 ký tự) *" : t("Optional note")}</span><textarea aria-label={t("Note")} className="min-h-20 w-full rounded-md border bg-background p-3 text-sm" value={note} maxLength={1000} disabled={response.isPending} placeholder={action?.kind === "request-info" ? "Ví dụ: Nhờ nhóm làm rõ thêm Research Abstract, cỡ mẫu hoặc phương pháp đánh giá..." : undefined} onChange={e => setNote(e.target.value)} /></label>{response.error && <p role="alert" className="text-sm text-destructive">{t(mentorshipError(response.error))}</p>}<Button disabled={response.isPending || !canConfirm} onClick={confirm}>{t("Confirm")}</Button>
+      <label className="space-y-1.5 text-sm"><span className="font-medium text-foreground">{action?.kind === "request-info" ? "Nội dung cần sinh viên làm rõ (ít nhất 5 ký tự) *" : action?.kind === "end" ? (isVi ? "Lý do (tùy chọn)" : "Reason (optional)") : t("Optional note")}</span><textarea aria-label={t("Note")} className="min-h-[76px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1" value={note} maxLength={1000} disabled={response.isPending} placeholder={action?.kind === "request-info" ? "Ví dụ: Nhờ nhóm làm rõ thêm Research Abstract, cỡ mẫu hoặc phương pháp đánh giá..." : action?.kind === "end" ? (isVi ? "VD: Hoàn tất giai đoạn tư vấn hoặc đổi hướng đề tài" : "e.g. Completed the advising phase or shifted research direction") : undefined} onChange={e => setNote(e.target.value)} /></label>{response.error && <p role="alert" className="text-sm text-destructive">{t(mentorshipError(response.error))}</p>}
+      <div className="flex items-center justify-end gap-2 pt-1">
+        <Button type="button" variant="outline" size="sm" disabled={response.isPending} onClick={closeAction}>{t("Cancel")}</Button>
+        <Button type="button" variant={action?.kind === "end" || action?.kind === "decline" ? "destructive" : "default"} size="sm" disabled={response.isPending || !canConfirm} onClick={confirm}>{action?.kind === "end" ? t("End mentorship") : t("Confirm")}</Button>
+      </div>
     </DialogContent></Dialog>
     {preview?.kind === "REQUEST" && <MentorshipInvitationViewer projectId={preview.projectId} requestId={preview.id} initialTab={previewTab} currentProjectId={currentProjectId} onClose={() => setPreview(undefined)} />}
     <WithdrawInvitationDialog
@@ -1400,6 +1470,17 @@ export function MentorshipList({
   </>;
 }
 const DEFAULT_MENTOR_FILTERS: AcademicSearch = { availability: "accepting" };
+
+function uniqueMentorSummaryLabels(labels: Array<string | null | undefined>) {
+  const key = (label: string) => label.normalize("NFC").toLowerCase();
+  const seen = new Set<string>();
+  return labels.flatMap(label => {
+    const clean = label?.trim().replace(/\s+/g, " ");
+    if (!clean || seen.has(key(clean))) return [];
+    seen.add(key(clean));
+    return [clean];
+  });
+}
 
 function MentorSearch({
   project,
@@ -1435,6 +1516,7 @@ function MentorSearch({
     [shortlistCandidates],
   );
   const shortlistFull = shortlistCandidates.length >= 4;
+  const showShortlist = canInvite && shortlistCandidates.length > 0;
   const { t, language } = useI18n(), isVi = language === "vi", [filters, setFilters] = useState<AcademicSearch>(DEFAULT_MENTOR_FILTERS), deferred = useDebouncedValue(filters, 300), [page, setPage] = useState(1), [selected, setSelected] = useState<AvailableMentor>();
   const [inviteDraftMessage, setInviteDraftMessage] = useState<string | undefined>();
   const [pageSize, setPageSize] = useState(6);
@@ -1446,12 +1528,8 @@ function MentorSearch({
   const showPage = (next: number) => { setPage(next); resultsHeading.current?.scrollIntoView?.({ block: "start" }); };
   const [showFilters, setShowFilters] = useState(false);
   const [editingPreferences, setEditingPreferences] = useState(false);
-  const [editingTopics, setEditingTopics] = useState(false);
-  const [topicDraft, setTopicDraft] = useState(() => classificationInput(project.researchClassification));
   const taxonomy = useQuery({ queryKey: ["onboarding-options"], queryFn: () => authApi.academicOnboardingOptions() });
   const userId = useAuthStore(s => s.user?.id);
-  const projectDetail = useProject(project.id);
-  const updateProject = useUpdateProject(project.id);
   const settings = useQuery({ queryKey: ["academic-support", userId, "discovery-settings", project.id], queryFn: () => academicSupportApi.settings(project.id), enabled: canInvite });
   const ownAcademicProfile = useAcademicProfile(Boolean(userId), { refetchOnWindowFocus: "always" });
   const ownProfilePrivate = !ownAcademicProfile.isError && ownAcademicProfile.data?.profileVisibility === "PRIVATE";
@@ -1463,16 +1541,30 @@ function MentorSearch({
   const preferences = settings.data ?? project;
   const terms = useMemo(() => [...new Set([...preferences.researchAreas, ...preferences.expertise])], [preferences.researchAreas, preferences.expertise]);
   const search = useQuery({ queryKey: ["academic-support", userId, "mentor-search", project.id, deferred, page, pageSize], queryFn: () => academicSupportApi.mentors(project.id, { ...deferred, page, pageSize }), placeholderData: keepPreviousData, staleTime: 0, refetchOnWindowFocus: true });
-  const displayedProjectClassification = projectDetail.data?.researchClassification;
-  const displayedProjectResearchLabels = [...new Set([
-    projectDetail.data?.researchField,
-    ...(projectDetail.data?.researchAreas ?? []),
-    ...(projectDetail.data?.keywords ?? []),
-    ...(displayedProjectClassification?.nodes.filter(node => ["field", "subfield", "topic"].includes(node.level)).map(node => node.name) ?? []),
-  ].filter((item): item is string => Boolean(item?.trim())))];
-  useEffect(() => {
-    if (!editingTopics) setTopicDraft(classificationInput(projectDetail.data?.researchClassification ?? project.researchClassification));
-  }, [project.id, project.researchClassification, projectDetail.data?.researchClassification, projectDetail.data?.version, editingTopics]);
+  // Owner settings also contain the private project classification. A null shared value means none.
+  const classification = settings.data ? settings.data.sharedResearchClassification : project.researchClassification;
+  const profile = settings.data?.mentorshipProfile ?? preferences;
+  const introduction = researchContextText(preferences.summary);
+  const profileFields = uniqueMentorSummaryLabels([
+    preferences.researchField,
+    ...preferences.researchAreas,
+    ...(classification?.nodes
+      .filter(node => classification.nodeIds?.includes(node.id))
+      .map(node => (isVi ? node.labelVi || node.name : node.name)) ?? []),
+  ]);
+  const fallbackProjectFields = uniqueMentorSummaryLabels([
+    project.researchField,
+    ...(project.researchAreas ?? []),
+    ...(settings.data?.researchField ? [settings.data.researchField] : []),
+    ...(settings.data?.researchAreas ?? []),
+  ]);
+  const confirmedNeeds = settings.data?.mentorshipProfile?.researchSupportNeeds?.filter(
+    need => need.status === "CONFIRMED" && need.sharedWithMentors === true,
+  ) ?? preferences.sharedNeeds ?? [];
+  const supportLabels = mentorSupportLabels({
+    supportTypes: preferences.supportTypes, sharedNeeds: confirmedNeeds,
+    mentoringNeeds: preferences.mentoringNeeds, supportUndecided: profile.supportUndecided, ongoingSupport: profile.ongoingSupport,
+  }, isVi, true);
   const lastPage = Math.max(1, search.data?.meta.totalPages ?? 1);
   const correctingPage = search.data?.meta.page === page && page > lastPage;
   useEffect(() => { if (correctingPage) setPage(lastPage); }, [correctingPage, lastPage]);
@@ -1502,24 +1594,6 @@ function MentorSearch({
   const hasSearchOrSecondaryFilters = Boolean(filters.q?.trim() || secondaryFilterCount);
   const filtered = Boolean(hasSearchOrSecondaryFilters || showingAllEligible);
   const clear = () => { setFilters(DEFAULT_MENTOR_FILTERS); setPage(1); };
-  const saveProjectTopics = async () => {
-    const current = projectDetail.data;
-    if (current?.version === undefined) {
-      toast.error(isVi ? "Tải lại phiên bản dự án trước khi lưu chủ đề." : "Reload the project version before saving topics.");
-      await projectDetail.refetch();
-      return;
-    }
-    try {
-      await updateProject.mutateAsync({ researchClassification: classificationInput(topicDraft), expectedVersion: current.version });
-      setEditingTopics(false);
-      setPage(1);
-      await search.refetch();
-      toast.success(isVi ? "Đã cập nhật chủ đề của dự án." : "Project topics updated.");
-    } catch (error) {
-      toast.error(mentorshipError(error));
-    }
-  };
-
   // Accumulate seen lecturer facets across searches so selecting a filter does not shrink available options.
   const [knownFacets, setKnownFacets] = useState<{
     areas: string[];
@@ -1576,7 +1650,7 @@ function MentorSearch({
   const projectTopicSet = new Set(terms.map(item => item.trim().toLowerCase()).filter(Boolean));
   const projectAreas = areaOptions.filter(a => projectTopicSet.has(a.toLowerCase()));
   const otherAreas = areaOptions.filter(a => !projectTopicSet.has(a.toLowerCase()));
-  const sharedNodes = settings.data?.sharedResearchClassification?.nodes ?? project.researchClassification?.nodes ?? [];
+  const sharedNodes = classification?.nodes ?? [];
   const topicOptions = [...new Set([...sharedNodes.filter(node => node.level === "topic").map(node => node.name), ...knownFacets.interests])];
   const specializationOptions = [...new Set([...sharedNodes.filter(node => node.level === "subfield").map(node => node.name), ...knownFacets.specializations])];
   const isSeeking = preferences.discovery === "SEEKING_MENTOR";
@@ -1626,46 +1700,20 @@ function MentorSearch({
     {settings.isError && <p role="alert" className="text-sm text-destructive mb-3">{t("Could not load mentor discovery settings.")}</p>}
 
     <div className="mentor-discovery-layout">
-      {/* Primary Discovery Column: Search + Recommended Lecturers immediately above the fold */}
+      {/* Search remains the first action; taxonomy context can refine suggestions without blocking manual search. */}
+      <MentorDiscoveryToolbar
+        projectId={project.id}
+        filters={filters}
+        showAdvanced={showFilters}
+        onToggleAdvanced={() => setShowFilters(value => !value)}
+        onChangeFilter={change}
+        onClearFilters={clear}
+        projectAreas={projectAreas}
+        otherAreas={otherAreas}
+        knownFacets={{ ...knownFacets, interests: topicOptions, specializations: specializationOptions }}
+      />
+
       <div className="mentor-discovery-main space-y-4">
-        {/* Search remains the first action; taxonomy context can refine suggestions without blocking manual search. */}
-        <MentorDiscoveryToolbar
-          projectId={project.id}
-          filters={filters}
-          showAdvanced={showFilters}
-          onToggleAdvanced={() => setShowFilters(value => !value)}
-          onChangeFilter={change}
-          onClearFilters={clear}
-          projectAreas={projectAreas}
-          otherAreas={otherAreas}
-          knownFacets={{ ...knownFacets, interests: topicOptions, specializations: specializationOptions }}
-        />
-
-        <section className="space-y-3 rounded-xl border border-border bg-muted/20 p-4" aria-label={isVi ? "Chủ đề nghiên cứu của dự án" : "Project research topics"}>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-foreground">{isVi ? "Chủ đề và lĩnh vực của dự án" : "Project topics and fields"}</h3>
-              <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">
-                {isVi ? "Gợi ý đối chiếu lĩnh vực, chủ đề taxonomy và từ khóa ánh xạ duy nhất. Từ khóa tùy chỉnh hoặc mơ hồ không tự tạo chuyên môn trùng khớp." : "Suggestions compare fields, selected taxonomy topics, and uniquely mapped keywords. Custom or ambiguous keywords do not create a topic match."}
-              </p>
-            </div>
-            {canInvite && !editingTopics && <Button type="button" variant="outline" size="sm" disabled={projectDetail.isLoading || projectDetail.isError} onClick={() => setEditingTopics(true)}>{isVi ? "Chỉnh sửa chủ đề" : "Edit topics"}</Button>}
-          </div>
-          {!editingTopics && projectDetail.isLoading && <p role="status" className="text-xs text-muted-foreground">{isVi ? "Đang tải lĩnh vực và chủ đề dự án…" : "Loading project fields and topics…"}</p>}
-          {!editingTopics && projectDetail.isError && <p role="alert" className="text-xs text-destructive">{isVi ? "Không tải được lĩnh vực và chủ đề đang dùng của dự án." : "Could not load the project's current fields and topics."} <Button type="button" variant="link" size="sm" onClick={() => void projectDetail.refetch()}>{isVi ? "Thử lại" : "Retry"}</Button></p>}
-          {!editingTopics && !projectDetail.isLoading && !projectDetail.isError && (displayedProjectResearchLabels.length
-            ? <div className="flex flex-wrap gap-1.5">{displayedProjectResearchLabels.map(label => <Badge key={label} variant="secondary" className="font-normal">{label}</Badge>)}</div>
-            : <p className="text-xs text-muted-foreground">{isVi ? "Chưa có lĩnh vực hoặc chủ đề taxonomy được chọn. Có thể tìm giảng viên theo tên hoặc cập nhật chủ đề tại đây." : "No project field or taxonomy topic is selected. Search lecturers by name or add topics here."}</p>)}
-          {editingTopics && <>
-            {projectDetail.isLoading ? <p role="status" className="text-sm text-muted-foreground">{isVi ? "Đang tải dự án…" : "Loading project…"}</p> : <ResearchClassificationFields mode="mentor-topics" value={topicDraft} onChange={setTopicDraft} />}
-            {projectDetail.isError && <p role="alert" className="text-sm text-destructive">{isVi ? "Không tải được phiên bản dự án để chỉnh sửa." : "Could not load the project version for editing."}</p>}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" size="sm" disabled={updateProject.isPending} onClick={() => setEditingTopics(false)}>{isVi ? "Hủy" : "Cancel"}</Button>
-              <Button type="button" size="sm" disabled={projectDetail.isLoading || projectDetail.isError || updateProject.isPending} onClick={() => void saveProjectTopics()}>{isVi ? "Lưu chủ đề" : "Save topics"}</Button>
-            </div>
-          </>}
-        </section>
-
         <div className="mentor-results-heading" ref={resultsHeading}>
           <div className="flex flex-wrap items-center justify-between gap-2 w-full">
             <div className="flex items-center gap-2 min-w-0">
@@ -1757,22 +1805,16 @@ function MentorSearch({
               <h4 className="text-base font-semibold text-foreground">
                 {hasSearchOrSecondaryFilters
                   ? t("No available Mentors match these filters.")
-                  : !showingAllEligible
-                    ? (isVi ? "Hiện chưa có giảng viên nào đang nhận lời mời mới." : "No lecturers are accepting new invitations right now.")
-                    : !filtered
-                      ? (isVi ? "Chưa tìm thấy giảng viên khớp chủ đề hoặc lĩnh vực của dự án." : "No lecturers match the project's topics or fields yet.")
-                      : t("No lecturers are available right now.")}
+                  : showingAllEligible
+                    ? t("No lecturers are available right now.")
+                    : (isVi ? "Chưa tìm thấy giảng viên phù hợp đang nhận lời mời." : "No matching lecturers are accepting invitations right now.")}
               </h4>
               <p className="max-w-md text-sm leading-6 text-muted-foreground">
                 {hasSearchOrSecondaryFilters
                   ? t("Try a broader search or remove a filter.")
-                  : !showingAllEligible
-                    ? (isVi
-                      ? "Bạn có thể xem tất cả giảng viên đủ điều kiện công khai để tham khảo, bao gồm cả người đã đủ chỉ tiêu."
-                      : "You can switch to all publicly eligible lecturers for reference, including those who have reached capacity.")
-                    : !filtered
-                      ? (isVi ? "Bổ sung chủ đề taxonomy cho dự án hoặc dùng ô tìm kiếm để tìm theo tên giảng viên." : "Add taxonomy topics to the project or use search to find lecturers by name.")
-                      : t("Lecturers appear here when they are verified and accepting new teams.")}
+                  : showingAllEligible
+                    ? t("Lecturers appear here when they are verified and accepting new teams.")
+                    : (isVi ? "Tìm theo tên hoặc xem tất cả giảng viên đủ điều kiện, kể cả người đã đủ chỉ tiêu." : "Search by name or view all eligible lecturers, including those at capacity.")}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {!showingAllEligible && (
@@ -1794,40 +1836,77 @@ function MentorSearch({
         />
       </div>
 
-      {/* Sticky Right Context Rail: Group Research Needs Compass + Saved Shortlist */}
-      <aside className="mentor-discovery-rail space-y-4" aria-label={isVi ? "La bàn nhu cầu nghiên cứu" : "Research needs context"}>
-        <ResearchNeedsPanel
-          projectId={project.id}
-          canManage={canInvite}
-          isSeeking={isSeeking}
-          discoveryMode={preferences.discovery}
-          profileSummary={<section className="space-y-3 border-b border-border pb-3" aria-label={isVi ? "Hồ sơ tìm cố vấn" : "Mentor discovery profile"}>
-            <div>
-              <h3 className="text-sm font-semibold">{isVi ? "Hồ sơ tìm cố vấn" : "Mentor discovery profile"}</h3>
-              <p className="text-xs text-muted-foreground">{isSeeking ? (isVi ? "Đang mở tìm cố vấn" : "Open to lecturer proposals") : (isVi ? "Chỉ mời trực tiếp" : "Direct invitations only")}</p>
+      <div className="mentor-discovery-rail">
+        <section className="mentor-discovery-summary" aria-label={t("Mentoring Settings")}>
+          <header className="mentor-discovery-summary-header">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+              <h3 className="text-sm font-semibold text-foreground">{isVi ? "Hồ sơ tìm cố vấn" : "Mentor discovery profile"}</h3>
+              <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span className="mentor-discovery-summary-dot" data-seeking={isSeeking} aria-hidden="true" />
+                {t(isSeeking ? "Open to lecturer proposals" : "Direct invitations only")}
+              </span>
             </div>
-            <MentorDiscoveryProfile compact profile={{
-              ...preferences,
-              discoveryTitle: settings.data?.mentorshipProfile?.discoveryTitle ?? preferences.discoveryTitle,
-              guidedResearchStage: settings.data ? resolveDiscoveryProfileStage(settings.data.projectResearchStage, settings.data.mentorshipProfile?.guidedResearchStage) : preferences.guidedResearchStage,
-              researchClassification: settings.data?.sharedResearchClassification ?? undefined,
-              sharedNeeds: settings.data?.mentorshipProfile?.researchSupportNeeds?.filter(need => need.status === "CONFIRMED" && need.sharedWithMentors === true) ?? preferences.sharedNeeds,
-            }} />
-            <div className="flex flex-wrap gap-2">
-              {onOpenDossier && <Button type="button" variant="outline" size="sm" onClick={onOpenDossier}>{isVi ? "Xem hồ sơ" : "View profile"}</Button>}
-              {canInvite && <Button type="button" variant="ghost" size="sm" onClick={openSettingsPanel}>{isVi ? "Chỉnh sửa" : "Edit"}</Button>}
+          </header>
+          {introduction && !isMentorDiscoveryPlaceholder(introduction) && <p className="line-clamp-2 text-sm leading-6 text-foreground [overflow-wrap:anywhere]">
+            {profile.discoveryTitle && profile.discoveryTitle !== project.title && <strong>{profile.discoveryTitle} · </strong>}{introduction}
+          </p>}
+          <div className="mentor-discovery-summary-grid">
+            <div className="mentor-discovery-summary-item">
+              <div className="mentor-discovery-summary-item-heading">
+                <h4>{t("What the team needs help with")}</h4>
+              </div>
+              {supportLabels.length > 0 ? (
+                <ul className="list-disc space-y-1 pl-4 text-sm leading-5 text-foreground marker:text-muted-foreground [overflow-wrap:anywhere]">
+                  {supportLabels.slice(0, onOpenDossier ? 3 : undefined).map(label => <li key={label}><span className={onOpenDossier ? "line-clamp-2" : undefined}>{label}</span></li>)}
+                </ul>
+              ) : <p className="text-sm text-muted-foreground">{t("No specific support needs selected.")}</p>}
+              {supportLabels.length > 3 && onOpenDossier && <Button type="button" variant="link" size="sm" className="h-auto px-0" onClick={onOpenDossier}>
+                {isVi ? `Xem cả ${supportLabels.length} nhu cầu` : `View all ${supportLabels.length} needs`}
+              </Button>}
             </div>
-            {ownProfilePrivate && <DiscoveryProfilePrivacyHint />}
-          </section>}
-          onNeedsSaved={() => {
-            setComparedMentors([]);
-            setCompareOpen(false);
-            setEvidenceMentor(undefined);
-          }}
-        />
-        {canInvite && shortlistCandidates.length > 0 && (
+            <div className="mentor-discovery-summary-item">
+              <div className="mentor-discovery-summary-item-heading">
+                <h4>{isVi ? "Lĩnh vực và chủ đề chia sẻ" : "Shared fields and topics"}</h4>
+              </div>
+              {profileFields.length ? (
+                <ul className="flex flex-wrap gap-1.5">
+                  {profileFields.map(label => <li key={label} className="min-w-0 max-w-full">
+                    <Badge variant="secondary" className="max-w-full whitespace-normal font-normal [overflow-wrap:anywhere]">{label}</Badge>
+                  </li>)}
+                </ul>
+              ) : fallbackProjectFields.length ? (
+                <div className="space-y-1.5">
+                  <p className="text-xs text-muted-foreground">
+                    {isVi
+                      ? "Chưa chọn chủ đề chia sẻ riêng · Đang gợi ý nội bộ theo lĩnh vực dự án:"
+                      : "No separate shared topics · Suggesting internally from project fields:"}
+                  </p>
+                  <ul className="flex flex-wrap gap-1.5">
+                    {fallbackProjectFields.map(label => <li key={label} className="min-w-0 max-w-full">
+                      <Badge variant="outline" className="max-w-full whitespace-normal font-normal [overflow-wrap:anywhere]">{localizeTaxonomyLabel(label, isVi)}</Badge>
+                    </li>)}
+                  </ul>
+                </div>
+              ) : <p className="text-sm text-muted-foreground">{isVi ? "Chưa chọn chủ đề để chia sẻ." : "No topics selected for sharing."}</p>}
+              {profile.sharedCollaboration && <p className="text-sm leading-5 [overflow-wrap:anywhere]">
+                <span className="text-muted-foreground">{isVi ? "Mong muốn hợp tác" : "Collaboration preferences"}</span> · {profile.sharedCollaboration}
+              </p>}
+            </div>
+          </div>
+          {ownProfilePrivate && <DiscoveryProfilePrivacyHint />}
+          <div className="mentor-discovery-summary-actions">
+            {onOpenDossier && <Button type="button" variant="ghost" size="sm" onClick={onOpenDossier}>
+              {isVi ? "Xem như giảng viên" : "View as lecturer"}
+            </Button>}
+            {canInvite && <Button type="button" variant="outline" size="sm" aria-label={t("Edit mentoring settings")} onClick={openSettingsPanel}>
+              {isVi ? "Chỉnh sửa" : "Edit"}
+            </Button>}
+          </div>
+        </section>
+
+        {showShortlist && (
+        <aside aria-label={isVi ? "Giảng viên đã lưu" : "Saved lecturers"}>
           <section
-            aria-label={isVi ? "Giảng viên đã lưu" : "Saved lecturers"}
             className="rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 shadow-xs space-y-3"
           >
             <div className="flex items-center justify-between gap-2">
@@ -1922,8 +2001,9 @@ function MentorSearch({
               })}
             </ul>
           </section>
+        </aside>
         )}
-      </aside>
+      </div>
     </div>
 
     {evidenceMentor && (
@@ -1951,8 +2031,45 @@ function MentorSearch({
     )}
     {existingRequestId && <MentorshipInvitationViewer projectId={project.id} requestId={existingRequestId} currentProjectId={project.id} onClose={() => setExistingRequestId(undefined)} />}
     {selected && (canInvite ? <SupervisorInvitationForm project={project} mentor={selected} initialMessage={inviteDraftMessage} onClose={() => { setSelected(undefined); setInviteDraftMessage(undefined); }} /> : <SuggestMentorDialog project={project} mentor={selected} onClose={() => { setSelected(undefined); setInviteDraftMessage(undefined); }} onSubmitted={name => onSuggestionSubmitted?.(name)} />)}
-    <Dialog open={editingPreferences} onOpenChange={async open => { if (open || await canLeaveWorkspace()) setEditingPreferences(open); }}><DialogContent className="mentor-preferences-dialog max-h-[88dvh] overflow-y-auto sm:max-w-2xl" data-no-i18n><DialogHeader className="pr-6 text-left"><DialogTitle>{t("Mentoring Settings")}</DialogTitle><DialogDescription>{isVi ? "Tạo hồ sơ từ ý tưởng và những việc nhóm muốn được hỗ trợ." : "Build your profile from your idea and the support your team wants."}</DialogDescription></DialogHeader>{editingPreferences && <MentorDiscoverySettings projectId={project.id} onDone={() => setEditingPreferences(false)} />}</DialogContent></Dialog>
+    <UnifiedMentorSettingsDialog
+      open={editingPreferences}
+      projectId={project.id}
+      canManage={canInvite}
+      onOpenChange={setEditingPreferences}
+      onDone={() => setEditingPreferences(false)}
+      onNeedsSaved={() => {
+        setComparedMentors([]);
+        setCompareOpen(false);
+        setEvidenceMentor(undefined);
+      }}
+    />
   </section>;
+}
+
+function UnifiedMentorSettingsDialog({
+  open, projectId, canManage, onOpenChange, onDone, onNeedsSaved,
+}: {
+  open: boolean;
+  projectId: string;
+  canManage: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDone: (findMentors?: boolean) => void;
+  onNeedsSaved?: () => void;
+}) {
+  const { t, language } = useI18n();
+  return (
+    <Dialog open={open && canManage} onOpenChange={async next => { if (next || await canLeaveWorkspace()) onOpenChange(next); }}>
+      <DialogContent className="mentor-preferences-dialog max-h-[90dvh] overflow-y-auto sm:max-w-3xl" data-no-i18n>
+        <DialogHeader className="pr-6 text-left">
+          <DialogTitle>{t("Mentoring Settings")}</DialogTitle>
+          <DialogDescription>
+            {language === "vi" ? "Tạo một hồ sơ dùng chung khi tìm và mời giảng viên." : "Use one team profile for discovery and direct invitations."}
+          </DialogDescription>
+        </DialogHeader>
+        {open && canManage && <MentorDiscoverySettings projectId={projectId} startEditing onDone={onDone} onNeedsSaved={onNeedsSaved} />}
+      </DialogContent>
+    </Dialog>
+  );
 }
 type SupportPanelTab = "find" | "requests" | "mentors";
 type RequestSubTab = "incoming" | "outgoing" | "suggestions" | "history";
@@ -2161,7 +2278,7 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
               <Link to={`/projects/${encodeURIComponent(projectId)}/plan-review`}>{t("Open shared plan and questions")}</Link>
             </Button>
           )}
-          {data.canManage && (
+          {data.canManage && activeTab !== "find" && (
             <Button type="button" variant="outline" size="sm" className="mentor-header-action-btn" onClick={() => setSettingsOpen(true)}>
               <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t("Mentoring Settings")}</span>
@@ -2661,25 +2778,19 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
       )}
     </div>
 
-    <Dialog open={settingsOpen && data.canManage} onOpenChange={async open => {
-      if (open || await canLeaveWorkspace()) setSettingsOpen(open);
-    }}>
-      <DialogContent className="mentor-preferences-dialog max-h-[90dvh] overflow-y-auto sm:max-w-2xl" data-no-i18n>
-        <DialogHeader className="pr-6 text-left">
-          <DialogTitle>{t("Mentoring Settings")}</DialogTitle>
-          <DialogDescription>
-            {isVi ? "Tạo hồ sơ từ ý tưởng và những việc nhóm muốn được hỗ trợ." : "Build your profile from your idea and the support your team wants."}
-          </DialogDescription>
-        </DialogHeader>
-        {data.canManage && <MentorDiscoverySettings projectId={projectId} onDone={findMentors => {
-          setSettingsOpen(false);
-          if (findMentors && canFind) {
-            setTab("find");
-            setParams(current => { const next = new URLSearchParams(current); next.set("view", "find"); return next; }, { replace: true });
-          }
-        }} />}
-      </DialogContent>
-    </Dialog>
+    <UnifiedMentorSettingsDialog
+      open={settingsOpen && data.canManage}
+      projectId={projectId}
+      canManage={data.canManage}
+      onOpenChange={setSettingsOpen}
+      onDone={findMentors => {
+        setSettingsOpen(false);
+        if (findMentors && canFind) {
+          setTab("find");
+          setParams(current => { const next = new URLSearchParams(current); next.set("view", "find"); return next; }, { replace: true });
+        }
+      }}
+    />
 
     {dossierOpen && data.accessRole === "TEAM" && (
       <ResearchTeamDossierSheet
@@ -2726,13 +2837,13 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
           <DialogHeader>
             <DialogTitle>
               {focusedMentorName
-                ? (isVi ? `Tài liệu & quyền chia sẻ · ${focusedMentorName}` : `Shared resources · ${focusedMentorName}`)
-                : (isVi ? "Tài liệu & quyền chia sẻ" : "Shared resources & permissions")}
+                ? (isVi ? `Tài liệu đã chia sẻ · ${focusedMentorName}` : `Shared documents · ${focusedMentorName}`)
+                : (isVi ? "Tài liệu đã chia sẻ" : "Shared documents")}
             </DialogTitle>
             <DialogDescription>
               {isVi
-                ? "Theo dõi bài báo và phiên bản bản thảo đã chia sẻ với cố vấn. Bạn có thể thu hồi chia sẻ bất kỳ lúc nào."
-                : "Review papers and manuscript versions shared with this mentor. You can revoke access at any time."}
+                ? "Theo dõi bài báo từ thư viện và bản thảo đã gửi cho cố vấn. Bạn có thể ngừng chia sẻ bài báo bất kỳ lúc nào."
+                : "Review library papers and manuscript drafts shared with this mentor. You can revoke paper shares at any time."}
             </DialogDescription>
           </DialogHeader>
           {(sharingDialogOpen || sharedResourceRequested) && (

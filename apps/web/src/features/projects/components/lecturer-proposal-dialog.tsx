@@ -11,7 +11,6 @@ import {
 } from "@trend/shared-types";
 import {
   AlertCircle,
-  BadgeCheck,
   CheckCircle2,
   FileText,
   GraduationCap,
@@ -81,10 +80,6 @@ export function LecturerProposalDialog({
     const response = scopeResponses[topic.id];
     return response && (!topic.broad || response !== "CAN_SUPPORT") ? [{ needId: topic.id, needTitle: topic.title, response }] : [];
   });
-  const [frequency, setFrequency] = useState("FLEXIBLE");
-  const [duration, setDuration] = useState("FLEXIBLE");
-  const [mode, setMode] = useState("FLEXIBLE");
-  const [availabilityNote, setAvailabilityNote] = useState("");
   const [message, setMessage] = useState("");
   const [reviewedPolicy, setReviewedPolicy] = useState<string>();
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
@@ -99,9 +94,9 @@ export function LecturerProposalDialog({
   const consentConfirmed = Boolean(reviewKey && reviewKey === reviewedPolicy);
   const canFormalPropose = Boolean(dossier?.viewerState?.canPropose && prospectivePolicy?.policyHash);
 
-  useUnsavedWorkspace(Boolean(trimmedMessage || availabilityNote.trim()));
+  useUnsavedWorkspace(Boolean(trimmedMessage));
 
-  const extraSupportOptions = MENTOR_SUPPORT_AREAS.filter(area => !teamAreas.includes(area.id));
+  const fallbackSupportOptions = scopeTopics.length === 0 ? MENTOR_SUPPORT_AREAS : [];
 
   const resetRetry = () => {
     if (submitMutation.isError) {
@@ -119,15 +114,8 @@ export function LecturerProposalDialog({
         throw new Error("Missing proposal preconditions");
       }
       return academicSupportApi.propose(project.id, {
-
         supportAreas,
         ...(needConfirmations.length ? { needConfirmations } : {}),
-        availability: {
-          frequency,
-          duration,
-          mode,
-          ...(availabilityNote.trim() ? { note: availabilityNote.trim() } : {}),
-        },
         message: trimmedMessage,
         consentConfirmed: true,
         expectedDiscoveryVersion: dossier.discoveryVersion,
@@ -168,11 +156,23 @@ export function LecturerProposalDialog({
   const lecturerMeta = [profile?.positionTitle || profile?.academicTitle, profile?.affiliation?.institutionName || profile?.institution]
     .filter(Boolean)
     .join(" · ");
-  const lecturerExpertise = [
-    ...(profile?.expertiseAreas ?? []),
-    ...(profile?.researchSpecializations ?? []),
-    ...(profile?.researchKeywords ?? []),
-  ].filter((v, idx, arr) => Boolean(v) && arr.indexOf(v) === idx).slice(0, 4);
+  const allScopeSupported = scopeTopics.length > 0 && scopeTopics.every(topic => scopeResponses[topic.id] === "CAN_SUPPORT");
+  const selectAllScope = () => {
+    setScopeResponses(Object.fromEntries(scopeTopics.map(topic => [topic.id, "CAN_SUPPORT" as const])));
+    resetRetry();
+  };
+  const clearAllScope = () => {
+    setScopeResponses({});
+    resetRetry();
+  };
+  const compactHeaderProfile = dossier
+    ? {
+        ...discoveryProfileFromDossier(dossier),
+        ...(scopeTopics.length > 0
+          ? { supportTypes: [], sharedNeeds: [], mentoringNeeds: "", ongoingSupport: false, supportUndecided: false, sharedCollaboration: undefined }
+          : {}),
+      }
+    : undefined;
 
   return (
     <Dialog open onOpenChange={open => { if (!open) void close(); }}>
@@ -218,40 +218,24 @@ export function LecturerProposalDialog({
             ) : dossier ? (
               <>
                 <section className="space-y-2 border-b border-border/70 pb-3">
-                  <MentorDiscoveryProfile profile={discoveryProfileFromDossier(dossier)} compact />
-                  {onOpenDossier && (
-                    <Button type="button" size="sm" variant="ghost" className="h-7 gap-1 text-xs" onClick={onOpenDossier}>
-                      <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{isVi ? "Xem hồ sơ nhóm" : "View Team Profile"}</span>
-                    </Button>
-                  )}
-                </section>
-
-                {/* Section B — Lecturer Profile (Auto-synced) */}
-                <section className="rounded-xl border border-primary/20 bg-primary/[0.04] px-3.5 py-3 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
-                      <GraduationCap className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
-                      <span>{isVi ? "Hồ sơ học thuật của bạn (tự động gửi kèm đề nghị)" : "Your Academic Profile (shared with proposal)"}</span>
+                  {compactHeaderProfile && <MentorDiscoveryProfile profile={compactHeaderProfile} compact />}
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span className="inline-flex min-w-0 items-center gap-1.5">
+                      <GraduationCap className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                      <span className="truncate">
+                        <strong className="font-medium text-foreground">{lecturerName}</strong>
+                        {lecturerMeta ? ` · ${lecturerMeta}` : ""}
+                        {" · "}
+                        {isVi ? "Hồ sơ học thuật tự động đính kèm" : "Academic profile auto-attached"}
+                      </span>
                     </span>
-                    <Badge variant="outline" className="text-[10.5px] gap-1">
-                      <BadgeCheck className="h-3 w-3 text-blue-600" aria-hidden="true" />
-                      <span>{isVi ? "Tự động đồng bộ" : "Auto-synced"}</span>
-                    </Badge>
+                    {onOpenDossier && (
+                      <Button type="button" size="sm" variant="ghost" className="h-7 shrink-0 gap-1 px-2 text-xs" onClick={onOpenDossier}>
+                        <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{isVi ? "Xem hồ sơ nhóm" : "View Team Profile"}</span>
+                      </Button>
+                    )}
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    <strong className="text-foreground">{lecturerName}</strong>
-                    {lecturerMeta ? ` · ${lecturerMeta}` : ""}
-                  </p>
-                  {lecturerExpertise.length > 0 ? (
-                    <div className="flex flex-wrap gap-1">
-                      {lecturerExpertise.map(tag => (
-                        <span key={tag} className="rounded border border-primary/20 bg-background px-1.5 py-0.5 text-[10.5px] text-foreground/85">
-                          {t(tag)}
-                        </span>
-                      ))}
-                    </div>
-                  ) : null}
                 </section>
 
                 {!canFormalPropose ? (
@@ -287,75 +271,46 @@ export function LecturerProposalDialog({
                   </div>
                 ) : (
                   <fieldset disabled={submitMutation.isPending} className="space-y-4">
-                    {/* Section C — Proposed Role */}
                     {/* Section D — Support Scope */}
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                          {isVi ? "Phạm vi nội dung bạn có thể hỗ trợ *" : "Support scope you can provide *"}
-                        </Label>
-                        <span className="text-[11px] text-muted-foreground">
-                          {isVi ? "Có thể chọn một phần nhu cầu của nhóm" : "Partial selection supported"}
-                        </span>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="space-y-0.5">
+                          <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                            {isVi ? "Phạm vi nội dung bạn có thể hỗ trợ *" : "Support scope you can provide *"}
+                          </Label>
+                          <p className="text-[11px] text-muted-foreground">
+                            {isVi ? "Chỉ cần phản hồi ít nhất 1 mục phù hợp (có thể bỏ trống các mục còn lại)." : "Respond to at least 1 relevant item (partial selection supported)."}
+                          </p>
+                        </div>
+                        {scopeTopics.length > 1 && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2.5 text-xs"
+                            onClick={allScopeSupported ? clearAllScope : selectAllScope}
+                          >
+                            {allScopeSupported
+                              ? (isVi ? "Bỏ chọn nhanh" : "Clear all")
+                              : (isVi ? "Có thể hỗ trợ tất cả" : "Can support all")}
+                          </Button>
+                        )}
                       </div>
                       {scopeTopics.length > 0 && <div className="divide-y divide-border/70">
                         {scopeTopics.map(topic => <MentoringScopeSelect key={topic.id} {...topic} value={scopeResponses[topic.id]}
                           onChange={response => { setScopeResponses(current => ({ ...current, [topic.id]: response })); resetRetry(); }} />)}
                       </div>}
-                      {extraSupportOptions.length > 0 && <details open={!scopeTopics.length}>
-                        <summary className="cursor-pointer py-2 text-xs font-medium">{isVi ? "Đề xuất phạm vi khác" : "Offer other support areas"}</summary>
-                        <div className="grid gap-2 sm:grid-cols-2">{extraSupportOptions.map(area => <label key={area.id} className="flex items-center gap-2 text-xs">
-                          <input type="checkbox" checked={offeredAreas.includes(area.id)} onChange={event => {
-                            setOfferedAreas(current => event.target.checked ? [...current, area.id] : current.filter(value => value !== area.id));
-                            resetRetry();
-                          }} />
-                          {formatSupportLabel(area.id, language, t)}
-                        </label>)}</div>
-                      </details>}
-                    </div>
-
-                    {/* Section E — Availability */}
-                    <div className="space-y-2">
-                      <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        {isVi ? "Khả năng đồng hành dự kiến (có thể thống nhất sau)" : "Expected mentoring availability (flexible)"}
-                      </Label>
-                      <div className="grid gap-2.5 sm:grid-cols-3">
-                        <label className="space-y-1 text-xs">
-                          <span className="text-muted-foreground">{isVi ? "Tần suất" : "Frequency"}</span>
-                          <select className="h-8 w-full rounded-md border bg-background px-2 text-xs" value={frequency} onChange={e => setFrequency(e.target.value)}>
-                            <option value="FLEXIBLE">{isVi ? "Thống nhất lịch sau" : "To be agreed"}</option>
-                            <option value="WEEKLY">{isVi ? "Hàng tuần" : "Weekly"}</option>
-                            <option value="BIWEEKLY">{isVi ? "Hai tuần một lần" : "Biweekly"}</option>
-                            <option value="MILESTONE_BASED">{isVi ? "Theo mốc nghiên cứu" : "By milestone"}</option>
-                          </select>
-                        </label>
-                        <label className="space-y-1 text-xs">
-                          <span className="text-muted-foreground">{isVi ? "Khoảng thời gian" : "Duration"}</span>
-                          <select className="h-8 w-full rounded-md border bg-background px-2 text-xs" value={duration} onChange={e => setDuration(e.target.value)}>
-                            <option value="FLEXIBLE">{isVi ? "Trao đổi thêm" : "To be discussed"}</option>
-                            <option value="1_SEMESTER">{isVi ? "1 học kỳ" : "1 semester"}</option>
-                            <option value="2_SEMESTERS">{isVi ? "2 học kỳ" : "2 semesters"}</option>
-                            <option value="FULL_PROJECT">{isVi ? "Toàn bộ dự án" : "Full project"}</option>
-                          </select>
-                        </label>
-                        <label className="space-y-1 text-xs">
-                          <span className="text-muted-foreground">{isVi ? "Hình thức" : "Mode"}</span>
-                          <select className="h-8 w-full rounded-md border bg-background px-2 text-xs" value={mode} onChange={e => setMode(e.target.value)}>
-                            <option value="FLEXIBLE">{isVi ? "Linh hoạt" : "Flexible"}</option>
-                            <option value="ONLINE">{isVi ? "Trực tuyến" : "Online"}</option>
-                            <option value="HYBRID">{isVi ? "Kết hợp" : "Hybrid"}</option>
-                            <option value="IN_PERSON">{isVi ? "Trực tiếp" : "In person"}</option>
-                          </select>
-                        </label>
-                      </div>
-                      <input
-                        type="text"
-                        maxLength={600}
-                        className="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs"
-                        placeholder={isVi ? "Ghi chú thêm về khả năng hỗ trợ (không bắt buộc)..." : "Additional availability note (optional)..."}
-                        value={availabilityNote}
-                        onChange={e => setAvailabilityNote(e.target.value)}
-                      />
+                      {fallbackSupportOptions.length > 0 && (
+                        <div className="grid gap-2 pt-1 sm:grid-cols-2">
+                          {fallbackSupportOptions.map(area => <label key={area.id} className="flex items-center gap-2 text-xs">
+                            <input type="checkbox" checked={offeredAreas.includes(area.id)} onChange={event => {
+                              setOfferedAreas(current => event.target.checked ? [...current, area.id] : current.filter(value => value !== area.id));
+                              resetRetry();
+                            }} />
+                            {formatSupportLabel(area.id, language, t)}
+                          </label>)}
+                        </div>
+                      )}
                     </div>
 
                     {/* Section F — Message */}
@@ -399,57 +354,58 @@ export function LecturerProposalDialog({
                       </div>
                     </div>
 
-                    {/* Section G — Owner-approved Prospective Access Policy (Read-only) */}
-                    {prospectivePolicy ? (
-                      <section className="rounded-xl border border-border/80 bg-muted/20 p-3.5 space-y-2 text-xs">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
-                            <ShieldCheck className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
-                            <span>{isVi ? "Điều kiện hợp tác & Quyền truy cập dự kiến (do chủ dự án phê duyệt)" : "Owner-approved prospective access policy"}</span>
-                          </span>
-                          <Badge variant="secondary" className="text-[10.5px]">{prospectivePolicy.preset}</Badge>
-                        </div>
-                        <div className="flex flex-wrap gap-1">
-                          {prospectivePolicy.permissions.map(perm => (
-                            <span key={perm} className="rounded border border-border/70 bg-background px-2 py-0.5 text-[11px] text-foreground">
-                              {formatPermissionLabel(perm, language)}
+                    {/* Section G & H — Owner-approved Prospective Access Policy + Explicit Consent */}
+                    <section className="rounded-xl border border-border/80 bg-muted/20 p-3.5 space-y-2.5 text-xs">
+                      {prospectivePolicy ? (
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                              <ShieldCheck className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
+                              <span>{isVi ? "Quyền truy cập dự kiến (chủ dự án đã duyệt)" : "Owner-approved prospective access policy"}</span>
                             </span>
-                          ))}
+                            <Badge variant="secondary" className="text-[10.5px]">{prospectivePolicy.preset}</Badge>
+                          </div>
+                          <div className="flex flex-wrap gap-1">
+                            {prospectivePolicy.permissions.map(perm => (
+                              <span key={perm} className="rounded border border-border/70 bg-background px-2 py-0.5 text-[11px] text-foreground">
+                                {formatPermissionLabel(perm, language)}
+                              </span>
+                            ))}
+                          </div>
+                          {prospectivePolicy.expiresAt ? (
+                            <p className="text-[11.5px] text-muted-foreground">
+                              <strong className="text-foreground">{isVi ? "Thời hạn dự kiến: " : "Prospective expiry: "}</strong>
+                              {new Date(prospectivePolicy.expiresAt).toLocaleDateString(isVi ? "vi-VN" : "en-US")}
+                            </p>
+                          ) : null}
+                          {prospectivePolicy.scopeNote ? (
+                            <p className="text-[11.5px] text-muted-foreground whitespace-pre-wrap">
+                              <strong className="text-foreground">{isVi ? "Ghi chú phạm vi: " : "Scope note: "}</strong>
+                              {prospectivePolicy.scopeNote}
+                            </p>
+                          ) : null}
+                          <p className="text-[11.5px] leading-5 text-muted-foreground">
+                            {isVi
+                              ? "Chỉ kích hoạt khi chủ dự án chấp nhận đề nghị này. Bài báo, dữ liệu riêng tư và chat nội bộ không tự động mở."
+                              : "Activates only if the owner accepts this exact proposal. Private papers, datasets, and internal team chat stay private."}
+                          </p>
                         </div>
-                        {prospectivePolicy.expiresAt ? (
-                          <p className="text-[11.5px] text-muted-foreground">
-                            <strong className="text-foreground">{isVi ? "Thời hạn dự kiến: " : "Prospective expiry: "}</strong>
-                            {new Date(prospectivePolicy.expiresAt).toLocaleDateString(isVi ? "vi-VN" : "en-US")}
-                          </p>
-                        ) : null}
-                        {prospectivePolicy.scopeNote ? (
-                          <p className="text-[11.5px] text-muted-foreground whitespace-pre-wrap">
-                            <strong className="text-foreground">{isVi ? "Ghi chú phạm vi: " : "Scope note: "}</strong>
-                            {prospectivePolicy.scopeNote}
-                          </p>
-                        ) : null}
-                        <p className="text-[11.5px] leading-5 text-muted-foreground">
-                          {isVi
-                            ? "Các quyền trên chỉ được kích hoạt nếu chủ dự án chấp nhận nguyên vẹn đề nghị này. Thư viện bài báo, dữ liệu riêng tư và kênh chat nội bộ không tự động mở rộng."
-                            : "These permissions activate only if the owner accepts this exact proposal. Private papers, datasets, and internal team chat are never opened automatically."}
-                        </p>
-                      </section>
-                    ) : null}
+                      ) : null}
 
-                    {/* Section H — Explicit Consent */}
-                    <label className="flex items-start gap-2.5 rounded-xl border border-primary/25 bg-primary/[0.03] p-3 text-xs leading-5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        className="mt-0.5"
-                        checked={consentConfirmed}
-                        onChange={e => setReviewedPolicy(e.target.checked ? reviewKey : undefined)}
-                      />
-                      <span className="text-foreground">
-                        {isVi
-                          ? "Tôi đồng ý bắt đầu hướng dẫn nhóm theo vai trò, phạm vi và điều kiện hợp tác đã nêu nếu nhóm chấp nhận đề nghị này."
-                          : "I agree to begin mentoring this team under the stated support scope, and prospective collaboration terms if the project owner accepts this proposal."}
-                      </span>
-                    </label>
+                      <label className="flex items-start gap-2.5 border-t border-border/70 pt-2.5 text-xs leading-5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 accent-primary"
+                          checked={consentConfirmed}
+                          onChange={e => setReviewedPolicy(e.target.checked ? reviewKey : undefined)}
+                        />
+                        <span className="text-foreground">
+                          {isVi
+                            ? "Tôi đồng ý bắt đầu hướng dẫn nhóm theo phạm vi và quyền truy cập dự kiến ở trên nếu chủ dự án chấp nhận đề nghị này."
+                            : "I agree to begin mentoring this team under the stated support scope and prospective access terms if the project owner accepts this proposal."}
+                        </span>
+                      </label>
+                    </section>
                   </fieldset>
                 )}
 

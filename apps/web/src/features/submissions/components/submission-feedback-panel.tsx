@@ -4,21 +4,21 @@ import { Link } from "react-router-dom";
 import type { SubmittedVersionRevisionItem } from "@trend/shared-types";
 import { scientificIntegrityChecks } from "@trend/shared-types";
 import {
+  ArrowUpRight,
   CircleSlash2,
   CheckCircle2,
-  ChevronRight,
   Clock,
   ExternalLink,
   ListChecks,
-  Maximize2,
   MessageSquare,
-  Minimize2,
+  PanelLeftClose,
+  PanelLeftOpen,
   Scale,
   Send,
   ShieldCheck,
-  User,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/stores/auth-store";
 import { localizeIntegrityTitle } from "@/features/reviews/system-rubric-i18n";
@@ -49,6 +49,8 @@ const LEGACY_RUBRIC_LABELS: Record<string, string> = {
   results_discussion: "Kết quả & Thảo luận",
   references_citations: "Tài liệu tham khảo & Trích dẫn",
 };
+
+const reviewerInitials = (name?: string | null): string => getUserInitials(name);
 
 export function statusBadgeClasses(tone: ReviewStatusTone): string {
   switch (tone) {
@@ -237,7 +239,6 @@ export function SubmissionFeedbackPanel({
   }, [latestReview?.integrityChecks, language]);
 
   const mandatoryItems = currentRevisions.filter((item) => !isSuggestionItem(item));
-  const optionalSuggestionItems = currentRevisions.filter(isSuggestionItem);
   const openMandatoryItems = mandatoryItems.filter((item) => ["OPEN", "REOPENED"].includes(item.status.toUpperCase()));
   const addressedMandatoryItems = mandatoryItems.filter((item) => item.status.toUpperCase() === "ADDRESSED");
   const acceptedMandatoryItems = mandatoryItems.filter((item) => item.status.toUpperCase() === "ACCEPTED");
@@ -298,24 +299,20 @@ export function SubmissionFeedbackPanel({
       {/* Panel Header */}
       <div className="submission-pane-heading flex items-center justify-between gap-2 border-b border-border px-4">
         <div className="flex min-w-0 items-center gap-2">
-          <MessageSquare className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-          <h3 className="truncate text-sm font-semibold text-foreground">{t("Góp ý của giảng viên")}</h3>
+          <h3 className="truncate text-[13px] font-semibold text-foreground">{t("Góp ý của giảng viên")}</h3>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <span className="whitespace-nowrap rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
-            v{versionNumber}
-          </span>
+        <div className="flex shrink-0 items-center gap-1">
           {onToggleExpand && (
             <Button
               type="button"
               size="sm"
               variant="ghost"
-              className="hidden h-8 gap-1 px-1.5 text-xs text-muted-foreground hover:text-foreground xl:inline-flex"
+              className="hidden h-7 gap-1 px-1.5 text-xs text-muted-foreground hover:text-foreground xl:inline-flex"
               onClick={onToggleExpand}
               title={t(expanded ? "Xem song song" : "Mở rộng góp ý")}
               aria-label={t(expanded ? "Xem song song" : "Mở rộng góp ý")}
             >
-              {expanded ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
+              {expanded ? <PanelLeftOpen className="h-3.5 w-3.5" /> : <PanelLeftClose className="h-3.5 w-3.5" />}
               <span className="sr-only">{t(expanded ? "Thu gọn" : "Mở rộng")}</span>
             </Button>
           )}
@@ -379,18 +376,21 @@ export function SubmissionFeedbackPanel({
       >
         {latestReview ? (
           <div className="space-y-3.5">
-            {/* Mentor + Version + Round + Date + Scoped Mentor Status */}
+            {/* Mentor + Round + Date + Single Scoped Status */}
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2.5">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                  <User className="h-4 w-4" aria-hidden="true" />
-                </div>
+                <span
+                  className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted/60 text-[11px] font-semibold text-foreground"
+                  aria-hidden="true"
+                >
+                  <AvatarImage src={(latestReview as { reviewerAvatarUrl?: string }).reviewerAvatarUrl} fallback={reviewerInitials(latestReview.reviewerName)} />
+                </span>
                 <div className="min-w-0">
-                  <p className="break-words text-sm font-semibold leading-snug text-foreground" title={latestReview.reviewerName}>
+                  <p className="break-words text-[13.5px] font-semibold leading-snug text-foreground" title={latestReview.reviewerName}>
                     {latestReview.reviewerName}
                   </p>
-                  <p className="text-xs text-muted-foreground">
-                    {t("Vòng")} {latestReview.roundNumber} · {t("Bản thảo")} v{versionNumber}
+                  <p className="text-xs tabular-nums text-muted-foreground">
+                    {t("Vòng")} {latestReview.roundNumber}
                     {latestReview.submittedAt
                       ? ` · ${new Date(latestReview.submittedAt).toLocaleDateString(locale, {
                           day: "2-digit",
@@ -476,86 +476,61 @@ export function SubmissionFeedbackPanel({
             {/* TAB 1: OVERVIEW */}
             {(!showInnerTabs || activeInnerTab === "overview") && (
               <div className="space-y-3.5" role={showInnerTabs ? "tabpanel" : undefined} aria-labelledby={showInnerTabs ? `${innerTabId}-overview` : undefined}>
-                {/* Verdict + Academic Score Summary (only if rubric score exists) */}
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/25 px-3.5 py-2.5 text-xs">
-                  <div>
-                    <span className="text-muted-foreground">{t("Kết luận vòng góp ý:")} </span>
-                    <span className="font-semibold text-foreground">
-                      {t(formatReviewVerdictLabel(latestReview.overallAssessment))}
-                    </span>
-                  </div>
-                  {latestReview.weightedScore != null && (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary tabular-nums">
-                      <Scale className="h-3 w-3" aria-hidden="true" />
-                      {Number(latestReview.weightedScore).toFixed(1)}
-                    </span>
-                  )}
-                </div>
+                {/* Rubric score summary (shown only when a score exists, or when verdict differs from the status badge) */}
+                {(() => {
+                  const verdictLabel = t(formatReviewVerdictLabel(latestReview.overallAssessment));
+                  const statusLabel = activeThread?.status ? t(activeThread.status.label) : "";
+                  const verdictAddsInfo =
+                    Boolean(latestReview.overallAssessment) &&
+                    verdictLabel.trim().toLowerCase() !== statusLabel.trim().toLowerCase();
+                  if (latestReview.weightedScore == null && !verdictAddsInfo) return null;
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2.5 text-xs">
+                      <span className="text-muted-foreground">
+                        {verdictAddsInfo ? (
+                          <>
+                            {t("Kết luận:")}{" "}
+                            <span className="font-medium text-foreground">{verdictLabel}</span>
+                          </>
+                        ) : (
+                          t("Điểm đánh giá tiêu chí")
+                        )}
+                      </span>
+                      {latestReview.weightedScore != null && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-xs font-semibold text-foreground tabular-nums">
+                          <Scale className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+                          {Number(latestReview.weightedScore).toFixed(1)}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* Overall Comment (verbatim) */}
                 {latestReview.overallComment?.trim() && (
-                  <div className="space-y-1.5">
-                    <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  <div className="space-y-1">
+                    <h4 className="text-xs font-medium text-muted-foreground">
                       {t("Nhận xét tổng quan")}
                     </h4>
-                    <div className="rounded-lg border border-border/70 bg-muted/15 p-3.5 text-sm leading-relaxed whitespace-pre-wrap text-foreground">
+                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
                       {latestReview.overallComment}
-                    </div>
+                    </p>
                   </div>
                 )}
 
                 {/* Strengths */}
                 {latestReview.keyStrengths?.trim() && (
-                  <div className="rounded-lg border border-emerald-300/60 bg-emerald-500/10 p-3.5 text-xs text-emerald-950 dark:text-emerald-200">
-                    <p className="flex items-center gap-1.5 font-semibold">
-                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      {t("Điểm mạnh")}
-                    </p>
-                    <p className="mt-1 whitespace-pre-wrap leading-relaxed">{latestReview.keyStrengths}</p>
+                  <div className="space-y-1 border-t border-border/60 pt-3 text-xs">
+                    <p className="font-medium text-foreground">{t("Điểm mạnh")}</p>
+                    <p className="whitespace-pre-wrap leading-relaxed text-muted-foreground">{latestReview.keyStrengths}</p>
                   </div>
                 )}
 
                 {/* Areas to improve */}
                 {latestReview.keyConcerns?.trim() && (
-                  <div className="rounded-lg border border-amber-300/60 bg-amber-500/10 p-3.5 text-xs text-amber-950 dark:text-amber-200">
-                    <p className="font-semibold">{t("Nội dung cần cải thiện")}</p>
-                    <p className="mt-1 whitespace-pre-wrap leading-relaxed">{latestReview.keyConcerns}</p>
-                  </div>
-                )}
-
-                {/* Compact callout leading to Revisions tab (never duplicates full list here) */}
-                {hasRevisionsTab && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 px-3.5 py-2.5">
-                    <div className="min-w-0 text-xs">
-                      <p className="font-medium text-foreground">
-                        {openMandatoryItems.length > 0
-                          ? t("Có {{count}} yêu cầu chỉnh sửa đang chờ nhóm xử lý.", { count: openMandatoryItems.length })
-                          : acceptedMandatoryItems.length > 0 && acceptedMandatoryItems.length === mandatoryItems.length
-                            ? t("Tất cả {{count}} yêu cầu bắt buộc đã được xác nhận đạt.", { count: acceptedMandatoryItems.length })
-                            : addressedMandatoryItems.length > 0
-                              ? t("Đã gửi phản hồi cho {{count}} yêu cầu · Chờ giảng viên rà soát.", { count: addressedMandatoryItems.length })
-                              : t("Có {{count}} mục chỉnh sửa & gợi ý từ giảng viên.", { count: revisionCountBadge })}
-                      </p>
-                      {optionalSuggestionItems.length > 0 && (
-                        <p className="mt-0.5 text-[11.5px] text-muted-foreground">
-                          {t("Kèm {{count}} gợi ý cải thiện không bắt buộc.", { count: optionalSuggestionItems.length })}
-                        </p>
-                      )}
-                    </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={openMandatoryItems.length > 0 ? "default" : "outline"}
-                      className="h-7 gap-1 text-xs"
-                      onClick={() => setActiveInnerTab("revisions")}
-                    >
-                      <span>
-                        {openMandatoryItems.length > 0
-                          ? t("Xem {{count}} yêu cầu chỉnh sửa", { count: openMandatoryItems.length })
-                          : t("Xem danh sách chỉnh sửa")}
-                      </span>
-                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Button>
+                  <div className="space-y-1 border-t border-border/60 pt-3 text-xs">
+                    <p className="font-medium text-foreground">{t("Nội dung cần cải thiện")}</p>
+                    <p className="whitespace-pre-wrap leading-relaxed text-muted-foreground">{latestReview.keyConcerns}</p>
                   </div>
                 )}
               </div>
@@ -892,29 +867,28 @@ export function SubmissionFeedbackPanel({
               </div>
             )}
 
-            {/* Link to Full Review Request Detail */}
-            <div className="border-t border-border/70 pt-2.5">
-              {latestReview.requestId && (activeThread?.request?.canView ?? true) && (
-                <Button
-                  asChild
-                  variant="ghost"
-                  size="sm"
-                  className="w-full gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+            {/* Quiet Link to Full Review Round Record */}
+            {latestReview.requestId && (activeThread?.request?.canView ?? true) && (
+              <div className="flex justify-end border-t border-border/60 pt-2.5">
+                <Link
+                  to={`/review-requests/${latestReview.requestId}`}
+                  className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
                 >
-                  <Link to={`/review-requests/${latestReview.requestId}`}>
-                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                    {t("Xem chi tiết yêu cầu & phản hồi")}
-                  </Link>
-                </Button>
-              )}
-            </div>
+                  <span>{t("Hồ sơ vòng phản biện")}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </div>
+            )}
           </div>
         ) : activeThread?.status.isUnavailable ? (
           <div className="space-y-4" data-testid="feedback-empty-state">
             <div className="flex items-center gap-3">
-              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
-                <User className="h-[18px] w-[18px]" aria-hidden="true" />
-              </div>
+              <span
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-border bg-muted/60 text-[11px] font-semibold text-foreground"
+                aria-hidden="true"
+              >
+                {reviewerInitials(activeThread.reviewerName)}
+              </span>
               <div className="min-w-0">
                 <p className="break-words text-sm font-semibold text-foreground">{activeThread.reviewerName}</p>
                 {sentAtLabel && <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">{t("Gửi lúc")} {sentAtLabel}</p>}

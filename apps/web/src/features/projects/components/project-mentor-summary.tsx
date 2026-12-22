@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { GraduationCap, ArrowUpRight, Award} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { AvatarImage } from "@/components/ui/user-avatar";
+import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import { useI18n } from "@/i18n";
 import { academicSupportApi } from "../api/academic-support.api";
 
@@ -71,7 +71,7 @@ export function ProjectMentorSummary({ projectId }: { projectId: string }) {
       {activeRelationships.length > 0 ? (
         <ul className="mt-4 space-y-2" role="list">
           {activeRelationships.map(r => {
-            const initial = r.mentorUser.fullName?.trim().charAt(0) || "M";
+            const initial = getUserInitials(r.mentorUser.fullName);
             return (
               <li key={r.id} className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-lg border border-border/80 bg-muted/20 hover:bg-muted/40 transition-colors">
                 <div className="flex items-center gap-3 min-w-0">

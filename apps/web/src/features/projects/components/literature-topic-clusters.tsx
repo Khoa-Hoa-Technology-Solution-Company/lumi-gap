@@ -133,9 +133,12 @@ export function LiteratureTopicClustersView({
       const first = await researchApi.evidenceWorkspace(projectId, params);
       const items = new Map(first.items.map(paper => [paper.paperId, paper]));
       let page = first;
-      while (page.hasNext) {
+      const MAX_CLUSTER_PAGES = 20;
+      let loadedPages = 1;
+      while (page.hasNext && loadedPages < MAX_CLUSTER_PAGES) {
         page = await researchApi.evidenceWorkspace(projectId, { ...params, page: page.page + 1 });
         for (const paper of page.items) items.set(paper.paperId, paper);
+        loadedPages += 1;
       }
       return { items: [...items.values()], questions: first.questions };
     }
@@ -288,9 +291,10 @@ export function LiteratureTopicClustersView({
       let best = items[0]!;
       let bestCount = freq.get(getKey(best)) ?? 0;
       for (let i = 1; i < items.length; i++) {
-        const count = freq.get(getKey(items[i]!)) ?? 0;
+        const item = items[i]!;
+        const count = freq.get(getKey(item)) ?? 0;
         if (count > bestCount) {
-          best = items[i]!;
+          best = item;
           bestCount = count;
         }
       }
@@ -424,14 +428,18 @@ export function LiteratureTopicClustersView({
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
-    await command.mutate(() =>
-      researchApi.organize(projectId, paper.paperId, {
-        expectedUpdatedAt: paper.paperUpdatedAt,
-        tags,
-        collectionName: collectionDraft.trim() || null,
-      })
-    );
-    setEditingTagsPaperId(null);
+    try {
+      await command.mutateAsync(() =>
+        researchApi.organize(projectId, paper.paperId, {
+          expectedUpdatedAt: paper.paperUpdatedAt,
+          tags,
+          collectionName: collectionDraft.trim() || null,
+        })
+      );
+      setEditingTagsPaperId(null);
+    } catch {
+      toast.error("Không thể lưu nhãn hoặc nhóm tài liệu. Vui lòng thử lại.");
+    }
   };
 
   if (workspaceQuery.isLoading) return <WorkspaceLoading />;
@@ -1250,7 +1258,7 @@ export function LiteratureTopicClustersView({
                 const singlePaper = cluster.papers.length === 1 ? cluster.papers[0] : undefined;
                 const isSinglePaper = Boolean(singlePaper);
                 const isWideCluster = !isSinglePaper || singlePaperClusterCount === 1;
-                const singleSelected = Boolean(singlePaper && selectedPaperIds.includes(singlePaper.paperId));
+                const singleSelected = singlePaper && selectedPaperIds.includes(singlePaper.paperId);
 
                 return (
                   <section

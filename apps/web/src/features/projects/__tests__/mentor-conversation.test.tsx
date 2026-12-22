@@ -345,3 +345,56 @@ it("deduplicates re-invited sessions of the same mentor in conversation mode and
   expect(host.querySelector("textarea")).not.toBeNull();
   expect(api.feedback).toHaveBeenCalledWith("p", "access-active", 1, undefined, { section: "messages" }, expect.anything());
 });
+
+it("shows visual mentor switcher with latest preview and unread badge when 2 mentors exist, and switches on click", async () => {
+  const basePolicy = data.policies[0]!.policy;
+  api.workspace.mockResolvedValue({
+    projectId: "p",
+    title: "Dự án AI",
+    viewerId: "owner",
+    canManage: true,
+    readOnly: false,
+    policies: [
+      {
+        policy: { ...basePolicy, id: "access-an", relationshipId: "rel-an", effective: true },
+        mentorId: "an",
+        mentorName: "TS. Nguyễn Quang Minh",
+        invitationState: "ACCEPTED",
+        unreadCount: 0,
+        latestMessage: { id: "m1", preview: "hi các em", authorName: "TS. Nguyễn Quang Minh", own: false, createdAt: "2026-12-22T10:07:00Z" },
+        shares: [],
+      },
+      {
+        policy: { ...basePolicy, id: "access-ngoc", relationshipId: "rel-ngoc", effective: true },
+        mentorId: "ngoc",
+        mentorName: "TS. Phạm Bảo Ngọc",
+        invitationState: "ACCEPTED",
+        unreadCount: 2,
+        latestMessage: { id: "m2", preview: "Nhóm gửi lại bản thảo mới nhé", authorName: "TS. Phạm Bảo Ngọc", own: false, createdAt: "2026-12-22T10:15:00Z" },
+        shares: [],
+      },
+    ],
+    total: 2,
+    page: 1,
+    pageSize: 20,
+    hasNext: false,
+  });
+
+  await mount(<MentorAccessWorkspace projectId="p" mode="conversation" />, "/projects/p?tab=chat&channel=mentors");
+
+  const switcher = host.querySelector('[role="tablist"][aria-label="Chọn cố vấn để trao đổi"]')!;
+  expect(switcher).not.toBeNull();
+  expect(host.querySelector('select[aria-label="Chọn cố vấn để trao đổi"]')).toBeNull();
+
+  const tabs = [...switcher.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+  expect(tabs).toHaveLength(2);
+  expect(tabs[0]!.getAttribute("aria-selected")).toBe("true");
+  expect(tabs[0]!.textContent).toContain("hi các em");
+  expect(tabs[1]!.textContent).toContain("Nhóm gửi lại bản thảo mới nhé");
+  expect(host.querySelector('[data-testid="mentor-switcher-unread-access-ngoc"]')?.textContent).toBe("2");
+
+  await act(async () => tabs[1]!.click());
+  await tick();
+  expect(tabs[1]!.getAttribute("aria-selected")).toBe("true");
+  expect(api.feedback).toHaveBeenCalledWith("p", "access-ngoc", 1, undefined, { section: "messages" }, expect.anything());
+});

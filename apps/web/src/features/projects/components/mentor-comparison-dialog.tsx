@@ -26,9 +26,18 @@ interface MentorComparisonDialogProps {
   onClose: () => void;
 }
 
-function Term({ term, isVi }: { term: ComparisonTerm; isVi: boolean }) {
+function Term({ term, isVi, sharedAcrossCandidates = false }: { term: ComparisonTerm; isVi: boolean; sharedAcrossCandidates?: boolean }) {
   const source = term.origins.map(origin => comparisonOriginLabel(origin, isVi)).join(" · ");
-  if (!term.relevance) return <span title={source}>{term.text}</span>;
+  if (!term.relevance) {
+    return (
+      <span
+        className={sharedAcrossCandidates ? "is-shared-term" : "is-distinct-term"}
+        title={source}
+      >
+        {term.text}
+      </span>
+    );
+  }
   const label = relevanceLabel(term.relevance.kind, isVi);
   return <mark className={`mentor-comparison-term is-${term.relevance.kind}`} data-relevance={term.relevance.kind} title={[label, ...term.relevance.needTitles, source].filter(Boolean).join(" · ")}>
     {term.text}<span className="sr-only"> ({label})</span>
@@ -42,11 +51,24 @@ function EvidenceText({ text, terms, isVi }: { text: string; terms: ComparisonTe
   })}</>;
 }
 
-function ComparisonCell({ value, isVi }: { value: ComparisonValue; isVi: boolean }) {
+function ComparisonCell({
+  value,
+  isVi,
+  sharedTermKeys,
+  rowKind,
+}: {
+  value: ComparisonValue;
+  isVi: boolean;
+  sharedTermKeys?: ReadonlySet<string>;
+  rowKind?: "metric" | "default";
+}) {
   const termList = !value.relationship && Boolean(value.terms?.length);
-  return <div className={`mentor-comparison-value ${value.missing ? "is-missing" : ""}`}>
+  return <div className={`mentor-comparison-value ${value.missing ? "is-missing" : ""} ${rowKind === "metric" && !value.missing ? "is-metric" : ""}`}>
     {value.relevance && <p className={`mentor-comparison-relation is-${value.relevance}`}>{relevanceLabel(value.relevance, isVi)}</p>}
-    {termList && <ul className="mentor-comparison-terms">{value.terms!.map(term => <li key={comparisonTermKey(term.text)}><Term term={term} isVi={isVi} /></li>)}</ul>}
+    {termList && <ul className="mentor-comparison-terms">{value.terms!.map(term => {
+      const key = comparisonTermKey(term.text);
+      return <li key={key}><Term term={term} isVi={isVi} sharedAcrossCandidates={Boolean(sharedTermKeys?.has(key))} /></li>;
+    })}</ul>}
     {!termList && value.lines.length > 0 && <ul className="mentor-comparison-lines">{value.lines.map(line => <li key={line}>{line}</li>)}</ul>}
     {Boolean(value.evidence?.length) && <ul className="mentor-comparison-lines">{value.evidence!.map(item => <li key={item.id}>
       <p title={item.sourceLabel}><EvidenceText text={item.label} terms={item.isPublication ? [] : value.terms ?? []} isVi={isVi} /></p>
@@ -64,21 +86,42 @@ function ComparisonCell({ value, isVi }: { value: ComparisonValue; isVi: boolean
   </div>;
 }
 
+const METRIC_ROW_IDS = new Set(["capacity", "workload"]);
+
 function DataRow({ row, mentors, isVi }: { row: ComparisonRow; mentors: AvailableMentor[]; isVi: boolean }) {
   const sharedCell = { ...row.cells[0]!, terms: row.cells[0]?.terms?.map(term => ({ ...term,
     origins: [...new Set(row.cells.flatMap(cell => cell.terms?.find(other => comparisonTermKey(other.text) === comparisonTermKey(term.text))?.origins ?? []))],
   })) };
-  return <tr data-comparison-row={row.id} className={row.shared ? "mentor-comparison-shared-row" : "mentor-comparison-different-row"}>
+  const rowKind = METRIC_ROW_IDS.has(row.id) ? "metric" : "default";
+  const sharedTermKeys = useMemo(() => {
+    if (row.shared || row.cells.length < 2) return undefined;
+    const termSets = row.cells.map(cell => new Set((cell.terms ?? []).map(term => comparisonTermKey(term.text))));
+    if (termSets.some(set => set.size === 0)) return undefined;
+    const common = new Set<string>();
+    for (const key of termSets[0]!) {
+      if (termSets.every(set => set.has(key))) common.add(key);
+    }
+    return common.size > 0 ? common : undefined;
+  }, [row.shared, row.cells]);
+  const isMissingSummaryRow = row.id.endsWith(":missing");
+
+  return <tr
+    data-comparison-row={row.id}
+    className={[
+      row.shared ? "mentor-comparison-shared-row" : "mentor-comparison-different-row",
+      isMissingSummaryRow ? "is-missing-summary-row" : "",
+    ].filter(Boolean).join(" ")}
+  >
     <th scope="row" className="mentor-comparison-label">
       <div className="mentor-comparison-label-inner">
-        {row.priority && <span className="mentor-comparison-priority">{NEED_PRIORITY_LABELS[row.priority][isVi ? "vi" : "en"]}</span>}
+        {row.priority && <span className="mentor-comparison-priority" data-priority={row.priority}>{NEED_PRIORITY_LABELS[row.priority][isVi ? "vi" : "en"]}</span>}
         <span>{row.label}</span>
       </div>
     </th>
     {row.shared ? <td colSpan={mentors.length}>
       <span className="sr-only">{isVi ? "Giống nhau giữa các ứng viên: " : "Same across candidates: "}</span>
-      <ComparisonCell value={sharedCell} isVi={isVi} />
-    </td> : row.cells.map((cell, index) => <td key={mentors[index]!._id}><ComparisonCell value={cell} isVi={isVi} /></td>)}
+      <ComparisonCell value={sharedCell} isVi={isVi} rowKind={rowKind} />
+    </td> : row.cells.map((cell, index) => <td key={mentors[index]!._id}><ComparisonCell value={cell} isVi={isVi} sharedTermKeys={sharedTermKeys} rowKind={rowKind} /></td>)}
   </tr>;
 }
 
@@ -108,13 +151,19 @@ export function MentorComparisonDialog({ mentors, canInvite, onRemove, onAssess,
       </DialogHeader>
 
       <div className="mentor-comparison-toolbar">
-        <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium">
+        <label className="mentor-comparison-filter-toggle">
           <input type="checkbox" checked={differencesOnly} onChange={event => setDifferencesOnly(event.target.checked)} className="h-4 w-4 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-          {isVi ? "Chỉ xem khác biệt" : "Differences only"}
+          <span>{isVi ? "Chỉ xem khác biệt" : "Differences only"}</span>
         </label>
-        <span className="text-xs text-muted-foreground" role="status">{isVi
-          ? `${comparison.differenceCount} mục khác nhau · ${comparison.sharedCount} mục chung`
-          : `${comparison.differenceCount} differing dimensions · ${comparison.sharedCount} shared dimensions`}</span>
+        <div className="mentor-comparison-summary-counts" role="status">
+          <span className="mentor-comparison-count-diff">
+            {isVi ? `${comparison.differenceCount} mục khác nhau` : `${comparison.differenceCount} differing dimensions`}
+          </span>
+          <span aria-hidden="true" className="mentor-comparison-count-sep">·</span>
+          <span className="mentor-comparison-count-shared">
+            {isVi ? `${comparison.sharedCount} mục chung` : `${comparison.sharedCount} shared dimensions`}
+          </span>
+        </div>
       </div>
 
       <div className="mentor-comparison-scroll" role="region" aria-label={isVi ? "Bảng so sánh cố vấn, cuộn ngang để xem các ứng viên" : "Mentor comparison, scroll horizontally to view candidates"} tabIndex={0}>
@@ -161,15 +210,33 @@ export function MentorComparisonDialog({ mentors, canInvite, onRemove, onAssess,
               </td>;
             })}
           </tr></tbody>
-          {groups.map((group, index) => <tbody key={group.id} data-comparison-group={group.id}>
-            <tr className="mentor-comparison-group"><th colSpan={mentors.length + 1} scope="rowgroup"><div className="mentor-comparison-group-title"><span>{String(index + 1).padStart(2, "0")}</span><strong>{group.title}</strong></div>{group.id === "expertise" && <p className="mentor-comparison-group-note">{isVi ? "Thông tin do giảng viên khai báo; chỉ tô màu thuật ngữ có liên kết với nhu cầu dự án." : "Lecturer-declared information; only terms linked to project needs are highlighted."}</p>}</th></tr>
-            {group.rows.map(row => <DataRow key={row.id} row={row} mentors={mentors} isVi={isVi} />)}
-            {group.id === "decision" && <>
-              {renderNotes("shared-uncertainties", isVi ? "Điểm cần xác nhận chung" : "Shared uncertainties", sharedUncertainties)}
-              {renderNotes("shared-questions", isVi ? "Câu hỏi trao đổi chung" : "Shared discussion questions", sharedQuestions)}
-            </>}
-            {group.rows.length === 0 && <tr className="mentor-comparison-empty-group"><td colSpan={mentors.length + 1}>{isVi ? "Không có khác biệt trong dữ liệu hiện có của nhóm này." : "No differences in the available data for this group."}</td></tr>}
-          </tbody>)}
+          {groups.map((group, index) => {
+            const diffInGroup = comparison.groups[index]!.rows.filter(r => !r.shared).length;
+            return <tbody key={group.id} data-comparison-group={group.id}>
+              <tr className="mentor-comparison-group">
+                <th colSpan={mentors.length + 1} scope="rowgroup">
+                  <div className="mentor-comparison-group-bar">
+                    <div className="mentor-comparison-group-title">
+                      <span className="mentor-comparison-group-index">{String(index + 1).padStart(2, "0")}</span>
+                      <strong>{group.title}</strong>
+                    </div>
+                    <span className={`mentor-comparison-group-meta ${diffInGroup > 0 ? "has-diff" : ""}`}>
+                      {diffInGroup > 0
+                        ? (isVi ? `${diffInGroup} khác biệt` : `${diffInGroup} differing`)
+                        : (isVi ? "Không khác biệt" : "No differences")}
+                    </span>
+                  </div>
+                  {group.id === "expertise" && <p className="mentor-comparison-group-note">{isVi ? "Thông tin do giảng viên khai báo; chỉ tô màu thuật ngữ có liên kết với nhu cầu dự án." : "Lecturer-declared information; only terms linked to project needs are highlighted."}</p>}
+                </th>
+              </tr>
+              {group.rows.map(row => <DataRow key={row.id} row={row} mentors={mentors} isVi={isVi} />)}
+              {group.id === "decision" && <>
+                {renderNotes("shared-uncertainties", isVi ? "Điểm cần xác nhận chung" : "Shared uncertainties", sharedUncertainties)}
+                {renderNotes("shared-questions", isVi ? "Câu hỏi trao đổi chung" : "Shared discussion questions", sharedQuestions)}
+              </>}
+              {group.rows.length === 0 && <tr className="mentor-comparison-empty-group"><td colSpan={mentors.length + 1}>{isVi ? "Không có khác biệt trong dữ liệu hiện có của nhóm này." : "No differences in the available data for this group."}</td></tr>}
+            </tbody>;
+          })}
         </table>
       </div>
       <div className="mentor-comparison-footer"><p>{isVi ? "Thiếu dữ liệu không phản ánh năng lực hướng dẫn. Xác nhận phạm vi trước khi mời." : "Missing information does not indicate mentoring competence. Confirm scope before inviting."}</p><Button type="button" variant="outline" size="sm" onClick={onClose}>{t("Close")}</Button></div>

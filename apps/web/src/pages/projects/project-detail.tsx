@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect } from "react";
+import { lazy, Suspense, useState, useEffect, useRef } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Archive, ArrowLeft, Eye, Loader2, PanelLeftOpen } from "lucide-react";
 import type { GapAnalysisResult, ResearchGapItem } from "@trend/shared-types";
@@ -120,6 +120,13 @@ export function ProjectDetailPage() {
   const [paperPickerSource, setPaperPickerSource] = useState<PaperPickerSource | { semanticQuery: string }>("search");
   const [manuscriptDraft, setManuscriptDraft] = useState<ManuscriptCreationDraft>();
   const isQuickChatOpen = useQuickChatStore((s) => s.isOpen && s.activeProjectId === project?._id);
+  const lastQuickChatUserRef = useRef(currentUser?.id);
+  useEffect(() => {
+    if (lastQuickChatUserRef.current && lastQuickChatUserRef.current !== currentUser?.id) {
+      useQuickChatStore.getState().closeChat();
+    }
+    lastQuickChatUserRef.current = currentUser?.id;
+  }, [currentUser?.id]);
   const canAccessChat = Boolean(project && !project.isPublicSummary && project.accessRole);
   const showQuickChatDock = canAccessChat && isQuickChatOpen && activeTab !== "chat";
   const workspaceShell = useProjectWorkspaceShell();
@@ -181,12 +188,19 @@ export function ProjectDetailPage() {
                     : "You’re viewing this project as a visitor. Internal documents remain private."}
                 </span>
               </div>
-              <Button asChild variant="outline" size="sm" className="gap-1.5">
-                <Link to={"/projects/" + project._id}>
-                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{language === "vi" ? "Quay lại dự án" : t("Back to project")}</span>
-                </Link>
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button asChild variant="outline" size="sm" className="gap-1.5">
+                  <Link to={"/projects/" + project._id + "?tab=members&team=settings&section=privacy"}>
+                    <span>{language === "vi" ? "Chỉnh sửa trang công khai" : "Edit public page"}</span>
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" size="sm" className="gap-1.5">
+                  <Link to={"/projects/" + project._id}>
+                    <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{language === "vi" ? "Quay lại dự án" : t("Back to project")}</span>
+                  </Link>
+                </Button>
+              </div>
             </div>
           </div>
         )}
@@ -313,7 +327,7 @@ export function ProjectDetailPage() {
                           projectId={project._id}
                           currentUserId={currentUser?.id ?? ""}
                           isOwner={project.accessRole === "OWNER"}
-                          readOnly={project.status === "ARCHIVED"}
+                          readOnly={project.status === "ARCHIVED" || !project.accessRole}
                         />
                       </section>
                     )}
@@ -363,7 +377,11 @@ export function ProjectDetailPage() {
                 </ProjectSectionContent>
               </div>
               {showQuickChatDock && (
-                <QuickChatPanel projectId={project._id} ownerId={project.ownerId} />
+                <QuickChatPanel
+                  projectId={project._id}
+                  ownerId={project.ownerId}
+                  readOnly={project.status === "ARCHIVED" || !project.accessRole}
+                />
               )}
             </div>
             {paperPickerOpen ? (
@@ -409,7 +427,7 @@ function GapsTab({
   const analysisSetId = gapParams.get("analysisSet");
   const [latestAnalysis, setLatestAnalysis] = useState<GapAnalysisResult | null>(null);
   const { data: currentProject } = useProject(projectId);
-  const readOnly = currentProject?.status === "ARCHIVED";
+  const readOnly = currentProject?.status === "ARCHIVED" || !currentProject?.accessRole;
   const { data: gapsData, isLoading, isError, refetch } = useGaps({ projectId, analysisId: latestAnalysis?.id, status: "active", page, pageSize: 20, sortBy: "newest" }, latestAnalysis?.status === "ready");
 
   const [selectedGap, setSelectedGap] = useState<ResearchGapItem | null>(null);

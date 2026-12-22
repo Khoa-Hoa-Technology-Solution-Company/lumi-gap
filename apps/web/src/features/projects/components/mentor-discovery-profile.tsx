@@ -8,9 +8,9 @@ import { mentorNeedsLabels, mentorStageLabels } from "./mentor-discovery-labels"
 import { MemberProfileRow } from "./mentorship-invitation-team-tab";
 
 type DiscoveryProfile = Pick<MentorProjectPreview,
-  "title" | "discoveryTitle" | "summary" | "researchField" | "researchAreas" | "researchClassification" |
-  "guidedResearchStage" | "teamMemberCount" | "supportTypes" | "mentoringNeeds" | "supportUndecided" | "ongoingSupport"
-> & { members?: TeamDossierConsentedMember[]; sharedNeeds?: Pick<SharedResearchNeed, "title" | "description">[] };
+  "title" | "discoveryTitle" | "summary" | "researchField" | "researchAreas" |
+  "sharedCollaboration" | "guidedResearchStage" | "teamMemberCount" | "supportTypes" | "mentoringNeeds" | "supportUndecided" | "ongoingSupport"
+> & { researchClassification?: { nodeIds: string[]; nodes: { id: string; name: string; labelVi?: string | null }[] }; members?: TeamDossierConsentedMember[]; sharedNeeds?: Pick<SharedResearchNeed, "title" | "description">[] };
 
 export function discoveryProfileFromDossier(dossier: ResearchTeamDossier): DiscoveryProfile {
   const { overview, team, needs } = dossier;
@@ -29,7 +29,66 @@ export function discoveryProfileFromDossier(dossier: ResearchTeamDossier): Disco
     supportUndecided: needs.supportUndecided,
     ongoingSupport: needs.ongoingSupport,
     sharedNeeds: needs.researchSupportNeeds,
+    sharedCollaboration: needs.sharedCollaboration,
   };
+}
+
+type SupportProfile = Partial<Pick<DiscoveryProfile, "supportTypes" | "mentoringNeeds" | "sharedNeeds" | "ongoingSupport" | "supportUndecided" | "sharedCollaboration">>;
+
+export function hasSpecificMentorNeeds(profile: SupportProfile) {
+  return Boolean(profile.sharedNeeds?.length || profile.supportTypes?.length || profile.ongoingSupport || !isMentorDiscoveryPlaceholder(researchContextText(profile.mentoringNeeds)));
+}
+
+export function mentorSupportLabels(profile: SupportProfile, vi: boolean, titlesOnly = false) {
+  const text = (vn: string, en: string) => vi ? vn : en;
+  const label = (value: { vi: string; en: string }) => vi ? value.vi : value.en;
+  const note = researchContextText(profile.mentoringNeeds);
+  const needs = (profile.sharedNeeds ?? []).map(need =>
+    !titlesOnly && need.description && need.description !== need.title ? `${need.title} — ${need.description}` : need.title,
+  );
+  return [...new Set([
+    ...(profile.supportTypes ?? []).flatMap(type => mentorNeedsLabels[type] ? [label(mentorNeedsLabels[type])] : []),
+    profile.supportUndecided && (hasSpecificMentorNeeds(profile)
+      ? text("Mong được cố vấn định hướng thêm.", "The team would also welcome help finding a direction.")
+      : text("Chưa xác định nhu cầu cụ thể, mong được cố vấn định hướng thêm.", "The team is still defining its needs and would welcome help finding a direction.")),
+    profile.ongoingSupport && text("Đồng hành trong quá trình nghiên cứu", "Ongoing research guidance"),
+    !isMentorDiscoveryPlaceholder(note) && note,
+    ...needs,
+  ].filter((value): value is string => Boolean(value)))];
+}
+
+export function MentorProfileNeeds({ profile, compact, onEdit }: { profile: SupportProfile; compact?: boolean; onEdit?: () => void }) {
+  const { language } = useI18n();
+  const vi = language === "vi";
+  const support = mentorSupportLabels(profile, vi);
+  return <>
+    {support.length > 0 && <section className={compact ? "space-y-1 pb-2" : "space-y-2 border-t border-border/70 py-3"}>
+      <div className="flex items-center justify-between gap-3">
+        <h4 className={compact ? "text-xs font-medium" : "font-semibold"}>{vi ? "Nhóm cần hỗ trợ" : "Mentoring needs"}</h4>
+        {onEdit && <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" aria-label={vi ? "Sửa mong muốn được hướng dẫn" : "Edit mentoring needs"} onClick={onEdit}>{vi ? "Sửa" : "Edit"}</Button>}
+      </div>
+      {compact ? <p className="line-clamp-2 leading-5 text-muted-foreground">{support.join(" · ")}</p> :
+        <ul className="space-y-2 text-sm leading-5">
+          {support.map(need => {
+            const sep = need.indexOf(" — ");
+            const title = sep > 0 ? need.slice(0, sep) : need;
+            const detail = sep > 0 ? need.slice(sep + 3) : "";
+            return (
+              <li key={need} className="flex items-start gap-2.5 [overflow-wrap:anywhere]">
+                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary/70" aria-hidden="true" />
+                <span className="min-w-0 flex-1 whitespace-pre-wrap">
+                  <span className="font-medium text-foreground">{title}</span>
+                  {detail && <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">{detail}</span>}
+                </span>
+              </li>
+            );
+          })}
+        </ul>}
+    </section>}
+    {profile.sharedCollaboration && <p className="pb-3 text-sm leading-6 [overflow-wrap:anywhere]">
+      <span className="font-medium">{vi ? "Mong muốn hợp tác" : "Collaboration preferences"}</span> · {profile.sharedCollaboration}
+    </p>}
+  </>;
 }
 
 export function MentorDiscoveryProfile({ profile, compact = false, showMemberAvailability = false, onEditTitle, onEditIntroduction, onEditNeeds }: {
@@ -55,12 +114,6 @@ export function MentorDiscoveryProfile({ profile, compact = false, showMemberAva
     profile.teamMemberCount !== undefined && `${profile.teamMemberCount} ${text("thành viên", "members")}`,
   ].filter(Boolean);
   const introduction = researchContextText(profile.summary);
-  const support = [...new Set([
-    ...(profile.supportTypes ?? []).flatMap(type => mentorNeedsLabels[type] ? [label(mentorNeedsLabels[type])] : []),
-    profile.supportUndecided && text("Chưa xác định nhu cầu cụ thể, mong được cố vấn định hướng thêm.", "The team is still defining its needs and would welcome help finding a direction."),
-    profile.ongoingSupport && text("Đồng hành trong quá trình nghiên cứu", "Ongoing research guidance"),
-    ...[profile.mentoringNeeds, ...profile.sharedNeeds?.map(need => need.description && need.description !== need.title ? `${need.title} — ${need.description}` : need.title) ?? []].map(researchContextText).filter(note => !isMentorDiscoveryPlaceholder(note)),
-  ].filter((value): value is string => Boolean(value)))];
   const members = [...(profile.members ?? [])].sort((left, right) => Number(right.projectRole === "OWNER") - Number(left.projectRole === "OWNER"));
   const edit = (action: (() => void) | undefined, description: string) => action && (
     <Button type="button" size="sm" variant="ghost" className="h-7 shrink-0 text-xs" aria-label={description} onClick={action}>
@@ -78,8 +131,16 @@ export function MentorDiscoveryProfile({ profile, compact = false, showMemberAva
       </div>
       {metadata.length > 0 && <p className="text-xs leading-5 text-muted-foreground">{metadata.join(" · ")}</p>}
     </header>
+    {introduction && !isMentorDiscoveryPlaceholder(introduction) && <section className={compact ? "pb-3" : "space-y-1 border-t border-border/70 py-3"}>
+      {!compact && <div className="flex items-center justify-between gap-3">
+        <h4 className="font-semibold">{text("Giới thiệu nhóm", "Team introduction")}</h4>
+        {edit(onEditIntroduction, text("Sửa phần giới thiệu nhóm", "Edit team introduction"))}
+      </div>}
+      <p className={compact ? "line-clamp-2 leading-6 text-muted-foreground" : "whitespace-pre-wrap leading-6"}>{introduction}</p>
+    </section>}
+    <MentorProfileNeeds profile={profile} compact={compact} onEdit={onEditNeeds} />
     {!compact && (members.length > 0 || showMemberAvailability) && <section className="space-y-3 border-t border-border/70 py-3">
-      <h4 className="font-semibold">{text("Hồ sơ học thuật của thành viên", "Team members’ academic profiles")}</h4>
+      {members.length > 0 && <h4 className="font-semibold">{text("Hồ sơ học thuật của thành viên", "Team members’ academic profiles")}</h4>}
       {members.length > 0 ? <div className="divide-y divide-border/70">{members.map(member => <MemberProfileRow
         key={member.userId}
         fullName={member.fullName}
@@ -101,21 +162,6 @@ export function MentorDiscoveryProfile({ profile, compact = false, showMemberAva
         "Hiện chưa có hồ sơ học thuật nào để xem.",
         "No academic profiles are available to view yet.",
       )}</p>}
-    </section>}
-    {introduction && !isMentorDiscoveryPlaceholder(introduction) && <section className={compact ? "pb-3" : "space-y-1 border-t border-border/70 py-3"}>
-      {!compact && <div className="flex items-center justify-between gap-3">
-        <h4 className="font-semibold">{text("Giới thiệu nhóm", "Team introduction")}</h4>
-        {edit(onEditIntroduction, text("Sửa phần giới thiệu nhóm", "Edit team introduction"))}
-      </div>}
-      <p className={compact ? "line-clamp-2 leading-6 text-muted-foreground" : "whitespace-pre-wrap leading-6"}>{introduction}</p>
-    </section>}
-    {support.length > 0 && <section className={compact ? "space-y-1 pb-2" : "space-y-1 border-t border-border/70 py-3"}>
-      <div className="flex items-center justify-between gap-3">
-        <h4 className={compact ? "text-xs font-medium" : "font-semibold"}>{text("Mong muốn được hướng dẫn", "Mentoring needs")}</h4>
-        {edit(onEditNeeds, text("Sửa mong muốn được hướng dẫn", "Edit mentoring needs"))}
-      </div>
-      {compact ? <p className="line-clamp-2 leading-5 text-muted-foreground">{support.join(" · ")}</p> :
-        <ul className="space-y-1 leading-6">{support.map(need => <li key={need} className="whitespace-pre-wrap">{need}</li>)}</ul>}
     </section>}
   </div>;
 }

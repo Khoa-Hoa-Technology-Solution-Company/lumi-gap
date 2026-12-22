@@ -13,7 +13,7 @@ import {
   type MentorRole,
 } from "@trend/shared-types";
 import { Badge } from "@/components/ui/badge";
-import { AvatarImage } from "@/components/ui/user-avatar";
+import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -95,14 +95,7 @@ export function MentorProjectNav({
   );
 }
 
-function personInitials(name: string): string {
-  const cleaned = name.replace(/\([^)]*\)/g, "").trim();
-  const parts = cleaned.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[parts.length - 2]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toLocaleUpperCase("vi-VN");
-  }
-  return parts[0]?.slice(0, 2).toLocaleUpperCase("vi-VN") || "TV";
-}
+const personInitials = (name: string) => getUserInitials(name);
 
 function formatAcademicRole(role: string | null | undefined, isVi: boolean): string | null {
   if (!role) return null;
@@ -182,6 +175,7 @@ export function MentorProjectWorkspace({
   const isVi = language !== "en";
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
+  const [otherReviewWorkOpen, setOtherReviewWorkOpen] = useState(false);
   const projectParams = canonicalMentorProjectQuery(params);
   useEffect(() => {
     if (canonicalMentorProjectQuery(params) !== params) setParams(canonicalMentorProjectQuery, { replace: true });
@@ -312,10 +306,18 @@ export function MentorProjectWorkspace({
             <Suspense fallback={<p role="status">{t("loading.reviewCenter")}</p>}>
               <ProjectReviewCenter projectId={data.projectId} />
             </Suspense>
-            <details className="space-y-3 rounded-lg border p-3">
+            <details
+              className="space-y-3 rounded-lg border p-3"
+              open={otherReviewWorkOpen}
+              onToggle={event => setOtherReviewWorkOpen(event.currentTarget.open)}
+            >
               <summary className="cursor-pointer text-sm font-medium">{t("mentorWorkspace.otherProjectReviewWork")}</summary>
-              <MentorSubmissionTasks projectId={data.projectId} excludeSubmissionIds={ownPolicy?.reviewResources?.map(review => review.submissionId)} />
-              <MentorAdjudicationTasks projectId={data.projectId} />
+              {otherReviewWorkOpen && (
+                <>
+                  <MentorSubmissionTasks projectId={data.projectId} excludeSubmissionIds={ownPolicy?.reviewResources?.map(review => review.submissionId)} />
+                  <MentorAdjudicationTasks projectId={data.projectId} />
+                </>
+              )}
             </details>
           </div>
           : activeTab === "contributions" ? (
@@ -494,8 +496,8 @@ export function MentorProjectWorkspace({
                         if (!accessible) {
                           return (
                             <li key={person.id} className="mentor-project-member-row">
-                              <span className="mentor-project-person-avatar" aria-hidden="true">
-                                {personInitials(person.name)}
+                              <span className="mentor-project-person-avatar overflow-hidden" aria-hidden="true">
+                                <AvatarImage src={person.avatarUrl} className="h-full w-full rounded-full object-cover" fallback={personInitials(person.name)} />
                               </span>
                               <span className="mentor-project-person-copy">
                                 <strong>{person.name}</strong>

@@ -349,8 +349,8 @@ export function MentorWorkRows({
 
                       <div className="mentor-work-row-meta">
                         {metaTokens.map((token, idx) => (
-                          <span key={token.key} className="inline-flex items-center">
-                            {idx > 0 ? <span className="mx-1.5 text-muted-foreground/50" aria-hidden="true">·</span> : null}
+                          <span key={token.key} className="mentor-meta-token">
+                            {idx > 0 ? <span className="mentor-meta-sep" aria-hidden="true">·</span> : null}
                             {token.node}
                           </span>
                         ))}
@@ -412,7 +412,7 @@ export function MentorWorkRows({
                       asChild
                       size="sm"
                       variant={item.needsAction ? "default" : "outline"}
-                      className="h-9 shrink-0 gap-1.5 px-3.5 text-[13px] font-medium"
+                      className="mentor-work-row-cta h-9 shrink-0 gap-1.5 px-3.5 text-[13px] font-medium"
                     >
                       <Link to={href(item.href)}>
                         <span>{t(resolveActionLabelKey(item))}</span>

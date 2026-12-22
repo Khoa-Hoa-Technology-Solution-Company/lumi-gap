@@ -1,5 +1,5 @@
 import { MentorInvitationBrief } from "./mentor-invitation-brief";
-import { AvatarImage } from "@/components/ui/user-avatar";
+import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import { useState } from "react";
 import type {
   DossierCompetencyItem,
@@ -137,12 +137,7 @@ function ExpandableText({
 }
 
 function RepresentativeCard({ profile }: { profile: DossierStudentProfile }) {
-  const initials = profile.fullName
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map(w => w[0]?.toUpperCase() ?? "")
-    .join("") || "SV";
+  const initials = getUserInitials(profile.fullName);
   const metaParts = [
     profile.academicRole === "STUDENT" ? "Sinh viên nghiên cứu" : profile.academicRole,
     profile.positionTitle,

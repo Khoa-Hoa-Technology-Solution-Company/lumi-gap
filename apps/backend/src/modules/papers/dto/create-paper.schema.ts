@@ -2,6 +2,15 @@ import { z } from "zod";
 
 const DOI_REGEX = /^10\.\d{4,9}\/\S+$/i;
 
+function isSafeHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return (parsed.protocol === "https:" || parsed.protocol === "http:") && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
+
 function countWords(str: string) {
   return str
     .trim()
@@ -25,7 +34,8 @@ export const CreatePaperSchema = z.object({
   paperLink: z
     .string()
     .trim()
-    .url("Please enter a valid paper link URL"),
+    .url("Please enter a valid paper link URL")
+    .refine(isSafeHttpUrl, "Paper link must use http:// or https://"),
 
   abstractText: z
     .string()
@@ -83,6 +93,7 @@ export const CreatePaperSchema = z.object({
     .string()
     .trim()
     .url("Invalid Open Access URL")
+    .refine(isSafeHttpUrl, "Open Access URL must use http:// or https://")
     .optional()
     .or(z.literal("")),
 });

@@ -100,3 +100,60 @@ it("shows rate-limit error inline without firing a duplicate toast", async () =>
   expect(host.querySelector('[role="alert"]')?.textContent).toBe("Too many login attempts");
   expect(mocks.toastError).not.toHaveBeenCalled();
 });
+
+it("trims whitespace on email before logging in and validates invalid email format client-side", async () => {
+  mocks.login.mockResolvedValue({ user: { id: "u1", role: "user" }, tokens: { accessToken: "a", refreshToken: "r" } });
+  await mount();
+  const demoPassword = "sample login fixture";
+  await fill("not-an-email", demoPassword);
+  await submit();
+  expect(mocks.login).not.toHaveBeenCalled();
+  expect(host.textContent).toContain("Please enter a valid email address.");
+
+  await fill("  mentor.data@lumigap.test  ", demoPassword);
+  await submit();
+  expect(mocks.login).toHaveBeenCalledWith({ email: "mentor.data@lumigap.test", password: demoPassword });
+});
+
+it("maps 400 VALIDATION_ERROR ('Invalid request payload') to a friendly message instead of exposing raw payload errors", async () => {
+  mocks.login.mockRejectedValue({
+    response: {
+      status: 400,
+      data: { error: { code: "VALIDATION_ERROR", message: "Invalid request payload", details: { fieldErrors: { email: ["Invalid email"] } } } },
+    },
+  });
+  await mount();
+  await fill("user@example.test", "Password@123");
+  await submit();
+
+  expect(host.textContent).not.toContain("Invalid request payload");
+  expect(host.textContent).toContain("Please enter a valid email address.");
+
+  mocks.login.mockRejectedValue({
+    response: {
+      status: 400,
+      data: { error: { code: "VALIDATION_ERROR", message: "Invalid request payload" } },
+    },
+  });
+  await submit();
+  expect(host.textContent).not.toContain("Invalid request payload");
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+    "Please check your email and password format and try again.",
+  );
+});
+
+it("shows friendly messages for network and 5xx errors", async () => {
+  mocks.login.mockRejectedValue(new Error("Network Error"));
+  await mount();
+  await fill("user@example.test", "Password@123");
+  await submit();
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+    "Unable to connect to the server. Please check your connection and try again.",
+  );
+
+  mocks.login.mockRejectedValue({ response: { status: 503, data: { error: { message: "Unavailable" } } } });
+  await submit();
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+    "Sign-in is temporarily unavailable. Please try again in a moment.",
+  );
+});

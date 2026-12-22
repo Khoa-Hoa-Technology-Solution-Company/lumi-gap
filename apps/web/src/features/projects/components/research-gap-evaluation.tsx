@@ -9,13 +9,17 @@ import { FacetInputs } from "@/features/gap-closure/components/facet-inputs";
 import { useI18n } from "@/i18n";
 import { researchApi } from "../api/project-research.api";
 import { workspaceApi } from "../api/workspace.api";
-import { isVersionConflict, useResearchCommand, useResearchResource } from "../hooks/use-project-research";
+import { useResearchCommand, useResearchResource } from "../hooks/use-project-research";
 import { WorkspaceError, WorkspaceLoading, useUnsavedWorkspace } from "./workspace-common";
 import "../project-research.css";
 import { useGapAnalysisStatus } from "@/features/gaps/hooks/use-gaps";
 import { DiscoveryResults } from "./project-gap-discovery";
 import { FeasibilityPanel, VerdictBadge } from "./feasibility-panel";
 import { MentorGapSharing } from "./mentor-gap-sharing";
+
+function isVersionConflict(error: unknown) {
+  return isAxiosError(error) && error.response?.status === 409;
+}
 export const assessmentLabels = { PROPOSED: "Proposed candidate", IN_REVIEW: "Under team review", NEEDS_MORE_EVIDENCE: "Needs more evidence", TEAM_SUPPORTED: "Team supported", REJECTED: "Rejected by team" } as const;
 type GapDrawerTab = "overview" | "actions" | "history";
 const DRAWER_TABS: Array<[GapDrawerTab, string]> = [["overview", "Overview"], ["actions", "Evaluate"], ["history", "Discussion & history"]];

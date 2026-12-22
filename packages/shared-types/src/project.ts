@@ -49,7 +49,6 @@ export interface ProjectPaperSummary {
   _id: string;
   title: string;
   publicationYear?: number;
-  citationCount?: number;
   journalName?: string;
   doi?: string;
   hasAiAnalysis?: boolean;
@@ -172,6 +171,7 @@ export function resolveDiscoveryProfileStage(stage?: string | null, confirmed?: 
 }
 
 export interface MentorRecruitmentProfile {
+  sharedCollaboration?: string;
   discoveryTitle?: string;
   guidedResearchStage?: MentorResearchStage;
   supportUndecided?: boolean;
@@ -259,6 +259,7 @@ export interface ResearchTeamDossier {
   };
   needs: {
     supportTypes: import("./academic-profile.js").ResearchSupportType[];
+    sharedCollaboration?: string;
     expertise: string[];
     methodologies: string[];
     mentoringNeeds: string;
@@ -435,6 +436,7 @@ export interface MentorshipPerson extends ProjectMemberUserSummary {
   verifiedLecturer?: boolean;
 }
 export interface MentorProjectPreview {
+  sharedCollaboration?: string;
   discoveryTitle?: string;
   sharedNeeds?: import("./mentor-recommendation.js").SharedResearchNeed[];
   relatedTopics?: string[];
@@ -565,6 +567,7 @@ export interface DossierAccessSummary {
 }
 
 export interface InvitationProjectDetails {
+  sharedCollaboration?: string;
   discoveryTitle?: string;
   sharedNeeds?: import("./mentor-recommendation.js").SharedResearchNeed[];
   description?: string;
@@ -621,6 +624,8 @@ export interface InvitationDossier {
 }
 
 export interface InvitationDossierInput {
+  /** Explicitly attach the complete, reviewed discovery profile for this revision. */
+  discoveryProfileToken?: string;
   sharedNeedScopeIds?: string[];
   presentation?: "BRIEF";
   shareProjectDetails?: boolean;
@@ -652,6 +657,7 @@ export interface PreviewInvitationDossierRequest {
 export interface MentorDiscoverySettings extends MentorProjectPreview {
   projectResearchStage?: string;
   projectResearchField?: string;
+  projectResearchAreas?: string[];
   sharedResearchClassification?: import("./research-classification.js").ResearchClassification | null;
   invitationContext?: MentorInvitationContext;
   /** Owner-only composing defaults. Never part of the public proposal preview. */
@@ -884,7 +890,7 @@ export interface MentorSuggestionsResponse {
 }
 export interface MentorshipCollection {
   requests: MentorshipRequest[]; relationships: MentorRelationship[];
-  counts: { pending: number; pendingOutgoing?: number; incoming: number; active: number };
+  counts: { pending: number; pendingOutgoing?: number; incoming: number; outgoing?: number; outgoingNeedsReply?: number; active: number };
   historyCounts?: { all: number; requests: number; relationships: number };
   policy: { maxActiveMentors: number; maxPendingRequests: number | null; maxPendingPerRole?: number | null; expiryDays?: number | null; maxShortlistCandidates?: number };
   capacity?: MentorCapacity;
@@ -920,6 +926,10 @@ export interface AvailableMentor extends MentorshipPerson {
   maxActiveProjects?: number | null;
   activeProjectCount?: number;
   expertiseAreas: string[]; researchInterests: string[]; matchedTerms: string[];
+  department?: string;
+  biography?: string;
+  mentoringNote?: string;
+  preferredSupervisionTopics?: string[];
   researchSpecializations?: string[]; skills?: string[]; researchMethods?: string[]; researchKeywords?: string[];
   supportTypes?: import("./academic-profile.js").ResearchSupportType[];
   preferredRoles?: ("PRIMARY" | "SECONDARY")[];
@@ -1037,6 +1047,7 @@ export interface PublicResearchProject {
     name: string;
     href: string;
     avatarUrl?: string;
+    institution?: string;
     role: "OWNER" | "MEMBER" | "COLLABORATOR" | "FORMER_MEMBER" | "MENTOR" | "FORMER_MENTOR";
     creditRoles: string[];
   }[];
@@ -1047,6 +1058,7 @@ export interface PublicResearchProject {
 export interface IProject {
   publicResearch?: PublicResearchProject;
   publicSettings?: PublicProjectSettings;
+  myPublicParticipation?: boolean;
   researchClassification?: import("./research-classification.js").ResearchClassification;
   _id: string;
   title: string;
@@ -1102,6 +1114,8 @@ export interface TrashedProjectItem {
   purgeAt: string;
   daysRemaining: number;
   expired: boolean;
+  purgeProtected?: boolean;
+  purgeProtectionReasons?: string[];
   createdAt: string;
   updatedAt: string;
 }

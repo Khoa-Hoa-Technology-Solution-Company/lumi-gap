@@ -27,10 +27,11 @@ export function WorkspaceTasksPanel({ projectId, readOnly }: { projectId: string
   const { t } = useI18n(); const [params, setParams] = useSearchParams(); const view = params.get("view"), selected = params.get("task");
   const changeView = async (value: string) => { if (!(await canLeaveWorkspace())) return; const next = new URLSearchParams(params); next.set("view", value); next.delete("screeningTab"); next.delete("screeningHistory"); setParams(next, { replace: true }); };
   const closeScreening = () => { const next = new URLSearchParams(params); for (const key of ["screeningRound", "screeningPaper", "screeningSection"]) next.delete(key); setParams(next, { replace: true }); };
-  const select = (value: string | null, status?: WorkspaceTaskStatus, parent?: string) => { const next = new URLSearchParams(params); for (const key of ["task", "taskStatus", "parentTask", "linkKind", "linkId"]) next.delete(key); if (value) next.set("task", value); if (status) next.set("taskStatus", status); if (parent) next.set("parentTask", parent); setParams(next, { replace: true }); };
+  const select = (value: string | null, status?: WorkspaceTaskStatus, parent?: string) => { const next = new URLSearchParams(params); for (const key of ["task", "newTaskStatus", "parentTask", "linkKind", "linkId"]) next.delete(key); if (value) next.set("task", value); if (status) next.set("newTaskStatus", status); if (parent) next.set("parentTask", parent); setParams(next, { replace: true }); };
   const open = async (value: string, status?: WorkspaceTaskStatus, parent?: string) => { if ((await canLeaveWorkspace())) select(value, status, parent); };
   const close = async () => { if ((await canLeaveWorkspace())) select(null); };
-  const initialStatus = taskStatuses.includes(params.get("taskStatus") as WorkspaceTaskStatus) ? params.get("taskStatus") as WorkspaceTaskStatus : "TODO";
+  const requestedNewStatus = (params.get("newTaskStatus") ?? params.get("taskStatus")) as WorkspaceTaskStatus | null;
+  const initialStatus = requestedNewStatus && taskStatuses.includes(requestedNewStatus) ? requestedNewStatus : "TODO";
   const initialLink = Object.hasOwn(linkLabels, params.get("linkKind") ?? "") && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(params.get("linkId") ?? "") ? { kind: params.get("linkKind") as WorkspaceLink["kind"], id: params.get("linkId")! } : null;
   return <div className="coord-tasks research-tasks" data-no-i18n>
     <WorkspaceHeading title={t("Team tasks")} description={t("Divide work and follow your research progress.")} action={!readOnly && <Button size="sm" onClick={() => open("new")}><Plus className="mr-2 h-4 w-4" />{t("Create task")}</Button>} />

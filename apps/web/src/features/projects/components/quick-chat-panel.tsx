@@ -4,21 +4,22 @@ import { GraduationCap, Maximize2, MessagesSquare, Users, X } from "lucide-react
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import { useQuickChatStore, type QuickChatChannel } from "../stores/quick-chat-store";
-import { useProjectTeamChatUnread } from "../hooks/use-project-team-chat-unread";
+import { useProjectChatUnread } from "../hooks/use-project-team-chat-unread";
 import { ProjectTeamChatPanel } from "./project-team-chat-panel";
 import { MentorAccessWorkspace } from "./mentor-access-workspace";
+import { canLeaveWorkspace } from "./workspace-common";
 import "../project-chat.css";
 import "../quick-chat.css";
 
 export function QuickChatTrigger({ projectId }: { projectId: string }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const isOpen = useQuickChatStore((s) => s.isOpen && s.activeProjectId === projectId);
   const toggleChat = useQuickChatStore((s) => s.toggleChat);
-  const { unreadCount, hasUnread } = useProjectTeamChatUnread(projectId);
+  const { totalUnreadCount: unreadCount, hasUnread } = useProjectChatUnread(projectId);
 
-  const label = t("Chat");
+  const label = language !== "en" ? "Trò chuyện" : t("Chat");
   const unreadLabel = hasUnread
-    ? t("chat.unreadCount", { count: unreadCount > 99 ? "99+" : unreadCount })
+    ? t("{{count}} tin nhắn chưa đọc", { count: unreadCount > 99 ? "99+" : unreadCount })
     : undefined;
 
   return (
@@ -32,7 +33,7 @@ export function QuickChatTrigger({ projectId }: { projectId: string }) {
       onClick={() => toggleChat(projectId)}
     >
       <MessagesSquare className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-      <span className="quick-chat-trigger-label">{label}</span>
+      <span>{label}</span>
       {hasUnread && (
         <span className="quick-chat-unread-badge" aria-hidden="true">
           {unreadCount > 99 ? "99+" : unreadCount}
@@ -45,9 +46,11 @@ export function QuickChatTrigger({ projectId }: { projectId: string }) {
 export function QuickChatPanel({
   projectId,
   ownerId,
+  readOnly = false,
 }: {
   projectId: string;
   ownerId?: string;
+  readOnly?: boolean;
 }) {
   const navigate = useNavigate();
   const { t, language } = useI18n();
@@ -57,7 +60,7 @@ export function QuickChatPanel({
   const closeChat = useQuickChatStore((s) => s.closeChat);
   const pendingReference = useQuickChatStore((s) => s.pendingReference);
   const clearPendingReference = useQuickChatStore((s) => s.clearPendingReference);
-  const { unreadCount, hasUnread } = useProjectTeamChatUnread(projectId);
+  const { teamUnreadCount, mentorUnreadCount } = useProjectChatUnread(projectId);
 
   const vi = language !== "en";
   const channels: readonly { id: QuickChatChannel; label: string; icon: typeof Users }[] = [
@@ -65,9 +68,11 @@ export function QuickChatPanel({
     { id: "mentors", label: vi ? "Cố vấn" : "Mentor", icon: GraduationCap },
   ];
 
-  const handleExpandFullScreen = () => {
+  const handleExpandFullScreen = async () => {
+    if (!(await canLeaveWorkspace())) return;
     const channelParam = activeChannel === "mentors" ? "mentors" : "team-chat";
-    navigate(`/projects/${projectId}?tab=chat&channel=${channelParam}`);
+    closeChat();
+    navigate(`/projects/${encodeURIComponent(projectId)}?tab=chat&channel=${channelParam}`);
   };
 
   return (
@@ -87,7 +92,8 @@ export function QuickChatPanel({
           {channels.map((channel, index) => {
             const Icon = channel.icon;
             const selected = activeChannel === channel.id;
-            const showTeamUnread = channel.id === "team" && hasUnread && !selected;
+            const channelUnread = channel.id === "team" ? teamUnreadCount : mentorUnreadCount;
+            const showUnread = channelUnread > 0 && !selected;
             return (
               <button
                 key={channel.id}
@@ -120,9 +126,9 @@ export function QuickChatPanel({
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{channel.label}</span>
-                {showTeamUnread && (
+                {showUnread && (
                   <span className="quick-chat-tab-unread" aria-hidden="true">
-                    {unreadCount > 99 ? "99+" : unreadCount}
+                    {channelUnread > 99 ? "99+" : channelUnread}
                   </span>
                 )}
               </button>
@@ -165,6 +171,7 @@ export function QuickChatPanel({
             projectId={projectId}
             ownerId={ownerId}
             compact
+            readOnly={readOnly}
             initialReference={pendingReference ?? undefined}
             onReferenceConsumed={clearPendingReference}
           />

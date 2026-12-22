@@ -1,10 +1,10 @@
+import { notificationText } from "../notifications/notification-messages.js";
 import type { ProjectChatReference, ProjectTeamChatMessage } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { auditService } from "../audit/audit.service.js";
 import { notificationService } from "../notifications/notification.service.js";
-import { notificationText } from "../notifications/notification-messages.js";
 import { withWorkspace, jsonSnapshot, type WorkspaceDb } from "./workspace-access.js";
 import { assertChatReference } from "./project-chat-references.service.js";
 import { isDeepStrictEqual } from "node:util";
@@ -117,7 +117,25 @@ export class ProjectTeamChatService {
     const result = await withWorkspace(projectIdInput, userIdInput, {}, async c => {
       const message = await c.tx.projectTeamMessage.findFirst({ where: { ...whereId(messageIdInput), projectId: c.project.id, threadId: null } });
       if (!message) throw AppError.notFound("Team message not found");
-      await c.tx.projectTeamMessageRead.upsert({ where: { messageId_userId: { messageId: message.id, userId: c.actorId } }, create: { messageId: message.id, userId: c.actorId }, update: { readAt: new Date() } });
+      const now = new Date();
+      await c.tx.$executeRaw`
+        INSERT INTO project_team_message_reads (message_id, user_id, read_at)
+        SELECT m.id, ${c.actorId}::uuid, ${now}
+        FROM project_team_messages m
+        WHERE m.project_id = ${c.project.id}::uuid
+          AND m.thread_id IS NULL
+          AND NOT m.is_deleted
+          AND m.sender_id <> ${c.actorId}::uuid
+          AND (m.created_at, m.id) <= (SELECT created_at, id FROM project_team_messages WHERE id = ${message.id}::uuid)
+          AND NOT EXISTS (
+            SELECT 1 FROM project_team_message_reads r
+            WHERE r.message_id = m.id AND r.user_id = ${c.actorId}::uuid
+          )
+        ORDER BY m.created_at DESC, m.id DESC
+        LIMIT 500
+        ON CONFLICT (message_id, user_id) DO NOTHING
+      `;
+      await c.tx.projectTeamMessageRead.upsert({ where: { messageId_userId: { messageId: message.id, userId: c.actorId } }, create: { messageId: message.id, userId: c.actorId, readAt: now }, update: { readAt: now } });
       return (await this.hydrateMany([message], c.tx))[0]!;
     });
     projectTeamChatEventHub.publish({ type: "message.updated", projectId: result.projectId, message: result, occurredAt: new Date().toISOString() });

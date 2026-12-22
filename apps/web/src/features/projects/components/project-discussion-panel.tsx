@@ -8,6 +8,7 @@ import { ProjectChatPanel } from "./project-chat-panel";
 import "../project-chat.css";
 import { canLeaveWorkspace, useUnsavedWorkspace } from "./workspace-common";
 import { MentorAccessWorkspace } from "./mentor-access-workspace";
+import { useProjectChatUnread } from "../hooks/use-project-team-chat-unread";
 
 interface ProjectDiscussionPanelProps {
   projectId: string;
@@ -42,6 +43,7 @@ function DiscussionChannels({ projectId, paperCount, ownerId, onAddPapers, mento
     return true;
   };
   const [drafts, setDrafts] = useState<Record<ChatMode, string>>({ "team-chat": "", "private-ai": "" });
+  const { teamUnreadCount, mentorUnreadCount } = useProjectChatUnread(projectId, !mentorView);
   useUnsavedWorkspace(Object.values(drafts).some(value => Boolean(value.trim())));
   const setDraft = (mode: ChatMode, value: string) => setDrafts(current => ({ ...current, [mode]: value }));
   const clearSentDraft = (mode: ChatMode, content: string) => setDrafts(current => current[mode].trim() === content ? { ...current, [mode]: "" } : current);
@@ -56,6 +58,8 @@ function DiscussionChannels({ projectId, paperCount, ownerId, onAddPapers, mento
       <div className={`project-chat-channels${channels.length === 1 ? " sr-only" : ""}`} role="tablist" aria-label={t("Project discussion channels")}>
         {channels.map((channel, index) => {
           const Icon = channel.icon;
+          const unread = channel.id === "team-chat" ? teamUnreadCount : channel.id === "mentors" ? mentorUnreadCount : 0;
+          const unreadText = unread > 99 ? "99+" : String(unread);
           return <button
             key={channel.id}
             id={`${id}-${channel.id}`}
@@ -76,6 +80,15 @@ function DiscussionChannels({ projectId, paperCount, ownerId, onAddPapers, mento
           >
             <Icon size={17} aria-hidden="true" />
             <span>{channel.label}</span>
+            {unread > 0 && (
+              <span
+                className="project-chat-tab-badge"
+                data-testid={`channel-unread-${channel.id}`}
+                aria-label={t("{{count}} tin nhắn chưa đọc", { count: unreadText })}
+              >
+                {unreadText}
+              </span>
+            )}
             {channel.id === "private-ai" && <LockKeyhole size={12} aria-label={t("Private")} className="project-chat-private-icon" />}
           </button>;
         })}

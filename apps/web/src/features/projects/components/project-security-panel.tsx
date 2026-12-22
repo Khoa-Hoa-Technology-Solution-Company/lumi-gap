@@ -14,6 +14,7 @@ import type {
 } from "@trend/shared-types";
 import { AlertTriangle, ChevronDown, History, Shield, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
+import { isProjectDetailQuery } from "../utils/project-workspace-navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -113,7 +114,7 @@ export function ProjectSecurityPanel({ project, section = "all" }: Props) {
       toast.success(t("Containment actions applied"));
       void cases.refetch();
       void securitySummary.refetch();
-      void queryClient.invalidateQueries({ queryKey: ["project", project._id] });
+      void queryClient.invalidateQueries({ predicate: query => isProjectDetailQuery(query, project._id) });
     },
     onError: () => toast.error(t("Could not apply containment")),
   });

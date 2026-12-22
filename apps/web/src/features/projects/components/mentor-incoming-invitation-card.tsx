@@ -1,19 +1,14 @@
 import { researchContextText, type MentorshipRequest } from "@trend/shared-types";
 import { BadgeCheck, Calendar, Clock3, MessageSquare, Paperclip, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { AvatarImage } from "@/components/ui/user-avatar";
+import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import { useI18n } from "@/i18n";
 import { useAuthStore } from "@/stores/auth-store";
 import { mentorshipViewer } from "../utils/mentorship-viewer";
 import { mentorStageLabels } from "./mentor-discovery-labels";
 import { formatSupportLabel } from "./research-team-dossier-sheet";
 
-function personInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return "?";
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
-  return `${parts[0]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toUpperCase();
-}
+const personInitials = (name: string) => getUserInitials(name);
 
 function stageLabel(stage: string | undefined, t: (key: string) => string): string | undefined {
   switch (stage) {

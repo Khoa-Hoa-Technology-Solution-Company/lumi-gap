@@ -76,9 +76,12 @@ function ResearchTeam({ research, guest }: { research: PublicResearchProject; gu
                   <span className="min-w-0 flex-1 space-y-0.5">
                     <span className="block text-sm font-semibold group-hover:text-primary">{person.name}</span>
                     <span className={guest ? "block text-[13px] font-medium text-foreground-2" : "block text-[13px] text-muted-foreground"}>
-                      {guest && person.role === "MENTOR"
-                        ? (vi ? "Cố vấn dự án" : "Project mentor")
-                        : researchRoleLabel(person.role, language)}
+                      {[
+                        guest && person.role === "MENTOR"
+                          ? (vi ? "Cố vấn dự án" : "Project mentor")
+                          : researchRoleLabel(person.role, language),
+                        person.institution,
+                      ].filter(Boolean).join(" · ")}
                     </span>
                     {person.creditRoles.length > 0 && (
                       <span className="block text-xs leading-relaxed text-foreground-2">
@@ -93,11 +96,16 @@ function ResearchTeam({ research, guest }: { research: PublicResearchProject; gu
           </ul>
         </div>
       ))}
-      {guest && total !== undefined && total > research.team.length && (
-        <p className="border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">
-          {vi ? "Chỉ hiển thị những người đã công khai hồ sơ trong dự án." : "Only people who shared their profiles for this project are listed."}
-        </p>
-      )}
+      {total !== undefined && total > research.team.length && (() => {
+        const hiddenCount = total - research.team.length;
+        return (
+          <p className="border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">
+            {vi
+              ? `Còn ${hiddenCount} người khác trong dự án chọn ẩn danh hoặc chưa công khai hồ sơ cá nhân.`
+              : `${hiddenCount} other contributor${hiddenCount === 1 ? "" : "s"} chose to remain hidden or keep their personal profile private.`}
+          </p>
+        );
+      })()}
     </aside>
   );
 }

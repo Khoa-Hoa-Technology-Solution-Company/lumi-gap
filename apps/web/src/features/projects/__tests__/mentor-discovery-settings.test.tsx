@@ -141,3 +141,110 @@ it("lets owner publish a valid hidden profile in one click from read-only view",
   expect(mocks.saveSettings).toHaveBeenCalledWith("project", expect.objectContaining({ discovery: "SEEKING_MENTOR", expectedVersion: 4 }));
   expect(toastMocks.success).toHaveBeenCalledWith("Đã hiển thị hồ sơ tìm cố vấn");
 });
+
+it("avoids duplicate idea buttons and collapses generic support checkboxes when specific shared needs exist", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const initial = {
+    id: "project",
+    title: "LumiGap",
+    summary: "Nhóm nghiên cứu hệ thống phân tích tài liệu khoa học",
+    discovery: "SEEKING_MENTOR",
+    expertise: [],
+    researchAreas: [],
+    supportTypes: [],
+    mentoringNeeds: "",
+    stage: "ACTIVE",
+    version: 2,
+    mentorshipProfile: {
+      supportUndecided: false,
+      ongoingSupport: false,
+      researchSupportNeeds: [
+        {
+          id: "n1",
+          title: "Chọn và giải thích phương pháp nghiên cứu",
+          description: "Cần góp ý thiết kế phương pháp",
+          category: "METHODOLOGY",
+          priority: "ESSENTIAL",
+          taxonomyNodeIds: [],
+          relatedTerms: [],
+          rationale: "Cốt lõi",
+          source: "GROUP_DECLARED",
+          status: "CONFIRMED",
+          sharedWithMentors: true,
+        },
+      ],
+    },
+  };
+  mocks.settings.mockResolvedValue(initial);
+  const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  cleanup = async () => { await act(async () => root.unmount()); client.clear(); host.remove(); };
+  await act(async () => { root.render(<QueryClientProvider client={client}><MentorDiscoverySettings projectId="project" startEditing /></QueryClientProvider>); });
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+  const press = async (label: string) => { await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.trim() === label)!.click()); };
+  await press("Tiếp tục");
+
+  expect(host.textContent).toContain("Nhu cầu đã chọn chia sẻ");
+  expect(host.textContent).toContain("Chọn và giải thích phương pháp nghiên cứu");
+  expect(host.textContent).toContain("Thêm nhóm hỗ trợ chung (tùy chọn)");
+  expect(host.textContent).not.toContain("Hình thức & tần suất trao đổi (tùy chọn)");
+  expect(host.textContent).not.toContain("Gợi ý để cân nhắc");
+  const details = host.querySelector("details")!;
+  expect(details.open).toBe(false);
+});
+
+it("keeps project research fields unchecked by default and lets owner select all from project in one click", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const initial = {
+    id: "project",
+    title: "LumiGap",
+    summary: "Nhóm nghiên cứu ứng dụng AI trong giáo dục lập trình",
+    discovery: "CLOSED",
+    expertise: [],
+    researchAreas: [],
+    projectResearchField: "Computer Science",
+    projectResearchAreas: ["Artificial Intelligence", "Data Science"],
+    mentoringNeeds: "",
+    stage: "ACTIVE",
+    version: 3,
+  };
+  mocks.settings.mockResolvedValue(initial);
+  mocks.saveSettings.mockResolvedValue({
+    ...initial,
+    researchAreas: ["Computer Science", "Artificial Intelligence", "Data Science"],
+    discovery: "SEEKING_MENTOR",
+    version: 4,
+  });
+
+  const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  cleanup = async () => { await act(async () => root.unmount()); client.clear(); host.remove(); };
+  await act(async () => { root.render(<QueryClientProvider client={client}><MentorDiscoverySettings projectId="project" startEditing /></QueryClientProvider>); });
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+
+  const findButton = (label: string) => [...host.querySelectorAll("button")].find(button => button.textContent?.trim() === label);
+
+  // Privacy contract: project fields are shown as options but NOT auto-selected before explicit action.
+  expect(findButton("Computer Science")?.getAttribute("aria-pressed")).toBe("false");
+  expect(findButton("Artificial Intelligence")?.getAttribute("aria-pressed")).toBe("false");
+  expect(findButton("Data Science")?.getAttribute("aria-pressed")).toBe("false");
+
+  const selectAllButton = findButton("Chọn tất cả từ dự án");
+  expect(selectAllButton).toBeDefined();
+  await act(async () => { selectAllButton!.click(); });
+
+  expect(findButton("Computer Science")?.getAttribute("aria-pressed")).toBe("true");
+  expect(findButton("Artificial Intelligence")?.getAttribute("aria-pressed")).toBe("true");
+  expect(findButton("Data Science")?.getAttribute("aria-pressed")).toBe("true");
+  expect(findButton("Chọn tất cả từ dự án")).toBeUndefined();
+
+  await act(async () => { findButton("Tiếp tục")!.click(); });
+  await act(async () => { findButton("Tiếp tục")!.click(); });
+  await act(async () => { findButton("Lưu và mở tìm cố vấn")!.click(); });
+
+  expect(mocks.saveSettings).toHaveBeenCalledWith("project", expect.objectContaining({
+    discovery: "SEEKING_MENTOR",
+    researchAreas: ["Computer Science", "Artificial Intelligence", "Data Science"],
+    expectedVersion: 3,
+  }));
+});

@@ -86,7 +86,7 @@ export function ResearchTeamDossierSheet({ projectId, mode, onClose, onPropose, 
       <div className="rtd-scroll">
         {query.isLoading && <div role="status" aria-label={text("Đang tải", "Loading")} className="space-y-5"><Skeleton className="h-20"/><Skeleton className="h-40"/></div>}
         {query.isError && <div role="alert"><p>{t(mentorshipError(query.error))}</p><Button variant="outline" onClick={() => void query.refetch()}>{text("Thử lại", "Retry")}</Button></div>}
-        {d && <MentorDiscoveryProfile profile={discoveryProfileFromDossier(d)} showMemberAvailability={mode === "lecturer"} />}
+        {d && <MentorDiscoveryProfile profile={discoveryProfileFromDossier(d)} showMemberAvailability />}
         {d && ownProfilePrivate && <DiscoveryProfilePrivacyHint />}
       </div>
       <footer className="rtd-footer">

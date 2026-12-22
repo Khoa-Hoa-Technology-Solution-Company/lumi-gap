@@ -10,6 +10,10 @@ export interface ProjectPurgeHoldStatus {
   activeHoldCount: number;
   pendingAppealCount: number;
   disputedAttributionCount: number;
+  mentorshipRelationshipCount: number;
+  submittedReviewCount: number;
+  recordedContributionCount: number;
+  finalizedAllocationCount: number;
 }
 
 function hasActiveEvidenceHold(snapshot: unknown): boolean {
@@ -32,23 +36,68 @@ function hasPendingAppeal(snapshot: unknown): boolean {
 }
 
 /**
- * Checks whether a project is protected by an active integrity case, an admin
- * evidence preservation hold, an unresolved appeal, or a disputed attribution check.
- * Projects under hold MUST NOT be permanently purged by manual deletion or retention workers.
+ * Checks whether a project is protected from permanent erasure by either:
+ * 1. An active integrity case, admin evidence preservation hold, pending appeal, or disputed attribution check; OR
+ * 2. Collaborative academic records (mentorship relationships, submitted peer/mentor reviews,
+ *    confirmed/disputed CRediT contribution records, or finalized/in-review allocations).
+ *
+ * Following academic repository standards (OSF / Zenodo), solo unpublished drafts may be purged
+ * after Trash retention, whereas projects with recorded mentorship or academic contributions MUST be
+ * archived rather than permanently erased.
  */
 export async function getProjectPurgeHoldStatus(
   tx: Prisma.TransactionClient,
   projectId: string,
 ): Promise<ProjectPurgeHoldStatus> {
-  const [cases, disputedAttributionCount] = await Promise.all([
-    tx.researchIntegrityCase.findMany({
-      where: { projectId },
-      select: { id: true, status: true, preservedSnapshot: true },
-    }),
-    tx.manuscriptAttributionCheck.count({
-      where: { projectId, status: "DISPUTED" },
-    }),
+  const [
+    cases,
+    disputedAttributionCount,
+    mentorshipRelationshipCount,
+    recordedContributionCount,
+    finalizedAllocationCount,
+    submissions,
+  ] = await Promise.all([
+    tx.researchIntegrityCase?.findMany
+      ? tx.researchIntegrityCase.findMany({
+          where: { projectId },
+          select: { id: true, status: true, preservedSnapshot: true },
+        })
+      : Promise.resolve([]),
+    tx.manuscriptAttributionCheck?.count
+      ? tx.manuscriptAttributionCheck.count({
+          where: { projectId, status: "DISPUTED" },
+        })
+      : Promise.resolve(0),
+    tx.mentorRelationship?.count
+      ? tx.mentorRelationship.count({
+          where: { projectId, status: { in: ["ACTIVE", "ENDED"] } },
+        })
+      : Promise.resolve(0),
+    tx.projectContributionProposal?.count
+      ? tx.projectContributionProposal.count({
+          where: { projectId, status: { in: ["CONFIRMED", "APPROVED", "DISPUTED", "NEEDS_CLARIFICATION"] } },
+        })
+      : Promise.resolve(0),
+    tx.allocationRevision?.count
+      ? tx.allocationRevision.count({
+          where: { projectId, status: { in: ["FINALIZED", "DISPUTED", "AWAITING_APPROVAL"] } },
+        })
+      : Promise.resolve(0),
+    tx.submission?.findMany
+      ? tx.submission.findMany({
+          where: { projectId },
+          select: { id: true },
+        })
+      : Promise.resolve([]),
   ]);
+
+  const submissionIds = submissions.map(s => s.id);
+  const submittedReviewCount =
+    submissionIds.length > 0 && tx.humanReview?.count
+      ? await tx.humanReview.count({
+          where: { submissionId: { in: submissionIds }, status: "SUBMITTED" },
+        })
+      : 0;
 
   let openCaseCount = 0;
   let activeHoldCount = 0;
@@ -79,6 +128,18 @@ export async function getProjectPurgeHoldStatus(
   if (disputedAttributionCount > 0) {
     reasons.push(`${disputedAttributionCount} unresolved manuscript attribution dispute(s)`);
   }
+  if (mentorshipRelationshipCount > 0) {
+    reasons.push(`${mentorshipRelationshipCount} recorded mentorship relationship(s)`);
+  }
+  if (submittedReviewCount > 0) {
+    reasons.push(`${submittedReviewCount} submitted academic review(s)`);
+  }
+  if (recordedContributionCount > 0) {
+    reasons.push(`${recordedContributionCount} recorded academic contribution(s)`);
+  }
+  if (finalizedAllocationCount > 0) {
+    reasons.push(`${finalizedAllocationCount} finalized or pending CRediT allocation(s)`);
+  }
 
   return {
     blocked: reasons.length > 0,
@@ -87,6 +148,10 @@ export async function getProjectPurgeHoldStatus(
     activeHoldCount,
     pendingAppealCount,
     disputedAttributionCount,
+    mentorshipRelationshipCount,
+    submittedReviewCount,
+    recordedContributionCount,
+    finalizedAllocationCount,
   };
 }
 

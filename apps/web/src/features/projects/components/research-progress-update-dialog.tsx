@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AvatarImage } from "@/components/ui/user-avatar";
+import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import { useNavigate } from "react-router-dom";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
@@ -116,12 +116,7 @@ export function buildAutoProgressTitle(
   return language === "vi" ? `Báo cáo tiến độ ${todayRange}` : `Progress update ${todayRange}`;
 }
 
-function mentorInitials(name?: string): string {
-  const clean = (name ?? "").replace(/\([^)]*\)/g, "").replace(/\b(TS|ThS|GS|PGS|Dr|Prof)\b\.?/gi, "").trim() || name || "";
-  const parts = clean.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) return `${parts[parts.length - 2]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toLocaleUpperCase("vi-VN");
-  return parts[0]?.slice(0, 2).toLocaleUpperCase("vi-VN") || "CV";
-}
+const mentorInitials = (name?: string): string => getUserInitials(name);
 
 interface ProgressDraftState {
   customTitle: string;

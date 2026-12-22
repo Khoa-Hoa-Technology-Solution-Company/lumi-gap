@@ -35,9 +35,12 @@ async function resolveUser(input: string) {
   return user;
 }
 
-async function canManageProjectTemplate(projectId: string, userId: string): Promise<boolean> {
-  const project = await getPrisma().project.findUnique({ where: { id: projectId }, select: { ownerId: true, status: true, deletedAt: true } });
-  return Boolean(project && !project.deletedAt && project.ownerId === userId && !["ARCHIVED", "COMPLETED"].includes(project.status));
+async function findManageableTemplateProjectId(projectId: string, userId: string): Promise<string | undefined> {
+  const project = await getPrisma().project.findFirst({
+    where: { ...whereId(projectId), ownerId: userId, deletedAt: null, status: { notIn: ["ARCHIVED", "COMPLETED"] } },
+    select: { id: true },
+  });
+  return project?.id;
 }
 
 async function assertManage(templateId: string, actorId: string, systemRole: SystemRole) {
@@ -47,7 +50,7 @@ async function assertManage(templateId: string, actorId: string, systemRole: Sys
     if (!isAdminSystemRole(systemRole)) throw AppError.forbidden("Only administrators can manage LumiGap templates");
   } else if (template.source === "PERSONAL") {
     if (template.ownerId !== actorId) throw AppError.forbidden("You can manage only your own templates");
-  } else if (!template.projectId || !await canManageProjectTemplate(template.projectId, actorId)) {
+  } else if (!template.projectId || !await findManageableTemplateProjectId(template.projectId, actorId)) {
     throw AppError.forbidden("Only the project owner can manage project templates");
   }
   return template;
@@ -244,7 +247,7 @@ export const reviewTemplateService = {
     }
 
     const manageableProjectIds = new Set<string>();
-    if (template.source === "PROJECT" && template.projectId && await canManageProjectTemplate(template.projectId, actor.id)) {
+    if (template.source === "PROJECT" && template.projectId && await findManageableTemplateProjectId(template.projectId, actor.id)) {
       manageableProjectIds.add(template.projectId);
     }
     if (template.source === "PROJECT" && template.status === "DRAFT" && !manageableProjectIds.has(template.projectId!)) {
@@ -263,7 +266,10 @@ export const reviewTemplateService = {
     if (input.source === "SYSTEM" && !isAdminSystemRole(systemRole)) {
       throw AppError.forbidden("Only administrators can create LumiGap templates");
     }
-    if (input.source === "PROJECT" && (!input.projectId || !await canManageProjectTemplate(input.projectId, actor.id))) {
+    const projectId = input.source === "PROJECT" && input.projectId
+      ? await findManageableTemplateProjectId(input.projectId, actor.id)
+      : undefined;
+    if (input.source === "PROJECT" && !projectId) {
       throw AppError.forbidden("Only the project owner can create a project template");
     }
     const validationError = validateTemplateCriteriaConfig(input.reviewMode, input.criteria);
@@ -276,7 +282,7 @@ export const reviewTemplateService = {
       const template = await tx.reviewTemplate.create({ data: {
         name: cleanName, description: clean(input.description), submissionType: cleanedArtifactType,
         artifactType: cleanedArtifactType, source: input.source,
-        projectId: input.source === "PROJECT" ? input.projectId : undefined,
+        projectId,
         ownerId: input.source === "SYSTEM" ? undefined : actor.id, status, active: true,
       } });
       const version = await tx.reviewTemplateVersion.create({ data: {

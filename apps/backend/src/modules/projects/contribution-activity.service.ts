@@ -2,6 +2,7 @@ import type { ActivityResult } from "@trend/shared-types";
 import type { z } from "zod";
 import { Prisma } from "../../generated/prisma/client.js";
 import { AppError } from "../../common/exceptions/app-error.js";
+import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
 import { activitySchema } from "./dto/project-contributions.schema.js";
 import { meaningfulActivity } from "./research-contribution.rules.js";
 import { presentResearchRecord, researchContributionSql, researchRecordSelect, withResearchContributions, type ResearchProjectionRow } from "./research-contribution-projection.js";
@@ -26,9 +27,35 @@ export const contributionActivityService = {
         c.tx.$queryRaw<{ day: string; count: bigint }[]>`${base} SELECT to_char(created_at AT TIME ZONE ${query.timeZone},'YYYY-MM-DD') AS day,count(*) AS count FROM records WHERE ${where} GROUP BY day ORDER BY day`,
         c.tx.$queryRaw<{ id: string; name: string }[]>`${base} SELECT DISTINCT actor_id AS id,name FROM records WHERE source_type IS DISTINCT FROM 'CONTRIBUTION' ORDER BY name,id`,
       ]);
+      const userIds = [...new Set([...rows.map(row => row.actorId), ...actors.map(actor => actor.id)])];
+      const userRows = userIds.length
+        ? await c.tx.user.findMany({ where: { id: { in: userIds } }, select: { id: true, legacyMongoId: true, avatarUrl: true } })
+        : [];
+      const avatarById = await resolveCanonicalAvatarMap(userRows, { viewerId: c.actorId, authenticatedViewer: true, db: c.tx });
       const total = counts.filter(row => !query.eventDay || row.day===query.eventDay).reduce((sum,row) => sum+Number(row.count),0);
-      return { items: rows.map(row => { const item = presentResearchRecord(row,c.project.id); return { id: item.id, type: item.type, category: item.category, actor: item.actor, createdAt: item.createdAt, artifactVersion: item.artifactVersion, link: item.link }; }),
-        total, hasNext: query.page*query.pageSize<total, days: counts.map(row => ({ day:row.day,count:Number(row.count) })), members:actors,timeZone:query.timeZone };
+      return {
+        items: rows.map(row => {
+          const item = presentResearchRecord(row, c.project.id);
+          const avatarUrl = avatarById.get(row.actorId);
+          return {
+            id: item.id,
+            type: item.type,
+            category: item.category,
+            actor: { ...item.actor, ...(avatarUrl ? { avatarUrl } : {}) },
+            createdAt: item.createdAt,
+            artifactVersion: item.artifactVersion,
+            link: item.link,
+          };
+        }),
+        total,
+        hasNext: query.page * query.pageSize < total,
+        days: counts.map(row => ({ day: row.day, count: Number(row.count) })),
+        members: actors.map(actor => {
+          const avatarUrl = avatarById.get(actor.id);
+          return { ...actor, ...(avatarUrl ? { avatarUrl } : {}) };
+        }),
+        timeZone: query.timeZone,
+      };
     });
   },
 };

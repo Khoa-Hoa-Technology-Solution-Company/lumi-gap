@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { MessageSquare, Reply, X } from "lucide-react";
 import { isAxiosError } from "axios";
-import type { MentorAccessPage, MentorFeedback, ProjectChatReference } from "@trend/shared-types";
+import type { MentorAccessPage, MentorAccessWorkspace, MentorFeedback, ProjectChatReference } from "@trend/shared-types";
 import { useI18n } from "@/i18n";
 import { useAuthStore } from "@/stores/auth-store";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { mentorAccessApi } from "../api/mentor-access.api";
 import { useChatScroll } from "../hooks/use-chat-scroll";
 import { mentorChatInboxKey } from "../hooks/use-mentor-chat-inbox";
+import { isNonRetryableSseError, nextSseReconnectDelay } from "../utils/sse-stream";
 import { ChatScrollToBottomButton, isWithinChatGroup, ProjectChatComposer, ProjectChatDateDivider, ProjectChatMessage } from "./project-chat-primitives";
 import { ChatReferenceCard, ChatReferencePicker, ChatShareMenu } from "./research-chat-tools";
 import { useUnsavedWorkspace } from "./workspace-common";
@@ -35,9 +36,9 @@ export function discardMentorChatDraft(cache: QueryClient, actorId: string, acce
   draftsByCache.get(cache)?.delete(`${actorId}:${accessId}`);
 }
 
-export function MentorMessageThread({ projectId, actorId, accessId, mentorView, canChat, effective, readOnly, inInbox = false }: {
+export function MentorMessageThread({ projectId, actorId, accessId, mentorView, canChat, effective, readOnly, inInbox = false, latestWorkspaceMessageId, unreadCount = 0 }: {
   projectId: string; actorId: string; accessId: string; mentorView: boolean; canChat: boolean; effective: boolean; readOnly: boolean;
-  inInbox?: boolean;
+  inInbox?: boolean; latestWorkspaceMessageId?: string | null; unreadCount?: number;
 }) {
   const { language } = useI18n();
   const currentUser = useAuthStore(s => s.user);
@@ -65,6 +66,7 @@ export function MentorMessageThread({ projectId, actorId, accessId, mentorView, 
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const olderAnchor = useRef<{ height: number; top: number }>();
   const historyKey = ["mentor-access", actorId, projectId, accessId, "messages"] as const;
+  const [sseLive, setSseLive] = useState(false);
   const query = useInfiniteQuery({
     queryKey: historyKey,
     queryFn: ({ pageParam, signal }) => mentorAccessApi.feedback(projectId, accessId, pageParam, undefined, { section: "messages" }, signal),
@@ -72,9 +74,9 @@ export function MentorMessageThread({ projectId, actorId, accessId, mentorView, 
     getNextPageParam: page => page.hasNext ? page.page + 1 : undefined,
     enabled: !mentorView || effective && canChat,
     retry: false,
-    staleTime: 10_000,
+    staleTime: 5_000,
     gcTime: 5 * 60_000,
-    refetchInterval: 3000,
+    refetchInterval: q => (q.state.status !== "error" && effective && canChat ? (sseLive ? 6000 : 3000) : false),
     refetchIntervalInBackground: false,
   });
   const denied = mentorView && (!effective || !canChat) || isAxiosError(query.error) && [401, 403, 404].includes(query.error.response?.status ?? 0);
@@ -85,6 +87,106 @@ export function MentorMessageThread({ projectId, actorId, accessId, mentorView, 
       void cache.invalidateQueries({ queryKey: mentorChatInboxKey });
     }
   }, [actorId, accessId, cache, denied]);
+
+  const isWorkspaceQuery = (q: { queryKey: readonly unknown[] }) =>
+    q.queryKey[0] === "mentor-access" && q.queryKey[3] === "workspace";
+
+  // Real-time SSE stream for instant incoming mentor/team messages & unread sync.
+  useEffect(() => {
+    if (denied || !effective || !canChat || typeof mentorAccessApi.streamChatEvents !== "function") return;
+    const controller = new AbortController();
+    let reconnectTimer: number | undefined;
+    let cancelled = false;
+    let attempts = 0;
+    let pendingOnVisible = false;
+
+    let openedOnce = false;
+    const connect = () => {
+      if (cancelled || query.isError) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        pendingOnVisible = true;
+        return;
+      }
+      pendingOnVisible = false;
+      void mentorAccessApi.streamChatEvents(projectId, {
+        signal: controller.signal,
+        onOpen: () => {
+          attempts = 0;
+          setSseLive(true);
+        },
+        onEvent: event => {
+          if (event.type === "ready") {
+            attempts = 0;
+            setSseLive(true);
+            // Catch up any messages sent while SSE was reconnecting (e.g. after token refresh).
+            if (openedOnce) {
+              void cache.invalidateQueries({ queryKey: historyKey });
+              void cache.invalidateQueries({ predicate: isWorkspaceQuery });
+            }
+            openedOnce = true;
+            return;
+          }
+          if (event.type === "message.created") {
+            void cache.invalidateQueries({ predicate: isWorkspaceQuery });
+            void cache.invalidateQueries({ queryKey: mentorChatInboxKey });
+            if (!event.accessId || event.accessId === accessId) {
+              void cache.invalidateQueries({ queryKey: historyKey });
+            }
+          } else if (event.type === "read.updated") {
+            void cache.invalidateQueries({ predicate: isWorkspaceQuery });
+            void cache.invalidateQueries({ queryKey: mentorChatInboxKey });
+          }
+        },
+      }).catch(error => {
+        if (cancelled || controller.signal.aborted) return;
+        setSseLive(false);
+        if (isNonRetryableSseError(error)) return;
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+          pendingOnVisible = true;
+          return;
+        }
+        reconnectTimer = window.setTimeout(connect, nextSseReconnectDelay(attempts++, 2000));
+      });
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible" && !cancelled) {
+        void cache.invalidateQueries({ queryKey: historyKey });
+        void cache.invalidateQueries({ predicate: isWorkspaceQuery });
+        if (pendingOnVisible) {
+          if (reconnectTimer) window.clearTimeout(reconnectTimer);
+          connect();
+        }
+      }
+    };
+    const onFocus = () => {
+      if (!cancelled) {
+        void cache.invalidateQueries({ queryKey: historyKey });
+        void cache.invalidateQueries({ predicate: isWorkspaceQuery });
+      }
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+    }
+    if (typeof window !== "undefined") {
+      window.addEventListener("focus", onFocus);
+    }
+    connect();
+    return () => {
+      cancelled = true;
+      setSseLive(false);
+      controller.abort();
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
+      if (typeof window !== "undefined") {
+        window.removeEventListener("focus", onFocus);
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessId, cache, canChat, denied, effective, projectId, query.isError]);
+
   const messages = useMemo(() => {
     if (denied) return [];
     const items = query.data?.pages.flatMap(page => page.items) ?? [];
@@ -95,29 +197,54 @@ export function MentorMessageThread({ projectId, actorId, accessId, mentorView, 
   const latestMessageRef = useRef<HTMLDivElement>(null);
   const lastRead = useRef<string>();
   const marking = useRef(new Set<string>());
+  // If workspace already reports a newer latest message than our loaded feed, catch up immediately.
   useEffect(() => {
-    const target = latestMessageRef.current;
-    if (denied || !effective || !canChat || !atBottom || !latest || !target || !containerRef.current || typeof IntersectionObserver === "undefined") return;
-    let visible = false;
+    if (denied || !effective || !canChat || !latestWorkspaceMessageId || query.isFetching) return;
+    if (!messages.some(m => m.id === latestWorkspaceMessageId)) {
+      void cache.invalidateQueries({ queryKey: historyKey });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [latestWorkspaceMessageId, messages, denied, effective, canChat, query.isFetching, cache]);
+
+  useEffect(() => {
+    if (denied || !effective || !canChat || !atBottom || !latest || latest.startsWith("optimistic:") || typeof mentorAccessApi.markChatRead !== "function") return;
     const mark = () => {
-      if (!visible || document.visibilityState !== "visible" || lastRead.current === latest || marking.current.has(latest)) return;
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      const needsMark = lastRead.current !== latest || unreadCount > 0;
+      if (!needsMark || marking.current.has(latest)) return;
       marking.current.add(latest);
+      // Clear badge optimistically in 0ms across sidebar, channel tab, and mentor switcher.
+      cache.setQueriesData<MentorAccessWorkspace>({ predicate: isWorkspaceQuery }, current => {
+        if (!current?.policies?.length) return current;
+        const targetPolicy = current.policies.find(p => p.policy.id === accessId);
+        const targetMentorId = targetPolicy?.mentorId;
+        let changed = false;
+        const policies = current.policies.map(p => {
+          const matches = p.policy.id === accessId || (targetMentorId && p.mentorId === targetMentorId);
+          if (matches && (p.unreadCount ?? 0) > 0) {
+            changed = true;
+            return { ...p, unreadCount: 0 };
+          }
+          return p;
+        });
+        return changed ? { ...current, policies } : current;
+      });
       void mentorAccessApi.markChatRead(projectId, accessId, latest).then(() => {
         lastRead.current = latest;
-        return cache.invalidateQueries({ queryKey: mentorChatInboxKey });
+        return Promise.all([
+          cache.invalidateQueries({ queryKey: mentorChatInboxKey }),
+          cache.invalidateQueries({ predicate: isWorkspaceQuery }),
+        ]);
       }).catch(() => {}).finally(() => marking.current.delete(latest));
     };
-    const observer = new IntersectionObserver(([entry]) => {
-      visible = Boolean(entry?.isIntersecting);
-      mark();
-    }, { root: containerRef.current });
-    observer.observe(target);
+    mark();
     document.addEventListener("visibilitychange", mark);
+    window.addEventListener("focus", mark);
     return () => {
-      observer.disconnect();
       document.removeEventListener("visibilitychange", mark);
+      window.removeEventListener("focus", mark);
     };
-  }, [accessId, projectId, latest, atBottom, denied, effective, canChat, containerRef, cache, query.dataUpdatedAt]);
+  }, [accessId, actorId, projectId, latest, unreadCount, atBottom, denied, effective, canChat, cache, query.dataUpdatedAt]);
   useLayoutEffect(() => {
     if (query.isFetchingNextPage || !olderAnchor.current || !containerRef.current) return;
     const anchor = olderAnchor.current;
@@ -188,6 +315,7 @@ export function MentorMessageThread({ projectId, actorId, accessId, mentorView, 
       }
       void cache.invalidateQueries({ queryKey: historyKey });
       void cache.invalidateQueries({ queryKey: mentorChatInboxKey });
+      void cache.invalidateQueries({ predicate: isWorkspaceQuery });
       if (variables.reference?.kind === "PAPER") {
         void cache.invalidateQueries({ queryKey: ["mentor-access", actorId, projectId] });
         void cache.invalidateQueries({ queryKey: ["mentor-chat-references", projectId, accessId] });

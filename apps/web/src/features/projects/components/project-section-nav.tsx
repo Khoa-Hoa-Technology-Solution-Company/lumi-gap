@@ -19,7 +19,7 @@ export const projectSections: Array<{
   { key: "support", label: "Research Mentoring", group: "Collaboration", icon: GraduationCap },
   { key: "manuscripts", label: "Manuscripts", group: "Writing & review", icon: FileText },
   { key: "submissions", label: "Submissions", group: "Writing & review", icon: Send },
-  { key: "outcomes", label: "Research Outcomes", group: "Writing & review", icon: PackageCheck },
+  { key: "outcomes", label: "Outputs & publications", group: "Writing & review", icon: PackageCheck },
   { key: "members", label: "Team & settings", group: "Management", icon: Users },
   { key: "contributions", label: "Research Integrity & Contributions", group: "Management", icon: Award },
   { key: "plan", label: "About project", group: "Management", icon: NotebookPen },
@@ -66,8 +66,8 @@ function prefetchProjectTab(tab: ProjectTab) {
   });
 }
 
-export function ProjectSectionNav({ activeTab, onChange, paperCount, memberCount, loading = false, allowedTabs, collapsed = false, showCounts = true, labelOverrides }:  {
-  activeTab: ProjectTab; onChange: (tab: ProjectTab) => void; paperCount: number; memberCount: number; loading?: boolean; allowedTabs?: readonly ProjectTab[]; collapsed?: boolean; showCounts?: boolean; labelOverrides?: Partial<Record<ProjectTab, string>>;
+export function ProjectSectionNav({ activeTab, onChange, paperCount, memberCount, chatUnreadCount = 0, loading = false, allowedTabs, collapsed = false, showCounts = true, labelOverrides }:  {
+  activeTab: ProjectTab; onChange: (tab: ProjectTab) => void; paperCount: number; memberCount: number; chatUnreadCount?: number; loading?: boolean; allowedTabs?: readonly ProjectTab[]; collapsed?: boolean; showCounts?: boolean; labelOverrides?: Partial<Record<ProjectTab, string>>;
 }) {
   const { t } = useI18n();
   const nav = useRef<HTMLElement>(null);
@@ -112,8 +112,11 @@ export function ProjectSectionNav({ activeTab, onChange, paperCount, memberCount
             {group !== "Workspace" && <span className="coord-nav-label" aria-hidden="true">{t(group)}</span>}
             {sections.filter(section => section.group === group).map(section => {
               const count = !showCounts ? undefined : section.key === "papers" ? paperCount : section.key === "members" ? memberCount : undefined;
+              const unread = section.key === "chat" && chatUnreadCount > 0 ? chatUnreadCount : 0;
+              const unreadText = unread > 99 ? "99+" : String(unread);
               const Icon = section.icon;
               const isSelected = activeTab === section.key;
+              const label = t(labelOverrides?.[section.key] ?? section.label);
               const button = (
                 <button
                   key={section.key}
@@ -124,23 +127,39 @@ export function ProjectSectionNav({ activeTab, onChange, paperCount, memberCount
                   aria-selected={isSelected}
                   aria-current={isSelected ? "page" : undefined}
                   aria-controls={`project-panel-${section.key}`}
-                  aria-label={t(labelOverrides?.[section.key] ?? section.label)}
+                  aria-label={unread > 0 ? `${label} (${unreadText})` : label}
                   tabIndex={isSelected ? 0 : -1}
                   onKeyDown={e => keyDown(e, sections.indexOf(section))}
                   onMouseEnter={() => prefetchProjectTab(section.key)}
                   onFocus={() => prefetchProjectTab(section.key)}
                   onClick={() => onChange(section.key)}
                 >
-                  <Icon className={`h-4 w-4 shrink-0 transition-colors ${isSelected ? "text-primary" : "text-muted-foreground"}`} />
-                  <span className="coord-section-name">{t(labelOverrides?.[section.key] ?? section.label)}</span>
-                  {count !== undefined && (
+                  <span className="relative inline-flex shrink-0">
+                    <Icon className={`h-4 w-4 shrink-0 transition-colors ${isSelected ? "text-primary" : "text-muted-foreground"}`} />
+                    {collapsed && unread > 0 && (
+                      <span
+                        className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-primary ring-2 ring-card"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </span>
+                  <span className="coord-section-name">{label}</span>
+                  {unread > 0 ? (
+                    <span
+                      className="ml-auto inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[10.5px] font-semibold leading-none tabular-nums text-primary-foreground"
+                      data-testid="project-nav-chat-unread"
+                      aria-hidden="true"
+                    >
+                      {unreadText}
+                    </span>
+                  ) : count !== undefined ? (
                     <small className="ml-auto inline-flex shrink-0 items-center justify-center whitespace-nowrap font-mono text-[11px] font-semibold tabular-nums">
                       {count}
                     </small>
-                  )}
+                  ) : null}
                 </button>
               );
-              return collapsed ? <Tooltip key={section.key}><TooltipTrigger asChild>{button}</TooltipTrigger><TooltipContent side="right">{t(labelOverrides?.[section.key] ?? section.label)}{count !== undefined ? ` (${count})` : ""}</TooltipContent></Tooltip> : button;
+              return collapsed ? <Tooltip key={section.key}><TooltipTrigger asChild>{button}</TooltipTrigger><TooltipContent side="right">{label}{unread > 0 ? ` (${unreadText})` : count !== undefined ? ` (${count})` : ""}</TooltipContent></Tooltip> : button;
             })}
           </div>
         ))}

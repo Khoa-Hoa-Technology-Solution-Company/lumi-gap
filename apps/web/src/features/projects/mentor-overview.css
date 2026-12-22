@@ -253,6 +253,9 @@
 }
 
 .mentor-overview-priorities .mentor-work-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
   padding: 18px 0;
   border: 0;
   border-radius: 0;
@@ -260,7 +263,25 @@
   box-shadow: none;
 }
 
+.mentor-overview-priorities .mentor-work-row[data-blocked="true"] {
+  border-left: 0;
+  padding-left: 0;
+}
+
+.mentor-overview-priorities .mentor-work-row-aside {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 8px 10px;
+  padding-top: 12px;
+  border-top: 1px solid hsl(var(--border) / 0.55);
+}
+
+.mentor-overview-priorities .mentor-work-row-cta {
+  margin-left: auto;
+}
+
 .mentor-overview-priorities .mentor-work-row:hover {
+  background: transparent;
   box-shadow: none;
   border-color: transparent;
 }

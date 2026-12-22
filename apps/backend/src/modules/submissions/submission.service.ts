@@ -858,6 +858,7 @@ export const submissionService = {
       id: review.id,
       reviewerId: review.reviewerId,
       reviewerName: access === "blind" ? "Your review" : userMap.get(review.reviewerId) ?? "Reviewer",
+      ...(access === "blind" ? {} : avatarById.get(review.reviewerId) ? { reviewerAvatarUrl: avatarById.get(review.reviewerId) } : {}),
       reviewerAcademicRole: review.reviewerAcademicRole,
       revisionId: review.revisionId,
       roundNumber: review.roundNumber,

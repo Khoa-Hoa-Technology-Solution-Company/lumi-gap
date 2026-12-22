@@ -338,7 +338,7 @@ describe("Mentor Decision Workspace UI", () => {
     });
     await flush();
 
-    const confirmBtn = Array.from(document.body.querySelectorAll("button")).find(b => b.textContent?.trim() === "Xác nhận");
+    const confirmBtn = Array.from(document.body.querySelectorAll("button")).find(b => b.textContent?.trim() === "Xác nhận nội bộ");
     expect(confirmBtn).toBeTruthy();
     await act(async () => {
       confirmBtn?.click();
@@ -478,10 +478,13 @@ describe("Mentor Decision Workspace UI", () => {
     expect(onClearFilters).toHaveBeenCalledTimes(1);
   });
 
-  it("shows rule-based taxonomy evidence without calling legacy assessment or AI endpoints", async () => {
+  it("shows rule-based taxonomy evidence alongside useful profile, scope, conditions, and publications without calling legacy assessment or AI endpoints", async () => {
     const mentor = buildRichMentor("rule-mentor", "TS. Rule Based Lecturer");
     delete mentor.recommendation;
     delete mentor.recommendationEvidence;
+    mentor.department = "Khoa Khoa học Máy tính";
+    mentor.biography = "Hướng dẫn đánh giá LLM và thiết kế thực nghiệm.";
+    mentor.preferredSupervisionTopics = ["LLM Evaluation"];
     mentor.academicRelevance = {
       relevanceClass: "DIRECTLY_RELATED",
       reasonCodes: ["DIRECT_LINKED_PUBLICATION_TOPIC"],
@@ -495,6 +498,12 @@ describe("Mentor Decision Workspace UI", () => {
     expect(document.body.textContent).toContain("Khớp chủ đề nghiên cứu");
     expect(document.body.textContent).toContain("Large Language Models");
     expect(document.body.textContent).toContain("Chủ đề trong công trình gắn với danh tính xác minh");
+    expect(document.body.textContent).toContain("Khoa Khoa học Máy tính");
+    expect(document.body.textContent).toContain("Hướng dẫn đánh giá LLM và thiết kế thực nghiệm.");
+    expect(document.body.textContent).toContain("Chuyên môn và hướng nghiên cứu");
+    expect(document.body.textContent).toContain("Phạm vi nhận hướng dẫn");
+    expect(document.body.textContent).toContain("Sức chứa & điều kiện đồng hành");
+    expect(document.body.textContent).toContain("Công trình nghiên cứu tiêu biểu");
     expect(document.getElementById("mentor-assessment-tab-ai")).toBeNull();
     expect(mocks.mentorEvidence).not.toHaveBeenCalled();
     expect(mocks.explainMentor).not.toHaveBeenCalled();

@@ -64,7 +64,7 @@ import {
   requestMentorshipInfoSchema, requestMentorshipSchema,
   respondMentorshipSchema, explainMentorSchema,
 } from "./project-mentorship.controller.js";
-import { analyzeResearchNeedsInputSchema, saveResearchNeedsInputSchema } from "./research-needs-analysis.service.js";
+import { analyzeResearchNeedsInputSchema, discoveryNeedsSchema, saveResearchNeedsInputSchema } from "./research-needs-analysis.service.js";
 import {
   clarificationMessageSchema,
   counterProposalSchema,
@@ -256,7 +256,7 @@ projectRouter.post("/:id/publication-outcomes", projectWriteLimiter, validate(pa
 // End-to-End Research Outputs, Publication Attempts, DOI Lookup & Closeout
 const outputParams = paramIdSchema.extend({ outputId: z.string().uuid() });
 const downloadQuery = z.object({ version: z.coerce.number().int().positive().optional() }).strict();
-const outputUploads = createRateLimiter("projects:research-output-uploads", { windowMs: 3600000, max: 30, keyGenerator: req => req.user!.sub });
+const outputUploads = createRateLimiter("projects:research-output-uploads", { windowMs: 3600000, limit: 30, keyGenerator: req => req.user!.sub });
 function readOutputBody(req: Request) {
   if (!req.is("multipart/form-data")) return req.body;
   try { return JSON.parse(req.body.payload); } catch { throw AppError.badRequest("Include the output metadata as a JSON payload"); }
@@ -413,7 +413,7 @@ projectRouter.get("/:id/available-mentors", validate(paramIdSchema, "params"), v
 const topicSuggestionLimiter = createRateLimiter("mentor-topic-suggestions:start", { windowMs: 60_000, limit: 5, keyGenerator: req => req.user!.sub, standardHeaders: true, legacyHeaders: false });
 projectRouter.post("/:id/mentorship-topic-suggestions", topicSuggestionLimiter, validate(paramIdSchema, "params"), validate(z.object({ authorized: z.literal(true), expectedVersion: z.number().int().positive() }).strict()), projectMentorshipController.suggestTopics);
 projectRouter.get("/:id/mentorship-topic-suggestions/:jobId", validate(paramIdSchema.extend({ jobId: z.string().regex(/^mentor-topics-[a-f0-9-]+$/).max(180) }), "params"), projectMentorshipController.topicSuggestionStatus);
-const discoverySchema = z.object({ supportTypes: z.array(z.enum(RESEARCH_SUPPORT_TYPE_VALUES)).max(8).optional(), researchClassification: researchClassificationSchema.optional(), discovery: z.enum(["CLOSED", "SEEKING_MENTOR"]), summary: z.string().trim().max(2000), expertise: z.array(z.string().trim().min(1).max(120)).max(10), researchAreas: z.array(z.string().trim().min(1).max(120)).max(10).optional(), mentoringNeeds: z.string().trim().max(2000).optional(), methodologies: z.array(z.string().trim().min(2).max(120)).max(10).optional(), mentorshipProfile: mentorRecruitmentProfileInputSchema.optional(), expectedVersion: z.number().int().positive().optional() }).strict().refine(v => v.discovery === "CLOSED" || isMentorDiscoveryBrief(v.summary), "Add a safe summary before opening discovery");
+const discoverySchema = z.object({ researchNeeds: discoveryNeedsSchema.optional(), supportTypes: z.array(z.enum(RESEARCH_SUPPORT_TYPE_VALUES)).max(8).optional(), researchClassification: researchClassificationSchema.optional(), discovery: z.enum(["CLOSED", "SEEKING_MENTOR"]), summary: z.string().trim().max(2000), expertise: z.array(z.string().trim().min(1).max(120)).max(10), researchAreas: z.array(z.string().trim().min(1).max(120)).max(10).optional(), mentoringNeeds: z.string().trim().max(2000).optional(), methodologies: z.array(z.string().trim().min(2).max(120)).max(10).optional(), mentorshipProfile: mentorRecruitmentProfileInputSchema.optional(), expectedVersion: z.number().int().positive().optional() }).strict().refine(v => v.discovery === "CLOSED" || isMentorDiscoveryBrief(v.summary), "Add a safe summary before opening discovery");
 projectRouter.get("/:id/academic-support", validate(paramIdSchema, "params"), validate(contextQuerySchema, "query"), async (req, res) => { res.json({ success: true, data: await projectMentorshipService.workspace(String(req.params.id), req.user!.sub, undefined, contextQuerySchema.parse(req.query)) }); });
 projectRouter.post("/:id/academic-support/guidance", academicRequestLimiter, validate(paramIdSchema, "params"), validate(z.object({ note: z.string().trim().min(1).max(2000) }).strict()), async (req, res) => { res.status(201).json({ success: true, data: await projectMentorshipService.workspace(String(req.params.id), req.user!.sub, req.body.note) }); });
 projectRouter.get("/:id/mentorship-discovery", validate(paramIdSchema, "params"), async (req, res) => { res.json({ success: true, data: await projectMentorshipService.settings(String(req.params.id), req.user!.sub) }); });

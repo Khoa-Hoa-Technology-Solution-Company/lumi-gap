@@ -72,7 +72,7 @@ export const AcademicOnboardingOptionsSchema = z.object({
 }).strict();
 
 export const LoginSchema = z.object({
-  email: z.string().email().toLowerCase(),
+  email: z.string().trim().email().toLowerCase(),
   password: z.string().min(1).max(128),
 }).strict();
 export type LoginInput = z.infer<typeof LoginSchema>;

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/stores/auth-store";
 import { useI18n } from "@/i18n";
 import { projectTeamChatApi } from "../api/project-team-chat.api";
+import { isNonRetryableSseError, nextSseReconnectDelay } from "../utils/sse-stream";
 import { ChatHeader, ChatScrollToBottomButton, isWithinChatGroup, ProjectChatComposer, ProjectChatDateDivider, ProjectChatMessage } from "./project-chat-primitives";
 import { useChatScroll } from "../hooks/use-chat-scroll";
 
@@ -21,6 +22,7 @@ interface ProjectTeamChatPanelProps {
   initialReference?: ProjectChatReference;
   onReferenceConsumed?: () => void;
   compact?: boolean;
+  readOnly?: boolean;
   onExpandFullScreen?: () => void;
   onClose?: () => void;
 }
@@ -34,6 +36,7 @@ export function ProjectTeamChatPanel({
   initialReference: externalReference,
   onReferenceConsumed,
   compact = false,
+  readOnly = false,
   onExpandFullScreen,
   onClose,
 }: ProjectTeamChatPanelProps) {
@@ -115,7 +118,7 @@ export function ProjectTeamChatPanel({
       return mergeMessages(queryClient.getQueryData<ProjectTeamChatMessage[]>(queryKey) ?? [], result);
     },
     retry: false,
-    refetchInterval: liveStatus === "live" ? 15000 : 5000,
+    refetchInterval: q => (q.state.status === "error" || liveStatus === "offline" ? false : liveStatus === "live" ? 30_000 : 5000),
     refetchIntervalInBackground: false,
   });
 
@@ -150,9 +153,15 @@ export function ProjectTeamChatPanel({
   const markReadMutation = useMutation({
     mutationFn: (messageId: string) => projectTeamChatApi.markRead(projectId, messageId),
     onSuccess: (updated) => {
-      queryClient.setQueryData<ProjectTeamChatMessage[]>(queryKey, (current) =>
-        current?.map((item) => (item.id === updated.id ? updated : item)) ?? current,
-      );
+      if (updated?.id) {
+        queryClient.setQueryData<ProjectTeamChatMessage[]>(queryKey, (current) =>
+          current?.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)) ?? current,
+        );
+      }
+      void queryClient.invalidateQueries({ queryKey: ["project-team-chat-unread", projectId, currentUser?.id] });
+    },
+    onError: () => {
+      lastMarkedReadRef.current = null;
     },
   });
 
@@ -236,15 +245,26 @@ export function ProjectTeamChatPanel({
     const controller = new AbortController();
     let reconnectTimer: number | undefined;
     let cancelled = false;
+    let attempts = 0;
+    let pendingOnVisible = false;
 
     const connect = () => {
       if (cancelled || historyQuery.isError) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        pendingOnVisible = true;
+        return;
+      }
+      pendingOnVisible = false;
       setLiveStatus((current) => (current === "offline" ? "reconnecting" : current));
       void projectTeamChatApi.streamEvents(projectId, {
         signal: controller.signal,
-        onOpen: () => setLiveStatus("live"),
+        onOpen: () => {
+          attempts = 0;
+          setLiveStatus("live");
+        },
         onEvent: (event) => {
           if (event.type === "ready") {
+            attempts = 0;
             setLiveStatus("live");
             void queryClient.invalidateQueries({ queryKey });
             return;
@@ -265,10 +285,29 @@ export function ProjectTeamChatPanel({
       }).catch((error) => {
         if (cancelled || controller.signal.aborted) return;
         console.warn("[team-chat] event stream disconnected", error);
+        if (isNonRetryableSseError(error)) {
+          setLiveStatus("offline");
+          return;
+        }
         setLiveStatus("reconnecting");
-        reconnectTimer = window.setTimeout(connect, 3000);
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+          pendingOnVisible = true;
+          return;
+        }
+        const delay = nextSseReconnectDelay(attempts++, 3000);
+        reconnectTimer = window.setTimeout(connect, delay);
       });
     };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible" && pendingOnVisible && !cancelled) {
+        if (reconnectTimer) window.clearTimeout(reconnectTimer);
+        connect();
+      }
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+    }
 
     connect();
 
@@ -276,31 +315,46 @@ export function ProjectTeamChatPanel({
       cancelled = true;
       controller.abort();
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
     };
   }, [historyQuery.isError, projectId, queryClient, queryKey]);
 
+  const markRead = markReadMutation.mutate;
   useEffect(() => {
-    const latest = messages.at(-1);
-    if (!atBottom || !latest || latest.id === lastMarkedReadRef.current || latest.sender.id === currentUser?.id) return;
-    const alreadyRead = latest.readBy.some((reader) => reader.id === currentUser?.id);
-    if (alreadyRead) return;
-    lastMarkedReadRef.current = latest.id;
-    markReadMutation.mutate(latest.id);
-  }, [atBottom, currentUser?.id, markReadMutation, messages]);
+    if (!atBottom || !currentUser?.id || !messages.length) return;
+    const latestUnread = [...messages].reverse().find(
+      (item) =>
+        !item.isDeleted &&
+        item.sender?.id !== currentUser.id &&
+        !item.readBy?.some((reader) => reader.id === currentUser.id),
+    );
+    if (!latestUnread || latestUnread.id === lastMarkedReadRef.current) return;
+    lastMarkedReadRef.current = latestUnread.id;
+    markRead(latestUnread.id);
+  }, [atBottom, currentUser?.id, markRead, messages]);
 
   const submit = () => {
     const text = message.trim();
-    if ((!text && !reference) || sending.current || sendMutation.isPending || historyQuery.isError || historyQuery.isLoading) return;
+    if (readOnly || (!text && !reference) || sending.current || sendMutation.isPending || historyQuery.isError || historyQuery.isLoading) return;
     sending.current = true;
     setFocusedWindow(null); setHighlight(undefined); jumpToLatest();
     sendMutation.mutate(text);
   };
 
-  const isDisabled = sendMutation.isPending || historyQuery.isError;
+  const isDisabled = readOnly || sendMutation.isPending || historyQuery.isError;
 
   const selectStarter = (text: string) => { setMessage(text); textareaRef.current?.focus({ preventScroll: true }); };
-  const locale = language;
-  const channelTitle = t(compact ? "Team Chat" : "Research Team Chat");
+  const locale = language === "vi" ? "vi-VN" : "en-GB";
+
+  const vi = language !== "en";
+  const channelTitle = compact
+    ? (vi ? "Trò chuyện nhóm" : "Team chat")
+    : t("Research Team Chat");
+  const channelSubtitle = vi
+    ? "Trao đổi nhóm và chia sẻ tài liệu nghiên cứu"
+    : "Team discussion and shared research context";
 
   return (
     <div className={`project-team-chat-panel project-chat-surface ${compact ? "project-quick-chat-surface" : ""}`}>
@@ -339,8 +393,8 @@ export function ProjectTeamChatPanel({
                   size="icon"
                   className="h-7 w-7 text-muted-foreground hover:text-foreground"
                   onClick={onExpandFullScreen}
-                  title={t("chat.openFullView")}
-                  aria-label={t("chat.openFullView")}
+                  title={vi ? "Mở toàn màn hình" : "Open full view"}
+                  aria-label={vi ? "Mở toàn màn hình" : "Open full view"}
                 >
                   <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
@@ -351,8 +405,8 @@ export function ProjectTeamChatPanel({
                   size="icon"
                   className="h-7 w-7 text-muted-foreground hover:text-foreground"
                   onClick={onClose}
-                  title={t("Close")}
-                  aria-label={t("Close")}
+                  title={vi ? "Đóng" : "Close"}
+                  aria-label={vi ? "Đóng" : "Close"}
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
@@ -364,7 +418,7 @@ export function ProjectTeamChatPanel({
         <ChatHeader
           className="project-chat-context"
           title={<h3>{channelTitle}</h3>}
-          description={<span>{t("chat.teamContext")}</span>}
+          description={<span>{channelSubtitle}</span>}
           actions={
             <>
               <span className="project-chat-connection" data-live={liveStatus === "live"} role="status">
@@ -425,14 +479,14 @@ export function ProjectTeamChatPanel({
               <ProjectChatMessage
                 own={isMe}
                 grouped={grouped}
-                author={isMe ? (currentUser?.fullName || t("You")) : item.sender.fullName || item.sender.email || t("Member")}
+                author={isMe ? (currentUser?.fullName || (vi ? "Bạn" : t("You"))) : item.sender.fullName || item.sender.email || t("Member")}
                 avatarUrl={item.sender.avatarUrl}
                 createdAt={item.createdAt}
                 locale={locale}
                 deleted={item.isDeleted}
                 content={item.isDeleted ? t("This message was removed.") : item.content}
                 meta={isPending ? <span role="status">{t("Sending…")}</span> : undefined}
-                actions={!isPending && !item.isDeleted ? (
+                actions={!readOnly && !isPending && !item.isDeleted ? (
                   <>
                     <button
                       type="button"
@@ -443,6 +497,17 @@ export function ProjectTeamChatPanel({
                     >
                       <Reply size={14} aria-hidden="true" />
                     </button>
+                    {item.content && (
+                      <button
+                        type="button"
+                        className="project-chat-action-shortcut"
+                        aria-label={t("Copy")}
+                        title={t("Copy")}
+                        onClick={() => { void navigator.clipboard?.writeText(item.content); }}
+                      >
+                        <Clipboard size={14} aria-hidden="true" />
+                      </button>
+                    )}
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <button type="button" aria-label={t("chat.messageActions")} title={t("chat.messageActions")}>

@@ -12,6 +12,7 @@ import type {
   ResearchSupportNeedSource,
   ResearchSupportType,
 } from "@trend/shared-types";
+import { getUserInitials } from "@/components/ui/user-avatar";
 
 export const NEED_CATEGORY_LABELS: Record<ResearchSupportNeedCategory, { vi: string; en: string }> = {
   DOMAIN_EXPERTISE: { vi: "Chuyên môn lĩnh vực", en: "Domain expertise" },
@@ -213,21 +214,7 @@ export function formatEvidenceSourceKind(source: MentorEvidenceSourceKind, isVi:
 }
 
 export function getLecturerInitials(fullName?: string): string {
-  const cleanName =
-    fullName
-      ?.replace(/\([^)]*\)/g, "")
-      .replace(/\b(PGS|GS|TS|ThS|CN|KS|Dr|Prof|Assoc|Asst|Mr|Ms|Mrs)\b\.?/gi, "")
-      .replace(/[^A-Za-zÀ-ỹ\s]/g, " ")
-      .trim() ||
-    fullName?.replace(/[^A-Za-zÀ-ỹ\s]/g, " ").trim() ||
-    "";
-  const parts = cleanName.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    const a = parts[parts.length - 2]?.[0] ?? "";
-    const b = parts[parts.length - 1]?.[0] ?? "";
-    return `${a}${b}`.toUpperCase() || "?";
-  }
-  return parts[0]?.slice(0, 2).toUpperCase() || "?";
+  return getUserInitials(fullName);
 }
 
 export function getAvatarThemeClass(seed: string): string {

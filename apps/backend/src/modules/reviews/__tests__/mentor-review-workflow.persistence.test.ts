@@ -12,7 +12,7 @@ import { createProjectFixture } from "../../../test-utils/project-fixture.js";
 import { tokenService } from "../../auth/token.service.js";
 import { errorHandler } from "../../../common/middleware/error-handler.js";
 import { submissionRouter } from "../../submissions/submission.routes.js";
-import { humanReviewRouter, reviewRequestRouter } from "../review.routes.js";
+import { humanReviewRouter, reviewRequestRouter, reviewTemplateRouter } from "../review.routes.js";
 import { projectMentorshipService as consent } from "../../projects/project-mentorship.service.js";
 import { mentorWorkspaceService as queue } from "../../projects/mentor-workspace.service.js";
 import { mentorWorkspaceQuerySchema } from "../../projects/dto/mentor-workspace.schema.js";
@@ -62,6 +62,7 @@ describe.skipIf(!enabled).sequential("scoped mentor delivery and revision workfl
     directory = await mkdtemp(join(tmpdir(), "lumigap-review-")); storage.path = join(directory, "assigned.pdf");
     await writeFile(storage.path, "%PDF-1.4\nPinned manuscript v1\n%%EOF");
     const app = express(); app.use(express.json()); app.use("/submissions", submissionRouter); app.use("/reviews", humanReviewRouter); app.use("/review-requests", reviewRequestRouter);
+    app.use("/review-templates", reviewTemplateRouter);
     if (process.env.MENTOR_REVIEW_INTERACTIVE_UI === "1") {
       app.use("/api/v1/submissions", submissionRouter); app.use("/api/v1/reviews", humanReviewRouter); app.use("/api/v1/review-requests", reviewRequestRouter); app.use("/api/v1/academic-profiles", academicProfileRouter);
       app.get("/api/v1/projects/academic-support/workspace", requireAuth, async (req, res) => res.json({ success: true, data: await queue.read(req.user!.sub, mentorWorkspaceQuerySchema.parse(req.query)) }));
@@ -473,6 +474,70 @@ describe.skipIf(!enabled).sequential("scoped mentor delivery and revision workfl
     expect(requestsBody.data.incoming.some((row: { id: string }) => row.id === request)).toBe(false);
     expect(JSON.stringify(requestsBody)).not.toContain("Reproducible methods");
   });
+  it("creates and publishes a personal review template through the authenticated API", async () => {
+    const endpoint = base + "/review-templates";
+    const data = {
+      name: "Research methods feedback",
+      source: "PERSONAL",
+      artifactType: "RESEARCH_PROPOSAL",
+      publish: true,
+      reviewMode: "STRUCTURED_REVIEW",
+      guidelines: ["Check reproducibility."],
+      criteria: [{ title: "Methods", required: true, allowNotApplicable: false }],
+    };
+    const post = (body: object) => fetch(endpoint, { method: "POST", headers: headers(mentor), body: JSON.stringify(body) });
+
+    const created = await post(data);
+    expect(created.status, await created.clone().text()).toBe(201);
+    expect(await created.json()).toMatchObject({
+      data: { name: data.name, source: "PERSONAL", status: "PUBLISHED", activeVersion: {
+        status: "PUBLISHED", reviewMode: data.reviewMode, guidelines: data.guidelines, criteria: [{ title: "Methods" }],
+      } },
+    });
+    const invalid = await post({ ...data, source: "PROJECT", unexpected: true });
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+    const invalidRubric = await post({ ...data, reviewMode: "RUBRIC_ASSESSMENT" });
+    expect(invalidRubric.status).toBe(400);
+    const anonymous = await fetch(endpoint, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+    });
+    expect(anonymous.status).toBe(401);
+  });
+
+  it("saves and publishes a draft for an owned project with a migrated identifier", async () => {
+    const migrated = await createProjectFixture({ data: {
+      title: "Template publication fixture", ownerId: owner, status: "ACTIVE", legacyMongoId: "6ab33f1537802fe30d387530",
+    } });
+    const endpoint = base + "/review-templates";
+    const body = {
+      name: "Rubric for the project",
+      source: "PROJECT",
+      projectId: migrated.legacyMongoId,
+      publish: false,
+      reviewMode: "RUBRIC_ASSESSMENT",
+      criteria: [{ title: "Evidence", levels: [{ label: "Needs evidence", score: 0 }, { label: "Supported", score: 1 }] }],
+    };
+    const post = (payload: object, actor: string) => fetch(endpoint, {
+      method: "POST", headers: headers(actor), body: JSON.stringify(payload),
+    });
+    expect((await post(body, mentor)).status).toBe(403);
+    const created = await post(body, owner);
+    expect(created.status, await created.clone().text()).toBe(201);
+    const { data } = await created.json();
+    expect(data).toMatchObject({ projectId: migrated.id, status: "DRAFT", activeVersion: { status: "DRAFT" } });
+
+    const edited = await fetch(endpoint + "/" + data.id + "/versions", {
+      method: "PUT", headers: headers(owner), body: JSON.stringify({
+        name: "Updated project rubric", reviewMode: body.reviewMode, artifactType: null, criteria: body.criteria,
+      }),
+    });
+    expect(edited.status, await edited.clone().text()).toBe(200);
+    const published = await fetch(endpoint + "/" + data.id + "/publish", { method: "POST", headers: headers(owner) });
+    expect(published.status, await published.clone().text()).toBe(200);
+    expect(await published.json()).toMatchObject({ data: { name: "Updated project rubric", status: "PUBLISHED" } });
+  });
+
   it.skipIf(process.env.MENTOR_REVIEW_INTERACTIVE_UI !== "1")("serves disposable real-API fixtures for manual student and mentor UI verification", async () => {
     const lifecycleScenarios = process.env.MENTOR_LIFECYCLE_QA === "1" ? ["Todo", "In progress", "Waiting", "Resubmitted", "Completed"] : ["Methods team", "Evidence team"];
     for (const scenario of lifecycleScenarios) {

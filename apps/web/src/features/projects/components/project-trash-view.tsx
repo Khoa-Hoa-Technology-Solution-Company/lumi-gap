@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { PROJECT_TRASH_RETENTION_DAYS, type TrashedProjectItem } from "@trend/shared-types";
-import { ArrowLeft, CalendarClock, FileText, RotateCcw, Trash2, Users } from "lucide-react";
+import { ArrowLeft, CalendarClock, FileText, RotateCcw, ShieldCheck, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -159,6 +159,14 @@ export function ProjectTrashView({ backTo = "/projects" }: { backTo?: string }) 
                       {number.format(item.memberCount)} {t("Members")}
                     </span>
                   </div>
+                  {item.purgeProtected ? (
+                    <p className="mt-2 inline-flex items-start gap-1.5 rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1.5 text-xs text-emerald-900 dark:text-emerald-200">
+                      <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                      <span>
+                        {t("Academic record preserved — permanent deletion is locked to protect mentorship, reviews, or CRediT contributions. Restore and archive this project instead.")}
+                      </span>
+                    </p>
+                  ) : null}
                 </div>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -167,7 +175,7 @@ export function ProjectTrashView({ backTo = "/projects" }: { backTo?: string }) 
                     variant="outline"
                     size="sm"
                     className="gap-1.5"
-                    disabled={item.expired || isRestoring || permanentDelete.isPending}
+                    disabled={(item.expired && !item.purgeProtected) || isRestoring || permanentDelete.isPending}
                     onClick={() => void handleRestore(item)}
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -175,18 +183,31 @@ export function ProjectTrashView({ backTo = "/projects" }: { backTo?: string }) 
                   </Button>
                   <Button
                     type="button"
-                    variant={item.expired ? "destructive" : "ghost"}
+                    variant={item.expired && !item.purgeProtected ? "destructive" : "ghost"}
                     size="sm"
                     className="gap-1.5"
-                    disabled={!item.expired || isRestoring || permanentDelete.isPending}
-                    title={!item.expired ? t("Permanent deletion is locked until the 30-day retention period expires.") : undefined}
+                    disabled={!item.expired || Boolean(item.purgeProtected) || isRestoring || permanentDelete.isPending}
+                    title={
+                      item.purgeProtected
+                        ? t("Permanent deletion is blocked because this project has protected academic records or evidence holds.")
+                        : !item.expired
+                          ? t("Permanent deletion is locked until the 30-day retention period expires.")
+                          : undefined
+                    }
                     onClick={() => {
                       setConfirmTitle("");
                       setConfirmTarget(item);
                     }}
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    {t(item.expired ? "Delete forever" : "Available after {{days}} days", { days: PROJECT_TRASH_RETENTION_DAYS })}
+                    {t(
+                      item.purgeProtected
+                        ? "Protected record"
+                        : item.expired
+                          ? "Delete forever"
+                          : "Available after {{days}} days",
+                      { days: PROJECT_TRASH_RETENTION_DAYS },
+                    )}
                   </Button>
                 </div>
               </li>

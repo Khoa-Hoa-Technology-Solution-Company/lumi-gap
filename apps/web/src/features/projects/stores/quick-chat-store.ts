@@ -25,15 +25,20 @@ export const useQuickChatStore = create<QuickChatState>((set) => ({
       isOpen: true,
       activeProjectId: projectId,
       activeChannel: channel ?? (reference ? "team" : state.activeProjectId === projectId ? state.activeChannel : "team"),
-      ...(reference ? { pendingReference: reference } : {}),
+      pendingReference: reference ?? (state.activeProjectId === projectId ? state.pendingReference : null),
     })),
-  closeChat: () => set({ isOpen: false }),
+  closeChat: () => set({ isOpen: false, pendingReference: null }),
   toggleChat: (projectId: string) =>
-    set((state) => ({
-      isOpen: !state.isOpen || state.activeProjectId !== projectId,
-      activeProjectId: projectId,
-      activeChannel: state.activeProjectId === projectId ? state.activeChannel : "team",
-    })),
+    set((state) => {
+      const sameProject = state.activeProjectId === projectId;
+      const nextOpen = !state.isOpen || !sameProject;
+      return {
+        isOpen: nextOpen,
+        activeProjectId: projectId,
+        activeChannel: sameProject ? state.activeChannel : "team",
+        pendingReference: sameProject && nextOpen ? state.pendingReference : null,
+      };
+    }),
   setChannel: (channel: QuickChatChannel) => set({ activeChannel: channel }),
   clearPendingReference: () => set({ pendingReference: null }),
 }));

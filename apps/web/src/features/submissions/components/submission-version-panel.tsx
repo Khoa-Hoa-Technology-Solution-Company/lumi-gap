@@ -89,7 +89,8 @@ export function SubmissionVersionPanel({
   );
   const hasComparableFeedback = Boolean(beforeVersion?.reviews.length && afterVersion?.reviews.length);
 
-  if (versions.length === 0) return null;
+  // Hide version history when only a single version exists (nothing to switch or compare).
+  if (versions.length <= 1) return null;
 
   return (
     <section
@@ -97,13 +98,14 @@ export function SubmissionVersionPanel({
       aria-labelledby="submission-versions-heading"
     >
       <details className="group">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 bg-muted/20 px-4 py-3">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-2.5 transition-colors hover:bg-muted/30">
         <div className="flex items-center gap-2">
-          <History className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-          <h3 id="submission-versions-heading" className="text-[13px] font-semibold text-foreground"> {t("Lịch sử phiên bản (")}{versions.length})
+          <History className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+          <h3 id="submission-versions-heading" className="text-xs font-medium text-muted-foreground group-open:text-foreground">
+            {t("Lịch sử phiên bản (")}{versions.length})
           </h3>
         </div>
-        <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
+        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
       </summary>
         {canCompare && (
           <Button

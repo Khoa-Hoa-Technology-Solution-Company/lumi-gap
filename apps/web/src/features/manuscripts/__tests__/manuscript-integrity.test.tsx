@@ -247,3 +247,38 @@ it('avoids creating duplicate reports when the latest one still matches and resp
   expect(button('Download JSON').disabled).toBe(true);
   expect(button('View saved report')).toBeDefined();
 });
+
+it('merges duplicate technical findings, translates provenance warnings, explains not-applicable checks, formats ISO snapshot labels, and jumps directly to the relevant section', async () => {
+  mocks.snapshots.mockResolvedValue([{ id: 'snapshot', label: 'PDF · 2026-12-09T07:31:12.994Z', sourceVersion: 1 }]);
+  data.toolCheckRun = {
+    snapshotVersion: 1,
+    checkedAt: '2026-12-22T04:06:44Z',
+    executionStatus: 'COMPLETED',
+    coverage: { blockerFindings: 2, completedChecks: 8, totalChecks: 10 },
+    checkers: [
+      { checkerId: 'EXTERNAL_SIMILARITY', executionStatus: 'NOT_RUN', summary: 'No external similarity report.' },
+      { checkerId: 'REFERENCE_VALIDATOR', executionStatus: 'NOT_RUN', summary: 'No DOIs.' },
+    ],
+    findings: [
+      { id: 'a1', checker: 'AUTHORSHIP_CHECKER', criterionKey: 'authorship', code: 'AUTHORSHIP_CONFIRMATION_PENDING', severity: 'BLOCKER', title: 'Author confirmation incomplete', description: 'Save an ordered author list and CRediT contribution roles before internal submission.', recommendedAction: 'Complete author confirmations or resolve attribution issues in the Attribution dialog.', sourceProvider: 'MANUSCRIPT_ATTRIBUTION' },
+      { id: 'a2', checker: 'AUTHORSHIP_CHECKER', criterionKey: 'authorship', code: 'AUTHORSHIP_CONFIRMATION_PENDING', severity: 'BLOCKER', title: 'Author confirmation incomplete', description: '2 detected scope contributor(s) have not been reviewed as author, acknowledged contributor, or justified non-author.', recommendedAction: 'Complete author confirmations or resolve attribution issues in the Attribution dialog.', sourceProvider: 'MANUSCRIPT_ATTRIBUTION' },
+      { id: 'd1', checker: 'DATA_PROVENANCE', criterionKey: 'data', code: 'MISSING_OUTPUT_VERSION_PROVENANCE', severity: 'WARNING', title: 'Missing version/origin provenance on dataset "11222112"', description: 'Research output "11222112" has no immutable commit SHA, release tag, DOI, or file checksum recorded.', recommendedAction: 'Record dataset version/origin or source code commit SHA/release tag in Research Outcomes.', sourceProvider: 'RESEARCH_OUTPUTS' },
+    ],
+  } as unknown as IntegrityReadiness['toolCheckRun'];
+  await mount('?snapshot=snapshot&panel=overview');
+  expect(host.querySelector('main')).toBeNull();
+  const selectText = host.querySelector<HTMLSelectElement>('select[aria-label="Version to review"]')?.textContent ?? '';
+  expect(selectText).not.toContain('2026-12-09T07:31:12.994Z');
+  expect(host.textContent).toContain('2 not applicable');
+  expect(host.textContent).toContain('View results (2 findings)');
+  await tab('View results');
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog.querySelectorAll('h3')).toHaveLength(2);
+  expect(dialog.textContent).toContain('Contributors awaiting a recorded authorship or acknowledgment decision: 2.');
+  expect(dialog.textContent).toContain('Missing version or origin provenance on dataset “11222112”');
+  expect(dialog.querySelector('a[href="/projects/project?tab=outcomes"]')).not.toBeNull();
+  const reviewAuthorsBtn = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.startsWith('Review authors'))!;
+  await act(async () => reviewAuthorsBtn.click());
+  await tick();
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Authorship and contributions');
+});

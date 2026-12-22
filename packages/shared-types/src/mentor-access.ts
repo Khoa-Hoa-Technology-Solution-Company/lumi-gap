@@ -177,7 +177,14 @@ export interface MentorResourceInbox extends MentorAccessPage<MentorResourceInbo
   projects: { id: string; title: string }[];
   categoryCounts?: Record<MentorResourceCategory, number>;
 }
-export interface MentorAccessWorkspace { viewerId: string; projectId: string; title: string; assignableMembers?: MentorTaskAssignee[]; basics?: MentorProjectBasics; canManage: boolean; readOnly: boolean; page: number; pageSize: number; total: number; hasNext: boolean; policies: { confirmedSupportNeeds?: string[]; mentoringScope?: Pick<import("./project.js").MentorshipInitialAgreement, "agreedSupportAreas" | "sharedSupportAreas" | "sharedNeeds" | "needConfirmations">; policy: MentorAccessPolicy; mentorRole?: string | null; startedAt?: string; mentorInstitution?: string | null; mentorAvatarUrl?: string | null; mentorId: string; mentorName: string; invitationState: "PENDING" | "ACCEPTED" | "REJECTED" | "CANCELLED" | "EXPIRED"; reviewResources?: MentorReviewResource[]; shares: MentorResourceSummary[] }[] }
+export interface MentorWorkspaceLatestMessage {
+  id: string;
+  preview: string;
+  authorName: string;
+  own: boolean;
+  createdAt: string;
+}
+export interface MentorAccessWorkspace { viewerId: string; projectId: string; title: string; assignableMembers?: MentorTaskAssignee[]; basics?: MentorProjectBasics; canManage: boolean; readOnly: boolean; page: number; pageSize: number; total: number; hasNext: boolean; policies: { confirmedSupportNeeds?: string[]; mentoringScope?: Pick<import("./project.js").MentorshipInitialAgreement, "agreedSupportAreas" | "sharedSupportAreas" | "sharedNeeds" | "needConfirmations">; policy: MentorAccessPolicy; mentorRole?: string | null; startedAt?: string; mentorInstitution?: string | null; mentorAvatarUrl?: string | null; mentorId: string; mentorName: string; invitationState: "PENDING" | "ACCEPTED" | "REJECTED" | "CANCELLED" | "EXPIRED"; unreadCount?: number; latestMessage?: MentorWorkspaceLatestMessage | null; reviewResources?: MentorReviewResource[]; shares: MentorResourceSummary[] }[] }
 export interface MentorAccessPage<T> { items: T[]; total: number; page: number; pageSize: number; hasNext: boolean }
 /** Only tasks assigned to the authenticated mentor in this project. */
 export interface MentorAssignedTask {

@@ -92,14 +92,18 @@ const templateCriterionSchema = z.object({
   required: z.boolean().default(true), allowNotApplicable: z.boolean().default(false),
   weight: z.number().positive().max(100).optional(), levels: z.array(criterionLevelSchema).min(2).max(10).optional(),
 }).strict();
-const templateVersionSchema = z.object({
-  name: z.string().trim().min(3).max(200).optional(),
-  artifactType: z.string().trim().max(40).nullable().optional(),
+const templateNameSchema = z.string().trim().min(3).max(200);
+const templateArtifactTypeSchema = z.string().trim().max(40);
+const templateVersionFields = z.object({
+  name: templateNameSchema.optional(),
+  artifactType: templateArtifactTypeSchema.nullable().optional(),
   reviewMode: z.enum(["GUIDED_FEEDBACK", "STRUCTURED_REVIEW", "RUBRIC_ASSESSMENT"]),
   description: z.string().trim().max(5000).optional(),
   guidelines: z.array(z.string().trim().min(2).max(1000)).max(30).default([]),
   criteria: z.array(templateCriterionSchema).min(1).max(60),
-}).strict().superRefine((value, context) => {
+}).strict();
+
+function validateRubricLevels(value: z.infer<typeof templateVersionFields>, context: z.RefinementCtx) {
   if (value.reviewMode === "RUBRIC_ASSESSMENT") value.criteria.forEach((criterion, index) => {
     if (!criterion.levels?.length || criterion.levels.length < 2) {
       context.addIssue({ code: z.ZodIssueCode.custom, path: ["criteria", index, "levels"], message: "Rubric criteria require at least 2 performance levels" });
@@ -110,11 +114,16 @@ const templateVersionSchema = z.object({
       context.addIssue({ code: z.ZodIssueCode.custom, path: ["criteria", index, "levels"], message: "Performance level scores must be unique within a criterion" });
     }
   });
-});
-const createTemplateSchema = templateVersionSchema.and(z.object({
-  name: z.string().trim().min(3).max(200), artifactType: z.string().trim().max(40).optional(),
-  source: z.enum(["SYSTEM", "PERSONAL", "PROJECT"]), projectId: objectIdSchema.optional(), publish: z.boolean().optional(),
-}).strict());
+}
+
+const templateVersionSchema = templateVersionFields.superRefine(validateRubricLevels);
+const createTemplateSchema = templateVersionFields.extend({
+  name: templateNameSchema,
+  artifactType: templateArtifactTypeSchema.optional(),
+  source: z.enum(["SYSTEM", "PERSONAL", "PROJECT"]),
+  projectId: objectIdSchema.optional(),
+  publish: z.boolean().optional(),
+}).superRefine(validateRubricLevels);
 const templateListQuerySchema = z.object({
   includeArchived: z.enum(["true", "false"]).optional(),
 }).strict();

@@ -15,11 +15,8 @@ import {
 vi.mock("../hooks/use-mentored-projects", () => ({ useMentoredProjects: () => ({ data: [], isLoading: false, isError: false }) }));
 
 const mocks = vi.hoisted(() => ({ projects: vi.fn(), project: vi.fn(), mentorEntry: vi.fn(), invitations: vi.fn(), respond: vi.fn(), user: { id: "me", systemRole: "USER", emailVerifiedAt: "2026-01-01" } as { id: string; systemRole: string; emailVerifiedAt: string; academicRole?: string } | null }));
-vi.mock("../hooks/use-mentor-project-entry", async (importOriginal) => ({
-  ...await importOriginal<typeof import("../hooks/use-mentor-project-entry")>(),
-  useMentorProjectEntry: mocks.mentorEntry,
-}));
-vi.mock("../components/quick-chat-panel", () => ({ QuickChatTrigger: () => <button type="button">Team Chat</button> }));
+vi.mock("../hooks/use-mentor-project-entry", () => ({ useMentorProjectEntry: mocks.mentorEntry }));
+vi.mock("../hooks/use-project-team-chat-unread", () => ({ useProjectChatUnread: () => ({ teamUnreadCount: 0, mentorUnreadCount: 0, totalUnreadCount: 0, hasTeamUnread: false, hasMentorUnread: false, hasUnread: false, isLoading: false }) }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "en", t: (key: string, values?: Record<string, string | number>) => key.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values?.[name] ?? "")) }) }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (selector: (state: { user: typeof mocks.user }) => unknown) => selector({ user: mocks.user }) }));
 vi.mock("../hooks/use-projects", () => ({
@@ -221,10 +218,8 @@ it("keeps project navigation functional when collapsed and restores the project 
   await render("/projects/shared?tab=submissions");
   await act(async () => container.querySelector<HTMLButtonElement>(".sidebar-collapse-button")!.click());
   expect(container.querySelector('.app-single-sidebar')?.getAttribute('data-collapsed')).toBe('true');
-  const tabs = [...container.querySelectorAll('.coord-nav-tabs [role="tab"]')];
-  expect(tabs).toHaveLength(12);
-  expect(tabs.map(tab => tab.id)).toContain('project-tab-outcomes');
-  expect(container.querySelector("#project-tab-outcomes")?.getAttribute("aria-label")).toBe("Research Outcomes");
+  expect(container.querySelectorAll('.coord-nav-tabs [role="tab"]')).toHaveLength(12);
+  expect(container.querySelector("#project-tab-outcomes")?.getAttribute("aria-label")).toBe("Outputs & publications");
   const papers = container.querySelector<HTMLButtonElement>('#project-tab-papers')!;
   expect(papers.getAttribute('aria-label')).toBe('Literature');
   expect(papers.querySelector('svg')).not.toBeNull();
@@ -250,8 +245,6 @@ it.each([403, 404])("hides cached private navigation after the detail reports un
   await render("/projects/shared");
   expect(container.querySelector(".coord-workspace-nav")).toBeNull();
   expect(container.querySelector(".coord-project-picker summary")?.textContent).not.toContain(shared.title);
-  expect(container.querySelector(".project-mobile-bar")?.textContent).not.toContain(shared.title);
-  expect(container.querySelector(".project-mobile-bar")?.textContent).not.toContain("Team Chat");
 });
 
 it("opens invitation notifications without redirecting into a different existing project or accepting automatically", async () => {

@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { ArrowLeft, Shield, ShieldAlert, UserRoundCog } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { AvatarImage } from "@/components/ui/user-avatar";
+import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -31,7 +31,7 @@ type MemberChange = { role?: "moderator" | "member"; status?: "active" | "banned
 const splitLines = (value: string) => [...new Set(value.split("\n").map((item) => item.trim()).filter(Boolean))];
 const splitValues = (value: string) => [...new Set(value.split(/[\n,]/).map((item) => item.trim()).filter(Boolean))];
 const requestError = (error: unknown, fallback: string) => (error as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message ?? fallback;
-const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("");
+const initials = (name: string) => getUserInitials(name);
 
 export function CommunityManagePage() {
   const { t } = useI18n();

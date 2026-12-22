@@ -1,15 +1,8 @@
 import type { DossierFeaturedWork, DossierPublicLink, DossierStudentProfile, DossierTeamMemberSummary, InvitationDossier } from "@trend/shared-types";
 import { BadgeCheck, BookOpen, ExternalLink, Lock, MessageSquarePlus, ShieldCheck, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { AvatarImage } from "@/components/ui/user-avatar";
+import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import { useI18n } from "@/i18n";
-
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return "?";
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
-  return `${parts[0]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toUpperCase();
-}
 
 function AvatarBadge({ name, avatarUrl }: { name: string; avatarUrl?: string }) {
   return (
@@ -17,7 +10,7 @@ function AvatarBadge({ name, avatarUrl }: { name: string; avatarUrl?: string }) 
       aria-hidden="true"
       className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border/70 bg-muted text-xs font-semibold text-muted-foreground"
     >
-      <AvatarImage src={avatarUrl} alt={name} fallback={initials(name)} />
+      <AvatarImage src={avatarUrl} alt={name} fallback={getUserInitials(name)} />
     </span>
   );
 }
@@ -127,19 +120,7 @@ export function MemberProfileRow({
           <div className="min-w-0 space-y-0.5">
             <div className="flex flex-wrap items-center gap-2">
               <h4 className="text-sm font-semibold text-foreground [overflow-wrap:anywhere]">
-                {!redacted && profileUrl ? (
-                  <a
-                    href={profileUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
-                  >
-                    {fullName}
-                    <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  </a>
-                ) : (
-                  fullName
-                )}
+                {fullName}
               </h4>
               <span className="text-xs font-medium text-muted-foreground">
                 {roleLabel}
@@ -163,6 +144,18 @@ export function MemberProfileRow({
             )}
           </div>
         </div>
+        {!redacted && profileUrl && (
+          <a
+            href={profileUrl}
+            aria-label={t("supervisor.viewAcademicProfile") + " · " + fullName}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline"
+          >
+            <span>{t("supervisor.viewAcademicProfile")}</span>
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+          </a>
+        )}
       </div>
 
       {redacted ? (

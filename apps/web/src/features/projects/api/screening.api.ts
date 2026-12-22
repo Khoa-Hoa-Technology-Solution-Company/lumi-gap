@@ -1,7 +1,7 @@
 import type { ScreeningLiveEvent, ScreeningAutomaticTask, ScreeningClaimResult, ScreeningClaimNextResult, ScreeningRescreenReasonCategory, ScreeningPhase } from "@trend/shared-types";
 import type { ScreeningWorkspaceSummary, ScreeningAdjudicationView, ProjectAnalysisSet, ScreeningBoard, ScreeningRoundView, ScreeningSettings, ScreeningMetrics, ScreeningAiView, ScreeningAuditView, WorkspacePage, WorkspacePerson } from "@trend/shared-types";
-import { api, API_BASE_URL } from "@/services/api-client";
-import { useAuthStore } from "@/stores/auth-store";
+import { api } from "@/services/api-client";
+import { openAuthenticatedSseStream, resolveProjectApiUrl } from "../utils/sse-stream";
 const path = (id: string, suffix: string) => `/projects/${encodeURIComponent(id)}/research/screening-v2/${suffix}`;
 async function get<T>(id: string, suffix: string, params?: Record<string, string | number>) { return (await api.get<{ data: T }>(path(id, suffix), { params })).data.data; }
 async function write(id: string, suffix: string, data: unknown, method = "post") { return (await api.request<{ data: unknown }>({ url: path(id, suffix), method, data })).data.data; }
@@ -60,20 +60,13 @@ export const screeningApi = {
       onEvent: (event: ScreeningLiveEvent) => void;
     }
   ): Promise<void> => {
-    const token = useAuthStore.getState().tokens?.accessToken;
     const url = `/projects/${encodeURIComponent(id)}/research/screening-v2/rounds/${encodeURIComponent(roundId)}/events`;
-    const fullUrl = API_BASE_URL.startsWith("http")
-      ? `${API_BASE_URL}${url}`
-      : `${window.location.origin}${API_BASE_URL}${url}`;
-    const response = await fetch(fullUrl, {
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    const response = await openAuthenticatedSseStream(resolveProjectApiUrl(url), {
       signal: options.signal,
+      label: "Screening event stream",
     });
-    if (!response.ok || !response.body) {
-      throw new Error(`Screening event stream failed with status ${response.status}`);
-    }
     options.onOpen?.();
-    const reader = response.body.getReader();
+    const reader = response.body!.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
     while (true) {

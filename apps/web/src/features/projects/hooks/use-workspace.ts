@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/stores/auth-store";
 import { workspaceApi } from "../api/workspace.api";
+import { isProjectDetailQuery } from "../utils/project-workspace-navigation";
 
 export function useWorkspaceResource<T>(id: string, section: string, queryFn: () => Promise<T>, parameters: unknown = null, enabled = true) {
   const userId = useAuthStore(state => state.user?.id);
@@ -29,7 +30,7 @@ export function useWorkspaceCommand<T = void, R = unknown>(id: string, command: 
       client.invalidateQueries({ queryKey: ["mentor-workspace"] }),
       client.invalidateQueries({ queryKey: ["project-workspace", userId, id] }),
       client.invalidateQueries({ queryKey: ["project-research", userId, id] }),
-      client.invalidateQueries({ queryKey: ["project", id] }),
+      client.invalidateQueries({ predicate: query => isProjectDetailQuery(query, id) }),
       client.invalidateQueries({ queryKey: ["projects"] }),
       client.invalidateQueries({ queryKey: ["my-global-contributions"] }),
       client.invalidateQueries({ queryKey: ["my-contribution-history", id] }),

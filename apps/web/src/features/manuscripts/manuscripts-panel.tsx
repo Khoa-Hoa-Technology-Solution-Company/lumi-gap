@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { MANUSCRIPT_TYPES, MANUSCRIPT_DOCUMENT_TYPES, MANUSCRIPT_TEMPLATE_REGISTRY, isManuscriptTemplateCompatible, type CreateManuscript, type ManuscriptSummary, type ManuscriptType, type ManuscriptTemplate } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
+import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { canLeaveWorkspace, useUnsavedWorkspace } from "@/features/projects/components/workspace-common";
@@ -29,7 +30,6 @@ import { useI18n } from "@/i18n";
 import { useAuthStore } from "@/stores/auth-store";
 import { useQuickChatStore } from "@/features/projects/stores/quick-chat-store";
 import { manuscriptsApi } from "./manuscripts.api";
-import { workspaceApi } from "@/features/projects/api/workspace.api";
 import { ManuscriptFeedbackLink } from "./manuscript-feedback-link";
 import { ImportManuscript } from "./manuscript-import";
 import { ManuscriptTemplates } from "./manuscript-templates";
@@ -45,12 +45,7 @@ export type ManuscriptCreationDraft = Pick<CreateManuscript, "title" | "descript
 
 type ScopeFilter = "ALL" | "COLLABORATIVE" | "PERSONAL_DRAFT";
 
-function personInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return "?";
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
-  return `${parts[0]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toUpperCase();
-}
+const personInitials = (name: string): string => getUserInitials(name);
 
 function formatUpdatedTimestamp(iso: string, language: string): string {
   const date = new Date(iso);
@@ -91,8 +86,8 @@ function ContributorCluster({
     <span className="writing-doc-contributors" title={`${label}: ${fullNames}`}>
       <span className="writing-avatar-stack" aria-hidden="true">
         {visibleAvatars.map(person => (
-          <span key={person.id} className="writing-avatar-chip">
-            {personInitials(person.name)}
+          <span key={person.id} className="writing-avatar-chip overflow-hidden">
+            <AvatarImage src={"avatarUrl" in person && typeof person.avatarUrl === "string" ? person.avatarUrl : undefined} fallback={personInitials(person.name)} />
           </span>
         ))}
         {overflowCount > 0 ? (
@@ -587,15 +582,7 @@ export function CreateManuscriptDialog({ projectId, readOnly, draft, onClose, on
   const key = useRef(crypto.randomUUID()), submitting = useRef(false);
   const requestSignature = useRef("");
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
-  // Without a draft, start from the project's title and first research question; both stay editable.
-  const plan = useQuery({ queryKey: ["manuscript-create-plan", projectId], queryFn: () => workspaceApi.plan(projectId), enabled: !draft && !readOnly, staleTime: 60_000, retry: false });
-  const [baseline, setBaseline] = useState({ title: draft?.title ?? "", description: draft?.description ?? "" });
-  useEffect(() => {
-    if (draft || !plan.data) return;
-    const next = { title: plan.data.projectTitle.slice(0, 160), description: (plan.data.content.questions[0]?.text ?? "").slice(0, 2000) };
-    setTitle(current => current || next.title); setDescription(current => current || next.description); setBaseline(next);
-  }, [draft, plan.data]);
-  const dirty = title !== baseline.title || description !== baseline.description || type !== (draft?.documentType ?? "RESEARCH_PAPER") || template !== (draft?.template ?? "ARTICLE") || typeName !== (draft?.documentTypeLabel ?? "");
+  const dirty = title !== (draft?.title ?? "") || description !== (draft?.description ?? "") || type !== (draft?.documentType ?? "RESEARCH_PAPER") || template !== (draft?.template ?? "ARTICLE") || typeName !== (draft?.documentTypeLabel ?? "");
   useUnsavedWorkspace(dirty || busy);
   const close = async () => { if (!submitting.current && await canLeaveWorkspace() && !submitting.current) onClose(); };
   const create = async () => {
