@@ -1,8 +1,12 @@
 import type {
   LensCoverage,
   ResearchBrief,
+  ResearchBriefNearestPaper,
   ResearchBriefQuestion,
+  ResearchBriefQuestionGrounding,
   ResearchBriefSeedPaper,
+  ResearchBriefSeedRole,
+  ResearchBriefSeedSource,
   ResearchBriefSelectedQuestion,
   ResearchBriefSourceSnapshot,
   ResearchBriefSummary,
@@ -80,8 +84,29 @@ export function toBriefSummary(row: SummaryRow, projectPublicId: string | null):
 
 type BriefRow = SummaryRow & {
   sourceKind: string; forecastRunId: string | null; language: string; questions: unknown; coverage?: unknown;
-  questionsStatus?: string | null; questionsError?: string | null;
+  questionsStatus?: string | null; questionsError?: string | null; seedsStatus?: string | null; seedSource?: unknown;
 };
+
+/** research_briefs.seed_source: what the API shows plus facts keyed by internal paper uuid. */
+export interface StoredSeedSource extends ResearchBriefSeedSource {
+  /** Why each paper chosen on OpenAlex was picked; other papers have no entry. */
+  chosenAs: Record<string, ResearchBriefSeedRole>;
+  /** Papers the user added one by one; a new selection keeps them. */
+  addedPaperIds: string[];
+}
+
+export function storedSeedSource(value: unknown): StoredSeedSource | null {
+  if (!value || typeof value !== "object" || !("origin" in value)) return null;
+  const source = value as StoredSeedSource;
+  return { ...source, chosenAs: source.chosenAs ?? {}, addedPaperIds: source.addedPaperIds ?? [] };
+}
+
+function toSeedSourceDto(value: unknown): ResearchBriefSeedSource | null {
+  const source = storedSeedSource(value);
+  if (!source) return null;
+  const { origin, eligiblePapers, yearFrom, yearTo, fallbackReason, rulesVersion, selectedAt } = source;
+  return { origin, eligiblePapers, yearFrom, yearTo, fallbackReason, rulesVersion, selectedAt };
+}
 
 export function toBriefDto(
   row: BriefRow,
@@ -99,6 +124,8 @@ export function toBriefDto(
     language: row.language as TrendForecastLanguage,
     source: row.sourceSnapshot as ResearchBriefSourceSnapshot,
     seedPapers: extras.seedPapers,
+    seedsStatus: (row.seedsStatus ?? "idle") as ResearchBrief["seedsStatus"],
+    seedSource: toSeedSourceDto(row.seedSource),
     coverage: Array.isArray(row.coverage) ? (row.coverage as LensCoverage[]) : [],
     questions: Array.isArray(row.questions) ? (row.questions as ResearchBriefQuestion[]) : [],
     selectedQuestion: (row.selectedQuestion as ResearchBriefSelectedQuestion | null) ?? null,
@@ -108,6 +135,25 @@ export function toBriefDto(
     projectId: extras.projectPublicId,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+/**
+ * The selected question with the grounding the server stored for it. The client sends only the question's own fields: the
+ * grounding comes from the listed question with the same text, or from the question being edited.
+ */
+export function withStoredGrounding(
+  input: Omit<ResearchBriefSelectedQuestion, keyof ResearchBriefQuestionGrounding>,
+  questions: readonly ResearchBriefQuestion[],
+  current: ResearchBriefSelectedQuestion | null,
+): ResearchBriefSelectedQuestion {
+  const source = questions.find((item) => item.question === input.question) ?? (input.edited || current?.question === input.question ? current : null);
+  return {
+    ...input,
+    ...(source?.quotes ? { quotes: source.quotes } : {}),
+    ...(source?.difference !== undefined ? { difference: source.difference } : {}),
+    ...(source?.searchQuery ? { searchQuery: source.searchQuery } : {}),
+    ...(source?.nearestPapers !== undefined ? { nearestPapers: source.nearestPapers } : {}),
   };
 }
 
@@ -126,7 +172,8 @@ export function starterTaskTitles(language: TrendForecastLanguage): string[] {
     : ["Đọc các bài khởi đầu", "Xác nhận khoảng trống với bằng chứng", "Viết kế hoạch nghiên cứu"];
 }
 
-export function seedPaperReason(language: TrendForecastLanguage): string {
+export function seedPaperReason(language: TrendForecastLanguage, addedByUser = false): string {
+  if (addedByUser) return language === "en" ? "Added from the papers closest to a research question" : "Thêm từ các bài gần nhất với câu hỏi nghiên cứu";
   return language === "en" ? "Representative paper from the trend forecast" : "Bài tiêu biểu từ dự đoán xu hướng";
 }
 
@@ -139,6 +186,12 @@ export function gapEvidenceInclusionComment(language: TrendForecastLanguage): st
   return language === "en"
     ? "Included automatically: approved as evidence in the research brief's gap analysis before the project was created."
     : "Tự động đưa vào: bài đã được duyệt làm bằng chứng trong phân tích khoảng trống của research brief trước khi tạo dự án.";
+}
+
+/** The closest paper with this id that one of the brief's questions shows; the only papers a user can add by id. */
+export function listedNearestPaper(row: { questions: unknown; selectedQuestion: unknown }, openalexId: string): ResearchBriefNearestPaper | undefined {
+  const questions = [...(Array.isArray(row.questions) ? row.questions : []), row.selectedQuestion] as Array<ResearchBriefQuestionGrounding | null>;
+  return questions.flatMap((question) => question?.nearestPapers ?? []).find((paper) => paper.openalexId === openalexId);
 }
 
 export function isUniqueViolation(error: unknown): boolean {

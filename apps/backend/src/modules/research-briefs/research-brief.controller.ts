@@ -23,6 +23,12 @@ export const researchBriefController = {
   async computeCoverage(req: Request, res: Response) {
     res.json({ success: true, data: await researchBriefService.computeCoverage(actor(req), id(req)) });
   },
+  async requestSeeds(req: Request, res: Response) {
+    res.status(202).json({ success: true, data: await researchBriefService.requestSeeds(actor(req), id(req)) });
+  },
+  async addPaper(req: Request, res: Response) {
+    res.json({ success: true, data: await researchBriefService.addPaper(actor(req), id(req), String(req.body.openalexId)) });
+  },
   async requestQuestions(req: Request, res: Response) {
     const data = await researchBriefService.requestQuestions(actor(req), id(req));
     res.status(data.queued ? 202 : 200).json({ success: true, data });

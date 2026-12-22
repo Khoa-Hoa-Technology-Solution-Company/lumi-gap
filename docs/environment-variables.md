@@ -187,6 +187,7 @@ Users can also save multiple personal API connections in Settings → AI Connect
 | `TREND_FORECAST_EXPLAIN_TOP` | `EnvSchema` / trend-forecast worker | Default `10`; top N forecast topics explained by AI during a run (0 disables); readers request the others one by one, limited by `TREND_EXPLAIN_MAX_PER_HOUR` |
 | `TREND_FORECAST_LANGUAGES` | `EnvSchema` / trend-forecast worker | Default `vi,en`; languages of the AI explanations |
 | `TREND_FORECAST_MIN_PAPERS` | `EnvSchema` / trend-forecast worker | Default `100`; minimum papers last year for a topic to be forecast |
+| `BRIEF_SEEDS_FROM_OPENALEX` | `EnvSchema` / ai-jobs worker | Default `true`; choose a research brief's starting papers on OpenAlex and import them. `false` uses only the topic's papers already in the corpus |
 | `OPS_MONITOR_ENABLED` | `EnvSchema` / notification worker | Default `true`; periodically re-evaluates the admin early-warning rules, notifies admins on new, escalated or cleared alerts and records worker lost/back events |
 | `OPS_MONITOR_INTERVAL_MS` | `EnvSchema` / notification worker | Default `300000` (5 min), 60000-3600000 |
 | `OPS_DIGEST_CRON` | `EnvSchema` / notification worker | Default `0 1 * * *` (08:00 Vietnam); daily operations digest notification for admins |

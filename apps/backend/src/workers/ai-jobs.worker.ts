@@ -14,6 +14,7 @@ import { MANUSCRIPT_AI_JOB, manuscriptAiService } from "../modules/workspaces/ma
 import { PDF_IMPORT_JOB, manuscriptPdfImport } from "../modules/workspaces/manuscript-pdf-import.js";
 import { AI_PRE_REVIEW_JOB, aiPreReviewJobId, submissionService, type AiPreReviewJob } from "../modules/submissions/submission.service.js";
 import { RESEARCH_BRIEF_QUESTIONS_JOB, researchBriefQuestionsJob } from "../modules/research-briefs/research-brief.service.js";
+import { RESEARCH_BRIEF_SEEDS_JOB, researchBriefSeedsJob, type ResearchBriefSeedsJob } from "../modules/research-briefs/research-brief-seeds.service.js";
 import { QUALITY_EVALUATION_JOB, qualityJobs, type QualityEvaluationPayload } from "../modules/quality/quality.jobs.js";
 import { CONTRIBUTION_EVALUATION_JOB, contributionEvaluationService, enqueueEvaluation } from "../modules/projects/contribution-evaluation.service.js";
 import { MANUSCRIPT_WRITING_JOB, manuscriptWritingService, enqueueWritingReport } from "../modules/workspaces/manuscript-writing.service.js";
@@ -122,8 +123,10 @@ async function main() {
   await connectPostgres();
   const stopHeartbeat = startWorkerHeartbeat({ workerName: "worker:ai-jobs", queueName: QUEUE_NAMES.aiJobs });
   await sweepStuckPreReviews();
+  await researchBriefSeedsJob.sweepStuck();
   const sweepTimer = setInterval(() => {
     void sweepStuckPreReviews().catch((err) => logger.warn({ err }, "periodic AI pre-review sweep failed"));
+    void researchBriefSeedsJob.sweepStuck().catch((err) => logger.warn({ err }, "periodic research brief paper sweep failed"));
   }, STUCK_SWEEP_INTERVAL_MS);
   sweepTimer.unref();
   for (const run of await getPrisma().screeningAiSuggestion.findMany({ where: { status: "QUEUED" }, select: { id: true } })) {
@@ -141,7 +144,7 @@ async function main() {
   }
   const worker = new Worker(
     QUEUE_NAMES.aiJobs,
-    async (job) => job.name === AGENT_MEMORY_JOB ? processMemoryExtraction(job.data as { userId: string; conversationId: string }) : job.name === MENTOR_TOPICS_JOB ? mentorshipTopicSuggestions.process(job.data) : job.name === RESEARCH_BRIEF_QUESTIONS_JOB ? researchBriefQuestionsJob.process(job.data.briefId as string) : job.name === SCREENING_AI_JOB ? screeningAiService.process(job.data.id as string) : job.name === MANUSCRIPT_WRITING_JOB ? manuscriptWritingService.process(job.data.runId as string) : job.name === CONTRIBUTION_EVALUATION_JOB ? contributionEvaluationService.process(job.data.runId as string) : job.name === PDF_IMPORT_JOB ? manuscriptPdfImport.process(job.id!) : job.name === MANUSCRIPT_AI_JOB ? manuscriptAiService.process(job.data.runId as string) : job.name === AI_PRE_REVIEW_JOB
+    async (job) => job.name === AGENT_MEMORY_JOB ? processMemoryExtraction(job.data as { userId: string; conversationId: string }) : job.name === MENTOR_TOPICS_JOB ? mentorshipTopicSuggestions.process(job.data) : job.name === RESEARCH_BRIEF_QUESTIONS_JOB ? researchBriefQuestionsJob.process(job.data.briefId as string) : job.name === RESEARCH_BRIEF_SEEDS_JOB ? researchBriefSeedsJob.process(job.data as ResearchBriefSeedsJob, { lastAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1) }) : job.name === SCREENING_AI_JOB ? screeningAiService.process(job.data.id as string) : job.name === MANUSCRIPT_WRITING_JOB ? manuscriptWritingService.process(job.data.runId as string) : job.name === CONTRIBUTION_EVALUATION_JOB ? contributionEvaluationService.process(job.data.runId as string) : job.name === PDF_IMPORT_JOB ? manuscriptPdfImport.process(job.id!) : job.name === MANUSCRIPT_AI_JOB ? manuscriptAiService.process(job.data.runId as string) : job.name === AI_PRE_REVIEW_JOB
       ? submissionService.processAiPreReview(job.data as AiPreReviewJob)
       : job.name === QUALITY_EVALUATION_JOB
       ? qualityJobs.process(job.data as QualityEvaluationPayload)
@@ -160,6 +163,9 @@ async function main() {
     }
     if (job?.name === SCREENING_AI_JOB && job.attemptsMade >= (job.opts.attempts ?? 1)) {
       void getPrisma().screeningAiSuggestion.updateMany({ where: { id: job.data.id as string, status: "QUEUED" }, data: { status: "FAILED" } }).catch(failure => logger.error({ failure }, "Could not mark screening AI failure"));
+    }
+    if (job?.name === RESEARCH_BRIEF_SEEDS_JOB && job.attemptsMade >= (job.opts.attempts ?? 1)) {
+      void researchBriefSeedsJob.fail(job.data as ResearchBriefSeedsJob).catch(failure => logger.error({ failure }, "Could not mark research brief paper failure"));
     }
     // Pre-reviews retry with backoff; only the last failed attempt is surfaced to the author.
     if (job?.name === AI_PRE_REVIEW_JOB && job.attemptsMade >= (job.opts.attempts ?? 1)) {

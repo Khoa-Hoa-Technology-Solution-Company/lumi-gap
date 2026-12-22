@@ -384,6 +384,9 @@ export const EnvSchema = z.object({
     .transform((value) => [...new Set(value.split(",").map((part) => part.trim()).filter(Boolean))])
     .pipe(z.array(z.enum(["vi", "en"])).min(1)),
   TREND_FORECAST_MIN_PAPERS: z.coerce.number().int().min(10).default(100),
+  // The ai-jobs worker chooses a research brief's starting papers on OpenAlex and imports them; "false" uses only the
+  // topic's papers already in the corpus.
+  BRIEF_SEEDS_FROM_OPENALEX: z.enum(["true", "false"]).default("true").transform((value) => value === "true"),
   // Operations monitor (notification worker): re-evaluates the admin early-warning rules on this interval and
   // notifies admins when an alert starts, escalates or (for critical ones) clears. Also records worker lost/back events.
   OPS_MONITOR_ENABLED: z.enum(["true", "false"]).default("true").transform((value) => value === "true"),

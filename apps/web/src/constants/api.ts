@@ -343,6 +343,8 @@ export const API_ROUTES = {
     project: (id: string) => `/research-briefs/${id}/project`,
     coverage: (id: string) => `/research-briefs/${id}/coverage`,
     questions: (id: string) => `/research-briefs/${id}/questions`,
+    seeds: (id: string) => `/research-briefs/${id}/seeds`,
+    papers: (id: string) => `/research-briefs/${id}/papers`,
   },
   gaps: {
     evidencePreview: "/gaps/evidence-preview",

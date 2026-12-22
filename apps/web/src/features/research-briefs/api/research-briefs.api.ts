@@ -1,4 +1,5 @@
 import type {
+  AddResearchBriefPaperRequest,
   ComputeBriefCoverageResponse,
   CreateProjectFromBriefRequest,
   CreateProjectFromBriefResponse,
@@ -46,6 +47,14 @@ export const researchBriefsApi = {
   },
   async computeCoverage(id: string): Promise<ComputeBriefCoverageResponse> {
     const res = await api.post(API_ROUTES.researchBriefs.coverage(id));
+    return res.data.data;
+  },
+  async requestSeeds(id: string): Promise<ResearchBrief> {
+    const res = await api.post(API_ROUTES.researchBriefs.seeds(id));
+    return res.data.data;
+  },
+  async addPaper(id: string, body: AddResearchBriefPaperRequest): Promise<ResearchBrief> {
+    const res = await api.post(API_ROUTES.researchBriefs.papers(id), body);
     return res.data.data;
   },
   async generateQuestions(id: string): Promise<GenerateBriefQuestionsResponse> {

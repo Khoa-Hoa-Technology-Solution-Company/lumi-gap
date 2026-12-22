@@ -221,6 +221,6 @@ export interface PaperComparison {
  * `legacy`: imported before the source was recorded.
  */
 export const PAPER_INGEST_SOURCES = [
-  "free-text-sync", "topic-watch", "catalogue-import", "search-import", "campaign", "gap-enrichment", "forum-citation", "legacy",
+  "free-text-sync", "topic-watch", "catalogue-import", "search-import", "campaign", "gap-enrichment", "forum-citation", "brief-seed", "legacy",
 ] as const;
 export type PaperIngestSource = (typeof PAPER_INGEST_SOURCES)[number];

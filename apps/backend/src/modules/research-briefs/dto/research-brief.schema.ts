@@ -35,6 +35,8 @@ export const UpdateResearchBriefSchema = z.object({
   status: z.enum(["DRAFT", "ARCHIVED"]).optional(),
 }).strict().refine((value) => Object.keys(value).length > 0, "At least one field is required");
 
+export const AddResearchBriefPaperSchema = z.object({ openalexId: z.string().trim().regex(/^W\d{1,20}$/) }).strict();
+
 const carryOverSchema = z.object({
   attachSeedPapers: z.boolean().default(true),
   attachGapPapers: z.boolean().default(true),

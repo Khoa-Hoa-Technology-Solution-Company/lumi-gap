@@ -26,6 +26,8 @@ export interface FetchPageParams {
   perPage?: number;
   /** OpenAlex sort expression, e.g. "cited_by_count:desc". Omit for relevance (search) or default order (filter). */
   sort?: string;
+  /** Comma-separated root fields to return; omit for whole works. */
+  select?: string;
 }
 
 export interface FetchGroupCountsParams {
@@ -101,6 +103,7 @@ export function buildOpenAlexPageUrl(params: FetchPageParams): URL {
   if (filterExpression) url.searchParams.set("filter", filterExpression);
   url.searchParams.set("per_page", String(perPage));
   if (params.sort) url.searchParams.set("sort", params.sort);
+  if (params.select) url.searchParams.set("select", params.select);
   if (params.sample !== undefined) {
     if (!Number.isInteger(params.sample) || params.sample < 1 || params.sample > 10_000) {
       throw new Error("OpenAlex sample must be an integer between 1 and 10000");
@@ -170,14 +173,18 @@ export async function fetchOpenAlexWorkByDoi(doi: string): Promise<OpenAlexWork 
   return await response.json() as OpenAlexWork;
 }
 
+/** One page of works in a single attempt, for a caller somebody is waiting on; `signal` bounds the wait. */
+export async function fetchOpenAlexWorksOnce(params: FetchPageParams, signal: AbortSignal): Promise<OpenAlexWork[]> {
+  const response = await openAlexFetch(buildOpenAlexPageUrl(params), { redirect: "error", signal, headers: { Accept: "application/json" } });
+  if (!response.ok) throw new Error(`OpenAlex search failed (${response.status})`);
+  return ((await response.json()) as OpenAlexPage).results ?? [];
+}
+
 /** Interactive search uses the shared provider credentials, with a short request budget. */
 export async function searchOpenAlexWorks(query: string, signal?: AbortSignal): Promise<OpenAlexWork[]> {
   if (query.trim().length < 3 || query.length > 160) throw new Error("Invalid paper search query");
-  const url = buildOpenAlexPageUrl({ searchText: query.trim(), cursor: "*", perPage: 20 });
-  const response = await openAlexFetch(url, { redirect: "error", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000), headers: { Accept: "application/json" } });
-  if (!response.ok) throw new Error(`OpenAlex search failed (${response.status})`);
-  const page = await response.json() as OpenAlexPage;
-  return (page.results ?? []).slice(0, 20);
+  const timeout = AbortSignal.timeout(10_000);
+  return (await fetchOpenAlexWorksOnce({ searchText: query.trim(), cursor: "*", perPage: 20 }, signal ? AbortSignal.any([signal, timeout]) : timeout)).slice(0, 20);
 }
 
 /** Search text without the wildcards (`*`, `?`) the default stemmed search rejects, spaces collapsed. */
