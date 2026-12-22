@@ -1,6 +1,6 @@
 import { classificationInput } from "@/features/academic-profile/utils/research-classification";
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { AcademicRole, User } from "@trend/shared-types";
 import { MAX_ONBOARDING_RESEARCH_AREAS, MAX_ONBOARDING_RESEARCH_INTERESTS, MAX_ONBOARDING_RESEARCH_SKILLS } from "@trend/shared-types";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, GraduationCap, Microscope, Presentation, Loader2, X } from "lucide-react";
@@ -92,8 +92,11 @@ function AcademicProfileOnboardingForm({ user, accessToken, requestedPath }: { u
   const updateFocus = (value: Partial<FocusSelections>) => update(value);
   useEffect(() => { const timer = setTimeout(() => setQuery(institutionSearch), 200); return () => clearTimeout(timer); }, [institutionSearch]);
   useEffect(() => { try { sessionStorage.setItem(draftKey, JSON.stringify(draft)); } catch { /* Storage can be disabled. */ } }, [draft, draftKey]);
-  const options = useQuery({ queryKey: ["academic-onboarding-options", query, draft.institutionId], queryFn: () => authApi.academicOnboardingOptions({ q: query, ...(draft.institutionId ? { institutionId: draft.institutionId } : {}) }), enabled: Boolean(accessToken && draft.step >= 2 && draft.academicRole), staleTime: 60_000 });
-  const recognized = options.data?.recognizedInstitution;
+  const options = useQuery({ queryKey: ["academic-onboarding-options", query, draft.institutionId], queryFn: () => authApi.academicOnboardingOptions({ q: query, ...(draft.institutionId ? { institutionId: draft.institutionId } : {}) }), enabled: Boolean(accessToken && draft.step >= 2 && draft.academicRole), staleTime: 60_000, placeholderData: keepPreviousData });
+  // The research lists do not depend on the search, so they stay on screen while it reloads: an option that
+  // unmounts under the pointer loses the click. Institutions and programs must match the current search.
+  const searched = options.isPlaceholderData ? undefined : options.data;
+  const recognized = searched?.recognizedInstitution;
   // Prefill once from a verified institutional email; the user can still change it freely.
   const prefilled = useRef(false);
   useEffect(() => {
@@ -113,7 +116,7 @@ function AcademicProfileOnboardingForm({ user, accessToken, requestedPath }: { u
   const areasValid = draft.researchAreas.length > 0 && draft.researchAreas.length <= MAX_ONBOARDING_RESEARCH_AREAS;
   const focusValid = areasValid && draft.researchInterests.length <= MAX_ONBOARDING_RESEARCH_INTERESTS && draft.skills.length <= MAX_ONBOARDING_RESEARCH_SKILLS;
   const titles = ["Choose your role", questions?.details ?? "Academic details", questions?.focus ?? "Research focus"];
-  const programs = draft.institutionId ? options.data?.programs ?? [] : [];
+  const programs = draft.institutionId ? searched?.programs ?? [] : [];
   const positionOptions = draft.academicRole && !isStudent ? positions[draft.academicRole as "RESEARCHER" | "LECTURER"] : [];
   const suggestions = getResearchSuggestions(draft.researchAreas, draft.researchInterests);
   const suggestedSkills = suggestions.skillGroups.flatMap(group => group.options);
@@ -186,7 +189,7 @@ function AcademicProfileOnboardingForm({ user, accessToken, requestedPath }: { u
           </label>;
         })}</fieldset>}
         {draft.step === 2 && <div className="space-y-6"><p className="text-sm text-muted-foreground">{t(names[draft.academicRole as AcademicRole] || "Academic Role")} · {t("You can change your role in the previous step.")}</p><div className="space-y-2"><Label htmlFor="institution-search">{t(questions?.institution ?? "Institution")} *</Label><Input id="institution-search" maxLength={200} value={institutionSearch} placeholder={t(questions?.search ?? "Search your institution")} onChange={event => { setInstitutionSearch(event.target.value); update({ institutionId: "", institutionName: "", customInstitution: false, programId: "", programName: "" }); }} />
-          {!draft.institutionId && !draft.customInstitution && <div className="max-h-40 overflow-y-auto rounded-lg border" aria-label={t("Institutions")}>{options.isLoading ? <p className="p-3 text-sm" role="status">{t("Loading institution…")}</p> : (options.data?.institutions ?? []).map(item => <button key={item.id} type="button" className="block w-full px-3 py-2 text-left text-sm hover:bg-muted" onClick={() => { update({ institutionId: item.id, institutionName: item.name, customInstitution: false }); setInstitutionSearch(item.name); }}>{item.name}</button>)}{options.isError && <Button type="button" variant="ghost" onClick={() => void options.refetch()}>{t("Retry")}</Button>}{!options.isLoading && !options.isError && !options.data?.institutions?.length && <p className="p-3 text-sm text-muted-foreground">{t("Institution not found. You can add it below.")}</p>}</div>}
+          {!draft.institutionId && !draft.customInstitution && <div className="max-h-40 overflow-y-auto rounded-lg border" aria-label={t("Institutions")}>{options.isLoading || options.isPlaceholderData ? <p className="p-3 text-sm" role="status">{t("Loading institution…")}</p> : (searched?.institutions ?? []).map(item => <button key={item.id} type="button" className="block w-full px-3 py-2 text-left text-sm hover:bg-muted" onClick={() => { update({ institutionId: item.id, institutionName: item.name, customInstitution: false }); setInstitutionSearch(item.name); }}>{item.name}</button>)}{options.isError && <Button type="button" variant="ghost" onClick={() => void options.refetch()}>{t("Retry")}</Button>}{!options.isLoading && !options.isError && !options.data?.institutions?.length && <p className="p-3 text-sm text-muted-foreground">{t("Institution not found. You can add it below.")}</p>}</div>}
           {!draft.institutionId && <button type="button" className="text-sm text-primary dark:text-primary" onClick={() => update({ customInstitution: true, institutionName: institutionSearch.trim(), programId: "" })}>{t("Other institution")}</button>}{draft.customInstitution && <Input aria-label={t(questions?.institutionName ?? "Institution name")} value={draft.institutionName} maxLength={200} placeholder={t(questions?.institutionName ?? "Institution name")} onChange={event => update({ institutionName: event.target.value })} />}
           {recognized && draft.institutionId === recognized.id && <p className="text-xs text-muted-foreground" data-testid="recognized-institution-hint">{language === "vi" ? `Đã nhận diện từ email @${recognized.domain}. Bạn có thể đổi nếu chưa đúng.` : `Recognised from your @${recognized.domain} email. You can change it if this is not right.`}</p>}
         </div><div className="space-y-3">{isStudent ? <>
