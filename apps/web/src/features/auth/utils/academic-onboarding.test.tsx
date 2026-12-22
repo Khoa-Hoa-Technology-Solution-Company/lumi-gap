@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AcademicProfileOnboardingPage } from "@/pages/academic-profile-onboarding";
 
-const mocks = vi.hoisted(() => ({ user: { id: "member", systemRole: "USER", emailVerifiedAt: "2026-10-01", onboarding: { completed: false } }, save: vi.fn(), recognizedInstitution: undefined as { id: string; name: string; domain: string } | undefined }));
+const mocks = vi.hoisted(() => ({ user: { id: "member", systemRole: "USER", emailVerifiedAt: "2026-10-01", onboarding: { completed: false } }, save: vi.fn(), optionsReady: Promise.resolve() as Promise<void>, recognizedInstitution: undefined as { id: string; name: string; domain: string } | undefined }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string) => key }), LanguageSwitcher: () => null }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (selector: (value: unknown) => unknown) => selector({ user: mocks.user, tokens: { accessToken: "token" } }) }));
 vi.mock("@/features/auth", async () => {
@@ -14,7 +14,7 @@ vi.mock("@/features/auth", async () => {
   const { resolvePostAuthPath } = await import("./post-auth-redirect");
   return { useCurrentUser: () => ({ data: { user: mocks.user } }), requiresAcademicProfile, resolvePostAuthPath, useLogout: () => ({ mutate: vi.fn() }), useUpdateAcademicProfile: () => ({ mutateAsync: mocks.save }) };
 });
-vi.mock("@/features/auth/api/auth.api", () => ({ authApi: { academicOnboardingOptions: async () => ({ recognizedInstitution: mocks.recognizedInstitution, institutions: [{ id: "11111111-1111-4111-8111-111111111111", name: "University of Melbourne", hostInstitution: false }], programs: [], researchAreas: ["Software Engineering", "Education", "Artificial Intelligence", "Data Science"] }) } }));
+vi.mock("@/features/auth/api/auth.api", () => ({ authApi: { academicOnboardingOptions: async () => mocks.optionsReady.then(() => ({ recognizedInstitution: mocks.recognizedInstitution, institutions: [{ id: "11111111-1111-4111-8111-111111111111", name: "University of Melbourne", hostInstitution: false }], programs: [], researchAreas: ["Software Engineering", "Education", "Artificial Intelligence", "Data Science"] })) } }));
 let root: Root, container: HTMLDivElement, client: QueryClient;
 async function render(returnTo?: string) {
   await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[{ pathname: "/onboarding/academic-profile", state: { from: returnTo } }]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Routes><Route path="/onboarding/academic-profile" element={<AcademicProfileOnboardingPage />} /><Route path="/home" element={<p>Home reached</p>} /><Route path="/verify-email" element={<p>Email ownership required</p>} /><Route path="/invitations/example" element={<p>Invitation reached</p>} /></Routes></MemoryRouter></QueryClientProvider>));
@@ -59,7 +59,7 @@ async function addResearchItem(group: string, value: string) {
   await act(async () => add.click());
 }
 beforeEach(() => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); vi.clearAllMocks(); sessionStorage.clear(); mocks.recognizedInstitution = undefined; mocks.user.emailVerifiedAt = "2026-10-01";
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); vi.clearAllMocks(); sessionStorage.clear(); mocks.optionsReady = Promise.resolve(); mocks.recognizedInstitution = undefined; mocks.user.emailVerifiedAt = "2026-10-01";
   mocks.save.mockResolvedValue({ user: { ...mocks.user, onboarding: { completed: true } } });
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
@@ -140,6 +140,16 @@ describe("progressive academic onboarding", () => {
     });
     await click("Data Science"); await click("Complete onboarding");
     expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ researchAreas: ["Software Engineering", "Artificial Intelligence", "Data Science"] }));
+  });
+  it("keeps the fields selectable while the options reload for the chosen institution", async () => {
+    await render(); await identity("LECTURER"); await click("Continue"); await click("Education");
+    const option = [...container.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(item => item.textContent === "Software Engineering")!;
+    // Choosing the institution changes the debounced search (200 ms); its request stays pending here.
+    mocks.optionsReady = new Promise(() => {});
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)); });
+    expect(option.isConnected).toBe(true);
+    await act(async () => option.click());
+    expect(container.querySelector("#area-limit")!.textContent).toContain("2/3");
   });
   it("keeps oversized old drafts visible and requires reducing them before saving", async () => {
     sessionStorage.setItem("lumigap.onboarding.v4.member", JSON.stringify({ step: 3, academicRole: "LECTURER", institutionId: "11111111-1111-4111-8111-111111111111", institutionName: "University of Melbourne", researchAreas: ["Software Engineering", "Education", "Artificial Intelligence", "Data Science"] }));
