@@ -17,7 +17,7 @@ const commitBody = z.object({ message: z.string().trim().min(1).max(500), tree: 
 const newRefBody = z.object({ ref: z.string().startsWith("refs/heads/").refine(value => branch.safeParse(value.slice(11)).success), sha }).strict();
 const updateRefBody = z.object({ sha, force: z.literal(false) }).strict();
 export const githubCreateRepoSchema = z.object({
-  name: z.string().min(1).max(100).regex(/^[A-Za-z0-9._-]+$/),
+  name: z.string().min(1).max(100).regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/).refine(value => !value.endsWith(".git")),
   description: z.string().max(500).optional(),
   isPrivate: z.boolean().default(true),
   projectId: databaseIdSchema.optional(),

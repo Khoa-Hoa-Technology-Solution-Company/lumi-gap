@@ -464,4 +464,42 @@ describe("contribution UI governance", () => {
     expect(container.textContent).toContain("Run benchmark experiments");
     expect(container.textContent).not.toContain("No explanatory evidence provided");
   });
+
+  it("lets the creator edit and resubmit a SUBMITTED record and hides version history on v1", async () => {
+    const onEdit = vi.fn();
+    const submittedOwn: WorkContribution = {
+      id: "c-sub-own",
+      projectId: "p",
+      category: "CONCEPTUALIZATION_METHODOLOGY",
+      version: 1,
+      title: "Initial submitted record",
+      description: "Submitted without evidence by creator",
+      source: "MANUAL",
+      workDate: "2026-12-23T00:00:00Z",
+      status: "SUBMITTED",
+      createdBy: { id: "me", name: "Creator" },
+      participants: [{ userId: "me", name: "Creator", roles: ["CONCEPTUALIZATION"] }],
+      evidence: "",
+      evidenceRefs: [],
+      evidenceRefDetails: [],
+      externalEvidence: [],
+      reviews: [],
+      history: [
+        { id: "h1", actorId: "me", action: "CREATED", version: 1, note: "", snapshot: {}, createdAt: "2026-12-23T00:00:00Z" },
+        { id: "h2", actorId: "me", action: "SUBMITTED", version: 1, note: "", snapshot: {}, createdAt: "2026-12-23T00:00:00Z" },
+      ],
+      createdAt: "2026-12-23T00:00:00Z",
+      updatedAt: "2026-12-23T00:00:00Z",
+      viewerId: "me",
+      readOnly: false,
+      canManage: true,
+      reviewActions: [],
+    };
+    await render(<WorkDetail projectId="p" item={submittedOwn} currentUserId="me" readOnly={false} edit={onEdit} />);
+    expect(container.textContent).not.toContain("contributionFlow.revisionHistory");
+    const editBtn = [...container.querySelectorAll("button")].find(b => b.textContent?.includes("Edit & resubmit")) as HTMLButtonElement;
+    expect(editBtn).toBeDefined();
+    await act(async () => editBtn.click());
+    expect(onEdit).toHaveBeenCalledTimes(1);
+  });
 });

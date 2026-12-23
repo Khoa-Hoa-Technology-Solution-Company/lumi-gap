@@ -101,14 +101,29 @@ export const manuscriptWritingService = {
         }
       }
       const roster = await c.tx.projectMember.findMany({ where: { projectId: c.project.id, status: "ACTIVE" }, select: { userId: true } });
-      return { actorId: c.actorId, title: (snapshot.manifest as unknown as ManuscriptManifest).title, row, allocation, file, section, snapshot, existingId: sameReportDraft?.id, active: new Set([c.actorId, c.project.ownerId, ...roster.map(member => member.userId)]) };
+      const activeIds = [...new Set([c.actorId, c.project.ownerId, ...roster.map(member => member.userId)])];
+      const activeUsers = await c.tx.user.findMany({ where: { id: { in: activeIds } }, select: { id: true, legacyMongoId: true } });
+      const canonicalByInput = new Map<string, string>();
+      for (const u of activeUsers) {
+        canonicalByInput.set(u.id, u.id);
+        if (u.legacyMongoId) canonicalByInput.set(u.legacyMongoId, u.id);
+      }
+      return { actorId: c.actorId, title: (snapshot.manifest as unknown as ManuscriptManifest).title, row, allocation, file, section, snapshot, existingId: sameReportDraft?.id, active: new Set(activeIds), canonicalByInput };
     });
     if (data.existingId) return workContributionsService.detail(project, actor, data.existingId);
-    const ids = [...new Set([...(data.allocation.members ?? []).map(m => m.userId).filter(uid => data.active.has(uid)), data.actorId])];
+    const measuredIds = [...new Set((data.allocation.members ?? []).map(m => data.canonicalByInput.get(m.userId) ?? m.userId).filter(uid => data.active.has(uid)))];
     // Retained writing is technical text-insertion evidence only.
     // Never auto-assign WRITING_ORIGINAL_DRAFT; roles must be explicitly chosen and acknowledged by humans.
-    const selectedRoles = new Map((input?.participants ?? []).map(person => [person.userId, person.roles]));
-    const participants = [...new Set([...ids, ...selectedRoles.keys()])].map(userId => ({ userId, roles: selectedRoles.get(userId) ?? [] }));
+    const selectedRoles = new Map<string, typeof input extends undefined ? never : NonNullable<ManuscriptContributionDraftInput["participants"]>[number]["roles"]>();
+    for (const person of input?.participants ?? []) {
+      const resolvedId = data.canonicalByInput.get(person.userId) ?? person.userId;
+      const merged = [...new Set([...(selectedRoles.get(resolvedId) ?? []), ...person.roles])];
+      selectedRoles.set(resolvedId, merged);
+    }
+    const baseIds = measuredIds.length > 0 || selectedRoles.size > 0
+      ? [...new Set([...measuredIds, ...selectedRoles.keys()])]
+      : [data.actorId];
+    const participants = baseIds.map(userId => ({ userId, roles: selectedRoles.get(userId) ?? [] }));
     const scope = data.file ? `${data.file.path}${data.section?.title ? ` · ${data.section.title}` : ""}` : "Entire manuscript";
     const memberUnits = (data.allocation.members ?? []).reduce((total, member) => total + member.retainedWordUnits, 0);
     const defaultDescription = `Writing evidence for "${data.title}", version ${data.snapshot.sourceVersion}, ${scope}. Review the recorded text, add a description of the work, and select applicable CRediT roles before submitting.`;

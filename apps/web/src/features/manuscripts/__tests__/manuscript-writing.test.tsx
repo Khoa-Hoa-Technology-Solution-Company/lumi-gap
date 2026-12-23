@@ -350,46 +350,31 @@ describe("writing evidence and manuscript contributions panel", () => {
     expect(use).not.toHaveBeenCalled();
   });
 
-  it("renders 3 tabs with technical evidence collapsed by default, separates AI receipts, and reviews roles before creating draft", async () => {
+  it("renders a single focused view with writing stats directly visible, separates AI receipts, and links declarations to Project Contributions", async () => {
     api.writingReports.mockResolvedValue({ items: [], page: 1, total: 0, hasNext: false });
     api.requestWritingReport.mockResolvedValue(report());
     api.writingReport.mockResolvedValue(report());
-    api.writingContribution.mockResolvedValue({ id: "contribution" });
     const prepare = vi.fn().mockResolvedValue("snapshot");
 
     await render(<ManuscriptWriting projectId="project" manuscriptId="manuscript" canWrite prepare={prepare} />);
 
-    // Overview shows contributors, CRediT roles, AI receipt separated, and technical evidence collapsed by default
+    // Single view shows writing stats directly, contributors, AI receipt separated, and link to Project Contributions
     expect(host.textContent).toContain("Manuscript contributions");
     expect(host.textContent).toContain("Alice");
     expect(host.textContent).toContain("AI assistance receipts");
     expect(host.textContent).toContain("Not a contributor");
-    expect(host.querySelector("#mc-technical-evidence")).toBeNull();
-    expect(api.requestWritingReport).not.toHaveBeenCalled();
-
-    // Expand technical evidence
-    await click("View technical evidence");
+    expect(host.querySelectorAll('[role="tab"]').length).toBe(0);
     expect(host.querySelector("#mc-technical-evidence")).not.toBeNull();
     expect(host.textContent).toContain("Technical evidence — Text provenance");
+    expect(host.textContent).toContain("Project Contributions");
+    expect(api.requestWritingReport).not.toHaveBeenCalled();
 
     await click("Save version and calculate writing");
     expect(prepare).toHaveBeenCalledOnce();
     expect(api.requestWritingReport).toHaveBeenCalledWith("project", "manuscript", "snapshot");
+    expect(host.textContent).toContain("View source details");
+    expect(host.textContent).not.toContain("Create contribution draft from this report");
     expect(api.writingContribution).not.toHaveBeenCalled();
-
-    // Role review step opens first — no auto WRITING_ORIGINAL_DRAFT
-    await click("Create contribution draft from this report");
-    expect(host.textContent).toContain("Review CRediT roles before creating draft");
-    expect(api.writingContribution).not.toHaveBeenCalled();
-
-    await click("Confirm and save draft");
-    expect(api.writingContribution).toHaveBeenCalledWith(
-      "project",
-      "manuscript",
-      "report",
-      { participants: [{ userId: "writer", roles: [] }] },
-    );
-    expect(host.textContent).toContain("Open contributions to review and submit");
   });
 
   it("offers read-only inspection without write actions when canWrite is false", async () => {
@@ -400,70 +385,16 @@ describe("writing evidence and manuscript contributions panel", () => {
     expect(host.textContent).toContain("Manuscript contributions");
     expect(host.textContent).toContain("Read-only view");
     expect(host.textContent).not.toContain("Declare contribution");
-
-    await click("View technical evidence");
     expect(host.textContent).not.toContain("Save version and calculate writing");
     expect(host.textContent).not.toContain("Create contribution draft from this report");
   });
 
-  it("navigates By Content files and outline honestly without fabricating section attribution", async () => {
-    const onNavigateSource = vi.fn();
-    await render(
-      <ManuscriptWriting
-        projectId="project"
-        manuscriptId="manuscript"
-        canWrite
-        prepare={vi.fn()}
-        selectedFileId="file-main"
-        selectedFilePath="main.tex"
-        activeOutline={[{ line: 12, depth: 1, title: "Introduction" }]}
-        onNavigateSource={onNavigateSource}
-      />,
-    );
-
-    await click("By Content");
-    expect(host.textContent).toContain("Section-level attribution is not fabricated");
-
-    const fileOption = [...host.querySelectorAll<HTMLButtonElement>("button[role='option']")].find(b => b.textContent?.includes("main.tex"));
-    expect(fileOption).toBeTruthy();
-    await act(async () => fileOption!.click());
-
-    expect(host.textContent).toContain("File-level");
-    expect(host.textContent).toContain("Past edit proposals");
-    expect(host.textContent).toContain("Proposed by");
-    expect(host.textContent).toContain("Reviewed by");
-    expect(host.textContent).toContain("Navigation only");
-
-    const jumpBtn = [...host.querySelectorAll("button")].find(b => b.textContent?.includes("Introduction"));
-    expect(jumpBtn).toBeTruthy();
-    await act(async () => jumpBtn!.click());
-    expect(onNavigateSource).toHaveBeenCalledWith("file-main", 12);
-  });
-
-  it("prioritizes viewer-actionable acknowledgements and submits review/draft actions in Acknowledgement tab", async () => {
-    contribApi.review.mockResolvedValue({ id: "decl-1" });
-    contribApi.submit.mockResolvedValue({ id: "decl-draft" });
-
+  it("links directly to pending Project Contributions when actionable declarations exist", async () => {
     await render(<ManuscriptWriting projectId="project" manuscriptId="manuscript" canWrite prepare={vi.fn()} />);
-
-    const ackTab = host.querySelector<HTMLButtonElement>("#mc-tab-ack");
-    expect(ackTab).toBeTruthy();
-    await act(async () => ackTab!.click());
-
-    expect(host.textContent).toContain("Needs my review");
-    expect(host.textContent).toContain("Experimental protocol design");
-    expect(host.textContent).toContain("Project Contributions");
-    expect(host.textContent).toContain("Research Integrity Center");
-
-    await click("Acknowledge my roles");
-    expect(contribApi.review).toHaveBeenCalledWith("project", "decl-1", {
-      expectedVersion: 1,
-      decision: "ACKNOWLEDGE",
-      note: "",
-    });
-
-    await click("Submit for acknowledgement");
-    expect(contribApi.submit).toHaveBeenCalledWith("project", "decl-draft", 1);
+    const link = host.querySelector<HTMLAnchorElement>('a[href*="/projects/project?tab=contributions"]');
+    expect(link).not.toBeNull();
+    expect(link?.getAttribute("href")).toContain("contributionTab=pending");
+    expect(link?.textContent).toContain("2 pending");
   });
 
   it("shows recoverable error state when summary loading fails", async () => {
@@ -471,5 +402,70 @@ describe("writing evidence and manuscript contributions panel", () => {
     await render(<ManuscriptWriting projectId="project" manuscriptId="manuscript" canWrite prepare={vi.fn()} />);
     expect(host.textContent).toContain("Could not load manuscript contributions");
     expect(host.textContent).toContain("Try again");
+  });
+
+  it("navigates directly in-editor via onNavigateSource, shows per-member file/section chips, and avoids a redundant select for a single writing report", async () => {
+    const singleReport = report();
+    singleReport.result!.files = [
+      {
+        id: "intro-template",
+        path: "sections/introduction.tex",
+        totalWords: 1,
+        unknownWordUnits: 1000,
+        sourceCoverageBasisPoints: 0,
+        members: [],
+        sections: [{ title: "Introduction", level: 1, line: 1, totalWords: 1, unknownWordUnits: 1000, members: [] }],
+      },
+      {
+        id: "conclusion-file",
+        path: "sections/conclusion.tex",
+        totalWords: 6,
+        unknownWordUnits: 0,
+        sourceCoverageBasisPoints: 10000,
+        members: [{ userId: "a", retainedWordUnits: 6000, overallBasisPoints: 10000 }],
+        sections: [{ title: "Methodology", level: 1, line: 12, totalWords: 6, unknownWordUnits: 0, members: [{ userId: "a", retainedWordUnits: 6000, overallBasisPoints: 10000 }] }],
+      },
+    ];
+    api.writingReports.mockResolvedValue({ items: [singleReport], page: 1, total: 1, hasNext: false });
+    api.writingReport.mockResolvedValue(singleReport);
+    const onNavigateSource = vi.fn();
+
+    await render(
+      <ManuscriptWriting
+        projectId="project"
+        manuscriptId="manuscript"
+        canWrite
+        prepare={vi.fn()}
+        onNavigateSource={onNavigateSource}
+      />,
+    );
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 40));
+    });
+
+    // Single report renders compact version text instead of a single-option <select>
+    expect(host.querySelector("#mc-technical-evidence select")).toBeNull();
+    expect(host.textContent).toContain("View source details");
+    expect(host.textContent).not.toContain("Create contribution draft from this report");
+
+    // Per-member location chip in Whole manuscript view jumps straight to file & section line
+    const locChip = [...host.querySelectorAll<HTMLButtonElement>(".writing-report-allocation button")]
+      .find(btn => btn.textContent?.includes("conclusion.tex · Methodology"));
+    expect(locChip).toBeTruthy();
+    await act(async () => locChip!.click());
+    expect(onNavigateSource).toHaveBeenCalledWith("conclusion-file", 12);
+
+    // By file view puts human-authored files first and shows writer names inline
+    await click("By file");
+    const fileItems = [...host.querySelectorAll(".writing-report-files li")];
+    expect(fileItems[0]?.textContent).toContain("sections/conclusion.tex");
+    expect(fileItems[0]?.textContent).toContain("Alice (6)");
+    expect(fileItems[1]?.textContent).toContain("Template / unattributed text only");
+
+    const fileBtn = host.querySelector<HTMLButtonElement>(".writing-report-files button")!;
+    await act(async () => fileBtn.click());
+
+    await click("Open saved source file");
+    expect(onNavigateSource).toHaveBeenCalledWith("conclusion-file", undefined);
   });
 });

@@ -55,11 +55,27 @@ export async function readMentorChatInbox(actorInput: string, query: MentorChatI
       ), counts AS (
         SELECT s.*, unread.unread_count
         FROM scope s
-        LEFT JOIN mentor_chat_reads cursor ON cursor.access_id = s.access_id AND cursor.user_id = ${actor.id}::uuid
+        LEFT JOIN LATERAL (
+          SELECT r.message_id, r.message_created_at
+          FROM mentor_chat_reads r
+          JOIN mentor_access a ON a.id = r.access_id
+          WHERE a.project_id = s.project_id
+            AND a.mentor_user_id = ${actor.id}::uuid
+            AND a.relationship_id IS NOT NULL
+            AND 'MENTOR_CHAT' = ANY(a.permissions)
+            AND r.user_id = ${actor.id}::uuid
+          ORDER BY r.message_created_at DESC, r.message_id DESC
+          LIMIT 1
+        ) cursor ON true
         CROSS JOIN LATERAL (
           SELECT count(*)::int AS unread_count
           FROM mentor_feedback f
-          WHERE f.access_id = s.access_id AND f.project_id = s.project_id
+          JOIN mentor_access a ON a.id = f.access_id
+          WHERE f.project_id = s.project_id
+            AND a.project_id = s.project_id
+            AND a.mentor_user_id = ${actor.id}::uuid
+            AND a.relationship_id IS NOT NULL
+            AND 'MENTOR_CHAT' = ANY(a.permissions)
             AND f.author_id <> ${actor.id}::uuid
             AND (cursor.message_id IS NULL OR (f.created_at, f.id) > (cursor.message_created_at, cursor.message_id))
             AND ${mentorChatMessage}
@@ -75,7 +91,13 @@ export async function readMentorChatInbox(actorInput: string, query: MentorChatI
           LEFT JOIN LATERAL (
             SELECT f.id, left(f.body, 160) AS preview, f.created_at, f.author_id = ${actor.id}::uuid AS own
             FROM mentor_feedback f
-            WHERE f.access_id = s.access_id AND f.project_id = s.project_id AND ${mentorChatMessage}
+            JOIN mentor_access a ON a.id = f.access_id
+            WHERE f.project_id = s.project_id
+              AND a.project_id = s.project_id
+              AND a.mentor_user_id = ${actor.id}::uuid
+              AND a.relationship_id IS NOT NULL
+              AND 'MENTOR_CHAT' = ANY(a.permissions)
+              AND ${mentorChatMessage}
             ORDER BY f.created_at DESC, f.id DESC
             LIMIT 1
           ) latest ON true

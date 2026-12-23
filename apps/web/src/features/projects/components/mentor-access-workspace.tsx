@@ -250,7 +250,7 @@ export function MentorAccessWorkspace({
     if (next === entry?.policy.id) {
       // Clicking the already-active mentor card refreshes messages & clears any stale unread badge.
       if ((entry.unreadCount ?? 0) > 0 && entry.latestMessage?.id && typeof mentorAccessApi.markChatRead === "function") {
-        void mentorAccessApi.markChatRead(data.projectId, entry.policy.id, entry.latestMessage.id).catch(() => {});
+        await mentorAccessApi.markChatRead(data.projectId, entry.policy.id, entry.latestMessage.id).catch(() => {});
       }
       void cache.invalidateQueries({ predicate: q => q.queryKey[0] === "mentor-access" });
       return;

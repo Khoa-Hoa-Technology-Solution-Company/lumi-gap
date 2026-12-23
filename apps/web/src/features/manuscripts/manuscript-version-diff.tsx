@@ -28,13 +28,14 @@ export function sourceDiff(before: string, after: string): DiffLine[] {
 export function ManuscriptVersionDiff({ project, manuscript, snapshot, file, readCurrent }: { project: string; manuscript: string; snapshot: string; file: { id: string; path: string }; readCurrent: () => Promise<string> }) {
   const { t } = useI18n();
   const [lines, setLines] = useState<DiffLine[]>(), [busy, setBusy] = useState(false), [error, setError] = useState(false);
-  return <div className="writing-version-diff"><Button size="sm" variant="ghost" disabled={busy} onClick={async () => {
+  const shortName = file.path.split("/").pop() ?? file.path;
+  return <div className="writing-version-diff space-y-1.5"><Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" disabled={busy} onClick={async () => {
     if (lines) { setLines(undefined); return; }
     setBusy(true); setError(false);
     try { const version = await manuscriptsApi.viewSnapshot(project, manuscript, snapshot); const source = version.manifest!.files.find(item => item.id === file.id || item.path === file.path); setLines(sourceDiff(source?.text ?? "", await readCurrent())); }
     catch { setError(true); } finally { setBusy(false); }
-  }}>{t(busy ? "Loading comparison…" : lines ? "Hide comparison" : "Compare current file")}</Button>
-    {error ? <p role="alert">{t("Could not compare. Check source synchronization and access.")}</p> : null}
-    {lines ? <><p className="writing-small">{file.path} · − {lines.filter(line => line.kind === "removed").length} / + {lines.filter(line => line.kind === "added").length}</p><pre aria-label={t("Source comparison")}>{lines.slice(0, 1500).map((line, index) => <span key={index} className={`writing-diff-${line.kind}`}>{line.kind === "added" ? "+" : line.kind === "removed" ? "−" : " "} {line.text}{"\n"}</span>)}</pre>{lines.length > 1500 ? <p>{t("Showing the first 1,500 lines. Download source to compare the entire file.")}</p> : null}</> : null}
+  }}>{busy ? t("Loading comparison…") : lines ? t("Hide comparison") : `${t("Compare current file")} (${shortName})`}</Button>
+    {error ? <p role="alert" className="text-xs text-destructive">{t("Could not compare. Check source synchronization and access.")}</p> : null}
+    {lines ? <><p className="text-[11.5px] text-muted-foreground tabular-nums">{file.path} · − {lines.filter(line => line.kind === "removed").length} / + {lines.filter(line => line.kind === "added").length}</p><pre aria-label={t("Source comparison")}>{lines.slice(0, 1500).map((line, index) => <span key={index} className={`writing-diff-${line.kind}`}>{line.kind === "added" ? "+" : line.kind === "removed" ? "−" : " "} {line.text}{"\n"}</span>)}</pre>{lines.length > 1500 ? <p className="text-xs text-muted-foreground">{t("Showing the first 1,500 lines. Download source to compare the entire file.")}</p> : null}</> : null}
   </div>;
 }

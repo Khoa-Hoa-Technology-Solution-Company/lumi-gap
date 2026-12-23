@@ -44,6 +44,7 @@ interface Props {
   canWrite: boolean;
   onDismissReview?: () => void;
   defaultOpen?: boolean;
+  hideTrigger?: boolean;
   inline?: boolean;
   trigger?: React.ReactElement;
   onClose?: () => void;
@@ -65,6 +66,7 @@ export function ManuscriptAttributionDialog({
   canWrite,
   onDismissReview,
   defaultOpen = false,
+  hideTrigger = false,
   inline = false,
   trigger,
   onClose,
@@ -757,7 +759,7 @@ export function ManuscriptAttributionDialog({
 
   return (
     <Dialog open={open} onOpenChange={next => { setOpen(next); if (!next) { onDismissReview?.(); onClose?.(); } }}>
-      {!onDismissReview && <DialogTrigger asChild>
+      {!onDismissReview && !hideTrigger && <DialogTrigger asChild>
         {trigger ?? <Button variant="outline" size="sm" className="gap-2">
           <ShieldCheck className="h-4 w-4 text-primary" />
           {t("Pre-Submission Attribution Check")}

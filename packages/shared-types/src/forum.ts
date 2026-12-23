@@ -221,7 +221,7 @@ export interface ForumResearchContext {
   papers: Array<{ id: string; title: string; doi?: string; publicationYear?: number; authors?: string[]; venue?: string }>;
   savedPapers?: Array<{ id: string; title: string; doi?: string; publicationYear?: number; authors?: string[]; venue?: string }>;
   gaps: Array<{ id: string; title: string; topic: string; forumShareable: boolean }>;
-  projects: Array<{ id: string; title: string; visibility: "PUBLIC_SUMMARY" }>;
+  projects: Array<{ id: string; title: string; visibility: "PUBLIC" | "PUBLIC_SUMMARY" }>;
 }
 
 export interface ForumReport {

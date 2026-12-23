@@ -931,6 +931,7 @@ export const submissionService = {
       canProvideFeedback,
       assignedMentor,
       canRunAiPreReview: writable && !AI_PRE_REVIEW_CLOSED_STATUSES.includes(submission.status) && Boolean(author || hasPermission(actorRole, "review:assign")),
+      canSendMentorFeedback: writable && !["accepted", "rejected", "withdrawn"].includes(submission.status) && project.ownerId === actor.id,
       canRequestReview: writable && !["accepted", "rejected", "withdrawn"].includes(submission.status) && Boolean(submission.currentRevisionId) && project.ownerId === actor.id && actor.accountStatus === "ACTIVE" && Boolean(actor.emailVerifiedAt),
       reviewRequests: requests.flatMap((request) => {
         const assignment = assignmentByRequest.get(request.id);

@@ -104,6 +104,7 @@ export interface SubmissionHistory {
   canProvideFeedback?: boolean;
   assignedMentor?: AssignedMentor | null;
   canRunAiPreReview?: boolean;
+  canSendMentorFeedback?: boolean;
   canRequestReview?: boolean;
   reviewRequests?: SubmissionHistoryReviewRequest[];
   openForReview: boolean;

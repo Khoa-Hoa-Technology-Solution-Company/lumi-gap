@@ -162,12 +162,34 @@ export const githubService = {
         throw AppError.forbidden("Cannot export private project manuscript to a public repository");
       }
     }
-    const result = await provider(userId, "/user/repos", "POST", {
-      name: data.name,
-      description: data.description ?? "LumiGap manuscript repository",
-      private: data.isPrivate ?? true,
-      auto_init: true,
-    });
+    let result: unknown;
+    try {
+      result = await provider(userId, "/user/repos", "POST", {
+        name: data.name,
+        description: data.description ?? "LumiGap manuscript repository",
+        private: data.isPrivate ?? true,
+        auto_init: true,
+      });
+    } catch (error) {
+      if (error instanceof AppError) {
+        const githubStatus = (error.details as { githubStatus?: number } | undefined)?.githubStatus;
+        if (error.statusCode === 409 && githubStatus === 422) {
+          throw AppError.conflict(
+            "A repository with this name already exists on your GitHub account.",
+            { reason: "GITHUB_REPO_EXISTS" },
+          );
+        }
+        if (error.statusCode === 403 && error.message.includes("GitHub repository access denied")) {
+          throw new AppError(
+            403,
+            "FORBIDDEN",
+            "GitHub App does not have permission to create repositories directly. Grant Repository Administration (Read & write) on All repositories, or create the repository on GitHub and reload the list.",
+            { reason: "GITHUB_CREATE_REPO_NOT_ALLOWED" },
+          );
+        }
+      }
+      throw error;
+    }
     const parsed = z.object({
       full_name: z.string(),
       default_branch: z.string().default("main"),

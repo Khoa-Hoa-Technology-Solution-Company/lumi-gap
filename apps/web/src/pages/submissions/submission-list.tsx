@@ -312,7 +312,7 @@ const FILTER_OPTIONS: Array<{ key: SubmissionListFilter; label: string }> = [
   { key: "COMPLETED", label: "Hoàn tất" },
 ];
 
-export function SubmissionListPage({ projectId, readOnly = false }: { projectId?: string; readOnly?: boolean }) {
+export function SubmissionListPage({ projectId, readOnly = false, canSend = true }: { projectId?: string; readOnly?: boolean; canSend?: boolean }) {
   const query = useSubmissions(projectId);
   const { t, language } = useI18n();
   const locale = language === "vi" ? "vi-VN" : "en-US";
@@ -406,7 +406,7 @@ export function SubmissionListPage({ projectId, readOnly = false }: { projectId?
             {t("Theo dõi phản hồi của giảng viên và hoàn thiện bản thảo nghiên cứu qua từng phiên bản.")}
           </p>
         </div>
-        {!readOnly && (
+        {!readOnly && canSend && (
           <Button asChild className="shrink-0 self-start shadow-xs" size="sm">
             <Link to={newPath}>
               <Send className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
@@ -444,14 +444,18 @@ export function SubmissionListPage({ projectId, readOnly = false }: { projectId?
           <p className="mt-1.5 max-w-md text-sm leading-6 text-muted-foreground">
             {t("Gửi bản thảo đầu tiên để nhận góp ý và theo dõi quá trình hoàn thiện nghiên cứu.")}
           </p>
-          {!readOnly && (
+          {!readOnly && canSend ? (
             <Button asChild className="mt-5" size="sm">
               <Link to={newPath}>
                 <FilePlus2 className="mr-1.5 h-4 w-4" aria-hidden="true" />
                 {t("Gửi bản thảo để góp ý")}
               </Link>
             </Button>
-          )}
+          ) : !readOnly && !canSend ? (
+            <p className="mt-4 text-xs text-muted-foreground">
+              {t("Only the project owner can send manuscripts for mentor feedback.")}
+            </p>
+          ) : null}
         </section>
       ) : (
         <div className="mt-4 space-y-3.5">

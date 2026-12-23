@@ -43,12 +43,12 @@ vi.mock("../collaboration-provider", async () => {
 });
 vi.mock("@/features/projects/api/workspace.api", () => ({ workspaceApi: { discussion: data.discussion } }));
 vi.mock("@/features/academic-profile/components/private-evidence-pdf-preview", () => ({ default: () => <div>Rendered private PDF</div> }));
-const data = vi.hoisted(() => ({ lastProvider: null as any, userId: "", canWrite: true, available: false, compilerReason: "COMPILER_NOT_CONFIGURED" as string, detailFailed: false, removedFiles: [] as string[], changeFile: vi.fn(), olderComments: [] as ManuscriptComment[], discussion: vi.fn(), versions: [] as ManuscriptSnapshot[], viewSnapshot: vi.fn(), extraFiles: [] as ManuscriptFile[], references: [] as ManuscriptReference[], insertCitation: vi.fn(), state: { latest: null, successful: null } as ManuscriptCompilationState, compile: vi.fn(), snapshot: vi.fn(), assist: vi.fn(), aiRun: vi.fn(), comments: [] as ManuscriptComment[], comment: vi.fn(), reply: vi.fn() }));
+const data = vi.hoisted(() => ({ lastProvider: null as any, userId: "", canWrite: true, canExportSource: true, canSendMentorFeedback: true, canRequestIndependentReview: false, available: false, compilerReason: "COMPILER_NOT_CONFIGURED" as string, detailFailed: false, removedFiles: [] as string[], changeFile: vi.fn(), olderComments: [] as ManuscriptComment[], discussion: vi.fn(), versions: [] as ManuscriptSnapshot[], viewSnapshot: vi.fn(), extraFiles: [] as ManuscriptFile[], references: [] as ManuscriptReference[], insertCitation: vi.fn(), state: { latest: null, successful: null } as ManuscriptCompilationState, compile: vi.fn(), snapshot: vi.fn(), assist: vi.fn(), aiRun: vi.fn(), comments: [] as ManuscriptComment[], comment: vi.fn(), reply: vi.fn() }));
 const file = (id: string, path: string, kind: ManuscriptFile["kind"] = "TEXT"): ManuscriptFile => ({ id, path, kind, version: 1, sequence: 0, sizeBytes: 0, mimeType: null, checksum: null, updatedAt: "2026-10-19" });
 vi.mock("../github-connection.api", () => ({ githubConnectionApi: { status: async () => ({ configured: false, connected: false }) } }));
 vi.mock("../manuscripts.api", () => ({ manuscriptsApi: {
   remote: async () => null, remoteHistory: async () => [],
-  detail: async () => { if (data.detailFailed) throw new Error("Network interrupted"); return { id: "draft", title: "Team research paper", files: [{ id: "main", path: "main.tex", kind: "TEXT", version: 1 }, { id: "intro", path: "sections/introduction.tex", kind: "TEXT", version: 1 }, ...data.extraFiles].filter(file => !data.removedFiles.includes(file.id)), collaborators: [], compiler: { available: data.available, reason: data.available ? "READY" : data.compilerReason }, version: 2, mainFileId: "main", canWrite: data.canWrite, canManageGithub: data.canWrite }; },
+  detail: async () => { if (data.detailFailed) throw new Error("Network interrupted"); return { id: "draft", title: "Team research paper", files: [{ id: "main", path: "main.tex", kind: "TEXT", version: 1 }, { id: "intro", path: "sections/introduction.tex", kind: "TEXT", version: 1 }, ...data.extraFiles].filter(file => !data.removedFiles.includes(file.id)), collaborators: [], compiler: { available: data.available, reason: data.available ? "READY" : data.compilerReason }, version: 2, mainFileId: "main", canWrite: data.canWrite, canManageGithub: data.canWrite, canExportSource: data.canExportSource, canSendMentorFeedback: data.canSendMentorFeedback, canRequestIndependentReview: data.canRequestIndependentReview }; },
   changeFile: data.changeFile,
   compilations: async () => data.state, compile: data.compile, snapshot: data.snapshot,
   assist: data.assist, aiRun: data.aiRun,
@@ -64,7 +64,7 @@ beforeAll(() => {
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
   Range.prototype.getBoundingClientRect = () => new DOMRect();
 });
-afterEach(async () => { await cleanup?.(); vi.unstubAllGlobals(); data.userId = ""; data.canWrite = true; data.available = false; data.compilerReason = "COMPILER_NOT_CONFIGURED"; data.detailFailed = false; data.removedFiles = []; data.olderComments = []; data.versions = []; data.state = { latest: null, successful: null }; data.comments = []; data.extraFiles = []; data.references = []; vi.clearAllMocks(); });
+afterEach(async () => { await cleanup?.(); vi.unstubAllGlobals(); data.userId = ""; data.canWrite = true; data.canExportSource = true; data.available = false; data.compilerReason = "COMPILER_NOT_CONFIGURED"; data.detailFailed = false; data.removedFiles = []; data.olderComments = []; data.versions = []; data.state = { latest: null, successful: null }; data.comments = []; data.extraFiles = []; data.references = []; vi.clearAllMocks(); });
 async function render(node: React.ReactNode, githubConnected = false, search = "") {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
@@ -535,23 +535,94 @@ it("opens the GitHub dialog after OAuth without replacing PDF preview with a per
   const dialog = document.querySelector('[role="dialog"]');
   expect(dialog).not.toBeNull();
   expect(dialog?.textContent).toContain("Connect manuscript to GitHub");
-  expect(host.querySelector('button[aria-label="GitHub"]')).toBeNull();
-  expect(button(host, "Integrations")).not.toBeNull();
+  expect(host.querySelector('button[aria-label="GitHub"]')).not.toBeNull();
+  expect(host.querySelector('button[aria-label="Integrations"]')).toBeNull();
 });
 
-it("keeps GitHub and reference libraries in the integrations menu with Dropbox hidden", async () => {
+it("opens GitHub directly from the toolbar without a Reference libraries integrations dropdown", async () => {
   const host = await render(workspace());
+  expect(host.querySelector('button[aria-label="Integrations"]')).toBeNull();
+  expect(host.querySelector('button[aria-label="Request independent review"]')).toBeNull();
   await act(async () => {
-    button(host, "Integrations").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    button(host, "GitHub").click();
   });
-  const menuItems = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
-  expect(menuItems.map(item => item.textContent?.trim())).toEqual(["GitHub", "Reference libraries"]);
-
-  await act(async () => menuItems[1]!.click());
   const dialog = document.querySelector('[role="dialog"]');
-  expect(dialog?.querySelector("h2")?.textContent).toBe("Reference libraries");
-  expect(Array.from(dialog?.querySelectorAll("option") ?? [], option => option.value)).toEqual(["ZOTERO", "MENDELEY"]);
-  expect(dialog?.textContent).not.toContain("Dropbox");
+  expect(dialog?.textContent).toContain("Connect manuscript to GitHub");
+  expect(dialog?.textContent).not.toContain("Reference libraries");
+});
+
+it("places Request independent review inside the Manuscript actions overflow menu instead of the primary toolbar", async () => {
+  data.canRequestIndependentReview = true;
+  const host = await render(workspace());
+  expect(host.querySelector('button[aria-label="Request independent review"]')).toBeNull();
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('button[aria-label="Manuscript actions"]')!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+    );
+  });
+  const menuItems = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).map(el => el.textContent?.trim());
+  expect(menuItems).toContain("Request independent review");
+  expect(menuItems).toContain("Research Integrity Center");
+});
+
+it("hides Send for mentor feedback when the active member is not the project owner", async () => {
+  data.canWrite = true;
+  data.canSendMentorFeedback = false;
+  try {
+    const host = await render(workspace());
+    expect(button(host, "Send for mentor feedback")).toBeNull();
+  } finally {
+    data.canSendMentorFeedback = true;
+  }
+});
+
+it("formats auto PDF snapshots cleanly and keeps comparison collapsed until requested in Version history", async () => {
+  data.versions = [
+    {
+      id: "manual-1",
+      label: "Methods finalized",
+      sourceVersion: 3,
+      createdAt: "2026-12-23T06:00:00.000Z",
+      createdBy: { id: "writer", name: "Nguyễn Đình Thanh" },
+      checksum: "def",
+    },
+    {
+      id: "auto-compare-1",
+      label: "History comparison",
+      sourceVersion: 2,
+      createdAt: "2026-12-23T05:30:00.000Z",
+      createdBy: { id: "writer", name: "Nguyễn Đình Thanh" },
+      checksum: "ghi",
+    },
+    {
+      id: "auto-pdf-1",
+      label: "PDF · 2026-12-23T05:19:00.824Z",
+      sourceVersion: 1,
+      createdAt: "2026-12-23T05:19:00.824Z",
+      createdBy: { id: "writer", name: "Nguyễn Đình Thanh" },
+      checksum: "abc",
+    },
+  ];
+  const host = await render(workspace());
+  await act(async () => button(host, "Version history").click());
+  const aside = host.querySelector(".writing-aside")!;
+  expect(aside.textContent).toContain("Compiled PDF snapshot");
+  expect(aside.textContent).toContain("Comparison snapshot");
+  expect(aside.textContent).not.toContain("T05:19:00.824Z");
+  expect(aside.textContent).not.toContain("Find Advisor");
+  expect(aside.querySelector(".writing-project-diff")).toBeNull();
+
+  // Filter toggle shows only manual saved milestones when clicked
+  const savedFilter = [...aside.querySelectorAll<HTMLButtonElement>("button")].find(el => el.textContent?.includes("Saved (1)"))!;
+  await act(async () => savedFilter.click());
+  expect(aside.textContent).toContain("Methods finalized");
+  expect(aside.textContent).not.toContain("Compiled PDF snapshot");
+
+  const compareBtn = [...aside.querySelectorAll<HTMLButtonElement>("button")].find(el => el.textContent?.includes("Compare"))!;
+  await act(async () => compareBtn.click());
+  expect(aside.querySelector(".writing-project-diff")).not.toBeNull();
+  expect(aside.textContent).toContain("Comparison snapshot · v2");
+  expect(aside.textContent).toContain("Compiled PDF snapshot · v1");
 });
 
 it("deduplicates multiple presence sessions for the same user into a single avatar in the toolbar", async () => {
@@ -600,4 +671,32 @@ it("renders compile prompt when compiler is ready and uses localized Cite litera
   const host = await render(workspace());
   expect(host.querySelector(".writing-preview")?.textContent).toContain("Compile manuscript to preview PDF.");
   expect(button(host, "Cite literature")).not.toBeNull();
+});
+
+it("disables source export and file downloads with an owner-only explanation when exportPolicy restricts members", async () => {
+  data.canExportSource = false;
+  data.available = false;
+  data.extraFiles = [file("fig-1", "figures/plot.png", "ASSET")];
+  const host = await render(workspace());
+
+  // Fallback Export source button in PDF panel is hidden when member cannot export source
+  expect(host.querySelector(".writing-preview")?.textContent).not.toContain("Export source");
+
+  // More menu disables Export source & Download file with Owner only label
+  await act(async () => {
+    button(host, "Manuscript actions").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+  });
+  const items = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+  const exportItem = items.find(item => item.textContent?.includes("Export source"))!;
+  const downloadFileItem = items.find(item => item.textContent?.includes("Download file"))!;
+  expect(exportItem.getAttribute("aria-disabled")).toBe("true");
+  expect(exportItem.textContent).toContain("Owner only");
+  expect(downloadFileItem.getAttribute("aria-disabled")).toBe("true");
+  expect(downloadFileItem.textContent).toContain("Owner only");
+
+  // Image asset view disables Download image and explains the security setting
+  await act(async () => host.querySelector<HTMLButtonElement>('.writing-file[title="figures/plot.png"]')!.click());
+  const downloadImgBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(node => node.textContent === "Download image")!;
+  expect(downloadImgBtn.disabled).toBe(true);
+  expect(host.textContent).toContain("Only the project owner can export source files");
 });

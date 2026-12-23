@@ -1,5 +1,5 @@
-import { notificationText } from "../notifications/notification-messages.js";
 import { mailboxPolicyForUser } from "../identity/email-ownership.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import { resolveCanonicalAvatarMap, resolveCanonicalAvatarUrl } from "../academic-profiles/canonical-avatar.js";
 import { mentorAllowsDirectAssignment, mentorGuidanceSection, type GuidanceTaskState, type MentorGuidanceSection } from "@trend/shared-types";
 import { mentorDefaultPermissions, type AssignMentorTaskResult, type WorkspaceTaskPriority, type AcceptMentorTaskProposalResult, type MentorAssignedTask, type MentorAccessPage, type MentorAccessPolicy, type MentorFeedback, type MentorPermission, type MentorPolicyInput, type MentorRelatedTaskSummary, type MentorResourceInboxQuery, type MentorResourceKind, type MentorShareInput, type MentorAccessWorkspace, type ProgressMetricsPreview, type ProjectChatReference } from "@trend/shared-types";
@@ -276,9 +276,14 @@ export const mentorAccessService = {
   },
   async markChatRead(project: string, actor: string, accessId: string, messageId: string) {
     const readInfo = await withChatMessage(project, actor, accessId, messageId, async (c, row) => {
+      // Persist against the message's own mentor_feedback.access_id so the composite FK
+      // (message_id, access_id, project_id) holds when a re-invited mentor's latest
+      // message lives on an earlier session of the same (project_id, mentor_user_id).
       await c.tx.$executeRaw`
         INSERT INTO mentor_chat_reads (access_id, project_id, user_id, message_id, message_created_at)
-        SELECT ${row.id}::uuid, project_id, ${c.actorId}::uuid, id, created_at FROM mentor_feedback WHERE id = ${messageId}::uuid
+        SELECT access_id, project_id, ${c.actorId}::uuid, id, created_at
+        FROM mentor_feedback
+        WHERE id = ${messageId}::uuid AND project_id = ${c.project.id}::uuid
         ON CONFLICT (access_id, user_id) DO UPDATE SET
           message_id = EXCLUDED.message_id, message_created_at = EXCLUDED.message_created_at
         WHERE (mentor_chat_reads.message_created_at, mentor_chat_reads.message_id) <
@@ -451,6 +456,7 @@ export const mentorAccessService = {
                 WHERE a.project_id = ${c.project.id}::uuid
                   AND a.mentor_user_id = m.mentor_user_id
                   AND a.relationship_id IS NOT NULL
+                  ${c.role ? Prisma.empty : Prisma.sql`AND 'MENTOR_CHAT' = ANY(a.permissions)`}
                   AND r.user_id = ${c.actorId}::uuid
                 ORDER BY r.message_created_at DESC, r.message_id DESC
                 LIMIT 1
@@ -463,6 +469,7 @@ export const mentorAccessService = {
                   AND a.project_id = ${c.project.id}::uuid
                   AND a.mentor_user_id = m.mentor_user_id
                   AND a.relationship_id IS NOT NULL
+                  ${c.role ? Prisma.empty : Prisma.sql`AND 'MENTOR_CHAT' = ANY(a.permissions)`}
                   AND f.author_id <> ${c.actorId}::uuid
                   AND (cursor.message_id IS NULL OR (f.created_at, f.id) > (cursor.message_created_at, cursor.message_id))
                   AND ${mentorChatMessage}
@@ -477,6 +484,7 @@ export const mentorAccessService = {
                   AND a.project_id = ${c.project.id}::uuid
                   AND a.mentor_user_id = m.mentor_user_id
                   AND a.relationship_id IS NOT NULL
+                  ${c.role ? Prisma.empty : Prisma.sql`AND 'MENTOR_CHAT' = ANY(a.permissions)`}
                   AND ${mentorChatMessage}
                 ORDER BY f.created_at DESC, f.id DESC
                 LIMIT 1
@@ -645,7 +653,7 @@ export const mentorAccessService = {
     const result = await withWorkspace(
       project,
       actor,
-      { write: false, accounts: existingAccess ? [existingAccess.mentorUserId] : [] },
+      { transactional: true, allowArchived: true, accounts: existingAccess ? [existingAccess.mentorUserId] : [] },
       async c => {
         manager(c);
         const row = await scopedAccess(c, id);

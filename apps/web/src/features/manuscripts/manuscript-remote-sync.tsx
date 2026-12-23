@@ -675,11 +675,18 @@ export function ManuscriptRemoteSync({
         prepared.binding.head === prepared.head.sha &&
         prepared.changes.every(change => change.kind === "SAME" || change.kind === "LOCAL")
       ) {
+        const localChanges = prepared.changes.filter(change => change.kind === "LOCAL");
+        const listedFiles = localChanges.slice(0, 2).map(change => change.path).join(", ");
+        const fileListSummary = localChanges.length > 2
+          ? `${listedFiles}, +${localChanges.length - 2}`
+          : listedFiles;
         setPlan(undefined);
         setPendingDirection(undefined);
         setView("main");
         setMessage(
-          t("No new changes on GitHub. Your LumiGap edits are kept; use Send to upload them."),
+          language === "vi"
+            ? `GitHub chưa có thay đổi mới. LumiGap hiện có ${localChanges.length} tệp đã chỉnh sửa (${fileListSummary}) được giữ nguyên; bấm Gửi thay đổi lên GitHub để đẩy lên.`
+            : `No new changes on GitHub. ${localChanges.length} edited ${localChanges.length === 1 ? "file" : "files"} on LumiGap (${fileListSummary}) kept; use Send changes to GitHub to upload.`,
         );
         return;
       }

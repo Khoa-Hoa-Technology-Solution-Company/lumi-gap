@@ -538,7 +538,7 @@ async function forumResearchContexts(posts: Array<Awaited<ReturnType<typeof reso
   const [papers, gaps, projects] = await Promise.all([
     paperIds.length ? prisma.paper.findMany({ where: { id: { in: paperIds }, dataStatus: "active" }, select: { id: true, legacyMongoId: true, title: true, doi: true, publicationYear: true } }) : [],
     gapIds.length ? prisma.researchGap.findMany({ where: { id: { in: gapIds }, forumShareable: true, status: "active" }, select: { id: true, legacyMongoId: true, title: true, topic: true, validationStatus: true, status: true } }) : [],
-    projectIds.length ? prisma.project.findMany({ where: { id: { in: projectIds }, visibility: "PUBLIC_SUMMARY", archivedAt: null, deletedAt: null }, select: { id: true, legacyMongoId: true, title: true } }) : [],
+    projectIds.length ? prisma.project.findMany({ where: { id: { in: projectIds }, visibility: { in: ["PUBLIC", "PUBLIC_SUMMARY"] }, archivedAt: null, deletedAt: null }, select: { id: true, legacyMongoId: true, title: true } }) : [],
   ]);
   return {
     papers: new Map(papers.map((paper) => [paper.id, { id: publicDatabaseId(paper), title: paper.title, doi: paper.doi ?? undefined, publicationYear: paper.publicationYear }])),
@@ -1792,7 +1792,7 @@ export const forumService = {
     const [papers, savedPapers, projects, gaps] = await Promise.all([
       prisma.paper.findMany({ where: { dataStatus: "active", ...(search ? { OR: [{ title: { contains: search, mode: "insensitive" } }, { doi: { contains: search, mode: "insensitive" } }, { id: { in: matchingAuthors.map((author) => author.paperId) } }] } : {}) }, select: { id: true, legacyMongoId: true, title: true, doi: true, journalName: true, publicationYear: true }, orderBy: { citationCount: "desc" }, take: 20 }),
       savedPaperIds.length ? prisma.paper.findMany({ where: { id: { in: savedPaperIds }, dataStatus: "active", ...(search ? { OR: [{ title: { contains: search, mode: "insensitive" } }, { doi: { contains: search, mode: "insensitive" } }, { id: { in: matchingAuthors.map((author) => author.paperId) } }] } : {}) }, select: { id: true, legacyMongoId: true, title: true, doi: true, publicationYear: true } }) : [],
-      prisma.project.findMany({ where: { visibility: "PUBLIC_SUMMARY", deletedAt: null, OR: [{ ownerId: userId }, { id: { in: accessibleProjectIds } }], ...(search ? { title: { contains: search, mode: "insensitive" } } : {}) }, select: { id: true, legacyMongoId: true, title: true, visibility: true }, orderBy: { updatedAt: "desc" }, take: 20 }),
+      prisma.project.findMany({ where: { visibility: { in: ["PUBLIC", "PUBLIC_SUMMARY"] }, deletedAt: null, OR: [{ ownerId: userId }, { id: { in: accessibleProjectIds } }], ...(search ? { title: { contains: search, mode: "insensitive" } } : {}) }, select: { id: true, legacyMongoId: true, title: true, visibility: true }, orderBy: { updatedAt: "desc" }, take: 20 }),
       prisma.researchGap.findMany({ where: { AND: [
         { OR: [{ userId }, { projectId: { in: accessibleProjectIds } }] },
         ...(search ? [{ OR: [{ title: { contains: search, mode: "insensitive" as const } }, { topic: { contains: search, mode: "insensitive" as const } }] }] : []),

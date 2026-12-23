@@ -85,9 +85,15 @@ export const mentorManuscriptService = {
 
   async preview(input: MentorArtifactPreviewInput, actorInput: string, role: UserRole, access: MentorSubmissionAccess) {
     const actor = await access.user(actorInput), project = await access.project(input.projectId, actor.id, role);
+    if (project.ownerId !== actor.id) {
+      throw AppError.forbidden("Only the project owner can send manuscripts for mentor feedback");
+    }
     const artifact = await prepareMentorArtifact(getPrisma(), project.id, input);
     await access.user(actor.id);
-    await access.project(project.id, actor.id, role);
+    const liveProject = await access.project(project.id, actor.id, role);
+    if (liveProject.ownerId !== actor.id) {
+      throw AppError.forbidden("Only the project owner can send manuscripts for mentor feedback");
+    }
     return {
       ...artifact,
       previewProof: artifact.sectionExcerpt && artifact.scopeKey ? signSectionPreview(actor.id, artifact.scopeKey, artifact.checksum) : undefined,
@@ -98,6 +104,9 @@ export const mentorManuscriptService = {
     const startedAt = performance.now();
     const input = mentorManuscriptSendSchema.parse(raw);
     const actor = await access.user(actorInput), project = await access.project(input.projectId, actor.id, role), mentor = await access.user(input.mentorId);
+    if (project.ownerId !== actor.id) {
+      throw AppError.forbidden("Only the project owner can send manuscripts for mentor feedback");
+    }
     if (project.status === "ARCHIVED") throw AppError.conflict("Archived projects are read-only");
     await getPrisma().$transaction(tx => acceptedMentorReviewPolicy(tx, project.id, mentor.id));
     const db = getPrisma();
@@ -154,6 +163,9 @@ export const mentorManuscriptService = {
         await assertActiveProjectAccount(tx, actor.id);
         await assertActiveProjectAccount(tx, mentor.id);
         const liveProject = await access.project(project.id, actor.id, role, tx);
+        if (liveProject.ownerId !== actor.id) {
+          throw AppError.forbidden("Only the project owner can send manuscripts for mentor feedback");
+        }
         if (liveProject.status === "ARCHIVED") throw AppError.conflict("Archived projects are read-only");
         if (manuscriptId && !await tx.draftWorkspace.findFirst({ where: { id: manuscriptId, projectId: project.id, archivedAt: null, deletedAt: null, writingMode: "LATEX" } })) throw AppError.notFound("Manuscript not found");
         await acceptedMentorReviewPolicy(tx, project.id, mentor.id);

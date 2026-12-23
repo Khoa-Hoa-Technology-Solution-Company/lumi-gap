@@ -338,8 +338,8 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
   }
   const writable = project.accessRole === "OWNER" && (!archived || isPublic(project.visibility));
   const publicDraft = isPublic(draft.visibility);
-  const visibilityChoice = publicDraft ? draft.visibility : "PRIVATE";
-  const publishing = publicDraft && draft.visibility !== baseline.visibility;
+  const visibilityChoice = publicDraft ? "PUBLIC" : "PRIVATE";
+  const publishing = publicDraft && !isPublic(baseline.visibility);
   const vi = language === "vi";
   const generalDescription = researchContextText(project.description)?.trim() ?? "";
   const usingGeneralDescription = Boolean(generalDescription) && draft.summary.trim() === generalDescription;
@@ -414,24 +414,24 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
       <fieldset disabled={!writable || update.isPending} className="min-w-0 space-y-4">
         <legend className="text-sm font-medium text-foreground">{t("Project visibility")}</legend>
         <div className="space-y-2 pt-1">
-          <div className="grid grid-cols-3 gap-1 rounded-lg border border-border bg-muted/35 p-1">
-            {(["PRIVATE", "PUBLIC_SUMMARY", "PUBLIC"] as const).map(value => (
+          <div className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-muted/35 p-1">
+            {(["PRIVATE", "PUBLIC"] as const).map(value => (
               <label key={value}
-                className="relative flex min-h-11 min-w-0 cursor-pointer items-center justify-center rounded-md border border-transparent px-1 py-1.5 text-center text-[13px] font-medium leading-tight text-muted-foreground hover:bg-card/70 has-[:checked]:border-border has-[:checked]:bg-card has-[:checked]:text-foreground has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring has-[:disabled]:cursor-default has-[:disabled]:opacity-60 sm:text-sm">
+                className="relative flex min-h-11 min-w-0 cursor-pointer items-center justify-center rounded-md border border-transparent px-2 py-1.5 text-center text-[13px] font-medium leading-tight text-muted-foreground hover:bg-card/70 has-[:checked]:border-border has-[:checked]:bg-card has-[:checked]:text-foreground has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring has-[:disabled]:cursor-default has-[:disabled]:opacity-60 sm:text-sm">
                 <input type="radio" name="project-visibility" className="sr-only" checked={visibilityChoice === value}
                   disabled={archived && value !== "PRIVATE"} aria-describedby="project-visibility-help"
                   onChange={() => {
                     setError("");
                     setDraft(current => ({ ...current, visibility: value }));
                   }} />
-                <span>{value === "PUBLIC_SUMMARY" ? (vi ? "Công khai tóm tắt" : "Public summary") : t(value === "PUBLIC" ? "Public" : "Private")}</span>
+                <span>{t(value === "PUBLIC" ? "Public" : "Private")}</span>
               </label>
             ))}
           </div>
           <p id="project-visibility-help" className="text-xs leading-5 text-muted-foreground">
-            {visibilityChoice === "PRIVATE" ? (vi ? "Chỉ người có quyền mới xem được dự án." : "Only authorized people can see the project.")
-              : visibilityChoice === "PUBLIC_SUMMARY" ? (vi ? "Hiện tiêu đề, mô tả công khai, lĩnh vực và trạng thái." : "Show the title, public description, fields and status.")
-                : (vi ? "Hiện thêm nội dung bạn chọn bên dưới." : "Include the public details you select below.")}
+            {visibilityChoice === "PRIVATE"
+              ? (vi ? "Chỉ thành viên và cố vấn được cấp quyền mới xem được dự án." : "Only authorized members and mentors can see the project.")
+              : (vi ? "Hiển thị trang công khai của dự án và các mục bạn chọn bên dưới. Bản thảo LaTeX, tài liệu và trao đổi nội bộ luôn được giữ riêng tư." : "Show the public project page and the details you select below. LaTeX drafts, files, and internal chat remain private.")}
           </p>
         </div>
 

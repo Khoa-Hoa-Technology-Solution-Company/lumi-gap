@@ -35,6 +35,17 @@ it("uses the core contribution and credit sections while keeping integrity deep 
   const tabs=host.querySelector(".contribution-tabs")!;expect(tabs.querySelectorAll("button")).toHaveLength(2);expect(tabs.querySelector('[aria-current="page"]')?.textContent).toBe("Contributions");expect(tabs.textContent).not.toContain("allocation");
   expect(tabs.textContent).toContain("Credit recognition");expect(tabs.textContent).not.toContain("Research integrity");expect(tabs.textContent).not.toContain("Contribution recognition");expect(host.textContent).not.toContain("100%");
 });
+it("explains where Credit recognition flows and links directly to the public project page and manuscript authorship", async () => {
+  await mount(<ProjectContributionsWorkspace projectId="p" currentUserId="me" isOwner readOnly={false} isPublic/>, "/projects/p?tab=contributions&contributionTab=credit");
+  expect(host.textContent).toContain("Independently confirmed CRediT roles appear on the public project page");
+  const links = [...host.querySelectorAll<HTMLAnchorElement>("a")];
+  expect(links.some(a => a.getAttribute("href") === "/projects/p?preview=public" && a.textContent?.includes("Public project page"))).toBe(true);
+  expect(links.some(a => a.getAttribute("href") === "/projects/p?tab=manuscripts" && a.textContent?.includes("Manuscript authorship"))).toBe(true);
+});
+it("links to public project privacy settings when the project is private", async () => {
+  await mount(<ProjectContributionsWorkspace projectId="p" currentUserId="me" isOwner readOnly={false} isPublic={false}/>, "/projects/p?tab=contributions&contributionTab=credit");
+  expect([...host.querySelectorAll<HTMLAnchorElement>("a")].some(a => a.getAttribute("href") === "/projects/p?tab=members&team=settings&section=privacy")).toBe(true);
+});
 it("shows former contributors before the work feed loads and keeps the contributor filter when switching people", async () => {
   const finish = { initial: (_result: ResearchContributionResult) => {}, next: (_result: ResearchContributionResult) => {} };
   mocks.research.mockImplementationOnce(() => new Promise<ResearchContributionResult>(resolve => { finish.initial = resolve; }));

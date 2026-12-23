@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { AlertTriangle, BookMarked, Check, Copy, ExternalLink, FileText, Quote, Search, Sparkles, StickyNote } from "lucide-react";
+import { AlertTriangle, BookMarked, Check, ChevronDown, ChevronRight, Copy, ExternalLink, FileText, Quote, Search, Sparkles, StickyNote } from "lucide-react";
 import { toast } from "sonner";
 import type { ManuscriptContext, ManuscriptResearchSourceEvidence } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
@@ -67,6 +67,8 @@ export function ManuscriptResearchSources({
   const [evidencePage, setEvidencePage] = useState(1);
   const [userRefTab, setUserRefTab] = useState<"SELECTED" | "CITED" | null>(null);
   const [refFilter, setRefFilter] = useState("");
+  const [gapSearch, setGapSearch] = useState("");
+  const [openGapIds, setOpenGapIds] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const refTab: "SELECTED" | "CITED" = userRefTab ?? "SELECTED";
   const refByPaperId = new Map((contextData?.references ?? []).map(r => [r.id, r]));
@@ -688,74 +690,267 @@ export function ManuscriptResearchSources({
       )}
 
       {/* SUBTAB 4: RESEARCH PLAN, GAPS & ADOPTED PROVENANCE */}
-      {subTab === "plan" && (
-        <div className="space-y-3">
-          <div>
-            <h2>{t("Research questions")}</h2>
-            <p className="writing-small">{contextData?.plan?.objective || t("No research plan recorded.")}</p>
-            {Array.isArray(contextData?.plan?.questions)
-              ? contextData.plan.questions.map((q: unknown, index: number) => (
-                  <p key={index} className="text-xs leading-5">
-                    {typeof q === "string"
-                      ? q
-                      : q && typeof q === "object"
-                      ? String((q as { question?: string; text?: string }).question ?? (q as { text?: string }).text ?? "")
-                      : ""}
-                  </p>
-                ))
-              : null}
-          </div>
+      {subTab === "plan" && (() => {
+        const planQuestions = Array.isArray(contextData?.plan?.questions)
+          ? contextData.plan.questions
+              .map((q: unknown) =>
+                typeof q === "string"
+                  ? q
+                  : q && typeof q === "object"
+                    ? String((q as { question?: string; text?: string }).question ?? (q as { text?: string }).text ?? "")
+                    : "",
+              )
+              .filter(Boolean)
+          : [];
+        const allGaps = contextData?.gaps ?? [];
+        const needle = gapSearch.trim().toLocaleLowerCase();
+        const filteredGaps = needle
+          ? allGaps.filter(g =>
+              [g.title, g.description, g.limitations ?? "", t(g.status)]
+                .join(" ")
+                .toLocaleLowerCase()
+                .includes(needle),
+            )
+          : allGaps;
+        const gapStatusTone = (status: string) => {
+          const upper = status.toUpperCase();
+          if (["VALIDATED", "CONFIRMED", "APPROVED", "SUPPORTED"].includes(upper)) {
+            return "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
+          }
+          if (["NEEDS_EVIDENCE", "NEEDS_MORE_EVIDENCE", "PENDING", "OPEN", "CANDIDATE"].includes(upper)) {
+            return "border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300";
+          }
+          return "border-border bg-muted/60 text-muted-foreground";
+        };
+        const gapStatusLabel = (status: string) => {
+          const translated = t(status);
+          if (translated !== status) return translated;
+          const pretty = status.replaceAll("_", " ").toLowerCase();
+          return pretty ? pretty[0]!.toUpperCase() + pretty.slice(1) : status;
+        };
+        const toggleGap = (gapId: string) =>
+          setOpenGapIds(prev => ({ ...prev, [gapId]: !prev[gapId] }));
 
-          <div>
-            <h2>{t("Research gaps")}</h2>
-            <p className="writing-small">{t("Gap candidates and evidence are research context, not established scientific conclusions.")}</p>
-            {(contextData?.gaps ?? []).map(g => (
-              <details key={g.id} className="mt-1.5">
-                <summary className="text-xs font-medium cursor-pointer">{g.title}</summary>
-                <p className="text-xs text-muted-foreground mt-1">{g.description}</p>
-                <span className="text-[11px]">{t(g.status)}</span>
-                {g.limitations ? <p className="text-xs text-muted-foreground">{g.limitations}</p> : null}
-                <Link className="writing-ref-link block mt-1" to={`/projects/${encodeURIComponent(projectId)}?tab=gaps`} target="_blank" rel="noreferrer">
-                  {t("Open related research gap")}
+        return (
+          <div className="space-y-4">
+            {/* Section 1: Research Plan & Questions */}
+            <section className="rounded-lg border border-border/90 bg-card p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold text-foreground">{t("Research questions")}</h3>
+                <Link
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                  to={`/projects/${encodeURIComponent(projectId)}?tab=overview`}
+                >
+                  <span>{isVi ? "Tổng quan dự án" : "Project overview"}</span>
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
                 </Link>
-              </details>
-            ))}
-          </div>
+              </div>
+              {contextData?.plan?.objective ? (
+                <p className="text-xs leading-relaxed text-foreground/90">{contextData.plan.objective}</p>
+              ) : planQuestions.length === 0 ? (
+                <p className="text-xs text-muted-foreground">{t("No research plan recorded.")}</p>
+              ) : null}
+              {planQuestions.length > 0 && (
+                <ol className="space-y-1.5 pt-0.5">
+                  {planQuestions.map((question, index) => (
+                    <li key={index} className="flex items-start gap-2 text-xs leading-relaxed text-foreground">
+                      <span className="mt-0.5 shrink-0 rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary">
+                        RQ{index + 1}
+                      </span>
+                      <span className="min-w-0">{question}</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
 
-          {(data?.adoptedEvidence?.length ?? 0) > 0 && (
-            <div className="space-y-1.5 border-t border-border pt-2.5">
-              <h2>{isVi ? "Minh chứng đã dùng trong bản thảo" : "Evidence adopted in this manuscript"}</h2>
-              <p className="writing-small">
-                {isVi
-                  ? "Ghi nhận từ các đề xuất đã chấp nhận hoặc liên kết minh chứng có chủ đích (không bao gồm đề xuất AI bị từ chối)."
-                  : "Recorded from accepted proposals or explicit adoption (excludes rejected AI proposals)."}
-              </p>
-              {data!.adoptedEvidence.map(rec => (
-                <article key={`${rec.evidenceId}:${rec.adoptedVersion}:${rec.mode}`} className="writing-ref-item">
-                  <div className="flex items-start justify-between gap-2">
-                    <strong className="text-xs">{rec.paperTitle || rec.claim.slice(0, 60)}</strong>
-                    <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${rec.stale ? "bg-amber-500/15 text-amber-900 dark:text-amber-300" : "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"}`}>
-                      {rec.stale ? (isVi ? "Đã thay đổi" : "Changed") : `v${rec.adoptedVersion}`}
+            {/* Section 2: Research Gaps */}
+            <section className="space-y-2.5">
+              <div className="space-y-0.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="text-xs font-semibold text-foreground">{t("Research gaps")}</h3>
+                    <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10.5px] font-medium tabular-nums text-muted-foreground">
+                      {allGaps.length}
                     </span>
                   </div>
-                  <p className="text-[11px] text-muted-foreground">
-                    {rec.mode === "AI" ? (isVi ? "AI hỗ trợ (đã chấp nhận)" : "AI-assisted (accepted)") : (isVi ? "Thủ công" : "Manual")} · {rec.adoptedByName} · {new Date(rec.adoptedAt).toLocaleDateString(isVi ? "vi-VN" : "en-US")}
-                  </p>
-                  {rec.stale && rec.staleReasons.length > 0 && (
-                    <p className="writing-small writing-ref-warning">{rec.staleReasons.join(" ")}</p>
-                  )}
                   <Link
-                    className="writing-ref-link"
-                    to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=evidence&evidence=${encodeURIComponent(rec.evidenceId)}`}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                    to={`/projects/${encodeURIComponent(projectId)}?tab=gaps`}
+                    target="_blank"
+                    rel="noreferrer"
                   >
-                    {isVi ? "Kiểm tra bản ghi minh chứng" : "Inspect evidence record"}
+                    <span>{isVi ? "Mở tab Cơ hội" : "Open Gaps tab"}</span>
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
                   </Link>
-                </article>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+                </div>
+                <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+                  {isVi
+                    ? "Bối cảnh khoảng trống từ tài liệu đã phân tích — tham khảo khi viết Mở đầu hoặc Tổng quan tài liệu."
+                    : t("Gap candidates and evidence are research context, not established scientific conclusions.")}
+                </p>
+              </div>
+
+              {allGaps.length > 3 && (
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                  <Input
+                    aria-label={isVi ? "Tìm khoảng trống nghiên cứu" : "Filter research gaps"}
+                    placeholder={isVi ? "Tìm theo tiêu đề, mô tả hoặc hạn chế…" : "Filter by title, description, or limitation…"}
+                    value={gapSearch}
+                    onChange={e => setGapSearch(e.target.value)}
+                    className="h-8 !pl-8 text-xs"
+                  />
+                </div>
+              )}
+
+              {allGaps.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-border bg-muted/20 px-3.5 py-5 text-center text-xs text-muted-foreground">
+                  {isVi ? "Chưa có khoảng trống nghiên cứu nào trong dự án." : "No research gaps recorded in this project yet."}
+                </div>
+              ) : filteredGaps.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-border bg-muted/20 px-3.5 py-4 text-center text-xs text-muted-foreground">
+                  {isVi ? "Không tìm thấy khoảng trống nào khớp từ khóa." : "No research gaps match your search."}
+                </div>
+              ) : (
+                <ul className="space-y-2">
+                  {filteredGaps.map((g, idx) => {
+                    const isOpen = Boolean(openGapIds[g.id]);
+                    const copyKey = `gap:${g.id}`;
+                    const summaryText = [g.title, g.description, g.limitations ? `(${g.limitations})` : ""].filter(Boolean).join("\n");
+                    return (
+                      <li
+                        key={g.id}
+                        className="overflow-hidden rounded-lg border border-border/90 bg-card transition-colors hover:border-border"
+                      >
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          className="flex w-full items-start gap-2 p-2.5 text-left transition-colors hover:bg-muted/35"
+                          onClick={() => toggleGap(g.id)}
+                        >
+                          {isOpen ? (
+                            <ChevronDown className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                          ) : (
+                            <ChevronRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                          )}
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <span className="block break-words text-xs font-semibold leading-snug text-foreground">
+                              {g.title}
+                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
+                                #{idx + 1}
+                              </span>
+                              <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10.5px] font-medium ${gapStatusTone(g.status)}`}>
+                                {gapStatusLabel(g.status)}
+                              </span>
+                            </div>
+                          </div>
+                        </button>
+
+                        {isOpen && (
+                          <div className="space-y-2.5 border-t border-border/70 bg-muted/15 px-3 py-2.5">
+                            {g.description && (
+                              <div className="space-y-0.5">
+                                <span className="block text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                  {isVi ? "Mô tả khoảng trống" : "Gap summary"}
+                                </span>
+                                <p className="text-xs leading-relaxed text-foreground/90">{g.description}</p>
+                              </div>
+                            )}
+
+                            {g.limitations && (
+                              <div className="space-y-1 rounded-md border border-border/70 bg-background px-2.5 py-2">
+                                <span className="block text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                  {isVi ? "Giả định & hướng cần kiểm chứng" : "Assumptions & next verification"}
+                                </span>
+                                <p className="text-xs leading-relaxed text-muted-foreground">{g.limitations}</p>
+                              </div>
+                            )}
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 gap-1 px-2 text-[11.5px] text-muted-foreground hover:text-foreground"
+                                onClick={() =>
+                                  void copyText(
+                                    copyKey,
+                                    summaryText,
+                                    isVi ? "Đã sao chép nội dung khoảng trống" : "Copied gap summary",
+                                  )
+                                }
+                              >
+                                {copiedId === copyKey ? (
+                                  <Check className="h-3 w-3 text-emerald-600" aria-hidden="true" />
+                                ) : (
+                                  <Copy className="h-3 w-3" aria-hidden="true" />
+                                )}
+                                <span>{copiedId === copyKey ? (isVi ? "Đã sao chép" : "Copied") : (isVi ? "Sao chép" : "Copy")}</span>
+                              </Button>
+
+                              <Link
+                                className="inline-flex items-center gap-1 text-[11.5px] font-medium text-primary hover:underline"
+                                to={`/projects/${encodeURIComponent(projectId)}?tab=gaps`}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                <span>{t("Open related research gap")}</span>
+                                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                              </Link>
+                            </div>
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+
+            {(data?.adoptedEvidence?.length ?? 0) > 0 && (
+              <section className="space-y-2 border-t border-border pt-3">
+                <div className="space-y-0.5">
+                  <h3 className="text-xs font-semibold text-foreground">
+                    {isVi ? "Minh chứng đã dùng trong bản thảo" : "Evidence adopted in this manuscript"}
+                  </h3>
+                  <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+                    {isVi
+                      ? "Ghi nhận từ các đề xuất đã chấp nhận hoặc liên kết minh chứng có chủ đích."
+                      : "Recorded from accepted proposals or explicit adoption."}
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  {data!.adoptedEvidence.map(rec => (
+                    <article key={`${rec.evidenceId}:${rec.adoptedVersion}:${rec.mode}`} className="writing-ref-item">
+                      <div className="flex items-start justify-between gap-2">
+                        <strong className="text-xs">{rec.paperTitle || rec.claim.slice(0, 60)}</strong>
+                        <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${rec.stale ? "bg-amber-500/15 text-amber-900 dark:text-amber-300" : "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"}`}>
+                          {rec.stale ? (isVi ? "Đã thay đổi" : "Changed") : `v${rec.adoptedVersion}`}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        {rec.mode === "AI" ? (isVi ? "AI hỗ trợ (đã chấp nhận)" : "AI-assisted (accepted)") : (isVi ? "Thủ công" : "Manual")} · {rec.adoptedByName} · {new Date(rec.adoptedAt).toLocaleDateString(isVi ? "vi-VN" : "en-US")}
+                      </p>
+                      {rec.stale && rec.staleReasons.length > 0 && (
+                        <p className="writing-small writing-ref-warning">{rec.staleReasons.join(" ")}</p>
+                      )}
+                      <Link
+                        className="writing-ref-link"
+                        to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=evidence&evidence=${encodeURIComponent(rec.evidenceId)}`}
+                      >
+                        {isVi ? "Kiểm tra bản ghi minh chứng" : "Inspect evidence record"}
+                      </Link>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 }

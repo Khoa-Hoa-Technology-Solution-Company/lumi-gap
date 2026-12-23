@@ -27,7 +27,7 @@ export const writingContributionDraftSchema = z.object({
   title: z.string().trim().min(3).max(240).optional(),
   description: z.string().trim().min(20).max(5000).optional(),
   participants: z.array(z.object({
-    userId: z.string().uuid(),
+    userId: databaseIdSchema,
     roles: z.array(z.enum(creditRoles)).max(14).refine(values => new Set(values).size === values.length, "Duplicate CRediT role"),
   }).strict()).min(1).max(50).optional(),
   confirmDuplicate: z.boolean().optional(),

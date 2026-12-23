@@ -254,3 +254,19 @@ it("opens the short mentor dialog within the project and returns to its submitte
   await act(async () => [...container.querySelectorAll('button')].find(button => button.textContent === 'Send fixture')!.click());
   expect(container.querySelector('output')?.textContent).toBe('/projects/project-a?tab=submissions&submission=new-paper');
 });
+
+it("hides mentor send actions and blocks submission=new for non-owner project members", async () => {
+  await render(
+    <ProjectSubmissionsPanel projectId="project-a" projectTitle="Current research" readOnly={false} isOwner={false} />,
+    "/projects/project-a?tab=submissions&submission=new",
+  );
+  expect(container.querySelector("[data-send-project]")).toBeNull();
+  expect(container.textContent).toContain("Only the project owner can send manuscripts for mentor feedback.");
+
+  await render(
+    <SubmissionListPage projectId="project-a" readOnly={false} canSend={false} />,
+    "/projects/project-a?tab=submissions",
+  );
+  expect(container.textContent).not.toContain("Gửi bản thảo để góp ý");
+  expect(container.textContent).toContain("Only the project owner can send manuscripts for mentor feedback.");
+});

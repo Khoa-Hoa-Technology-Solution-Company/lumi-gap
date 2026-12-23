@@ -18,8 +18,8 @@ import { UnifiedContributionList } from "./unified-contribution-list";
 import { ContributionEditor, WorkDetail } from "./work-contributions";
 import "../project-contributions.css";
 
-export function ProjectContributionsWorkspace({ projectId, currentUserId, readOnly }: {
-  projectId: string; currentUserId: string; isOwner: boolean; readOnly: boolean;
+export function ProjectContributionsWorkspace({ projectId, currentUserId, readOnly, isPublic = false }: {
+  projectId: string; currentUserId: string; isOwner: boolean; readOnly: boolean; isPublic?: boolean;
 }) {
   const { t, language } = useI18n();
   const isVi = language === "vi";
@@ -63,11 +63,13 @@ export function ProjectContributionsWorkspace({ projectId, currentUserId, readOn
   }
 
   function closeIntegrityEditor(record?: WorkContribution) {
+    const closingDirectLinkedEdit = !record && Boolean(integrityLinkedEdit) && !integrityCorrection;
     setIntegrityCorrection(null);
     setParams(current => {
       const next = new URLSearchParams(current);
       next.delete("editContribution");
       if (record) next.set("contributionId", record.id);
+      else if (closingDirectLinkedEdit) next.delete("contributionId");
       return next;
     }, { replace: true });
   }
@@ -193,14 +195,26 @@ export function ProjectContributionsWorkspace({ projectId, currentUserId, readOn
               saved={() => closeCreditEditor()}
             />
           )}
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-border/60 pt-3 text-xs text-muted-foreground">
-            <span>{t("contributionFlow.authorship")}</span>
-            <Link
-              className="shrink-0 font-medium text-primary underline-offset-2 hover:underline"
-              to={projectPath + "?tab=manuscripts"}
-            >
-              {t("Open manuscript authorship agreements")} →
-            </Link>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border/60 pt-3 text-xs text-muted-foreground">
+            <span className="leading-relaxed">
+              {isVi
+                ? "Vai trò CRediT đã xác nhận độc lập sẽ hiển thị trên trang công khai dự án, lưu vào hồ sơ đóng góp cá nhân và dùng đối chiếu khi xác nhận tác giả bản thảo."
+                : "Independently confirmed CRediT roles appear on the public project page, stay in personal contribution records, and support manuscript authorship confirmation."}
+            </span>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 shrink-0">
+              <Link
+                className="font-medium text-primary underline-offset-2 hover:underline"
+                to={isPublic ? `${projectPath}?preview=public` : `${projectPath}?tab=members&team=settings&section=privacy`}
+              >
+                {isVi ? "Trang công khai dự án" : "Public project page"} →
+              </Link>
+              <Link
+                className="font-medium text-primary underline-offset-2 hover:underline"
+                to={projectPath + "?tab=manuscripts"}
+              >
+                {isVi ? "Xác nhận tác giả bản thảo" : "Manuscript authorship"} →
+              </Link>
+            </div>
           </div>
         </div>
       )

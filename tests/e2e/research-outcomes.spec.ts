@@ -5,6 +5,11 @@ test.setTimeout(90_000);
 const projectId = "10000000-0000-4000-8000-000000000701";
 const manuscriptId = "10000000-0000-4000-8000-000000000702";
 const snapshotId = "10000000-0000-4000-8000-000000000703";
+const conference = {
+  id: "10000000-0000-4000-8000-000000000704",
+  acronym: "RWC", edition: 2027, name: "Research Workshop Conference",
+  submissionDeadline: "2027-08-15T12:00:00Z", datesConfirmed: true, cfpUrl: "https://example.org/cfp",
+};
 const user = {
   id: "20000000-0000-4000-8000-000000000701", fullName: "Project owner", email: "outcomes@example.org",
   systemRole: "USER", role: "user", emailVerifiedAt: "2026-10-01", onboarding: { completed: true }, capabilities: ["BASIC_RESEARCH"],
@@ -19,6 +24,7 @@ async function fixture(page: Page) {
   const calls: { resource: string; data: Record<string, unknown> }[] = [];
   const attempts: Record<string, unknown>[] = [];
   const outputs: Record<string, unknown>[] = [];
+  let publicationTarget: typeof conference | null = null;
   await page.addInitScript(authUser => {
     localStorage.setItem("lumigap.uiLanguage", "vi");
     localStorage.setItem("trend-auth", JSON.stringify({ version: 1, state: { user: authUser, tokens: { accessToken: "ui-outcomes-fixture", refreshToken: "ui-outcomes-fixture" } } }));
@@ -31,6 +37,16 @@ async function fixture(page: Page) {
     else if (path === `/api/v1/projects/${projectId}`) data = project;
     else if (path.endsWith("/team")) data = { members: [], invitations: [], memberMeta: { totalPages: 1 }, invitationMeta: { totalPages: 1 } };
     else if (path.endsWith("/workspace")) data = { project: { ...project, id: projectId }, capabilities: { manageProject: true }, mentors: [] };
+    else if (path === "/api/v1/conferences") {
+      return route.fulfill({ json: { success: true, data: [conference], meta: { totalPages: 1 } } });
+    } else if (path.endsWith("/publication-target")) {
+      if (request.method() === "PUT") {
+        const input = request.postDataJSON() as { conferenceId: string | null };
+        calls.push({ resource: "publication-target", data: input });
+        publicationTarget = input.conferenceId === conference.id ? conference : null;
+      }
+      data = publicationTarget;
+    }
     else if (path.endsWith("/outcome-references")) data = {
       manuscripts: [{ id: manuscriptId, name: "Bản thảo thực nghiệm" }],
       snapshots: [{ id: snapshotId, workspaceId: manuscriptId, label: "v1" }],
@@ -102,6 +118,29 @@ test("tracks a manuscript submission without requiring a DOI", async ({ page }) 
   expect(calls).toContainEqual({ resource: "attempt", data: expect.objectContaining({
     manuscriptId, snapshotId, doi: null, status: "SUBMITTED", externalSubmissionId: "JOE-001",
   }) });
+});
+
+test("selects a planned conference and prefills a real submission separately", async ({ page }) => {
+  const calls = await fixture(page);
+  await page.goto(`/projects/${projectId}?tab=outcomes&outcomeTab=publications`);
+  await page.getByRole("button", { name: "Chọn hội thảo", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Chọn hội thảo" });
+  await picker.getByRole("textbox", { name: "Tìm hội thảo" }).fill("RWC");
+  await picker.getByRole("button", { name: /Research Workshop Conference/ }).click();
+
+  await expect(page.getByRole("link", { name: "Thông báo mời viết bài" })).toHaveAttribute("href", conference.cfpUrl);
+  await expect(page.getByText("Chưa có lần nộp bài nào được ghi nhận.")).toBeVisible();
+  expect(calls).toEqual([{ resource: "publication-target", data: { conferenceId: conference.id } }]);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Ghi nhận lần nộp", exact: true }).click();
+  await expect(page.getByLabel("Tên nơi nộp")).toHaveValue(conference.name);
+  await expect(page.getByLabel("Loại nơi nộp")).toHaveValue("CONFERENCE");
+  await page.getByRole("button", { name: "Hủy", exact: true }).click();
+  await page.getByRole("button", { name: "Đổi hội thảo", exact: true }).click();
+  await page.getByRole("button", { name: "Bỏ lựa chọn", exact: true }).click();
+  await expect(page.getByText("Chưa chọn hội thảo", { exact: true })).toBeVisible();
+  expect(calls).toContainEqual({ resource: "publication-target", data: { conferenceId: null } });
 });
 
 test("opens the project lifecycle from a legacy closeout link and records completion", async ({ page }) => {

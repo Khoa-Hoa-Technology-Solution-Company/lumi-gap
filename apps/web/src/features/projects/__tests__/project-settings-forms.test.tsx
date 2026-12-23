@@ -114,7 +114,7 @@ it("requires an explicit confirmation and a scoped privacy update to publish", a
   expect(document.querySelector('[role=dialog]')?.textContent).toContain("Publish project introduction?");
   const confirm = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === "Confirm publication")!;
   await act(async () => confirm.click());
-  expect(mocks.update).toHaveBeenCalledWith({ visibility: "PUBLIC_SUMMARY", expectedVersion: 3 });
+  expect(mocks.update).toHaveBeenCalledWith({ visibility: "PUBLIC", expectedVersion: 3 });
   expect(mocks.setParticipation).toHaveBeenCalledWith({ id: "project", allowed: true });
 });
 it("keeps the saved summary when privacy switches back to private", async () => {
@@ -188,7 +188,7 @@ it("requires an explicit choice to copy the short description and omits the inte
   await submit('form[aria-labelledby="project-privacy-heading"]');
   const confirm = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === "Confirm publication")!;
   await act(async () => confirm.click());
-  expect(mocks.update).toHaveBeenCalledWith({ visibility: "PUBLIC_SUMMARY", publicSummary: "LumiGap short overview", expectedVersion: 3 });
+  expect(mocks.update).toHaveBeenCalledWith({ visibility: "PUBLIC", publicSummary: "LumiGap short overview", expectedVersion: 3 });
 });
 it("supports keyboard selection, custom areas, the three-item limit and Escape", async () => {
   await render(); const combo = container.querySelector<HTMLInputElement>('[role=combobox]')!;

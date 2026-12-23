@@ -1,5 +1,5 @@
 import type {
-  PublicationAttemptItem, PublicationAttemptStatus, ResearchCompletionOutcome, ResearchCompletionReadiness,
+  Conference, PublicationAttemptItem, PublicationAttemptStatus, ResearchCompletionOutcome, ResearchCompletionReadiness,
   ResearchCompletionRecordView, ResearchOutputAccessLevel, ResearchOutputInternalRef, ResearchOutputItem,
   ResearchOutputKind, ResearchOutputLinkedRefs, ResearchOutputProvenance,
 } from "@trend/shared-types";
@@ -87,6 +87,10 @@ export const researchOutcomesApi = {
   },
   async updateOutput(id: string, outputId: string, payload: Pick<ResearchOutputItem, "title" | "description" | "accessLevel" | "provenance" | "license"> & { expectedUpdatedAt: string }) {
     return (await api.patch<{ data: ResearchOutputItem }>(`${root(id)}/research-outputs/${encodeURIComponent(outputId)}`, payload)).data.data;
+  },
+  getPublicationTarget: (id: string) => get<Conference | null>(`${root(id)}/publication-target`),
+  async setPublicationTarget(id: string, conferenceId: string | null) {
+    return (await api.put<{ data: Conference | null }>(`${root(id)}/publication-target`, { conferenceId })).data.data;
   },
   listAttempts: (id: string) => get<PublicationAttemptItem[]>(`${root(id)}/publication-attempts`),
   createAttempt: (id: string, payload: AttemptInput) => post<PublicationAttemptItem>(`${root(id)}/publication-attempts`, payload),

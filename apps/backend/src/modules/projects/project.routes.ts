@@ -92,6 +92,7 @@ import {
   createPublicationAttemptSchema,
   updatePublicationAttemptSchema,
   lookupDoiSchema,
+  publicationTargetSchema,
 } from "./research-publication-outcome.service.js";
 import {
   researchOutputService,
@@ -318,6 +319,18 @@ projectRouter.get("/:id/outcome-references", validate(paramIdSchema, "params"), 
   });
 });
 
+projectRouter.get("/:id/publication-target", validate(paramIdSchema, "params"), async (req, res) => {
+  res.set("Cache-Control", "private, no-store").json({
+    success: true,
+    data: await researchPublicationOutcomeService.getTarget(String(req.params.id), req.user!.sub),
+  });
+});
+projectRouter.put("/:id/publication-target", projectWriteLimiter, validate(paramIdSchema, "params"), validate(publicationTargetSchema), async (req, res) => {
+  res.set("Cache-Control", "private, no-store").json({
+    success: true,
+    data: await researchPublicationOutcomeService.setTarget(String(req.params.id), req.user!.sub, req.body),
+  });
+});
 projectRouter.get("/:id/publication-attempts", validate(paramIdSchema, "params"), async (req, res) => {
   res.json({
     success: true,

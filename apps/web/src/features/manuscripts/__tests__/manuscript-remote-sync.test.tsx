@@ -343,7 +343,7 @@ it.each(["SAME", "LOCAL"] as const)(
     const { host, button } = await render();
     await act(async () => button("Receive changes from GitHub").click());
     expect(host.textContent).toContain(
-      kind === "SAME" ? "No new changes between LumiGap and GitHub." : "No new changes on GitHub",
+      kind === "SAME" ? "No new changes between LumiGap and GitHub." : "No new changes on GitHub. 1 edited file on LumiGap (main.tex)",
     );
     expect(mocks.syncSource).not.toHaveBeenCalled();
     expect(mocks.push).not.toHaveBeenCalled();

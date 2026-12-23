@@ -20,7 +20,7 @@ function ProjectDirectoryRow({ project, userId }: { project: IProject; userId?: 
   const path = `/projects/${encodeURIComponent(project._id)}`;
   const date = new Date(project.updatedAt);
   const number = new Intl.NumberFormat(language);
-  const visibility = ["PUBLIC", "PUBLIC_SUMMARY"].includes(project.visibility) ? "Public summary" : project.visibility === "INVITE_ONLY" ? "Invite only" : "Private";
+  const visibility = ["PUBLIC", "PUBLIC_SUMMARY"].includes(project.visibility) ? "Public" : project.visibility === "INVITE_ONLY" ? "Invite only" : "Private";
   const VisibilityIcon = ["PUBLIC", "PUBLIC_SUMMARY"].includes(project.visibility) ? Globe2 : project.visibility === "INVITE_ONLY" ? UsersRound : LockKeyhole;
   const members = project.members.flatMap(member => typeof member.targetId === "object" && member.targetId.fullName ? [{ name: member.targetId.fullName, avatarUrl: member.targetId.avatarUrl }] : []);
   const names = members.map(member => member.name);
