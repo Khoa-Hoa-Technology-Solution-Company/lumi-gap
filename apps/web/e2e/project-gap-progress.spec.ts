@@ -57,8 +57,9 @@ for (const mobile of [false, true]) {
     await expect(progress).toBeVisible();
     await expect(progress.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
     await expect(progress.getByRole("progressbar")).toHaveAttribute("aria-valuemax", "3");
-    const action = page.getByRole("button", { name: "Đang phân tích", exact: true });
-    await expect(action).toBeDisabled();
+    // The selection cannot change during a run: the picker and its action stay hidden.
+    const workbench = page.locator(".gap-discovery-workbench");
+    await expect(workbench).toBeHidden();
 
     stage = "synthesizing";
     await expect(progress.getByRole("heading")).toHaveText("Đang đối chiếu kết quả giữa các bài", { timeout: 8_000 });
@@ -67,9 +68,6 @@ for (const mobile of [false, true]) {
     await expect(progress).toContainText("Đã đọc xong từng bài.");
     await expect(progress.getByRole("progressbar")).toHaveCount(0);
     await expect(progress.locator('[aria-current="step"]')).toContainText("Đối chiếu kết quả");
-    const progressBox = await progress.boundingBox();
-    const libraryBox = await page.locator(".gap-discovery-workbench").boundingBox();
-    expect(progressBox!.y).toBeLessThan(libraryBox!.y);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     if (mobile) expect(await progress.locator('[aria-current="step"] .gap-analysis-step-marker').evaluate(el => getComputedStyle(el).animationName)).toBe("none");
     await progress.scrollIntoViewIfNeeded();
@@ -80,14 +78,14 @@ for (const mobile of [false, true]) {
 
     await page.reload();
     await expect(progress.getByRole("heading")).toHaveText("Đang đối chiếu kết quả giữa các bài");
-    await expect(action).toBeDisabled();
+    await expect(workbench).toBeHidden();
     stage = "generating";
     await expect(progress).toContainText("Bước 3 / 3", { timeout: 8_000 });
     await expect(progress.locator('[aria-current="step"]')).toContainText("Đề xuất hướng nghiên cứu");
-    await expect(action).toBeDisabled();
+    await expect(workbench).toBeHidden();
     stage = "ready";
     await expect(progress).toHaveCount(0, { timeout: 8_000 });
-    await expect(page.locator(".gap-discovery-workbench")).toBeHidden();
+    await expect(workbench).toBeHidden();
     await page.getByRole("button", { name: "Chọn bài cho lần phân tích mới" }).click();
     await expect(page.getByRole("button", { name: "Phân tích bài báo", exact: true })).toBeEnabled();
     expect(errors).toEqual([]);
@@ -117,8 +115,11 @@ for (const mobile of [false, true]) {
         latestAnalysis: { id: "saved-run", status: "ready", topic: "Learning", gapIds: ["saved-gap"], selectedPaperIds: papers.map(paper => paper.paperId), createdAt: "2026-10-27T08:00:00Z" },
       };
       else if (path.endsWith("/research/papers")) data = { items: papers, total: 3, page: 1, pageSize: 50, hasNext: false };
+      // The drawer opens from the list item; its evaluation packet is not part of this test.
+      else if (path.includes("/research/gaps/")) return route.fulfill({ status: 404, json: { success: false, error: { code: "NOT_FOUND" } } });
       else if (path === "/api/v1/gaps") {
-        expect(new URL(route.request().url()).searchParams.get("analysisId")).toBe("saved-run");
+        // One list for every candidate of the project, not only the latest analysis.
+        expect(new URL(route.request().url()).searchParams.get("analysisId")).toBeNull();
         if (!resultsAvailable) return route.fulfill({ status: 500, json: { success: false, error: { code: "INTERNAL_ERROR" } } });
         data = [{ id: "saved-gap", title: "Kiểm chứng kết quả học tập giữa các cơ sở đào tạo", suggestedResearchQuestion: "Kết quả có lặp lại ở các môi trường đào tạo khác nhau không?", observedLimitation: "Các nghiên cứu hiện tại có phạm vi mẫu giới hạn.", origin: "AI_SUGGESTED", assessmentStatus: "PROPOSED", supportingPapers: [{ id: papers[0].paperId, title: papers[0].title }] }];
       }
@@ -132,8 +133,16 @@ for (const mobile of [false, true]) {
     resultsAvailable = true;
     await error.getByRole("button", { name: "Tải lại kết quả" }).click();
     await expect(error).toHaveCount(0);
-    await expect(page.getByRole("region", { name: "Hướng nghiên cứu đề xuất", exact: true })).toContainText("Kiểm chứng kết quả học tập");
+    await expect(page.getByRole("region", { name: "Danh sách khoảng trống" })).toContainText("Kiểm chứng kết quả học tập");
     await page.screenshot({ path: testInfo.outputPath("saved-results.png"), fullPage: true });
+    // The whole row opens the gap, not only its title.
+    const row = page.locator(".gap-row").first();
+    const box = (await row.boundingBox())!;
+    await row.click({ position: { x: box.width - 12, y: box.height - 8 } });
+    const details = page.getByRole("dialog", { name: "Kiểm chứng kết quả học tập giữa các cơ sở đào tạo" });
+    await expect(details).toBeVisible();
+    await details.getByRole("button", { name: "Đóng chi tiết" }).click();
+    await expect(details).toHaveCount(0);
     await page.getByRole("button", { name: "Chọn bài cho lần phân tích mới" }).click();
     const selector = page.locator(".gap-discovery-workbench");
     await expect(selector).toBeVisible();
@@ -143,7 +152,7 @@ for (const mobile of [false, true]) {
     await expect(selector.getByRole("button", { name: "Phân tích bài báo", exact: true })).toBeEnabled();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await selector.screenshot({ path: testInfo.outputPath("paper-selection.png") });
-    await page.getByRole("button", { name: "Thu gọn danh sách" }).click();
+    await selector.getByRole("button", { name: "Đóng", exact: true }).click();
     await expect(selector).toBeHidden();
     await page.getByRole("button", { name: "Chọn bài cho lần phân tích mới" }).click();
     await expect(selector.getByRole("checkbox").nth(1)).not.toBeChecked();

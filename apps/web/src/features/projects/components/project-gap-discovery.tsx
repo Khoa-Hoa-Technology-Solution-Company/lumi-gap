@@ -3,23 +3,7 @@ import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { toast } from "sonner";
-import {
-  Compass,
-  AlertCircle,
-  ArrowUpRight,
-  BookCheck,
-  BookOpen,
-  Check,
-  ChevronDown,
-  Coins,
-  FileText,
-  Layers,
-  Search,
-  SlidersHorizontal,
-  Sparkles,
-  Users,
-  X,
-} from "lucide-react";
+import { ArrowUpRight, Coins, Compass, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import type { GapAnalysisResult, ProjectGapDiscoveryResult } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -88,25 +72,28 @@ export function ProjectGapDiscovery({
   );
   const selected =
     selection ?? new Map(eligible?.slice(0, maximum).map((paper) => [paper.paperId, paper.title]));
-  const frozen = running || readOnly || analyze.isPending;
+  const busy = running || analyze.isPending;
   const analysisPapers = latest?.selectedPaperIds?.length
     ? latest.selectedPaperIds
     : latest?.discovery?.papers.map((paper) => paper.id) ?? [];
   const selectionCollapsed =
-    latest?.status === "ready" && !analyze.isPending && editingAnalysisId !== latest.id;
+    latest?.status === "ready" && editingAnalysisId !== latest.id;
   const selectionChanged =
     latest?.status === "ready" &&
     JSON.stringify([...selected.keys()].sort()) !== JSON.stringify([...analysisPapers].sort());
 
-  const isModal = Boolean(latest?.status === "ready");
+  const isModal = latest?.status === "ready";
   // Before the first analysis the papers are already chosen (the first included ones), so the screen starts with
   // one card and one button; the full picker opens only when the user wants to change the papers.
   const [pickerOpen, setPickerOpen] = useState(false);
-  const showStartCard = !isModal && !pickerOpen && !running && !analyze.isPending && !overview.isLoading && !overview.isError
+  const showStartCard = !isModal && !pickerOpen && !busy && !overview.isLoading && !overview.isError
     && !papers.isLoading && !papers.isError && (overview.data?.eligibleCount ?? 0) >= minimum;
+  // The selection cannot change during a run, so only the progress panel is shown.
+  const pickerHidden = selectionCollapsed || showStartCard || busy;
+  const tooFewPapers = Boolean(overview.data && overview.data.eligibleCount < minimum);
 
   useEffect(() => {
-    if (!isModal || selectionCollapsed) return;
+    if (!isModal || pickerHidden) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setEditingAnalysisId(null);
@@ -114,7 +101,7 @@ export function ProjectGapDiscovery({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isModal, selectionCollapsed]);
+  }, [isModal, pickerHidden]);
 
   useEffect(() => {
     onAnalysisChange?.(latest ?? null);
@@ -211,8 +198,7 @@ export function ProjectGapDiscovery({
 
   const actionDisabled =
     readOnly ||
-    running ||
-    analyze.isPending ||
+    busy ||
     overview.isLoading ||
     overview.isError ||
     (overview.data?.eligibleCount ?? 0) < minimum ||
@@ -220,6 +206,22 @@ export function ProjectGapDiscovery({
     papers.isError ||
     selected.size < minimum ||
     selected.size > maximum;
+
+  const startError = analyze.isError && (
+    <div role="alert" className="research-notice">
+      <p>{errorMessage ?? t("Could not start analysis. Your selection is kept.")}</p>
+      <Button
+        variant="outline"
+        onClick={() => {
+          void overview.refetch();
+          void papers.refetch();
+          analyze.reset();
+        }}
+      >
+        {t("Refresh sources")}
+      </Button>
+    </div>
+  );
 
   return (
     <section
@@ -229,15 +231,39 @@ export function ProjectGapDiscovery({
       aria-label={t("Research gap discovery")}
     >
       <header className="gap-discovery-heading">
-        <div className="flex items-center gap-2.5">
-          <Compass className="h-6 w-6 text-primary" />
-          <h2>{t("Research Gaps")}</h2>
+        <div>
+          <h2>
+            <Compass className="h-6 w-6 text-primary" aria-hidden="true" />
+            {t("Research Gaps")}
+          </h2>
+          {isModal && !busy ? (
+            <p className="gap-discovery-source-summary" role="status">
+              {t("Latest analysis")} · {t("Based on {{count}} analyzed papers", { count: analysisPapers.length })} ·{" "}
+              {latest.gapIds.length
+                ? t("{{count}} candidate gaps found", { count: latest.gapIds.length })
+                : t("No grounded gap found in these papers. Try a different selection.")}
+            </p>
+          ) : (
+            <p>{t("Select papers, analyze and explore research gaps.")}</p>
+          )}
         </div>
-        <p>{t("Select papers, analyze and explore research gaps.")}</p>
+        {isModal && !busy && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-expanded={!selectionCollapsed}
+            aria-controls={selectorId}
+            onClick={() => setEditingAnalysisId(selectionCollapsed ? latest.id : null)}
+          >
+            <SlidersHorizontal size={14} className="mr-1.5" aria-hidden="true" />
+            {t(selectionCollapsed ? "Change paper selection" : "Hide paper selection")}
+          </Button>
+        )}
       </header>
 
-      {latest?.analysisMode === "DRAFT" && <p className="screening-notice">Phân tích nháp — kết quả sơ bộ, chưa xác nhận tập bài chính thức.</p>}
-      {(running || analyze.isPending) && (
+      {latest?.analysisMode === "DRAFT" && <p className="screening-notice">Kết quả sơ bộ từ bộ bài nháp — cần kiểm chứng trước khi sử dụng trong nghiên cứu.</p>}
+      {busy && (
         <ProjectGapProgress
           analysis={
             !analyze.isPending && (latest?.status === "queued" || latest?.status === "analyzing")
@@ -247,33 +273,6 @@ export function ProjectGapDiscovery({
           selectedCount={selected.size}
           submitting={analyze.isPending}
         />
-      )}
-
-      {latest?.status === "ready" && !running && !analyze.isPending && (
-        <div className="gap-discovery-source-summary">
-          <div className="flex items-center gap-3">
-            <div className="gap-source-icon-badge">
-              <BookCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-            </div>
-            <div>
-              <strong>{t("Analysis sources")}</strong>
-              <span>{t("Based on {{count}} analyzed papers", { count: analysisPapers.length })}</span>
-            </div>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="gap-2 text-xs font-semibold"
-            aria-expanded={!selectionCollapsed}
-            aria-controls={selectorId}
-            onClick={() => setEditingAnalysisId(selectionCollapsed ? latest.id : null)}
-          >
-            <SlidersHorizontal size={14} aria-hidden="true" />
-            <span>{t(selectionCollapsed ? "Change paper selection" : "Hide paper selection")}</span>
-            <ChevronDown size={14} aria-hidden="true" />
-          </Button>
-        </div>
       )}
 
       {showStartCard && (
@@ -300,7 +299,7 @@ export function ProjectGapDiscovery({
 
       <div
         className={isModal ? "gap-discovery-modal-overlay" : undefined}
-        hidden={selectionCollapsed || showStartCard}
+        hidden={pickerHidden}
         onClick={
           isModal
             ? (event) => {
@@ -315,8 +314,7 @@ export function ProjectGapDiscovery({
           id={selectorId}
           className="gap-discovery-workbench"
           data-modal={isModal}
-          data-running={running || analyze.isPending}
-          hidden={selectionCollapsed || showStartCard}
+          hidden={pickerHidden}
           role={isModal ? "dialog" : undefined}
           aria-modal={isModal ? "true" : undefined}
           aria-labelledby={isModal ? "gap-modal-title" : undefined}
@@ -356,7 +354,7 @@ export function ProjectGapDiscovery({
             <WorkspaceLoading />
           ) : overview.isError ? (
             <WorkspaceError error={overview.error} retry={() => void overview.refetch()} />
-          ) : (overview.data?.eligibleCount ?? 0) < minimum ? (
+          ) : tooFewPapers ? (
             <div className="gap-discovery-empty" role="status">
               <p>
                 {t(
@@ -386,7 +384,7 @@ export function ProjectGapDiscovery({
                     placeholder={t(selectedOnly ? "Search selected papers" : "Search title or DOI")}
                     value={search}
                     maxLength={200}
-                    disabled={frozen}
+                    disabled={readOnly}
                     onChange={(event) => {
                       setSelection(new Map(selected));
                       setSearch(event.target.value);
@@ -395,52 +393,6 @@ export function ProjectGapDiscovery({
                   />
                 </label>
               </div>
-
-              {selected.size > 0 && (
-                <div className="gap-discovery-deck" aria-label={t("Assembled synthesis pack")}>
-                  <div className="gap-deck-header">
-                    <div className="gap-deck-title">
-                      <Layers size={15} className="text-primary shrink-0" />
-                      <span>{t("Assembled synthesis pack")}</span>
-                      <span className="gap-deck-count-pill">{selected.size}/{maximum}</span>
-                    </div>
-                    <button
-                      type="button"
-                      className="gap-deck-clear-btn"
-                      disabled={frozen}
-                      onClick={() => setSelection(new Map())}
-                    >
-                      {t("Clear selection")}
-                    </button>
-                  </div>
-                  <div className="gap-deck-chips">
-                    {Array.from(selected.entries()).map(([id, title], idx) => (
-                      <div
-                        key={id}
-                        className="gap-deck-chip"
-                        data-running={running || analyze.isPending}
-                        title={title}
-                      >
-                        {(running || analyze.isPending) ? (
-                          <span className="gap-chip-pulse-dot" aria-hidden="true" />
-                        ) : null}
-                        <span className="gap-deck-chip-idx">#{idx + 1}</span>
-                        <span className="gap-deck-chip-title">{title}</span>
-                        {!frozen && (
-                          <button
-                            type="button"
-                            className="gap-deck-chip-remove"
-                            aria-label={t("Remove {{title}}", { title })}
-                            onClick={() => togglePaper(id, title, false)}
-                          >
-                            <X size={12} />
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
 
               {papers.isLoading ? (
                 <WorkspaceLoading />
@@ -459,54 +411,31 @@ export function ProjectGapDiscovery({
                         className="gap-discovery-paper"
                         data-selected={selected.has(paper.paperId)}
                       >
-                        <div className="gap-paper-checkbox-wrap">
-                          <input
-                            type="checkbox"
-                            checked={selected.has(paper.paperId)}
-                            disabled={
-                              frozen ||
-                              (!selected.has(paper.paperId) && selected.size >= maximum)
-                            }
-                            onChange={(event) =>
-                              togglePaper(paper.paperId, paper.title, event.target.checked)
-                            }
-                          />
-                        </div>
-                        <div className="gap-paper-type-badge" aria-hidden="true">
-                          <FileText size={15} />
-                        </div>
+                        <input
+                          type="checkbox"
+                          checked={selected.has(paper.paperId)}
+                          disabled={
+                            readOnly ||
+                            (!selected.has(paper.paperId) && selected.size >= maximum)
+                          }
+                          onChange={(event) =>
+                            togglePaper(paper.paperId, paper.title, event.target.checked)
+                          }
+                        />
                         <span className="gap-discovery-paper-body">
-                          <span className="gap-discovery-paper-title" title={paper.title}>
-                            {paper.title}
-                          </span>
+                          <span className="gap-discovery-paper-title">{paper.title}</span>
                           <span className="gap-discovery-paper-meta">
-                            {paper.publicationYear && (
-                              <span className="gap-paper-year-badge">{paper.publicationYear}</span>
-                            )}
-                            {paper.journalName && (
-                              <span className="gap-paper-journal" title={paper.journalName}>
-                                <BookOpen size={11} className="inline mr-1 opacity-70" />
-                                {paper.journalName}
-                              </span>
-                            )}
-                            {!!paper.authors?.length && (
-                              <span className="gap-paper-authors">
-                                <Users size={11} className="inline mr-1 opacity-70" />
-                                {paper.authors.slice(0, 2).join(", ")}
-                                {paper.authors.length > 2 ? " et al." : ""}
-                              </span>
-                            )}
+                            {[
+                              paper.publicationYear,
+                              paper.journalName,
+                              paper.authors?.length
+                                ? paper.authors.slice(0, 2).join(", ") + (paper.authors.length > 2 ? " et al." : "")
+                                : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
                           </span>
                         </span>
-                        <div className="gap-paper-status-col">
-                          {selected.has(paper.paperId) ? (
-                            <span className="gap-paper-checked-badge" title={t("Selected papers")}>
-                              <Check size={12} />
-                            </span>
-                          ) : (
-                            <span className="gap-paper-index-indicator" aria-hidden="true" />
-                          )}
-                        </div>
                       </label>
                     ))}
                   </div>
@@ -538,18 +467,18 @@ export function ProjectGapDiscovery({
           )}
         </div>
 
-        <footer
-          className="gap-discovery-setup"
-          aria-label={t("Analysis setup")}
-          data-running={running || analyze.isPending}
-        >
-          {(overview.data?.eligibleCount ?? 0) >= minimum && (
-            <div className="gap-discovery-bulk-actions">
+        {!tooFewPapers && (
+          <footer className="gap-discovery-setup" aria-label={t("Analysis setup")}>
+            {isModal && startError}
+            <div className="gap-discovery-selection">
+              <strong aria-live="polite">
+                {t("{{count}} selected for analysis", { count: selected.size })}
+              </strong>
               <Button
                 variant="ghost"
                 size="sm"
                 disabled={
-                  frozen ||
+                  readOnly ||
                   papers.isLoading ||
                   papers.isError ||
                   !eligible?.length ||
@@ -570,140 +499,41 @@ export function ProjectGapDiscovery({
               <Button
                 variant="ghost"
                 size="sm"
-                disabled={frozen || !selected.size}
+                disabled={readOnly || !selected.size}
                 onClick={() => setSelection(new Map())}
               >
                 {t("Clear selection")}
               </Button>
             </div>
-          )}
-
-          <div className="gap-setup-center">
-            <div className="gap-setup-status-row">
-              <div
-                className="gap-discovery-selection-status"
-                data-ready={selected.size >= minimum && selected.size <= maximum}
-                aria-live="polite"
-              >
-                {t("{{count}} selected for analysis", { count: selected.size })}
-              </div>
-              {running || analyze.isPending ? (
-                <span className="gap-readiness-pill gap-readiness-pill--running">
-                  <span className="gap-pulse-indicator" aria-hidden="true">
-                    <span className="gap-pulse-core" />
-                    <span className="gap-pulse-wave" />
-                  </span>
-                  {t(
-                    analyze.isPending
-                      ? "Starting analysis"
-                      : latest?.discovery?.stage === "synthesizing"
-                      ? "Comparing findings across papers"
-                      : latest?.discovery?.stage === "generating"
-                      ? "Generating candidate research gaps"
-                      : latest?.discovery?.stage === "extracting"
-                      ? "Analyzing source papers"
-                      : "Waiting for analysis"
-                  )}
-                </span>
-              ) : selected.size >= minimum && selected.size <= maximum ? (
-                <span className="gap-readiness-pill gap-readiness-pill--ready">
-                  <Check size={12} />
-                  {t("Ready for cross-paper analysis")}
-                </span>
-              ) : (
-                <span className="gap-readiness-pill gap-readiness-pill--warn">
-                  <AlertCircle size={12} />
-                  {t("Select at least {{min}} papers", { min: minimum })}
-                </span>
-              )}
-            </div>
-
-            {selected.size < minimum &&
-              !overview.isLoading &&
-              (overview.data?.eligibleCount ?? 0) >= minimum && (
-                <p className="gap-discovery-selection-help" role="status">
-                  {t("Choose {{count}} more papers to analyze.", {
-                    count: minimum - selected.size,
-                  })}
-                </p>
-              )}
-
-            {(running || analyze.isPending) && (
-              <div className="gap-running-live-hud" role="status" aria-live="polite">
-                <div className="gap-running-hud-spinner" aria-hidden="true">
-                  <Sparkles size={16} className="animate-spin text-primary" />
-                </div>
-                <div className="gap-running-hud-text">
-                  <p className="gap-running-hud-title">
-                    {t(
-                      analyze.isPending
-                        ? "Sending your selected papers for analysis."
-                        : latest?.discovery?.stage === "synthesizing"
-                        ? "The papers have been read. Now we are comparing shared findings, differences and unanswered questions."
-                        : latest?.discovery?.stage === "generating"
-                        ? "Turning the comparison into research directions linked to your sources."
-                        : latest?.discovery?.stage === "extracting"
-                        ? "Reading the available sources for methods, findings and limitations."
-                        : "Your analysis is queued. It will start when a worker is available."
-                    )}
-                  </p>
-                </div>
-              </div>
-            )}
-
             <div className="gap-discovery-action">
               <small>
-                <Coins size={16} aria-hidden="true" className="text-amber-500" />
+                <Coins size={14} aria-hidden="true" />
                 {t("30 credits per analysis")}
               </small>
-              <div className="flex items-center gap-2">
-                {isModal && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setEditingAnalysisId(null)}
-                  >
-                    {t("Close")}
-                  </Button>
-                )}
-                <Button
-                  disabled={actionDisabled}
-                  onClick={() => void start()}
-                  className={running || analyze.isPending ? "gap-analyze-btn--running" : undefined}
-                >
-                  <Sparkles
-                    size={16}
-                    className={`mr-1.5 ${running || analyze.isPending ? "animate-spin text-amber-300" : ""}`}
-                  />
-                  {t(running || analyze.isPending ? "Analysis in progress" : "Analyze papers")}
-                </Button>
-              </div>
+              <Button disabled={actionDisabled} onClick={() => void start()}>
+                <Sparkles size={16} className="mr-1.5" aria-hidden="true" />
+                {t("Analyze papers")}
+              </Button>
             </div>
-          </div>
-        </footer>
+            {selected.size < minimum && overview.data ? (
+              <p className="gap-discovery-selection-help" role="status">
+                {t("Choose {{count}} more papers to analyze.", { count: minimum - selected.size })}
+              </p>
+            ) : selectionChanged ? (
+              <p className="gap-discovery-selection-help">
+                {t("Your current selection applies to the next analysis.")}
+              </p>
+            ) : null}
+          </footer>
+        )}
       </div>
     </div>
 
-      {analyze.isError && (
-        <div role="alert" className="research-notice">
-          <p>{errorMessage ?? t("Could not start analysis. Your selection is kept.")}</p>
-          <Button
-            variant="outline"
-            onClick={() => {
-              void overview.refetch();
-              void papers.refetch();
-              analyze.reset();
-            }}
-          >
-            {t("Refresh sources")}
-          </Button>
-        </div>
-      )}
+      {(!isModal || pickerHidden) && startError}
 
       {run.isError && <WorkspaceError error={run.error} retry={() => void run.refetch()} />}
 
-      {!running && !analyze.isPending && latest?.status === "failed" && (
+      {!busy && latest?.status === "failed" && (
         <p role="alert" className="research-notice">
           {t(
             !latest.errorMessage || latest.errorMessage === "Gap analysis failed. Please try again later."
@@ -713,56 +543,6 @@ export function ProjectGapDiscovery({
         </p>
       )}
 
-      {!running && !analyze.isPending && latest?.status === "ready" && (
-        <div className="gap-discovery-completion-banner" role="status">
-          <div className="gap-completion-celebrate-badge" aria-hidden="true">
-            <Sparkles className="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
-          </div>
-          <div className="gap-completion-content">
-            <p className="gap-discovery-success">
-              {t("{{count}} candidate gaps found", { count: latest.gapIds.length })} ·{" "}
-              {t("Based on {{count}} analyzed papers", { count: analysisPapers.length })}
-            </p>
-            {selectionChanged && (
-              <span className="gap-completion-changed-note">
-                {t("Your current selection applies to the next analysis.")}
-              </span>
-            )}
-            {latest.gapIds.length === 0 && (
-              <span className="gap-completion-empty-note">
-                {t("No grounded gap found in these papers. Try a different selection.")}
-              </span>
-            )}
-          </div>
-          <div className="gap-completion-actions">
-            {latest.gapIds.length > 0 && (
-              <Button
-                type="button"
-                size="sm"
-                className="gap-completion-view-btn"
-                onClick={() => {
-                  const el =
-                    document.getElementById("project-gap-cards") ||
-                    document.querySelector(".gap-discovery-results");
-                  el?.scrollIntoView({ behavior: "smooth" });
-                }}
-              >
-                <BookCheck size={14} className="mr-1.5" />
-                <span>{t("Review evidence")}</span>
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setEditingAnalysisId(latest.id)}
-            >
-              <SlidersHorizontal size={14} className="mr-1.5" />
-              <span>{t("Change paper selection")}</span>
-            </Button>
-          </div>
-        </div>
-      )}
     </section>
   );
 }
