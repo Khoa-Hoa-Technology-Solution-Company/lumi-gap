@@ -246,6 +246,8 @@ describe("agent tools", () => {
     const ctx = context();
     expect(await executeAgentTool({ name: "open_page", args: { page: "search", query: "graph neural networks" } }, ctx)).toMatchObject({ path: "/search?q=graph%20neural%20networks" });
     expect(await executeAgentTool({ name: "open_page", args: { page: "https://evil.example" } }, ctx)).toHaveProperty("error");
+    // The corpus workspace is hidden from the menu, so the assistant must not send users there.
+    expect(await executeAgentTool({ name: "open_page", args: { page: "gap_discovery" } }, ctx)).toHaveProperty("error");
     expect(ctx.collected.navigation).toHaveLength(1);
   });
 

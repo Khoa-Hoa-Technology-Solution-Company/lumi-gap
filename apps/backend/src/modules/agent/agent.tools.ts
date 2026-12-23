@@ -32,7 +32,7 @@ const MAX_TOOL_OUTPUT_CHARS = 12_000;
 
 /** In-app pages the agent can link to. Kept to static, user-facing routes. */
 const PAGES = {
-  home: "/home", search: "/search", trends: "/trends", research_gaps: "/research-gaps", gap_discovery: "/research-gap/discover",
+  home: "/home", search: "/search", trends: "/trends", research_gaps: "/research-gaps",
   conferences: "/conferences", docs: "/docs", reports: "/reports", projects: "/projects", library: "/bookmarks",
   forum: "/forum", communities: "/communities", notifications: "/notifications", ai_review: "/papers/review",
   format_check: "/papers/format-check", submissions: "/submissions", settings: "/settings", assistant_settings: "/settings/assistant",
