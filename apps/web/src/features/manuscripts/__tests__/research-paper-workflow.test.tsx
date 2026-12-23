@@ -238,9 +238,9 @@ describe("Research Paper Workflow — Selected Papers, Evidence Extraction & LaT
     expect(container.textContent).not.toContain("Bài được chấp nhận");
 
     // Evidence progress badges and manuscript citation count
-    expect(container.textContent).toContain("No evidence extracted");
-    expect(container.textContent).toContain("Verified evidence: 2/2");
-    expect(container.textContent).toContain("Manuscripts citing this paper: 2");
+    expect(container.querySelector('[data-evidence-status="NOT_STARTED"]')?.textContent).toContain("Chưa phân tích");
+    expect(container.querySelector('[data-evidence-status="COMPLETED"]')?.textContent).toContain("Đã đối chiếu (2/2)");
+    expect(container.querySelector('[data-manuscript-citations="2"]')?.textContent).toContain("Đã trích dẫn trong 2 bản thảo");
 
     // Contextual primary action for unextracted selected paper: "Analyze evidence"
     const analyzeBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(

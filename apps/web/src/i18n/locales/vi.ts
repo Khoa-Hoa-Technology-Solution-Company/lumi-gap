@@ -1,4 +1,4 @@
-import { researchWorkspaceUpdatesVi } from "./research-workspace-updates";
+import { researchWorkspaceUpdatesVi, supplementalResearchWorkspaceVi } from "./research-workspace-updates";
 import { mentorWorkspaceUpdatesVi } from "./mentor-workspace-updates";
 import { portfolioCoverageVi } from "./portfolio-coverage";
 import { authIdentityVi } from "./auth-identity";
@@ -81,6 +81,7 @@ export const vi: Record<keyof typeof en, string> = {
   ...mentorRecommendationVi,
   ...registrationVi,
   ...en,
+  ...supplementalResearchWorkspaceVi,
   // Vietnamese source labels take precedence over their English aliases.
   ...workflowSourceVi,
   ...trendForecastVi,

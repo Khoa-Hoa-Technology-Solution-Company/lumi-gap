@@ -200,6 +200,7 @@ it("automatically previews the updated section in the existing revision request"
     await act(async () => undefined);
     expect(api.previewMentorArtifact).toHaveBeenCalledWith(expect.objectContaining({ reviewScope: { mode: "EXCERPT", sections } }));
     expect(document.body.textContent).toContain("Selected sections only");
+    expect(document.querySelector("#revision-response-item-req")).not.toBeNull();
   });
   expect(api.compile).not.toHaveBeenCalled();
   expect(submitButton().disabled).toBe(true);

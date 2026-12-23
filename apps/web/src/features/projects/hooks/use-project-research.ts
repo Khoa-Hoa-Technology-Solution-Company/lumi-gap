@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { isAxiosError } from "axios";
 import { useAuthStore } from "@/stores/auth-store";
 import { isProjectDetailQuery } from "../utils/project-workspace-navigation";
 export function useResearchResource<T>(id: string, key: readonly unknown[], load: () => Promise<T>, enabled = true, pollWhile?: (data: T | undefined) => boolean, pollInterval = 2500) {
@@ -14,9 +15,15 @@ export function useResearchResource<T>(id: string, key: readonly unknown[], load
     ...(liveScreening ? { staleTime: 0, refetchOnWindowFocus: true } : {}),
   });
 }
+export const isVersionConflict = (error: unknown) => isAxiosError(error) && error.response?.status === 409;
+
 export function useResearchCommand(id: string) {
   const client = useQueryClient();
-  return useMutation({ mutationFn: (run: () => Promise<unknown>) => run(), onSuccess: async () => {
+  return useMutation({ mutationFn: (run: () => Promise<unknown>) => run(), onError: async error => {
+    if (isVersionConflict(error)) {
+      await client.invalidateQueries({ queryKey: ["project-research"], predicate: query => query.queryKey[2] === id });
+    }
+  }, onSuccess: async () => {
     await Promise.all([
       client.invalidateQueries({ queryKey: ["project-research"] }),
       client.invalidateQueries({ predicate: query => isProjectDetailQuery(query, id) }),

@@ -33,7 +33,7 @@ describe("Forum avatar image recovery", () => {
       expect(container.querySelector("img")?.getAttribute("src")).toBe(author.avatarUrl);
       await act(async () => { container.querySelector("img")!.dispatchEvent(new Event("error")); });
       expect(container.querySelector("img")).toBeNull();
-      expect(container.textContent).toBe("T");
+      expect(container.textContent).toBe("TN");
       const updated = { ...author, avatarUrl: "https://example.test/new-avatar.webp" };
       await act(async () => root.render(<ForumAuthorAvatar author={updated} size="xs" />));
       expect(container.querySelector("img")?.getAttribute("src")).toBe(updated.avatarUrl);
