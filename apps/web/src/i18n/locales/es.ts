@@ -1303,7 +1303,7 @@ export const es: Record<keyof typeof en, string> = {
   "Scope may be too narrow.": "El alcance puede ser demasiado limitado.",
   "Scope Warnings": "Advertencias de alcance",
   "Scope:": "Alcance:",
-  "Scoped actions unlock after counts refresh, so Search, Compare, and Report use the latest filters.": "Las acciones con alcance se desbloquean después de actualizar los recuentos, por lo que Buscar, Comparar e Informar utilizan los filtros más recientes.",
+  "Scoped actions unlock after counts refresh, so Search and Compare use the latest filters.": "Las acciones con alcance se desbloquean después de actualizar los recuentos, por lo que Buscar y Comparar utilizan los filtros más recientes.",
   "Scoped from Trends.": "Alcance de Tendencias.",
   "Scoped Search Active": "Búsqueda con alcance activa",
   "scoped topic candidates": "candidatos a temas de alcance",

@@ -1,6 +1,6 @@
 import React from "react";
 import { buildTrendScopedUrl } from "../trend-navigation";
-import { Compass, TrendingUp, GitCompare, Search, FileText, ChevronRight, Filter, Globe, Loader2 } from "lucide-react";
+import { Compass, TrendingUp, GitCompare, Search, ChevronRight, Filter, Globe, Loader2 } from "lucide-react";
 
 import type { TrendTabId as DatasetTrendTab } from "../../../pages/trends.url";
 
@@ -18,7 +18,6 @@ interface DatasetScopeNextActionsProps {
   languages: string[];
   citationBands: string[];
   scopeTarget: string;
-  scopeString: string;
   setActiveTab?: (tab: DatasetTrendTab) => void;
   navigate: (path: string) => void;
   isUpdating: boolean;
@@ -41,7 +40,6 @@ export function DatasetScopeNextActions({
   languages,
   citationBands,
   scopeTarget,
-  scopeString,
   setActiveTab,
   navigate,
   isUpdating,
@@ -86,7 +84,7 @@ export function DatasetScopeNextActions({
 
       {isUpdating && (
         <div className="rounded-xl border border-border bg-white/70 px-3 py-2 text-[10px] font-medium leading-relaxed text-primary shadow-sm">
-          Scoped actions unlock after counts refresh, so Search, Compare, and Report use the latest filters.
+          Scoped actions unlock after counts refresh, so Search and Compare use the latest filters.
         </div>
       )}
 
@@ -164,35 +162,6 @@ export function DatasetScopeNextActions({
               <div className="text-xs font-semibold text-foreground leading-tight">Search scoped papers</div>
               <div className="text-[10px] text-muted-foreground mt-0.5 font-semibold leading-relaxed">
                 Open Search with these exact filters applied.
-              </div>
-            </div>
-          </div>
-          <ChevronRight className="w-3.5 h-3.5 text-muted-foreground group-hover:translate-x-0.5 transition-transform" />
-        </button>
-
-        {/* 4. Generate scoped report */}
-        <button
-          type="button"
-          disabled={isDisabled}
-          onClick={() => {
-            if (!isDisabled) {
-              navigate(buildScopedUrl("/reports", {
-                create: "true",
-                topic: scopeTarget,
-                query: `Analyze research trends, research gaps, and future directions within ${scopeString}.`,
-              }));
-            }
-          }}
-          className="w-full flex items-center justify-between p-3.5 bg-card hover:bg-primary-soft dark:hover:bg-slate-855 border border-border disabled:opacity-50 disabled:cursor-not-allowed rounded-xl text-left transition-all active:scale-[0.98] shadow-sm group"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="p-1.5 bg-teal-soft text-teal rounded-lg group-hover:scale-110 transition-transform shrink-0">
-              <FileText className="w-4 h-4" />
-            </div>
-            <div className="truncate">
-              <div className="text-xs font-semibold text-foreground leading-tight">Generate scoped report</div>
-              <div className="text-[10px] text-muted-foreground mt-0.5 font-semibold leading-relaxed">
-                Preview evidence papers from this scope before AI generation.
               </div>
             </div>
           </div>

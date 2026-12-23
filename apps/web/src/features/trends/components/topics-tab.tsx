@@ -19,7 +19,6 @@ import {
   Sparkles,
   AlertTriangle,
   ChevronRight,
-  FileText,
   HelpCircle,
   Flame,
   Zap,
@@ -115,16 +114,6 @@ export function TopicsTab({
     return scopeParams
       ? buildScopedUrl("/home", { q: query })
       : `/home?q=${encodeURIComponent(query)}`;
-  };
-
-  const getScopedReportTarget = (topic: string) => {
-    return scopeParams
-      ? buildScopedUrl("/reports", {
-          create: "true",
-          topic,
-          query: `Analyze research trends and gaps for ${topic}`,
-        })
-      : `/reports?create=true&topic=${encodeURIComponent(topic)}&query=${encodeURIComponent(`Analyze research trends and gaps for ${topic}`)}`;
   };
 
   const personal = data.listScope === "mine";
@@ -639,20 +628,6 @@ export function TopicsTab({
                               </TooltipTrigger>
                               <TooltipContent className="text-xs bg-popover text-popover-foreground border shadow-sm">
                                 Search papers matching this keyword
-                              </TooltipContent>
-                            </Tooltip>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <button
-                                  type="button"
-                                  onClick={() => navigate(getScopedReportTarget(row.keyword))}
-                                  className="p-1 text-muted-foreground hover:text-primary dark:hover:text-primary hover:bg-surface-2 dark:hover:bg-slate-800 rounded transition-colors"
-                                >
-                                  <FileText className="w-3.5 h-3.5" />
-                                </button>
-                              </TooltipTrigger>
-                              <TooltipContent className="text-xs bg-popover text-popover-foreground border shadow-sm">
-                                Generate AI research report
                               </TooltipContent>
                             </Tooltip>
                           </div>

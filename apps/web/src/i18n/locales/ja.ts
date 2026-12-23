@@ -1303,7 +1303,7 @@ export const ja: Record<keyof typeof en, string> = {
   "Scope may be too narrow.": "範囲が狭すぎる可能性があります。",
   "Scope Warnings": "範囲の警告",
   "Scope:": "範囲:",
-  "Scoped actions unlock after counts refresh, so Search, Compare, and Report use the latest filters.": "スコープ付きアクションはカウントの更新後にロックが解除されるため、検索、比較、レポートでは最新のフィルターが使用されます。",
+  "Scoped actions unlock after counts refresh, so Search and Compare use the latest filters.": "スコープ付きアクションはカウントの更新後にロックが解除されるため、検索と比較では最新のフィルターが使用されます。",
   "Scoped from Trends.": "トレンドから範囲を絞ります。",
   "Scoped Search Active": "範囲指定された検索がアクティブです",
   "scoped topic candidates": "範囲を絞ったトピックの候補",

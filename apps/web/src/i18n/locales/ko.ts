@@ -1303,7 +1303,7 @@ export const ko: Record<keyof typeof en, string> = {
   "Scope may be too narrow.": "범위가 너무 좁을 수 있습니다.",
   "Scope Warnings": "범위 경고",
   "Scope:": "범위:",
-  "Scoped actions unlock after counts refresh, so Search, Compare, and Report use the latest filters.": "범위가 지정된 작업은 개수 새로 고침 후 잠금 해제되므로 검색, 비교 및 보고에서는 최신 필터를 사용합니다.",
+  "Scoped actions unlock after counts refresh, so Search and Compare use the latest filters.": "범위가 지정된 작업은 개수 새로 고침 후 잠금 해제되므로 검색 및 비교에서는 최신 필터를 사용합니다.",
   "Scoped from Trends.": "트렌드에서 범위를 지정했습니다.",
   "Scoped Search Active": "범위 검색 활성",
   "scoped topic candidates": "범위가 지정된 주제 후보",

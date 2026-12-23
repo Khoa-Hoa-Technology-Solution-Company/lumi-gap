@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TrendCompareResponse, TrendsOverview } from "@trend/shared-types";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -29,6 +29,8 @@ const DATA = {
   }],
 } as unknown as TrendsOverview;
 
+const Location = () => { const { pathname, search } = useLocation(); return <output data-testid="location">{pathname + search}</output>; };
+
 let root: Root;
 let container: HTMLElement;
 
@@ -39,6 +41,7 @@ async function render(selectedTopics: string[], response?: unknown) {
         data={DATA} selectedTopics={selectedTopics} setSelectedTopics={vi.fn()} yearFrom={2020} yearTo={2021} sortBy="total" setFocusTopic={vi.fn()}
         compareQuery={{ data: response as TrendCompareResponse | undefined, isLoading: false, isError: false, isFetching: false }}
       />
+      <Location />
     </TooltipProvider></I18nProvider></MemoryRouter>,
   ));
 }
@@ -64,6 +67,14 @@ describe("compare tab verdicts", () => {
     expect(rows[0]).toContain("+17.8% per year");
     expect(rows[0]).not.toContain("No verdict");
     expect(rows[1]).toContain("No verdict: this topic was not tested for a trend");
+  });
+
+  it("links a compared topic to its detail page, not to a report", async () => {
+    await render(["Topic Modeling", "Outside"], { topics: [compared("Topic Modeling"), compared("Outside")] });
+    expect(container.querySelector('[aria-label*="report" i]')).toBeNull();
+    const details = container.querySelector<HTMLButtonElement>('[aria-label="Open topic page: Topic Modeling"]');
+    await act(async () => details!.click());
+    expect(container.querySelector('[data-testid="location"]')?.textContent).toBe("/trends/Topic%20Modeling?yearFrom=2020&yearTo=2021");
   });
 
   it("shows papers and verdict of recommended topics the overview does not list", async () => {

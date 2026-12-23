@@ -1,5 +1,5 @@
 import React from "react";
-import { Cpu, ChevronDown, Sparkles, Loader2, Search, FileText, Copy, Clock } from "lucide-react";
+import { Cpu, ChevronDown, Sparkles, Loader2, Search, Copy, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link, useNavigate } from "react-router-dom";
@@ -492,18 +492,6 @@ export function AITab({
                   >
                     <Search className="w-3.5 h-3.5" />
                     Search scoped papers
-                  </Button>
-                  <Button
-                    type="button"
-                    onClick={() => navigate(buildScopedUrl("/reports", {
-                      create: "true",
-                      topic: activeFocusTopic,
-                      query: `Explain research trends, evidence signals, cautions, and future directions for ${activeFocusTopic}.`,
-                    }))}
-                    className="h-9 rounded-xl text-xs font-semibold gap-2 bg-primary hover:bg-primary/90 text-primary-foreground"
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    Generate scoped report
                   </Button>
                 </div>
               </div>

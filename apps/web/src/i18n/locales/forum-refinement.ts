@@ -382,7 +382,7 @@ export const forumRefinementVi = {
   "hours": "giờ",
   "Reaction filters": "Lọc cảm xúc",
   "Could not load reactions.": "Không thể tải danh sách cảm xúc.",
-  "View details": "Chi tiết lượt xem",
+  "View details": "Xem chi tiết",
   "Liked posts": "Bài được thích",
   "No likes yet.": "Chưa có lượt thích.",
   "Load more replies to see liked posts.": "Tải thêm trả lời để xem bài được thích.",

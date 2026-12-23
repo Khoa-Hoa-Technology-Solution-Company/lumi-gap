@@ -1303,7 +1303,7 @@ export const ru: Record<keyof typeof en, string> = {
   "Scope may be too narrow.": "Область применения может быть слишком узкой.",
   "Scope Warnings": "Предупреждения об области действия",
   "Scope:": "Область применения:",
-  "Scoped actions unlock after counts refresh, so Search, Compare, and Report use the latest filters.": "Действия с ограниченной областью разблокируются после обновления счетчиков, поэтому функции «Поиск», «Сравнение» и «Отчет» используют новейшие фильтры.",
+  "Scoped actions unlock after counts refresh, so Search and Compare use the latest filters.": "Действия с ограниченной областью разблокируются после обновления счетчиков, поэтому функции «Поиск» и «Сравнение» используют новейшие фильтры.",
   "Scoped from Trends.": "Взято из тенденций.",
   "Scoped Search Active": "Ограниченный поиск активен",
   "scoped topic candidates": "кандидаты на ограниченную тему",

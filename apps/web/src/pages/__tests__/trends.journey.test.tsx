@@ -181,6 +181,14 @@ describe("trends page journey", () => {
     expect(document.body.textContent).toContain("Dataset scope content");
   });
 
+  it("offers a report on the Topics tab but not on the comparison", async () => {
+    await open("/trends?tab=topics");
+    expect(container.textContent).toContain("Generate AI Report");
+    await click("compare row");
+    expect(params().get("tab")).toBe("compare");
+    expect(container.textContent).not.toContain("Generate AI Report");
+  });
+
   it("keeps the old links working", async () => {
     await open("/trends?tab=dataset");
     expect(document.body.textContent).toContain("Dataset scope content");

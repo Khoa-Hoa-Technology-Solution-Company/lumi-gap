@@ -224,7 +224,6 @@ export function DatasetTab({
               languages={languages}
               citationBands={citationBands}
               scopeTarget={scopeTarget}
-              scopeString={scopeString}
               setActiveTab={setActiveTab}
               navigate={navigate}
               isUpdating={isUpdating}

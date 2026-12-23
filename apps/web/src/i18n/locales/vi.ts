@@ -2034,7 +2034,7 @@ export const vi: Record<keyof typeof en, string> = {
   "Scope may be too narrow.": "Phạm vi có thể quá hẹp.",
   "Scope Warnings": "Cảnh báo phạm vi",
   "Scope:": "Phạm vi:",
-  "Scoped actions unlock after counts refresh, so Search, Compare, and Report use the latest filters.": "Các hành động có phạm vi sẽ mở khóa sau khi làm mới số lượng, vì vậy Tìm kiếm, So sánh và Báo cáo sẽ sử dụng các bộ lọc mới nhất.",
+  "Scoped actions unlock after counts refresh, so Search and Compare use the latest filters.": "Các hành động có phạm vi sẽ mở khóa sau khi làm mới số lượng, vì vậy Tìm kiếm và So sánh sẽ sử dụng các bộ lọc mới nhất.",
   "Scoped from Trends.": "Phạm vi từ Xu hướng.",
   "Scoped Search Active": "Tìm kiếm theo phạm vi đang hoạt động",
   "scoped topic candidates": "ứng viên chủ đề có phạm vi",

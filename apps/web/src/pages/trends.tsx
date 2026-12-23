@@ -514,7 +514,8 @@ export function TrendsPage() {
           <Button type="button" variant="outline" onClick={() => setDataMethodOpen(true)}>
             <Database /> {t("Trends data method")}
           </Button>
-          {showingForecast ? null : (
+          {/* A report covers one scope, so the comparison has no report button; its rows link to each topic instead. */}
+          {showingForecast || activeTab === "compare" ? null : (
             <Button
               type="button"
               onClick={() => navigate(buildScopedUrl("/reports", {

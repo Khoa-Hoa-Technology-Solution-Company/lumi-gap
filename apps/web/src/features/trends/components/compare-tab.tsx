@@ -1,5 +1,5 @@
 import React from "react";
-import { Users, AlertTriangle, TrendingUp, BarChart2, Award, Zap, LineChart as ChartIcon, Search, FileText, X, Filter, Sparkles } from "lucide-react";
+import { Users, AlertTriangle, TrendingUp, BarChart2, Award, Zap, LineChart as ChartIcon, Search, X, Filter, Sparkles } from "lucide-react";
 import { Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis, Legend } from "recharts";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -15,7 +15,7 @@ import { useI18n } from "@/i18n";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { aggregatePpTop10, averageCitations, formatPercent, hasCitationTotals, hasPpTop10, sumCitations, WORLD_AVERAGE_PP_TOP10 } from "../trend-impact";
 import { DataSourceBadge } from "./trend-data-source";
-import { buildTrendScopedUrl } from "../trend-navigation";
+import { buildTrendScopedUrl, getTopicTrendTarget } from "../trend-navigation";
 import { TrendIntro, TrendVerdictBadge, formatRelativeChange, verdictLabel } from "./trend-verdict-badge";
 
 import type { TrendTabId as DatasetTrendTab } from "../../../pages/trends.url";
@@ -964,19 +964,15 @@ export function CompareTab({
                               <TooltipTrigger asChild>
                                 <button
                                   type="button"
-                                  onClick={() => navigate(buildScopedUrl("/reports", {
-                                    create: "true",
-                                    topic: t.topic,
-                                    query: `Analyze research trends, research gaps, and future directions within ${t.topic}.`,
-                                  }))}
-                                  aria-label={`Generate scoped report for topic ${t.topic}`}
+                                  onClick={() => navigate(getTopicTrendTarget(t.topic, undefined, { yearFrom, yearTo }))}
+                                  aria-label={`${tr("Open topic page")}: ${t.topic}`}
                                   className="p-2 bg-surface-2 border border-border text-muted-foreground hover:text-primary dark:hover:text-primary hover:bg-primary/15 dark:hover:bg-primary/15 rounded-xl transition-all shadow-sm active:scale-90 shrink-0"
                                 >
-                                  <FileText className="w-4 h-4" />
+                                  <BarChart2 className="w-4 h-4" />
                                 </button>
                               </TooltipTrigger>
                               <TooltipContent className="text-xs bg-popover text-popover-foreground border shadow-sm">
-                                Generate scoped report for "{t.topic}"
+                                {tr("Open topic page")}: {t.topic}
                               </TooltipContent>
                             </Tooltip>
 

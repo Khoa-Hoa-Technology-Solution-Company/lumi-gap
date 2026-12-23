@@ -1303,7 +1303,7 @@ export const pt: Record<keyof typeof en, string> = {
   "Scope may be too narrow.": "O escopo pode ser muito restrito.",
   "Scope Warnings": "Avisos de escopo",
   "Scope:": "Escopo:",
-  "Scoped actions unlock after counts refresh, so Search, Compare, and Report use the latest filters.": "As ações com escopo são desbloqueadas após a atualização das contagens, portanto, Pesquisa, Comparação e Relatório usam os filtros mais recentes.",
+  "Scoped actions unlock after counts refresh, so Search and Compare use the latest filters.": "As ações com escopo são desbloqueadas após a atualização das contagens, portanto, Pesquisa e Comparação usam os filtros mais recentes.",
   "Scoped from Trends.": "Escopo de Tendências.",
   "Scoped Search Active": "Pesquisa com escopo ativo",
   "scoped topic candidates": "candidatos a tópicos com escopo definido",
