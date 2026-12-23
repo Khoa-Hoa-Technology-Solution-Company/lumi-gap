@@ -93,6 +93,7 @@ vi.mock("../api/academic-profile.api", () => ({
   },
 }));
 vi.mock("../hooks/use-academic-profile", () => ({
+  useAcademicAvatar: (url?: string) => url ?? null,
   useDecideAcademicVerification: () => ({ mutateAsync: mocks.decide, isPending: false }),
   useRevokeAcademicVerification: () => ({ mutateAsync: mocks.revoke, isPending: false }),
   useAcademicVerificationEvidenceFile: () => ({ mutateAsync: mocks.download, isPending: false }),

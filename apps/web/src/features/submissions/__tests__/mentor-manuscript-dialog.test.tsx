@@ -111,11 +111,16 @@ it("collects explicit responses for mandatory items, keeps SUGGESTION optional, 
     }],
   });
   await render("manuscript");
-  await vi.waitFor(() => expect(document.body.textContent).toContain("Clarify the comparison group"));
+  await vi.waitFor(async () => {
+    await act(async () => undefined);
+    const status = document.querySelector('footer [role="status"]');
+    expect(status?.textContent).toContain("Chưa thể gửi:");
+    expect(status?.textContent).toContain("yêu cầu chỉnh sửa bắt buộc chưa có phản hồi.");
+  });
+  expect(document.body.textContent).toContain("Clarify the comparison group");
   expect(document.body.textContent).toContain("Các trường có dấu");
   expect(document.body.textContent).toContain("Không bắt buộc");
   expect(button("Send for mentor feedback").disabled).toBe(true);
-  expect(document.body.textContent).toContain("Chưa thể gửi:");
   await act(async () => {
     const response = document.getElementById("revision-response-item-req") as HTMLTextAreaElement;
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(response, "The comparison group is now described.");
@@ -200,6 +205,7 @@ it("automatically previews the updated section in the existing revision request"
     await act(async () => undefined);
     expect(api.previewMentorArtifact).toHaveBeenCalledWith(expect.objectContaining({ reviewScope: { mode: "EXCERPT", sections } }));
     expect(document.body.textContent).toContain("Selected sections only");
+    expect(document.querySelector("#revision-response-item-req")).not.toBeNull();
   });
   expect(api.compile).not.toHaveBeenCalled();
   expect(submitButton().disabled).toBe(true);

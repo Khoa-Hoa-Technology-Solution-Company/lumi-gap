@@ -41,7 +41,7 @@ afterEach(async () => { await act(async () => root.unmount()); client.clear(); c
 it("shows the shared library without turning historical labels into new decisions", async () => {
   const add = vi.fn(); await render(<CollaborativeLibrary projectId="p" readOnly={false} onAdd={add} />);
   expect(container.querySelectorAll("article")).toHaveLength(2); expect(container.querySelector("script")).toBeNull();
-  expect(container.textContent).toContain("chưa được coi là kết quả mới"); expect(container.querySelectorAll('[data-state="NOT_REVIEWED"]')).toHaveLength(2);
+  expect(container.textContent).toContain("phân loại cũ không được tính là đánh giá hoặc quyết định chọn mới"); expect(container.querySelectorAll('[data-state="NOT_REVIEWED"]')).toHaveLength(2);
   await click("Thêm bài báo"); expect(add).toHaveBeenCalledOnce();
 });
 it("allows an optional exclusion note and preserves the draft/idempotency key after failure", async () => {
@@ -71,7 +71,7 @@ it("submits only the current user's expected revision and retains drafts if acce
 it("creates an exact draft set without invoking AI and exposes official mode only to the owner", async () => {
   await render(<CollaborativeLibrary projectId="p" readOnly={false} />);
   const checks = container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'); await act(async () => { checks[0]!.click(); checks[1]!.click(); });
-  await click("Tạo bộ bài phân tích"); expect(container.textContent).toContain("Chưa chạy AI");
+  await click("Đưa vào phân tích"); expect(container.textContent).toContain("Chưa chạy AI");
   expect(container.querySelector('option[value="OFFICIAL"]')).not.toBeNull();
   mocks.createSet.mockRejectedValue(new Error("Network failed"));
   await input(container.querySelector('[role="dialog"] input')!, "Methods comparison"); await click("Lưu bộ bài & mở phân tích");
@@ -113,7 +113,7 @@ it("records actual question IDs and requires full-text context without imposing 
 it("navigates between papers without returning to the list and keeps reviewer filters on the server", async () => {
   mocks.board.mockResolvedValue({ ...board, filters: { ...board.filters, reviewers: [{ id: "reviewer", name: "Peer reviewer" }] } });
   await render(<CollaborativeLibrary projectId="p" readOnly={false} />);
-  await click("Source one <script>unsafe()</script>");
+  await click(board.items[0]!.title);
   expect(container.querySelector('[aria-label="Chuyển bài báo"]')?.textContent).toContain("1 / 2 bài");
   await click("Bài tiếp");
   expect(container.querySelector('[aria-label="Chuyển bài báo"]')?.textContent).toContain("2 / 2 bài");
@@ -129,7 +129,7 @@ it("navigates between papers without returning to the list and keeps reviewer fi
 
 it("keeps the current paper when the researcher declines to discard a pending assessment", async () => {
   await render(<><CollaborativeLibrary projectId="p" readOnly={false} /><LibraryAssessment projectId="p" paperId="draft" round={null} settings={settings} readOnly={false} /></>);
-  await click("Source one <script>unsafe()</script>");
+  await click(board.items[0]!.title);
   await act(async () => container.querySelector<HTMLInputElement>('input[type="radio"]')!.click());
   mocks.confirm.mockResolvedValue(false);
   await click("Bài tiếp");

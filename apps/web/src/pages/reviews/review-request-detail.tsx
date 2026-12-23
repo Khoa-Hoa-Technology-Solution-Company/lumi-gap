@@ -1,4 +1,5 @@
 import { MentorReviewFollowUp } from "@/features/reviews/components/mentor-review-follow-up";
+import { RevisionResponseText } from "@/features/reviews/components/revision-response-text";
 import { useReviewPageNavigation } from "@/features/reviews/hooks/use-review-page-navigation";
 import { isMentorReviewReady } from "@/features/reviews/mentor-follow-up-helpers";
 import { resolveManuscriptDestination } from "@/features/projects/utils/mentor-workspace-navigation";
@@ -30,7 +31,7 @@ import { isLumiGapSystemRubric, localizeSystemCriterion } from "@/features/revie
 import { formatSubmissionTypeLabel } from "@/features/submissions/submission-review-status";
 import { useI18n } from "@/i18n";
 import { useAuthStore } from "@/stores/auth-store";
-import type { FeedbackItemPriority } from "@trend/shared-types";
+import { feedbackRequiresAction, type FeedbackItemPriority } from "@trend/shared-types";
 
 const SEVERITY_SORT: Record<FeedbackItemPriority, number> = {
   MAJOR: 0,
@@ -276,9 +277,9 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
   async function resubmit() {
     if (!detail) return;
     if (!selectedVersion) return toast.error("Vui lòng chọn phiên bản bản thảo đã chỉnh sửa");
-    const requiredOpen = openItems.filter((item) => item.priority !== "SUGGESTION");
+    const requiredOpen = openItems.filter(feedbackRequiresAction);
     if (requiredOpen.some((item) => !responses[item.id]?.trim())) {
-      return toast.error("Vui lòng phản hồi đầy đủ các mục chỉnh sửa lớn và chỉnh sửa nhỏ");
+      return toast.error("Vui lòng phản hồi đầy đủ các mục cần xử lý");
     }
     try {
       await actions.resubmit.mutateAsync({
@@ -286,7 +287,7 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
         input: {
           revisionId: selectedVersion,
           responses: openItems
-            .filter((item) => item.priority !== "SUGGESTION" || Boolean(responses[item.id]?.trim()))
+            .filter((item) => feedbackRequiresAction(item) || Boolean(responses[item.id]?.trim()))
             .map((item) => ({ revisionItemId: item.id, responseText: (responses[item.id] ?? "").trim() })),
         },
       });
@@ -642,7 +643,7 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
                                     .map((response) => (
                                       <p key={response.submissionRevisionId} className="rounded bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
                                         <span className="font-medium text-foreground">Phản hồi của nhóm: </span>
-                                        {response.responseText}
+                                        <RevisionResponseText text={response.responseText} />
                                       </p>
                                     ))}
                                 </li>
@@ -765,7 +766,7 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
               {openItems.map((item, idx) => {
                 const sev = severityDisplay(item.priority);
                 const SevIcon = sev.Icon;
-                const isOptional = item.priority === "SUGGESTION";
+                const isOptional = !feedbackRequiresAction(item);
                 const fieldId = `request-revision-response-${item.id}`;
                 return (
                   <div key={item.id} className="space-y-2.5 p-4">

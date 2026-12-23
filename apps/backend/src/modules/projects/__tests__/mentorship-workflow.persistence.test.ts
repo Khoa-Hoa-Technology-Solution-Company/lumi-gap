@@ -110,23 +110,23 @@ describe.skipIf(!enabled).sequential("complete mentorship consent, access and de
     expect((await service.mentors(project, owner, { q: prefix })).items.some(m => m._id === mentor)).toBe(true);
     await invite();
   });
-  it("owner saves mentor needs with discovery closed and configured fields drive ranking instead of the original project field", async () => {
+  it("owner saves mentor needs with discovery closed and manual search explains the configured matches", async () => {
     await db.academicProfile.update({ where: { userId: mentor }, data: { expertiseAreas: ["Bioinformatics"] } });
     const initial = await service.settings(project, owner);
     const input = { discovery: "CLOSED" as const, summary: "We compare methods for analyzing biological research data.", researchAreas: ["Bioinformatics"], expertise: ["Study design"], mentoringNeeds: "Weekly feedback on evaluation methods", expectedVersion: initial.version };
     const saved = await service.settings(project, owner, input);
     expect(saved).toMatchObject({ discovery: "CLOSED", summary: input.summary, researchAreas: input.researchAreas, expertise: input.expertise, mentoringNeeds: input.mentoringNeeds, version: initial.version + 1 });
-    const ranked = await service.mentors(project, owner, { q: prefix });
-    expect(ranked.items[0]._id).toBe(mentor);
-    expect(ranked.items[0].matchedTerms).toEqual(["Bioinformatics"]);
+    const search = await service.mentors(project, owner, { q: prefix });
+    expect(search.items.find(item => item._id === mentor)?.matchedTerms).toEqual(["Bioinformatics"]);
     expect((await db.project.findUniqueOrThrow({ where: { id: project } })).visibility).toBe("PRIVATE");
     expect((await service.discovery(second, { q: prefix })).items).toEqual([]);
     await expect(service.settings(project, member, input)).rejects.toMatchObject({ statusCode: 403 });
     await expect(service.settings(project, owner, input)).rejects.toMatchObject({ statusCode: 409 });
     await service.settings(project, owner, { ...input, researchAreas: ["Software Engineering"], expectedVersion: saved.version });
     const updated = await service.mentors(project, member, { q: prefix });
-    expect(updated.items[0]._id).toBe(second);
-    expect(updated.items[0].matchedTerms).toEqual(["Software Engineering"]);
+    expect(updated.items.map(item => item._id)).toEqual(search.items.map(item => item._id));
+    expect(updated.items.find(item => item._id === second)?.matchedTerms).toEqual(["Software Engineering"]);
+    expect(updated.items.find(item => item._id === mentor)?.matchedTerms).not.toContain("Bioinformatics");
   });
   it("invitation includes saved project details and previews exactly the sender fields visible to the lecturer", async () => {
     const saved = await service.settings(project, owner, { discovery: "CLOSED", summary: "A safe introduction to our research project", researchAreas: ["Software Engineering"], expertise: ["LLM Evaluation"], mentoringNeeds: "Help evaluate results and discuss study design" });
@@ -201,9 +201,9 @@ describe.skipIf(!enabled).sequential("complete mentorship consent, access and de
     const settings = await seeking();
     expect(settings.mentoringNeeds).toContain("experimental design");
     const found = await service.discovery(mentor, { q: prefix, area: "Software Engineering" });
-    expect(found.items[0]).toMatchObject({ researchAreas: ["Software Engineering"], summary: "We seek guidance on study design", mentoringNeeds: "Help with experimental design and evaluation" });
+    expect(found.items[0]).toMatchObject({ researchAreas: ["Software Engineering"], summary: "We seek guidance on study design", mentoringNeeds: "Help with experimental design and evaluation", supportTypes: [] });
     expect(found.items[0]?.relatedTopics).toEqual(["Software Engineering", "LLM Evaluation"]);
-    expect(Object.keys(found.items[0]).sort()).toEqual(["availableRoles", "discovery", "expertise", "id", "mentoringNeeds", "methodologies", "relatedTopics", "researchAreas", "researchField", "sharedProfileCount", "stage", "summary", "teamMemberCount", "title"].sort());
+    expect(Object.keys(found.items[0]).sort()).toEqual(["availableRoles", "discovery", "expertise", "id", "mentoringNeeds", "methodologies", "relatedTopics", "researchAreas", "researchField", "sharedProfileCount", "stage", "summary", "supportTypes", "teamMemberCount", "title"].sort());
     expect(JSON.stringify(found)).not.toMatch(/PRIVATE-|UNAPPROVED|version|ownerId|visibility|papers|manuscripts|discussions/);
     expect((await service.discovery(mentor, { q: "PRIVATE-FIELD" })).items).toEqual([]);
     expect((await service.discovery(mentor, { area: "PRIVATE-AREA" })).items).toEqual([]);

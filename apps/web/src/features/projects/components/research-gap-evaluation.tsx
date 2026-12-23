@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Check, ChevronRight } from "lucide-react";
-import { isAxiosError } from "axios";
 import { Link } from "react-router-dom";
 import type { GapAssessment, ProjectEvidence, QuestionFacets } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
@@ -9,7 +8,7 @@ import { FacetInputs } from "@/features/gap-closure/components/facet-inputs";
 import { useI18n } from "@/i18n";
 import { researchApi } from "../api/project-research.api";
 import { workspaceApi } from "../api/workspace.api";
-import { useResearchCommand, useResearchResource } from "../hooks/use-project-research";
+import { isVersionConflict, useResearchCommand, useResearchResource } from "../hooks/use-project-research";
 import { WorkspaceError, WorkspaceLoading, useUnsavedWorkspace } from "./workspace-common";
 import "../project-research.css";
 import { useGapAnalysisStatus } from "@/features/gaps/hooks/use-gaps";
@@ -17,9 +16,6 @@ import { DiscoveryResults } from "./project-gap-discovery";
 import { FeasibilityPanel, VerdictBadge } from "./feasibility-panel";
 import { MentorGapSharing } from "./mentor-gap-sharing";
 
-function isVersionConflict(error: unknown) {
-  return isAxiosError(error) && error.response?.status === 409;
-}
 export const assessmentLabels = { PROPOSED: "Proposed candidate", IN_REVIEW: "Under team review", NEEDS_MORE_EVIDENCE: "Needs more evidence", TEAM_SUPPORTED: "Team supported", REJECTED: "Rejected by team" } as const;
 type GapDrawerTab = "overview" | "actions" | "history";
 const DRAWER_TABS: Array<[GapDrawerTab, string]> = [["overview", "Overview"], ["actions", "Evaluate"], ["history", "Discussion & history"]];
@@ -151,7 +147,7 @@ export function ResearchGapEvaluation({ projectId, gapId, mentor = false, layout
       setDraftPlanVersion(null);
       setClientKey(crypto.randomUUID());
     } catch (error) {
-      if (isAxiosError(error) && error.response?.status === 409) {
+      if (isVersionConflict(error)) {
         void Promise.all([view.refetch(), plan.refetch()]);
       }
     }

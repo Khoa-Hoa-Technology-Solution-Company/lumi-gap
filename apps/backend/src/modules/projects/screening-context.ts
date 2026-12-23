@@ -634,7 +634,14 @@ export async function revokeAdvancedScreeningAssignments(tx: WorkspaceDb, projec
   const affectedRoundIds = new Set([...unfinished.map(a => a.roundId), ...finalizerRounds.map(r => r.id)]);
   if (affectedRoundIds.size > 0 || settings) {
     const project = await tx.project.findUniqueOrThrow({ where: { id: projectId } });
-    const context: WorkspaceContext = { tx, project, actorId, role: project.ownerId === actorId ? "OWNER" : "MEMBER" };
+    // Member departure already holds the project row lock in this transaction.
+    const context: WorkspaceContext = {
+      tx,
+      project,
+      actorId,
+      role: project.ownerId === actorId ? "OWNER" : "MEMBER",
+      inTransaction: true,
+    };
     for (const roundId of affectedRoundIds) {
       const round = await tx.screeningRound.findUniqueOrThrow({ where: { id: roundId } });
       if (round.active && !["INCLUDED", "EXCLUDED", "BACKGROUND"].includes(round.status)) await recomputeScreening(context, round);

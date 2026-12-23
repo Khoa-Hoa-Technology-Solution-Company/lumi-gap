@@ -89,7 +89,7 @@ describe("PublicProjectView", () => {
     } }, true);
     expect(container.querySelector('aside a[href="/u/ngoc?tab=portfolio"]')?.textContent).toContain("Project mentor");
     expect(container.querySelector('aside a[href="/u/thanh"]')?.textContent).toContain("Project owner");
-    expect(container.textContent).toContain("Only people who shared their profiles");
+    expect(container.textContent).toContain("2 other contributors chose to remain hidden or keep their personal profile private.");
     expect(container.textContent).not.toContain("Internal description");
   });
 

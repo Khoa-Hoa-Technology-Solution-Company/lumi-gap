@@ -1,4 +1,4 @@
-import { researchWorkspaceUpdatesEn } from "./research-workspace-updates";
+import { researchWorkspaceUpdatesEn, supplementalResearchWorkspaceEn } from "./research-workspace-updates";
 import { mentorWorkspaceUpdatesEn } from "./mentor-workspace-updates";
 import { portfolioCoverageEn } from "./portfolio-coverage";
 import { authIdentityEn } from "./auth-identity";
@@ -72,6 +72,7 @@ import { settingsRedesignEn } from "./settings-redesign";
 
 // Preserve inferred translation keys without serializing every text as a literal type.
 export const en = {
+  ...supplementalResearchWorkspaceEn,
   "Maximum active review workload reached": "Maximum active review workload reached",
   "Enable Available for Review before accepting opportunities": "Enable Available for Review before accepting opportunities",
   "Your reviewer availability is temporarily paused": "Your reviewer availability is temporarily paused",
