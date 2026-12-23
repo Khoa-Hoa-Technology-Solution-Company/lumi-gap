@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keywordShifts, risingShifts, splitPeriods } from "../trend.keywords.js";
+import { groupedKeywordShifts, keywordShifts, risingShifts, splitPeriods, type KeywordCountGroup } from "../trend.keywords.js";
 import { benjaminiHochberg } from "../trend.statistics.js";
 
 describe("splitPeriods", () => {
@@ -44,6 +44,31 @@ describe("keywordShifts", () => {
     // +900% from 1 → 10 papers against +50% from 200 → 300: the raw growth favours the first, the test the second.
     const [tiny, solid] = keywordShifts([{ term: "tiny", papersA: 1, papersB: 10 }, { term: "solid", papersA: 200, papersB: 300 }], 1000, 1000);
     expect(solid!.z).toBeGreaterThan(tiny!.z);
+  });
+});
+
+describe("groupedKeywordShifts", () => {
+  it("gives every keyword the same result as testing them one by one", () => {
+    // Many keywords share the same small counts, a few stand out: the shape of a real corpus.
+    const rows = Array.from({ length: 3000 }, (_, i) => ({ term: `k${i}`, papersA: (i * 7) % 5, papersB: (i * 11) % 9 }))
+      .concat([{ term: "llm", papersA: 10, papersB: 300 }, { term: "svm", papersA: 200, papersB: 50 }, { term: "mirror", papersA: 300, papersB: 10 }]);
+    const groups = new Map<string, KeywordCountGroup>();
+    for (const { term, papersA, papersB } of rows) {
+      const group = groups.get(`${papersA}|${papersB}`) ?? { papersA, papersB, size: 0, terms: [] };
+      group.size += 1;
+      group.terms.push(term);
+      groups.set(`${papersA}|${papersB}`, group);
+    }
+    const byTerm = <T extends { term: string }>(shifts: T[]) => [...shifts].sort((a, b) => a.term.localeCompare(b.term));
+    expect(byTerm(groupedKeywordShifts([...groups.values()], 1000, 1200))).toEqual(byTerm(keywordShifts(rows, 1000, 1200)));
+  });
+
+  it("corrects for the keywords that are not named", () => {
+    const named = { papersA: 10, papersB: 30, terms: ["a"] };
+    const [alone] = groupedKeywordShifts([{ ...named, size: 1 }], 1000, 1000);
+    const [among] = groupedKeywordShifts([{ ...named, size: 1 }, { papersA: 5, papersB: 5, size: 99, terms: [] }], 1000, 1000);
+    expect(among!.pValue).toBe(alone!.pValue);
+    expect(among!.qValue).toBeCloseTo(alone!.pValue * 100, 12);
   });
 });
 

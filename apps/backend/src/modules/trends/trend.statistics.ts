@@ -155,6 +155,24 @@ export function benjaminiHochberg(pValues: Array<number | null>): Array<number |
   return out;
 }
 
+/**
+ * benjaminiHochberg for tests that share a p-value: each row stands for `size` identical tests. Returns the q-value
+ * every test of the row would get from benjaminiHochberg over the expanded list, without building that list.
+ */
+export function benjaminiHochbergGrouped(rows: Array<{ pValue: number; size: number }>): number[] {
+  const order = rows.map((row, index) => ({ ...row, index })).sort((a, b) => a.pValue - b.pValue);
+  const m = rows.reduce((total, row) => total + row.size, 0);
+  const out = rows.map(() => 1);
+  let running = 1;
+  let rank = m; // the rank of the last test in the current row
+  for (const row of order.reverse()) {
+    running = Math.min(running, (m * row.pValue) / rank);
+    out[row.index] = clampProbability(running);
+    rank -= row.size;
+  }
+  return out;
+}
+
 export interface LogOddsRatioResult {
   /** log[(a·d)/(b·c)] with 0.5 added to every cell. */
   logOddsRatio: number;
