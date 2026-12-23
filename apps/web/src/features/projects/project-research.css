@@ -199,16 +199,14 @@
 .research-subviews { justify-self:start; margin-bottom:0; flex-wrap:wrap; }
 
 /* ---- Unified gap list ---- */
-.gap-list { max-width:64rem; display:grid; gap:12px; padding-top:.5rem; }
+.gap-list { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; padding-top:.5rem; }
 .gap-list-header { display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; }
-.gap-list-header h3 { font-size:1.2rem; font-weight:700; letter-spacing:-.015em; }
+.gap-list-header h3 { display:flex; align-items:center; gap:.5rem; font-size:1.2rem; font-weight:700; letter-spacing:-.015em; }
 .gap-list-count { display:inline-grid; place-items:center; min-width:1.6rem; height:1.4rem; padding:0 .4rem; border-radius:999px; font-size:.75rem; font-weight:600; background:hsl(var(--muted)); color:hsl(var(--muted-foreground)); }
 .gap-list-filters { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
 .gap-list-filters .research-views { margin-bottom:0; flex-wrap:wrap; }
 .gap-list-assessment select { border:1px solid hsl(var(--border)); background:hsl(var(--background)); color:hsl(var(--foreground)); border-radius:7px; padding:.35rem .6rem; font-size:.8125rem; min-height:2.1rem; }
 .gap-list-proposal { border:1px solid hsl(var(--border)); border-radius:12px; padding:1rem 1.25rem; background:hsl(var(--card)); }
-.gap-list .gap-discovery-candidates { padding-top:0; }
-.gap-new-badge { background:hsl(var(--primary) / .12); color:hsl(var(--primary)); }
 
 /* ---- Gap drawer: progress, next step, tabs ---- */
 .gap-progress { margin:1rem 0 .75rem; padding:12px 14px; border:1px solid hsl(var(--border)); border-radius:12px; background:hsl(var(--muted) / .35); display:grid; gap:10px; }

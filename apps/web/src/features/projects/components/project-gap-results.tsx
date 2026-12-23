@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowUpRight, Compass, FileText, HelpCircle, Loader2, Plus, Sparkles } from "lucide-react";
+import { ChevronRight, Loader2, Plus, Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { ResearchGapItem } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
@@ -8,109 +8,70 @@ import { assessmentLabels } from "./research-gap-evaluation";
 import { ResearchGapProposal } from "./research-gap-proposal";
 import { GAP_SOURCE_FILTERS, type GapAssessmentFilter, type GapSourceFilter } from "./gap-list-filters";
 
+/** One compact row per candidate; the claim, evidence and evaluation steps are in the drawer it opens. */
 export function ProjectGapResults({
   gaps,
   onOpen,
-  heading,
   highlightAnalysisId,
 }: {
-  projectId: string;
   gaps: ResearchGapItem[];
   onOpen: (gap: ResearchGapItem) => void;
-  /** Replaces the AI-results heading, e.g. for candidates written by the team. */
-  heading?: { title: string; description: string } | null;
-  /** Candidates of this analysis get a "new" badge (the run that just finished). */
+  /** Candidates of this analysis get a "new" badge when they are listed next to other candidates. */
   highlightAnalysisId?: string;
 }) {
   const { t, language } = useI18n();
   if (!gaps.length) return null;
+  const mixed = gaps.some((gap) => gap.analysisId !== highlightAnalysisId);
 
   return (
-    <section className="gap-discovery-candidates" data-no-i18n aria-label={heading?.title ?? t("Research directions")}>
-      {heading !== null && <div className="gap-candidates-header">
-        <div className="flex items-center gap-2">
-          <Compass className="h-5 w-5 text-primary" />
-          <h3>{heading?.title ?? t("Research directions")}</h3>
-        </div>
-        <p className="research-help">
-          {heading?.description ?? t("Research directions to review, grounded in your selected papers.")}
-        </p>
-      </div>}
-
+    <>
       {gaps.some((gap) => gap.origin !== "HUMAN" && !gap.suggestedResearchQuestion) && (
-        <p className="gap-discovery-legacy">
+        <p className="research-help">
           {t("These earlier results are saved. Analyze again to get source-linked research questions.")}
         </p>
       )}
-
-      <div className="gap-discovery-directions">
+      <ul className="gap-rows">
         {gaps.map((gap) => (
-          <article key={gap.id} className="gap-discovery-direction">
-            <div className="gap-discovery-direction-meta">
-              {highlightAnalysisId && gap.analysisId === highlightAnalysisId && <span className="gap-origin-badge gap-new-badge">{t("New")}</span>}
-              {gap.analysisMode === "DRAFT" && <span className="gap-origin-badge">Nháp · kết quả sơ bộ</span>}
-              <span className="gap-origin-badge">
-                {gap.origin === "AI_ASSISTED" ? <Sparkles className="h-3 w-3 text-primary" aria-hidden="true" /> : null}
-                {gap.importedFrom ? (language === "vi" ? "Ý tưởng đã nhập · cần rà soát" : "Imported opportunity · needs review") : t(gap.origin === "HUMAN" ? "Human proposal" : "AI-suggested candidate")}
-              </span>
-              <span className="gap-status-pill" data-status={gap.assessmentStatus ?? "PROPOSED"}>
-                {t(assessmentLabels[gap.assessmentStatus ?? "PROPOSED"])}
-              </span>
-            </div>
-
-            <h4>
-              <button type="button" onClick={() => onOpen(gap)}>
-                <span>{gap.title}</span>
-                <ArrowUpRight size={17} aria-hidden="true" />
-              </button>
-            </h4>
-
-            {gap.suggestedResearchQuestion ? (
-              <div className="gap-question-callout">
-                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary mb-1">
-                  <HelpCircle size={14} />
-                  <span>{t("Suggested research question")}</span>
-                </div>
-                <p className="gap-discovery-question">{gap.suggestedResearchQuestion}</p>
+          <li key={gap.id} className="gap-row">
+            <div className="gap-row-main">
+              <h4>
+                <button type="button" onClick={() => onOpen(gap)}>{gap.title}</button>
+              </h4>
+              <p className="gap-row-question">{gap.suggestedResearchQuestion || gap.description}</p>
+              <div className="gap-row-meta">
+                {mixed && highlightAnalysisId && gap.analysisId === highlightAnalysisId && <span className="gap-new-badge">{t("New result")}</span>}
+                {gap.analysisMode === "DRAFT" && <span>Nháp · kết quả sơ bộ</span>}
+                <span>
+                  {gap.origin === "AI_ASSISTED" && <Sparkles size={13} aria-hidden="true" />}
+                  {gap.importedFrom ? (language === "vi" ? "Ý tưởng đã nhập · cần rà soát" : "Imported opportunity · needs review") : t(gap.origin === "HUMAN" ? "Human proposal" : "AI-suggested candidate")}
+                </span>
+                <span>{t("{{count}} supporting papers", { count: gap.supportingPapers.length })}</span>
+                {(gap.observedLimitation || gap.rationale || gap.supportingPapers.length > 0) && (
+                  <details className="gap-row-details">
+                    <summary>{t("Why explore this?")}</summary>
+                    <p>{gap.observedLimitation || gap.rationale}</p>
+                    {gap.supportingPapers.length > 0 && (
+                      <>
+                        <strong>{gap.importedFrom ? (language === "vi" ? "Tài liệu tham chiếu từ ý tưởng gốc" : "Original opportunity references") : t("Supporting papers")}</strong>
+                        <ul>
+                          {gap.supportingPapers.map((paper) => (
+                            <li key={paper.id}><Link to={`/papers/${encodeURIComponent(paper.id)}`}>{paper.title}</Link></li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
+                  </details>
+                )}
               </div>
-            ) : (
-              <p className="gap-card-desc">{gap.description}</p>
-            )}
-
-            {(gap.observedLimitation || gap.rationale) && (
-              <div className="gap-rationale-box">
-                <Compass size={14} className="shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
-                <p className="gap-discovery-rationale">
-                  <strong>{t("Why explore this?")}</strong> {gap.observedLimitation || gap.rationale}
-                </p>
-              </div>
-            )}
-
-            <div className="gap-discovery-direction-sources">
-              <span className="gap-sources-label">
-                <FileText size={14} aria-hidden="true" />
-                {gap.importedFrom ? (language === "vi" ? "Tài liệu tham chiếu từ ý tưởng gốc" : "Original opportunity references") : t("{{count}} supporting papers", { count: gap.supportingPapers.length })}
-              </span>
-              {gap.supportingPapers.map((paper) => (
-                <Link
-                  key={paper.id}
-                  title={paper.title}
-                  to={`/papers/${encodeURIComponent(paper.id)}`}
-                >
-                  {paper.title}
-                </Link>
-              ))}
             </div>
-
-            <div className="gap-card-action">
-              <button className="gap-discovery-review" type="button" onClick={() => onOpen(gap)}>
-                {t("Review evidence")} <ArrowUpRight size={14} aria-hidden="true" />
-              </button>
-            </div>
-          </article>
+            <span className="gap-status-pill" data-status={gap.assessmentStatus ?? "PROPOSED"}>
+              {t(assessmentLabels[gap.assessmentStatus ?? "PROPOSED"])}
+            </span>
+            <ChevronRight className="gap-row-chevron" size={18} aria-hidden="true" />
+          </li>
         ))}
-      </div>
-    </section>
+      </ul>
+    </>
   );
 }
 
@@ -136,6 +97,7 @@ export function ProjectGapList({
   onRetry,
   readOnly,
   topic,
+  onShowAll,
 }: {
   projectId: string;
   gaps: ResearchGapItem[];
@@ -154,6 +116,8 @@ export function ProjectGapList({
   onRetry: () => void;
   readOnly: boolean;
   topic: string;
+  /** Set when the list holds the candidates of one saved analysis: replaces the source filter with a way back to every candidate. */
+  onShowAll?: () => void;
 }) {
   const { t } = useI18n();
   const [proposing, setProposing] = useState(false);
@@ -162,12 +126,11 @@ export function ProjectGapList({
     <section className="gap-list" data-no-i18n aria-labelledby="gap-list-title">
       <header className="gap-list-header">
         <div>
-          <h3 id="gap-list-title" className="flex items-center gap-2">
-            <Compass className="h-5 w-5 text-primary" aria-hidden="true" />
+          <h3 id="gap-list-title">
             {t("Research gap candidates")}
-            {!loading && <span className="gap-list-count">{total}</span>}
+            {total > 0 && !loading && !error && <span className="gap-list-count">{total}</span>}
           </h3>
-          <p className="research-help">{t("Open a candidate to link evidence, record the team's assessment and derive a research question.")}</p>
+          {total > 0 && <p className="research-help">{t("Open a gap to review its evidence and decide whether the team pursues it.")}</p>}
         </div>
         {!readOnly && !proposing && (
           <Button type="button" size="sm" variant="outline" onClick={() => setProposing(true)}>
@@ -176,14 +139,14 @@ export function ProjectGapList({
         )}
       </header>
       {proposing && <div className="gap-list-proposal"><ResearchGapProposal projectId={projectId} topic={topic} onClose={() => setProposing(false)} /></div>}
-      <div className="gap-list-filters">
-        <div className="research-views" role="group" aria-label={t("Filter by source")}>
+      {(total > 0 || filtered || onShowAll) && <div className="gap-list-filters">
+        {onShowAll ? <Button type="button" size="sm" variant="ghost" onClick={onShowAll}>{t("All candidates")}</Button> : <div className="research-views" role="group" aria-label={t("Filter by source")}>
           {GAP_SOURCE_FILTERS.map(([key, label]) => (
             <button key={key} type="button" aria-pressed={source === key} aria-current={source === key ? "true" : undefined} onClick={() => onSource(key)}>
               {t(label)}
             </button>
           ))}
-        </div>
+        </div>}
         <label className="gap-list-assessment">
           <span className="sr-only">{t("Filter by team assessment")}</span>
           <select value={assessment} onChange={event => onAssessment(event.target.value as GapAssessmentFilter)} aria-label={t("Filter by team assessment")}>
@@ -191,7 +154,7 @@ export function ProjectGapList({
             {Object.entries(assessmentLabels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
           </select>
         </label>
-      </div>
+      </div>}
       {loading ? (
         <div className="py-12 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground/50" aria-label={t("Loading")} /></div>
       ) : error ? (
@@ -202,7 +165,7 @@ export function ProjectGapList({
         </div>
       ) : gaps.length ? (
         <>
-          <ProjectGapResults projectId={projectId} gaps={gaps} onOpen={onOpen} heading={null} highlightAnalysisId={highlightAnalysisId} />
+          <ProjectGapResults gaps={gaps} onOpen={onOpen} highlightAnalysisId={highlightAnalysisId} />
           {totalPages > 1 && (
             <div className="research-pagination">
               <Button variant="ghost" disabled={page === 1} onClick={() => onPage(page - 1)}>{t("Previous")}</Button>

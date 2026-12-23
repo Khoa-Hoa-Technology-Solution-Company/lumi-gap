@@ -41,7 +41,7 @@ it("shows the eligible count and keeps analysis as the primary action in the res
 });
 it("explains an empty literature scope, links Literature and disables analysis", async () => {
   mocks.discovery.mockResolvedValue({ eligibleCount: 0, minPapers: 2, maxPapers: 10, latestAnalysis: null }); mocks.library.mockResolvedValue({ ...library, items: [] });
-  await render(); expect(host.textContent).toContain("Mark at least 2 papers Relevant / Included"); expect(host.querySelector('a[href="/projects/p?tab=papers"]')).not.toBeNull(); expect(button().disabled).toBe(true);
+  await render(); expect(host.textContent).toContain("Mark at least 2 papers Relevant / Included"); expect(host.querySelector('a[href="/projects/p?tab=papers"]')).not.toBeNull(); expect(button()).toBeUndefined();
 });
 it("keeps the primary action disabled while eligibility is loading", async () => {
   let finish!: (value: unknown) => void;
@@ -54,14 +54,13 @@ it("submits only selected eligible papers into the existing analyze API", async 
   await render();
   await act(async () => host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[2]!.click()); await click();
   expect(mocks.analyze).toHaveBeenCalledTimes(1); expect(mocks.analyze).toHaveBeenCalledWith({ projectId: "p", projectDiscovery: true, topic: "Learning", evidenceMode: "selected", selectedPaperIds: ["p1", "p2"] });
-  expect(host.textContent).toContain("Analyzing source papers"); expect(host.textContent).toContain("1 / 2 papers analyzed"); expect(button("Analysis in progress").disabled).toBe(true);
+  expect(host.textContent).toContain("Analyzing source papers"); expect(host.textContent).toContain("1 / 2 papers analyzed"); expect(host.querySelector<HTMLElement>(".gap-discovery-workbench")!.hidden).toBe(true);
   expect(host.textContent).not.toContain("Inactive paper");
 });
 it("resumes team progress after reload and disables a duplicate run", async () => {
   mocks.discovery.mockResolvedValue({ eligibleCount: 3, minPapers: 2, maxPapers: 10, latestAnalysis: { ...ready, status: "analyzing", discovery: { ...result, stage: "synthesizing" } } });
-  await render(); expect(host.textContent).toContain("Comparing findings across papers"); expect(button("Analysis in progress").disabled).toBe(true); expect(mocks.analyze).not.toHaveBeenCalled();
+  await render(); expect(host.textContent).toContain("Comparing findings across papers"); expect(host.querySelector<HTMLElement>(".gap-discovery-workbench")!.hidden).toBe(true); expect(mocks.analyze).not.toHaveBeenCalled();
   const progress = host.querySelector('[aria-label="Analysis progress"]')!;
-  expect(progress.compareDocumentPosition(host.querySelector(".gap-discovery-workbench")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(progress.querySelector('[aria-current="step"]')?.textContent).toContain("Compare findings");
   expect(progress.textContent).toContain("The papers have been read.");
   expect(progress.textContent).toContain("Step 2 of 3");
@@ -86,7 +85,7 @@ it("shows the final generation step as still running even after all papers were 
   expect(host.querySelector('[aria-current="step"]')?.textContent).toContain("Identify research gaps");
   expect(host.querySelectorAll('[data-state="complete"]')).toHaveLength(2);
   expect(host.querySelector('[role="progressbar"]')).toBeNull();
-  expect(button("Analysis in progress").disabled).toBe(true);
+  expect(host.querySelector<HTMLElement>(".gap-discovery-workbench")!.hidden).toBe(true);
   expect(host.textContent).not.toContain("candidate gaps found");
 });
 
@@ -100,7 +99,7 @@ it("distinguishes a pending request from an accepted job and the previous comple
   expect(progress.textContent).not.toContain("You can leave this page.");
   expect(progress.textContent).not.toContain("2 / 2 papers analyzed");
   expect(progress.querySelectorAll('[data-state="complete"]')).toHaveLength(0);
-  expect(button("Analysis in progress").disabled).toBe(true);
+  expect(host.querySelector<HTMLElement>(".gap-discovery-workbench")!.hidden).toBe(true);
   expect(host.textContent).not.toContain("candidate gaps found");
 });
 
@@ -216,6 +215,17 @@ it("keeps a paper-loading failure visible in the document list", async () => {
 it("explains that changed selections do not change already saved results", async () => {
   mocks.discovery.mockResolvedValue({ eligibleCount: 3, minPapers: 2, maxPapers: 10, latestAnalysis: ready });
   await render(); expect(host.textContent).toContain("Based on 1 analyzed papers"); expect(host.textContent).toContain("Your current selection applies to the next analysis.");
+});
+it("reports the latest analysis once, with one way to change the papers", async () => {
+  mocks.discovery.mockResolvedValue({ eligibleCount: 3, minPapers: 2, maxPapers: 10, latestAnalysis: ready }); await render();
+  expect(host.textContent!.split("2 candidate gaps found")).toHaveLength(2);
+  expect([...host.querySelectorAll("button")].filter(item => item.textContent === "Change paper selection")).toHaveLength(1);
+});
+it("shows a failed start inside the open paper picker", async () => {
+  mocks.discovery.mockResolvedValue({ eligibleCount: 3, minPapers: 2, maxPapers: 10, latestAnalysis: ready }); mocks.analyze.mockRejectedValue(new Error("Offline"));
+  await render(); await click("Change paper selection"); await click();
+  expect(host.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain("Your selection is kept");
+  expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
 });
 it("starts with the included papers already chosen and one button to find gaps", async () => {
   await render();

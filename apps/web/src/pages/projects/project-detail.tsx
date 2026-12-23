@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, useEffect, useRef } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { Archive, ArrowLeft, Eye, Loader2, PanelLeftOpen } from "lucide-react";
+import { Archive, ArrowLeft, Eye, PanelLeftOpen } from "lucide-react";
 import type { GapAnalysisResult, ResearchGapItem } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -24,6 +24,7 @@ import { cn } from "@/utils/cn";
 import { projectAccessDenied, useMentorProjectEntry } from "@/features/projects/hooks/use-mentor-project-entry";
 import { MentorProjectWorkspace } from "@/features/projects/components/mentor-project-workspace";
 import { PublicProjectView } from "@/features/projects/components/public-project-view";
+import { gapSourceQuery, type GapAssessmentFilter, type GapSourceFilter } from "@/features/projects/components/gap-list-filters";
 import { useProjectWorkspaceShell } from "./projects-workspace";
 
 type ContentLayoutVariant = "fluid" | "wide" | "contained";
@@ -53,7 +54,7 @@ const AnalysisSetDiscovery = lazy(() => import("@/features/projects/components/a
 const GapDetailDrawer = lazy(() => import("@/features/gaps/components/gap-detail-drawer").then(m => ({ default: m.GapDetailDrawer })));
 const ProjectGapDiscovery = lazy(() => import("@/features/projects/components/project-gap-discovery").then(m => ({ default: m.ProjectGapDiscovery })));
 const ProjectResearchWorkspace = lazy(() => import("@/features/projects/components/project-research-workspace").then(m => ({ default: m.ProjectResearchWorkspace })));
-const ProjectGapResults = lazy(() => import("@/features/projects/components/project-gap-results").then(m => ({ default: m.ProjectGapResults })));
+const ProjectGapList = lazy(() => import("@/features/projects/components/project-gap-results").then(m => ({ default: m.ProjectGapList })));
 const ProjectDiscussionPanel = lazy(() => import("@/features/projects/components/project-discussion-panel").then(m => ({ default: m.ProjectDiscussionPanel })));
 const ProjectLiteratureWorkspace = lazy(() => import("@/features/projects/components/project-literature-workspace").then(m => ({ default: m.ProjectLiteratureWorkspace })));
 const ResearchLiterature = lazy(() => import("@/features/projects/components/research-literature").then(m => ({ default: m.ResearchLiterature })));
@@ -428,15 +429,19 @@ function GapsTab({
   const [latestAnalysis, setLatestAnalysis] = useState<GapAnalysisResult | null>(null);
   const { data: currentProject } = useProject(projectId);
   const readOnly = currentProject?.status === "ARCHIVED" || !currentProject?.accessRole;
-  const { data: gapsData, isLoading, isError, refetch } = useGaps({ projectId, analysisId: latestAnalysis?.id, status: "active", page, pageSize: 20, sortBy: "newest" }, latestAnalysis?.status === "ready");
+  const [source, setSource] = useState<GapSourceFilter>("all");
+  const [assessment, setAssessment] = useState<GapAssessmentFilter>("all");
+  const running = latestAnalysis?.status === "queued" || latestAnalysis?.status === "analyzing";
+  const ready = latestAnalysis?.status === "ready";
+  // One list for every candidate (AI analyses, team proposals, imported ideas); a saved paper set lists its own analysis only.
+  const { data: gapsData, isLoading, isError, refetch } = useGaps({
+    projectId, status: "active", page, pageSize: 20, sortBy: "newest",
+    ...(analysisSetId ? { analysisId: latestAnalysis?.id } : gapSourceQuery(source)),
+    ...(assessment === "all" ? {} : { assessmentStatus: assessment }),
+  }, !analysisSetId || ready);
 
   const [selectedGap, setSelectedGap] = useState<ResearchGapItem | null>(null);
-  const [importPage, setImportPage] = useState(1);
-  useEffect(() => { setSelectedGap(null); setImportPage(1); }, [projectId]);
-  const { t } = useI18n();
-  // Candidates written by the team (manually or from a literature limitation) are not part of any AI analysis.
-  const { data: teamGaps } = useGaps({ projectId, origin: "HUMAN", imported: false, status: "active", page: 1, pageSize: 50, sortBy: "newest" });
-  const { data: importedGaps, isLoading: importsLoading, isError: importsError, refetch: reloadImports } = useGaps({ projectId, imported: true, status: "active", page: importPage, pageSize: 20, sortBy: "newest" });
+  useEffect(() => { setSelectedGap(null); setSource("all"); setAssessment("all"); }, [projectId]);
   // Deep link (?gap=<id>) from research questions and limitations: open that candidate's drawer.
   const { data: linkedGap, isPlaceholderData: linkedGapPending } = useGaps({ projectId, gapId: linkedGapId ?? undefined, status: linkedGapStatus, page: 1, pageSize: 1 }, Boolean(linkedGapId));
   useEffect(() => { const gap = linkedGap?.data[0]; if (linkedGapId && gap && !linkedGapPending) setSelectedGap(gap); }, [linkedGapId, linkedGap, linkedGapPending]);
@@ -446,30 +451,44 @@ function GapsTab({
   };
 
   useEffect(() => { if (openOnInit) onOpenChange?.(false); }, [openOnInit, onOpenChange]);
-  useEffect(() => { setPage(1); }, [latestAnalysis?.id]);
+  useEffect(() => { setPage(1); }, [projectId, analysisSetId, latestAnalysis?.id, source, assessment]);
+
+  const total = gapsData?.meta?.total ?? gapsData?.data.length ?? 0;
+  // Nothing to list yet: during the first analysis only its progress is shown.
+  const showList = analysisSetId ? ready : !(running && !isLoading && !isError && total === 0 && source === "all" && assessment === "all");
 
   return (
-    <div className="space-y-4 mt-2">
-      {importsLoading ? <p role="status">Đang tải ý tưởng đã nhập…</p> : importsError ? <div role="alert"><p>Chưa tải được ý tưởng đã nhập.</p><Button variant="outline" onClick={() => void reloadImports()}>Thử lại</Button></div> : !!importedGaps?.data.length && <ProjectGapResults projectId={projectId} gaps={importedGaps.data} onOpen={setSelectedGap} heading={{ title: "Ý tưởng từ khám phá nghiên cứu", description: "Các ứng viên đã nhập, cần rà soát nguồn và bằng chứng trong dự án trước khi ghi nhận nhóm ủng hộ." }} />}
-      {importedGaps?.meta && importedGaps.meta.totalPages > 1 && <div className="research-pagination"><Button variant="ghost" disabled={importPage === 1} onClick={() => setImportPage(value => value - 1)}>{t("Previous")}</Button><span>{t("Page {{page}}", { page: importPage })}</span><Button variant="ghost" disabled={importPage >= importedGaps.meta.totalPages} onClick={() => setImportPage(value => value + 1)}>{t("Next")}</Button></div>}
+    <div className="space-y-6 mt-2">
       {analysisSetId ? <AnalysisSetDiscovery key={`${projectId}:${analysisSetId}`} projectId={projectId} setId={analysisSetId} readOnly={readOnly} onAnalysisChange={setLatestAnalysis} /> : <ProjectGapDiscovery key={projectId} projectId={projectId} defaultTopic={defaultTopic} readOnly={readOnly} onAnalysisChange={setLatestAnalysis} />}
-      {latestAnalysis?.analysisMode === "DRAFT" && latestAnalysis.status === "ready" && <p className="screening-notice" data-no-i18n>Kết quả sơ bộ từ bộ bài nháp — cần kiểm chứng trước khi sử dụng trong nghiên cứu.</p>}
-      {latestAnalysis?.status !== "ready" ? null : isLoading ? (
-        <div className="py-12 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground/50" /></div>
-      ) : isError ? (<section className="gap-discovery-results-error" role="alert" data-no-i18n><h3>{t("Could not load research directions")}</h3><p>{t("Your analysis is saved. Reload the results without starting another analysis.")}</p><Button type="button" variant="outline" onClick={() => void refetch()}>{t("Reload results")}</Button></section>) : gapsData?.data && gapsData.data.length > 0 ? (
-        <>
-          <ProjectGapResults projectId={projectId} gaps={gapsData.data} onOpen={setSelectedGap} />
-          {gapsData.meta && gapsData.meta.totalPages > 1 && <div className="research-pagination"><Button variant="ghost" disabled={page === 1} onClick={() => setPage(value => value - 1)}>{t("Previous")}</Button><span>{t("Page {{page}}", { page })}</span><Button variant="ghost" disabled={page >= gapsData.meta.totalPages} onClick={() => setPage(value => value + 1)}>{t("Next")}</Button></div>}
-        </>
-      ) : (
-        null
-      )}
-
-      {!!teamGaps?.data.length && <ProjectGapResults projectId={projectId} gaps={teamGaps.data} onOpen={setSelectedGap} heading={{ title: `Gap ứng viên do nhóm đề xuất (${teamGaps.data.length})`, description: "Gồm gap viết tay và gap chuyển từ hạn chế của tài liệu. Các gap này không thuộc lần phân tích AI nào." }} />}
+      {showList && <ProjectGapList
+        projectId={projectId}
+        gaps={gapsData?.data ?? []}
+        total={total}
+        page={page}
+        totalPages={gapsData?.meta?.totalPages ?? 1}
+        onPage={setPage}
+        source={source}
+        onSource={setSource}
+        assessment={assessment}
+        onAssessment={setAssessment}
+        onOpen={setSelectedGap}
+        highlightAnalysisId={ready ? latestAnalysis.id : undefined}
+        loading={isLoading}
+        error={isError}
+        onRetry={() => void refetch()}
+        readOnly={readOnly}
+        topic={defaultTopic ?? ""}
+        onShowAll={analysisSetId ? () => {
+          const next = new URLSearchParams(gapParams);
+          next.delete("analysisSet");
+          next.delete("analysisRun");
+          setGapParams(next);
+        } : undefined}
+      />}
 
       <GapDetailDrawer
         researchProjectId={projectId}
-        gap={importedGaps?.data.find(item => item.id === selectedGap?.id) ?? gapsData?.data.find(item => item.id === selectedGap?.id) ?? teamGaps?.data.find(item => item.id === selectedGap?.id) ?? selectedGap}
+        gap={gapsData?.data.find(item => item.id === selectedGap?.id) ?? selectedGap}
         isOpen={selectedGap !== null}
         onClose={closeGap}
         onDraftProposal={onDraftProposal}
