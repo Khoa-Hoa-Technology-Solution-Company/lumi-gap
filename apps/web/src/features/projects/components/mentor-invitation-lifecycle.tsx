@@ -1,15 +1,18 @@
 import { InvitationConversationShortcut } from "./invitation-conversation-shortcut";
 import { AvatarImage } from "@/components/ui/user-avatar";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
   MentorCapacity,
   MentorshipEmailDeliveryStatus,
   MentorshipRequest,
+  NeedScopeConfirmation,
 } from "@trend/shared-types";
 import {
   AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
   Clock3,
   Loader2,
   Mail,
@@ -492,6 +495,402 @@ export function WithdrawInvitationDialog({
               <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />
             ) : null}
             {t("supervisor.withdrawConfirm")}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function DeclineInvitationDialog({
+  item,
+  open,
+  onOpenChange,
+  onDeclined,
+}: {
+  item: MentorshipRequest | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDeclined?: (updated: MentorshipRequest) => void;
+}) {
+  const { t, language } = useI18n();
+  const isVi = language === "vi";
+  const userId = useAuthStore(s => s.user?.id);
+  const cache = useQueryClient();
+  const [note, setNote] = useState("");
+
+  const isLecturerProposal = item?.direction === "LECTURER_TO_PROJECT";
+  const projectTitle =
+    item?.dossier?.project.details?.discoveryTitle ||
+    item?.dossier?.project.title ||
+    item?.project?.discoveryTitle ||
+    item?.project?.title ||
+    (isVi ? "dự án này" : "this project");
+
+  const mutation = useMutation({
+    mutationFn: async () => {
+      if (!item || useAuthStore.getState().user?.id !== userId) {
+        throw new Error("Your account changed. Reopen the invitation before continuing.");
+      }
+      return academicSupportApi.respond(item, "decline", note.trim());
+    },
+    onSuccess: async (updated: MentorshipRequest) => {
+      if (useAuthStore.getState().user?.id !== userId) return;
+      setNote("");
+      await Promise.all(
+        ["academic-support", "mentor-workspace", "notifications", "projects", "home-research"].map(
+          group => cache.invalidateQueries({ queryKey: [group] }),
+        ),
+      );
+      toast.success(
+        isLecturerProposal
+          ? isVi
+            ? "Đã từ chối đề nghị hướng dẫn."
+            : "Mentorship proposal declined."
+          : isVi
+            ? "Đã từ chối lời mời hướng dẫn."
+            : "Mentorship invitation declined.",
+      );
+      onDeclined?.(updated);
+      onOpenChange(false);
+    },
+  });
+
+  if (!item) return null;
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={next => {
+        if (!mutation.isPending) {
+          if (!next) {
+            setNote("");
+            mutation.reset();
+          }
+          onOpenChange(next);
+        }
+      }}
+    >
+      <DialogContent className="sm:max-w-md" data-no-i18n>
+        <DialogHeader className="text-left space-y-1.5">
+          <DialogTitle className="text-base font-semibold">
+            {isLecturerProposal
+              ? isVi
+                ? "Từ chối đề nghị hướng dẫn?"
+                : "Decline mentorship proposal?"
+              : isVi
+                ? "Từ chối lời mời hướng dẫn?"
+                : "Decline mentorship invitation?"}
+          </DialogTitle>
+          <DialogDescription className="text-[13px] leading-5">
+            {isLecturerProposal
+              ? isVi
+                ? `Đề nghị hướng dẫn từ ${item.mentorUser.fullName} sẽ được đóng và giảng viên sẽ nhận thông báo. Bản ghi này vẫn được lưu trong lịch sử dự án.`
+                : `The mentorship proposal from ${item.mentorUser.fullName} will be closed and the lecturer will be notified. This record remains in project history.`
+              : isVi
+                ? `Lời mời từ nhóm "${projectTitle}" sẽ được đóng và hệ thống gửi thông báo cho nhóm. Suất mời của nhóm được giải phóng ngay, còn bản ghi này vẫn lưu trong lịch sử.`
+                : `The invitation from "${projectTitle}" will be closed and the team will be notified. Their invitation slot is released immediately while this record remains in history.`}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-2 pt-1">
+          <label
+            htmlFor="decline-invitation-note"
+            className="block text-xs font-medium text-foreground"
+          >
+            {isLecturerProposal
+              ? isVi
+                ? "Lời nhắn cho giảng viên (không bắt buộc)"
+                : "Note for the lecturer (optional)"
+              : isVi
+                ? "Lời nhắn cho nhóm nghiên cứu (không bắt buộc)"
+                : "Note for the research team (optional)"}
+          </label>
+          <textarea
+            id="decline-invitation-note"
+            rows={3}
+            maxLength={1000}
+            disabled={mutation.isPending}
+            value={note}
+            onChange={e => setNote(e.target.value)}
+            placeholder={
+              isLecturerProposal
+                ? isVi
+                  ? "Ví dụ: Nhóm đã có cố vấn phụ trách hướng này trong học kỳ hiện tại..."
+                  : "Optional note (e.g., we already have an advisor covering this area)..."
+                : isVi
+                  ? "Ví dụ: Hiện tại tôi đã kín lịch hướng dẫn trong học kỳ này..."
+                  : "Optional note (e.g., currently at mentoring capacity this term)..."
+            }
+            className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm leading-5 placeholder:text-muted-foreground/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+          {mutation.isError ? (
+            <p role="alert" className="text-xs text-destructive">
+              {t(mentorshipError(mutation.error))}
+            </p>
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap justify-end gap-2 pt-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={mutation.isPending}
+            onClick={() => onOpenChange(false)}
+          >
+            {isVi ? "Quay lại" : "Cancel"}
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            disabled={mutation.isPending}
+            onClick={() => mutation.mutate()}
+          >
+            {mutation.isPending ? (
+              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : null}
+            {isVi ? "Xác nhận từ chối" : "Confirm decline"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function AcceptInvitationDialog({
+  item,
+  open,
+  onOpenChange,
+  needConfirmations = [],
+  totalScopeTopics = 0,
+  onAccepted,
+}: {
+  item: MentorshipRequest | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  needConfirmations?: NeedScopeConfirmation[];
+  totalScopeTopics?: number;
+  onAccepted?: (updated: MentorshipRequest) => void;
+}) {
+  const { t, language } = useI18n();
+  const isVi = language === "vi";
+  const userId = useAuthStore(s => s.user?.id);
+  const cache = useQueryClient();
+  const [note, setNote] = useState("");
+  const lock = useRef(false);
+
+  const isLecturerProposal = item?.direction === "LECTURER_TO_PROJECT";
+  const projectTitle =
+    item?.dossier?.project.details?.discoveryTitle ||
+    item?.dossier?.project.title ||
+    item?.project?.discoveryTitle ||
+    item?.project?.title ||
+    (isVi ? "dự án này" : "this project");
+
+  const canSupportCount = needConfirmations.filter(c => c.response === "CAN_SUPPORT").length;
+  const needsDiscussionCount = needConfirmations.filter(c => c.response === "NEEDS_DISCUSSION").length;
+  const outsideScopeCount = needConfirmations.filter(c => c.response === "OUTSIDE_SCOPE").length;
+  const answeredCount = needConfirmations.length;
+  const unansweredCount = Math.max(0, totalScopeTopics - answeredCount);
+
+  const mutation = useMutation({
+    mutationFn: async () => {
+      if (!item || useAuthStore.getState().user?.id !== userId) {
+        throw new Error("Your account changed. Reopen the invitation before continuing.");
+      }
+      return needConfirmations.length
+        ? academicSupportApi.respond(item, "accept", note.trim(), needConfirmations)
+        : academicSupportApi.respond(item, "accept", note.trim());
+    },
+    onSuccess: async (updated: MentorshipRequest) => {
+      if (useAuthStore.getState().user?.id !== userId) return;
+      setNote("");
+      await Promise.all(
+        ["academic-support", "mentor-workspace", "notifications", "projects", "home-research"].map(
+          group => cache.invalidateQueries({ queryKey: [group] }),
+        ),
+      );
+      toast.success(
+        isLecturerProposal
+          ? isVi
+            ? "Đã chấp nhận đề nghị hướng dẫn."
+            : "Mentorship proposal accepted."
+          : isVi
+            ? "Đã xác nhận nhận hướng dẫn dự án."
+            : "Supervision accepted.",
+      );
+      onAccepted?.(updated);
+      onOpenChange(false);
+    },
+    onError: async (error: unknown) => {
+      const status = (error as { response?: { status?: number } })?.response?.status;
+      if (status === 409 && item && useAuthStore.getState().user?.id === userId) {
+        await cache.invalidateQueries({ queryKey: ["academic-support", userId, "invitation-detail", item.projectId, item.id] });
+      }
+    },
+    onSettled: () => {
+      lock.current = false;
+    },
+  });
+
+  const handleConfirm = () => {
+    if (lock.current || mutation.isPending) return;
+    lock.current = true;
+    mutation.mutate();
+  };
+
+  if (!item) return null;
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={next => {
+        if (!mutation.isPending && !lock.current) {
+          if (!next) {
+            setNote("");
+            mutation.reset();
+          }
+          onOpenChange(next);
+        }
+      }}
+    >
+      <DialogContent className="sm:max-w-md" data-no-i18n>
+        <DialogHeader className="text-left space-y-1.5">
+          <DialogTitle className="text-base font-semibold">
+            {isLecturerProposal
+              ? isVi
+                ? "Chấp nhận đề nghị hướng dẫn?"
+                : "Accept mentorship proposal?"
+              : isVi
+                ? "Xác nhận nhận hướng dẫn?"
+                : "Confirm supervision acceptance?"}
+          </DialogTitle>
+          <DialogDescription className="text-[13px] leading-5">
+            {isLecturerProposal
+              ? isVi
+                ? `${item.mentorUser.fullName} sẽ trở thành cố vấn của dự án theo phạm vi đã nêu và chính sách quyền truy cập hiện tại.`
+                : `${item.mentorUser.fullName} will join your project as a mentor under the stated support scope and access policy.`
+              : isVi
+                ? `Bạn sẽ tham gia dự án "${projectTitle}" với vai trò cố vấn, có kênh trao đổi riêng với nhóm và nhận yêu cầu góp ý bản thảo.`
+                : `You will join "${projectTitle}" as an advisor with a dedicated mentoring channel and receive feedback requests.`}
+          </DialogDescription>
+        </DialogHeader>
+
+        {!isLecturerProposal && totalScopeTopics > 0 ? (
+          answeredCount === 0 ? (
+            <div
+              role="note"
+              className="flex items-start gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2.5 text-xs leading-5 text-amber-900 dark:text-amber-200"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+              <p>
+                {isVi
+                  ? `Bạn chưa chọn mục phạm vi hỗ trợ nào (${totalScopeTopics} mục sẽ ở trạng thái chưa chốt để trao đổi sau). Nếu muốn xác nhận phạm vi ngay, hãy bấm Quay lại.`
+                  : `No support scope items selected yet (${totalScopeTopics} items will remain open for discussion). Click Cancel to select them first.`}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-1.5 rounded-lg border border-border/80 bg-muted/35 px-3 py-2.5 text-xs">
+              <div className="flex items-center gap-1.5 font-medium text-foreground">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                <span>
+                  {isVi
+                    ? `Phạm vi hỗ trợ đã chọn (${answeredCount}/${totalScopeTopics})`
+                    : `Selected support scope (${answeredCount}/${totalScopeTopics})`}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {canSupportCount > 0 ? (
+                  <span className="inline-flex items-center rounded-md bg-emerald-500/12 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                    {isVi ? `Có thể hỗ trợ: ${canSupportCount}` : `Can support: ${canSupportCount}`}
+                  </span>
+                ) : null}
+                {needsDiscussionCount > 0 ? (
+                  <span className="inline-flex items-center rounded-md bg-amber-500/12 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                    {isVi ? `Cần trao đổi: ${needsDiscussionCount}` : `Needs discussion: ${needsDiscussionCount}`}
+                  </span>
+                ) : null}
+                {outsideScopeCount > 0 ? (
+                  <span className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                    {isVi ? `Ngoài phạm vi: ${outsideScopeCount}` : `Outside scope: ${outsideScopeCount}`}
+                  </span>
+                ) : null}
+                {unansweredCount > 0 ? (
+                  <span className="inline-flex items-center rounded-md bg-muted/70 px-2 py-0.5 text-[11px] text-muted-foreground">
+                    {isVi ? `Chưa chọn: ${unansweredCount}` : `Unanswered: ${unansweredCount}`}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          )
+        ) : null}
+
+        <div className="space-y-2 pt-1">
+          <label
+            htmlFor="accept-invitation-note"
+            className="block text-xs font-medium text-foreground"
+          >
+            {isLecturerProposal
+              ? isVi
+                ? "Lời nhắn cho giảng viên (không bắt buộc)"
+                : "Note for the lecturer (optional)"
+              : isVi
+                ? "Lời nhắn chào nhóm (không bắt buộc)"
+                : "Welcome note for the team (optional)"}
+          </label>
+          <textarea
+            id="accept-invitation-note"
+            rows={2}
+            maxLength={1000}
+            disabled={mutation.isPending}
+            value={note}
+            onChange={e => setNote(e.target.value)}
+            placeholder={
+              isLecturerProposal
+                ? isVi
+                  ? "Ví dụ: Cảm ơn thầy/cô đã đồng hành cùng nhóm..."
+                  : "Optional note (e.g., thank you for mentoring our team)..."
+                : isVi
+                  ? "Ví dụ: Nhóm gửi trước đề cương chi tiết trong kênh trao đổi nhé..."
+                  : "Optional note (e.g., please share your outline in our mentoring chat)..."
+            }
+            className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm leading-5 placeholder:text-muted-foreground/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+          {mutation.isError ? (
+            <p role="alert" className="text-xs text-destructive">
+              {t(mentorshipError(mutation.error))}
+            </p>
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap justify-end gap-2 pt-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={mutation.isPending}
+            onClick={() => onOpenChange(false)}
+          >
+            {isVi ? "Quay lại" : "Cancel"}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={mutation.isPending}
+            onClick={handleConfirm}
+          >
+            {mutation.isPending ? (
+              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : null}
+            {isLecturerProposal
+              ? isVi
+                ? "Xác nhận chấp nhận"
+                : "Confirm acceptance"
+              : isVi
+                ? "Xác nhận nhận hướng dẫn"
+                : "Confirm acceptance"}
           </Button>
         </div>
       </DialogContent>

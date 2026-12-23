@@ -1,17 +1,17 @@
+import { notificationText } from "../notifications/notification-messages.js";
 import { randomUUID } from "node:crypto";
 import { screeningAgreement } from "./screening-agreement-context.js";
 import { screeningPeople } from "./screening-assignments.js";
 import type { ScreeningConsensusView, ScreeningSettings } from "@trend/shared-types";
 import type { ScreeningRound } from "../../generated/prisma/client.js";
 import { AppError } from "../../common/exceptions/app-error.js";
-import { jsonSnapshot, type WorkspaceContext } from "./workspace-access.js";
+import { jsonSnapshot, withProjectMaintenanceLock, type WorkspaceContext } from "./workspace-access.js";
 import { effectiveAssignments } from "./screening-assignments.js";
 import { closeCase } from "./screening-case-context.js";
 import { advanceScreeningStage, projectScreeningStatus, roundSettings, screeningRound } from "./screening-context.js";
 import { automaticFullTextStage } from "./screening.calculator.js";
 import { notifyScreeningParticipants } from "./screening-resolution-context.js";
 import { notificationService } from "../notifications/notification.service.js";
-import { notificationText } from "../notifications/notification-messages.js";
 
 export const consensusPending = (status: string) => ["CONSENSUS_REQUIRED", "CONSENSUS_IN_PROGRESS"].includes(status);
 export const usesTwoReviewerConsensus = (settings: unknown) =>
@@ -97,7 +97,7 @@ export async function consensusView(c: WorkspaceContext, row: ScreeningRound): P
 }
 
 export async function updateConsensusEvaluation(c: WorkspaceContext, row: ScreeningRound, input: {
-  decision: string; reason: string; expectedRevision?: number; exclusionReason?: string;
+  decision: string; reason: string; expectedRevision?: number; exclusionReason?: string; fullTextReference?: string;
 }) {
   const assignments = await effectiveAssignments(c, row.id);
   const own = assignments.find(a => a.reviewerId === c.actorId && a.submittedAt);
@@ -108,11 +108,21 @@ export async function updateConsensusEvaluation(c: WorkspaceContext, row: Screen
   if (input.expectedRevision === undefined || input.expectedRevision !== own.revision)
     throw AppError.conflict("Phiếu của bạn đã thay đổi. Xem phiên bản hiện tại trước khi cập nhật");
   const current = await c.tx.screeningReview.findUniqueOrThrow({ where: { assignmentId_revision: { assignmentId: own.id, revision: own.revision } } });
+  const exclusionReason = input.decision === "EXCLUDE" ? (input.exclusionReason?.trim() || input.reason.trim().slice(0, 500)) : "";
+  if (input.decision === "EXCLUDE" && exclusionReason.length < 3) {
+    throw AppError.badRequest("Cần chọn hoặc ghi lý do loại bài");
+  }
+  const fullTextReference = row.phase === "FULL_TEXT"
+    ? (input.fullTextReference?.trim() || current.fullTextReference?.trim() || null)
+    : current.fullTextReference;
+  if (row.phase === "FULL_TEXT" && (!fullTextReference || fullTextReference.length < 10)) {
+    throw AppError.badRequest("Ghi nguồn toàn văn đã đọc hoặc mô tả cách nhóm kiểm tra toàn văn trước khi gửi");
+  }
   const at = new Date();
   const review = await c.tx.screeningReview.create({ data: { projectId: c.project.id, assignmentId: own.id,
     revision: own.revision + 1, decision: input.decision, comment: input.reason,
-    exclusionReason: input.decision === "EXCLUDE" ? input.exclusionReason || input.reason.slice(0, 500) : "",
-    scope: current.scope, fullTextReference: current.fullTextReference, researchQuestions: jsonSnapshot(current.researchQuestions ?? []), submittedAt: at } });
+    exclusionReason,
+    scope: current.scope, fullTextReference, researchQuestions: jsonSnapshot(current.researchQuestions ?? []), submittedAt: at } });
   await c.tx.screeningAssignment.update({ where: { id: own.id }, data: { revision: review.revision, submittedAt: at } });
   const updated = await c.tx.screeningRound.update({ where: { id: row.id }, data: { status: "CONSENSUS_IN_PROGRESS", version: { increment: 1 } } });
   await c.tx.screeningAudit.create({ data: { projectId: c.project.id, roundId: row.id, actorId: c.actorId,
@@ -130,16 +140,24 @@ export async function updateConsensusEvaluation(c: WorkspaceContext, row: Screen
 }
 
 export async function maintainProjectConsensus(c: WorkspaceContext) {
-  const rows = await c.tx.screeningRound.findMany({ where: { projectId: c.project.id, active: true,
-    status: { in: ["CONSENSUS_REQUIRED", "CONSENSUS_IN_PROGRESS"] } } });
-  for (const row of rows) {
-    const next = await settleConsensus(c, row);
-    if (!consensusPending(next.status) || !next.consensusStartedAt || !next.consensusDeadline || ["ARCHIVED", "COMPLETED"].includes(c.project.status)) continue;
-    const window = next.consensusDeadline.getTime() - next.consensusStartedAt.getTime();
-    const remaining = next.consensusDeadline.getTime() - Date.now();
-    if (remaining > 0 && remaining <= Math.min(6 * 3600000, window / 4))
-      await notifyScreeningParticipants(c, next, "DISCUSSION_DEADLINE", notificationText("screening.discussion_deadline"), next.consensusStartedAt.getTime());
+  if (!c.inTransaction) {
+    const pendingCount = await c.tx.screeningRound.count({
+      where: { projectId: c.project.id, active: true, status: { in: ["CONSENSUS_REQUIRED", "CONSENSUS_IN_PROGRESS"] } },
+    });
+    if (!pendingCount) return;
   }
+  await withProjectMaintenanceLock(c, async locked => {
+    const rows = await locked.tx.screeningRound.findMany({ where: { projectId: locked.project.id, active: true,
+      status: { in: ["CONSENSUS_REQUIRED", "CONSENSUS_IN_PROGRESS"] } } });
+    for (const row of rows) {
+      const next = await settleConsensus(locked, row);
+      if (!consensusPending(next.status) || !next.consensusStartedAt || !next.consensusDeadline || ["ARCHIVED", "COMPLETED"].includes(locked.project.status)) continue;
+      const window = next.consensusDeadline.getTime() - next.consensusStartedAt.getTime();
+      const remaining = next.consensusDeadline.getTime() - Date.now();
+      if (remaining > 0 && remaining <= Math.min(6 * 3600000, window / 4))
+        await notifyScreeningParticipants(locked, next, "DISCUSSION_DEADLINE", notificationText("screening.discussion_deadline"), next.consensusStartedAt.getTime());
+    }
+  });
 }
 
 /** Existing agreement endpoints, audit log and project transaction implement mutual closure. */

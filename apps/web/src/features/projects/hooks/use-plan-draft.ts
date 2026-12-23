@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/stores/auth-store";
 import type { PlanDraftUpdate, ResearchPlanContent, ResearchPlanView } from "@trend/shared-types";
 import { workspaceApi } from "../api/workspace.api";
+import { isProjectDetailQuery } from "../utils/project-workspace-navigation";
 import { useUnsavedWorkspace } from "../components/workspace-common";
 
 type Field = keyof ResearchPlanContent;
@@ -45,7 +46,7 @@ export function usePlanDraft(projectId: string, view: ResearchPlanView) {
   const invalidate = useCallback(() => {
     void cache.invalidateQueries({ queryKey: ["project-workspace", userId, projectId] });
     void cache.invalidateQueries({ queryKey: ["project-research", userId, projectId] });
-    void cache.invalidateQueries({ queryKey: ["project", projectId] });
+    void cache.invalidateQueries({ predicate: query => isProjectDetailQuery(query, projectId) });
   }, [cache, projectId, userId]);
 
   const saveOnce = useCallback((): Promise<boolean> => {

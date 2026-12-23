@@ -199,10 +199,27 @@ it("retries a protected PDF request after a transient failure", async () => {
   expect(container.querySelector('[data-testid="mock-pdf-canvas"]')).not.toBeNull();
 });
 
-it("keeps version history collapsed initially", async () => {
+it("hides version history for a single version and keeps it collapsed initially when multiple versions exist", async () => {
   await renderPage(<SubmissionDetailPage submissionId="sub-1" projectId="proj-1" />);
-  const history = Array.from(container.querySelectorAll("details")).find(element => element.textContent?.includes("Lịch sử phiên bản"));
-  expect(history?.open).toBe(false);
+  const singleHistory = Array.from(container.querySelectorAll("details")).find(element => element.textContent?.includes("Lịch sử phiên bản"));
+  expect(singleHistory).toBeUndefined();
+
+  const base = makeHistory();
+  mocks.history.mockReturnValue({
+    data: makeHistory({
+      currentRevisionId: "rev-2",
+      currentRevisionNumber: 2,
+      versions: [
+        { ...base.versions[0]!, id: "rev-2", revisionNumber: 2, originalFileName: "LumiGap-v2.pdf" },
+        base.versions[0]!,
+      ],
+    }),
+    refetch: vi.fn(),
+  });
+  await renderPage(<SubmissionDetailPage submissionId="sub-1" projectId="proj-1" />);
+  const multiHistory = Array.from(container.querySelectorAll("details")).find(element => element.textContent?.includes("Lịch sử phiên bản"));
+  expect(multiHistory).toBeDefined();
+  expect(multiHistory?.open).toBe(false);
 });
 
 it("shows retry and download when the PDF renderer rejects malformed bytes", async () => {
@@ -694,10 +711,9 @@ it("hides AI pre-review in the project while preserving mentor status and contri
   expect(mocks.preReviews).toHaveBeenLastCalledWith("sub-1", false);
   expect(container.querySelector('[data-testid="ai-prereview-panel"]')).toBeNull();
   expect(container.textContent).not.toContain("AI detected missing citation formatting.");
-  // Mentor status remains unchanged (IN_PROGRESS)
+  // Mentor status remains unchanged (IN_PROGRESS) and feedback inspector stays focused without extra contribution links
   expect(container.textContent).toContain("Giảng viên đang đánh giá");
-  // Contribution link appears when formal contributions exist
-  expect(container.querySelector('a[href="/projects/proj-1?tab=contributions"]')?.textContent).toContain("Đóng góp phản biện (1 giảng viên)");
+  expect(container.querySelector('a[href="/projects/proj-1?tab=contributions"]')).toBeNull();
 });
 
 it("selects AI feedback for the current revision when another revision appears first", async () => {
@@ -771,4 +787,24 @@ it("shows compact excerpt scope and never turns strong excerpt feedback into ful
   const review = { overallAssessment: "STRONG" } as import("@trend/shared-types").SubmittedVersionReview;
   expect(normalizeReviewStatus({ requestStatus: "COMPLETED", latestReview: review, documentScope: { mode: "EXCERPT" } })).toMatchObject({ isInternalApproval: false, label: "Đã hoàn tất góp ý" });
   expect(normalizeReviewStatus({ requestStatus: "COMPLETED", latestReview: review, documentScope: { mode: "FULL" } })).toMatchObject({ isInternalApproval: true });
+});
+
+it("expands the submission PDF viewer into a fullscreen overlay without refetching and closes on Escape", async () => {
+  await renderPage(<SubmissionDetailPage submissionId="sub-1" projectId="proj-1" />);
+  const callsBeforeFullscreen = mocks.revisionBlob.mock.calls.length;
+
+  const enterBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Toàn màn hình"]')!;
+  expect(enterBtn).not.toBeNull();
+  await act(async () => enterBtn.click());
+
+  const fullscreenViewer = document.body.querySelector<HTMLElement>('.submission-viewer-card[data-fullscreen="true"]')!;
+  expect(fullscreenViewer).not.toBeNull();
+  expect(fullscreenViewer.getAttribute("role")).toBe("dialog");
+  expect(mocks.revisionBlob).toHaveBeenCalledTimes(callsBeforeFullscreen);
+
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  });
+  expect(document.body.querySelector('.submission-viewer-card[data-fullscreen="true"]')).toBeNull();
+  expect(container.querySelector('.submission-viewer-card[data-fullscreen="false"]')).not.toBeNull();
 });

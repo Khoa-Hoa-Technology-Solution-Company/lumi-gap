@@ -27,6 +27,7 @@ import { PageSkeleton } from "@/components/loading";
 import { useAuthStore } from "@/stores/auth-store";
 import { useI18n } from "@/i18n";
 import { projectChatApi } from "../api/project-chat.api";
+import { isNonRetryableSseError, nextSseReconnectDelay } from "../utils/sse-stream";
 import { useChatScroll } from "../hooks/use-chat-scroll";
 import { ChatScrollToBottomButton, ProjectChatComposer } from "./project-chat-primitives";
 import {
@@ -443,15 +444,26 @@ export function ProjectChatPanel({
     let stopped = false;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let controller: AbortController | undefined;
+    let attempts = 0;
+    let pendingOnVisible = false;
 
     const connect = () => {
+      if (stopped) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        pendingOnVisible = true;
+        return;
+      }
+      pendingOnVisible = false;
       controller = new AbortController();
       setStreamStatus((status) => (status === "offline" || status === "reconnecting" ? "reconnecting" : "connecting"));
       projectChatApi
         .streamEvents(projectId, {
           signal: controller.signal,
           scope: "team",
-          onOpen: () => setStreamStatus("live"),
+          onOpen: () => {
+            attempts = 0;
+            setStreamStatus("live");
+          },
           onEvent: (event) => {
             if (!event.message) return;
             queryClient.setQueryData<InfiniteData<ProjectChatMessage[]>>(chatQueryKey, (current) =>
@@ -459,18 +471,39 @@ export function ProjectChatPanel({
             );
           },
         })
-        .catch(() => {
+        .catch((error) => {
           if (stopped || controller?.signal.aborted) return;
+          if (isNonRetryableSseError(error)) {
+            setStreamStatus("offline");
+            return;
+          }
           setStreamStatus("reconnecting");
-          retryTimer = setTimeout(connect, 3000);
+          if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+            pendingOnVisible = true;
+            return;
+          }
+          retryTimer = setTimeout(connect, nextSseReconnectDelay(attempts++, 3000));
         });
     };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible" && pendingOnVisible && !stopped) {
+        if (retryTimer) clearTimeout(retryTimer);
+        connect();
+      }
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+    }
 
     connect();
     return () => {
       stopped = true;
       if (retryTimer) clearTimeout(retryTimer);
       controller?.abort();
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
       setStreamStatus("offline");
     };
   }, [projectId, queryClient, scope, chatQueryKey]);

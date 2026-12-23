@@ -408,10 +408,10 @@ export async function batchPublicProjectResearch(
     }),
   ]);
   const users = [...new Set([...projects.map(p => p.ownerId), ...members.map(item => item.userId), ...periods.map(item => item.userId), ...mentors.map(item => item.mentorUserId)])]
-    .filter(id => richIds.some(projectId => participation.get(projectId + ":" + id)));
+    .filter(id => richIds.some(projectId => participation.get(projectId + ":" + id) !== false));
   const [profiles, accounts] = await Promise.all([
     tx.academicProfile.findMany({ where: { userId: { in: users }, profileVisibility: "PUBLIC" }, select: { userId: true, publicHandle: true, avatarStorageKey: true, avatarUpdatedAt: true, profileVisibility: true } }),
-    tx.user.findMany({ where: { id: { in: users }, isActive: true, accountStatus: "ACTIVE" }, select: { id: true, legacyMongoId: true, fullName: true, avatarUrl: true } }),
+    tx.user.findMany({ where: { id: { in: users }, isActive: true, accountStatus: "ACTIVE" }, select: { id: true, legacyMongoId: true, fullName: true, institution: true, avatarUrl: true } }),
   ]);
   const profileByUser = new Map(profiles.map(row => [row.userId, row]));
   const accountsByUser = new Map(accounts.map(row => [row.id, row]));
@@ -451,14 +451,17 @@ export async function batchPublicProjectResearch(
     const collaborators = new Set(memberRows.filter(row => row.role === "COLLABORATOR").map(row => row.userId));
     function addPeople(ids: Set<string>, role: TeamMember["role"]) {
       for (const id of ids) {
-        if (!participation.get(project.id + ":" + id)) continue;
+        if (participation.get(project.id + ":" + id) === false) continue;
         const profile = profileByUser.get(id);
         const account = accountsByUser.get(id);
         if (!profile || !account) continue;
+        const institution = account.institution?.trim() || undefined;
         teamById.set(id, {
           name: account.fullName, role: id === project.ownerId ? "OWNER" : role === "MEMBER" && collaborators.has(id) ? "COLLABORATOR" : role,
           href: profile.publicHandle ? "/u/" + encodeURIComponent(profile.publicHandle) : "/academics/" + publicDatabaseId(account),
-          avatarUrl: resolveCanonicalAvatarUrl({ ...account, avatarUrl: null }, profile), creditRoles: [...(credit.get(id) ?? [])],
+          avatarUrl: resolveCanonicalAvatarUrl({ ...account, avatarUrl: null }, profile),
+          ...(institution ? { institution } : {}),
+          creditRoles: [...(credit.get(id) ?? [])],
         });
       }
     }

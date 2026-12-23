@@ -4,6 +4,10 @@
   height: min(860px, 92dvh); max-height: 92dvh; padding: 0 !important;
   overflow: clip !important; border-radius: 16px; background: hsl(var(--background));
 }
+.mentor-first-dialog.is-rule-details {
+  height: auto;
+  max-height: min(860px, 90dvh);
+}
 .mentor-first-dialog .mentor-first-header { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: flex-start; gap: 14px; padding: 20px 52px 16px 28px; text-align: left; flex-shrink: 0; background: hsl(var(--card)); }
 .mentor-first-avatar { display: grid; place-items: center; width: 48px; height: 48px; flex-shrink: 0; border-radius: 50%; background: hsl(var(--muted)); color: hsl(var(--foreground)); font-weight: 650; border: 1px solid hsl(var(--border)); }
 .mentor-first-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }

@@ -1,5 +1,5 @@
-import { mailboxPolicyForUser, mailboxPolicyForUsers } from "../identity/email-ownership.service.js";
 import { notificationText } from "../notifications/notification-messages.js";
+import { mailboxPolicyForUser, mailboxPolicyForUsers } from "../identity/email-ownership.service.js";
 import { resolveCanonicalAvatarMap, resolveCanonicalAvatarUrl } from "../academic-profiles/canonical-avatar.js";
 import { readResearchClassification, resolveResearchClassification } from "../taxonomy/research-classification.service.js";
 import { mentorshipTopicSuggestions } from "./mentorship-topic-suggestions.service.js";
@@ -13,7 +13,7 @@ import { canConfirmSharedMentorScope } from "./project-mentorship.rules.js";
 import {
   matchableResearchNeeds,
   buildAuthorizedNeedsContext,
-  researchNeedsAnalysisService,
+  discoveryNeedsSchema, mergeConfirmedResearchNeeds, researchNeedsAnalysisService,
   type analyzeResearchNeedsInputSchema,
   type saveResearchNeedsInputSchema,
 } from "./research-needs-analysis.service.js";
@@ -75,6 +75,7 @@ import {
   canonicalSpecificConfirmations,
   coveredResearchNeedIds,
   projectSharedResearchNeeds,
+  sharedMentoringNeeds,
   clarificationMessageSchema,
   counterProposalSchema,
   formalMentorshipProposalSchema,
@@ -125,29 +126,32 @@ export function mentorshipPreview(row: Project, teamMemberCount?: number) {
     stage: row.status, expertise: row.mentorshipExpertise, discovery: row.mentorshipDiscovery
   };
 }
+function sharedProfileExtras(project: Project) {
+  const profile = parseMentorshipProfile(project.mentorshipProfile);
+  return { discoveryTitle: profile.discoveryTitle, ...sharedMentoringNeeds(project, profile) };
+}
 function approvedProposalProfile(project: Project, memberCount?: number) {
   const preview = mentorshipPreview(project, memberCount);
   const profile = parseMentorshipProfile(project.mentorshipProfile);
   const stage = resolveDiscoveryProfileStage(project.researchStage, profile.guidedResearchStage);
   return {
     id: preview.id, title: preview.title, summary: researchContextText(preview.summary),
-    ...(profile.discoveryTitle ? { discoveryTitle: profile.discoveryTitle } : {}),
+    ...sharedProfileExtras(project),
     ...(stage ? { guidedResearchStage: stage } : {}),
     researchAreas: preview.researchAreas, researchField: preview.researchField,
     teamMemberCount: memberCount, stage: preview.stage, expertise: [],
-    mentoringNeeds: researchContextText(preview.mentoringNeeds),
-    supportTypes: preview.supportTypes,
   };
 }
 
 function previewToken(row: Project) {
   // Hash only the approved brief. Unrelated private project edits do not invalidate consent.
-  const { discoveryTitle, guidedResearchStage, supportUndecided, ongoingSupport } = parseMentorshipProfile(row.mentorshipProfile);
+  const { discoveryTitle, guidedResearchStage, supportUndecided, ongoingSupport, sharedCollaboration, researchSupportNeeds } = parseMentorshipProfile(row.mentorshipProfile);
   const researchStage = resolveMentorResearchStage(row.researchStage) ?? guidedResearchStage;
   const guided = researchStage || supportUndecided || ongoingSupport ? [researchStage, supportUndecided, ongoingSupport] : [];
   return createHash("sha256").update(JSON.stringify([row.title, row.mentorshipSummary ?? "", row.status,
   row.mentorshipResearchAreas, row.mentorshipExpertise, row.mentorshipNeeds, row.mentorshipMethodologies, row.mentorshipClassification, row.mentorshipSupportTypes, ...guided,
-  ...(discoveryTitle ? [discoveryTitle] : [])])).digest("hex");
+  ...(discoveryTitle ? [discoveryTitle] : []), ...(sharedCollaboration ? [sharedCollaboration] : []),
+  ...projectSharedResearchNeeds(researchSupportNeeds).map(need => need.scopeId)])).digest("hex");
 }
 /** Share only aggregate team size; never expose the membership list before consent. */
 export async function mentorshipTeamCounts(projects: Pick<Project, "id" | "ownerId">[], db: Db = getPrisma()) {
@@ -193,6 +197,9 @@ async function expireInProject(tx: Db, p: Project) {
   for (const row of rows) {
     const expiredAt = new Date(Math.max(Date.now(), row.createdAt.getTime()));
     const expired = await tx.mentorshipRequest.update({ where: { id: row.id }, data: { status: "EXPIRED", respondedAt: expiredAt, closeReason: "REQUEST_EXPIRED" } });
+    if (row.candidateId) {
+      await tx.mentorCandidate.updateMany({ where: { id: row.candidateId, status: "INVITED" }, data: { status: "REMOVED" } });
+    }
     await syncApplicationRequest(tx, expired, p.ownerId);
     await record(tx, p, null, "MENTORSHIP_EXPIRED", row.id);
     await mentorshipNotification(tx, {
@@ -512,15 +519,30 @@ async function collection(a: Awaited<ReturnType<typeof actor>>, query: AcademicS
   };
   // Access must not depend on which tab/page the caller selected.
   if (p && !team && !await db.mentorshipRequest.count({ where }) && !await db.mentorRelationship.count({ where })) throw AppError.forbidden();
-  const [totalRequests, totalRelationships, pending, incoming, active, allHistoryRequestsCount, allHistoryRelationshipsCount] = await Promise.all([
+  const [totalRequests, totalRelationships, pending, incoming, outgoing, outgoingPendingRows, active, allHistoryRequestsCount, allHistoryRelationshipsCount] = await Promise.all([
     db.mentorshipRequest.count({ where: requestWhere }),
     db.mentorRelationship.count({ where: relationshipWhere }),
     db.mentorshipRequest.count({ where: { ...where, status: "PENDING" } }),
     db.mentorshipRequest.count({ where: { AND: [where, { status: "PENDING" }, { OR: [{ direction: "PROJECT_TO_LECTURER", mentorUserId: a.id }, { direction: "LECTURER_TO_PROJECT", projectId: { in: p?.ownerId === a.id ? [p.id] : owned.map(p => p.id) } }] }] } }),
+    db.mentorshipRequest.count({ where: { AND: [where, { status: "PENDING" }, outgoingWhere] } }),
+    db.mentorshipRequest.findMany({ where: { AND: [where, { status: "PENDING" }, outgoingWhere] }, select: { id: true, mentorUserId: true }, take: 100 }),
     db.mentorRelationship.count({ where: { ...where, status: "ACTIVE" } }),
     isHistory ? db.mentorshipRequest.count({ where: baseHistoryRequestWhere }) : Promise.resolve(0),
     isHistory ? db.mentorRelationship.count({ where: baseHistoryRelationshipWhere }) : Promise.resolve(0),
   ]);
+  const outgoingPreviews = outgoingPendingRows.length
+    ? await invitationConversationPreviews(db, outgoingPendingRows.map(r => r.id), a.id)
+    : new Map();
+  let outgoingNeedsReply = 0;
+  for (const row of outgoingPendingRows) {
+    const preview = outgoingPreviews.get(row.id);
+    if (!preview?.latest) continue;
+    const viewerIsLecturer = row.mentorUserId === a.id;
+    const latestFromOther = viewerIsLecturer
+      ? preview.latest.authorRole === "OWNER"
+      : preview.latest.authorRole === "LECTURER";
+    if (latestFromOther) outgoingNeedsReply += 1;
+  }
   const meta = pageMeta(totalRequests, query), relationshipMeta = pageMeta(totalRelationships, query);
   const [requests, relationships] = await Promise.all([
     db.mentorshipRequest.findMany({
@@ -553,6 +575,8 @@ async function collection(a: Awaited<ReturnType<typeof actor>>, query: AcademicS
       pending,
       ...(projectCapacity ? { pendingOutgoing: projectCapacity.pendingOutgoing } : {}),
       incoming,
+      outgoing,
+      outgoingNeedsReply,
       active,
     },
     ...(isHistory ? { historyCounts: { all: allHistoryRequestsCount, requests: allHistoryRequestsCount, relationships: allHistoryRelationshipsCount } } : {}),
@@ -1303,7 +1327,7 @@ export const projectMentorshipService = {
       await tx.mentorSuggestion.update({ where: { id: row.id }, data: { status: "DISMISSED", resolvedBy: a.id, resolvedAt: new Date() } });
       await record(tx, live, a.id, "MENTORSHIP_SUGGESTION_DISMISSED", row.id, trimmedReason ? { reason: trimmedReason } : {});
       if (row.suggestedBy !== a.id) {
-        const mentorName = mentorUser?.fullName ?? { label: "mentorship.unknown_lecturer" as const };
+        const mentorName = mentorUser?.fullName ?? "giảng viên";
         await mentorshipNotification(tx, {
           event: "MENTORSHIP_SUGGESTION_DISMISSED",
           recordId: row.id,
@@ -1410,6 +1434,7 @@ export const projectMentorshipService = {
     projectInput: string,
     actorInput: string,
     input?: {
+      researchNeeds?: import("zod").infer<typeof discoveryNeedsSchema>;
       supportTypes?: ResearchSupportType[];
       researchClassification?: import("@trend/shared-types").ResearchClassificationInput;
       discovery: "CLOSED" | "SEEKING_MENTOR";
@@ -1444,6 +1469,7 @@ export const projectMentorshipService = {
         sharedResearchClassification: readResearchClassification(p.mentorshipClassification) ?? null,
         projectResearchStage: p.researchStage ?? undefined,
         projectResearchField: p.researchField ?? undefined,
+        projectResearchAreas: p.researchAreas,
         previewToken: previewToken(p),
         version: p.version,
         invitationSender,
@@ -1461,8 +1487,9 @@ export const projectMentorshipService = {
       if (input.discovery === "SEEKING_MENTOR" && !isMentorDiscoveryBrief(input.summary)) throw AppError.badRequest("Add a safe summary before opening discovery");
       const classification = input.researchClassification ? await resolveResearchClassification(input.researchClassification, tx) : undefined;
       let nextMentorshipProfile: Prisma.InputJsonValue | undefined;
-      if (input.mentorshipProfile !== undefined) {
-        const parsedInput = mentorRecruitmentProfileInputSchema.parse(input.mentorshipProfile);
+      if (input.researchNeeds && input.expectedVersion === undefined) throw AppError.badRequest("A project version is required to update research needs");
+      if (input.mentorshipProfile !== undefined || input.researchNeeds) {
+        const parsedInput = mentorRecruitmentProfileInputSchema.parse(input.mentorshipProfile ?? {});
         const existingProfile = parseMentorshipProfile(live.mentorshipProfile);
         if (parsedInput.sharedAttachmentIds?.length) {
           await invitationFiles(tx, live.id, a.id, parsedInput.sharedAttachmentIds);
@@ -1478,7 +1505,10 @@ export const projectMentorshipService = {
           ...(prospectiveAccess ? { prospectiveAccess } : { prospectiveAccess: null }),
         };
         if (!prospectiveAccess) delete mergedProfile.prospectiveAccess;
-        nextMentorshipProfile = JSON.parse(JSON.stringify(mergedProfile)) as Prisma.InputJsonValue;
+        const nextProfile = input.researchNeeds
+          ? mergeConfirmedResearchNeeds(mergedProfile, discoveryNeedsSchema.parse(input.researchNeeds)).mergedProfile
+          : mergedProfile;
+        nextMentorshipProfile = JSON.parse(JSON.stringify(nextProfile)) as Prisma.InputJsonValue;
       }
       const updated = await tx.project.update({
         where: { id: p.id },
@@ -1495,7 +1525,10 @@ export const projectMentorshipService = {
           version: { increment: 1 },
         },
       });
-      await record(tx, live, a.id, "MENTOR_DISCOVERY_UPDATED", p.id, { discovery: input.discovery });
+      await record(tx, live, a.id, "MENTOR_DISCOVERY_UPDATED", p.id, {
+        discovery: input.discovery,
+        ...(input.researchNeeds ? { researchNeedsUpdated: true, confirmedCount: input.researchNeeds.needs.filter(need => need.status === "CONFIRMED").length } : {}),
+      });
       const parsedUpdatedProfile = parseMentorshipProfile(updated.mentorshipProfile);
       const sharedFilesRaw = parsedUpdatedProfile.sharedAttachmentIds?.length
         ? await tx.mentorshipAttachment.findMany({ where: { id: { in: parsedUpdatedProfile.sharedAttachmentIds }, projectId: updated.id, uploadedById: updated.ownerId }, select: attachmentFields })
@@ -1506,6 +1539,7 @@ export const projectMentorshipService = {
         sharedResearchClassification: readResearchClassification(updated.mentorshipClassification) ?? null,
         projectResearchStage: updated.researchStage ?? undefined,
         projectResearchField: updated.researchField ?? undefined,
+        projectResearchAreas: updated.researchAreas,
         previewToken: previewToken(updated),
         version: updated.version,
         invitationSender,
@@ -1755,6 +1789,7 @@ export const projectMentorshipService = {
       if (live.direction === "LECTURER_TO_PROJECT" || mentor) {
         await assertAcceptingNewMentorships(tx, live.mentorUserId);
       }
+      await assertMentorHasCapacity(tx, live.mentorUserId, { excludeProjectId: p.id });
 
       const prevAccess = await tx.mentorAccess.findUnique({ where: { requestId: live.id } });
       let nextPolicy: MentorPolicyInput;
@@ -1827,6 +1862,7 @@ export const projectMentorshipService = {
           idempotencyKey: input.idempotencyKey,
           proposalVersion: nextVersion,
           previousRequestId: live.id,
+          applicationId: live.applicationId,
           invitationSnapshot: snapshot,
           termsSnapshot,
           createdAt: now,
@@ -1861,7 +1897,7 @@ export const projectMentorshipService = {
     const row = await db.mentorshipRequest.findFirst({ where: { id: requestId, projectId: p.id } });
     if (!row) throw AppError.notFound("Mentorship request not found");
     if (p.ownerId !== a.id && row.mentorUserId !== a.id) throw AppError.forbidden("Private clarification messages are only accessible to the project owner and candidate mentor");
-    return invitationMessagePage(db, row, p.ownerId, input);
+    return invitationMessagePage(db, row, p.ownerId, { ...input, viewerId: a.id });
   },
   async listMessages(projectInput: string, requestId: string, actorInput: string) {
     return (await this.messagePage(projectInput, requestId, actorInput)).items;
@@ -2156,6 +2192,9 @@ export const projectMentorshipService = {
         },
       });
       await syncApplicationRequest(tx, responded, a.id);
+      if ((action === "DECLINED" || action === "CANCELLED") && live.candidateId) {
+        await tx.mentorCandidate.updateMany({ where: { id: live.candidateId, status: "INVITED" }, data: { status: "REMOVED" } });
+      }
       if (action === "ACCEPTED") {
         // Expired competitors keep their own outcome even between worker sweeps.
         await expireInProject(tx, liveProject);
@@ -2310,7 +2349,7 @@ export const projectMentorshipService = {
       const authors = await tx.user.findMany({ where: { id: { in: guidance.flatMap(i => i.actorId ? [i.actorId] : []) } }, select: { id: true, legacyMongoId: true, fullName: true, avatarUrl: true } });
       const authorAvatars = await resolveCanonicalAvatarMap(authors, { viewerId: a.id, authenticatedViewer: true, db: tx });
       return {
-        project: mentorshipPreview(live), canManage: canManageAcademicRelationships(a.id, live), accessRole: team ? "TEAM" : "MENTOR",
+        project: { ...mentorshipPreview(live), ...(team ? sharedProfileExtras(live) : {}) }, canManage: canManageAcademicRelationships(a.id, live), accessRole: team ? "TEAM" : "MENTOR",
         canProvideFeedback: !["ARCHIVED", "COMPLETED"].includes(live.status),
         guidance: guidance.map(i => {
           const author = authors.find(u => u.id === i.actorId), meta = i.metadata as { note?: string; attribution?: string };

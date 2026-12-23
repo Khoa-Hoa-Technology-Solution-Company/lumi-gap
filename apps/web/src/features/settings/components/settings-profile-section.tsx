@@ -14,7 +14,7 @@ import {
 import type { User } from "@trend/shared-types";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
-import { AvatarImage } from "@/components/ui/user-avatar";
+import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/i18n";
@@ -113,13 +113,7 @@ export function SettingsProfileSection({ user, isAdmin }: { user: User; isAdmin:
     [expertise],
   );
 
-  const initials = (fullName || user.email || "U")
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join("")
-    .toUpperCase();
+  const initials = getUserInitials(fullName || user.email || "U");
 
   const positionVerified =
     isLecturer &&

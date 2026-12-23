@@ -7,6 +7,7 @@ import {
   supervisorInvitationEn,
   supervisorInvitationVi,
 } from "@/i18n/locales/supervisor-invitation";
+import { getUserInitials } from "@/components/ui/user-avatar";
 
 export type TranslateFn = (key: string, params?: Record<string, string | number>) => string;
 export type DossierKey = keyof typeof supervisorInvitationVi;
@@ -50,22 +51,8 @@ export function formatDateTimeExact(iso?: string | null): string {
   return `${hh}:${min} ${formatDateShort(iso)}`;
 }
 
-const ACADEMIC_TITLE_PREFIX = /^(?:pgs|gs|ts|ths|cn|ks|bs|dr|prof|assoc|mr|ms|mrs)\.?$/i;
-
 export function personInitials(name?: string | null): string {
-  const cleaned = (name ?? "")
-    .replace(/\([^)]*\)/g, " ")
-    .replace(/[^\p{L}\p{N}\s.]/gu, " ")
-    .trim();
-  const rawParts = cleaned.split(/\s+/).filter(Boolean);
-  const meaningful = rawParts.filter(part => !ACADEMIC_TITLE_PREFIX.test(part));
-  const parts = meaningful.length > 0 ? meaningful : rawParts;
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return (parts[0] ?? "").replace(/\./g, "").slice(0, 2).toUpperCase();
-  const lastTwo = parts.slice(-2);
-  const firstChar = (lastTwo[0] ?? "").replace(/\./g, "")[0] ?? "";
-  const secondChar = (lastTwo[1] ?? "").replace(/\./g, "")[0] ?? "";
-  return `${firstChar}${secondChar}`.toUpperCase() || "?";
+  return getUserInitials(name);
 }
 
 export function roleLabel(t: TranslateFn, role?: string | null, historical = false): string {

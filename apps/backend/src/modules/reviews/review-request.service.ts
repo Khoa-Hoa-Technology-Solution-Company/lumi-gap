@@ -1006,13 +1006,20 @@ export const reviewRequestService = {
       orderBy: [{ source: "asc" }, { name: "asc" }],
     });
 
-    const compatibleRows = candidateRows.filter(
-      row =>
-        row.activeVersionId === request.templateVersionId ||
-        isArtifactTypeCompatible(row.artifactType ?? row.submissionType, submission.submissionType),
-    );
+    const sortedRows = [...candidateRows].sort((a, b) => {
+      const aCurrent = a.activeVersionId === request.templateVersionId ? 0 : 1;
+      const bCurrent = b.activeVersionId === request.templateVersionId ? 0 : 1;
+      if (aCurrent !== bCurrent) return aCurrent - bCurrent;
+      const aSuggested = suggestedTemplateVersionId && a.activeVersionId === suggestedTemplateVersionId ? 0 : 1;
+      const bSuggested = suggestedTemplateVersionId && b.activeVersionId === suggestedTemplateVersionId ? 0 : 1;
+      if (aSuggested !== bSuggested) return aSuggested - bSuggested;
+      const aMatch = isArtifactTypeCompatible(a.artifactType ?? a.submissionType, submission.submissionType) ? 0 : 1;
+      const bMatch = isArtifactTypeCompatible(b.artifactType ?? b.submissionType, submission.submissionType) ? 0 : 1;
+      if (aMatch !== bMatch) return aMatch - bMatch;
+      return a.name.localeCompare(b.name);
+    });
     const hydrated = await Promise.all(
-      compatibleRows.map(row => hydrateReviewTemplateSummary(row, { actorId: user.id })),
+      sortedRows.map(row => hydrateReviewTemplateSummary(row, { actorId: user.id })),
     );
 
     return {

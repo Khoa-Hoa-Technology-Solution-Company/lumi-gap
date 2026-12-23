@@ -4,7 +4,6 @@ import type { ResearchVersion } from "@trend/shared-types";
 import { MANUSCRIPT_PDF_MAX_BYTES, MANUSCRIPT_PDF_MAX_MB } from "@trend/shared-types";
 import {
   ArrowLeft,
-  Award,
   Bot,
   ChevronDown,
   FileText,
@@ -133,7 +132,7 @@ export function SubmissionDetailPage({
     if (versions.length > 0) {
       const explicit = selectedVersionId ? versions.find((v) => v.id === selectedVersionId) : undefined;
       if (explicit) return explicit;
-      const current = versions.find((v) => v.id === (data?.currentRevisionId ?? visibleHistory?.currentRevisionId));
+      const current = versions.find((v) => v.id === (visibleHistory?.currentRevisionId ?? data?.currentRevisionId));
       if (current) return current;
       return versions.reduce((latest, v) => (v.revisionNumber > latest.revisionNumber ? v : latest), versions[0]!);
     }
@@ -382,7 +381,6 @@ export function SubmissionDetailPage({
   const inactiveRequest = reviewContext.threads.length === 1 &&
     reviewContext.activeThread?.status.isUnavailable && !reviewContext.activeThread.latestReview;
   const hasVersionPicker = !history.error && versions.length > 1;
-  const contributions = visibleHistory?.contributions ?? [];
   const activeRoundNumber =
     reviewContext.activeThread?.latestReview?.roundNumber ??
     (currentVersion.reviews.length > 0
@@ -928,20 +926,6 @@ export function SubmissionDetailPage({
               />
             )}
           </div>
-
-          {/* Contribution Linkage (ONLY when formal review contributions exist) */}
-          {contributions.length > 0 && effectiveProjectId && (
-            <Link
-              to={`/projects/${encodeURIComponent(effectiveProjectId)}?tab=contributions`}
-              className="flex items-center justify-between gap-3 rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] px-4 py-2.5 text-xs transition-colors hover:bg-muted/30 shadow-glass"
-            >
-              <span className="flex items-center gap-2 font-medium text-foreground">
-                <Award className="h-4 w-4 text-primary" aria-hidden="true" />
-                Đóng góp phản biện ({contributions.length} giảng viên)
-              </span>
-              <span className="font-medium text-primary">Xem hồ sơ</span>
-            </Link>
-          )}
         </aside>
       </div>
     </div>

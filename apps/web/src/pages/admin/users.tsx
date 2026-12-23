@@ -1,4 +1,5 @@
 import { useDeferredValue, useEffect, useState } from "react";
+import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   isAdminSystemRole,
@@ -644,9 +645,9 @@ export function AdminUsersPage() {
                           <div className="flex items-center gap-2.5">
                             <span
                               aria-hidden="true"
-                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border/70 bg-muted text-xs font-semibold text-foreground"
+                              className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border/70 bg-muted text-xs font-semibold text-foreground"
                             >
-                              {user.fullName.trim().charAt(0).toUpperCase() || "U"}
+                              <AvatarImage src={(user as { avatarUrl?: string }).avatarUrl} fallback={getUserInitials(user.fullName)} />
                             </span>
                             <div className="min-w-0">
                               <div className="truncate font-medium text-foreground">{user.fullName}</div>

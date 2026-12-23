@@ -7,6 +7,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { screeningApi } from "../api/screening.api";
+import { isNonRetryableSseError, nextSseReconnectDelay } from "../utils/sse-stream";
 import { useChatScroll } from "../hooks/use-chat-scroll";
 import { ChatScrollToBottomButton, isWithinChatGroup, ProjectChatComposer, ProjectChatDateDivider, ProjectChatMessage } from "./project-chat-primitives";
 import "../project-chat.css";
@@ -22,7 +23,8 @@ export function useScreeningDiscussion(projectId: string, round: ScreeningRoundV
     initialPageParam: 1,
     getNextPageParam: page => page.hasNext ? page.page + 1 : undefined,
     enabled: Boolean(actorId && projectId && round.id && visible),
-    refetchInterval: visible && round.active && !round.finalDecision ? 2500 : false,
+    refetchInterval: query =>
+      query.state.status !== "error" && visible && round.active && !round.finalDecision ? 2500 : false,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: "always",
     refetchOnReconnect: "always",
@@ -48,6 +50,8 @@ export function ScreeningDiscussion({ projectId, round, people, readOnly, query,
     const controller = new AbortController();
     let reconnectTimer: number | undefined;
     let cancelled = false;
+    let attempts = 0;
+    let pendingOnVisible = false;
     const refresh = () => {
       void queryClient.invalidateQueries({ queryKey: ["notifications", publicActorId] });
       void queryClient.invalidateQueries({ queryKey: ["project-research", publicActorId, projectId, "screening-discussion", round.id] });
@@ -56,18 +60,45 @@ export function ScreeningDiscussion({ projectId, round, people, readOnly, query,
     };
     const connect = () => {
       if (cancelled) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        pendingOnVisible = true;
+        return;
+      }
+      pendingOnVisible = false;
       void screeningApi.streamEvents(projectId, round.id, {
         signal: controller.signal,
-        onOpen: () => { if (!cancelled) { setLive(true); refresh(); } },
+        onOpen: () => { if (!cancelled) { attempts = 0; setLive(true); refresh(); } },
         onEvent: event => { if (!cancelled && (event.type === "comment" || event.type === "round_updated")) refresh(); },
-      }).catch(() => {
-        if (cancelled) return;
+      }).catch((error) => {
+        if (cancelled || controller.signal.aborted) return;
         setLive(false);
-        reconnectTimer = window.setTimeout(connect, 5000);
+        if (isNonRetryableSseError(error)) return;
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+          pendingOnVisible = true;
+          return;
+        }
+        reconnectTimer = window.setTimeout(connect, nextSseReconnectDelay(attempts++, 5000));
       });
     };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible" && pendingOnVisible && !cancelled) {
+        if (reconnectTimer) window.clearTimeout(reconnectTimer);
+        connect();
+      }
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+    }
     connect();
-    return () => { cancelled = true; controller.abort(); setLive(false); if (reconnectTimer) window.clearTimeout(reconnectTimer); };
+    return () => {
+      cancelled = true;
+      controller.abort();
+      setLive(false);
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
+    };
   }, [visible, round.active, round.finalDecision, round.id, projectId, publicActorId, queryClient]);
 
   const messages = useMemo(() => {

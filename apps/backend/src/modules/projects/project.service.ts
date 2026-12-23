@@ -1,3 +1,4 @@
+import { notificationText } from "../notifications/notification-messages.js";
 import { mailboxPolicyForUser } from "../identity/email-ownership.service.js";
 import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
 import { readResearchClassification, resolveResearchClassification } from "../taxonomy/research-classification.service.js";
@@ -35,14 +36,12 @@ import {
 } from "./project-workspace.rules.js";
 import { dispatchProjectInvitation, queueProjectInvitation } from "./project-invitation-delivery.js";
 import { lockProjectAccounts, authorizeProjectTransaction, assertActiveProjectAccount } from "./project-transaction.js";
-import { batchPublicProjectResearch, isPublicResearchProject, publicParticipationEvent, readPublicProjectSettings, writePublicProjectSettings } from "./public-research-project.js";
+import { batchPublicProjectResearch, isPublicResearchProject, projectParticipation, publicParticipationEvent, readPublicProjectSettings, writePublicProjectSettings } from "./public-research-project.js";
 import { workspaceNotify, type WorkspaceContext } from "./workspace-access.js";
 import { getProjectPurgeHoldStatus, purgeProjectRecord } from "./project-purge.js";
 import { researchLedgerService } from "../audit/research-ledger.service.js";
 import { notificationService } from "../notifications/notification.service.js";
-import { notificationText } from "../notifications/notification-messages.js";
 import { manuscriptEvents, publishMemberRevoked } from "../workspaces/manuscript-events.js";
-import { scheduleProjectAutoExtraction } from "./project-auto-extraction.service.js";
 
 const ACTIVE = "ACTIVE";
 const INVITATION_DAYS = 7;
@@ -249,12 +248,12 @@ async function hydrate(row: Awaited<ReturnType<typeof resolveProject>>, viewerId
       ? prisma.paperAuthor.findMany({ where: { paperId: { in: paperIds } }, orderBy: { position: "asc" } })
       : [],
     gapIds.length && paperIds.length
-      ? prisma.gapEvidenceRecord.findMany({ where: { gapId: { in: gapIds }, paperId: { in: paperIds } }, select: { paperId: true } })
+      ? prisma.gapEvidenceRecord.groupBy({ by: ["paperId"], where: { gapId: { in: gapIds }, paperId: { in: paperIds } }, _count: { _all: true } })
       : [],
   ]);
   const analyzedPaperIdSet = new Set(analyzedPapers.map((p) => p.id));
   const evidenceCount = new Map<string, number>();
-  for (const item of evidence) evidenceCount.set(item.paperId, (evidenceCount.get(item.paperId) ?? 0) + 1);
+  for (const item of evidence) evidenceCount.set(item.paperId, item._count._all);
   const userById = new Map(users.map((user) => [user.id, user]));
   const paperById = new Map(papers.map((paper) => [paper.id, paper]));
   const authorsByPaper = new Map<string, Array<{ displayName: string }>>();
@@ -279,6 +278,7 @@ async function hydrate(row: Awaited<ReturnType<typeof resolveProject>>, viewerId
     publicSummary: row.publicSummary ?? undefined,
     ...(plan?.problem?.trim() ? { publicReadme: plan.problem } : {}),
     ...(isOwnerViewer && typeof prisma.researchEvidenceEvent?.findFirst === "function" ? { publicSettings: await readPublicProjectSettings(prisma, row.id) } : {}),
+    ...(viewerId && typeof prisma.researchEvidenceEvent?.findMany === "function" ? { myPublicParticipation: (await projectParticipation(prisma, [row.id], viewerId)).get(row.id + ":" + viewerId) !== false } : {}),
     mentorshipDiscovery: row.mentorshipDiscovery,
     version: row.version,
     screeningMode: row.screeningMode as "EXPLORATORY" | "INDEPENDENT",
@@ -580,11 +580,14 @@ export class ProjectService {
     ]);
     const memberCounts = new Map(members.map(item => [item.projectId, item._count]));
     const paperCounts = new Map(papers.map(item => [item.projectId, item._count]));
+    const holds = await Promise.all(ids.map(id => getProjectPurgeHoldStatus(db as unknown as Prisma.TransactionClient, id)));
+    const holdByProject = new Map(ids.map((id, idx) => [id, holds[idx]!]));
     const now = new Date();
     return rows.map(row => {
       const deletedAt = row.deletedAt ?? row.updatedAt;
       const purgeAt = row.purgeAt ?? computeTrashPurgeDate(deletedAt);
       const expired = purgeAt.getTime() <= now.getTime();
+      const hold = holdByProject.get(row.id);
       return {
         _id: publicDatabaseId(row),
         title: row.title,
@@ -598,6 +601,8 @@ export class ProjectService {
         purgeAt: purgeAt.toISOString(),
         daysRemaining: trashDaysRemaining(purgeAt, now),
         expired,
+        purgeProtected: hold?.blocked ?? false,
+        purgeProtectionReasons: hold?.blocked ? hold.reasons : [],
         createdAt: row.createdAt.toISOString(),
         updatedAt: row.updatedAt.toISOString(),
       };
@@ -613,12 +618,17 @@ export class ProjectService {
       if (live.deletedAt) {
         await assertActiveProjectAccount(tx, actor.id, false);
         const now = new Date();
-        assertTrashedProjectActionAllowed(
-          live.ownerId === actor.id ? "OWNER" : undefined,
-          { deletedAt: live.deletedAt, purgeAt: live.purgeAt },
-          "RESTORE",
-          now,
-        );
+        const purgeAt = live.purgeAt ?? computeTrashPurgeDate(live.deletedAt);
+        const expired = purgeAt.getTime() <= now.getTime();
+        const hold = expired && live.ownerId === actor.id ? await getProjectPurgeHoldStatus(tx, row.id) : null;
+        if (!hold?.blocked) {
+          assertTrashedProjectActionAllowed(
+            live.ownerId === actor.id ? "OWNER" : undefined,
+            { deletedAt: live.deletedAt, purgeAt: live.purgeAt },
+            "RESTORE",
+            now,
+          );
+        }
         const next = await tx.project.update({
           where: { id: row.id },
           data: { deletedAt: null, deletedById: null, purgeAt: null, version: { increment: 1 } },
@@ -663,11 +673,24 @@ export class ProjectService {
 
   async deleteProject(projectId: string, userId: string): Promise<ProjectSoftDeleteResponse> {
     const [row, actor] = await Promise.all([resolveProject(projectId), resolveUser(userId)]);
-    const activeMembers = await getPrisma().projectMember.findMany({
-      where: { projectId: row.id, status: ACTIVE },
-      select: { userId: true },
-    });
-    const response = await getPrisma().$transaction(async tx => {
+    const db = getPrisma();
+    const [activeMembers, activeMentors] = await Promise.all([
+      db.projectMember.findMany({
+        where: { projectId: row.id, status: ACTIVE },
+        select: { userId: true },
+      }),
+      db.mentorRelationship?.findMany
+        ? db.mentorRelationship.findMany({
+            where: { projectId: row.id, status: "ACTIVE" },
+            select: { mentorUserId: true },
+          })
+        : Promise.resolve([]),
+    ]);
+    const notifiedCollaborators = [...new Set([
+      ...activeMembers.map(member => member.userId),
+      ...activeMentors.map(mentor => mentor.mentorUserId),
+    ])].filter(id => id !== actor.id);
+    const response = await db.$transaction(async tx => {
       await lockProjectAccounts(tx, [actor.id], row.id);
       const { project } = await authorizeProjectTransaction(tx, row.id, actor.id, "DELETE");
       const now = new Date();
@@ -694,6 +717,21 @@ export class ProjectService {
           details: { purgeAt: purgeAt.toISOString(), retentionDays: PROJECT_TRASH_RETENTION_DAYS, previousStatus: project.status },
         },
       });
+      if (tx.notification && notifiedCollaborators.length > 0) {
+        for (const recipientId of notifiedCollaborators) {
+          await notificationService.create(
+            {
+              userId: recipientId,
+              ...notificationText("projects.moved_to_trash", { project: project.title, days: PROJECT_TRASH_RETENTION_DAYS }),
+              type: "PROJECT_MOVED_TO_TRASH",
+              targetKind: "project",
+              targetId: row.id,
+              eventKey: `PROJECT_MOVED_TO_TRASH:${row.id}:${recipientId}:${now.getTime()}`,
+            },
+            tx,
+          );
+        }
+      }
       return {
         deleted: true,
         softDeleted: true,
@@ -702,7 +740,7 @@ export class ProjectService {
         retentionDays: PROJECT_TRASH_RETENTION_DAYS,
       };
     });
-    const revokedUsers = new Set([...activeMembers.map(member => member.userId), actor.id]);
+    const revokedUsers = new Set([...activeMembers.map(member => member.userId), ...activeMentors.map(mentor => mentor.mentorUserId), actor.id]);
     for (const memberId of revokedUsers) {
       manuscriptEvents.emit("member-revoked", { projectId: row.id, userId: memberId });
     }
@@ -741,11 +779,15 @@ export class ProjectService {
               activeHoldCount: hold.activeHoldCount,
               pendingAppealCount: hold.pendingAppealCount,
               disputedAttributionCount: hold.disputedAttributionCount,
+              mentorshipRelationshipCount: hold.mentorshipRelationshipCount,
+              submittedReviewCount: hold.submittedReviewCount,
+              recordedContributionCount: hold.recordedContributionCount,
+              finalizedAllocationCount: hold.finalizedAllocationCount,
             },
           },
         });
         throw AppError.conflict(
-          `Project cannot be permanently deleted while protected by an evidence preservation hold (${hold.reasons.join(", ")}).`,
+          `Project cannot be permanently deleted while protected by academic record or evidence preservation hold (${hold.reasons.join(", ")}). Restore and archive the project instead to preserve contributions.`,
         );
       }
       await purgeProjectRecord(tx, row.id, actor.id, {
@@ -820,8 +862,6 @@ export class ProjectService {
       if ((error as { code?: string }).code === "P2002") throw AppError.conflict("Paper already exists in this project");
       throw error;
     }
-    // An included paper gets its AI extractions without anyone asking for them.
-    await scheduleProjectAutoExtraction(rights.row.id);
     return hydrate(rights.row, rights.actor.id);
   }
 

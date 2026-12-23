@@ -421,6 +421,35 @@ export function validateResearchNeedsAi(raw: unknown, ctx: AuthorizedProjectNeed
   return parsed;
 }
 
+export const discoveryNeedsSchema = saveResearchNeedsInputSchema.omit({ expectedVersion: true });
+
+/** Both save paths must issue the same server-owned revisions and honor explicit consent. */
+export function mergeConfirmedResearchNeeds(existingProfile: MentorRecruitmentProfile, input: z.infer<typeof discoveryNeedsSchema>) {
+  const now = new Date().toISOString();
+  const sanitizedNeeds: ResearchSupportNeed[] = input.needs.map(need => {
+    const existing = existingProfile.researchSupportNeeds?.find(item => item.id === need.id);
+    const confirmedByLecturer = existing?.source === "LECTURER_CONFIRMED" && existing.title === need.title && existing.description === need.description && existing.supportType === need.supportType;
+    const sharedWithMentors = need.status === "CONFIRMED" && need.sharedWithMentors === true;
+    const sameScope = existing?.sharedWithMentors === true && existing.status === "CONFIRMED"
+      && existing.title === need.title && existing.description === need.description
+      && existing.category === need.category && existing.supportType === need.supportType;
+    return {
+      ...need,
+      sharedWithMentors,
+      scopeRevision: sharedWithMentors ? (sameScope ? existing.scopeRevision ?? randomUUID() : randomUUID()) : undefined,
+      ...(need.source === "LECTURER_CONFIRMED" && !confirmedByLecturer ? { source: "GROUP_DECLARED" as const } : {}),
+      updatedAt: now,
+    };
+  });
+  const mergedProfile: MentorRecruitmentProfile = {
+    ...existingProfile,
+    researchSupportNeeds: sanitizedNeeds,
+    ...(input.selectedChallenges !== undefined ? { selectedChallenges: input.selectedChallenges } : {}),
+    needsUpdatedAt: now,
+  };
+  return { mergedProfile, sanitizedNeeds, now };
+}
+
 export const researchNeedsAnalysisService = {
   async getCurrentNeeds(projectInput: string, actorId: string, locale: "vi" | "en" = "vi"): Promise<ResearchNeedsAnalysisResult> {
     const db = getPrisma();
@@ -611,28 +640,7 @@ ${untrustedPayload}
         throw AppError.conflict("Project settings changed. Refresh before saving confirmed research needs");
       }
       const existingProfile = parseMentorshipProfile(live.mentorshipProfile);
-      const now = new Date().toISOString();
-      const sanitizedNeeds: ResearchSupportNeed[] = input.needs.map(need => {
-        const existing = existingProfile.researchSupportNeeds?.find(item => item.id === need.id);
-        const confirmedByLecturer = existing?.source === "LECTURER_CONFIRMED" && existing.title === need.title && existing.description === need.description && existing.supportType === need.supportType;
-        const sharedWithMentors = need.status === "CONFIRMED" && need.sharedWithMentors === true;
-        const sameScope = existing?.sharedWithMentors === true && existing.status === "CONFIRMED"
-          && existing.title === need.title && existing.description === need.description
-          && existing.category === need.category && existing.supportType === need.supportType;
-        return {
-          ...need,
-          sharedWithMentors,
-          scopeRevision: sharedWithMentors ? (sameScope ? existing.scopeRevision ?? randomUUID() : randomUUID()) : undefined,
-          ...(need.source === "LECTURER_CONFIRMED" && !confirmedByLecturer ? { source: "GROUP_DECLARED" as const } : {}),
-          updatedAt: now,
-        };
-      });
-      const mergedProfile: MentorRecruitmentProfile = {
-        ...existingProfile,
-        researchSupportNeeds: sanitizedNeeds,
-        ...(input.selectedChallenges !== undefined ? { selectedChallenges: input.selectedChallenges } : {}),
-        needsUpdatedAt: now,
-      };
+      const { mergedProfile, sanitizedNeeds, now } = mergeConfirmedResearchNeeds(existingProfile, input);
       const changed = await tx.project.updateMany({
         where: { id: live.id, version: live.version },
         data: {

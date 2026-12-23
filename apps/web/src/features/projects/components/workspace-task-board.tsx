@@ -1,11 +1,11 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import type { MoveWorkspaceTask, WorkspaceTask, WorkspaceTaskBoard, WorkspaceTaskPriority, WorkspaceTaskStatus } from "@trend/shared-types";
 import { DragDropProvider, KeyboardSensor, PointerSensor, useDroppable } from "@dnd-kit/react";
 import { isSortable, useSortable } from "@dnd-kit/react/sortable";
 import { AlertCircle, CalendarDays, CheckCheck, CheckCircle2, Circle, CircleDashed, GraduationCap, GripVertical, LayoutGrid, Link2, List, Plus, Search, SlidersHorizontal, X, ChevronsUp, ArrowUp, ArrowDown, Minus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { AvatarImage } from "@/components/ui/user-avatar";
+import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n";
 import { workspaceApi } from "../api/workspace.api";
@@ -53,7 +53,7 @@ export function TaskDueDate({ task }: { task: WorkspaceTask }) {
 }
 function Person({ task }: { task: WorkspaceTask }) {
   const { t } = useI18n(); const name = task.assignee?.name ?? t("Unassigned");
-  const initials = task.assignee ? name.trim().split(/\s+/).slice(-2).map(part => part[0]).join("").toLocaleUpperCase() : "–";
+  const initials = task.assignee ? getUserInitials(name) : "–";
   return <span className="task-person" title={name}><span className="task-avatar overflow-hidden" aria-hidden="true" data-empty={!task.assignee}>{task.assignee ? <AvatarImage src={task.assignee.avatarUrl} fallback={initials} /> : "–"}</span><span>{name}</span></span>;
 }
 export function TaskPriority({ priority }: { priority: WorkspaceTaskPriority }) {
@@ -74,8 +74,20 @@ export function TaskBoardView({ projectId, readOnly, onSelect, mode, onMode }: {
     const val = params.get("taskDoneDays");
     return val === "all" ? "all" : val && !isNaN(Number(val)) ? Number(val) : 14;
   });
-  const [completedWindow, setCompletedWindow] = useState<string>(params.get("taskCompletedWindow") ?? "");
-  const completedSince = completedWindow ? new Date(Date.now() - Number(completedWindow) * 86400000).toISOString() : undefined;
+  const [completedWindow, setCompletedWindow] = useState<string>(() => {
+    const raw = params.get("taskCompletedWindow") ?? "";
+    const parsed = Number(raw);
+    return raw && Number.isFinite(parsed) && parsed > 0 ? String(Math.floor(parsed)) : "";
+  });
+  // Anchor to UTC day start so completedSince stays stable across renders (prevents infinite refetch loops & NaN RangeError).
+  const completedSince = useMemo(() => {
+    if (!completedWindow) return undefined;
+    const days = Number(completedWindow);
+    if (!Number.isFinite(days) || days <= 0) return undefined;
+    const utcNow = new Date();
+    const utcMidnight = Date.UTC(utcNow.getUTCFullYear(), utcNow.getUTCMonth(), utcNow.getUTCDate());
+    return new Date(utcMidnight - days * 86400000).toISOString();
+  }, [completedWindow]);
 
   useEffect(() => { setParams(previous => {
     const next = new URLSearchParams(previous);
@@ -174,7 +186,7 @@ export function TaskBoardView({ projectId, readOnly, onSelect, mode, onMode }: {
     <div className="task-filter-bar"><button type="button" className="task-filter-chip" aria-pressed={mine} onClick={() => { setMine(!mine); setUnassigned(false); setAssignee([]); resetPages(); }}>{t("My tasks")}</button><button type="button" className="task-filter-chip" aria-pressed={unassigned} onClick={() => { setUnassigned(!unassigned); setMine(false); setAssignee([]); resetPages(); }}>{t("Unassigned")}</button><button type="button" className="task-filter-chip" aria-pressed={overdue} onClick={() => { setOverdue(!overdue); resetPages(); }}><CalendarDays size={13} />{t("Overdue")}</button>
       <details className="coord-filter-popover task-filters"><summary data-marker="none"><SlidersHorizontal size={14} />{t("Filters")}{Boolean(priority || assignee.length || completedWindow || source !== "ALL" || (mode === "list" && sort !== "manual")) && <span className="task-active-dot" />}</summary><div className="task-filter-fields"><label>Nguồn công việc<select aria-label="Nguồn công việc" value={source} onChange={e => { setSource(e.target.value); resetPages(); }}><option value="ALL">Tất cả nguồn</option><option value="MANUAL">Task thủ công</option><option value="MENTOR">{t("mentorGuidance.filterMentorProposed")}</option><option value="SCREENING">Paper Screening</option></select></label><label>{t("Priority")}<select value={priority} onChange={e => { setPriority(e.target.value); resetPages(); }}><option value="">{t("All priorities")}</option>{Object.entries(taskPriorities).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label><label>{t("Completed time")}<select value={completedWindow} onChange={e => { setCompletedWindow(e.target.value); resetPages(); }}><option value="">{t("All time")}</option><option value="7">{t("Last 7 days")}</option><option value="14">{t("Last 14 days (default)")}</option><option value="30">{t("Last 30 days")}</option></select></label>{mode === "list" && <label>{t("Sort tasks")}<select aria-label={t("Sort tasks")} value={sort} onChange={e => { setSort(e.target.value); setPage(1); }}>{Object.entries({ manual: "Board order", completed: "Recently completed", completed_asc: "Oldest completed", due: "Deadline", priority: "Priority", title: "Title", updated: "Recently updated" }).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label>}<WorkspacePeoplePicker projectId={projectId} value={assignee} onChange={ids => { setAssignee(ids); setMine(false); setUnassigned(false); resetPages(); }} /></div></details>
       {mode === "list" && <select aria-label={t("Task status")} value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}><option value="">{t("All statuses")}</option>{taskStatuses.map(value => <option key={value} value={value}>{t(taskLabels[value])}</option>)}</select>}
-      {filtered && <button type="button" className="task-reset" onClick={() => { setQ(""); setDraftQ(""); setMine(false); setUnassigned(false); setOverdue(false); setPriority(""); setAssignee([]); setStatus(""); setSource("ALL"); setCompletedWindow(""); setSort("manual"); resetPages(); }}><X size={13} />{t("Reset")}</button>}
+      {filtered && <button type="button" className="task-reset" onClick={() => { setQ(""); setDraftQ(""); setMine(false); setUnassigned(false); setOverdue(false); setPriority(""); setAssignee([]); setStatus(""); setSource("ALL"); setCompletedWindow(""); setDoneDays(14); setSort("manual"); resetPages(); }}><X size={13} />{t("Reset")}</button>}
     </div>
     {move.error && !blocked && <WorkspaceError error={move.error} />}
     {screening.isError && <ScreeningError error={screening.error} retry={() => void screening.refetch()} />}
@@ -285,10 +297,10 @@ function TaskColumn({ status, column, readOnly, onSelect, onPage, onMove, screen
         time: task.obligation?.endedAt ? Date.parse(task.obligation.endedAt) : 0,
         id: task.obligation?.id ?? task.roundId,
       })),
-      ...recentManual.map((task, index) => ({
+      ...recentManual.map((task) => ({
         type: "manual" as const,
         task,
-        index,
+        index: column.items.findIndex(item => item.id === task.id),
         time: task.completedAt ? Date.parse(task.completedAt) : 0,
         id: task.id,
       })),

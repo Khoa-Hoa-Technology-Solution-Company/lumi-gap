@@ -3,6 +3,7 @@ import type { ContributionCategoryKey, ContributionFilterPerson, CreditRole, Con
 import type { z } from "zod";
 import { creditRoles } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
+import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { withWorkspace, type WorkspaceContext } from "./workspace-access.js";
 import { effectiveMentorAccess } from "./mentor-access.service.js";
 import { mentorChatMessage } from "./mentor-chat-query.js";
@@ -147,6 +148,30 @@ export function presentResearchRecord(row: ResearchProjectionRow, projectId: str
 }
 export const researchRecordSelect = Prisma.sql`id,actor_id AS "actorId",name,participant_kind AS "participantKind",type,source_type AS "sourceType",source_id AS "sourceId",description,created_at AS "createdAt",scope_keys AS "scopeKeys",version_id AS "versionId",version,link_kind AS "linkKind",link_id AS "linkId",provenance,status,roles,evidence,(SELECT h.snapshot->'creationInput'->'sourceRecord' FROM project_contribution_history h WHERE source_type='CONTRIBUTION' AND h.proposal_id::text=source_id AND h.action='CREATED' LIMIT 1) AS "sourceRecord"`;
 
+/**
+ * The contribution projection UNIONs 5 sources with correlated scope subplans,
+ * causing PostgreSQL's planner to estimate >1M cost and trigger LLVM JIT
+ * compilation of ~350 functions (~3–6s CPU per request) for a ~30ms query.
+ * Disabling JIT locally for the projection query cuts latency by ~50x while
+ * resetting automatically when the transaction ends.
+ */
+async function withProjectionNoJit<T>(
+  c: ResearchContext,
+  run: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T> {
+  if (c.inTransaction) {
+    await c.tx.$executeRaw`SET LOCAL jit = off`;
+    return run(c.tx);
+  }
+  return getPrisma().$transaction(
+    async tx => {
+      await tx.$executeRaw`SET LOCAL jit = off`;
+      return run(tx);
+    },
+    { maxWait: 5000, timeout: 15000 },
+  );
+}
+
 export async function researchContributionArtifact(projectId: string, actorId: string, kind: string, id: string) {
   return withResearchContributions(projectId, actorId, async c => {
     if (kind === "RESEARCH_OUTPUT_VERSION") {
@@ -154,38 +179,40 @@ export async function researchContributionArtifact(projectId: string, actorId: s
       return { href: `/projects/${encodeURIComponent(projectId)}?tab=outcomes&output=${item.id}&outputVersion=${id}`, title: `${item.title} · ${version.versionLabel}` };
     }
     const base = researchContributionSql(c);
-    if (kind === "PROJECT_ACTIVITY" || kind === "MENTOR_FEEDBACK") {
-      const rows = await c.tx.$queryRaw<ResearchProjectionRow[]>`${base} SELECT ${researchRecordSelect} FROM records WHERE id=${kind === "PROJECT_ACTIVITY" ? `ACTIVITY:${id}` : `FEEDBACK:${id}`} LIMIT 1`;
-      const row = rows[0];
-      if (!row) throw AppError.notFound("Research evidence unavailable");
-      return { title: row.type, content: [row.description, row.version ? `Version ${row.version}` : "", row.createdAt.toISOString()].filter(Boolean).join("\n") };
-    }
-    if (kind === "SYNTHESIS" || kind === "RESEARCH_DECISION") {
-      if (!c.role || !(await c.tx.$queryRaw<{id:string}[]>`${base} SELECT id FROM records WHERE link_kind=${kind} AND link_id=${id}`).length) throw AppError.notFound("Research evidence unavailable");
-      if (kind === "SYNTHESIS") return { href: `/projects/${c.project.id}?tab=gaps&research=synthesis` };
-      const decision=await c.tx.projectDecision.findFirstOrThrow({where:{id,projectId:c.project.id}});
-      const revisions=await c.tx.projectWorkspaceRevision.findMany({where:{projectId:c.project.id,entityKind:"DECISION",entityId:id},orderBy:{version:"asc"},select:{version:true,snapshot:true}});
-      return {title:decision.decision,content:revisions.map(revision=>{
-        const value=revision.snapshot as {decision?:string;context?:string;alternatives?:string;rationale?:string};
-        return [`v${revision.version}`,value.decision,value.context,value.alternatives,value.rationale].filter(Boolean).join("\n");
-      }).join("\n\n") || [decision.context,decision.alternatives,decision.rationale].filter(Boolean).join("\n")};
-    }
-    if (kind === "HUMAN_REVIEW") {
-      if (!(await c.tx.$queryRaw<{ id: string }[]>`${base} SELECT id FROM records WHERE source_type='HUMAN_REVIEW' AND source_id=${id}`).length) throw AppError.notFound("Review evidence unavailable");
-      const review = await c.tx.humanReview.findUniqueOrThrow({ where: { id } });
-      const assignment = await c.tx.reviewerAssignment.findUniqueOrThrow({ where: { id: review.assignmentId } });
-      return { href: c.role && assignment.reviewRequestId ? `/review-requests/${assignment.reviewRequestId}` : `/reviews/${assignment.id}` };
-    }
-    let submissionId = id;
-    if (kind === "SUBMISSION_REVISION") {
-      const rev = await c.tx.submissionRevision.findUnique({ where: { id } });
-      if (!rev) throw AppError.notFound("Revision evidence unavailable");
-      submissionId = rev.submissionId;
-    }
-    if (!(await c.tx.$queryRaw<{ id: string }[]>`${base} SELECT key AS id FROM scopes WHERE key=${`SUBMISSION:${submissionId}`}`).length) {
-      if (!c.role || !await c.tx.submission.count({ where: { id: submissionId, projectId: c.project.id } })) throw AppError.notFound("Submission evidence unavailable");
-    }
-    return { href: `/submissions/${submissionId}` };
+    return withProjectionNoJit(c, async tx => {
+      if (kind === "PROJECT_ACTIVITY" || kind === "MENTOR_FEEDBACK") {
+        const rows = await tx.$queryRaw<ResearchProjectionRow[]>`${base} SELECT ${researchRecordSelect} FROM records WHERE id=${kind === "PROJECT_ACTIVITY" ? `ACTIVITY:${id}` : `FEEDBACK:${id}`} LIMIT 1`;
+        const row = rows[0];
+        if (!row) throw AppError.notFound("Research evidence unavailable");
+        return { title: row.type, content: [row.description, row.version ? `Version ${row.version}` : "", row.createdAt.toISOString()].filter(Boolean).join("\n") };
+      }
+      if (kind === "SYNTHESIS" || kind === "RESEARCH_DECISION") {
+        if (!c.role || !(await tx.$queryRaw<{id:string}[]>`${base} SELECT id FROM records WHERE link_kind=${kind} AND link_id=${id}`).length) throw AppError.notFound("Research evidence unavailable");
+        if (kind === "SYNTHESIS") return { href: `/projects/${c.project.id}?tab=gaps&research=synthesis` };
+        const decision=await tx.projectDecision.findFirstOrThrow({where:{id,projectId:c.project.id}});
+        const revisions=await tx.projectWorkspaceRevision.findMany({where:{projectId:c.project.id,entityKind:"DECISION",entityId:id},orderBy:{version:"asc"},select:{version:true,snapshot:true}});
+        return {title:decision.decision,content:revisions.map(revision=>{
+          const value=revision.snapshot as {decision?:string;context?:string;alternatives?:string;rationale?:string};
+          return [`v${revision.version}`,value.decision,value.context,value.alternatives,value.rationale].filter(Boolean).join("\n");
+        }).join("\n\n") || [decision.context,decision.alternatives,decision.rationale].filter(Boolean).join("\n")};
+      }
+      if (kind === "HUMAN_REVIEW") {
+        if (!(await tx.$queryRaw<{ id: string }[]>`${base} SELECT id FROM records WHERE source_type='HUMAN_REVIEW' AND source_id=${id}`).length) throw AppError.notFound("Review evidence unavailable");
+        const review = await tx.humanReview.findUniqueOrThrow({ where: { id } });
+        const assignment = await tx.reviewerAssignment.findUniqueOrThrow({ where: { id: review.assignmentId } });
+        return { href: c.role && assignment.reviewRequestId ? `/review-requests/${assignment.reviewRequestId}` : `/reviews/${assignment.id}` };
+      }
+      let submissionId = id;
+      if (kind === "SUBMISSION_REVISION") {
+        const rev = await tx.submissionRevision.findUnique({ where: { id } });
+        if (!rev) throw AppError.notFound("Revision evidence unavailable");
+        submissionId = rev.submissionId;
+      }
+      if (!(await tx.$queryRaw<{ id: string }[]>`${base} SELECT key AS id FROM scopes WHERE key=${`SUBMISSION:${submissionId}`}`).length) {
+        if (!c.role || !await tx.submission.count({ where: { id: submissionId, projectId: c.project.id } })) throw AppError.notFound("Submission evidence unavailable");
+      }
+      return { href: `/submissions/${submissionId}` };
+    });
   });
 }
 
@@ -332,7 +359,7 @@ export async function researchContributions(projectId: string, actorId: string, 
       WHERE records.source_type<>'CONTRIBUTION' OR records.status<>'DRAFT' OR p.proposed_by_id=${c.actorId}::uuid
     )` : projection;
     const scopes = includeProfiles || query.scopeKey
-      ? await c.tx.$queryRaw<ResearchContributionResult["manuscripts"]>`${projection} SELECT key,title,kind FROM scopes ORDER BY lower(title),key`
+      ? await withProjectionNoJit(c, tx => tx.$queryRaw<ResearchContributionResult["manuscripts"]>`${projection} SELECT key,title,kind FROM scopes ORDER BY lower(title),key`)
       : [];
     if (query.scopeKey && !scopes.some(scope => scope.key === query.scopeKey)) throw AppError.notFound("Manuscript contribution scope unavailable");
     const conditions = [Prisma.sql`true`];
@@ -391,17 +418,18 @@ export async function researchContributions(projectId: string, actorId: string, 
       ORDER BY ${orderColumn} DESC, id LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
     `;
     type ProfileRow = { id: string; name: string; participantKind: "MENTOR" | "MEMBER"; recordCount: bigint; types: string[] };
-    const [pageRows, profiles] = await Promise.all([
-      c.tx.$queryRaw<(({ id: null } | WorkProjectionRow) & { total: bigint })[]>`${baseRows}
+    const [pageRows, profiles] = await withProjectionNoJit(c, async tx => {
+      const page = await tx.$queryRaw<(({ id: null } | WorkProjectionRow) & { total: bigint })[]>`${baseRows}
         SELECT page.*, totals.total
         FROM (SELECT count(*) AS total FROM ${source} WHERE ${rowWhere}) totals
         LEFT JOIN LATERAL (${selectPage}) page ON true
         ORDER BY ${workView ? Prisma.sql`page."sortAt"` : Prisma.sql`page."createdAt"`} DESC, page.id
-      `,
-      includeProfiles
-        ? c.tx.$queryRaw<ProfileRow[]>`${grouped ? baseRows : base} SELECT actor_id AS id,name,participant_kind AS "participantKind",count(*) AS "recordCount",array_agg(DISTINCT type) AS types FROM ${source} WHERE ${grouped ? Prisma.sql`true` : scopeWhere} GROUP BY actor_id,name,participant_kind ORDER BY lower(name),actor_id`
-        : Promise.resolve<ProfileRow[]>([]),
-    ]);
+      `;
+      const profs = includeProfiles
+        ? await tx.$queryRaw<ProfileRow[]>`${grouped ? baseRows : base} SELECT actor_id AS id,name,participant_kind AS "participantKind",count(*) AS "recordCount",array_agg(DISTINCT type) AS types FROM ${source} WHERE ${grouped ? Prisma.sql`true` : scopeWhere} GROUP BY actor_id,name,participant_kind ORDER BY lower(name),actor_id`
+        : [];
+      return [page, profs] as const;
+    });
     const rows = pageRows.filter(row => row.id !== null);
     const total = Number(pageRows[0]?.total ?? 0);
     if (includeProfiles && !query.scopeKey) {
@@ -427,7 +455,7 @@ export async function researchContributions(projectId: string, actorId: string, 
       workIds.length ? c.tx.$queryRaw<{ sourceId: string; independent: boolean; participant: boolean }[]>`
         SELECT p.id::text AS "sourceId",
           bool_or(r.decision='ACCEPT' AND r.user_id<>p.proposed_by_id AND NOT EXISTS (SELECT 1 FROM contribution_participants cp WHERE cp.proposal_id=p.id AND cp.user_id=r.user_id)) AS independent,
-          bool_or(r.decision='ACKNOWLEDGE' AND EXISTS (SELECT 1 FROM contribution_participants cp WHERE cp.proposal_id=p.id AND cp.user_id=r.user_id)) AS participant
+          bool_or(r.decision='ACKNOWLEDGE' AND r.user_id<>p.proposed_by_id AND EXISTS (SELECT 1 FROM contribution_participants cp WHERE cp.proposal_id=p.id AND cp.user_id=r.user_id)) AS participant
         FROM project_contribution_proposals p JOIN contribution_reviews r ON r.proposal_id=p.id AND r.version=p.version
         WHERE p.project_id=${c.project.id}::uuid AND p.id=ANY(${workIds}::uuid[]) GROUP BY p.id` : [],
       workView ? new Map<string, ContributorOrcidReference>() : visibleContributorOrcids(c.tx, profiles.map(p => p.id), c.actorId),
@@ -462,8 +490,10 @@ export async function manuscriptContributionStatement(projectId: string, actorId
   return withResearchContributions(projectId, actorId, async c => {
     if (!c.role) throw AppError.notFound("Only the research team can export the shared statement");
     const base = researchContributionSql(c);
-    if (!(await c.tx.$queryRaw<{ key: string }[]>`${base} SELECT key FROM scopes WHERE key=${scopeKey}`).length) throw AppError.notFound("Manuscript scope unavailable");
-    const rows = await c.tx.$queryRaw<ResearchProjectionRow[]>`${base} SELECT ${researchRecordSelect} FROM records WHERE source_type='CONTRIBUTION' AND ${scopeKey}=ANY(scope_keys)`;
+    const rows = await withProjectionNoJit(c, async tx => {
+      if (!(await tx.$queryRaw<{ key: string }[]>`${base} SELECT key FROM scopes WHERE key=${scopeKey}`).length) throw AppError.notFound("Manuscript scope unavailable");
+      return tx.$queryRaw<ResearchProjectionRow[]>`${base} SELECT ${researchRecordSelect} FROM records WHERE source_type='CONTRIBUTION' AND ${scopeKey}=ANY(scope_keys)`;
+    });
     const ids = [...new Set(rows.map(row => row.sourceId))];
     const [proposals, participants, reviews, history] = await Promise.all([
       c.tx.projectContributionProposal.findMany({ where: { projectId: c.project.id, id: { in: ids } } }),

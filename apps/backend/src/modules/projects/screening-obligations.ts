@@ -3,7 +3,7 @@ import { maintainProjectConsensus, consensusPending } from "./screening-consensu
 import type { Prisma, ScreeningObligation, ScreeningRound } from "../../generated/prisma/client.js";
 import type { ScreeningAutomaticTask, ScreeningTaskAction, ScreeningTaskStatus, ScreeningTaskFeedback } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
-import { withWorkspace, type WorkspaceContext } from "./workspace-access.js";
+import { withProjectMaintenanceLock, withWorkspace, type WorkspaceContext } from "./workspace-access.js";
 import { roundView, roundSettings } from "./screening-context.js";
 import { screeningPeople } from "./screening-assignments.js";
 import { caseView, ensureAssignment } from "./screening-case-context.js";
@@ -18,6 +18,10 @@ type Desired = { round: ScreeningRound; actor: string; kind: ScreeningTaskAction
  * No ballot text or sealed statement content is copied into the task ledger.
  */
 export async function reconcileScreeningObligations(c: WorkspaceContext) {
+  if (!c.inTransaction) {
+    await withProjectMaintenanceLock(c, reconcileScreeningObligations);
+    return;
+  }
   await maintainProjectConsensus(c);
   const now = new Date();
   let rounds = await c.tx.screeningRound.findMany({ where: { projectId: c.project.id } });
@@ -242,10 +246,14 @@ export const screeningObligationsService = {
         };
 
         if (query.q) {
-          const matchingPapers = await c.tx.paper.findMany({
-            where: { title: { contains: query.q, mode: "insensitive" } },
-            select: { id: true },
-          });
+          const pattern = `%${query.q.replace(/[\\%_]/g, "\\$&")}%`;
+          const matchingPapers = await c.tx.$queryRaw<{ id: string }[]>`
+            SELECT DISTINCT p.id
+            FROM papers p
+            JOIN project_papers pp ON pp.paper_id = p.id
+            WHERE pp.project_id = ${c.project.id}::uuid
+              AND p.title ILIKE ${pattern} ESCAPE '\'
+          `;
           where.paperId = { in: matchingPapers.map(p => p.id) };
         }
 

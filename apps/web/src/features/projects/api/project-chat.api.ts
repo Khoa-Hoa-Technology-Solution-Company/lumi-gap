@@ -8,8 +8,8 @@ import type {
   SendProjectChatMessageResponse,
 } from "@trend/shared-types";
 import { API_ROUTES } from "@/constants";
-import { api, API_BASE_URL } from "@/services/api-client";
-import { useAuthStore } from "@/stores/auth-store";
+import { api } from "@/services/api-client";
+import { openAuthenticatedSseStream, resolveProjectApiUrl } from "../utils/sse-stream";
 
 interface StreamProjectChatEventsOptions {
   signal: AbortSignal;
@@ -71,18 +71,14 @@ export const projectChatApi = {
   },
 
   async streamEvents(projectId: string, options: StreamProjectChatEventsOptions): Promise<void> {
-    const token = useAuthStore.getState().tokens?.accessToken;
     const params = new URLSearchParams({ scope: options.scope ?? "team" });
-    const response = await fetch(`${resolveApiUrl(API_ROUTES.projects.chat.events(projectId))}?${params}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      signal: options.signal,
-    });
-    if (!response.ok || !response.body) {
-      throw new Error(`Project AI chat event stream failed with status ${response.status}`);
-    }
+    const response = await openAuthenticatedSseStream(
+      `${resolveProjectApiUrl(API_ROUTES.projects.chat.events(projectId))}?${params}`,
+      { signal: options.signal, label: "Project AI chat event stream" },
+    );
 
     options.onOpen?.();
-    const reader = response.body.getReader();
+    const reader = response.body!.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
 
@@ -104,13 +100,6 @@ export const projectChatApi = {
     }
   },
 };
-
-function resolveApiUrl(path: string): string {
-  const base = API_BASE_URL.startsWith("http")
-    ? API_BASE_URL
-    : `${window.location.origin}${API_BASE_URL}`;
-  return `${base}${path}`;
-}
 
 function parseSseFrame(frame: string): ProjectChatEvent | null {
   const dataLine = frame

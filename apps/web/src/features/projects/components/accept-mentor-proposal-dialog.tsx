@@ -5,6 +5,7 @@ import { Check, Link2, Loader2, Lock, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n";
+import { useAuthStore } from "@/stores/auth-store";
 import { mentorAccessApi } from "../api/mentor-access.api";
 import { workspaceApi } from "../api/workspace.api";
 import { WorkspaceError, WorkspacePeoplePicker } from "./workspace-common";
@@ -26,6 +27,7 @@ export function AcceptMentorProposalDialog({
 }) {
   const { t, language } = useI18n();
   const vi = language === "vi";
+  const userId = useAuthStore(state => state.user?.id);
   const cache = useQueryClient();
   const tp = proposal.guidance?.taskProposal;
   const proposalTitle = (tp?.title ?? proposal.guidance?.title ?? "").trim();
@@ -40,9 +42,9 @@ export function AcceptMentorProposalDialog({
   const receiptRef = useRef<{ sig: string; key: string }>({ sig: "", key: crypto.randomUUID() });
 
   const existingTasksQuery = useQuery({
-    queryKey: ["project-workspace", projectId, "tasks-for-proposal-link"],
+    queryKey: ["project-workspace", userId, projectId, "tasks-for-proposal-link"],
     queryFn: () => workspaceApi.tasks(projectId, { page: 1, pageSize: 50, sort: "updated" }),
-    enabled: open && mode === "LINK",
+    enabled: Boolean(userId && open && mode === "LINK"),
     retry: false,
   });
 

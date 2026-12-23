@@ -27,6 +27,14 @@ const KNOWN_ARTIFACTS = new Set([
   "GENERAL_REPORT",
 ]);
 
+const GENERIC_ARTIFACTS = new Set(["MANUSCRIPT", "GENERAL_REPORT"]);
+
+function isTemplateArtifactMatch(templateType: string | null | undefined, submissionType: string | null | undefined): boolean {
+  if (!templateType || GENERIC_ARTIFACTS.has(templateType)) return true;
+  if (!submissionType) return true;
+  return templateType === submissionType;
+}
+
 export function formatFriendlyTemplateName(
   name: string | undefined,
   artifactType: string | null | undefined,
@@ -216,16 +224,30 @@ export function ReviewTemplateSelectorDialog({
     return out;
   }, [templates]);
 
+  const effectiveArtifactType = eligible.data?.artifactType ?? artifactType;
   const visibleTemplates = useMemo(() => {
     const term = search.trim().toLocaleLowerCase();
-    return templates.filter(item => {
-      if (scope !== "ALL" && item.source !== scope) return false;
-      if (!term) return true;
-      const friendly = formatFriendlyTemplateName(item.name, item.artifactType, t);
-      const hay = `${item.name} ${friendly} ${item.description ?? ""} ${formatMode(item.activeVersion?.reviewMode, t)}`.toLocaleLowerCase();
-      return hay.includes(term);
-    });
-  }, [templates, scope, search, t]);
+    return templates
+      .filter(item => {
+        if (scope !== "ALL" && item.source !== scope) return false;
+        if (!term) return true;
+        const friendly = formatFriendlyTemplateName(item.name, item.artifactType, t);
+        const hay = `${item.name} ${friendly} ${formatArtifact(item.artifactType, t)} ${item.description ?? ""} ${formatMode(item.activeVersion?.reviewMode, t)}`.toLocaleLowerCase();
+        return hay.includes(term);
+      })
+      .sort((a, b) => {
+        const aCurrent = a.activeVersion?.id === eligible.data?.currentTemplateVersionId ? 0 : 1;
+        const bCurrent = b.activeVersion?.id === eligible.data?.currentTemplateVersionId ? 0 : 1;
+        if (aCurrent !== bCurrent) return aCurrent - bCurrent;
+        const aSuggested = a.activeVersion?.id === eligible.data?.suggestedTemplateVersionId ? 0 : 1;
+        const bSuggested = b.activeVersion?.id === eligible.data?.suggestedTemplateVersionId ? 0 : 1;
+        if (aSuggested !== bSuggested) return aSuggested - bSuggested;
+        const aMatch = isTemplateArtifactMatch(a.artifactType, effectiveArtifactType) ? 0 : 1;
+        const bMatch = isTemplateArtifactMatch(b.artifactType, effectiveArtifactType) ? 0 : 1;
+        if (aMatch !== bMatch) return aMatch - bMatch;
+        return 0;
+      });
+  }, [templates, scope, search, t, eligible.data?.currentTemplateVersionId, eligible.data?.suggestedTemplateVersionId, effectiveArtifactType]);
 
   const data = eligible.data;
   const isChanging = Boolean(data && selectedVersionId !== "" && selectedVersionId !== data.currentTemplateVersionId);
@@ -366,6 +388,7 @@ export function ReviewTemplateSelectorDialog({
                   const isSelected = selectedVersionId === version.id;
                   const isCurrent = data.currentTemplateVersionId === version.id;
                   const isSuggested = data.suggestedTemplateVersionId === version.id;
+                  const isMatchingType = Boolean(tpl.artifactType && effectiveArtifactType && tpl.artifactType === effectiveArtifactType);
                   const isPreviewOpen = previewId === tpl.id;
                   const title = formatFriendlyTemplateName(tpl.name, tpl.artifactType, t);
                   return (
@@ -399,6 +422,10 @@ export function ReviewTemplateSelectorDialog({
                               {isSuggested ? (
                                 <Badge variant="secondary" className="gap-0.5 text-[10px]">
                                   {t("reviewTemplates.selector.suggestedBadge")}
+                                </Badge>
+                              ) : isMatchingType && !isCurrent ? (
+                                <Badge variant="secondary" className="gap-0.5 text-[10px]">
+                                  {language === "vi" ? "Phù hợp" : "Matched"}
                                 </Badge>
                               ) : null}
                               {isCurrent ? (
@@ -436,7 +463,7 @@ export function ReviewTemplateSelectorDialog({
                         <div className="mt-3 rounded-lg border border-border/75 bg-muted/25 p-3">
                           <CriteriaPreviewList
                             version={version}
-                            artifactType={artifactType ?? tpl.artifactType}
+                            artifactType={tpl.artifactType ?? artifactType}
                             language={language}
                             t={t}
                           />

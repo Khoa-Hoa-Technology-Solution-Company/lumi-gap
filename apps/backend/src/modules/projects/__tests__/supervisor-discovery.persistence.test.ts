@@ -296,10 +296,12 @@ describe.skipIf(!enabled).sequential("supervisor discovery and invitation", () =
       discovery: "CLOSED", expectedVersion: f.p.version, summary: "We are reviewing literature and welcome help checking inclusion criteria.",
       expertise: [], researchAreas: ["Computer Science"], supportTypes: ["LITERATURE_REVIEW", "RESEARCH_METHODOLOGY", "ACADEMIC_WRITING"],
       mentorshipProfile: { prospectiveAccess: { preset: "ADVISOR", permissions: [...mentorDefaultPermissions], expiresAt: null } },
+      researchNeeds: { needs: [approved, internal] },
     });
-    await researchNeedsAnalysisService.saveConfirmedNeeds(f.p.id, f.owner.id, {
-      needs: [approved, internal], expectedVersion: settings.version,
-    });
+    expect(settings.version).toBe(f.p.version + 1);
+    await expect(service.settings(f.p.id, f.owner.id, {
+      discovery: "CLOSED", expectedVersion: f.p.version, summary: "Stale draft", expertise: [], researchNeeds: { needs: [] },
+    })).rejects.toMatchObject({ statusCode: 409 });
     const baseline = await service.settings(f.p.id, f.owner.id);
     const preview = await service.previewTeamDossier(f.p.id, f.owner.id);
     const sharedNeed = preview.needs.researchSupportNeeds![0]!;
@@ -313,6 +315,12 @@ describe.skipIf(!enabled).sequential("supervisor discovery and invitation", () =
     const brief = await briefInput(f);
     const input = { ...brief, expectedPreviewToken: baseline.invitationContext.detailsToken,
       dossier: { ...brief.dossier, shareProjectDetails: true, sharedNeedScopeIds: [sharedNeed.scopeId], expectations: { supportAreas: preview.needs.supportTypes } } };
+    const profileDossier = { ...input.dossier, discoveryProfileToken: baseline.invitationContext.detailsToken };
+    const complete = await service.previewDossier(f.p.id, f.owner.id, { ...input, dossier: profileDossier });
+    expect(complete.project.details?.sharedNeeds).toEqual([sharedNeed]);
+    expect(JSON.stringify(complete)).not.toContain("INTERNAL MATERIAL");
+    await expect(service.previewDossier(f.p.id, f.owner.id, { ...input, dossier: { ...profileDossier, sharedNeedScopeIds: [] } }))
+      .rejects.toMatchObject({ statusCode: 409 });
     const invitationPreview = await service.previewDossier(f.p.id, f.owner.id, input);
     expect(invitationPreview.project.details?.sharedNeeds).toEqual([sharedNeed]);
     expect(invitationPreview.project.details).not.toHaveProperty("mentoringNeeds");
@@ -409,6 +417,46 @@ describe.skipIf(!enabled).sequential("supervisor discovery and invitation", () =
     const final = await db.mentorshipRequest.findUniqueOrThrow({ where: { id: request.id } });
     expect(["ACCEPTED", "CANCELED_BY_PROJECT"]).toContain(final.status);
     expect(await db.mentorRelationship.count({ where: { sourceRequestId: request.id } })).toBe(final.status === "ACCEPTED" ? 1 : 0);
+  });
+
+  it("pins the explicitly attached discovery profile and rejects stale or expanded scope", async () => {
+    const f = await fixture();
+    const profile = await service.settings(f.p.id, f.owner.id, {
+      discovery: "SEEKING_MENTOR", summary: "We compare evaluation methods for clinical studies.",
+      researchAreas: ["Data Science"], expertise: [], supportTypes: ["DATA_ANALYSIS"],
+      mentoringNeeds: "Help us assess missing observations.",
+      mentorshipProfile: { sharedCollaboration: "Two online meetings per month", ongoingSupport: true,
+        progressSummary: { challenges: "PRIVATE CHALLENGE" }, workingMode: "UNAPPROVED LEGACY MODE" },
+    });
+    const brief = await briefInput(f);
+    const token = profile.invitationContext.detailsToken!;
+    const input = { ...brief, expectedPreviewToken: token, dossier: { ...brief.dossier,
+      shareProjectDetails: true, researchSummary: profile.summary, discoveryProfileToken: token,
+      sharedNeedScopeIds: [], expectations: { supportAreas: ["DATA_ANALYSIS"] } } };
+    expect(requestMentorshipSchema.safeParse(input).success).toBe(true);
+    const [owner, lecturer, preview] = await Promise.all([
+      service.previewTeamDossier(f.p.id, f.owner.id), service.opportunityDossier(f.p.id, f.mentor.id),
+      service.previewDossier(f.p.id, f.owner.id, input),
+    ]);
+    const expected = { sharedCollaboration: "Two online meetings per month", ongoingSupport: true,
+      mentoringNeeds: "Help us assess missing observations.", supportTypes: ["DATA_ANALYSIS"] };
+    for (const visible of [owner.needs, lecturer.needs, preview.project.details]) {
+      expect(visible).toMatchObject(expected);
+      expect(JSON.stringify(visible)).not.toMatch(/PRIVATE CHALLENGE|UNAPPROVED LEGACY MODE/);
+    }
+    await expect(service.previewDossier(f.p.id, f.owner.id, { ...input, dossier: {
+      ...input.dossier, expectations: { supportAreas: ["EXPERIMENT_DESIGN"] },
+    } })).rejects.toMatchObject({ statusCode: 409 });
+    const sent = await service.request(f.p.id, f.owner.id, input);
+    await service.settings(f.p.id, f.owner.id, {
+      discovery: "CLOSED", summary: "An updated profile for future invitations.", expertise: [],
+      mentoringNeeds: "Changed needs", mentorshipProfile: { sharedCollaboration: "" },
+    });
+    await expect(service.previewDossier(f.p.id, f.owner.id, input)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(service.request(f.p.id, f.owner.id, { ...input, idempotencyKey: randomUUID(), mentorUserId: f.other.id })).rejects.toMatchObject({ statusCode: 409 });
+    const received = await service.requestDetail(f.p.id, sent.id, f.mentor.id);
+    expect(received.dossier?.project).toEqual(preview.project);
+    expect((await service.previewTeamDossier(f.p.id, f.owner.id)).needs.sharedCollaboration).toBeUndefined();
   });
 
   it("accepts a project overview invitation without requested needs or an automatically confirmed scope", async () => {

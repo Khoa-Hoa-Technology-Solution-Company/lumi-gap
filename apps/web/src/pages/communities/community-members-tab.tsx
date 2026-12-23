@@ -1,12 +1,12 @@
 import { Link, useLocation } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { AvatarImage } from "@/components/ui/user-avatar";
+import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import { useCommunityPublicMembers, type CommunityView } from "@/features/forum";
 import { useI18n } from "@/i18n";
 import { useAuthStore } from "@/stores/auth-store";
 
-const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("");
+const initials = (name: string) => getUserInitials(name);
 
 /** Active-member roster for signed-in users. It carries no email addresses. Anonymous viewers get a sign-in prompt and no request is sent. */
 export function CommunityMembersTab({ community }: { community: CommunityView }) {

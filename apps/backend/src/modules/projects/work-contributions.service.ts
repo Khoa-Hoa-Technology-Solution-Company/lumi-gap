@@ -321,12 +321,27 @@ export const workContributionsService = {
         return { totalRecords: 0, independentlyAcknowledged: 0, pendingForViewer: 0 };
       }
       const rowIds = rows.map(r => r.id);
-      const [participants, reviews] = await Promise.all([
+      const multiVersionSubmittedIds = rows
+        .filter(r => r.status === "SUBMITTED" && r.version > 1)
+        .map(r => r.id);
+      const [participants, reviews, priorReviews, priorHistory] = await Promise.all([
         context.tx.contributionParticipant.findMany({ where: { proposalId: { in: rowIds } }, select: { proposalId: true, userId: true } }),
         context.tx.contributionReview.findMany({
           where: { OR: rows.map(r => ({ proposalId: r.id, version: r.version })) },
           select: { proposalId: true, version: true, userId: true, decision: true },
         }),
+        multiVersionSubmittedIds.length
+          ? context.tx.contributionReview.findMany({
+              where: { proposalId: { in: multiVersionSubmittedIds }, decision: { in: ["DISPUTE", "NEEDS_CHANGES"] } },
+              select: { proposalId: true, version: true, userId: true, decision: true },
+            })
+          : Promise.resolve([]),
+        multiVersionSubmittedIds.length
+          ? context.tx.projectContributionHistory.findMany({
+              where: { proposalId: { in: multiVersionSubmittedIds } },
+              select: { proposalId: true, version: true, action: true, snapshot: true },
+            })
+          : Promise.resolve([]),
       ]);
       const partsByProposal = new Map<string, Set<string>>();
       for (const p of participants) {
@@ -357,8 +372,17 @@ export const workContributionsService = {
           !currentReviews.some(r => r.userId === context.actorId)
         ) {
           const isNamed = named.has(context.actorId);
+          const isAffected =
+            row.version > 1 &&
+            contributionAcknowledgement(
+              row.proposedById,
+              row.version,
+              [...named].map(userId => ({ userId })),
+              [...currentReviews, ...priorReviews.filter(r => r.proposalId === row.id && r.version < row.version)],
+              priorHistory.filter(h => h.proposalId === row.id),
+            ).affected.has(context.actorId);
           const needsIndependentPeer = Boolean(context.role) && !currentReviews.some(r => r.decision === "ACCEPT");
-          if (isNamed || needsIndependentPeer) {
+          if (isNamed || isAffected || needsIndependentPeer) {
             pendingForViewer += 1;
           }
         }
@@ -374,14 +398,20 @@ export const workContributionsService = {
   async overview(projectId: string, actorId: string): Promise<ContributionOverview> {
     return withResearchContributions(projectId, actorId, async context => {
       const own = context.role ? undefined : await context.tx.contributionParticipant.findMany({ where: { userId: context.actorId }, select: { proposalId: true } });
-      const rows = await context.tx.projectContributionProposal.findMany({ where: { projectId: context.project.id, status: { notIn: ["DRAFT", "DISPUTED", "NEEDS_CHANGES"] }, ...(own ? { id: { in: own.map(p => p.proposalId) } } : {}) }, select: { id: true, status: true, version: true, proposedById: true, contributorId: true, roles: true, evidenceRefs: true } });
+      const rows = await context.tx.projectContributionProposal.findMany({ where: { projectId: context.project.id, status: { notIn: ["DRAFT", "DISPUTED", "NEEDS_CHANGES", "REJECTED"] }, ...(own ? { id: { in: own.map(p => p.proposalId) } } : {}) }, select: { id: true, status: true, version: true, proposedById: true, contributorId: true, roles: true, evidenceRefs: true } });
       const participants = await context.tx.contributionParticipant.findMany({ where: { proposalId: { in: rows.map(r => r.id) } } });
       const reviews = await context.tx.contributionReview.findMany({ where: { proposalId: { in: rows.map(r => r.id) }, decision: "ACCEPT" } });
-      const people = await workspacePeople(context.tx, [...participants.map(p => p.userId), ...rows.map(r => r.contributorId)], context.actorId);
+      const people = await workspacePeople(
+        context.tx,
+        context.role ? [...participants.map(p => p.userId), ...rows.map(r => r.contributorId)] : [context.actorId],
+        context.actorId,
+      );
       const result = new Map<string, ContributionOverview["people"][number]>(), artifacts = new Set<string>();
       for (const row of rows) {
         const parts = participants.filter(p => p.proposalId === row.id);
-        for (const part of parts.length ? parts : [{ userId: row.contributorId, roles: row.roles }]) {
+        const allParts = parts.length ? parts : [{ userId: row.contributorId, roles: row.roles }];
+        const visibleParts = context.role ? allParts : allParts.filter(part => part.userId === context.actorId);
+        for (const part of visibleParts) {
           const person = workspacePerson(people, part.userId);
           const item = result.get(part.userId) ?? { userId: part.userId, name: person.name, ...(person.avatarUrl ? { avatarUrl: person.avatarUrl } : {}), declaredRoles: [], independentlyAcknowledgedRoles: [] };
           item.declaredRoles = creditRoles.filter(role => item.declaredRoles.includes(role) || part.roles.includes(role));
@@ -430,10 +460,26 @@ export const workContributionsService = {
             WHERE r.proposal_id=c.id AND r.version=c.version AND r.user_id=${context.actorId}::uuid)
           AND (EXISTS (SELECT 1 FROM contribution_participants p
                 WHERE p.proposal_id=c.id AND p.user_id=${context.actorId}::uuid)
-            OR NOT EXISTS (SELECT 1 FROM contribution_reviews r
-                WHERE r.proposal_id=c.id AND r.version=c.version AND r.decision='ACCEPT'))
+            OR EXISTS (SELECT 1 FROM contribution_reviews pr
+                WHERE pr.proposal_id=c.id AND pr.version<c.version AND pr.user_id=${context.actorId}::uuid
+                  AND pr.decision IN ('DISPUTE', 'NEEDS_CHANGES'))
+            OR EXISTS (SELECT 1 FROM project_contribution_history ph
+                WHERE ph.proposal_id=c.id AND ph.version<c.version
+                  AND EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(ph.snapshot->'participants', '[]'::jsonb)) elem
+                    WHERE elem->>'userId'=${context.actorId}))
+            OR (${Boolean(context.role)} AND NOT EXISTS (SELECT 1 FROM contribution_reviews r
+                WHERE r.proposal_id=c.id AND r.version=c.version AND r.decision='ACCEPT')))
       `).map(row => row.id).filter(id => !own || own.includes(id)) : undefined;
-      const filteredParticipants = query.memberId || query.role ? await context.tx.contributionParticipant.findMany({ where: { ...(query.memberId ? { userId: query.memberId } : {}), ...(query.role ? { roles: { has: query.role } } : {}) }, select: { proposalId: true } }) : null;
+      const filteredParticipants = query.memberId || query.role
+        ? await context.tx.$queryRaw<{ proposalId: string }[]>`
+            SELECT DISTINCT cp.proposal_id AS "proposalId"
+            FROM contribution_participants cp
+            JOIN project_contribution_proposals c ON c.id = cp.proposal_id
+            WHERE c.project_id = ${context.project.id}::uuid
+              AND (${query.memberId ?? null}::uuid IS NULL OR cp.user_id = ${query.memberId ?? null}::uuid)
+              AND (${query.role ?? null}::text IS NULL OR ${query.role ?? null}::text = ANY(cp.roles))
+          `
+        : null;
       const privateDrafts = await privateWritingDrafts(context);
       const where = { projectId: context.project.id, AND: [{ id: { notIn: privateDrafts } }, ...(filteredParticipants ? [{ id: { in: filteredParticipants.map(p => p.proposalId) } }] : []), ...(query.milestoneId ? [{ milestoneId: query.milestoneId }] : []), ...(query.status ? [{ status: query.status }] : [])], ...((pending ?? own) ? { id: { in: context.project.status === "ARCHIVED" && pending ? [] : (pending ?? own)! } } : {}), ...(query.filter === "PENDING" ? { status: "SUBMITTED" } : query.filter === "DISPUTED" ? { status: "DISPUTED" } : {}), ...(query.q ? { OR: [{ title: { contains: query.q, mode: "insensitive" as const } }, { description: { contains: query.q, mode: "insensitive" as const } }] } : {}) };
       const [rows, total] = await Promise.all([context.tx.projectContributionProposal.findMany({ where, skip: (query.page - 1) * query.pageSize, take: query.pageSize, orderBy: [{ createdAt: "desc" }, { id: "desc" }] }), context.tx.projectContributionProposal.count({ where })]);
@@ -549,7 +595,17 @@ export const workContributionsService = {
       const selfRecorded = acknowledged && [context.project.ownerId, ...team.map(p => p.userId)].every(userId => userId === row.proposedById || participants.some(named => named.userId === userId));
       const status = input.decision === "DISPUTE" ? "DISPUTED" : input.decision === "NEEDS_CHANGES" ? "NEEDS_CHANGES" : acknowledged && reviews.some(r => r.decision === "ACCEPT") ? "ACCEPTED" : selfRecorded ? "SELF_RECORDED" : row.status;
       const independent = reviews.find(r => r.decision === "ACCEPT");
-      const next = await context.tx.projectContributionProposal.update({ where: { id }, data: { status, ...(status === "ACCEPTED" && independent ? { confirmedById: independent.userId, confirmedAt: independent.createdAt } : {}) } });
+      const next = await context.tx.projectContributionProposal.update({
+        where: { id },
+        data: {
+          status,
+          ...(status === "ACCEPTED" && independent
+            ? { confirmedById: independent.userId, confirmedAt: independent.createdAt }
+            : status !== "ACCEPTED"
+              ? { confirmedById: null, confirmedAt: null }
+              : {}),
+        },
+      });
       await history(context, next, input.decision, input.note);
       await contributionsNotify(context, [row.proposedById, ...participants.map(p => p.userId)], input.decision, id, row.version);
       return present(context, next);

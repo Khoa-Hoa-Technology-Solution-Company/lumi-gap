@@ -318,11 +318,11 @@ describe("Lecturer Workspace UX, Contributions & Mentorship Refinement", () => {
 
     expect(document.querySelectorAll('[role="tab"]')).toHaveLength(0);
     expect(document.body.textContent).toContain("Giới thiệu nhóm");
-    expect(document.body.textContent).toContain("Mong muốn được hướng dẫn");
+    expect(document.body.textContent).toContain("Nhóm cần hỗ trợ");
     expect(document.body.textContent).toContain("2 thành viên");
     expect(document.body.textContent).not.toContain("Tiến độ hiện tại");
     expect(document.body.textContent).not.toContain("thành viên chưa chia sẻ hồ sơ");
-    expect(document.body.textContent).toContain("Hiện chưa có hồ sơ học thuật nào để xem.");
+    expect(document.body.textContent).not.toContain("Hồ sơ học thuật");
     expect(document.querySelector('[data-testid="team-dossier-member"]')).toBeNull();
     expect(document.body.textContent).not.toContain("Tài liệu giới thiệu được chia sẻ");
 

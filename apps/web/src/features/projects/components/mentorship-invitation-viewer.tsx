@@ -2,19 +2,22 @@ import { MentoringScopeSummary } from "./mentoring-scope";
 import { useEffect, useRef, useState } from "react";
 import { AvatarImage } from "@/components/ui/user-avatar";
 import { Link } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowUpRight,
+  Check,
+  CheckCheck,
   Clock3,
   Info,
+  MessageCircle,
+  MessageSquare,
   MessageSquarePlus,
-  RefreshCw,
+  MinusCircle,
   ShieldCheck,
 } from "lucide-react";
 import {
   researchContextText,
-  type MentorshipRequest,
   type NeedScopeConfirmation,
   type NeedScopeConfirmationResponse,
 } from "@trend/shared-types";
@@ -36,10 +39,7 @@ import { InvitationAttachments } from "./mentorship-invitation-content";
 import { MentorshipInvitationTeamTab } from "./mentorship-invitation-team-tab";
 import { MentorInvitationProjectDetails } from "./mentor-invitation-brief";
 import { mentorshipError } from "./mentoring-preferences";
-import {
-  MentorshipClarificationPanel,
-  MentorshipCounterProposalDialog,
-} from "./mentorship-request-actions";
+import { MentorshipClarificationPanel } from "./mentorship-request-actions";
 import { formatSupportLabel } from "./research-team-dossier-sheet";
 import {
   availabilitySummary,
@@ -55,6 +55,8 @@ import {
 import { MentorshipDossierOverview } from "./mentorship-dossier-overview";
 import { MentorshipDossierHistory } from "./mentorship-dossier-history";
 import {
+  AcceptInvitationDialog,
+  DeclineInvitationDialog,
   EmailDeliveryStatusBadge,
   WithdrawInvitationDialog,
 } from "./mentor-invitation-lifecycle";
@@ -95,13 +97,13 @@ function InvitationViewer({
   const { t: rawT, language } = useI18n();
   const userId = useAuthStore(state => state.user?.id);
   const cache = useQueryClient();
-  const lock = useRef(false);
   const isVi = language === "vi";
   const t = createDossierTranslator(rawT, isVi);
 
   const [activeRequestId, setActiveRequestId] = useState(requestId);
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
-  const [counterOpen, setCounterOpen] = useState(false);
+  const [confirmDecline, setConfirmDecline] = useState(false);
+  const [confirmAccept, setConfirmAccept] = useState(false);
   const [activeTab, setActiveTab] = useState<DossierTab>(initialTab);
   const [clarificationPrefill, setClarificationPrefill] = useState<string>("");
   const [clarificationNonce, setClarificationNonce] = useState(0);
@@ -139,66 +141,23 @@ function InvitationViewer({
     ...(item?.dossier?.project.details?.sharedNeeds ?? []).map(need => ({ id: need.scopeId, title: need.title, description: need.description })),
   ];
 
-  const mutation = useMutation({
-    mutationFn: async (action: "accept" | "decline" | "cancel") => {
-      if (!item || useAuthStore.getState().user?.id !== userId) {
-        throw new Error("Your account changed. Reopen the invitation before continuing.");
-      }
-      const needConfirmations: NeedScopeConfirmation[] =
-        action === "accept"
-          ? scopeTopics
-            .filter(topic => Boolean(scopeResponses[topic.id]))
-            .map(topic => ({
-              needId: topic.id,
-              needTitle: topic.title,
-              response: scopeResponses[topic.id]!,
-            }))
-          : [];
-      return needConfirmations.length
-        ? academicSupportApi.respond(item, action, "", needConfirmations)
-        : academicSupportApi.respond(item, action, "");
-    },
-    onSuccess: async (result: MentorshipRequest) => {
-      if (useAuthStore.getState().user?.id !== userId) return;
-      setConfirmWithdraw(false);
-      if (result?.kind === "REQUEST") cache.setQueryData(key, result);
-      await Promise.all(
-        ["academic-support", "mentor-workspace", "notifications", "projects", "home-research"].map(
-          group => cache.invalidateQueries({ queryKey: [group] }),
-        ),
-      );
-    },
-    onError: () => {
-      void query.refetch();
-    },
-  });
-
-  const act = async (action: "accept" | "decline" | "cancel") => {
-    if (
-      lock.current ||
-      mutation.isPending ||
-      query.isFetching ||
-      !item ||
-      !pending ||
-      !item.actions[action] ||
-      (action === "cancel" ? viewer !== "SENDER" : viewer !== "RECIPIENT")
-    ) {
-      return;
-    }
-    lock.current = true;
-    try {
-      await mutation.mutateAsync(action);
-    } catch {
-      /* Keep the snapshot and show the error. */
-    } finally {
-      lock.current = false;
-    }
-  };
+  const needConfirmations: NeedScopeConfirmation[] = scopeTopics
+    .filter(topic => Boolean(scopeResponses[topic.id]))
+    .map(topic => ({
+      needId: topic.id,
+      needTitle: topic.title,
+      response: scopeResponses[topic.id]!,
+    }));
 
   useEffect(() => {
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
   }, [activeTab, activeRequestId]);
-  useEffect(() => { setScopeResponses({}); }, [activeRequestId]);
+  useEffect(() => {
+    setScopeResponses({});
+    setConfirmWithdraw(false);
+    setConfirmDecline(false);
+    setConfirmAccept(false);
+  }, [activeRequestId]);
 
   const isLecturerProposal = item?.direction === "LECTURER_TO_PROJECT";
   const recipientMentor = viewer === "RECIPIENT" && item?.direction === "PROJECT_TO_LECTURER";
@@ -253,13 +212,27 @@ function InvitationViewer({
 
   const showConsentDetails = !recipientMentor && !isMentorActor;
   const timelineCount = item?.timeline?.length ?? 0;
+  const clarificationMessages = item?.clarificationMessages ?? [];
+  const conversationCount = clarificationMessages.length;
+  const latestClarification = clarificationMessages.reduce<typeof clarificationMessages[number] | undefined>(
+    (latest, current) => (!latest || current.createdAt.localeCompare(latest.createdAt) >= 0 ? current : latest),
+    undefined,
+  );
+  const awaitingMyReply = Boolean(
+    pending
+    && (viewer === "SENDER" || viewer === "RECIPIENT")
+    && latestClarification
+    && latestClarification.authorId !== userId,
+  );
   const team = item?.dossier?.team;
   const sharedProfileCount = (team?.representative && !team.representative.redacted ? 1 : 0) + (team?.sharedMembers.length ?? 0);
 
-  const dossierTabs: Array<{ id: DossierTab; label: string; count?: number }> = [
+  const dossierTabs: Array<{ id: DossierTab; label: string; count?: number; dot?: boolean }> = [
     { id: "overview", label: isVi ? "Tổng quan" : "Overview" },
     { id: "profile", label: isVi ? "Hồ sơ nhóm" : "Team profile" },
-    ...(viewer === "SENDER" || viewer === "RECIPIENT" ? [{ id: "conversation" as const, label: isVi ? "Trao đổi" : "Conversation" }] : []),
+    ...(viewer === "SENDER" || viewer === "RECIPIENT"
+      ? [{ id: "conversation" as const, label: isVi ? "Trao đổi" : "Conversation", count: conversationCount || undefined, dot: awaitingMyReply }]
+      : []),
     { id: "history", label: isVi ? "Lịch sử" : "History", count: timelineCount || undefined },
   ];
 
@@ -305,9 +278,9 @@ function InvitationViewer({
     ...(item?.dossier?.expectations.supportAreas ?? []),
     ...(item?.project?.supportTypes ?? []),
   ];
-  const distinctSupportAreas = [...new Set(supportAreas.filter(Boolean))];
+  const distinctSupportAreas = [...new Set(supportAreas.filter(area => area && !item?.dossier?.project.details?.supportTypes?.some(type => type === area)))];
   const canClarifyPending = Boolean(pending && item?.actions.clarify && viewer === "RECIPIENT");
-  const hasScopeConfirmation = Boolean(viewer === "RECIPIENT" && recipientMentor && scopeTopics.length > 0);
+  const hasScopeConfirmation = Boolean(pending && item?.actions.accept && viewer === "RECIPIENT" && recipientMentor && scopeTopics.length > 0);
 
   const headerMetaParts: string[] = [];
   if (teamMemberCount) headerMetaParts.push(`${teamMemberCount} ${t("supervisor.members")}`);
@@ -332,14 +305,14 @@ function InvitationViewer({
       <Dialog
         open
         onOpenChange={open => {
-          if (!open && !lock.current && !mutation.isPending && !counterOpen) onClose();
+          if (!open && !confirmWithdraw && !confirmDecline && !confirmAccept) onClose();
         }}
       >
         <DialogContent
           className="mentor-invitation-viewer flex flex-col gap-0 p-0 overflow-hidden focus:outline-none"
           data-mode={isHistory ? "history" : "pending"}
           data-no-i18n
-          showClose={!mutation.isPending}
+          showClose
           closeLabel={t("Close")}
           onOpenAutoFocus={event => event.preventDefault()}
           onInteractOutside={event => event.preventDefault()}
@@ -420,6 +393,12 @@ function InvitationViewer({
                         <span className="miv-tab-count">({tab.count})</span>
                       </>
                     ) : null}
+                    {tab.dot ? (
+                      <span
+                        className="h-1.5 w-1.5 rounded-full bg-primary shrink-0"
+                        aria-label={isVi ? "Có tin nhắn chờ phản hồi" : "Message awaiting reply"}
+                      />
+                    ) : null}
                   </button>
                 ))}
               </div>
@@ -485,6 +464,40 @@ function InvitationViewer({
                     </div>
                   ) : null}
 
+                  {awaitingMyReply && latestClarification ? (
+                    <div
+                      role="status"
+                      data-testid="miv-conversation-reminder"
+                      className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-primary/25 bg-primary/[0.05] px-3.5 py-2.5 text-xs leading-5"
+                    >
+                      <div className="flex min-w-0 flex-1 items-start gap-2">
+                        <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium text-foreground">
+                            {isVi
+                              ? `${latestClarification.authorName} đã nhắn trong mục Trao đổi`
+                              : `${latestClarification.authorName} sent a message in Conversation`}
+                          </p>
+                          <p className="truncate text-muted-foreground">
+                            {latestClarification.body}
+                          </p>
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 shrink-0 border-primary/30 bg-background/90 px-2.5 text-xs text-foreground hover:bg-background"
+                        onClick={() => {
+                          setActiveTab("conversation");
+                          document.getElementById("miv-tab-conversation")?.focus();
+                        }}
+                      >
+                        {isVi ? "Xem & trả lời" : "View & reply"}
+                      </Button>
+                    </div>
+                  ) : null}
+
                   {viewer === "SENDER" ? (
                     <div
                       role="status"
@@ -523,11 +536,18 @@ function InvitationViewer({
                         {stageLabel(t, item.dossier?.project.stage ?? item.project?.stage) || t("supervisor.notProvided")}
                       </p>
                     </div>}
-                    {distinctTopics.length > 0 && <div className="miv-doc-meta-col">
+                    {distinctTopics.length > 0 && <div className="miv-doc-meta-col sm:col-span-2">
                       <p className="miv-doc-label">{t("supervisor.sharedTopics")}</p>
-                      <p className="miv-doc-value">
-                        {distinctTopics.join(" · ")}
-                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {distinctTopics.map(topic => (
+                          <span
+                            key={topic}
+                            className="inline-flex items-center rounded-md border border-border/75 bg-muted/45 px-2 py-0.5 text-xs font-medium text-foreground/90"
+                          >
+                            {topic}
+                          </span>
+                        ))}
+                      </div>
                     </div>}
                     {distinctMethods.length > 0 ? (
                       <div className="miv-doc-meta-col sm:col-span-2">
@@ -567,7 +587,7 @@ function InvitationViewer({
                   </section>
 
                   {item.dossier?.project.details && <section className="miv-doc-section">
-                    <MentorInvitationProjectDetails details={item.dossier.project.details} summary={rawSummary} showTitle={false} />
+                    <MentorInvitationProjectDetails details={item.dossier.project.details} summary={rawSummary} showTitle={false} hideNeeds={hasScopeConfirmation} />
                   </section>}
 
                   {(cleanMessage || showConsentDetails) && <section className="miv-doc-section">
@@ -593,18 +613,23 @@ function InvitationViewer({
                   </section>}
 
                   {item.dossier?.presentation === "BRIEF" && team && (showConsentDetails || sharedProfileCount > 0 || team.teamOverviewNote) && (
-                    <section className="miv-doc-section space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="miv-doc-heading">{t("supervisor.teamOverviewTitle")}</h3>
-                        <Button type="button" size="sm" variant="outline" onClick={() => {
+                    <section className="miv-doc-section">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/20 px-3.5 py-2.5">
+                        <div className="min-w-0 space-y-0.5">
+                          <h3 className="text-xs font-semibold text-foreground">{t("supervisor.teamOverviewTitle")}</h3>
+                          <p className="text-xs text-muted-foreground">
+                            {team.teamMemberCount} {t("supervisor.members")}
+                            {showConsentDetails && <> · {sharedProfileCount} {t("supervisor.teamSharedCount")}</>}
+                          </p>
+                          {team.teamOverviewNote && <p className="pt-1 text-xs leading-5 text-foreground/90 whitespace-pre-wrap">{team.teamOverviewNote}</p>}
+                        </div>
+                        <Button type="button" size="sm" variant="outline" className="h-7 shrink-0 text-xs" onClick={() => {
                           setActiveTab("profile");
                           document.getElementById("miv-tab-profile")?.focus();
                         }}>
                           {t("supervisor.viewTeamProfile")}
                         </Button>
                       </div>
-                      {team.teamOverviewNote && <p className="miv-doc-prose">{team.teamOverviewNote}</p>}
-                      <p className="text-xs text-muted-foreground">{team.teamMemberCount} {t("supervisor.members")}{showConsentDetails && <> · {sharedProfileCount} {t("supervisor.teamSharedCount")}</>}</p>
                     </section>
                   )}
 
@@ -724,21 +749,59 @@ function InvitationViewer({
                     </section>
                   ) : null}
 
-{hasScopeConfirmation ? (
-                      <section className="miv-pending-panel space-y-3 border-t border-border/70 pt-5 text-xs">
-                        <div className="space-y-1">
-                          <h3 className="text-sm font-semibold text-foreground">
-                            {isVi
-                              ? "Xác nhận phạm vi hỗ trợ dự kiến (tùy chọn)"
-                              : "Confirm intended support scope (optional)"}
-                          </h3>
-                          <p className="text-xs leading-5 text-muted-foreground">
-                            {isVi
-                              ? "Chọn riêng từng nội dung. Lựa chọn được lưu khi thầy/cô chấp nhận lời mời; có thể trao đổi riêng bên trên để làm rõ trước. Không chọn không đồng nghĩa với từ chối hỗ trợ."
-                              : "Choose each area separately. Choices are saved when you accept; use the private clarification above first if needed. Leaving an area unanswered does not mean declining support."}
-                          </p>
+{hasScopeConfirmation ? (() => {
+                      const answeredCount = scopeTopics.filter(topic => Boolean(scopeResponses[topic.id])).length;
+                      const allSupported = scopeTopics.every(topic => scopeResponses[topic.id] === "CAN_SUPPORT");
+                      return (
+                      <section className="space-y-3 border-t border-border/70 pt-5 text-xs">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="text-sm font-semibold text-foreground">
+                                {isVi
+                                  ? "Xác nhận phạm vi hỗ trợ dự kiến (tùy chọn)"
+                                  : "Confirm intended support scope (optional)"}
+                              </h3>
+                              {answeredCount > 0 ? (
+                                <span className="inline-flex items-center rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-medium tabular-nums text-emerald-700 dark:text-emerald-300">
+                                  {isVi ? `Đã chọn ${answeredCount}/${scopeTopics.length}` : `${answeredCount}/${scopeTopics.length} selected`}
+                                </span>
+                              ) : null}
+                            </div>
+                            <p className="text-xs leading-5 text-muted-foreground">
+                              {isVi
+                                ? "Chọn trạng thái cho từng mục bên dưới. Chỉ những mục chọn “Có thể hỗ trợ” mới được ghi nhận là đã thống nhất khi chấp nhận lời mời."
+                                : "Choices are saved when you accept. Only items marked “Can support” are agreed. Unanswered items remain open for discussion."}
+                            </p>
+                          </div>
+                          {scopeTopics.length > 1 && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className={`h-8 shrink-0 gap-1.5 px-3 text-xs font-medium shadow-xs ${
+                                allSupported
+                                  ? "border-border bg-muted/60 text-foreground hover:bg-muted"
+                                  : "border-primary/35 bg-primary/[0.04] text-primary hover:bg-primary/10 hover:text-primary"
+                              }`}
+                              onClick={() =>
+                                setScopeResponses(
+                                  allSupported
+                                    ? {}
+                                    : Object.fromEntries(scopeTopics.map(topic => [topic.id, "CAN_SUPPORT" as const])),
+                                )
+                              }
+                            >
+                              <CheckCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span>
+                                {allSupported
+                                  ? (isVi ? "Bỏ chọn nhanh" : "Clear all")
+                                  : (isVi ? "Có thể hỗ trợ tất cả" : "Can support all")}
+                              </span>
+                            </Button>
+                          )}
                         </div>
-                        <div className="divide-y divide-border/70 rounded-lg border border-border/80">
+                        <div className="divide-y divide-border/70 rounded-xl border border-border/80 bg-card/60">
                           {scopeTopics.map(topic => {
                             const current = scopeResponses[topic.id];
                             return (
@@ -746,48 +809,87 @@ function InvitationViewer({
                                 key={topic.id}
                                 className="flex flex-col justify-between gap-2.5 px-3.5 py-3 sm:flex-row sm:items-center"
                               >
-                                <span className="min-w-0 text-xs font-medium text-foreground">
+                                <span className="min-w-0 flex-1 text-xs font-medium text-foreground">
                                   {topic.title}
                                   {topic.description && topic.description !== topic.title && <span className="mt-1 block font-normal leading-5 text-muted-foreground">{topic.description}</span>}
                                 </span>
-                                <div className="flex flex-wrap gap-1.5">
+                                <div
+                                  role="group"
+                                  aria-label={topic.title}
+                                  className="inline-flex shrink-0 flex-wrap items-center gap-1 rounded-lg border border-border/70 bg-muted/55 p-1"
+                                >
                                   {(
                                     [
-                                      { value: "CAN_SUPPORT", vi: "Có thể hỗ trợ", en: "Can support" },
-                                      { value: "NEEDS_DISCUSSION", vi: "Cần trao đổi thêm", en: "Needs discussion" },
-                                      { value: "OUTSIDE_SCOPE", vi: "Ngoài phạm vi", en: "Outside scope" },
+                                      {
+                                        value: "CAN_SUPPORT",
+                                        vi: "Có thể hỗ trợ",
+                                        en: "Can support",
+                                        Icon: Check,
+                                        activeClass: "border-emerald-600 bg-emerald-600 text-white shadow-xs dark:border-emerald-500 dark:bg-emerald-500 dark:text-slate-950",
+                                        idleHoverClass: "hover:border-emerald-500/45 hover:text-emerald-700 dark:hover:text-emerald-300",
+                                        iconIdleClass: "text-emerald-600/80 dark:text-emerald-400/80",
+                                      },
+                                      {
+                                        value: "NEEDS_DISCUSSION",
+                                        vi: "Cần trao đổi thêm",
+                                        en: "Needs discussion",
+                                        Icon: MessageCircle,
+                                        activeClass: "border-amber-500/70 bg-amber-500/15 text-amber-900 shadow-xs dark:border-amber-400/60 dark:bg-amber-500/20 dark:text-amber-200",
+                                        idleHoverClass: "hover:border-amber-500/45 hover:text-amber-800 dark:hover:text-amber-300",
+                                        iconIdleClass: "text-amber-600/80 dark:text-amber-400/80",
+                                      },
+                                      {
+                                        value: "OUTSIDE_SCOPE",
+                                        vi: "Ngoài phạm vi",
+                                        en: "Outside scope",
+                                        Icon: MinusCircle,
+                                        activeClass: "border-slate-600 bg-slate-700 text-white shadow-xs dark:border-slate-300 dark:bg-slate-200 dark:text-slate-950",
+                                        idleHoverClass: "hover:border-foreground/30 hover:text-foreground",
+                                        iconIdleClass: "text-muted-foreground",
+                                      },
                                     ] as const
-                                  ).map(opt => (
-                                    <button
-                                      key={opt.value}
-                                      type="button"
-                                      aria-pressed={current === opt.value}
-                                      onClick={() =>
-                                        setScopeResponses(prev => {
-                                          if (prev[topic.id] === opt.value) {
-                                            const next = { ...prev };
-                                            delete next[topic.id];
-                                            return next;
-                                          }
-                                          return { ...prev, [topic.id]: opt.value };
-                                        })
-                                      }
-                                      className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-                                        current === opt.value
-                                          ? "border-primary bg-primary/10 text-primary"
-                                          : "border-border/80 bg-background text-muted-foreground hover:text-foreground"
-                                      }`}
-                                    >
-                                      {isVi ? opt.vi : opt.en}
-                                    </button>
-                                  ))}
+                                  ).map(({ value, vi, en, Icon, activeClass, idleHoverClass, iconIdleClass }) => {
+                                    const selected = current === value;
+                                    const rowAnswered = Boolean(current);
+                                    return (
+                                      <button
+                                        key={value}
+                                        type="button"
+                                        aria-pressed={selected}
+                                        onClick={() =>
+                                          setScopeResponses(prev => {
+                                            if (prev[topic.id] === value) {
+                                              const next = { ...prev };
+                                              delete next[topic.id];
+                                              return next;
+                                            }
+                                            return { ...prev, [topic.id]: value };
+                                          })
+                                        }
+                                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98] ${
+                                          selected
+                                            ? activeClass
+                                            : rowAnswered
+                                              ? `border-transparent bg-transparent text-muted-foreground hover:bg-background/85 ${idleHoverClass}`
+                                              : `border-border/80 bg-background text-foreground/85 shadow-[0_1px_1.5px_rgba(15,23,32,0.05)] hover:bg-background ${idleHoverClass}`
+                                        }`}
+                                      >
+                                        <Icon
+                                          className={`h-3 w-3 shrink-0 ${selected ? "opacity-100" : iconIdleClass}`}
+                                          aria-hidden="true"
+                                        />
+                                        <span>{isVi ? vi : en}</span>
+                                      </button>
+                                    );
+                                  })}
                                 </div>
                               </div>
                             );
                           })}
                         </div>
                       </section>
-                    ) : null}
+                      );
+                    })() : null}
 </div>
 
                 {/* Tab 2: Team Dossier */}
@@ -822,15 +924,10 @@ function InvitationViewer({
                 {t("Checking the latest invitation…")}
               </p>
             ) : null}
-            {mutation.error ? (
-              <p role="alert" className="mt-3 text-sm text-destructive">
-                {t(mentorshipError(mutation.error))}
-              </p>
-            ) : null}
           </div>
 
           <footer className="mentor-invitation-viewer-footer">
-            <Button variant="outline" disabled={mutation.isPending} onClick={onClose}>
+            <Button variant="outline" onClick={onClose}>
               {t("Close")}
             </Button>
 
@@ -841,7 +938,7 @@ function InvitationViewer({
               <Button
                 variant="outline"
                 className="text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
-                disabled={mutation.isPending || query.isFetching}
+                disabled={query.isFetching}
                 onClick={() => setConfirmWithdraw(true)}
               >
                 {isLecturerProposal
@@ -854,30 +951,20 @@ function InvitationViewer({
 
             {!query.isError && pending && viewer === "RECIPIENT" ? (
               <>
-                {item?.actions.counterPropose ? (
-                  <Button
-                    variant="outline"
-                    className="gap-1.5"
-                    disabled={mutation.isPending || query.isFetching}
-                    onClick={() => setCounterOpen(true)}
-                  >
-                    <RefreshCw size={14} aria-hidden="true" />
-                    <span>{isVi ? "Đề xuất điều chỉnh" : "Propose Changes"}</span>
-                  </Button>
-                ) : null}
                 {item?.actions.decline ? (
                   <Button
                     variant="outline"
-                    disabled={mutation.isPending || query.isFetching}
-                    onClick={() => void act("decline")}
+                    className="text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
+                    disabled={query.isFetching}
+                    onClick={() => setConfirmDecline(true)}
                   >
                     {t("Decline")}
                   </Button>
                 ) : null}
                 {item?.actions.accept ? (
                   <Button
-                    disabled={mutation.isPending || query.isFetching}
-                    onClick={() => void act("accept")}
+                    disabled={query.isFetching}
+                    onClick={() => setConfirmAccept(true)}
                   >
                     {isLecturerProposal
                       ? isVi
@@ -913,20 +1000,36 @@ function InvitationViewer({
         </DialogContent>
       </Dialog>
 
-      {counterOpen && item ? (
-        <MentorshipCounterProposalDialog
-          item={item}
-          onClose={() => setCounterOpen(false)}
-          onCreated={next => setActiveRequestId(next.id)}
-        />
-      ) : null}
-
       {item && pending && viewer === "SENDER" && item.actions.cancel ? (
         <WithdrawInvitationDialog
           item={item}
           open={confirmWithdraw}
           onOpenChange={setConfirmWithdraw}
           onWithdrawn={updated => {
+            if (updated?.kind === "REQUEST") cache.setQueryData(key, updated);
+          }}
+        />
+      ) : null}
+
+      {item && pending && viewer === "RECIPIENT" && item.actions.decline ? (
+        <DeclineInvitationDialog
+          item={item}
+          open={confirmDecline}
+          onOpenChange={setConfirmDecline}
+          onDeclined={updated => {
+            if (updated?.kind === "REQUEST") cache.setQueryData(key, updated);
+          }}
+        />
+      ) : null}
+
+      {item && pending && viewer === "RECIPIENT" && item.actions.accept ? (
+        <AcceptInvitationDialog
+          item={item}
+          open={confirmAccept}
+          onOpenChange={setConfirmAccept}
+          needConfirmations={needConfirmations}
+          totalScopeTopics={hasScopeConfirmation ? scopeTopics.length : 0}
+          onAccepted={updated => {
             if (updated?.kind === "REQUEST") cache.setQueryData(key, updated);
           }}
         />

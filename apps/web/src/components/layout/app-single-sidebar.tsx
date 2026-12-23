@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useAuthStore } from "@/stores/auth-store";
+import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import {
   Tooltip,
   TooltipContent,
@@ -390,8 +391,8 @@ export function AppSingleSidebar({
         {/* Sidebar Footer User Info */}
         {activeWorkspace === "mentor" && (
           <div className="sidebar-user-box mt-auto">
-            <div className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-500/20 text-blue-300 font-bold text-xs ring-1 ring-blue-500/30 shrink-0">
-              {user?.fullName?.charAt(0) || "M"}
+            <div className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-blue-500/20 text-blue-300 font-bold text-xs ring-1 ring-blue-500/30 shrink-0">
+              <AvatarImage src={user?.avatarUrl} fallback={getUserInitials(user?.fullName)} />
             </div>
             {!collapsed && (
               <div className="min-w-0 flex-1">

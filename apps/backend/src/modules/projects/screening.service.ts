@@ -22,7 +22,7 @@ import type { ScreeningBoard, ScreeningMetrics, ScreeningChoice } from "@trend/s
 import type { z } from "zod";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
-import { withWorkspace, workspaceId, jsonSnapshot, expectWorkspaceVersion, assertWorkspaceAssignee } from "./workspace-access.js";
+import { withProjectMaintenanceLock, withWorkspace, workspaceId, jsonSnapshot, expectWorkspaceVersion, assertWorkspaceAssignee } from "./workspace-access.js";
 import { researchPaper } from "./project-evidence.service.js";
 import { balancedReviewers, cohenKappa, computeTeamWorkflowGuidance, independentWorkflow, automaticFullTextStage } from "./screening.calculator.js";
 import { advanceScreeningStage, effectiveAssignments, projectScreeningStatus, recomputeScreening, roundView, roundSettings, screeningCommand, screeningPeople, screeningRound, screeningSettings, settingsForNewScreening, screeningReviewsVisible } from "./screening-context.js";
@@ -270,12 +270,24 @@ export const screeningService = {
               where: { id: previous.id },
               data: { active: false, version: { increment: 1 } },
             });
+            const [lastPaperRound, priorRescreening] = await Promise.all([
+              c.tx.screeningRound.findFirst({
+                where: { projectId: c.project.id, paperId: previous.paperId },
+                orderBy: { number: "desc" },
+                select: { number: true },
+              }),
+              c.tx.screeningAudit.findFirst({
+                where: { projectId: c.project.id, roundId: previous.id, type: "RESCREENING_STARTED" },
+                orderBy: { createdAt: "desc" },
+                select: { details: true },
+              }),
+            ]);
             const created = await c.tx.screeningRound.create({
               data: {
                 projectId: c.project.id,
                 paperId: previous.paperId,
                 phase: targetPhase,
-                number: previous.number + 1,
+                number: (lastPaperRound?.number ?? previous.number) + 1,
                 settings: jsonSnapshot(nextSettings),
                 createdById: c.actorId,
               },
@@ -297,7 +309,19 @@ export const screeningService = {
                 }),
               },
             });
-            await projectScreeningStatus(c, created, "NOT_REVIEWED");
+            if (priorRescreening) {
+              await c.tx.screeningAudit.create({
+                data: {
+                  projectId: c.project.id,
+                  roundId: created.id,
+                  actorId: c.actorId,
+                  type: "RESCREENING_STARTED",
+                  details: jsonSnapshot(priorRescreening.details ?? {}),
+                },
+              });
+            } else {
+              await projectScreeningStatus(c, created, "NOT_REVIEWED");
+            }
             replacedUnsubmittedCount += 1;
           }
         }
@@ -1015,17 +1039,30 @@ export const screeningService = {
       const actorAvatars = actors.length
         ? await resolveCanonicalAvatarMap(actors, { viewerId: c.actorId, authenticatedViewer: true, db: c.tx })
         : new Map<string, string | undefined>();
-      const items = await Promise.all(rows.map(async r => {
+      const reviewIds = [...new Set(rows.flatMap(r => {
+        const d = r.details as Record<string, unknown> | null;
+        return d && typeof d.reviewId === "string" ? [d.reviewId] : [];
+      }))];
+      const reviewRows = reviewIds.length
+        ? await c.tx.screeningReview.findMany({ where: { id: { in: reviewIds }, projectId: c.project.id } })
+        : [];
+      const reviewById = new Map(reviewRows.map(rv => [rv.id, rv]));
+      const assignmentIds = [...new Set(reviewRows.map(rv => rv.assignmentId))];
+      const assignmentRows = assignmentIds.length
+        ? await c.tx.screeningAssignment.findMany({ where: { id: { in: assignmentIds }, roundId, projectId: c.project.id } })
+        : [];
+      const assignmentById = new Map(assignmentRows.map(a => [a.id, a]));
+      const items = rows.map(r => {
         const visible = ["PROPOSAL_REASON_UPDATED", "RESCREENING_STARTED", "SCREENING_REOPENED_NEW_ATTEMPT", "DEPENDENCY_INVALIDATED", "ROUND_REPLACED_MISCONFIGURED", "SIMPLE_DECISION_RECORDED"].includes(r.type) || reviewsVisible;
         let details = visible || r.actorId === c.actorId ? r.details as Record<string, unknown> : null;
         if (details && typeof details.reviewId === "string") {
-          const review = await c.tx.screeningReview.findFirst({ where: { id: details.reviewId, projectId: c.project.id } });
-          const assignment = review ? await c.tx.screeningAssignment.findFirst({ where: { id: review.assignmentId, roundId, projectId: c.project.id } }) : null;
+          const review = reviewById.get(details.reviewId);
+          const assignment = review ? assignmentById.get(review.assignmentId) : undefined;
           if (review && assignment && (visible || assignment.reviewerId === c.actorId)) details = { ...details, review: { decision: review.decision, exclusionReason: review.exclusionReason, comment: review.comment, revision: review.revision, scope: review.scope, fullTextReference: review.fullTextReference, researchQuestions: review.researchQuestions, submittedAt: review.submittedAt.toISOString() } };
         }
         const actorAvatarUrl = actorAvatars.get(r.actorId);
         return { id: r.id, type: r.type, actorId: r.actorId, actorName: actorNames.get(r.actorId) || "Thành viên", ...(actorAvatarUrl ? { actorAvatarUrl } : {}), createdAt: r.createdAt.toISOString(), details };
-      }));
+      });
       return { items, page, pageSize: 20, total, hasNext: page * 20 < total };
     });
   },
@@ -1236,16 +1273,6 @@ export const screeningService = {
         authorizerName: authorizer?.fullName || "Chủ đề tài",
         grantedAt: new Date().toISOString(),
       };
-      await c.tx.screeningAudit.create({
-        data: {
-          projectId: c.project.id,
-          roundId: round.id,
-          actorId: c.actorId,
-          type: "PROPOSER_EXCEPTION_GRANTED",
-          details: jsonSnapshot(details),
-          clientKey: input.clientKey,
-        }
-      });
       const next = await c.tx.screeningRound.update({ where: { id: round.id }, data: { version: { increment: 1 } } });
       return { roundId, result: { roundId, version: next.version, granted: true }, details };
     });
@@ -1271,22 +1298,13 @@ export const screeningService = {
       const currentEffective = new Date(timing.effectiveDeadlineAt);
       const newEffectiveDeadline = new Date(Math.min(currentEffective.getTime() + input.hours * 3600 * 1000, hardDeadline.getTime()));
 
-      await c.tx.screeningAudit.create({
-        data: {
-          projectId: c.project.id,
-          roundId,
-          actorId: c.actorId,
-          type: "DISCUSSION_EXTENDED",
-          details: {
-            hours: input.hours,
-            reason: input.reason,
-            extendedBy: c.actorId,
-            newEffectiveDeadline: newEffectiveDeadline.toISOString(),
-            extensionCount: timing.extensionCount + 1,
-          },
-          clientKey: input.clientKey,
-        }
-      });
+      const extensionDetails = {
+        hours: input.hours,
+        reason: input.reason,
+        extendedBy: c.actorId,
+        newEffectiveDeadline: newEffectiveDeadline.toISOString(),
+        extensionCount: timing.extensionCount + 1,
+      };
       const next = await c.tx.screeningRound.update({ where: { id: roundId }, data: { version: { increment: 1 } } });
       await notifyScreeningParticipants(c, row, "DISCUSSION_EXTENDED", notificationText("screening.discussion_extended", { hours: input.hours }), next.version);
       return { roundId, result: { roundId, version: next.version, effectiveDeadlineAt: newEffectiveDeadline.toISOString() }, details: { hours: input.hours, reason: input.reason } };
@@ -1320,16 +1338,6 @@ export const screeningService = {
         note: input.note ?? "",
         closedAt: now.toISOString(),
       };
-      await c.tx.screeningAudit.create({
-        data: {
-          projectId: c.project.id,
-          roundId,
-          actorId: c.actorId,
-          type: "ROUND_CLOSED_UNRESOLVED",
-          details: jsonSnapshot(details),
-          clientKey: input.clientKey,
-        }
-      });
 
       await projectScreeningStatus(c, next, "CLOSED_UNRESOLVED", input.note || input.reason);
       await reconcileScreeningObligations(c);
@@ -1451,6 +1459,11 @@ export const screeningService = {
             createdById: c.actorId,
           },
         });
+        const priorRescreening = await c.tx.screeningAudit.findFirst({
+          where: { projectId: c.project.id, roundId: candidate.id, type: "RESCREENING_STARTED" },
+          orderBy: { createdAt: "desc" },
+          select: { details: true },
+        });
         await c.tx.screeningAudit.create({
           data: {
             projectId: c.project.id,
@@ -1469,7 +1482,19 @@ export const screeningService = {
             }),
           },
         });
-        await projectScreeningStatus(c, replacement, "NOT_REVIEWED");
+        if (priorRescreening) {
+          await c.tx.screeningAudit.create({
+            data: {
+              projectId: c.project.id,
+              roundId: replacement.id,
+              actorId: c.actorId,
+              type: "RESCREENING_STARTED",
+              details: jsonSnapshot(priorRescreening.details ?? {}),
+            },
+          });
+        } else {
+          await projectScreeningStatus(c, replacement, "NOT_REVIEWED");
+        }
         replacedCount++;
         if (candidate.id === row.id) primaryNewRoundId = replacement.id;
       }
@@ -1774,16 +1799,6 @@ export const screeningService = {
         requestedBy: c.actorId,
         requestedAt: now.toISOString(),
       };
-      await c.tx.screeningAudit.create({
-        data: {
-          projectId: c.project.id,
-          roundId,
-          actorId: c.actorId,
-          type: "MORE_INFO_REQUESTED",
-          details: jsonSnapshot(details),
-          clientKey: input.clientKey,
-        }
-      });
       await projectScreeningStatus(c, next, "NEEDS_MORE_INFO", input.reason);
       const otherReviewers = (await effectiveAssignments(c, row.id))
         .map(a => a.reviewerId)
@@ -1817,11 +1832,12 @@ export const screeningService = {
 
   async workspaceSummary(project: string, actor: string): Promise<ScreeningWorkspaceSummary> {
     return withWorkspace(project, actor, {}, async c => {
-      await expireScreeningClaims(c);
-      await maintainProjectConsensus(c);
-      // Reconcile deadlines before computing cards and counts, so this response
-      // agrees with the task ledger on the very first read after expiry.
-      await reconcileScreeningObligations(c);
+      // Reconcile deadlines and task ledger inside one serialized maintenance lock
+      // so concurrent GET polls never race or collide with ballot writes.
+      await withProjectMaintenanceLock(c, async locked => {
+        await expireScreeningClaims(locked);
+        await reconcileScreeningObligations(locked);
+      });
       const now = new Date();
       const liveReviewers = new Set((await screeningPeople(c)).map(p => p.id));
       const effectiveSlot = (a: { active: boolean; submittedAt: Date | null; dueAt: Date | null; reviewerId: string }) =>

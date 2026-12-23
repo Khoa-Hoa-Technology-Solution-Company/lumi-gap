@@ -7,6 +7,7 @@ import type { ForumPostType, ForumSort, UserRole, GapStructuredEvidenceItem } fr
 import { AppError } from "../../common/exceptions/app-error.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
+import { resolveCanonicalAvatarUrl } from "../academic-profiles/canonical-avatar.js";
 import { logger } from "../../infrastructure/logger.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { auditService } from "../audit/audit.service.js";
@@ -338,10 +339,11 @@ async function academicAuthors(userIds: string[], viewerId?: string, transaction
   return new Map(users.map((user) => {
     const id = publicDatabaseId(user); const profile = profileByUser.get(user.id);
     const affiliation = affiliationByUser.get(user.id);
-    const showAcademicIdentity = canShowAcademicIdentity(profile?.profileVisibility, Boolean(viewerId), viewerId === user.id);
-    const avatarUrl = profile?.avatarStorageKey
-      ? showAcademicIdentity ? `/academic-profiles/${encodeURIComponent(id)}/avatar?v=${profile.avatarUpdatedAt?.getTime() ?? 1}` : undefined
-      : user.avatarUrl;
+    const showAcademicIdentity = canShowAcademicIdentity(profile?.profileVisibility, Boolean(viewerId), viewerId === user.id || viewerId === id);
+    const avatarUrl = resolveCanonicalAvatarUrl(user, profile, {
+      viewerId,
+      authenticatedViewer: Boolean(viewerId),
+    });
     return [user.id, {
       _id: id, id, fullName: user.fullName, avatarUrl,
       publicHandle: showAcademicIdentity ? profile?.publicHandle : undefined,
@@ -813,8 +815,8 @@ async function assertRevisionVisibility(post: Awaited<ReturnType<typeof resolveP
   await assertCanViewPost(post, actorId, actorRole);
 }
 
-async function presentRevisionAuthors(userIds: string[]) {
-  const authors = await academicAuthors(userIds);
+async function presentRevisionAuthors(userIds: string[], viewerId?: string) {
+  const authors = await academicAuthors(userIds, viewerId);
   return new Map([...authors.entries()].map(([id, author]) => [id, {
     id: String(author.id ?? id),
     fullName: String(author.fullName ?? "Unknown researcher"),
@@ -826,7 +828,7 @@ async function listPostRevisions(postInput: string, actorId?: string, actorRole?
   const post = await resolvePost(postInput);
   await assertRevisionVisibility(post, actorId, actorRole);
   const rows = await getPrisma().forumPostRevision.findMany({ where: { postId: post.id }, orderBy: [{ revision: "desc" }, { createdAt: "desc" }] });
-  const authors = await presentRevisionAuthors(rows.map((row) => row.editedById));
+  const authors = await presentRevisionAuthors(rows.map((row) => row.editedById), actorId);
   return rows.map((row) => ({
     id: publicDatabaseId(row),
     revision: row.revision,
@@ -852,7 +854,7 @@ async function listCommentRevisions(commentInput: string, actorId?: string, acto
     if (actor !== comment.authorId && !moderator) throw AppError.notFound("Forum edit history not found");
   }
   const rows = await getPrisma().forumCommentRevision.findMany({ where: { commentId: comment.id }, orderBy: [{ revision: "desc" }, { createdAt: "desc" }] });
-  const authors = await presentRevisionAuthors(rows.map((row) => row.editedById));
+  const authors = await presentRevisionAuthors(rows.map((row) => row.editedById), actorId);
   return rows.map((row) => ({
     id: publicDatabaseId(row),
     revision: row.revision,

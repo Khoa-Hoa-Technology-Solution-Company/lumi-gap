@@ -12,14 +12,37 @@ export function useScreeningClock(summary: ScreeningWorkspaceSummary | undefined
     let previous = Date.now();
     setNow(previous);
     if (!deadlines) return;
-    const times = deadlines.split(",").map(d => new Date(d).getTime());
-    const timer = setInterval(() => {
+    const times = deadlines
+      .split(",")
+      .map(d => new Date(d).getTime())
+      .filter(t => Number.isFinite(t) && t > previous);
+    if (!times.length) return;
+    const maxDeadline = Math.max(...times);
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const tick = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       const current = Date.now();
       setNow(current);
       if (times.some(d => d > previous && d <= current)) void callback.current();
       previous = current;
-    }, 1000);
-    return () => clearInterval(timer);
+      if (current >= maxDeadline && timer !== null) {
+        clearInterval(timer);
+        timer = null;
+      }
+    };
+    timer = setInterval(tick, 1000);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibility);
+    }
+    return () => {
+      if (timer !== null) clearInterval(timer);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibility);
+      }
+    };
   }, [deadlines]);
   return now;
 }

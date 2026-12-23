@@ -298,6 +298,48 @@ describe("Two-way Research Mentorship UI workflows", () => {
     expect(sentPayload).not.toHaveProperty("mentorRole");
   });
 
+  it("omits availability and extra scope clutter when team needs exist and supports one-click select all", async () => {
+    const multiScopeDossier: ResearchTeamDossier = {
+      ...sampleDossier,
+      needs: {
+        ...sampleDossier.needs,
+        supportTypes: ["RESEARCH_METHODOLOGY", "DATA_ANALYSIS"],
+        researchSupportNeeds: [
+          {
+            id: "n-1",
+            scopeId: "specific-" + "a".repeat(64),
+            title: "Chọn và giải thích phương pháp nghiên cứu",
+            description: "So sánh hướng tiếp cận thực nghiệm",
+            supportType: "RESEARCH_METHODOLOGY",
+          },
+        ],
+      },
+    };
+    apiMocks.opportunityDossier.mockResolvedValue(multiScopeDossier);
+    apiMocks.propose.mockResolvedValue({ id: "prop-2", status: "PENDING" });
+
+    await mount(<LecturerProposalDialog project={samplePreview} initialDossier={multiScopeDossier} onClose={vi.fn()} />);
+
+    expect(document.querySelector('[data-testid="proposal-availability-details"]')).toBeNull();
+    expect(document.body.textContent).not.toContain("Offer other support areas");
+    expect(document.body.textContent).not.toContain("Đề xuất phạm vi khác");
+
+    // Header summary should not repeat the needs list when scope items are shown below
+    const headerSummary = document.querySelector('[data-testid="mentor-discovery-profile"]')!;
+    expect(headerSummary.textContent).not.toContain("Chọn và giải thích phương pháp nghiên cứu");
+
+    // One-click select all marks every scope topic as CAN_SUPPORT
+    const selectAllBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      b => b.textContent?.trim() === "Có thể hỗ trợ tất cả" || b.textContent?.trim() === "Can support all",
+    )!;
+    expect(selectAllBtn).toBeDefined();
+    await act(async () => { selectAllBtn.click(); });
+
+    const scopeSelects = [...document.querySelectorAll<HTMLSelectElement>("form select")];
+    expect(scopeSelects).toHaveLength(3);
+    expect(scopeSelects.every(select => select.value === "CAN_SUPPORT")).toBe(true);
+  });
+
   it("renders neutral MentorRelevanceSummary with zero suitability ratings or percentages", async () => {
     await mount(
       <MentorRelevanceSummary

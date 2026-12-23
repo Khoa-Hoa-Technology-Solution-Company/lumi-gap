@@ -1,36 +1,28 @@
 import { MentorReviewFollowUp } from "@/features/reviews/components/mentor-review-follow-up";
-import { RevisionResponseText } from "@/features/reviews/components/revision-response-text";
 import { useReviewPageNavigation } from "@/features/reviews/hooks/use-review-page-navigation";
 import { isMentorReviewReady } from "@/features/reviews/mentor-follow-up-helpers";
 import { resolveManuscriptDestination } from "@/features/projects/utils/mentor-workspace-navigation";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
   AlertTriangle,
   ArrowLeft,
-  Calendar,
+  ArrowUpRight,
   CheckCircle2,
-  ClipboardList,
   Clock3,
   ExternalLink,
   FileText,
-  Info,
   Lightbulb,
-  RotateCcw,
   Send,
-  User,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { FormRequiredLegend, RequiredMark } from "@/components/ui/required-mark";
+import { RequiredMark } from "@/components/ui/required-mark";
 import { useReviewRequest, useReviewRequestAction } from "@/features/reviews";
 import { useSubmissionRevisions } from "@/features/submissions";
-import { submissionsApi } from "@/features/submissions/api/submissions.api";
-
-const ResubmitPdfPreview = lazy(() => import("@/features/academic-profile/components/private-evidence-pdf-preview"));
 import { ReviewIntegrityChecklist } from "@/features/reviews/components/review-integrity-checklist";
 import { reviewsApi } from "@/features/reviews/api/reviews.api";
 import { internalAssessmentLabel } from "@/features/reviews/scientific-review-model";
@@ -38,7 +30,7 @@ import { isLumiGapSystemRubric, localizeSystemCriterion } from "@/features/revie
 import { formatSubmissionTypeLabel } from "@/features/submissions/submission-review-status";
 import { useI18n } from "@/i18n";
 import { useAuthStore } from "@/stores/auth-store";
-import { feedbackRequiresAction, type FeedbackItemPriority } from "@trend/shared-types";
+import type { FeedbackItemPriority } from "@trend/shared-types";
 
 const SEVERITY_SORT: Record<FeedbackItemPriority, number> = {
   MAJOR: 0,
@@ -49,47 +41,41 @@ const SEVERITY_SORT: Record<FeedbackItemPriority, number> = {
 const REVISION_STATUS_META: Record<string, { label: string; className: string }> = {
   OPEN: {
     label: "Chưa xử lý",
-    className: "border-border bg-muted/60 text-muted-foreground",
+    className: "border-border bg-muted/50 text-muted-foreground",
   },
   ADDRESSED: {
-    label: "Đã xử lý bởi nhóm · Chờ giảng viên xác nhận",
-    className: "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300",
+    label: "Chờ giảng viên xác nhận",
+    className: "border-primary/25 bg-primary/5 text-primary",
   },
   ACCEPTED: {
-    label: "Giảng viên đã xác nhận",
-    className: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+    label: "Đã xác nhận",
+    className: "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
   },
   REOPENED: {
-    label: "Cần chỉnh sửa lại",
-    className: "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300",
+    label: "Cần sửa lại",
+    className: "border-rose-500/25 bg-rose-500/10 text-rose-700 dark:text-rose-300",
   },
 };
-
-const QUICK_RESPONSE_CHIPS = [
-  "Đã chỉnh sửa trong bản mới",
-  "Đã ghi nhận và bổ sung",
-  "Chưa áp dụng (kèm giải thích): ",
-];
 
 function severityDisplay(priority: FeedbackItemPriority) {
   if (priority === "MAJOR") {
     return {
       label: "Chỉnh sửa lớn",
       Icon: AlertCircle,
-      className: "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30",
+      className: "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25",
     };
   }
   if (priority === "SUGGESTION") {
     return {
       label: "Gợi ý",
       Icon: Lightbulb,
-      className: "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30",
+      className: "bg-muted text-muted-foreground border-border",
     };
   }
   return {
     label: "Chỉnh sửa nhỏ",
     Icon: AlertTriangle,
-    className: "bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30",
+    className: "bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/25",
   };
 }
 
@@ -132,8 +118,6 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
   const submissionId = query.data?.artifact.submissionId ?? "";
   const revisions = useSubmissionRevisions(submissionId, query.data?.artifact.revisionId);
   const [selectedVersion, setSelectedVersion] = useState("");
-  const [selectedVersionBlob, setSelectedVersionBlob] = useState<Blob | null>(null);
-  const [selectedVersionBlobLoading, setSelectedVersionBlobLoading] = useState(false);
   const [responses, setResponses] = useState<Record<string, string>>({});
   const responseScope = useRef("");
   const [responseDirty, setResponseDirty] = useState(false);
@@ -177,29 +161,6 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
     window.addEventListener("beforeunload", guard);
     return () => window.removeEventListener("beforeunload", guard);
   }, [responseDirty]);
-
-  useEffect(() => {
-    setSelectedVersionBlob(null);
-    if (!submissionId || !selectedVersion || typeof submissionsApi?.revisionBlob !== "function") {
-      setSelectedVersionBlobLoading(false);
-      return;
-    }
-    const controller = new AbortController();
-    setSelectedVersionBlobLoading(true);
-    submissionsApi
-      .revisionBlob(submissionId, selectedVersion, controller.signal)
-      .then((blob) => {
-        if (controller.signal.aborted) return;
-        setSelectedVersionBlob(blob instanceof Blob ? blob : new Blob([blob], { type: "application/pdf" }));
-        setSelectedVersionBlobLoading(false);
-      })
-      .catch(() => {
-        if (controller.signal.aborted) return;
-        setSelectedVersionBlob(null);
-        setSelectedVersionBlobLoading(false);
-      });
-    return () => controller.abort();
-  }, [submissionId, selectedVersion]);
 
   if (query.isLoading) {
     return (
@@ -297,24 +258,27 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
     : new Date(new Date(detail.createdAt).getTime() + DEFAULT_REVIEW_WINDOW_DAYS * 24 * 60 * 60 * 1000);
   const acceptedNotOverdue = !readyForFeedback && ["ACCEPTED", "IN_REVIEW"].includes(detail.status) && deadline.getTime() >= Date.now();
   const canCancel = isRequester && (readyForFeedback || detail.status === "REQUESTED" || (["ACCEPTED", "IN_REVIEW"].includes(detail.status) && !acceptedNotOverdue));
-  const canResubmit = (detail.canRespond ?? isRequester) && detail.status === "REVISION_REQUESTED";
+  const canResubmit = (detail.canRespond ?? isRequester) && detail.status === "REVISION_REQUESTED" && openItems.length > 0;
   const pdfOptions = revisions.data?.filter((item) => item.revisionNumber > detail.artifact.revisionNumber) ?? [];
+  const hasNewerRevision = pdfOptions.length > 0;
+  const canResubmitInline = canResubmit && hasNewerRevision;
 
   const statusMeta = REQUEST_STATUS_META[readyForFeedback ? "ACCEPTED" : detail.status] ?? {
     label: detail.status.replaceAll("_", " "),
     className: "border-border bg-muted/60 text-muted-foreground",
     dot: "bg-muted-foreground/50",
   };
-  const reviewModeLabel = detail.templateVersion ? REVIEW_MODE_LABELS[detail.templateVersion.reviewMode] ?? detail.templateVersion.reviewMode.replaceAll("_", " ") : t("reviewTemplates.selector.noTemplateShort");
+  const reviewMode = detail.templateVersion?.reviewMode;
+  const reviewModeLabel = reviewMode ? REVIEW_MODE_LABELS[reviewMode] ?? reviewMode.replaceAll("_", " ") : undefined;
   const artifactTypeLabel = formatSubmissionTypeLabel(detail.artifact.type);
   const canOpenWorkspace = isReviewer && ["ACCEPTED", "IN_REVIEW", "RESUBMITTED"].includes(detail.status) && Boolean(detail.assignment?.id);
 
   async function resubmit() {
     if (!detail) return;
     if (!selectedVersion) return toast.error("Vui lòng chọn phiên bản bản thảo đã chỉnh sửa");
-    const requiredOpen = openItems.filter(feedbackRequiresAction);
+    const requiredOpen = openItems.filter((item) => item.priority !== "SUGGESTION");
     if (requiredOpen.some((item) => !responses[item.id]?.trim())) {
-      return toast.error("Vui lòng phản hồi đầy đủ các mục cần xử lý");
+      return toast.error("Vui lòng phản hồi đầy đủ các mục chỉnh sửa lớn và chỉnh sửa nhỏ");
     }
     try {
       await actions.resubmit.mutateAsync({
@@ -322,7 +286,7 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
         input: {
           revisionId: selectedVersion,
           responses: openItems
-            .filter((item) => feedbackRequiresAction(item) || Boolean(responses[item.id]?.trim()))
+            .filter((item) => item.priority !== "SUGGESTION" || Boolean(responses[item.id]?.trim()))
             .map((item) => ({ revisionItemId: item.id, responseText: (responses[item.id] ?? "").trim() })),
         },
       });
@@ -354,12 +318,12 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
   }
 
   return (
-    <Container className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6 space-y-4" data-no-i18n>
+    <Container className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6 space-y-6" data-no-i18n>
       {/* Top Contextual Navigation Bar */}
       {(!embedded || canOpenWorkspace || canCancel) && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           {!embedded ? (
-            <div className="flex flex-wrap items-center gap-3 text-xs">
+            <nav aria-label="Điều hướng" className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               {projectSubmissionHref && !isReviewer ? (
                 <>
                   <Link
@@ -369,8 +333,8 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
                     <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                     Quay lại bản thảo trong dự án
                   </Link>
-                  <span className="text-border" aria-hidden="true">·</span>
-                  <Link to={href("/reviews")} className="text-muted-foreground transition-colors hover:text-foreground">
+                  <span aria-hidden="true">/</span>
+                  <Link to={href("/reviews")} className="transition-colors hover:text-foreground">
                     Trung tâm phản biện
                   </Link>
                 </>
@@ -383,7 +347,7 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
                   Trung tâm phản biện
                 </Link>
               )}
-            </div>
+            </nav>
           ) : (
             <span />
           )}
@@ -403,12 +367,12 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
         </div>
       )}
 
-      {/* Unified Header & Request Overview Card */}
-      <header className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-xs overflow-hidden">
-        <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
+      {/* Flat Document Header */}
+      <header className="space-y-4 border-b border-border pb-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1 space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-lg font-bold tracking-tight text-foreground sm:text-xl leading-snug break-words">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl leading-snug break-words">
                 {detail.artifact.title}
               </h1>
               <Badge variant="outline" className={`h-5 gap-1.5 px-2 text-[11px] font-medium ${statusMeta.className}`}>
@@ -416,12 +380,10 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
                 {readyForFeedback ? t("mentorLifecycle.readyForFeedback") : statusMeta.label}
               </Badge>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-              <span className="font-medium text-foreground/80">{artifactTypeLabel}</span>
-              <span aria-hidden="true">·</span>
-              <span>Phiên bản v{detail.artifact.revisionNumber}</span>
-              {reviewModeLabel ? <><span aria-hidden="true">·</span><span>{reviewModeLabel}</span></> : null}
-            </div>
+            <p className="text-xs text-muted-foreground">
+              {artifactTypeLabel} · Phiên bản v{detail.artifact.revisionNumber}
+              {reviewModeLabel ? ` · ${reviewModeLabel}` : ""}
+            </p>
           </div>
 
           {manuscriptActionHref && (
@@ -434,84 +396,73 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
           )}
         </div>
 
-        {/* Structured Metadata Strip (Replaces loose dl + separate Template card) */}
-        <dl className={`grid grid-cols-1 gap-3 border-t border-border/75 bg-muted/20 px-5 py-3 text-xs sm:grid-cols-2 ${detail.dueAt ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
-          <div className="space-y-0.5 min-w-0">
-            <dt className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
-              <User className="h-3 w-3 shrink-0" aria-hidden="true" />
-              Người gửi
-            </dt>
-            <dd className="truncate font-medium text-foreground">
+        {/* Compact Key-Value Metadata Row */}
+        <dl className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
+          <div className="flex items-center gap-1.5">
+            <dt className="text-muted-foreground">Người gửi:</dt>
+            <dd className="font-medium text-foreground">
               <Link to={`/academics/${encodeURIComponent(detail.requester.id)}`} className="hover:text-primary hover:underline">
                 {detail.requester.fullName}
               </Link>
             </dd>
           </div>
-          <div className="space-y-0.5 min-w-0">
-            <dt className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
-              <User className="h-3 w-3 shrink-0" aria-hidden="true" />
-              Giảng viên đánh giá
-            </dt>
-            <dd className="truncate font-medium text-foreground">
+          <div className="flex items-center gap-1.5">
+            <dt className="text-muted-foreground">Giảng viên đánh giá:</dt>
+            <dd className="font-medium text-foreground">
               <Link to={`/academics/${encodeURIComponent(detail.reviewer.id)}`} className="hover:text-primary hover:underline">
                 {detail.reviewer.fullName}
               </Link>
             </dd>
           </div>
           {detail.dueAt && (
-            <div className="space-y-0.5 min-w-0">
-              <dt className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
-                <Calendar className="h-3 w-3 shrink-0" aria-hidden="true" />
-                Hạn phản biện
-              </dt>
+            <div className="flex items-center gap-1.5">
+              <dt className="text-muted-foreground">Hạn phản biện:</dt>
               <dd className="font-medium text-foreground tabular-nums">
                 {new Date(detail.dueAt).toLocaleDateString("vi-VN")}
               </dd>
             </div>
           )}
-          <div className="space-y-0.5 min-w-0">
-            <dt className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
-              <ClipboardList className="h-3 w-3 shrink-0" aria-hidden="true" />
-              Biểu mẫu đánh giá
-            </dt>
+          <div className="flex items-center gap-1.5">
+            <dt className="text-muted-foreground">Biểu mẫu:</dt>
             <dd className="font-medium text-foreground">
-              {detail.templateVersion ? "v" + detail.templateVersion.versionNumber + " · " + t("reviewTemplates.criteriaCount", { count: detail.templateVersion.criteria.length }) : t("reviewTemplates.selector.noTemplateShort")}
+              {detail.templateVersion
+                ? t("mentorLifecycle.templateValue", { version: detail.templateVersion.versionNumber, count: detail.templateVersion.criteria.length })
+                : t("mentorLifecycle.noTemplate")}
             </dd>
           </div>
         </dl>
 
         {/* Optional Contextual Notes */}
         {(detail.message || (detail.mentorRelationshipActive && detail.origin !== "MENTOR_GUIDANCE") || (isRequester && acceptedNotOverdue)) && (
-          <div className="space-y-2 border-t border-border/75 px-5 py-3 text-xs">
+          <div className="space-y-2 pt-1 text-xs">
             {detail.message && (
-              <p className="leading-relaxed text-foreground/90 whitespace-pre-wrap">
-                <span className="font-semibold text-muted-foreground">Lời nhắn khi gửi: </span>
+              <p className="max-w-[70ch] leading-relaxed text-foreground/90 whitespace-pre-wrap">
+                <span className="font-medium text-muted-foreground">Lời nhắn khi gửi: </span>
                 {detail.message}
               </p>
             )}
             {detail.mentorRelationshipActive && detail.origin !== "MENTOR_GUIDANCE" && (
               <p className="text-muted-foreground">
-                Giảng viên này hiện cũng là cố vấn của dự án. Yêu cầu phản biện chính thức này được theo dõi độc lập.
+                Giảng viên này hiện cũng là cố vấn của dự án. Yêu cầu phản biện này được theo dõi độc lập.
               </p>
             )}
             {isRequester && acceptedNotOverdue && (
-              <div className="flex items-start gap-2 rounded-lg border border-blue-500/25 bg-blue-500/[0.06] px-3 py-2 text-blue-900 dark:text-blue-200">
-                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-                <p className="leading-5">
-                  Giảng viên đã tiếp nhận đánh giá nên tạm thời chưa thể hủy yêu cầu. Nếu quá hạn {deadline.toLocaleDateString("vi-VN")} mà chưa có phản hồi, bạn có thể hủy và mời giảng viên khác.
-                </p>
-              </div>
+              <p className="rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 leading-5 text-muted-foreground">
+                Giảng viên đã tiếp nhận đánh giá nên tạm thời chưa thể hủy yêu cầu. Nếu quá hạn{" "}
+                <span className="font-medium text-foreground tabular-nums">{deadline.toLocaleDateString("vi-VN")}</span>{" "}
+                mà chưa có phản hồi, bạn có thể hủy và mời giảng viên khác.
+              </p>
             )}
           </div>
         )}
       </header>
 
-      {/* Mentor Accept / Decline Invitation Card (Reviewer only) */}
+      {/* Mentor Accept / Decline Invitation (Reviewer only) */}
       {canAccept && (
-        <section className="rounded-xl border border-primary/25 bg-primary/[0.03] p-4 sm:p-5">
+        <section className="rounded-lg border border-border bg-card p-5">
           <h2 className="text-sm font-semibold text-foreground">{t(readyForFeedback ? "mentorLifecycle.readyForFeedback" : "mentorWorkspace.reviewInvitationTitle")}</h2>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">{t(readyForFeedback ? "mentorLifecycle.readyForFeedbackBody" : "mentorWorkspace.reviewInvitationHint")}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <p className="mt-1 max-w-[68ch] text-xs leading-5 text-muted-foreground">{t(readyForFeedback ? "mentorLifecycle.readyForFeedbackBody" : "mentorWorkspace.reviewInvitationHint")}</p>
+          <div className="mt-4 flex flex-wrap gap-2">
             <Button size="sm" onClick={() => void respondToInvitation(true)} disabled={actions.accept.isPending || actions.decline.isPending}>
               {t(readyForFeedback ? "mentorLifecycle.startFeedback" : "mentorWorkspace.acceptReview")}
             </Button>
@@ -524,165 +475,179 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
         </section>
       )}
 
-      {/* Review History & Feedback Card */}
-      <section className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-xs overflow-hidden">
-        <div className="flex items-center justify-between gap-2 border-b border-border/75 bg-muted/20 px-5 py-3">
-          <div className="flex items-center gap-2">
-            <ClipboardList className="h-4 w-4 text-primary" aria-hidden="true" />
-            <h2 className="text-sm font-semibold text-foreground">Lịch sử phản biện & góp ý</h2>
-          </div>
-          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
-            {detail.reviews.length} vòng
-          </span>
+      {/* Review Feedback & History */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-foreground">
+            {detail.reviews.length > 1 ? "Lịch sử phản biện & góp ý" : "Góp ý của giảng viên"}
+          </h2>
+          {detail.reviews.length > 0 && (
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {detail.reviews.length} vòng
+            </span>
+          )}
         </div>
 
         {detail.reviews.length > 0 ? (
-          <div className="divide-y divide-border/75">
+          <div className="divide-y divide-border rounded-lg border border-border bg-card">
             {[...detail.reviews].reverse().map((review, index) => {
-              const revNumber = review.artifactRevision?.revisionNumber ?? revisions.data?.find((item) => item._id === review.revisionId)?.revisionNumber;
-              const pinnedTemplate = review.templateVersion ?? detail.templateVersion;
+              const roundTemplate = review.templateVersion ?? detail.templateVersion;
+              const revNumber = revisions.data?.find((item) => item._id === review.revisionId)?.revisionNumber;
+              const isLatestRound = index === 0;
+              const sortedRevisions = [...review.requiredRevisions].sort(
+                (a, b) => (SEVERITY_SORT[a.priority] ?? 1) - (SEVERITY_SORT[b.priority] ?? 1),
+              );
+              const openInThisRound = sortedRevisions.filter((item) => ["OPEN", "REOPENED"].includes(item.status));
+              // Avoid duplicating open items only when the inline response form is actually actionable below.
+              const hideOpenItemsHere = canResubmitInline && isLatestRound && openInThisRound.length > 0;
+              const displayedRevisions = hideOpenItemsHere
+                ? sortedRevisions.filter((item) => !["OPEN", "REOPENED"].includes(item.status))
+                : sortedRevisions;
+
               return (
                 <article key={review.id}>
-                  <details open={index === 0}>
-                    <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-3 px-5 py-3.5 hover:bg-muted/25 transition-colors">
-                      <div className="space-y-0.5">
-                        <p className="text-xs text-muted-foreground">
+                  <details open={isLatestRound}>
+                    <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-muted/30">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="text-sm font-semibold text-foreground">
                           Vòng {review.roundNumber}
-                          {revNumber ? ` · Phiên bản v${revNumber}` : ""}
-                          {review.weightedScore != null ? ` · Điểm ${review.weightedScore.toFixed(2)}` : ""}
-                        </p>
-                        <p className="text-sm font-semibold text-foreground">
-                          {t(internalAssessmentLabel(review.overallAssessment, review.status, review.recommendation, review.mentorAction)) || review.status}
-                        </p>
+                          {revNumber ? ` · v${revNumber}` : ""}
+                        </span>
+                        <Badge variant="outline" className="h-5 px-2 text-[11px] font-medium">
+                          {t(internalAssessmentLabel(review.overallAssessment, review.status)) || review.status}
+                        </Badge>
+                        {review.weightedScore != null && review.weightedScore > 0 && (
+                          <span className="text-xs font-medium tabular-nums text-muted-foreground">
+                            {review.weightedScore.toFixed(2)} / 5.0
+                          </span>
+                        )}
                       </div>
                       {review.submittedAt && (
                         <span className="text-xs tabular-nums text-muted-foreground">
-                          Gửi ngày {new Date(review.submittedAt).toLocaleDateString("vi-VN")}
+                          {new Date(review.submittedAt).toLocaleDateString("vi-VN")}
                         </span>
                       )}
                     </summary>
 
-                    <div className="space-y-4 border-t border-border/70 px-5 py-4">
-                      {(review.keyStrengths || review.keyConcerns || review.overallComment) && (
-                        <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-4 border-t border-border/80 px-5 py-4">
+                      {review.overallComment && (
+                        <div className="space-y-1">
+                          <p className="text-xs font-medium text-muted-foreground">Nhận xét tổng quan</p>
+                          <p className="max-w-[72ch] whitespace-pre-wrap text-sm leading-6 text-foreground">
+                            {review.overallComment}
+                          </p>
+                        </div>
+                      )}
+
+                      {(review.keyStrengths || review.keyConcerns) && (
+                        <div className="grid gap-4 border-t border-border/60 pt-3.5 sm:grid-cols-2">
                           {review.keyStrengths && (
-                            <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/[0.06] p-3.5 text-xs">
-                              <p className="flex items-center gap-1.5 font-semibold text-emerald-800 dark:text-emerald-300">
-                                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                Điểm nổi bật
-                              </p>
-                              <p className="mt-1.5 whitespace-pre-wrap leading-5 text-foreground">{review.keyStrengths}</p>
+                            <div className="space-y-1 text-xs">
+                              <p className="font-medium text-foreground">Điểm nổi bật</p>
+                              <p className="whitespace-pre-wrap leading-5 text-muted-foreground">{review.keyStrengths}</p>
                             </div>
                           )}
                           {review.keyConcerns && (
-                            <div className="rounded-lg border border-amber-500/25 bg-amber-500/[0.06] p-3.5 text-xs">
-                              <p className="font-semibold text-amber-800 dark:text-amber-300">Điểm cần lưu ý</p>
-                              <p className="mt-1.5 whitespace-pre-wrap leading-5 text-foreground">{review.keyConcerns}</p>
-                            </div>
-                          )}
-                          {review.overallComment && (
-                            <div className="rounded-lg border border-border/75 bg-muted/20 p-3.5 text-xs sm:col-span-2">
-                              <p className="font-semibold text-muted-foreground">Nhận xét tổng quan</p>
-                              <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-foreground">{review.overallComment}</p>
+                            <div className="space-y-1 text-xs">
+                              <p className="font-medium text-foreground">Điểm cần lưu ý</p>
+                              <p className="whitespace-pre-wrap leading-5 text-muted-foreground">{review.keyConcerns}</p>
                             </div>
                           )}
                         </div>
                       )}
 
-                      {pinnedTemplate?.criteria.some((c) => review.responses.some((r) => r.criterionKey === c.key)) && (
-                        <details className="divide-y divide-border/70 rounded-lg border border-border/75">
-                          <summary className="cursor-pointer px-3.5 py-2.5 text-sm font-medium">{t("reviewWorkspace.subTab.criteria")}</summary>
-                          {pinnedTemplate.criteria.map((criterion) => {
-                            const response = review.responses.find((item) => item.criterionKey === criterion.key);
-                            if (!response) return null;
-                            const isSys = isLumiGapSystemRubric(pinnedTemplate.guidelines, pinnedTemplate.templateSource);
-                            const loc = localizeSystemCriterion(criterion, language, isSys, {
-                              artifactType: detail.artifact.type,
-                              versionNumber: pinnedTemplate.versionNumber,
-                              guidelines: pinnedTemplate.guidelines,
-                            });
-                            return (
-                              <div key={criterion.key} className="p-3.5 space-y-1.5">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <h3 className="text-xs font-semibold text-foreground">{loc.title}</h3>
-                                  <div className="flex items-center gap-1.5">
-                                    {response.assessment && (
-                                      <Badge variant="outline" className="h-5 px-2 text-[11px]">
-                                        {ASSESSMENT_LABELS[response.assessment] ?? response.assessment.replaceAll("_", " ")}
-                                      </Badge>
-                                    )}
-                                    {response.score !== undefined && response.score !== null && (
-                                      <Badge variant="secondary" className="h-5 px-2 text-[11px] font-semibold">
-                                        {response.score}{criterion.levels.length > 0 ? " / " + Math.max(...criterion.levels.map(level => level.score)) : ""}
-                                      </Badge>
-                                    )}
+                      {roundTemplate?.criteria.some((c) => review.responses.some((r) => r.criterionKey === c.key)) && (
+                        <div className="space-y-1.5 border-t border-border/60 pt-3.5">
+                          <p className="text-xs font-medium text-muted-foreground">Đánh giá theo tiêu chí</p>
+                          <div className="divide-y divide-border/70 rounded-md border border-border/80">
+                            {roundTemplate.criteria.map((criterion) => {
+                              const response = review.responses.find((item) => item.criterionKey === criterion.key);
+                              if (!response) return null;
+                              const isSys = isLumiGapSystemRubric(roundTemplate.guidelines);
+                              const loc = localizeSystemCriterion(criterion, language, isSys, {
+                                artifactType: detail.artifact.type,
+                                versionNumber: roundTemplate.versionNumber,
+                                guidelines: roundTemplate.guidelines,
+                              });
+                              return (
+                                <div key={criterion.key} className="space-y-1 px-3.5 py-2.5">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <h3 className="text-xs font-medium text-foreground">{loc.title}</h3>
+                                    <div className="flex items-center gap-1.5">
+                                      {response.assessment && (
+                                        <span className="text-xs text-muted-foreground">
+                                          {ASSESSMENT_LABELS[response.assessment] ?? response.assessment.replaceAll("_", " ")}
+                                        </span>
+                                      )}
+                                      {response.score !== undefined && response.score !== null && (
+                                        <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-foreground">
+                                          {response.score}/5
+                                        </span>
+                                      )}
+                                    </div>
                                   </div>
+                                  {response.comment && <p className="text-xs leading-5 text-muted-foreground">{response.comment}</p>}
+                                  {response.evidence && (
+                                    <p className="text-xs text-muted-foreground">
+                                      <span className="font-medium text-foreground/80">Dẫn chiếu: </span>
+                                      {response.evidence}
+                                    </p>
+                                  )}
                                 </div>
-                                {response.comment && <p className="text-xs leading-5 text-muted-foreground">{response.comment}</p>}
-                                {response.evidence && (
-                                  <p className="text-xs text-muted-foreground">
-                                    <span className="font-medium text-foreground/80">Dẫn chiếu: </span>
-                                    {response.evidence}
-                                  </p>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </details>
+                              );
+                            })}
+                          </div>
+                        </div>
                       )}
 
                       {review.integrityChecks && Object.keys(review.integrityChecks).length > 0 && (
-                        <details className="rounded-lg border px-3.5 py-2.5">
-                          <summary className="cursor-pointer text-sm font-medium">{t("reviewWorkspace.subTab.integrity")}</summary>
-                          <div className="mt-3"><ReviewIntegrityChecklist variant="readonly" disabled value={review.integrityChecks} onChange={() => { }} /></div>
-                        </details>
+                        <ReviewIntegrityChecklist variant="readonly" disabled value={review.integrityChecks} onChange={() => { }} />
                       )}
 
-                      {review.requiredRevisions.length > 0 && (
-                        <div className="rounded-lg border border-amber-500/30 bg-amber-500/[0.05] p-4">
-                          <h3 className="text-xs font-semibold text-foreground">Danh sách góp ý & mục cần chỉnh sửa (ưu tiên từ cao xuống thấp)</h3>
-                          <ul className="mt-2.5 space-y-2">
-                            {[...review.requiredRevisions]
-                              .sort((a, b) => (SEVERITY_SORT[a.priority] ?? 1) - (SEVERITY_SORT[b.priority] ?? 1))
-                              .map((item) => {
-                                const sev = severityDisplay(item.priority);
-                                const SevIcon = sev.Icon;
-                                const st = REVISION_STATUS_META[item.status] ?? {
-                                  label: item.status,
-                                  className: "border-border bg-muted/60 text-muted-foreground",
-                                };
-                                return (
-                                  <li key={item.id} className="flex flex-col gap-2 rounded-lg border border-border/70 bg-background p-3 text-xs sm:flex-row sm:items-start">
-                                    <span
-                                      className={`inline-flex shrink-0 items-center gap-1 self-start rounded-full border px-2 py-0.5 text-[10px] font-semibold ${sev.className}`}
-                                    >
-                                      <SevIcon className="h-3 w-3" aria-hidden="true" />
-                                      {sev.label}
-                                    </span>
-                                    <div className="min-w-0 flex-1 space-y-1">
-                                      <p className="text-sm text-foreground leading-5">{item.description}</p>
-                                      {detail.origin === "MENTOR_GUIDANCE" && (
-                                        <p className="text-xs text-muted-foreground">
-                                          {t(feedbackRequiresAction(item) ? "reviewWorkspace.feedbackFirst.requiresAction" : "reviewWorkspace.feedbackFirst.feedbackOnlyItem")}
-                                        </p>
-                                      )}
-                                      {item.locator && <span className="block text-xs text-muted-foreground">Vị trí: {item.locator}</span>}
-                                      {item.quotation && <q className="block text-xs italic text-muted-foreground">{item.quotation}</q>}
-                                      {item.responses
-                                        ?.filter((response) => response.status !== "DRAFT")
-                                        .map((response) => (
-                                          <p key={response.submissionRevisionId} className="pt-1 text-xs text-muted-foreground">
-                                            <span className="font-medium text-foreground">Phản hồi của nhóm: </span>
-                                            <RevisionResponseText text={response.responseText} />
-                                          </p>
-                                        ))}
+                      {hideOpenItemsHere && (
+                        <p className="border-t border-border/60 pt-3 text-xs text-muted-foreground">
+                          Có <span className="font-medium text-foreground tabular-nums">{openInThisRound.length}</span> mục cần chỉnh sửa từ vòng này, xem và phản hồi ngay ở phần bên dưới.
+                        </p>
+                      )}
+
+                      {displayedRevisions.length > 0 && (
+                        <div className="space-y-2 border-t border-border/60 pt-3.5">
+                          <h3 className="text-xs font-medium text-muted-foreground">Mục cần chỉnh sửa</h3>
+                          <ul className="divide-y divide-border/70 rounded-md border border-border/80">
+                            {displayedRevisions.map((item) => {
+                              const sev = severityDisplay(item.priority);
+                              const SevIcon = sev.Icon;
+                              const st = REVISION_STATUS_META[item.status] ?? {
+                                label: item.status,
+                                className: "border-border bg-muted/50 text-muted-foreground",
+                              };
+                              return (
+                                <li key={item.id} className="space-y-1.5 px-3.5 py-3 text-xs">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium ${sev.className}`}>
+                                        <SevIcon className="h-3 w-3" aria-hidden="true" />
+                                        {sev.label}
+                                      </span>
+                                      {item.locator && <span className="text-muted-foreground">· {item.locator}</span>}
                                     </div>
-                                    <Badge variant="outline" className={`shrink-0 self-start text-[10px] ${st.className}`}>
+                                    <Badge variant="outline" className={`h-5 px-2 text-[10px] font-medium ${st.className}`}>
                                       {st.label}
                                     </Badge>
-                                  </li>
-                                );
-                              })}
+                                  </div>
+                                  <p className="max-w-[70ch] text-sm leading-5 text-foreground">{item.description}</p>
+                                  {item.quotation && <q className="block text-xs italic text-muted-foreground">{item.quotation}</q>}
+                                  {item.responses
+                                    ?.filter((response) => response.status !== "DRAFT")
+                                    .map((response) => (
+                                      <p key={response.submissionRevisionId} className="rounded bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
+                                        <span className="font-medium text-foreground">Phản hồi của nhóm: </span>
+                                        {response.responseText}
+                                      </p>
+                                    ))}
+                                </li>
+                              );
+                            })}
                           </ul>
                         </div>
                       )}
@@ -693,12 +658,10 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
             })}
           </div>
         ) : (
-          <div className="px-6 py-10 text-center space-y-2.5">
-            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-muted/70 text-muted-foreground">
-              <Clock3 className="h-5 w-5" aria-hidden="true" />
-            </div>
+          <div className="rounded-lg border border-border bg-card px-6 py-10 text-center space-y-2.5">
+            <Clock3 className="mx-auto h-5 w-5 text-muted-foreground" aria-hidden="true" />
             <div className="space-y-1">
-              <p className="text-sm font-semibold text-foreground">Chưa có phản hồi từ giảng viên</p>
+              <p className="text-sm font-medium text-foreground">Chưa có phản hồi từ giảng viên</p>
               <p className="mx-auto max-w-md text-xs leading-5 text-muted-foreground">
                 Bạn sẽ nhận thông báo khi giảng viên hoàn tất đánh giá phiên bản v{detail.artifact.revisionNumber}.
               </p>
@@ -718,157 +681,174 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
         )}
       </section>
 
-      {/* Resubmit Revisions Card (Requester when REVISION_REQUESTED) */}
-      {canResubmit && (
-        <section className="rounded-xl border border-blue-500/30 bg-blue-500/[0.04] p-5 space-y-4">
-          <div className="flex items-start gap-2.5">
-            <RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-            <div>
-              <h2 className="text-sm font-semibold text-foreground">Phản hồi góp ý & gửi bản chỉnh sửa</h2>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Cập nhật bản thảo trước, sau đó giải trình cách nhóm đã tiếp thu cho từng mục cần chỉnh sửa.
-              </p>
-              <FormRequiredLegend className="mt-1" />
+      {/* Next-Step Action When No Newer Manuscript Revision Exists Yet */}
+      {canResubmit && !hasNewerRevision && (
+        <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <h2 className="text-sm font-semibold text-foreground">Cập nhật bản thảo để gửi bản chỉnh sửa</h2>
+            <p className="max-w-[66ch] text-xs leading-5 text-muted-foreground">
+              Chưa có phiên bản mới hơn v{detail.artifact.revisionNumber}. Hãy chỉnh sửa bản thảo, tạo phiên bản mới và phản hồi trực tiếp trong trang bản thảo của dự án.
+            </p>
+          </div>
+          <Button size="sm" className="h-8 shrink-0 gap-1.5 text-xs" asChild>
+            <Link to={projectSubmissionHref ?? `/submissions/${submissionId}`}>
+              Mở bản thảo để chỉnh sửa & gửi lại
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </Button>
+        </section>
+      )}
+
+      {/* Actionable 2-Step Revision Response & Resubmit Workspace (Only when a newer version exists) */}
+      {canResubmitInline && (
+        <section className="space-y-5 rounded-lg border border-border bg-card p-5 sm:p-6">
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-foreground">Gửi bản chỉnh sửa & phản hồi</h2>
+            <p className="max-w-[70ch] text-xs leading-5 text-muted-foreground">
+              Chọn phiên bản bản thảo mới đã cập nhật, sau đó giải trình cách nhóm xử lý từng yêu cầu bên dưới.
+            </p>
+          </div>
+
+          {/* Step 1: Select revised manuscript version */}
+          <div className="space-y-2.5 border-t border-border/80 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded bg-muted px-1.5 font-mono text-[11px] font-semibold text-foreground">
+                  1
+                </span>
+                <label htmlFor="resubmit-version-select" className="text-xs font-semibold text-foreground">
+                  Chọn phiên bản bản thảo mới
+                  <RequiredMark />
+                </label>
+              </div>
+              <Link
+                to={projectSubmissionHref ?? `/submissions/${submissionId}`}
+                className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+              >
+                Quản lý / tải phiên bản khác
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+
+            <select
+              id="resubmit-version-select"
+              required
+              aria-required="true"
+              value={selectedVersion}
+              onChange={(event) => setSelectedVersion(event.target.value)}
+              disabled={responseDirty}
+              className="h-9 w-full max-w-md rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <option value="">Chọn phiên bản đã chỉnh sửa</option>
+              {pdfOptions.map((revision) => (
+                <option key={revision._id} value={revision._id}>
+                  Phiên bản v{revision.revisionNumber} · {new Date(revision.createdAt).toLocaleDateString("vi-VN")}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Step 2: Address each open revision item */}
+          <div className="space-y-3 border-t border-border/80 pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded bg-muted px-1.5 font-mono text-[11px] font-semibold text-foreground">
+                  2
+                </span>
+                <h3 className="text-xs font-semibold text-foreground">
+                  Giải trình từng mục cần chỉnh sửa ({openItems.length})
+                </h3>
+              </div>
+            </div>
+
+            <div className="divide-y divide-border rounded-md border border-border">
+              {openItems.map((item, idx) => {
+                const sev = severityDisplay(item.priority);
+                const SevIcon = sev.Icon;
+                const isOptional = item.priority === "SUGGESTION";
+                const fieldId = `request-revision-response-${item.id}`;
+                return (
+                  <div key={item.id} className="space-y-2.5 p-4">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="font-mono text-[11px] font-semibold text-muted-foreground">
+                        {String(idx + 1).padStart(2, "0")}
+                      </span>
+                      <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium ${sev.className}`}>
+                        <SevIcon className="h-3 w-3" aria-hidden="true" />
+                        {sev.label}
+                      </span>
+                      {item.locator ? (
+                        <span className="text-muted-foreground">· {item.locator}</span>
+                      ) : null}
+                      {isOptional ? (
+                        <span className="text-muted-foreground">· Tùy chọn</span>
+                      ) : null}
+                    </div>
+
+                    <p className="max-w-[70ch] text-sm font-medium leading-6 text-foreground">
+                      {item.description}
+                    </p>
+
+                    <div className="space-y-1.5 pt-0.5">
+                      <label htmlFor={fieldId} className="block text-xs font-medium text-muted-foreground">
+                        Phản hồi của nhóm
+                        {isOptional ? (
+                          <span className="ml-1 font-normal">(không bắt buộc)</span>
+                        ) : (
+                          <RequiredMark />
+                        )}
+                      </label>
+                      <textarea
+                        id={fieldId}
+                        required={!isOptional}
+                        aria-required={!isOptional}
+                        aria-label={item.description}
+                        value={responses[item.id] ?? ""}
+                        onChange={(event) => {
+                          setResponses((current) => ({ ...current, [item.id]: event.target.value }));
+                          setResponseDirty(true);
+                        }}
+                        className="min-h-[84px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        placeholder={
+                          isOptional
+                            ? "Ghi chú ngắn cách nhóm đã xử lý hoặc lý do chưa áp dụng…"
+                            : "Mô tả ngắn phần đã chỉnh sửa và vị trí trong bản thảo mới…"
+                        }
+                      />
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-foreground">
-              Phiên bản bản thảo đã chỉnh sửa
-              <RequiredMark />
-              <select
-                required
-                aria-required="true"
-                value={selectedVersion}
-                onChange={(event) => setSelectedVersion(event.target.value)}
-                disabled={responseDirty}
-                className="mt-1.5 h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
-              >
-                <option value="">Chọn phiên bản mới</option>
-                {pdfOptions.map((revision) => (
-                  <option key={revision._id} value={revision._id}>
-                    Phiên bản v{revision.revisionNumber}
-                    {revision.originalFileName ? ` · ${revision.originalFileName}` : ""} · {new Date(revision.createdAt).toLocaleDateString("vi-VN")}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {selectedVersion && (selectedVersionBlobLoading || selectedVersionBlob) ? (
-              <details className="rounded-lg border border-border bg-background p-3 text-xs" open>
-                <summary className="cursor-pointer font-semibold text-foreground">
-                  {t("Preview PDF to be shared")}
-                </summary>
-                <div className="mt-2">
-                  {selectedVersionBlobLoading ? (
-                    <p role="status" className="text-muted-foreground">{t("Loading private PDF…")}</p>
-                  ) : selectedVersionBlob ? (
-                    <Suspense fallback={<p role="status">{t("Loading private PDF…")}</p>}>
-                      <ResubmitPdfPreview blob={selectedVersionBlob} compact zoomable />
-                    </Suspense>
-                  ) : null}
-                </div>
-              </details>
-            ) : null}
-            <Link to={projectSubmissionHref ?? `/submissions/${submissionId}`} className="inline-block text-xs font-medium text-primary hover:underline">
-              Quản lý phiên bản / tải lên bản thảo mới
-            </Link>
-          </div>
-
-          <div className="space-y-3">
-            {openItems.map((item, idx) => {
-              const sev = severityDisplay(item.priority);
-              const SevIcon = sev.Icon;
-              const isOptional = !feedbackRequiresAction(item);
-              const fieldId = `request-revision-response-${item.id}`;
-              return (
-                <div key={item.id} className="rounded-lg border border-border bg-background p-3.5 text-xs space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-foreground">Yêu cầu {idx + 1}</span>
-                    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${sev.className}`}>
-                      <SevIcon className="h-3 w-3" aria-hidden="true" />
-                      {sev.label}
-                    </span>
-                    {isOptional ? (
-                      <span className="text-[11px] text-muted-foreground">(không bắt buộc giải trình)</span>
-                    ) : null}
-                  </div>
-                  <p className="text-sm font-medium text-foreground">{item.description}</p>
-                  {item.locator ? <p className="text-xs text-muted-foreground">Vị trí: {item.locator}</p> : null}
-
-                  <div className="flex flex-wrap gap-1.5">
-                    {QUICK_RESPONSE_CHIPS.map((chip) => (
-                      <button
-                        key={chip}
-                        type="button"
-                        className="rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
-                        onClick={() => {
-                          setResponses((current) => ({ ...current, [item.id]: chip }));
-                          setResponseDirty(true);
-                        }}
-                      >
-                        {chip}
-                      </button>
-                    ))}
-                  </div>
-
-                  <label htmlFor={fieldId} className="block text-xs font-medium text-foreground pt-0.5">
-                    Phản hồi của nhóm
-                    {isOptional ? (
-                      <span className="ml-1 font-normal text-muted-foreground">(Không bắt buộc)</span>
-                    ) : (
-                      <RequiredMark />
-                    )}
-                  </label>
-                  <textarea
-                    id={fieldId}
-                    required={!isOptional}
-                    aria-required={!isOptional}
-                    aria-label={item.description}
-                    value={responses[item.id] ?? ""}
-                    onChange={(event) => {
-                      setResponses((current) => ({ ...current, [item.id]: event.target.value }));
-                      setResponseDirty(true);
-                    }}
-                    className="min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-normal"
-                    placeholder={
-                      isOptional
-                        ? "Ghi chú cách nhóm đã xử lý hoặc lý do chưa áp dụng. Có thể kèm liên kết minh chứng."
-                        : "Mô tả thay đổi, vị trí trong bản thảo mới và liên kết minh chứng nếu có."
-                    }
-                  />
-                </div>
-              );
-            })}
-          </div>
-
-          <p className="text-xs text-muted-foreground">{t("Drafts stay private until you submit the revised manuscript. Only the mentor can accept a correction.")}</p>
-
-          {!selectedVersion && (
-            <p className="rounded-lg border border-border/80 bg-background/80 px-3 py-2 text-xs text-muted-foreground" role="status">
-              <span className="font-medium text-foreground">Chưa thể lưu bản nháp hoặc gửi bản chỉnh sửa:</span> Vui lòng chọn phiên bản bản thảo mới trước.
+          <div className="flex flex-col gap-3 border-t border-border/80 pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="max-w-md text-xs leading-5 text-muted-foreground">
+              {selectedVersion
+                ? t("Drafts stay private until you submit the revised manuscript. Only the mentor can accept a correction.")
+                : "Chọn phiên bản bản thảo mới ở Bước 1 để bật nút lưu nháp và gửi chỉnh sửa."}
             </p>
-          )}
-
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={saveResponses} disabled={!selectedVersion || savingResponses || actions.resubmit.isPending}>
-              {t("Save response drafts")}
-            </Button>
-            <Button size="sm" className="gap-1.5" onClick={resubmit} disabled={actions.resubmit.isPending || savingResponses}>
-              <Send className="h-3.5 w-3.5" aria-hidden="true" />
-              {actions.resubmit.isPending ? "Đang gửi…" : "Gửi bản chỉnh sửa"}
-            </Button>
+            <div className="flex shrink-0 items-center justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={saveResponses} disabled={!selectedVersion || savingResponses || actions.resubmit.isPending}>
+                {t("Save response drafts")}
+              </Button>
+              <Button size="sm" className="gap-1.5" onClick={resubmit} disabled={!selectedVersion || actions.resubmit.isPending || savingResponses}>
+                <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                {actions.resubmit.isPending ? "Đang gửi…" : "Gửi bản chỉnh sửa"}
+              </Button>
+            </div>
           </div>
         </section>
       )}
 
-      {/* Completed Banner */}
+      {/* Completed Notice */}
       {detail.status === "COMPLETED" && (
-        <div className="flex items-start gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/[0.07] p-4 text-xs leading-5 text-emerald-900 dark:text-emerald-200">
+        <div className="flex items-start gap-2.5 rounded-lg border border-border bg-muted/35 p-4 text-xs leading-5 text-muted-foreground">
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
           <div className="space-y-1">
-            <p>{t("Internal review completed for this revision. This is not publication acceptance. Authorship, CRediT and submission declarations remain separate checks.")}</p>
+            <p className="text-foreground">{t("Internal review completed for this revision. This is not publication acceptance. Authorship, CRediT and submission declarations remain separate checks.")}</p>
             {(detail.canRespond ?? isRequester) && detail.artifact.projectId && (
-              <Link className="inline-block font-semibold underline underline-offset-2" to={`/projects/${detail.artifact.projectId}?tab=contributions&contributionTab=readiness`}>
+              <Link className="inline-block font-medium text-primary hover:underline" to={`/projects/${detail.artifact.projectId}?tab=contributions&contributionTab=readiness`}>
                 {t("Open internal submission checks")}
               </Link>
             )}

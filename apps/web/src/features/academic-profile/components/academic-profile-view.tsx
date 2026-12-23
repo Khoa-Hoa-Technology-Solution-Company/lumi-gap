@@ -35,6 +35,7 @@ import {
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { getUserInitials } from "@/components/ui/user-avatar";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -237,17 +238,7 @@ export function AcademicProfileView({
   const publicPath = resolveAcademicProfilePath(profile);
   const publicPreviewPath = `${publicPath}?preview=public`;
   const publicUrl = `${window.location.origin}${publicPath}`;
-  const cleanNameForInitials = profile.displayName
-    .replace(/\s*\(demo\)\s*/gi, " ")
-    .replace(/^(?:GS\.|PGS\.|TS\.|ThS\.|CN\.|KS\.|Dr\.|Prof\.|Assoc\.\s*Prof\.)\s*/i, "")
-    .trim();
-  const initials = (cleanNameForInitials || profile.displayName)
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map(word => word[0])
-    .join("")
-    .toUpperCase();
+  const initials = getUserInitials(profile.displayName);
   const positionVerified = identityPresentation.positionVerified;
   const positionStatus = profile.verificationStatuses?.position ?? "NOT_SUBMITTED";
 

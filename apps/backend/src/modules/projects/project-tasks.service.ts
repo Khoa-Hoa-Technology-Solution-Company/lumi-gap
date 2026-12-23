@@ -24,6 +24,15 @@ async function requireTask(context: WorkspaceContext, id: string, includeDeleted
   if (!row) throw AppError.notFound("Task not found");
   return row;
 }
+async function isActiveProjectAssignee(context: WorkspaceContext, userId: string | null): Promise<boolean> {
+  if (!userId) return true;
+  if (userId === context.project.ownerId) return true;
+  const member = await context.tx.projectMember.findUnique({
+    where: { projectId_userId: { projectId: context.project.id, userId } },
+    select: { status: true },
+  });
+  return member?.status === "ACTIVE";
+}
 async function commentsFor(context: WorkspaceContext, targetKind: string, targetId: string, query: Page): Promise<WorkspacePage<WorkspaceComment>> {
   const where = { projectId: context.project.id, targetKind, targetId };
   const [rows, total] = await Promise.all([context.tx.projectWorkspaceComment.findMany({ where, ...paging(query), orderBy: [{ createdAt: "asc" }, { id: "asc" }] }), context.tx.projectWorkspaceComment.count({ where })]);
@@ -209,7 +218,15 @@ export const projectTasksService = {
         }
         expectWorkspaceVersion(previous.version, input.expectedVersion!);
       }
-      if (!previous || previous.assigneeId !== input.assigneeId) await assertWorkspaceAssignee(context, input.assigneeId);
+      let resolvedAssigneeId = input.assigneeId;
+      if (!previous || previous.assigneeId !== input.assigneeId) {
+        await assertWorkspaceAssignee(context, input.assigneeId);
+      } else if (previous.status === "DONE" && input.status !== "DONE" && resolvedAssigneeId) {
+        // Reopening a historically completed task never keeps a departed member assigned to active work.
+        if (!(await isActiveProjectAssignee(context, resolvedAssigneeId))) {
+          resolvedAssigneeId = null;
+        }
+      }
       const currentMentorFeedback = previous?.targetKind === "MENTOR_FEEDBACK" && previous.targetId;
       const incomingMentorFeedback = input.link?.kind === "MENTOR_FEEDBACK" && input.link.id;
       if ((currentMentorFeedback || incomingMentorFeedback) && currentMentorFeedback !== incomingMentorFeedback) {
@@ -224,7 +241,7 @@ export const projectTasksService = {
       await assertTaskProgress(context, previous, input.status, parentTaskId, input.blockedReason);
       if (input.milestoneId && !await context.tx.projectMilestone.findFirst({ where: { id: input.milestoneId, projectId: context.project.id } })) throw AppError.badRequest("Milestone does not belong to this project");
       const end = !previous || previous.status !== input.status ? await context.tx.projectTask.aggregate({ where: { projectId: context.project.id, status: input.status, deletedAt: null }, _max: { sortOrder: true } }) : null;
-      const fields = { title: input.title, description: input.description, status: input.status, blockedReason: input.status === "BLOCKED" ? input.blockedReason.trim() : "", assigneeId: input.assigneeId, milestoneId: input.milestoneId, priority: input.priority ?? previous?.priority ?? "MEDIUM", parentTaskId, checklist: input.checklist ?? previous?.checklist ?? [], dueAt: input.dueAt ? new Date(input.dueAt.slice(0, 10)) : null, completedAt: input.status === "DONE" ? previous?.completedAt ?? new Date() : null, completedById: input.status === "DONE" ? previous?.status === "DONE" ? previous.completedById : context.actorId : null, targetKind: input.link?.kind ?? null, targetId: input.link?.id ?? null, sortOrder: end ? (end._max.sortOrder ?? -1) + 1 : previous!.sortOrder };
+      const fields = { title: input.title, description: input.description, status: input.status, blockedReason: input.status === "BLOCKED" ? input.blockedReason.trim() : "", assigneeId: resolvedAssigneeId, milestoneId: input.milestoneId, priority: input.priority ?? previous?.priority ?? "MEDIUM", parentTaskId, checklist: input.checklist ?? previous?.checklist ?? [], dueAt: input.dueAt ? new Date(input.dueAt.slice(0, 10)) : null, completedAt: input.status === "DONE" ? previous?.completedAt ?? new Date() : null, completedById: input.status === "DONE" ? previous?.status === "DONE" ? previous.completedById : context.actorId : null, targetKind: input.link?.kind ?? null, targetId: input.link?.id ?? null, sortOrder: end ? (end._max.sortOrder ?? -1) + 1 : previous!.sortOrder };
       const data = { ...fields, checklist: fields.checklist as Prisma.InputJsonValue };
       if (!previous) {
         const row = await createWorkspaceTask(context, { ...data, clientKey: input.clientKey! }, creationInput);
@@ -255,7 +272,23 @@ export const projectTasksService = {
       // Insert before the authoritative target. Gaps are harmless and preserve stable order.
       const sortOrder = before ? before.sortOrder : (end._max.sortOrder ?? -1) + 1;
       await context.tx.projectTask.updateMany({ where: { projectId: context.project.id, status: input.status, deletedAt: null, id: { not: id }, sortOrder: { gte: sortOrder } }, data: { sortOrder: { increment: 1 } } });
-      const row = await context.tx.projectTask.update({ where: { id }, data: { status: input.status, sortOrder, blockedReason: input.status === "BLOCKED" ? input.blockedReason.trim() : "", completedAt: input.status === "DONE" ? previous.status === "DONE" ? previous.completedAt : new Date() : null, completedById: input.status === "DONE" ? previous.status === "DONE" ? previous.completedById : context.actorId : null, version: { increment: 1 } } });
+      const clearDepartedAssignee =
+        previous.status === "DONE" &&
+        input.status !== "DONE" &&
+        Boolean(previous.assigneeId) &&
+        !(await isActiveProjectAssignee(context, previous.assigneeId));
+      const row = await context.tx.projectTask.update({
+        where: { id },
+        data: {
+          status: input.status,
+          sortOrder,
+          blockedReason: input.status === "BLOCKED" ? input.blockedReason.trim() : "",
+          ...(clearDepartedAssignee ? { assigneeId: null } : {}),
+          completedAt: input.status === "DONE" ? previous.status === "DONE" ? previous.completedAt : new Date() : null,
+          completedById: input.status === "DONE" ? previous.status === "DONE" ? previous.completedById : context.actorId : null,
+          version: { increment: 1 },
+        },
+      });
       await taskRevision(context, row, previous);
       await taskChangeEvents(context, row, previous);
       await workspaceEvent(context, "TASK_REORDERED", "TASK", id, { ...input }, key);

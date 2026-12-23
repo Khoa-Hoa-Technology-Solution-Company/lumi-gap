@@ -292,4 +292,33 @@ describe("project lifecycle service", () => {
       expect.objectContaining({ trigger: "RETENTION_WORKER_AUTO_PURGE" }),
     );
   });
+
+  it("blocks permanent deletion and auto-purge when a project has recorded mentorship or academic contributions, while still allowing owner restore", async () => {
+    const expiredDeletedAt = new Date(Date.now() - 31 * 86_400_000);
+    const expiredPurgeAt = new Date(Date.now() - 86_400_000);
+    const { db, getState } = buildDb(makeProjectRow({ deletedAt: expiredDeletedAt, purgeAt: expiredPurgeAt }));
+    (db as unknown as Record<string, unknown>).mentorRelationship = {
+      count: vi.fn(async () => 1),
+      findMany: vi.fn(async () => []),
+    };
+    const origTransaction = db.$transaction;
+    db.$transaction = vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+      origTransaction(async (tx: Record<string, unknown>) => {
+        tx.mentorRelationship = { count: vi.fn(async () => 1) };
+        return cb(tx);
+      }),
+    ) as typeof db.$transaction;
+
+    await expect(projectService.permanentDeleteProject(PROJECT_ID, OWNER_ID)).rejects.toMatchObject({ statusCode: 409 });
+    expect(mocks.purgeProjectRecord).not.toHaveBeenCalled();
+
+    const purged = await projectService.purgeExpiredTrashedProjects();
+    expect(purged).toBe(0);
+    expect(mocks.purgeProjectRecord).not.toHaveBeenCalled();
+
+    // Owner can still restore a purge-protected project after 30 days so it can be archived instead of wedged in Trash.
+    const restored = await projectService.restoreProject(PROJECT_ID, OWNER_ID);
+    expect(getState().deletedAt).toBeNull();
+    expect(restored._id).toBe(PROJECT_ID);
+  });
 });

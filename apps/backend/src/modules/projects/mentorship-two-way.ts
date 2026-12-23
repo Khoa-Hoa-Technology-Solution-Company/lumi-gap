@@ -5,6 +5,8 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
   hasMeaningfulResearchText,
+  isMentorDiscoveryPlaceholder,
+  researchContextText,
   mentorPermissions,
   mentorResearchStages,
   normalizeAcademicExpertise,
@@ -70,6 +72,7 @@ export const prospectiveAccessInputSchema = z.object({
 
 export const mentorRecruitmentProfileInputSchema = z.object({
   discoveryTitle: trimmedText(120).optional(),
+  sharedCollaboration: trimmedText(200).optional(),
   guidedResearchStage: z.enum(mentorResearchStages).optional(),
   supportUndecided: z.boolean().optional(),
   ongoingSupport: z.boolean().optional(),
@@ -243,6 +246,7 @@ export function parseMentorshipProfile(raw: unknown): MentorRecruitmentProfile {
 
   return {
     ...(discoveryTitle ? { discoveryTitle } : {}),
+    ...(asString(obj.sharedCollaboration) ? { sharedCollaboration: asString(obj.sharedCollaboration) } : {}),
     ...(stage ? { guidedResearchStage: stage } : {}),
     ...(typeof obj.supportUndecided === "boolean" ? { supportUndecided: obj.supportUndecided } : {}),
     ...(typeof obj.ongoingSupport === "boolean" ? { ongoingSupport: obj.ongoingSupport } : {}),
@@ -298,6 +302,25 @@ export function projectSharedResearchNeeds(needs: ResearchSupportNeed[] = []): S
     const scopeId = `specific-${createHash("sha256").update(JSON.stringify([id, title, description, category, supportType, need.scopeRevision])).digest("hex")}`;
     return [{ id, scopeId, title, description, ...(supportType ? { supportType } : {}) }];
   });
+}
+
+/** The same allowlist feeds discovery, owner preview and versioned invitations. */
+export function sharedMentoringNeeds(
+  project: { mentorshipSupportTypes?: string[]; mentorshipNeeds: string | null },
+  profile: MentorRecruitmentProfile,
+) {
+  const note = researchContextText(project.mentorshipNeeds);
+  const sharedNeeds = projectSharedResearchNeeds(profile.researchSupportNeeds);
+  const supportTypes = [...new Set(project.mentorshipSupportTypes ?? [])]
+    .filter((type): type is ResearchSupportType => RESEARCH_SUPPORT_TYPE_VALUES.some(value => value === type));
+  return {
+    mentoringNeeds: isMentorDiscoveryPlaceholder(note) ? "" : note,
+    supportTypes,
+    ...(profile.supportUndecided ? { supportUndecided: true } : {}),
+    ...(profile.ongoingSupport ? { ongoingSupport: true } : {}),
+    ...(profile.sharedCollaboration ? { sharedCollaboration: profile.sharedCollaboration } : {}),
+    ...(sharedNeeds.length ? { sharedNeeds } : {}),
+  };
 }
 
 /** Resolve accepted scope to current need IDs without giving broad areas credit for detailed needs. */
@@ -612,7 +635,7 @@ export async function buildResearchTeamDossier(
 
     const memberRow = memberByUserId.get(userId);
     const bioText = ap.biography?.trim();
-    const resolvedAvatarUrl = resolveCanonicalAvatarUrl(u, ap, { authenticatedViewer: true });
+    const resolvedAvatarUrl = resolveCanonicalAvatarUrl(u, ap, { viewerId: options.viewerUserId, authenticatedViewer: true });
     consentedMembers.push({
       userId: publicDatabaseId(u),
       profileUrl: `/academics/${publicDatabaseId(u)}`,
@@ -694,7 +717,7 @@ export async function buildResearchTeamDossier(
 
   const classification = readResearchClassification(project.mentorshipClassification);
   const researchStage = resolveDiscoveryProfileStage(project.researchStage, profileData.guidedResearchStage);
-  const sharedNeeds = projectSharedResearchNeeds(profileData.researchSupportNeeds);
+  const { sharedNeeds, ...declaredNeeds } = sharedMentoringNeeds(project, profileData);
   return {
     projectId: publicDatabaseId(project),
     discovery: project.mentorshipDiscovery as "CLOSED" | "SEEKING_MENTOR",
@@ -723,13 +746,10 @@ export async function buildResearchTeamDossier(
       hasSharedProgress: false,
     },
     needs: {
-      supportTypes: project.mentorshipSupportTypes as ResearchSupportType[],
+      ...declaredNeeds,
       expertise: [],
       methodologies: [],
-      mentoringNeeds: project.mentorshipNeeds,
-      ...(profileData.supportUndecided ? { supportUndecided: true } : {}),
-      ...(profileData.ongoingSupport ? { ongoingSupport: true } : {}),
-      ...(sharedNeeds.length ? { researchSupportNeeds: sharedNeeds } : {}),
+      ...(sharedNeeds ? { researchSupportNeeds: sharedNeeds } : {}),
       availableRoles,
       recruitingRoles: [],
     },

@@ -1,23 +1,27 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isMentorDiscoveryBrief, isMentorDiscoveryPlaceholder, resolveDiscoveryProfileStage, type MentorDiscoverySettings as Settings, type MentorResearchStage, type ResearchSupportType } from "@trend/shared-types";
-import { AlertTriangle, ArrowLeft, ArrowRight, Check } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, Search, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { api } from "@/services/api-client";
+import { ResearchNeedsPanel, type ResearchNeedsDraft } from "./research-needs-panel";
+import { classificationInput, type ResearchCatalogOption } from "@/features/academic-profile/utils/research-classification";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useI18n } from "@/i18n";
 import { academicSupportApi } from "../api/academic-support.api";
 import { canLeaveWorkspace, useUnsavedWorkspace } from "./workspace-common";
 import { defaultMentorPolicy } from "./mentor-access-workspace";
-import { DiscoveryProfilePrivacyHint, MentorDiscoveryProfile } from "./mentor-discovery-profile";
+import { DiscoveryProfilePrivacyHint, hasSpecificMentorNeeds, MentorDiscoveryProfile } from "./mentor-discovery-profile";
 import { ResearchTeamDossierSheet } from "./research-team-dossier-sheet";
-import { mentorNeedsLabels, mentorStageLabels, suggestedMentorNeeds } from "./mentor-discovery-labels";
+import { mentorNeedsLabels, mentorStageLabels } from "./mentor-discovery-labels";
 import { useAuthStore } from "@/stores/auth-store";
+import { isProjectDetailQuery } from "../utils/project-workspace-navigation";
 
-type EditorOptions = { startEditing?: boolean; onDone?: (findMentors?: boolean) => void; onEditingChange?: (editing: boolean) => void };
+type EditorOptions = { onNeedsSaved?: () => void; startEditing?: boolean; onDone?: (findMentors?: boolean) => void; onEditingChange?: (editing: boolean) => void };
 export function MentorDiscoverySettings({ projectId, ...options }: { projectId: string } & EditorOptions) {
   const { t } = useI18n();
   const userId = useAuthStore(s => s.user?.id);
@@ -34,13 +38,16 @@ export function MentorDiscoverySettings({ projectId, ...options }: { projectId: 
 const valueOf = (s: Settings) => {
   const profile = s.mentorshipProfile ?? {};
   return {
+    researchNeeds: { needs: s.mentorshipProfile?.researchSupportNeeds ?? [], selectedChallenges: s.mentorshipProfile?.selectedChallenges ?? [] },
     supportTypes: s.supportTypes ?? [],
     summary: s.summary,
     expertise: s.expertise,
     researchAreas: s.researchAreas,
+    sharedNodeIds: s.sharedResearchClassification?.nodeIds ?? [],
     mentoringNeeds: s.mentoringNeeds,
     mentorshipProfile: {
       discoveryTitle: profile.discoveryTitle ?? "",
+      sharedCollaboration: profile.sharedCollaboration ?? "",
       supportUndecided: profile.supportUndecided ?? false,
       ongoingSupport: profile.ongoingSupport ?? false,
     },
@@ -51,16 +58,94 @@ type Step = 0 | 1 | 2;
 type SaveIntent = "draft" | "direct" | "finish" | "hide";
 const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
 const mainSupportTypes = ["RESEARCH_DIRECTION", "LITERATURE_REVIEW", "RESEARCH_METHODOLOGY", "DATA_ANALYSIS", "ACADEMIC_WRITING"] as const;
-const isMainSupport = (type: ResearchSupportType) => mainSupportTypes.some(main => main === type);
+
+const fieldKey = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+
+function MentorTopicSearch({ selected, areas, selectedAreas, onSelect, onArea }: {
+  selected: string[];
+  areas: Map<string, string>;
+  selectedAreas: string[];
+  onSelect: (option: ResearchCatalogOption) => void;
+  onArea: (name: string) => void;
+}) {
+  const { language, t } = useI18n();
+  const vi = language === "vi";
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQuery(search.trim()), 350);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+  const pending = search.trim() !== query;
+  const options = useQuery({
+    queryKey: ["research-catalog", "mentor-discovery", query],
+    enabled: open && !pending,
+    staleTime: 300_000,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const levels = query ? ["field", "subfield", "topic"] : ["field"];
+      const lists = await Promise.all(levels.map(async level =>
+        (await api.get<{ data: ResearchCatalogOption[] }>("/research-catalog", { params: { level, q: query }, signal })).data.data,
+      ));
+      return [...new Map(lists.flat().map(item => [item.id, item])).values()];
+    },
+  });
+  const label = vi ? "Tìm thêm lĩnh vực hoặc chủ đề" : "Find more fields or topics";
+  const choices = options.data?.filter(option => !selected.includes(option.id)
+    && !selectedAreas.some(area => fieldKey(area) === fieldKey(option.name))) ?? [];
+  return <div className="space-y-2" onBlur={event => {
+    if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+  }}>
+    <div className="relative">
+      <Search aria-hidden="true" size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+      <Input type="search" className="pl-9" aria-label={label} placeholder={label} autoComplete="off" maxLength={120}
+        aria-controls={open ? id : undefined} value={search} onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
+        onChange={event => { setSearch(event.target.value); setOpen(true); }}
+        onKeyDown={event => {
+          if (event.key === "Enter") event.preventDefault();
+          if (event.key === "Escape" && open) { event.preventDefault(); event.stopPropagation(); setOpen(false); }
+        }} />
+    </div>
+    {open && <div id={id} role="group" aria-label={label} className="max-h-48 overflow-y-auto rounded-md border bg-background text-sm">
+      {pending || options.isPending ? <p role="status" className="p-3">{t("Loading catalogue…")}</p>
+        : options.isError ? <div role="alert" className="flex items-center gap-2 px-3 py-2">
+          {vi ? "Chưa tải được danh mục." : "Could not load the catalogue."}
+          <Button type="button" size="sm" variant="outline" onClick={() => void options.refetch()}>{t("Try again")}</Button>
+        </div>
+        : !choices.length ? <p role="status" className="p-3 text-muted-foreground">{vi ? "Không có mục mới phù hợp. Thử từ khóa khác." : "No new matches. Try a different term."}</p>
+        : choices.map(option => {
+          const area = areas.get(fieldKey(option.name));
+          const context = vi ? option.contextVi || option.context : option.context;
+          return <button key={option.id} type="button" disabled={area ? selectedAreas.length >= 10 : selected.length >= 20}
+            className="flex w-full items-center justify-between gap-2 border-b px-3 py-2 text-left last:border-0 hover:bg-muted focus-visible:bg-muted disabled:opacity-50"
+            onMouseDown={event => event.preventDefault()}
+            onClick={() => {
+              if (area) onArea(area);
+              else onSelect(option);
+              setSearch(""); setQuery(""); setOpen(false);
+            }}>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{vi ? option.labelVi || option.name : option.name}
+              {context && <span className="block text-xs text-muted-foreground">{context}</span>}
+            </span>
+            <Plus aria-hidden="true" size={16} className="shrink-0" />
+          </button>;
+        })}
+    </div>}
+    {selected.length >= 20 && <p role="status" className="text-xs text-muted-foreground">{vi ? "Đã chọn 20 chủ đề. Bỏ chọn một mục để thêm chủ đề khác." : "20 topics selected. Deselect one to add another."}</p>}
+  </div>;
+}
+
 const hasProfile = (settings: Settings) => Boolean(
-  settings.mentorshipProfile?.discoveryTitle || settings.summary || settings.mentorshipProfile?.guidedResearchStage || settings.mentorshipProfile?.supportUndecided ||
+  settings.mentorshipProfile?.sharedCollaboration || settings.mentorshipProfile?.discoveryTitle || settings.summary || settings.mentorshipProfile?.guidedResearchStage || settings.mentorshipProfile?.supportUndecided ||
   settings.mentorshipProfile?.ongoingSupport || settings.supportTypes?.length || settings.mentoringNeeds ||
   settings.researchAreas?.length || settings.expertise?.length || settings.methodologies?.length ||
   settings.sharedResearchClassification?.nodeIds.length || settings.sharedResearchClassification?.keywordIds.length ||
   settings.sharedResearchClassification?.skillIds.length,
 );
 
-function DiscoveryEditor({ settings, startEditing = false, onDone, onEditingChange }: { settings: Settings } & EditorOptions) {
+function DiscoveryEditor({ settings, startEditing = false, onDone, onEditingChange, onNeedsSaved }: { settings: Settings } & EditorOptions) {
   const { t, language } = useI18n(), cache = useQueryClient(), lock = useRef(false);
   const isVi = language === "vi";
   const text = (vi: string, en: string) => isVi ? vi : en;
@@ -74,6 +159,8 @@ function DiscoveryEditor({ settings, startEditing = false, onDone, onEditingChan
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [editTitle, setEditTitle] = useState(false);
+  const [editingNeeds, setEditingNeeds] = useState(false);
+  const [addedTopics, setAddedTopics] = useState<ResearchCatalogOption[]>([]);
   const teamPreview = useQuery({
     queryKey: ["academic-support", userId, "team-dossier", "owner-preview", settings.id],
     queryFn: () => academicSupportApi.previewTeamDossier(settings.id),
@@ -82,13 +169,14 @@ function DiscoveryEditor({ settings, startEditing = false, onDone, onEditingChan
   useEffect(() => { onEditingChange?.(editing); return () => onEditingChange?.(false); }, [editing, onEditingChange]);
   const saved = valueOf(baseline);
   const dirty = !same(draft, saved);
+  const needsChanged = !same(draft.researchNeeds, saved.researchNeeds);
   const profileChanges = Object.fromEntries(Object.entries(draft.mentorshipProfile).filter(([key, value]) =>
     !same(value, saved.mentorshipProfile[key as keyof typeof saved.mentorshipProfile]),
   ));
   const latest = settings.version > baseline.version;
   useUnsavedWorkspace(dirty);
   // Keep the preview live on clean refetches, while retaining a dirty draft's version.
-  if (!dirty && latest) {
+  if (!dirty && !editingNeeds && latest) {
     setBaseline(settings);
     setDraft(valueOf(settings));
   }
@@ -112,21 +200,28 @@ function DiscoveryEditor({ settings, startEditing = false, onDone, onEditingChan
           : {}),
       };
       return academicSupportApi.saveSettings(settings.id, {
+        ...(needsChanged ? { researchNeeds: draft.researchNeeds } : {}),
         supportTypes: draft.supportTypes,
         discovery: intent === "finish" && canPublish ? "SEEKING_MENTOR" : "CLOSED",
         summary: draft.summary.trim(),
         expertise: draft.expertise,
         researchAreas: draft.researchAreas,
+        ...(!same(draft.sharedNodeIds, saved.sharedNodeIds) ? {
+          researchClassification: { ...classificationInput(baseline.sharedResearchClassification ?? undefined), nodeIds: draft.sharedNodeIds },
+        } : {}),
         mentoringNeeds: draft.mentoringNeeds,
         ...(Object.keys(mentorshipProfile).length ? { mentorshipProfile } : {}),
         expectedVersion: baseline.version,
       });
     },
     onSuccess: (result, intent) => {
+      if (needsChanged) onNeedsSaved?.();
+      setAddedTopics([]);
       setBaseline(result);
       setDraft(valueOf(result));
       cache.setQueryData(["academic-support", userId, "discovery-settings", settings.id], result);
-      for (const key of [["project", settings.id], ["academic-support"], ["projects"]]) void cache.invalidateQueries({ queryKey: key });
+      void cache.invalidateQueries({ predicate: query => isProjectDetailQuery(query, settings.id) });
+      for (const key of [["academic-support"], ["projects"]]) void cache.invalidateQueries({ queryKey: key });
       const publishedNow = intent === "finish" && result.discovery === "SEEKING_MENTOR";
       const savedHiddenDraft = intent === "finish" && result.discovery !== "SEEKING_MENTOR";
       const confirmation = {
@@ -147,6 +242,7 @@ function DiscoveryEditor({ settings, startEditing = false, onDone, onEditingChan
       } else {
         toast.success(confirmation[intent]);
       }
+      if (intent === "hide") setEditing(false);
       if (intent === "finish" || intent === "direct") {
         setEditing(false);
         onDone?.(intent === "direct" || publishedNow);
@@ -166,7 +262,10 @@ function DiscoveryEditor({ settings, startEditing = false, onDone, onEditingChan
 
   const goTo = (next: Step) => {
     setStep(next);
-    requestAnimationFrame(() => stepHeading.current?.focus());
+    requestAnimationFrame(() => {
+      stepHeading.current?.closest('[role="dialog"]')?.scrollTo?.(0, 0);
+      stepHeading.current?.focus({ preventScroll: true });
+    });
   };
 
   const conflict = (save.error as { response?: { status?: number } } | null)?.response?.status === 409;
@@ -177,16 +276,50 @@ function DiscoveryEditor({ settings, startEditing = false, onDone, onEditingChan
       ? text("Lưu và mở tìm cố vấn", "Save and open mentor discovery")
       : text("Lưu nháp (chưa hiển thị)", "Save draft (stay hidden)");
   const projectField = baseline.projectResearchField;
-  const projectFieldSelected = Boolean(projectField && draft.researchAreas.includes(projectField));
+  const projectAreaMap = new Map<string, string>();
+  for (const name of [projectField, ...(baseline.projectResearchAreas ?? [])]) {
+    if (name?.trim() && name.length <= 120 && !projectAreaMap.has(fieldKey(name))) projectAreaMap.set(fieldKey(name), name);
+  }
+  const projectAreaOptions = [...projectAreaMap.values()];
+  const areas = new Map<string, string>();
+  for (const name of [...saved.researchAreas, ...projectAreaOptions]) {
+    if (name?.trim() && name.length <= 120 && !areas.has(fieldKey(name))) areas.set(fieldKey(name), name);
+  }
+  const nodes = new Map<string, Pick<ResearchCatalogOption, "id" | "name" | "labelVi">>([baseline.sharedResearchClassification, baseline.researchClassification].flatMap(classification =>
+    classification?.nodes.filter(node => classification.nodeIds.includes(node.id)).map(node => [node.id, node] as const) ?? [],
+  ));
+  for (const option of addedTopics) nodes.set(option.id, option);
+  const topicOptions = [...nodes.values()].filter(node => !areas.has(fieldKey(node.name)) || saved.sharedNodeIds.includes(node.id));
+  const topicOptionIdSet = new Set(topicOptions.map(node => node.id));
+  const projectTopicIds = (baseline.researchClassification?.nodeIds ?? []).filter(id => topicOptionIdSet.has(id));
+  const canSelectProjectDefaults =
+    (draft.researchAreas.length < 10 && projectAreaOptions.some(name => !draft.researchAreas.some(area => fieldKey(area) === fieldKey(name))))
+    || (draft.sharedNodeIds.length < 20 && projectTopicIds.some(id => !draft.sharedNodeIds.includes(id)));
+  const selectProjectDefaults = () => setDraft(prev => {
+    const existingKeys = new Set(prev.researchAreas.map(fieldKey));
+    const nextAreas = [...prev.researchAreas];
+    for (const name of projectAreaOptions) {
+      const key = fieldKey(name);
+      if (existingKeys.has(key) || nextAreas.length >= 10) continue;
+      existingKeys.add(key);
+      nextAreas.push(name);
+    }
+    const nextNodeIds = [...prev.sharedNodeIds];
+    for (const id of projectTopicIds) {
+      if (nextNodeIds.includes(id) || nextNodeIds.length >= 20) continue;
+      nextNodeIds.push(id);
+    }
+    return { ...prev, researchAreas: nextAreas, sharedNodeIds: nextNodeIds };
+  });
   const currentStage = resolveDiscoveryProfileStage(baseline.projectResearchStage, baseline.mentorshipProfile?.guidedResearchStage);
-  const suggestedNeeds = suggestedMentorNeeds[currentStage ?? "DISCOVERY"];
+  const selectableTypes = [...new Set([...mainSupportTypes, ...saved.supportTypes, ...draft.supportTypes])];
   const previousProgress = baseline.mentorshipProfile?.progressSummary;
   const currentNeeds = draft.mentoringNeeds.trim();
   const previousNotes = [...new Set([previousProgress?.challenges?.trim(), previousProgress?.feedbackNeeded?.trim()])]
     .filter(note => note && !currentNeeds.includes(note));
   const needsWithPreviousNotes = [currentNeeds, ...previousNotes].filter(Boolean).join("\n\n");
   const canReusePreviousNotes = previousNotes.length > 0 && needsWithPreviousNotes.length <= 2000;
-  const steps = [text("Ý tưởng", "Research idea"), text("Nhu cầu", "Support needs"), text("Xem lại", "Review")];
+  const steps = [text("Giới thiệu", "Introduction"), text("Nhu cầu", "Support needs"), text("Xem lại", "Review")];
   const stageLabel = (stage?: MentorResearchStage) => stage ? localized(mentorStageLabels[stage]) : text("Chưa xác định giai đoạn", "Stage not set");
   const choice = "flex min-h-11 cursor-pointer items-start gap-2.5 rounded-md border border-border px-3 py-2.5 text-sm leading-5 transition-colors hover:bg-muted/50 has-[:checked]:border-primary/60 has-[:checked]:bg-primary/5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring";
 
@@ -196,7 +329,6 @@ function DiscoveryEditor({ settings, startEditing = false, onDone, onEditingChan
   const toggleNeed = (need: ResearchSupportType, checked: boolean) => setDraft(prev => ({
     ...prev,
     supportTypes: checked ? [...new Set([...prev.supportTypes, need])] : prev.supportTypes.filter(value => value !== need),
-    mentorshipProfile: { ...prev.mentorshipProfile, ...(checked ? { supportUndecided: false } : {}) },
   }));
 
   const profile = editing ? draft.mentorshipProfile : saved.mentorshipProfile;
@@ -233,7 +365,10 @@ function DiscoveryEditor({ settings, startEditing = false, onDone, onEditingChan
     discoveryTitle: profile.discoveryTitle.trim(),
     summary: visible.summary,
     researchAreas: visible.researchAreas,
-    researchClassification: baseline.sharedResearchClassification ?? undefined,
+    sharedCollaboration: profile.sharedCollaboration.trim(),
+    researchClassification: {
+      nodeIds: visible.sharedNodeIds, nodes: [...nodes.values()],
+    },
     guidedResearchStage: currentStage,
     teamMemberCount: authorizedTeam?.teamMemberCount ?? settings.teamMemberCount ?? settings.memberConsentSummary?.totalMembers,
     members: authorizedTeam?.consentedMembers,
@@ -241,8 +376,7 @@ function DiscoveryEditor({ settings, startEditing = false, onDone, onEditingChan
     mentoringNeeds: visible.mentoringNeeds,
     supportUndecided: profile.supportUndecided,
     ongoingSupport: profile.ongoingSupport,
-    sharedNeeds: baseline.mentorshipProfile?.researchSupportNeeds
-      ?.filter(need => need.status === "CONFIRMED" && need.sharedWithMentors === true),
+    sharedNeeds: visible.researchNeeds.needs.filter(need => need.status === "CONFIRMED" && need.sharedWithMentors === true),
   };
 
   return (
@@ -303,6 +437,16 @@ function DiscoveryEditor({ settings, startEditing = false, onDone, onEditingChan
             {seeking && <Button type="button" variant="outline" disabled={save.isPending || latest} onClick={() => void saveProfile("hide")}>{text("Ẩn hồ sơ", "Hide profile")}</Button>}
           </div>
         </>
+      ) : editingNeeds ? (
+        <ResearchNeedsPanel inline canManage projectId={settings.id} isSeeking={seeking} discoveryMode={baseline.discovery}
+          draft={draft.researchNeeds}
+          onApply={(researchNeeds: ResearchNeedsDraft) => {
+            setDraft(prev => ({ ...prev, researchNeeds }));
+            setEditingNeeds(false);
+            goTo(1);
+          }}
+          onClose={() => { setEditingNeeds(false); goTo(1); }}
+        />
       ) : (
         <form className="space-y-5" onSubmit={event => {
           event.preventDefault();
@@ -316,14 +460,19 @@ function DiscoveryEditor({ settings, startEditing = false, onDone, onEditingChan
 
           {latest && <div role="status" className="space-y-2 rounded-md border p-3 text-sm"><p>{t("A newer version is available. Your draft has been kept.")}</p>
             <Button size="sm" type="button" variant="outline" onClick={async () => {
-              if (await canLeaveWorkspace()) { setBaseline(settings); setDraft(valueOf(settings)); save.reset(); }
+              if (await canLeaveWorkspace()) { setBaseline(settings); setDraft(valueOf(settings)); setAddedTopics([]); save.reset(); }
             }}>{t("Load latest version")}</Button>
           </div>}
 
           <fieldset disabled={save.isPending} className="min-w-0 space-y-4">
             {step === 0 && <>
-              <h3 ref={stepHeading} tabIndex={-1} className="text-xl font-semibold tracking-tight">{text("Giới thiệu nhóm", "Team introduction")}</h3>
-              <p className="text-sm text-muted-foreground">{baseline.title} · {stageLabel(currentStage)}</p>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 space-y-1">
+                  <h3 ref={stepHeading} tabIndex={-1} className="text-lg font-semibold tracking-tight">{text("Giới thiệu nhóm", "Team introduction")}</h3>
+                  <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{baseline.title} · {stageLabel(currentStage)}</p>
+                </div>
+                {seeking && !dirty && <Button type="button" variant="ghost" size="sm" disabled={latest} onClick={() => void saveProfile("hide")}>{text("Ẩn hồ sơ", "Hide profile")}</Button>}
+              </div>
               {(editTitle || titleNeedsAttention || profile.discoveryTitle) && <div className="space-y-1.5">
                 <Label htmlFor={editorId + "-title"}>{text("Tiêu đề giới thiệu nghiên cứu", "Research profile title")}</Label>
                 <Input id={editorId + "-title"} maxLength={120} value={draft.mentorshipProfile.discoveryTitle} placeholder={baseline.title}
@@ -336,9 +485,9 @@ function DiscoveryEditor({ settings, startEditing = false, onDone, onEditingChan
                 </div>}
               </div>}
               <div className="space-y-2">
-                <Label htmlFor={editorId + "-summary"}>{text("Nhóm đang quan tâm điều gì?", "What is your team curious about?")} <span className="font-normal text-muted-foreground">{text("(không bắt buộc khi tìm)", "(optional for searching)")}</span></Label>
-                <textarea id={editorId + "-summary"} aria-describedby={editorId + "-summary-help"} className="min-h-28 w-full resize-y rounded-md border border-input bg-background p-3 text-sm leading-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" rows={4} maxLength={2000} value={draft.summary} onChange={event => setDraft({ ...draft, summary: event.target.value })} placeholder={text("Ví dụ: Nhóm em quan tâm đến AI hỗ trợ học tập và muốn tìm cách bắt đầu.", "For example: We are curious about AI for learning and want help getting started.")} />
-                <p id={editorId + "-summary-help"} className="text-xs leading-5 text-muted-foreground">{text("Viết vài câu có thể chia sẻ với giảng viên. Bạn sẽ xem lại trước khi bật hiển thị.", "Write a few sentences you can share with lecturers. You will review them before turning on discovery.")}</p>
+                <Label htmlFor={editorId + "-summary"}>{text("Nhóm đang nghiên cứu gì?", "What is your team researching?")}</Label>
+                <textarea id={editorId + "-summary"} aria-describedby={editorId + "-summary-help"} className="min-h-20 w-full resize-y rounded-md border border-input bg-background p-3 text-sm leading-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" rows={3} maxLength={2000} value={draft.summary} onChange={event => setDraft({ ...draft, summary: event.target.value })} placeholder={text("Ví dụ: Nhóm em quan tâm đến AI hỗ trợ học tập và muốn tìm cách bắt đầu.", "For example: We are curious about AI for learning and want help getting started.")} />
+                <p id={editorId + "-summary-help"} className="text-xs leading-5 text-muted-foreground">{text("Viết 1–2 câu để giảng viên hiểu đề tài của nhóm.", "Introduce your research to lecturers in one or two sentences.")}</p>
                 {draft.summary.trim() && introductionWarning && (
                   <div
                     role="status"
@@ -348,27 +497,47 @@ function DiscoveryEditor({ settings, startEditing = false, onDone, onEditingChan
                     <p>{introductionWarning}</p>
                   </div>
                 )}
-                {projectField && (!draft.researchAreas.length || projectFieldSelected) && <div className="space-y-1.5">
-                  <Button
-                    type="button"
-                    variant={projectFieldSelected ? "secondary" : "outline"}
-                    size="sm"
-                    className="h-auto whitespace-normal text-left"
-                    aria-pressed={projectFieldSelected}
-                    onClick={() => setDraft(prev => ({
-                      ...prev,
-                      researchAreas: prev.researchAreas.includes(projectField)
-                        ? prev.researchAreas.filter(area => area !== projectField)
-                        : [...prev.researchAreas, projectField],
-                    }))}
-                  >
-                    {projectFieldSelected && <Check aria-hidden="true" />}
-                    {text("Dùng lĩnh vực dự án", "Use the project field")} · {projectField}
-                  </Button>
-                  <div role="status" className="text-xs leading-5 text-muted-foreground">
-                    {projectFieldSelected && text("Đã thêm lĩnh vực vào hồ sơ tìm cố vấn.", "Added to your mentor discovery profile.")}
+                <fieldset className="min-w-0 space-y-2 pt-1">
+                  <legend className="text-sm font-medium">{text("Lĩnh vực và chủ đề chia sẻ", "Shared fields and topics")}</legend>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs leading-5 text-muted-foreground">{text("Giảng viên chỉ thấy những mục có dấu chọn.", "Only checked items are shared with lecturers.")}</p>
+                    {canSelectProjectDefaults && (
+                      <Button type="button" size="sm" variant="outline" className="h-7 px-2.5 text-xs" onClick={selectProjectDefaults}>
+                        {text("Chọn tất cả từ dự án", "Select all from project")}
+                      </Button>
+                    )}
                   </div>
-                </div>}
+                  <MentorTopicSearch
+                    selected={draft.sharedNodeIds}
+                    areas={areas}
+                    selectedAreas={draft.researchAreas}
+                    onArea={name => setDraft(prev => ({ ...prev, researchAreas: [...prev.researchAreas, name] }))}
+                    onSelect={option => {
+                      setAddedTopics(prev => [...prev.filter(item => item.id !== option.id), option]);
+                      setDraft(prev => ({ ...prev, sharedNodeIds: [...new Set([...prev.sharedNodeIds, option.id])] }));
+                    }}
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    {[...areas].map(([key, name]) => {
+                      const selected = draft.researchAreas.some(area => fieldKey(area) === key);
+                      return <Button key={key} type="button" size="sm" variant={selected ? "secondary" : "outline"}
+                        className="h-auto min-h-9 max-w-full whitespace-normal text-left [overflow-wrap:anywhere]" aria-pressed={selected}
+                        disabled={!selected && draft.researchAreas.length >= 10}
+                        onClick={() => setDraft(prev => ({ ...prev, researchAreas: selected ? prev.researchAreas.filter(area => fieldKey(area) !== key) : [...prev.researchAreas, name] }))}>
+                        {selected && <Check aria-hidden="true" />}{name}
+                      </Button>;
+                    })}
+                    {topicOptions.map(node => {
+                      const selected = draft.sharedNodeIds.includes(node.id);
+                      return <Button key={node.id} type="button" size="sm" variant={selected ? "secondary" : "outline"}
+                        className="h-auto min-h-9 max-w-full whitespace-normal text-left [overflow-wrap:anywhere]" aria-pressed={selected}
+                        disabled={!selected && draft.sharedNodeIds.length >= 20}
+                        onClick={() => setDraft(prev => ({ ...prev, sharedNodeIds: selected ? prev.sharedNodeIds.filter(id => id !== node.id) : [...prev.sharedNodeIds, node.id] }))}>
+                        {selected && <Check aria-hidden="true" />}{isVi ? node.labelVi || node.name : node.name}
+                      </Button>;
+                    })}
+                  </div>
+                </fieldset>
                 {(!currentStage || currentStage === "DISCOVERY") && !draft.summary.trim() && <div className="space-y-2 rounded-md bg-muted/50 p-3 text-sm">
                   <p className="font-medium">{text("Câu mở đầu gợi ý", "Suggested introduction")}</p>
                   <p>{text("Nhóm em chưa có đề tài cụ thể và muốn được hướng dẫn cách chọn một hướng nghiên cứu để bắt đầu.", "Our team does not have a topic yet and would like help choosing a research direction to get started.")}</p>
@@ -377,31 +546,79 @@ function DiscoveryEditor({ settings, startEditing = false, onDone, onEditingChan
               </div>
             </>}
 
-            {step === 1 && <>
-              <h3 ref={stepHeading} tabIndex={-1} className="text-xl font-semibold tracking-tight">{text("Nhóm muốn cố vấn giúp gì?", "What would you like a mentor to help with?")}</h3>
-              <fieldset className="grid gap-2 sm:grid-cols-2">
-                <legend className="mb-2 text-sm text-muted-foreground">{text("Chọn những việc phù hợp với nhóm.", "Choose the options that fit your team.")}</legend>
-                {mainSupportTypes.map(need => <label className={choice} key={need}>
-                  <input className="mt-0.5 accent-primary" type="checkbox" checked={draft.supportTypes.includes(need)} onChange={event => toggleNeed(need, event.target.checked)} />{localized(mentorNeedsLabels[need])}
-                </label>)}
-                <label className={choice}><input className="mt-0.5 accent-primary" type="checkbox" checked={profile.ongoingSupport} onChange={event => updateProfile({ ongoingSupport: event.target.checked, ...(event.target.checked ? { supportUndecided: false } : {}) })} />{text("Đồng hành cùng nhóm trong quá trình nghiên cứu", "Stay with the team throughout the research")}</label>
-                <label className={choice + " sm:col-span-2"}><input className="mt-0.5 accent-primary" type="checkbox" checked={profile.supportUndecided} onChange={event => {
-                  const checked = event.target.checked;
-                  setDraft(prev => ({ ...prev, supportTypes: checked ? prev.supportTypes.filter(type => !isMainSupport(type)) : prev.supportTypes, mentorshipProfile: { ...prev.mentorshipProfile, supportUndecided: checked, ongoingSupport: checked ? false : prev.mentorshipProfile.ongoingSupport } }));
-                }} />{text("Chưa xác định nhu cầu cụ thể, mong được cố vấn định hướng thêm", "We are still defining our needs and would welcome help finding a direction")}</label>
-              </fieldset>
-              {profile.supportUndecided && <div className="space-y-2">
-                <p className="text-xs font-medium text-muted-foreground">{text("Gợi ý để cân nhắc", "Ideas to consider")}</p>
-                <div className="flex flex-wrap gap-2">{suggestedNeeds.map(need => <Button key={need} type="button" size="sm" variant="outline" className="h-auto whitespace-normal text-left" onClick={() => toggleNeed(need, true)}>{localized(mentorNeedsLabels[need])}</Button>)}</div>
-              </div>}
-              <div className="space-y-2"><Label htmlFor={editorId + "-needs"}>{text("Nội dung cần hỗ trợ thêm (tùy chọn)", "Other support you need (optional)")}</Label>
-                <textarea id={editorId + "-needs"} className="w-full rounded-md border border-input bg-background p-3 text-sm leading-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" rows={3} maxLength={2000} placeholder={text("Nhóm đang gặp khó khăn gì hoặc muốn giảng viên góp ý phần nào?", "What is your team struggling with or seeking feedback on?")} value={draft.mentoringNeeds} onChange={event => setDraft({ ...draft, mentoringNeeds: event.target.value })} />
-                {needsWarning && <p className="text-xs text-muted-foreground">{needsWarning}</p>}
-                {canReusePreviousNotes && <Button type="button" size="sm" variant="outline"
-                  onClick={() => setDraft(prev => ({ ...prev, mentoringNeeds: needsWithPreviousNotes }))}
-                >{text("Thêm ghi chú hỗ trợ đã lưu", "Add saved support notes")}</Button>}
-              </div>
-            </>}
+            {step === 1 && (() => {
+              const hasSharedNeeds = Boolean(sharedProfile.sharedNeeds?.length);
+              const hasGeneralSelections = draft.supportTypes.length > 0 || profile.ongoingSupport || profile.supportUndecided;
+              const generalCheckboxes = (
+                <fieldset className="grid gap-2 sm:grid-cols-2">
+                  <legend className="mb-2 text-sm text-muted-foreground">
+                    {hasSharedNeeds
+                      ? text("Chỉ chọn thêm nếu nhóm cần hỗ trợ rộng hơn ngoài các mục cụ thể ở trên.", "Only select extra areas if you need broader support beyond the specific needs above.")
+                      : text("Chọn những việc phù hợp với nhóm.", "Choose the options that fit your team.")}
+                  </legend>
+                  {selectableTypes.map(need => <label className={choice} key={need}>
+                    <input className="mt-0.5 accent-primary" type="checkbox" checked={draft.supportTypes.includes(need)} onChange={event => toggleNeed(need, event.target.checked)} />{localized(mentorNeedsLabels[need])}
+                  </label>)}
+                  <label className={choice}><input className="mt-0.5 accent-primary" type="checkbox" checked={profile.ongoingSupport} onChange={event => updateProfile({ ongoingSupport: event.target.checked })} />{text("Đồng hành cùng nhóm trong quá trình nghiên cứu", "Stay with the team throughout the research")}</label>
+                  <label className={choice + " sm:col-span-2"}><input className="mt-0.5 accent-primary" type="checkbox" checked={profile.supportUndecided} onChange={event => updateProfile({ supportUndecided: event.target.checked })} />{hasSpecificMentorNeeds(sharedProfile) ? text("Mong được cố vấn định hướng thêm", "We would also welcome help finding a direction") : text("Chưa xác định nhu cầu cụ thể, mong được cố vấn định hướng thêm", "We are still defining our needs and would welcome help finding a direction")}</label>
+                </fieldset>
+              );
+
+              return <>
+                <h3 ref={stepHeading} tabIndex={-1} className="text-xl font-semibold tracking-tight">{text("Nhóm muốn cố vấn giúp gì?", "What would you like a mentor to help with?")}</h3>
+                {hasSharedNeeds ? (
+                  <div className="space-y-2 rounded-lg border border-border/80 bg-muted/35 px-3.5 py-3 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-medium text-foreground">{text("Nhu cầu đã chọn chia sẻ", "Needs approved for sharing")}</p>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-xs text-primary hover:text-primary"
+                        onClick={event => { event.currentTarget.closest('[role="dialog"]')?.scrollTo?.(0, 0); setEditingNeeds(true); }}
+                      >
+                        {text("Chỉnh sửa", "Edit")}
+                      </Button>
+                    </div>
+                    <ul className="list-disc space-y-1 pl-4 leading-5 text-foreground/90 [overflow-wrap:anywhere]">
+                      {sharedProfile.sharedNeeds?.map(need => <li key={need.id}>{need.title}</li>)}
+                    </ul>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {generalCheckboxes}
+                    <Button type="button" size="sm" variant="outline" className="h-auto whitespace-normal text-left" onClick={event => { event.currentTarget.closest('[role="dialog"]')?.scrollTo?.(0, 0); setEditingNeeds(true); }}>
+                      <Plus aria-hidden="true" />{text("Phân tích & thêm nhu cầu cụ thể", "Analyze & add specific needs")}
+                    </Button>
+                  </div>
+                )}
+
+                {hasSharedNeeds && (
+                  <details className="rounded-lg border border-border/70 px-3.5 py-2.5" open={hasGeneralSelections}>
+                    <summary className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground">
+                      {text("Thêm nhóm hỗ trợ chung (tùy chọn)", "Add general support areas (optional)")}
+                    </summary>
+                    <div className="pt-3">{generalCheckboxes}</div>
+                  </details>
+                )}
+
+                <div className="space-y-2"><Label htmlFor={editorId + "-needs"}>{text("Ghi chú bổ sung cho cố vấn (tùy chọn)", "Additional notes for mentors (optional)")}</Label>
+                  <textarea id={editorId + "-needs"} className="w-full rounded-md border border-input bg-background p-3 text-sm leading-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" rows={3} maxLength={2000} placeholder={text("Nhóm đang gặp khó khăn gì, muốn giảng viên góp ý phần nào, hoặc mong muốn tần suất trao đổi ra sao?", "What is your team struggling with, what feedback are you seeking, or how often would you like to meet?")} value={draft.mentoringNeeds} onChange={event => setDraft({ ...draft, mentoringNeeds: event.target.value })} />
+                  {needsWarning && <p className="text-xs text-muted-foreground">{needsWarning}</p>}
+                  {canReusePreviousNotes && <Button type="button" size="sm" variant="outline"
+                    onClick={() => setDraft(prev => ({ ...prev, mentoringNeeds: needsWithPreviousNotes }))}
+                  >{text("Thêm ghi chú hỗ trợ đã lưu", "Add saved support notes")}</Button>}
+                </div>
+                {saved.mentorshipProfile.sharedCollaboration && (
+                  <div className="space-y-2">
+                    <Label htmlFor={editorId + "-collaboration"}>{text("Hình thức & tần suất trao đổi (tùy chọn)", "Preferred meeting format & frequency (optional)")}</Label>
+                    <Input id={editorId + "-collaboration"} maxLength={200} value={profile.sharedCollaboration}
+                      placeholder={text("Ví dụ: trao đổi trực tuyến 2 buổi mỗi tháng", "For example: two online meetings per month")}
+                      onChange={event => updateProfile({ sharedCollaboration: event.target.value })} />
+                  </div>
+                )}
+              </>;
+            })()}
 
             {step === 2 && <>
               <h3 ref={stepHeading} tabIndex={-1} className="text-xl font-semibold tracking-tight">{text("Xem lại hồ sơ tìm cố vấn", "Review your mentor discovery profile")}</h3>
@@ -471,16 +688,16 @@ function DiscoveryEditor({ settings, startEditing = false, onDone, onEditingChan
             </>}
           </fieldset>
 
-          <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-background pb-2 pt-3">
+          <div className="mentor-setup-actions sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-card pb-2 pt-3">
             <div className="flex flex-wrap gap-1">
               {step > 0 && <Button type="button" size="sm" variant="ghost" disabled={save.isPending} onClick={() => goTo(step === 2 ? 1 : 0)}><ArrowLeft aria-hidden="true" />{text("Quay lại", "Back")}</Button>}
               {dirty && !seeking && (step < 2 || canPublish) && <Button type="button" size="sm" variant="outline" disabled={save.isPending || latest} onClick={() => void saveProfile("draft")}>{text("Lưu nháp", "Save draft")}</Button>}
-              <Button type="button" size="sm" variant="ghost" disabled={save.isPending} onClick={async () => {
+              <Button type="button" size="sm" className={step > 0 ? "hidden sm:inline-flex" : undefined} variant="ghost" disabled={save.isPending} onClick={async () => {
                 if (await canLeaveWorkspace()) { setDraft(valueOf(baseline)); setEditing(false); save.reset(); onDone?.(); }
               }}>{t("Cancel")}</Button>
             </div>
             {step === 2 && !seeking && canPublish && <Button type="button" variant="outline" disabled={save.isPending || latest} onClick={() => void saveProfile("direct")}>{text("Lưu để mời trực tiếp", "Save for direct invitations")}</Button>}
-            {step < 2 ? <Button key="next" type="button" disabled={save.isPending} onClick={event => { event.preventDefault(); goTo(step === 0 ? 1 : 2); }}>{text("Tiếp tục", "Continue")}<ArrowRight aria-hidden="true" /></Button>
+            {step < 2 ? <Button key="next" className="ml-auto" type="button" disabled={save.isPending} onClick={event => { event.preventDefault(); goTo(step === 0 ? 1 : 2); }}>{text("Tiếp tục", "Continue")}<ArrowRight aria-hidden="true" /></Button>
               : <Button key="save" type="submit" variant={canPublish || seeking ? "default" : "secondary"} disabled={save.isPending || latest || !readyToSave}>{save.isPending ? t("Saving…") : finishLabel}</Button>}
           </div>
         </form>

@@ -812,6 +812,9 @@ export const submissionService = {
     const visibleAssignments = access === "blind" ? assignments.filter((item) => item.reviewerId === actor.id) : assignments;
     const requests = await prisma.reviewRequest.findMany({ where: { submissionId: submission.id, ...(access === "blind" ? { id: { in: visibleAssignments.flatMap((item) => item.reviewRequestId ? [item.reviewRequestId] : []) } } : {}) }, orderBy: { createdAt: "desc" } });
     const users = await prisma.user.findMany({ where: { id: { in: [...new Set([...reviews.map((item) => item.reviewerId), ...visibleAssignments.map((item) => item.reviewerId)])] } }, select: { id: true, legacyMongoId: true, fullName: true, email: true, avatarUrl: true, role: true } });
+    const avatarById = access === "blind"
+      ? new Map<string, string>()
+      : await resolveCanonicalAvatarMap(users, { viewerId: actor.id, authenticatedViewer: true, db: prisma });
     const userMap = new Map(users.map((item) => [item.id, item.fullName]));
     const versions = await prisma.submissionRevision.findMany({ where: { submissionId: submission.id, ...(allowed ? { id: { in: [...allowed.keys()] } } : {}) }, orderBy: { revisionNumber: "desc" } });
     const reviewIds = reviews.map(review => review.id);
@@ -858,6 +861,7 @@ export const submissionService = {
       id: review.id,
       reviewerId: review.reviewerId,
       reviewerName: access === "blind" ? "Your review" : userMap.get(review.reviewerId) ?? "Reviewer",
+      ...(access === "blind" ? {} : avatarById.get(review.reviewerId) ? { reviewerAvatarUrl: avatarById.get(review.reviewerId) } : {}),
       reviewerAcademicRole: review.reviewerAcademicRole,
       revisionId: review.revisionId,
       roundNumber: review.roundNumber,

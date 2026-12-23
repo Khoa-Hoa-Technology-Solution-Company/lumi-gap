@@ -15,7 +15,6 @@ import {
   FormField,
   FormItem,
   FormLabel,
-  FormMessage,
 } from "@/components/ui/form";
 import { PasswordInput } from "./password-input";
 import { authApi, loginSchema, resolvePostAuthPath, useLogin, type LoginFormValues } from "@/features/auth";
@@ -58,7 +57,7 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
 
   const onSubmit = (values: LoginFormValues) => {
     form.clearErrors("root.server");
-    login.mutate(values, {
+    login.mutate({ ...values, email: values.email.trim() }, {
       onSuccess: (data) => {
         const previousLocation = (location.state as LocationState | null)?.from;
         const previousProject = consumePostLogoutProjectPath(data.user.id);
@@ -79,8 +78,22 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
       },
       onError: (err) => {
         submitOriginRef.current = null;
-        const axiosErr = err as AxiosError<{ error?: { message?: string }; message?: string }>;
+        const axiosErr = err as AxiosError<{
+          error?: {
+            code?: string;
+            message?: string;
+            details?: { fieldErrors?: Record<string, string[] | undefined> };
+          };
+          message?: string;
+        }>;
         const status = axiosErr?.response?.status;
+        if (!axiosErr?.response) {
+          form.setError("root.server", {
+            type: "server",
+            message: t("Unable to connect to the server. Please check your connection and try again."),
+          });
+          return;
+        }
         if (status === 401) {
           form.setError("root.server", {
             type: "server",
@@ -93,12 +106,39 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
           form.setError("root.server", {
             type: "server",
             message: typeof rateMsg === "string"
-              ? rateMsg
+              ? t(rateMsg)
               : t("Too many login attempts. Please wait a moment and try again."),
           });
           return;
         }
-        const errorMsg = axiosErr?.response?.data?.error?.message ?? axiosErr?.response?.data?.message;
+        const errorCode = axiosErr.response?.data?.error?.code;
+        const errorMsg = axiosErr.response?.data?.error?.message ?? axiosErr.response?.data?.message;
+        const fieldErrors = axiosErr.response?.data?.error?.details?.fieldErrors;
+        if (status === 400 || errorCode === "VALIDATION_ERROR" || errorMsg === "Invalid request payload") {
+          let handledField = false;
+          if (fieldErrors?.email?.length) {
+            form.setError("email", { type: "server", message: "Please enter a valid email address." });
+            handledField = true;
+          }
+          if (fieldErrors?.password?.length) {
+            form.setError("password", { type: "server", message: "Please check your password and try again." });
+            handledField = true;
+          }
+          if (!handledField) {
+            form.setError("root.server", {
+              type: "server",
+              message: t("Please check your email and password format and try again."),
+            });
+          }
+          return;
+        }
+        if (status && status >= 500) {
+          form.setError("root.server", {
+            type: "server",
+            message: t("Sign-in is temporarily unavailable. Please try again in a moment."),
+          });
+          return;
+        }
         form.setError("root.server", {
           type: "server",
           message: typeof errorMsg === "string" ? t(errorMsg) : t("Login failed"),
@@ -177,7 +217,7 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
             <FormField
               control={form.control}
               name="email"
-              render={({ field }) => (
+              render={({ field, fieldState }) => (
                 <FormItem>
                   <FormLabel className="text-sm font-bold text-slate-900 dark:text-white">Email <span className="text-red-500">*</span></FormLabel>
                   <FormControl>
@@ -189,7 +229,11 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
                       {...field}
                     />
                   </FormControl>
-                  <FormMessage />
+                  {fieldState.error?.message ? (
+                    <p role="alert" data-no-i18n className="text-[0.8rem] font-medium text-destructive">
+                      {t(fieldState.error.message)}
+                    </p>
+                  ) : null}
                 </FormItem>
               )}
             />
@@ -197,7 +241,7 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
             <FormField
               control={form.control}
               name="password"
-              render={({ field }) => (
+              render={({ field, fieldState }) => (
                 <FormItem>
                   <FormLabel className="text-sm font-bold text-slate-900 dark:text-white">Password <span className="text-red-500">*</span></FormLabel>
                   <FormControl>
@@ -209,13 +253,17 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
                       {...field}
                     />
                   </FormControl>
-                  <FormMessage />
+                  {fieldState.error?.message ? (
+                    <p role="alert" data-no-i18n className="text-[0.8rem] font-medium text-destructive">
+                      {t(fieldState.error.message)}
+                    </p>
+                  ) : null}
                 </FormItem>
               )}
             />
 
             {form.formState.errors.root?.server?.message && (
-              <p role="alert" className="text-sm font-medium text-destructive">
+              <p role="alert" data-no-i18n className="text-sm font-medium text-destructive">
                 {form.formState.errors.root.server.message}
               </p>
             )}

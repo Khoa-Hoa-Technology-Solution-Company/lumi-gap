@@ -80,6 +80,22 @@
   color: hsl(var(--foreground));
 }
 
+.project-chat-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  font-size: 10.5px;
+  font-weight: 650;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
 .project-conversation :focus-visible {
   outline: 2px solid hsl(var(--primary));
   outline-offset: -3px;

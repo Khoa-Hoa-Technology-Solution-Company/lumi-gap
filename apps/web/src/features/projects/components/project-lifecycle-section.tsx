@@ -192,7 +192,8 @@ export function ProjectLifecycleSection({ project }: { project: IProject }) {
                     {t(
                       "Moving this project to Trash removes it from active workspaces and keeps papers, members, reviews, and research history recoverable for {{days}} days.",
                       { days: PROJECT_TRASH_RETENTION_DAYS },
-                    )}
+                    )}{" "}
+                    {t("Active members and mentors will be notified. Projects with recorded mentorship, submitted reviews, or CRediT contributions are protected from permanent deletion — use Archive to freeze them instead.")}
                   </p>
                 </div>
                 <Button

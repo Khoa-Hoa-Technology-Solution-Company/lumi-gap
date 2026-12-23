@@ -55,7 +55,7 @@ export const EnvSchema = z.object({
   ACADEMIC_EMAIL_OTP_MAX_ATTEMPTS: z.coerce.number().int().min(3).max(10).default(5),
   ACADEMIC_EMAIL_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().min(30).max(300).default(60),
   ACADEMIC_RELATIONSHIP_REQUEST_LIMIT: z.coerce.number().int().min(1).max(100).default(10),
-  ACADEMIC_RELATIONSHIP_COOLDOWN_HOURS: z.coerce.number().int().min(1).max(720).default(24),
+  ACADEMIC_RELATIONSHIP_COOLDOWN_HOURS: z.coerce.number().int().min(1).max(720).default(168),
   ACADEMIC_RELATIONSHIP_REQUEST_EXPIRY_DAYS: z.coerce.number().int().min(1).max(90).default(14),
   MAX_ACTIVE_MENTORS_PER_PROJECT: z.coerce.number().int().min(1).max(10).default(1),
   MAX_PENDING_MENTOR_REQUESTS_PER_PROJECT: z.coerce.number().int().min(1).max(20).default(5),

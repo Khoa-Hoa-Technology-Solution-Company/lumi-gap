@@ -5,7 +5,7 @@ import type { IProject, IProjectMember } from "@trend/shared-types";
 import { ChevronDown, ChevronRight, History, Mail, MoreHorizontal, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { AvatarImage } from "@/components/ui/user-avatar";
+import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -120,7 +120,7 @@ export function ProjectMembersTab({ projectId, projectTitle, members, pendingInv
         const id = user?._id ?? String(member.targetId);
         const primaryOwner = id === ownerId;
         const name = user?.fullName || t("Unknown User");
-        const initial = user?.fullName?.trim().charAt(0) || "";
+        const initial = user?.fullName?.trim() ? getUserInitials(user.fullName) : "";
         return <li key={id} className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-lg border border-border/80 bg-[hsl(var(--content-bg))] hover:bg-muted/35 hover:border-border transition-colors">
           <div className="flex items-center gap-3 min-w-0">
             <div className={cn("relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold text-sm border", primaryOwner ? "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25" : "bg-muted text-foreground border-border")} aria-hidden="true">

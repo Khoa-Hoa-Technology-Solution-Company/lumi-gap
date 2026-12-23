@@ -49,6 +49,7 @@ import { ProjectLiteratureEmpty } from "./project-literature-empty";
 import { ProjectPaperAnalysis } from "./project-paper-analysis";
 import type { PaperPickerSource } from "./project-paper-picker-dialog";
 import { useQuickChatStore } from "../stores/quick-chat-store";
+import { safeDoiUrl } from "../utils/safe-url";
 import "../project-literature.css";
 import "../research-synthesis.css";
 
@@ -764,16 +765,16 @@ function PaperDetailPanel({
                 <BookOpen className="h-3.5 w-3.5 text-muted-foreground/80" />
                 {t(link.readingStatus === "REVIEWED" ? "Reviewed" : link.readingStatus === "READING" ? "Reading" : "Not started")}
               </span>
-              {doi && (
+              {doi && safeDoiUrl(doi) && (
                 <a
-                  href={doi.startsWith("http") ? doi : `https://doi.org/${doi}`}
+                  href={safeDoiUrl(doi)!}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="project-reader-doi-badge"
                   title={t("Open DOI")}
                 >
                   <ExternalLink className="h-3 w-3" />
-                  <span>DOI: {doi.replace(/^https?:\/\/doi\.org\//, "")}</span>
+                  <span>DOI: {doi.replace(/^https?:\/\/doi\.org\//i, "")}</span>
                 </a>
               )}
             </div>

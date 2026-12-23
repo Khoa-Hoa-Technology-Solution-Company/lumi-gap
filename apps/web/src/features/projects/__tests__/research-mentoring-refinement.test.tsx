@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   mentors: vi.fn(),
   settings: vi.fn(),
+  projectDetail: vi.fn(),
   suggestions: vi.fn(),
   myProfileConsent: vi.fn(),
   previewTeamDossier: vi.fn(),
@@ -33,6 +34,10 @@ const accessMocks = vi.hoisted(() => ({
   agreements: vi.fn(),
 }));
 
+vi.mock("@/features/projects/api/projects.api", async importOriginal => {
+  const actual = await importOriginal<typeof import("@/features/projects/api/projects.api")>();
+  return { ...actual, projectsApi: { ...actual.projectsApi, detail: mocks.projectDetail } };
+});
 vi.mock("@/features/projects/api/academic-support.api", () => ({ academicSupportApi: mocks }));
 vi.mock("@/features/projects/api/mentorship-applications.api", () => ({ mentorshipApplicationsApi: applicationsMocks }));
 vi.mock("@/features/projects/api/mentor-access.api", () => ({ mentorAccessApi: accessMocks }));
@@ -61,40 +66,52 @@ vi.mock("@/stores/auth-store", () => ({
     { getState: () => ({ user: { id: "owner-1" } }) },
   ),
 }));
-vi.mock("@/i18n", () => ({
-  useI18n: () => ({
-    language: "vi",
-    t: (key: string) => {
-      const dict: Record<string, string> = {
-        "Research Mentoring": "Hướng dẫn nghiên cứu",
-        "Research mentoring subtitle": "Tìm kiếm giảng viên và quản lý hoạt động hướng dẫn của nhóm.",
-        "Discover Lecturers": "Khám phá giảng viên",
-        "Invitations & Proposals": "Lời mời & đề nghị",
-        "Team Mentors": "Cố vấn của nhóm",
-        "Mentoring Settings": "Thiết lập tìm cố vấn",
-        "Recruitment Plan": "Kế hoạch tìm cố vấn",
-        "Manage sharing": "Quản lý chia sẻ",
-        "Lecturers for your project": "Giảng viên đang nhận hướng dẫn",
-        "View matching evidence": "Chuyên môn & hỗ trợ",
-        "View profile": "Xem hồ sơ",
-        "supervisor.accepting": "Đang nhận nhóm mới",
-        "supervisor.invite": "Mời giảng viên hướng dẫn",
-        "supervisor.chat": "Trao đổi",
-        "supervisor.sentOn": "Ngày gửi",
-        "supervisor.viewSent": "Xem lời mời đã gửi",
-        "supervisor.withdraw": "Thu hồi",
-        "supervisor.manageMentor": "Quản lý cố vấn",
-        "End mentorship": "Kết thúc hướng dẫn",
-        "Primary mentor": "Cố vấn chính",
-        "Secondary mentor": "Cố vấn phụ",
-        "Unassigned": "Chưa phân vai",
-        "Try again": "Thử lại",
-        "Unable to load mentorship requests.": "Không thể tải danh sách lời mời.",
-      };
-      return dict[key] ?? key;
-    },
-  }),
-}));
+vi.mock("@/i18n", async () => {
+  const { academicSupportVi } = await import("@/i18n/locales/academic-support");
+  const summaryKeys = [
+    "Open to lecturer proposals",
+    "Direct invitations only",
+    "Edit mentoring settings",
+    "What the team needs help with",
+    "Project research topics",
+    "Additional fields in the mentoring profile",
+  ] as const;
+  const summaryLabels = Object.fromEntries(summaryKeys.map(key => [key, academicSupportVi[key]]));
+  return {
+    useI18n: () => ({
+      language: "vi",
+      t: (key: string) => {
+        const dict: Record<string, string> = {
+          "Research Mentoring": "Hướng dẫn nghiên cứu",
+          "Research mentoring subtitle": "Tìm kiếm giảng viên và quản lý hoạt động hướng dẫn của nhóm.",
+          "Discover Lecturers": "Khám phá giảng viên",
+          "Invitations & Proposals": "Lời mời & đề nghị",
+          "Team Mentors": "Cố vấn của nhóm",
+          "Mentoring Settings": "Thiết lập tìm cố vấn",
+          "Recruitment Plan": "Kế hoạch tìm cố vấn",
+          "Manage sharing": "Quản lý chia sẻ",
+          "Lecturers for your project": "Giảng viên đang nhận hướng dẫn",
+          "View matching evidence": "Chuyên môn & hỗ trợ",
+          "View profile": "Xem hồ sơ",
+          "supervisor.accepting": "Đang nhận nhóm mới",
+          "supervisor.invite": "Mời giảng viên hướng dẫn",
+          "supervisor.chat": "Trao đổi",
+          "supervisor.sentOn": "Ngày gửi",
+          "supervisor.viewSent": "Xem lời mời đã gửi",
+          "supervisor.withdraw": "Thu hồi",
+          "supervisor.manageMentor": "Quản lý cố vấn",
+          "End mentorship": "Kết thúc hướng dẫn",
+          "Primary mentor": "Cố vấn chính",
+          "Secondary mentor": "Cố vấn phụ",
+          "Unassigned": "Chưa phân vai",
+          "Try again": "Thử lại",
+          "Unable to load mentorship requests.": "Không thể tải danh sách lời mời.",
+        };
+        return dict[key] ?? summaryLabels[key] ?? key;
+      },
+    }),
+  };
+});
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const baseMeta = { page: 1, pageSize: 10, total: 1, totalPages: 1 };
@@ -154,6 +171,7 @@ beforeEach(() => {
     guidance: [],
   });
   mocks.settings.mockResolvedValue({ ...baseProject, version: 1 });
+  mocks.projectDetail.mockResolvedValue({ _id: baseProject.id, version: 1, researchAreas: [], keywords: [] });
   mocks.list.mockResolvedValue({
     relationships: [],
     requests: [],
@@ -241,19 +259,22 @@ describe("Research Mentoring & Academic Support UI/UX Refinement", () => {
     // Zero counts are suppressed
     expect(host.querySelectorAll(".mentor-tab-count")).toHaveLength(0);
 
-    // Header actions
-    expect(findButton("Thiết lập tìm cố vấn")).toBeDefined();
+    // Header actions do not duplicate the setup summary in the Discover view
+    const headerActions = host.querySelector(".mentor-workspace-header-actions")!;
+    expect(headerActions.textContent).not.toContain("Thiết lập tìm cố vấn");
     expect(findButton("Kế hoạch tìm cố vấn")).toBeDefined();
 
     // No applicant pool or personal consent banner interrupting discovery
     expect(host.querySelector('[data-testid="mock-member-consent"]')).toBeNull();
     expect(host.textContent).not.toContain("Support offers from lecturers");
 
-    // Compact mentoring needs compass + neutral heading + natural availability wording
+    // A single setup summary shows the status and editing action
     expect(host.textContent).toContain("Đang mở tìm cố vấn");
-    expect(host.textContent).toContain("Hồ sơ tìm cố vấn");
+    expect(host.textContent).toContain("Thiết lập tìm cố vấn");
+    expect(host.querySelector<HTMLButtonElement>('button[aria-label="Chỉnh sửa thiết lập tìm cố vấn"]')).not.toBeNull();
     expect(host.textContent).not.toContain("gợi ý chưa xác nhận");
-    expect(findButton("Thêm nhu cầu bổ sung")).toBeDefined();
+    expect(findButton("Thêm nhu cầu bổ sung")).toBeUndefined();
+    expect(findButton("Gợi ý nhu cầu bổ sung")).toBeUndefined();
     expect(host.textContent).toContain("Giảng viên đang nhận hướng dẫn");
     expect(host.textContent).not.toContain("Giảng viên dành cho nhóm bạn");
     expect(host.textContent).toContain("Đang nhận nhóm mới");
@@ -268,12 +289,49 @@ describe("Research Mentoring & Academic Support UI/UX Refinement", () => {
     expect(profileLink?.getAttribute("href")).toBe("/academics/lect-1");
   });
 
+  it("groups approved needs and project topics without repeating common fields", async () => {
+    mocks.projectDetail.mockResolvedValue({ _id: baseProject.id, version: 1, researchField: "Data Science", researchAreas: [" data science ", "Computer Science"], keywords: ["Applied AI"] });
+    mocks.settings.mockResolvedValue({
+      ...baseProject,
+      version: 1,
+      researchAreas: ["Data Science", "Software Engineering"],
+      supportTypes: ["DATA_ANALYSIS"],
+      mentorshipProfile: {
+        researchSupportNeeds: [
+          { title: "Góp ý cách chọn thước đo", status: "CONFIRMED", sharedWithMentors: true },
+          { title: "Ghi chú nội bộ", status: "CONFIRMED", sharedWithMentors: false },
+          { title: "Gợi ý chờ xác nhận", status: "PENDING", sharedWithMentors: true },
+        ],
+      },
+    });
+    await mountPanel();
+
+    const summaries = host.querySelectorAll('section[aria-label="Thiết lập tìm cố vấn"]');
+    expect(summaries).toHaveLength(1);
+    const summary = summaries[0]!;
+    expect([...summary.querySelectorAll("h4")].map(heading => heading.textContent)).toEqual(["Nhóm cần hỗ trợ", "Lĩnh vực và chủ đề chia sẻ"]);
+    expect(summary.textContent).toContain("Góp ý cách chọn thước đo");
+    expect(summary.textContent).toContain("Hỗ trợ phân tích dữ liệu và kết quả");
+    expect(summary.textContent).not.toContain("Ghi chú nội bộ");
+    expect(summary.textContent).not.toContain("Gợi ý chờ xác nhận");
+    expect(summary.textContent?.match(/data science/gi)).toHaveLength(1);
+    expect(summary.textContent).toContain("Software Engineering");
+    expect(summary.textContent).not.toContain("Applied AI");
+    expect(summary.textContent).not.toContain("Computer Science");
+    expect(summary.textContent).toContain("Xem như giảng viên");
+    expect(host.querySelector(".mentor-discovery-rail .mentor-discovery-summary")).toBe(summary);
+    expect(host.querySelector(".mentor-discovery-rail aside")).toBeNull();
+  });
+
   it("opens discovery settings for owners and hides profile sharing controls for all team members", async () => {
     await mountPanel();
-    await act(async () => findButton("Thiết lập tìm cố vấn")!.click());
+    const editSettingsBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Chỉnh sửa thiết lập tìm cố vấn"]')!;
+    await act(async () => editSettingsBtn.click());
     await tick();
     expect(document.querySelector('[data-testid="mock-discovery-settings"]')).not.toBeNull();
     expect(document.body.textContent).not.toContain("Quyền chia sẻ hồ sơ");
+    expect(document.querySelector('[role="dialog"] [role="tablist"]')).toBeNull();
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
 
     // Remount as ordinary team member (canManage: false)
     await act(async () => root.unmount());
@@ -287,7 +345,9 @@ describe("Research Mentoring & Academic Support UI/UX Refinement", () => {
     });
     await mountPanel();
     expect(findButton("Kế hoạch tìm cố vấn")).toBeUndefined();
-    expect(findButton("Thiết lập tìm cố vấn")).toBeUndefined();
+    expect(host.querySelector('button[aria-label="Chỉnh sửa thiết lập tìm cố vấn"]')).toBeNull();
+    expect(host.querySelector(".mentor-discovery-summary-item button")).toBeNull();
+    expect(host.querySelector(".mentor-workspace-header-actions")?.textContent ?? "").not.toContain("Thiết lập tìm cố vấn");
     expect(document.querySelector('[data-testid="mock-discovery-settings"]')).toBeNull();
     expect(document.body.textContent).not.toContain("Quyền chia sẻ hồ sơ");
   });
@@ -405,19 +465,20 @@ describe("Research Mentoring & Academic Support UI/UX Refinement", () => {
     expect(panel.textContent).not.toContain("Cố vấn chính");
     expect(panel.textContent).toContain("Mentor");
     expect(panel.textContent).toContain("Trao đổi");
-    expect(panel.textContent).toContain("Quản lý chia sẻ");
+    expect(panel.textContent).toContain("Tài liệu đã chia sẻ");
     // Destructive End mentorship is inside the menu, NOT an exposed top-level button
     expect([...panel.querySelectorAll("button")].some(b => b.textContent?.includes("Kết thúc hướng dẫn"))).toBe(false);
     // Ended mentoring history separated in collapsible section
     expect(panel.textContent).toContain("Lịch sử hướng dẫn");
     expect(panel.textContent).toContain("TS. Cố vấn cũ");
 
-    // Clicking Quản lý chia sẻ opens focused dialog without duplicating mentor header
-    await act(async () => findButton("Quản lý chia sẻ")!.click());
+    // Clicking Tài liệu đã chia sẻ opens focused dialog without duplicating mentor header or leaking select dropdown
+    await act(async () => findButton("Tài liệu đã chia sẻ")!.click());
     await tick();
     const dialog = document.querySelector('[role="dialog"]')!;
     expect(dialog).not.toBeNull();
-    expect(dialog.textContent).toContain("Tài liệu & quyền chia sẻ · TS. Phạm Bảo Ngọc");
+    expect(dialog.textContent).toContain("Tài liệu đã chia sẻ · TS. Phạm Bảo Ngọc");
+    expect(dialog.querySelector("select")).toBeNull();
     expect(dialog.textContent).toContain("Tài liệu đã chia sẻ");
 
     // Legacy ?view=access opens Team Mentors + Sharing Dialog automatically
@@ -425,7 +486,7 @@ describe("Research Mentoring & Academic Support UI/UX Refinement", () => {
     root = createRoot(host);
     await mountPanel("/projects/proj-1?tab=support&view=access");
     expect(host.querySelector("#mentor-mentors-tab-proj-1")?.getAttribute("aria-selected")).toBe("true");
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Tài liệu & quyền chia sẻ");
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Tài liệu đã chia sẻ");
   });
 
   it("shows a retriable error alert instead of a false empty state when mentorship list fails", async () => {

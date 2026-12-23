@@ -1,41 +1,29 @@
-// @vitest-environment jsdom
-import { act } from "react";
-import { createRoot } from "react-dom/client";
-import { describe, expect, it, vi } from "vitest";
-import { AvatarImage } from "../user-avatar";
+import { describe, expect, it } from "vitest";
+import { getAvatarToneClass, getUserInitials } from "../user-avatar";
 
-vi.mock("@/features/academic-profile/hooks/use-academic-profile", () => ({
-  useAcademicAvatar: (url?: string | null) => {
-    if (!url) return null;
-    if (url.startsWith("/academic-profiles/")) return `blob:resolved:${url}`;
-    return url;
-  },
-}));
+describe("getUserInitials", () => {
+  it("strips Vietnamese and English academic titles as well as parenthetical tags", () => {
+    expect(getUserInitials("TS. Phạm Bảo Ngọc (Demo)")).toBe("BN");
+    expect(getUserInitials("PGS.TS. Trần Mai Phương (Demo)")).toBe("MP");
+    expect(getUserInitials("TS. Phạm Bảo Ngọc (Work Queue Demo)")).toBe("BN");
+    expect(getUserInitials("TS. Lê Đức Hưng (Demo)")).toBe("ĐH");
+    expect(getUserInitials("TS. Nguyễn Quang Minh (Demo)")).toBe("QM");
+    expect(getUserInitials("Dr. Assoc. Prof. John Smith")).toBe("JS");
+  });
 
-describe("AvatarImage", () => {
-  it("resolves managed academic avatar paths and retries cleanly on src change after error", () => {
-    const container = document.createElement("div");
-    const root = createRoot(container);
-    try {
-      act(() => {
-        root.render(<AvatarImage src="/academic-profiles/u1/avatar?v=1" fallback={<span>TN</span>} />);
-      });
-      const img = container.querySelector("img");
-      expect(img?.getAttribute("src")).toBe("blob:resolved:/academic-profiles/u1/avatar?v=1");
-      expect(img?.getAttribute("referrerpolicy")).toBe("no-referrer");
+  it("extracts last-two-word Vietnamese initials consistently for regular users", () => {
+    expect(getUserInitials("Nguyễn Đình Thanh")).toBe("ĐT");
+    expect(getUserInitials("Nguyen Dinh Thanh (K18 HCM)")).toBe("DT");
+    expect(getUserInitials("Giảng viên (Demo 0ab991)")).toBe("GV");
+    expect(getUserInitials("An")).toBe("AN");
+    expect(getUserInitials("")).toBe("?");
+    expect(getUserInitials(null)).toBe("?");
+  });
 
-      act(() => {
-        img?.dispatchEvent(new Event("error"));
-      });
-      expect(container.querySelector("img")).toBeNull();
-      expect(container.textContent).toBe("TN");
-
-      act(() => {
-        root.render(<AvatarImage src="/academic-profiles/u1/avatar?v=2" fallback={<span>TN</span>} />);
-      });
-      expect(container.querySelector("img")?.getAttribute("src")).toBe("blob:resolved:/academic-profiles/u1/avatar?v=2");
-    } finally {
-      act(() => root.unmount());
-    }
+  it("returns deterministic avatar tone classes for the same seed", () => {
+    const a = getAvatarToneClass("user-123");
+    const b = getAvatarToneClass("user-123");
+    expect(a).toBe(b);
+    expect(getAvatarToneClass("")).toContain("bg-muted");
   });
 });

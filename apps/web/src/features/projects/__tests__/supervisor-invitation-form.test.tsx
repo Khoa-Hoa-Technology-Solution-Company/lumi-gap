@@ -45,10 +45,19 @@ afterEach(async () => { await act(async () => root.unmount()); client.clear(); h
 
 it("autofills owner data and links to the selected academic profile without updating shared discovery", async () => {
   await mount(); expect(document.querySelector("textarea")?.value).toBe(summary);
+  expect(document.body.textContent).toContain("Pre-filled from discovery profile");
   expect(document.body.textContent).not.toContain("Compare reproducible protocols");
   const profile = document.querySelector<HTMLAnchorElement>('.supervisor-recipient a')!;
   expect(profile.getAttribute("href")).toBe("/academics/lecturer"); expect(profile.target).toBe("_blank");
   expect(mocks.saveSettings).not.toHaveBeenCalled(); expect(mocks.request).not.toHaveBeenCalled();
+  // Pre-filling from discovery profile must not auto-save a draft or pollute sessionStorage
+  await act(async () => { await new Promise(r => setTimeout(r, 1100)); });
+  expect(mocks.saveDraft).not.toHaveBeenCalled();
+  expect(sessionStorage.getItem("lumigap-supervisor-invite:owner:project:lecturer")).toBeNull();
+  // Clicking Clear empties the summary and hides the pre-fill hint
+  await click("Clear");
+  expect(document.querySelector<HTMLTextAreaElement>("#invite-summary")?.value).toBe("");
+  expect(document.body.textContent).not.toContain("Pre-filled from discovery profile");
 });
 
 it("shows the project details being shared and sends the matching approval token", async () => {
@@ -59,11 +68,49 @@ it("shows the project details being shared and sends the matching approval token
   await mount();
   expect(document.body.textContent).toContain(details.description);
   expect(document.body.textContent).toContain(details.keywords[0]);
-  expect(document.body.textContent).not.toContain(details.mentoringNeeds);
+  expect(document.body.textContent).toContain(details.mentoringNeeds);
   await valid();
   await submit();
   expect(mocks.request.mock.calls[0]?.[4]).toMatchObject({ expectedPreviewToken: "d".repeat(64), dossier: { shareProjectDetails: true, sharedNeedScopeIds: [], expectations: { supportAreas: [] } } });
 });
+it("uses the same approved needs for the draft, preview and send and stops on profile changes", async () => {
+  const scopeId = "specific-" + "b".repeat(64);
+  const context = { ...project, senderDisplayName: "Student Owner", memberCount: 3, token: "b".repeat(64), detailsToken: "d".repeat(64),
+    details: { supportTypes: ["DATA_ANALYSIS"], sharedCollaboration: "Meet online every week",
+      sharedNeeds: [{ scopeId, title: "Review our measures", description: "Evaluate baseline selection" }] } };
+  mocks.settings.mockResolvedValue({ ...project, invitationContext: context, mentorshipProfile: { researchSupportNeeds: [{ title: "Private idea" }] } });
+  await mount(); await valid();
+  expect(document.body.textContent).toContain("Review our measures");
+  expect(document.body.textContent).not.toContain("Private idea");
+  await click("Save draft");
+  const approved = { sharedNeedScopeIds: [scopeId], discoveryProfileToken: context.detailsToken, expectations: { supportAreas: ["DATA_ANALYSIS"] } };
+  expect(mocks.saveDraft.mock.calls.at(-1)?.[2].dossier).toMatchObject(approved);
+  await click("Preview invitation");
+  expect(mocks.previewDossier.mock.calls[0]?.[1].dossier).toMatchObject(approved);
+  await act(async () => { client.setQueryData(["academic-support", "owner", "discovery-settings", "project"],
+    { ...project, invitationContext: { ...context, detailsToken: "e".repeat(64) } }); });
+  await tick();
+  await submit();
+  expect(mocks.request).not.toHaveBeenCalled();
+  await click("Use updated profile");
+  await submit();
+  expect(mocks.request.mock.calls[0]?.[4].dossier).toEqual({ ...mocks.previewDossier.mock.calls[0]?.[1].dossier, discoveryProfileToken: "e".repeat(64) });
+});
+
+it("removes the entire profile scope when the sender opts out", async () => {
+  mocks.settings.mockResolvedValue({ ...project, invitationContext: { ...project, token: "b".repeat(64), detailsToken: "d".repeat(64),
+    details: { supportTypes: ["DATA_ANALYSIS"], mentoringNeeds: "Review the evaluation plan" } } });
+  await mount(); await valid();
+  await act(async () => { document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+  expect(document.body.textContent).not.toContain("Review the evaluation plan");
+  await submit();
+  const payload = mocks.request.mock.calls[0]![4];
+  expect(payload.expectedPreviewToken).toBe("b".repeat(64));
+  expect(payload.dossier.expectations.supportAreas).toEqual([]);
+  expect(payload.dossier).not.toHaveProperty("discoveryProfileToken");
+  expect(payload.dossier).not.toHaveProperty("sharedNeedScopeIds");
+});
+
 it("requires the summary and invitation while omitting the old support confirmation section", async () => {
   await mount(); await fill(0, ""); await submit();
   for (const field of ["summary", "message"]) expect(document.getElementById(`invite-${field}-error`)).not.toBeNull();
@@ -236,7 +283,7 @@ it("reports manual saving only after the server succeeds and preserves input on 
   expect(mocks.request).not.toHaveBeenCalled();
 });
 
-it("shares eligible team academic profiles by default while keeping private members and saved files unattached, and allows opting out", async () => {
+it("shares eligible team academic profiles by default while keeping private members redacted, and supports optional invitation attachments", async () => {
   mocks.draft.mockResolvedValue({
     message: "", attachments: [{ id: "saved-file", fileName: "team-introduction.pdf", mimeType: "application/pdf", byteSize: 1024 }],
     mentorRole: "UNASSIGNED", version: 1,
@@ -290,9 +337,9 @@ it("shares eligible team academic profiles by default while keeping private memb
   await valid();
   expect(document.querySelectorAll("textarea")).toHaveLength(2);
   expect(document.querySelector('[data-testid="composer-team-sharing"]')).toBeNull();
-  expect(document.body.textContent).not.toContain("team-introduction.pdf");
+  expect(document.body.textContent).toContain("team-introduction.pdf");
 
-  // Open live recipient preview dialog with team academic profiles enabled by default
+  // Open live recipient preview dialog with team academic profiles and optional attachment visible
   await click("Preview invitation");
   await tick();
   const previewInput = mocks.previewDossier.mock.calls[0]?.[1];
@@ -304,20 +351,46 @@ it("shares eligible team academic profiles by default while keeping private memb
   expect(previewDialog).not.toBeNull();
   expect(previewDialog.textContent).toContain("Consented Member");
   expect(previewDialog.textContent).not.toContain("Private Member");
+  expect(previewDialog.textContent).toContain("team-introduction.pdf");
   expect(previewDialog.querySelector('a[href="/academics/m1"]')).not.toBeNull();
   expect(previewDialog.querySelector('a[href="/academics/owner"]')).not.toBeNull();
   await submit();
-  expect(mocks.request.mock.calls[0]?.[4].attachmentIds).toEqual([]);
+  expect(mocks.request.mock.calls[0]?.[4].attachmentIds).toEqual(["saved-file"]);
   expect(mocks.request.mock.calls[0]?.[4].dossier.shareRepresentativeProfile).toBe(true);
   expect(mocks.request.mock.calls[0]?.[4].dossier.shareTeamOverview).toBe(true);
 
-  // Unchecking the team academic profile checkbox opts out cleanly
+  // Removing the attachment and unchecking team profiles updates the sent payload cleanly
+  const removeButton = document.querySelector<HTMLButtonElement>('button[aria-label="Remove attachment: team-introduction.pdf"]')!;
+  await act(async () => { removeButton.click(); });
   const checkbox = [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(el => el.parentElement?.textContent?.includes("Include team academic profiles"))!;
   await act(async () => { checkbox.click(); });
   await tick();
   await submit();
+  expect(mocks.request.mock.calls[1]?.[4].attachmentIds).toEqual([]);
   expect(mocks.request.mock.calls[1]?.[4].dossier.shareRepresentativeProfile).toBe(false);
   expect(mocks.request.mock.calls[1]?.[4].dossier.shareTeamOverview).toBe(false);
+});
+
+it("uploads a PDF attachment in the invitation form and sends its attachmentId on submit", async () => {
+  const uploaded = { id: "pdf-1", fileName: "research-proposal.pdf", mimeType: "application/pdf", byteSize: 4096 };
+  mocks.uploadAttachment.mockResolvedValueOnce(uploaded);
+  await mount();
+  await valid();
+
+  const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+  expect(fileInput).not.toBeNull();
+  const pdf = new File(["%PDF-1.4"], "research-proposal.pdf", { type: "application/pdf" });
+  await act(async () => {
+    Object.defineProperty(fileInput, "files", { value: [pdf], configurable: true });
+    fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await tick();
+
+  expect(mocks.uploadAttachment).toHaveBeenCalledWith("project", "PROJECT_TO_LECTURER", pdf);
+  expect(document.body.textContent).toContain("research-proposal.pdf");
+
+  await submit();
+  expect(mocks.request.mock.calls[0]?.[4].attachmentIds).toEqual(["pdf-1"]);
 });
 
 it("rejects copied scope-confirmation instructions in summary and invitation message", async () => {
@@ -328,4 +401,59 @@ it("rejects copied scope-confirmation instructions in summary and invitation mes
   expect(document.getElementById("invite-summary-error")).not.toBeNull();
   expect(document.getElementById("invite-message-error")).not.toBeNull();
   expect(mocks.request).not.toHaveBeenCalled();
+});
+
+it("highlights an outdated overview-only draft and syncs both summary and discovery needs in one click", async () => {
+  const scopeId = `specific-${"c".repeat(64)}`;
+  const latestSummary = "Our team studies AI-assisted programming feedback with instructor moderation.";
+  const context = {
+    ...project,
+    senderDisplayName: "Student Owner",
+    memberCount: 3,
+    token: "b".repeat(64),
+    detailsToken: "f".repeat(64),
+    details: {
+      supportTypes: ["RESEARCH_METHODOLOGY"],
+      sharedNeeds: [{ scopeId, title: "Validate experimental methodology", description: "Review control group setup" }],
+    },
+  };
+  mocks.draft.mockResolvedValue({
+    message: "We would love your feedback on our research.",
+    dossier: { researchSummary: "Old outdated summary from an earlier draft.", shareProjectDetails: true, expectations: { supportAreas: [] } },
+    attachments: [],
+    mentorRole: "UNASSIGNED",
+    version: 2,
+  });
+  mocks.settings.mockResolvedValue({
+    ...project,
+    summary: latestSummary,
+    version: 5,
+    invitationContext: context,
+  });
+
+  await mount();
+
+  // Before explicit sync, older draft stays intact (no silent expansion) and banner explains the mismatch
+  expect(document.querySelector<HTMLTextAreaElement>("#invite-summary")?.value).toBe("Old outdated summary from an earlier draft.");
+  expect(document.querySelector('[data-testid="invitation-outdated-draft-banner"]')).not.toBeNull();
+  expect(document.body.textContent).not.toContain("Include needs from current profile");
+  expect(document.body.textContent).not.toContain("Validate experimental methodology");
+
+  // Clicking the single sync button updates both summary and discovery needs atomically
+  await click("Sync with latest discovery profile");
+  expect(document.querySelector<HTMLTextAreaElement>("#invite-summary")?.value).toBe(latestSummary);
+  expect(document.body.textContent).toContain("Validate experimental methodology");
+  expect(document.querySelector('[data-testid="invitation-outdated-draft-banner"]')).toBeNull();
+
+  await submit();
+  expect(mocks.request.mock.calls[0]?.[4]).toMatchObject({
+    expectedPreviewToken: "f".repeat(64),
+    dossier: {
+      researchSummary: latestSummary,
+      shareProjectDetails: true,
+      discoveryProfileToken: "f".repeat(64),
+      sharedNeedScopeIds: [scopeId],
+      expectations: { supportAreas: ["RESEARCH_METHODOLOGY"] },
+    },
+  });
 });

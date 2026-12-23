@@ -27,6 +27,7 @@ import {
   comparisonAvailabilityLabel,
   comparisonCanInvite,
   comparisonCondition,
+  comparisonSafeHref,
 } from "./mentor-comparison-model";
 import {
   deduplicateStrings,
@@ -54,6 +55,25 @@ interface MentorCandidateCardProps {
   onViewEvidence: (mentor: AvailableMentor) => void;
   onInviteOrSuggest: (mentor: AvailableMentor) => void;
   onOpenExistingRequest: (requestId: string) => void;
+}
+
+const VI_TAXONOMY_LABELS: Record<string, string> = {
+  "software": "Kỹ thuật phần mềm",
+  "software engineering": "Kỹ thuật phần mềm",
+  "artificial intelligence": "Trí tuệ nhân tạo",
+  "education": "Giáo dục",
+  "computer science": "Khoa học máy tính",
+  "data science": "Khoa học dữ liệu",
+  "information systems": "Hệ thống thông tin",
+  "cybersecurity": "An ninh mạng",
+  "computer networks and communications": "Mạng máy tính & An ninh mạng",
+  "business and management": "Kinh doanh & Quản trị",
+  "business, management and accounting": "Kinh doanh & Quản trị",
+};
+
+export function localizeTaxonomyLabel(name: string, isVi: boolean): string {
+  if (!isVi) return name === "Software" ? "Software Engineering" : name;
+  return VI_TAXONOMY_LABELS[name.trim().toLowerCase()] ?? name;
 }
 
 function summarizeNeedsFit(
@@ -227,14 +247,14 @@ export function MentorCandidateCard({
     : undefined;
   const academicMatchDetail = academicRelevance
     ? academicRelevance.relevanceClass === "DIRECTLY_RELATED"
-      ? academicRelevance.matchedTopics.map(topic => topic.name).join(" · ")
+      ? academicRelevance.matchedTopics.map(topic => localizeTaxonomyLabel(topic.name, isVi)).join(" · ")
       : academicRelevance.relevanceClass === "CLOSELY_RELATED"
-        ? academicRelevance.matchedSubfields.map(item => item.name).join(" · ") || academicRelevance.matchedTopics.map(topic => topic.name).join(" · ")
+        ? academicRelevance.matchedSubfields.map(item => localizeTaxonomyLabel(item.name, isVi)).join(" · ") || academicRelevance.matchedTopics.map(topic => localizeTaxonomyLabel(topic.name, isVi)).join(" · ")
         : academicRelevance.matchedFields.map(field => {
             const kind = field.matchType === "PRIMARY_FIELD_MATCH"
               ? (isVi ? "Chính" : "Primary")
               : (isVi ? "Liên quan" : "Related");
-            return `${kind}: ${field.name}`;
+            return `${kind}: ${localizeTaxonomyLabel(field.name, isVi)}`;
           }).join(" · ")
     : "";
   const hasLinkedTopicEvidence = Boolean(academicRelevance?.matchedTopics.some(topic => topic.sources.includes("LINKED_PUBLICATION")));
@@ -409,9 +429,9 @@ export function MentorCandidateCard({
                   <BookOpen className="h-3.5 w-3.5" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  {topPub.href ? (
+                  {comparisonSafeHref(topPub.href) ? (
                     <a
-                      href={topPub.href}
+                      href={comparisonSafeHref(topPub.href)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-baseline gap-1 text-[13px] font-medium leading-5 text-foreground hover:text-primary hover:underline"

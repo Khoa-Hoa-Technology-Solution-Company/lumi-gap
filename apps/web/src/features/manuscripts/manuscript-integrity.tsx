@@ -18,6 +18,37 @@ import { canLeaveWorkspace, useUnsavedWorkspace } from "@/features/projects/comp
 
 const tabs = ["Pre-submission review", "Declarations and checks", "Research ethics", "Similarity report", "Mentor agreements", "Citation audit", "AI disclosure", "Authorship and contributions", "Mentorship and rights", "Integrity history", "Check history", "Saved manuscript version", "Saved report", "Submission rules", "Review evidence"] as const;
 type Tab = typeof tabs[number];
+const panelSlugs: Record<Tab, string> = {
+  "Pre-submission review": "overview",
+  "Declarations and checks": "checks",
+  "Research ethics": "ethics",
+  "Similarity report": "similarity",
+  "Mentor agreements": "mentors",
+  "Citation audit": "citations",
+  "AI disclosure": "ai",
+  "Authorship and contributions": "authors",
+  "Mentorship and rights": "rights",
+  "Integrity history": "reports",
+  "Check history": "history",
+  "Saved manuscript version": "version",
+  "Saved report": "saved-report",
+  "Submission rules": "rules",
+  "Review evidence": "evidence",
+};
+const slugToPanel = Object.fromEntries(Object.entries(panelSlugs).map(([panel, slug]) => [slug, panel as Tab])) as Record<string, Tab>;
+function resolvePanel(raw: string | null): Tab {
+  if (!raw) return tabs[0];
+  if (raw === "Overview") return tabs[0];
+  return slugToPanel[raw] ?? tabs.find(label => label === raw) ?? tabs[0];
+}
+function formatSnapshotLabel(label: string, language: string): string {
+  const locale = language === "vi" ? "vi-VN" : "en-US";
+  return label.replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g, iso => {
+    const parsed = new Date(iso);
+    if (Number.isNaN(parsed.getTime())) return iso;
+    return new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(parsed);
+  });
+}
 const isDetail = (panel: Tab) => panel !== "Pre-submission review" && panel !== "Declarations and checks" && panel !== "Integrity history";
 const integrityLabelKey = (value: string) => `integrity.${value}`;
 function readinessReason(reason: string, t: (key: string, values?: Record<string, string | number>) => string) {
@@ -364,10 +395,116 @@ function SimilarityReportForm({ view, save, busy }: { view: IntegrityReadiness; 
 }
 
 const findingPriority = { BLOCKER: 0, WARNING: 1, INFO: 2 };
+const findingSeverityTone = {
+  BLOCKER: "text-destructive",
+  WARNING: "text-amber-700 dark:text-amber-400",
+  INFO: "text-muted-foreground",
+} as const;
 
-function ToolCheckSummaryPanel({ run, busy, canWrite, onRun }: { run?: IntegrityToolCheckRun | null; busy: boolean; canWrite: boolean; onRun: () => void }) {
+type TranslateFn = (key: string, values?: Record<string, string | number>) => string;
+
+function translateFindingTitle(finding: IntegrityToolCheckRun["findings"][number], t: TranslateFn): string {
+  const citation = finding.checker === "CITATION_CHECKER" || finding.checker === "SCREENING_INTEGRITY";
+  const titleKey = integrityLabelKey(finding.code);
+  if (citation && t(titleKey) !== titleKey) return t(titleKey);
+
+  const missingProv = finding.title.match(/^Missing version\/origin provenance on (dataset|code|experiment|output) "(.+)"$/i);
+  if (missingProv) {
+    const rawKind = missingProv[1]!.toLowerCase();
+    const kindKey = rawKind === "output" ? "research output" : rawKind;
+    return t("Missing version or origin provenance on {{kind}} “{{title}}”", { kind: t(kindKey), title: missingProv[2]! });
+  }
+  const updatedAfter = finding.title.match(/^Research output "(.+)" updated after manuscript snapshot$/);
+  if (updatedAfter) {
+    return t("Research output “{{title}}” was updated after this snapshot", { title: updatedAfter[1]! });
+  }
+  const omitted = finding.title.match(/^(\d+) contributor\(s\) not listed as authors or acknowledged$/);
+  if (omitted) {
+    return t("{{count}} contributor(s) not listed as authors or acknowledged", { count: omitted[1]! });
+  }
+  const simMismatch = finding.title.match(/^Similarity report is from snapshot v(\d+), not current v(\d+)$/);
+  if (simMismatch) {
+    return t("Similarity report is from v{{checked}}, not current v{{current}}", { checked: simMismatch[1]!, current: simMismatch[2]! });
+  }
+  const simPending = finding.title.match(/^(.+) report \(([\d.]+)%\) is (?:user-declared|document-attached) — pending human verification$/);
+  if (simPending) {
+    return t("{{tool}} report ({{percent}}%) is pending human verification", { tool: simPending[1]!, percent: simPending[2]! });
+  }
+  return t(finding.title);
+}
+
+function translateFindingDescription(description: string, t: TranslateFn): string {
+  const noProv = description.match(/^Research output "(.+)" has no immutable commit SHA, release tag, DOI, or file checksum recorded\.$/);
+  if (noProv) {
+    return t("Research output “{{title}}” has no version tag, commit SHA, DOI, or file checksum recorded.", { title: noProv[1]! });
+  }
+  return readinessReason(description, t);
+}
+
+function findingDestination(finding: IntegrityToolCheckRun["findings"][number]): { panel?: Tab; label: string; outcomesLink?: boolean } | null {
+  switch (finding.checker) {
+    case "AUTHORSHIP_CHECKER":
+      return { panel: "Authorship and contributions", label: "Review authors" };
+    case "AI_DISCLOSURE":
+      return { panel: "AI disclosure", label: "Review AI disclosure" };
+    case "CITATION_CHECKER":
+    case "REFERENCE_VALIDATOR":
+    case "RETRACTION_CHECKER":
+    case "SCREENING_INTEGRITY":
+      return { panel: "Citation audit", label: "Review citations" };
+    case "EXTERNAL_SIMILARITY":
+      return { panel: "Similarity report", label: "View similarity report" };
+    case "ETHICS_CONFIDENTIALITY":
+      return finding.code === "RIGHTS_PROHIBIT_SUBMISSION"
+        ? { panel: "Mentorship and rights", label: "Review rights" }
+        : { panel: "Research ethics", label: "Review research ethics" };
+    case "DATA_PROVENANCE":
+      return { outcomesLink: true, label: "Open Research Outcomes" };
+    default:
+      return null;
+  }
+}
+
+type GroupedFinding = {
+  key: string;
+  primary: IntegrityToolCheckRun["findings"][number];
+  descriptions: string[];
+};
+
+function groupToolFindings(findings: IntegrityToolCheckRun["findings"]): GroupedFinding[] {
+  const sorted = [...findings].sort((a, b) => findingPriority[a.severity] - findingPriority[b.severity]);
+  const groups = new Map<string, GroupedFinding>();
+  for (const finding of sorted) {
+    const key = `${finding.checker}:${finding.code}:${finding.severity}:${finding.title}:${finding.locator ?? ""}`;
+    const existing = groups.get(key);
+    if (existing) {
+      if (finding.description && !existing.descriptions.includes(finding.description)) {
+        existing.descriptions.push(finding.description);
+      }
+    } else {
+      groups.set(key, {
+        key,
+        primary: finding,
+        descriptions: finding.description ? [finding.description] : [],
+      });
+    }
+  }
+  return [...groups.values()];
+}
+
+function ToolCheckSummaryPanel({ run, busy, canWrite, onRun, openPanel, projectId }: {
+  run?: IntegrityToolCheckRun | null; busy: boolean; canWrite: boolean; onRun: () => void; openPanel: OpenPanel; projectId: string;
+}) {
   const { t, language } = useI18n();
+  const [resultsOpen, setResultsOpen] = useState(false);
   const active = busy || run?.executionStatus === "RUNNING" || run?.executionStatus === "QUEUED";
+  const notRunCount = (run?.checkers ?? []).filter(checker => checker.executionStatus === "NOT_RUN").length;
+  const groupedFindings = run ? groupToolFindings(run.findings) : [];
+  const priorityCount = run
+    ? (groupedFindings.length > 0
+        ? groupedFindings.filter(item => item.primary.severity === "BLOCKER").length
+        : run.coverage.blockerFindings)
+    : 0;
   return (
     <section className="flex flex-col gap-3 border-t py-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0 space-y-1">
@@ -380,12 +517,15 @@ function ToolCheckSummaryPanel({ run, busy, canWrite, onRun }: { run?: Integrity
         </p>
         {run && (
           <div role="status" className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
-            <span>{t(integrityLabelKey(run.executionStatus))} · {t("{{completed}} of {{total}} checks completed", { completed: run.coverage.completedChecks, total: run.coverage.totalChecks })}</span>
-            {run.coverage.blockerFindings > 0 && <span className="font-medium">{t("Priority findings: {{count}}", { count: run.coverage.blockerFindings })}</span>}
-            <Dialog>
+            <span>
+              {t(integrityLabelKey(run.executionStatus))} · {t("{{completed}} of {{total}} checks completed", { completed: run.coverage.completedChecks, total: run.coverage.totalChecks })}
+              {notRunCount > 0 && <span className="text-muted-foreground"> ({t("{{count}} not applicable", { count: notRunCount })})</span>}
+            </span>
+            {priorityCount > 0 && <span className="font-medium">{t("Priority findings: {{count}}", { count: priorityCount })}</span>}
+            <Dialog open={resultsOpen} onOpenChange={setResultsOpen}>
               <DialogTrigger asChild>
                 <Button variant="link" size="sm" className="h-auto whitespace-normal p-0 text-left">
-                  {t("View results ({{count}} findings)", { count: run.findings.length })}
+                  {t("View results ({{count}} findings)", { count: groupedFindings.length })}
                 </Button>
               </DialogTrigger>
               <DialogContent data-no-i18n className="max-w-2xl grid-cols-1 [overflow-wrap:anywhere]" closeLabel={t("Close")}>
@@ -395,22 +535,50 @@ function ToolCheckSummaryPanel({ run, busy, canWrite, onRun }: { run?: Integrity
                     v{run.snapshotVersion} · {new Date(run.checkedAt).toLocaleString(language === "vi" ? "vi-VN" : "en-US")} · {t(integrityLabelKey(run.executionStatus))}
                   </DialogDescription>
                 </DialogHeader>
-                <p className="text-sm">{t("Only required items on the overview determine whether you can submit.")}</p>
-                {run.findings.length === 0 && <p className="text-sm text-muted-foreground">{t("No findings in the checks that ran.")}</p>}
+                <p className="text-sm text-muted-foreground">{t("Only required items on the overview determine whether you can submit.")}</p>
+                {groupedFindings.length === 0 && <p className="text-sm text-muted-foreground">{t("No findings in the checks that ran.")}</p>}
                 <ul className="min-w-0 divide-y">
-                  {[...run.findings].sort((a, b) => findingPriority[a.severity] - findingPriority[b.severity]).map(finding => {
-                    const citation = finding.checker === "CITATION_CHECKER" || finding.checker === "SCREENING_INTEGRITY";
-                    const titleKey = integrityLabelKey(finding.code);
-                    const title = citation && t(titleKey) !== titleKey ? t(titleKey) : t(finding.title);
+                  {groupedFindings.map(({ key, primary: finding, descriptions }) => {
+                    const title = translateFindingTitle(finding, t);
+                    const action = findingDestination(finding);
                     return (
-                      <li key={finding.id} className="space-y-1 py-3 text-sm">
-                        <span className="text-xs font-medium text-muted-foreground">{t(integrityLabelKey(finding.severity))}</span>
-                        <h3 className="font-semibold">{title}</h3>
+                      <li key={key} className="space-y-1.5 py-3.5 text-sm">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className={`text-xs font-medium ${findingSeverityTone[finding.severity]}`}>{t(integrityLabelKey(finding.severity))}</span>
+                          {action && (
+                            action.outcomesLink ? (
+                              <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-primary" asChild>
+                                <Link to={`/projects/${encodeURIComponent(projectId)}?tab=outcomes`}>{t(action.label)}<ArrowRight className="ml-1 size-3.5" aria-hidden /></Link>
+                              </Button>
+                            ) : action.panel ? (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-xs text-primary"
+                                onClick={() => { setResultsOpen(false); openPanel(action.panel!); }}
+                              >
+                                {t(action.label)}<ArrowRight className="ml-1 size-3.5" aria-hidden />
+                              </Button>
+                            ) : null
+                          )}
+                        </div>
+                        <h3 className="font-semibold text-foreground">{title}</h3>
                         {finding.locator && <p className="text-xs text-muted-foreground">{finding.locator}</p>}
-                        <p>{finding.recommendedAction ? t(finding.recommendedAction) : readinessReason(finding.description, t)}</p>
+                        {descriptions.length === 1 ? (
+                          <p className="leading-6 text-foreground-2">{translateFindingDescription(descriptions[0]!, t)}</p>
+                        ) : descriptions.length > 1 ? (
+                          <ul className="list-disc space-y-1 pl-5 leading-6 text-foreground-2">
+                            {descriptions.map((desc, idx) => (
+                              <li key={idx}>{translateFindingDescription(desc, t)}</li>
+                            ))}
+                          </ul>
+                        ) : null}
+                        {finding.recommendedAction && (
+                          <p className="text-xs leading-5 text-muted-foreground">{t(finding.recommendedAction)}</p>
+                        )}
                         <details className="text-xs leading-5 text-muted-foreground">
                           <summary className="cursor-pointer">{t("Technical details")}</summary>
-                          {finding.recommendedAction && <p>{readinessReason(finding.description, t)}</p>}
                           <p>{finding.sourceProvider} · {finding.criterionKey}</p>
                         </details>
                       </li>
@@ -538,7 +706,7 @@ function SubmissionOverview({ view, openPanel, refresh, busy, save }: {
         </p>
       )}
       {(canWrite || view.toolCheckRun) && <ToolCheckSummaryPanel
-        run={view.toolCheckRun} busy={busy} canWrite={canWrite}
+        run={view.toolCheckRun} busy={busy} canWrite={canWrite} openPanel={openPanel} projectId={view.projectId}
         onRun={() => void save({ kind: "TOOL_CHECK_RUN", clientKey: crypto.randomUUID(), includeExternalLookups: true }).catch(() => {})}
       />}
     </div>
@@ -697,8 +865,8 @@ function Reports({ view, openPanel, busy, save }: { view: IntegrityReadiness; op
 }
 
 function SnapshotWorkspace({ projectId, manuscriptId, snapshotId }: { projectId: string; manuscriptId: string; snapshotId: string }) {
-  const { t } = useI18n(), user = useAuthStore(state => state.user?.id), cache = useQueryClient();
-  const [params, setParams] = useSearchParams(), [findingLimit, setFindingLimit] = useState(20); const tab: Tab = tabs.find(label => label === params.get("panel")) ?? tabs[0];
+  const { t, language } = useI18n(), user = useAuthStore(state => state.user?.id), cache = useQueryClient();
+  const [params, setParams] = useSearchParams(), [findingLimit, setFindingLimit] = useState(20); const tab: Tab = resolvePanel(params.get("panel"));
   const key = ["manuscript-integrity", user, projectId, manuscriptId, snapshotId];
   const query = useQuery({ queryKey: key, queryFn: () => api.overview(projectId, manuscriptId, snapshotId), retry: false, refetchInterval: 30000 });
   const mutation = useMutation({ mutationFn: (input: unknown) => api.command(projectId, manuscriptId, snapshotId, input), onSuccess: async () => { await cache.invalidateQueries({ queryKey: key }); } });
@@ -716,7 +884,7 @@ function SnapshotWorkspace({ projectId, manuscriptId, snapshotId }: { projectId:
     if (panel === tab || mutation.isPending || !await canLeaveWorkspace()) return;
     const next = new URLSearchParams(params);
     next.set("snapshot", snapshotId);
-    next.set("panel", panel);
+    next.set("panel", panelSlugs[panel]);
     const openingDialog = isDetail(panel);
     if (openingDialog) {
       origin.current = page;
@@ -776,7 +944,7 @@ function SnapshotWorkspace({ projectId, manuscriptId, snapshotId }: { projectId:
         onCloseAutoFocus={event => {
           event.preventDefault();
           if (trigger.current?.isConnected) trigger.current.focus({ preventScroll: true });
-          else document.querySelector<HTMLElement>("main[data-content-layout] nav [aria-current]")?.focus({ preventScroll: true });
+          else document.querySelector<HTMLElement>("[data-content-layout] nav [aria-current]")?.focus({ preventScroll: true });
         }}
         onOpenAutoFocus={event => { event.preventDefault(); dialogTitle.current?.focus(); }}
         className={`grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:p-0 ${reviewingAuthors ? "max-w-3xl" : "max-w-2xl"}`}>
@@ -795,7 +963,7 @@ function SnapshotWorkspace({ projectId, manuscriptId, snapshotId }: { projectId:
           {tab === "Submission rules" && <PolicyForm view={view} save={save} busy={mutation.isPending} />}
           {tab === "Saved report" && (record ? <ReportSummary record={record} /> : <p>{t("No report has been saved for this version.")}</p>)}
           {tab === "Saved manuscript version" && <div className="space-y-4">
-            <p className="font-medium">{view.authorship.snapshotLabel}</p>
+            <p className="font-medium">{formatSnapshotLabel(view.authorship.snapshotLabel, language)}</p>
             <p>{t(view.currentSnapshot ? "The saved version matches the current draft." : "Your draft has newer edits. Save a new version in the editor to check those edits.")}</p>
             <Button asChild size="sm"><Link to={view.checks.find(check => check.area === "SNAPSHOT")?.href ?? `/projects/${projectId}/manuscripts/${manuscriptId}`}>{t("Open manuscript")}<ArrowRight aria-hidden /></Link></Button>
             <details className="border-t pt-4 text-xs text-muted-foreground"><summary className="cursor-pointer">{t("Snapshot and evidence identifiers")}</summary><dl className="mt-3 space-y-2 [overflow-wrap:anywhere]"><dt>{t("Snapshot")}</dt><dd>{snapshotId}</dd><dt>{t("Snapshot checksum")}</dt><dd>{view.snapshotChecksum}</dd><dt>{t("Evidence checksum")}</dt><dd>{view.evidenceDigest}</dd><dt>{t("Evaluated at")}</dt><dd>{new Date(view.evaluatedAt).toLocaleString()}</dd></dl><p className="mt-4 max-w-prose leading-5">{t(view.notice)}</p></details>
@@ -874,16 +1042,16 @@ function DeclarationPacket({ projectId, manuscriptId, snapshotId, recordId }: { 
   return <section className="space-y-5"><h2 className="text-lg font-semibold">{t("Snapshot declaration for author review")}</h2><p className="text-sm text-muted-foreground">{t("This limited author packet does not grant access to manuscript sources or private project resources.")}</p><DeclarationDetails record={query.data.record} />{query.data.stale && <p role="status" className="text-sm text-amber-700">{t("This declaration no longer matches the current evidence. Review the latest version or ask the owner to update it.")}{query.data.latestRecordId !== recordId && <Link className="ml-2 text-primary underline" to={`?snapshot=${snapshotId}&declaration=${query.data.latestRecordId}`}>{t("Load current declaration")}</Link>}</p>}<p className="text-xs [overflow-wrap:anywhere]">{t("Snapshot checksum")}: {query.data.snapshotChecksum}</p><Acknowledge record={query.data.record} viewerId={query.data.viewerId} save={mutation.mutateAsync} permitted={!query.data.stale && query.data.canAcknowledge} busy={mutation.isPending} />{mutation.isError && <Failure error={mutation.error} />}<p className="text-sm text-muted-foreground">{t(query.data.notice)}</p></section>;
 }
 export function ManuscriptIntegrityPage() {
-  const { projectId = "", id = "" } = useParams(), { t } = useI18n(), [params, setParams] = useSearchParams(), user = useAuthStore(state => state.user?.id);
+  const { projectId = "", id = "" } = useParams(), { t, language } = useI18n(), [params, setParams] = useSearchParams(), user = useAuthStore(state => state.user?.id);
   const declaration = params.get("declaration"), requestedSnapshot = params.get("snapshot");
   const versions = useQuery({ queryKey: ["integrity-snapshots", user, projectId, id], queryFn: () => manuscriptsApi.snapshots(projectId, id), enabled: !declaration, retry: false });
   const snapshotId = requestedSnapshot ?? versions.data?.[0]?.id;
   if (params.get("panel") === "Overview") {
     const next = new URLSearchParams(params);
-    next.set("panel", tabs[0]);
+    next.set("panel", panelSlugs[tabs[0]]);
     return <Navigate replace to={{ search: next.toString() }} />;
   }
-  return <main data-no-i18n data-content-layout="contained" className="mx-auto w-full min-w-0 max-w-[1080px] space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-7">
+  return <div data-no-i18n data-content-layout="contained" className="mx-auto w-full min-w-0 max-w-[1080px] space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-7">
     <Link to={`/projects/${projectId}/manuscripts/${id}`} className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
       <ArrowLeft size={16} aria-hidden />{t("Back to manuscript")}
     </Link>
@@ -901,11 +1069,11 @@ export function ManuscriptIntegrityPage() {
               void canLeaveWorkspace().then(allowed => { if (allowed) setParams({ snapshot }); });
             }}>
             {requestedSnapshot && !versions.data.some(item => item.id === requestedSnapshot) && <option value={requestedSnapshot} disabled>{t("Linked version")}</option>}
-            {versions.data.map(snapshot => <option key={snapshot.id} value={snapshot.id}>v{snapshot.sourceVersion} · {snapshot.label}</option>)}
+            {versions.data.map(snapshot => <option key={snapshot.id} value={snapshot.id}>v{snapshot.sourceVersion} · {formatSnapshotLabel(snapshot.label, language)}</option>)}
           </select>
         </label>
       ) : null}
     </header>
     {declaration && snapshotId ? <DeclarationPacket key={`${user}:${declaration}`} projectId={projectId} manuscriptId={id} snapshotId={snapshotId} recordId={declaration} /> : versions.isLoading ? <Skeleton className="h-64" /> : versions.isError ? <div className="space-y-3"><Failure error={versions.error} /><Button onClick={() => void versions.refetch()}>{t("Try again")}</Button></div> : snapshotId ? <SnapshotWorkspace key={`${user}:${projectId}:${id}:${snapshotId}`} projectId={projectId} manuscriptId={id} snapshotId={snapshotId} /> : <section className="space-y-4 rounded-lg border bg-card p-5"><p className="max-w-prose text-sm leading-6">{t("Create a saved snapshot from manuscript version history before checking research integrity.")}</p><Button asChild size="sm"><Link to={`/projects/${projectId}/manuscripts/${id}`}>{t("Open manuscript")}<ArrowRight aria-hidden /></Link></Button></section>}
-  </main>;
+  </div>;
 }

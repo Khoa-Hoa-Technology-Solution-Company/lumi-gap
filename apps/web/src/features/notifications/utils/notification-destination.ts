@@ -14,6 +14,7 @@ export function getNotificationDestination(
   if (notification.type === "ACADEMIC_SAFETY_CASE" && notification.targetId) return isAdmin ? `/admin/trust-safety?scope=academic&case=${encodeURIComponent(notification.targetId)}` : `/profile-reports?case=${encodeURIComponent(notification.targetId)}`;
   if (
     notification.type === "PROJECT_MEMBER_REMOVED" ||
+    notification.type === "PROJECT_MOVED_TO_TRASH" ||
     notification.type === "MENTOR_ACCESS_REVOKED" ||
     notification.type === "MENTOR_SHARE_REVOKED" ||
     notification.type.startsWith("INTEGRITY_CASE_") ||

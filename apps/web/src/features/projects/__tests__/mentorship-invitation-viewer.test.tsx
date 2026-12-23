@@ -55,7 +55,11 @@ it("gives the recipient the snapshot and explicit acceptance actions while keepi
     expect(document.body.textContent).toContain(text);
   }
   let finish!: (value: unknown) => void; mocks.respond.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
-  await act(async () => { button("Accept supervision")!.click(); button("Accept supervision")!.click(); }); expect(mocks.respond).toHaveBeenCalledTimes(1);
+  await act(async () => { button("Accept supervision")!.click(); }); await tick();
+  expect(mocks.respond).not.toHaveBeenCalled();
+  expect(document.body.textContent).toContain("Confirm supervision acceptance?");
+  await act(async () => { button("Confirm acceptance")!.click(); button("Confirm acceptance")!.click(); });
+  expect(mocks.respond).toHaveBeenCalledTimes(1);
   expect(mocks.respond).toHaveBeenCalledWith(recipient, "accept", "");
   const accepted = { ...recipient, status: "ACCEPTED", actions: { ...recipient.actions, accept: false, decline: false, openProject: true } }; mocks.detail.mockResolvedValue(accepted);
   await act(async () => finish(accepted)); await tick(); expect(document.body.textContent).toContain("You are now supervising this project"); expect(button("Accept supervision")).toBeUndefined();
@@ -80,6 +84,41 @@ it("requires explicit confirmation before withdrawing a sender's pending request
   expect(mocks.respond).toHaveBeenCalledWith(expect.objectContaining({ id: "request" }), "cancel", ""); expect(document.body.textContent).toContain("CANCELED_BY_PROJECT");
 });
 
+it("requires explicit confirmation before declining a recipient's pending invitation and forwards optional decline note", async () => {
+  mocks.actor = "mentor";
+  const recipient = { ...item, viewer: "RECIPIENT" as const, actions: { ...item.actions, accept: true, decline: true, cancel: false } };
+  const declined = { ...recipient, status: "DECLINED" as const, actions: { ...recipient.actions, accept: false, decline: false } };
+  mocks.detail.mockResolvedValue(recipient);
+  mocks.respond.mockResolvedValue(declined);
+  await mount();
+
+  await act(async () => button("Decline")!.click());
+  await tick();
+  expect(mocks.respond).not.toHaveBeenCalled();
+  expect(document.body.textContent).toContain("Decline mentorship invitation?");
+
+  const textarea = document.getElementById("decline-invitation-note") as HTMLTextAreaElement;
+  expect(textarea).not.toBeNull();
+  const valueSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+  await act(async () => {
+    valueSetter.call(textarea, "Currently at mentoring capacity this term.");
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await tick();
+
+  mocks.detail.mockResolvedValue(declined);
+  await act(async () => button("Confirm decline")!.click());
+  await tick();
+
+  expect(mocks.respond).toHaveBeenCalledTimes(1);
+  expect(mocks.respond).toHaveBeenCalledWith(
+    expect.objectContaining({ id: "request" }),
+    "decline",
+    "Currently at mentoring capacity this term.",
+  );
+  expect(document.body.textContent).toContain("DECLINED");
+});
+
 
 it.each(["EXPERIMENT_DESIGN", "Góp ý hồ sơ đạo đức nghiên cứu"].flatMap(support => ["CAN_SUPPORT", "NEEDS_DISCUSSION", "OUTSIDE_SCOPE"].map(response => ({ support, response }))))("saves $response for $support only through explicit lecturer acceptance", async ({ support, response }) => {
   mocks.actor = "mentor";
@@ -97,7 +136,26 @@ it.each(["EXPERIMENT_DESIGN", "Góp ý hồ sơ đạo đức nghiên cứu"].fl
   expect(mocks.respond).not.toHaveBeenCalled();
   await act(async () => button("Accept supervision")!.click());
   await tick();
+  expect(mocks.respond).not.toHaveBeenCalled();
+  expect(document.body.textContent).toContain("Selected support scope (1/1)");
+  await act(async () => button("Confirm acceptance")!.click());
+  await tick();
   expect(mocks.respond).toHaveBeenCalledWith(expect.objectContaining({ id: "request" }), "accept", "", [expect.objectContaining({ needId: `support-${support.toLowerCase()}`, response })]);
+});
+
+it("warns inside the accept confirmation dialog when scope items exist but none are selected", async () => {
+  mocks.actor = "mentor";
+  const recipient = structuredClone(item);
+  recipient.viewer = "RECIPIENT";
+  recipient.actions = { ...item.actions, accept: true, decline: true, cancel: false };
+  recipient.dossier!.expectations.supportAreas = ["EXPERIMENT_DESIGN", "DATA_ANALYSIS"];
+  mocks.detail.mockResolvedValue(recipient);
+  await mount();
+
+  await act(async () => button("Accept supervision")!.click());
+  await tick();
+  expect(mocks.respond).not.toHaveBeenCalled();
+  expect(document.body.textContent).toContain("No support scope items selected yet (2 items will remain open for discussion)");
 });
 
 it("navigates four invitation workspace tabs, displays consented team profiles with factual skills only, and prefills private clarification from Team CTA", async () => {
@@ -208,4 +266,32 @@ it("opens four workspace tabs without an inline conversation in the overview", a
 it("supports a direct conversation link without treating totals as unread", async () => {
   await mount("conversation"); expect(document.querySelector('#miv-tab-conversation')?.getAttribute("aria-selected")).toBe("true");
   expect(document.querySelector('#miv-tab-conversation')?.textContent).toBe("Conversation");
+});
+
+it("shows conversation message count and an overview reply reminder when the counterpart sent the latest message", async () => {
+  mocks.detail.mockResolvedValue({
+    ...item,
+    clarificationMessages: [
+      {
+        id: "msg-1",
+        requestId: "request",
+        authorId: "lecturer",
+        authorName: "Dr. Lecturer",
+        authorRole: "LECTURER",
+        body: "Could you share your target dataset size before I accept?",
+        createdAt: "2026-12-22T10:00:00.000Z",
+      },
+    ],
+  });
+  await mount();
+
+  expect(document.querySelector('#miv-tab-conversation')?.textContent?.replace(/\s+/g, " ").trim()).toBe("Conversation (1)");
+  const reminder = document.querySelector('[data-testid="miv-conversation-reminder"]')!;
+  expect(reminder).not.toBeNull();
+  expect(reminder.textContent).toContain("Dr. Lecturer");
+  expect(reminder.textContent).toContain("Could you share your target dataset size");
+
+  await act(async () => { button("View & reply")!.click(); });
+  await tick();
+  expect(document.querySelector('#miv-tab-conversation')?.getAttribute("aria-selected")).toBe("true");
 });

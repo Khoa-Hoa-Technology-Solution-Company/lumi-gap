@@ -119,7 +119,7 @@ export const projectPlanService = {
     });
   },
   async revokeShare(projectId: string, actorId: string, id: string) {
-    return withWorkspace(projectId, actorId, {}, async context => {
+    return withWorkspace(projectId, actorId, { transactional: true, allowArchived: true }, async context => {
       if (context.role !== "OWNER") throw AppError.forbidden("Only the project owner can revoke a share");
       const share = await context.tx.planShare.findFirst({ where: { id, projectId: context.project.id } });
       if (!share) throw AppError.notFound("Plan share not found");

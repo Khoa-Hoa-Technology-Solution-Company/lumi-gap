@@ -292,8 +292,8 @@ export const contributionProtectionService = {
 
     const accountRestricted = !actorRow.isActive || actorRow.accountStatus !== "ACTIVE";
 
+    // Read-only historical projection: never acquire FOR UPDATE write locks on GET.
     return db.$transaction(async tx => {
-      await lockProjectAccounts(tx, [actorRow.id], projectRow.id);
       const project = await tx.project.findUniqueOrThrow({ where: { id: projectRow.id } });
       const projectDeleted = Boolean(project.deletedAt);
 

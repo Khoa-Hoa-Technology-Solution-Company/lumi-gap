@@ -493,6 +493,13 @@ const CATALOG = {
     title: { en: "A paper PDF is available", vi: "Đã có PDF toàn văn" },
     message: { en: "A teammate added a PDF for {paper}. Your review is unchanged.", vi: "Một thành viên đã bổ sung PDF cho bài {paper}. Bản đánh giá của bạn vẫn được lưu." },
   },
+  "projects.moved_to_trash": {
+    title: { en: "{project} moved to trash", vi: "Dự án {project} đã được chuyển vào thùng rác" },
+    message: {
+      en: "The project is retained for {days} days. Recorded contributions, reviews and mentoring history remain in your academic records.",
+      vi: "Dự án được giữ trong {days} ngày. Các đóng góp, phản biện và lịch sử hướng dẫn vẫn được bảo toàn trong hồ sơ học thuật.",
+    },
+  },
   "projects.member_removed": {
     title: { en: "Project access ended for {project}", vi: "Quyền truy cập dự án {project} đã kết thúc" },
     message: { en: "Your prior contributions are preserved in your records.", vi: "Các đóng góp trước đây vẫn được lưu trong hồ sơ của bạn." },

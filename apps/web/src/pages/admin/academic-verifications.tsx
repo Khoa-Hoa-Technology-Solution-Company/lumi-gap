@@ -1,4 +1,5 @@
 import { LecturerReviewWorkspace as ReviewDetail } from "@/features/academic-profile/components/lecturer-review-workspace";
+import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -413,10 +414,10 @@ export function AdminAcademicVerificationsPage() {
                           href={profile.publicHandle ? `/u/${encodeURIComponent(profile.publicHandle)}` : `/academics/${encodeURIComponent(profile.userId)}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600/10 text-xs font-bold text-blue-600 ring-1 ring-blue-500/20 hover:ring-blue-500/40 dark:bg-blue-500/20 dark:text-blue-400 transition-all"
+                          className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-blue-600/10 text-xs font-bold text-blue-600 ring-1 ring-blue-500/20 hover:ring-blue-500/40 dark:bg-blue-500/20 dark:text-blue-400 transition-all"
                           title={t("View public academic profile")}
                         >
-                          {profile.displayName?.charAt(0) || "U"}
+                          <AvatarImage src={profile.avatarUrl} fallback={getUserInitials(profile.displayName)} />
                         </a>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">

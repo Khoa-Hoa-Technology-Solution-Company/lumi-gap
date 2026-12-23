@@ -70,12 +70,12 @@ test("records an external dataset without counting it as team-created", async ({
   const calls = await fixture(page);
   await page.goto(`/projects/${projectId}?tab=outcomes`);
   await page.getByRole("button", { name: "Thêm sản phẩm", exact: true }).click();
-  const form = page.locator("form").filter({ has: page.getByRole("heading", { name: "Thêm sản phẩm", exact: true }) });
+  const form = page.getByRole("dialog", { name: "Thêm sản phẩm nghiên cứu", exact: true });
   await form.getByLabel("Tên sản phẩm").fill("Bộ dữ liệu tham chiếu");
   await form.getByLabel("Nguồn gốc").selectOption("EXTERNAL_SOURCE");
   await form.getByLabel("DOI", { exact: true }).fill("10.1234/reference");
   await form.getByRole("button", { name: "Lưu", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Bộ dữ liệu tham chiếu" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Bộ dữ liệu tham chiếu", exact: true })).toBeVisible();
   await expect(page.getByText("0 sản phẩm do nhóm tạo")).toBeVisible();
   expect(calls).toContainEqual({ resource: "output", data: expect.objectContaining({
     provenance: "EXTERNAL_SOURCE", doi: "10.1234/reference", accessLevel: "PROJECT_PRIVATE",
@@ -85,9 +85,12 @@ test("records an external dataset without counting it as team-created", async ({
 test("tracks a manuscript submission without requiring a DOI", async ({ page }) => {
   const calls = await fixture(page);
   await page.goto(`/projects/${projectId}?tab=outcomes`);
-  const navigation = page.getByRole("navigation", { name: "Kết quả nghiên cứu", exact: true });
+  await expect(page.getByRole("heading", { name: "Sản phẩm & công bố", exact: true })).toBeVisible();
+  const navigation = page.getByRole("navigation", { name: "Sản phẩm & công bố", exact: true });
   await expect(navigation.getByRole("button")).toHaveCount(2, { timeout: 30_000 });
-  await navigation.getByRole("button", { name: "Công bố khoa học" }).click();
+  await expect(navigation.getByRole("button", { name: "Sản phẩm nghiên cứu", exact: true })).toBeVisible();
+  await navigation.getByRole("button", { name: "Nộp bài & công bố", exact: true }).click();
+  await expect(page).toHaveURL(/tab=outcomes&outcomeTab=publications/);
   await page.getByRole("button", { name: "Ghi nhận lần nộp", exact: true }).click();
   await page.getByLabel("Bản thảo đã nộp").selectOption(manuscriptId);
   await page.getByLabel("Phiên bản đã nộp").selectOption(snapshotId);

@@ -59,7 +59,8 @@ export function comparisonAvailability(mentor: AvailableMentor): LecturerAvailab
 
 export function comparisonCanInvite(mentor: AvailableMentor, canInvite: boolean): boolean {
   return canInvite && comparisonAvailability(mentor) === "ACCEPTING" && !mentor.mentorshipStatus &&
-    (mentor.recommendation?.eligibility.canInvite ?? true);
+    (mentor.recommendation?.eligibility.canInvite ?? true) &&
+    (mentor.academicRelevance?.eligibleForSuggestion !== false);
 }
 
 export function comparisonAvailabilityLabel(state: LecturerAvailabilityState, isVi: boolean): string {

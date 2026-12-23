@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 
 export function AdminProfilesPage() {
   const [search, setSearch] = useState("");
@@ -130,8 +131,8 @@ export function AdminProfilesPage() {
                     {/* User info */}
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600 font-bold dark:bg-blue-950/40 dark:text-blue-400">
-                          {user.fullName.charAt(0)}
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-blue-50 text-blue-600 text-xs font-bold dark:bg-blue-950/40 dark:text-blue-400">
+                          <AvatarImage src={"avatarUrl" in user && typeof user.avatarUrl === "string" ? user.avatarUrl : undefined} fallback={getUserInitials(user.fullName)} />
                         </div>
                         <div>
                           <p className="font-bold text-slate-900 dark:text-white">{user.fullName}</p>

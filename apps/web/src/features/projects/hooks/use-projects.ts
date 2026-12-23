@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { projectsApi } from "../api/projects.api";
-import { projectDetailKey } from "../utils/project-workspace-navigation";
+import { isProjectDetailQuery, projectDetailKey } from "../utils/project-workspace-navigation";
 import { useAuthStore } from "@/stores/auth-store";
 import type {
   CreateProjectRequest,
@@ -21,8 +21,7 @@ function refreshProject(client: QueryClient, id: string) {
     client.invalidateQueries({ queryKey: ["projects"] }),
     client.invalidateQueries({ predicate: query => query.queryKey[0] === "academic-profile" &&
       ["me", "public", "handle", "portfolio"].includes(String(query.queryKey[1])) }),
-    client.invalidateQueries({ predicate: query => query.queryKey[0] === "project" &&
-      (query.queryKey[1] === id || query.queryKey[2] === id || (query.state.data as { _id?: string } | undefined)?._id === id) }),
+    client.invalidateQueries({ predicate: query => isProjectDetailQuery(query, id) }),
     client.invalidateQueries({ predicate: query => ["project-research", "project-workspace"].includes(String(query.queryKey[0])) && query.queryKey[2] === id }),
   ]);
 }
@@ -249,7 +248,7 @@ export function usePermanentDeleteProject() {
     onSuccess: (_result, id) => {
       queryClient.invalidateQueries({ queryKey: ["projects"] });
       queryClient.invalidateQueries({ queryKey: ["projects", "trash"] });
-      queryClient.removeQueries({ queryKey: ["project", id] });
+      queryClient.removeQueries({ predicate: query => isProjectDetailQuery(query, id) });
     },
   });
 }
@@ -319,7 +318,7 @@ export function useLeaveProject(id: string) {
   return useMutation({
     mutationFn: (reason?: string) => projectsApi.leave(id, reason),
     onSuccess: () => {
-      queryClient.removeQueries({ queryKey: ["project", id] });
+      queryClient.removeQueries({ predicate: query => isProjectDetailQuery(query, id) });
       if (actorId) queryClient.removeQueries({ queryKey: ["project", actorId, id] });
       queryClient.invalidateQueries({ queryKey: ["projects"] });
       queryClient.invalidateQueries({ queryKey: ["personal-contributions"] });

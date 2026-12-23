@@ -20,7 +20,7 @@ vi.setConfig({ testTimeout: 15_000 });
 
 const mocks = vi.hoisted(() => ({ actor: "mentor", read: vi.fn(), profile: { data: { academicRole: "LECTURER", academicRoleVerificationStatus: "VERIFIED", verificationStatuses: { position: "VERIFIED" } }, isLoading: false, isError: false, refetch: vi.fn() } }));
 vi.mock("../api/mentor-workspace.api", () => ({ mentorWorkspaceApi: { read: mocks.read } }));
-vi.mock("@/features/academic-profile/hooks/use-academic-profile", () => ({ useAcademicProfile: () => mocks.profile }));
+vi.mock("@/features/academic-profile/hooks/use-academic-profile", () => ({ useAcademicAvatar: (url?: string) => url ?? null, useAcademicProfile: () => mocks.profile }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (v: unknown) => unknown) => select({ user: { id: mocks.actor } }) }));
 vi.mock("@/i18n", () => ({ LanguageSwitcher: () => null, useI18n: () => ({ language: "en", t: (key: string, values: Record<string, string | number> = {}) => {
   let result = ({ ...mentorWorkspaceEn, ...mentorLifecycleEn } as Record<string, string>)[key] ?? key;

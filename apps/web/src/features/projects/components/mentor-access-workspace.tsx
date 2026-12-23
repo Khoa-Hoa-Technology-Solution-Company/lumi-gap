@@ -11,7 +11,7 @@ import { isAxiosError } from "axios";
 import { AlertTriangle, ArrowLeft, ClipboardList, FileText, Send, ShieldCheck, MessageSquare, MessagesSquare, CornerDownRight, Clock, TrendingUp, Users, ExternalLink } from "lucide-react";
 import { useSubmissions } from "@/features/submissions";
 import { Badge } from "@/components/ui/badge";
-import { AvatarImage } from "@/components/ui/user-avatar";
+import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import { mentorAllowsDirectAssignment, mentorDefaultPermissions, creditRoles, type MentorAccessWorkspace as WorkspaceData, type MentorAccessPolicy, type MentorPolicyInput, type MentorPermission, type MentorResourceKind, type MentorFeedback, type MentorAgreement } from "@trend/shared-types";
 import { useAuthStore } from "@/stores/auth-store";
 import { Button } from "@/components/ui/button";
@@ -55,12 +55,7 @@ function conversationHref(projectId: string, accessId: string, page: number) {
   const params = new URLSearchParams({ tab: "chat", channel: "mentors", mentorAccess: accessId, mentorPage: String(page) });
   return `/projects/${encodeURIComponent(projectId)}?${params}`;
 }
-function mentorInitials(name?: string) {
-  const clean = (name ?? "").replace(/\([^)]*\)/g, "").replace(/\b(TS|ThS|GS|PGS|Dr|Prof)\b\.?/gi, "").trim() || name || "";
-  const parts = clean.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) return `${parts[parts.length - 2]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toLocaleUpperCase("vi-VN");
-  return parts[0]?.slice(0, 2).toLocaleUpperCase("vi-VN") || "GV";
-}
+const mentorInitials = (name?: string) => getUserInitials(name);
 function policyPriority(entry: Entry): number {
   if (entry.policy.effective && !entry.policy.revokedAt) return 0;
   if (entry.invitationState === "ACCEPTED" && !entry.policy.revokedAt) return 1;
@@ -160,6 +155,7 @@ export function MentorAccessWorkspace({
   hideMentorHeader?: boolean;
 }) {
   const { t, language } = useI18n();
+  const cache = useQueryClient();
   const [params, setParams] = useSearchParams();
   const guidanceMode = mode === "guidance" || mode === "conversation";
   const isConversationMode = mode === "conversation";
@@ -196,7 +192,13 @@ export function MentorAccessWorkspace({
   useEffect(() => {
     if (!embeddedConversation) setSelected(mentorAccessParam ?? "");
   }, [embeddedConversation, mentorAccessParam]);
-  const query = useQuery({ queryKey: ["mentor-access", actorId, projectId, "workspace", page, mentorAccessParam], queryFn: () => mentorAccessApi.workspace(projectId, page, false, mentorAccessParam || undefined), retry: false, refetchInterval: 5000 });
+  const query = useQuery({
+    queryKey: ["mentor-access", actorId, projectId, "workspace", page, mentorAccessParam],
+    queryFn: () => mentorAccessApi.workspace(projectId, page, false, mentorAccessParam || undefined),
+    retry: false,
+    refetchInterval: q => (q.state.status !== "error" ? 5000 : false),
+    refetchIntervalInBackground: false,
+  });
   const forbidden = denied(query.error);
 
   const allSortedPolicies = useMemo(() => query.data
@@ -232,14 +234,50 @@ export function MentorAccessWorkspace({
   const activePolicies = policies.filter(p => policyPriority(p) <= 2);
   const inactivePolicies = policies.filter(p => policyPriority(p) > 2);
   const visibleManagePolicies = mode === "manage" && !showInactive && activePolicies.length > 0 ? activePolicies : policies;
-  const matchedSelected = selected ? policies.find(p => p.policy.id === selected) : undefined;
-  const redirectedConversationEntry = !matchedSelected && selected && isConversationMode
+  const resolvedSelected = (hideMentorHeader && focusPolicyId) ? focusPolicyId : selected;
+  const matchedSelected = resolvedSelected ? policies.find(p => p.policy.id === resolvedSelected) : undefined;
+  const redirectedEntry = !matchedSelected && resolvedSelected && (isConversationMode || mode === "guidance")
     ? (() => {
-      const archived = allSortedPolicies.find(p => p.policy.id === selected);
-      return archived ? policies.find(p => p.mentorId === archived.mentorId) : undefined;
+      const archived = allSortedPolicies.find(p => p.policy.id === resolvedSelected)
+        ?? query.data.policies.find(p => p.policy.id === resolvedSelected);
+      return (archived ? policies.find(p => p.mentorId === archived.mentorId) : undefined)
+        ?? (mode === "guidance" ? policies[0] : undefined);
     })()
     : undefined;
-  const entry = selected ? (matchedSelected ?? redirectedConversationEntry) : (visibleManagePolicies[0] ?? policies[0]);
+  const entry = resolvedSelected ? (matchedSelected ?? redirectedEntry) : (visibleManagePolicies[0] ?? policies[0]);
+  const showConversationSwitcher = mode === "conversation" && ((!entry || policies.length > 1) && policies.length > 0);
+  const selectConversationMentor = async (next: string) => {
+    if (next === entry?.policy.id) {
+      // Clicking the already-active mentor card refreshes messages & clears any stale unread badge.
+      if ((entry.unreadCount ?? 0) > 0 && entry.latestMessage?.id && typeof mentorAccessApi.markChatRead === "function") {
+        void mentorAccessApi.markChatRead(data.projectId, entry.policy.id, entry.latestMessage.id).catch(() => {});
+      }
+      void cache.invalidateQueries({ predicate: q => q.queryKey[0] === "mentor-access" });
+      return;
+    }
+    if (await canLeaveWorkspace()) {
+      setSelected(next);
+      if (!embedded) {
+        setParams(current => {
+          const search = new URLSearchParams(current);
+          search.set("mentorAccess", next);
+          search.delete("feedback");
+          search.delete("mentorUser");
+          return search;
+        });
+      }
+    }
+  };
+  const formatPreviewTime = (iso?: string) => {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    const now = new Date();
+    if (d.toDateString() === now.toDateString()) {
+      return d.toLocaleTimeString(language === "vi" ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit" });
+    }
+    return d.toLocaleDateString(language === "vi" ? "vi-VN" : "en-US", { day: "numeric", month: "short" });
+  };
 
   return <section className={`mentor-access-workspace ${mode === "conversation" ? "mentor-conversation-workspace" : ""} ${embedded ? "is-embedded" : ""}`} data-no-i18n>
     {!embedded && mode !== "conversation" && (
@@ -248,13 +286,82 @@ export function MentorAccessWorkspace({
         <p>{mentorView ? "Bạn chỉ xem được nội dung nhóm đã duyệt. Mã nguồn và cuộc trò chuyện nội bộ không được chia sẻ." : "Theo dõi bài báo đã chia sẻ và các phiên bản bản thảo đã gửi góp ý."}</p>
       </header>
     )}
-    {mode === "conversation" && (
+    {showConversationSwitcher && (
+      <div className={`mentor-chat-switcher-bar${embeddedConversation ? " is-compact" : ""}`}>
+        <div
+          className={`mentor-chat-switcher${embeddedConversation ? " is-compact" : ""}`}
+          role="tablist"
+          aria-label="Chọn cố vấn để trao đổi"
+        >
+          {policies.map(p => {
+            const isActive = entry?.policy.id === p.policy.id;
+            const unread = p.policy.effective ? (p.unreadCount ?? 0) : 0;
+            const unreadLabel = unread > 99 ? "99+" : String(unread);
+            const previewText = p.latestMessage
+              ? `${p.latestMessage.own ? "Bạn: " : ""}${p.latestMessage.preview || "Đã chia sẻ tài liệu"}`
+              : p.mentorInstitution || "Chưa có tin nhắn";
+            const previewTime = formatPreviewTime(p.latestMessage?.createdAt);
+            return (
+              <button
+                key={p.policy.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                data-unread={unread > 0 ? "true" : undefined}
+                title={[p.mentorName, policyStatusText(p), p.mentorInstitution].filter(Boolean).join(" · ")}
+                className="mentor-chat-switcher-item"
+                onClick={() => void selectConversationMentor(p.policy.id)}
+              >
+                <span className="mentor-chat-switcher-avatar" aria-hidden="true">
+                  <AvatarImage src={p.mentorAvatarUrl} fallback={getUserInitials(p.mentorName)} />
+                </span>
+                <span className="mentor-chat-switcher-body">
+                  <span className="mentor-chat-switcher-top">
+                    <span className="mentor-chat-switcher-name">{p.mentorName}</span>
+                    {!p.policy.effective && <span className="mentor-chat-switcher-readonly">Chỉ đọc</span>}
+                    {!embeddedConversation && previewTime && (
+                      <time className="mentor-chat-switcher-time" dateTime={p.latestMessage?.createdAt}>
+                        {previewTime}
+                      </time>
+                    )}
+                    {unread > 0 && (
+                      <span
+                        className="mentor-chat-switcher-unread"
+                        data-testid={`mentor-switcher-unread-${p.policy.id}`}
+                        aria-label={`${unreadLabel} tin nhắn chưa đọc`}
+                      >
+                        {unreadLabel}
+                      </span>
+                    )}
+                  </span>
+                  {!embeddedConversation && (
+                    <span className="mentor-chat-switcher-preview">{previewText}</span>
+                  )}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {entry && (
+          <div className="mentor-chat-switcher-actions">
+            <MentorChatParticipants entry={entry} basics={data.basics} compact={embeddedConversation} />
+          </div>
+        )}
+      </div>
+    )}
+    {mode === "conversation" && !showConversationSwitcher && (
       <ChatHeader
         className="mentor-chat-header"
         leading={
-          <span className="mentor-chat-header-icon" aria-hidden="true">
-            <MessagesSquare size={15} />
-          </span>
+          entry ? (
+            <span className="mentor-chat-header-avatar" aria-hidden="true">
+              <AvatarImage src={entry.mentorAvatarUrl} fallback={getUserInitials(entry.mentorName)} />
+            </span>
+          ) : (
+            <span className="mentor-chat-header-icon" aria-hidden="true">
+              <MessagesSquare size={15} />
+            </span>
+          )
         }
         title={<h2>{entry ? entry.mentorName : "Trao đổi với cố vấn"}</h2>}
         badge={entry ? (
@@ -273,15 +380,6 @@ export function MentorAccessWorkspace({
         ) : undefined}
         actions={
           <div className="mentor-chat-header-controls">
-            {((!entry || policies.length > 1) && policies.length > 0) && (
-              <label className="mentor-chat-picker">
-                <span className="sr-only">Cuộc trò chuyện</span>
-                <select aria-label="Chọn cố vấn để trao đổi" value={entry?.policy.id ?? ""} onChange={async e => { const next = e.target.value; if (await canLeaveWorkspace()) { setSelected(next); if (!embedded) { setParams(current => { const search = new URLSearchParams(current); search.set("mentorAccess", next); search.delete("feedback"); search.delete("mentorUser"); return search; }); } } }}>
-                  {!entry && <option value="" disabled>Chọn cố vấn trên trang này</option>}
-                  {policies.map(p => <option key={p.policy.id} value={p.policy.id}>{`${p.mentorName}${p.policy.effective ? "" : " · Chỉ đọc"}`}</option>)}
-                </select>
-              </label>
-            )}
             {entry && <MentorChatParticipants entry={entry} basics={data.basics} compact={embeddedConversation} />}
           </div>
         }
@@ -352,10 +450,10 @@ export function MentorAccessWorkspace({
             </button>
           )}
         </div>
-      ) : mode !== "conversation" && mode !== "guidance" && (!hideMentorHeader || policies.length > 1) ? (
-        <label>Cố vấn và lời mời<select aria-label="Chọn cố vấn để quản lý quyền" value={entry?.policy.id ?? ""} onChange={async e => { const next = e.target.value; if (await canLeaveWorkspace()) { setSelected(next); setParams(current => { const search = new URLSearchParams(current); search.set("mentorAccess", next); search.delete("feedback"); search.delete("mentorUser"); return search; }); } }}>
+      ) : mode !== "conversation" && mode !== "guidance" && !hideMentorHeader && policies.length > 1 ? (
+        <label>Cố vấn đang hướng dẫn<select aria-label="Chọn cố vấn để quản lý quyền" value={entry?.policy.id ?? ""} onChange={async e => { const next = e.target.value; if (await canLeaveWorkspace()) { setSelected(next); setParams(current => { const search = new URLSearchParams(current); search.set("mentorAccess", next); search.delete("feedback"); search.delete("mentorUser"); return search; }); } }}>
           {!entry && <option value="" disabled>Chọn cố vấn trên trang này</option>}
-          {policies.map(p => <option key={p.policy.id} value={p.policy.id}>{`${p.mentorName} · ${statusLabels[p.invitationState]} · ${policyStatusText(p)}`}</option>)}
+          {(activePolicies.length > 0 ? activePolicies : policies).map(p => <option key={p.policy.id} value={p.policy.id}>{`${p.mentorName} · ${policyStatusText(p)}`}</option>)}
         </select></label>
       ) : null}
       {entry && mode === "guidance" ? (
@@ -421,7 +519,8 @@ export function MentorAccessWorkspace({
           )}
           {guidanceMode ? section === "messages"
             ? <MentorMessageThread key={`${data.viewerId}:${entry.policy.id}`} projectId={data.projectId} accessId={entry.policy.id} actorId={data.viewerId}
-              mentorView={data.viewerId === entry.mentorId} effective={entry.policy.effective} readOnly={data.readOnly || !entry.policy.effective} canChat={entry.policy.permissions.includes("MENTOR_CHAT")} />
+              mentorView={data.viewerId === entry.mentorId} effective={entry.policy.effective} readOnly={data.readOnly || !entry.policy.effective} canChat={entry.policy.permissions.includes("MENTOR_CHAT")}
+              latestWorkspaceMessageId={entry.latestMessage?.id} unreadCount={entry.unreadCount ?? 0} />
             : <MentorResearchGuidance key={entry.policy.id} section={section} projectId={projectId} entry={entry} actorId={data.viewerId} assignableMembers={data.assignableMembers} teamMembers={data.basics?.team} readOnly={data.readOnly || !entry.policy.effective} />
             : mode === "reviews" ? <MentorProjectReviewHistory projectId={projectId} entry={entry} /> : <AccessEntry key={entry.policy.id} projectId={projectId} data={data} entry={entry} actorId={data.viewerId} showCollaboration={mode === "all" || mode === "documents"} documentsOnly={mode === "documents"} page={page} embedded={embedded} hideMentorHeader={hideMentorHeader} />}
         </>
@@ -438,9 +537,9 @@ function MentorChatParticipants({ entry, basics, compact = false }: { entry: Ent
     { id: entry.mentorId, name: entry.mentorName, role: "Cố vấn", avatarUrl: entry.mentorAvatarUrl ?? null, publicHandle: null as string | null, profileAccessible: true },
     ...(basics?.team.filter(person => person.id !== entry.mentorId).map(person => ({ ...person, role: person.role === "OWNER" ? "Chủ dự án" : "Thành viên" })) ?? []),
   ].map(person => [person.id, person])).values()];
-  const fullLabel = `${entry.mentorName} · ${basics ? `${people.length} người tham gia` : "Cố vấn và nhóm dự án"}`;
+  const fullLabel = basics ? `${people.length} người tham gia` : "Cố vấn và nhóm dự án";
   const compactLabel = basics ? `${people.length} người` : "Người tham gia";
-  return <Dialog><DialogTrigger asChild><Button type="button" variant="outline" size="sm" title={fullLabel} aria-label={fullLabel} className="mentor-chat-participants-btn h-8 gap-1.5 rounded-full px-3 text-xs font-medium text-muted-foreground hover:text-foreground">
+  return <Dialog><DialogTrigger asChild><Button type="button" variant="outline" size="sm" title={`${entry.mentorName} · ${fullLabel}`} aria-label={`${entry.mentorName} · ${fullLabel}`} className="mentor-chat-participants-btn h-8 gap-1.5 rounded-full px-3 text-xs font-medium text-muted-foreground hover:text-foreground">
     <Users size={14} className="shrink-0" aria-hidden="true" /><span className="min-w-0 truncate max-w-[260px]">{compact ? compactLabel : fullLabel}</span>
   </Button></DialogTrigger><DialogContent className="sm:max-w-md" closeLabel="Đóng danh sách người tham gia" data-no-i18n>
       <DialogTitle className="pr-8">Người tham gia{basics ? ` (${people.length})` : ""}</DialogTitle>
@@ -448,7 +547,7 @@ function MentorChatParticipants({ entry, basics, compact = false }: { entry: Ent
       <ul className="max-h-[55dvh] divide-y overflow-y-auto">{people.map(person => {
         const accessible = person.profileAccessible !== false;
         const profileHref = person.publicHandle ? `/u/${encodeURIComponent(person.publicHandle)}` : `/academics/${encodeURIComponent(person.id)}`;
-        const avatar = <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-sm font-semibold" aria-hidden="true"><AvatarImage src={person.avatarUrl} fallback={person.name.trim().charAt(0).toLocaleUpperCase("vi-VN")} /></span>;
+        const avatar = <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-sm font-semibold" aria-hidden="true"><AvatarImage src={person.avatarUrl} fallback={getUserInitials(person.name)} /></span>;
         const copy = <div className="min-w-0 flex-1"><p className="break-words text-sm font-medium">{person.name}</p><p className="text-xs text-muted-foreground">{person.role}{!accessible ? " · Hồ sơ học thuật giới hạn" : ""}</p></div>;
         return <li key={person.id}>{accessible ? <Link to={profileHref} target="_blank" rel="noopener noreferrer" aria-label={`Mở hồ sơ ${person.name} (tab mới)`} className="flex items-center gap-3 rounded-md px-2 py-3 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {avatar}{copy}<ExternalLink size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -596,7 +695,7 @@ function AccessEntry({ projectId, data, entry, actorId, showCollaboration, docum
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <FileText className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
-              <h3 className="!m-0 !text-xs font-semibold uppercase tracking-wide text-foreground/85">Tài liệu đã chia sẻ</h3>
+              <h3 className="!m-0 !text-xs font-semibold uppercase tracking-wide text-foreground/85">{language === "vi" ? "Tài liệu đã chia sẻ" : "Shared documents"}</h3>
               <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
                 {totalSharedCount}
               </span>
@@ -605,7 +704,9 @@ function AccessEntry({ projectId, data, entry, actorId, showCollaboration, docum
 
           {!totalSharedCount && (
             <p className="!m-0 rounded-lg border border-dashed border-border/80 bg-muted/20 px-3 py-2.5 text-xs leading-5 text-muted-foreground">
-              Chưa có tài liệu nào được chia sẻ với cố vấn. Bạn có thể chia sẻ trực tiếp từ Thư viện hoặc gửi bản thảo để góp ý.
+              {language === "vi"
+                ? "Chưa có tài liệu nào được chia sẻ với cố vấn. Bạn có thể chia sẻ trực tiếp từ Thư viện hoặc gửi bản thảo để góp ý."
+                : "No documents have been shared with this mentor yet. You can share papers directly from Literature or send a manuscript for feedback."}
             </p>
           )}
 
@@ -1122,7 +1223,7 @@ function FeedbackItem({ projectId, accessId, item, contextLabel, canManage, canR
 
       <div className="flex items-start gap-3">
         <span className={`flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold text-xs ring-1 ${item.mentor ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 ring-amber-500/20" : "bg-primary/10 text-primary ring-primary/20"}`} aria-hidden="true">
-          <AvatarImage src={item.authorAvatarUrl} fallback={item.authorName.trim().charAt(0).toLocaleUpperCase("vi-VN") || (item.mentor ? "M" : "T")} />
+          <AvatarImage src={item.authorAvatarUrl} fallback={getUserInitials(item.authorName)} />
         </span>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">

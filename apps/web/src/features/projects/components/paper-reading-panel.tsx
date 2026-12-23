@@ -31,6 +31,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "@/stores/auth-store";
 import { researchApi } from "../api/project-research.api";
 import { useScreeningCommand } from "./screening-common";
+import { safeDoiUrl, safeHttpUrl } from "../utils/safe-url";
 import { ProjectPdfUploadButton } from "./project-pdf-upload-button";
 import type { PdfPinMarker } from "@/features/academic-profile/components/private-evidence-pdf-preview";
 import { cn } from "@/utils/cn";
@@ -751,18 +752,21 @@ export function PaperReadingPanel({
                   onUploaded={handlePdfUploaded}
                 />
               ) : null}
-              {(paper.paperLink || paper.doi) ? (
-                <Button asChild size="sm" variant="outline" className="h-8 gap-1 text-xs">
-                  <a
-                    href={paper.paperLink || `https://doi.org/${encodeURIComponent(paper.doi!)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Mở nguồn gốc</span>
-                  </a>
-                </Button>
-              ) : null}
+              {(() => {
+                const safePaperSourceHref = safeHttpUrl(paper.paperLink) ?? safeDoiUrl(paper.doi);
+                return safePaperSourceHref ? (
+                  <Button asChild size="sm" variant="outline" className="h-8 gap-1 text-xs">
+                    <a
+                      href={safePaperSourceHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Mở nguồn gốc</span>
+                    </a>
+                  </Button>
+                ) : null;
+              })()}
             </div>
           </div>
         ) : null}
@@ -1108,9 +1112,9 @@ export function PaperReadingPanel({
                 Gắn làm nguồn toàn văn
               </Button>
             ) : null}
-            {activeSource?.url ? (
+            {safeHttpUrl(activeSource?.url) ? (
               <Button asChild size="sm" variant="outline" className="h-8 gap-1 text-xs whitespace-nowrap shrink-0">
-                <a href={activeSource.url} target="_blank" rel="noopener noreferrer">
+                <a href={safeHttpUrl(activeSource?.url)!} target="_blank" rel="noopener noreferrer">
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Mở nguồn ngoài</span>
                 </a>

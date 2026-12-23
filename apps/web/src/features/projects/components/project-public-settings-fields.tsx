@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
-import { ArrowLeft, BookOpen, ChevronRight, Package } from "lucide-react";
+import { ArrowLeft, BookOpen, ChevronRight, Download, Loader2, Package } from "lucide-react";
 import type { PublicProjectSettings } from "@trend/shared-types";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -8,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { TabPanel, Tabs } from "@/components/ui/tabs";
 import { useI18n } from "@/i18n";
 import { researchOutcomesApi } from "../api/research-outcomes.api";
+import { workspaceApi } from "../api/workspace.api";
 import { useWorkspaceResource } from "../hooks/use-workspace";
 
 export const defaultPublicSettings: PublicProjectSettings = {
@@ -30,15 +32,83 @@ interface PublicSettingsEditorProps {
   canEdit: boolean;
 }
 
-function PublicResearchEditor({ value, onChange, canEdit }: PublicSettingsEditorProps) {
-  const { t } = useI18n();
+function PublicResearchEditor({
+  projectId,
+  projectKeywords = [],
+  value,
+  onChange,
+  canEdit,
+}: PublicSettingsEditorProps & { projectId: string; projectKeywords?: string[] }) {
+  const { t, language } = useI18n();
+  const vi = language === "vi";
   const id = useId();
   const [activeTab, setActiveTab] = useState<ResearchTab>("keywords");
+  const [importing, setImporting] = useState(false);
   const tab = researchTabs.find(item => item.value === activeTab)!;
   const isSummary = activeTab === "outcomes";
 
+  async function prefillFromPlan() {
+    if (!canEdit || importing) return;
+    setImporting(true);
+    try {
+      const plan = await workspaceApi.plan(projectId);
+      const nextKeywords = value.keywords.length
+        ? value.keywords
+        : projectKeywords.map(k => k.trim().slice(0, 80)).filter(Boolean).slice(0, 10);
+      const nextObjectives = value.objectives.length
+        ? value.objectives
+        : (plan.content.objectives ?? []).map(o => o.trim().slice(0, 300)).filter(Boolean).slice(0, 10);
+      const nextQuestions = value.questions.length
+        ? value.questions
+        : (plan.content.questions ?? []).map(q => q.text.trim().slice(0, 300)).filter(Boolean).slice(0, 10);
+
+      const added =
+        (nextKeywords.length > value.keywords.length ? 1 : 0) +
+        (nextObjectives.length > value.objectives.length ? 1 : 0) +
+        (nextQuestions.length > value.questions.length ? 1 : 0);
+
+      if (!added) {
+        toast.info(
+          vi
+            ? "Các mục đang trống chưa có dữ liệu tương ứng trong Kế hoạch nghiên cứu."
+            : "No additional keywords, objectives, or research questions found in the Research Plan.",
+        );
+        return;
+      }
+
+      onChange({
+        ...value,
+        keywords: nextKeywords,
+        objectives: nextObjectives,
+        questions: nextQuestions,
+      });
+      toast.success(
+        vi
+          ? "Đã điền sẵn từ Kế hoạch nghiên cứu. Hãy kiểm tra lại rồi bấm Lưu quyền riêng tư."
+          : "Prefilled from the Research Plan. Review the text before saving.",
+      );
+    } catch {
+      toast.error(vi ? "Không thể đọc Kế hoạch nghiên cứu lúc này." : "Could not load the Research Plan right now.");
+    } finally {
+      setImporting(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
+      {canEdit && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/30 px-3 py-2">
+          <p className="text-xs text-muted-foreground">
+            {vi
+              ? "Điền nhanh từ khóa, mục tiêu và câu hỏi từ Kế hoạch nghiên cứu (chỉ lưu khi bạn xác nhận)."
+              : "Prefill empty keywords, objectives, and questions from your Research Plan (saved only when you confirm)."}
+          </p>
+          <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 gap-1.5 text-xs" disabled={importing} onClick={() => void prefillFromPlan()}>
+            {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Download className="h-3.5 w-3.5" aria-hidden="true" />}
+            <span>{vi ? "Điền sẵn từ kế hoạch" : "Prefill from plan"}</span>
+          </Button>
+        </div>
+      )}
       <Tabs idBase={id} label={t("projectPublic.researchTitle")} value={activeTab} onValueChange={setActiveTab}
         items={researchTabs.map(item => ({ value: item.value, label: t(item.label) }))} className="gap-4" />
       <TabPanel idBase={id} value={activeTab} className="space-y-4">
@@ -214,7 +284,7 @@ function PublicSharingEditor({ projectId, value, onChange, canEdit }: PublicSett
   );
 }
 
-export function ProjectPublicSettingsFields({ projectId, value, onChange, canEdit }: PublicSettingsEditorProps & { projectId: string }) {
+export function ProjectPublicSettingsFields({ projectId, projectKeywords, value, onChange, canEdit }: PublicSettingsEditorProps & { projectId: string; projectKeywords?: string[] }) {
   const { t } = useI18n();
   const [panel, setPanel] = useState<PublicSettingsPanel>("research");
   const [isOpen, setIsOpen] = useState(false);
@@ -253,7 +323,7 @@ export function ProjectPublicSettingsFields({ projectId, value, onChange, canEdi
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>{t(isResearch ? "projectPublic.researchIntro" : "projectPublic.sharingIntro")}</DialogDescription>
           </DialogHeader>
-          {isResearch ? <PublicResearchEditor value={value} onChange={onChange} canEdit={canEdit} />
+          {isResearch ? <PublicResearchEditor projectId={projectId} projectKeywords={projectKeywords} value={value} onChange={onChange} canEdit={canEdit} />
             : <PublicSharingEditor projectId={projectId} value={value} onChange={onChange} canEdit={canEdit} />}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
             {canEdit && <p className="text-xs text-muted-foreground">{t("projectPublic.saveHint")}</p>}

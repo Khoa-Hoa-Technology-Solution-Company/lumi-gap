@@ -115,7 +115,7 @@ it("collects explicit responses for mandatory items, keeps SUGGESTION optional, 
   expect(document.body.textContent).toContain("Các trường có dấu");
   expect(document.body.textContent).toContain("Không bắt buộc");
   expect(button("Send for mentor feedback").disabled).toBe(true);
-  await vi.waitFor(() => expect(document.body.textContent).toContain("Chưa thể gửi:"));
+  expect(document.body.textContent).toContain("Chưa thể gửi:");
   await act(async () => {
     const response = document.getElementById("revision-response-item-req") as HTMLTextAreaElement;
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(response, "The comparison group is now described.");
@@ -459,4 +459,27 @@ it("recovers cleanly under React.StrictMode and keeps Cancel and response inputs
   expect((document.getElementById("revision-response-item-req") as HTMLTextAreaElement).disabled).toBe(false);
   await act(async () => cancelBtn.click());
   expect(onOpenChange).toHaveBeenCalledWith(false);
+});
+
+it("never flashes the amber waiting warning or 'Chưa thể gửi' banner after sending succeeds while closing/navigating", async () => {
+  // Simulate parent keeping dialog mounted briefly during navigation while backend context now returns REQUESTED.
+  let sent = false;
+  api.mentorFeedbackContext.mockImplementation(async () => ({
+    submission: sent ? { id: "submission", title: "Existing research", currentRevisionNumber: 1 } : null,
+    requests: sent ? [{ id: "request", mentorId: "mentor", status: "REQUESTED", items: [] }] : [],
+  }));
+  api.sendMentorFeedback.mockImplementation(async () => {
+    sent = true;
+    return result;
+  });
+
+  const onSent = await render("manuscript");
+  await ready();
+  await act(async () => submitButton().click());
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+  expect(onSent).toHaveBeenCalledTimes(1);
+  expect(document.body.textContent).not.toContain("Giảng viên này đang đánh giá phiên bản");
+  expect(document.body.textContent).not.toContain("Chưa thể gửi:");
+  expect(document.body.textContent).toContain("Đã gửi bản thảo. Đang chuyển trang…");
 });

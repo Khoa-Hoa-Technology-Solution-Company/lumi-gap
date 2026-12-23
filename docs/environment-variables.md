@@ -209,7 +209,7 @@ Users can also save multiple personal API connections in Settings → AI Connect
 | `ACADEMIC_EMAIL_OTP_MAX_ATTEMPTS` | `EnvSchema` / backend | Default 5 (3-10) |
 | `ACADEMIC_EMAIL_RESEND_COOLDOWN_SECONDS` | `EnvSchema` / backend | Default 60 (30-300) |
 | `ACADEMIC_RELATIONSHIP_REQUEST_LIMIT` | `EnvSchema` / backend | Default 10 (1-100) |
-| `ACADEMIC_RELATIONSHIP_COOLDOWN_HOURS` | `EnvSchema` / backend | Default 24 (1-720) |
+| `ACADEMIC_RELATIONSHIP_COOLDOWN_HOURS` | `EnvSchema` / backend | Default 168 (7 days, range 1-720) |
 | `ACADEMIC_RELATIONSHIP_REQUEST_EXPIRY_DAYS` | `EnvSchema` / backend | Default 14 (1-90) |
 | `MAX_ACTIVE_MENTORS_PER_PROJECT` | `EnvSchema` / backend | Default 1 (1-10) |
 | `MAX_PENDING_MENTOR_REQUESTS_PER_PROJECT` | `EnvSchema` / backend | Default 5 (1-20) |

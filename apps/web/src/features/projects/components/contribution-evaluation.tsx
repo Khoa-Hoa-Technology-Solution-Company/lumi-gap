@@ -152,8 +152,15 @@ export function ContributionEvaluationPanel({ projectId, isOwner, readOnly }: { 
   const selectedSnapshot = snapshotId ?? history.data?.items[0]?.id;
   const snapshot = useWorkspaceResource(projectId, "evaluation-snapshot", () => api.snapshot(projectId, selectedSnapshot!), selectedSnapshot, Boolean(selectedSnapshot));
   const calculate = useWorkspaceCommand(projectId, () => { const data = { periodId: selected!, ruleId: board.data!.rule!.id }; return api.calculate(projectId, { ...data, clientKey: requestKey({ ...data, previousRun: run.data?.status === "FAILED" || run.data?.status === "COMPLETED" ? runId : null }) }); });
-  const hasRun = Boolean(run.data), runStatus = run.data?.status, runSnapshotId = run.data?.snapshotId, refetchRun = run.refetch, refetchHistory = history.refetch;
-  useEffect(() => { if (!runId || (hasRun && runStatus !== "QUEUED")) return; const timer = window.setInterval(() => { void refetchRun(); }, 2000); return () => window.clearInterval(timer); }, [runId, hasRun, runStatus, refetchRun]);
+  const hasRun = Boolean(run.data), runStatus = run.data?.status, runSnapshotId = run.data?.snapshotId, runIsError = run.isError, refetchRun = run.refetch, refetchHistory = history.refetch;
+  useEffect(() => {
+    if (!runId || runIsError || (hasRun && runStatus !== "QUEUED")) return;
+    const timer = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      void refetchRun();
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [runId, runIsError, hasRun, runStatus, refetchRun]);
   useEffect(() => { if (runStatus === "COMPLETED" && runSnapshotId) { setSnapshotId(runSnapshotId); void refetchHistory(); } }, [runStatus, runSnapshotId, refetchHistory]);
   if (periods.isLoading) return <WorkspaceLoading />;
   if (periods.isError) return <WorkspaceError error={periods.error} retry={() => void periods.refetch()} />;

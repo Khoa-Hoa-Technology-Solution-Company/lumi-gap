@@ -30,6 +30,7 @@ import {
 } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import { useI18n } from "@/i18n";
 import { contributionsApi } from "@/features/projects/api/contributions.api";
 import { contributionStatusLabels } from "@/features/projects/components/work-contributions";
@@ -42,12 +43,7 @@ export interface OutlineHeading {
   title: string;
 }
 
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return "?";
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
-  return `${parts[0]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toUpperCase();
-}
+const initials = (name: string): string => getUserInitials(name);
 
 function localizedRoleName(role: CreditRole, language: string): string {
   const meta = creditRoleMetadata[role];
@@ -210,8 +206,8 @@ export function ManuscriptContributionsOverviewTab({
                     aria-expanded={isExpanded}
                     onClick={() => setExpandedUserId(isExpanded ? null : person.userId)}
                   >
-                    <span className="mc-avatar" aria-hidden="true">
-                      {initials(person.name)}
+                    <span className="mc-avatar overflow-hidden" aria-hidden="true">
+                      <AvatarImage src={person.avatarUrl} fallback={initials(person.name)} />
                     </span>
                     <div className="mc-contributor-main">
                       <div className="mc-contributor-name-row">

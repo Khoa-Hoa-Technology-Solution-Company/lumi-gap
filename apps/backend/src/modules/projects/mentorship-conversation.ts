@@ -27,7 +27,7 @@ export async function invitationVersionIds(db: Db, request: Request, ownerId: st
   return versions.map(row => row.id);
 }
 
-export async function invitationMessagePage(db: Db, request: Request, ownerId: string, input: { before?: string; limit?: number } = {}): Promise<MentorshipConversationPage> {
+export async function invitationMessagePage(db: Db, request: Request, ownerId: string, input: { before?: string; limit?: number; viewerId?: string } = {}): Promise<MentorshipConversationPage> {
   const ids = await invitationVersionIds(db, request, ownerId);
   const where = { projectId: request.projectId, requestId: { in: ids }, authorId: { in: [ownerId, request.mentorUserId] } };
   const cursor = input.before ? await db.mentorshipRequestMessage.findFirst({ where: { ...where, id: input.before }, select: { id: true, createdAt: true } }) : null;
@@ -39,7 +39,7 @@ export async function invitationMessagePage(db: Db, request: Request, ownerId: s
     db.mentorshipRequest.findFirst({ where: { id: { in: ids } }, orderBy: [{ proposalVersion: "desc" }, { createdAt: "desc" }, { id: "desc" }], select: { id: true } }),
     db.user.findMany({ where: { id: { in: [ownerId, request.mentorUserId] } }, select: { id: true, legacyMongoId: true, fullName: true, avatarUrl: true } }),
   ]);
-  const avatarById = await resolveCanonicalAvatarMap(users, { authenticatedViewer: true, db });
+  const avatarById = await resolveCanonicalAvatarMap(users, { viewerId: input.viewerId, authenticatedViewer: true, db });
   const usersById = new Map(users.map(user => [user.id, { ...user, avatarUrl: avatarById.get(user.id) ?? null }]));
   const items: MentorshipRequestMessageItem[] = rows.slice(0, limit).reverse().map(row => {
     const author = usersById.get(row.authorId);
@@ -57,7 +57,7 @@ export async function invitationMessagePage(db: Db, request: Request, ownerId: s
 /** Batch inbox previews. Message text is never projected for ordinary project members. */
 export async function invitationConversationPreviews(db: Db, requestIds: string[], actorId: string) {
   if (!requestIds.length) return new Map<string, { total: number; latest: MentorshipRequestMessageItem }>();
-  const rows = await db.$queryRaw<Array<{ root: string; id: string; requestId: string; authorId: string; legacyAuthorId: string | null; authorName: string; mentorId: string; body: string; createdAt: Date; total: bigint }>>(Prisma.sql`
+  const rows = await db.$queryRaw<Array<{ root: string; id: string; requestId: string; authorId: string; legacyAuthorId: string | null; authorName: string; authorAvatarUrl: string | null; mentorId: string; body: string; createdAt: Date; total: bigint }>>(Prisma.sql`
     WITH RECURSIVE versions AS (
       SELECT r.id AS root, r.id, r.previous_request_id, r.project_id, r.mentor_user_id, p.owner_id
       FROM mentorship_requests r JOIN projects p ON p.id=r.project_id
@@ -68,15 +68,23 @@ export async function invitationConversationPreviews(db: Db, requestIds: string[
       WHERE r.project_id=v.project_id AND r.mentor_user_id=v.mentor_user_id AND r.requested_by IN (v.owner_id,v.mentor_user_id)
     ), messages AS (
       SELECT v.root::text, m.id::text, m.request_id::text AS "requestId", m.author_id::text AS "authorId",
-        u.legacy_mongo_id AS "legacyAuthorId", u.full_name AS "authorName",
+        u.legacy_mongo_id AS "legacyAuthorId", u.full_name AS "authorName", u.avatar_url AS "authorAvatarUrl",
         v.mentor_user_id::text AS "mentorId", m.body, m.created_at AS "createdAt",
         COUNT(*) OVER (PARTITION BY v.root) AS total, ROW_NUMBER() OVER (PARTITION BY v.root ORDER BY m.created_at DESC,m.id DESC) AS position
       FROM versions v JOIN mentorship_request_messages m ON m.request_id=v.id AND m.project_id=v.project_id AND m.author_id IN (v.owner_id,v.mentor_user_id)
       JOIN users u ON u.id=m.author_id
     ) SELECT * FROM messages WHERE position=1`);
-  return new Map(rows.map(row => [row.root, { total: Number(row.total), latest: {
-    id: row.id, requestId: row.requestId,
-    authorId: publicDatabaseId({ id: row.authorId, legacyMongoId: row.legacyAuthorId }), authorName: row.authorName,
-    authorRole: row.authorId === row.mentorId ? "LECTURER" as const : "OWNER" as const, body: row.body, createdAt: row.createdAt.toISOString(),
-  } }]));
+  const avatarById = await resolveCanonicalAvatarMap(
+    rows.map(row => ({ id: row.authorId, legacyMongoId: row.legacyAuthorId, avatarUrl: row.authorAvatarUrl })),
+    { viewerId: actorId, authenticatedViewer: true, db },
+  );
+  return new Map(rows.map(row => {
+    const resolvedAvatar = avatarById.get(row.authorId);
+    return [row.root, { total: Number(row.total), latest: {
+      id: row.id, requestId: row.requestId,
+      authorId: publicDatabaseId({ id: row.authorId, legacyMongoId: row.legacyAuthorId }), authorName: row.authorName,
+      ...(resolvedAvatar ? { authorAvatarUrl: resolvedAvatar } : {}),
+      authorRole: row.authorId === row.mentorId ? "LECTURER" as const : "OWNER" as const, body: row.body, createdAt: row.createdAt.toISOString(),
+    } }];
+  }));
 }

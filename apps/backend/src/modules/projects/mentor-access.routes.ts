@@ -11,6 +11,7 @@ const writes = createRateLimiter("projects:mentor-resource-access", { windowMs: 
 const chatReads = createRateLimiter("projects:mentor-chat-read", { windowMs: 60000, limit: 90, keyGenerator: r => r.user!.sub });
 mentorAccessRouter.use((_r, res, next) => { res.set("Cache-Control", "private, no-store"); next(); });
 mentorAccessRouter.get("/", base, validate(s.mentorAccessPageSchema, "query"), c.workspace);
+mentorAccessRouter.get("/chat-events", base, c.streamChatEvents);
 mentorAccessRouter.get("/catalog", base, validate(s.mentorAccessPageSchema, "query"), c.catalog);
 mentorAccessRouter.get("/tasks", base, validate(s.mentorAccessPageSchema, "query"), c.tasks);
 mentorAccessRouter.get("/progress-metrics", base, validate(s.progressMetricsQuerySchema, "query"), c.progressMetrics);

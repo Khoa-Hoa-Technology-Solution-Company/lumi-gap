@@ -273,6 +273,7 @@ export type ManuscriptContributorAcknowledgementState =
 export interface ManuscriptContributorOverviewItem {
   userId: string;
   name: string;
+  avatarUrl?: string;
   participantKind: "MEMBER" | "MENTOR";
   membershipStatus: "ACTIVE" | "FORMER" | "MENTOR";
   declaredRoles: CreditRole[];

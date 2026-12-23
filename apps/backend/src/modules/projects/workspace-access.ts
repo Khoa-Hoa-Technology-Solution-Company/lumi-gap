@@ -1,3 +1,4 @@
+import { notificationText } from "../notifications/notification-messages.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { isDeepStrictEqual } from "node:util";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
@@ -7,7 +8,6 @@ import { assertActiveProjectAccount, lockProjectAccounts } from "./project-trans
 import { assertProjectActionAllowed } from "./project-workspace.rules.js";
 import { canAccessProjectAsMentor } from "./academic-relationship-access.js";
 import { notificationService } from "../notifications/notification.service.js";
-import { notificationText } from "../notifications/notification-messages.js";
 import type { WorkspaceLink, WorkspacePerson } from "@trend/shared-types";
 import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
 
@@ -17,14 +17,14 @@ export function workspaceId(value: string) {
   if (!id) throw AppError.badRequest("Invalid identifier");
   return id.kind === "uuid" ? { id: id.value } : { legacyMongoId: id.value };
 }
-export async function withWorkspace<T>(projectId: string, actorId: string, options: { write?: boolean; owner?: boolean; mentor?: boolean; mentorScope?: "SHARED_RESOURCES"; accounts?: string[]; timeoutMs?: number }, run: (context: WorkspaceContext) => Promise<T>) {
+export async function withWorkspace<T>(projectId: string, actorId: string, options: { write?: boolean; owner?: boolean; transactional?: boolean; allowArchived?: boolean; mentor?: boolean; mentorScope?: "SHARED_RESOURCES"; accounts?: string[]; timeoutMs?: number }, run: (context: WorkspaceContext) => Promise<T>) {
   const db = getPrisma();
   const [project, actor] = await Promise.all([db.project.findUnique({ where: workspaceId(projectId) }), db.user.findUnique({ where: workspaceId(actorId) })]);
   if (!project || project.deletedAt || !actor) throw AppError.notFound("Project not found");
 
   // Fast lock-free read path: never acquire exclusive FOR UPDATE row locks on projects for read-only GETs,
   // so concurrent tab/widget requests execute in parallel under PostgreSQL MVCC instead of serializing.
-  const isMutation = Boolean(options.write || options.owner || options.accounts?.length);
+  const isMutation = Boolean(options.write || options.owner || options.transactional || options.accounts?.length);
   if (!isMutation) {
     if (!actor.isActive || actor.accountStatus !== "ACTIVE") throw AppError.unauthorized();
     if (!actor.emailVerifiedAt) throw new AppError(403, "EMAIL_VERIFICATION_REQUIRED", "Verify your email before continuing");
@@ -37,7 +37,7 @@ export async function withWorkspace<T>(projectId: string, actorId: string, optio
     if (!role && (!options.mentor || options.mentorScope !== "SHARED_RESOURCES" || !await canAccessProjectAsMentor(project.id, actor.id, tx))) {
       throw AppError.notFound("Mở không gian cố vấn để xem nội dung được chia sẻ");
     }
-    return run({ tx, project, actorId: actor.id, role });
+    return run({ tx, project, actorId: actor.id, role, inTransaction: false });
   }
 
   return db.$transaction(async tx => {
@@ -52,15 +52,42 @@ export async function withWorkspace<T>(projectId: string, actorId: string, optio
     if (live.deletedAt) throw AppError.notFound("Project not found");
     const role = live.ownerId === actor.id ? "OWNER" as const : member?.status === "ACTIVE" ? "MEMBER" as const : null;
     if (role) {
-      assertProjectActionAllowed(role, live.status, options.owner ? "EDIT_SETTINGS" : "CONTRIBUTE");
+      if (!options.allowArchived) {
+        assertProjectActionAllowed(role, live.status, options.owner ? "EDIT_SETTINGS" : "CONTRIBUTE");
+      }
     } else if (!options.mentor || options.mentorScope !== "SHARED_RESOURCES" || !await canAccessProjectAsMentor(live.id, actor.id, tx)) {
       throw AppError.notFound("Mở không gian cố vấn để xem nội dung được chia sẻ");
     }
-    if (options.write && live.status === "ARCHIVED") throw AppError.conflict("Archived projects are read-only");
-    return run({ tx, project: live, actorId: actor.id, role });
+    if (options.write && !options.allowArchived && live.status === "ARCHIVED") throw AppError.conflict("Archived projects are read-only");
+    return run({ tx, project: live, actorId: actor.id, role, inTransaction: true });
   }, { maxWait: 10000, timeout: options.timeoutMs ?? 20000 });
 }
-export type WorkspaceContext = { tx: WorkspaceDb; project: NonNullable<Awaited<ReturnType<WorkspaceDb["project"]["findUnique"]>>>; actorId: string; role: "OWNER" | "MEMBER" | null };
+export type WorkspaceContext = { tx: WorkspaceDb; project: NonNullable<Awaited<ReturnType<WorkspaceDb["project"]["findUnique"]>>>; actorId: string; role: "OWNER" | "MEMBER" | null; inTransaction?: boolean };
+/**
+ * Serializes opportunistic maintenance triggered from read paths behind a non-blocking
+ * per-project advisory lock + project row lock so concurrent GET polls never race or
+ * collide with write transactions (e.g. duplicate P2002 decisions/obligations).
+ */
+export async function withProjectMaintenanceLock(
+  c: WorkspaceContext,
+  run: (locked: WorkspaceContext) => Promise<void>,
+): Promise<void> {
+  if (c.inTransaction) {
+    await run(c);
+    return;
+  }
+  const db = getPrisma();
+  await db.$transaction(async tx => {
+    const [lockRow] = await tx.$queryRaw<Array<{ locked: boolean }>>`
+      SELECT pg_try_advisory_xact_lock(hashtext(${`project-maintenance:${c.project.id}`})) AS locked
+    `;
+    if (!lockRow?.locked) return;
+    await tx.$queryRaw`SELECT id FROM projects WHERE id = ${c.project.id}::uuid FOR UPDATE`;
+    const live = await tx.project.findUnique({ where: { id: c.project.id } });
+    if (!live || live.deletedAt) return;
+    await run({ ...c, tx, project: live, inTransaction: true });
+  }, { maxWait: 5000, timeout: 15000 });
+}
 export function jsonSnapshot(value: unknown): Prisma.InputJsonValue { return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue; }
 export async function workspacePeople(tx: WorkspaceDb, ids: string[], viewerId?: string): Promise<Map<string, WorkspacePerson>> {
   const uniqueIds = [...new Set(ids)];
@@ -129,7 +156,6 @@ export async function workspaceNotify(context: WorkspaceContext, recipients: str
   const ids = new Set(allowed.map(row => row.userId));
   if (recipients.includes(context.project.ownerId)) ids.add(context.project.ownerId);
   ids.delete(context.actorId);
-  if (!ids.size) return;
   const keys = {
     ASSIGNMENT: "workspace.assignment",
     REASSIGNMENT: "workspace.reassignment",
