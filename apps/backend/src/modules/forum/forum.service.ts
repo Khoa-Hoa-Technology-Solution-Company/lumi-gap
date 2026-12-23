@@ -38,7 +38,7 @@ import { structuredEvidenceItems } from "../gaps/structured-evidence.js";
 import { findGapCorpusPaper } from "../gaps/gap-corpus.js";
 import { forumDiscoveryTags, forumDiscoveryTerms, forumRelatedReason, type ForumDiscoveryReason } from "./forum-discovery.js";
 import { env } from "../../config/env.js";
-import { allocateForumSlug, withSlugRetry } from "./forum-slugs.js";
+import { allocateForumSlug, FORUM_WRITE_TX_OPTIONS, withSlugRetry } from "./forum-slugs.js";
 import { hideCommentInTx, hidePostInTx, latestDate, wasAutoHidden } from "./forum-hide.js";
 import { forumModerationService, withoutReportsOnOwnContent } from "./forum-moderation.service.js";
 import { assertForumPinCapacity } from "./forum-locks.js";
@@ -1470,7 +1470,7 @@ export const forumService = {
       if (references !== undefined) { await tx.forumReference.deleteMany({ where: { postId: post.id } }); if (references.length) await tx.forumReference.createMany({ data: references.map((reference) => ({ ...reference, postId: post.id, createdById: post.authorId })) }); }
       await refreshPostTopics(tx, post.id, topicContext);
       return result;
-    });
+    }, FORUM_WRITE_TX_OPTIONS);
     return (await presentPosts([updated], userId))[0];
   },
 

@@ -110,6 +110,11 @@ export async function tryLoadTopicContext(): Promise<TopicContext | null> {
   }
 }
 
+/**
+ * Runs inside the create/edit transaction, so it must stay on indexes: the linked papers are collected first and joined
+ * to paper_keywords by paper_id. An `OR paper_id IN (subquery)` filter there scans the whole table (millions of rows,
+ * several seconds) for every post and expires the transaction.
+ */
 async function loadPostRows(db: Db, ids: readonly string[]): Promise<PostRow[]> {
   if (ids.length === 0) return [];
   return db.$queryRaw<PostRow[]>(Prisma.sql`
@@ -117,9 +122,12 @@ async function loadPostRows(db: Db, ids: readonly string[]): Promise<PostRow[]> 
       p."topic_keys", p."derived_topic_keys", p."derived_topic_weights", p."updated_at"::text AS updated_at_text,
       COALESCE(ARRAY(
         SELECT DISTINCT COALESCE(k."keyword_name", pk."keyword_name")
-        FROM "paper_keywords" pk LEFT JOIN "keywords" k ON k."id" = pk."keyword_id"
-        WHERE pk."paper_id" = p."linked_paper_id"
-           OR pk."paper_id" IN (SELECT fpp."paper_id" FROM "forum_post_papers" fpp WHERE fpp."post_id" = p."id")
+        FROM (
+          SELECT p."linked_paper_id" AS paper_id WHERE p."linked_paper_id" IS NOT NULL
+          UNION SELECT fpp."paper_id" FROM "forum_post_papers" fpp WHERE fpp."post_id" = p."id"
+        ) linked
+        JOIN "paper_keywords" pk ON pk."paper_id" = linked.paper_id
+        LEFT JOIN "keywords" k ON k."id" = pk."keyword_id"
       ), '{}') AS paper_keywords
     FROM "forum_posts" p WHERE p."id" = ANY(${ids as string[]}::uuid[])`);
 }

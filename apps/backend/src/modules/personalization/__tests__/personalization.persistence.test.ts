@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { Prisma } from "../../../generated/prisma/client.js";
 import { getPrisma } from "../../../infrastructure/database/prisma.js";
 import { AppError } from "../../../common/exceptions/app-error.js";
 import { forumService } from "../../forum/forum.service.js";
@@ -109,6 +110,40 @@ describe.sequential("personalization persistence", () => {
     const stored = await prisma.forumPost.findUniqueOrThrow({ where: { id: row.id }, select: { topicKeys: true, derivedTopicKeys: true, derivedTopicWeights: true } });
     expect(stored.derivedTopicKeys).toEqual([TOPIC]);
     expect(stored.derivedTopicWeights.map((value) => Math.round(value * 10) / 10)).toEqual([0.6]);
+  });
+
+  it("reads keywords of papers attached through forum_post_papers as well as linked_paper_id", async () => {
+    const prisma = getPrisma();
+    const paper = await prisma.paper.create({ data: { title: `Persistence attached paper ${marker}`, publicationYear: 2026, primaryProvider: "user", dataStatus: "active" } });
+    paperIds.push(paper.id);
+    await prisma.paperKeyword.create({ data: { paperId: paper.id, keywordId: null, keywordName: TOPIC, position: 0 } });
+    const row = await makePost("attachedPaper", { lastActivityAt: new Date() });
+    await prisma.forumPostPaper.create({ data: { postId: row.id, paperId: paper.id, position: 0 } });
+    await refreshPostTopics(prisma, row.id, await loadTopicContext({ fresh: true }));
+    const stored = await prisma.forumPost.findUniqueOrThrow({ where: { id: row.id }, select: { derivedTopicKeys: true } });
+    expect(stored.derivedTopicKeys).toEqual([TOPIC]);
+  });
+
+  // This query runs inside the create/edit transaction. Scanning paper_keywords (millions of rows in production) took
+  // longer than the transaction timeout, so scheduled AI posts and user posts failed.
+  it("looks paper_keywords up by paper_id, never by scanning the whole table, when a post is saved", async () => {
+    let query: Prisma.Sql | undefined;
+    const spy = { $queryRaw: async (sql: Prisma.Sql) => { query = sql; return []; } };
+    await refreshPostTopics(spy as never, posts.match!, await loadTopicContext());
+    expect(query).toBeDefined();
+    type PlanNode = { "Relation Name"?: string; "Index Cond"?: string; "Recheck Cond"?: string; Plans?: PlanNode[] };
+    const rows = await getPrisma().$transaction(async (tx) => {
+      // The test tables are tiny, where scanning is a fair choice: leave the planner only the index lookup, if the query allows one.
+      await tx.$executeRaw`SET LOCAL enable_seqscan = off`;
+      await tx.$executeRaw`SET LOCAL enable_hashjoin = off`;
+      await tx.$executeRaw`SET LOCAL enable_mergejoin = off`;
+      return tx.$queryRaw<Array<{ "QUERY PLAN": Array<{ Plan: PlanNode }> }>>(Prisma.sql`EXPLAIN (FORMAT JSON) ${query!}`);
+    });
+    const nodes = (node: PlanNode): PlanNode[] => [node, ...(node.Plans ?? []).flatMap(nodes)];
+    const reads = nodes(rows[0]!["QUERY PLAN"][0]!.Plan).filter((node) => node["Relation Name"] === "paper_keywords");
+    expect(reads).toHaveLength(1);
+    // A full scan (sequential or over the whole index) has a Filter but no index condition.
+    expect(reads[0]!["Index Cond"] ?? reads[0]!["Recheck Cond"] ?? "").toContain("paper_id");
   });
 
   it("25. following writes user_topic_follows and leaves users.research_interests byte-identical", async () => {
