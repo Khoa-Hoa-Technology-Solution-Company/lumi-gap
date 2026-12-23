@@ -20,11 +20,14 @@ export async function allocateForumSlug(tx: Prisma.TransactionClient, title: str
   throw AppError.conflict("Too many discussions share this title. Choose a more specific title.");
 }
 
+/** Writing a post also updates tags, topics and counters under row locks: Prisma's 5 s default is too tight on a busy server. */
+export const FORUM_WRITE_TX_OPTIONS = { maxWait: 10_000, timeout: 15_000 } as const;
+
 export async function withSlugRetry<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
   // Retry the whole transaction, not just insert: references and community counts
   // must commit exactly once on concurrent same-title submissions.
   for (let attempt = 0; ; attempt++) {
-    try { return await getPrisma().$transaction(work); }
+    try { return await getPrisma().$transaction(work, FORUM_WRITE_TX_OPTIONS); }
     catch (error) { if ((error as { code?: string }).code !== "P2002" || attempt >= 3) throw error; }
   }
 }
