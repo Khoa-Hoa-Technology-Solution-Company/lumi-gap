@@ -37,6 +37,7 @@ const SNAPSHOT_ID = "33333333-3333-4333-8333-333333333333";
 const REPORT_ID = "44444444-4444-4444-8444-444444444444";
 const ALICE_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const BOB_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const BOB_LEGACY_ID = "650000000000000000000002";
 const CAROL_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const FILE_MAIN_ID = "55555555-5555-4555-8555-555555555555";
 const FILE_METHOD_ID = "66666666-6666-4666-8666-666666666666";
@@ -92,6 +93,12 @@ describe("manuscriptWritingService.contributionDraft (Phase 1 integrity fixes)",
       projectMember: {
         findMany: vi.fn().mockResolvedValue([{ userId: ALICE_ID }, { userId: BOB_ID }]),
       },
+      user: {
+        findMany: vi.fn().mockResolvedValue([
+          { id: ALICE_ID, legacyMongoId: null },
+          { id: BOB_ID, legacyMongoId: BOB_LEGACY_ID },
+        ]),
+      },
       projectContributionProposal: {
         findFirst: vi.fn().mockResolvedValue(overrides?.sameReportDraft ?? null),
         findMany: vi.fn().mockResolvedValue(overrides?.existingDrafts ?? []),
@@ -122,14 +129,14 @@ describe("manuscriptWritingService.contributionDraft (Phase 1 integrity fixes)",
     ]);
   });
 
-  it("uses explicitly reviewed CRediT roles when supplied by the user", async () => {
+  it("uses explicitly reviewed CRediT roles and resolves legacy participant IDs", async () => {
     setupWritingTx();
     workContributionsSave.mockResolvedValue({ id: "draft-2", status: "DRAFT" });
 
     await manuscriptWritingService.contributionDraft(PROJECT_ID, ALICE_ID, MANUSCRIPT_ID, REPORT_ID, {
       participants: [
         { userId: ALICE_ID, roles: ["WRITING_REVIEW_EDITING", "METHODOLOGY"] },
-        { userId: BOB_ID, roles: ["FORMAL_ANALYSIS"] },
+        { userId: BOB_LEGACY_ID, roles: ["FORMAL_ANALYSIS"] },
       ],
     });
 
