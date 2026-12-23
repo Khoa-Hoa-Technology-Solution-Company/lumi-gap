@@ -412,8 +412,8 @@ export function VerifyEmailPage() {
   };
 
   const handleSignOut = () => {
-    logout.mutate(undefined, {
-      onSettled: () => navigate("/login", { replace: true }),
+    void logout.mutateAsync().catch(() => undefined).finally(() => {
+      navigate("/login", { replace: true });
     });
   };
 

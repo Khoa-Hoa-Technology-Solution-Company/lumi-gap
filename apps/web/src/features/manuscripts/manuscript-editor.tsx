@@ -4,9 +4,10 @@ import { useLatest } from "@/hooks/use-latest";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { EditorView } from "@codemirror/view";
-import { ArrowLeft, Send, Plus, Upload, Download, History, BookOpen, MessageSquare, ChevronRight, Trash2, Pencil, PanelLeft, PanelRight, MoreHorizontal, X, FileText, Maximize2, Columns3, Search, Sparkles, Github, Users } from "lucide-react";
+import { ArrowLeft, Plus, Upload, Download, History, BookOpen, MessageSquare, ChevronRight, Trash2, Pencil, PanelLeft, PanelRight, MoreHorizontal, X, FileText, FileWarning, Maximize2, Columns3, Search, Sparkles, Github, Users, RefreshCw, ShieldAlert } from "lucide-react";
 import type { ManuscriptFile, ManuscriptSyncState, SnapshotFile, ManuscriptEngine, ManuscriptAiResult, ManuscriptResearchSourceEvidence } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { getUserInitials } from "@/components/ui/user-avatar";
 import { Input } from "@/components/ui/input";
 import { PageSkeleton } from "@/components/loading";
@@ -29,6 +30,7 @@ import { useGithubDialogOpen } from "./github-connection";
 import { ManuscriptFeedbackLink } from "./manuscript-feedback-link";
 import { MentorManuscriptDialog } from "@/features/submissions/components/mentor-manuscript-dialog";
 import { projectSubmissionPath } from "@/features/submissions/project-submission-path";
+import { mentorWorkspaceDestination } from "@/features/projects/utils/mentor-workspace-navigation";
 import { ManuscriptCommentThread } from "./manuscript-comment-thread";
 import { ManuscriptPdf, latexErrors } from "./manuscript-pdf";
 import { selectRepairWindow } from "./latex-repair-diff";
@@ -38,7 +40,6 @@ import { ManuscriptSourceToolbar } from "./manuscript-source-toolbar";
 import { ManuscriptCitationPicker, detectBibliographySetup, extractCitedKeysFromTex, extractKeysFromBib, resolveReferenceCitationPolicy } from "./manuscript-citation-picker";
 import { structureAt } from "./latex-structures";
 import type { StructureDraft } from "./manuscript-structure-dialog";
-import { ManuscriptAttributionDialog } from "./components/manuscript-attribution-dialog";
 import { latexOutline, sourceLanguage } from "./latex-tools";
 import { ManuscriptAi } from "./manuscript-ai";
 import { ManuscriptResearchSources } from "./manuscript-research-sources";
@@ -69,7 +70,7 @@ export function ManuscriptEditorPage() {
 function ManuscriptWorkspace() {
   const { projectId = "", id = "" } = useParams(), navigate = useNavigate(), [searchParams] = useSearchParams();
   const snapshotId = searchParams.get("snapshot") ?? undefined;
-  const { t, language } = useI18n(), client = useQueryClient(), userId = useAuthStore(s => s.user?.id ?? "");
+  const { t, language } = useI18n(), client = useQueryClient(), userId = useAuthStore(s => s.user?.id ?? ""), academicRole = useAuthStore(s => s.user?.academicRole);
   const key = ["manuscript", userId, projectId, id];
   const detail = useQuery({ queryKey: key, queryFn: () => manuscriptsApi.detail(projectId, id), enabled: !snapshotId, refetchInterval: 15000 });
   const snapshot = useQuery({ queryKey: [...key, "snapshot", snapshotId], queryFn: () => manuscriptsApi.viewSnapshot(projectId, id, snapshotId!), enabled: Boolean(snapshotId) });
@@ -102,8 +103,7 @@ function ManuscriptWorkspace() {
   const [filesOpen, setFilesOpen] = useState(true), [asideOpen, setAsideOpen] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
   const [mentorSendOpen, setMentorSendOpen] = useState(false);
-  const [reviewSnapshot, setReviewSnapshot] = useState<{ id: string; sourceVersion: number; label: string }>();
-  const reviewLabel = language === "vi" ? "Gửi phản biện độc lập" : "Request independent review";
+  const [exportWarnOpen, setExportWarnOpen] = useState(false);
   const [mentorFocusSection, setMentorFocusSection] = useState<{ filePath: string; fromLine: number }>();
   const [citationPickerOpen, setCitationPickerOpen] = useState(false);
   const [selectedAiEvidence, setSelectedAiEvidence] = useState<ManuscriptResearchSourceEvidence[]>([]);
@@ -227,6 +227,18 @@ function ManuscriptWorkspace() {
     if (!canExportSource) return;
     return run(async () => { if (!snapshotId) await flush(); saveDownload(await manuscriptsApi.export(projectId, id, snapshotId), "manuscript-source.zip"); });
   };
+  const unverifiedTeamExport = Boolean(
+    compilations.data?.exportIntegrity?.requiresAuthorshipVerification
+    && !compilations.data.exportIntegrity.authorshipVerified,
+  );
+  const requestExportSource = () => {
+    if (!canExportSource) return;
+    if (unverifiedTeamExport) {
+      setExportWarnOpen(true);
+      return;
+    }
+    void exportSource();
+  };
   const localRecovery = () => { if (provider) saveDownload(new Blob([provider.text.toString()], { type: "text/plain;charset=utf-8" }), selected?.path.split("/").pop() ?? "unsaved-source.tex"); };
   const openSide = (side: Aside) => { setAside(side); setAsideOpen(true); setPane("preview"); };
   useEffect(() => {
@@ -283,19 +295,6 @@ function ManuscriptWorkspace() {
     await flush();
     const minimumSequences = Object.fromEntries([...providers.current].map(([file, source]) => [file, source.getSnapshot().sequence]));
     return manuscriptsApi.snapshot(projectId, id, { label, clientKey: crypto.randomUUID(), minimumSequences, reuseUnchanged: true });
-  };
-  const requestIndependentReview = async () => {
-    if (visualRef.current || visualDirty) {
-      setError(t("Finish any visual edits and switch to Source before preparing a review version."));
-      return;
-    }
-    await run(async () => {
-      const label = language === "vi" ? "Bản gửi phản biện độc lập" : "Independent review snapshot";
-      const saved = await prepareReviewSnapshot(label);
-      const history = await versions.refetch();
-      const version = history.data?.find(item => item.id === saved.id);
-      setReviewSnapshot({ ...saved, label: version?.label ?? label });
-    });
   };
   const createSnapshot = () => run(async () => { await flush(); const minimumSequences = Object.fromEntries([...providers.current.entries()].map(([file, p]) => [file, p.getSnapshot().sequence])); await manuscriptsApi.snapshot(projectId, id, { label: label.trim(), clientKey: snapshotKey, minimumSequences }); setLabel(""); setSnapshotKey(crypto.randomUUID()); await versions.refetch(); });
   const compile = () => run(async () => {
@@ -356,7 +355,55 @@ function ManuscriptWorkspace() {
     });
   };
   if ((snapshotId ? snapshot.isLoading : detail.isLoading)) return <PageSkeleton variant="manuscript-editor" label={t("loading.manuscriptEditor")} />;
-  if (!title) return <section className="writing-notice"><h1>{t("Manuscript unavailable")}</h1><p>{t("This manuscript or version is unavailable, or your access has ended.")}</p>{(snapshotId ? snapshot.error : detail.error) ? <Button size="sm" variant="outline" disabled={snapshotId ? snapshot.isFetching : detail.isFetching} onClick={() => void (snapshotId ? snapshot.refetch() : detail.refetch())}>{t("Try again")}</Button> : null}<Link to={`/projects/${projectId}?tab=manuscripts`}>{t("Back to project")}</Link></section>;
+  if (!title) {
+    const loadError = Boolean(snapshotId ? snapshot.error : detail.error);
+    const retrying = snapshotId ? snapshot.isFetching : detail.isFetching;
+    return (
+      <main
+        className="flex min-h-screen w-full items-center justify-center bg-background px-4 py-12"
+        data-no-i18n
+      >
+        <section
+          role="alert"
+          className="w-full max-w-[440px] rounded-xl border border-border bg-card p-6 text-center shadow-sm sm:p-7"
+        >
+          <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-lg border border-border/80 bg-muted/50 text-muted-foreground">
+            <FileWarning className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+          </div>
+          <h1 className="text-[18px] font-semibold leading-snug tracking-[-0.015em] text-foreground">
+            {t("Manuscript unavailable")}
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            {t("This manuscript or version is unavailable, or your access has ended.")}
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+            <Button asChild size="sm" className="h-9 gap-1.5 px-4">
+              <Link to={academicRole === "LECTURER" ? mentorWorkspaceDestination(`/projects/${projectId}?tab=overview`) : `/projects/${projectId}?tab=manuscripts`}>
+                <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{t("Back to project")}</span>
+              </Link>
+            </Button>
+            {loadError ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-9 gap-1.5 px-4"
+                disabled={retrying}
+                onClick={() => void (snapshotId ? snapshot.refetch() : detail.refetch())}
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 shrink-0 ${retrying ? "animate-spin" : ""}`}
+                  aria-hidden="true"
+                />
+                {t("Try again")}
+              </Button>
+            ) : null}
+          </div>
+        </section>
+      </main>
+    );
+  }
   const online = provider
     ? (() => {
       const unique = new Map<string, { clientId: number; user: { id: string; name: string; color: string } }>();
@@ -559,10 +606,52 @@ function ManuscriptWorkspace() {
         onChanged={() => { void detail.refetch(); void versions.refetch(); }}
       />
     ) : null}
-    {reviewSnapshot && <ManuscriptAttributionDialog projectId={projectId} manuscriptId={id} snapshotId={reviewSnapshot.id}
-      snapshotLabel={reviewSnapshot.label} sourceVersion={reviewSnapshot.sourceVersion} canWrite={canWrite}
-      onDismissReview={() => setReviewSnapshot(undefined)} />}
     {canSendMentorFeedback ? <MentorManuscriptDialog open={mentorSendOpen} onOpenChange={setMentorSendOpen} projectId={projectId} manuscriptId={id} initialSection={mentorFocusSection} prepareSnapshot={() => prepareReviewSnapshot(t("Mentor feedback snapshot"))} onSent={result => { setMentorSendOpen(false); navigate(projectSubmissionPath(projectId, result.submissionId)); }} /> : null}
+    <Dialog open={exportWarnOpen} onOpenChange={setExportWarnOpen}>
+      <DialogContent className="sm:max-w-[520px]" data-no-i18n>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-base">
+            <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            <span>{t("Authorship is not verified yet")}</span>
+          </DialogTitle>
+          <DialogDescription className="pt-1 text-sm leading-relaxed">
+            {t("This is a multi-member project ({{count}} members). Co-author attribution has not been confirmed yet.", {
+              count: compilations.data?.exportIntegrity?.teamSize ?? 2,
+            })}
+          </DialogDescription>
+        </DialogHeader>
+        <ul className="space-y-2 rounded-lg border border-border bg-muted/40 px-3.5 py-3 text-xs leading-relaxed text-muted-foreground">
+          <li>• {t("Exporting raw LaTeX source (.zip) now will be recorded in the project audit ledger and teammates will be notified.")}</li>
+          <li>• {t("Complete authorship confirmation in the Research Integrity Center to unlock clean submission PDFs and SHA-256 verification.")}</li>
+        </ul>
+        <DialogFooter className="flex-wrap gap-2 sm:justify-end">
+          <Button type="button" size="sm" variant="ghost" onClick={() => setExportWarnOpen(false)}>
+            {t("Cancel")}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => {
+              setExportWarnOpen(false);
+              void exportSource();
+            }}
+          >
+            <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+            {t("Export source anyway (.zip)")}
+          </Button>
+          <Button asChild size="sm">
+            <Link
+              to={`/projects/${projectId}/manuscripts/${id}/integrity${snapshotId ? `?snapshot=${encodeURIComponent(snapshotId)}` : compilations.data?.successful?.snapshotId ? `?snapshot=${encodeURIComponent(compilations.data.successful.snapshotId)}&panel=authors` : ""}`}
+              onClick={() => setExportWarnOpen(false)}
+            >
+              {t("Verify authorship")}
+            </Link>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
     {structure ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><StructureDialog draft={structure} onClose={() => setStructure(undefined)} onApply={(target, text) => applyWritingSuggestion(target, text, "replace", undefined, [], true)} /></Suspense> : null}
     <nav className="writing-breadcrumbs" aria-label={t("Manuscript navigation")}><Link to={`/projects/${projectId}`}>{t("Project")}</Link><ChevronRight aria-hidden="true" /><Link to={`/projects/${projectId}?tab=manuscripts`}>{t("Manuscripts")}</Link><ChevronRight aria-hidden="true" /><span>{title}</span></nav>
     <header className="writing-toolbar"><div className="writing-title"><Link aria-label={t("Back to project")} to={`/projects/${projectId}?tab=manuscripts`}><ArrowLeft className="h-4 w-4" /></Link><div><h1 title={title}>{title}</h1><span className="writing-draft-label">{snapshotId ? `${t("Immutable version")} · ${snapshot.data?.label ? formatSnapshotLabel(snapshot.data.label, language).displayTitle : ""}` : t("Working draft")}</span></div></div>
@@ -599,17 +688,11 @@ function ManuscriptWorkspace() {
           <DropdownMenuItem onSelect={() => { setAsideOpen(open => !open); setPane(asideOpen ? "editor" : "preview"); }}>{t("Toggle information panel")}</DropdownMenuItem>
         </DropdownMenuContent></DropdownMenu>
         <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant="ghost" aria-label={t("Manuscript actions")} title={t("Manuscript actions")}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end" data-no-i18n>
-          <DropdownMenuItem onSelect={() => void exportSource()} disabled={busy || !canExportSource} title={!canExportSource ? exportRestrictedHint : undefined}><Download /><span>{t("Export source")}</span>{!canExportSource ? <span className="ml-auto pl-3 text-[11px] text-muted-foreground">{exportOwnerOnlyTag}</span> : null}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => requestExportSource()} disabled={busy || !canExportSource} title={!canExportSource ? exportRestrictedHint : undefined}><Download /><span>{t("Export source")}</span>{!canExportSource ? <span className="ml-auto pl-3 text-[11px] text-muted-foreground">{exportOwnerOnlyTag}</span> : null}</DropdownMenuItem>
           {selected?.kind === "TEXT" && !snapshotId ? <DropdownMenuItem disabled={busy || !canExportSource} title={!canExportSource ? exportRestrictedHint : undefined} onSelect={() => { if (!canExportSource) return; void run(async () => { await flush(); saveDownload(await manuscriptsApi.downloadAsset(projectId, id, selected.id), selected.path.split("/").pop()!); }); }}><Download /><span>{t("Download file")}</span>{!canExportSource ? <span className="ml-auto pl-3 text-[11px] text-muted-foreground">{exportOwnerOnlyTag}</span> : null}</DropdownMenuItem> : null}
           <DropdownMenuItem onSelect={() => openSide("references")} disabled={Boolean(snapshotId)}><BookOpen />{t("Research context")}</DropdownMenuItem>
           {!snapshotId && <DropdownMenuItem onSelect={() => openSide("writing")}><Users />{t("Manuscript contributions")}</DropdownMenuItem>}
           <DropdownMenuSeparator />
-          {!snapshotId && canWrite && detail.data?.canRequestIndependentReview ? (
-            <DropdownMenuItem disabled={busy} onSelect={() => void requestIndependentReview()}>
-              <Send />
-              <span>{reviewLabel}</span>
-            </DropdownMenuItem>
-          ) : null}
           <DropdownMenuItem asChild><Link to={`/projects/${projectId}/manuscripts/${id}/integrity${snapshotId ? `?snapshot=${snapshotId}` : ""}`}>{t("Research Integrity Center")}</Link></DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => { setFilesOpen(false); setAsideOpen(false); setPane("editor"); }}><Maximize2 />{t("Focus on writing")}</DropdownMenuItem>
@@ -680,7 +763,7 @@ function ManuscriptWorkspace() {
           </p>}
         </section>} aside={
           <aside id="writing-aside" className="writing-aside" aria-label={t("Context panel")}><header><label className="sr-only" htmlFor="writing-context-panel">{t("Context panel")}</label><select id="writing-context-panel" value={aside} onChange={e => openSide(e.target.value as Aside)}><option value="preview">{t("PDF preview")}</option>{!snapshotId && canWrite ? <option value="ai">{t("AI Assistant")}</option> : null}{!snapshotId ? <option value="references">{t("Research context")}</option> : null}{snapshotId ? <option value="comments">{t("Comments")}</option> : null}{!snapshotId ? <><option value="versions">{t("Version history")}</option><option value="writing">{t("Manuscript contributions")}</option></> : null}</select><button className="writing-collapse-aside" aria-label={t("Hide information panel")} onClick={() => { setAsideOpen(false); setPane("editor"); }}><X className="h-4 w-4" /></button></header>
-            {aside === "preview" ? <div className="writing-preview-tabpanel" id="writing-preview-tabpanel">{compilations.error ? <div role="alert" className="writing-notice"><p>{t("Could not load the PDF. Check your access and try again.")}</p><Button size="sm" variant="outline" onClick={() => void compilations.refetch()}>{t("Try again")}</Button></div> : <ManuscriptPdf sourceTarget={pdfSourceTarget} projectId={projectId} id={id} userId={userId} state={compilations.data} sourceVersion={snapshot.data?.sourceVersion ?? detail.data?.version} pending={pendingAny} available={canWrite && Boolean(detail.data?.compiler.available)} compilerReason={detail.data?.compiler.reason} compiling={compiling} onCompile={() => void compile()} onExportSource={!snapshotId && canExportSource ? () => void exportSource() : undefined} onRepair={canWrite && !snapshotId ? requestRepair : undefined} onSource={(path, line) => { const target = files.find(file => file.path === path); if (target) void navigateSource(target.id, line); }} />}</div> : null}
+            {aside === "preview" ? <div className="writing-preview-tabpanel" id="writing-preview-tabpanel">{compilations.error ? <div role="alert" className="writing-notice"><p>{t("Could not load the PDF. Check your access and try again.")}</p><Button size="sm" variant="outline" onClick={() => void compilations.refetch()}>{t("Try again")}</Button></div> : <ManuscriptPdf sourceTarget={pdfSourceTarget} projectId={projectId} id={id} userId={userId} state={compilations.data} sourceVersion={snapshot.data?.sourceVersion ?? detail.data?.version} pending={pendingAny} available={canWrite && Boolean(detail.data?.compiler.available)} compilerReason={detail.data?.compiler.reason} compiling={compiling} onCompile={() => void compile()} onExportSource={!snapshotId && canExportSource ? () => requestExportSource() : undefined} onRepair={canWrite && !snapshotId ? requestRepair : undefined} onSource={(path, line) => { const target = files.find(file => file.path === path); if (target) void navigateSource(target.id, line); }} />}</div> : null}
             {!snapshotId && canWrite ? <div className="writing-ai-scroll" hidden={aside !== "ai"}>
               <ManuscriptAi
                 key={`${projectId}:${id}:${userId}`}

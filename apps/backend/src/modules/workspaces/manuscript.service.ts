@@ -9,6 +9,7 @@ import { assertCanExportProjectSource, researchLedgerService } from "../audit/re
 import { assertVerifiedAttributionForPublish } from "./manuscript-attribution.service.js";
 import { loadManuscriptGovernanceMap } from "./manuscript-governance.js";
 import { assertIntegrityForSubmission, checkIndependentReviewIntegrity } from "./manuscript-integrity.service.js";
+import { evaluateManuscriptExportIntegrity, notifyUnverifiedSourceExport, stampUnverifiedDraftPdf } from "./manuscript-export-integrity.js";
 import type { CreateManuscript, ManuscriptSummary, ManuscriptDetail, ManuscriptFile, ManuscriptManifest, ManuscriptSnapshot, ManuscriptContext, ManuscriptComment, ManuscriptFeedbackSummary } from "@trend/shared-types";
 import { Prisma } from "../../generated/prisma/client.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
@@ -648,7 +649,12 @@ export const manuscriptService = {
       const manifest = row.manifest as unknown as ManuscriptManifest;
       const assets = await tx.manuscriptSnapshotAsset.findMany({ where: { snapshotId } });
       const zip = exportZip(manifest, new Map(assets.map(a => [a.fileId, a.data])), { snapshotId, sourceVersion: row.sourceVersion, checksum: row.checksum });
-      await researchLedgerService.record({ tx, projectId, actorId, eventType: "MANUSCRIPT_SOURCE_EXPORTED", resourceKind: "MANUSCRIPT_SNAPSHOT", resourceId: snapshotId, currentVersionRef: String(row.sourceVersion), checksumSha256: hashBytes(zip), visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { manuscriptId: id, snapshotId, byteSize: zip.length } });
+      const integrity = await evaluateManuscriptExportIntegrity(tx, projectId, id, snapshotId, row.sourceVersion, actorId);
+      const unverifiedTeamExport = integrity.requiresAuthorshipVerification && !integrity.authorshipVerified;
+      await researchLedgerService.record({ tx, projectId, actorId, eventType: "MANUSCRIPT_SOURCE_EXPORTED", resourceKind: "MANUSCRIPT_SNAPSHOT", resourceId: snapshotId, currentVersionRef: String(row.sourceVersion), checksumSha256: hashBytes(zip), visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { manuscriptId: id, snapshotId, byteSize: zip.length, authorshipVerified: integrity.authorshipVerified, unverifiedTeamExport } });
+      if (unverifiedTeamExport) {
+        await notifyUnverifiedSourceExport(tx, projectId, id, manifest.title || "Manuscript", actorId, row.sourceVersion, snapshotId);
+      }
       return zip;
     });
     return withWorkspace(projectId, actorId, {}, async context => {
@@ -656,7 +662,21 @@ export const manuscriptService = {
       const draft = await manuscript(context, id);
       const { manifest, assets } = await currentSource(context, draft);
       const zip = exportZip(manifest, assets, { sourceVersion: draft.version });
-      await researchLedgerService.record({ tx: context.tx, projectId: context.project.id, actorId: context.actorId, eventType: "MANUSCRIPT_SOURCE_EXPORTED", resourceKind: "MANUSCRIPT", resourceId: id, currentVersionRef: String(draft.version), checksumSha256: hashBytes(zip), visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { manuscriptId: id, byteSize: zip.length } });
+      const currentSnapshot = typeof context.tx.manuscriptSnapshot?.findFirst === "function"
+        ? await context.tx.manuscriptSnapshot.findFirst({
+            where: { workspaceId: id, projectId: context.project.id, sourceVersion: draft.version },
+            orderBy: { createdAt: "desc" },
+            select: { id: true },
+          })
+        : null;
+      const integrity = await evaluateManuscriptExportIntegrity(
+        context.tx, context.project.id, id, currentSnapshot?.id ?? null, draft.version, context.actorId,
+      );
+      const unverifiedTeamExport = integrity.requiresAuthorshipVerification && !integrity.authorshipVerified;
+      await researchLedgerService.record({ tx: context.tx, projectId: context.project.id, actorId: context.actorId, eventType: "MANUSCRIPT_SOURCE_EXPORTED", resourceKind: "MANUSCRIPT", resourceId: id, currentVersionRef: String(draft.version), checksumSha256: hashBytes(zip), visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { manuscriptId: id, byteSize: zip.length, authorshipVerified: integrity.authorshipVerified, unverifiedTeamExport } });
+      if (unverifiedTeamExport) {
+        await notifyUnverifiedSourceExport(context.tx, context.project.id, id, draft.name, context.actorId, draft.version, currentSnapshot?.id);
+      }
       return zip;
     });
   },
@@ -1022,7 +1042,11 @@ export const manuscriptService = {
       const latest = await tx.manuscriptCompilation.findFirst({ where: scope, orderBy: { createdAt: "desc" }, select: compilationSelect });
       const successful = await tx.manuscriptCompilation.findFirst({ where: { ...scope, status: "SUCCESS" }, orderBy: { createdAt: "desc" }, select: compilationSelect });
       const dto = (row: typeof latest) => row ? compilationDto(row, snapshots.find(s => s.id === row.snapshotId)!.sourceVersion) : null;
-      return { latest: dto(latest), successful: dto(successful) };
+      const successfulDto = dto(successful);
+      const exportIntegrity = successfulDto
+        ? await evaluateManuscriptExportIntegrity(tx, resolvedProjectId, id, successfulDto.snapshotId, successfulDto.sourceVersion, actorId, successfulDto.checksum)
+        : null;
+      return { latest: dto(latest), successful: successfulDto, exportIntegrity };
     };
     const state = snapshotId ? await withSnapshot(projectId, actorId, id, snapshotId, (tx, row) => read(tx, row.projectId)) : await withWorkspace(projectId, actorId, {}, async context => { await manuscript(context, id); return read(context.tx, context.project.id); });
     // Repair the small commit/enqueue gap if the API process stopped after saving a queued job.
@@ -1035,8 +1059,56 @@ export const manuscriptService = {
     return withSnapshot(projectId, actorId, id, job.snapshotId, async tx => {
       const output = await tx.manuscriptCompilation.findFirst({ where: { id: compilationId, status: "SUCCESS" }, select: { pdfData: true } });
       if (!output?.pdfData) throw AppError.notFound("PDF not found");
-      await researchLedgerService.record({ tx, projectId, actorId, eventType: "MANUSCRIPT_PDF_DOWNLOADED", resourceKind: "MANUSCRIPT_COMPILATION", resourceId: compilationId, checksumSha256: hashBytes(output.pdfData), visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { manuscriptId: id, snapshotId: job.snapshotId, byteSize: output.pdfData.length } });
+      await researchLedgerService.record({ tx, projectId, actorId, eventType: "MANUSCRIPT_PDF_DOWNLOADED", resourceKind: "MANUSCRIPT_COMPILATION", resourceId: compilationId, checksumSha256: hashBytes(output.pdfData), visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { manuscriptId: id, snapshotId: job.snapshotId, byteSize: output.pdfData.length, mode: "preview" } });
       return output.pdfData;
+    });
+  },
+  async compilationPdfDownload(projectId: string, actorId: string, id: string, compilationId: string) {
+    const job = await getPrisma().manuscriptCompilation.findUnique({ where: { id: compilationId }, select: { snapshotId: true } });
+    if (!job) throw AppError.notFound("PDF not found");
+    return withSnapshot(projectId, actorId, id, job.snapshotId, async (tx, snapshot, grant) => {
+      const output = await tx.manuscriptCompilation.findFirst({ where: { id: compilationId, status: "SUCCESS" }, select: { pdfData: true, checksum: true } });
+      if (!output?.pdfData) throw AppError.notFound("PDF not found");
+      const cleanSha256 = output.checksum ?? hashBytes(output.pdfData);
+      const integrity = grant.reviewer
+        ? { teamSize: 1, requiresAuthorshipVerification: false, authorshipVerified: true, checkId: null, snapshotId: job.snapshotId, sourceVersion: snapshot.sourceVersion, pdfSha256: cleanSha256, blockingReason: null }
+        : await evaluateManuscriptExportIntegrity(tx, projectId, id, job.snapshotId, snapshot.sourceVersion, actorId, cleanSha256);
+
+      const shouldWatermark = integrity.requiresAuthorshipVerification && !integrity.authorshipVerified;
+      const rendered = shouldWatermark
+        ? await stampUnverifiedDraftPdf(output.pdfData, snapshot.sourceVersion)
+        : { bytes: output.pdfData, watermarked: false };
+      if (shouldWatermark && !rendered.watermarked) {
+        throw AppError.internal("Could not prepare the unverified draft PDF");
+      }
+      const deliveredSha256 = rendered.watermarked ? hashBytes(rendered.bytes) : cleanSha256;
+      const authorshipStatus = rendered.watermarked
+        ? "UNVERIFIED_DRAFT"
+        : integrity.requiresAuthorshipVerification
+          ? "VERIFIED_CLEAN"
+          : "SOLO_CLEAN";
+
+      await researchLedgerService.record({
+        tx,
+        projectId,
+        actorId,
+        eventType: "MANUSCRIPT_PDF_DOWNLOADED",
+        resourceKind: "MANUSCRIPT_COMPILATION",
+        resourceId: compilationId,
+        checksumSha256: deliveredSha256,
+        visibility: "PROJECT_TEAM",
+        retentionClass: "SECURITY_AUDIT",
+        metadata: {
+          manuscriptId: id,
+          snapshotId: job.snapshotId,
+          byteSize: rendered.bytes.length,
+          mode: "download",
+          authorshipVerified: integrity.authorshipVerified,
+          watermarkedDraft: rendered.watermarked,
+          cleanPdfSha256: cleanSha256,
+        },
+      });
+      return { bytes: rendered.bytes, authorshipStatus, sha256: deliveredSha256, cleanSha256 };
     });
   },
   async syncTex(projectId: string, actorId: string, id: string, compilationId: string, query: ManuscriptSyncQuery) {

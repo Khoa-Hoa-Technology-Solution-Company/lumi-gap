@@ -59,6 +59,21 @@ export const manuscriptsApi = {
   compile: async (project: string, id: string, snapshotId: string, engine: ManuscriptEngine, texLiveVersion: import("@trend/shared-types").ManuscriptTexLive = "2022") => (await api.post<{ data: ManuscriptCompilation }>(`${root(project, id)}/snapshots/${snapshotId}/compile`, { engine, texLiveVersion }, { timeout: 30000 })).data.data,
   compilations: async (project: string, id: string, snapshotId?: string, compilationId?: string) => (await api.get<{ data: ManuscriptCompilationState }>(`${root(project, id)}/compilations`, { params: { snapshotId, compilationId }, timeout: 20000 })).data.data,
   pdf: async (project: string, id: string, compilationId: string) => (await api.get<Blob>(`${root(project, id)}/compilations/${compilationId}/pdf`, { responseType: "blob", timeout: 30000 })).data,
+  downloadPdf: async (project: string, id: string, compilationId: string) => {
+    const response = await api.get<Blob>(`${root(project, id)}/compilations/${compilationId}/pdf`, {
+      params: { download: "1" },
+      responseType: "blob",
+      timeout: 30000,
+    });
+    const statusHeader = response.headers["x-lumigap-authorship-status"];
+    const shaHeader = response.headers["x-lumigap-pdf-sha256"];
+    return {
+      blob: response.data,
+      status: typeof statusHeader === "string" ? statusHeader : null,
+      sha256: typeof shaHeader === "string" ? shaHeader : null,
+    };
+  },
+  verifyPdfHash: async (sha256: string) => (await api.get<{ data: import("@trend/shared-types").ManuscriptPdfVerificationResult }>("/manuscripts/verify-pdf", { params: { sha256 } })).data.data,
   list: async (project: string) => (await api.get<{ data: ManuscriptSummary[] }>(root(project))).data.data,
   listDeleted: async (project: string) => (await api.get<{ data: ManuscriptSummary[] }>(`${root(project)}/trash`)).data.data,
   remove: async (project: string, id: string, expectedVersion: number, reason?: string) => (await api.delete<{ data: { id: string } }>(root(project, id), { data: reason ? { expectedVersion, reason } : { expectedVersion } })).data.data,

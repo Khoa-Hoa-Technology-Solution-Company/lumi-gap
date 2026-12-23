@@ -6870,3 +6870,65 @@
   border-color: hsl(var(--primary) / 0.5);
   color: hsl(var(--primary));
 }
+
+.writing-pdf-meta-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.writing-pdf-draft-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  background: rgba(217, 119, 6, 0.12);
+  color: #92400e;
+}
+
+.dark .writing-pdf-draft-tag,
+:root.dark .writing-pdf-draft-tag {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fcd34d;
+}
+
+.writing-pdf-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.writing-pdf-status-pill.is-verified {
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.24);
+  color: #065f46;
+}
+
+.writing-pdf-status-pill.is-verified:hover {
+  background: rgba(16, 185, 129, 0.16);
+}
+
+.dark .writing-pdf-status-pill.is-verified,
+:root.dark .writing-pdf-status-pill.is-verified {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.28);
+  color: #6ee7b7;
+}
+
+.writing-pdf-status-pill:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 1px;
+}

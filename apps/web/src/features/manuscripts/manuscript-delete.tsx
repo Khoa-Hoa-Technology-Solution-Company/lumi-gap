@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Archive, ArchiveRestore, GitBranch, Info, Lock, MoreHorizontal, RotateCcw, ShieldAlert, Trash2, Users } from "lucide-react";
 import type { ManuscriptGovernanceSummary, ManuscriptSummary } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -333,7 +334,23 @@ function ManuscriptGovernanceDialog({
   if (!open || !action) return null;
 
   const governance = manuscript.governance;
-  const contributors = governance?.contributors?.length ? governance.contributors : manuscript.collaborators ?? [];
+  const rawContributors = governance?.contributors?.length ? governance.contributors : manuscript.collaborators ?? [];
+  const creatorId = governance?.createdBy?.id;
+  const stakeholders = (() => {
+    const seen = new Set<string>();
+    const list: Array<{ id: string; name: string; avatarUrl?: string | null; isCreator: boolean }> = [];
+    if (governance?.createdBy) {
+      seen.add(governance.createdBy.id);
+      list.push({ ...governance.createdBy, isCreator: true });
+    }
+    for (const person of rawContributors) {
+      if (seen.has(person.id)) continue;
+      seen.add(person.id);
+      list.push({ ...person, isCreator: person.id === creatorId });
+    }
+    return list;
+  })();
+  const creatorTagLabel = t("Created by").replace(/:+\s*$/, "");
   const impactItems = actionImpactItems(action, governance, t);
 
   return (
@@ -367,21 +384,29 @@ function ManuscriptGovernanceDialog({
             </ul>
           </div>
 
-          {contributors.length > 0 || governance?.createdBy ? (
+          {stakeholders.length > 0 ? (
             <div className="writing-governance-section">
               <h4>
                 <Users size={14} aria-hidden="true" />
                 {t("Involved stakeholders")}
               </h4>
               <div className="writing-governance-people">
-                {governance?.createdBy ? (
-                  <span className="writing-governance-chip">
-                    {t("Created by")}: {governance.createdBy.name}
-                  </span>
-                ) : null}
-                {contributors.map(person => (
-                  <span key={person.id} className="writing-governance-chip">
-                    {person.name}
+                {stakeholders.map(person => (
+                  <span
+                    key={person.id}
+                    className="writing-governance-chip inline-flex items-center gap-1.5"
+                  >
+                    <UserAvatar
+                      src={person.avatarUrl}
+                      name={person.name}
+                      className="h-5 w-5 shrink-0 rounded-full text-[9px]"
+                    />
+                    <span className="font-medium text-foreground">{person.name}</span>
+                    {person.isCreator ? (
+                      <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                        {creatorTagLabel}
+                      </span>
+                    ) : null}
                   </span>
                 ))}
               </div>

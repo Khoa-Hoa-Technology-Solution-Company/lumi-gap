@@ -611,6 +611,7 @@ export interface CreditContributionStatement {
 
 export interface SaveManuscriptAttributionInput {
   expectedVersion?: number;
+  confirmOwnAttribution?: boolean;
   publicationPolicy?: ManuscriptPublicationPolicy;
   proposedAuthors: Array<{
     userId: string;

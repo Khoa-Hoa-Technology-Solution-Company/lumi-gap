@@ -14,6 +14,7 @@ import { canLeaveWorkspace } from "@/features/projects/components/workspace-comm
 import { useMentorProjectEntry } from "@/features/projects/hooks/use-mentor-project-entry";
 import { useProjectChatUnread } from "@/features/projects/hooks/use-project-team-chat-unread";
 import { MentorProjectNav } from "@/features/projects/components/mentor-project-workspace";
+import { mentorWorkspaceDestination } from "@/features/projects/utils/mentor-workspace-navigation";
 import { useMentoredProjects } from "@/features/projects/hooks/use-mentored-projects";
 import { AppSingleSidebar, useSidebarCollapse } from "@/components/layout/app-single-sidebar";
 import { cn } from "@/utils/cn";
@@ -39,7 +40,18 @@ export function ProjectsWorkspacePage() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
   const publicPreview = params.get("preview") === "public";
-  const { data: currentProject } = useProject(publicPreview ? undefined : id);
+  const { data: currentProject, isLoading: currentProjectLoading, error: currentProjectError } = useProject(publicPreview ? undefined : id);
+  const currentProjectStatus = (currentProjectError as { response?: { status?: number } } | null)?.response?.status;
+  const lecturerNeedsMentorCheck = Boolean(
+    id && !publicPreview && user?.academicRole === "LECTURER" && !currentProject?.accessRole
+      && (currentProjectStatus === 403 || currentProjectStatus === 404 || currentProject?.isPublicSummary),
+  );
+  const lecturerMentorEntry = useMentorProjectEntry(id, lecturerNeedsMentorCheck);
+  const lecturerEffectiveMentor = Boolean(
+    lecturerNeedsMentorCheck
+      && !lecturerMentorEntry.error
+      && lecturerMentorEntry.data?.policies.some(p => p.mentorId === lecturerMentorEntry.data.viewerId && p.policy.effective),
+  );
   const activeTab = resolveProjectTab(params.get("tab"));
   const activeSectionLabel = t(projectSections.find(section => section.key === activeTab)?.label ?? "Overview");
 
@@ -66,6 +78,16 @@ export function ProjectsWorkspacePage() {
 
   // Public summary links remain available without loading a personal project library.
   if (publicPreview || !user || (user.systemRole !== "ADMIN" && !user.emailVerifiedAt)) return <Outlet />;
+  // Verified mentors opening a legacy /projects/:id link must transition straight to Mentor Workspace
+  // without flashing or mounting the student project shell.
+  if (id && user.academicRole === "LECTURER") {
+    if (currentProjectLoading || (lecturerNeedsMentorCheck && lecturerMentorEntry.isLoading)) {
+      return <div className="project-workspace flex min-h-screen items-center justify-center"><PageLoading /></div>;
+    }
+    if (lecturerEffectiveMentor) {
+      return <Navigate to={mentorWorkspaceDestination(`${location.pathname}${location.search}${location.hash}`)} replace />;
+    }
+  }
   // Old links must not hide projects behind controls that no longer exist.
   const showDirectory = !id && (user.academicRole === "LECTURER" || params.get("view") === "directory");
   if (!showDirectory && ["scope", "status", "sort"].some(key => params.has(key))) {
@@ -182,9 +204,9 @@ function WorkspaceSidebar({
   const active = resolveProjectTab(params.get("tab"));
   const rawTab = params.get("tab");
   useEffect(() => {
-    if (!userId || !id || (!project && !mentor)) return;
+    if (!userId || !id || (!project && (!mentor || user?.academicRole === "LECTURER"))) return;
     writeLastVisitedProject(userId, id, rawTab);
-  }, [userId, id, project, mentor, rawTab]);
+  }, [userId, id, project, mentor, rawTab, user?.academicRole]);
   const navigate = async (tab: ProjectTab) => {
     if (!(await canLeaveWorkspace())) return;
     const next = new URLSearchParams();
@@ -223,7 +245,10 @@ function WorkspaceSidebar({
     }
   };
 
-  if (mentor && (unavailable || currentProject?.isPublicSummary)) return <div className="space-y-4 p-3" data-no-i18n><div className="border-b pb-4"><p className="break-words font-semibold">{mentor.title}</p><p className="mt-1 text-xs text-muted-foreground">Cố vấn dự án</p></div><MentorProjectNav /></div>;
+  if (mentor && (unavailable || currentProject?.isPublicSummary)) {
+    if (user?.academicRole === "LECTURER") return null;
+    return <div className="space-y-4 p-3" data-no-i18n><div className="border-b pb-4"><p className="break-words font-semibold">{mentor.title}</p><p className="mt-1 text-xs text-muted-foreground">Cố vấn dự án</p></div><MentorProjectNav /></div>;
+  }
 
   const canAccessMentor = Boolean(
     user?.academicRole === "LECTURER" ||

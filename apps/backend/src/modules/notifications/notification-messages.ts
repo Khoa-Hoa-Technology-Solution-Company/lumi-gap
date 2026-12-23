@@ -728,6 +728,13 @@ const CATALOG = {
     title: { en: "Manuscript suggestion reviewed", vi: "Đề xuất chỉnh sửa bản thảo đã được xem xét" },
     message: { en: "Your proposed manuscript edit was declined.", vi: "Đề xuất chỉnh sửa bản thảo của bạn không được chấp nhận." },
   },
+  "manuscript.unverified_export": {
+    title: { en: "Unverified manuscript source exported", vi: "Đã xuất mã nguồn bản thảo chưa xác minh" },
+    message: {
+      en: '{actor} exported LaTeX source for "{manuscript}" (v{version}) before co-author verification was completed.',
+      vi: '{actor} đã xuất mã nguồn LaTeX của "{manuscript}" (v{version}) trước khi hoàn tất xác nhận đồng tác giả.',
+    },
+  },
   "manuscript.feedback_requested": {
     title: { en: "Manuscript feedback requested", vi: "Yêu cầu góp ý bản thảo" },
     message: { en: "A research team shared an immutable manuscript version for your feedback.", vi: "Một nhóm nghiên cứu đã chia sẻ một phiên bản bản thảo cố định để bạn góp ý." },

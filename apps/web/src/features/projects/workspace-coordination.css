@@ -1699,7 +1699,6 @@
   .project-mobile-bar {
     display: flex;
     align-items: center;
-    gap: 6px;
     position: sticky;
     top: var(--app-header-offset, var(--app-header-height, 53px));
     z-index: 25;
@@ -1712,7 +1711,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    flex: 1 1 auto;
+    width: 100%;
     min-width: 0;
     min-height: 38px;
     padding: 6px 10px;
@@ -1726,10 +1725,6 @@
   .project-mobile-bar-trigger:focus-visible {
     outline: 2px solid hsl(var(--ring));
     outline-offset: 2px;
-  }
-
-  .project-browser .project-detail-page:not([data-active-tab="submissions"]) .project-detail-topbar {
-    display: none;
   }
 
   .project-sidebar-scrim {
@@ -1828,6 +1823,16 @@
 
   .project-browser-panel {
     padding: 16px 16px 36px;
+  }
+
+  .project-detail-topbar {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .project-detail-topbar-left {
+    min-width: 0;
+    flex: 1 1 180px;
   }
 
   .coord-stage {
@@ -2165,15 +2170,6 @@
   flex: 1 1 auto;
 }
 
-.project-detail-topbar .workspace-breadcrumb {
-  min-width: 0;
-}
-
-.project-detail-topbar .workspace-breadcrumb ol {
-  flex-wrap: nowrap;
-  min-width: 0;
-}
-
 .project-directory-reopen-bar {
   display: flex;
   align-items: center;
@@ -2268,10 +2264,6 @@
   min-width: 0;
 }
 
-.pw-overview-stages {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr));
-}
-
 .pw-overview-main,
 .pw-overview-aside {
   min-width: 0;
@@ -2296,20 +2288,23 @@
    Global Rail (60px) | Docked Project Sidebar (236px / 220px / 0px) | Main Content
    ========================================================================== */
 @media (min-width: 900px) {
-  .projects-app-shell {
+  /* Only lock the viewport height when the split-pane project browser is mounted;
+     standalone sub-routes under /projects/... (attribution, integrity, plan-review, etc.)
+     must scroll naturally with the document. */
+  .projects-app-shell:has(.project-browser) {
     height: 100dvh;
     max-height: 100dvh;
     overflow: hidden;
     background: var(--pw-sidebar);
   }
 
-  .projects-app-shell .lumi-app-column {
+  .projects-app-shell:has(.project-browser) .lumi-app-column {
     height: 100dvh;
     min-height: 0;
     background: var(--pw-sidebar);
   }
 
-  .projects-app-shell .lumi-app-column>main {
+  .projects-app-shell:has(.project-browser) .lumi-app-column>main {
     flex: 1;
     min-height: 0;
     min-width: 0;
@@ -2318,7 +2313,7 @@
     flex-direction: column;
   }
 
-  .projects-app-shell .app-route-content {
+  .projects-app-shell:has(.project-browser) .app-route-content {
     flex: 1;
     min-height: 0;
     min-width: 0;

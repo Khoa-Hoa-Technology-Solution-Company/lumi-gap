@@ -360,7 +360,7 @@ export async function loadManuscriptGovernanceMap(
   }
 
   const allUserIds = [...signalsByWorkspace.values()].flatMap(sig => [...sig.contributorIds]);
-  const people = await workspacePeople(tx, allUserIds);
+  const people = await workspacePeople(tx, allUserIds, actorId);
 
   for (const row of rows) {
     const sig = signalsByWorkspace.get(row.id) ?? emptySignals(row.createdById);
