@@ -46,6 +46,8 @@ export const submissionWorkflowVi = {
   "Use a PDF no larger than 10 MB": "Dùng tệp PDF không quá 10 MB",
   "Immutable revision uploaded": "Đã lưu phiên bản mới",
   "Could not upload this revision": "Không thể tải phiên bản này lên",
+  "Only the project owner can send manuscripts for mentor feedback.": "Chỉ chủ dự án mới có thể gửi bản thảo cho giảng viên góp ý.",
+  "Only the project owner can send manuscripts for mentor feedback": "Chỉ chủ dự án mới có thể gửi bản thảo cho giảng viên góp ý.",
 } as const;
 export const submissionWorkflowStrings = {
   ...Object.fromEntries(Object.keys(submissionWorkflowVi).map(key => [key, key])) as { [K in keyof typeof submissionWorkflowVi]: string },

@@ -108,12 +108,14 @@ export function UnifiedContributionList({ projectId, currentUserId, readOnly, me
   }
 
   function closeEditor(record?: WorkContribution) {
+    const closingDirectLinkedEdit = !record && Boolean(linkedEdit) && !correction && !supplement;
     setSupplement(null);
     setCorrection(null);
     changeParams(next => {
       next.delete("newContribution");
       next.delete("editContribution");
       if (record) next.set("contributionId", record.id);
+      else if (closingDirectLinkedEdit) next.delete("contributionId");
     }, true);
   }
 

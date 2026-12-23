@@ -82,6 +82,7 @@ export interface WorkContribution extends Omit<ContributionInput, "participants"
 export type ContributionPage = WorkspacePage<WorkContribution> & { currentActorId: string };
 export interface ContributionPeople {
   items: WorkspacePerson[];
+  activeMemberIds?: string[];
   feedbackReferences?: Array<{ kind: "MENTOR_FEEDBACK"; id: string; label: string }>;
   /** Derived from active project membership and the authenticated actor, never form selection. */
   canSelfRecord: boolean;

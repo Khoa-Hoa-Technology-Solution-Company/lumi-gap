@@ -293,7 +293,7 @@ export function ProjectDetailPage() {
                     {activeTab === "plan" && <section id="project-panel-plan" role="tabpanel" aria-labelledby="project-tab-plan"><WorkspacePlanPanel projectId={project._id} /></section>}
                     {activeTab === "tasks" && <section id="project-panel-tasks" role="tabpanel" aria-labelledby="project-tab-tasks"><WorkspaceTasksPanel projectId={project._id} readOnly={project.status === "ARCHIVED" || !project.accessRole} /></section>}
                     {activeTab === "submissions" && <section id="project-panel-submissions" role="tabpanel" aria-labelledby="project-tab-submissions">
-                      <ProjectSubmissionsPanel projectId={project._id} projectTitle={project.title} readOnly={project.status === "ARCHIVED" || !project.accessRole} />
+                      <ProjectSubmissionsPanel projectId={project._id} projectTitle={project.title} readOnly={project.status === "ARCHIVED" || !project.accessRole} isOwner={project.accessRole === "OWNER"} />
                     </section>}
                     {activeTab === "outcomes" && <section id="project-panel-outcomes" role="tabpanel" aria-labelledby="project-tab-outcomes">
                       <ProjectOutcomesWorkspace
@@ -329,6 +329,7 @@ export function ProjectDetailPage() {
                           currentUserId={currentUser?.id ?? ""}
                           isOwner={project.accessRole === "OWNER"}
                           readOnly={project.status === "ARCHIVED" || !project.accessRole}
+                          isPublic={project.visibility === "PUBLIC"}
                         />
                       </section>
                     )}

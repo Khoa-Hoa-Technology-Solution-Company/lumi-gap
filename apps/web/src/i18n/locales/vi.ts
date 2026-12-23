@@ -127,6 +127,7 @@ export const vi: Record<keyof typeof en, string> = {
   ...peerReviewVersionStrings,
   ...studentOnboardingStrings,
   ...newUiStrings,
+  "Draft": "Bản nháp",
   "Add AI connection": "Thêm kết nối AI",
   "Add connection": "Thêm kết nối",
   "AI Connections": "Kết nối AI",

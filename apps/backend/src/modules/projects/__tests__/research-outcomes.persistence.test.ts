@@ -75,6 +75,35 @@ describe.skipIf(!enabled).sequential("research outcomes with PostgreSQL", () => 
     } });
     return { project, owner, member, manuscript, snapshot };
   }
+  it("shares the planned conference with the team and keeps it separate from submissions", async () => {
+    const { project, owner, member } = await fixture();
+    const outsider = await user();
+    const submissionDeadline = new Date(Date.now() + 14 * 86_400_000);
+    const conference = await db.conference.create({ data: {
+      slug: `outcomes-${randomUUID()}`, acronym: "TEST", name: "Research workshop",
+      edition: submissionDeadline.getUTCFullYear(), submissionDeadline, status: "PUBLISHED",
+    } });
+    const draft = await db.conference.create({ data: {
+      slug: `outcomes-${randomUUID()}`, acronym: "DRAFT", name: "Draft workshop",
+      submissionDeadline, status: "DRAFT",
+    } });
+    const service = researchPublicationOutcomeService;
+    expect(await service.getTarget(project.id, member.id)).toBeNull();
+    await expect(service.getTarget(project.id, outsider.id)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(service.setTarget(project.id, member.id, { conferenceId: conference.id })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(service.setTarget(project.id, owner.id, { conferenceId: draft.id })).rejects.toMatchObject({ statusCode: 404 });
+
+    await service.setTarget(project.id, owner.id, { conferenceId: conference.id });
+    expect(await service.getTarget(project.id, member.id)).toMatchObject({ id: conference.id, submissionDeadline: submissionDeadline.toISOString() });
+    expect(await service.listAttempts(project.id, member.id)).toEqual([]);
+
+    const updatedDeadline = new Date(submissionDeadline.getTime() + 86_400_000);
+    await db.conference.update({ where: { id: conference.id }, data: { submissionDeadline: updatedDeadline } });
+    expect(await service.getTarget(project.id, member.id)).toMatchObject({ submissionDeadline: updatedDeadline.toISOString() });
+    await service.setTarget(project.id, owner.id, { conferenceId: null });
+    expect(await service.getTarget(project.id, member.id)).toBeNull();
+  });
+
   it("keeps DOI, GitHub and exact internal versions honest and separate from external inputs", async () => {
     const f = await fixture(), other = await fixture();
     const snapshot = await f.snapshot(1), otherSnapshot = await other.snapshot(1);

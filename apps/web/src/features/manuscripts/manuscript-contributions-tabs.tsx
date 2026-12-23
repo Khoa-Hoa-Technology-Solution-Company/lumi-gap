@@ -75,21 +75,9 @@ function ackStatusBadge(
 
 export function ManuscriptContributionsOverviewTab({
   summary,
-  canWrite,
-  selectedFilePath,
-  technicalOpen,
-  onToggleTechnical,
-  onOpenDeclare,
-  onOpenAcknowledgement,
   technicalPanel,
 }: {
   summary?: ManuscriptContributionsSummary;
-  canWrite: boolean;
-  selectedFilePath?: string;
-  technicalOpen: boolean;
-  onToggleTechnical: () => void;
-  onOpenDeclare: (scope: ContributionEditorInitialScope) => void;
-  onOpenAcknowledgement: () => void;
   technicalPanel: React.ReactNode;
 }) {
   const { t, language } = useI18n();
@@ -103,50 +91,11 @@ export function ManuscriptContributionsOverviewTab({
   );
 
   return (
-    <div className="mc-tab-body" role="tabpanel" id="mc-panel-overview" aria-labelledby="mc-tab-overview">
-      {/* Primary actions */}
-      <div className="mc-action-bar">
-        {canWrite && summary ? (
-          <Button
-            size="sm"
-            type="button"
-            className="mc-primary-cta"
-            onClick={() =>
-              onOpenDeclare({
-                manuscriptId: summary.manuscriptId,
-                manuscriptTitle: summary.manuscriptTitle,
-                snapshotId: summary.latestSnapshot?.id,
-                filePath: selectedFilePath,
-              })
-            }
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            {t("Declare contribution")}
-          </Button>
-        ) : null}
-        <Button
-          size="sm"
-          type="button"
-          variant="outline"
-          aria-expanded={technicalOpen}
-          aria-controls="mc-technical-evidence"
-          onClick={onToggleTechnical}
-        >
-          {technicalOpen ? (
-            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-          ) : (
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-          )}
-          {t("View technical evidence")}
-        </Button>
-      </div>
-
-      {/* Collapsible Technical Evidence (Collapsed by default) */}
-      {technicalOpen ? (
-        <section id="mc-technical-evidence" className="mc-technical-box" aria-label={t("Technical evidence — Text provenance")}>
-          {technicalPanel}
-        </section>
-      ) : null}
+    <div className="mc-tab-body space-y-4">
+      {/* Writing Statistics (always visible, no redundant toggle or duplicate Declare button) */}
+      <section id="mc-technical-evidence" className="mc-technical-box" aria-label={t("Technical evidence — Text provenance")}>
+        {technicalPanel}
+      </section>
 
       {/* Contributors Overview */}
       <section className="mc-section" aria-label={t("Manuscript contributors")}>
@@ -253,7 +202,7 @@ export function ManuscriptContributionsOverviewTab({
                     </div>
                   ) : null}
 
-                  {/* System-recorded manuscript activity (distinct from declared/acknowledged roles) */}
+                  {/* System-recorded manuscript activity */}
                   {activityTags.length > 0 ? (
                     <div className="mc-activity-tags" aria-label={t("System-recorded manuscript activity")}>
                       <span className="mc-provenance-label">{t("Recorded")}:</span>
@@ -297,48 +246,6 @@ export function ManuscriptContributionsOverviewTab({
                 </li>
               );
             })}
-          </ul>
-        )}
-      </section>
-
-      {/* Manuscript-linked work declarations */}
-      <section className="mc-section" aria-label={t("Manuscript work declarations")}>
-        <div className="mc-section-header">
-          <h3>
-            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-            {t("Declared manuscript work")}
-          </h3>
-          <span className="mc-count-pill">{declarations.length}</span>
-        </div>
-
-        {!declarations.length ? (
-          <p className="mc-empty-note">
-            {t("Declare writing, methodology, analysis, review, or offline research work linked to this manuscript.")}
-          </p>
-        ) : (
-          <ul className="mc-decl-list">
-            {declarations.slice(0, 6).map(item => (
-              <li key={item.id} className="mc-decl-row">
-                <div className="mc-decl-head">
-                  <strong>{item.title}</strong>
-                  <Badge variant="outline" className="mc-badge-xs">
-                    {t(contributionStatusLabels[item.status] ?? item.status)}
-                  </Badge>
-                </div>
-                <p className="mc-decl-meta">
-                  {item.participants.map(p => p.name).join(", ")}
-                </p>
-                {item.reviewActions.length > 0 ? (
-                  <button
-                    type="button"
-                    className="mc-inline-link"
-                    onClick={onOpenAcknowledgement}
-                  >
-                    {t("Review in Acknowledgement tab")}
-                  </button>
-                ) : null}
-              </li>
-            ))}
           </ul>
         )}
       </section>

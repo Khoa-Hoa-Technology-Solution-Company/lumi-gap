@@ -4,7 +4,7 @@ import { useLatest } from "@/hooks/use-latest";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { EditorView } from "@codemirror/view";
-import { ArrowLeft, Send, Plus, Upload, Download, History, BookOpen, MessageSquare, ChevronRight, Trash2, Pencil, PanelLeft, PanelRight, MoreHorizontal, X, FileText, Maximize2, Columns3, Search, Sparkles, Github, Users, Link2 } from "lucide-react";
+import { ArrowLeft, Send, Plus, Upload, Download, History, BookOpen, MessageSquare, ChevronRight, Trash2, Pencil, PanelLeft, PanelRight, MoreHorizontal, X, FileText, Maximize2, Columns3, Search, Sparkles, Github, Users } from "lucide-react";
 import type { ManuscriptFile, ManuscriptSyncState, SnapshotFile, ManuscriptEngine, ManuscriptAiResult, ManuscriptResearchSourceEvidence } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { getUserInitials } from "@/components/ui/user-avatar";
@@ -22,12 +22,10 @@ import { writingMemberColor } from "./writing-source-color";
 import { ManuscriptPanes } from "./manuscript-panes";
 import { ManuscriptFileTree } from "./manuscript-file-tree";
 import { ManuscriptSearch } from "./manuscript-search";
-import { ManuscriptVersionDiff } from "./manuscript-version-diff";
-import { ManuscriptProjectDiff } from "./manuscript-project-diff";
+import { ManuscriptVersionHistory, formatSnapshotLabel } from "./manuscript-version-history";
 import { ManuscriptVisual } from "./manuscript-visual";
 import { ManuscriptRemoteSyncDialog } from "./manuscript-remote-sync";
 import { useGithubDialogOpen } from "./github-connection";
-import { MANUSCRIPT_INTEGRATIONS_TITLE, ManuscriptIntegrations } from "./manuscript-integrations";
 import { ManuscriptFeedbackLink } from "./manuscript-feedback-link";
 import { MentorManuscriptDialog } from "@/features/submissions/components/mentor-manuscript-dialog";
 import { projectSubmissionPath } from "@/features/submissions/project-submission-path";
@@ -100,8 +98,6 @@ function ManuscriptWorkspace() {
   const [githubReturned, setGithubReturned] = useGithubDialogOpen();
   const [githubOpen, setGithubOpen] = useState(githubReturned);
   const githubTrigger = useRef<HTMLButtonElement>(null);
-  const integrationsTrigger = useRef<HTMLButtonElement>(null);
-  const [integrationsOpen, setIntegrationsOpen] = useState(false);
   const mobilePane = useSyncExternalStore(subscribeMobilePane, getMobilePane);
   const [filesOpen, setFilesOpen] = useState(true), [asideOpen, setAsideOpen] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -168,6 +164,7 @@ function ManuscriptWorkspace() {
   const pendingAny = [...providers.current.values()].some(p => p.getSnapshot().pending > 0);
   useUnsavedWorkspace(pendingAny || visualDirty || Boolean(note.trim()));
   const canWrite = Boolean(!snapshotId && detail.data?.canWrite);
+  const canSendMentorFeedback = Boolean(!snapshotId && detail.data?.canSendMentorFeedback);
   const canComment = Boolean(snapshotId && snapshot.data?.canComment);
   const title = snapshot.data?.manifest?.title ?? detail.data?.title;
   const refresh = () => { clearTimeout(refreshTimer.current); refreshTimer.current = setTimeout(() => { void client.invalidateQueries({ queryKey: key, exact: true }); }, 250); };
@@ -219,7 +216,17 @@ function ManuscriptWorkspace() {
     }
   };
   const flush = async () => { await Promise.all([...providers.current.values()].map(p => p.waitForSaved())); };
-  const exportSource = () => run(async () => { if (!snapshotId) await flush(); saveDownload(await manuscriptsApi.export(projectId, id, snapshotId), "manuscript-source.zip"); });
+  const canExportSource = snapshotId
+    ? (snapshot.data?.canExportSource ?? detail.data?.canExportSource ?? true)
+    : (detail.data?.canExportSource ?? true);
+  const exportRestrictedHint = language === "vi"
+    ? "Chỉ chủ dự án được xuất mã nguồn (theo cài đặt bảo mật dự án)."
+    : "Only the project owner can export source files (per project security settings).";
+  const exportOwnerOnlyTag = language === "vi" ? "Chỉ chủ dự án" : "Owner only";
+  const exportSource = () => {
+    if (!canExportSource) return;
+    return run(async () => { if (!snapshotId) await flush(); saveDownload(await manuscriptsApi.export(projectId, id, snapshotId), "manuscript-source.zip"); });
+  };
   const localRecovery = () => { if (provider) saveDownload(new Blob([provider.text.toString()], { type: "text/plain;charset=utf-8" }), selected?.path.split("/").pop() ?? "unsaved-source.tex"); };
   const openSide = (side: Aside) => { setAside(side); setAsideOpen(true); setPane("preview"); };
   useEffect(() => {
@@ -534,7 +541,7 @@ function ManuscriptWorkspace() {
       <ManuscriptRemoteSyncDialog
         open={githubOpen}
         onOpenChange={setGithubOpen}
-        restoreFocus={() => (githubTrigger.current ?? integrationsTrigger.current)?.focus()}
+        restoreFocus={() => githubTrigger.current?.focus()}
         project={projectId}
         manuscript={id}
         canWrite={canWrite}
@@ -552,68 +559,35 @@ function ManuscriptWorkspace() {
         onChanged={() => { void detail.refetch(); void versions.refetch(); }}
       />
     ) : null}
-    {!snapshotId && canWrite ? (
-      <ManuscriptIntegrations
-        project={projectId}
-        manuscript={id}
-        prepare={prepareIntegration}
-        open={integrationsOpen}
-        onOpenChange={setIntegrationsOpen}
-        hideTrigger
-        onChanged={() => { void detail.refetch(); void context.refetch(); }}
-      />
-    ) : null}
     {reviewSnapshot && <ManuscriptAttributionDialog projectId={projectId} manuscriptId={id} snapshotId={reviewSnapshot.id}
       snapshotLabel={reviewSnapshot.label} sourceVersion={reviewSnapshot.sourceVersion} canWrite={canWrite}
       onDismissReview={() => setReviewSnapshot(undefined)} />}
-    <MentorManuscriptDialog open={mentorSendOpen} onOpenChange={setMentorSendOpen} projectId={projectId} manuscriptId={id} initialSection={mentorFocusSection} prepareSnapshot={() => prepareReviewSnapshot(t("Mentor feedback snapshot"))} onSent={result => { setMentorSendOpen(false); navigate(projectSubmissionPath(projectId, result.submissionId)); }} />
+    {canSendMentorFeedback ? <MentorManuscriptDialog open={mentorSendOpen} onOpenChange={setMentorSendOpen} projectId={projectId} manuscriptId={id} initialSection={mentorFocusSection} prepareSnapshot={() => prepareReviewSnapshot(t("Mentor feedback snapshot"))} onSent={result => { setMentorSendOpen(false); navigate(projectSubmissionPath(projectId, result.submissionId)); }} /> : null}
     {structure ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><StructureDialog draft={structure} onClose={() => setStructure(undefined)} onApply={(target, text) => applyWritingSuggestion(target, text, "replace", undefined, [], true)} /></Suspense> : null}
     <nav className="writing-breadcrumbs" aria-label={t("Manuscript navigation")}><Link to={`/projects/${projectId}`}>{t("Project")}</Link><ChevronRight aria-hidden="true" /><Link to={`/projects/${projectId}?tab=manuscripts`}>{t("Manuscripts")}</Link><ChevronRight aria-hidden="true" /><span>{title}</span></nav>
-    <header className="writing-toolbar"><div className="writing-title"><Link aria-label={t("Back to project")} to={`/projects/${projectId}?tab=manuscripts`}><ArrowLeft className="h-4 w-4" /></Link><div><h1 title={title}>{title}</h1><span className="writing-draft-label">{snapshotId ? `${t("Immutable version")} · ${snapshot.data?.label}` : t("Working draft")}</span></div></div>
+    <header className="writing-toolbar"><div className="writing-title"><Link aria-label={t("Back to project")} to={`/projects/${projectId}?tab=manuscripts`}><ArrowLeft className="h-4 w-4" /></Link><div><h1 title={title}>{title}</h1><span className="writing-draft-label">{snapshotId ? `${t("Immutable version")} · ${snapshot.data?.label ? formatSnapshotLabel(snapshot.data.label, language).displayTitle : ""}` : t("Working draft")}</span></div></div>
       <div className="writing-online" aria-label={t("Online collaborators")}>{online.map(person => <span key={person.user.id} title={person.user.name} style={{ borderColor: person.user.color }} aria-label={person.user.name}>{getUserInitials(person.user.name)}</span>)}</div>
       <span role="status" className={`writing-sync ${displayedSync === "SAVED" ? "is-saved" : ""}`}>{snapshotId ? t("Read-only") : pendingAny || selected?.kind === "TEXT" ? t(syncLabels[displayedSync]) : t("Persisted file")}</span>
       <div className="writing-toolbar-actions">
-        {!snapshotId && canWrite ? <Button size="sm" variant="outline" className="writing-toolbar-trigger writing-mentor-trigger" onClick={() => { setMentorFocusSection(undefined); setMentorSendOpen(true); }}>{t("Send for mentor feedback")}</Button> : null}
-        {!snapshotId && canWrite && detail.data?.canRequestIndependentReview && (
-          <Button size="sm" variant="outline" className="writing-toolbar-trigger" aria-label={reviewLabel} title={reviewLabel}
-            disabled={busy} onClick={() => void requestIndependentReview()}>
-            <Send className="h-4 w-4" /><span>{reviewLabel}</span>
-          </Button>
-        )}
-        {!snapshotId && detail.data?.governance?.remoteBinding ? (
+        {canSendMentorFeedback ? <Button size="sm" variant="outline" className="writing-toolbar-trigger writing-mentor-trigger" onClick={() => { setMentorFocusSection(undefined); setMentorSendOpen(true); }}>{t("Send for mentor feedback")}</Button> : null}
+        {!snapshotId ? (
           <Button
-            size="icon"
-            variant="ghost"
-            className="h-8 w-8 writing-github-quick-trigger"
             ref={githubTrigger}
-            aria-label={t("GitHub")}
-            title={`GitHub · ${detail.data.governance.remoteBinding.repository} (${detail.data.governance.remoteBinding.branch})`}
+            size="sm"
+            variant="outline"
+            className="writing-toolbar-trigger"
+            aria-label="GitHub"
+            title={detail.data?.governance?.remoteBinding
+              ? `GitHub · ${detail.data.governance.remoteBinding.repository} (${detail.data.governance.remoteBinding.branch})`
+              : "GitHub"}
             onClick={() => setGithubOpen(true)}
           >
             <Github className="h-4 w-4" aria-hidden="true" />
+            <span>GitHub</span>
+            {detail.data?.governance?.remoteBinding ? (
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+            ) : null}
           </Button>
-        ) : null}
-        {!snapshotId ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button ref={integrationsTrigger} size="sm" variant="outline" className="writing-toolbar-trigger" aria-label={t("Integrations")} title={t("Integrations")}>
-                <Link2 className="h-4 w-4" aria-hidden="true" />
-                <span>{t("Integrations")}</span>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60" data-no-i18n>
-              {!detail.data?.governance?.remoteBinding && <DropdownMenuItem onSelect={() => setGithubOpen(true)}>
-                <Github className="h-4 w-4" aria-hidden="true" />
-                <span>GitHub</span>
-              </DropdownMenuItem>}
-              {canWrite ? (
-                <DropdownMenuItem onSelect={() => setIntegrationsOpen(true)}>
-                  <Link2 className="h-4 w-4" aria-hidden="true" />
-                  <span>{t(MANUSCRIPT_INTEGRATIONS_TITLE)}</span>
-                </DropdownMenuItem>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
         ) : null}
         {!snapshotId ? <Button size="sm" variant="ghost" aria-label={t("AI Assistant")} title={t("AI Assistant")} aria-pressed={asideOpen && aside === "ai"} disabled={!canWrite} onClick={() => openSide("ai")}><Sparkles className="h-4 w-4" aria-hidden="true" /><span>{t("AI Assistant")}</span></Button> : null}
         {snapshotId ? <Button size="sm" variant="ghost" aria-label={t("Comments")} title={t("Comments")} aria-pressed={asideOpen && aside === "comments"} onClick={() => openSide("comments")}><MessageSquare className="h-4 w-4" /><span>{t("Comments")}</span>{commentItems.filter(thread => thread.status === "OPEN").length ? <small className="writing-count">{commentItems.filter(thread => thread.status === "OPEN").length}{comments.hasNextPage ? "+" : ""}</small> : null}</Button> : null}
@@ -625,10 +599,17 @@ function ManuscriptWorkspace() {
           <DropdownMenuItem onSelect={() => { setAsideOpen(open => !open); setPane(asideOpen ? "editor" : "preview"); }}>{t("Toggle information panel")}</DropdownMenuItem>
         </DropdownMenuContent></DropdownMenu>
         <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant="ghost" aria-label={t("Manuscript actions")} title={t("Manuscript actions")}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end" data-no-i18n>
-          <DropdownMenuItem onSelect={() => void exportSource()} disabled={busy}><Download />{t("Export source")}</DropdownMenuItem>
-          {selected?.kind === "TEXT" && !snapshotId ? <DropdownMenuItem disabled={busy} onSelect={() => void run(async () => { await flush(); saveDownload(await manuscriptsApi.downloadAsset(projectId, id, selected.id), selected.path.split("/").pop()!); })}><Download />{t("Download file")}</DropdownMenuItem> : null}
+          <DropdownMenuItem onSelect={() => void exportSource()} disabled={busy || !canExportSource} title={!canExportSource ? exportRestrictedHint : undefined}><Download /><span>{t("Export source")}</span>{!canExportSource ? <span className="ml-auto pl-3 text-[11px] text-muted-foreground">{exportOwnerOnlyTag}</span> : null}</DropdownMenuItem>
+          {selected?.kind === "TEXT" && !snapshotId ? <DropdownMenuItem disabled={busy || !canExportSource} title={!canExportSource ? exportRestrictedHint : undefined} onSelect={() => { if (!canExportSource) return; void run(async () => { await flush(); saveDownload(await manuscriptsApi.downloadAsset(projectId, id, selected.id), selected.path.split("/").pop()!); }); }}><Download /><span>{t("Download file")}</span>{!canExportSource ? <span className="ml-auto pl-3 text-[11px] text-muted-foreground">{exportOwnerOnlyTag}</span> : null}</DropdownMenuItem> : null}
           <DropdownMenuItem onSelect={() => openSide("references")} disabled={Boolean(snapshotId)}><BookOpen />{t("Research context")}</DropdownMenuItem>
           {!snapshotId && <DropdownMenuItem onSelect={() => openSide("writing")}><Users />{t("Manuscript contributions")}</DropdownMenuItem>}
+          <DropdownMenuSeparator />
+          {!snapshotId && canWrite && detail.data?.canRequestIndependentReview ? (
+            <DropdownMenuItem disabled={busy} onSelect={() => void requestIndependentReview()}>
+              <Send />
+              <span>{reviewLabel}</span>
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem asChild><Link to={`/projects/${projectId}/manuscripts/${id}/integrity${snapshotId ? `?snapshot=${snapshotId}` : ""}`}>{t("Research Integrity Center")}</Link></DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => { setFilesOpen(false); setAsideOpen(false); setPane("editor"); }}><Maximize2 />{t("Focus on writing")}</DropdownMenuItem>
@@ -653,7 +634,7 @@ function ManuscriptWorkspace() {
         {fileForm ? <form className="writing-file-form" onSubmit={event => { event.preventDefault(); void fileOperation(); }}><strong>{t(fileForm === "DELETE" ? "Delete selected file?" : fileForm === "RENAME" ? "Rename or move file" : fileForm === "FOLDER" ? "Create folder" : "Create source file")}</strong>{fileTarget ? <p>{fileTarget.path}</p> : null}{fileForm === "DELETE" ? <p>{t("The live file will be removed. Its saved history and existing snapshots are retained.")}</p> : <><Input aria-label={t("File path")} required value={path} maxLength={240} placeholder={fileForm === "FOLDER" ? "figures" : "sections/discussion.tex"} onChange={e => setPath(e.target.value)} />{fileForm === "TEXT" ? <p className="writing-file-form-hint">{t("Use ASCII letters, numbers, -, _ or /. Defaults to .tex if omitted.")}</p> : null}</>}<div className="writing-actions"><Button size="sm" disabled={busy || (fileForm !== "DELETE" && !path.trim())}>{t(fileForm === "DELETE" ? "Delete" : "Confirm")}</Button><Button size="sm" type="button" variant="ghost" onClick={() => setFileForm(null)}>{t("Cancel")}</Button></div></form> : null}
         <ManuscriptFileTree files={files} selectedId={selected?.id} mainFileId={snapshot.data?.manifest?.mainFileId ?? detail.data?.mainFileId} onSelect={selectFile} />
         {canWrite && selectedAvailable && selected && "version" in selected ? <footer><Button size="sm" variant="ghost" onClick={() => { setFileForm("RENAME"); setFileTarget({ ...selected }); setPath(selected.path); }}><Pencil className="h-3 w-3" />{t("Rename / move")}</Button><Button size="sm" variant="ghost" onClick={() => { setFileForm("DELETE"); setFileTarget({ ...selected }); }}><Trash2 className="h-3 w-3" />{t("Delete")}</Button>{selected.kind === "TEXT" && selected.path.endsWith(".tex") ? <Button size="sm" variant="ghost" disabled={selected.id === detail.data?.mainFileId || busy} onClick={() => void run(async () => { await manuscriptsApi.changeFile(projectId, id, selected.id, { expectedVersion: selected.version, main: true }); await detail.refetch(); })}>{t("Set main file")}</Button> : null}</footer> : null}
-        {selected?.kind === "TEXT" && selected.path.endsWith(".tex") ? <ManuscriptOutline provider={snapshotId ? undefined : provider} text={snapshotId ? (selected as SnapshotFile).text ?? "" : ""} activeLine={cursor.line} onRequestFeedback={!snapshotId && canWrite ? line => { setMentorFocusSection({ filePath: selected.path, fromLine: line }); setMentorSendOpen(true); } : undefined} onNavigate={line => { void navigateSource(selected.id, line); }} /> : null}
+        {selected?.kind === "TEXT" && selected.path.endsWith(".tex") ? <ManuscriptOutline provider={snapshotId ? undefined : provider} text={snapshotId ? (selected as SnapshotFile).text ?? "" : ""} activeLine={cursor.line} onRequestFeedback={canSendMentorFeedback ? line => { setMentorFocusSection({ filePath: selected.path, fromLine: line }); setMentorSendOpen(true); } : undefined} onNavigate={line => { void navigateSource(selected.id, line); }} /> : null}
       </aside>} editor={
         <section className="writing-source" aria-label={t("Editor")}>
           <header className="writing-file-tabs" role="tablist" aria-label={t("Open files")}>{tabs.map(file => <div className={`writing-file-tab ${selected?.id === file.id ? "is-active" : ""}`} key={file.id}><button role="tab" tabIndex={selected?.id === file.id ? 0 : -1} aria-selected={selected?.id === file.id} aria-controls="writing-source-document" title={file.path} onClick={() => selectFile(file.id)} onKeyDown={event => {
@@ -689,7 +670,7 @@ function ManuscriptWorkspace() {
           <div id="writing-source-document" className="writing-source-document">
             {!snapshotId && provider && selected?.kind === "TEXT" && selected.path.endsWith(".tex") ? <div className="writing-editor-modes"><button aria-pressed={!visual} onClick={() => setVisual(false)}>{t("Source")}</button><button aria-pressed={visual} onClick={() => setVisual(true)}>{t("Visual writing")}</button></div> : null}
             <div className="writing-source-code-host" hidden={visual && !snapshotId && selected?.path.endsWith(".tex")}>
-              {selected?.kind === "TEXT" ? snapshotId || !selectedAvailable ? <SnapshotSourceEditor text={snapshotId ? (selected as SnapshotFile).text ?? "" : provider?.text.toString() ?? ""} filename={selected.path} onSelection={onSelection} onView={instance => { view.current = instance; }} /> : <SourceEditor writingAttribution={writingAttribution} provider={provider} filename={selected.path} citationKeys={autocompleteCitationKeys} filePaths={files.filter(file => file.kind !== "FOLDER").map(file => file.path)} onView={instance => { view.current = instance; }} onSelection={onSelection} /> : <div className="writing-empty"><p>{selected?.kind === "ASSET" ? t("Images are stored separately from collaborative source.") : t("Select a source file to start writing.")}</p>{selected?.kind === "ASSET" && !snapshotId ? <Button variant="outline" onClick={() => void run(async () => saveDownload(await manuscriptsApi.downloadAsset(projectId, id, selected.id), selected.path.split("/").pop()!))}>{t("Download image")}</Button> : null}</div>}
+              {selected?.kind === "TEXT" ? snapshotId || !selectedAvailable ? <SnapshotSourceEditor text={snapshotId ? (selected as SnapshotFile).text ?? "" : provider?.text.toString() ?? ""} filename={selected.path} onSelection={onSelection} onView={instance => { view.current = instance; }} /> : <SourceEditor writingAttribution={writingAttribution} provider={provider} filename={selected.path} citationKeys={autocompleteCitationKeys} filePaths={files.filter(file => file.kind !== "FOLDER").map(file => file.path)} onView={instance => { view.current = instance; }} onSelection={onSelection} /> : <div className="writing-empty"><p>{selected?.kind === "ASSET" ? t("Images are stored separately from collaborative source.") : t("Select a source file to start writing.")}</p>{selected?.kind === "ASSET" && !snapshotId ? <><Button variant="outline" disabled={busy || !canExportSource} title={!canExportSource ? exportRestrictedHint : undefined} onClick={() => { if (!canExportSource) return; void run(async () => saveDownload(await manuscriptsApi.downloadAsset(projectId, id, selected.id), selected.path.split("/").pop()!)); }}>{t("Download image")}</Button>{!canExportSource ? <p className="writing-small">{exportRestrictedHint}</p> : null}</> : null}</div>}
             </div>
             {!snapshotId && provider && selected?.kind === "TEXT" && selected.path.endsWith(".tex") ? <div hidden={!visual} className="writing-visual-host"><ManuscriptVisual onDirty={setVisualDirty} key={selected.id} provider={provider} canWrite={selectedAvailable && canWrite && sync.canWrite && sync.ready && !sync.pending} apply={(target, replacement) => applyWritingSuggestion(target, replacement, "replace", undefined, [], true)} source={line => { setVisual(false); setSourceTarget({ fileId: selected.id, line }); }} /></div> : null}
           </div>
@@ -699,7 +680,7 @@ function ManuscriptWorkspace() {
           </p>}
         </section>} aside={
           <aside id="writing-aside" className="writing-aside" aria-label={t("Context panel")}><header><label className="sr-only" htmlFor="writing-context-panel">{t("Context panel")}</label><select id="writing-context-panel" value={aside} onChange={e => openSide(e.target.value as Aside)}><option value="preview">{t("PDF preview")}</option>{!snapshotId && canWrite ? <option value="ai">{t("AI Assistant")}</option> : null}{!snapshotId ? <option value="references">{t("Research context")}</option> : null}{snapshotId ? <option value="comments">{t("Comments")}</option> : null}{!snapshotId ? <><option value="versions">{t("Version history")}</option><option value="writing">{t("Manuscript contributions")}</option></> : null}</select><button className="writing-collapse-aside" aria-label={t("Hide information panel")} onClick={() => { setAsideOpen(false); setPane("editor"); }}><X className="h-4 w-4" /></button></header>
-            {aside === "preview" ? <div className="writing-preview-tabpanel" id="writing-preview-tabpanel">{compilations.error ? <div role="alert" className="writing-notice"><p>{t("Could not load the PDF. Check your access and try again.")}</p><Button size="sm" variant="outline" onClick={() => void compilations.refetch()}>{t("Try again")}</Button></div> : <ManuscriptPdf sourceTarget={pdfSourceTarget} projectId={projectId} id={id} userId={userId} state={compilations.data} sourceVersion={snapshot.data?.sourceVersion ?? detail.data?.version} pending={pendingAny} available={canWrite && Boolean(detail.data?.compiler.available)} compilerReason={detail.data?.compiler.reason} compiling={compiling} onCompile={() => void compile()} onExportSource={!snapshotId ? () => void exportSource() : undefined} onRepair={canWrite && !snapshotId ? requestRepair : undefined} onSource={(path, line) => { const target = files.find(file => file.path === path); if (target) void navigateSource(target.id, line); }} />}</div> : null}
+            {aside === "preview" ? <div className="writing-preview-tabpanel" id="writing-preview-tabpanel">{compilations.error ? <div role="alert" className="writing-notice"><p>{t("Could not load the PDF. Check your access and try again.")}</p><Button size="sm" variant="outline" onClick={() => void compilations.refetch()}>{t("Try again")}</Button></div> : <ManuscriptPdf sourceTarget={pdfSourceTarget} projectId={projectId} id={id} userId={userId} state={compilations.data} sourceVersion={snapshot.data?.sourceVersion ?? detail.data?.version} pending={pendingAny} available={canWrite && Boolean(detail.data?.compiler.available)} compilerReason={detail.data?.compiler.reason} compiling={compiling} onCompile={() => void compile()} onExportSource={!snapshotId && canExportSource ? () => void exportSource() : undefined} onRepair={canWrite && !snapshotId ? requestRepair : undefined} onSource={(path, line) => { const target = files.find(file => file.path === path); if (target) void navigateSource(target.id, line); }} />}</div> : null}
             {!snapshotId && canWrite ? <div className="writing-ai-scroll" hidden={aside !== "ai"}>
               <ManuscriptAi
                 key={`${projectId}:${id}:${userId}`}
@@ -764,12 +745,38 @@ function ManuscriptWorkspace() {
               {comments.hasNextPage ? <Button size="sm" variant="outline" disabled={comments.isFetchingNextPage} onClick={() => void comments.fetchNextPage()}>{t("Load older comments")}</Button> : null}
               {canComment ? <form onSubmit={event => { event.preventDefault(); void comment(); }}><label>{t("Add comment")}<textarea value={note} disabled={busy} maxLength={5000} onChange={e => setNote(e.target.value)} required /></label><Button size="sm" disabled={busy || !note.trim()}>{t("Post comment")}</Button></form> : <p>{t("This version is read-only. Use your assigned formal review workspace to submit an evaluation.")}</p>}
             </div> : null}
-            {aside === "versions" ? <div className="writing-context"><h2>{t("Immutable source versions")}</h2><p className="writing-small">{t("Snapshots include server-persisted files. Unsynchronized edits must finish saving first.")}</p>{canWrite ? <form onSubmit={event => { event.preventDefault(); void createSnapshot(); }}><label>{t("Snapshot name")}<Input value={label} maxLength={160} onChange={e => setLabel(e.target.value)} required /></label><Button size="sm" disabled={busy || !label.trim() || pendingAny}>{t("Create snapshot")}</Button></form> : null}
-              {versions.error ? <p className="writing-error">{t("Could not load version history.")}</p> : versions.data?.map(version => <article className="writing-history-entry" key={version.id}><h3>{version.label}</h3><p>{t("Source revision")} {version.sourceVersion} · {version.createdBy.name}</p><small>{new Date(version.createdAt).toLocaleString()}</small><p className="writing-small">{version.collaboration ? t("Source and comments retained") + " · " + version.collaboration.comments : t("Source-only snapshot")}</p><div className="writing-actions">{version.submissionId ? <Link to={`/submissions/${version.submissionId}`}>{t("Open submitted version")}</Link> : null}<Link to={`/projects/${projectId}?tab=chat&channel=team-chat&shareKind=MANUSCRIPT_SNAPSHOT&shareId=${version.id}`}>{t("Share with team")}</Link><Link to={`?snapshot=${version.id}`}>{t("View version")}<ChevronRight className="h-3 w-3" /></Link>{canWrite ? <button disabled={busy} onClick={() => void run(async () => { await flush(); const restored = await manuscriptsApi.restore(projectId, id, version.id, `${title.slice(0, 125)} (${version.label.slice(0, 20)})`, crypto.randomUUID()); navigate(`/projects/${projectId}/manuscripts/${restored.id}`); })}>{t("Restore as new draft")}</button> : null}</div>
-                <ManuscriptProjectDiff key={`${version.id}:project`} project={projectId} manuscript={id} baseline={version} versions={versions.data ?? []} current={canWrite ? async () => { await flush(); const minimumSequences = Object.fromEntries([...providers.current].map(([file, source]) => [file, source.getSnapshot().sequence])); return manuscriptsApi.snapshot(projectId, id, { label: "History comparison", clientKey: crypto.randomUUID(), minimumSequences, reuseUnchanged: true }); } : undefined} />{selected?.kind === "TEXT" && provider && sync.ready ? <ManuscriptVersionDiff key={`${version.id}:${selected.id}`} project={projectId} manuscript={id} snapshot={version.id} file={selected} readCurrent={async () => { await flush(); return provider.text.toString(); }} /> : null}{canWrite && <p><Link to={`/projects/${encodeURIComponent(projectId)}?tab=support`}>{t("To receive feedback from an advisor, select approved manuscript sections in Find Advisor.")}</Link></p>}
-                {canWrite ? <div className="pt-2"><ManuscriptAttributionDialog projectId={projectId} manuscriptId={id} snapshotId={version.id} snapshotLabel={version.label} sourceVersion={version.sourceVersion} canWrite={canWrite} /></div> : null}
-              </article>)}
-            </div> : null}
+            {aside === "versions" ? (
+              <ManuscriptVersionHistory
+                projectId={projectId}
+                manuscriptId={id}
+                manuscriptTitle={title}
+                canWrite={canWrite}
+                busy={busy}
+                pendingAny={pendingAny}
+                label={label}
+                onLabelChange={setLabel}
+                onCreateSnapshot={() => void createSnapshot()}
+                versions={versions.data}
+                versionsLoading={versions.isLoading}
+                versionsError={Boolean(versions.error)}
+                onRestore={version => void run(async () => {
+                  await flush();
+                  const cleanLabel = formatSnapshotLabel(version.label, language).displayTitle;
+                  const restored = await manuscriptsApi.restore(projectId, id, version.id, `${title.slice(0, 120)} (${cleanLabel.slice(0, 20)} v${version.sourceVersion})`, crypto.randomUUID());
+                  navigate(`/projects/${projectId}/manuscripts/${restored.id}`);
+                })}
+                createComparisonSnapshot={canWrite ? async () => {
+                  await flush();
+                  const minimumSequences = Object.fromEntries([...providers.current].map(([file, source]) => [file, source.getSnapshot().sequence]));
+                  return manuscriptsApi.snapshot(projectId, id, { label: "History comparison", clientKey: crypto.randomUUID(), minimumSequences, reuseUnchanged: true });
+                } : undefined}
+                activeTextFile={selected?.kind === "TEXT" && provider && sync.ready ? selected : undefined}
+                readCurrentTextFile={selected?.kind === "TEXT" && provider && sync.ready ? async () => {
+                  await flush();
+                  return provider.text.toString();
+                } : undefined}
+              />
+            ) : null}
           </aside>} />
     <footer className="writing-statusbar"><span>{snapshotId ? t("Immutable version") : t("Source sync") + ": " + (pendingAny || selected?.kind === "TEXT" ? t(syncLabels[displayedSync]) : t("Persisted file"))}</span>{!snapshotId && detail.data?.latestFeedback ? <ManuscriptFeedbackLink projectId={projectId} manuscriptId={id} feedback={detail.data.latestFeedback} /> : null}<span>{t("PDF")}: {t(compileRunning ? "Compiling PDF…" : compilations.data?.latest?.status === "TIMED_OUT" ? "PDF compilation timed out" : compilations.data?.latest?.status === "FAILED" ? "PDF compilation failed" : compilations.data?.successful ? "Compiled" : "Not compiled")}</span><span>{snapshotId ? `${t("Source revision")} ${snapshot.data?.sourceVersion}` : `${t("Source revision")} ${detail.data?.version}`}</span></footer>
   </div>;

@@ -29,6 +29,21 @@ async function mount(props: Partial<Parameters<typeof ContributionEditor>[0]> = 
   await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><ContributionEditor projectId="project" currentUserId="me" readOnly={false} close={mocks.close} saved={mocks.saved} {...props} /></MemoryRouter></QueryClientProvider>)); await tick();
 }
 async function valid() { await fill('Title', 'Compare reproducible study methods'); await fill('Description', 'Reviewed source studies and documented the methodological differences.'); }
+async function addTextEvidence(text = 'Documented protocol notes in lab notebook.') {
+  await click('contributionEditor.addTextNote');
+  const noteInput = document.getElementById('contribution-evidence-note') as HTMLTextAreaElement;
+  expect(noteInput).not.toBeNull();
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(noteInput, text);
+    noteInput.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+async function clickTab(label: string) {
+  const tabBtn = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(item => item.textContent?.includes(label))!;
+  expect(tabBtn, label).toBeDefined();
+  await act(async () => tabBtn.click());
+  await tick();
+}
 beforeEach(() => {
   vi.resetAllMocks(); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); mocks.confirm.mockResolvedValue(true);
   mocks.people.mockResolvedValue({ items: [{ id: "me", name: "Minh Anh" }, { id: "other", name: "Quoc Bao" }], canSelfRecord: false });
@@ -82,8 +97,20 @@ it("does not auto-assign source role suggestions and infers category only after 
   expect(mocks.save.mock.calls[0]![1]).toMatchObject({ category: 'CONCEPTUALIZATION_METHODOLOGY', participants: [{ userId: 'me', roles: ['METHODOLOGY'] }] });
 });
 
+it("blocks submitting to teammates without evidence while still allowing draft save", async () => {
+  await mount(); await valid();
+  await click('contributionEditor.submit');
+  expect(mocks.save).not.toHaveBeenCalled();
+  expect(mocks.submit).not.toHaveBeenCalled();
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain('Attach at least one piece of evidence');
+
+  await click('researchContribution.saveDraft');
+  expect(mocks.save).toHaveBeenCalledOnce();
+  expect(mocks.submit).not.toHaveBeenCalled();
+});
+
 it("saves and submits in one action, using server roster eligibility even with only one selected person", async () => {
-  await mount(); await valid(); await click('contributionEditor.submit');
+  await mount(); await valid(); await addTextEvidence(); await click('contributionEditor.submit');
   expect(mocks.save).toHaveBeenCalledOnce(); expect(mocks.submit).toHaveBeenCalledWith('project', 'claim', 1);
   expect(mocks.saved).toHaveBeenCalledWith(expect.objectContaining({ id: 'claim', status: 'SUBMITTED' }));
 });
@@ -96,25 +123,33 @@ it("offers self-recording only when the backend says the project is eligible", a
 
 it("retains the editor after a failed submit and retries that record without saving or creating it again", async () => {
   mocks.submit.mockRejectedValueOnce(new Error('Reply lost'));
-  await mount(); await valid(); await click('contributionEditor.submit');
+  await mount(); await valid(); await addTextEvidence(); await click('contributionEditor.submit');
   expect(mocks.saved).not.toHaveBeenCalled(); expect(document.querySelector('[role=dialog]')).not.toBeNull();
   expect(document.body.textContent).toContain('A draft is saved.');
   await click('contributionEditor.submit');
   expect(mocks.save).toHaveBeenCalledOnce(); expect(mocks.submit).toHaveBeenCalledTimes(2); expect(mocks.saved).toHaveBeenCalledOnce();
 });
 
-it("uses one evidence selector, keeps external source versions and does not infer manuscript scope", async () => {
-  await mount(); await valid(); await click('+ Add evidence'); await fill('Evidence source', 'EXTERNAL');
-  expect(document.querySelector('.coord-artifact-picker')).toBeNull(); expect(mocks.tasks).not.toHaveBeenCalled();
+it("uses pill tabs, attaches tasks in one click, keeps external source versions and does not infer manuscript scope", async () => {
+  mocks.tasks.mockResolvedValue({ items: [{ id: 'task-1', title: 'Run baseline benchmark', version: 2 }], total: 1, page: 1, hasNext: false });
+  await mount(); await valid(); await click('+ Add evidence');
+  const taskOption = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(el => el.textContent?.includes('Run baseline benchmark'))!;
+  await act(async () => taskOption.click());
+  await tick();
+  expect(document.querySelector('.contribution-unified-evidence')?.textContent).toContain('Run baseline benchmark');
+  expect(document.querySelector('.contribution-evidence-composer')).toBeNull();
+
+  await click('+ Add evidence'); await clickTab('External link');
+  expect(document.querySelector('.coord-artifact-picker')).toBeNull();
   await fill('Evidence label', 'Reproducible analysis code'); await fill('Evidence URL', 'https://github.com/example/research'); await fill('Commit or source version (optional)', 'release-1'); await click('Add evidence');
   expect(document.querySelector('.contribution-unified-evidence')?.textContent).toContain('Reproducible analysis code');
   expect(document.querySelector('.contribution-unified-evidence')?.textContent).toContain('release-1');
   await click('researchContribution.saveDraft');
-  expect(mocks.save.mock.calls[0]![1]).toMatchObject({ evidenceRefs: [], externalEvidence: [{ kind: 'LINK', label: 'Reproducible analysis code', version: 'release-1' }] });
+  expect(mocks.save.mock.calls[0]![1]).toMatchObject({ evidenceRefs: [{ kind: 'TASK', id: 'task-1' }], externalEvidence: [{ kind: 'LINK', label: 'Reproducible analysis code', version: 'release-1' }] });
 });
 it("keeps edited fields when opening a saved record fails after a partial send", async () => {
   mocks.submit.mockRejectedValueOnce(new Error('Send failed')); mocks.detail.mockRejectedValueOnce(new Error('Access unavailable'));
-  await mount(); await valid(); await click('contributionEditor.submit'); await click('Open saved declaration');
+  await mount(); await valid(); await addTextEvidence(); await click('contributionEditor.submit'); await click('Open saved declaration');
   expect(document.body.textContent).toContain('Could not open the saved declaration.');
   expect(document.querySelector<HTMLInputElement>('.contribution-editor input')?.value).toBe('Compare reproducible study methods');
   expect(mocks.saved).not.toHaveBeenCalled();
@@ -137,9 +172,12 @@ it("allows saving when an empty evidence composer is open, auto-selects single-k
   mocks.artifacts.mockResolvedValue([{ kind: "MANUSCRIPT_SNAPSHOT", id: "snap-1", label: "Mentor snapshot · v1" }]);
   await mount(); await valid();
 
-  // Opening + Add evidence without selecting anything should not block saving
+  // Opening + Add evidence and switching to exact snapshot without selecting anything should not block saving
   await click('+ Add evidence');
-  await fill('Evidence source', 'MANUSCRIPT_SNAPSHOT');
+  await clickTab('Manuscripts');
+  const snapshotToggle = [...document.querySelectorAll<HTMLButtonElement>('button')].find(el => el.textContent?.includes('specific snapshot'))!;
+  await act(async () => snapshotToggle.click());
+  await tick();
   // Single-kind picker skips the redundant "Resource type" dropdown
   expect([...document.querySelectorAll('label')].some(l => l.textContent?.includes('Resource type'))).toBe(false);
   await click('researchContribution.saveDraft');
@@ -148,25 +186,81 @@ it("allows saving when an empty evidence composer is open, auto-selects single-k
 
   // Adding a duplicate external URL shows an explicit alert instead of silently closing
   await click('+ Add evidence');
-  await fill('Evidence source', 'EXTERNAL');
+  await clickTab('External link');
   await fill('Evidence label', 'Repo');
   await fill('Evidence URL', 'https://example.org/repo');
   await click('Add evidence');
   await click('+ Add evidence');
-  await fill('Evidence source', 'EXTERNAL');
+  await clickTab('External link');
   await fill('Evidence label', 'Repo duplicate');
   await fill('Evidence URL', 'https://example.org/repo');
   await click('Add evidence');
   expect(document.querySelector('[role="alert"]')?.textContent).toContain('contributionEditor.duplicateEvidence');
-  await click('Cancel evidence selection');
+  const closePickerBtn = document.querySelector<HTMLButtonElement>('button[aria-label="Cancel evidence selection"]')!;
+  await act(async () => closePickerBtn.click());
+  await tick();
 
-  // Inline explanatory note works directly without going through the attachment dropdown
+  // Inline explanatory note works directly without going through the attachment composer
+  await addTextEvidence();
+  const noteInput = document.getElementById('contribution-evidence-note') as HTMLTextAreaElement;
+  expect(noteInput.value).toBe('Documented protocol notes in lab notebook.');
+});
+
+it("previews independent reviewers and warns transparently when all active project members are selected", async () => {
+  mocks.people.mockResolvedValue({
+    items: [
+      { id: "me", name: "Minh Anh" },
+      { id: "other", name: "Quoc Bao" },
+      { id: "third", name: "Lan Chi" },
+    ],
+    activeMemberIds: ["me", "other", "third"],
+    canSelfRecord: false,
+  });
+  await mount();
+  // With only creator selected, 2 independent teammates can confirm
+  expect(document.body.textContent).toContain("After submitting:");
+  expect(document.body.textContent).toContain("2 independent teammates");
+
+  // Add Quoc Bao -> Quoc Bao acknowledges roles, Lan Chi remains independent peer
+  await click('+ Add contributor');
+  await act(async () => {
+    [...document.querySelectorAll<HTMLButtonElement>('.contribution-person-picker button')]
+      .find(item => item.textContent?.includes('Quoc Bao'))!
+      .click();
+  });
+  await tick();
+  expect(document.body.textContent).toContain("Quoc Bao will acknowledge their roles");
+  expect(document.body.textContent).toContain("Lan Chi (independent peer)");
+
+  // Multi-person text explanation placeholder prompts splitting shared work by person
   await click('contributionEditor.addTextNote');
   const noteInput = document.getElementById('contribution-evidence-note') as HTMLTextAreaElement;
-  expect(noteInput).not.toBeNull();
+  expect(noteInput.placeholder).toContain("Minh Anh");
+  expect(noteInput.placeholder).toContain("Quoc Bao");
+
+  // Add Lan Chi too -> all active members selected, warns transparently about Self-recorded status
+  await click('+ Add contributor');
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(noteInput, 'Documented protocol notes in lab notebook.');
-    noteInput.dispatchEvent(new Event('input', { bubbles: true }));
+    [...document.querySelectorAll<HTMLButtonElement>('.contribution-person-picker button')]
+      .find(item => item.textContent?.includes('Lan Chi'))!
+      .click();
   });
-  expect(noteInput.value).toBe('Documented protocol notes in lab notebook.');
+  await tick();
+  expect(document.body.textContent).toContain("All active project members are named in this declaration");
+  expect(document.body.textContent).toContain("Self-recorded");
+});
+
+it("reconciles legacy initial currentUserId to canonical isSelf UUID from people roster", async () => {
+  mocks.people.mockResolvedValue({
+    items: [
+      { id: "uuid-me", name: "Minh Anh", isSelf: true },
+      { id: "uuid-other", name: "Quoc Bao" },
+    ],
+    activeMemberIds: ["uuid-me", "uuid-other"],
+    canSelfRecord: false,
+  });
+  await mount({ currentUserId: "legacy-mongo-id" });
+  expect(document.body.textContent).not.toContain("Former contributor");
+  expect(document.body.textContent).toContain("Minh Anh");
+  expect(document.body.textContent).toContain("Quoc Bao (independent peer)");
 });

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { isAxiosError } from "axios";
 import { useLatest } from "@/hooks/use-latest";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { GithubConnectionStatus, GithubRepositoryOption } from "@trend/shared-types";
@@ -10,6 +11,52 @@ import { useI18n } from "@/i18n";
 import { githubConnectionApi } from "./github-connection.api";
 import { manuscriptsApi } from "./manuscripts.api";
 import { ManuscriptGithubClient } from "./manuscript-github-client";
+
+const VALID_GITHUB_REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+
+export function validateGithubRepositoryName(raw: string): string | null {
+  if (!raw.length) return "Repository name is required.";
+  const trimmed = raw.trim();
+  if (!trimmed || /\s/.test(raw)) {
+    return "Repository name cannot contain spaces. Use hyphens (-) or underscores (_) instead.";
+  }
+  if (trimmed.includes("/")) {
+    return "Enter only the repository name (do not include owner/ or a URL).";
+  }
+  if (/[^\x20-\x7E]/.test(trimmed)) {
+    return "Use unaccented Latin letters (A-Z, a-z), numbers, periods (.), hyphens (-), or underscores (_).";
+  }
+  if (trimmed === "." || trimmed === ".." || /^[^A-Za-z0-9]/.test(trimmed)) {
+    return "Repository name must start with a letter or number (A-Z, a-z, 0-9).";
+  }
+  if (trimmed.endsWith(".git")) {
+    return "Repository name cannot end with .git.";
+  }
+  if (trimmed.length > 100) {
+    return "Repository name cannot exceed 100 characters.";
+  }
+  if (!VALID_GITHUB_REPO_NAME.test(trimmed)) {
+    return "Only letters (A-Z, a-z), numbers, periods (.), hyphens (-), and underscores (_) are allowed.";
+  }
+  return null;
+}
+
+export function suggestGithubRepositoryName(raw: string): string | null {
+  const withoutUrl = raw.trim().replace(/^https?:\/\/github\.com\/[^/]+\//i, "");
+  const segment = withoutUrl.split("/").filter(Boolean).pop() ?? "";
+  const slug = segment
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, char => (char === "đ" ? "d" : "D"))
+    .replace(/\.git$/i, "")
+    .replace(/[^A-Za-z0-9._-]+/g, "-")
+    .replace(/^[^A-Za-z0-9]+/, "")
+    .replace(/-{2,}/g, "-")
+    .replace(/[-._]+$/, "")
+    .slice(0, 100);
+  if (!slug || slug === raw.trim() || !VALID_GITHUB_REPO_NAME.test(slug) || slug.endsWith(".git")) return null;
+  return slug;
+}
 
 export function useGithubConnection(open: boolean) {
   const userId = useAuthStore(state => state.user?.id);
@@ -119,19 +166,49 @@ export function GithubConnectionFields({
   allowCreateRepository?: boolean;
 }) {
   const { t } = useI18n(), location = useLocation();
-  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [errorReason, setErrorReason] = useState<string | null>(null), [notice, setNotice] = useState("");
   const [repositories, setRepositories] = useState<GithubRepositoryOption[]>([]), [page, setPage] = useState(0), [hasMore, setHasMore] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false), [newName, setNewName] = useState(""), [newDesc, setNewDesc] = useState(""), [newPrivate, setNewPrivate] = useState(true);
+  const [createOpen, setCreateOpen] = useState(false), [newName, setNewName] = useState(""), [nameTouched, setNameTouched] = useState(false), [newDesc, setNewDesc] = useState(""), [newPrivate, setNewPrivate] = useState(true);
+  const repoNameError = validateGithubRepositoryName(newName);
+  const showRepoNameError = Boolean(repoNameError && (newName.length > 0 || nameTouched));
+  const repoNameSuggestion = showRepoNameError ? suggestGithubRepositoryName(newName) : null;
   const [editingBranch, setEditingBranch] = useState(false);
   const pending = useRef(false), abort = useRef<AbortController>();
   useEffect(() => () => abort.current?.abort(), []);
   useEffect(() => { abort.current?.abort(); setRepositories([]); setPage(0); setHasMore(false); setConfirmDisconnect(false); setEditingBranch(false); }, [connection.connectedUser]);
   useEffect(() => { setEditingBranch(false); }, [repository]);
+  const describeError = (caught: unknown): { message: string; reason: string | null } => {
+    if (isAxiosError(caught)) {
+      const payload = caught.response?.data as { error?: { message?: string; details?: { reason?: string } } } | undefined;
+      const serverMessage = payload?.error?.message ?? "";
+      const reason = payload?.error?.details?.reason ?? null;
+      if (reason === "GITHUB_CREATE_REPO_NOT_ALLOWED") {
+        return { message: t("GitHub App cannot create repositories directly with current permissions."), reason };
+      }
+      if (reason === "GITHUB_REPO_EXISTS") {
+        return { message: t("A repository with this name already exists on your GitHub account. Choose another name or reload the list to connect it."), reason };
+      }
+      if (serverMessage.includes("Cannot export private project manuscript to a public repository")) {
+        return { message: t("Private projects can only create a private GitHub repository."), reason: "PRIVATE_PROJECT_ONLY" };
+      }
+      if (serverMessage.includes("Only the project owner can create a repository")) {
+        return { message: t("Only the project owner can create a GitHub repository for this project."), reason: "OWNER_ONLY" };
+      }
+      if (serverMessage.includes("GitHub authorization expired") || serverMessage.includes("GitHub authorization revoked")) {
+        return { message: t("GitHub authorization expired. Reconnect GitHub and try again."), reason: "RECONNECT_REQUIRED" };
+      }
+    }
+    return { message: t("GitHub connection failed. Retry or reconnect; your manuscript is retained."), reason: null };
+  };
   const run = async (work: () => Promise<void>) => {
     if (pending.current || !connection.userId) return;
-    pending.current = true; setBusy(true); onBusyChange?.(true); setError(""); setNotice("");
-    try { await work(); } catch { setError(t("GitHub connection failed. Retry or reconnect; your manuscript is retained.")); }
+    pending.current = true; setBusy(true); onBusyChange?.(true); setError(""); setErrorReason(null); setNotice("");
+    try { await work(); } catch (caught) {
+      const resolved = describeError(caught);
+      setError(resolved.message);
+      setErrorReason(resolved.reason);
+    }
     finally { pending.current = false; setBusy(false); onBusyChange?.(false); }
   };
   const loadRepositories = (reload = false) => run(async () => {
@@ -184,30 +261,90 @@ export function GithubConnectionFields({
     </> : null}
     {connection.status?.connected && showRepositories ? <>
       {allowCreateRepository ? (
-        <Dialog open={createOpen} onOpenChange={value => { if (!busy && !disabled) { setCreateOpen(value); setError(""); } }}>
+        <Dialog open={createOpen} onOpenChange={value => { if (!busy && !disabled) { setCreateOpen(value); setError(""); setErrorReason(null); if (!value) setNameTouched(false); } }}>
           <div className="writing-gh-repo-toolbar">
             <DialogTrigger asChild><Button type="button" size="sm" variant="outline" disabled={disabled || busy || !projectId}>{t("Create new GitHub repository")}</Button></DialogTrigger>
             <Button type="button" size="sm" variant="ghost" disabled={disabled || busy} onClick={() => void loadRepositories(true)}>{t("Reload repository list")}</Button>
           </div>
           <DialogContent closeLabel={t("Close")} showClose={!busy} data-no-i18n onInteractOutside={event => event.preventDefault()} onEscapeKeyDown={event => { if (busy) event.preventDefault(); }}>
             <DialogHeader><DialogTitle>{t("Create new GitHub repository")}</DialogTitle><DialogDescription>{t("Create a repository in your connected GitHub account, then connect it to this manuscript. Source files are not uploaded yet.")}</DialogDescription></DialogHeader>
-            <form className="writing-create-form writing-github-repository-form" onSubmit={event => { event.preventDefault(); if (disabled || busy || !projectId || !/^[A-Za-z0-9._-]{1,100}$/.test(newName.trim())) return; void run(async () => {
+            <form className="writing-create-form writing-github-repository-form" noValidate onSubmit={event => { event.preventDefault(); setNameTouched(true); if (disabled || busy || !projectId || repoNameError) return; void run(async () => {
               if (useAuthStore.getState().user?.id !== connection.userId) throw new Error("Account changed");
               const created = await manuscriptsApi.createRepository({ name: newName.trim(), description: newDesc.trim() || undefined, isPrivate: newPrivate, projectId }, connection.userId!);
               if (useAuthStore.getState().user?.id !== connection.userId) return;
               const option = { ...created, writable: true };
               setRepositories(current => [option, ...current.filter(repo => repo.fullName !== created.fullName)]);
               setPage(current => Math.max(1, current)); onRepository(created.fullName); onBranch(created.defaultBranch); onRepositoryOption?.(option);
-              setCreateOpen(false); setNewName(""); setNewDesc(""); setNewPrivate(true);
+              setCreateOpen(false); setNewName(""); setNameTouched(false); setNewDesc(""); setNewPrivate(true);
               setNotice(`${t("Created repository")}: ${created.fullName}. ${t("Repository selected. Connect it to the manuscript below.")}`);
             }); }}>
-              <label>{t("Repository name")}<Input autoFocus required pattern="[A-Za-z0-9._-]+" value={newName} placeholder="research-paper" maxLength={100} disabled={disabled || busy} onChange={e => setNewName(e.target.value)} /></label>
-              <p className="text-sm text-muted-foreground">{t("Use letters, numbers, periods, hyphens or underscores.")}</p>
+              <div className="space-y-1.5">
+                <label>
+                  {t("Repository name")}
+                  <Input
+                    autoFocus
+                    required
+                    value={newName}
+                    placeholder="research-paper"
+                    maxLength={100}
+                    disabled={disabled || busy}
+                    aria-invalid={showRepoNameError ? "true" : undefined}
+                    aria-describedby={showRepoNameError ? "github-repo-name-error" : "github-repo-name-hint"}
+                    onChange={e => { setNewName(e.target.value); if (error) setError(""); }}
+                    onBlur={() => setNameTouched(true)}
+                  />
+                </label>
+                {showRepoNameError ? (
+                  <div id="github-repo-name-error" role="alert" className="space-y-1 text-xs leading-relaxed text-destructive">
+                    <p>{t(repoNameError!)}</p>
+                    {repoNameSuggestion ? (
+                      <p className="text-muted-foreground">
+                        {t("Suggested name:")}{" "}
+                        <button
+                          type="button"
+                          className="font-mono font-medium text-foreground underline underline-offset-2 hover:text-primary"
+                          onClick={() => { setNewName(repoNameSuggestion); setNameTouched(true); }}
+                        >
+                          {repoNameSuggestion}
+                        </button>
+                      </p>
+                    ) : null}
+                  </div>
+                ) : (
+                  <p id="github-repo-name-hint" className="text-xs text-muted-foreground">{t("Use letters, numbers, periods, hyphens or underscores.")}</p>
+                )}
+              </div>
               <label>{t("Description (optional)")}<Input value={newDesc} placeholder="LumiGap manuscript source" maxLength={300} disabled={disabled || busy} onChange={e => setNewDesc(e.target.value)} /></label>
               <label className="writing-checkbox"><input type="checkbox" checked={newPrivate} disabled={disabled || busy} onChange={e => setNewPrivate(e.target.checked)} />{t("Private GitHub repository")}</label>
-              {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+              {error ? (
+                <div role="alert" className="space-y-1.5 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive">
+                  <p>{error}</p>
+                  {errorReason === "GITHUB_CREATE_REPO_NOT_ALLOWED" ? (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5">
+                      <a
+                        href={`https://github.com/new?name=${encodeURIComponent(newName.trim())}&visibility=${newPrivate ? "private" : "public"}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium underline underline-offset-2 hover:opacity-80"
+                      >
+                        {t("Create repository on GitHub instead")} ↗
+                      </a>
+                      {connection.status?.installUrl ? (
+                        <a
+                          href={connection.status.installUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                        >
+                          {t("Manage repository access on GitHub")} ↗
+                        </a>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
               {busy ? <p role="status">{t("Creating repository…")}</p> : null}
-              <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={() => setCreateOpen(false)}>{t("Cancel")}</Button><Button type="submit" disabled={disabled || busy || !/^[A-Za-z0-9._-]{1,100}$/.test(newName.trim())}>{t("Create repository")}</Button></DialogFooter>
+              <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={() => setCreateOpen(false)}>{t("Cancel")}</Button><Button type="submit" disabled={disabled || busy || Boolean(repoNameError)}>{t("Create repository")}</Button></DialogFooter>
             </form>
           </DialogContent>
         </Dialog>

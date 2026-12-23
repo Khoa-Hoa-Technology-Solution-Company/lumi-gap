@@ -1,6 +1,6 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { creditRoleMetadata, inferContributionCategoryFromRoles, type ContributionArtifactLink, type ContributionCategoryKey, type ContributionInput, type CreditRole, type WorkContribution, type WorkspacePerson } from "@trend/shared-types";
-import { X } from "lucide-react";
+import { Info, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -32,6 +32,7 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
   const [category] = useState<ContributionCategoryKey | undefined>(existing?.category ?? (initialWork?.sourceRecord ? undefined : initialWork?.category));
   const [dirty, setDirty] = useState(false), [peopleOpen, setPeopleOpen] = useState(false), [personSearch, setPersonSearch] = useState("");
   const [participants, setParticipants] = useState<ContributionInput["participants"]>(existing?.participants.map(person => ({ userId: person.userId, roles: person.roles, participation: person.participation })) ?? initialWork?.participants ?? [{ userId: currentUserId, roles: [] }]);
+  const trackedSelfId = useRef<string | null>(!existing && !initialWork?.participants ? currentUserId : null);
   const [suggestionsApplied, setSuggestionsApplied] = useState(false);
   const [refs, setRefs] = useState<ContributionArtifactLink[]>(existing?.evidenceRefs ?? initialWork?.evidenceRefs ?? (initialScope ? [{ kind: "MANUSCRIPT", id: initialScope.manuscriptId }, ...(initialScope.snapshotId ? [{ kind: "MANUSCRIPT_SNAPSHOT" as const, id: initialScope.snapshotId }] : [])] : []));
   const [labels, setLabels] = useState<Record<string, EvidenceLabel>>(() => initialWork?.sourceRecord && initialWork.title ? { [`${initialWork.sourceRecord.kind}:${initialWork.sourceRecord.id}`]: { title: initialWork.title } } : {});
@@ -49,19 +50,49 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
   const requiresWritingRoles = Boolean(existing?.writingEvidence && !allRoles.length);
   const resolvedCategory = category ?? (allRoles.length ? inferContributionCategoryFromRoles(allRoles) : undefined);
   const roster = new Map<string, WorkspacePerson>((people.isError ? [] : people.data?.items ?? []).map(person => [person.id, person]));
+  const selfUserId = people.data?.items.find(person => person.isSelf)?.id ?? currentUserId;
+  useEffect(() => {
+    const previousId = trackedSelfId.current;
+    if (!previousId || previousId === selfUserId) return;
+    trackedSelfId.current = selfUserId;
+    setParticipants(current => {
+      if (!current.some(item => item.userId === previousId)) return current;
+      const alreadyHasSelf = current.some(item => item.userId === selfUserId);
+      if (alreadyHasSelf) return current.filter(item => item.userId !== previousId);
+      return current.map(item => item.userId === previousId ? { ...item, userId: selfUserId } : item);
+    });
+  }, [selfUserId]);
   if (initialParticipantNames) {
     Object.entries(initialParticipantNames).forEach(([id, fullName]) => {
       if (fullName && !roster.has(id)) roster.set(id, { id, name: fullName });
     });
   }
   existing?.participants.forEach(person => { if (!roster.has(person.userId)) roster.set(person.userId, { id: person.userId, name: person.name }); });
-  if (!roster.has(currentUserId)) roster.set(currentUserId, { id: currentUserId, name: t("You") });
+  if (!roster.has(selfUserId)) roster.set(selfUserId, { id: selfUserId, name: t("You") });
   const canSelfRecord = !mentorView && people.data?.canSelfRecord === true;
+  const hasEvidence = Boolean(refs.length > 0 || externalEvidence.length > 0 || evidence.trim() || existing?.writingEvidence);
+  const requiresEvidenceOnSend = !canSelfRecord;
   const save = useWorkspaceCommand(projectId, ({ input, send }: { input: ContributionInput; send: boolean }) => flow.current!.run(input, send, reason));
   const blocked = readOnly || save.isPending || opening;
   useUnsavedWorkspace(dirty || save.isPending);
   const roleName = (role: CreditRole) => language === "vi" ? creditRoleMetadata[role].nameVi : creditRoleMetadata[role].name;
   const name = (id: string) => roster.get(id)?.name ?? (people.isLoading ? t("Loading…") : t("Former contributor"));
+  const activeMemberIds = !mentorView && people.data
+    ? (people.data.activeMemberIds ?? people.data.items.map(item => item.id))
+    : [];
+  const selectedIds = new Set(participants.map(p => p.userId));
+  const namedOtherNames = participants
+    .filter(p => p.userId !== selfUserId)
+    .map(p => name(p.userId));
+  const independentPeerNames = activeMemberIds
+    .filter(id => id !== selfUserId && !selectedIds.has(id))
+    .map(id => name(id));
+  const showConfirmationPreview = !mentorView && !people.isLoading && !people.isError && !canSelfRecord && activeMemberIds.length >= 2 && participants.length > 0;
+  const sharedWorkNotePlaceholder = participants.length > 1
+    ? (language === "vi"
+      ? `VD: ${name(participants[0]!.userId)} viết phần Phương pháp & code chính; ${name(participants[1]!.userId)} chuẩn bị dữ liệu mẫu và kiểm chứng kết quả…`
+      : `e.g., ${name(participants[0]!.userId)} drafted Methodology and core code; ${name(participants[1]!.userId)} prepared sample data and validated results…`)
+    : t("contributionEditor.textNotePlaceholder");
   const closeEditor = async () => { if (!saving.current && !save.isPending && !opening && await canLeaveWorkspace()) close(); };
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); if (readOnly || saving.current || opening) return;
@@ -72,6 +103,14 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
     const send = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "send";
     if (send && (people.isError || people.isLoading)) return;
     if (send && requiresWritingRoles) { setLocalError(t("Choose the CRediT roles that describe the work before submitting this writing declaration.")); return; }
+    if (send && requiresEvidenceOnSend && !hasEvidence) {
+      setLocalError(
+        language === "vi"
+          ? "Cần đính kèm ít nhất 1 minh chứng (công việc, bản thảo, liên kết ngoài hoặc ghi chú giải thích) trước khi gửi xác nhận. Bạn vẫn có thể Lưu bản nháp để bổ sung sau."
+          : "Attach at least one piece of evidence (a project item, external link, or text explanation) before submitting. You can still save a draft and add evidence later.",
+      );
+      return;
+    }
     saving.current = true;
     const input: ContributionInput = { sourceRecord, title: title.trim(), description: description.trim(), source, ...(resolvedCategory ? { category: resolvedCategory } : {}), workDate: `${date}T00:00:00+07:00`, participants, evidence: evidence.trim(), evidenceRefs: refs.map(ref => ({ kind: ref.kind, id: ref.id })), outcome, milestoneId: milestoneId || null, externalEvidence: externalEvidence.map(({ kind, url, label, version, scope }) => ({ kind, url, label, version, scope })) };
     try { const record = await save.mutateAsync({ input, send }); setDirty(false); toast.success(t(send ? record.status === "SELF_RECORDED" ? "Contribution self-recorded" : "Contribution sent for acknowledgement" : "Draft saved")); saved(record); }
@@ -112,7 +151,19 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
                 </div>
               )}
             </div>
-            {isCorrection && <label>{t("Correction reason")}<textarea aria-label={t("Correction reason")} required minLength={10} maxLength={1000} rows={2} value={reason} onChange={event => setReason(event.target.value)} /></label>}
+            {isCorrection && (
+              <label>
+                {t("Correction reason")}
+                <textarea aria-label={t("Correction reason")} required minLength={10} maxLength={1000} rows={2} value={reason} onChange={event => setReason(event.target.value)} />
+                {existing?.status === "SUBMITTED" && (
+                  <span className="contribution-field-hint">
+                    {language === "vi"
+                      ? `Chỉnh sửa sẽ tạo phiên bản v${existing.version + 1} (giữ lại v${existing.version} trong lịch sử) và yêu cầu xác nhận lại.`
+                      : `Saving changes creates version v${existing.version + 1} (keeping v${existing.version} in revision history) and resets prior acknowledgements.`}
+                  </span>
+                )}
+              </label>
+            )}
           </section>
           <section aria-labelledby="contribution-people-heading" className="contribution-editor-section">
             <h3 id="contribution-people-heading">{t("Contributors")}</h3>
@@ -120,7 +171,7 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
             <ul className="contribution-selected-people">{participants.map(person => {
               const info = roster.get(person.userId);
               const displayName = name(person.userId);
-              const isSelf = Boolean(info?.isSelf || person.userId === currentUserId);
+              const isSelf = Boolean(info?.isSelf || person.userId === selfUserId);
               return (
                 <li key={person.userId}>
                   <div className="contribution-person-heading">
@@ -151,7 +202,7 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
               if (!needle) return true;
               return person.name.toLocaleLowerCase().includes(needle) || Boolean(person.email?.toLocaleLowerCase().includes(needle));
             }).map(person => {
-              const isSelf = Boolean(person.isSelf || person.id === currentUserId);
+              const isSelf = Boolean(person.isSelf || person.id === selfUserId);
               return (
                 <button key={person.id} type="button" className="flex w-full items-center gap-2.5 px-2.5 py-2 text-left hover:bg-muted/60 rounded-md transition-colors" onClick={() => { setParticipants(current => [...current, { userId: person.id, roles: [] }]); setPeopleOpen(false); setPersonSearch(""); setDirty(true); }}>
                   <UserAvatar src={person.avatarUrl} name={person.name} className="h-7 w-7 shrink-0 rounded-full text-[11px]" />
@@ -170,11 +221,72 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
               );
             })}</div></div>}
             {people.isError && <WorkspaceError error={people.error} retry={() => void people.refetch()} />}
-            {!suggestionsApplied && suggestedRoles.length > 0 && <div className="contribution-role-suggestions"><p>{t("Suggested roles — confirm before using")}: {suggestedRoles.map(roleName).join(", ")}</p><Button type="button" variant="outline" size="sm" onClick={() => { const actorId = initialWork?.participants?.[0]?.userId ?? currentUserId; setParticipants(current => current.map(person => person.userId === actorId ? { ...person, roles: [...new Set([...person.roles, ...suggestedRoles])] } : person)); setSuggestionsApplied(true); setDirty(true); }}>{t("Use suggested roles")}</Button></div>}
+            {!suggestionsApplied && suggestedRoles.length > 0 && <div className="contribution-role-suggestions"><p>{t("Suggested roles — confirm before using")}: {suggestedRoles.map(roleName).join(", ")}</p><Button type="button" variant="outline" size="sm" onClick={() => { const actorId = initialWork?.participants?.[0]?.userId ?? selfUserId; setParticipants(current => current.map(person => person.userId === actorId ? { ...person, roles: [...new Set([...person.roles, ...suggestedRoles])] } : person)); setSuggestionsApplied(true); setDirty(true); }}>{t("Use suggested roles")}</Button></div>}
+            {showConfirmationPreview && (
+              independentPeerNames.length > 0 ? (
+                <div role="status" className="flex items-start gap-2 rounded-lg border border-border/80 bg-[var(--pw-sidebar,hsl(var(--muted)/0.35))] px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+                  <Users className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                  <span>
+                    {language === "vi" ? (
+                      <>
+                        <strong className="font-medium text-foreground">Sau khi gửi: </strong>
+                        {namedOtherNames.length > 0 ? (
+                          <>{namedOtherNames.join(", ")} sẽ xác nhận vai trò của mình; </>
+                        ) : null}
+                        {independentPeerNames.length === 1
+                          ? `${independentPeerNames[0]} (thành viên độc lập)`
+                          : `${independentPeerNames.length} thành viên độc lập còn lại (${independentPeerNames.slice(0, 2).join(", ")}${independentPeerNames.length > 2 ? "…" : ""})`}
+                        {" có thể xem minh chứng và bấm "}
+                        <strong className="font-medium text-foreground">Xác nhận công việc</strong>.
+                      </>
+                    ) : (
+                      <>
+                        <strong className="font-medium text-foreground">After submitting: </strong>
+                        {namedOtherNames.length > 0 ? (
+                          <>{namedOtherNames.join(", ")} will acknowledge their roles; </>
+                        ) : null}
+                        {independentPeerNames.length === 1
+                          ? `${independentPeerNames[0]} (independent peer)`
+                          : `${independentPeerNames.length} independent teammates`}
+                        {" can review evidence and confirm the work."}
+                      </>
+                    )}
+                  </span>
+                </div>
+              ) : (
+                <div role="status" className="flex items-start gap-2 rounded-lg border border-amber-500/35 bg-amber-500/[0.08] px-3 py-2 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
+                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                  <span>
+                    {language === "vi" ? (
+                      <>
+                        <strong className="font-medium">Tất cả thành viên đang hoạt động đều có tên trong bản khai này</strong> nên không còn thành viên độc lập xác nhận chéo. Sau khi{" "}
+                        {namedOtherNames.length > 0 ? `${namedOtherNames.join(", ")} đồng ý vai trò` : "gửi"}, bản khai sẽ ở mức{" "}
+                        <strong>Tự ghi nhận</strong> (chưa hiện ra Trang công khai). Để đạt <strong>Đã xác nhận độc lập</strong>, hãy tách bản khai theo phần việc chính của từng người.
+                      </>
+                    ) : (
+                      <>
+                        <strong className="font-medium">All active project members are named in this declaration</strong>, leaving no independent teammate to confirm it. It will remain{" "}
+                        <strong>Self-recorded</strong> (not displayed on the public project page). Split records by each person’s primary work to earn independent confirmation.
+                      </>
+                    )}
+                  </span>
+                </div>
+              )
+            )}
             <p className="contribution-field-hint">{t("CRediT describes types of work, not percentages or authorship eligibility.")}</p>
           </section>
           <section aria-labelledby="contribution-evidence-heading" className="contribution-editor-section">
-            <h3 id="contribution-evidence-heading">{t("contributionEditor.evidence")}</h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 id="contribution-evidence-heading" className="inline-flex items-center gap-1">
+                <span>{t("contributionEditor.evidence")}</span>
+                {requiresEvidenceOnSend && <span className="text-destructive" aria-hidden="true">*</span>}
+              </h3>
+              {requiresEvidenceOnSend && !hasEvidence && (
+                <span className="text-[11.5px] font-medium text-amber-700 dark:text-amber-300">
+                  {language === "vi" ? "Bắt buộc khi gửi xác nhận (lưu nháp không bắt buộc)" : "Required to submit (optional for drafts)"}
+                </span>
+              )}
+            </div>
             {(refs.length > 0 || externalEvidence.length > 0) && (
               <ul className="contribution-unified-evidence">
                 {refs.map(ref => { const key = `${ref.kind}:${ref.id}`, detail = existing?.evidenceRefDetails?.find(item => item.kind === ref.kind && item.id === ref.id); return <li key={key}><div><strong>{detail?.available === false ? t("Artifact unavailable or removed") : labels[key]?.title ?? detail?.label ?? (initialScope && ref.id === initialScope.manuscriptId ? initialScope.manuscriptTitle : undefined) ?? t(linkLabels[ref.kind as keyof typeof linkLabels] ?? (ref.kind === "TASK" ? "Related task" : "Recorded research evidence"))}</strong><small>{t(ref.kind === "MANUSCRIPT" || ref.kind === "SUBMISSION" ? "Manuscript scope for this work" : ref.kind === "TASK" ? "Task or deliverable" : linkLabels[ref.kind as keyof typeof linkLabels] ?? ref.kind)}{labels[key]?.version ? ` · ${labels[key].version}` : ""}</small><ContributionArtifactReference projectId={projectId} link={ref} detail={detail} compactLabel /></div><button type="button" aria-label={`${t("Remove reference")}: ${labels[key]?.title ?? ref.kind}`} disabled={sourceRecord?.id === ref.id && sourceRecord.kind === ref.kind} onClick={() => { setRefs(current => current.filter(item => item.kind !== ref.kind || item.id !== ref.id)); setDirty(true); }}>×</button></li>; })}
@@ -184,8 +296,8 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
             <ContributionWritingEvidenceLink projectId={projectId} evidence={existing?.writingEvidence} />
             {!evidenceOpen && (
               <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" size="sm" className="contribution-add-evidence" onClick={() => setEvidenceOpen(true)}>{t("+ Add evidence")}</Button>
-                {!noteOpen && <Button type="button" variant="ghost" size="sm" onClick={() => setNoteOpen(true)}>{t("contributionEditor.addTextNote")}</Button>}
+                <Button type="button" variant="outline" size="sm" className="contribution-add-evidence" onClick={() => { setEvidenceOpen(true); setLocalError(""); }}>{t("+ Add evidence")}</Button>
+                {!noteOpen && <Button type="button" variant="outline" size="sm" onClick={() => { setNoteOpen(true); setLocalError(""); }}>{t("contributionEditor.addTextNote")}</Button>}
               </div>
             )}
             {evidenceOpen && (
@@ -228,7 +340,7 @@ export function ContributionEditor({ projectId, currentUserId, existing, readOnl
                   rows={3}
                   maxLength={5000}
                   value={evidence}
-                  placeholder={t("contributionEditor.textNotePlaceholder")}
+                  placeholder={sharedWorkNotePlaceholder}
                   onChange={event => { setEvidence(event.target.value); setDirty(true); }}
                 />
                 <p className="text-[11px] leading-snug text-muted-foreground">

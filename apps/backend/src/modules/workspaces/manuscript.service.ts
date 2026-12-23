@@ -452,7 +452,8 @@ export const manuscriptService = {
         loadManuscriptGovernanceMap(context.tx, context.project, context.actorId, context.role, [row]),
       ]);
       const evaluated = governanceMap.get(row.id);
-      return { ...draftDto(row, context.project.status !== "ARCHIVED"), canDelete: evaluated?.canDelete ?? false, governance: evaluated?.governance, canRequestIndependentReview: context.role === "OWNER" && !["ARCHIVED", "COMPLETED"].includes(context.project.status) && !row.archivedAt, canManageGithub: context.role === "OWNER" && context.project.status !== "ARCHIVED" && !row.archivedAt, files: files.map(fileDto), collaborators: [...people.values()], latestFeedback: feedback.get(id) ?? null, compiler, compilerSettings: { engine: (row.compilerEngine ?? "pdflatex") as ManuscriptEngine, texLiveVersion: (row.compilerRelease ?? compiler.versions?.[0] ?? "2022") as import("@trend/shared-types").ManuscriptTexLive, revision: row.compilerRevision } };
+      const canExportSource = context.project.exportPolicy !== "OWNER_ONLY" || context.role === "OWNER";
+      return { ...draftDto(row, context.project.status !== "ARCHIVED"), canDelete: evaluated?.canDelete ?? false, governance: evaluated?.governance, canSendMentorFeedback: context.role === "OWNER" && context.project.status !== "ARCHIVED" && !row.archivedAt, canRequestIndependentReview: context.role === "OWNER" && !["ARCHIVED", "COMPLETED"].includes(context.project.status) && !row.archivedAt, canManageGithub: context.role === "OWNER" && context.project.status !== "ARCHIVED" && !row.archivedAt, canExportSource, files: files.map(fileDto), collaborators: [...people.values()], latestFeedback: feedback.get(id) ?? null, compiler, compilerSettings: { engine: (row.compilerEngine ?? "pdflatex") as ManuscriptEngine, texLiveVersion: (row.compilerRelease ?? compiler.versions?.[0] ?? "2022") as import("@trend/shared-types").ManuscriptTexLive, revision: row.compilerRevision } };
     });
   },
   async compilerSettings(projectId: string, actorId: string, id: string, input: { engine: ManuscriptEngine; texLiveVersion: import("@trend/shared-types").ManuscriptTexLive; expectedRevision: number }) {
@@ -619,9 +620,13 @@ export const manuscriptService = {
   },
   async viewSnapshot(projectId: string, actorId: string, id: string, snapshotId: string): Promise<ManuscriptSnapshot> {
     return withSnapshot(projectId, actorId, id, snapshotId, async (tx, row, grant) => {
-      const people = await workspacePeople(tx, [row.createdById]);
+      const [people, project] = await Promise.all([
+        workspacePeople(tx, [row.createdById]),
+        tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { ownerId: true, exportPolicy: true } }),
+      ]);
       const revision = grant.reviewer ? await tx.reviewerAssignment.findFirst({ where: { reviewerId: actorId, artifactRevisionId: { in: (await tx.submissionRevision.findMany({ where: { manuscriptSnapshotId: snapshotId }, select: { id: true } })).map(r => r.id) }, status: { in: ["accepted", "in_review", "completed"] } }, select: { id: true, artifactRevisionId: true } }) : null;
-      return { id: row.id, label: row.label, sourceVersion: row.sourceVersion, checksum: row.checksum, createdAt: row.createdAt.toISOString(), createdBy: workspacePerson(people, row.createdById), manifest: row.manifest as unknown as ManuscriptManifest, canComment: !grant.reviewer && !grant.readOnly, canResolve: grant.member && !grant.readOnly, formalRevisionId: revision?.artifactRevisionId ?? null, formalAssignmentId: revision?.id ?? null };
+      const canExportSource = grant.member && !grant.reviewer && (project.exportPolicy !== "OWNER_ONLY" || project.ownerId === actorId);
+      return { id: row.id, label: row.label, sourceVersion: row.sourceVersion, checksum: row.checksum, createdAt: row.createdAt.toISOString(), createdBy: workspacePerson(people, row.createdById), manifest: row.manifest as unknown as ManuscriptManifest, canComment: !grant.reviewer && !grant.readOnly, canResolve: grant.member && !grant.readOnly, canExportSource, formalRevisionId: revision?.artifactRevisionId ?? null, formalAssignmentId: revision?.id ?? null };
     });
   },
   async githubSyncPreview(projectId: string, actorId: string, id: string) {

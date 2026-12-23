@@ -11,10 +11,11 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { researchLedgerService } from "../audit/research-ledger.service.js";
+import { toConference } from "../conferences/conference.service.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { notificationText } from "../notifications/notification-messages.js";
 import { authorizeProjectTransaction, lockProjectAccounts } from "./project-transaction.js";
-import { jsonSnapshot, withWorkspace, workspaceId, workspacePeople, type WorkspaceContext } from "./workspace-access.js";
+import { jsonSnapshot, withWorkspace, workspaceId, workspacePeople, type WorkspaceContext, type WorkspaceDb } from "./workspace-access.js";
 import { normalizeResearchDoi, validateSafeExternalUrl } from "./research-output.service.js";
 
 export const PUBLICATION_OUTCOME_STATUSES = [
@@ -95,6 +96,23 @@ export const lookupDoiSchema = z
     doi: z.string().trim().min(5).max(200),
   })
   .strict();
+
+export const publicationTargetSchema = z.object({ conferenceId: z.string().uuid().nullable() }).strict();
+const publicationTargetEvent = "PROJECT_PUBLICATION_TARGET_CHANGED";
+
+function latestPublicationTarget(tx: WorkspaceDb, projectId: string) {
+  return tx.researchEvidenceEvent.findFirst({
+    where: { projectId, eventType: publicationTargetEvent },
+    orderBy: { artifactVersion: "desc" },
+    select: { currentVersionRef: true, artifactVersion: true },
+  });
+}
+
+async function publishedConference(tx: WorkspaceDb, conferenceId: string | null) {
+  if (!conferenceId) return null;
+  const row = await tx.conference.findFirst({ where: { id: conferenceId, status: "PUBLISHED" } });
+  return row ? toConference(row) : null;
+}
 
 export interface ResearchPublicationOutcomeRecord {
   id: string;
@@ -558,6 +576,33 @@ export const researchPublicationOutcomeService = {
     });
   },
 
+  getTarget(projectId: string, actorId: string) {
+    return withWorkspace(projectId, actorId, {}, async ({ tx, project }) => {
+      const target = await latestPublicationTarget(tx, project.id);
+      return publishedConference(tx, target?.currentVersionRef ?? null);
+    });
+  },
+  setTarget(projectId: string, userId: string, raw: unknown) {
+    const { conferenceId } = publicationTargetSchema.parse(raw);
+    return withWorkspace(projectId, userId, { write: true, owner: true }, async ({ tx, project, actorId }) => {
+      const [previous, conference] = await Promise.all([
+        latestPublicationTarget(tx, project.id),
+        publishedConference(tx, conferenceId),
+      ]);
+      if (conferenceId && !conference) throw AppError.notFound("Conference not found");
+      if ((previous?.currentVersionRef ?? null) === conferenceId) return conference;
+
+      // The workspace lock serializes revisions even when transactions share a timestamp.
+      const revision = String(Number(previous?.artifactVersion ?? 0) + 1).padStart(12, "0");
+      await researchLedgerService.record({
+        tx, projectId: project.id, actorId, eventType: publicationTargetEvent,
+        resourceKind: "PROJECT_PUBLICATION_TARGET", resourceId: project.id,
+        artifactVersion: revision, previousVersionRef: previous?.currentVersionRef ?? null,
+        currentVersionRef: conferenceId,
+      });
+      return conference;
+    });
+  },
   async listAttempts(projectId: string, actorId: string, _systemRole?: string) {
     return withWorkspace(projectId, actorId, {}, async context => {
       const { tx, actorId } = context;

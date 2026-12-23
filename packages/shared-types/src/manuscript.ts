@@ -82,8 +82,10 @@ export interface ManuscriptCompilerAvailability {
   configuredVersions?: ManuscriptTexLive[];
 }
 export interface ManuscriptDetail extends ManuscriptSummary {
+  canSendMentorFeedback?: boolean;
   canRequestIndependentReview?: boolean;
   canManageGithub?: boolean;
+  canExportSource?: boolean;
   compilerSettings?: { engine: ManuscriptEngine; texLiveVersion: ManuscriptTexLive; revision: number };
   files: ManuscriptFile[]; collaborators: Array<{ id: string; name: string }>;
   compiler: ManuscriptCompilerAvailability;
@@ -124,7 +126,7 @@ export interface ManuscriptSnapshot {
   id: string; label: string; sourceVersion: number; checksum: string; createdAt: string;
   digestSha256?: string;
   createdBy: { id: string; name: string }; manifest?: ManuscriptManifest;
-  canComment?: boolean; canResolve?: boolean; formalRevisionId?: string | null;
+  canComment?: boolean; canResolve?: boolean; canExportSource?: boolean; formalRevisionId?: string | null;
   formalAssignmentId?: string | null;
   submissionId?: string | null;
 }

@@ -43,6 +43,6 @@ export function ProjectOutcomesWorkspace({ projectId, canEdit, isOwner }: {
     </header>
     {current === "outputs"
       ? <ResearchOutputsPanel key={projectId} projectId={projectId} canEdit={canEdit} isOwner={isOwner} />
-      : <PublicationAttemptsPanel key={projectId} projectId={projectId} isOwner={isOwner} />}
+      : <PublicationAttemptsPanel key={projectId} projectId={projectId} isOwner={isOwner} canEdit={canEdit} />}
   </div>;
 }

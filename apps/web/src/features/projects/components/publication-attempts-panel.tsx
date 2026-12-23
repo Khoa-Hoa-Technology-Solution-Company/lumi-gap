@@ -1,13 +1,14 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { publicationStatusTransitions, type PublicationAttemptItem, type PublicationAttemptStatus } from "@trend/shared-types";
+import { publicationStatusTransitions, type Conference, type PublicationAttemptItem, type PublicationAttemptStatus } from "@trend/shared-types";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/i18n";
 import { researchOutcomesApi, type AttemptDetails } from "../api/research-outcomes.api";
 import { useWorkspaceResource } from "../hooks/use-workspace";
+import { PublicationTarget } from "./publication-target";
 import { projectSectionHref, useUnsavedWorkspace, WorkspaceError, WorkspaceLoading } from "./workspace-common";
 
 const statuses = {
@@ -33,14 +34,14 @@ const today = () => {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 };
 
-function PublicationEditor({ projectId, item, isOwner, close, saved }: {
-  projectId: string; item?: PublicationAttemptItem; isOwner: boolean; close: () => void; saved: () => void;
+function PublicationEditor({ projectId, item, conference, isOwner, close, saved }: {
+  projectId: string; item?: PublicationAttemptItem; conference?: Conference | null; isOwner: boolean; close: () => void; saved: () => void;
 }) {
   const { language } = useI18n();
   const vi = language === "vi", ix = vi ? 0 : 1;
   const tr = (v: string, en: string) => vi ? v : en;
-  const [venueName, setVenueName] = useState(item?.venueName ?? "");
-  const [venueType, setVenueType] = useState<keyof typeof venues>(item?.venueType ?? "JOURNAL");
+  const [venueName, setVenueName] = useState(item?.venueName ?? conference?.name ?? "");
+  const [venueType, setVenueType] = useState<keyof typeof venues>(item?.venueType ?? (conference ? "CONFERENCE" : "JOURNAL"));
   const [status, setStatus] = useState<PublicationAttemptStatus>(item?.status ?? "SUBMITTED");
   const [manuscriptId, setManuscript] = useState(item?.manuscriptId ?? "");
   const [snapshotId, setSnapshot] = useState(item?.snapshotId ?? "");
@@ -180,13 +181,14 @@ function PublicationEditor({ projectId, item, isOwner, close, saved }: {
   </form>;
 }
 
-export function PublicationAttemptsPanel({ projectId, isOwner }: { projectId: string; isOwner: boolean }) {
+export function PublicationAttemptsPanel({ projectId, isOwner, canEdit }: { projectId: string; isOwner: boolean; canEdit: boolean }) {
   const { language } = useI18n();
   const vi = language === "vi", ix = vi ? 0 : 1;
   const tr = (v: string, en: string) => vi ? v : en;
   const client = useQueryClient();
   const [editor, setEditor] = useState<"new" | PublicationAttemptItem | null>(null);
   const query = useWorkspaceResource(projectId, "publication-attempts", () => researchOutcomesApi.listAttempts(projectId));
+  const target = useWorkspaceResource(projectId, "publication-target", () => researchOutcomesApi.getPublicationTarget(projectId));
   const date = (value: string) => Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleDateString(language) : value;
   const status = (value: PublicationAttemptStatus, preprint: boolean) => preprint && value === "PUBLISHED"
     ? tr("Đã đăng preprint", "Preprint posted") : statuses[value]?.[ix] ?? value;
@@ -200,8 +202,10 @@ export function PublicationAttemptsPanel({ projectId, isOwner }: { projectId: st
   }
 
   return <section className="space-y-4">
-    {isOwner && !editor && <div className="flex justify-end"><Button size="sm" onClick={() => setEditor("new")}><Plus size={15} />{tr("Ghi nhận lần nộp", "Record submission")}</Button></div>}
-    {editor && <PublicationEditor key={editor === "new" ? "new" : editor.id} projectId={projectId} item={editor === "new" ? undefined : editor} isOwner={isOwner} close={() => setEditor(null)} saved={refresh} />}
+    {target.isLoading ? <WorkspaceLoading /> : target.isError ? <WorkspaceError error={target.error} retry={() => void target.refetch()} /> :
+      <PublicationTarget projectId={projectId} conference={target.data ?? null} canManage={isOwner && canEdit && !editor} onChanged={() => target.refetch()} />}
+    {isOwner && !editor && <div className="flex justify-end"><Button size="sm" disabled={target.isLoading} onClick={() => setEditor("new")}><Plus size={15} />{tr("Ghi nhận lần nộp", "Record submission")}</Button></div>}
+    {editor && <PublicationEditor key={editor === "new" ? "new" : editor.id} projectId={projectId} item={editor === "new" ? undefined : editor} conference={editor === "new" ? target.data : undefined} isOwner={isOwner} close={() => setEditor(null)} saved={refresh} />}
     {query.isLoading ? <WorkspaceLoading /> : query.isError ? <WorkspaceError error={query.error} retry={() => void query.refetch()} /> :
       !query.data?.length ? <p className="border-y py-6 text-sm text-muted-foreground">{tr("Chưa có lần nộp bài nào được ghi nhận.", "No publication submissions have been recorded.")}</p> :
       <ul className="divide-y border-y">

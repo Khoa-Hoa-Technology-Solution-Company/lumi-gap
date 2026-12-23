@@ -111,7 +111,7 @@ describe.skipIf(!enabled).sequential("mentor consent and resource access on Post
     await service.markChatRead(a.id, mentor, a.access.id, legacy.id);
     expect((await read({ q: "ALPHA" })).items[0]).toMatchObject({ latestMessage: { id: legacy.id }, unreadCount: 0 });
     const first = await chat(a, a.owner, "Question from team Alpha");
-    const beta = await chat(b, b.owner, "Question from team Beta");
+    await chat(b, b.owner, "Question from team Beta");
     const second = await chat(a, a.member, "Follow-up from team Alpha");
     const own = await chat(a, mentor, "Answer to team Alpha", first.id);
     const other = await chat(unrelated, unrelated.owner, "Private to the other mentor");
@@ -131,13 +131,15 @@ describe.skipIf(!enabled).sequential("mentor consent and resource access on Post
     const shared = await simpleShare(b, (await paper(b)).id);
     await service.comment(b.id, b.owner, b.access.id, message({ shareId: shared.id, kind: "COMMENT", body: "Document feedback" }));
     const inbox = await read();
-    expect(inbox.totalUnread).toBe(3);
-    expect(inbox.items.map(item => [item.projectTitle, item.latestMessage?.id, item.unreadCount])).toEqual([
-      ["Inbox Alpha", own.id, 2], ["Inbox Beta", beta.id, 1], ["Inbox Gamma", undefined, 0],
+    expect(inbox.totalUnread).toBe(4);
+    expect(inbox.items).toMatchObject([
+      { projectTitle: "Inbox Beta", latestMessage: { preview: shared.title }, unreadCount: 2 },
+      { projectTitle: "Inbox Alpha", latestMessage: { id: own.id }, unreadCount: 2 },
+      { projectTitle: "Inbox Gamma", unreadCount: 0 },
     ]);
     expect((await read({ q: "aLpHa", unread: "true" })).items.map(item => item.accessId)).toEqual([a.access.id]);
     expect((await read({ q: "%" })).items).toEqual([]);
-    expect((await read({ page: 2 })).totalUnread).toBe(3);
+    expect((await read({ page: 2 })).totalUnread).toBe(4);
     expect((await read({ projectId: a.id, accessId: b.access.id })).items).toEqual([]);
     expect((await readMentorChatInbox(secondMentor, {})).items).toMatchObject([{ accessId: secondChannel.id, unreadCount: 1 }]);
     await expect(service.markChatRead(a.id, mentor, secondChannel.id, secondMentorMessage.id)).rejects.toMatchObject({ statusCode: 404 });
@@ -156,6 +158,47 @@ describe.skipIf(!enabled).sequential("mentor consent and resource access on Post
     expect(await canDeliverWorkspaceNotification(notice)).toBe(false);
     await expect(service.markChatRead(a.id, mentor, a.access.id, own.id)).rejects.toMatchObject({ statusCode: 404 });
     expect((await service.feedback(a.id, a.owner, a.access.id, 1, undefined, { section: "messages" })).total).toBe(4);
+  });
+
+  it("persists chat read cursors and inbox previews across re-invited mentor sessions", async () => {
+    const f = await fixture({ title: "Reinvited mentor chat" });
+    const msg1 = await chat(f, f.mentor, "Session 1 note A");
+    const msg2 = await chat(f, f.mentor, "Session 1 note B");
+    const teamMsg = await chat(f, f.owner, "Session 1 team question");
+    await revoke(f);
+
+    // Re-invite the exact same mentor into a fresh active mentorship session.
+    const secondReq = await consent.request(f.id, f.owner, {
+      message: "Please rejoin for phase 2",
+      idempotencyKey: randomUUID(),
+      mentorUserId: f.mentor,
+      access: advisor(),
+    });
+    await consent.accept(f.id, secondReq.id, f.mentor, "Happy to continue", secondReq.accessPolicy?.version);
+    const activeAccess = await db.mentorAccess.findUniqueOrThrow({ where: { requestId: secondReq.id } });
+    expect(activeAccess.id).not.toBe(f.access.id);
+
+    // All three messages were written by other participants in the conversation.
+    const before = await service.workspace(f.id, f.member, 1, false, activeAccess.id);
+    const activePolicyBefore = before.policies.find(p => p.policy.id === activeAccess.id);
+    expect(activePolicyBefore).toMatchObject({ unreadCount: 3, latestMessage: { id: teamMsg.id } });
+
+    // Marking read through the NEW active accessId with a message from session 1 must succeed.
+    await expect(service.markChatRead(f.id, f.member, activeAccess.id, teamMsg.id)).resolves.toEqual({ messageId: teamMsg.id });
+    const after = await service.workspace(f.id, f.member, 1, false, activeAccess.id);
+    expect(after.policies.find(p => p.policy.id === activeAccess.id)?.unreadCount).toBe(0);
+
+    // Mentor inbox also surfaces session 1 history and clears unread cleanly after markChatRead.
+    const mentorInboxBefore = await readMentorChatInbox(f.mentor, { projectId: f.id, accessId: activeAccess.id });
+    expect(mentorInboxBefore.items[0]).toMatchObject({
+      accessId: activeAccess.id,
+      unreadCount: 1,
+      latestMessage: { id: teamMsg.id, preview: "Session 1 team question" },
+    });
+    await expect(service.markChatRead(f.id, f.mentor, activeAccess.id, teamMsg.id)).resolves.toEqual({ messageId: teamMsg.id });
+    const mentorInboxAfter = await readMentorChatInbox(f.mentor, { projectId: f.id, accessId: activeAccess.id });
+    expect(mentorInboxAfter.items[0]?.unreadCount).toBe(0);
+    expect(msg1.id).not.toBe(msg2.id);
   });
 
   it.skipIf(process.env.MENTOR_INBOX_BROWSER !== "1")("uses the production mentor and student routes across six inbox viewport sizes", async () => {

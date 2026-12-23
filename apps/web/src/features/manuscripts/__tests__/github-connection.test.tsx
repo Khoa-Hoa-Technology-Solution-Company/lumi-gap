@@ -130,3 +130,54 @@ it("retains the new repository name inside the popup after a failure and allows 
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
+
+it("shows inline red format validation and applies a one-click valid suggestion for invalid repository names", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  mocks.repositories.mockResolvedValue({ repositories: [], page: 1, hasMore: false });
+  const host = document.createElement("div"), root = createRoot(host); document.body.append(host);
+  const button = (text: string) => [...document.querySelectorAll("button")].find(node => node.textContent === text)!;
+  const setInput = async (value: string) => {
+    await act(async () => {
+      const name = document.querySelector<HTMLInputElement>('input[placeholder="research-paper"]')!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, value);
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  try {
+    await act(async () => root.render(<MemoryRouter><GithubConnectionFields connection={connection} projectId="project" repository="" disabled={false} onRepository={vi.fn()} onBranch={vi.fn()} onCredentialChange={vi.fn()} /></MemoryRouter>));
+    await act(async () => button("Create new GitHub repository").click());
+    // Fresh open should not show red error before input/blur
+    expect(document.querySelector("#github-repo-name-error")).toBeNull();
+
+    // Typing spaces triggers red error + one-click suggestion
+    await setInput("my research paper");
+    const inputEl = document.querySelector<HTMLInputElement>('input[placeholder="research-paper"]')!;
+    expect(inputEl.getAttribute("aria-invalid")).toBe("true");
+    expect(document.querySelector("#github-repo-name-error")?.textContent).toContain("Repository name cannot contain spaces");
+    expect(button("Create repository").disabled).toBe(true);
+
+    // Typing Vietnamese accents triggers non-ASCII message + sanitized suggestion
+    await setInput("bản-thảo-2026");
+    expect(document.querySelector("#github-repo-name-error")?.textContent).toContain("Use unaccented Latin letters");
+    const suggestionBtn = button("ban-thao-2026");
+    expect(suggestionBtn).toBeDefined();
+
+    // Clicking suggestion populates valid name, clears red error, and enables submit
+    await act(async () => suggestionBtn.click());
+    expect(inputEl.value).toBe("ban-thao-2026");
+    expect(inputEl.getAttribute("aria-invalid")).toBeNull();
+    expect(document.querySelector("#github-repo-name-error")).toBeNull();
+    expect(button("Create repository").disabled).toBe(false);
+
+    // 403 GITHUB_CREATE_REPO_NOT_ALLOWED shows actionable message + pre-filled github.com/new link
+    mocks.createRepository.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { status: 403, data: { error: { message: "Forbidden", details: { reason: "GITHUB_CREATE_REPO_NOT_ALLOWED" } } } },
+    });
+    await act(async () => button("Create repository").click());
+    const alert = document.querySelector('[role="dialog"] [role="alert"]');
+    expect(alert?.textContent).toContain("GitHub App cannot create repositories directly");
+    const newRepoLink = alert?.querySelector<HTMLAnchorElement>('a[href^="https://github.com/new"]');
+    expect(newRepoLink?.href).toBe("https://github.com/new?name=ban-thao-2026&visibility=private");
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});

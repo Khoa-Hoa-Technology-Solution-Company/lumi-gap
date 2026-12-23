@@ -28,6 +28,7 @@ describe("forum domain rules", () => {
   });
 
   it("never exposes private project or gap context", () => {
+    expect(canExposeForumProject("PUBLIC")).toBe(true);
     expect(canExposeForumProject("PUBLIC_SUMMARY")).toBe(true);
     expect(canExposeForumProject("PRIVATE")).toBe(false);
     expect(canExposeForumGap(false)).toBe(false);

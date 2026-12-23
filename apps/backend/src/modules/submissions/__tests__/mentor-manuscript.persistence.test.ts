@@ -144,6 +144,10 @@ describe.skipIf(!enabled).sequential("real mentor manuscript snapshot/PDF delive
     await expect(submissions.sendMentorFeedback(input({ compilationId: randomUUID() }), undefined, owner, "USER")).rejects.toMatchObject({ statusCode: 409 });
     await expect(submissions.sendMentorFeedback(input({ mentorId: pendingMentor }), undefined, owner, "USER")).rejects.toMatchObject({ statusCode: 403 });
     await expect(submissions.sendMentorFeedback(input(), undefined, outsider, "USER")).rejects.toThrow();
+    const activeMember = await user();
+    await db.projectMember.create({ data: { projectId: project, userId: activeMember, role: "MEMBER", status: "ACTIVE" } });
+    await expect(submissions.sendMentorFeedback(input(), undefined, activeMember, "USER")).rejects.toMatchObject({ statusCode: 403 });
+    await expect(submissions.previewMentorArtifact({ projectId: project, manuscriptSnapshotId: snapshot, compilationId: compilation, reviewScope: { mode: "FULL" } }, activeMember, "USER")).rejects.toMatchObject({ statusCode: 403 });
     const otherProject = await createProjectFixture({ data: { title: "Other project", ownerId: owner, status: "ACTIVE" } });
     await expect(submissions.sendMentorFeedback(input({ projectId: otherProject.id }), undefined, owner, "USER")).rejects.toThrow();
   });
@@ -323,7 +327,7 @@ describe.skipIf(!enabled).sequential("real mentor manuscript snapshot/PDF delive
     expect(freeForm.requiredRevisions).toHaveLength(1);
     await reviews.saveReview(sent.assignmentId, mentor, {
       expectedRevisionId: sent.revisionId, expectedRoundNumber: 1, expectedTemplateVersionId: null,
-      mentorOutcome: "SEND_FEEDBACK", responses: [], requiredRevisions: [{ description: "Clarify the opening sentence.", priority: "MAJOR", requiresAction: true }],
+      mentorOutcome: "SEND_FEEDBACK", responses: [], requiredRevisions: [{ description: "Clarify the opening sentence.", priority: "MINOR", requiresAction: true }],
     }, true);
     const detail = await requests.detail(sent.requestId, owner);
     expect(detail.templateVersion).toBeUndefined();

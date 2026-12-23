@@ -16,6 +16,9 @@ describe("GitHub repository proxy boundary", () => {
       expect(githubRequestSchema.safeParse({ repository, path: "", method: "GET", projectId }).success).toBe(false);
       expect(githubCreateRepoSchema.safeParse({ name: "paper", projectId }).success).toBe(false);
     }
+    for (const invalidName of ["-paper", ".paper", "..", "my paper", "paper.git", "owner/paper"]) {
+      expect(githubCreateRepoSchema.safeParse({ name: invalidName }).success).toBe(false);
+    }
   });
   it("permits existing source-sync read and non-force write operations", () => {
     for (const path of ["", "/branches?per_page=100", `/git/ref/heads/${encodeURIComponent("feature/paper")}`, `/git/commits/${sha}`, `/git/trees/${sha}?recursive=1`, `/git/blobs/${sha}`]) expect(githubRequestSchema.safeParse({ repository, path, method: "GET" }).success).toBe(true);

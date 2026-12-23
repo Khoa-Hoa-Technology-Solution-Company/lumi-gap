@@ -69,7 +69,7 @@ export function normalizeForumPostType(value: string | undefined): ForumPostType
 }
 
 export function canExposeForumProject(visibility: string): boolean {
-  return visibility === "PUBLIC_SUMMARY";
+  return visibility === "PUBLIC" || visibility === "PUBLIC_SUMMARY";
 }
 
 export function canExposeForumGap(forumShareable: boolean): boolean {

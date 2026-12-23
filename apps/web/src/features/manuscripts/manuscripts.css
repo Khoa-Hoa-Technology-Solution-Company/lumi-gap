@@ -3144,6 +3144,15 @@
   box-shadow: 0 0 0 2px hsl(var(--primary) / 0.15);
 }
 
+.writing-create-form input:not([type="file"]):not([type="checkbox"]):not([type="radio"])[aria-invalid="true"] {
+  border-color: hsl(var(--destructive));
+}
+
+.writing-create-form input:not([type="file"]):not([type="checkbox"]):not([type="radio"])[aria-invalid="true"]:focus {
+  border-color: hsl(var(--destructive));
+  box-shadow: 0 0 0 2px hsl(var(--destructive) / 0.18);
+}
+
 /* Template gallery inside create dialog */
 .writing-template-gallery {
   display: flex;
@@ -3680,6 +3689,22 @@
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.writing-versions-panel {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.writing-versions-panel .writing-project-diff {
+  padding-block: 0;
+  border-top: 0;
+  margin-top: 0;
+}
+
+.writing-versions-panel .writing-project-diff select {
+  margin: 0;
 }
 
 .writing-history-entry {
@@ -4336,6 +4361,24 @@
   display: grid;
   gap: .375rem;
   font-size: .8125rem;
+}
+
+.writing-contributions .contribution-compact-roles label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+}
+
+.writing-contributions .contribution-compact-roles input[type="checkbox"] {
+  width: 0.875rem;
+  height: 0.875rem;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.writing-contributions .contribution-role-choices {
+  grid-template-columns: 1fr;
 }
 
 .writing-contributions select {
@@ -5284,7 +5327,7 @@
 
 .mc-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
   padding: 3px;
   border-radius: 9px;

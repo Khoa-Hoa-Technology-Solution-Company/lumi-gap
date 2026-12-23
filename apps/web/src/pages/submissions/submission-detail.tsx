@@ -232,6 +232,7 @@ export function SubmissionDetailPage({
 
   const closedStatus = ["accepted", "rejected", "withdrawn"].includes(data.status);
   const canRevise = !readOnly && !history.error && visibleHistory?.canManage === true && !closedStatus;
+  const canSendToMentor = canRevise && visibleHistory?.canSendMentorFeedback !== false;
   const canRequestReview = !readOnly && !history.error && visibleHistory?.canRequestReview === true && !closedStatus;
   const canRunPreReview =
     showAiPreReview && !readOnly && !history.error &&
@@ -255,7 +256,7 @@ export function SubmissionDetailPage({
   const actionPlan = resolveSubmissionPrimaryAction({
     readOnly,
     canProvideFeedback,
-    canRevise,
+    canRevise: canSendToMentor,
     hasEditableSource: Boolean(editManuscriptUrl),
     hasAssignedMentor: Boolean(visibleHistory?.assignedMentor || reviewContext.threads.length > 0),
     status: reviewContext.versionStatus,
@@ -372,7 +373,7 @@ export function SubmissionDetailPage({
     : "";
 
   const showOverflowSendOption =
-    canRevise &&
+    canSendToMentor &&
     actionPlan.kind === "CONTINUE_EDITING";
   const showOverflowAiOption = canRunPreReview && !versionPreReview;
   const showOverflowPeerReviewOption = !projectId && canRequestReview;
@@ -389,7 +390,7 @@ export function SubmissionDetailPage({
 
   return (
     <div className={`submission-detail-shell min-w-0 ${projectId ? "py-2" : "mx-auto max-w-7xl px-4 py-6 sm:px-6"}`}>
-      {effectiveProjectId && (
+      {effectiveProjectId && canSendToMentor && (
         <MentorManuscriptDialog
           open={mentorSendOpen}
           onOpenChange={(next) => {
@@ -905,7 +906,7 @@ export function SubmissionDetailPage({
               activeThread={reviewContext.activeThread}
               onSelectMentor={setSelectedMentorKey}
               language={language}
-              canPrepareRevision={canRevise}
+              canPrepareRevision={canSendToMentor}
               onOpenPrepareResubmission={(mentorId) => handleOpenSendOrRevision(mentorId)}
               previousRoundRevisions={previousRoundRevisions}
               expanded={layoutMode === "feedback"}
