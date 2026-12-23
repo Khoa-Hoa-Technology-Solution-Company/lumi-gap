@@ -1469,7 +1469,7 @@ export const en = {
   "Scope may be too narrow.": "Scope may be too narrow.",
   "Scope Warnings": "Scope Warnings",
   "Scope:": "Scope:",
-  "Scoped actions unlock after counts refresh, so Search, Compare, and Report use the latest filters.": "Scoped actions unlock after counts refresh, so Search, Compare, and Report use the latest filters.",
+  "Scoped actions unlock after counts refresh, so Search and Compare use the latest filters.": "Scoped actions unlock after counts refresh, so Search and Compare use the latest filters.",
   "Scoped from Trends.": "Scoped from Trends.",
   "Scoped Search Active": "Scoped Search Active",
   "scoped topic candidates": "scoped topic candidates",

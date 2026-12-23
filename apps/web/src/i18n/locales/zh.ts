@@ -1303,7 +1303,7 @@ export const zh: Record<keyof typeof en, string> = {
   "Scope may be too narrow.": "范围可能太窄。",
   "Scope Warnings": "范围警告",
   "Scope:": "范围：",
-  "Scoped actions unlock after counts refresh, so Search, Compare, and Report use the latest filters.": "范围操作在计数刷新后解锁，因此搜索、比较和报告使用最新的过滤器。",
+  "Scoped actions unlock after counts refresh, so Search and Compare use the latest filters.": "范围操作在计数刷新后解锁，因此搜索和比较使用最新的过滤器。",
   "Scoped from Trends.": "范围来自趋势。",
   "Scoped Search Active": "范围搜索活动",
   "scoped topic candidates": "候选范围主题",

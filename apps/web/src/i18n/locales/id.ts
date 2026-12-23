@@ -1303,7 +1303,7 @@ export const id: Record<keyof typeof en, string> = {
   "Scope may be too narrow.": "Cakupannya mungkin terlalu sempit.",
   "Scope Warnings": "Peringatan Lingkup",
   "Scope:": "Ruang lingkup:",
-  "Scoped actions unlock after counts refresh, so Search, Compare, and Report use the latest filters.": "Tindakan tercakup terbuka setelah penghitungan disegarkan, sehingga Penelusuran, Bandingkan, dan Laporan menggunakan filter terbaru.",
+  "Scoped actions unlock after counts refresh, so Search and Compare use the latest filters.": "Tindakan tercakup terbuka setelah penghitungan disegarkan, sehingga Penelusuran dan Bandingkan menggunakan filter terbaru.",
   "Scoped from Trends.": "Dicakup dari Tren.",
   "Scoped Search Active": "Pencarian Cakupan Aktif",
   "scoped topic candidates": "kandidat topik yang tercakup",

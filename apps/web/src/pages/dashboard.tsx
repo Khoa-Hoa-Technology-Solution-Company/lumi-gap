@@ -235,13 +235,6 @@ export function DashboardPage() {
                           >
                             Run
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/reports?create=true&query=${encodeURIComponent(h.query)}`)}
-                            className="text-xs font-extrabold text-muted-foreground hover:text-primary hover:underline"
-                          >
-                            Report
-                          </button>
                         </div>
                       </td>
                     </tr>
