@@ -48,7 +48,8 @@ const refreshScope = new AsyncLocalStorage<true>();
 /**
  * Runs `fn` with the cache read switched off: every OpenAlex request inside it is sent again and its cache entry
  * rewritten with a fresh 7-day lifetime. Reading a cached entry does not extend its lifetime, so a warm-up that
- * only read the cache would let the entries expire all the same. Used by the scheduled warm-up of the trend scope.
+ * only read the cache would let the entries expire all the same. Used by the scheduled warm-up of the trend scope
+ * and by the forecast run.
  */
 export function withOpenAlexRefresh<T>(fn: () => Promise<T>): Promise<T> {
   return refreshScope.run(true, fn);

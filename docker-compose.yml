@@ -247,7 +247,7 @@ services:
     command: ["pnpm", "--filter", "backend", "worker:community-summary"]
 
   # Statistical trend forecast: weekly on TREND_FORECAST_CRON (and when an admin
-  # asks), about 1,400 cached OpenAlex requests plus a few LLM calls per run.
+  # asks), about 1,400 OpenAlex requests plus a few LLM calls per run.
   worker-trend-forecast:
     <<: *backend-common
     command: ["pnpm", "--filter", "backend", "worker:trend-forecast"]
