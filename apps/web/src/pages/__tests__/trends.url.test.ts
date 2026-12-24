@@ -65,7 +65,7 @@ describe("trends page URL", () => {
 });
 
 describe("trends page tabs", () => {
-  const parsed = (tab: ParsedTrendTab["tab"], flags: Partial<Omit<ParsedTrendTab, "tab">> = {}): ParsedTrendTab => ({ tab, openDataMethod: false, openEarlySignals: false, ...flags });
+  const parsed = (tab: ParsedTrendTab["tab"], flags: Partial<Omit<ParsedTrendTab, "tab">> = {}): ParsedTrendTab => ({ tab, openEarlySignals: false, ...flags });
 
   it("has three tabs and the forecast comes first", () => {
     expect([...TREND_TAB_IDS]).toEqual(["forecast", "topics", "compare"]);
@@ -97,8 +97,8 @@ describe("trends page tabs", () => {
     expect(parseTrendTab("overview")).toEqual(parsed("forecast"));
     expect(parseTrendTab("periods")).toEqual(parsed("topics"));
     expect(parseTrendTab("ai")).toEqual(parsed("topics"));
-    expect(parseTrendTab("dataset")).toEqual(parsed("forecast", { openDataMethod: true }));
-    expect(parseTrendTab("scope")).toEqual(parsed("forecast", { openDataMethod: true }));
+    expect(parseTrendTab("dataset")).toEqual(parsed("topics"));
+    expect(parseTrendTab("scope")).toEqual(parsed("topics"));
     expect(parseTrendTab("emerging")).toEqual(parsed("forecast", { openEarlySignals: true }));
   });
 

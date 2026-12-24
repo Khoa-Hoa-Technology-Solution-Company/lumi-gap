@@ -1049,7 +1049,7 @@ export const vi: Record<keyof typeof en, string> = {
   "Choose an OpenAlex domain, field, subfield, or topic. This narrows every trend chart and action on this page.": "Chọn miền, trường, trường con hoặc chủ đề OpenAlex. Điều này thu hẹp mọi biểu đồ xu hướng và hành động trên trang này.",
   "Choose English to force all report sections and research gaps to English.": "Chọn tiếng Anh để buộc tất cả các phần báo cáo và khoảng trống nghiên cứu sang tiếng Anh.",
   "Choose the paper dataset used by every Trends tab. Then continue to signals, comparison, search, or reports with the same scope.": "Chọn tập bài báo dùng cho mọi tab Xu hướng. Sau đó xem tín hiệu, so sánh, tìm kiếm hoặc báo cáo với cùng phạm vi.",
-  "Citation Bands": "Ban nhạc trích dẫn",
+  "Citation Bands": "Mức trích dẫn",
   "Citation bands filter papers by accumulated OpenAlex citation count. Older papers may naturally have more citations.": "Dải trích dẫn lọc bài báo theo số lượng trích dẫn OpenAlex tích lũy. Các bài báo cũ đương nhiên có thể có nhiều trích dẫn hơn.",
   "Citation filters may bias toward older papers.": "Bộ lọc trích dẫn có thể thiên về các bài viết cũ hơn.",
   "citation impact": "tác động trích dẫn",

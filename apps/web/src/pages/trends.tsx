@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect, type Dispatch, type SetStateAction } from "react";
-import { Sparkles, Loader2, AlertCircle, Database } from "lucide-react";
+import { Sparkles, Loader2, AlertCircle } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { TREND_CITATION_BANDS, parseTopicNames, type TrendCitationBand, type TrendListScope, type TrendSizeBand } from "@trend/shared-types";
@@ -13,10 +13,8 @@ import { getRisingKeywordTarget, getTopicTrendTarget } from "@/features/trends/t
 import { buildTopicRows, summarizeVerdicts } from "@/features/trends/trend-workspace";
 import { type RisingKeywordRow, type TrendBarChartDatum } from "@/features/trends/components/trends-shared.components";
 import { TopicsTab } from "@/features/trends/components/topics-tab";
-import { DatasetTab } from "@/features/trends/components/dataset-tab";
 import { CompareTab } from "@/features/trends/components/compare-tab";
 import { EarlySignalsSection } from "@/features/trends/components/early-signals-section";
-import { DataMethodSheet } from "@/features/trends/components/data-method-sheet";
 import { ForecastCompareBar } from "@/features/trends/components/forecast-compare-bar";
 import { TopicFocusPanel } from "@/features/trends/components/topic-focus-panel";
 import { PersonalScopeBar } from "@/features/trends/components/personal-scope-bar";
@@ -55,6 +53,9 @@ const TREND_TABS: Array<{ id: TrendTab; label: string }> = [
 
 /** Most topics the forecast can send to the comparison; the Compare tab itself takes up to 5. */
 const FORECAST_COMPARE_MAX = 3;
+
+/** A filtered scope below this many papers gets a caution under the header. */
+const NARROW_SCOPE_PAPERS = 500;
 
 function isCitationBand(value: string): value is CitationBand {
   return (TREND_CITATION_BANDS as readonly string[]).includes(value);
@@ -132,10 +133,9 @@ export function TrendsPage() {
   const [citationBands, setCitationBands] = useState<CitationBand[]>(() => parseCitationBandsParam(searchParams, "citationBands"));
 
   const [sizeBands, setSizeBands] = useState<TrendSizeBand[]>(() => parseSizeBands(searchParams.get("sizeBands")));
-  // Old links (?tab=dataset, ?tab=emerging, ...) land on the forecast with a sheet or section already open.
+  // Old links (?tab=emerging) land on the forecast with the early signals already open.
   const [initialTab] = useState(() => parseTabParam(searchParams));
   const [activeTab, setActiveTab] = useState<TrendTab>(initialTab.tab);
-  const [dataMethodOpen, setDataMethodOpen] = useState(initialTab.openDataMethod);
   const [earlySignalsOpen, setEarlySignalsOpen] = useState(initialTab.openEarlySignals);
   const showingForecast = activeTab === "forecast";
   const [selectedTopics, setSelectedTopics] = useState<string[]>(() => parseTopicNames(searchParams.get("compare")).slice(0, 5));
@@ -208,7 +208,7 @@ export function TrendsPage() {
     listScope, personalField, yearFrom, yearTo, overviewSortBy, minPapers, subfields, topicsFilter,
     subfieldIds, topicIds, paperKinds, openAccessStatuses, providers, sources, languages, citationBands, sizeBands,
   ]);
-  const { data, isLoading, isFetching, isError, isPlaceholderData } = useTrendsOverview(overviewParams, { enabled: !showingForecast || dataMethodOpen });
+  const { data, isLoading, isFetching, isError, isPlaceholderData } = useTrendsOverview(overviewParams, { enabled: !showingForecast });
   // keepPreviousData shows the last result while new filters load; it must not pass for the new answer.
   const showingStaleData = Boolean(data) && isPlaceholderData && isFetching;
 
@@ -463,37 +463,6 @@ export function TrendsPage() {
     citationBands,
   };
 
-  const dataMethodContent = data ? (
-    <DatasetTab
-      data={data}
-      yearFrom={yearFrom}
-      yearTo={yearTo}
-      subfieldIds={subfieldIds}
-      subfields={subfields}
-      topicIds={topicIds}
-      topicsFilter={topicsFilter}
-      paperKinds={paperKinds}
-      openAccessStatuses={openAccessStatuses}
-      providers={providers}
-      sources={sources}
-      languages={languages}
-      citationBands={citationBands}
-      handleBucketClick={handleBucketClick}
-      setActiveTab={(tab) => { setDataMethodOpen(false); setActiveTab(tab); }}
-      navigate={navigate}
-      clearAllFilters={clearAllFilters}
-      hasAnyFilter={hasAnyFilter}
-      isUpdating={isFetching}
-    />
-  ) : isError ? (
-    <p role="alert" className="text-sm text-muted-foreground">{t("Failed to load trends data.")}</p>
-  ) : (
-    <div role="status" className="flex items-center gap-3 py-10 text-sm text-muted-foreground">
-      <Loader2 className="size-5 animate-spin text-primary" aria-hidden="true" />
-      {t("Loading trends data...")}
-    </div>
-  );
-
   const tabItems = TREND_TABS.map((tab) => ({ value: tab.id, label: t(tab.label) }));
 
   const header = (
@@ -506,28 +475,32 @@ export function TrendsPage() {
           <span>{scopeString}</span>
           <span aria-hidden="true">·</span>
           <span className="font-mono">{yearFrom}–{yearTo}</span>
+          {showingStaleData ? (
+            // The count still belongs to the previous filters, and a first-time filter can take OpenAlex a minute.
+            <span role="status" className="inline-flex items-center gap-1.5 text-primary">
+              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />{t("Applying scope filters...")}
+            </span>
+          ) : data?.totalPapersInWindow ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{t("{{count}} papers", { count: formatNumber(data.totalPapersInWindow) })}</span>
+            </>
+          ) : null}
           <DataSourceBadge source={data?.dataSource} />
         </>
       )}
-      actions={(
-        <>
-          <Button type="button" variant="outline" onClick={() => setDataMethodOpen(true)}>
-            <Database /> {t("Trends data method")}
-          </Button>
-          {/* A report covers one scope, so the comparison has no report button; its rows link to each topic instead. */}
-          {showingForecast || activeTab === "compare" ? null : (
-            <Button
-              type="button"
-              onClick={() => navigate(buildScopedUrl("/reports", {
-                create: "true",
-                topic: scopeString,
-                query: `Analyze research trends, research gaps, and future directions within ${scopeString}.`,
-              }))}
-            >
-              <Sparkles /> {t("Generate AI Report")}
-            </Button>
-          )}
-        </>
+      // A report covers one scope, so the comparison has no report button; its rows link to each topic instead.
+      actions={showingForecast || activeTab === "compare" ? undefined : (
+        <Button
+          type="button"
+          onClick={() => navigate(buildScopedUrl("/reports", {
+            create: "true",
+            topic: scopeString,
+            query: `Analyze research trends, research gaps, and future directions within ${scopeString}.`,
+          }))}
+        >
+          <Sparkles /> {t("Generate AI Report")}
+        </Button>
       )}
       facets={showingForecast ? undefined : (
         <>
@@ -555,6 +528,15 @@ export function TrendsPage() {
             onPickSubfield={(id, name) => handleBucketClick("Subfields", name, id)}
             onPickTopic={(id, name) => handleBucketClick("Topics", name, id)}
             onOpenTopic={(topic) => navigate(openTopicTarget(topic))}
+            advancedFacets={[
+              { facet: "Paper Types", buckets: data?.facets?.paperKinds, active: paperKinds },
+              { facet: "Open Access", buckets: data?.facets?.openAccessStatuses, active: openAccessStatuses },
+              { facet: "Providers", buckets: data?.facets?.providers, active: providers },
+              { facet: "Top Sources", buckets: data?.facets?.topSources, active: sources },
+              { facet: "Languages", buckets: data?.facets?.languages?.map((bucket) => ({ ...bucket, name: formatLanguageName(bucket.id) })), active: languages },
+              { facet: "Citation Bands", buckets: data?.facets?.citationBands, active: citationBands },
+            ]}
+            onToggleFacet={(facet, value) => handleBucketClick(facet, value)}
           />
         </>
       )}
@@ -679,7 +661,6 @@ export function TrendsPage() {
             sortBy={sortBy}
             setFocusTopic={chooseFocusTopic}
             setActiveTab={setActiveTab}
-            onOpenDataMethod={() => setDataMethodOpen(true)}
             clearAllFilters={clearAllFilters}
             scopeParams={scopeParams}
           />
@@ -693,6 +674,11 @@ export function TrendsPage() {
     <div className="w-full">
       {header}
       {!showingForecast && <ScopeNotice notice={data?.scopeNotice} className="mb-4" />}
+      {!showingForecast && hasAnyFilter && data?.topics?.length && !showingStaleData && (data.totalPapersInWindow ?? NARROW_SCOPE_PAPERS) < NARROW_SCOPE_PAPERS ? (
+        <p role="status" className="mb-4 rounded-xl bg-apricot-soft px-3 py-2.5 text-xs text-foreground">
+          {t("This scope is narrow. Treat growth signals as exploratory unless supporting evidence volume is high.")}
+        </p>
+      ) : null}
       <div className="space-y-6">
         {signedIn && <PersonalScopeBar value={listScope} onChange={changeListScope} personal={personalScope} field={personalField} onFieldChange={setFieldChoice} />}
         <Tabs items={tabItems} value={activeTab} onValueChange={setActiveTab} label={t("Trend analysis sections")} idBase="trends" />
@@ -700,7 +686,6 @@ export function TrendsPage() {
           <TabPanel idBase="trends" value={activeTab}>{content}</TabPanel>
         </div>
       </div>
-      <DataMethodSheet open={dataMethodOpen} onOpenChange={setDataMethodOpen}>{dataMethodContent}</DataMethodSheet>
     </div>
   );
 }

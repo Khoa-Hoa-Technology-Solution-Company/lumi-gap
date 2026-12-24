@@ -39,8 +39,6 @@ interface CompareTabProps {
   sortBy: TrendSortKey;
   setFocusTopic: (topic: string) => void;
   setActiveTab?: (tab: DatasetTrendTab) => void;
-  /** Opens the "Data & method" sheet (the old Data Scope tab). */
-  onOpenDataMethod?: () => void;
   clearAllFilters?: () => void;
   scopeParams?: {
     yearFrom: number;
@@ -68,7 +66,6 @@ export function CompareTab({
   sortBy,
   setFocusTopic,
   setActiveTab,
-  onOpenDataMethod,
   clearAllFilters,
   scopeParams,
 }: CompareTabProps) {
@@ -391,17 +388,7 @@ export function CompareTab({
               onClick={clearAllFilters}
               className="text-xs font-medium rounded-xl"
             >
-              Clear Data Scope
-            </Button>
-          )}
-          {onOpenDataMethod && (
-            <Button
-              variant="default"
-              size="sm"
-              onClick={onOpenDataMethod}
-              className="text-xs font-medium rounded-xl bg-primary hover:bg-primary/90"
-            >
-              Go to Data Scope
+              {t("Clear all filters")}
             </Button>
           )}
         </div>

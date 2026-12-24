@@ -12,25 +12,22 @@ export const DEFAULT_TREND_TAB: TrendTabId = "forecast";
 /** A `?tab=` value resolved to a visible tab, plus what an old link asked for inside the forecast tab. */
 export interface ParsedTrendTab {
   tab: TrendTabId;
-  /** Old `dataset` / `scope` links: open the "Data & method" sheet. */
-  openDataMethod: boolean;
   /** Old `emerging` links: expand the early-signals section and scroll to it. */
   openEarlySignals: boolean;
 }
 
 /**
  * `?tab=` -> a tab. Tabs that were merged away keep working: overview -> forecast, periods -> topics, ai -> topics
- * (the focus parameters stay), dataset / scope -> forecast with the Data & method sheet, emerging -> forecast with the
- * early signals expanded. Anything unknown opens the forecast.
+ * (the focus parameters stay), dataset / scope -> topics, whose header holds the filters, emerging -> forecast with
+ * the early signals expanded. Anything unknown opens the forecast.
  */
 export function parseTrendTab(tab: string | null | undefined): ParsedTrendTab {
   const result = (next: TrendTabId, flags: Partial<Omit<ParsedTrendTab, "tab">> = {}): ParsedTrendTab => ({
-    tab: next, openDataMethod: false, openEarlySignals: false, ...flags,
+    tab: next, openEarlySignals: false, ...flags,
   });
   switch (tab) {
-    case "topics": case "periods": case "ai": return result("topics");
+    case "topics": case "periods": case "ai": case "dataset": case "scope": return result("topics");
     case "compare": return result("compare");
-    case "dataset": case "scope": return result("forecast", { openDataMethod: true });
     case "emerging": return result("forecast", { openEarlySignals: true });
     default: return result("forecast");
   }

@@ -23,6 +23,13 @@ const OVERVIEW = {
   yearlyTotalPapers: [],
 };
 
+const FACETS = {
+  paperKinds: [], providers: [], topSources: [], domains: [], fields: [], subfields: [], topics: [],
+  openAccessStatuses: [{ id: "gold", name: "gold", count: 20 }],
+  languages: [{ id: "en", name: "en", count: 30 }],
+  citationBands: [{ id: "0-9", name: "0-9", count: 40 }],
+};
+
 vi.mock("@/features/trends/hooks/use-trends", () => ({
   useTrendsOverview: mocks.overview,
   useTrendPersonalScope: mocks.personal,
@@ -47,10 +54,6 @@ vi.mock("@/features/trends/components/emerging-tab", () => ({
   EmergingTab: () => { mocks.emergingMounted(); return <div>Emerging keywords content</div>; },
 }));
 
-vi.mock("@/features/trends/components/dataset-tab", () => ({
-  DatasetTab: () => <div>Dataset scope content</div>,
-}));
-
 vi.mock("@/features/trends/components/topics-tab", () => ({
   TopicsTab: (props: { focusPanel?: React.ReactNode; setFocusTopic: (topic: string) => void; setActiveTab: (tab: "compare") => void }) => (
     <div>
@@ -66,10 +69,9 @@ vi.mock("@/features/trends/components/ai-tab", () => ({
 }));
 
 vi.mock("@/features/trends/components/compare-tab", () => ({
-  CompareTab: (props: { selectedTopics: string[]; onOpenDataMethod?: () => void }) => (
+  CompareTab: (props: { selectedTopics: string[] }) => (
     <div>
       <output data-testid="compare-topics">{props.selectedTopics.join(",")}</output>
-      <button type="button" onClick={props.onOpenDataMethod}>go to data scope</button>
     </div>
   ),
 }));
@@ -167,18 +169,42 @@ describe("trends page journey", () => {
     expect(container.textContent).toContain("Emerging keywords content");
   });
 
-  it("opens Data & method in a sheet and loads the overview for it", async () => {
-    await open("/trends");
-    expect(document.body.textContent).not.toContain("Dataset scope content");
-    await click("Data & method");
-    expect(document.body.textContent).toContain("Dataset scope content");
-    expect(mocks.overview).toHaveBeenLastCalledWith(expect.any(Object), { enabled: true });
+  it("filters by publication facets from the Advanced section, and shows them in the URL and as a chip", async () => {
+    mocks.overview.mockReturnValue({ data: { ...OVERVIEW, totalPapersInWindow: 1234, facets: FACETS }, isLoading: false, isFetching: false, isError: false, isPlaceholderData: false });
+    await open("/trends?tab=topics");
+    expect(container.textContent).toContain("1,234 papers");
+    expect(container.textContent).not.toContain("Data & method");
+    await click("Add filter");
+    expect(container.textContent).not.toContain("Open Access");
+    await click("Advanced");
+    expect(container.querySelectorAll('[role="group"]')).toHaveLength(3);
+    await click("gold20");
+    await click("English30");
+    await click("0-940");
+    expect(params().get("openAccessStatuses")).toBe("gold");
+    expect(params().get("languages")).toBe("en");
+    expect(params().get("citationBands")).toBe("0-9");
+    expect(mocks.overview).toHaveBeenLastCalledWith(expect.objectContaining({ openAccessStatuses: ["gold"], languages: ["en"], citationBands: ["0-9"] }), { enabled: true });
+    expect(button("gold20").getAttribute("aria-pressed")).toBe("true");
+    expect(button("Advanced (3)").getAttribute("aria-expanded")).toBe("true");
+    await click("gold20");
+    expect(params().get("openAccessStatuses")).toBeNull();
   });
 
-  it("the Compare tab's Go to Data Scope opens the sheet", async () => {
-    await open("/trends?tab=compare");
-    await click("go to data scope");
-    expect(document.body.textContent).toContain("Dataset scope content");
+  it("says the filters are being applied instead of showing the previous paper count", async () => {
+    mocks.overview.mockReturnValue({ data: { ...OVERVIEW, totalPapersInWindow: 1234 }, isLoading: false, isFetching: true, isError: false, isPlaceholderData: true });
+    await open("/trends?tab=topics&openAccessStatuses=gold");
+    expect(container.textContent).toContain("Applying scope filters...");
+    expect(container.textContent).not.toContain("1,234 papers");
+  });
+
+  it("cautions about a filtered scope with few papers, and only then", async () => {
+    const small = { ...OVERVIEW, totalPapersInWindow: 499 };
+    mocks.overview.mockReturnValue({ data: small, isLoading: false, isFetching: false, isError: false, isPlaceholderData: false });
+    await open("/trends?tab=topics&languages=vi");
+    expect(container.textContent).toContain("This scope is narrow.");
+    await click("Clear all");
+    expect(container.textContent).not.toContain("This scope is narrow.");
   });
 
   it("offers a report on the Topics tab but not on the comparison", async () => {
@@ -190,9 +216,9 @@ describe("trends page journey", () => {
   });
 
   it("keeps the old links working", async () => {
-    await open("/trends?tab=dataset");
-    expect(document.body.textContent).toContain("Dataset scope content");
-    expect(params().get("tab")).toBeNull();
+    await open("/trends?tab=dataset&openAccessStatuses=gold");
+    expect(params().get("tab")).toBe("topics");
+    expect(params().get("openAccessStatuses")).toBe("gold");
   });
 
   it("opens the early signals for the old emerging link", async () => {

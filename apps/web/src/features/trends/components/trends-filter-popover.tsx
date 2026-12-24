@@ -1,13 +1,23 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Plus, Search } from "lucide-react";
+import { ChevronDown, Plus, Search } from "lucide-react";
 import type { TrendFacetBucket } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/i18n";
+import { formatNumber } from "@/utils";
 import { DEFAULT_TREND_YEAR_FROM, DEFAULT_TREND_YEAR_TO, parseTrendSortKey, type TrendSortKey } from "../../../pages/trends.insights";
 import { DEFAULT_TREND_MIN_PAPERS } from "../../../pages/trends.url";
 
 const MIN_YEAR = 1900;
+/** Buckets offered per advanced facet; the API returns them by size. */
+const MAX_FACET_BUCKETS = 6;
+
+/** One publication facet of the "Advanced" section; `facet` is both its id and its i18n label. */
+export interface AdvancedFacet {
+  facet: "Paper Types" | "Open Access" | "Providers" | "Top Sources" | "Languages" | "Citation Bands";
+  buckets?: TrendFacetBucket[];
+  active: readonly string[];
+}
 
 interface TrendsFilterPopoverProps {
   yearFrom: number;
@@ -26,6 +36,9 @@ interface TrendsFilterPopoverProps {
   onPickTopic: (id: string, name: string) => void;
   /** Opens the detail page of the typed topic. */
   onOpenTopic: (topic: string) => void;
+  /** Publication filters behind the collapsed "Advanced" section; a facet without buckets is left out. */
+  advancedFacets?: AdvancedFacet[];
+  onToggleFacet?: (facet: AdvancedFacet["facet"], value: string) => void;
 }
 
 function Field({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) {
@@ -33,6 +46,35 @@ function Field({ label, htmlFor, children }: { label: string; htmlFor?: string; 
     <div className="space-y-1.5">
       <label htmlFor={htmlFor} className="text-xs font-medium text-muted-foreground">{label}</label>
       {children}
+    </div>
+  );
+}
+
+function FacetToggles({ facet, buckets, active, onToggle }: { facet: AdvancedFacet["facet"]; buckets: TrendFacetBucket[]; active: readonly string[]; onToggle: (value: string) => void }) {
+  const { t } = useI18n();
+  const labelId = useId();
+  return (
+    <div role="group" aria-labelledby={labelId} className="space-y-1.5">
+      <p id={labelId} className="text-xs font-medium text-muted-foreground">{t(facet)}</p>
+      <div className="flex flex-wrap gap-1.5">
+        {buckets.slice(0, MAX_FACET_BUCKETS).map((bucket) => {
+          const value = bucket.id || bucket.name;
+          const selected = active.includes(value);
+          return (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => onToggle(value)}
+              className={`inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-pill border px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${selected ? "border-primary bg-primary-soft font-medium text-primary" : "border-border text-foreground-2 hover:border-border-strong"}`}
+            >
+              <span className="truncate" title={bucket.name}>{bucket.name}</span>
+              <span className="font-mono text-[11px] text-muted-foreground">{formatNumber(bucket.count)}</span>
+            </button>
+          );
+        })}
+      </div>
+      {facet === "Citation Bands" ? <p className="text-[11px] text-muted-foreground">{t("Citation filters may bias toward older papers.")}</p> : null}
     </div>
   );
 }
@@ -68,13 +110,15 @@ function CommittedNumberInput({ id, value, min, fallback, onCommit, className }:
   );
 }
 
-/** "Add filter" button with a popover for the topic search, year range, minimum papers, sort and the IT-scope subfield / topic. */
+/** "Add filter" button with a popover for the topic search, year range, minimum papers, sort, the IT-scope subfield / topic and, collapsed, the publication filters. */
 export function TrendsFilterPopover({
   yearFrom, yearTo, onYearFrom, onYearTo, minPapers, onMinPapers, sortBy, onSortBy,
   subfields, topics, subfieldId, topicId, onPickSubfield, onPickTopic, onOpenTopic,
+  advancedFacets = [], onToggleFacet,
 }: TrendsFilterPopoverProps) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [topicQuery, setTopicQuery] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -104,6 +148,9 @@ export function TrendsFilterPopover({
   const pickFrom = (list: TrendFacetBucket[] | undefined, id: string, pick: (id: string, name: string) => void) =>
     pick(id, list?.find((bucket) => bucket.openalexId === id || bucket.id === id)?.name ?? "");
 
+  const facets = advancedFacets.filter((entry) => entry.buckets && entry.buckets.length > 0);
+  const activeAdvanced = facets.reduce((sum, entry) => sum + entry.active.length, 0);
+
   return (
     <div ref={rootRef} onKeyDown={onKeyDown} className="relative">
       <button
@@ -123,7 +170,7 @@ export function TrendsFilterPopover({
           id={`${baseId}-panel`}
           role="dialog"
           aria-label={t("Add filter")}
-          className="absolute left-0 top-full z-30 mt-2 w-[min(24rem,calc(100vw-2rem))] space-y-4 rounded-xl border border-border bg-card p-4 shadow-lg max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:w-auto"
+          className="absolute left-0 top-full z-30 mt-2 max-h-[70vh] w-[min(24rem,calc(100vw-2rem))] space-y-4 overflow-y-auto rounded-xl border border-border bg-card p-4 shadow-lg max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:w-auto"
         >
           <Field label={t("Open a topic")} htmlFor={`${baseId}-topic`}>
             <div className="flex gap-2">
@@ -183,6 +230,27 @@ export function TrendsFilterPopover({
                 ))}
               </select>
             </Field>
+          ) : null}
+          {facets.length > 0 && onToggleFacet ? (
+            <div className="border-t border-border pt-3">
+              <button
+                type="button"
+                aria-expanded={advancedOpen}
+                aria-controls={`${baseId}-advanced`}
+                onClick={() => setAdvancedOpen((value) => !value)}
+                className="flex min-h-8 w-full items-center justify-between rounded-md text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              >
+                <span>{t("Advanced")}{activeAdvanced > 0 ? ` (${activeAdvanced})` : ""}</span>
+                <ChevronDown className={`size-4 text-muted-foreground transition-transform ${advancedOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+              </button>
+              {advancedOpen ? (
+                <div id={`${baseId}-advanced`} className="mt-3 space-y-4">
+                  {facets.map((entry) => (
+                    <FacetToggles key={entry.facet} facet={entry.facet} buckets={entry.buckets ?? []} active={entry.active} onToggle={(value) => onToggleFacet(entry.facet, value)} />
+                  ))}
+                </div>
+              ) : null}
+            </div>
           ) : null}
           <p className="text-xs text-muted-foreground">{t("This page covers the Information Technology scope. Choose a subfield or a topic to narrow the list.")}</p>
         </div>
