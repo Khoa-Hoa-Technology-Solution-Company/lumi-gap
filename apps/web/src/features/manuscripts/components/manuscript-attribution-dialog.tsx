@@ -1446,7 +1446,7 @@ export function ManuscriptAttributionDialog({
                   <ul className="space-y-1.5 rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
                     <li>• {isVi ? `Bản khai báo #${check.version} vẫn được giữ nguyên trong lịch sử kiểm toán.` : `Declaration #${check.version} stays preserved in the audit history.`}</li>
                     <li>• {isVi ? "Xác nhận hiện có của các đồng tác giả sẽ được đặt lại (trạng thái quay về Chờ xác nhận và PDF tải về tạm kèm dấu mờ bản nháp cho tới khi nhóm ký lại)." : "Existing co-author confirmations are reset (status returns to Pending and downloaded PDFs revert to watermarked draft until re-confirmed)."}</li>
-                    <li>• {isVi ? "Toàn bộ thành viên liên quan (kể cả người mới thêm hoặc vừa bị loại) sẽ nhận thông báo kèm lý do sửa đổi." : "All current and previously listed contributors are notified with your amendment reason."}</li>
+                    <li>• {isVi ? "Người đang hoặc từng có tên trong khai báo sẽ nhận thông báo. Lý do được lưu cùng bản sửa đổi." : "Current and previously listed contributors are notified. Your reason is saved with the amendment."}</li>
                   </ul>
                   <div className="space-y-1.5">
                     <label htmlFor="attribution-amendment-reason" className="block text-xs font-medium text-foreground">
