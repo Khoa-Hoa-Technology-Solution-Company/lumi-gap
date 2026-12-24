@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState, useEffect, useRef } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { Archive, ArrowLeft, Eye, PanelLeftOpen } from "lucide-react";
 import type { GapAnalysisResult, ResearchGapItem } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,7 @@ import { useI18n } from "@/i18n";
 import { cn } from "@/utils/cn";
 import { projectAccessDenied, useMentorProjectEntry } from "@/features/projects/hooks/use-mentor-project-entry";
 import { MentorProjectWorkspace } from "@/features/projects/components/mentor-project-workspace";
+import { mentorWorkspaceDestination } from "@/features/projects/utils/mentor-workspace-navigation";
 import { PublicProjectView } from "@/features/projects/components/public-project-view";
 import { gapSourceQuery, type GapAssessmentFilter, type GapSourceFilter } from "@/features/projects/components/gap-list-filters";
 import { useProjectWorkspaceShell } from "./projects-workspace";
@@ -82,6 +83,7 @@ export function ProjectDetailPage() {
   const currentUser = useAuthStore(s => s.user);
   const { t, language } = useI18n();
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const publicPreview = searchParams.get("preview") === "public";
   const { data: project, isLoading, isError, error, isFetching, refetch } = useProject(id, publicPreview ? "public" : undefined);
@@ -142,7 +144,12 @@ export function ProjectDetailPage() {
   }
 
   if (mentorFallback && mentorEntry.isLoading) return <div className="project-page-width py-6" role="status"><Skeleton className="h-10 w-64" /><Skeleton className="mt-5 h-64 w-full" /><span className="sr-only">Đang tải không gian cố vấn…</span></div>;
-  if (mentorFallback && !mentorEntry.error && mentorEntry.data?.policies.some(p => p.mentorId === mentorEntry.data.viewerId && p.policy.effective)) return <MentorProjectWorkspace data={mentorEntry.data} />;
+  if (mentorFallback && !mentorEntry.error && mentorEntry.data?.policies.some(p => p.mentorId === mentorEntry.data.viewerId && p.policy.effective)) {
+    if (currentUser?.academicRole === "LECTURER") {
+      return <Navigate to={mentorWorkspaceDestination(`${location.pathname}${location.search}${location.hash}`)} replace />;
+    }
+    return <MentorProjectWorkspace data={mentorEntry.data} />;
+  }
 
   if (!project || projectAccessDenied(error) || (project.isPublicSummary && isError)) {
     const status = (error as { response?: { status?: number } } | null)?.response?.status;

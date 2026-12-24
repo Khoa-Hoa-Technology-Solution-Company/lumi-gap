@@ -331,11 +331,11 @@ export function SettingsSecuritySection({ user }: { user: User }) {
             variant="outline"
             size="sm"
             loading={logout.isPending}
-            onClick={() =>
-              logout.mutate(undefined, {
-                onSettled: () => navigate("/login", { replace: true }),
-              })
-            }
+            onClick={() => {
+              void logout.mutateAsync().catch(() => undefined).finally(() => {
+                navigate("/login", { replace: true });
+              });
+            }}
           >
             <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{t("settings.security.signOutSession")}</span>

@@ -551,7 +551,7 @@ it("opens GitHub directly from the toolbar without a Reference libraries integra
   expect(dialog?.textContent).not.toContain("Reference libraries");
 });
 
-it("places Request independent review inside the Manuscript actions overflow menu instead of the primary toolbar", async () => {
+it("omits Request independent review from both the toolbar and Manuscript actions menu while keeping Research Integrity Center", async () => {
   data.canRequestIndependentReview = true;
   const host = await render(workspace());
   expect(host.querySelector('button[aria-label="Request independent review"]')).toBeNull();
@@ -561,7 +561,7 @@ it("places Request independent review inside the Manuscript actions overflow men
     );
   });
   const menuItems = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).map(el => el.textContent?.trim());
-  expect(menuItems).toContain("Request independent review");
+  expect(menuItems).not.toContain("Request independent review");
   expect(menuItems).toContain("Research Integrity Center");
 });
 
@@ -699,4 +699,100 @@ it("disables source export and file downloads with an owner-only explanation whe
   const downloadImgBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(node => node.textContent === "Download image")!;
   expect(downloadImgBtn.disabled).toBe(true);
   expect(host.textContent).toContain("Only the project owner can export source files");
+});
+
+it("keeps the PDF preview clean and opens a just-in-time draft dialog on download or source export for unverified teams", async () => {
+  const compiled = {
+    id: "comp-1",
+    snapshotId: "snap-1",
+    sourceVersion: 2,
+    engine: "pdflatex" as const,
+    texLiveVersion: "2022" as const,
+    status: "SUCCESS" as const,
+    diagnostics: "",
+    toolchain: "TeX Live",
+    checksum: "a".repeat(64),
+    createdAt: "2026-12-23T10:00:00.000Z",
+    completedAt: "2026-12-23T10:00:05.000Z",
+  };
+  data.state = {
+    latest: compiled,
+    successful: compiled,
+    exportIntegrity: {
+      teamSize: 3,
+      requiresAuthorshipVerification: true,
+      authorshipVerified: false,
+      checkId: null,
+      snapshotId: "snap-1",
+      sourceVersion: 2,
+      pdfSha256: "a".repeat(64),
+      blockingReason: "Co-author check pending.",
+    },
+  };
+  const host = await render(workspace());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 40)); });
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 40)); });
+  // No permanent clutter banner above the PDF canvas
+  expect(host.querySelector(".writing-pdf-integrity-banner")).toBeNull();
+  const downloadBtn = [...host.querySelectorAll<HTMLButtonElement>(".writing-pdf-meta button")].find(node => node.textContent?.includes("Download PDF"))!;
+  expect(downloadBtn.textContent).toContain("Draft");
+  expect(downloadBtn.disabled).toBe(false);
+
+  // Clicking Download PDF opens the just-in-time draft dialog with integrity CTA
+  await act(async () => downloadBtn.click());
+  expect(document.body.textContent).toContain("Download draft PDF");
+  expect(document.body.textContent).toContain("Download watermarked draft");
+  const verifyLink = document.body.querySelector<HTMLAnchorElement>('a[href="/projects/project/manuscripts/draft/integrity?snapshot=snap-1&panel=authors"]');
+  expect(verifyLink).not.toBeNull();
+
+  // Close draft dialog and trigger Export source -> opens source export warning dialog
+  const cancelBtn = [...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(node => node.textContent === "Cancel")!;
+  await act(async () => cancelBtn.click());
+  await act(async () => {
+    button(host, "Manuscript actions").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+  });
+  const exportItem = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(item => item.textContent?.includes("Export source"))!;
+  await act(async () => exportItem.click());
+  expect(document.body.textContent).toContain("Authorship is not verified yet");
+  expect(document.body.textContent).toContain("Export source anyway (.zip)");
+});
+
+it("shows compact verified pill in PDF bar opening SHA-256 verification dialog when team authorship is confirmed", async () => {
+  const sha = "b".repeat(64);
+  const compiled = {
+    id: "comp-2",
+    snapshotId: "snap-2",
+    sourceVersion: 3,
+    engine: "pdflatex" as const,
+    texLiveVersion: "2022" as const,
+    status: "SUCCESS" as const,
+    diagnostics: "",
+    toolchain: "TeX Live",
+    checksum: sha,
+    createdAt: "2026-12-23T10:00:00.000Z",
+    completedAt: "2026-12-23T10:00:05.000Z",
+  };
+  data.state = {
+    latest: compiled,
+    successful: compiled,
+    exportIntegrity: {
+      teamSize: 3,
+      requiresAuthorshipVerification: true,
+      authorshipVerified: true,
+      checkId: "chk-1",
+      snapshotId: "snap-2",
+      sourceVersion: 3,
+      pdfSha256: sha,
+      blockingReason: null,
+    },
+  };
+  const host = await render(workspace());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 40)); });
+  const verifiedPill = host.querySelector<HTMLButtonElement>(".writing-pdf-status-pill.is-verified")!;
+  expect(verifiedPill).not.toBeNull();
+  await act(async () => verifiedPill.click());
+  expect(document.body.textContent).toContain("Authorship verified · Clean PDF ready");
+  expect(document.body.textContent).toContain(sha);
+  const verifyLink = document.body.querySelector<HTMLAnchorElement>(`a[href="/verify-manuscript?sha256=${sha}"]`);
+  expect(verifyLink).not.toBeNull();
 });

@@ -14,6 +14,7 @@ import { compileSchema } from "../dto/manuscript.schema.js";
 import { sourceState } from "../manuscript-source.js";
 import { zipSync, strToU8 } from "fflate";
 import { MANUSCRIPT_TEMPLATE_REGISTRY } from "@trend/shared-types";
+import { hashBytes } from "../manuscript-source.js";
 
 const auth = vi.hoisted(() => ({ sub: "" }));
 vi.mock("../../../common/middleware/auth.js", () => ({ requireAuth: (req: any, _res: any, next: () => void) => { req.user = { sub: auth.sub }; next(); } }));
@@ -54,6 +55,12 @@ describe.skipIf(!isolated).sequential("real manuscript compilation (disposable D
     compilation = (await response.json()).data.id;
     const result = await complete(compilation); expect(result.status, result.diagnostics).toBe("SUCCESS"); expect(result.checksum).toHaveLength(64);
     const pdf = await call(`/compilations/${compilation}/pdf`); expect(pdf.status).toBe(200); expect(pdf.headers.get("cache-control")).toContain("no-store"); expect(Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString()).toBe("%PDF-");
+    const download = await call(`/compilations/${compilation}/pdf?download=1`);
+    expect(download.status).toBe(200);
+    expect(download.headers.get("x-lumigap-authorship-status")).toBe("UNVERIFIED_DRAFT");
+    const downloadedBytes = new Uint8Array(await download.arrayBuffer());
+    expect(download.headers.get("x-lumigap-pdf-sha256")).toBe(hashBytes(downloadedBytes));
+    expect(hashBytes(downloadedBytes)).not.toBe(result.checksum);
     const state = (await (await call("/compilations")).json()).data;
     expect(state.successful).toMatchObject({ id: compilation, snapshotId: snapshot, sourceVersion: 1, engine: "pdflatex" }); expect(state.successful.pdfData).toBeUndefined();
   });

@@ -39,6 +39,7 @@ const EXTERNAL_SUBMISSION_NOTICE =
 export const saveManuscriptAttributionSchema = z
   .object({
     expectedVersion: z.number().int().min(0).optional(),
+    confirmOwnAttribution: z.boolean().optional(),
     publicationPolicy: z.object({ name: z.string().trim().min(3).max(200), version: z.string().trim().min(1).max(80), guidanceUrl: z.string().url().max(1000).refine(value => value.startsWith("https://"), "Use an HTTPS policy link").optional(), requireAcknowledgementPermission: z.boolean(), doubleBlind: z.boolean().optional() }).strict().optional(),
     proposedAuthors: z
       .array(
@@ -660,9 +661,8 @@ function buildView(
   state: Awaited<ReturnType<typeof gatherScopeState>>,
   actorId: string,
 ): ManuscriptAttributionCheckView {
-  const activeMember =
-    state.project.ownerId === actorId || state.memberMap.get(actorId)?.status === "ACTIVE";
-  const writable = activeMember && !state.sealed && state.project.status !== "ARCHIVED" && !state.draft.archivedAt;
+  const isProjectOwner = state.project.ownerId === actorId;
+  const writable = isProjectOwner && !state.sealed && state.project.status !== "ARCHIVED" && !state.draft.archivedAt;
   const isInvolved =
     state.proposedAuthors.some(a => a.userId === actorId) ||
     state.acknowledgements.some(a => a.userId === actorId) ||
@@ -858,6 +858,9 @@ export const manuscriptAttributionService = {
       const activeMember =
         state.project.ownerId === actorId || state.memberMap.get(actorId)?.status === "ACTIVE";
       if (!activeMember) throw AppError.notFound("Manuscript snapshot not found");
+      if (state.project.ownerId !== actorId) {
+        throw AppError.forbidden("Only the project owner can create or edit the manuscript attribution declaration.");
+      }
       if (state.project.status === "ARCHIVED" || state.draft.archivedAt) {
         throw AppError.conflict("Archived manuscripts or projects are read-only");
       }
@@ -1005,6 +1008,25 @@ export const manuscriptAttributionService = {
       const latestDecisions = new Map(state.decisionViews.map(decision => [decision.userId, decision]));
       for (const decision of latestDecisions.values()) if (decision.decision !== "CONFIRM") await tx.manuscriptAttributionDecision.create({ data: { checkId: created.id, projectId, userId: decision.userId, participantKind: decision.participantKind, decision: decision.decision, note: `[Carried forward from decision ${decision.id}] ${decision.note}`, createdAt: new Date(decision.createdAt) } });
 
+      // A separate save-and-confirm action can confirm only the owner’s own declaration.
+      const actorIsAuthor = sortedAuthors.some(a => a.userId === actorId);
+      const actorIsAcknowledged = !actorIsAuthor && input.acknowledgements.some(a => a.userId === actorId);
+      const actorCarriedObjection = Boolean(latestDecisions.get(actorId) && latestDecisions.get(actorId)!.decision !== "CONFIRM");
+      const autoConfirmedCreator = input.confirmOwnAttribution === true && (actorIsAuthor || actorIsAcknowledged) && !actorCarriedObjection;
+      if (autoConfirmedCreator) {
+        await tx.manuscriptAttributionDecision.create({
+          data: {
+            checkId: created.id,
+            projectId,
+            userId: actorId,
+            participantKind: actorIsAuthor ? "AUTHOR" : "ACKNOWLEDGED",
+            decision: "CONFIRM",
+            note: "",
+            createdAt: new Date(),
+          },
+        });
+      }
+
       const refreshed = await gatherScopeState(tx, projectId, manuscriptId, snapshotId);
       if (refreshed.computedStatus !== created.status) {
         await tx.manuscriptAttributionCheck.update({
@@ -1032,9 +1054,13 @@ export const manuscriptAttributionService = {
           snapshotId,
           proposedAuthorCount: sortedAuthors.length,
           status: refreshed.computedStatus,
+          autoConfirmedCreator,
         },
       });
-      for (const userId of new Set([...sortedAuthors.map(author => author.userId), ...input.acknowledgements.flatMap(person => person.userId ? [person.userId] : []), ...input.omittedContributors.map(person => person.userId), ...refreshed.detectedContributors.map(person => person.userId)])) await notificationService.create({ userId, type: "MANUSCRIPT_ATTRIBUTION_REVIEW", ...notificationText("manuscript.attribution_review"), targetKind: "project", targetId: projectId, eventKey: `ATTRIBUTION_REVIEW:${created.id}:${userId}`, emailStatus: "SKIPPED", emailPayload: { manuscriptId, snapshotId } }, tx);
+      for (const userId of new Set([...sortedAuthors.map(author => author.userId), ...input.acknowledgements.flatMap(person => person.userId ? [person.userId] : []), ...input.omittedContributors.map(person => person.userId), ...refreshed.detectedContributors.map(person => person.userId)])) {
+        if (userId === actorId && autoConfirmedCreator) continue;
+        await notificationService.create({ userId, type: "MANUSCRIPT_ATTRIBUTION_REVIEW", ...notificationText("manuscript.attribution_review"), targetKind: "project", targetId: projectId, eventKey: `ATTRIBUTION_REVIEW:${created.id}:${userId}`, emailStatus: "SKIPPED", emailPayload: { manuscriptId, snapshotId } }, tx);
+      }
 
       refreshed.latestCheck = await tx.manuscriptAttributionCheck.findUnique({ where: { id: created.id } });
       return buildView(refreshed, actorId);

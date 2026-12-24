@@ -61,10 +61,13 @@ window.addEventListener("vite:preloadError", (event) => {
   if (reloadOnceForStaleChunk()) event.preventDefault();
 });
 
-const root = document.getElementById("root");
+const root = document.getElementById("root") as (HTMLElement & { __lumigapReactRoot?: ReactDOM.Root }) | null;
 if (!root) throw new Error("Missing #root element");
 
-ReactDOM.createRoot(root).render(
+const reactRoot = root.__lumigapReactRoot ?? ReactDOM.createRoot(root);
+root.__lumigapReactRoot = reactRoot;
+
+reactRoot.render(
   <React.StrictMode>
     <AppErrorBoundary>
       <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>

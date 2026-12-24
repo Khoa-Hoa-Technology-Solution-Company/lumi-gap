@@ -315,3 +315,24 @@ it("stores and consumes post-logout project paths per authenticated user only", 
   expect(consumePostLogoutProjectPath("me")).toBe("/projects/6ab33f1537802fe30d38753b?tab=manuscripts");
   expect(consumePostLogoutProjectPath("me")).toBeUndefined();
 });
+
+it("redirects lecturers with effective mentor access straight to Mentor Workspace without rendering the student project shell", async () => {
+  mocks.user = { id: "mentor-1", systemRole: "USER", emailVerifiedAt: "2026-01-01", academicRole: "LECTURER" };
+  mocks.project.mockReturnValue({ data: undefined, isLoading: false, error: { response: { status: 403 } } });
+  mocks.mentorEntry.mockReturnValue({
+    data: {
+      projectId: "mentored",
+      title: "Mentored Study",
+      viewerId: "mentor-1",
+      policies: [{ mentorId: "mentor-1", policy: { id: "pol-1", effective: true, permissions: ["MENTOR_CHAT"] } }],
+    },
+    isLoading: false,
+    error: null,
+  });
+
+  await render("/projects/mentored?tab=submissions");
+  expect(container.querySelector(".project-browser")).toBeNull();
+  expect(container.textContent).not.toContain("Cố vấn dự án");
+  expect(container.querySelector("output")?.textContent).toBe("/mentor-workspace?tab=submissions&view=project&projectId=mentored");
+  expect(readLastVisitedProject("mentor-1")).toBeNull();
+});

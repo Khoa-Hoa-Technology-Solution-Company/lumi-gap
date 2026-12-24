@@ -41,8 +41,8 @@ export type ManuscriptDeleteBlockReason =
 export interface ManuscriptRemoteBindingSummary { provider: "GITHUB"; repository: string; branch: string; }
 export interface ManuscriptGovernanceSummary {
   ownershipScope: ManuscriptOwnershipScope;
-  createdBy: { id: string; name: string };
-  contributors: Array<{ id: string; name: string }>;
+  createdBy: { id: string; name: string; avatarUrl?: string | null };
+  contributors: Array<{ id: string; name: string; avatarUrl?: string | null }>;
   contributorCount: number;
   snapshotCount: number;
   submissionCount: number;
@@ -66,7 +66,7 @@ export interface ManuscriptSummary {
   deletedAt?: string | null;
   createdAt: string; updatedAt: string; canWrite: boolean;
   canDelete?: boolean;
-  collaborators?: Array<{ id: string; name: string }>;
+  collaborators?: Array<{ id: string; name: string; avatarUrl?: string | null }>;
   latestFeedback?: ManuscriptFeedbackSummary | null;
   governance?: ManuscriptGovernanceSummary;
 }
@@ -100,9 +100,29 @@ export interface ManuscriptCompilation {
   diagnostics: string; toolchain: string | null; checksum: string | null;
   createdAt: string; completedAt: string | null;
 }
+export interface ManuscriptPdfExportIntegrity {
+  teamSize: number;
+  requiresAuthorshipVerification: boolean;
+  authorshipVerified: boolean;
+  checkId: string | null;
+  snapshotId: string | null;
+  sourceVersion: number;
+  pdfSha256: string | null;
+  blockingReason: string | null;
+}
+export interface ManuscriptPdfVerificationResult {
+  verified: boolean;
+  status: "VERIFIED" | "UNVERIFIED_DRAFT" | "NOT_FOUND";
+  sha256: string;
+  sourceVersion?: number;
+  compiledAt?: string | null;
+  verifiedAt?: string | null;
+  authors?: Array<{ order: number; name: string; creditRoles: string[] }>;
+}
 export interface ManuscriptCompilationState {
   latest: ManuscriptCompilation | null;
   successful: ManuscriptCompilation | null;
+  exportIntegrity?: ManuscriptPdfExportIntegrity | null;
 }
 export interface CreateManuscript {
   title: string; documentType: ManuscriptType; template: ManuscriptTemplate; description: string;

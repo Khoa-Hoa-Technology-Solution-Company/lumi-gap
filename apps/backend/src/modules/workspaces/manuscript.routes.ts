@@ -28,7 +28,15 @@ import { manuscriptContributionsService } from "./manuscript-contributions.servi
 import { manuscriptResearchSourcesService, researchSourcesQuerySchema, adoptEvidenceSchema } from "./manuscript-research-sources.service.js";
 import { writingReportSchema, writingReportPageSchema, writingContributionDraftSchema, manuscriptContributionsQuerySchema } from "./dto/manuscript.schema.js";
 import { withWorkspace } from "../projects/workspace-access.js";
+import { verifyManuscriptPdfBySha256 } from "./manuscript-export-integrity.js";
 import { manuscriptParams, createManuscriptSchema, createFileSchema, changeFileSchema, snapshotSchema, commentSchema, snapshotQuery, restoreSchema, compileSchema, importManuscriptSchema, manuscriptLifecycleActionSchema } from "./dto/manuscript.schema.js";
+
+export const manuscriptVerifyRouter: Router = Router();
+const verifyLimiter = createRateLimiter("manuscripts:verify-pdf", { windowMs: 60000, max: 30 });
+manuscriptVerifyRouter.get("/verify-pdf", requireAuth, verifyLimiter, validate(z.object({ sha256: z.string().regex(/^[a-f0-9]{64}$/i, "Provide a valid 64-character SHA-256 hex digest") }), "query"), async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ success: true, data: await verifyManuscriptPdfBySha256(String(req.query.sha256), req.user!.sub) });
+});
 
 export const manuscriptRouter: Router = Router({ mergeParams: true });
 manuscriptRouter.use(requireAuth, requireResearchWorkflow, validate(manuscriptParams, "params"));
@@ -192,7 +200,24 @@ manuscriptRouter.post("/:id/attribution-checks/:checkId/decisions", writes, vali
 manuscriptRouter.post("/:id/snapshots/:snapshotId/publish", writes, validate(manuscriptParams, "params"), validate(z.object({ authorIds: z.array(z.string().uuid()).min(1).max(200) }).strict()), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptService.publish(a.project, a.actor, a.id, String(req.params.snapshotId), req.body.authorIds) }); });
 manuscriptRouter.post("/:id/snapshots/:snapshotId/compile", compiles, validate(manuscriptParams, "params"), validate(compileSchema), async (req, res) => { const a = await ids(req); res.status(202).json({ success: true, data: await manuscriptService.compile(a.project, a.actor, a.id, String(req.params.snapshotId), req.body.engine, req.body.texLiveVersion) }); });
 manuscriptRouter.get("/:id/compilations", validate(snapshotQuery, "query"), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptService.compilations(a.project, a.actor, a.id, req.query.snapshotId as string | undefined, req.query.compilationId as string | undefined) }); });
-manuscriptRouter.get("/:id/compilations/:compilationId/pdf", validate(manuscriptParams, "params"), async (req, res) => { const a = await ids(req); const bytes = await manuscriptService.compilationPdf(a.project, a.actor, a.id, String(req.params.compilationId)); res.set({ "Content-Type": "application/pdf", "Content-Disposition": 'inline; filename="manuscript.pdf"', "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox" }).send(Buffer.from(bytes)); });
+manuscriptRouter.get("/:id/compilations/:compilationId/pdf", validate(manuscriptParams, "params"), async (req, res) => {
+  const a = await ids(req);
+  if (req.query.download === "1") {
+    const result = await manuscriptService.compilationPdfDownload(a.project, a.actor, a.id, String(req.params.compilationId));
+    res.set({
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `attachment; filename="${result.authorshipStatus === "UNVERIFIED_DRAFT" ? "manuscript-draft.pdf" : "manuscript.pdf"}"`,
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "sandbox",
+      "X-LumiGap-Authorship-Status": result.authorshipStatus,
+      "X-LumiGap-Pdf-Sha256": result.sha256,
+      "Access-Control-Expose-Headers": "X-LumiGap-Authorship-Status, X-LumiGap-Pdf-Sha256",
+    }).send(Buffer.from(result.bytes));
+    return;
+  }
+  const bytes = await manuscriptService.compilationPdf(a.project, a.actor, a.id, String(req.params.compilationId));
+  res.set({ "Content-Type": "application/pdf", "Content-Disposition": 'inline; filename="manuscript.pdf"', "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox" }).send(Buffer.from(bytes));
+});
 manuscriptRouter.post("/:id/compilations/:compilationId/synctex", writes, validate(manuscriptParams, "params"), validate(z.discriminatedUnion("direction", [z.object({ direction: z.literal("forward"), path: z.string().min(1).max(240), line: z.number().int().min(1).max(500000) }).strict(), z.object({ direction: z.literal("inverse"), page: z.number().int().min(1).max(10000), x: z.number().min(0).max(20000), y: z.number().min(0).max(20000) }).strict()])), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptService.syncTex(a.project, a.actor, a.id, String(req.params.compilationId), req.body) }); });
 manuscriptRouter.get("/:id/export", validate(snapshotQuery, "query"), async (req, res) => { const a = await ids(req); const zip = await manuscriptService.export(a.project, a.actor, a.id, req.query.snapshotId as string | undefined); res.set({ "Cache-Control": "private, no-store", "Content-Type": "application/zip", "Content-Disposition": 'attachment; filename="manuscript-source.zip"' }).send(Buffer.from(zip)); });
 manuscriptRouter.get("/:id/comments", validate(snapshotQuery, "query"), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptService.comments(a.project, a.actor, a.id, req.query.snapshotId as string | undefined) }); });

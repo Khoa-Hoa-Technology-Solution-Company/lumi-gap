@@ -164,7 +164,7 @@ function AppLayout() {
   }
 
   if (/^\/projects\/[^/]+\/manuscripts\/[^/]+\/?$/.test(location.pathname)) {
-    return <main className="min-w-0"><Suspense fallback={<PageSkeleton variant="manuscript-editor" />}><Outlet /></Suspense></main>;
+    return <main className="h-dvh min-w-0 overflow-hidden"><Suspense fallback={<PageSkeleton variant="manuscript-editor" />}><Outlet /></Suspense></main>;
   }
 
   const accountCard = isAuthed && !isAdminSystemRole(activeUser?.systemRole)
@@ -399,8 +399,8 @@ function UserMenu({ credits }: { credits?: number }) {
           onSelect={() => {
             const userId = useAuthStore.getState().user?.id ?? data?.user?.id;
             storePostLogoutProjectPath(userId, `${location.pathname}${location.search}${location.hash}`);
-            logout.mutate(undefined, {
-              onSettled: () => navigate("/login", { replace: true }),
+            void logout.mutateAsync().catch(() => undefined).finally(() => {
+              navigate("/login", { replace: true });
             });
           }}
         >

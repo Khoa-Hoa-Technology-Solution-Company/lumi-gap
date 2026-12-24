@@ -22,6 +22,7 @@ const ActivateAccountPage = lazy(() => import("@/pages/activate-account").then((
 const ForgotPasswordPage = lazy(() => import("@/pages/forgot-password").then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import("@/pages/reset-password").then((m) => ({ default: m.ResetPasswordPage })));
 const CopyrightVerifyPage = lazy(() => import("@/pages/copyright-verify").then((m) => ({ default: m.CopyrightVerifyPage })));
+const VerifyManuscriptPage = lazy(() => import("@/pages/verify-manuscript").then((m) => ({ default: m.VerifyManuscriptPage })));
 const AcademicProfileOnboardingPage = lazy(() => import("@/pages/academic-profile-onboarding").then((m) => ({ default: m.AcademicProfileOnboardingPage })));
 const DashboardPage = lazy(() => import("@/pages/dashboard").then((m) => ({ default: m.DashboardPage })));
 const TrendsPage = lazy(() => import("@/pages/trends").then((m) => ({ default: m.TrendsPage })));
@@ -206,6 +207,7 @@ export function AppRoutes() {
 
           {/* Protected (any signed-in user) */}
           <Route element={<ProtectedRoute />}>
+            <Route path="/verify-manuscript" element={<VerifyManuscriptPage />} />
             <Route path="/projects/:id/plan-review" element={<ProjectPlanReviewPage />} />
             <Route path="/projects/:projectId/manuscripts/:id" element={<ManuscriptEditorPage />} />
             <Route path="/projects/:projectId/manuscripts/:id/integrity" element={<ManuscriptIntegrityPage />} />

@@ -240,10 +240,11 @@ export function ManuscriptAttributionDialog({
     });
   };
 
-  const handleSaveDeclaration = () => {
+  const handleSaveDeclaration = (confirmOwnAttribution = false) => {
     if (actionLock.current) return; actionLock.current = true;
     saveMutation.mutate({
       expectedVersion: check!.version,
+      ...(confirmOwnAttribution ? { confirmOwnAttribution } : {}),
       publicationPolicy: policy,
       proposedAuthors,
       omittedContributors,
@@ -497,7 +498,7 @@ export function ManuscriptAttributionDialog({
                       </div>
 
                       {/* If omitted, show justification input */}
-                      {isOmitted && canWrite && (
+                      {isOmitted && canWrite && check.viewerCanManage && (
                         <div className="mt-2 pt-2 border-t space-y-1">
                           <label className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
                             {t("Non-author justification (required for departed/qualifying contributors):")}
@@ -526,8 +527,22 @@ export function ManuscriptAttributionDialog({
               </div>
             </section>
 
+            {canWrite && !check.viewerCanManage && !check.sealed && (
+              <p className="rounded-lg border border-border/80 bg-muted/35 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
+                {t("Only the project owner can create or edit the author declaration. Review the entries below and confirm, request clarification, or raise a dispute.")}
+              </p>
+            )}
             <AttributionAuthorFields authors={proposedAuthors} onAuthors={values => { setProposedAuthors(values); setDirty(true); }} acknowledgements={acks} onAcknowledgements={values => { setAcks(values); setDirty(true); }} policy={policy} onPolicy={value => { setPolicy(value); setDirty(true); }} disabled={!canWrite || !check.viewerCanManage || saveMutation.isPending || decideMutation.isPending} />
-            {canWrite && check.viewerCanManage && <Button disabled={!dirty || saveMutation.isPending} onClick={handleSaveDeclaration}>{t("Save Attribution Declaration")}</Button>}
+            {canWrite && check.viewerCanManage && (
+              <div className="flex flex-wrap items-center gap-3">
+                <Button disabled={!dirty || saveMutation.isPending} onClick={() => handleSaveDeclaration()}>{t("Save Attribution Declaration")}</Button>
+                {(proposedAuthors.some(author => author.userId === check.viewerId) || acks.some(entry => entry.userId === check.viewerId)) && (
+                  <Button variant="outline" disabled={!dirty || saveMutation.isPending} onClick={() => handleSaveDeclaration(true)}>
+                    {t("Save and confirm my attribution")}
+                  </Button>
+                )}
+              </div>
+            )}
             {dirty && <p role="status" className="text-sm text-muted-foreground">{isVi ? "Lưu thay đổi trước khi xác nhận hoặc gửi phản biện. Thay đổi quan trọng cần từng người xác nhận lại." : "Save before confirming or requesting review. Material changes require new individual approvals."}</p>}
             {Boolean(saveMutation.error || decideMutation.error) && (
               <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">

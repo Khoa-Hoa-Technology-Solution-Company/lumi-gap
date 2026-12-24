@@ -572,7 +572,16 @@ function MentorWorkspaceContent() {
       </main>
     );
   }
-  if (!lecturer) return <Navigate to="/projects" replace />;
+  if (!lecturer) {
+    if (profile.isFetching) {
+      return (
+        <main className="mentor-global-page p-6">
+          <PageSkeleton variant="mentor-overview" />
+        </main>
+      );
+    }
+    return <Navigate to="/projects" replace />;
+  }
   // A lecturer's own project library does not require mentor verification.
   if (!verified && view !== "research-projects") {
     return (
