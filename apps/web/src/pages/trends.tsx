@@ -147,12 +147,6 @@ export function TrendsPage() {
     setFocusTopicId("");
   };
   const clearFocusTopic = () => chooseFocusTopic("");
-  // "View evidence" on a forecast direction: the Topics tab opens on that topic, keeping its OpenAlex id.
-  const viewEvidence = (topic: string, openalexTopicId: string) => {
-    setFocusTopic(topic);
-    setFocusTopicId(openalexTopicId);
-    setActiveTab("topics");
-  };
   const toggleForecastCompare = (topic: string) => {
     if (selectedTopics.includes(topic)) {
       setSelectedTopics(selectedTopics.filter((name) => name !== topic));
@@ -545,7 +539,7 @@ export function TrendsPage() {
 
   const forecastContent = (
     <div className="space-y-5">
-      <ForecastTab scope={listScope} field={personalField} onFieldChange={setFieldChoice} onViewEvidence={viewEvidence} compareTopics={selectedTopics} onToggleCompare={toggleForecastCompare} />
+      <ForecastTab scope={listScope} field={personalField} onFieldChange={setFieldChoice} compareTopics={selectedTopics} onToggleCompare={toggleForecastCompare} />
       <EarlySignalsSection
         open={earlySignalsOpen}
         onOpenChange={setEarlySignalsOpen}

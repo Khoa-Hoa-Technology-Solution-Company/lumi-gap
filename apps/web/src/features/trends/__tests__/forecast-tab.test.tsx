@@ -302,13 +302,10 @@ describe("trend entry points on a research direction", () => {
     signals: [{ signal: "firstHalfShareChangePct", changePct: 31 }],
     researchQuestion: "Q?", scope: "S", evidenceToSeek: "E", searchQuery: "on-device",
   };
-  const trend = (compareTopics: string[], handlers: { onViewEvidence?: () => void; onToggleCompare?: () => void } = {}) => ({
-    onViewEvidence: handlers.onViewEvidence ?? vi.fn(),
+  const trend = (compareTopics: string[], handlers: { onToggleCompare?: () => void } = {}) => ({
     onToggleCompare: handlers.onToggleCompare ?? vi.fn(),
     compareTopics,
     labels: {
-      evidence: "Xem bằng chứng",
-      evidenceAria: (name: string) => `Xem bằng chứng cho ${name}`,
       addCompare: "Thêm vào so sánh",
       removeCompare: "Bỏ khỏi so sánh",
       addCompareAria: (name: string) => `Thêm ${name} vào so sánh`,
@@ -324,12 +321,10 @@ describe("trend entry points on a research direction", () => {
   };
   const data = () => makeForecast([makeTopic()], { researchDirections: [direction] });
 
-  it("sends View evidence the topic name and its OpenAlex id, and keeps the separate topic page link", () => {
-    const onViewEvidence = vi.fn();
-    const { container, done } = mount(<ForecastPanel {...vietnamese} trend={trend([], { onViewEvidence })} data={data()} />);
-    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Xem bằng chứng cho On-device learning"]')!.click());
-    expect(onViewEvidence).toHaveBeenCalledWith("On-device learning", "T90");
-    expect(container.querySelector('a[href^="/trends/On-device%20learning"]')).not.toBeNull();
+  it("links a direction to its topic page and has no View evidence button", () => {
+    const { container, done } = mount(<ForecastPanel {...vietnamese} trend={trend([])} data={data()} />);
+    expect(container.querySelector('a[href^="/trends/On-device%20learning"]')?.textContent).toBe("Xem xu hướng chủ đề");
+    expect([...container.querySelectorAll("button")].map((button) => button.textContent)).not.toContain("Xem bằng chứng");
     done();
   });
 
