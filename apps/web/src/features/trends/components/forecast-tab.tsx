@@ -32,15 +32,13 @@ export interface ForecastTabProps {
   /** With scope "mine": the one profile field shown; empty for all of them. */
   field?: string;
   onFieldChange?: (field: string) => void;
-  /** Opens the Topics tab on a direction's topic. */
-  onViewEvidence?: (topicName: string, topicId: string) => void;
   /** Topic names picked for the comparison. */
   compareTopics?: readonly string[];
   onToggleCompare?: (topicName: string) => void;
 }
 
 /** "Forecast" tab: statistical forecast of which topics will grow fastest. Mounted only while the tab is open. */
-export function ForecastTab({ scope = "all", field = "", onFieldChange, onViewEvidence, compareTopics, onToggleCompare }: ForecastTabProps = {}) {
+export function ForecastTab({ scope = "all", field = "", onFieldChange, compareTopics, onToggleCompare }: ForecastTabProps = {}) {
   const { language, t } = useI18n();
   const lang: TrendForecastLanguage = language === "vi" ? "vi" : "en";
   const isAdmin = useAuthStore((state) => state.user?.role === "admin");
@@ -63,13 +61,10 @@ export function ForecastTab({ scope = "all", field = "", onFieldChange, onViewEv
       });
     },
   } : undefined;
-  const trend: ForecastTrendActions | undefined = onViewEvidence && onToggleCompare ? {
-    onViewEvidence,
+  const trend: ForecastTrendActions | undefined = onToggleCompare ? {
     compareTopics: compareTopics ?? [],
     onToggleCompare,
     labels: {
-      evidence: t("Trends view evidence"),
-      evidenceAria: (topic) => t("Trends view evidence aria", { topic }),
       addCompare: t("Trends add to compare"),
       removeCompare: t("Trends remove from compare"),
       addCompareAria: (topic) => t("Trends compare aria", { topic }),

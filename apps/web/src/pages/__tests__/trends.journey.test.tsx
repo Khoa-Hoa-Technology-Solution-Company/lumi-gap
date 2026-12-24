@@ -40,10 +40,9 @@ vi.mock("@/features/trends/hooks/use-trends", () => ({
 }));
 
 vi.mock("@/features/trends/components/forecast-tab", () => ({
-  ForecastTab: (props: { scope?: string; onViewEvidence: (topic: string, id: string) => void; onToggleCompare: (topic: string) => void; compareTopics: string[] }) => (
+  ForecastTab: (props: { scope?: string; onToggleCompare: (topic: string) => void; compareTopics: string[] }) => (
     <div>
       {mocks.forecastScope(props.scope)}
-      <button type="button" onClick={() => props.onViewEvidence("Graph learning", "T10012")}>evidence</button>
       {["A", "B", "C", "D"].map((name) => <button key={name} type="button" onClick={() => props.onToggleCompare(name)}>toggle {name}</button>)}
       <output data-testid="picked">{props.compareTopics.join(",")}</output>
     </div>
@@ -133,9 +132,8 @@ describe("trends page journey", () => {
     expect(mocks.overview).toHaveBeenLastCalledWith(expect.any(Object), { enabled: false });
   });
 
-  it("View evidence opens the Topics tab focused on that topic, with its OpenAlex id", async () => {
-    await open("/trends");
-    await click("evidence");
+  it("a link from the topic page opens the Topics tab focused on that topic, with its OpenAlex id", async () => {
+    await open("/trends?tab=topics&focus=Graph+learning&focusTopicId=T10012");
     expect(params().get("tab")).toBe("topics");
     expect(params().get("focus")).toBe("Graph learning");
     expect(params().get("focusTopicId")).toBe("T10012");

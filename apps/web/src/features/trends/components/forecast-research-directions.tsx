@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
-import { BarChart3, Check, FileSearch, GitCompare, Loader2, Sparkles } from "lucide-react";
+import { Check, FileSearch, GitCompare, Loader2, Sparkles } from "lucide-react";
 import type { TrendForecastLanguage, TrendForecastResearchDirection, TrendForecastResearchKind } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import type { TranslateForecast } from "@/i18n/locales/trend-forecast/en";
@@ -35,15 +35,12 @@ export interface ForecastBriefActions {
   labels: { direction: string; topic: string; topicAria: (topicName: string) => string };
 }
 
-/** Moves a direction's topic on to the Topics tab (evidence) or into the Compare tab; omitted where the page cannot navigate. */
+/** Picks a direction's topic for the Compare tab; omitted where the page has no comparison. */
 export interface ForecastTrendActions {
-  onViewEvidence: (topicName: string, topicId: string) => void;
   /** Topic names already picked for the comparison. */
   compareTopics: readonly string[];
   onToggleCompare: (topicName: string) => void;
   labels: {
-    evidence: string;
-    evidenceAria: (topicName: string) => string;
     addCompare: string;
     removeCompare: string;
     addCompareAria: (topicName: string) => string;
@@ -305,22 +302,17 @@ function DirectionDetail({ direction, contentLanguage, t, tc, brief, trend, rank
         <Button asChild size="sm" variant={brief ? "outline" : "default"}><Link to={targets.gaps}><FileSearch className="mr-1.5 size-4" aria-hidden="true" />{t("forecast.researchReviewEvidence")}</Link></Button>
         <Button asChild size="sm" variant="outline"><Link to={targets.search}>{t("forecast.researchSearchPapers")}</Link></Button>
         {trend && (
-          <>
-            <Button type="button" size="sm" variant="outline" aria-label={trend.labels.evidenceAria(direction.topicName)} onClick={() => trend.onViewEvidence(direction.topicName, direction.topicId)}>
-              <BarChart3 className="mr-1.5 size-4" aria-hidden="true" />{trend.labels.evidence}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={comparing ? "secondary" : "outline"}
-              aria-pressed={comparing}
-              aria-label={comparing ? trend.labels.removeCompareAria(direction.topicName) : trend.labels.addCompareAria(direction.topicName)}
-              onClick={() => trend.onToggleCompare(direction.topicName)}
-            >
-              {comparing ? <Check className="mr-1.5 size-4" aria-hidden="true" /> : <GitCompare className="mr-1.5 size-4" aria-hidden="true" />}
-              {comparing ? trend.labels.removeCompare : trend.labels.addCompare}
-            </Button>
-          </>
+          <Button
+            type="button"
+            size="sm"
+            variant={comparing ? "secondary" : "outline"}
+            aria-pressed={comparing}
+            aria-label={comparing ? trend.labels.removeCompareAria(direction.topicName) : trend.labels.addCompareAria(direction.topicName)}
+            onClick={() => trend.onToggleCompare(direction.topicName)}
+          >
+            {comparing ? <Check className="mr-1.5 size-4" aria-hidden="true" /> : <GitCompare className="mr-1.5 size-4" aria-hidden="true" />}
+            {comparing ? trend.labels.removeCompare : trend.labels.addCompare}
+          </Button>
         )}
         {/* The topic page is a different place from the Topics tab: it holds this topic's full trend history. */}
         <Button asChild size="sm" variant="ghost"><Link to={targets.trend}>{t("forecast.researchTopicTrend")}</Link></Button>
