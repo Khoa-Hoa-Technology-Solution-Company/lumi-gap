@@ -52,7 +52,7 @@ Hiệu chỉnh isotonic 3 năm: ECE 0.049 → 0.022, Brier 0.063 → 0.055. AI v
 - Backtest hơi lạc quan: scope và danh sách topic là của hiện tại (survivorship).
 - Nhảy bậc thật vẫn có thể bị gắn cờ nhầm (vd Blockchain 2014) và chủ đề COVID là cú sốc ngoại sinh.
 - Bài đại diện lấy từ DB local, có thể thưa với topic ít bài.
-- Lần chạy đầu ~1.400 request OpenAlex (~2 phút), sau đó nằm trong cache Redis 7 ngày.
+- Mỗi lần chạy của worker tốn ~1.400 request OpenAlex: worker bỏ qua cache Redis 7 ngày để luôn lấy số liệu mới. Script backtest vẫn đọc cache.
 
 ## 3. Kiến trúc production
 
@@ -60,7 +60,7 @@ Hiệu chỉnh isotonic 3 năm: ECE 0.049 → 0.022, Brier 0.063 → 0.055. AI v
 cron (TREND_FORECAST_CRON) ─┐
 POST /trends/forecast/refresh (admin) ─┤→ queue "trend-forecast" → worker:trend-forecast
                                         │     └─ trendForecastService.run()
-                                        │          1. lấy dữ liệu OpenAlex (cache Redis)
+                                        │          1. lấy dữ liệu OpenAlex (bỏ qua cache)
                                         │          2. walk-forward + hiệu chỉnh + fit mô hình cuối
                                         │          3. dự đoán năm hiện tại, top N gọi AI (vi, en)
                                         │          4. ghi trend_forecast_runs + trend_forecast_topics (1 transaction)

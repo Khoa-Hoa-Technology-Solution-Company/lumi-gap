@@ -1,7 +1,8 @@
 /**
  * Data of the trend forecast: OpenAlex aggregates of the IT scope (yearly series, first-half counts as primary topic
  * and in any position) and a few representative papers of the local corpus for the AI write-up.
- * Every OpenAlex count is cached in Redis for 7 days, so a second load within the week costs no request.
+ * Every OpenAlex count is cached in Redis for 7 days. The backtest script reads that cache; a production run does not
+ * (withOpenAlexRefresh in trend-forecast.service.ts), so each run costs about 1,400 requests.
  */
 import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";

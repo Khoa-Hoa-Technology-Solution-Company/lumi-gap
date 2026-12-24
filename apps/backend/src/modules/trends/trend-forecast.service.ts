@@ -31,7 +31,7 @@ import { predictLogistic } from "./trend.forecast.js";
 import { IT_SCOPE_VERSION } from "./trend.scope.js";
 import { buildForecastResearchDirections } from "./trend-forecast-research.js";
 import { fetchTopicLensCoverage, lensMedians, opportunityLabel, storedCoverage } from "./trend-forecast-coverage.js";
-import { OpenAlexBudgetError } from "./trend.openalex-client.js";
+import { OpenAlexBudgetError, withOpenAlexRefresh } from "./trend.openalex-client.js";
 import {
   TREND_FORECAST_FIELD_PROMPT_VERSION,
   buildFieldMetrics,
@@ -136,7 +136,8 @@ export const trendForecastService = {
 
     try {
       const startedAt = Date.now();
-      const { panel, subfieldNames, missingAttention } = await loadForecastPanel(forecastHalfYears(engineOptions, decisionYear), engineOptions.attention);
+      // The OpenAlex cache lives as long as the weekly schedule, so reading it would date last week's counts as new.
+      const { panel, subfieldNames, missingAttention } = await withOpenAlexRefresh(() => loadForecastPanel(forecastHalfYears(engineOptions, decisionYear), engineOptions.attention));
       const result = runForecastEngine(panel, decisionYear, lastCompleteYear, engineOptions);
       logger.info({ runId: run.id, decisionYear, eligible: result.ranked.length, flagged: result.flagged.length, missingAttention, ms: Date.now() - startedAt }, "trend forecast computed");
 
@@ -237,7 +238,7 @@ export const trendForecastService = {
       await pruneOldRuns(run.id).catch((error: unknown) => logger.warn({ error }, "could not prune old trend forecast runs"));
       // Literature coverage of the research directions (a few dozen OpenAlex requests). The forecast is already
       // stored, so a failure or an exhausted budget leaves the directions without figures instead of failing the run.
-      await this.fillCoverage(run.id, { now }).catch((error: unknown) => logger.warn({ runId: run.id, error }, "trend forecast coverage failed"));
+      await withOpenAlexRefresh(() => this.fillCoverage(run.id, { now })).catch((error: unknown) => logger.warn({ runId: run.id, error }, "trend forecast coverage failed"));
       return { runId: run.id, topics: rankedRows.length, explained };
     } catch (error) {
       await prisma.trendForecastRun
