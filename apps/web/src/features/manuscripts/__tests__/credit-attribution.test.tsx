@@ -22,7 +22,7 @@ async function render(node:ReactNode){await act(async()=>root.render(<QueryClien
 async function click(text:string){const button=[...document.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent?.includes(text));expect(button).toBeDefined();await act(async()=>button!.click());await settle();}
 const authors=[{userId:'A',order:1,creditRoles:['SOFTWARE' as const],displayName:'Student A',email:'a@example.invalid',affiliation:'QA University',corresponding:true},{userId:'B',order:2,creditRoles:['DATA_CURATION' as const],displayName:'Student B'}];
 const policy={name:'Venue policy',version:'1',requireAcknowledgementPermission:true};
-it("does not finalize or confirm a manuscript on behalf of a pending author", async () => {
+it("locks a saved pending declaration by default and does not expose independent review sending", async () => {
   mocks.get.mockResolvedValue({
     checkId: "check-3", version: 3, status: "PENDING_CONFIRMATION", proposedAuthors: authors,
     acknowledgements: [], omittedContributors: [], detectedContributors: [], decisions: [], blockingReasons: [],
@@ -32,7 +32,8 @@ it("does not finalize or confirm a manuscript on behalf of a pending author", as
   await render(<ManuscriptAttributionDialog projectId="p" manuscriptId="m" snapshotId="s"
     snapshotLabel="Snapshot 1" sourceVersion={1} canWrite onDismissReview={vi.fn()} />);
   const send = [...document.querySelectorAll("button")].find(b => b.textContent?.includes("Gửi phản biện độc lập"));
-  expect(send?.disabled).toBe(true);
+  expect(send).toBeUndefined();
+  expect(document.body.textContent).toContain("Tạo bản sửa đổi (#4)");
   expect(document.body.textContent).not.toContain("Seal Version for Academic Review");
   expect(mocks.decide).not.toHaveBeenCalled();
   expect(mocks.publish).not.toHaveBeenCalled();
@@ -51,13 +52,30 @@ it('retains server-authenticated identity and expected version for an attributio
   mocks.get.mockResolvedValue(check);mocks.decide.mockResolvedValue(check);
   await render(<ManuscriptAttributionDialog projectId="p" manuscriptId="m" snapshotId="s" snapshotLabel="Snapshot 1" sourceVersion={1} canWrite={false}/>);await click('Pre-Submission Attribution Check');await settle();await click('Confirm My Attribution');expect(mocks.decide).toHaveBeenCalledWith('p','m','check-3',{decision:'CONFIRM',note:'',expectedVersion:3,expectedDecisionId:null});
 });
-it('saves a linked acknowledgement without retaining author metadata from the read DTO and unlocks confirmation',async()=>{
+it('unlocks a saved declaration immediately for editing, requires an amendment reason at save time, and preserves clean author DTO',async()=>{
   const check={checkId:'check-3',version:3,snapshotChecksum:'abc',status:'PENDING_CONFIRMATION',proposedAuthors:authors.map(author=>({...author,rationale:'',name:'Read-only name',confirmed:false,decision:null})),acknowledgements:[],omittedContributors:[],detectedContributors:[{userId:'B',name:'Student B',sources:[],membershipStatus:'ACTIVE',allocationPercentage:null}],decisions:[],blockingReasons:[],readyForInternalSubmission:false,viewerCanManage:true,viewerCanDecide:true,hasSucceededCompilation:false,publicationPolicy:policy};
   mocks.get.mockResolvedValue(check);mocks.save.mockImplementation(async(_project,_manuscript,_snapshot,input)=>({...check,...input,checkId:'check-4',version:4}));
-  await render(<ManuscriptAttributionDialog projectId="p" manuscriptId="m" snapshotId="s" snapshotLabel="Snapshot 1" sourceVersion={1} canWrite/>);await click('Pre-Submission Attribution Check');await settle();await click('Ghi lời cảm ơn');
+  await render(<ManuscriptAttributionDialog projectId="p" manuscriptId="m" snapshotId="s" snapshotLabel="Snapshot 1" sourceVersion={1} canWrite/>);await click('Pre-Submission Attribution Check');await settle();
+  // Saved declaration is locked by default until leader clicks Create amended declaration
+  expect([...document.querySelectorAll('button')].some(b=>b.textContent?.includes('Ghi lời cảm ơn'))).toBe(false);
+  await click('Tạo bản sửa đổi (#4)');
+  // Unlocks immediately without asking for reason up-front
+  expect(document.querySelector('#attribution-amendment-reason')).toBeNull();
+  await click('Ghi lời cảm ơn');
+  const ackButton=[...document.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent?.includes('Ghi lời cảm ơn'))!;
+  const authorButton=[...document.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent?.includes('Declare Author'))!;
+  const omitButton=[...document.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent?.includes('Omit with Justification'))!;
+  expect(ackButton.getAttribute('aria-pressed')).toBe('true');
+  expect(authorButton.getAttribute('aria-pressed')).toBe('false');
+  expect(omitButton.getAttribute('aria-pressed')).toBe('false');
   const label=[...document.querySelectorAll('label')].find(element=>element.textContent?.includes('Tóm tắt đóng góp'))!;const textarea=label.querySelector('textarea')!;
   await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(textarea,'Prepared and documented the study dataset');textarea.dispatchEvent(new Event('input',{bubbles:true}));});
-  await click('Save Attribution Declaration');const input=mocks.save.mock.calls[0]![3];expect(input.expectedVersion).toBe(3);expect(input.acknowledgements[0].userId).toBe('B');expect(input.proposedAuthors.map((a:{userId:string})=>a.userId)).toEqual(['A']);expect(input.proposedAuthors[0]).not.toHaveProperty('confirmed');expect(input.proposedAuthors[0]).not.toHaveProperty('name');
+  // Clicking Save opens the confirmation modal requiring the amendment reason
+  await click('Lưu & gửi bản sửa đổi #4');
+  const reasonBox=document.querySelector<HTMLTextAreaElement>('#attribution-amendment-reason')!;
+  await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(reasonBox,'Move Student B to acknowledgements per agreement');reasonBox.dispatchEvent(new Event('input',{bubbles:true}));});
+  await click('Xác nhận & gửi bản sửa đổi #4');
+  const input=mocks.save.mock.calls[0]![3];expect(input.expectedVersion).toBe(3);expect(input.amendmentReason).toBe('Move Student B to acknowledgements per agreement');expect(input.acknowledgements[0].userId).toBe('B');expect(input.proposedAuthors.map((a:{userId:string})=>a.userId)).toEqual(['A']);expect(input.proposedAuthors[0]).not.toHaveProperty('confirmed');expect(input.proposedAuthors[0]).not.toHaveProperty('name');
   const confirm=[...document.querySelectorAll<HTMLButtonElement>('button')].find(button=>button.textContent?.includes('Confirm My Attribution'));expect(confirm?.disabled).toBe(false);
 });
 it('shows each blocking concern with its actual reason, next screen and translated evidence source',async()=>{
@@ -68,4 +86,42 @@ it('shows each blocking concern with its actual reason, next screen and translat
   expect(document.body.textContent).toContain('Mở Kết quả đóng góp');
   expect(document.body.textContent).toContain('Người tạo bản thảo');
   expect(document.body.textContent).not.toContain('Manuscript workspace creator');
+});
+it('allows the project owner to add a non-LaTeX project member from eligibleProjectParticipants as a co-author',async()=>{
+  const check={
+    checkId:null,version:0,snapshotChecksum:'abc',status:'UNINITIALIZED',
+    proposedAuthors:[{userId:'A',order:1,creditRoles:['WRITING_ORIGINAL_DRAFT' as const],displayName:'Student A',email:'a@example.invalid',affiliation:'QA University',corresponding:true,rationale:''}],
+    acknowledgements:[],omittedContributors:[],
+    detectedContributors:[{userId:'A',name:'Student A',sources:['LaTeX source revision'],membershipStatus:'OWNER',allocationPercentage:null,creditRoles:['WRITING_ORIGINAL_DRAFT' as const],retainedWords:120,attributionState:'AUTHOR'}],
+    eligibleProjectParticipants:[{userId:'C',name:'Student C',email:'c@example.invalid',affiliation:'QA University',sources:['Project-wide research contribution'],membershipStatus:'ACTIVE',allocationPercentage:null,creditRoles:['SOFTWARE' as const,'FORMAL_ANALYSIS' as const],retainedWords:0,attributionState:'UNREVIEWED'}],
+    decisions:[],blockingReasons:[],readyForInternalSubmission:false,viewerCanManage:true,viewerCanDecide:false,hasSucceededCompilation:false,publicationPolicy:policy,
+  };
+  mocks.get.mockResolvedValue(check);
+  mocks.save.mockImplementation(async(_p,_m,_s,input)=>({...check,...input,checkId:'check-1',version:1,status:'PENDING_CONFIRMATION'}));
+  await render(<ManuscriptAttributionDialog projectId="p" manuscriptId="m" snapshotId="s" snapshotLabel="Snapshot 1" sourceVersion={1} canWrite defaultOpen/>);
+  expect(document.body.textContent).toContain('Thành viên & cố vấn khác trong dự án (1)');
+  expect(document.body.textContent).toContain('Student C');
+  expect(document.body.textContent).toContain('Phát triển phần mềm');
+  const memberButtons=[...document.querySelectorAll<HTMLButtonElement>('button')].filter(b=>b.textContent?.includes('Declare Author'));
+  await act(async()=>memberButtons[1]!.click());await settle();
+  await click('Save Attribution Declaration');
+  const savedInput=mocks.save.mock.calls[0]![3];
+  expect(savedInput.proposedAuthors.map((a:{userId:string})=>a.userId)).toEqual(['A','C']);
+  expect(savedInput.proposedAuthors[1].creditRoles).toEqual(['SOFTWARE','FORMAL_ANALYSIS']);
+});
+it('blocks Save with a 3-step checklist until LaTeX source includes all declared authors and acknowledgments',async()=>{
+  mocks.get.mockResolvedValue({
+    checkId:null,version:0,snapshotChecksum:'abc',status:'UNINITIALIZED',
+    proposedAuthors:[],acknowledgements:[],omittedContributors:[],
+    detectedContributors:[{userId:'A',name:'Student A',email:'a@example.invalid',affiliation:'QA University',sources:['LaTeX source revision'],membershipStatus:'OWNER',allocationPercentage:null,creditRoles:['WRITING_ORIGINAL_DRAFT' as const],retainedWords:100,attributionState:'UNREVIEWED'}],
+    latexAttribution:{available:true,authorMacroFound:true,authors:[],doubleBlind:false,acknowledgementsText:''},
+    decisions:[],blockingReasons:[],readyForInternalSubmission:false,viewerCanManage:true,viewerCanDecide:false,hasSucceededCompilation:true,publicationPolicy:policy,
+  });
+  await render(<ManuscriptAttributionDialog projectId="p" manuscriptId="m" snapshotId="s" snapshotLabel="v8" sourceVersion={8} canWrite defaultOpen/>);
+  await click('Declare Author');
+  const saveButton=[...document.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent?.includes('Save Attribution Declaration'))!;
+  expect(saveButton.disabled).toBe(true);
+  expect(document.body.textContent).toContain('Trước khi lưu');
+  expect(document.body.textContent).toContain('Chưa có trong \\author{...}: Student A');
+  expect(document.body.textContent).toContain('Mở LaTeX để chèn \\author{...}');
 });

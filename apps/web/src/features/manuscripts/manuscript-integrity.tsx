@@ -1,10 +1,10 @@
-import { createContext, useContext, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, CircleCheck, CircleAlert, ChevronRight, ScanSearch, RefreshCw, Download, FileText, Users, BookOpen, History, Scale, ClipboardList, FileCheck2, Bot, GraduationCap } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CircleCheck, CircleAlert, ChevronRight, Copy, ScanSearch, RefreshCw, Download, FileText, Users, BookOpen, History, Scale, ClipboardList, FileCheck2, Bot, GraduationCap } from "lucide-react";
 import type { IntegrityAiDeclarationInput, IntegrityEthicsDeclarationInput, IntegrityRightsInput, IntegrityReadiness, IntegritySimilarityReportInput, IntegrityStoredRecord, IntegrityPolicyInput, IntegrityEvidenceState, IntegrityToolCheckRun } from "@trend/shared-types";
-import { integrityAiCategories } from "@trend/shared-types";
+import { creditRoleMetadata, integrityAiCategories } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
@@ -38,7 +38,7 @@ const panelSlugs: Record<Tab, string> = {
 const slugToPanel = Object.fromEntries(Object.entries(panelSlugs).map(([panel, slug]) => [slug, panel as Tab])) as Record<string, Tab>;
 function resolvePanel(raw: string | null): Tab {
   if (!raw) return tabs[0];
-  if (raw === "Overview") return tabs[0];
+  if (raw === "Overview" || raw === "checks" || raw === "Declarations and checks") return tabs[0];
   return slugToPanel[raw] ?? tabs.find(label => label === raw) ?? tabs[0];
 }
 function formatSnapshotLabel(label: string, language: string): string {
@@ -49,7 +49,7 @@ function formatSnapshotLabel(label: string, language: string): string {
     return new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(parsed);
   });
 }
-const isDetail = (panel: Tab) => panel !== "Pre-submission review" && panel !== "Declarations and checks" && panel !== "Integrity history";
+const isDetail = (panel: Tab) => panel !== "Pre-submission review" && panel !== "Integrity history";
 const integrityLabelKey = (value: string) => `integrity.${value}`;
 function readinessReason(reason: string, t: (key: string, values?: Record<string, string | number>) => string) {
   const messages = [
@@ -99,14 +99,55 @@ function Acknowledge({ record, save, permitted, busy, viewerId }: { record?: Int
   const did = record.acknowledgedBy.some(ack => ack.userId === (viewerId ?? user));
   return <div className="space-y-3 border-t pt-4"><p className="text-xs text-muted-foreground">{t("Author acknowledgments")}: {record.acknowledgedBy.length}</p>{did ? <p className="text-sm">{t("You acknowledged this declaration.")}</p> : <><label className="flex items-start gap-2 text-sm leading-6"><input type="checkbox" className="mt-1.5" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} disabled={busy} />{t("I reviewed this snapshot's declaration and accept responsibility for checking its accuracy, claims, citations, methods and conclusions.")}</label><Button disabled={!confirmed || busy} onClick={() => void save({ kind: "ACKNOWLEDGE", recordId: record.id, evidenceDigest: record.evidenceDigest, confirmed: true }).catch(() => {})}>{t("Acknowledge as myself")}</Button></>}</div>;
 }
+function buildAiDisclosureLatex(draft: IntegrityAiDeclarationInput): string {
+  const escapeTex = (text: string) =>
+    text
+      .replace(/\\/g, "\\textbackslash{}")
+      .replace(/([#$%&_{}])/g, "\\$1");
+  const lines = [
+    "\\section*{Declaration of Generative AI and AI-Assisted Technologies}",
+    escapeTex(draft.disclosure.trim()),
+  ];
+  const tools = draft.externalUsage.filter(u => u.tool.trim() && u.purpose.trim());
+  if (tools.length > 0) {
+    lines.push(
+      tools
+        .map(u => {
+          const scope = u.affectedSections?.trim() ? ` (${escapeTex(u.affectedSections.trim())})` : "";
+          return `\\textit{${escapeTex(u.tool.trim())}}: ${escapeTex(u.purpose.trim())}${scope}.`;
+        })
+        .join(" "),
+    );
+  }
+  return lines.join("\n\n");
+}
+
 function AiDeclarationForm({ view, save, busy }: { view: IntegrityReadiness; save: Save; busy: boolean }) {
   const formId = useId();
-  const { t } = useI18n(); const record = view.records.AI_DECLARATION;
+  const { t, language } = useI18n();
+  const isVi = language === "vi";
+  const record = view.records.AI_DECLARATION;
   const [draft, setDraft] = useState<IntegrityAiDeclarationInput>(() => record?.content as IntegrityAiDeclarationInput ?? { disclosure: "", venuePolicy: "", externalUsage: [] });
   const [dirty, setDirty] = useState(false); useUnsavedWorkspace(dirty);
+  const [copiedMode, setCopiedMode] = useState<"latex" | "text" | null>(null);
   const [baseVersion, setBaseVersion] = useState(record?.version ?? 0);
   const change = (next: IntegrityAiDeclarationInput) => { setDraft(next); setDirty(true); };
   const key = useRef(crypto.randomUUID());
+  const copyStatement = (mode: "latex" | "text") => {
+    if (!navigator.clipboard || draft.disclosure.trim().length < 10) return;
+    const text = mode === "latex"
+      ? buildAiDisclosureLatex(draft)
+      : [
+          draft.disclosure.trim(),
+          ...draft.externalUsage
+            .filter(u => u.tool.trim() && u.purpose.trim())
+            .map(u => `${u.tool.trim()}: ${u.purpose.trim()}${u.affectedSections?.trim() ? ` (${u.affectedSections.trim()})` : ""}.`),
+        ].join("\n");
+    void navigator.clipboard.writeText(text).then(() => {
+      setCopiedMode(mode);
+      setTimeout(() => setCopiedMode(null), 1800);
+    });
+  };
   return <form id={formId} className="space-y-5" onSubmit={event => { event.preventDefault(); void save({ kind: "AI_DECLARATION", clientKey: key.current, expectedVersion: baseVersion, content: { disclosure: draft.disclosure, venuePolicy: draft.venuePolicy, externalUsage: draft.externalUsage } }).then(row => { setBaseVersion(row.version); setDirty(false); key.current = crypto.randomUUID(); }).catch(() => {}); }}>
     {baseVersion !== (record?.version ?? 0) && <p role="status" className="text-sm text-amber-700">{t("A newer declaration exists. Your draft is kept; reload the current declaration before saving.")} <Button type="button" variant="ghost" size="sm" onClick={() => void canLeaveWorkspace().then(allowed => { if (allowed && record) { setDraft(record.content as IntegrityAiDeclarationInput); setBaseVersion(record.version); setDirty(false); key.current = crypto.randomUUID(); } })}>{t("Load current declaration")}</Button></p>}
     <fieldset disabled={busy || !view.permissions.canWrite} className="space-y-4">
@@ -120,7 +161,25 @@ function AiDeclarationForm({ view, save, busy }: { view: IntegrityReadiness; sav
         <Field label="Affected manuscript sections" value={usage.affectedSections} onChange={affectedSections => change({ ...draft, externalUsage: draft.externalUsage.map((row, i) => i === index ? { ...row, affectedSections } : row) })} maxLength={1000} />
         <Button type="button" variant="ghost" onClick={() => change({ ...draft, externalUsage: draft.externalUsage.filter((_, i) => i !== index) })}>{t("Remove declared tool")}</Button>
       </div>)}
-      <Button type="button" variant="outline" disabled={draft.externalUsage.length >= 30} onClick={() => change({ ...draft, externalUsage: [...draft.externalUsage, { tool: "", category: "OTHER", purpose: "", affectedSections: "" }] })}>{t("Declare external AI use")}</Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" disabled={draft.externalUsage.length >= 30} onClick={() => change({ ...draft, externalUsage: [...draft.externalUsage, { tool: "", category: "OTHER", purpose: "", affectedSections: "" }] })}>{t("Declare external AI use")}</Button>
+        {draft.disclosure.trim().length >= 10 && (
+          <>
+            <Button type="button" variant="outline" size="sm" onClick={() => copyStatement("latex")}>
+              {copiedMode === "latex" ? <Check className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />}
+              {copiedMode === "latex"
+                ? (isVi ? "Đã chép LaTeX" : "Copied LaTeX")
+                : (isVi ? "Sao chép đoạn AI (LaTeX)" : "Copy LaTeX AI statement")}
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => copyStatement("text")}>
+              {copiedMode === "text" ? <Check className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />}
+              {copiedMode === "text"
+                ? (isVi ? "Đã chép văn bản" : "Copied text")
+                : (isVi ? "Sao chép văn bản" : "Copy plain text")}
+            </Button>
+          </>
+        )}
+      </div>
       <p className="max-w-prose text-xs leading-5 text-muted-foreground">{t("Not all external AI use can be detected. Pasted text is not evidence of AI use, and AI is never an author.")}</p>
       {view.permissions.canWrite && <FormSubmit formId={formId} disabled={busy || draft.disclosure.trim().length < 10}>{t("Save AI declaration for this snapshot")}</FormSubmit>}
     </fieldset>
@@ -629,8 +688,8 @@ const checkSections = [
 
 type OpenPanel = (panel: Tab) => void;
 
-function SubmissionOverview({ view, openPanel, refresh, busy, save }: {
-  view: IntegrityReadiness; openPanel: OpenPanel; refresh: () => void; busy: boolean; save: Save;
+function SubmissionOverview({ view, openPanel, refresh }: {
+  view: IntegrityReadiness; openPanel: OpenPanel; refresh: () => void;
 }) {
   const { t } = useI18n();
   const canWrite = view.permissions.canWrite;
@@ -669,7 +728,7 @@ function SubmissionOverview({ view, openPanel, refresh, busy, save }: {
             <Button variant="outline" asChild size="sm"><Link to={readOnlyVersion.href}>{t("Open manuscript")}<ArrowRight aria-hidden /></Link></Button>
           ) : ready && submitted ? (
             <Button asChild size="sm"><Link to={`/submissions/${encodeURIComponent(submitted)}`}>{t("Open submitted version")}<ArrowRight aria-hidden /></Link></Button>
-          ) : ready && canWrite && authors(view.authorship.canRequestIndependentReview && !view.authorship.sealed ? "Review before sending" : "View author list", true)}
+          ) : ready && canWrite && authors("View author list", true)}
         </div>
         {blockers.length > 0 && (
           <ol className="divide-y border-t">
@@ -705,10 +764,6 @@ function SubmissionOverview({ view, openPanel, refresh, busy, save }: {
           <Button size="sm" variant="link" className="p-0" onClick={() => openPanel("Review evidence")}>{t("Review evidence")}</Button>
         </p>
       )}
-      {(canWrite || view.toolCheckRun) && <ToolCheckSummaryPanel
-        run={view.toolCheckRun} busy={busy} canWrite={canWrite} openPanel={openPanel} projectId={view.projectId}
-        onRun={() => void save({ kind: "TOOL_CHECK_RUN", clientKey: crypto.randomUUID(), includeExternalLookups: true }).catch(() => {})}
-      />}
     </div>
   );
 }
@@ -731,19 +786,25 @@ function checkLabel(view: IntegrityReadiness, area: IntegrityReadiness["checks"]
   return states[check.state];
 }
 
+const coreDirectoryAreas = new Set<string>(["AUTHORSHIP", "CITATIONS", "AI"]);
+
 function CheckDirectory({ view, openPanel }: { view: IntegrityReadiness; openPanel: OpenPanel }) {
   const { t } = useI18n();
-  const rows = [
+  const allRows = [
     ...checkSections,
     { area: "CASES", label: "Check history", panel: "Check history", icon: History },
     { area: "SNAPSHOT", label: "Saved manuscript version", panel: "Saved manuscript version", icon: FileText },
   ] as const;
   const required = new Set(view.checks.filter(item => item.blocking).map(item => item.area));
+  const coreRows = allRows.filter(row => coreDirectoryAreas.has(row.area) || required.has(row.area));
+
   return (
     <section className="space-y-3">
-      <p className="text-sm text-muted-foreground">{t("Select an item to view or update it. Only required items must be completed before submission.")}</p>
+      <p className="text-sm text-muted-foreground">
+        {t("Select an item to view or update it. Only required items must be completed before submission.")}
+      </p>
       <ul className="divide-y rounded-lg border bg-card">
-        {[...rows].sort((a, b) => Number(required.has(b.area)) - Number(required.has(a.area))).map(({ area, label, panel, icon: Icon }) => (
+        {[...coreRows].sort((a, b) => Number(required.has(b.area)) - Number(required.has(a.area))).map(({ area, label, panel, icon: Icon }) => (
           <li key={area}>
             <button type="button" aria-haspopup="dialog" onClick={() => openPanel(panel)}
               className="flex w-full items-center gap-3 rounded-md px-4 py-3.5 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -858,7 +919,7 @@ function Reports({ view, openPanel, busy, save }: { view: IntegrityReadiness; op
     </div>
     <div className="flex flex-wrap gap-x-4 gap-y-1">
       <Button variant="ghost" size="sm" aria-haspopup="dialog" onClick={() => openPanel("Check history")}><History aria-hidden />{t("View check history")}</Button>
-      <Button variant="ghost" size="sm" aria-haspopup="dialog" onClick={() => openPanel("Submission rules")}><ClipboardList aria-hidden />{t("Submission rules")}</Button>
+      {view.permissions.canManagePolicy && <Button variant="ghost" size="sm" aria-haspopup="dialog" onClick={() => openPanel("Submission rules")}><ClipboardList aria-hidden />{t("Submission rules")}</Button>}
       {Boolean(view.adoptedEvidence?.length) && <Button variant="ghost" size="sm" aria-haspopup="dialog" onClick={() => openPanel("Review evidence")}><BookOpen aria-hidden />{t("Review evidence")}</Button>}
     </div>
   </section>;
@@ -871,11 +932,18 @@ function SnapshotWorkspace({ projectId, manuscriptId, snapshotId }: { projectId:
   const query = useQuery({ queryKey: key, queryFn: () => api.overview(projectId, manuscriptId, snapshotId), retry: false, refetchInterval: 30000 });
   const mutation = useMutation({ mutationFn: (input: unknown) => api.command(projectId, manuscriptId, snapshotId, input), onSuccess: async () => { await cache.invalidateQueries({ queryKey: key }); } });
   const save = mutation.mutateAsync;
-  const origin = useRef<Tab>(["Submission rules", "Saved report", "Review evidence"].includes(tab) ? "Integrity history" : "Declarations and checks");
+  const origin = useRef<Tab>(["Submission rules", "Saved report", "Review evidence"].includes(tab) ? "Integrity history" : "Pre-submission review");
   const trigger = useRef<HTMLElement | null>(null);
   const dialogTitle = useRef<HTMLHeadingElement>(null);
   const closing = useRef(false);
-  const [reviewingAuthors, setReviewingAuthors] = useState(false);
+  const [reviewingAuthors, setReviewingAuthors] = useState(
+    () => tab === "Authorship and contributions" && params.get("openReview") === "1",
+  );
+  useEffect(() => {
+    if (tab === "Authorship and contributions" && params.get("openReview") === "1") {
+      setReviewingAuthors(true);
+    }
+  }, [tab, params]);
   const [footer, setFooter] = useState<HTMLDivElement | null>(null);
   if (query.isLoading) return <Skeleton className="h-80" />;
   if (!query.data) return <div className="space-y-3"><Failure error={query.error} /><Button variant="outline" onClick={() => void query.refetch()}>{t("Try again")}</Button></div>;
@@ -910,8 +978,7 @@ function SnapshotWorkspace({ projectId, manuscriptId, snapshotId }: { projectId:
     }
   };
   const navigation = [
-    ["Pre-submission review", "Submission overview"],
-    ["Declarations and checks", "Declarations and checks", "Review items"],
+    ["Pre-submission review", "Pre-submission review", "Review"],
     ["Integrity history", "Reports and history", "Reports"],
   ] as const;
   return <div className="space-y-5 [overflow-wrap:anywhere]">
@@ -936,8 +1003,16 @@ function SnapshotWorkspace({ projectId, manuscriptId, snapshotId }: { projectId:
     </p>}
     {query.isError && <Failure error={query.error} />}
     {mutation.isError && !modal && <Failure error={mutation.error} />}
-    {page === "Pre-submission review" && <SubmissionOverview view={view} openPanel={openPanel} refresh={() => void query.refetch()} busy={mutation.isPending} save={save} />}
-    {page === "Declarations and checks" && <CheckDirectory view={view} openPanel={openPanel} />}
+    {page === "Pre-submission review" && (
+      <div className="space-y-6">
+        <SubmissionOverview view={view} openPanel={openPanel} refresh={() => void query.refetch()} />
+        <CheckDirectory view={view} openPanel={openPanel} />
+        {(view.permissions.canWrite || view.toolCheckRun) && <ToolCheckSummaryPanel
+          run={view.toolCheckRun} busy={mutation.isPending} canWrite={view.permissions.canWrite} openPanel={openPanel} projectId={view.projectId}
+          onRun={() => void save({ kind: "TOOL_CHECK_RUN", clientKey: crypto.randomUUID(), includeExternalLookups: true }).catch(() => {})}
+        />}
+      </div>
+    )}
     {page === "Integrity history" && <Reports view={view} openPanel={openPanel} busy={mutation.isPending} save={save} />}
     {modal && <Dialog open onOpenChange={open => { if (!open) void closeDialog(); }}>
       <DialogContent data-no-i18n closeLabel={t("Close")}
@@ -1000,7 +1075,7 @@ function SnapshotWorkspace({ projectId, manuscriptId, snapshotId }: { projectId:
     {tab === "Citation audit" && <section className="space-y-5"><div className="flex flex-wrap items-center justify-between gap-3"><Button disabled={mutation.isPending || !view.permissions.canWrite} onClick={() => void save({ kind: "CITATION_AUDIT", clientKey: crypto.randomUUID() }).catch(() => {})}>{t("Analyze saved citations")}</Button></div><p className="max-w-prose text-sm leading-6 text-muted-foreground">{t("Metadata and source identity checks do not establish that a citation supports a scientific claim. Retraction coverage depends on available provider records.")}</p>{view.citations ? <><p className="text-sm">{t("Cited keys")}: {view.citations.citedKeys.length} · {t("Bibliography entries")}: {view.citations.entries.length}</p><ul className="divide-y">{view.citations.findings.slice(0, findingLimit).map((finding, index) => <li key={index} className="space-y-1 py-3 text-sm"><p className="font-medium">{t(integrityLabelKey(finding.code))}{finding.key ? ` · ${finding.key}` : ""}</p><p className="max-w-prose leading-6 text-muted-foreground">{t(finding.message)}</p>{finding.file && <code className="text-xs">{finding.file}</code>}</li>)}</ul>{findingLimit < view.citations.findings.length && <Button variant="outline" onClick={() => setFindingLimit(findingLimit + 30)}>{t("Show more findings")}</Button>}<ul className="divide-y">{view.citations.entries.map((entry, index) => <li key={index} className="space-y-1 py-3 text-sm [overflow-wrap:anywhere]"><p className="font-medium">{entry.title || entry.key}</p><p className="text-xs text-muted-foreground">{entry.key} · {entry.file} · {t(entry.metadata === "VERIFIED" ? "Metadata compared" : "Manual verification needed")}</p>{entry.evidence && <><a href={`https://doi.org/${encodeURIComponent(entry.evidence.doi)}`} target="_blank" rel="noopener noreferrer" className="text-primary underline">{t("Open DOI source")}</a>{Boolean(entry.verifiedFields?.length) && <p className="text-xs">{t("Compared fields")}: {entry.verifiedFields!.map(field => t(field === "title" ? "Reference title" : field === "year" ? "Publication year" : "Reference authors")).join(" · ")}</p>}{entry.evidence.statusNoticeDoi && <a href={`https://doi.org/${encodeURIComponent(entry.evidence.statusNoticeDoi)}`} target="_blank" rel="noopener noreferrer" className="block text-primary underline">{t("Open source status notice")}</a>}<p className="text-xs text-muted-foreground">{entry.evidence.provider} · {new Date(entry.evidence.observedAt).toLocaleString()} · {t(integrityLabelKey(entry.evidence.status))}</p></>}</li>)}</ul></> : <p className="text-sm text-muted-foreground">{t("Run a citation audit to inspect the saved source files.")}</p>}</section>}
     {tab === "Similarity report" && <SimilarityReportForm view={view} save={save} busy={mutation.isPending} />}
     {tab === "AI disclosure" && <section className="space-y-5"><p className="text-muted-foreground">{t("Describe how your team used AI, or state that you did not use it. Enter at least 10 characters.")}</p>{view.aiOperations.length > 0 && <details><summary className="cursor-pointer font-medium">{t("View recorded AI activity")}</summary><p className="mt-2 text-xs text-muted-foreground">{t("Later edits may change or remove AI-assisted text. Acceptance records do not prove that every generated word remains in this snapshot.")}</p><ul className="divide-y">{view.aiOperations.map(operation => <li key={operation.id} className="space-y-1 py-3 text-sm"><p className="font-medium">{operation.actorName} · {t(integrityLabelKey(operation.category))} · {t(operation.status)}</p><p className="text-xs text-muted-foreground">{new Date(operation.createdAt).toLocaleString()}</p><p>{t("Recorded accepted edits")}: {operation.acceptedEdits.length} · {t("Exact accepted source captured")}: {operation.acceptedEdits.filter(edit => edit.exactSourceCaptured).length}</p></li>)}</ul></details>}{view.legacyExternalAi.length > 0 && <div><h3 className="font-semibold">{t("Existing project AI declarations")}</h3>{view.legacyExternalAi.map(usage => <p className="py-2 text-sm" key={usage.id}>{usage.tool} · {t(usage.purpose)}</p>)}</div>}<AiDeclarationForm view={view} save={save} busy={mutation.isPending} /><Acknowledge key={view.records.AI_DECLARATION?.id} record={view.records.AI_DECLARATION} viewerId={view.viewerId} save={save} permitted={view.permissions.canAcknowledge && view.permissions.canWrite} busy={mutation.isPending} /></section>}
-    {tab === "Authorship and contributions" && !reviewingAuthors && <section className="space-y-5"><Button size="sm" onClick={() => setReviewingAuthors(true)}>{t("Edit author list")}<ArrowRight aria-hidden /></Button>{view.authorship.proposedAuthors.length === 0 && <p>{t("No authors have been listed yet.")}</p>}<p className="max-w-prose text-sm leading-6 text-muted-foreground">{t("Project administration, writing statistics, CRediT roles and mentorship do not automatically confer authorship or copyright.")}</p><ol className="divide-y">{view.authorship.proposedAuthors.map(author => <li className="py-3 text-sm" key={author.userId}><p className="font-medium">{author.order}. {author.name || author.userId} · {t(author.confirmed ? "Confirmed" : "Pending confirmation")}</p><p className="mt-1 text-muted-foreground">{author.creditRoles.map(role => t(role)).join(" · ")}</p></li>)}</ol>{view.authorOrcidEvidence && view.authorOrcidEvidence.length > 0 && <div className="space-y-2.5 rounded-lg border border-border/80 bg-muted/15 p-4"><div className="space-y-1"><h3 className="text-sm font-semibold">{t("Author ORCID identity context")}</h3><p className="text-xs leading-5 text-muted-foreground">{t("ORCID is optional contextual identity evidence, never an integrity score or submission requirement.")}</p></div><ul className="divide-y divide-border/70">{view.authorOrcidEvidence.map(item => <li key={item.userId} className="flex flex-wrap items-start justify-between gap-2 py-2.5 first:pt-0 last:pb-0 text-xs"><div className="min-w-0 space-y-0.5"><p className="font-medium text-foreground">{item.order}. {item.authorName}</p><p className="text-muted-foreground">{t(item.note)}</p>{item.profileUrl && item.snapshotOrcid && <a href={item.profileUrl} target="_blank" rel="noopener noreferrer" className="font-mono text-primary underline">{item.profileUrl}</a>}</div><Badge variant="outline" className="text-[10px]">{t(`orcidEvidence.${item.status}`)}</Badge></li>)}</ul></div>}<Link to={`/projects/${projectId}?tab=contributions`} className="block text-sm text-primary underline">{t("Open contribution evidence")}</Link></section>}
+    {tab === "Authorship and contributions" && !reviewingAuthors && <section className="space-y-5"><Button size="sm" onClick={() => setReviewingAuthors(true)}>{t("Edit author list")}<ArrowRight aria-hidden /></Button>{view.authorship.proposedAuthors.length === 0 && <p>{t("No authors have been listed yet.")}</p>}<p className="max-w-prose text-sm leading-6 text-muted-foreground">{t("Project administration, writing statistics, CRediT roles and mentorship do not automatically confer authorship or copyright.")}</p><ol className="divide-y">{view.authorship.proposedAuthors.map(author => <li className="py-3 text-sm" key={author.userId}><p className="font-medium">{author.order}. {author.name || author.userId} · {t(author.confirmed ? "Confirmed" : "Pending confirmation")}</p><p className="mt-1 text-muted-foreground">{author.creditRoles.map(role => { const meta = creditRoleMetadata[role as keyof typeof creditRoleMetadata]; return meta ? (language === "vi" ? meta.nameVi : meta.name) : t(role); }).join(" · ")}</p></li>)}</ol>{view.authorOrcidEvidence && view.authorOrcidEvidence.length > 0 && <div className="space-y-2.5 rounded-lg border border-border/80 bg-muted/15 p-4"><div className="space-y-1"><h3 className="text-sm font-semibold">{t("Author ORCID identity context")}</h3><p className="text-xs leading-5 text-muted-foreground">{t("ORCID is optional contextual identity evidence, never an integrity score or submission requirement.")}</p></div><ul className="divide-y divide-border/70">{view.authorOrcidEvidence.map(item => <li key={item.userId} className="flex flex-wrap items-start justify-between gap-2 py-2.5 first:pt-0 last:pb-0 text-xs"><div className="min-w-0 space-y-0.5"><p className="font-medium text-foreground">{item.order}. {item.authorName}</p><p className="text-muted-foreground">{t(item.note)}</p>{item.profileUrl && item.snapshotOrcid && <a href={item.profileUrl} target="_blank" rel="noopener noreferrer" className="font-mono text-primary underline">{item.profileUrl}</a>}</div><Badge variant="outline" className="text-[10px]">{t(`orcidEvidence.${item.status}`)}</Badge></li>)}</ul></div>}<Link to={`/projects/${projectId}?tab=contributions`} className="block text-sm text-primary underline">{t("Open contribution evidence")}</Link></section>}
     {tab === "Authorship and contributions" && reviewingAuthors && <ManuscriptAttributionDialog inline projectId={projectId} manuscriptId={manuscriptId} snapshotId={snapshotId} snapshotLabel={view.authorship.snapshotLabel} sourceVersion={view.snapshotVersion} canWrite={view.permissions.canWrite} />}
     {tab === "Mentor agreements" && <section className="space-y-3">{view.mentors.length ? <ul className="divide-y">{view.mentors.map(mentor => <li key={mentor.id} className="space-y-1 py-3 text-sm"><p className="font-medium">{mentor.name} · {t(mentor.role === "PRIMARY" ? "Primary mentor" : "Secondary mentor")}</p><p>{t(mentor.status === "ACTIVE" ? "Active" : "Ended")} · {t(mentor.accessRevoked ? "No active resource access" : "Access follows the approved policy")}</p><p className="text-xs text-muted-foreground">{t("Accepted contribution references")}: {mentor.acceptedAgreementIds.length + mentor.acceptedFeedbackRefs.length}</p></li>)}</ul> : <p className="text-sm text-muted-foreground">{t("No mentorship relationship is recorded.")}</p>}<Link to={`/projects/${projectId}?tab=support`} className="text-sm text-primary underline">{t("Review mentor permissions and agreements")}</Link></section>}
     {tab === "Research ethics" && <section className="space-y-4"><EthicsForm view={view} save={save} busy={mutation.isPending} /></section>}
@@ -1045,7 +1120,22 @@ export function ManuscriptIntegrityPage() {
   const { projectId = "", id = "" } = useParams(), { t, language } = useI18n(), [params, setParams] = useSearchParams(), user = useAuthStore(state => state.user?.id);
   const declaration = params.get("declaration"), requestedSnapshot = params.get("snapshot");
   const versions = useQuery({ queryKey: ["integrity-snapshots", user, projectId, id], queryFn: () => manuscriptsApi.snapshots(projectId, id), enabled: !declaration, retry: false });
-  const snapshotId = requestedSnapshot ?? versions.data?.[0]?.id;
+  // Collapse duplicate manual/auto snapshots that have the exact same source checksum
+  // so users see one clean entry per unique manuscript revision instead of multiple identical v2 rows.
+  const uniqueVersions = (() => {
+    const list = versions.data ?? [];
+    const byKey = new Map<string, typeof list>();
+    for (const item of list) {
+      const groupKey = item.checksum ? `sha:${item.checksum}` : `id:${item.id}`;
+      const bucket = byKey.get(groupKey);
+      if (bucket) bucket.push(item);
+      else byKey.set(groupKey, [item]);
+    }
+    return [...byKey.values()].map(bucket =>
+      (requestedSnapshot ? bucket.find(item => item.id === requestedSnapshot) : undefined) ?? bucket[0]!,
+    );
+  })();
+  const snapshotId = requestedSnapshot ?? uniqueVersions[0]?.id;
   if (params.get("panel") === "Overview") {
     const next = new URLSearchParams(params);
     next.set("panel", panelSlugs[tabs[0]]);
@@ -1060,7 +1150,7 @@ export function ManuscriptIntegrityPage() {
         <h1 className="font-display text-2xl font-semibold leading-tight tracking-tight">{t(declaration ? "Research Integrity Center" : "Pre-submission review")}</h1>
         {!declaration && <p className="text-sm leading-6 text-muted-foreground">{t("Check what your team needs to complete before sending a saved version for internal review.")}</p>}
       </div>
-      {!declaration && versions.data?.length ? (
+      {!declaration && uniqueVersions.length ? (
         <label className="min-w-0 space-y-1 text-sm sm:w-64 sm:shrink-0">
           <span className="block text-[13px] font-medium">{t("Version to review")}</span>
           <select aria-label={t("Version to review")} className={`${control} truncate bg-card`} value={snapshotId}
@@ -1068,8 +1158,8 @@ export function ManuscriptIntegrityPage() {
               const snapshot = event.target.value;
               void canLeaveWorkspace().then(allowed => { if (allowed) setParams({ snapshot }); });
             }}>
-            {requestedSnapshot && !versions.data.some(item => item.id === requestedSnapshot) && <option value={requestedSnapshot} disabled>{t("Linked version")}</option>}
-            {versions.data.map(snapshot => <option key={snapshot.id} value={snapshot.id}>v{snapshot.sourceVersion} · {formatSnapshotLabel(snapshot.label, language)}</option>)}
+            {requestedSnapshot && !uniqueVersions.some(item => item.id === requestedSnapshot) && <option value={requestedSnapshot} disabled>{t("Linked version")}</option>}
+            {uniqueVersions.map(snapshot => <option key={snapshot.id} value={snapshot.id}>v{snapshot.sourceVersion} · {formatSnapshotLabel(snapshot.label, language)}</option>)}
           </select>
         </label>
       ) : null}

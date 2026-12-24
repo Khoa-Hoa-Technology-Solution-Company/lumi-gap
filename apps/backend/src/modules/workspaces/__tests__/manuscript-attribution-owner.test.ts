@@ -140,7 +140,7 @@ function buildMockTx() {
   return { tx, createdChecks, createdDecisions };
 }
 
-describe("manuscriptAttributionService owner-only & explicit creator confirmation", () => {
+describe("manuscriptAttributionService owner-only & creator auto-confirm", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockWorkspacePeople.mockResolvedValue(
@@ -179,7 +179,7 @@ describe("manuscriptAttributionService owner-only & explicit creator confirmatio
     ).rejects.toMatchObject({ statusCode: 403 });
   });
 
-  it("confirms the owner when explicitly requested and only notifies other co-authors", async () => {
+  it("confirms only the owner after an explicit save-and-confirm request", async () => {
     const { tx, createdDecisions } = buildMockTx();
     mockGetPrisma.mockReturnValue({
       $transaction: vi.fn(async (cb: (client: unknown) => unknown) => cb(tx)),
@@ -223,5 +223,251 @@ describe("manuscriptAttributionService owner-only & explicit creator confirmatio
     const notifiedUserIds = mockNotifyCreate.mock.calls.map(call => call[0].userId);
     expect(notifiedUserIds).toEqual([MEMBER]);
     expect(notifiedUserIds).not.toContain(OWNER);
+  });
+
+  it("records amendmentReason in the ledger and alerts teammates when superseding a declaration", async () => {
+    const { tx } = buildMockTx();
+    mockGetPrisma.mockReturnValue({
+      $transaction: vi.fn(async (cb: (client: unknown) => unknown) => cb(tx)),
+    });
+
+    const v1 = await manuscriptAttributionService.saveAttributionCheck(PROJECT_ID, OWNER, MANUSCRIPT_ID, SNAPSHOT_ID, {
+      proposedAuthors: [
+        {
+          userId: OWNER,
+          order: 1,
+          displayName: "Project Owner",
+          email: "owner@example.edu",
+          affiliation: "FPT University",
+          corresponding: true,
+          creditRoles: ["CONCEPTUALIZATION"],
+        },
+        {
+          userId: MEMBER,
+          order: 2,
+          displayName: "Team Member",
+          email: "member@example.edu",
+          affiliation: "FPT University",
+          corresponding: false,
+          creditRoles: ["METHODOLOGY"],
+        },
+      ],
+      acknowledgements: [],
+      omittedContributors: [],
+    });
+
+    vi.clearAllMocks();
+    mockWorkspacePeople.mockResolvedValue(
+      new Map([
+        [OWNER, { id: OWNER, name: "Project Owner" }],
+        [MEMBER, { id: MEMBER, name: "Team Member" }],
+      ]),
+    );
+
+    await manuscriptAttributionService.saveAttributionCheck(PROJECT_ID, OWNER, MANUSCRIPT_ID, SNAPSHOT_ID, {
+      expectedVersion: v1.version,
+      amendmentReason: "Added Formal Analysis role for Team Member",
+      proposedAuthors: [
+        {
+          userId: OWNER,
+          order: 1,
+          displayName: "Project Owner",
+          email: "owner@example.edu",
+          affiliation: "FPT University",
+          corresponding: true,
+          creditRoles: ["CONCEPTUALIZATION"],
+        },
+        {
+          userId: MEMBER,
+          order: 2,
+          displayName: "Team Member",
+          email: "member@example.edu",
+          affiliation: "FPT University",
+          corresponding: false,
+          creditRoles: ["METHODOLOGY", "FORMAL_ANALYSIS"],
+        },
+      ],
+      acknowledgements: [],
+      omittedContributors: [],
+    });
+
+    expect(mockLedgerRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: "MANUSCRIPT_ATTRIBUTION_SAVED",
+        reason: "Added Formal Analysis role for Team Member",
+        metadata: expect.objectContaining({
+          supersedesVersion: 1,
+          amendmentReason: "Added Formal Analysis role for Team Member",
+        }),
+      }),
+    );
+    expect(mockNotifyCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: MEMBER,
+        title: "Manuscript attribution amended (#2)",
+        messageKey: "manuscript.attribution_amended",
+      }),
+      tx,
+    );
+  });
+
+  it("exposes non-LaTeX active project members in eligibleProjectParticipants without blocking unreviewedContributorIds", async () => {
+    const { tx } = buildMockTx();
+    mockGetPrisma.mockReturnValue({
+      $transaction: vi.fn(async (cb: (client: unknown) => unknown) => cb(tx)),
+    });
+
+    const view = await manuscriptAttributionService.getAttributionCheck(PROJECT_ID, OWNER, MANUSCRIPT_ID, SNAPSHOT_ID);
+
+    // OWNER created the manuscript/snapshot -> in detectedContributors; MEMBER has no LaTeX edits -> in eligibleProjectParticipants
+    expect(view.detectedContributors.map(c => c.userId)).toEqual([OWNER]);
+    expect(view.eligibleProjectParticipants?.map(c => c.userId)).toEqual([MEMBER]);
+    expect(view.unreviewedContributorIds).toEqual([OWNER]);
+    expect(view.unreviewedContributorIds).not.toContain(MEMBER);
+  });
+
+  it("transparently notifies unlisted active project members and allows them to raise a dispute (but not confirm)", async () => {
+    const { tx } = buildMockTx();
+    mockGetPrisma.mockReturnValue({
+      $transaction: vi.fn(async (cb: (client: unknown) => unknown) => cb(tx)),
+    });
+
+    // Owner declares ONLY themselves, omitting active project member MEMBER
+    const v1 = await manuscriptAttributionService.saveAttributionCheck(PROJECT_ID, OWNER, MANUSCRIPT_ID, SNAPSHOT_ID, {
+      proposedAuthors: [
+        {
+          userId: OWNER,
+          order: 1,
+          displayName: "Project Owner",
+          email: "owner@example.edu",
+          affiliation: "FPT University",
+          corresponding: true,
+          creditRoles: ["CONCEPTUALIZATION"],
+        },
+      ],
+      acknowledgements: [],
+      omittedContributors: [],
+    });
+
+    // Unlisted active member is notified transparently
+    expect(v1.pendingAuthorIds).toContain(OWNER);
+    expect(mockNotifyCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: MEMBER,
+        messageKey: "manuscript.attribution_unlisted",
+      }),
+      tx,
+    );
+
+    const memberView = await manuscriptAttributionService.getAttributionCheck(PROJECT_ID, MEMBER, MANUSCRIPT_ID, SNAPSHOT_ID);
+    expect(memberView.viewerCanDecide).toBe(true);
+
+    // Unlisted member cannot CONFIRM a list they are not on
+    await expect(
+      manuscriptAttributionService.decideAttributionCheck(PROJECT_ID, MEMBER, MANUSCRIPT_ID, v1.checkId!, {
+        decision: "CONFIRM",
+        note: "",
+        expectedVersion: v1.version,
+        expectedDecisionId: null,
+      }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    // Unlisted member CAN raise a DISPUTE, blocking clean PDF export
+    const disputed = await manuscriptAttributionService.decideAttributionCheck(PROJECT_ID, MEMBER, MANUSCRIPT_ID, v1.checkId!, {
+      decision: "DISPUTE",
+      note: "I built the data pipeline and experiments for Section 4",
+      expectedVersion: v1.version,
+      expectedDecisionId: null,
+    });
+    expect(disputed.status).toBe("DISPUTED");
+    expect(disputed.readyForInternalSubmission).toBe(false);
+  });
+
+  it("preserves co-author confirmations and avoids notification spam on minor metadata-only edits", async () => {
+    const { tx } = buildMockTx();
+    mockGetPrisma.mockReturnValue({
+      $transaction: vi.fn(async (cb: (client: unknown) => unknown) => cb(tx)),
+    });
+
+    const v1 = await manuscriptAttributionService.saveAttributionCheck(PROJECT_ID, OWNER, MANUSCRIPT_ID, SNAPSHOT_ID, {
+      confirmOwnAttribution: true,
+      proposedAuthors: [
+        {
+          userId: OWNER,
+          order: 1,
+          displayName: "Project Owner",
+          email: "owner@example.edu",
+          affiliation: "FPT Uni",
+          corresponding: true,
+          creditRoles: ["CONCEPTUALIZATION"],
+        },
+        {
+          userId: MEMBER,
+          order: 2,
+          displayName: "Team Member",
+          email: "member@example.edu",
+          affiliation: "FPT Uni",
+          corresponding: false,
+          creditRoles: ["METHODOLOGY"],
+        },
+      ],
+      acknowledgements: [],
+      omittedContributors: [],
+    });
+
+    // Team Member confirms v1
+    await manuscriptAttributionService.decideAttributionCheck(PROJECT_ID, MEMBER, MANUSCRIPT_ID, v1.checkId!, {
+      decision: "CONFIRM",
+      note: "",
+      expectedVersion: v1.version,
+      expectedDecisionId: null,
+    });
+
+    vi.clearAllMocks();
+    mockWorkspacePeople.mockResolvedValue(
+      new Map([
+        [OWNER, { id: OWNER, name: "Project Owner" }],
+        [MEMBER, { id: MEMBER, name: "Team Member" }],
+      ]),
+    );
+
+    // The owner updates an internal rationale without changing details shared by authors.
+    const v2 = await manuscriptAttributionService.saveAttributionCheck(PROJECT_ID, OWNER, MANUSCRIPT_ID, SNAPSHOT_ID, {
+      expectedVersion: v1.version,
+      amendmentReason: "Clarified internal rationale",
+      proposedAuthors: [
+        {
+          userId: OWNER,
+          order: 1,
+          displayName: "Project Owner",
+          email: "owner@example.edu",
+          affiliation: "FPT Uni",
+          corresponding: true,
+          creditRoles: ["CONCEPTUALIZATION"],
+          rationale: "Clarified project planning work",
+        },
+        {
+          userId: MEMBER,
+          order: 2,
+          displayName: "Team Member",
+          email: "member@example.edu",
+          affiliation: "FPT Uni",
+          corresponding: false,
+          creditRoles: ["METHODOLOGY"],
+        },
+      ],
+      acknowledgements: [],
+      omittedContributors: [],
+    });
+
+    expect(v2.version).toBe(2);
+    expect(v2.pendingAuthorIds).toEqual([]);
+    expect(v2.status).toBe("VERIFIED");
+    expect(mockNotifyCreate).not.toHaveBeenCalled();
+    expect(mockLedgerRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metadata: expect.objectContaining({ materialChange: false }),
+      }),
+    );
   });
 });

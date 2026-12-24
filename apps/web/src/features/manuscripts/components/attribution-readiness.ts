@@ -14,6 +14,18 @@ export function attributionReadinessItems(check: ManuscriptAttributionCheckView,
       : "Review the author list and your individual decision in this attribution declaration.";
     items.push(`${t(institutional ? "Institutional review is required for this dispute" : "The affected contributor or evidence reviewer must resolve this concern")}${concern.userId ? `: ${name(concern.userId)}` : ""}. ${t(screen)} ${t("Recorded concern")}: ${t(concern.summary)}`);
   }
-  for (const reason of check.blockingReasons) if (!/^\d+ (detected scope contributor|proposed author|unresolved contribution)/.test(reason) || !items.length) items.push(t(reason));
+  const hasMissingExternalAckPermission = check.acknowledgements.some(a => !a.userId && !a.permissionNote?.trim());
+  for (const reason of check.blockingReasons) {
+    if (
+      reason === "Acknowledged contributors must confirm permission, or documented permission is required for people without an account." &&
+      check.pendingAcknowledgementIds?.length &&
+      !hasMissingExternalAckPermission
+    ) {
+      continue;
+    }
+    if (!/^\d+ (detected scope contributor|proposed author|unresolved contribution)/.test(reason) || !items.length) {
+      items.push(t(reason));
+    }
+  }
   return [...new Set(items)];
 }

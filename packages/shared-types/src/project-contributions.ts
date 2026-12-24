@@ -87,9 +87,30 @@ export interface ContributionPeople {
   /** Derived from active project membership and the authenticated actor, never form selection. */
   canSelfRecord: boolean;
 }
+export interface ManuscriptAuthorshipOverviewItem {
+  manuscriptId: string;
+  manuscriptTitle: string;
+  snapshotId: string;
+  sourceVersion: number;
+  checkId: string;
+  version: number;
+  status: "PENDING_CONFIRMATION" | "DISPUTED" | "VERIFIED";
+  readyForInternalSubmission: boolean;
+  verifiedAt: string | null;
+  authors: Array<{
+    userId: string;
+    name: string;
+    avatarUrl?: string;
+    order: number;
+    corresponding: boolean;
+    creditRoles: CreditRole[];
+    confirmed: boolean;
+  }>;
+}
 export interface ContributionOverview {
   people: Array<{ userId: string; name: string; avatarUrl?: string; declaredRoles: CreditRole[]; independentlyAcknowledgedRoles: CreditRole[] }>;
   distinctArtifactCount: number;
+  manuscriptAuthorships?: ManuscriptAuthorshipOverviewItem[];
 }
 export interface ContributionSummary {
   totalRecords: number;

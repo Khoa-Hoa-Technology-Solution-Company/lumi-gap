@@ -34,14 +34,10 @@ async function mount(suffix = '') {
   await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/projects/project/manuscripts/manuscript/integrity${suffix}`]}><Routes><Route path="/projects/:projectId/manuscripts/:id/integrity" element={<ManuscriptIntegrityPage />} /></Routes></MemoryRouter></QueryClientProvider>)); await tick(); await tick();
 }
 async function tab(label: string) {
-  if (['Citation audit', 'AI disclosure', 'Authorship and contributions', 'Manuscript rights declaration'].includes(label)) {
-    await act(async () => button('Declarations and checks').click());
-    await tick();
-  }
   await act(async () => button(label).click()); await tick(); }
 it('selects a real saved snapshot and separates evidence completeness from scientific certification', async () => {
   await mount(); expect(mocks.overview).toHaveBeenCalledWith('project', 'manuscript', 'snapshot'); expect(host.textContent).toContain('Author consent is missing'); expect(host.textContent).toContain('Not ready for internal submission'); expect(host.textContent).not.toContain('100%');
-  expect(host.querySelector('nav [aria-current="page"]')?.textContent).toBe('Submission overview');
+  expect(host.querySelector('nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Pre-submission review');
   expect(button('Review authors')).toBeDefined();
   expect(button('Generate integrity report')).toBeUndefined();
   await tab('Reports and history');
@@ -53,7 +49,7 @@ it('opens legacy Overview links on the selected snapshot and runs checks there o
     { id: 'snapshot', label: 'Saved study', sourceVersion: 3 },
   ]);
   await mount('?snapshot=snapshot&panel=Overview');
-  expect(host.querySelector('nav [aria-current="page"]')?.textContent).toBe('Submission overview');
+  expect(host.querySelector('nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Pre-submission review');
   expect(host.querySelector<HTMLSelectElement>('select[aria-label="Version to review"]')?.value).toBe('snapshot');
   expect(mocks.command).not.toHaveBeenCalled();
   await act(async () => button('Run technical checks').click());
@@ -88,7 +84,7 @@ it('recognizes the authenticated canonical viewer after an acknowledgment, inclu
 });
 it('disables owner-only rights declarations and report exports according to backend permissions', async () => {
   data.permissions.canDeclareRights = false; data.permissions.canExport = false; data.records.READINESS_REPORT = record('READINESS_REPORT');
-  await mount(); await tab('Manuscript rights declaration'); expect(field('Claimed rights holders').closest('fieldset')?.disabled).toBe(true); await tab('Close'); await tab('Reports and history'); expect(button('Download JSON').disabled).toBe(true);
+  await mount('?snapshot=snapshot&panel=rights'); expect(field('Claimed rights holders').closest('fieldset')?.disabled).toBe(true); await tab('Close'); await tab('Reports and history'); expect(button('Download JSON').disabled).toBe(true);
 });
 it('gives former authors only their declaration packet with readable content and no source request', async () => {
   mocks.packet.mockResolvedValue({ record: record('AI_DECLARATION', { disclosure: 'Language assistance was reviewed.', venuePolicy: '', externalUsage: [] }), snapshotChecksum: 'checksum', viewerId: 'actor', stale: false, canAcknowledge: true, notice: 'Not a certificate' });
@@ -157,16 +153,21 @@ it('shows read-only guidance without offering to run checks or submit', async ()
   expect(mocks.command).not.toHaveBeenCalled();
 });
 
-it('keeps the rights, ethics and similarity forms separate and retains direct links', async () => {
+it('hides optional venue forms from the default directory while preserving direct deep links', async () => {
   await mount('?snapshot=snapshot&panel=Mentorship+and+rights');
   expect(field('Claimed rights holders')).toBeDefined();
   expect(document.querySelector('[role=dialog]')?.textContent).not.toContain('Research ethics approval status');
   await tab('Close');
-  await tab('Research ethics & sensitive data');
+  expect(host.textContent).not.toContain('Additional venue declarations');
+  expect(button('Similarity report')).toBeUndefined();
+  expect(button('Research ethics & sensitive data')).toBeUndefined();
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await mount('?snapshot=snapshot&panel=ethics');
   expect(document.querySelector('[role=dialog]')?.textContent).toContain('Research ethics approval status');
-  expect(document.querySelector('[role=dialog]')?.textContent).not.toContain('Claimed rights holders');
-  await tab('Close');
-  await tab('Similarity report');
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await mount('?snapshot=snapshot&panel=similarity');
   expect(document.querySelector('[role=dialog]')?.textContent).toContain('Turnitin');
   expect(button('Analyze saved citations')).toBeUndefined();
 });
@@ -199,21 +200,17 @@ it('keeps technical findings separate from submission eligibility', async () => 
 });
 
 it('opens every directory item in a dialog and keeps the version and directory in place after closing', async () => {
-  data.checks.push({ area: 'SNAPSHOT', state: 'STALE', blocking: false, reason: 'New draft', href: '/editor' });
   await mount('?snapshot=snapshot&panel=Declarations+and+checks');
   const rows = [...host.querySelectorAll<HTMLButtonElement>('li button[aria-haspopup=dialog]')];
-  expect(rows).toHaveLength(9);
+  expect(rows).toHaveLength(3);
   for (const row of rows) {
     await act(async () => row.click()); await tick();
     expect(document.querySelectorAll('[role=dialog]')).toHaveLength(1);
     expect(document.querySelector('[role=dialog]')?.textContent).toContain('Manuscript v3');
-    if (row.textContent?.startsWith('Saved manuscript version')) {
-      expect(document.querySelector('[role=dialog] a[href="/editor"]')).not.toBeNull();
-    }
     await tab('Close');
     expect(document.querySelector('[role=dialog]')).toBeNull();
     expect(row.isConnected).toBe(true);
-    expect(host.querySelector('nav [aria-current]')?.getAttribute('aria-label')).toBe('Declarations and checks');
+    expect(host.querySelector('nav [aria-current]')?.getAttribute('aria-label')).toBe('Pre-submission review');
   }
   expect(mocks.command).not.toHaveBeenCalled();
 });
@@ -281,4 +278,16 @@ it('merges duplicate technical findings, translates provenance warnings, explain
   await act(async () => reviewAuthorsBtn.click());
   await tick();
   expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Authorship and contributions');
+});
+
+it('collapses duplicate snapshots sharing the exact same source checksum in the version selector', async () => {
+  mocks.snapshots.mockResolvedValue([
+    { id: 'snap-v2-latest', label: 'Manual v2', sourceVersion: 2, checksum: 'same-sha-v2' },
+    { id: 'snap-v2-dup', label: 'PDF v2', sourceVersion: 2, checksum: 'same-sha-v2' },
+    { id: 'snap-v1', label: 'Initial v1', sourceVersion: 1, checksum: 'sha-v1' },
+  ]);
+  await mount();
+  const options = [...host.querySelectorAll<HTMLOptionElement>('select[aria-label="Version to review"] option')];
+  expect(options).toHaveLength(2);
+  expect(options.map(o => o.value)).toEqual(['snap-v2-latest', 'snap-v1']);
 });

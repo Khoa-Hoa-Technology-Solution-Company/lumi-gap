@@ -568,6 +568,8 @@ export interface ManuscriptAttributionCheckView {
   acknowledgementText: string;
   omittedContributors: ReviewedNonAuthorJustification[];
   detectedContributors: DetectedScopeContributor[];
+  /** Other current/former project members and advisors not yet detected on this manuscript's source files. */
+  eligibleProjectParticipants?: DetectedScopeContributor[];
   decisions: ManuscriptAttributionDecisionView[];
   unreviewedContributorIds: string[];
   pendingAuthorIds: string[];
@@ -584,6 +586,24 @@ export interface ManuscriptAttributionCheckView {
   pendingAcknowledgementIds?: string[];
   sealed?: boolean;
   authorReconciliation?: ManuscriptAuthorReconciliation;
+  /** What the LaTeX source of this exact snapshot currently says (author block + Acknowledgments), so the editor can check the unsaved draft against it. */
+  latexAttribution?: {
+    available: boolean;
+    authorMacroFound: boolean;
+    authors: string[];
+    doubleBlind: boolean;
+    acknowledgementsText: string;
+  };
+  /** Latest declaration from a previous snapshot of this manuscript, pre-filled as an editable draft when this snapshot has not been declared yet. Never carries over positive approvals. */
+  inheritedDraft?: {
+    sourceSnapshotId: string;
+    sourceVersion: number | null;
+    proposedAuthors: ProposedManuscriptAuthor[];
+    acknowledgements: ProposedManuscriptAcknowledgement[];
+    omittedContributors: ReviewedNonAuthorJustification[];
+    publicationPolicy?: ManuscriptPublicationPolicy;
+    authorReconciliation?: ManuscriptAuthorReconciliation;
+  } | null;
 }
 
 export interface ManuscriptPublicationPolicy {
@@ -612,6 +632,7 @@ export interface CreditContributionStatement {
 export interface SaveManuscriptAttributionInput {
   expectedVersion?: number;
   confirmOwnAttribution?: boolean;
+  amendmentReason?: string;
   publicationPolicy?: ManuscriptPublicationPolicy;
   proposedAuthors: Array<{
     userId: string;

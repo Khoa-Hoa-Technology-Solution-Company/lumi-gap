@@ -4,7 +4,7 @@ import { useLatest } from "@/hooks/use-latest";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { EditorView } from "@codemirror/view";
-import { ArrowLeft, Plus, Upload, Download, History, BookOpen, MessageSquare, ChevronRight, Trash2, Pencil, PanelLeft, PanelRight, MoreHorizontal, X, FileText, FileWarning, Maximize2, Columns3, Search, Sparkles, Github, Users, RefreshCw, ShieldAlert } from "lucide-react";
+import { ArrowLeft, Plus, Upload, Download, History, BookOpen, MessageSquare, ChevronRight, Trash2, Pencil, PanelLeft, PanelRight, MoreHorizontal, X, FileText, FileWarning, Maximize2, Columns3, Search, Sparkles, Github, Users, RefreshCw, ShieldAlert, CheckCircle2, Wand2 } from "lucide-react";
 import type { ManuscriptFile, ManuscriptSyncState, SnapshotFile, ManuscriptEngine, ManuscriptAiResult, ManuscriptResearchSourceEvidence } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -46,6 +46,15 @@ import { ManuscriptResearchSources } from "./manuscript-research-sources";
 import { manuscriptIntegrityApi } from "./manuscript-integrity.api";
 import { captureAiSelection, resolveAiSelection, type AiSelection } from "./ai-selection";
 import { resolveWritingCitations } from "./ai-citations";
+import {
+  applyAttributionToLatexClient,
+  clearPendingAttributionLatex,
+  formatAcknowledgementsLatexSnippet,
+  formatAuthorLatexSnippet,
+  loadPendingAttributionLatex,
+  saveRestoredAttributionDraft,
+  type PendingAttributionLatexProposal,
+} from "./attribution-latex-insert";
 import "./manuscripts.css";
 
 const StructureDialog = lazy(() => import("./manuscript-structure-dialog").then(module => ({ default: module.ManuscriptStructureDialog })));
@@ -68,9 +77,25 @@ export function ManuscriptEditorPage() {
 }
 
 function ManuscriptWorkspace() {
-  const { projectId = "", id = "" } = useParams(), navigate = useNavigate(), [searchParams] = useSearchParams();
+  const { projectId = "", id = "" } = useParams(), navigate = useNavigate(), [searchParams, setSearchParams] = useSearchParams();
   const snapshotId = searchParams.get("snapshot") ?? undefined;
+  const insertAttributionParam = searchParams.get("insertAttribution") === "1";
   const { t, language } = useI18n(), client = useQueryClient(), userId = useAuthStore(s => s.user?.id ?? ""), academicRole = useAuthStore(s => s.user?.academicRole);
+  const isVi = language === "vi";
+  const [pendingAttribution, setPendingAttribution] = useState<PendingAttributionLatexProposal | null>(() =>
+    !snapshotId && insertAttributionParam ? loadPendingAttributionLatex(projectId, id) : null,
+  );
+  const [includeAttributionAuthors, setIncludeAttributionAuthors] = useState(() =>
+    Boolean(pendingAttribution && pendingAttribution.authorNames.length > 0),
+  );
+  const [includeAttributionContact, setIncludeAttributionContact] = useState(() =>
+    Boolean(pendingAttribution?.authors?.some(a => Boolean(a.email || a.affiliation))),
+  );
+  const [includeAttributionAcks, setIncludeAttributionAcks] = useState(() =>
+    Boolean(pendingAttribution && pendingAttribution.acknowledgements.length > 0),
+  );
+  const [attributionInsertStatus, setAttributionInsertStatus] = useState<"pending" | "inserted">("pending");
+  const [returningToIntegrity, setReturningToIntegrity] = useState(false);
   const key = ["manuscript", userId, projectId, id];
   const detail = useQuery({ queryKey: key, queryFn: () => manuscriptsApi.detail(projectId, id), enabled: !snapshotId, refetchInterval: 15000 });
   const snapshot = useQuery({ queryKey: [...key, "snapshot", snapshotId], queryFn: () => manuscriptsApi.viewSnapshot(projectId, id, snapshotId!), enabled: Boolean(snapshotId) });
@@ -245,6 +270,126 @@ function ManuscriptWorkspace() {
     if (!githubReturned || snapshotId) return;
     setGithubOpen(true); setGithubReturned(false);
   }, [githubReturned, snapshotId, setGithubReturned]);
+  useEffect(() => {
+    if (snapshotId || !insertAttributionParam) return;
+    const loaded = loadPendingAttributionLatex(projectId, id);
+    if (loaded) {
+      setPendingAttribution(loaded);
+      setIncludeAttributionAuthors(loaded.authorNames.length > 0);
+      setIncludeAttributionContact(Boolean(loaded.authors?.some(a => Boolean(a.email || a.affiliation))));
+      setIncludeAttributionAcks(loaded.acknowledgements.length > 0);
+      setAttributionInsertStatus("pending");
+    }
+  }, [insertAttributionParam, snapshotId, projectId, id]);
+  const liveMainFileId = detail.data?.mainFileId;
+  useEffect(() => {
+    if (!pendingAttribution || snapshotId || !liveMainFileId) return;
+    setFileId(liveMainFileId);
+    setVisual(false);
+    setPane("editor");
+  }, [pendingAttribution, snapshotId, liveMainFileId]);
+  const dismissAttributionProposal = (returnToIntegrity: boolean) => {
+    const sourceSnapshotId = pendingAttribution?.sourceSnapshotId;
+    clearPendingAttributionLatex(projectId, id);
+    setPendingAttribution(null);
+    setAttributionInsertStatus("pending");
+    if (returnToIntegrity && sourceSnapshotId) {
+      navigate(
+        `/projects/${encodeURIComponent(projectId)}/manuscripts/${encodeURIComponent(id)}/integrity?snapshot=${encodeURIComponent(sourceSnapshotId)}&panel=authors&openReview=1`,
+      );
+      return;
+    }
+    if (searchParams.has("insertAttribution")) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("insertAttribution");
+      setSearchParams(next, { replace: true });
+    }
+  };
+  const acceptAttributionLatexInsert = () => {
+    if (!pendingAttribution) return;
+    const editor = view.current;
+    const activeProvider = liveMainFileId ? providers.current.get(liveMainFileId) : provider;
+    if (!editor || !activeProvider || selected?.id !== liveMainFileId) {
+      setError(
+        isVi
+          ? "Vui lòng đợi tệp main.tex đồng bộ xong rồi bấm Chấp nhận & chèn lại."
+          : "Wait for main.tex to finish syncing before inserting.",
+      );
+      return;
+    }
+    const state = activeProvider.getSnapshot();
+    if (!state.ready || !state.canWrite || visual) {
+      setError(
+        isVi
+          ? "Trình soạn thảo đang đồng bộ hoặc ở chế độ chỉ đọc."
+          : "Editor is still syncing or read-only.",
+      );
+      return;
+    }
+    const currentText = editor.state.doc.toString();
+    const applied = applyAttributionToLatexClient(currentText, {
+      includeAuthors: includeAttributionAuthors,
+      authorNames: pendingAttribution.authorNames,
+      authors: pendingAttribution.authors,
+      includeAuthorContactDetails: includeAttributionContact,
+      includeAcknowledgements: includeAttributionAcks,
+      acknowledgements: pendingAttribution.acknowledgements,
+    });
+    if (!applied.updatedAuthors && !applied.updatedAcknowledgements) return;
+    activeProvider.undoManager.stopCapturing();
+    editor.dispatch({
+      changes: { from: 0, to: currentText.length, insert: applied.content },
+    });
+    activeProvider.undoManager.stopCapturing();
+    const targetLine = Math.max(1, Math.min(applied.focusLine, editor.state.doc.lines));
+    const linePos = editor.state.doc.line(targetLine).from;
+    editor.dispatch({ selection: { anchor: linePos }, scrollIntoView: true });
+    editor.focus();
+    setError("");
+    setAttributionInsertStatus("inserted");
+  };
+  const saveInsertedAttributionAndReturn = async () => {
+    if (!pendingAttribution || returningToIntegrity) return;
+    setReturningToIntegrity(true);
+    setError("");
+    try {
+      await flush();
+      const minimumSequences = Object.fromEntries(
+        [...providers.current.entries()].map(([file, p]) => [file, p.getSnapshot().sequence]),
+      );
+      const sealed = await manuscriptsApi.snapshot(projectId, id, {
+        label: isVi ? "Cập nhật tác giả & lời cảm ơn" : "Updated authors & acknowledgments",
+        clientKey: crypto.randomUUID(),
+        minimumSequences,
+        reuseUnchanged: true,
+      });
+      if (detail.data?.compiler.available) {
+        await manuscriptsApi.compile(projectId, id, sealed.id, engine, texLiveVersion).catch(() => {});
+      }
+      saveRestoredAttributionDraft({
+        projectId,
+        manuscriptId: id,
+        targetSnapshotId: sealed.id,
+        draft: pendingAttribution.draft,
+        insertedAuthors: includeAttributionAuthors,
+        insertedAcknowledgements: includeAttributionAcks,
+        createdAt: Date.now(),
+      });
+      clearPendingAttributionLatex(projectId, id);
+      setPendingAttribution(null);
+      navigate(
+        `/projects/${encodeURIComponent(projectId)}/manuscripts/${encodeURIComponent(id)}/integrity?snapshot=${encodeURIComponent(sealed.id)}&panel=authors&openReview=1`,
+      );
+    } catch {
+      setError(
+        isVi
+          ? "Chưa thể lưu phiên bản mới. Các chỉnh sửa trong main.tex vẫn được giữ, hãy thử lại."
+          : "Could not save a new version. Your edits in main.tex are kept; please try again.",
+      );
+    } finally {
+      setReturningToIntegrity(false);
+    }
+  };
   const addCitation = async (
     paperId: string,
     command = "\\cite",
@@ -689,7 +834,6 @@ function ManuscriptWorkspace() {
         </DropdownMenuContent></DropdownMenu>
         <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant="ghost" aria-label={t("Manuscript actions")} title={t("Manuscript actions")}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end" data-no-i18n>
           <DropdownMenuItem onSelect={() => requestExportSource()} disabled={busy || !canExportSource} title={!canExportSource ? exportRestrictedHint : undefined}><Download /><span>{t("Export source")}</span>{!canExportSource ? <span className="ml-auto pl-3 text-[11px] text-muted-foreground">{exportOwnerOnlyTag}</span> : null}</DropdownMenuItem>
-          {selected?.kind === "TEXT" && !snapshotId ? <DropdownMenuItem disabled={busy || !canExportSource} title={!canExportSource ? exportRestrictedHint : undefined} onSelect={() => { if (!canExportSource) return; void run(async () => { await flush(); saveDownload(await manuscriptsApi.downloadAsset(projectId, id, selected.id), selected.path.split("/").pop()!); }); }}><Download /><span>{t("Download file")}</span>{!canExportSource ? <span className="ml-auto pl-3 text-[11px] text-muted-foreground">{exportOwnerOnlyTag}</span> : null}</DropdownMenuItem> : null}
           <DropdownMenuItem onSelect={() => openSide("references")} disabled={Boolean(snapshotId)}><BookOpen />{t("Research context")}</DropdownMenuItem>
           {!snapshotId && <DropdownMenuItem onSelect={() => openSide("writing")}><Users />{t("Manuscript contributions")}</DropdownMenuItem>}
           <DropdownMenuSeparator />
@@ -729,6 +873,173 @@ function ManuscriptWorkspace() {
             event.currentTarget.closest('[role="tablist"]')?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
           }}><FileText aria-hidden="true" /><span>{file.path.split("/").pop()}</span></button>{file.id !== mainFileId ? <button aria-label={t("Close file {{name}}", { name: file.path })} onClick={() => void closeFile(file.id)}><X /></button> : null}</div>)}</header>
           <div hidden={visual && !snapshotId && selected?.path.endsWith(".tex")}><ManuscriptSourceToolbar onStructure={openStructure} filename={selected?.path ?? ""} getView={() => view.current} canEdit={Boolean(selectedAvailable && provider && sync.canWrite)} canStructure={Boolean(selectedAvailable && provider && sync.canWrite && sync.ready && !sync.pending)} canCite={canCiteHere} onOpenCitationPicker={!snapshotId ? () => setCitationPickerOpen(true) : undefined} canSearch={selected?.kind === "TEXT" && (Boolean(snapshotId) || sync.ready)} /></div>
+          {!snapshotId && pendingAttribution && (
+            <section
+              aria-label={isVi ? "Đề xuất chèn tác giả vào LaTeX" : "Insert attribution into LaTeX"}
+              className={`shrink-0 border-b px-4 py-3 text-xs ${
+                attributionInsertStatus === "inserted"
+                  ? "border-emerald-500/35 bg-emerald-500/[0.07]"
+                  : "border-primary/25 bg-primary/[0.04]"
+              }`}
+            >
+              {attributionInsertStatus === "pending" ? (
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-semibold text-foreground">
+                      <Wand2 className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                      <span>
+                        {isVi
+                          ? `Đề xuất chèn thông tin quyền tác giả vào ${selected?.path ?? "main.tex"}`
+                          : `Suggested authorship insertion for ${selected?.path ?? "main.tex"}`}
+                      </span>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-6 px-2 text-[11px] text-muted-foreground"
+                      onClick={() => dismissAttributionProposal(true)}
+                    >
+                      {isVi ? "Quay lại kiểm tra" : "Back to check"}
+                    </Button>
+                  </div>
+                  <p className="text-muted-foreground">
+                    {isVi
+                      ? "Chọn các mục bạn muốn chèn vào mã nguồn LaTeX. Nội dung sẽ được chèn trực tiếp để bạn xem và chỉnh sửa trước khi lưu phiên bản mới."
+                      : "Select what you want to insert into the LaTeX source. Changes apply live in the editor so you can inspect or tweak them before saving a version."}
+                  </p>
+                  <div className="space-y-2">
+                    {pendingAttribution.authorNames.length > 0 && (
+                      <div className="rounded-md border border-border bg-background/90 p-2 space-y-1.5">
+                        <label className="flex items-start gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 shrink-0"
+                            checked={includeAttributionAuthors}
+                            onChange={e => setIncludeAttributionAuthors(e.target.checked)}
+                          />
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <span className="font-medium text-foreground">
+                              {isVi ? "Chèn / cập nhật danh sách tác giả (\\author{...})" : "Insert / update author list (\\author{...})"}
+                            </span>
+                            <pre className="overflow-x-auto rounded bg-muted/60 px-2 py-1 font-mono text-[11px] text-foreground whitespace-pre-wrap break-all">
+                              {formatAuthorLatexSnippet(
+                                pendingAttribution.authors?.length ? pendingAttribution.authors : pendingAttribution.authorNames,
+                                includeAttributionContact,
+                              )}
+                            </pre>
+                          </div>
+                        </label>
+                        {includeAttributionAuthors && pendingAttribution.authors?.some(a => Boolean(a.email || a.affiliation)) && (
+                          <label className="ml-5 inline-flex items-center gap-1.5 text-[11px] text-muted-foreground cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={includeAttributionContact}
+                              onChange={e => setIncludeAttributionContact(e.target.checked)}
+                            />
+                            <span>
+                              {isVi
+                                ? "Hiển thị Đơn vị & Email ngay dưới tên tác giả (và ghi chú tác giả liên hệ)"
+                                : "Show affiliation & email directly under each author name (plus corresponding author note)"}
+                            </span>
+                          </label>
+                        )}
+                      </div>
+                    )}
+                    {pendingAttribution.acknowledgements.length > 0 && (
+                      <label className="flex items-start gap-2 rounded-md border border-border bg-background/90 p-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 shrink-0"
+                          checked={includeAttributionAcks}
+                          onChange={e => setIncludeAttributionAcks(e.target.checked)}
+                        />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <span className="font-medium text-foreground">
+                            {isVi ? "Chèn mục Lời cảm ơn (\\section*{Acknowledgments})" : "Insert Acknowledgments section (\\section*{Acknowledgments})"}
+                          </span>
+                          <pre className="overflow-x-auto rounded bg-muted/60 px-2 py-1 font-mono text-[11px] text-foreground whitespace-pre-wrap break-words">
+                            {formatAcknowledgementsLatexSnippet(pendingAttribution.acknowledgements)}
+                          </pre>
+                        </div>
+                      </label>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-7 text-xs"
+                      disabled={
+                        !canWrite ||
+                        !sync.ready ||
+                        !sync.canWrite ||
+                        selected?.id !== liveMainFileId ||
+                        (!includeAttributionAuthors && !includeAttributionAcks)
+                      }
+                      onClick={acceptAttributionLatexInsert}
+                    >
+                      <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                      {isVi ? "Chấp nhận & chèn vào main.tex" : "Accept & insert into main.tex"}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs"
+                      onClick={() => dismissAttributionProposal(true)}
+                    >
+                      {isVi ? "Bỏ qua & quay lại kiểm tra" : "Cancel & return to check"}
+                    </Button>
+                    {(!sync.ready || selected?.id !== liveMainFileId) && (
+                      <span className="text-[11px] text-muted-foreground">
+                        {isVi ? "Đang tải tệp main.tex…" : "Loading main.tex…"}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex min-w-0 flex-1 items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                    <div className="space-y-0.5">
+                      <p className="font-semibold text-emerald-900 dark:text-emerald-200">
+                        {isVi ? "Đã chèn vào main.tex" : "Inserted into main.tex"}
+                      </p>
+                      <p className="text-muted-foreground">
+                        {isVi
+                          ? "Bạn có thể xem lại hoặc sửa trực tiếp trong mã nguồn (nhấn Ctrl+Z để hoàn tác). Khi sẵn sàng, bấm lưu phiên bản mới để quay lại kiểm tra và gửi xác nhận."
+                          : "Review or edit directly in the source (press Ctrl+Z to undo). When ready, save a new version to return and complete the authorship check."}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-7 text-xs"
+                      disabled={returningToIntegrity || pendingAny}
+                      onClick={() => void saveInsertedAttributionAndReturn()}
+                    >
+                      {returningToIntegrity
+                        ? (isVi ? "Đang lưu phiên bản mới…" : "Saving new version…")
+                        : (isVi ? "Lưu phiên bản mới & quay lại kiểm tra" : "Save new version & return to check")}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 text-xs"
+                      disabled={returningToIntegrity}
+                      onClick={() => dismissAttributionProposal(false)}
+                    >
+                      {isVi ? "Ở lại trình soạn thảo" : "Stay in editor"}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
           {attributionFileId && <div className="writing-source-attribution-controls">
             <label><input type="checkbox" checked={showWritingAttribution} onChange={event => {
               setShowWritingAttribution(event.target.checked);

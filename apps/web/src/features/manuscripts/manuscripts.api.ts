@@ -110,6 +110,15 @@ export const manuscriptsApi = {
   restore: async (project: string, id: string, snapshotId: string, title: string, clientKey: string) => (await api.post<{ data: ManuscriptSummary }>(`${root(project, id)}/snapshots/${snapshotId}/restore`, { title, clientKey })).data.data,
   attributionCheck: async (project: string, id: string, snapshotId: string) => (await api.get<{ data: import("@trend/shared-types").ManuscriptAttributionCheckView }>(`${root(project, id)}/snapshots/${encodeURIComponent(snapshotId)}/attribution-check`)).data.data,
   saveAttributionCheck: async (project: string, id: string, snapshotId: string, data: import("@trend/shared-types").SaveManuscriptAttributionInput) => (await api.post<{ data: import("@trend/shared-types").ManuscriptAttributionCheckView }>(`${root(project, id)}/snapshots/${encodeURIComponent(snapshotId)}/attribution-check`, data)).data.data,
+  applyAttributionLatex: async (
+    project: string,
+    id: string,
+    data: {
+      authorNames: string[];
+      acknowledgements?: Array<{ name: string; contributionSummary: string }>;
+      declaration?: import("@trend/shared-types").SaveManuscriptAttributionInput;
+    },
+  ) => (await api.post<{ data: { snapshotId: string; sourceVersion: number; mainFilePath: string; updatedAuthors: boolean; updatedAcknowledgements: boolean; declarationSaved: boolean; compileQueued: boolean } }>(`${root(project, id)}/apply-attribution-latex`, data, { timeout: 30000 })).data.data,
   decideAttributionCheck: async (project: string, id: string, checkId: string, data: { decision: "CONFIRM" | "CLARIFY" | "DISPUTE"; note?: string; expectedVersion?: number; expectedDecisionId?: string | null; orcidSharingConsent?: boolean }) => (await api.post<{ data: import("@trend/shared-types").ManuscriptAttributionCheckView }>(`${root(project, id)}/attribution-checks/${encodeURIComponent(checkId)}/decisions`, data)).data.data,
   creditStatement: async (project: string, id: string, snapshotId: string) => (await api.get<{ data: import("@trend/shared-types").CreditContributionStatement }>(`${root(project, id)}/snapshots/${encodeURIComponent(snapshotId)}/credit-statement`)).data.data,
   attributionDocument: async (project: string, id: string, snapshotId: string) => (await api.get<Blob>(`${root(project, id)}/snapshots/${encodeURIComponent(snapshotId)}/attribution-document`, { responseType: "blob" })).data,

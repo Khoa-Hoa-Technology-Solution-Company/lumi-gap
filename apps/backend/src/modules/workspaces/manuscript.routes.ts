@@ -195,6 +195,15 @@ manuscriptRouter.get("/:id/snapshots/:snapshotId/attribution-check", validate(ma
 manuscriptRouter.get("/:id/snapshots/:snapshotId/credit-statement", validate(manuscriptParams, "params"), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptAttributionService.statement(a.project, a.actor, a.id, String(req.params.snapshotId)) }); });
 manuscriptRouter.get("/:id/snapshots/:snapshotId/attribution-document", validate(manuscriptParams, "params"), async (req, res) => { const a = await ids(req); const bytes = await manuscriptAttributionService.reviewPdf(a.project, a.actor, a.id, String(req.params.snapshotId)); res.set({ "Content-Type": "application/pdf", "Content-Disposition": 'inline; filename="attribution-review.pdf"', "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox" }).send(Buffer.from(bytes)); });
 manuscriptRouter.post("/:id/snapshots/:snapshotId/attribution-check", writes, validate(manuscriptParams, "params"), validate(saveManuscriptAttributionSchema), async (req, res) => { const a = await ids(req); res.status(201).json({ success: true, data: await manuscriptAttributionService.saveAttributionCheck(a.project, a.actor, a.id, String(req.params.snapshotId), req.body) }); });
+const applyAttributionLatexSchema = z.object({
+  authorNames: z.array(z.string().trim().min(1).max(200)).min(1).max(200),
+  acknowledgements: z.array(z.object({ name: z.string().trim().min(1).max(200), contributionSummary: z.string().trim().max(1000).optional().default("") }).strict()).max(200).optional().default([]),
+  declaration: saveManuscriptAttributionSchema.optional(),
+}).strict();
+manuscriptRouter.post("/:id/apply-attribution-latex", writes, validate(manuscriptParams, "params"), validate(applyAttributionLatexSchema), async (req, res) => {
+  const a = await ids(req);
+  res.status(201).json({ success: true, data: await manuscriptService.applyAttributionLatex(a.project, a.actor, a.id, req.body) });
+});
 const checkDecisionParams = manuscriptParams.extend({ checkId: z.string().uuid() });
 manuscriptRouter.post("/:id/attribution-checks/:checkId/decisions", writes, validate(checkDecisionParams, "params"), validate(manuscriptAttributionDecisionSchema), async (req, res) => { const a = await ids(req); res.status(201).json({ success: true, data: await manuscriptAttributionService.decideAttributionCheck(a.project, a.actor, a.id, String(req.params.checkId), req.body) }); });
 manuscriptRouter.post("/:id/snapshots/:snapshotId/publish", writes, validate(manuscriptParams, "params"), validate(z.object({ authorIds: z.array(z.string().uuid()).min(1).max(200) }).strict()), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptService.publish(a.project, a.actor, a.id, String(req.params.snapshotId), req.body.authorIds) }); });
