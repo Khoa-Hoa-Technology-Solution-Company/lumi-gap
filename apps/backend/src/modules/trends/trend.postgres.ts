@@ -17,7 +17,7 @@ import {
   fillMissingCitationYears,
 } from "./trend.intelligence.js";
 import { fillMissingYears, truncateToCompleteYears } from "./trend.formulas.js";
-import { keywordShifts, risingShifts, splitPeriods } from "./trend.keywords.js";
+import { groupedKeywordShifts, risingShifts, splitPeriods, type KeywordCountGroup } from "./trend.keywords.js";
 import { benjaminiHochberg } from "./trend.statistics.js";
 import { buildRecommendedComparisons, classifyTrend, countVerdicts, fastestRising, pageTopics, topicComparator, shareTrendStatistics } from "./trend.verdict.js";
 import type { TrendPeriodsQuery, TrendsOverviewQuery } from "./dto/trends.schema.js";
@@ -51,10 +51,25 @@ export async function getPostgresTrendsOverview(query: TrendsOverviewQuery, opti
   const baseWhere = buildPaperWhere(query, yearFrom, yearTo);
   const topicWhere = buildTopicWhere(query, Prisma.sql`pt`);
 
+  const yearlyRows = await prisma.$queryRaw<YearRow[]>(Prisma.sql`
+    SELECT
+      p.publication_year AS year,
+      COUNT(*)::int AS count,
+      COALESCE(SUM(p.citation_count), 0)::double precision AS "totalCitations"
+    FROM papers p
+    WHERE ${baseWhere}
+    GROUP BY p.publication_year
+    ORDER BY p.publication_year
+  `);
+  const yearlyTotalPapers = fillMissingYears(
+    yearlyRows.map((row) => ({ year: row.year, count: Number(row.count) })),
+    yearFrom,
+    yearTo,
+  );
+
   const [
-    yearlyRows,
     topicRows,
-    keywordRows,
+    risingKeywords,
     paperKinds,
     openAccessStatuses,
     providers,
@@ -67,16 +82,6 @@ export async function getPostgresTrendsOverview(query: TrendsOverviewQuery, opti
     topicFacets,
     coverage,
   ] = await Promise.all([
-    prisma.$queryRaw<YearRow[]>(Prisma.sql`
-      SELECT
-        p.publication_year AS year,
-        COUNT(*)::int AS count,
-        COALESCE(SUM(p.citation_count), 0)::double precision AS "totalCitations"
-      FROM papers p
-      WHERE ${baseWhere}
-      GROUP BY p.publication_year
-      ORDER BY p.publication_year
-    `),
     prisma.$queryRaw<TopicYearRow[]>(Prisma.sql`
       SELECT
         pt.topic_name AS topic,
@@ -98,15 +103,7 @@ export async function getPostgresTrendsOverview(query: TrendsOverviewQuery, opti
         p.publication_year
       ORDER BY pt.topic_name, p.publication_year
     `),
-    prisma.$queryRaw<KeywordYearRow[]>(Prisma.sql`
-      SELECT pk.keyword_name AS keyword, p.publication_year AS year,
-             COUNT(DISTINCT p.id)::int AS count
-      FROM papers p
-      JOIN paper_keywords pk ON pk.paper_id = p.id
-      WHERE ${baseWhere}
-      GROUP BY pk.keyword_name, p.publication_year
-      ORDER BY pk.keyword_name, p.publication_year
-    `),
+    loadRisingKeywords(baseWhere, yearlyTotalPapers, yearFrom, yearTo, lastCompleteYear),
     withFacets ? scalarFacet(baseWhere, "paperKind", 30) : [],
     withFacets ? scalarFacet(baseWhere, "openAccessStatus", 30) : [],
     withFacets ? scalarFacet(baseWhere, "provider", 30) : [],
@@ -120,11 +117,6 @@ export async function getPostgresTrendsOverview(query: TrendsOverviewQuery, opti
     withFacets ? taxonomyCoverage(baseWhere) : NO_COVERAGE,
   ]);
 
-  const yearlyTotalPapers = fillMissingYears(
-    yearlyRows.map((row) => ({ year: row.year, count: Number(row.count) })),
-    yearFrom,
-    yearTo,
-  );
   const citationTrend = fillMissingCitationYears(
     yearlyRows.map((row) => buildCitationMetric(row.year, Number(row.count), Number(row.totalCitations))),
     yearFrom,
@@ -133,7 +125,6 @@ export async function getPostgresTrendsOverview(query: TrendsOverviewQuery, opti
   const only = options.onlyTopicIds ? new Set(options.onlyTopicIds) : null;
   const topics = buildTopics(topicRows, yearlyRows, yearFrom, yearTo, lastCompleteYear, query.minPapers, query.sortBy)
     .filter((topic) => !only || only.has(shortId(topic.taxonomy?.openalexTopicId ?? "").toUpperCase()));
-  const risingKeywords = buildRisingKeywords(keywordRows, yearlyTotalPapers, yearFrom, yearTo, lastCompleteYear);
   const totalPapersInWindow = yearlyRows.reduce((sum, row) => sum + Number(row.count), 0);
 
   const facets: TrendFacets = {
@@ -511,36 +502,57 @@ function buildTopics(
  * later half of the complete years: the same 2×2 log odds ratio test with BH
  * correction as the OpenAlex overview (trend.keywords.ts), on local counts.
  */
-function buildRisingKeywords(
-  rows: KeywordYearRow[],
+/**
+ * The corpus has one keyword row per keyword and year in the hundreds of thousands; loading them all ran the backend
+ * out of memory. PostgreSQL groups the keywords by their two period counts instead (all the test needs) and names at
+ * most RISING_KEYWORDS_LIMIT of each group, which is as many as the answer can hold.
+ */
+async function loadRisingKeywords(
+  baseWhere: Prisma.Sql,
   yearlyTotalPapers: YearlyCount[],
   yearFrom: number,
   yearTo: number,
   lastCompleteYear: number,
-): RisingKeyword[] {
+): Promise<RisingKeyword[]> {
   const halves = splitPeriods(yearlyTotalPapers.filter((row) => row.year <= lastCompleteYear && row.count > 0).map((row) => row.year));
   if (!halves) return [];
   const { periodA, periodB } = halves;
   const totals = new Map(yearlyTotalPapers.map((row) => [row.year, row.count]));
-  const sum = (years: number[], counts: Map<number, number>) => years.reduce((total, year) => total + (counts.get(year) ?? 0), 0);
+  const sumTotals = (years: number[]) => years.reduce((total, year) => total + (totals.get(year) ?? 0), 0);
 
-  const groups = new Map<string, Map<number, number>>();
-  for (const row of rows) {
-    const years = groups.get(row.keyword) ?? new Map<number, number>();
-    years.set(row.year, Number(row.count));
-    groups.set(row.keyword, years);
-  }
-  const shifts = keywordShifts(
-    [...groups].map(([term, years]) => ({ term, papersA: sum(periodA, years), papersB: sum(periodB, years) })),
-    sum(periodA, totals),
-    sum(periodB, totals),
-  );
+  const prisma = getPrisma();
+  const groups = await prisma.$queryRaw<KeywordCountGroup[]>(Prisma.sql`
+    SELECT "papersA", "papersB", COUNT(*)::int AS size,
+           (ARRAY_AGG(keyword ORDER BY keyword))[1:${Prisma.raw(String(RISING_KEYWORDS_LIMIT))}] AS terms
+    FROM (
+      SELECT pk.keyword_name AS keyword,
+             (COUNT(DISTINCT p.id) FILTER (WHERE p.publication_year IN (${Prisma.join(periodA)})))::int AS "papersA",
+             (COUNT(DISTINCT p.id) FILTER (WHERE p.publication_year IN (${Prisma.join(periodB)})))::int AS "papersB"
+      FROM papers p
+      JOIN paper_keywords pk ON pk.paper_id = p.id
+      WHERE ${baseWhere}
+      GROUP BY pk.keyword_name
+    ) counted
+    GROUP BY "papersA", "papersB"
+  `);
+  const rising = risingShifts(groupedKeywordShifts(groups, sumTotals(periodA), sumTotals(periodB)), RISING_KEYWORDS_LIMIT);
+  if (rising.length === 0) return [];
+
+  const yearRows = await prisma.$queryRaw<KeywordYearRow[]>(Prisma.sql`
+    SELECT pk.keyword_name AS keyword, p.publication_year AS year,
+           COUNT(DISTINCT p.id)::int AS count
+    FROM papers p
+    JOIN paper_keywords pk ON pk.paper_id = p.id
+    WHERE ${baseWhere} AND pk.keyword_name IN (${Prisma.join(rising.map((shift) => shift.term))})
+    GROUP BY pk.keyword_name, p.publication_year
+  `);
   const periods = {
     periodA: { yearFrom: periodA[0]!, yearTo: periodA.at(-1)! },
     periodB: { yearFrom: periodB[0]!, yearTo: periodB.at(-1)! },
   };
-  return risingShifts(shifts, RISING_KEYWORDS_LIMIT).map((shift) => {
-    const yearlyBreakdown = fillMissingYears([...groups.get(shift.term)!].map(([year, count]) => ({ year, count })), yearFrom, yearTo);
+  return rising.map((shift) => {
+    const counts = yearRows.filter((row) => row.keyword === shift.term).map((row) => ({ year: row.year, count: Number(row.count) }));
+    const yearlyBreakdown = fillMissingYears(counts, yearFrom, yearTo);
     return { keyword: shift.term, totalPapers: yearlyBreakdown.reduce((total, row) => total + row.count, 0), yearlyBreakdown, shift: { ...shift, ...periods } };
   });
 }
