@@ -16,7 +16,7 @@ vi.mock("@/features/reviews/hooks/use-reviews", async (original) => ({
 vi.mock("@/features/submissions",()=>({useSubmissionRevisions:()=>({data:[{_id:"v2",revisionNumber:2,createdAt:"2026-11-13T00:00:00Z"}]})}));
 vi.mock("@/features/reviews/api/reviews.api",()=>({reviewsApi:{saveResponseDrafts:mocks.save}}));
 vi.mock("@/stores/auth-store",()=>({useAuthStore:()=>({id:mocks.userId})}));
-vi.mock("@/i18n",()=>({useI18n:()=>({t:(s:string)=>s})}));
+vi.mock("@/i18n",()=>({useI18n:()=>({language:"vi",t:(s:string)=>s})}));
 vi.mock("sonner",()=>({toast:{success:vi.fn(),error:vi.fn()}}));
 import { ReviewRequestDetailPage } from "@/pages/reviews/review-request-detail";
 let host:HTMLDivElement,root:Root;

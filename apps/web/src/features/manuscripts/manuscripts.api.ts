@@ -80,6 +80,7 @@ export const manuscriptsApi = {
   archive: async (project: string, id: string, expectedVersion: number, reason?: string) => (await api.post<{ data: ManuscriptSummary }>(`${root(project, id)}/archive`, reason ? { expectedVersion, reason } : { expectedVersion })).data.data,
   unarchive: async (project: string, id: string, expectedVersion: number, reason?: string) => (await api.post<{ data: ManuscriptSummary }>(`${root(project, id)}/unarchive`, reason ? { expectedVersion, reason } : { expectedVersion })).data.data,
   restoreDeleted: async (project: string, id: string, expectedVersion: number, reason?: string) => (await api.post<{ data: ManuscriptSummary }>(`${root(project, id)}/restore-trash`, reason ? { expectedVersion, reason } : { expectedVersion })).data.data,
+  purgeDeleted: async (project: string, id: string, expectedVersion: number, reason?: string) => (await api.delete<{ data: { id: string } }>(`${root(project, id)}/trash`, { data: reason ? { expectedVersion, reason } : { expectedVersion } })).data.data,
   create: async (project: string, input: CreateManuscript) => (await api.post<{ data: ManuscriptSummary }>(root(project), input)).data.data,
   detail: async (project: string, id: string) => (await api.get<{ data: ManuscriptDetail }>(root(project, id), { timeout: 20000 })).data.data,
   context: async (project: string, id: string) => (await api.get<{ data: ManuscriptContext }>(`${root(project, id)}/context`)).data.data,

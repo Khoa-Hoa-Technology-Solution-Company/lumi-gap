@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
   ArrowRight,
+  Check,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -14,17 +15,21 @@ import {
   MessagesSquare,
   Plus,
   Search,
+  Settings2,
   ShieldCheck,
   Trash2,
   Upload,
+  Users,
   X,
 } from "lucide-react";
-import { MANUSCRIPT_TYPES, MANUSCRIPT_DOCUMENT_TYPES, MANUSCRIPT_TEMPLATE_REGISTRY, isManuscriptTemplateCompatible, type CreateManuscript, type ManuscriptSummary, type ManuscriptType, type ManuscriptTemplate } from "@trend/shared-types";
+import { toast } from "sonner";
+import { MANUSCRIPT_TYPES, MANUSCRIPT_DOCUMENT_TYPES, MANUSCRIPT_TEMPLATE_REGISTRY, isManuscriptTemplateCompatible, type CreateManuscript, type ManuscriptSummary, type ManuscriptType, type ManuscriptTemplate, type ProjectManuscriptCreationPolicy } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { canLeaveWorkspace, useUnsavedWorkspace } from "@/features/projects/components/workspace-common";
+import { projectsApi } from "@/features/projects/api/projects.api";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/i18n";
 import { useAuthStore } from "@/stores/auth-store";
@@ -38,8 +43,9 @@ import { ImportManuscriptPdf } from "./manuscript-pdf-import";
 import { ManuscriptActionsMenu } from "./manuscript-delete";
 import "./manuscripts.css";
 import "./manuscript-creation.css";
-export const typeLabel = Object.fromEntries(MANUSCRIPT_TYPES.map(type => [type, MANUSCRIPT_DOCUMENT_TYPES[type].label])) as Record<ManuscriptType, string>;
-export const templateLabel = Object.fromEntries(Object.values(MANUSCRIPT_TEMPLATE_REGISTRY).map(item => [item.id, item.name])) as Record<ManuscriptTemplate, string>;
+const typeLabel = Object.fromEntries(MANUSCRIPT_TYPES.map(type => [type, MANUSCRIPT_DOCUMENT_TYPES[type].label])) as Record<ManuscriptType, string>;
+const templateLabel = Object.fromEntries(Object.values(MANUSCRIPT_TEMPLATE_REGISTRY).map(item => [item.id, item.name])) as Record<ManuscriptTemplate, string>;
+const creatableManuscriptTypes = MANUSCRIPT_TYPES.filter((type): type is Exclude<ManuscriptType, "PRESENTATION"> => type !== "PRESENTATION");
 
 export type ManuscriptCreationDraft = Pick<CreateManuscript, "title" | "description" | "documentType" | "documentTypeLabel" | "template" | "researchLink">;
 
@@ -87,7 +93,7 @@ function ContributorCluster({
       <span className="writing-avatar-stack" aria-hidden="true">
         {visibleAvatars.map(person => (
           <span key={person.id} className="writing-avatar-chip overflow-hidden">
-            <AvatarImage src={"avatarUrl" in person && typeof person.avatarUrl === "string" ? person.avatarUrl : undefined} fallback={personInitials(person.name)} />
+            <AvatarImage src={person.avatarUrl} fallback={personInitials(person.name)} />
           </span>
         ))}
         {overflowCount > 0 ? (
@@ -101,12 +107,60 @@ function ContributorCluster({
   );
 }
 
-export function ManuscriptsPanel({ projectId, readOnly, canManageGithub = false, draft, onDraftConsumed }: { projectId: string; readOnly: boolean; canManageGithub?: boolean; draft?: ManuscriptCreationDraft; onDraftConsumed?: () => void }) {
+export function ManuscriptsPanel({
+  projectId,
+  readOnly,
+  isOwner = false,
+  manuscriptCreationPolicy = "ALL_MEMBERS",
+  projectVersion,
+  canManageGithub = false,
+  draft,
+  onDraftConsumed,
+}: {
+  projectId: string;
+  readOnly: boolean;
+  isOwner?: boolean;
+  manuscriptCreationPolicy?: ProjectManuscriptCreationPolicy;
+  projectVersion?: number;
+  canManageGithub?: boolean;
+  draft?: ManuscriptCreationDraft;
+  onDraftConsumed?: () => void;
+}) {
   const { t, language } = useI18n(), navigate = useNavigate(), client = useQueryClient();
+  const isVi = language === "vi";
   const userId = useAuthStore(s => s.user?.id);
+  const canCreateManuscript = !readOnly && (isOwner || manuscriptCreationPolicy !== "OWNER_ONLY");
   const query = useQuery({ queryKey: ["manuscripts", userId, projectId], queryFn: () => manuscriptsApi.list(projectId), refetchInterval: 15000 });
   const trashedQuery = useQuery({ queryKey: ["manuscripts-trash", userId, projectId], queryFn: () => manuscriptsApi.listDeleted(projectId), enabled: !readOnly, refetchInterval: 30000 });
-  const [form, setForm] = useState(Boolean(draft) && !readOnly);
+  const [form, setForm] = useState(Boolean(draft) && canCreateManuscript);
+  const [localPolicy, setLocalPolicy] = useState<ProjectManuscriptCreationPolicy | null>(null);
+  const effectivePolicy = localPolicy ?? manuscriptCreationPolicy;
+  const effectiveCanCreate = !readOnly && (isOwner || effectivePolicy !== "OWNER_ONLY");
+
+  const policyMutation = useMutation({
+    mutationFn: (nextPolicy: ProjectManuscriptCreationPolicy) =>
+      projectsApi.update(projectId, {
+        manuscriptCreationPolicy: nextPolicy,
+        ...(projectVersion ? { expectedVersion: projectVersion } : {}),
+      }),
+    onMutate: (nextPolicy) => {
+      setLocalPolicy(nextPolicy);
+    },
+    onSuccess: (updated) => {
+      setLocalPolicy(null);
+      client.setQueryData(["project", userId, projectId], updated);
+      void client.invalidateQueries({ queryKey: ["project"] });
+      toast.success(
+        updated.manuscriptCreationPolicy === "OWNER_ONLY"
+          ? (isVi ? "Đã chuyển sang: Chỉ chủ dự án được tạo bản thảo mới." : "Updated: Only the project owner can create new manuscripts.")
+          : (isVi ? "Đã chuyển sang: Tất cả thành viên có thể tạo bản thảo mới." : "Updated: All project members can create new manuscripts."),
+      );
+    },
+    onError: () => {
+      setLocalPolicy(null);
+      toast.error(isVi ? "Không thể cập nhật quyền tạo bản thảo. Vui lòng thử lại." : "Could not update manuscript creation policy.");
+    },
+  });
   const [importOpen, setImportOpen] = useState(false);
   const [pdfImportOpen, setPdfImportOpen] = useState(false);
   const [githubOpen, setGithubOpen] = useState(false);
@@ -173,55 +227,141 @@ export function ManuscriptsPanel({ projectId, readOnly, canManageGithub = false,
     navigate(`/projects/${projectId}/manuscripts/${id}`);
   };
 
-  return <Dialog open={form} onOpenChange={open => { if (open) setForm(true); }}><section className="writing-overview" data-no-i18n>
+  return <Dialog open={form && effectiveCanCreate} onOpenChange={open => { if (open && effectiveCanCreate) setForm(true); }}><section className="writing-overview" data-no-i18n>
     <header className="writing-section-heading">
       <div className="writing-heading-copy">
         <h2>{t("Manuscripts")}</h2>
         <p>{t("Write and refine your team's research documents together.")}</p>
       </div>
-      {!readOnly ? (
+      {!readOnly && (isOwner || effectiveCanCreate) ? (
         <div className="writing-actions">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button type="button" variant="outline" size="sm" className="writing-header-secondary">
-                <Upload size={15} aria-hidden="true" />
-                <span>{t("Import manuscript")}</span>
-                <ChevronDown size={14} aria-hidden="true" className="opacity-70" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56" data-no-i18n>
-              <DropdownMenuItem onSelect={() => setImportOpen(true)}>
-                <Upload size={15} aria-hidden="true" />
-                <span>{t("Import source ZIP")}</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setPdfImportOpen(true)}>
-                <FileInput size={15} aria-hidden="true" />
-                <span>{t("PDF to LaTeX")}</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setGithubOpen(true)}>
-                <Github size={15} aria-hidden="true" />
-                <span>{t("Import from GitHub")}</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {isOwner ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={policyMutation.isPending}
+                  className="writing-header-secondary"
+                  aria-label={isVi ? "Cài đặt quyền tạo bản thảo" : "Manuscript creation permissions"}
+                  title={isVi ? "Chọn ai có quyền tạo hoặc nhập bản thảo mới trong dự án" : "Choose who can create or import new manuscripts"}
+                >
+                  {effectivePolicy === "OWNER_ONLY" ? (
+                    <Lock size={14} aria-hidden="true" />
+                  ) : (
+                    <Settings2 size={14} aria-hidden="true" />
+                  )}
+                  <span>
+                    {effectivePolicy === "OWNER_ONLY"
+                      ? (isVi ? "Quyền tạo: Chỉ chủ dự án" : "Create: Owner only")
+                      : (isVi ? "Quyền tạo: Cả nhóm" : "Create: All members")}
+                  </span>
+                  <ChevronDown size={13} aria-hidden="true" className="opacity-70" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-72" data-no-i18n>
+                <DropdownMenuLabel className="text-xs font-semibold">
+                  {isVi ? "Ai có quyền tạo bản thảo mới?" : "Who can create new manuscripts?"}
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="items-start gap-2.5 py-2.5 cursor-pointer"
+                  onSelect={() => {
+                    if (effectivePolicy !== "ALL_MEMBERS") policyMutation.mutate("ALL_MEMBERS");
+                  }}
+                >
+                  <Users size={15} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex items-center justify-between gap-2 text-xs font-medium text-foreground">
+                      <span>{isVi ? "Tất cả thành viên" : "All project members"}</span>
+                      {effectivePolicy === "ALL_MEMBERS" && <Check size={14} className="text-primary shrink-0" aria-hidden="true" />}
+                    </div>
+                    <p className="text-[11px] leading-4 text-muted-foreground">
+                      {isVi
+                        ? "Thành viên có thể tự tạo hoặc nhập bản thảo LaTeX mới."
+                        : "Members can create or import new LaTeX manuscripts."}
+                    </p>
+                  </div>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  className="items-start gap-2.5 py-2.5 cursor-pointer"
+                  onSelect={() => {
+                    if (effectivePolicy !== "OWNER_ONLY") policyMutation.mutate("OWNER_ONLY");
+                  }}
+                >
+                  <Lock size={15} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex items-center justify-between gap-2 text-xs font-medium text-foreground">
+                      <span>{isVi ? "Chỉ chủ dự án" : "Project owner only"}</span>
+                      {effectivePolicy === "OWNER_ONLY" && <Check size={14} className="text-primary shrink-0" aria-hidden="true" />}
+                    </div>
+                    <p className="text-[11px] leading-4 text-muted-foreground">
+                      {isVi
+                        ? "Chỉ chủ dự án được tạo hoặc nhập bản thảo mới; thành viên vẫn sửa chung bên trong bản thảo."
+                        : "Only the owner can create or import manuscripts; members can still co-edit existing ones."}
+                    </p>
+                  </div>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
 
-          <DialogTrigger asChild>
-            <Button size="sm" className="writing-create-btn">
-              <Plus size={16} aria-hidden="true" />
-              <span>{t("Create manuscript")}</span>
-            </Button>
-          </DialogTrigger>
+          {effectiveCanCreate ? (
+            <>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button type="button" variant="outline" size="sm" className="writing-header-secondary">
+                    <Upload size={15} aria-hidden="true" />
+                    <span>{t("Import manuscript")}</span>
+                    <ChevronDown size={14} aria-hidden="true" className="opacity-70" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56" data-no-i18n>
+                  <DropdownMenuItem onSelect={() => setImportOpen(true)}>
+                    <Upload size={15} aria-hidden="true" />
+                    <span>{t("Import source ZIP")}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setPdfImportOpen(true)}>
+                    <FileInput size={15} aria-hidden="true" />
+                    <span>{t("PDF to LaTeX")}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setGithubOpen(true)}>
+                    <Github size={15} aria-hidden="true" />
+                    <span>{t("Import from GitHub")}</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
 
-          <ManuscriptGithub project={projectId} open={githubOpen} onOpenChange={setGithubOpen} canLink={canManageGithub && !readOnly} hideTrigger onImported={() => void client.invalidateQueries({ queryKey: ["manuscripts", userId, projectId] })} />
-          <ImportManuscriptPdf project={projectId} open={pdfImportOpen} onOpenChange={setPdfImportOpen} hideTrigger onImported={handleImported} />
-          <ImportManuscript project={projectId} open={importOpen} onOpenChange={setImportOpen} hideTrigger onImported={handleImported} />
+              <DialogTrigger asChild>
+                <Button size="sm" className="writing-create-btn">
+                  <Plus size={16} aria-hidden="true" />
+                  <span>{t("Create manuscript")}</span>
+                </Button>
+              </DialogTrigger>
+
+              <ManuscriptGithub project={projectId} open={githubOpen} onOpenChange={setGithubOpen} canLink={canManageGithub && !readOnly} hideTrigger onImported={() => void client.invalidateQueries({ queryKey: ["manuscripts", userId, projectId] })} />
+              <ImportManuscriptPdf project={projectId} open={pdfImportOpen} onOpenChange={setPdfImportOpen} hideTrigger onImported={handleImported} />
+              <ImportManuscript project={projectId} open={importOpen} onOpenChange={setImportOpen} hideTrigger onImported={handleImported} />
+            </>
+          ) : null}
         </div>
       ) : null}
     </header>
 
     {readOnly ? <p className="writing-notice">{t("This project is read-only.")}</p> : null}
+    {!readOnly && !isOwner && effectivePolicy === "OWNER_ONLY" ? (
+      <p className="writing-notice flex items-center gap-2 text-xs">
+        <Lock size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span>
+          {isVi
+            ? "Dự án đang bật chế độ chỉ chủ dự án được tạo bản thảo mới. Bạn vẫn có thể mở và chỉnh sửa chung các bản thảo bên dưới."
+            : "Only the project owner can create new manuscripts under this project's settings. You can still open and co-edit existing manuscripts below."}
+        </span>
+      </p>
+    ) : null}
 
-    {form ? <CreateManuscriptDialog projectId={projectId} readOnly={readOnly} draft={draft} onImport={() => setImportOpen(true)} onClose={() => { setForm(false); onDraftConsumed?.(); }} onCreated={id => {
+    {form && effectiveCanCreate ? <CreateManuscriptDialog projectId={projectId} readOnly={readOnly} draft={draft} onImport={() => setImportOpen(true)} onClose={() => { setForm(false); onDraftConsumed?.(); }} onCreated={id => {
       setForm(false);
       onDraftConsumed?.();
       void client.invalidateQueries({ queryKey: ["manuscripts", userId, projectId] });
@@ -327,7 +467,10 @@ export function ManuscriptsPanel({ projectId, readOnly, canManageGithub = false,
                 className="writing-type-select"
               >
                 <option value="ALL">{t("All document types")}</option>
-                {MANUSCRIPT_TYPES.map(val => (
+                {(query.data.some(item => item.documentType === "PRESENTATION")
+                  ? MANUSCRIPT_TYPES
+                  : creatableManuscriptTypes
+                ).map(val => (
                   <option key={val} value={val}>{t(typeLabel[val])}</option>
                 ))}
               </select>
@@ -436,15 +579,17 @@ export function ManuscriptsPanel({ projectId, readOnly, canManageGithub = false,
                 <div className="writing-doc-actions">
                   {!readOnly ? (
                     <>
-                      <Link
-                        className="writing-integrity-link"
-                        to={`/projects/${projectId}/manuscripts/${row.id}/integrity`}
-                        title={t("Pre-submission review")}
-                        aria-label={`${t("Pre-submission review")} — ${row.title}`}
-                      >
-                        <ShieldCheck size={14} aria-hidden="true" />
-                        <span>{t("Pre-submission review")}</span>
-                      </Link>
+                      {row.documentType !== "PRESENTATION" && row.documentType !== "RESEARCH_PROPOSAL" ? (
+                        <Link
+                          className="writing-integrity-link"
+                          to={`/projects/${projectId}/manuscripts/${row.id}/integrity`}
+                          title={t("Pre-submission review")}
+                          aria-label={`${t("Pre-submission review")} — ${row.title}`}
+                        >
+                          <ShieldCheck size={14} aria-hidden="true" />
+                          <span>{t("Pre-submission review")}</span>
+                        </Link>
+                      ) : null}
                       <Button
                         type="button"
                         variant="ghost"
@@ -472,12 +617,22 @@ export function ManuscriptsPanel({ projectId, readOnly, canManageGithub = false,
                         onDeleted={() => {
                           client.setQueryData<ManuscriptSummary[]>(["manuscripts", userId, projectId], rows => rows?.filter(item => item.id !== row.id));
                           refreshManuscriptQueries(row.id);
-                          setShowTrash(true);
+                          toast.info(
+                            isVi
+                              ? `Đã chuyển "${row.title}" vào Thùng rác bản thảo.`
+                              : `Moved "${row.title}" to Manuscript Trash.`,
+                            {
+                              action: {
+                                label: isVi ? "Mở thùng rác" : "Open trash",
+                                onClick: () => setShowTrash(true),
+                              },
+                            },
+                          );
                         }}
                         onChanged={() => refreshManuscriptQueries(row.id)}
                       />
                     </>
-                  ) : (
+                  ) : row.documentType !== "PRESENTATION" && row.documentType !== "RESEARCH_PROPOSAL" ? (
                     <Link
                       className="writing-integrity-link"
                       to={`/projects/${projectId}/manuscripts/${row.id}/integrity`}
@@ -487,7 +642,7 @@ export function ManuscriptsPanel({ projectId, readOnly, canManageGithub = false,
                       <ShieldCheck size={14} aria-hidden="true" />
                       <span>{t("Pre-submission review")}</span>
                     </Link>
-                  )}
+                  ) : null}
                   <Button asChild size="sm" variant="outline" className="writing-open-doc-btn">
                     <Link to={`/projects/${projectId}/manuscripts/${row.id}`}>
                       {isEditable ? t("Open") : t("View")}
@@ -511,8 +666,14 @@ export function ManuscriptsPanel({ projectId, readOnly, canManageGithub = false,
       <div className="writing-empty writing-empty-panel">
         <FileCode2 aria-hidden="true" />
         <h3>{t("Start your first manuscript")}</h3>
-        <p>{t("Create a LaTeX draft when your team is ready. Literature, evidence and research questions remain available as you write.")}</p>
-        {!readOnly ? (
+        <p>
+          {!effectiveCanCreate && !readOnly
+            ? (isVi
+                ? "Chủ dự án đang bật chế độ chỉ chủ dự án được tạo bản thảo mới. Khi bản thảo được tạo, bạn có thể vào viết chung tại đây."
+                : "Only the project owner can create new manuscripts. Once created, you can collaborate on it here.")
+            : t("Create a LaTeX draft when your team is ready. Literature, evidence and research questions remain available as you write.")}
+        </p>
+        {effectiveCanCreate ? (
           <div className="writing-empty-actions">
             <Button size="sm" className="writing-create-btn" onClick={() => setForm(true)}>
               <Plus size={15} aria-hidden="true" />
@@ -543,6 +704,11 @@ export function ManuscriptsPanel({ projectId, readOnly, canManageGithub = false,
         </button>
         {showTrash ? (
           <div className="writing-trash-list">
+            <p className="px-1 pb-1.5 text-xs text-muted-foreground">
+              {isVi
+                ? "Bạn có thể khôi phục bản nháp hoặc xóa vĩnh viễn bản nháp đủ điều kiện."
+                : "Restore drafts from trash or permanently delete eligible drafts."}
+            </p>
             {trashedQuery.data!.map(item => (
               <article key={item.id} className="writing-trash-item">
                 <div className="writing-trash-info">
@@ -576,13 +742,15 @@ export function ManuscriptsPanel({ projectId, readOnly, canManageGithub = false,
 
 export function CreateManuscriptDialog({ projectId, readOnly, draft, onClose, onCreated, onImport }: { projectId: string; readOnly: boolean; draft?: ManuscriptCreationDraft; onClose: () => void; onCreated: (id: string) => void; onImport: () => void }) {
   const { t } = useI18n();
+  const initialType: ManuscriptType = draft?.documentType && draft.documentType !== "PRESENTATION" ? draft.documentType : "RESEARCH_PAPER";
+  const initialTemplate: ManuscriptTemplate = draft && isManuscriptTemplateCompatible(initialType, draft.template) ? draft.template : MANUSCRIPT_DOCUMENT_TYPES[initialType].defaultTemplate;
   const [title, setTitle] = useState(draft?.title ?? ""), [description, setDescription] = useState(draft?.description ?? "");
-  const [type, setType] = useState<ManuscriptType>(draft?.documentType ?? "RESEARCH_PAPER"), [template, setTemplate] = useState<ManuscriptTemplate>(draft && isManuscriptTemplateCompatible(draft.documentType, draft.template) ? draft.template : MANUSCRIPT_DOCUMENT_TYPES[draft?.documentType ?? "RESEARCH_PAPER"].defaultTemplate);
+  const [type, setType] = useState<ManuscriptType>(initialType), [template, setTemplate] = useState<ManuscriptTemplate>(initialTemplate);
   const [typeName, setTypeName] = useState(draft?.documentTypeLabel ?? ""), [selectionNotice, setSelectionNotice] = useState("");
   const key = useRef(crypto.randomUUID()), submitting = useRef(false);
   const requestSignature = useRef("");
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
-  const dirty = title !== (draft?.title ?? "") || description !== (draft?.description ?? "") || type !== (draft?.documentType ?? "RESEARCH_PAPER") || template !== (draft?.template ?? "ARTICLE") || typeName !== (draft?.documentTypeLabel ?? "");
+  const dirty = title !== (draft?.title ?? "") || description !== (draft?.description ?? "") || type !== initialType || template !== initialTemplate || typeName !== (draft?.documentTypeLabel ?? "");
   useUnsavedWorkspace(dirty || busy);
   const close = async () => { if (!submitting.current && await canLeaveWorkspace() && !submitting.current) onClose(); };
   const create = async () => {
@@ -613,7 +781,7 @@ export function CreateManuscriptDialog({ projectId, readOnly, draft, onClose, on
           <div className="writing-form-field">
             <label htmlFor="manuscript-create-type">{t("What would you like to write?")}</label>
             <select id="manuscript-create-type" required value={type} onChange={e => { const next = e.target.value as ManuscriptType; setType(next); if (!isManuscriptTemplateCompatible(next, template)) { setTemplate(MANUSCRIPT_DOCUMENT_TYPES[next].defaultTemplate); setSelectionNotice(t("A compatible starting template has been selected for this document type.")); } else setSelectionNotice(""); }}>
-              {MANUSCRIPT_TYPES.map(value => <option key={value} value={value}>{t(typeLabel[value])}</option>)}
+              {creatableManuscriptTypes.map(value => <option key={value} value={value}>{t(typeLabel[value])}</option>)}
             </select>
           </div>
           {type === "OTHER" ? <div className="writing-form-field"><label htmlFor="manuscript-custom-type">{t("Document type name (optional)")}</label><Input id="manuscript-custom-type" maxLength={80} value={typeName} onChange={e => setTypeName(e.target.value)} /></div> : null}

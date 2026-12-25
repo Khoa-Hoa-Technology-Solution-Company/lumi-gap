@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { useI18n } from "@/i18n";
 import { manuscriptsApi } from "./manuscripts.api";
 
-export type ManuscriptLifecycleAction = "SOFT_DELETE" | "ARCHIVE" | "UNARCHIVE" | "RESTORE" | "INFO";
+export type ManuscriptLifecycleAction = "SOFT_DELETE" | "ARCHIVE" | "UNARCHIVE" | "RESTORE" | "PURGE" | "INFO";
 
 function approvalBadgeText(governance: ManuscriptGovernanceSummary | undefined): string {
   if (!governance || governance.approvalStatus === "NOT_APPLICABLE") {
@@ -21,7 +21,7 @@ function approvalBadgeText(governance: ManuscriptGovernanceSummary | undefined):
   return "Co-author approval required for deletion · MVP uses Archive";
 }
 
-function actionHeadingKey(action: ManuscriptLifecycleAction): string {
+function actionHeadingKey(action: ManuscriptLifecycleAction, isVi: boolean): string {
   switch (action) {
     case "ARCHIVE":
       return "Archive manuscript?";
@@ -29,6 +29,8 @@ function actionHeadingKey(action: ManuscriptLifecycleAction): string {
       return "Reopen archived manuscript?";
     case "RESTORE":
       return "Restore manuscript from trash?";
+    case "PURGE":
+      return isVi ? "Xóa vĩnh viễn bản nháp này?" : "Permanently delete this draft?";
     case "INFO":
       return "Collaborative manuscript protection";
     case "SOFT_DELETE":
@@ -37,7 +39,12 @@ function actionHeadingKey(action: ManuscriptLifecycleAction): string {
   }
 }
 
-function actionReasonKey(action: ManuscriptLifecycleAction, governance?: ManuscriptGovernanceSummary): string {
+function actionReasonKey(action: ManuscriptLifecycleAction, isVi: boolean, governance?: ManuscriptGovernanceSummary): string {
+  if (action === "PURGE") {
+    return isVi
+      ? "Hành động này không thể hoàn tác. Toàn bộ tệp mã nguồn và phiên bản đã lưu của bản nháp cá nhân này sẽ bị xóa vĩnh viễn khỏi dự án."
+      : "This action cannot be undone. All source files and saved versions of this personal draft will be permanently removed from the project.";
+  }
   if (action === "ARCHIVE") {
     return governance?.ownershipScope === "COLLABORATIVE"
       ? "Archiving protects shared team work and prevents unilateral deletion when co-author sign-off is unavailable."
@@ -68,6 +75,7 @@ function actionImpactItems(
   action: ManuscriptLifecycleAction,
   governance: ManuscriptGovernanceSummary | undefined,
   t: (key: string, values?: Record<string, string | number>) => string,
+  isVi: boolean,
 ): string[] {
   const counts = governance
     ? t("Preserves {{snapshots}} snapshots, {{comments}} discussions, and {{submissions}} submissions.", {
@@ -103,14 +111,29 @@ function actionImpactItems(
       t("If the shared work is finished or paused, the project owner should Archive it instead of deleting."),
     ];
   }
+  if (action === "PURGE") {
+    return [
+      isVi
+        ? "Xóa vĩnh viễn mã nguồn LaTeX và tệp đính kèm của bản nháp này."
+        : "Permanently deletes the LaTeX source and assets of this draft.",
+      isVi
+        ? "Chỉ áp dụng cho bản nháp cá nhân chưa có lịch sử chỉnh sửa, phiên bản đã lưu hoặc hồ sơ nghiên cứu liên quan."
+        : "Only available for personal drafts with no edit history, saved versions, or linked research records.",
+      isVi
+        ? "Nhật ký kiểm toán của dự án vẫn lưu lại mốc thời gian xóa."
+        : "The project audit log retains a record of this permanent deletion.",
+    ];
+  }
   return [
     t("Hides the draft from the active list and places it into recoverable project trash."),
     counts,
-    t("You or the project owner can restore this draft anytime from Manuscript Trash."),
+    isVi
+      ? "Bạn hoặc chủ dự án có thể khôi phục bản nháp từ thùng rác."
+      : "You or the project owner can restore the draft from trash.",
   ];
 }
 
-function submitLabelKey(action: ManuscriptLifecycleAction, busy: boolean): string {
+function submitLabelKey(action: ManuscriptLifecycleAction, busy: boolean, isVi: boolean): string {
   switch (action) {
     case "ARCHIVE":
       return busy ? "Archiving…" : "Archive manuscript";
@@ -118,6 +141,10 @@ function submitLabelKey(action: ManuscriptLifecycleAction, busy: boolean): strin
       return busy ? "Reopening…" : "Reopen manuscript";
     case "RESTORE":
       return busy ? "Restoring…" : "Restore manuscript";
+    case "PURGE":
+      return busy
+        ? (isVi ? "Đang xóa vĩnh viễn…" : "Deleting permanently…")
+        : (isVi ? "Xóa vĩnh viễn" : "Delete permanently");
     case "SOFT_DELETE":
     default:
       return busy ? "Moving to trash…" : "Move to trash";
@@ -139,12 +166,14 @@ export function ManuscriptActionsMenu({
   onChanged?: () => void;
   onRefresh: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const isVi = language === "vi";
   const governance = manuscript.governance;
   const canDelete = Boolean(manuscript.canDelete);
   const canArchive = Boolean(governance?.canArchive);
   const canUnarchive = Boolean(governance?.canUnarchive);
   const canRestore = Boolean(governance?.canRestore);
+  const canPurge = Boolean(manuscript.canPurge);
   const hasProtectionInfo = Boolean(governance && !canDelete);
 
   const [action, setAction] = useState<ManuscriptLifecycleAction | null>(null);
@@ -191,6 +220,9 @@ export function ManuscriptActionsMenu({
       } else if (action === "RESTORE") {
         await manuscriptsApi.restoreDeleted(projectId, manuscript.id, version.current, trimmedReason);
         setAction(null);
+      } else if (action === "PURGE") {
+        await manuscriptsApi.purgeDeleted(projectId, manuscript.id, version.current, trimmedReason);
+        setAction(null);
       }
       onChanged?.();
     } catch (caught) {
@@ -212,13 +244,29 @@ export function ManuscriptActionsMenu({
   };
 
   if (mode === "trash") {
-    if (!canRestore) return null;
+    if (!canRestore && !canPurge) return null;
     return (
       <>
-        <Button type="button" variant="outline" size="sm" onClick={() => openAction("RESTORE")}>
-          <RotateCcw className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-          {t("Restore")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {canRestore ? (
+            <Button type="button" variant="outline" size="sm" onClick={() => openAction("RESTORE")}>
+              <RotateCcw className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+              {t("Restore")}
+            </Button>
+          ) : null}
+          {canPurge ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => openAction("PURGE")}
+            >
+              <Trash2 className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+              {isVi ? "Xóa vĩnh viễn" : "Delete permanently"}
+            </Button>
+          ) : null}
+        </div>
         <ManuscriptGovernanceDialog
           open={action !== null}
           action={action}
@@ -330,7 +378,8 @@ function ManuscriptGovernanceDialog({
   onClose: () => void;
   onConfirm: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const isVi = language === "vi";
   if (!open || !action) return null;
 
   const governance = manuscript.governance;
@@ -351,7 +400,7 @@ function ManuscriptGovernanceDialog({
     return list;
   })();
   const creatorTagLabel = t("Created by").replace(/:+\s*$/, "");
-  const impactItems = actionImpactItems(action, governance, t);
+  const impactItems = actionImpactItems(action, governance, t, isVi);
 
   return (
     <Dialog open={open} onOpenChange={nextOpen => { if (!nextOpen) onClose(); }}>
@@ -363,7 +412,7 @@ function ManuscriptGovernanceDialog({
         onPointerDownOutside={event => { if (busy) event.preventDefault(); }}
       >
         <DialogHeader>
-          <DialogTitle>{t(actionHeadingKey(action))}</DialogTitle>
+          <DialogTitle>{t(actionHeadingKey(action, isVi))}</DialogTitle>
           <DialogDescription>
             <strong>{manuscript.title}</strong>
           </DialogDescription>
@@ -372,7 +421,7 @@ function ManuscriptGovernanceDialog({
         <div className="writing-governance-body">
           <div className="writing-governance-section">
             <h4>{t("Policy & reason")}</h4>
-            <p>{t(actionReasonKey(action, governance))}</p>
+            <p>{t(actionReasonKey(action, isVi, governance))}</p>
           </div>
 
           <div className="writing-governance-section">
@@ -463,11 +512,11 @@ function ManuscriptGovernanceDialog({
           {action !== "INFO" ? (
             <Button
               type="button"
-              variant={action === "SOFT_DELETE" ? "destructive" : "default"}
+              variant={action === "SOFT_DELETE" || action === "PURGE" ? "destructive" : "default"}
               disabled={busy || stale}
               onClick={onConfirm}
             >
-              {t(submitLabelKey(action, busy))}
+              {t(submitLabelKey(action, busy, isVi))}
             </Button>
           ) : null}
         </DialogFooter>

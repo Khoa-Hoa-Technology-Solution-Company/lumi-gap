@@ -50,6 +50,7 @@ export const updateProjectSchema = z.object({
   inclusionCriteria: z.array(z.string().trim().min(1).max(240)).max(20).optional(),
   exclusionCriteria: z.array(z.string().trim().min(1).max(240)).max(20).optional(),
   exportPolicy: projectExportPolicySchema.optional(),
+  manuscriptCreationPolicy: projectExportPolicySchema.optional(),
   aiDataPolicy: projectAiDataPolicySchema.optional(),
   externalLookupPolicy: projectExternalLookupPolicySchema.optional(),
 }).strict().refine((value) => Object.keys(value).some(key => key !== "expectedVersion"), "At least one field is required")
