@@ -6,6 +6,7 @@ import { manuscriptSuggestions } from "../manuscript-suggestions.js";
 import { manuscriptSync } from "../manuscript-sync.js";
 import { reviewTemplateService } from "../../reviews/review-template.service.js";
 import { reviewRequestService } from "../../reviews/review-request.service.js";
+import { ProjectService } from "../../projects/project.service.js";
 import { manuscriptAttributionService } from "../manuscript-attribution.service.js";
 
 vi.mock("../../../infrastructure/queue.js", () => ({ notificationQueue: { add: vi.fn().mockResolvedValue({}) } }));
@@ -28,6 +29,59 @@ describe.skipIf(!isolated).sequential("manuscript deletion in disposable Postgre
     const request = input(), row = await writing.create(project.id, author, request);
     return { project: project.id, row, request };
   }
+
+  it("lets only the owner restrict creation while members still edit existing manuscripts", async () => {
+    const d = await fixture();
+    const projects = new ProjectService();
+    await expect(projects.updateProject(d.project, { manuscriptCreationPolicy: "OWNER_ONLY" }, teammate))
+      .rejects.toMatchObject({ statusCode: 403 });
+    expect((await projects.updateProject(d.project, { manuscriptCreationPolicy: "OWNER_ONLY" }, owner)).manuscriptCreationPolicy)
+      .toBe("OWNER_ONLY");
+    await expect(writing.create(d.project, author, input())).rejects.toMatchObject({ statusCode: 403 });
+    await expect(writing.importZip(d.project, author, { title: "Blocked import", mainFile: "main.tex", clientKey: crypto.randomUUID() }, Buffer.alloc(0)))
+      .rejects.toMatchObject({ statusCode: 403 });
+    const snap = await writing.snapshot(d.project, author, d.row.id, { label: "Existing draft", clientKey: crypto.randomUUID(), minimumSequences: {} });
+    await expect(writing.restore(d.project, author, d.row.id, snap.id, { title: "Blocked copy", clientKey: crypto.randomUUID() }))
+      .rejects.toMatchObject({ statusCode: 403 });
+    await expect(writing.create(d.project, owner, input())).resolves.toHaveProperty("id");
+  });
+
+  it("keeps trash reads non-destructive and purges only an eligible draft after an authorized request", async () => {
+    const d = await fixture();
+    await expect(writing.purgeDeleted(d.project, author, d.row.id, d.row.version)).rejects.toMatchObject({ statusCode: 409 });
+    await writing.remove(d.project, author, d.row.id, d.row.version);
+    const removed = await db.draftWorkspace.update({ where: { id: d.row.id }, data: { deletedAt: new Date("2020-01-01T00:00:00Z") } });
+    expect((await writing.listDeleted(d.project, teammate))[0]?.canPurge).not.toBe(true);
+    expect((await writing.listDeleted(d.project, owner))[0]?.canPurge).toBe(true);
+    expect(await db.draftWorkspace.findUnique({ where: { id: d.row.id } })).not.toBeNull();
+    await expect(writing.purgeDeleted(d.project, teammate, d.row.id, removed.version)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(writing.purgeDeleted(d.project, owner, d.row.id, removed.version - 1)).rejects.toMatchObject({ statusCode: 409 });
+    await writing.purgeDeleted(d.project, owner, d.row.id, removed.version);
+    expect(await db.draftWorkspace.findUnique({ where: { id: d.row.id } })).toBeNull();
+    expect(await db.researchEvidenceEvent.count({ where: { projectId: d.project, resourceId: d.row.id, eventType: "MANUSCRIPT_PERMANENTLY_DELETED" } })).toBe(1);
+  });
+
+  it("preserves immutable snapshots when a draft is trashed", async () => {
+    const d = await fixture();
+    const snapshot = await writing.snapshot(d.project, author, d.row.id, { label: "Saved version", clientKey: crypto.randomUUID(), minimumSequences: {} });
+    await writing.remove(d.project, author, d.row.id, d.row.version);
+    const removed = await db.draftWorkspace.findUniqueOrThrow({ where: { id: d.row.id } });
+    expect((await writing.listDeleted(d.project, owner))[0]?.canPurge).toBe(false);
+    await expect(writing.purgeDeleted(d.project, owner, d.row.id, removed.version)).rejects.toMatchObject({ statusCode: 409 });
+    expect(await db.manuscriptSnapshot.findUnique({ where: { id: snapshot.id } })).not.toBeNull();
+  });
+
+  it("preserves a trashed draft when an integrity case references it", async () => {
+    const d = await fixture();
+    await writing.remove(d.project, author, d.row.id, d.row.version);
+    const removed = await db.draftWorkspace.findUniqueOrThrow({ where: { id: d.row.id } });
+    await db.researchIntegrityCase.create({
+      data: { projectId: d.project, reporterId: teammate, kind: "ATTRIBUTION_DISPUTE", targetKind: "MANUSCRIPT", targetId: d.row.id,
+        title: "Protected draft", description: "The draft is linked to an open integrity record." },
+    });
+    await expect(writing.purgeDeleted(d.project, owner, d.row.id, removed.version)).rejects.toMatchObject({ statusCode: 409 });
+    expect(await db.draftWorkspace.findUnique({ where: { id: d.row.id } })).not.toBeNull();
+  });
 
   it("exposes deletion to the project owner and creator, blocking others and other projects", async () => {
     const d = await fixture(), other = await fixture();
@@ -84,7 +138,8 @@ describe.skipIf(!isolated).sequential("manuscript deletion in disposable Postgre
   it("preserves an assigned reviewer's sealed submission after deleting the live manuscript", async () => {
     const d = await fixture();
     await db.academicProfile.update({ where: { userId: outsider }, data: { primaryPosition: "LECTURER", academicRole: "LECTURER", roleVerificationStatus: "VERIFIED", positionStatus: "VERIFIED", reviewAvailability: { enabled: true, maximumActiveReviews: 10 } } });
-    const snapshot = await writing.snapshot(d.project, author, d.row.id, { label: "Submitted version", clientKey: crypto.randomUUID(), minimumSequences: {} });
+    const applied = await writing.applyAttributionLatex(d.project, owner, d.row.id, { authorNames: ["Research author 1", "Research author 2"] });
+    const snapshot = { id: applied.snapshotId };
     await manuscriptAttributionService.saveAttributionCheck(d.project, owner, d.row.id, snapshot.id, { proposedAuthors: [{ userId: owner, order: 1, displayName: "Research author 1", email: "author-1@example.invalid", affiliation: "Test institution", corresponding: true, creditRoles: ["CONCEPTUALIZATION"] }, { userId: author, order: 2, displayName: "Research author 2", email: "author-2@example.invalid", affiliation: "Test institution", corresponding: false, creditRoles: ["WRITING_REVIEW_EDITING"] }], acknowledgements: [], omittedContributors: [] });
     const checkView = await manuscriptAttributionService.getAttributionCheck(d.project, owner, d.row.id, snapshot.id);
     await manuscriptAttributionService.decideAttributionCheck(d.project, owner, d.row.id, checkView.checkId!, { decision: "CONFIRM" });
@@ -93,8 +148,9 @@ describe.skipIf(!isolated).sequential("manuscript deletion in disposable Postgre
     const template = await reviewTemplateService.create({ name: "Retained manuscript review", source: "PERSONAL", reviewMode: "RUBRIC_ASSESSMENT", publish: true, guidelines: [], criteria: [{ key: "method", title: "Method", weight: 1, required: true, levels: [{ label: "Clear", score: 4 }, { label: "Needs revision", score: 1 }] }] }, owner, "USER");
     const request = await reviewRequestService.create({ submissionId: sealed.submissionId, reviewerId: outsider, templateVersionId: template.activeVersion!.id }, owner);
     await reviewRequestService.accept(request.id, outsider);
-    await expect(writing.remove(d.project, owner, d.row.id, d.row.version)).rejects.toMatchObject({ statusCode: 409 });
-    await writing.setArchived(d.project, owner, d.row.id, d.row.version, true);
+    const current = await writing.detail(d.project, owner, d.row.id);
+    await expect(writing.remove(d.project, owner, d.row.id, current.version)).rejects.toMatchObject({ statusCode: 409 });
+    await writing.setArchived(d.project, owner, d.row.id, current.version, true);
     expect((await writing.viewSnapshot(d.project, outsider, d.row.id, snapshot.id)).formalRevisionId).toBe(sealed.revisionId);
     await expect(writing.detail(d.project, outsider, d.row.id)).rejects.toMatchObject({ statusCode: 404 });
     await db.reviewerAssignment.update({ where: { id: request.assignment.id }, data: { status: "cancelled" } });

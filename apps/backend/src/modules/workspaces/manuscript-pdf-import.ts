@@ -23,7 +23,12 @@ type Result = z.infer<typeof resultSchema>;
 type Payload = { project: string; actor: string; title: string; clientKey: string; digest: string; expiresAt: number; mode?: "layout" | "structured"; ai?: "true" | "false" };
 
 async function access(project: string, actor: string) {
-  return withWorkspace(project, actor, { write: true }, async context => ({ project: context.project.id, actor: context.actorId }));
+  return withWorkspace(project, actor, { write: true }, async context => {
+    if (context.project.manuscriptCreationPolicy === "OWNER_ONLY" && context.role !== "OWNER") {
+      throw AppError.forbidden("Only the project owner can create new manuscripts under this project's settings.");
+    }
+    return { project: context.project.id, actor: context.actorId };
+  });
 }
 async function scoped(project: string, actor: string, id: string) {
   const scope = await access(project, actor);

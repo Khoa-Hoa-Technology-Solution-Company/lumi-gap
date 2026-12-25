@@ -74,7 +74,9 @@ it("can dismiss a proposal without creating it", async () => {
 
 it("filters templates, selects compatible defaults and keeps the title when changing document type", async () => {
   await render(draft);
-  for (const [type, expected] of [["RESEARCH_PAPER", "ARTICLE"], ["RESEARCH_PROPOSAL", "PROPOSAL"], ["TECHNICAL_REPORT", "REPORT"], ["THESIS", "THESIS"], ["PRESENTATION", "PRESENTATION"], ["OTHER", "BLANK"]]) {
+  const select = document.querySelector<HTMLSelectElement>('#manuscript-create-type')!;
+  expect([...select.options].map(option => option.value)).not.toContain("PRESENTATION");
+  for (const [type, expected] of [["RESEARCH_PAPER", "ARTICLE"], ["RESEARCH_PROPOSAL", "PROPOSAL"], ["TECHNICAL_REPORT", "REPORT"], ["THESIS", "THESIS"], ["OTHER", "BLANK"]]) {
     await chooseType(type!);
     expect(document.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value).toBe(expected);
     expect([...document.querySelectorAll<HTMLInputElement>('input[type="radio"]')].map(input => input.value).sort()).toEqual([...new Set([expected, "BLANK"])].sort());

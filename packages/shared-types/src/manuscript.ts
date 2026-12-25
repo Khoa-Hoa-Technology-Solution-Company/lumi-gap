@@ -66,6 +66,7 @@ export interface ManuscriptSummary {
   deletedAt?: string | null;
   createdAt: string; updatedAt: string; canWrite: boolean;
   canDelete?: boolean;
+  canPurge?: boolean;
   collaborators?: Array<{ id: string; name: string; avatarUrl?: string | null }>;
   latestFeedback?: ManuscriptFeedbackSummary | null;
   governance?: ManuscriptGovernanceSummary;

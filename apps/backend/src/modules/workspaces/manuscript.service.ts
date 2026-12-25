@@ -181,11 +181,29 @@ export async function sealManuscriptTx(
   return { submissionId: submission.id, revisionId: revision.id };
 }
 
+function assertCanCreateManuscript(context: { project: { manuscriptCreationPolicy?: string | null }; role: string | null }) {
+  if (context.project.manuscriptCreationPolicy === "OWNER_ONLY" && context.role !== "OWNER") {
+    throw AppError.forbidden("Only the project owner can create new manuscripts under this project's settings.");
+  }
+}
+
+async function purgeTrashedManuscriptRecord(tx: Db, projectId: string, workspaceId: string) {
+  await tx.manuscriptSuggestion.deleteMany({ where: { workspaceId } });
+  await tx.manuscriptRemoteBinding.deleteMany({ where: { workspaceId } });
+  await tx.draftWorkspace.update({ where: { id: workspaceId, projectId }, data: { mainFileId: null } });
+  await tx.manuscriptFile.deleteMany({ where: { workspaceId } });
+  await tx.draftWorkspaceMember.deleteMany({ where: { workspaceId } });
+  await tx.draftWorkspace.delete({ where: { id: workspaceId, projectId } });
+}
+
 export const manuscriptService = {
   async importZip(projectId: string, actorId: string, input: { title: string; mainFile: string; clientKey: string; engine?: ManuscriptEngine; github?: GithubManuscriptSource }, bytes: Uint8Array) {
-    const exists = await withWorkspace(projectId, actorId, { write: true }, async context => input.github
-      ? Boolean(await context.tx.draftWorkspace.findFirst({ where: { projectId: context.project.id, createdById: context.actorId, clientKey: input.clientKey }, select: { id: true } }))
-      : false);
+    const exists = await withWorkspace(projectId, actorId, { write: true }, async context => {
+      assertCanCreateManuscript(context);
+      return input.github
+        ? Boolean(await context.tx.draftWorkspace.findFirst({ where: { projectId: context.project.id, createdById: context.actorId, clientKey: input.clientKey }, select: { id: true } }))
+        : false;
+    });
     const archive = readSourceZip(bytes, input.mainFile);
     const verify = input.github && !exists ? await verifyGithubManuscriptSource(projectId, actorId, input.github) : undefined;
     const githubSources = new Map<string, GithubWritingSource>();
@@ -200,6 +218,7 @@ export const manuscriptService = {
     if (archive.files.reduce((sum, file) => sum + file.bytes.length, 0) > 20_000_000) throw AppError.badRequest("Imported manuscript exceeds 20 MB");
     const receipt = { ...input, archiveChecksum: hashBytes(bytes) };
     const result = await withWorkspace(projectId, actorId, { write: true }, async context => {
+      assertCanCreateManuscript(context);
       const prior = await context.tx.draftWorkspace.findFirst({ where: { projectId: context.project.id, createdById: context.actorId, clientKey: input.clientKey } });
       if (prior) {
         if (prior.deletedAt) throw AppError.conflict("This manuscript was deleted. Start a new import.");
@@ -278,9 +297,16 @@ export const manuscriptService = {
       ]);
       return rows.map(row => {
         const evaluated = governanceMap.get(row.id);
+        const canPurge = context.project.status !== "ARCHIVED" &&
+          evaluated?.governance.ownershipScope === "PERSONAL_DRAFT" &&
+          !evaluated.governance.hasReviewsOrSubmissions &&
+          !evaluated.governance.commentCount &&
+          !evaluated.governance.snapshotCount &&
+          (context.role === "OWNER" || row.createdById === context.actorId);
         return {
           ...draftDto(row, false),
           canDelete: false,
+          canPurge,
           governance: evaluated?.governance,
           collaborators: evaluated?.governance.contributors ?? [],
           latestFeedback: feedback.get(row.id) ?? null,
@@ -288,12 +314,71 @@ export const manuscriptService = {
       });
     });
   },
+  async purgeDeleted(projectId: string, actorId: string, id: string, expectedVersion: number, reason?: string) {
+    const result = await withWorkspace(projectId, actorId, { write: true }, async context => {
+      const row = await context.tx.draftWorkspace.findFirst({ where: { id, projectId: context.project.id, writingMode: "LATEX" } });
+      if (!row) throw AppError.notFound("Manuscript not found");
+      if (!row.deletedAt) throw AppError.conflict("Move this personal draft to trash before deleting it permanently.");
+      const evaluated = (await loadManuscriptGovernanceMap(context.tx, context.project, context.actorId, context.role, [row])).get(row.id);
+      const scope = evaluated?.governance.ownershipScope;
+      if (scope !== "PERSONAL_DRAFT" || evaluated?.governance.hasReviewsOrSubmissions || evaluated?.governance.commentCount) {
+        throw AppError.conflict("Collaborative or reviewed manuscripts cannot be permanently deleted.");
+      }
+      if (context.role !== "OWNER" && row.createdById !== context.actorId) {
+        throw AppError.forbidden("Only the draft creator or project owner can permanently delete this trashed draft.");
+      }
+      expected(row.version, expectedVersion);
+      const files = await context.tx.manuscriptFile.findMany({ where: { workspaceId: id }, select: { id: true } });
+      const [integrityRecord, integrityCase, contribution, aiAcceptance, sourceHistory] = await Promise.all([
+        context.tx.manuscriptIntegrityRecord.findFirst({ where: { projectId: context.project.id, workspaceId: id }, select: { id: true } }),
+        context.tx.researchIntegrityCase.findFirst({
+          where: { projectId: context.project.id, OR: [{ targetId: id }, { evidenceRefs: { array_contains: [{ id }] } }] },
+          select: { id: true },
+        }),
+        context.tx.projectContributionProposal.findFirst({
+          where: { projectId: context.project.id, evidenceRefs: { array_contains: [{ id }] } },
+          select: { id: true },
+        }),
+        context.tx.manuscriptAiAcceptance.findFirst({ where: { projectId: context.project.id, workspaceId: id }, select: { id: true } }),
+        context.tx.manuscriptUpdate.findFirst({ where: { fileId: { in: files.map(file => file.id) } }, select: { id: true } }),
+      ]);
+      if (evaluated?.governance.snapshotCount || integrityRecord || integrityCase || contribution || aiAcceptance || sourceHistory) {
+        throw AppError.conflict("This draft has saved history or linked research records and cannot be permanently deleted.");
+      }
+      await researchLedgerService.record({
+        tx: context.tx,
+        projectId: context.project.id,
+        actorId,
+        eventType: "MANUSCRIPT_PERMANENTLY_DELETED",
+        resourceKind: "MANUSCRIPT",
+        resourceId: id,
+        artifactVersion: String(row.version),
+        reason: reason ?? null,
+        visibility: "PROJECT_TEAM",
+        retentionClass: "RESEARCH_EVIDENCE",
+        metadata: {
+          manuscriptId: id,
+          title: row.name,
+          ownershipScope: scope,
+          deletedAt: row.deletedAt.toISOString(),
+        },
+      });
+      await workspaceEvent(context, "MANUSCRIPT_PURGED", "MANUSCRIPT", id, {
+        title: row.name,
+        ...(reason ? { reason } : {}),
+      });
+      await purgeTrashedManuscriptRecord(context.tx, context.project.id, id);
+      return { id };
+    });
+    notifyChange(projectId, id);
+    return result;
+  },
   async remove(projectId: string, actorId: string, id: string, expectedVersion: number, reason?: string) {
     const result = await withWorkspace(projectId, actorId, { write: true }, async context => {
       const row = await context.tx.draftWorkspace.findFirst({ where: { id, projectId: context.project.id, writingMode: "LATEX" } });
       if (!row) throw AppError.notFound("Manuscript not found");
       const evaluated = (await loadManuscriptGovernanceMap(context.tx, context.project, context.actorId, context.role, [row])).get(row.id);
-      const scope = evaluated?.governance.ownershipScope ?? "PERSONAL_DRAFT";
+      const scope = evaluated?.governance.ownershipScope;
       if (context.role !== "OWNER" && (row.createdById !== context.actorId || scope !== "PERSONAL_DRAFT")) {
         throw AppError.forbidden("Only the creator or project owner can delete an unshared personal draft");
       }
@@ -336,7 +421,7 @@ export const manuscriptService = {
       const row = await context.tx.draftWorkspace.findFirst({ where: { id, projectId: context.project.id, writingMode: "LATEX" } });
       if (!row) throw AppError.notFound("Manuscript not found");
       const evaluated = (await loadManuscriptGovernanceMap(context.tx, context.project, context.actorId, context.role, [row])).get(row.id);
-      const scope = evaluated?.governance.ownershipScope ?? "PERSONAL_DRAFT";
+      const scope = evaluated?.governance.ownershipScope;
       const authorized = scope === "PERSONAL_DRAFT" ? (context.role === "OWNER" || row.createdById === context.actorId) : context.role === "OWNER";
       if (!authorized) throw AppError.forbidden("You do not have permission to restore this manuscript");
       if (!row.deletedAt) {
@@ -373,7 +458,7 @@ export const manuscriptService = {
       const row = await context.tx.draftWorkspace.findFirst({ where: { id, projectId: context.project.id, writingMode: "LATEX", deletedAt: null } });
       if (!row) throw AppError.notFound("Manuscript not found");
       const evaluated = (await loadManuscriptGovernanceMap(context.tx, context.project, context.actorId, context.role, [row])).get(row.id);
-      const scope = evaluated?.governance.ownershipScope ?? "PERSONAL_DRAFT";
+      const scope = evaluated?.governance.ownershipScope;
       const authorized = scope === "PERSONAL_DRAFT" ? (context.role === "OWNER" || row.createdById === context.actorId) : context.role === "OWNER";
       if (!authorized) throw AppError.forbidden("Only the project owner can archive or unarchive shared manuscripts");
       if (Boolean(row.archivedAt) === archived) {
@@ -410,6 +495,7 @@ export const manuscriptService = {
   },
   async create(projectId: string, actorId: string, input: CreateManuscript) {
     const result = await withWorkspace(projectId, actorId, { write: true }, async context => {
+      assertCanCreateManuscript(context);
       const prior = await context.tx.draftWorkspace.findFirst({ where: { projectId: context.project.id, createdById: actorId, clientKey: input.clientKey } });
       if (prior) {
         if (prior.deletedAt) throw AppError.conflict("This manuscript was deleted. Start a new request.");
@@ -683,6 +769,7 @@ export const manuscriptService = {
   },
   async restore(projectId: string, actorId: string, id: string, snapshotId: string, input: { title: string; clientKey: string }) {
     const result = await withWorkspace(projectId, actorId, { write: true }, async context => {
+      assertCanCreateManuscript(context);
       await manuscript(context, id, true);
       const snapshot = await context.tx.manuscriptSnapshot.findFirst({ where: { id: snapshotId, workspaceId: id, projectId: context.project.id } });
       if (!snapshot) throw AppError.notFound("Snapshot not found");

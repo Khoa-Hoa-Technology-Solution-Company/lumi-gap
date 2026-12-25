@@ -26,7 +26,7 @@ export async function evaluateManuscriptExportIntegrity(
   actorId: string,
   pdfSha256: string | null = null,
 ): Promise<ManuscriptPdfExportIntegrity> {
-  const [project, activeMembers] = await Promise.all([
+  const [project, activeMembers, draftMeta] = await Promise.all([
     tx.project.findUnique({ where: { id: projectId }, select: { ownerId: true } }),
     typeof tx.projectMember?.findMany === "function"
       ? tx.projectMember.findMany({
@@ -34,12 +34,16 @@ export async function evaluateManuscriptExportIntegrity(
           select: { userId: true },
         })
       : Promise.resolve([]),
+    typeof tx.draftWorkspace?.findFirst === "function"
+      ? tx.draftWorkspace.findFirst({ where: { id: manuscriptId, projectId }, select: { documentType: true } })
+      : Promise.resolve(null),
   ]);
   const teamIds = new Set<string>(activeMembers.map(m => m.userId));
   if (project?.ownerId) teamIds.add(project.ownerId);
   const teamSize = Math.max(1, teamIds.size);
 
-  if (teamSize <= 1) {
+  const isInternalArtifact = draftMeta?.documentType === "PRESENTATION" || draftMeta?.documentType === "RESEARCH_PROPOSAL";
+  if (teamSize <= 1 || isInternalArtifact) {
     return {
       teamSize,
       requiresAuthorshipVerification: false,

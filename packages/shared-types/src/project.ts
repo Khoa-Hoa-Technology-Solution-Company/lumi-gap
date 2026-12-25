@@ -9,6 +9,7 @@ export type ProjectStatus = "PLANNING" | "ACTIVE" | "ON_HOLD" | "COMPLETED" | "A
 // Legacy visibility values remain readable during the client migration.
 export type ProjectVisibility = "PRIVATE" | "PUBLIC" | "INVITE_ONLY" | "PUBLIC_SUMMARY";
 export type ProjectExportPolicy = "ALL_MEMBERS" | "OWNER_ONLY";
+export type ProjectManuscriptCreationPolicy = "ALL_MEMBERS" | "OWNER_ONLY";
 export type ProjectAiDataPolicy = "ALLOW_PERSONAL_AI" | "PLATFORM_AI_ONLY" | "DISABLED";
 export type ProjectExternalLookupPolicy = "ALLOW_PUBLIC_INDEX" | "LOCAL_CORPUS_ONLY";
 export type ResearchApproach = "EXPLORATORY" | "LITERATURE_REVIEW" | "EMPIRICAL" | "UNDECIDED";
@@ -1080,6 +1081,7 @@ export interface IProject {
   status: ProjectStatus;
   visibility: ProjectVisibility;
   exportPolicy?: ProjectExportPolicy;
+  manuscriptCreationPolicy?: ProjectManuscriptCreationPolicy;
   aiDataPolicy?: ProjectAiDataPolicy;
   externalLookupPolicy?: ProjectExternalLookupPolicy;
   ownerId: string;
@@ -1150,6 +1152,7 @@ export interface UpdateProjectRequest {
   status?: ProjectStatus;
   visibility?: ProjectVisibility;
   exportPolicy?: ProjectExportPolicy;
+  manuscriptCreationPolicy?: ProjectManuscriptCreationPolicy;
   aiDataPolicy?: ProjectAiDataPolicy;
   externalLookupPolicy?: ProjectExternalLookupPolicy;
   publicSummary?: string;

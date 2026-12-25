@@ -21,6 +21,7 @@ model Project {
   status            String    @default("PLANNING") @db.VarChar(24)
   visibility        String    @default("PRIVATE") @db.VarChar(24)
   exportPolicy      String    @default("ALL_MEMBERS") @map("export_policy") @db.VarChar(24)
+  manuscriptCreationPolicy String @default("ALL_MEMBERS") @map("manuscript_creation_policy") @db.VarChar(24)
   aiDataPolicy      String    @default("ALLOW_PERSONAL_AI") @map("ai_data_policy") @db.VarChar(24)
   externalLookupPolicy String @default("ALLOW_PUBLIC_INDEX") @map("external_lookup_policy") @db.VarChar(24)
   mentorshipDiscovery String @default("CLOSED") @map("mentorship_discovery") @db.VarChar(24)

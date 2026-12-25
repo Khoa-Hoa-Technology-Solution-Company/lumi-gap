@@ -287,6 +287,7 @@ async function hydrate(row: Awaited<ReturnType<typeof resolveProject>>, viewerId
     status: row.status,
     visibility: row.visibility,
     exportPolicy: (row.exportPolicy as import("@trend/shared-types").ProjectExportPolicy),
+    manuscriptCreationPolicy: (row.manuscriptCreationPolicy as import("@trend/shared-types").ProjectManuscriptCreationPolicy),
     aiDataPolicy: (row.aiDataPolicy as import("@trend/shared-types").ProjectAiDataPolicy),
     externalLookupPolicy: (row.externalLookupPolicy as import("@trend/shared-types").ProjectExternalLookupPolicy),
     ownerId: resolvedOwner ? publicDatabaseId(resolvedOwner) : row.ownerId,
@@ -525,6 +526,7 @@ export class ProjectService {
         ...(data.inclusionCriteria !== undefined ? { inclusionCriteria: data.inclusionCriteria } : {}),
         ...(data.exclusionCriteria !== undefined ? { exclusionCriteria: data.exclusionCriteria } : {}),
         ...(data.exportPolicy !== undefined ? { exportPolicy: data.exportPolicy } : {}),
+        ...(data.manuscriptCreationPolicy !== undefined ? { manuscriptCreationPolicy: data.manuscriptCreationPolicy } : {}),
         ...(data.aiDataPolicy !== undefined ? { aiDataPolicy: data.aiDataPolicy } : {}),
         ...(data.externalLookupPolicy !== undefined ? { externalLookupPolicy: data.externalLookupPolicy } : {}),
         version: { increment: 1 },
@@ -540,10 +542,11 @@ export class ProjectService {
       }
       if (
         (data.exportPolicy !== undefined && next.exportPolicy !== project.exportPolicy) ||
+        (data.manuscriptCreationPolicy !== undefined && next.manuscriptCreationPolicy !== project.manuscriptCreationPolicy) ||
         (data.aiDataPolicy !== undefined && next.aiDataPolicy !== project.aiDataPolicy) ||
         (data.externalLookupPolicy !== undefined && next.externalLookupPolicy !== project.externalLookupPolicy)
       ) {
-        await researchLedgerService.record({ tx, projectId: next.id, actorId: actor.id, eventType: "PROJECT_SECURITY_POLICY_CHANGED", resourceKind: "PROJECT", resourceId: next.id, artifactVersion: next.version, visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { exportPolicy: next.exportPolicy, aiDataPolicy: next.aiDataPolicy, externalLookupPolicy: next.externalLookupPolicy, previousExportPolicy: project.exportPolicy, previousAiDataPolicy: project.aiDataPolicy, previousExternalLookupPolicy: project.externalLookupPolicy } });
+        await researchLedgerService.record({ tx, projectId: next.id, actorId: actor.id, eventType: "PROJECT_SECURITY_POLICY_CHANGED", resourceKind: "PROJECT", resourceId: next.id, artifactVersion: next.version, visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { exportPolicy: next.exportPolicy, manuscriptCreationPolicy: next.manuscriptCreationPolicy, previousManuscriptCreationPolicy: project.manuscriptCreationPolicy, aiDataPolicy: next.aiDataPolicy, externalLookupPolicy: next.externalLookupPolicy, previousExportPolicy: project.exportPolicy, previousAiDataPolicy: project.aiDataPolicy, previousExternalLookupPolicy: project.externalLookupPolicy } });
       }
       return next;
     });
