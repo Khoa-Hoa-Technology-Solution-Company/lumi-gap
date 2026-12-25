@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { creditRoleMetadata, creditRoles, inferContributionCategoryFromRoles, type ContributionCategoryKey, type CreditRole } from "@trend/shared-types";
-import { ArrowUpRight, Plus } from "lucide-react";
+import { ArrowUpRight, FileText, Plus, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/ui/user-avatar";
@@ -48,6 +48,7 @@ export function ContributionOverviewPanel({
 
   const query = useWorkspaceResource(projectId, "contribution-overview", () => contributionsApi.overview(projectId));
   const people = useMemo(() => query.data?.people ?? [], [query.data]);
+  const manuscriptAuthorships = useMemo(() => query.data?.manuscriptAuthorships ?? [], [query.data]);
 
   const stats = useMemo(() => {
     const distinctRoles = new Set<CreditRole>();
@@ -402,6 +403,136 @@ export function ContributionOverviewPanel({
             </p>
           )}
         </>
+      )}
+
+      {manuscriptAuthorships.length > 0 && (
+        <div className="space-y-3 border-t border-border/80 pt-5">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div className="space-y-0.5">
+              <h3 className="flex items-center gap-1.5 text-[15px] font-semibold tracking-tight text-foreground">
+                <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
+                <span>{isVi ? "Quyền tác giả & vai trò CRediT theo bản thảo" : "Manuscript authorship & CRediT"}</span>
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                {isVi
+                  ? "Thứ tự tác giả và vai trò CRediT đã khai báo trực tiếp trên từng bản thảo (độc lập với đóng góp công việc chung của dự án)."
+                  : "Declared author order and CRediT roles per manuscript (separate from project-wide work contributions)."}
+              </p>
+            </div>
+          </div>
+
+          <ul className="space-y-3">
+            {manuscriptAuthorships.map(item => {
+              const verified = item.status === "VERIFIED";
+              const disputed = item.status === "DISPUTED";
+              const confirmedCount = item.authors.filter(a => a.confirmed).length;
+              return (
+                <li
+                  key={item.checkId}
+                  className="rounded-lg border border-border bg-card p-4 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2.5">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <FileText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      <span className="truncate text-sm font-semibold text-foreground" title={item.manuscriptTitle}>
+                        {item.manuscriptTitle}
+                      </span>
+                      <span className="shrink-0 rounded border border-border bg-muted/50 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
+                        v{item.sourceVersion} · #{item.version}
+                      </span>
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                          verified
+                            ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                            : disputed
+                              ? "border-destructive/30 bg-destructive/10 text-destructive"
+                              : "border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            verified ? "bg-emerald-500" : disputed ? "bg-destructive" : "bg-amber-500"
+                          }`}
+                        />
+                        {verified
+                          ? (isVi ? "Đã xác nhận tác giả" : "Authorship verified")
+                          : disputed
+                            ? (isVi ? "Có phản hồi cần xử lý" : "Needs review")
+                            : (isVi
+                                ? `Chờ xác nhận (${confirmedCount}/${item.authors.length})`
+                                : `Pending (${confirmedCount}/${item.authors.length})`)}
+                      </span>
+                    </div>
+
+                    <Link
+                      to={`/projects/${encodeURIComponent(projectId)}/manuscripts/${encodeURIComponent(item.manuscriptId)}/integrity?snapshot=${encodeURIComponent(item.snapshotId)}&panel=authors`}
+                      className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline underline-offset-2"
+                    >
+                      <span>{isVi ? "Xem bản khai báo" : "View declaration"}</span>
+                      <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  </div>
+
+                  <ol className="divide-y divide-border/60">
+                    {item.authors.map(author => (
+                      <li
+                        key={author.userId}
+                        className="flex flex-col gap-2 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className="w-4 shrink-0 text-xs font-semibold text-muted-foreground tabular-nums">
+                            {author.order}.
+                          </span>
+                          <UserAvatar
+                            src={author.avatarUrl}
+                            name={author.name}
+                            className="h-7 w-7 rounded-full border-primary/15 bg-primary/[0.08] text-[11px] text-primary"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="truncate text-sm font-medium text-foreground">{author.name}</span>
+                              {author.corresponding && (
+                                <span className="rounded border border-primary/25 bg-primary/[0.08] px-1.5 py-0.5 text-[10.5px] font-medium text-primary">
+                                  {isVi ? "Tác giả liên hệ" : "Corresponding"}
+                                </span>
+                              )}
+                            </div>
+                            <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                              <span
+                                aria-hidden="true"
+                                className={`h-1.5 w-1.5 rounded-full ${author.confirmed ? "bg-emerald-500" : "bg-amber-500"}`}
+                              />
+                              {author.confirmed
+                                ? (isVi ? "Đã xác nhận" : "Confirmed")
+                                : (isVi ? "Chờ xác nhận" : "Pending confirmation")}
+                            </span>
+                          </div>
+                        </div>
+
+                        <ul className="flex flex-wrap gap-1.5 pl-6 sm:justify-end sm:pl-0">
+                          {author.creditRoles.map(role => {
+                            const metadata = creditRoleMetadata[role];
+                            const label = isVi ? metadata.nameVi : metadata.name;
+                            return (
+                              <li
+                                key={role}
+                                title={`${label} (${metadata.name})`}
+                                className={`inline-flex items-center rounded-[4px] border px-2 py-0.5 text-[11.5px] font-medium ${roleChipTone(role, author.confirmed)}`}
+                              >
+                                {label}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </li>
+                    ))}
+                  </ol>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
     </section>
   );

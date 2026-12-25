@@ -6,7 +6,8 @@ import { isDeepStrictEqual } from "node:util";
 import { zipSync, strToU8 } from "fflate";
 import { manuscriptEvents } from "./manuscript-events.js";
 import { assertCanExportProjectSource, researchLedgerService } from "../audit/research-ledger.service.js";
-import { assertVerifiedAttributionForPublish } from "./manuscript-attribution.service.js";
+import { assertVerifiedAttributionForPublish, manuscriptAttributionService } from "./manuscript-attribution.service.js";
+import { applyAttributionToLatexSource } from "./manuscript-author-reconciliation.js";
 import { loadManuscriptGovernanceMap } from "./manuscript-governance.js";
 import { assertIntegrityForSubmission, checkIndependentReviewIntegrity } from "./manuscript-integrity.service.js";
 import { evaluateManuscriptExportIntegrity, notifyUnverifiedSourceExport, stampUnverifiedDraftPdf } from "./manuscript-export-integrity.js";
@@ -19,8 +20,8 @@ import { withWorkspace, jsonSnapshot, workspacePeople, workspacePerson, workspac
 import { lockProjectAccounts, assertActiveProjectAccount } from "../projects/project-transaction.js";
 import { assertReviewerInTransaction } from "../reviews/peer-review-access.js";
 import { readableReviewAssignments } from "../reviews/mentor-review-access.js";
-import { notificationService } from "../notifications/notification.service.js";
 import { notificationText } from "../notifications/notification-messages.js";
+import { notificationService } from "../notifications/notification.service.js";
 import { hashBytes, sourceState, sourceDocument, sourceText, validateDocument, manuscriptPath, manuscriptTemplate, citationKey, bibtexEntry, MAX_CRDT_BYTES } from "./manuscript-source.js";
 import { analyzePaperCitationInManuscript } from "./manuscript-citation-usage.js";
 import { evaluateProjectPaperCitationPolicy } from "./manuscript-citation-policy.js";
@@ -881,6 +882,134 @@ export const manuscriptService = {
     });
     manuscriptEvents.emit("source", { projectId, manuscriptId: id, ...result });
     notifyChange(projectId, id); return result;
+  },
+  async applyAttributionLatex(
+    projectId: string,
+    actorId: string,
+    id: string,
+    input: {
+      authorNames: string[];
+      acknowledgements?: Array<{ name: string; contributionSummary: string }>;
+      declaration?: import("@trend/shared-types").SaveManuscriptAttributionInput;
+    },
+  ) {
+    const updated = await withWorkspace(projectId, actorId, { write: true }, async context => {
+      if (context.project.ownerId !== context.actorId) {
+        throw AppError.forbidden("Only the project owner can apply authors and acknowledgments into LaTeX.");
+      }
+      const draft = await manuscript(context, id, true);
+      let row = draft.mainFileId
+        ? await context.tx.manuscriptFile.findFirst({ where: { id: draft.mainFileId, workspaceId: id, deletedAt: null, kind: "TEXT" } })
+        : null;
+      if (!row) {
+        row = await context.tx.manuscriptFile.findFirst({
+          where: { workspaceId: id, deletedAt: null, kind: "TEXT", path: { endsWith: ".tex" } },
+          orderBy: { path: "asc" },
+        });
+      }
+      if (!row) throw AppError.notFound("Main LaTeX file not found");
+
+      const doc = sourceDocument(row.crdtState);
+      const text = doc.getText("source");
+      const existing = text.toString();
+      try {
+        const applied = applyAttributionToLatexSource(existing, {
+          authorNames: input.authorNames,
+          acknowledgements: input.acknowledgements,
+        });
+        let changedFile = false;
+        if (applied.content !== existing) {
+          text.delete(0, text.length);
+          text.insert(0, applied.content);
+          const state = validateDocument(doc);
+          const sizeBytes = Buffer.byteLength(text.toString(), "utf8");
+          await enforceQuota(context.tx, id, 0, sizeBytes - row.sizeBytes);
+          row = await context.tx.manuscriptFile.update({
+            where: { id: row.id },
+            data: { crdtState: state, checksum: hashBytes(state), sizeBytes, sequence: { increment: 1 }, version: { increment: 1 } },
+          });
+          await changed(context.tx, id);
+          await context.tx.manuscriptUpdate.create({
+            data: {
+              fileId: row.id,
+              actorId: context.actorId,
+              clientSessionId: crypto.randomUUID(),
+              clientSequence: 1,
+              serverSequence: row.sequence,
+              update: state,
+              checksum: hashBytes(state),
+            },
+          });
+          changedFile = true;
+        }
+        return {
+          fileId: row.id,
+          mainFilePath: row.path,
+          update: row.crdtState ? Buffer.from(row.crdtState).toString("base64") : "",
+          sequence: row.sequence,
+          fileVersion: row.version,
+          changedFile,
+          updatedAuthors: applied.updatedAuthors,
+          updatedAcknowledgements: applied.updatedAcknowledgements,
+          engine: (draft.compilerEngine || "pdflatex") as ManuscriptEngine,
+          texLiveVersion: (draft.compilerRelease === "2025" ? "2025" : "2022") as import("@trend/shared-types").ManuscriptTexLive,
+        };
+      } finally {
+        doc.destroy();
+      }
+    });
+
+    if (updated.changedFile) {
+      manuscriptEvents.emit("source", {
+        projectId,
+        manuscriptId: id,
+        fileId: updated.fileId,
+        update: updated.update,
+        sequence: updated.sequence,
+        fileVersion: updated.fileVersion,
+      });
+      notifyChange(projectId, id);
+    }
+
+    const snap = await this.snapshot(projectId, actorId, id, {
+      label: updated.updatedAcknowledgements ? "Updated authors & acknowledgments" : "Updated authors",
+      clientKey: crypto.randomUUID(),
+      minimumSequences: { [updated.fileId]: updated.sequence },
+      reuseUnchanged: true,
+    });
+
+    // Save the attribution declaration onto the newly created snapshot if provided
+    let declarationSaved = false;
+    if (input.declaration && input.declaration.proposedAuthors.length > 0) {
+      const currentCheck = await manuscriptAttributionService.getAttributionCheck(projectId, actorId, id, snap.id);
+      if (currentCheck.version === 0) {
+        await manuscriptAttributionService.saveAttributionCheck(projectId, actorId, id, snap.id, {
+          ...input.declaration,
+          expectedVersion: 0,
+          confirmOwnAttribution: false,
+        });
+        declarationSaved = true;
+      }
+    }
+
+    // Best-effort compile so the new snapshot immediately gets a fresh PDF with the updated \author{...}
+    let compileQueued = false;
+    try {
+      await this.compile(projectId, actorId, id, snap.id, updated.engine, updated.texLiveVersion);
+      compileQueued = true;
+    } catch {
+      // Non-fatal if compiler service is unavailable
+    }
+
+    return {
+      snapshotId: snap.id,
+      sourceVersion: snap.sourceVersion,
+      mainFilePath: updated.mainFilePath,
+      updatedAuthors: updated.updatedAuthors,
+      updatedAcknowledgements: updated.updatedAcknowledgements,
+      declarationSaved,
+      compileQueued,
+    };
   },
   async mentors(projectId: string, actorId: string, id: string) {
     return withWorkspace(projectId, actorId, {}, async context => {

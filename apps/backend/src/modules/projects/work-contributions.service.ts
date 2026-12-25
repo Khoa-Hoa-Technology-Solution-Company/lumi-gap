@@ -420,7 +420,132 @@ export const workContributionsService = {
         }
         if (context.role && Array.isArray(row.evidenceRefs)) for (const ref of row.evidenceRefs as unknown as ContributionArtifactLink[]) artifacts.add(`${ref.kind}:${ref.id}`);
       }
-      return { people: [...result.values()].sort((a,b) => a.name.localeCompare(b.name)), distinctArtifactCount: artifacts.size };
+
+      // Surface manuscript-level authorship & CRediT declarations alongside project-level CRediT overview
+      const manuscriptAuthorships: NonNullable<ContributionOverview["manuscriptAuthorships"]> = [];
+      if (
+        context.role &&
+        typeof context.tx.draftWorkspace?.findMany === "function" &&
+        typeof context.tx.manuscriptAttributionCheck?.findMany === "function"
+      ) {
+        const manuscripts = await context.tx.draftWorkspace.findMany({
+          where: { projectId: context.project.id, writingMode: "LATEX", deletedAt: null },
+          select: { id: true, name: true },
+          orderBy: { updatedAt: "desc" },
+        });
+        if (manuscripts.length > 0) {
+          const checks = await context.tx.manuscriptAttributionCheck.findMany({
+            where: {
+              projectId: context.project.id,
+              workspaceId: { in: manuscripts.map(m => m.id) },
+              status: { not: "SUPERSEDED" },
+            },
+            orderBy: [{ createdAt: "desc" }, { version: "desc" }],
+            select: {
+              id: true,
+              workspaceId: true,
+              snapshotId: true,
+              version: true,
+              status: true,
+              proposedAuthors: true,
+              verifiedAt: true,
+            },
+          });
+          // Show the latest declaration, including any pending amendment or dispute.
+          const bestByManuscript = new Map<string, typeof checks[number]>();
+          for (const chk of checks) {
+            if (!bestByManuscript.has(chk.workspaceId)) {
+              bestByManuscript.set(chk.workspaceId, chk);
+            }
+          }
+          const chosenChecks = [...bestByManuscript.values()];
+          if (chosenChecks.length > 0) {
+            const [snapshots, decisions] = await Promise.all([
+              context.tx.manuscriptSnapshot.findMany({
+                where: { id: { in: chosenChecks.map(c => c.snapshotId) } },
+                select: { id: true, sourceVersion: true },
+              }),
+              context.tx.manuscriptAttributionDecision.findMany({
+                where: { checkId: { in: chosenChecks.map(c => c.id) } },
+                orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+                select: { checkId: true, userId: true, decision: true },
+              }),
+            ]);
+            const snapVersionMap = new Map(snapshots.map(s => [s.id, s.sourceVersion]));
+            const manuscriptTitleMap = new Map(manuscripts.map(m => [m.id, m.name]));
+            const decisionByCheckUser = new Map<string, string>();
+            for (const dec of decisions) {
+              decisionByCheckUser.set(`${dec.checkId}:${dec.userId}`, dec.decision);
+            }
+
+            type RawAuthor = {
+              userId?: string;
+              order?: number;
+              displayName?: string;
+              corresponding?: boolean;
+              creditRoles?: string[];
+            };
+            const allAuthorIds: string[] = [];
+            for (const chk of chosenChecks) {
+              const rawList = Array.isArray(chk.proposedAuthors) ? (chk.proposedAuthors as RawAuthor[]) : [];
+              for (const a of rawList) if (a?.userId) allAuthorIds.push(a.userId);
+            }
+            const authorPeople = allAuthorIds.length
+              ? await workspacePeople(context.tx, allAuthorIds, context.actorId)
+              : new Map();
+
+            for (const chk of chosenChecks) {
+              const rawList = Array.isArray(chk.proposedAuthors) ? (chk.proposedAuthors as RawAuthor[]) : [];
+              const authors = rawList
+                .filter((a): a is RawAuthor & { userId: string } => Boolean(a?.userId))
+                .sort((a, b) => (a.order ?? 999) - (b.order ?? 999))
+                .map((a, idx) => {
+                  const person = workspacePerson(authorPeople, a.userId);
+                  const roles = Array.isArray(a.creditRoles)
+                    ? creditRoles.filter(role => a.creditRoles!.includes(role))
+                    : [];
+                  return {
+                    userId: a.userId,
+                    name: a.displayName?.trim() || person.name,
+                    ...(person.avatarUrl ? { avatarUrl: person.avatarUrl } : {}),
+                    order: a.order || idx + 1,
+                    corresponding: a.corresponding === true,
+                    creditRoles: roles,
+                    confirmed: decisionByCheckUser.get(`${chk.id}:${a.userId}`) === "CONFIRM",
+                  };
+                });
+
+              if (!authors.length) continue;
+              if (!context.role && !authors.some(a => a.userId === context.actorId)) continue;
+
+              const status: "PENDING_CONFIRMATION" | "DISPUTED" | "VERIFIED" =
+                chk.status === "VERIFIED"
+                  ? "VERIFIED"
+                  : chk.status === "DISPUTED"
+                    ? "DISPUTED"
+                    : "PENDING_CONFIRMATION";
+              manuscriptAuthorships.push({
+                manuscriptId: chk.workspaceId,
+                manuscriptTitle: manuscriptTitleMap.get(chk.workspaceId) ?? "Manuscript",
+                snapshotId: chk.snapshotId,
+                sourceVersion: snapVersionMap.get(chk.snapshotId) ?? 1,
+                checkId: chk.id,
+                version: chk.version,
+                status,
+                readyForInternalSubmission: status === "VERIFIED",
+                verifiedAt: chk.verifiedAt?.toISOString() ?? null,
+                authors,
+              });
+            }
+          }
+        }
+      }
+
+      return {
+        people: [...result.values()].sort((a, b) => a.name.localeCompare(b.name)),
+        distinctArtifactCount: artifacts.size,
+        manuscriptAuthorships,
+      };
     });
   },
   async people(projectId: string, actorId: string) {
@@ -524,7 +649,6 @@ export const workContributionsService = {
         if (previous.proposedById !== context.actorId) throw AppError.forbidden("Only the record creator can submit a correction");
         if (previous.source === "LEGACY") throw AppError.conflict("Legacy academic claims are read-only here");
         expectWorkspaceVersion(previous.version, input.expectedVersion!);
-        if (previous.status === "SUBMITTED") throw AppError.conflict("Resolve the submitted record before creating a correction");
       }
       await validateWork(context, input);
       if (previous && id) {

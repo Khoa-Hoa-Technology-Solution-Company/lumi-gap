@@ -712,6 +712,14 @@ const CATALOG = {
     title: { en: "Review manuscript attribution", vi: "Xem lại ghi nhận tác giả của bản thảo" },
     message: { en: "A saved manuscript version needs your individual attribution review.", vi: "Một phiên bản bản thảo đã lưu cần bạn xem lại phần ghi nhận của mình." },
   },
+  "manuscript.attribution_amended": {
+    title: { en: "Manuscript attribution amended (#{version})", vi: "Đã cập nhật khai báo tác giả (#{version})" },
+    message: { en: "Please review and confirm the updated declaration. The reason is available in the project.", vi: "Vui lòng xem lại và xác nhận khai báo đã cập nhật. Lý do được ghi trong dự án." },
+  },
+  "manuscript.attribution_unlisted": {
+    title: { en: "Review the manuscript authorship declaration", vi: "Xem khai báo tác giả của bản thảo" },
+    message: { en: "You are not listed in this declaration. Ask for clarification if a contribution is missing.", vi: "Bạn chưa có tên trong khai báo này. Hãy yêu cầu làm rõ nếu có đóng góp bị bỏ sót." },
+  },
   "manuscript.attribution_response": {
     title: { en: "Manuscript attribution updated", vi: "Ghi nhận tác giả đã được cập nhật" },
     message: { en: "A participant responded to the saved attribution declaration.", vi: "Một người tham gia đã phản hồi bản khai ghi nhận tác giả." },

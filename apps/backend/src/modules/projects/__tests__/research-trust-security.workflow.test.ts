@@ -661,11 +661,12 @@ describe.sequential("Research Contribution, Integrity & Security Workflow — Al
       description: "",
       clientKey: crypto.randomUUID(),
     });
-    const snap = await manuscriptService.snapshot(cleanProject.id, ownerId, ms.id, {
-      label: "Clean Snapshot",
-      clientKey: crypto.randomUUID(),
-      minimumSequences: {},
+    // Save the same final byline in LaTeX and in the attribution declaration.
+    const applied = await manuscriptService.applyAttributionLatex(cleanProject.id, ownerId, ms.id, {
+      authorNames: ["Research owner", "Research coauthor"],
     });
+    expect(applied.updatedAuthors).toBe(true);
+    const snap = { id: applied.snapshotId };
 
     // Save declaration
     const saved = await manuscriptAttributionService.saveAttributionCheck(cleanProject.id, ownerId, ms.id, snap.id, {

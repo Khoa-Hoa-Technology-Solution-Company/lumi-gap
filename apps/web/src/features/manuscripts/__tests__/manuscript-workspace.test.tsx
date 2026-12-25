@@ -682,17 +682,16 @@ it("disables source export and file downloads with an owner-only explanation whe
   // Fallback Export source button in PDF panel is hidden when member cannot export source
   expect(host.querySelector(".writing-preview")?.textContent).not.toContain("Export source");
 
-  // More menu disables Export source & Download file with Owner only label
+  // More menu disables Export source with Owner only label and does not expose single-file source download
   await act(async () => {
     button(host, "Manuscript actions").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
   });
   const items = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
   const exportItem = items.find(item => item.textContent?.includes("Export source"))!;
-  const downloadFileItem = items.find(item => item.textContent?.includes("Download file"))!;
+  const downloadFileItem = items.find(item => item.textContent?.includes("Download file"));
   expect(exportItem.getAttribute("aria-disabled")).toBe("true");
   expect(exportItem.textContent).toContain("Owner only");
-  expect(downloadFileItem.getAttribute("aria-disabled")).toBe("true");
-  expect(downloadFileItem.textContent).toContain("Owner only");
+  expect(downloadFileItem).toBeUndefined();
 
   // Image asset view disables Download image and explains the security setting
   await act(async () => host.querySelector<HTMLButtonElement>('.writing-file[title="figures/plot.png"]')!.click());

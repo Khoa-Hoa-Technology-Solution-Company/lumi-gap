@@ -111,6 +111,28 @@ describe("manuscript-export-integrity", () => {
       expect(result.blockingReason).toBe("No attribution check saved for this snapshot.");
     });
 
+    it("keeps a disputed snapshot unverified even if another snapshot shares its source", async () => {
+      const tx = {
+        project: { findUnique: vi.fn().mockResolvedValue({ ownerId: "u-owner" }) },
+        projectMember: { findMany: vi.fn().mockResolvedValue([{ userId: "u-owner" }, { userId: "u-2" }]) },
+        manuscriptSnapshot: {
+          findUnique: vi.fn().mockResolvedValue({ checksum: "same-source" }),
+          findMany: vi.fn().mockResolvedValue([{ id: "older-verified-snapshot" }]),
+        },
+      };
+      mockReadManuscriptAttribution.mockImplementation(async (_tx, _projectId, _manuscriptId, snapshotId) =>
+        snapshotId === "disputed-snapshot"
+          ? { checkId: "disputed-check", readyForInternalSubmission: false, blockingReasons: ["Open dispute"] }
+          : { checkId: "previous-check", readyForInternalSubmission: true, blockingReasons: [] },
+      );
+
+      const result = await evaluateManuscriptExportIntegrity(tx as never, "p1", "m1", "disputed-snapshot", 3, "u-owner");
+
+      expect(result).toMatchObject({ snapshotId: "disputed-snapshot", authorshipVerified: false, blockingReason: "Open dispute" });
+      expect(mockReadManuscriptAttribution).toHaveBeenCalledTimes(1);
+      expect(tx.manuscriptSnapshot.findMany).not.toHaveBeenCalled();
+    });
+
     it("marks multi-member projects as verified when attribution check is ready", async () => {
       const tx = {
         project: { findUnique: vi.fn().mockResolvedValue({ ownerId: "u-owner" }) },
