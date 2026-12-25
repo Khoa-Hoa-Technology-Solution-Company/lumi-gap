@@ -130,7 +130,7 @@ Architecture remains strictly **Global Navigation Rail | Project Navigation | Ma
 
 ### 9.1. Project Overview (`wide`, `max-width: 1360px` centered)
 - Flat header on canvas (`24px` title + compact inline properties row: status dot+label, visibility, updated time, stage selector, primary CTA) — **no rounded-2xl hero card**, no duplicate `researchField` pill, no rainbow pastel icon tiles.
-- Project title, research stages strip, main column, and secondary properties column align cleanly to the same centered `wide` content frame (`max-width: 1360px`).
+- Project title, main column, and secondary properties column align cleanly to the same centered `wide` content frame (`max-width: 1360px`).
 - **Container-responsive 2-column grid (`.pw-overview-grid`):**
   - When container width `>= 920px`: `grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 24px;` (main column flexes naturally; secondary column stays `280px–340px`).
   - Below `920px`: stacks cleanly to single column (`1fr`) so Quick Chat dock or tablet panes never crush the reading or properties columns.

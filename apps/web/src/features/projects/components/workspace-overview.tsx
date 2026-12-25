@@ -41,7 +41,7 @@ import { contributionsApi } from "../api/contributions.api";
 import { useWorkspaceCommand, useWorkspaceOverview } from "../hooks/use-workspace";
 import { ProjectTrendEvidence } from "@/features/trends/components/project-trend-evidence";
 import { approachLabels, formatRelativeActivity, projectSectionHref, stageLabels, taskLabels, WorkspaceDate, WorkspaceError, WorkspaceLoading } from "./workspace-common";
-import { LiteratureScreeningFunnel, ResearchStagePipeline } from "./workspace-overview-widgets";
+import { LiteratureScreeningFunnel } from "./workspace-overview-widgets";
 import { ResearchProgressUpdateDialog } from "./research-progress-update-dialog";
 
 export function WorkspaceStageSelector({ projectId }: { projectId: string }) {
@@ -348,8 +348,6 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
             </div>
             <ResearchProgressUpdateDialog projectId={id} open={progressDialogOpen} onOpenChange={setProgressDialogOpen} />
           </div>
-
-          <ResearchStagePipeline stage={data.project.researchStage} />
         </div>
 
         {/* Container-aware 2-column grid (main flexible + 280–340px secondary column, 24–28px gap) */}

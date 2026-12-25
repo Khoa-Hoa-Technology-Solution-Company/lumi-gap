@@ -1,82 +1,8 @@
 import { Link } from "react-router-dom";
-import type { ResearchStage } from "@trend/shared-types";
-import { ArrowUpRight, Info, Layers } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from "recharts";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useI18n } from "@/i18n";
-import { projectSectionHref, stageLabels } from "./workspace-common";
-
-const orderedStages = Object.keys(stageLabels) as ResearchStage[];
-
-/**
- * Shows the team's current research focus.
- * Does NOT infer completion of earlier stages from array order.
- */
-export function ResearchStagePipeline({ stage }: { stage: ResearchStage | null }) {
-  const { t } = useI18n();
-
-  return (
-    <div className="mt-5 pt-4 border-t border-border/60" data-no-i18n>
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <div className="inline-flex items-center gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground inline-flex items-center gap-1.5">
-            <Layers className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-            {t("Research stage")}
-          </span>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label={t("About research stage")}
-                className="h-5 w-5 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-              >
-                <Info className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent className="max-w-xs leading-relaxed">
-              {t("Research stage reflects the team's current focus, not overall completion of the research.")}
-            </TooltipContent>
-          </Tooltip>
-        </div>
-
-      </div>
-
-      <ol
-        className="pw-overview-stages grid gap-1.5"
-        aria-label={t("Research stage")}
-      >
-        {orderedStages.map((key, index) => {
-          const isActive = key === stage;
-          const label = t(stageLabels[key]);
-          const baseClass = `group flex h-full items-start gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors min-h-[42px] ${
-            isActive
-              ? "border-primary/50 bg-primary/[0.07] text-foreground font-semibold"
-              : "border-border/80 bg-[hsl(var(--surface-2)/0.55)] text-muted-foreground font-medium"
-          }`;
-          const indicator = (
-            <span
-              className={`mt-0.5 h-5 w-5 rounded-md flex items-center justify-center text-[11px] font-semibold shrink-0 tabular-nums ${
-                isActive
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted text-muted-foreground"
-              }`}
-              aria-hidden="true"
-            >
-              {index + 1}
-            </span>
-          );
-
-          return (
-            <li key={key} aria-current={isActive ? "step" : undefined} className={`${baseClass} min-w-0`}>
-              {indicator}
-              <span className="min-w-0 leading-snug [overflow-wrap:anywhere]">{label}</span>
-            </li>
-          );
-        })}
-      </ol>
-    </div>
-  );
-}
+import { projectSectionHref } from "./workspace-common";
 
 /** Stacked Recharts visualization summarizing literature screening progress across library items. */
 export function LiteratureScreeningFunnel({

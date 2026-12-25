@@ -162,37 +162,22 @@ describe("WorkspaceOverviewPanel — Targeted 7 Refinements", () => {
     expect(createdTime?.textContent).toMatch(/\d{2}:\d{2}/);
   });
 
-  it("Case 1 & 2: highlights only the active stage without marking prior stages completed, and allows switching back", async () => {
+  it("shows one stage selector without a numbered workflow and lets a manager switch stages", async () => {
     await renderPanel();
 
-    // No "Bước 7/7" or inferred green completion styling on earlier stages
-    expect(container.textContent).not.toContain("Bước 7/7");
-    expect(container.textContent).toContain("Giai đoạn nghiên cứu");
+    const selectors = container.querySelectorAll<HTMLSelectElement>('select[aria-label="Giai đoạn nghiên cứu"]');
+    expect(selectors).toHaveLength(1);
+    expect(selectors[0]!.value).toBe("REVIEW");
+    expect(container.querySelector('ol[aria-label="Giai đoạn nghiên cứu"]')).toBeNull();
 
-    const stageList = container.querySelector('ol[aria-label="Giai đoạn nghiên cứu"]');
-    expect(stageList).not.toBeNull();
-    const stages = [...stageList!.querySelectorAll("li")];
-    expect(stages).toHaveLength(7);
-    expect(stageList!.querySelectorAll("button")).toHaveLength(0);
-
-    // Only REVIEW (index 6) is active; earlier 6 stages have neutral styling (no emerald / no check icon)
-    expect(stages[6]!.getAttribute("aria-current")).toBe("step");
-    for (let i = 0; i < 6; i++) {
-      expect(stages[i]!.getAttribute("aria-current")).toBeNull();
-      expect(stages[i]!.className).not.toContain("emerald");
-      expect(stages[i]!.querySelector("svg")).toBeNull();
-    }
-
-    // Moving back to an earlier stage (DISCOVERY) calls stage mutation with expectedVersion
     await act(async () => {
-      const selector = container.querySelector<HTMLSelectElement>('select[aria-label="Giai đoạn nghiên cứu"]')!;
-      selector.value = "DISCOVERY";
-      selector.dispatchEvent(new Event("change", { bubbles: true }));
+      selectors[0]!.value = "DISCOVERY";
+      selectors[0]!.dispatchEvent(new Event("change", { bubbles: true }));
     });
     expect(mocks.stage).toHaveBeenCalledWith("proj-1", { stage: "DISCOVERY", expectedVersion: 3 });
   });
 
-  it("Case 3 & 11: renders unset stage honestly and disables stage editing for non-managers", async () => {
+  it("shows an unset stage without editing controls for members who cannot manage the project", async () => {
     mocks.overview.mockResolvedValue({
       ...baseOverview,
       project: { ...baseOverview.project, researchStage: null },
@@ -200,10 +185,9 @@ describe("WorkspaceOverviewPanel — Targeted 7 Refinements", () => {
     });
     await renderPanel();
 
-    expect(container.textContent).toContain("Chưa xác định");
-    const stageList = container.querySelector('ol[aria-label="Giai đoạn nghiên cứu"]')!;
-    expect(stageList.querySelectorAll("button")).toHaveLength(0);
-    expect(stageList.querySelector('[aria-current="step"]')).toBeNull();
+    expect(container.querySelector(".coord-stage-inline")?.textContent).toContain("Chưa xác định");
+    expect(container.querySelector('select[aria-label="Giai đoạn nghiên cứu"]')).toBeNull();
+    expect(container.querySelector('ol[aria-label="Giai đoạn nghiên cứu"]')).toBeNull();
   });
 
   it("Case 4, 8 & 9: shows screening funnel, real research question without claiming primary, and numbered objectives without green checks", async () => {
