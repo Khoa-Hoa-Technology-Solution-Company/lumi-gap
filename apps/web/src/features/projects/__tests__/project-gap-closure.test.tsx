@@ -23,6 +23,8 @@ vi.mock("../components/research-gap-evaluation", () => ({ ResearchGapEvaluation:
 it.each([true, false])("opens existing closure flow on demand and respects canContribute=%s", async canContribute => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.clearAllMocks();
+  // Keep lazy module loading time out of the assertion about when the query starts.
+  await import("@/features/gap-closure/components/gap-closure-panel");
   const gap = {
     id: "gap-1", title: "Research candidate", topic: "Evidence synthesis", description: "Claim", rationale: "Rationale",
     suggestedResearchQuestion: "What evidence addresses the research question?",
@@ -55,11 +57,11 @@ it.each([true, false])("opens existing closure flow on demand and respects canCo
       expect(draft).toBeUndefined();
     }
 
-    await act(async () => {
-      const details = closureEntry()!.closest("details")!;
-      details.open = true;
-      details.dispatchEvent(new Event("toggle", { bubbles: true }));
-    });
+    const summary = closureEntry()!;
+    const details = summary.closest("details")!;
+    expect(details.open).toBe(false);
+    await act(async () => summary.click());
+    expect(details.open).toBe(true);
     await vi.waitFor(() => expect(mocks.listChecks).toHaveBeenCalledWith(gap.id));
     await vi.waitFor(() => expect(Boolean(dialog.querySelector("form"))).toBe(canContribute));
     expect(mocks.startCheck).not.toHaveBeenCalled();
