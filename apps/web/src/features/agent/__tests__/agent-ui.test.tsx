@@ -11,10 +11,13 @@ import { useAgentMascotStore } from "../hooks/use-agent-mascot";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const now = Date.now();
+// Session groups use local calendar days. Test just after midnight with real
+// async timers so the query and Radix interactions can still settle normally.
+const fixtureNow = new Date(2026, 11, 25, 0, 30);
+const now = fixtureNow.getTime();
 const sampleConversations: AgentConversation[] = [
   { id: "c-today", title: "Vietnamese RAG papers", lastMessageAt: new Date(now - 5 * 60_000).toISOString(), createdAt: new Date(now - 10 * 60_000).toISOString() },
-  { id: "c-yesterday", title: "Federated learning gaps", lastMessageAt: new Date(now - 26 * 3_600_000).toISOString(), createdAt: new Date(now - 28 * 3_600_000).toISOString() },
+  { id: "c-yesterday", title: "Federated learning gaps", lastMessageAt: new Date(2026, 11, 24, 23, 45).toISOString(), createdAt: new Date(2026, 11, 24, 23, 30).toISOString() },
   { id: "c-old", title: "Transformer scaling laws", lastMessageAt: new Date(now - 15 * 86_400_000).toISOString(), createdAt: new Date(now - 15 * 86_400_000).toISOString() },
   { id: "c-old-2", title: "Graph neural networks review", lastMessageAt: new Date(now - 20 * 86_400_000).toISOString(), createdAt: new Date(now - 20 * 86_400_000).toISOString() },
 ];
@@ -86,6 +89,8 @@ async function renderWithProviders(ui: React.ReactNode, initialPath = "/trends")
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(fixtureNow);
   window.localStorage.clear();
   useAgentMascotStore.setState({ animated: true });
   apiMocks.conversations.mockResolvedValue(sampleConversations);
@@ -109,6 +114,7 @@ afterEach(async () => {
   root = undefined;
   container?.remove();
   vi.clearAllMocks();
+  vi.useRealTimers();
 });
 
 describe("LumiGap Agent redesigned UI", () => {
