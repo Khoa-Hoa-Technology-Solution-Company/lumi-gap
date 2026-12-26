@@ -132,7 +132,10 @@ export function AdminProfilesPage() {
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
                         <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-blue-50 text-blue-600 text-xs font-bold dark:bg-blue-950/40 dark:text-blue-400">
-                          <AvatarImage src={"avatarUrl" in user && typeof user.avatarUrl === "string" ? user.avatarUrl : undefined} fallback={getUserInitials(user.fullName)} />
+                          <AvatarImage
+                            src={"avatarUrl" in user && typeof user.avatarUrl === "string" ? user.avatarUrl : undefined}
+                            fallback={getUserInitials(user.fullName)}
+                          />
                         </div>
                         <div>
                           <p className="font-bold text-slate-900 dark:text-white">{user.fullName}</p>

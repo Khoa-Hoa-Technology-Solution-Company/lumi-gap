@@ -57,6 +57,7 @@ export interface ManuscriptGovernanceSummary {
   requiresCoAuthorApprovalForDelete: boolean;
   approvalStatus: "NOT_APPLICABLE" | "REQUIRES_COAUTHOR_APPROVAL" | "PROTECTED_RECORD";
 }
+export const MANUSCRIPT_TRASH_RETENTION_DAYS = 30;
 export interface ManuscriptSummary {
   id: string; projectId: string; title: string; description: string; documentType: ManuscriptType;
   documentTypeLabel?: string | null;
@@ -64,6 +65,8 @@ export interface ManuscriptSummary {
   template: ManuscriptTemplate; version: number; mainFileId: string | null; archived: boolean;
   archivedAt?: string | null;
   deletedAt?: string | null;
+  purgeAt?: string | null;
+  daysRemaining?: number;
   createdAt: string; updatedAt: string; canWrite: boolean;
   canDelete?: boolean;
   canPurge?: boolean;
@@ -106,7 +109,7 @@ export interface ManuscriptPdfExportIntegrity {
   requiresAuthorshipVerification: boolean;
   authorshipVerified: boolean;
   checkId: string | null;
-  snapshotId: string | null;
+  snapshotId: string;
   sourceVersion: number;
   pdfSha256: string | null;
   blockingReason: string | null;

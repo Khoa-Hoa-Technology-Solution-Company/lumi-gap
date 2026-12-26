@@ -114,11 +114,11 @@ function actionImpactItems(
   if (action === "PURGE") {
     return [
       isVi
-        ? "Xóa vĩnh viễn mã nguồn LaTeX và tệp đính kèm của bản nháp này."
-        : "Permanently deletes the LaTeX source and assets of this draft.",
+        ? "Xóa vĩnh viễn mã nguồn LaTeX, tệp đính kèm và các bản chụp của bản nháp này (không thể khôi phục)."
+        : "Permanently deletes LaTeX source files, assets, and snapshots of this draft (cannot be undone).",
       isVi
-        ? "Chỉ áp dụng cho bản nháp cá nhân chưa có lịch sử chỉnh sửa, phiên bản đã lưu hoặc hồ sơ nghiên cứu liên quan."
-        : "Only available for personal drafts with no edit history, saved versions, or linked research records.",
+        ? "Chỉ áp dụng cho bản nháp cá nhân chưa chia sẻ và chưa có phản biện/nộp bài."
+        : "Only allowed for unshared personal drafts with no reviews or submissions.",
       isVi
         ? "Nhật ký kiểm toán của dự án vẫn lưu lại mốc thời gian xóa."
         : "The project audit log retains a record of this permanent deletion.",
@@ -128,8 +128,8 @@ function actionImpactItems(
     t("Hides the draft from the active list and places it into recoverable project trash."),
     counts,
     isVi
-      ? "Bạn hoặc chủ dự án có thể khôi phục bản nháp từ thùng rác."
-      : "You or the project owner can restore the draft from trash.",
+      ? "Bản nháp trong thùng rác được giữ trong 30 ngày trước khi tự động xóa vĩnh viễn. Bạn hoặc chủ dự án có thể khôi phục bất kỳ lúc nào trong thời gian này."
+      : "Drafts in trash are retained for 30 days before automatic permanent deletion. You or the project owner can restore them anytime during this window.",
   ];
 }
 
@@ -167,7 +167,7 @@ export function ManuscriptActionsMenu({
   onRefresh: () => void;
 }) {
   const { t, language } = useI18n();
-  const isVi = language === "vi";
+  const isVi = language !== "en";
   const governance = manuscript.governance;
   const canDelete = Boolean(manuscript.canDelete);
   const canArchive = Boolean(governance?.canArchive);
@@ -379,7 +379,7 @@ function ManuscriptGovernanceDialog({
   onConfirm: () => void;
 }) {
   const { t, language } = useI18n();
-  const isVi = language === "vi";
+  const isVi = language !== "en";
   if (!open || !action) return null;
 
   const governance = manuscript.governance;

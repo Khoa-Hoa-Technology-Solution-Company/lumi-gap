@@ -663,6 +663,7 @@ export function AcceptInvitationDialog({
   item,
   open,
   onOpenChange,
+  onConflict,
   needConfirmations = [],
   totalScopeTopics = 0,
   onAccepted,
@@ -670,6 +671,7 @@ export function AcceptInvitationDialog({
   item: MentorshipRequest | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onConflict: () => void;
   needConfirmations?: NeedScopeConfirmation[];
   totalScopeTopics?: number;
   onAccepted?: (updated: MentorshipRequest) => void;
@@ -704,6 +706,14 @@ export function AcceptInvitationDialog({
         ? academicSupportApi.respond(item, "accept", note.trim(), needConfirmations)
         : academicSupportApi.respond(item, "accept", note.trim());
     },
+    onError: error => {
+      if (useAuthStore.getState().user?.id !== userId) return;
+      if ((error as { response?: { status?: number } })?.response?.status === 409) {
+        // The viewer will show the refreshed terms. Keep the draft note for the next confirmation.
+        mutation.reset();
+        onConflict();
+      }
+    },
     onSuccess: async (updated: MentorshipRequest) => {
       if (useAuthStore.getState().user?.id !== userId) return;
       setNote("");
@@ -723,12 +733,6 @@ export function AcceptInvitationDialog({
       );
       onAccepted?.(updated);
       onOpenChange(false);
-    },
-    onError: async (error: unknown) => {
-      const status = (error as { response?: { status?: number } })?.response?.status;
-      if (status === 409 && item && useAuthStore.getState().user?.id === userId) {
-        await cache.invalidateQueries({ queryKey: ["academic-support", userId, "invitation-detail", item.projectId, item.id] });
-      }
     },
     onSettled: () => {
       lock.current = false;

@@ -287,19 +287,11 @@ export function LiteratureTopicClustersView({
       }
     }
 
-    const pickPrimary = <T,>(items: T[], getKey: (item: T) => string): T => {
-      let best = items[0]!;
-      let bestCount = freq.get(getKey(best)) ?? 0;
-      for (let i = 1; i < items.length; i++) {
-        const item = items[i]!;
-        const count = freq.get(getKey(item)) ?? 0;
-        if (count > bestCount) {
-          best = item;
-          bestCount = count;
-        }
-      }
-      return best;
-    };
+    // Each caller handles empty groups separately. Keep the first item on ties.
+    const pickPrimary = <T,>(items: T[], getKey: (item: T) => string): T =>
+      items.reduce((best, item) =>
+        (freq.get(getKey(item)) ?? 0) > (freq.get(getKey(best)) ?? 0) ? item : best,
+      );
 
     for (const p of filteredPapers) {
       if (groupBy === "topic") {
@@ -1256,8 +1248,7 @@ export function LiteratureTopicClustersView({
             >
               {clusters.map((cluster) => {
                 const singlePaper = cluster.papers.length === 1 ? cluster.papers[0] : undefined;
-                const isSinglePaper = Boolean(singlePaper);
-                const isWideCluster = !isSinglePaper || singlePaperClusterCount === 1;
+                const isWideCluster = !singlePaper || singlePaperClusterCount === 1;
                 const singleSelected = singlePaper && selectedPaperIds.includes(singlePaper.paperId);
 
                 return (

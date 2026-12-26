@@ -163,7 +163,7 @@ describe("ResearchOutputsPanel", () => {
     expect(document.body.textContent).toContain("Lưu thông tin");
   });
 
-  it("uses interactive contributor chips and collapsible checklist pickers instead of native select[multiple] in the Add output popup", async () => {
+  it("opens the Add output popup without native multi-selects", async () => {
     await renderPanel();
 
     const addBtn = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(btn =>
@@ -172,12 +172,18 @@ describe("ResearchOutputsPanel", () => {
     expect(addBtn).toBeDefined();
     await act(async () => addBtn!.click());
 
-    // Expand "Phiên bản & liên kết nghiên cứu"
-    const advBtn = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(btn =>
-      btn.textContent?.includes("Phiên bản & liên kết nghiên cứu"),
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Thêm sản phẩm nghiên cứu");
+    expect(document.querySelectorAll("select[multiple]")).toHaveLength(0);
+  });
+
+  it("preserves existing contributor IDs and saves contributor chips and research links from Edit", async () => {
+    mocks.listOutputs.mockResolvedValue([sampleOutput({ contributors: undefined })]);
+    await renderPanel();
+    const editBtn = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(btn =>
+      btn.textContent?.trim() === "Sửa",
     );
-    expect(advBtn).toBeDefined();
-    await act(async () => advBtn!.click());
+    expect(editBtn).toBeDefined();
+    await act(async () => editBtn!.click());
     await act(async () => {
       await new Promise(resolve => setTimeout(resolve, 0));
     });
@@ -185,10 +191,9 @@ describe("ResearchOutputsPanel", () => {
     // Zero native <select multiple> boxes
     expect(document.querySelectorAll("select[multiple]")).toHaveLength(0);
 
-    // Toggle contributor chip
-    const memberChip = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
-      btn => btn.textContent?.trim() === "Nguyễn Đình Thanh",
-    );
+    const chips = Array.from(document.querySelectorAll<HTMLButtonElement>('[aria-label="Người đóng góp khai báo"] button'));
+    expect(chips.find(btn => btn.textContent?.trim() === "Nguyễn Đình Thanh")?.getAttribute("aria-pressed")).toBe("true");
+    const memberChip = chips.find(btn => btn.textContent?.trim() === "Lê Minh Khôi");
     expect(memberChip).toBeDefined();
     await act(async () => memberChip!.click());
     expect(memberChip!.getAttribute("aria-pressed")).toBe("true");
@@ -204,5 +209,11 @@ describe("ResearchOutputsPanel", () => {
     expect(checkbox).not.toBeNull();
     await act(async () => checkbox!.click());
     expect(document.body.textContent).toContain("Đã chọn 1");
+    const save = document.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')!;
+    await act(async () => save.click());
+    expect(mocks.updateOutput).toHaveBeenCalledWith("proj-1", "out-1", expect.objectContaining({
+      contributorIds: ["u-1", "u-2"],
+      linkedRefs: expect.objectContaining({ evidenceIds: ["ev-1"] }),
+    }));
   });
 });

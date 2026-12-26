@@ -322,9 +322,11 @@ it("renders each multi-topic paper once in its primary cluster so comparing does
     (btn) => btn.textContent?.trim() === "So sánh"
   );
   expect(compareButtons).toHaveLength(2);
+  const [firstCompareButton] = compareButtons;
+  if (!firstCompareButton) throw new Error("Expected a paper comparison button");
 
   await act(async () => {
-    compareButtons[0]!.click();
+    firstCompareButton.click();
   });
   await settle();
 

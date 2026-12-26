@@ -12,7 +12,9 @@ import {
   type CreditRole,
   type DetectedScopeContributor,
   type ManuscriptAttributionCheckView,
+  type ManuscriptAttributionClarificationReply,
   type ManuscriptAttributionDecisionView,
+  type ManuscriptAttributionHistoryItem,
   type ManuscriptAttributionStatus,
   type ProposedManuscriptAcknowledgement,
   type ProposedManuscriptAuthor,
@@ -22,6 +24,7 @@ import {
 import type { Prisma } from "../../generated/prisma/client.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
+import { logger } from "../../infrastructure/logger.js";
 import { researchLedgerService } from "../audit/research-ledger.service.js";
 import { assertActiveProjectAccount, lockProjectAccounts } from "../projects/project-transaction.js";
 import { jsonSnapshot, workspacePeople } from "../projects/workspace-access.js";
@@ -29,7 +32,8 @@ import { isValidOrcid } from "../academic-profiles/dto/academic-profile.schema.j
 import { contributionEvidenceChanged } from "../projects/contribution-evidence.js";
 import { notificationText } from "../notifications/notification-messages.js";
 import { notificationService } from "../notifications/notification.service.js";
-import { inspectSnapshotLatexAttribution, reconcileManuscriptSnapshotAuthors } from "./manuscript-author-reconciliation.js";
+import { acknowledgementMentionsPerson, inspectSnapshotLatexAttribution, reconcileManuscriptSnapshotAuthors } from "./manuscript-author-reconciliation.js";
+import { stampUnverifiedDraftPdf } from "./manuscript-export-integrity.js";
 
 type Db = Prisma.TransactionClient;
 
@@ -39,7 +43,6 @@ const EXTERNAL_SUBMISSION_NOTICE =
 export const saveManuscriptAttributionSchema = z
   .object({
     expectedVersion: z.number().int().min(0).optional(),
-    confirmOwnAttribution: z.boolean().optional(),
     publicationPolicy: z.object({ name: z.string().trim().min(3).max(200), version: z.string().trim().min(1).max(80), guidanceUrl: z.string().url().max(1000).refine(value => value.startsWith("https://"), "Use an HTTPS policy link").optional(), requireAcknowledgementPermission: z.boolean(), doubleBlind: z.boolean().optional() }).strict().optional(),
     proposedAuthors: z
       .array(
@@ -72,7 +75,7 @@ export const saveManuscriptAttributionSchema = z
             userId: z.string().uuid().nullable().optional(),
             name: z.string().trim().min(1).max(200),
             affiliation: z.string().trim().max(240).optional().default(""),
-            contributionSummary: z.string().trim().min(3).max(1000),
+            contributionSummary: z.string().trim().max(1000).optional().default(""),
             permissionNote: z.string().trim().max(1000).optional(),
             creditRoles: z
               .array(z.enum(creditRoles))
@@ -116,6 +119,39 @@ export const manuscriptAttributionDecisionSchema = z
     "Provide a note when requesting clarification or disputing attribution",
   );
 
+export const manuscriptAttributionRemindSchema = z
+  .object({
+    targetUserId: z.string().uuid(),
+    expectedVersion: z.number().int().positive().optional(),
+  })
+  .strict();
+
+export const manuscriptAttributionClarificationReplySchema = z
+  .object({
+    targetUserId: z.string().uuid(),
+    reply: z.string().trim().min(3, "Reply must be at least 3 characters").max(2000),
+    expectedVersion: z.number().int().positive().optional(),
+  })
+  .strict();
+
+export const manuscriptAttributionResolveBlockerSchema = z
+  .object({
+    targetUserId: z.string().uuid(),
+    kind: z.enum(["UNRESPONSIVE_PROCEED", "MENTOR_ADJUDICATION", "PROCEED_WITH_DISSENT"]),
+    reason: z.string().trim().min(10, "Provide a clear documented reason (at least 10 characters)").max(2000),
+    expectedVersion: z.number().int().positive().optional(),
+  })
+  .strict()
+  .refine(
+    v => v.kind !== "PROCEED_WITH_DISSENT" || v.reason.length >= 15,
+    "Provide a detailed justification (at least 15 characters) when proceeding with a recorded dissenting note",
+  );
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const REMINDER_COOLDOWN_MS = DAY_MS;
+const RESPONSE_TARGET_DAYS = 7;
+const OMISSION_REVIEW_DAYS = 3;
+
 function formatBasisPoints(bps: number): string {
   const whole = Math.floor(bps / 100);
   const frac = bps % 100;
@@ -148,9 +184,6 @@ function materialSignature(payload: {
           userId: String(a.userId ?? ""),
           order: Number(a.order ?? 0),
           displayName: String(a.displayName ?? "").trim(),
-          email: String(a.email ?? "").trim(),
-          affiliation: String(a.affiliation ?? "").trim(),
-          orcid: String(a.orcid ?? "").trim(),
           corresponding: a.corresponding === true,
           creditRoles: Array.isArray(a.creditRoles) ? [...(a.creditRoles as string[])].sort() : [],
         };
@@ -191,6 +224,8 @@ async function gatherScopeState(
   projectId: string,
   manuscriptId: string,
   snapshotId: string,
+  viewerId?: string,
+  requestedCheckId?: string,
 ) {
   const [project, draft, snapshot] = await Promise.all([
     tx.project.findUnique({ where: { id: projectId } }),
@@ -213,12 +248,14 @@ async function gatherScopeState(
     acceptedSuggestions,
     writingReport,
     successfulCompilations,
+    failedOrPendingCompilations,
     projectProposals,
     projectRevisions,
     mentorAccesses,
     mentorRelationships,
     openIntegrityCases,
-    latestCheck,
+    currentCheck,
+    snapshotCheckRows,
   ] = await Promise.all([
     tx.projectMember.findMany({ where: { projectId } }),
     tx.projectMembershipPeriod.findMany({ where: { projectId } }),
@@ -237,6 +274,9 @@ async function gatherScopeState(
     }),
     tx.manuscriptWritingReport.findUnique({ where: { snapshotId } }),
     tx.manuscriptCompilation.count({ where: { snapshotId, status: "SUCCESS" } }),
+    tx.manuscriptCompilation.count({
+      where: { snapshotId, status: { in: ["FAILED", "TIMED_OUT", "QUEUED", "COMPILING"] } },
+    }),
     tx.projectContributionProposal.findMany({
       where: { projectId },
     }),
@@ -257,7 +297,33 @@ async function gatherScopeState(
       where: { snapshotId, projectId, workspaceId: manuscriptId, status: { not: "SUPERSEDED" } },
       orderBy: { version: "desc" },
     }),
+    tx.manuscriptAttributionCheck.findMany({
+      where: { snapshotId, projectId, workspaceId: manuscriptId },
+      orderBy: { version: "desc" },
+    }),
   ]);
+
+  const validSnapshotChecks = snapshotCheckRows.filter(
+    (row): row is NonNullable<typeof currentCheck> =>
+      Boolean(row && typeof row.id === "string" && typeof row.version === "number" && row.createdAt),
+  );
+  const latestCheck = requestedCheckId
+    ? validSnapshotChecks.find(row => row.id === requestedCheckId) ??
+      (currentCheck?.id === requestedCheckId ? currentCheck : null)
+    : currentCheck;
+  if (requestedCheckId && !latestCheck) {
+    throw AppError.notFound("Attribution declaration version not found");
+  }
+  const isHistoricalDeclaration = Boolean(
+    requestedCheckId && currentCheck && latestCheck && latestCheck.id !== currentCheck.id,
+  );
+  const declarationHistory: ManuscriptAttributionHistoryItem[] = validSnapshotChecks.map(row => ({
+    checkId: row.id,
+    version: row.version,
+    status: row.status as ManuscriptAttributionStatus,
+    createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt),
+    isCurrent: row.id === currentCheck?.id,
+  }));
 
   // Project-wide declarations and negotiated shares do not belong to every paper.
   // Use explicit evidence links, including published revisions of this workspace.
@@ -296,16 +362,23 @@ async function gatherScopeState(
         orderBy: { createdAt: "asc" },
       })
     : [];
-  const orcidConsentEvents = latestCheck
+  const attributionEvents = latestCheck
     ? await tx.researchEvidenceEvent.findMany({
         where: {
           projectId,
-          eventType: "MANUSCRIPT_ATTRIBUTION_DECIDED",
+          eventType: {
+            in: [
+              "MANUSCRIPT_ATTRIBUTION_DECIDED",
+              "MANUSCRIPT_ATTRIBUTION_SAVED",
+              "MANUSCRIPT_ATTRIBUTION_REMINDER_SENT",
+              "MANUSCRIPT_ATTRIBUTION_CLARIFICATION_REPLIED",
+            ],
+          },
           resourceKind: "MANUSCRIPT_ATTRIBUTION",
           resourceId: latestCheck.id,
         },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        select: { actorId: true, metadata: true },
+        select: { actorId: true, eventType: true, reason: true, metadata: true, createdAt: true },
       })
     : [];
   type RecordedOrcidConsent = {
@@ -315,26 +388,77 @@ async function gatherScopeState(
     environment?: "PRODUCTION" | "SANDBOX";
   };
   const orcidConsentByAuthor = new Map<string, RecordedOrcidConsent>();
-  for (const ev of orcidConsentEvents) {
-    if (!ev.actorId || !ev.metadata || typeof ev.metadata !== "object" || Array.isArray(ev.metadata)) continue;
-    const meta = ev.metadata as Record<string, unknown>;
-    if (typeof meta.orcidConsented === "boolean") {
-      orcidConsentByAuthor.set(ev.actorId, {
-        consented: meta.orcidConsented,
-        orcid: typeof meta.orcidIdentifier === "string" ? meta.orcidIdentifier : undefined,
-        authenticatedAt: typeof meta.orcidAuthenticatedAt === "string" ? meta.orcidAuthenticatedAt : undefined,
-        environment: meta.orcidEnvironment === "SANDBOX" ? "SANDBOX" : "PRODUCTION",
-      });
+  let amendmentReason: string | null = null;
+  const remindersByUser = new Map<string, { count: number; lastRemindedAt: string }>();
+  const rawReplies: Array<{ targetUserId: string; reply: string; repliedById: string; repliedAt: string }> = [];
+  for (const ev of attributionEvents) {
+    const meta =
+      ev.metadata && typeof ev.metadata === "object" && !Array.isArray(ev.metadata)
+        ? (ev.metadata as Record<string, unknown>)
+        : {};
+    const evTimeIso = ev.createdAt ? new Date(ev.createdAt).toISOString() : new Date().toISOString();
+
+    if (ev.eventType === "MANUSCRIPT_ATTRIBUTION_DECIDED" || (!ev.eventType && typeof meta.orcidConsented === "boolean")) {
+      if (ev.actorId && typeof meta.orcidConsented === "boolean") {
+        orcidConsentByAuthor.set(ev.actorId, {
+          consented: meta.orcidConsented,
+          orcid: typeof meta.orcidIdentifier === "string" ? meta.orcidIdentifier : undefined,
+          authenticatedAt: typeof meta.orcidAuthenticatedAt === "string" ? meta.orcidAuthenticatedAt : undefined,
+          environment: meta.orcidEnvironment === "SANDBOX" ? "SANDBOX" : "PRODUCTION",
+        });
+      }
+    } else if (ev.eventType === "MANUSCRIPT_ATTRIBUTION_SAVED") {
+      const reasonText =
+        (typeof ev.reason === "string" && ev.reason.trim()) ||
+        (typeof meta.amendmentReason === "string" && meta.amendmentReason.trim()) ||
+        "";
+      if (reasonText) amendmentReason = reasonText;
+    } else if (ev.eventType === "MANUSCRIPT_ATTRIBUTION_REMINDER_SENT") {
+      const targetUserId = typeof meta.targetUserId === "string" ? meta.targetUserId : null;
+      if (targetUserId) {
+        const prev = remindersByUser.get(targetUserId);
+        remindersByUser.set(targetUserId, {
+          count: (prev?.count ?? 0) + 1,
+          lastRemindedAt: evTimeIso,
+        });
+      }
+    } else if (ev.eventType === "MANUSCRIPT_ATTRIBUTION_CLARIFICATION_REPLIED") {
+      const targetUserId = typeof meta.targetUserId === "string" ? meta.targetUserId : null;
+      const replyText =
+        (typeof ev.reason === "string" && ev.reason.trim()) ||
+        (typeof meta.reply === "string" && meta.reply.trim()) ||
+        "";
+      if (targetUserId && replyText && ev.actorId) {
+        rawReplies.push({
+          targetUserId,
+          reply: replyText,
+          repliedById: ev.actorId,
+          repliedAt: evTimeIso,
+        });
+      }
     }
   }
 
   // Only a participant's later response can clear their objection across snapshots.
-  const checks = await tx.manuscriptAttributionCheck.findMany({ where: { projectId, workspaceId: manuscriptId }, select: { id: true } });
+  const checks = await tx.manuscriptAttributionCheck.findMany({ where: { projectId, workspaceId: manuscriptId }, select: { id: true, proposedAuthors: true, createdAt: true } });
   const allDecisions = await tx.manuscriptAttributionDecision.findMany({ where: { checkId: { in: checks.map(check => check.id) } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
   const latestAcrossSnapshots = new Map(allDecisions.map(decision => [decision.userId, decision]));
   // A later objection also blocks an older snapshot that already has this author's
   // approval. Never import another snapshot's positive approval as consent here.
-  for (const decision of latestAcrossSnapshots.values()) if (decision.decision !== "CONFIRM" && !decisions.some(current => current.id === decision.id)) decisions.push(decision);
+  // Do not overwrite a carried-forward row already recorded on latestCheck with an older-snapshot row of the same timestamp.
+  for (const decision of latestAcrossSnapshots.values()) {
+    if (decision.decision === "CONFIRM") continue;
+    if (decisions.some(current => current.id === decision.id)) continue;
+    const existingForUser = decisions.filter(current => current.userId === decision.userId).at(-1);
+    if (
+      existingForUser &&
+      existingForUser.decision !== "CONFIRM" &&
+      new Date(decision.createdAt).getTime() <= new Date(existingForUser.createdAt).getTime()
+    ) {
+      continue;
+    }
+    decisions.push(decision);
+  }
 
   const sourceMap = new Map<string, Set<string>>();
   const roleMap = new Map<string, Set<CreditRole>>();
@@ -425,7 +549,29 @@ async function gatherScopeState(
     }
   }
 
+  // A previously confirmed author cannot disappear by changing the snapshot,
+  // deleting a membership, or moving their name to acknowledgements.
+  const previousAuthors = new Set(allDecisions
+    .filter(d => d.participantKind === "AUTHOR" && d.decision === "CONFIRM" && d.checkId !== latestCheck?.id)
+    .map(d => d.userId));
+  for (const prior of checks) {
+    if (prior.id === latestCheck?.id || !Array.isArray(prior.proposedAuthors) ||
+        (latestCheck && prior.createdAt > latestCheck.createdAt)) continue;
+    for (const author of prior.proposedAuthors) {
+      if (author && typeof author === "object" && "userId" in author && typeof author.userId === "string" &&
+          !previousAuthors.has(author.userId)) addSource(author.userId, "Previously proposed manuscript author");
+    }
+  }
+  for (const uid of previousAuthors) addSource(uid, "Previously confirmed manuscript author");
+
   const memberMap = new Map(members.map(m => [m.userId, m]));
+  const nowMs = Date.now();
+  const activeMentorUserSet = new Set([
+    ...mentorRelationships.filter(r => r.status === "ACTIVE").map(r => r.mentorUserId),
+    ...mentorAccesses
+      .filter(a => !a.revokedAt && (!a.expiresAt || new Date(a.expiresAt).getTime() > nowMs))
+      .map(a => a.mentorUserId),
+  ]);
   const mentorUserSet = new Set([
     ...mentorAccesses.map(a => a.mentorUserId),
     ...mentorRelationships.map(r => r.mentorUserId),
@@ -457,10 +603,11 @@ async function gatherScopeState(
     ...rawAcknowledgements.flatMap(a => (a.userId ? [a.userId] : [])),
     ...rawOmitted.map(o => o.userId),
     ...decisions.map(d => d.userId),
+    ...rawReplies.map(r => r.repliedById),
     ...proposals.filter(p => p.status === "DISPUTED").map(p => p.contributorId),
     ...openIntegrityCases.map(c => c.reporterId),
   ];
-  const people = await workspacePeople(tx, allUserIds);
+  const people = await workspacePeople(tx, allUserIds, viewerId);
   const connectedOrcidRows = allUserIds.length
     ? await tx.academicIdentityLink.findMany({
         where: {
@@ -483,12 +630,24 @@ async function gatherScopeState(
     latestDecisionByUser.set(d.userId, d);
   }
 
+  const clarificationReplies: ManuscriptAttributionClarificationReply[] = rawReplies.map(raw => ({
+    targetUserId: raw.targetUserId,
+    reply: raw.reply,
+    repliedById: raw.repliedById,
+    repliedByName: people.get(raw.repliedById)?.name ?? "Project Owner",
+    repliedAt: raw.repliedAt,
+  }));
+  const clarificationReplyByUser = new Map<string, ManuscriptAttributionClarificationReply>();
+  for (const item of clarificationReplies) {
+    clarificationReplyByUser.set(item.targetUserId, item);
+  }
+
   const authorSet = new Set(rawAuthors.map(a => a.userId));
   const ackSet = new Set(rawAcknowledgements.flatMap(a => (a.userId ? [a.userId] : [])));
   const omittedSet = new Set(rawOmitted.map(o => o.userId));
 
   const detectedUserIds = [...sourceMap.keys()];
-  const profileLookupIds = [...new Set([...detectedUserIds, ...otherCandidateIds])];
+  const profileLookupIds = [...new Set(allUserIds)];
   const detectedUserProfiles =
     profileLookupIds.length && typeof tx.user?.findMany === "function"
       ? await tx.user.findMany({
@@ -560,9 +719,11 @@ async function gatherScopeState(
       else if (membershipStatus === "ADVISOR") candidateSources.push("Project research advisor");
       else if (membershipStatus === "FORMER") candidateSources.push("Former project member");
       else candidateSources.push("Active project member");
+      const person = people.get(userId);
       return {
         userId,
-        name: people.get(userId)?.name ?? "Researcher",
+        name: person?.name ?? "Researcher",
+        ...(person?.avatarUrl ? { avatarUrl: person.avatarUrl } : {}),
         ...(prof?.email ? { email: prof.email } : {}),
         ...(prof?.institution?.trim() ? { affiliation: prof.institution.trim() } : {}),
         membershipStatus,
@@ -594,9 +755,11 @@ async function gatherScopeState(
           : "UNREVIEWED";
     const bps = allocationShareMap.get(userId);
     const prof = profileByUserId.get(userId);
+    const person = people.get(userId);
     return {
       userId,
-      name: people.get(userId)?.name ?? "Researcher",
+      name: person?.name ?? "Researcher",
+      ...(person?.avatarUrl ? { avatarUrl: person.avatarUrl } : {}),
       ...(prof?.email ? { email: prof.email } : {}),
       ...(prof?.institution?.trim() ? { affiliation: prof.institution.trim() } : {}),
       membershipStatus,
@@ -630,44 +793,77 @@ async function gatherScopeState(
                 orcidEnvironment: undefined,
               }
             : {};
+      const person = people.get(a.userId);
+      const prof = profileByUserId.get(a.userId);
+      const reminderInfo = remindersByUser.get(a.userId);
+      const replyInfo = clarificationReplyByUser.get(a.userId) ?? null;
       return {
         ...a,
         ...mergedOrcid,
         userId: a.userId,
-        name: people.get(a.userId)?.name ?? "Researcher",
+        name: person?.name ?? "Researcher",
+        ...(person?.avatarUrl ? { avatarUrl: person.avatarUrl } : {}),
+        ...(prof?.email ? { accountEmail: prof.email } : {}),
         order: a.order,
         creditRoles: a.creditRoles,
         rationale: a.rationale ?? "",
         confirmed: dec?.decision === "CONFIRM",
         decision: (dec?.decision as "CONFIRM" | "CLARIFY" | "DISPUTE" | undefined) ?? null,
         decisionNote: dec?.note ?? null,
+        ...(reminderInfo ? { reminderCount: reminderInfo.count, lastRemindedAt: reminderInfo.lastRemindedAt } : {}),
+        ...(replyInfo ? { clarificationReply: replyInfo } : {}),
       };
     });
 
-  const acknowledgements: ProposedManuscriptAcknowledgement[] = rawAcknowledgements.map(a => ({
-    userId: a.userId ?? null,
-    name: a.userId ? (people.get(a.userId)?.name ?? a.name) : a.name,
-    affiliation: a.affiliation ?? "",
-    contributionSummary: a.contributionSummary,
-    creditRoles: a.creditRoles ?? [],
-    permissionNote: a.permissionNote,
-  }));
+  const acknowledgements: ProposedManuscriptAcknowledgement[] = rawAcknowledgements.map(a => {
+    const person = a.userId ? people.get(a.userId) : undefined;
+    const prof = a.userId ? profileByUserId.get(a.userId) : undefined;
+    return {
+      userId: a.userId ?? null,
+      name: a.userId ? (person?.name ?? a.name) : a.name,
+      ...(person?.avatarUrl ? { avatarUrl: person.avatarUrl } : {}),
+      ...(prof?.email ? { email: prof.email } : {}),
+      affiliation: a.affiliation ?? "",
+      contributionSummary: a.contributionSummary,
+      creditRoles: a.creditRoles ?? [],
+      permissionNote: a.permissionNote,
+    };
+  });
 
-  const omittedContributors: ReviewedNonAuthorJustification[] = rawOmitted.map(o => ({
-    userId: o.userId,
-    name: people.get(o.userId)?.name ?? "Researcher",
-    justification: o.justification,
-  }));
+  const omittedContributors: ReviewedNonAuthorJustification[] = rawOmitted.map(o => {
+    const person = people.get(o.userId);
+    const prof = profileByUserId.get(o.userId);
+    return {
+      userId: o.userId,
+      name: person?.name ?? "Researcher",
+      ...(person?.avatarUrl ? { avatarUrl: person.avatarUrl } : {}),
+      ...(prof?.email ? { email: prof.email } : {}),
+      justification: o.justification,
+    };
+  });
 
-  const decisionViews: ManuscriptAttributionDecisionView[] = decisions.map(d => ({
-    id: d.id,
-    userId: d.userId,
-    userName: people.get(d.userId)?.name ?? "Researcher",
-    participantKind: d.participantKind as ManuscriptAttributionDecisionView["participantKind"],
-    decision: d.decision as ManuscriptAttributionDecisionView["decision"],
-    note: d.note,
-    createdAt: d.createdAt.toISOString(),
-  }));
+  const decisionViews: ManuscriptAttributionDecisionView[] = decisions.map(d => {
+    const person = people.get(d.userId);
+    const prof = profileByUserId.get(d.userId);
+    const carriedForward =
+      d.decision !== "CONFIRM" &&
+      Boolean(
+        (latestCheck && d.checkId !== latestCheck.id) ||
+          d.note.startsWith("[Carried forward from decision "),
+      );
+    return {
+      id: d.id,
+      userId: d.userId,
+      userName: person?.name ?? "Researcher",
+      ...(person?.avatarUrl ? { avatarUrl: person.avatarUrl } : {}),
+      ...(prof?.email ? { email: prof.email } : {}),
+      participantKind: d.participantKind as ManuscriptAttributionDecisionView["participantKind"],
+      decision: d.decision as ManuscriptAttributionDecisionView["decision"],
+      note: d.note,
+      ...(carriedForward ? { carriedForward: true } : {}),
+      createdAt: d.createdAt.toISOString(),
+    };
+  });
 
   const unreviewedContributorIds = detectedContributors
     .filter(c => c.attributionState === "UNREVIEWED")
@@ -679,12 +875,38 @@ async function gatherScopeState(
   const publicationPolicy = latestCheck?.publicationPolicy as unknown as ManuscriptPublicationPolicy | undefined;
   const modernPolicy = Boolean(publicationPolicy?.name);
   const pendingAcknowledgementIds = modernPolicy && publicationPolicy?.requireAcknowledgementPermission
-    ? acknowledgements.flatMap(a => a.userId && latestDecisionByUser.get(a.userId)?.decision !== "CONFIRM" ? [a.userId] : []) : [];
+    ? acknowledgements.flatMap(a =>
+        a.userId &&
+        latestDecisionByUser.get(a.userId)?.decision !== "CONFIRM"
+          ? [a.userId]
+          : [],
+      )
+    : [];
+
+  const responseDueAt = latestCheck ? new Date(latestCheck.createdAt.getTime() + RESPONSE_TARGET_DAYS * DAY_MS) : null;
+  const omissionDeadline = latestCheck ? new Date(latestCheck.createdAt.getTime() + OMISSION_REVIEW_DAYS * DAY_MS) : null;
+  const requiredReleaseIds: string[] = [];
+  const pendingOmissionIds: string[] = [];
+  for (const uid of detectedUserIds) {
+    if (authorSet.has(uid) || latestDecisionByUser.get(uid)?.decision === "CONFIRM") continue;
+    if (!omittedSet.has(uid) && !ackSet.has(uid)) continue;
+    // Retained writing and accepted work need an explicit review even after the
+    // notice window. A time limit only applies to lower-signal omissions.
+    const protectedWork = previousAuthors.has(uid) || retainedWordsMap.has(uid) ||
+      (allocationShareMap.get(uid) ?? 0) > 0 || participants.some(p => p.userId === uid &&
+        proposals.some(proposal => proposal.id === p.proposalId && proposal.status === "ACCEPTED")) ||
+      proposals.some(p => p.contributorId === uid && p.status === "ACCEPTED");
+    if (protectedWork) requiredReleaseIds.push(uid);
+    else if (omittedSet.has(uid) && omissionDeadline && nowMs < omissionDeadline.getTime()) pendingOmissionIds.push(uid);
+  }
 
   const unresolvedDisputes: Array<{ source: string; userId?: string; summary: string }> = [];
   for (const proposal of proposals) if (Array.isArray(proposal.evidenceRefs) && proposal.evidenceRefs.length && await contributionEvidenceChanged(tx, projectId, proposal.id, proposal.version, proposal.evidenceRefs as unknown as import("@trend/shared-types").ContributionArtifactLink[])) unresolvedDisputes.push({ source: "CHANGED_CONTRIBUTION_EVIDENCE", summary: "Linked contribution evidence changed. Its record creator must submit a correction in Contributions for renewed review." });
   for (const [uid, dec] of latestDecisionByUser.entries()) {
-    if (dec.decision === "DISPUTE" || dec.decision === "CLARIFY") {
+    // Questions from unlisted observers do not veto submission. A specific
+    // authorship dispute is actionable even for work outside the editor.
+    const involved = authorSet.has(uid) || ackSet.has(uid) || sourceMap.has(uid) || omittedSet.has(uid);
+    if (dec.decision === "DISPUTE" || (dec.decision === "CLARIFY" && involved)) {
       unresolvedDisputes.push({
         source: dec.decision === "DISPUTE" ? "ATTRIBUTION_DECISION" : "ATTRIBUTION_CLARIFICATION",
         userId: uid,
@@ -715,6 +937,8 @@ async function gatherScopeState(
   }
 
   const blockingReasons: string[] = [];
+  if (requiredReleaseIds.length) blockingReasons.push("Affected contributors must confirm the proposed change to their attribution.");
+  if (pendingOmissionIds.length) blockingReasons.push("The review period for omitted contributors is still open.");
   if (modernPolicy && proposedAuthors.filter(a => a.corresponding).length !== 1) blockingReasons.push("Select exactly one corresponding author in Manuscript Attribution.");
   if (modernPolicy && proposedAuthors.some(a => !a.displayName || !a.email || !a.affiliation)) blockingReasons.push("Each proposed author must review their display name, email and affiliation in Manuscript Attribution.");
   if (pendingAcknowledgementIds.length || modernPolicy && publicationPolicy?.requireAcknowledgementPermission && acknowledgements.some(a => !a.userId && !a.permissionNote?.trim())) blockingReasons.push("Acknowledged contributors must confirm permission, or documented permission is required for people without an account.");
@@ -801,36 +1025,56 @@ async function gatherScopeState(
           ...priorAcksRaw.flatMap(a => (a.userId ? [a.userId] : [])),
           ...priorOmittedRaw.map(o => o.userId),
         ].filter(uid => !people.has(uid));
-        const extraPeople = priorPeopleIds.length ? await workspacePeople(tx, priorPeopleIds) : new Map();
+        const extraPeople = priorPeopleIds.length ? await workspacePeople(tx, priorPeopleIds, viewerId) : new Map();
         const nameOf = (uid: string, fallback?: string) =>
           people.get(uid)?.name ?? extraPeople.get(uid)?.name ?? fallback ?? "Researcher";
+        const avatarOf = (uid: string) =>
+          people.get(uid)?.avatarUrl ?? extraPeople.get(uid)?.avatarUrl;
 
         const carriedAuthors: ProposedManuscriptAuthor[] = [...priorAuthorsRaw]
           .sort((a, b) => a.order - b.order)
-          .map((a, idx) => ({
-            ...a,
-            userId: a.userId,
-            name: nameOf(a.userId, a.displayName),
-            order: a.order || idx + 1,
-            creditRoles: [...a.creditRoles],
-            rationale: a.rationale ?? "",
-            confirmed: false,
-            decision: null,
-            decisionNote: null,
-          }));
-        const carriedAcks: ProposedManuscriptAcknowledgement[] = priorAcksRaw.map(a => ({
-          userId: a.userId ?? null,
-          name: a.userId ? nameOf(a.userId, a.name) : a.name,
-          affiliation: a.affiliation ?? "",
-          contributionSummary: a.contributionSummary ?? "",
-          creditRoles: a.creditRoles ?? [],
-          permissionNote: a.permissionNote,
-        }));
-        const carriedOmitted: ReviewedNonAuthorJustification[] = priorOmittedRaw.map(o => ({
-          userId: o.userId,
-          name: nameOf(o.userId, o.name),
-          justification: o.justification ?? "",
-        }));
+          .map((a, idx) => {
+            const avatarUrl = avatarOf(a.userId);
+            const prof = profileByUserId.get(a.userId);
+            return {
+              ...a,
+              userId: a.userId,
+              name: nameOf(a.userId, a.displayName),
+              ...(avatarUrl ? { avatarUrl } : {}),
+              ...(prof?.email ? { accountEmail: prof.email } : {}),
+              order: a.order || idx + 1,
+              creditRoles: [...a.creditRoles],
+              rationale: a.rationale ?? "",
+              confirmed: false,
+              decision: null,
+              decisionNote: null,
+            };
+          });
+        const carriedAcks: ProposedManuscriptAcknowledgement[] = priorAcksRaw.map(a => {
+          const avatarUrl = a.userId ? avatarOf(a.userId) : undefined;
+          const prof = a.userId ? profileByUserId.get(a.userId) : undefined;
+          return {
+            userId: a.userId ?? null,
+            name: a.userId ? nameOf(a.userId, a.name) : a.name,
+            ...(avatarUrl ? { avatarUrl } : {}),
+            ...(prof?.email ? { email: prof.email } : {}),
+            affiliation: a.affiliation ?? "",
+            contributionSummary: a.contributionSummary ?? "",
+            creditRoles: a.creditRoles ?? [],
+            permissionNote: a.permissionNote,
+          };
+        });
+        const carriedOmitted: ReviewedNonAuthorJustification[] = priorOmittedRaw.map(o => {
+          const avatarUrl = avatarOf(o.userId);
+          const prof = profileByUserId.get(o.userId);
+          return {
+            userId: o.userId,
+            name: nameOf(o.userId, o.name),
+            ...(avatarUrl ? { avatarUrl } : {}),
+            ...(prof?.email ? { email: prof.email } : {}),
+            justification: o.justification ?? "",
+          };
+        });
         const carriedReconciliation = reconcileManuscriptSnapshotAuthors({
           manifest: snapshot.manifest,
           proposedAuthors: carriedAuthors,
@@ -856,9 +1100,14 @@ async function gatherScopeState(
     draft,
     snapshot,
     memberMap,
+    activeMentorUserSet,
     mentorUserSet,
     historicalUserSet,
     latestCheck,
+    amendmentReason,
+    remindersByUser,
+    clarificationReplies,
+    clarificationReplyByUser,
     connectedOrcidByUser,
     detectedContributors,
     eligibleProjectParticipants,
@@ -869,14 +1118,22 @@ async function gatherScopeState(
     unreviewedContributorIds,
     pendingAuthorIds,
     pendingAcknowledgementIds,
+    requiredReleaseIds,
+    pendingOmissionIds,
+    responseDueAt,
+    omissionDeadline,
+    soloExportEligible: historicalUserSet.size === 1 && checks.length === 0 && !latestCheck && unresolvedDisputes.length === 0,
     publicationPolicy: modernPolicy ? publicationPolicy : undefined,
     unresolvedDisputes,
     blockingReasons,
     readyForInternalSubmission,
     computedStatus,
     hasSucceededCompilation: successfulCompilations > 0,
+    hasFailedOrPendingCompilation: failedOrPendingCompilations > 0,
     authorReconciliation,
     inheritedDraft,
+    isHistoricalDeclaration,
+    declarationHistory,
   };
 }
 
@@ -885,9 +1142,17 @@ function buildView(
   actorId: string,
 ): ManuscriptAttributionCheckView {
   const isProjectOwner = state.project.ownerId === actorId;
+  const isActiveMentor = state.activeMentorUserSet.has(actorId);
+  const canSeeExchangeFor = (targetUserId?: string) =>
+    isProjectOwner || isActiveMentor || (Boolean(targetUserId) && targetUserId === actorId);
   const isActiveProjectMember =
     isProjectOwner || state.memberMap.get(actorId)?.status === "ACTIVE";
-  const writable = isProjectOwner && !state.sealed && state.project.status !== "ARCHIVED" && !state.draft.archivedAt;
+  const writable =
+    !state.isHistoricalDeclaration &&
+    isProjectOwner &&
+    !state.sealed &&
+    state.project.status !== "ARCHIVED" &&
+    !state.draft.archivedAt;
   const isInvolved =
     state.proposedAuthors.some(a => a.userId === actorId) ||
     state.acknowledgements.some(a => a.userId === actorId) ||
@@ -896,8 +1161,12 @@ function buildView(
 
   const proposedAuthorsWithViewerOrcid = state.proposedAuthors.map(author => {
     const viewerLink = author.userId === actorId ? state.connectedOrcidByUser.get(actorId) : undefined;
+    const allowedDetail = canSeeExchangeFor(author.userId);
+    const { clarificationReply, ...authorBase } = author;
     return {
-      ...author,
+      ...authorBase,
+      decisionNote: allowedDetail ? author.decisionNote : null,
+      ...(allowedDetail && clarificationReply ? { clarificationReply } : {}),
       ...(viewerLink
         ? {
             viewerCanAttachAuthenticatedOrcid: true,
@@ -905,6 +1174,33 @@ function buildView(
           }
         : {}),
     };
+  });
+
+  const visibleDecisions = state.decisionViews.map(d =>
+    canSeeExchangeFor(d.userId)
+      ? d
+      : { ...d, note: "" },
+  );
+  const visibleReplies = state.clarificationReplies.filter(r => canSeeExchangeFor(r.targetUserId));
+  const visibleOmitted = state.omittedContributors.map(o =>
+    canSeeExchangeFor(o.userId)
+      ? o
+      : { ...o, justification: "" },
+  );
+  const visibleDisputes = state.unresolvedDisputes.map(d => {
+    if (
+      (d.source === "ATTRIBUTION_DECISION" || d.source === "ATTRIBUTION_CLARIFICATION") &&
+      !canSeeExchangeFor(d.userId)
+    ) {
+      return {
+        ...d,
+        summary:
+          d.source === "ATTRIBUTION_DECISION"
+            ? "An authorship dispute is currently under review."
+            : "A clarification request is currently under review.",
+      };
+    }
+    return d;
   });
 
   return {
@@ -918,33 +1214,45 @@ function buildView(
     snapshotChecksum: state.snapshot.checksum,
     hasSucceededCompilation: state.hasSucceededCompilation,
     version: state.latestCheck?.version ?? 0,
-    status: state.computedStatus,
+    status: state.isHistoricalDeclaration ? "SUPERSEDED" : state.computedStatus,
     proposedAuthors: proposedAuthorsWithViewerOrcid,
     acknowledgements: state.acknowledgements,
     acknowledgementText: state.latestCheck?.acknowledgementText ?? "",
-    omittedContributors: state.omittedContributors,
+    omittedContributors: visibleOmitted,
     detectedContributors: state.detectedContributors,
     ...(isActiveProjectMember ? { eligibleProjectParticipants: state.eligibleProjectParticipants } : {}),
-    decisions: state.decisionViews,
+    decisions: visibleDecisions,
     unreviewedContributorIds: state.unreviewedContributorIds,
     pendingAuthorIds: state.pendingAuthorIds,
-    unresolvedDisputes: state.unresolvedDisputes,
+    unresolvedDisputes: visibleDisputes,
     readyForInternalSubmission: state.readyForInternalSubmission,
     blockingReasons: state.blockingReasons,
     snapshotDigestSha256: state.latestCheck?.snapshotDigestSha256 ?? null,
-    verifiedAt: state.latestCheck?.verifiedAt?.toISOString() ?? null,
+    verifiedAt: state.readyForInternalSubmission ? state.latestCheck?.verifiedAt?.toISOString() ?? null : null,
     createdAt: state.latestCheck?.createdAt?.toISOString() ?? null,
     viewerCanManage: writable,
     canRequestIndependentReview: writable && state.project.ownerId === actorId && state.project.status !== "COMPLETED",
     documentType: state.snapshot.manifest && typeof state.snapshot.manifest === "object" && "documentType" in state.snapshot.manifest
       ? String(state.snapshot.manifest.documentType) : undefined,
     viewerCanDecide:
+      !state.isHistoricalDeclaration &&
       Boolean(state.latestCheck) &&
       !state.sealed &&
       (isInvolved || isActiveProjectMember) &&
       state.project.status !== "ARCHIVED",
+    hasActiveMentor: state.activeMentorUserSet.size > 0,
+    viewerIsActiveMentor: isActiveMentor && !isProjectOwner,
+    ...(state.amendmentReason ? { amendmentReason: state.amendmentReason } : {}),
+    ...(state.declarationHistory.length > 0 ? { declarationHistory: state.declarationHistory } : {}),
+    ...(state.isHistoricalDeclaration ? { isHistoricalDeclaration: true } : {}),
+    ...(visibleReplies.length > 0 ? { clarificationReplies: visibleReplies } : {}),
     publicationPolicy: state.publicationPolicy,
     pendingAcknowledgementIds: state.pendingAcknowledgementIds,
+    requiredReleaseIds: state.requiredReleaseIds,
+    pendingOmissionIds: state.pendingOmissionIds,
+    responseDueAt: state.responseDueAt?.toISOString() ?? null,
+    omissionReviewUntil: state.pendingOmissionIds.length ? state.omissionDeadline?.toISOString() : null,
+    soloExportEligible: state.soloExportEligible,
     sealed: state.sealed,
     officialSubmissionId: state.project.ownerId === actorId ? state.officialSubmissionId : undefined,
     authorReconciliation: state.authorReconciliation,
@@ -956,7 +1264,7 @@ function buildView(
 
 /** Read-only orchestration adapter; the existing attribution decision logic remains authoritative. */
 export async function readManuscriptAttribution(tx: Db, projectId: string, manuscriptId: string, snapshotId: string, actorId: string): Promise<ManuscriptAttributionCheckView> {
-  return buildView(await gatherScopeState(tx, projectId, manuscriptId, snapshotId), actorId);
+  return buildView(await gatherScopeState(tx, projectId, manuscriptId, snapshotId, actorId), actorId);
 }
 
 export async function assertVerifiedAttributionForPublish(
@@ -991,6 +1299,63 @@ export async function assertVerifiedAttributionForPublish(
   };
 }
 
+/** Hourly notification worker. Re-read under the same project lock as a reply or amendment. */
+export async function remindPendingAttributions(now = new Date()) {
+  const db = getPrisma();
+  for (const day of [3, 6]) {
+    let cursor: string | undefined;
+    for (;;) {
+      const rows = await db.manuscriptAttributionCheck.findMany({
+        where: {
+          status: { in: ["PENDING_CONFIRMATION", "DISPUTED"] },
+          createdAt: { gt: new Date(now.getTime() - (day + 1) * DAY_MS), lte: new Date(now.getTime() - day * DAY_MS) },
+          ...(cursor ? { id: { gt: cursor } } : {}),
+        },
+        orderBy: { id: "asc" }, take: 50,
+        select: { id: true, projectId: true, workspaceId: true, snapshotId: true },
+      });
+      for (const row of rows) {
+        const { projectId, workspaceId: manuscriptId, snapshotId } = row;
+        try {
+          await db.$transaction(async tx => {
+            await lockProjectAccounts(tx, [], projectId);
+            const current = await tx.manuscriptAttributionCheck.findFirst({
+              where: { projectId, workspaceId: manuscriptId, status: { not: "SUPERSEDED" } },
+              orderBy: [{ createdAt: "desc" }, { version: "desc" }],
+            });
+            if (!current || current.id !== row.id) return;
+            const state = await gatherScopeState(tx, projectId, manuscriptId, snapshotId);
+            if (state.sealed || state.project.status === "ARCHIVED" || state.draft.archivedAt ||
+              state.latestCheck?.id !== row.id || state.readyForInternalSubmission) return;
+            const recipients = new Set([...state.pendingAuthorIds, ...state.pendingAcknowledgementIds, ...state.requiredReleaseIds]);
+            for (const uid of recipients) {
+              if (state.decisionViews.some(d => d.userId === uid)) continue;
+              const last = state.remindersByUser.get(uid);
+              if (last && now.getTime() - Date.parse(last.lastRemindedAt) < REMINDER_COOLDOWN_MS) continue;
+              await researchLedgerService.record({
+                tx, projectId, actorId: null, eventType: "MANUSCRIPT_ATTRIBUTION_REMINDER_SENT",
+                resourceKind: "MANUSCRIPT_ATTRIBUTION", resourceId: row.id, artifactVersion: String(current.version),
+                checksumSha256: current.snapshotDigestSha256, visibility: "PROJECT_TEAM", retentionClass: "ATTRIBUTION_RECORD",
+                metadata: { manuscriptId, snapshotId, targetUserId: uid, automaticDay: day, reminderNumber: (last?.count ?? 0) + 1 },
+              });
+              await notificationService.create({
+                userId: uid, type: "MANUSCRIPT_ATTRIBUTION_REVIEW",
+                ...notificationText("manuscript.review_reminder"),
+                targetKind: "project", targetId: projectId, eventKey: ["ATTRIBUTION_AUTO", row.id, uid, day].join(":"),
+                emailStatus: "SKIPPED", emailPayload: { manuscriptId, snapshotId },
+              }, tx);
+            }
+          }, { maxWait: 10000, timeout: 20000 });
+        } catch (err) {
+          logger.warn({ err, checkId: row.id }, "Attribution reminder will retry on the next sweep");
+        }
+      }
+      if (rows.length < 50) break;
+      cursor = rows[rows.length - 1]!.id;
+    }
+  }
+}
+
 export const manuscriptAttributionService = {
   async reviewPdf(projectId: string, actorId: string, manuscriptId: string, snapshotId: string) {
     return getPrisma().$transaction(async tx => {
@@ -1003,6 +1368,11 @@ export const manuscriptAttributionService = {
       const compiled = await tx.manuscriptCompilation.findFirst({ where: { snapshotId, status: "SUCCESS" }, orderBy: { completedAt: "desc" }, select: { id: true, pdfData: true } });
       if (!compiled?.pdfData) throw AppError.notFound("Ask the team to compile this exact snapshot before opening its review PDF.");
       await researchLedgerService.record({ tx, projectId, actorId, eventType: "ATTRIBUTION_REVIEW_PDF_READ", resourceKind: "MANUSCRIPT_COMPILATION", resourceId: compiled.id, checksumSha256: state.snapshot.checksum, visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { manuscriptId, snapshotId } });
+      const exemptDoc = state.draft.documentType === "PRESENTATION" || state.draft.documentType === "RESEARCH_PROPOSAL";
+      if (!state.readyForInternalSubmission && !state.soloExportEligible && !exemptDoc) {
+        const stamped = await stampUnverifiedDraftPdf(compiled.pdfData, state.snapshot.sourceVersion);
+        return stamped.bytes;
+      }
       return compiled.pdfData;
     }, { maxWait: 10000, timeout: 20000 });
   },
@@ -1031,7 +1401,9 @@ export const manuscriptAttributionService = {
       };
     });
     const text = authors
-      .map(author => `${author.name}${author.orcidUri ? ` (ORCID: ${author.orcidUri})` : ""}: ${author.roles.map(role => role.name).join(", ")}.`)
+      .map(author => {
+        return `${author.name}${author.orcidUri ? ` (ORCID: ${author.orcidUri})` : ""}: ${author.roles.map(role => role.name).join(", ")}.`;
+      })
       .join("\n");
     const latex =
       "\\section*{CRediT author contribution statement}\n" +
@@ -1049,13 +1421,16 @@ export const manuscriptAttributionService = {
     actorId: string,
     manuscriptId: string,
     snapshotId: string,
+    requestedCheckId?: string,
   ): Promise<ManuscriptAttributionCheckView> {
     return getPrisma().$transaction(async tx => {
       await lockProjectAccounts(tx, [actorId], projectId);
       await assertActiveProjectAccount(tx, actorId);
-      const state = await gatherScopeState(tx, projectId, manuscriptId, snapshotId);
+      const state = await gatherScopeState(tx, projectId, manuscriptId, snapshotId, actorId, requestedCheckId);
       const activeMember =
-        state.project.ownerId === actorId || state.memberMap.get(actorId)?.status === "ACTIVE";
+        state.project.ownerId === actorId ||
+        state.memberMap.get(actorId)?.status === "ACTIVE" ||
+        state.activeMentorUserSet.has(actorId);
       const involved =
         state.detectedContributors.some(c => c.userId === actorId) ||
         state.proposedAuthors.some(a => a.userId === actorId) ||
@@ -1086,9 +1461,11 @@ export const manuscriptAttributionService = {
       await lockProjectAccounts(tx, referencedIds, projectId);
       await assertActiveProjectAccount(tx, actorId);
 
-      const state = await gatherScopeState(tx, projectId, manuscriptId, snapshotId);
+      const state = await gatherScopeState(tx, projectId, manuscriptId, snapshotId, actorId);
       const activeMember =
-        state.project.ownerId === actorId || state.memberMap.get(actorId)?.status === "ACTIVE";
+        state.project.ownerId === actorId ||
+        state.memberMap.get(actorId)?.status === "ACTIVE" ||
+        state.activeMentorUserSet.has(actorId);
       if (!activeMember) throw AppError.notFound("Manuscript snapshot not found");
       if (state.project.ownerId !== actorId) {
         throw AppError.forbidden("Only the project owner can create or edit the manuscript attribution declaration.");
@@ -1097,6 +1474,11 @@ export const manuscriptAttributionService = {
         throw AppError.conflict("Archived manuscripts or projects are read-only");
       }
       if (state.sealed) throw AppError.conflict("This snapshot is sealed. Create a new manuscript snapshot for attribution changes.");
+      if (!state.hasSucceededCompilation && state.hasFailedOrPendingCompilation) {
+        throw AppError.conflict(
+          "This manuscript version has failed LaTeX compilation or is still compiling. Fix any LaTeX errors and compile a PDF before sending an authorship declaration.",
+        );
+      }
       const currentVersion = state.latestCheck?.version ?? 0;
       if (currentVersion > 0 && input.expectedVersion !== currentVersion) throw AppError.conflict("Attribution changed. Reload before saving.");
       if (input.expectedVersion !== undefined && input.expectedVersion !== currentVersion) throw AppError.conflict("Attribution changed. Reload before saving.");
@@ -1189,6 +1571,20 @@ export const manuscriptAttributionService = {
         bucketUsers.add(uid);
       }
 
+      if (input.acknowledgements.some(a => a.contributionSummary.trim().length < 3)) {
+        const latexAckText = inspectSnapshotLatexAttribution(state.snapshot.manifest).acknowledgementsText;
+        for (const ack of input.acknowledgements) {
+          const hasSummary = ack.contributionSummary.trim().length >= 3;
+          const hasRoles = (ack.creditRoles?.length ?? 0) > 0;
+          const mentionedInLatex = acknowledgementMentionsPerson(latexAckText, ack.name);
+          if (!hasSummary && !hasRoles && !mentionedInLatex) {
+            throw AppError.badRequest(
+              `Enter a contribution summary (≥ 3 characters), assign a CRediT role, or include "${ack.name}" in the manuscript Acknowledgments section.`,
+            );
+          }
+        }
+      }
+
       const maxRow = await tx.manuscriptAttributionCheck.findFirst({
         where: { snapshotId },
         orderBy: { version: "desc" },
@@ -1199,7 +1595,7 @@ export const manuscriptAttributionService = {
       if (state.latestCheck && isDeepStrictEqual({ authors: compareRoleSets(state.latestCheck.proposedAuthors), acknowledgements: compareRoleSets(state.latestCheck.acknowledgements), omitted: state.latestCheck.omittedContributors, text: state.latestCheck.acknowledgementText, policy: state.latestCheck.publicationPolicy }, { authors: compareRoleSets(jsonSnapshot(sortedAuthors)), acknowledgements: compareRoleSets(jsonSnapshot(input.acknowledgements)), omitted: jsonSnapshot(input.omittedContributors), text: input.acknowledgementText, policy: jsonSnapshot(publicationPolicy) })) return buildView(state, actorId);
 
       // Distinguish material changes (authors, order, displayName, corresponding, CRediT roles,
-      // contact and identity, acknowledgments, omissions, policy) from internal rationale edits.
+      // acknowledgments, omissions, policy) from minor metadata edits (email, affiliation, ORCID, rationale).
       // Minor metadata edits preserve existing co-author confirmations and avoid notification spam.
       const isMaterialChange = !state.latestCheck || !isDeepStrictEqual(
         materialSignature({
@@ -1289,18 +1685,20 @@ export const manuscriptAttributionService = {
         }
       }
 
-      // An explicit confirmation can record only the owner’s own decision.
+      // Automatically record confirmation for the declaration creator (project owner) when
+      // they are listed in the declaration and have no open self-objection — avoiding redundant self-approval.
       const actorIsAuthor = sortedAuthors.some(a => a.userId === actorId);
       const actorIsAcknowledged = !actorIsAuthor && input.acknowledgements.some(a => a.userId === actorId);
+      const actorIsOmitted = input.omittedContributors.some(o => o.userId === actorId);
       const actorCarriedObjection = Boolean(latestDecisions.get(actorId) && latestDecisions.get(actorId)!.decision !== "CONFIRM");
-      const autoConfirmedCreator = input.confirmOwnAttribution === true && (actorIsAuthor || actorIsAcknowledged) && !actorCarriedObjection;
+      const autoConfirmedCreator = (actorIsAuthor || actorIsAcknowledged || actorIsOmitted) && !actorCarriedObjection;
       if (autoConfirmedCreator && !preservedConfirmedUserIds.has(actorId)) {
         await tx.manuscriptAttributionDecision.create({
           data: {
             checkId: created.id,
             projectId,
             userId: actorId,
-            participantKind: actorIsAuthor ? "AUTHOR" : "ACKNOWLEDGED",
+            participantKind: actorIsAuthor ? "AUTHOR" : actorIsAcknowledged ? "ACKNOWLEDGED" : "CONTRIBUTOR",
             decision: "CONFIRM",
             note: "",
             createdAt: new Date(),
@@ -1308,7 +1706,7 @@ export const manuscriptAttributionService = {
         });
       }
 
-      const refreshed = await gatherScopeState(tx, projectId, manuscriptId, snapshotId);
+      const refreshed = await gatherScopeState(tx, projectId, manuscriptId, snapshotId, actorId);
       if (refreshed.computedStatus !== created.status) {
         await tx.manuscriptAttributionCheck.update({
           where: { id: created.id },
@@ -1320,6 +1718,7 @@ export const manuscriptAttributionService = {
       }
 
       const amendmentReason = input.amendmentReason?.trim() ?? "";
+      if (amendmentReason) refreshed.amendmentReason = amendmentReason;
 
       await researchLedgerService.record({
         tx,
@@ -1360,9 +1759,11 @@ export const manuscriptAttributionService = {
           .filter(m => m.status === "ACTIVE")
           .map(m => m.userId);
         const isAmendment = currentVersion > 0;
-        const reviewText = isAmendment
-          ? notificationText("manuscript.attribution_amended", { version: nextVersion })
-          : notificationText("manuscript.attribution_review");
+        const reviewText = !isAmendment
+          ? notificationText("manuscript.attribution_review")
+          : amendmentReason
+            ? notificationText("manuscript.attribution_amended_reason", { version: nextVersion, reason: amendmentReason })
+            : notificationText("manuscript.attribution_amended", { version: nextVersion });
 
         for (const userId of involvedRecipients) {
           if (userId === actorId && autoConfirmedCreator) continue;
@@ -1389,10 +1790,33 @@ export const manuscriptAttributionService = {
             {
               userId: memberId,
               type: "MANUSCRIPT_ATTRIBUTION_REVIEW",
-              ...notificationText("manuscript.attribution_unlisted"),
+              ...(isAmendment
+                ? notificationText("manuscript.unlisted_amended", { version: nextVersion })
+                : notificationText("manuscript.unlisted_initial")),
               targetKind: "project",
               targetId: projectId,
               eventKey: `ATTRIBUTION_REVIEW:${created.id}:${memberId}`,
+              emailStatus: "SKIPPED",
+              emailPayload: { manuscriptId, snapshotId },
+            },
+            tx,
+          );
+        }
+      } else {
+        // Even on non-material metadata edits (email, affiliation, ORCID, rationale),
+        // notify participants who had an open CLARIFY or DISPUTE so they know their feedback was addressed.
+        for (const decision of latestDecisions.values()) {
+          if (decision.decision === "CONFIRM" || decision.userId === actorId) continue;
+          await notificationService.create(
+            {
+              userId: decision.userId,
+              type: "MANUSCRIPT_ATTRIBUTION_REVIEW",
+              ...(amendmentReason
+                ? notificationText("manuscript.feedback_review_reason", { version: nextVersion, reason: amendmentReason })
+                : notificationText("manuscript.feedback_review", { version: nextVersion })),
+              targetKind: "project",
+              targetId: projectId,
+              eventKey: `ATTRIBUTION_REVIEW:${created.id}:${decision.userId}`,
               emailStatus: "SKIPPED",
               emailPayload: { manuscriptId, snapshotId },
             },
@@ -1426,7 +1850,7 @@ export const manuscriptAttributionService = {
         throw AppError.conflict("A newer attribution check version exists; reload before deciding");
       }
 
-      const state = await gatherScopeState(tx, projectId, manuscriptId, check.snapshotId);
+      const state = await gatherScopeState(tx, projectId, manuscriptId, check.snapshotId, actorId);
       if (state.project.status === "ARCHIVED") {
         throw AppError.conflict("Archived projects are read-only");
       }
@@ -1442,7 +1866,14 @@ export const manuscriptAttributionService = {
         state.detectedContributors.some(c => c.userId === actorId) ||
         state.omittedContributors.some(o => o.userId === actorId);
 
-      const carriedChallenge = state.decisionViews.some(d => d.userId === actorId && d.decision !== "CONFIRM");
+      const ownHistory = state.decisionViews.filter(d => d.userId === actorId);
+      const carriedChallenge = ownHistory.some(d => d.decision !== "CONFIRM");
+      if (input.decision === "DISPUTE" && !isAuthor && !isAcknowledged && !isDetectedOrOmitted && input.note.length < 15) {
+        throw AppError.badRequest("Describe the missing work and requested change in at least 15 characters.");
+      }
+      if (input.decision !== "CONFIRM" && input.note.startsWith("[Carried forward from decision ")) {
+        throw AppError.badRequest("Enter your own attribution feedback.");
+      }
       const isDirectlyInvolved = isAuthor || isAcknowledged || isDetectedOrOmitted || carriedChallenge;
       if (!isDirectlyInvolved && !isActiveProjectMember) {
         throw AppError.forbidden("Only listed authors, acknowledged contributors, or active project members can record a decision");
@@ -1461,10 +1892,28 @@ export const manuscriptAttributionService = {
             ? "ADVISOR"
             : "CONTRIBUTOR";
 
-      const latestOwn = state.decisionViews.filter(d => d.userId === actorId).at(-1);
+      const latestOwn = ownHistory.at(-1);
+      if (input.decision !== "CONFIRM" && latestOwn?.decision === "CONFIRM" &&
+          ownHistory.some(d => d.decision === input.decision && d.note.trim().toLowerCase() === input.note.toLowerCase())) {
+        throw AppError.conflict("This concern has already been resolved. Describe what changed before reopening it.");
+      }
       const updatingOrcidConsent = isAuthor && input.orcidSharingConsent !== undefined;
       if (!updatingOrcidConsent && latestOwn?.decision === input.decision && latestOwn.note === input.note) return buildView(state, actorId);
       if ((latestOwn?.id ?? null) !== (input.expectedDecisionId ?? null)) throw AppError.conflict("Your attribution response changed. Reload before replacing it.");
+
+      const isCarriedForwardDecision = Boolean(latestOwn?.carriedForward);
+      if (latestOwn && !isCarriedForwardDecision) {
+        if (latestOwn.decision === "CLARIFY" && input.decision === "CLARIFY") {
+          throw AppError.conflict(
+            "You have already submitted a clarification request for this declaration version. Wait for an amended declaration, or confirm/escalate to a dispute.",
+          );
+        }
+        if (latestOwn.decision === "DISPUTE" && input.decision !== "CONFIRM") {
+          throw AppError.conflict(
+            "You have already submitted a dispute for this declaration version. Wait for an amended declaration, or confirm if your concern has been resolved.",
+          );
+        }
+      }
 
       // Record author ORCID sharing consent immutably in the research ledger (never mutating sealed proposedAuthors JSONB)
       let recordedOrcidConsent:
@@ -1528,7 +1977,7 @@ export const manuscriptAttributionService = {
         },
       });
 
-      const refreshed = await gatherScopeState(tx, projectId, manuscriptId, check.snapshotId);
+      const refreshed = await gatherScopeState(tx, projectId, manuscriptId, check.snapshotId, actorId);
       await tx.manuscriptAttributionCheck.update({
         where: { id: check.id },
         data: {
@@ -1547,5 +1996,197 @@ export const manuscriptAttributionService = {
       return buildView(refreshed, actorId);
     }, { maxWait: 10000, timeout: 20000 });
   },
-};
 
+  async remindAttributionParticipant(
+    projectId: string,
+    actorId: string,
+    manuscriptId: string,
+    checkId: string,
+    rawInput: z.infer<typeof manuscriptAttributionRemindSchema>,
+  ): Promise<ManuscriptAttributionCheckView> {
+    const input = manuscriptAttributionRemindSchema.parse(rawInput);
+    return getPrisma().$transaction(async tx => {
+      await lockProjectAccounts(tx, [actorId, input.targetUserId], projectId);
+      await assertActiveProjectAccount(tx, actorId);
+
+      const check = await tx.manuscriptAttributionCheck.findFirst({
+        where: { id: checkId, projectId, workspaceId: manuscriptId },
+      });
+      if (!check) throw AppError.notFound("Attribution check not found");
+      if (check.status === "SUPERSEDED") {
+        throw AppError.conflict("A newer attribution check version exists; reload before sending a reminder.");
+      }
+
+      const state = await gatherScopeState(tx, projectId, manuscriptId, check.snapshotId, actorId);
+      if (state.project.ownerId !== actorId) {
+        throw AppError.forbidden("Only the project owner can send attribution confirmation reminders.");
+      }
+      if (state.project.status === "ARCHIVED" || state.draft.archivedAt || state.sealed) {
+        throw AppError.conflict("Archived or sealed attribution checks are read-only.");
+      }
+      if (input.expectedVersion !== undefined && input.expectedVersion !== check.version) {
+        throw AppError.conflict("Attribution changed. Reload before sending a reminder.");
+      }
+
+      const isPendingTarget =
+        state.pendingAuthorIds.includes(input.targetUserId) ||
+        state.pendingAcknowledgementIds.includes(input.targetUserId) || state.requiredReleaseIds.includes(input.targetUserId);
+      if (!isPendingTarget || state.decisionViews.some(d => d.userId === input.targetUserId)) {
+        throw AppError.conflict("This participant has no pending confirmation on this declaration.");
+      }
+
+      const prevReminder = state.remindersByUser.get(input.targetUserId);
+      if (prevReminder) {
+        const elapsedMs = Date.now() - new Date(prevReminder.lastRemindedAt).getTime();
+        if (elapsedMs < REMINDER_COOLDOWN_MS) {
+          throw AppError.conflict(
+            "A confirmation reminder was already sent to this participant within the last 24 hours.",
+          );
+        }
+      } else if (state.latestCheck?.createdAt) {
+        const sinceSentMs = Date.now() - new Date(state.latestCheck.createdAt).getTime();
+        if (sinceSentMs < REMINDER_COOLDOWN_MS) {
+          throw AppError.conflict(
+            "The declaration was just sent. Wait 24 hours before sending a confirmation reminder.",
+          );
+        }
+      }
+
+      const reminderNumber = (prevReminder?.count ?? 0) + 1;
+      await researchLedgerService.record({
+        tx,
+        projectId,
+        actorId,
+        eventType: "MANUSCRIPT_ATTRIBUTION_REMINDER_SENT",
+        resourceKind: "MANUSCRIPT_ATTRIBUTION",
+        resourceId: check.id,
+        artifactVersion: String(check.version),
+        checksumSha256: check.snapshotDigestSha256,
+        visibility: "PROJECT_TEAM",
+        retentionClass: "ATTRIBUTION_RECORD",
+        metadata: {
+          manuscriptId,
+          snapshotId: check.snapshotId,
+          targetUserId: input.targetUserId,
+          reminderNumber,
+        },
+      });
+
+      await notificationService.create(
+        {
+          userId: input.targetUserId,
+          type: "MANUSCRIPT_ATTRIBUTION_REVIEW",
+          ...notificationText("manuscript.owner_reminder", { version: check.version, number: reminderNumber }),
+          targetKind: "project",
+          targetId: projectId,
+          eventKey: `ATTRIBUTION_REMIND:${check.id}:${input.targetUserId}:${reminderNumber}`,
+          emailStatus: "SKIPPED",
+          emailPayload: { manuscriptId, snapshotId: check.snapshotId },
+        },
+        tx,
+      );
+
+      const refreshed = await gatherScopeState(tx, projectId, manuscriptId, check.snapshotId, actorId);
+      return buildView(refreshed, actorId);
+    }, { maxWait: 10000, timeout: 20000 });
+  },
+
+  async replyToClarification(
+    projectId: string,
+    actorId: string,
+    manuscriptId: string,
+    checkId: string,
+    rawInput: z.infer<typeof manuscriptAttributionClarificationReplySchema>,
+  ): Promise<ManuscriptAttributionCheckView> {
+    const input = manuscriptAttributionClarificationReplySchema.parse(rawInput);
+    return getPrisma().$transaction(async tx => {
+      await lockProjectAccounts(tx, [actorId, input.targetUserId], projectId);
+      await assertActiveProjectAccount(tx, actorId);
+
+      const check = await tx.manuscriptAttributionCheck.findFirst({
+        where: { id: checkId, projectId, workspaceId: manuscriptId },
+      });
+      if (!check) throw AppError.notFound("Attribution check not found");
+      if (check.status === "SUPERSEDED") {
+        throw AppError.conflict("A newer attribution check version exists; reload before replying.");
+      }
+
+      const state = await gatherScopeState(tx, projectId, manuscriptId, check.snapshotId, actorId);
+      const isOwner = state.project.ownerId === actorId;
+      const ownDecision = state.decisionViews.filter(d => d.userId === actorId).at(-1);
+      const isMediator = state.activeMentorUserSet.has(actorId) && (!ownDecision || ownDecision.decision === "CONFIRM");
+      if ((!isOwner && !isMediator) || actorId === input.targetUserId) {
+        throw AppError.forbidden("Only the project owner or an uninvolved active advisor can reply.");
+      }
+      if (state.project.status === "ARCHIVED" || state.draft.archivedAt || state.sealed) {
+        throw AppError.conflict("Archived or sealed attribution checks are read-only.");
+      }
+      if (input.expectedVersion !== undefined && input.expectedVersion !== check.version) {
+        throw AppError.conflict("Attribution changed. Reload before replying.");
+      }
+
+      const targetDecision = state.decisionViews.filter(d => d.userId === input.targetUserId).at(-1);
+      if (!targetDecision || targetDecision.decision === "CONFIRM") {
+        throw AppError.conflict("This participant does not have an open clarification or dispute to reply to.");
+      }
+
+      const alreadyRepliedOnThisVersion = state.clarificationReplies.some(
+        r => r.targetUserId === input.targetUserId && r.repliedById === actorId,
+      );
+      if (alreadyRepliedOnThisVersion) {
+        throw AppError.conflict(
+          "You have already replied to this feedback on the current declaration version.",
+        );
+      }
+
+      await researchLedgerService.record({
+        tx,
+        projectId,
+        actorId,
+        eventType: "MANUSCRIPT_ATTRIBUTION_CLARIFICATION_REPLIED",
+        resourceKind: "MANUSCRIPT_ATTRIBUTION",
+        resourceId: check.id,
+        artifactVersion: String(check.version),
+        checksumSha256: check.snapshotDigestSha256,
+        reason: input.reply,
+        visibility: "PROJECT_TEAM",
+        retentionClass: "ATTRIBUTION_RECORD",
+        metadata: {
+          manuscriptId,
+          snapshotId: check.snapshotId,
+          targetUserId: input.targetUserId,
+          reply: input.reply,
+        },
+      });
+
+      await notificationService.create(
+        {
+          userId: input.targetUserId,
+          type: "MANUSCRIPT_ATTRIBUTION_REVIEW",
+          ...notificationText(isOwner ? "manuscript.owner_reply" : "manuscript.advisor_reply", { version: check.version }),
+          targetKind: "project",
+          targetId: projectId,
+          eventKey: `ATTRIBUTION_REPLY:${check.id}:${input.targetUserId}:${Date.now()}`,
+          emailStatus: "SKIPPED",
+          emailPayload: { manuscriptId, snapshotId: check.snapshotId },
+        },
+        tx,
+      );
+
+      const refreshed = await gatherScopeState(tx, projectId, manuscriptId, check.snapshotId, actorId);
+      return buildView(refreshed, actorId);
+    }, { maxWait: 10000, timeout: 20000 });
+  },
+
+  // Keep the legacy route explicit for older clients. Historical override events
+  // remain in the ledger and can never grant consent on a live declaration.
+  async resolveAttributionBlocker(
+    _projectId: string,
+    _actorId: string,
+    _manuscriptId: string,
+    _checkId: string,
+    _input: z.infer<typeof manuscriptAttributionResolveBlockerSchema>,
+  ): Promise<ManuscriptAttributionCheckView> {
+    throw AppError.conflict("Only the affected participant can confirm their attribution. Reply or amend the declaration.");
+  },
+};

@@ -11,8 +11,14 @@ const canLeave = vi.hoisted(() => vi.fn());
 const feedback = vi.hoisted(() => vi.fn());
 const mentorshipEndImpact = vi.hoisted(() => vi.fn());
 const endMentorship = vi.hoisted(() => vi.fn());
+const notifications = vi.hoisted(() => vi.fn());
+const markRead = vi.hoisted(() => vi.fn());
 vi.mock("../api/mentor-access.api", () => ({ mentorAccessApi: { feedback } }));
 vi.mock("../api/projects.api", () => ({ projectsApi: { mentorshipEndImpact, endMentorship } }));
+vi.mock("@/features/notifications", () => ({
+  useNotifications: () => ({ data: notifications(), isLoading: false }),
+  useMarkNotificationRead: () => ({ mutate: markRead }),
+}));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string) => key, language: "vi" }) }));
 vi.mock("../components/workspace-common", () => ({ stageLabels: { DESIGN: "Research design" }, canLeaveWorkspace: canLeave, WorkspaceDate: ({ value }: { value: string }) => <time>{value}</time> }));
 vi.mock("../components/mentor-access-workspace", () => ({
@@ -41,7 +47,7 @@ async function mount(workspace = data, tab = "overview", returnTo?: string) {
   await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter key={tab} initialEntries={[`/mentor-workspace?view=project&projectId=project&tab=${tab}${qs}`]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><MentorProjectWorkspace data={workspace} standalone embedded /><Location /></MemoryRouter></QueryClientProvider>));
 }
 beforeEach(() => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); canLeave.mockResolvedValue(true);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); canLeave.mockResolvedValue(true); notifications.mockReturnValue([]);
   feedback.mockImplementation(async (_project, _policy, _page, _share, filters) => ({
     items: filters.section === "progress" ? [{ id: "report", body: "Latest report", createdAt: "2026-12-01T08:00:00.000Z" }] : [],
   }));

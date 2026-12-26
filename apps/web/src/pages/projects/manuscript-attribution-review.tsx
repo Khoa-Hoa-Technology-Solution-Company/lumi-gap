@@ -1,11 +1,29 @@
-import { Link, useParams } from "react-router-dom";
+import { Link, Navigate, useParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { ManuscriptAttributionDialog } from "@/features/manuscripts/components/manuscript-attribution-dialog";
+import { manuscriptsApi } from "@/features/manuscripts/manuscripts.api";
 import { useI18n } from "@/i18n";
 
 export function ManuscriptAttributionReviewPage() {
   const { projectId = "", id = "", snapshotId = "" } = useParams();
   const { t } = useI18n();
+
+  const checkQuery = useQuery({
+    queryKey: ["manuscript-attribution-check", projectId, id, snapshotId, "current"],
+    queryFn: () => manuscriptsApi.attributionCheck(projectId, id, snapshotId),
+    enabled: Boolean(projectId && id && snapshotId),
+    retry: false,
+  });
+
+  if (checkQuery.data?.viewerCanManage) {
+    return (
+      <Navigate
+        replace
+        to={`/projects/${encodeURIComponent(projectId)}/manuscripts/${encodeURIComponent(id)}/integrity?snapshot=${encodeURIComponent(snapshotId)}`}
+      />
+    );
+  }
 
   return (
     <main data-no-i18n className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">

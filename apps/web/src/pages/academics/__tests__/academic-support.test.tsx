@@ -15,6 +15,9 @@ vi.mock('@/features/projects/api/mentorship-applications.api',()=>({mentorshipAp
 const state=vi.hoisted(()=>({role:'LECTURER',loading:false,failed:false}));
 vi.mock('@/features/projects/api/academic-support.api',()=>({academicSupportApi:{...mocks,...consentMocks}}));
 vi.mock('@/features/projects/api/projects.api',()=>({projectsApi:{list:mocks.projects}}));
+vi.mock('@/features/credits/api/credits.api', () => ({
+  creditsApi: { getBalance: async () => ({ success: true, data: { credits: 0 } }) },
+}));
 vi.mock('@/features/auth/api/auth.api',()=>({authApi:{academicOnboardingOptions:async()=>({researchAreas:[]})}}));
 vi.mock('@/features/academic-profile/hooks/use-academic-profile',()=>({useAcademicAvatar:(url?:string)=>url,useAcademicProfile:()=>({data:{academicRole:state.role},isLoading:state.loading,isError:state.failed,refetch:vi.fn()})}));
 vi.mock('@/features/academic-profile/components/position-verification-panel',()=>({PositionVerificationPanel:()=> <p>Verify position</p>}));
@@ -32,6 +35,22 @@ function LocationProbe(){return <output data-testid="current-location">{useLocat
 async function mount(url='/academic-support?view=incoming', embedded=false){await act(async()=>root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[url]}><AcademicSupportPage embedded={embedded}/><LocationProbe/></MemoryRouter></QueryClientProvider>));await tick();await tick();}
 function button(label:string){return [...document.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent?.startsWith(label))!;}
 async function click(label:string){await act(async()=>button(label).click());await tick();}
+async function openAcceptance() {
+  const callsBefore = mocks.respond.mock.calls.length;
+  await click('Accept supervision');
+  expect(mocks.respond).toHaveBeenCalledTimes(callsBefore);
+  expect(button('Confirm acceptance')).toBeDefined();
+}
+async function confirmSupervision() {
+  await openAcceptance();
+  await click('Confirm acceptance');
+}
+async function doubleConfirmSupervision() {
+  await openAcceptance();
+  const confirm = button('Confirm acceptance');
+  await act(async () => { confirm.click(); confirm.click(); });
+  expect(mocks.respond).toHaveBeenCalledTimes(1);
+}
 beforeEach(()=>{vi.resetAllMocks();sessionStorage.clear();vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);mocks.messagePage.mockResolvedValue({items:[],total:0,nextCursor:null,latestRequestId:'request'});state.role='LECTURER';state.loading=false;state.failed=false;
 applications.apply.mockResolvedValue({id:'application'});applications.mine.mockResolvedValue({items:[],meta:{page:1,pageSize:10,total:0,totalPages:0}});applications.list.mockResolvedValue({items:[],meta:{page:1,pageSize:10,total:0,totalPages:0}});
 accessMocks.workspace.mockResolvedValue({viewerId:'mentor',projectId:'project',title:project.title,canManage:false,readOnly:false,policies:[],page:1,pageSize:20,total:0,hasNext:false});
@@ -154,9 +173,21 @@ it('returns to the last available mentor page when the directory shrinks after r
 });
 it('shows both lecturer flows prominently and hides the student mentor finder',async()=>{await mount();expect(button('Find teams to mentor')).toBeDefined();expect(button('Incoming Requests').textContent).toContain('1');expect(host.querySelector('#mentorship-project')).toBeNull();expect(host.querySelector('h3')?.textContent).toBe(project.title);expect(mocks.projects).not.toHaveBeenCalled();});
 it('loads discover deep links with team needs and an offer action',async()=>{await mount('/academic-support?view=discover');expect(host.textContent).toContain(project.mentoringNeeds);expect(button('Offer to support team')).toBeDefined();expect(mocks.opportunities).toHaveBeenCalledWith({q:'',area:undefined,page:1});expect(button('Find teams to mentor').getAttribute('aria-current')).toBe('page');});
-it('requires explicit confirmation before accepting an invitation',async()=>{await mount();await click('supervisor.viewInvitation');expect(mocks.respond).not.toHaveBeenCalled();await click('Accept supervision');await click('Confirm acceptance');expect(mocks.respond).toHaveBeenCalledWith(expect.objectContaining({id:'request'}),'accept','');});
+it('requires explicit confirmation before accepting an invitation', async () => {
+  await mount();
+  await click('supervisor.viewInvitation');
+  expect(mocks.respond).not.toHaveBeenCalled();
+  await openAcceptance();
+  const dialog = button('Confirm acceptance').closest('[role="dialog"]')!;
+  const cancel = [...dialog.querySelectorAll('button')].find(b => b.textContent === 'Cancel')!;
+  await act(async () => cancel.click());
+  await tick();
+  expect(mocks.respond).not.toHaveBeenCalled();
+  await confirmSupervision();
+  expect(mocks.respond).toHaveBeenCalledWith(expect.objectContaining({ id: 'request' }), 'accept', '');
+});
 it('shows the approved abstract before opening any dialog, and repeats the topic brief before consent',async()=>{await mount();await click('supervisor.viewInvitation');expect(document.querySelector('[role="dialog"]')?.textContent).toContain(project.summary);expect(document.querySelector('[role="dialog"]')?.textContent).toContain(invitation.message);expect(mocks.respond).not.toHaveBeenCalled();expect(mocks.workspace).not.toHaveBeenCalled();});
-it('lets the recipient review the same snapshot and explicitly accept from the viewer',async()=>{await mount();await click('supervisor.viewInvitation');expect(mocks.respond).not.toHaveBeenCalled();await click('Accept supervision');await click('Confirm acceptance');expect(mocks.respond).toHaveBeenCalledWith(expect.objectContaining({id:'request'}),'accept','');});
+it('lets the recipient review the same snapshot and explicitly accept from the viewer',async()=>{await mount();await click('supervisor.viewInvitation');expect(mocks.respond).not.toHaveBeenCalled();await confirmSupervision();expect(mocks.respond).toHaveBeenCalledWith(expect.objectContaining({id:'request'}),'accept','');});
 
 it('shows the sender the current approved abstract immediately instead of stale project data',async()=>{
   mocks.settings.mockResolvedValue({...project,summary:'Approved abstract from settings',version:1,discovery:'CLOSED'});
@@ -170,12 +201,57 @@ it('shows the sender the current approved abstract immediately instead of stale 
   expect(dialog.textContent).toContain('supervisor.invite');
   expect(mocks.request).not.toHaveBeenCalled();
 });
-it('preserves the confirmation and note if accepting fails',async()=>{mocks.respond.mockRejectedValueOnce({response:{data:{error:{message:'Position filled'}}}});await mount();await click('supervisor.viewInvitation');await click('Accept supervision');await click('Confirm acceptance');expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain('Position filled');expect(document.querySelector('[data-testid="invitation-message-preview"]')?.textContent).toBe(invitation.message);});
-it('waits for the current brief and submits the reviewed policy instead of the stale list item',async()=>{let resolve!:(value:unknown)=>void;mocks.requestDetail.mockImplementation(()=>new Promise(r=>{resolve=r;}));await mount();await click('supervisor.viewInvitation');expect(button('Accept supervision')).toBeUndefined();const current={...invitation,previewToken:'b'.repeat(64),project:{...project,summary:'Updated approved abstract'},accessPolicy:{id:'access',version:2,preset:'ADVISOR',permissions:[],expiresAt:null}};await act(async()=>resolve(current));await tick();expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Updated approved abstract');await click('Accept supervision');await click('Confirm acceptance');expect(mocks.respond).toHaveBeenCalledWith(current,'accept','');});
-it('keeps the note and blocks confirmation until a failed detail check can be retried',async()=>{mocks.requestDetail.mockRejectedValueOnce(Error('Offline')).mockResolvedValue(invitation);await mount();await click('supervisor.viewInvitation');expect(button('Accept supervision')).toBeUndefined();await click('Reload invitation');await click('Accept supervision');await click('Confirm acceptance');expect(mocks.respond).toHaveBeenCalledWith(invitation,'accept','');});
+it('preserves the confirmation and note if accepting fails',async()=>{mocks.respond.mockRejectedValueOnce({response:{data:{error:{message:'Position filled'}}}});await mount();await click('supervisor.viewInvitation');await confirmSupervision();expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain('Position filled');expect(document.querySelector('[data-testid="invitation-message-preview"]')?.textContent).toBe(invitation.message);});
+it('waits for the current brief and submits the reviewed policy instead of the stale list item',async()=>{let resolve!:(value:unknown)=>void;mocks.requestDetail.mockImplementation(()=>new Promise(r=>{resolve=r;}));await mount();await click('supervisor.viewInvitation');expect(button('Accept supervision')).toBeUndefined();const current={...invitation,previewToken:'b'.repeat(64),project:{...project,summary:'Updated approved abstract'},accessPolicy:{id:'access',version:2,preset:'ADVISOR',permissions:[],expiresAt:null}};await act(async()=>resolve(current));await tick();expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Updated approved abstract');await confirmSupervision();expect(mocks.respond).toHaveBeenCalledWith(current,'accept','');});
+it('keeps the note and blocks confirmation until a failed detail check can be retried',async()=>{mocks.requestDetail.mockRejectedValueOnce(Error('Offline')).mockResolvedValue(invitation);await mount();await click('supervisor.viewInvitation');expect(button('Accept supervision')).toBeUndefined();await click('Reload invitation');await confirmSupervision();expect(mocks.respond).toHaveBeenCalledWith(invitation,'accept','');});
 it('does not accept a withdrawn or expired invitation returned by the fresh check',async()=>{mocks.requestDetail.mockResolvedValue({...invitation,status:'CANCELED_BY_PROJECT',actions:{...invitation.actions,accept:false}});await mount();await click('supervisor.viewInvitation');expect(button('Accept supervision')).toBeUndefined();expect(mocks.respond).not.toHaveBeenCalled();});
-it('refreshes stale permissions after a conflict and retains the note for explicit confirmation',async()=>{const current={...invitation,accessPolicy:{id:'access',version:2,preset:'ADVISOR',permissions:[],expiresAt:null}};mocks.requestDetail.mockResolvedValueOnce(invitation).mockResolvedValue(current);mocks.respond.mockRejectedValueOnce({response:{status:409,data:{error:{message:'Policy changed'}}}}).mockResolvedValue({});await mount();await click('supervisor.viewInvitation');await click('Accept supervision');await click('Confirm acceptance');await tick();await click('Confirm acceptance');expect(mocks.respond).toHaveBeenLastCalledWith(current,'accept','');});
-it('sends one confirmation when the button is clicked twice before React updates',async()=>{let finish!:()=>void;mocks.respond.mockImplementation(()=>new Promise<void>(r=>{finish=r;}));await mount();await click('supervisor.viewInvitation');await click('Accept supervision'); const accept=button('Confirm acceptance');await act(async()=>{accept.click();accept.click();});expect(mocks.respond).toHaveBeenCalledTimes(1);await act(async()=>finish());await tick();});
+it('refreshes stale permissions after a conflict and retains the note for explicit confirmation', async () => {
+  const current = {
+    ...invitation,
+    previewToken: 'c'.repeat(64),
+    accessPolicy: { id: 'access', version: 2, preset: 'ADVISOR', permissions: [], expiresAt: null },
+  };
+  mocks.requestDetail.mockResolvedValueOnce(invitation).mockResolvedValue(current);
+  mocks.respond.mockRejectedValueOnce({ response: { status: 409, data: { error: { message: 'Policy changed' } } } })
+    .mockResolvedValue({ ...current, status: 'ACCEPTED' });
+  await mount();
+  await click('supervisor.viewInvitation');
+  await openAcceptance();
+  const note = document.querySelector<HTMLTextAreaElement>('#accept-invitation-note')!;
+  const message = 'Please share your first outline.';
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(note, message);
+    note.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await click('Confirm acceptance');
+  await tick();
+  expect(mocks.respond).toHaveBeenCalledTimes(1);
+  expect(mocks.respond).toHaveBeenCalledWith(invitation, 'accept', message);
+  expect(mocks.requestDetail).toHaveBeenCalledTimes(2);
+  expect(button('Confirm acceptance')).toBeUndefined();
+  expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain('Review the latest details');
+  await openAcceptance();
+  expect(document.querySelector<HTMLTextAreaElement>('#accept-invitation-note')?.value).toBe(message);
+  await click('Confirm acceptance');
+  expect(mocks.respond).toHaveBeenCalledTimes(2);
+  expect(mocks.respond).toHaveBeenLastCalledWith(current, 'accept', message);
+});
+
+it('does not let a revoked invitation be confirmed again after a conflict', async () => {
+  mocks.requestDetail.mockResolvedValueOnce(invitation).mockResolvedValue({
+    ...invitation, status: 'CANCELED_BY_PROJECT', actions: { ...invitation.actions, accept: false, decline: false },
+  });
+  mocks.respond.mockRejectedValueOnce({ response: { status: 409 } });
+  await mount();
+  await click('supervisor.viewInvitation');
+  await confirmSupervision();
+  await tick();
+  expect(mocks.respond).toHaveBeenCalledTimes(1);
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain('CANCELED_BY_PROJECT');
+  expect(button('Accept supervision')).toBeUndefined();
+  expect(button('Confirm acceptance')).toBeUndefined();
+});
+it('sends one confirmation when the button is clicked twice before React updates',async()=>{let finish!:()=>void;mocks.respond.mockImplementation(()=>new Promise<void>(r=>{finish=r;}));await mount();await click('supervisor.viewInvitation');await doubleConfirmSupervision();await act(async()=>finish());await tick();});
 async function fillApplication(availabilityValue?: string){
   const message=document.querySelector<HTMLTextAreaElement>('#application-message')!;
   const availability=document.querySelector<HTMLTextAreaElement>('#application-availability');
@@ -257,7 +333,7 @@ it('opens an exact invitation outside the first list page without entering the r
   expect(mocks.requestDetail).toHaveBeenCalledWith('project','request');
   expect(host.textContent).toContain(project.summary);
   expect(mocks.workspace).not.toHaveBeenCalled();
-  await click('supervisor.viewInvitation'); await click('Accept supervision');await click('Confirm acceptance');
+  await click('supervisor.viewInvitation'); await confirmSupervision();
   expect(mocks.respond).toHaveBeenCalledWith(expect.objectContaining({id:'request'}),'accept','');
 });
 it('renders a notification invitation once when it is also in the current list page',async()=>{
@@ -312,13 +388,13 @@ it('opens the exact conversation from a notification without opening the project
   expect(mocks.messagePage).toHaveBeenCalledWith('project','request',undefined);
   expect(mocks.workspace).not.toHaveBeenCalled();expect(mocks.respond).not.toHaveBeenCalled();
 });
-it('opens a compact invitation with the frozen summary and accepts directly once with a next-step project link',async()=>{
+it('opens a compact invitation with the frozen summary and accepts once after confirmation with a next-step project link',async()=>{
   provideBrief(); await mount(); expect(host.textContent).toContain('Frozen research summary.');
   await click('supervisor.viewInvitation'); expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Frozen representative');
   expect(document.querySelector('[data-testid="invitation-summary-preview"]')?.textContent).toBe('Frozen research summary.');
   expect(mocks.respond).not.toHaveBeenCalled();
   let finish!:(value:unknown)=>void; mocks.respond.mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
-  await click('Accept supervision'); const accept=button('Confirm acceptance'); await act(async()=>{accept.click();accept.click();}); expect(mocks.respond).toHaveBeenCalledTimes(1);
+  await doubleConfirmSupervision();
   const accepted={...briefInvitation,status:'ACCEPTED',actions:{accept:false,decline:false,cancel:false,end:false,openProject:true}};
   mocks.requestDetail.mockResolvedValue(accepted); mocks.mine.mockResolvedValue({requests:[],relationships:[],counts:{incoming:0,active:1,pending:0},requestMeta:meta,relationshipMeta:meta}); await act(async()=>finish(accepted)); await tick();
   expect(document.querySelector('[role="dialog"]')?.textContent).toContain('You are now supervising this project');
@@ -332,7 +408,10 @@ it('refreshes a cancelled invitation before permitting consent and shows its cur
 });
 it('keeps the short invitation open after a failed decline and retries without requiring a reason',async()=>{
   provideBrief(); mocks.respond.mockRejectedValueOnce(new Error('Offline')); await mount(); await click('supervisor.viewInvitation');
-  await click('Decline'); await click('Confirm decline'); expect(mocks.respond).toHaveBeenCalledWith(expect.objectContaining({id:'request'}),'decline',''); expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  await click('Decline');
+  expect(mocks.respond).not.toHaveBeenCalled();
+  await click('Confirm decline');
+  expect(mocks.respond).toHaveBeenCalledWith(expect.objectContaining({id:'request'}),'decline',''); expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   expect(document.querySelector('[role="dialog"] [role="alert"]')).not.toBeNull();
   const declined={...briefInvitation,status:'DECLINED',actions:{accept:false,decline:false,cancel:false,end:false,openProject:false}};
   mocks.requestDetail.mockResolvedValue(declined); mocks.respond.mockResolvedValue(declined);
@@ -342,9 +421,13 @@ it('keeps the short invitation open after a failed decline and retries without r
 it('filters by specialization and technology on the backend without inventing a suitability score', async () => {
   await mountMentorFinder();
   await click('Filters');
-  await act(async () => { document.querySelector<HTMLElement>('.mentor-filter-more-summary')!.click(); });
-  for (const [label, value] of [['Research Specializations', 'Computer Vision'], ['Skill or method', 'PyTorch']]) {
-    const input = [...host.querySelectorAll('label')].find(item => item.textContent?.includes(label!))!.querySelector('input')!;
+  const filters = host.querySelector<HTMLElement>('[role="region"][aria-label="Lecturer filters"]')!;
+  expect(filters).not.toBeNull();
+  await act(async () => filters.querySelector('summary')!.click());
+  expect(filters.querySelector('details')?.open).toBe(true);
+  for (const [label, value] of [['Research Specializations', 'Computer Vision'], ['Skill or method', 'PyTorch']] as const) {
+    const input = filters.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+    expect(input).not.toBeNull();
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value); input.dispatchEvent(new Event('input', { bubbles: true })); });
   }
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 450)); }); await tick();

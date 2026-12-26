@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   overview: vi.fn(),
   stage: vi.fn(),
   contributionSummary: vi.fn(),
+  notifications: vi.fn(),
+  markNotificationRead: vi.fn(),
 }));
 
 vi.mock("../api/workspace.api", () => ({
@@ -25,6 +27,10 @@ vi.mock("../api/contributions.api", () => ({
   contributionsApi: {
     summary: mocks.contributionSummary,
   },
+}));
+vi.mock("@/features/notifications", () => ({
+  useNotifications: () => ({ data: mocks.notifications(), isLoading: false }),
+  useMarkNotificationRead: () => ({ mutate: mocks.markNotificationRead }),
 }));
 vi.mock("@/features/trends/hooks/use-trends", () => ({
   useProjectTrendSnapshots: () => ({ data: [] }),
@@ -123,6 +129,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.overview.mockResolvedValue(baseOverview);
   mocks.contributionSummary.mockResolvedValue(baseSummary);
+  mocks.notifications.mockReturnValue([]);
   mocks.stage.mockResolvedValue({ ...baseOverview.project, researchStage: "DISCOVERY", version: 4 });
   client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0, gcTime: 0 }, mutations: { retry: false } } });
   container = document.createElement("div");
@@ -281,5 +288,67 @@ describe("WorkspaceOverviewPanel — Targeted 7 Refinements", () => {
     // Needs attention does not falsely claim all clear while summary failed
     expect(container.textContent).toContain("Chưa kiểm tra được các đóng góp cần bạn xác nhận.");
     expect(container.textContent).not.toContain("Hiện không có yêu cầu nào cần bạn xử lý.");
+  });
+
+  it("surfaces pending authorship confirmations and project-scoped notifications right on Overview", async () => {
+    mocks.overview.mockResolvedValue({
+      ...baseOverview,
+      pendingAttributions: [
+        {
+          checkId: "chk-1",
+          manuscriptId: "m1",
+          manuscriptTitle: "ĐÌNH THANH",
+          snapshotId: "snap-1",
+          snapshotLabel: "v3",
+          sourceVersion: 3,
+          declarationVersion: 2,
+          action: "CONFIRM_AUTHORSHIP",
+          href: "/projects/proj-1/manuscripts/m1/attribution/snap-1",
+        },
+      ],
+    });
+    mocks.notifications.mockReturnValue([
+      {
+        id: "n-proj-unread",
+        type: "MANUSCRIPT_ATTRIBUTION_REVIEW",
+        title: "Review manuscript attribution",
+        message: "A saved manuscript version needs your individual attribution review.",
+        targetKind: "project",
+        targetId: "proj-1",
+        manuscriptId: "m1",
+        manuscriptSnapshotId: "snap-1",
+        isRead: false,
+        createdAt: new Date(Date.now() - 120_000).toISOString(),
+      },
+      {
+        id: "n-other-project",
+        type: "MANUSCRIPT_ATTRIBUTION_REVIEW",
+        title: "Other project notification",
+        message: "Should not appear in this project.",
+        targetKind: "project",
+        targetId: "proj-other",
+        isRead: false,
+        createdAt: new Date(Date.now() - 60_000).toISOString(),
+      },
+    ]);
+
+    await renderPanel();
+
+    expect(container.textContent).toContain("Bạn có khai báo quyền tác giả bản thảo đang chờ xác nhận");
+    expect(container.textContent).toContain("Xem & xác nhận ngay");
+    expect(container.querySelector('a[href="/projects/proj-1/manuscripts/m1/attribution/snap-1"]')).not.toBeNull();
+
+    expect(container.textContent).toContain("Thông báo dự án");
+    expect(container.textContent).toContain("1 mới");
+    expect(container.textContent).toContain("Review manuscript attribution");
+    expect(container.textContent).not.toContain("Other project notification");
+
+    const notifBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(btn =>
+      btn.textContent?.includes("Review manuscript attribution"),
+    )!;
+    await act(async () => {
+      notifBtn.click();
+    });
+    expect(mocks.markNotificationRead).toHaveBeenCalledWith("n-proj-unread");
   });
 });

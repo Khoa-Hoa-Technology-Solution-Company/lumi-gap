@@ -449,6 +449,8 @@ export interface ProjectAdvisorContributionSummary {
 export interface ProposedManuscriptAuthor {
   userId: string;
   name?: string;
+  avatarUrl?: string;
+  accountEmail?: string;
   order: number;
   creditRoles: CreditRole[];
   rationale: string;
@@ -467,6 +469,33 @@ export interface ProposedManuscriptAuthor {
   confirmed?: boolean;
   decision?: "CONFIRM" | "CLARIFY" | "DISPUTE" | null;
   decisionNote?: string | null;
+  reminderCount?: number;
+  lastRemindedAt?: string | null;
+  clarificationReply?: ManuscriptAttributionClarificationReply | null;
+  resolutionOverride?: ManuscriptAttributionBlockerResolution | null;
+}
+
+export type ManuscriptAttributionBlockerResolutionKind =
+  | "UNRESPONSIVE_PROCEED"
+  | "MENTOR_ADJUDICATION"
+  | "PROCEED_WITH_DISSENT";
+
+export interface ManuscriptAttributionBlockerResolution {
+  kind: ManuscriptAttributionBlockerResolutionKind;
+  targetUserId: string;
+  resolvedById: string;
+  resolvedByName: string;
+  resolvedByRole: "OWNER" | "MENTOR";
+  reason: string;
+  resolvedAt: string;
+}
+
+export interface ManuscriptAttributionClarificationReply {
+  targetUserId: string;
+  reply: string;
+  repliedById: string;
+  repliedByName: string;
+  repliedAt: string;
 }
 
 export type AuthorOrcidEvidenceStatus =
@@ -479,6 +508,8 @@ export type AuthorOrcidEvidenceStatus =
 export interface AuthorOrcidEvidenceItem {
   userId: string;
   authorName: string;
+  avatarUrl?: string;
+  email?: string;
   order: number;
   status: AuthorOrcidEvidenceStatus;
   snapshotOrcid?: string;
@@ -491,6 +522,8 @@ export interface AuthorOrcidEvidenceItem {
 export interface ProposedManuscriptAcknowledgement {
   userId?: string | null;
   name: string;
+  avatarUrl?: string;
+  email?: string;
   affiliation?: string;
   contributionSummary: string;
   creditRoles: CreditRole[];
@@ -500,12 +533,15 @@ export interface ProposedManuscriptAcknowledgement {
 export interface ReviewedNonAuthorJustification {
   userId: string;
   name?: string;
+  avatarUrl?: string;
+  email?: string;
   justification: string;
 }
 
 export interface DetectedScopeContributor {
   userId: string;
   name: string;
+  avatarUrl?: string;
   email?: string;
   affiliation?: string;
   membershipStatus: "OWNER" | "ACTIVE" | "FORMER" | "ADVISOR";
@@ -527,9 +563,12 @@ export interface ManuscriptAttributionDecisionView {
   id: string;
   userId: string;
   userName: string;
+  avatarUrl?: string;
+  email?: string;
   participantKind: "AUTHOR" | "ACKNOWLEDGED" | "CONTRIBUTOR" | "ADVISOR";
   decision: "CONFIRM" | "CLARIFY" | "DISPUTE";
   note: string;
+  carriedForward?: boolean;
   createdAt: string;
 }
 
@@ -546,6 +585,14 @@ export interface ManuscriptAuthorReconciliation {
   missingDeclaredAuthors: string[];
   unlistedManuscriptAuthors: string[];
   summary: string;
+}
+
+export interface ManuscriptAttributionHistoryItem {
+  checkId: string;
+  version: number;
+  status: ManuscriptAttributionStatus;
+  createdAt: string;
+  isCurrent: boolean;
 }
 
 export interface ManuscriptAttributionCheckView {
@@ -581,9 +628,22 @@ export interface ManuscriptAttributionCheckView {
   createdAt: string | null;
   viewerCanManage: boolean;
   viewerCanDecide: boolean;
+  hasActiveMentor?: boolean;
+  viewerIsActiveMentor?: boolean;
+  amendmentReason?: string | null;
+  declarationHistory?: ManuscriptAttributionHistoryItem[];
+  isHistoricalDeclaration?: boolean;
+  clarificationReplies?: ManuscriptAttributionClarificationReply[];
+  blockerResolutions?: ManuscriptAttributionBlockerResolution[];
   externalSubmissionNotice: string;
   publicationPolicy?: ManuscriptPublicationPolicy;
   pendingAcknowledgementIds?: string[];
+  /** Follow-up dates are advisory. No author approval is inferred from time. */
+  responseDueAt?: string | null;
+  omissionReviewUntil?: string | null;
+  pendingOmissionIds?: string[];
+  requiredReleaseIds?: string[];
+  soloExportEligible?: boolean;
   sealed?: boolean;
   authorReconciliation?: ManuscriptAuthorReconciliation;
   /** What the LaTeX source of this exact snapshot currently says (author block + Acknowledgments), so the editor can check the unsaved draft against it. */
@@ -631,7 +691,6 @@ export interface CreditContributionStatement {
 
 export interface SaveManuscriptAttributionInput {
   expectedVersion?: number;
-  confirmOwnAttribution?: boolean;
   amendmentReason?: string;
   publicationPolicy?: ManuscriptPublicationPolicy;
   proposedAuthors: Array<{

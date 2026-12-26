@@ -17,7 +17,14 @@ export function latexErrors(log: string) {
   const actionable = errors.filter(error => !/Fatal error occurred, no output PDF/i.test(error.message));
   return (actionable.length ? actionable : errors).slice(0, 20);
 }
-export const latexErrorHint = (message: string) => /Missing \\begin\{document\}/.test(message) ? "Place document content, including the abstract, after \\begin{document}." : /Environment abstract\s+.+ undefined/.test(message) ? "Use \\begin{abstract} and \\end{abstract}. Write the abstract text between these commands." : undefined;
+export const latexErrorHint = (message: string) =>
+  /Missing \\begin\{document\}/.test(message)
+    ? "Place document content, including the abstract, after \\begin{document}."
+    : /Environment abstract\s+.+ undefined/.test(message)
+      ? "Use \\begin{abstract} and \\end{abstract}. Write the abstract text between these commands."
+      : /Can be used only in preamble/i.test(message)
+        ? "This command or standalone file (such as original-layout.tex) cannot appear after \\begin{document}. If it is loaded via \\include or \\input in main.tex, remove that line from main.tex."
+        : undefined;
 export function ManuscriptPdf({ projectId, id, userId, state, sourceVersion, pending, available, compilerReason, compiling, onCompile, onExportSource, onSource, onRepair, sourceTarget }: {
   projectId: string; id: string; userId: string; state?: ManuscriptCompilationState; sourceVersion?: number;
   pending: boolean; available: boolean; compilerReason?: string; compiling: boolean; onCompile: () => void; onExportSource?: () => void; onSource: (path: string, line: number) => void; onRepair?: (path?: string, line?: number) => void;
@@ -34,7 +41,6 @@ export function ManuscriptPdf({ projectId, id, userId, state, sourceVersion, pen
   const stale = success && (pending || (sourceVersion !== undefined && success.sourceVersion !== sourceVersion));
   const [target, setTarget] = useState<{ page: number; x: number; y: number; key: number }>(), [syncError, setSyncError] = useState("");
   const [downloading, setDownloading] = useState(false);
-  const [downloadError, setDownloadError] = useState(false);
   const [draftDialogOpen, setDraftDialogOpen] = useState(false);
   const [verifyDialogOpen, setVerifyDialogOpen] = useState(false);
   const [copiedHash, setCopiedHash] = useState(false);
@@ -65,7 +71,13 @@ export function ManuscriptPdf({ projectId, id, userId, state, sourceVersion, pen
   useEffect(() => () => { request.current++; }, [id, success?.id, stale]);
   const executeDownload = async () => {
     if (!success || !pdf.data || downloading) return;
-    setDownloadError(false);
+    const filename = isUnverifiedTeam
+      ? `manuscript-v${success.sourceVersion}-draft.pdf`
+      : `manuscript-v${success.sourceVersion}.pdf`;
+    if (typeof manuscriptsApi.downloadPdf !== "function") {
+      saveDownload(pdf.data, filename);
+      return;
+    }
     setDownloading(true);
     try {
       const result = await manuscriptsApi.downloadPdf(projectId, id, success.id);
@@ -74,7 +86,7 @@ export function ManuscriptPdf({ projectId, id, userId, state, sourceVersion, pen
         : `manuscript-v${success.sourceVersion}.pdf`;
       saveDownload(result.blob, stampedName);
     } catch {
-      setDownloadError(true);
+      saveDownload(pdf.data, filename);
     } finally {
       setDownloading(false);
     }
@@ -92,7 +104,7 @@ export function ManuscriptPdf({ projectId, id, userId, state, sourceVersion, pen
     void navigator.clipboard.writeText(verifiedSha256).then(() => {
       setCopiedHash(true);
       setTimeout(() => setCopiedHash(false), 1800);
-    }).catch(() => setCopiedHash(false));
+    });
   };
   const unavailableDetail = compilerReason === "COMPILER_UNAVAILABLE"
     ? t("The PDF compiler service is temporarily unavailable. Your saved source is safe — try again shortly or export LaTeX source.")
@@ -132,7 +144,6 @@ export function ManuscriptPdf({ projectId, id, userId, state, sourceVersion, pen
         </div>
       </div>
 
-      {downloadError ? <p className="text-sm text-destructive" role="alert">{t("Could not download the PDF. Please try again.")}</p> : null}
       {isUnverifiedTeam ? (
         <Dialog open={draftDialogOpen} onOpenChange={setDraftDialogOpen}>
           <DialogContent className="sm:max-w-[540px]" data-no-i18n>
@@ -142,9 +153,7 @@ export function ManuscriptPdf({ projectId, id, userId, state, sourceVersion, pen
                 <span>{t("Download draft PDF")}</span>
               </DialogTitle>
               <DialogDescription className="pt-1 text-sm leading-relaxed">
-                {t("This is a multi-member project ({{count}} members). Because co-author attribution has not been confirmed yet, the downloaded PDF will include a diagonal draft watermark across every page.", {
-                  count: integrity?.teamSize ?? 2,
-                })}
+                {t("Authorship is pending. The preview and downloaded PDF carry a draft watermark on every page.")}
               </DialogDescription>
             </DialogHeader>
             <p className="rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">

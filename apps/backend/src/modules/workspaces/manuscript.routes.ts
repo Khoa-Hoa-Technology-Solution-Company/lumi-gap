@@ -13,7 +13,14 @@ import { tokenService } from "../auth/token.service.js";
 import { manuscriptService } from "./manuscript.service.js";
 import { sourceText, hashBytes } from "./manuscript-source.js";
 import { assertCanExportProjectSource, researchLedgerService } from "../audit/research-ledger.service.js";
-import { manuscriptAttributionService, saveManuscriptAttributionSchema, manuscriptAttributionDecisionSchema } from "./manuscript-attribution.service.js";
+import {
+  manuscriptAttributionService,
+  saveManuscriptAttributionSchema,
+  manuscriptAttributionDecisionSchema,
+  manuscriptAttributionRemindSchema,
+  manuscriptAttributionClarificationReplySchema,
+  manuscriptAttributionResolveBlockerSchema,
+} from "./manuscript-attribution.service.js";
 import { decodeSource } from "./manuscript-import.js";
 import { manuscriptAiService } from "./manuscript-ai.service.js";
 import { manuscriptSuggestions } from "./manuscript-suggestions.js";
@@ -192,7 +199,12 @@ manuscriptRouter.get("/:id/sync-preview", writes, async (req, res) => {
   res.json({ success: true, data: await manuscriptRepository.preview(a.project, a.actor, a.id) });
 });
 manuscriptRouter.post("/:id/snapshots/:snapshotId/restore", writes, validate(manuscriptParams, "params"), validate(restoreSchema), async (req, res) => { const a = await ids(req); res.status(201).json({ success: true, data: await manuscriptService.restore(a.project, a.actor, a.id, String(req.params.snapshotId), req.body) }); });
-manuscriptRouter.get("/:id/snapshots/:snapshotId/attribution-check", validate(manuscriptParams, "params"), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptAttributionService.getAttributionCheck(a.project, a.actor, a.id, String(req.params.snapshotId)) }); });
+manuscriptRouter.get("/:id/snapshots/:snapshotId/attribution-check", validate(manuscriptParams, "params"), async (req, res) => {
+  const a = await ids(req);
+  const rawCheckId = typeof req.query.checkId === "string" ? req.query.checkId : undefined;
+  const checkId = rawCheckId && z.string().uuid().safeParse(rawCheckId).success ? rawCheckId : undefined;
+  res.json({ success: true, data: await manuscriptAttributionService.getAttributionCheck(a.project, a.actor, a.id, String(req.params.snapshotId), checkId) });
+});
 manuscriptRouter.get("/:id/snapshots/:snapshotId/credit-statement", validate(manuscriptParams, "params"), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptAttributionService.statement(a.project, a.actor, a.id, String(req.params.snapshotId)) }); });
 manuscriptRouter.get("/:id/snapshots/:snapshotId/attribution-document", validate(manuscriptParams, "params"), async (req, res) => { const a = await ids(req); const bytes = await manuscriptAttributionService.reviewPdf(a.project, a.actor, a.id, String(req.params.snapshotId)); res.set({ "Content-Type": "application/pdf", "Content-Disposition": 'inline; filename="attribution-review.pdf"', "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox" }).send(Buffer.from(bytes)); });
 manuscriptRouter.post("/:id/snapshots/:snapshotId/attribution-check", writes, validate(manuscriptParams, "params"), validate(saveManuscriptAttributionSchema), async (req, res) => { const a = await ids(req); res.status(201).json({ success: true, data: await manuscriptAttributionService.saveAttributionCheck(a.project, a.actor, a.id, String(req.params.snapshotId), req.body) }); });
@@ -207,6 +219,9 @@ manuscriptRouter.post("/:id/apply-attribution-latex", writes, validate(manuscrip
 });
 const checkDecisionParams = manuscriptParams.extend({ checkId: z.string().uuid() });
 manuscriptRouter.post("/:id/attribution-checks/:checkId/decisions", writes, validate(checkDecisionParams, "params"), validate(manuscriptAttributionDecisionSchema), async (req, res) => { const a = await ids(req); res.status(201).json({ success: true, data: await manuscriptAttributionService.decideAttributionCheck(a.project, a.actor, a.id, String(req.params.checkId), req.body) }); });
+manuscriptRouter.post("/:id/attribution-checks/:checkId/remind", writes, validate(checkDecisionParams, "params"), validate(manuscriptAttributionRemindSchema), async (req, res) => { const a = await ids(req); res.status(201).json({ success: true, data: await manuscriptAttributionService.remindAttributionParticipant(a.project, a.actor, a.id, String(req.params.checkId), req.body) }); });
+manuscriptRouter.post("/:id/attribution-checks/:checkId/clarification-reply", writes, validate(checkDecisionParams, "params"), validate(manuscriptAttributionClarificationReplySchema), async (req, res) => { const a = await ids(req); res.status(201).json({ success: true, data: await manuscriptAttributionService.replyToClarification(a.project, a.actor, a.id, String(req.params.checkId), req.body) }); });
+manuscriptRouter.post("/:id/attribution-checks/:checkId/resolve-blocker", writes, validate(checkDecisionParams, "params"), validate(manuscriptAttributionResolveBlockerSchema), async (req, res) => { const a = await ids(req); res.status(201).json({ success: true, data: await manuscriptAttributionService.resolveAttributionBlocker(a.project, a.actor, a.id, String(req.params.checkId), req.body) }); });
 manuscriptRouter.post("/:id/snapshots/:snapshotId/publish", writes, validate(manuscriptParams, "params"), validate(z.object({ authorIds: z.array(z.string().uuid()).min(1).max(200) }).strict()), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptService.publish(a.project, a.actor, a.id, String(req.params.snapshotId), req.body.authorIds) }); });
 manuscriptRouter.post("/:id/snapshots/:snapshotId/compile", compiles, validate(manuscriptParams, "params"), validate(compileSchema), async (req, res) => { const a = await ids(req); res.status(202).json({ success: true, data: await manuscriptService.compile(a.project, a.actor, a.id, String(req.params.snapshotId), req.body.engine, req.body.texLiveVersion) }); });
 manuscriptRouter.get("/:id/compilations", validate(snapshotQuery, "query"), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptService.compilations(a.project, a.actor, a.id, req.query.snapshotId as string | undefined, req.query.compilationId as string | undefined) }); });

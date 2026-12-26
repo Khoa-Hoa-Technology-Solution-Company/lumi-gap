@@ -708,6 +708,42 @@ const CATALOG = {
   },
 
   // Manuscripts
+  "manuscript.review_reminder": {
+    title: { en: "Review manuscript attribution", vi: "Xem lại ghi nhận tác giả" },
+    message: { en: "Please review the declaration and confirm or explain any concerns. Silence does not count as approval.", vi: "Hãy xem khai báo và xác nhận hoặc nêu điều bạn còn băn khoăn. Việc chưa trả lời không được tính là đồng ý." },
+  },
+  "manuscript.attribution_amended_reason": {
+    title: { en: "Manuscript attribution amended (#{version})", vi: "Đã cập nhật khai báo tác giả (#{version})" },
+    message: { en: "Attribution declaration #{version} was updated ({reason}). Previous confirmations were reset. Please review and confirm again.", vi: "Khai báo tác giả lần {version} đã thay đổi ({reason}). Các xác nhận cũ đã được đặt lại. Vui lòng xem và xác nhận lại." },
+  },
+  "manuscript.unlisted_initial": {
+    title: { en: "Manuscript authorship declared (you are not listed)", vi: "Bạn chưa có tên trong khai báo tác giả" },
+    message: { en: "You are not listed as an author or acknowledged contributor. Review the declaration and raise a concern if your contribution was omitted.", vi: "Bạn chưa được ghi tên là tác giả hoặc người được cảm ơn. Hãy xem khai báo và phản hồi nếu nhóm bỏ sót đóng góp của bạn." },
+  },
+  "manuscript.unlisted_amended": {
+    title: { en: "Manuscript authorship updated (#{version} — you are not listed)", vi: "Bạn chưa có tên trong khai báo tác giả lần {version}" },
+    message: { en: "You are not listed as an author or acknowledged contributor. Review the declaration and raise a concern if your contribution was omitted.", vi: "Bạn chưa được ghi tên là tác giả hoặc người được cảm ơn. Hãy xem khai báo và phản hồi nếu nhóm bỏ sót đóng góp của bạn." },
+  },
+  "manuscript.feedback_review": {
+    title: { en: "Manuscript attribution updated (#{version})", vi: "Đã cập nhật khai báo tác giả (#{version})" },
+    message: { en: "The project owner updated declaration #{version} to address your feedback. Please review and confirm.", vi: "Trưởng nhóm đã cập nhật khai báo lần {version} theo phản hồi của bạn. Hãy xem lại và xác nhận." },
+  },
+  "manuscript.feedback_review_reason": {
+    title: { en: "Manuscript attribution updated (#{version})", vi: "Đã cập nhật khai báo tác giả (#{version})" },
+    message: { en: "The project owner updated declaration #{version} ({reason}). Please review whether your feedback was addressed.", vi: "Trưởng nhóm đã cập nhật khai báo lần {version} ({reason}). Hãy kiểm tra xem phản hồi của bạn đã được giải quyết chưa." },
+  },
+  "manuscript.owner_reminder": {
+    title: { en: "Reminder: confirm manuscript authorship (#{version})", vi: "Nhắc xác nhận tác giả bản thảo (#{version})" },
+    message: { en: "The project owner sent reminder #{number} asking you to review and confirm your authorship on this manuscript snapshot.", vi: "Trưởng nhóm gửi lời nhắc lần {number}. Hãy xem và xác nhận phần ghi nhận tác giả của bạn trên bản thảo này." },
+  },
+  "manuscript.owner_reply": {
+    title: { en: "Clarification reply on manuscript attribution (#{version})", vi: "Phản hồi về khai báo tác giả (#{version})" },
+    message: { en: "The project owner replied to your feedback. Review the response and confirm only if resolved.", vi: "Trưởng nhóm đã trả lời phản hồi của bạn. Hãy đọc và chỉ xác nhận khi vấn đề đã được giải quyết." },
+  },
+  "manuscript.advisor_reply": {
+    title: { en: "Clarification reply on manuscript attribution (#{version})", vi: "Phản hồi về khai báo tác giả (#{version})" },
+    message: { en: "An advisor replied to your feedback. Review the response and confirm only if resolved.", vi: "Giảng viên hướng dẫn đã trả lời phản hồi của bạn. Hãy đọc và chỉ xác nhận khi vấn đề đã được giải quyết." },
+  },
   "manuscript.attribution_review": {
     title: { en: "Review manuscript attribution", vi: "Xem lại ghi nhận tác giả của bản thảo" },
     message: { en: "A saved manuscript version needs your individual attribution review.", vi: "Một phiên bản bản thảo đã lưu cần bạn xem lại phần ghi nhận của mình." },

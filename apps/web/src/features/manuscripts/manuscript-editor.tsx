@@ -49,6 +49,7 @@ import { resolveWritingCitations } from "./ai-citations";
 import {
   applyAttributionToLatexClient,
   clearPendingAttributionLatex,
+  detectLatexLayoutTraits,
   formatAcknowledgementsLatexSnippet,
   formatAuthorLatexSnippet,
   loadPendingAttributionLatex,
@@ -94,6 +95,7 @@ function ManuscriptWorkspace() {
   const [includeAttributionAcks, setIncludeAttributionAcks] = useState(() =>
     Boolean(pendingAttribution && pendingAttribution.acknowledgements.length > 0),
   );
+  const [customAckLatex, setCustomAckLatex] = useState<string | null>(null);
   const [attributionInsertStatus, setAttributionInsertStatus] = useState<"pending" | "inserted">("pending");
   const [returningToIntegrity, setReturningToIntegrity] = useState(false);
   const key = ["manuscript", userId, projectId, id];
@@ -187,6 +189,20 @@ function ManuscriptWorkspace() {
   const attributionLegend = [...new Map((writingAttribution?.ranges ?? []).map(({ origin }) => [origin.kind === "MEMBER" ? origin.userId : origin.kind, origin])).values()];
   const cursorAttribution = writingAttribution && cursor.position !== undefined ? writingRangeAt(writingAttribution.ranges, cursor.position) : undefined;
   const pendingAny = [...providers.current.values()].some(p => p.getSnapshot().pending > 0);
+  const rawDisplayedSync: ManuscriptSyncState = pendingAny && sync.status === "SAVED" ? "SYNCING" : sync.status;
+  const [displayedSync, setDisplayedSync] = useState<ManuscriptSyncState>(rawDisplayedSync);
+  useEffect(() => {
+    if (rawDisplayedSync === displayedSync) return;
+    // Prevent per-keystroke SAVED -> SYNCING -> SAVED flicker and toolbar shift
+    // when normal WebSocket receipts arrive within a few hundred milliseconds.
+    // Urgent states (OFFLINE / RECONNECTING / SYNC_ERROR / READ_ONLY / CONNECTING)
+    // and returning to SAVED still update immediately.
+    if (displayedSync === "SAVED" && rawDisplayedSync === "SYNCING") {
+      const timer = setTimeout(() => setDisplayedSync("SYNCING"), 600);
+      return () => clearTimeout(timer);
+    }
+    setDisplayedSync(rawDisplayedSync);
+  }, [rawDisplayedSync, displayedSync]);
   useUnsavedWorkspace(pendingAny || visualDirty || Boolean(note.trim()));
   const canWrite = Boolean(!snapshotId && detail.data?.canWrite);
   const canSendMentorFeedback = Boolean(!snapshotId && detail.data?.canSendMentorFeedback);
@@ -278,6 +294,7 @@ function ManuscriptWorkspace() {
       setIncludeAttributionAuthors(loaded.authorNames.length > 0);
       setIncludeAttributionContact(Boolean(loaded.authors?.some(a => Boolean(a.email || a.affiliation))));
       setIncludeAttributionAcks(loaded.acknowledgements.length > 0);
+      setCustomAckLatex(null);
       setAttributionInsertStatus("pending");
     }
   }, [insertAttributionParam, snapshotId, projectId, id]);
@@ -289,11 +306,23 @@ function ManuscriptWorkspace() {
     setPane("editor");
   }, [pendingAttribution, snapshotId, liveMainFileId]);
   const dismissAttributionProposal = (returnToIntegrity: boolean) => {
-    const sourceSnapshotId = pendingAttribution?.sourceSnapshotId;
+    const currentProposal = pendingAttribution;
+    const sourceSnapshotId = currentProposal?.sourceSnapshotId;
     clearPendingAttributionLatex(projectId, id);
     setPendingAttribution(null);
     setAttributionInsertStatus("pending");
     if (returnToIntegrity && sourceSnapshotId) {
+      if (currentProposal?.draft) {
+        saveRestoredAttributionDraft({
+          projectId,
+          manuscriptId: id,
+          targetSnapshotId: sourceSnapshotId,
+          draft: currentProposal.draft,
+          insertedAuthors: false,
+          insertedAcknowledgements: false,
+          createdAt: Date.now(),
+        });
+      }
       navigate(
         `/projects/${encodeURIComponent(projectId)}/manuscripts/${encodeURIComponent(id)}/integrity?snapshot=${encodeURIComponent(sourceSnapshotId)}&panel=authors&openReview=1`,
       );
@@ -334,6 +363,7 @@ function ManuscriptWorkspace() {
       includeAuthorContactDetails: includeAttributionContact,
       includeAcknowledgements: includeAttributionAcks,
       acknowledgements: pendingAttribution.acknowledgements,
+      customAcknowledgementsBlock: customAckLatex ?? undefined,
     });
     if (!applied.updatedAuthors && !applied.updatedAcknowledgements) return;
     activeProvider.undoManager.stopCapturing();
@@ -364,7 +394,29 @@ function ManuscriptWorkspace() {
         reuseUnchanged: true,
       });
       if (detail.data?.compiler.available) {
-        await manuscriptsApi.compile(projectId, id, sealed.id, engine, texLiveVersion).catch(() => {});
+        let job = await manuscriptsApi.compile(projectId, id, sealed.id, engine, texLiveVersion);
+        const deadline = Date.now() + 30_000;
+        while ((job.status === "QUEUED" || job.status === "COMPILING") && Date.now() < deadline) {
+          await new Promise(resolve => setTimeout(resolve, 900));
+          const compState = await manuscriptsApi.compilations(projectId, id, sealed.id, job.id);
+          if (compState.latest) job = compState.latest;
+          else break;
+        }
+        await compilations.refetch();
+        await versions.refetch();
+        if (job.status !== "SUCCESS") {
+          openSide("preview");
+          setError(
+            job.status === "FAILED" || job.status === "TIMED_OUT"
+              ? (isVi
+                  ? "Bản LaTeX bị lỗi biên dịch nên không thể gửi sang xác nhận tác giả. Hãy xem lỗi ở khung bên phải, sửa mã LaTeX rồi thử lại."
+                  : "LaTeX compilation failed, so this version cannot be sent for authorship confirmation. Fix the errors shown in the preview panel and try again.")
+              : (isVi
+                  ? "PDF vẫn đang biên dịch. Hãy đợi biên dịch hoàn tất thành công ở khung bên phải rồi bấm Lưu & quay lại."
+                  : "PDF is still compiling. Wait for compilation to succeed in the preview panel, then continue."),
+          );
+          return;
+        }
       }
       saveRestoredAttributionDraft({
         projectId,
@@ -377,6 +429,7 @@ function ManuscriptWorkspace() {
       });
       clearPendingAttributionLatex(projectId, id);
       setPendingAttribution(null);
+      void client.invalidateQueries({ queryKey: ["integrity-snapshots"] });
       navigate(
         `/projects/${encodeURIComponent(projectId)}/manuscripts/${encodeURIComponent(id)}/integrity?snapshot=${encodeURIComponent(sealed.id)}&panel=authors&openReview=1`,
       );
@@ -558,11 +611,10 @@ function ManuscriptWorkspace() {
           unique.set(u.id, { clientId, user: u });
         }
       }
-      return [...unique.values()];
+      return [...unique.values()].sort((a, b) => a.user.id.localeCompare(b.user.id));
     })()
     : [];
   const compileRunning = compiling || ["QUEUED", "COMPILING"].includes(compilations.data?.latest?.status ?? "");
-  const displayedSync = pendingAny && sync.status === "SAVED" ? "SYNCING" : sync.status;
   const selectFile = async (target: string) => {
     if (target !== selected?.id && visualDirty) {
       if (!await confirmUnsavedChanges()) return false;
@@ -656,9 +708,13 @@ function ManuscriptWorkspace() {
     await manuscriptsApi.compilerSettings(projectId, id, { engine: nextEngine, texLiveVersion: release, expectedRevision });
     await detail.refetch(); setEngine(undefined); setTexChoice(undefined);
   });
-  const openStructure = (kind: "table" | "equation") => {
+  const openStructure = async (kind: "table" | "equation") => {
     try {
       if (!view.current || !provider || !selected) throw new Error();
+      if (provider.getSnapshot().pending > 0) {
+        await provider.waitForSaved();
+      }
+      if (!view.current) throw new Error();
       const selection = view.current.state.selection.main;
       const range = structureAt(view.current.state.doc.toString(), selection.from, selection.to, kind);
       view.current.dispatch({ selection: { anchor: range.from, head: range.to } });
@@ -667,9 +723,34 @@ function ManuscriptWorkspace() {
     } catch { setError(t("Wait for synchronization")); }
   };
   const requestRepair = async (path?: string, line = 1) => {
-    const target = files.find(file => file.kind === "TEXT" && file.path === path) ?? files.find(file => file.id === mainFileId);
-    if (target && !await navigateSource(target.id, line)) return;
-    setRepairAnchor({ path: target?.path ?? path, line });
+    let target = files.find(file => file.kind === "TEXT" && file.path === path) ?? files.find(file => file.id === mainFileId);
+    let targetLine = line;
+    const mainFile = files.find(file => file.id === mainFileId);
+    const matchingErr = failedCompileErrors.find(item => item.path === path && item.line === line);
+    if (
+      target &&
+      mainFile &&
+      target.id !== mainFile.id &&
+      matchingErr &&
+      /Can be used only in preamble/i.test(matchingErr.message)
+    ) {
+      const mainText = providers.current.get(mainFile.id)?.text.toString() ?? "";
+      const withoutExt = target.path.replace(/\.tex$/i, "");
+      const escaped = [target.path, withoutExt]
+        .filter(Boolean)
+        .map(s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+        .join("|");
+      const includeMatch = new RegExp(`\\\\(?:include|input)\\s*\\{\\s*(?:\\.\\/)?(?:${escaped})\\s*\\}`, "i").exec(mainText);
+      const isStandaloneSubfile =
+        /(?:^|\/)original-layout\.tex$/i.test(target.path) ||
+        /\\includepdf\b/.test(providers.current.get(target.id)?.text.toString() ?? "");
+      if (includeMatch && isStandaloneSubfile) {
+        target = mainFile;
+        targetLine = mainText.slice(0, includeMatch.index).split("\n").length;
+      }
+    }
+    if (target && !await navigateSource(target.id, targetLine)) return;
+    setRepairAnchor({ path: target?.path ?? path, line: targetLine });
     setRepairRequest(value => value + 1); openSide("ai");
   };
   const tabs = [...new Set([mainFileId, ...openFiles, selected?.id])].flatMap(target => {
@@ -702,7 +783,7 @@ function ManuscriptWorkspace() {
     : visualDirty ? t("Save or cancel your visual edit before using AI.")
     : visual ? t("Switch to Source to select text and use AI.")
     : sync.error || ["OFFLINE", "RECONNECTING", "SYNC_ERROR"].includes(sync.status) ? t("AI will be available when the editor reconnects.")
-    : !sync.ready || sync.pending ? t("Wait for the current file to finish syncing.")
+    : !sync.ready || displayedSync === "SYNCING" ? t("Wait for the current file to finish syncing.")
     : !sync.canWrite ? t("This manuscript is read-only.")
     : "";
   const activeRepairAnchorLine = repairAnchor?.path === selected?.path
@@ -760,9 +841,7 @@ function ManuscriptWorkspace() {
             <span>{t("Authorship is not verified yet")}</span>
           </DialogTitle>
           <DialogDescription className="pt-1 text-sm leading-relaxed">
-            {t("This is a multi-member project ({{count}} members). Co-author attribution has not been confirmed yet.", {
-              count: compilations.data?.exportIntegrity?.teamSize ?? 2,
-            })}
+            {t("This manuscript has not completed authorship review. A source archive is not a verified submission.")}
           </DialogDescription>
         </DialogHeader>
         <ul className="space-y-2 rounded-lg border border-border bg-muted/40 px-3.5 py-3 text-xs leading-relaxed text-muted-foreground">
@@ -872,7 +951,7 @@ function ManuscriptWorkspace() {
             selectFile(tabs[next]!.id);
             event.currentTarget.closest('[role="tablist"]')?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
           }}><FileText aria-hidden="true" /><span>{file.path.split("/").pop()}</span></button>{file.id !== mainFileId ? <button aria-label={t("Close file {{name}}", { name: file.path })} onClick={() => void closeFile(file.id)}><X /></button> : null}</div>)}</header>
-          <div hidden={visual && !snapshotId && selected?.path.endsWith(".tex")}><ManuscriptSourceToolbar onStructure={openStructure} filename={selected?.path ?? ""} getView={() => view.current} canEdit={Boolean(selectedAvailable && provider && sync.canWrite)} canStructure={Boolean(selectedAvailable && provider && sync.canWrite && sync.ready && !sync.pending)} canCite={canCiteHere} onOpenCitationPicker={!snapshotId ? () => setCitationPickerOpen(true) : undefined} canSearch={selected?.kind === "TEXT" && (Boolean(snapshotId) || sync.ready)} /></div>
+          <div hidden={visual && !snapshotId && selected?.path.endsWith(".tex")}><ManuscriptSourceToolbar onStructure={kind => { void openStructure(kind); }} filename={selected?.path ?? ""} getView={() => view.current} canEdit={Boolean(selectedAvailable && provider && sync.canWrite)} canStructure={Boolean(selectedAvailable && provider && sync.canWrite && sync.ready && displayedSync !== "SYNCING")} canCite={canCiteHere} onOpenCitationPicker={!snapshotId ? () => setCitationPickerOpen(true) : undefined} canSearch={selected?.kind === "TEXT" && (Boolean(snapshotId) || sync.ready)} /></div>
           {!snapshotId && pendingAttribution && (
             <section
               aria-label={isVi ? "Đề xuất chèn tác giả vào LaTeX" : "Insert attribution into LaTeX"}
@@ -908,63 +987,105 @@ function ManuscriptWorkspace() {
                       ? "Chọn các mục bạn muốn chèn vào mã nguồn LaTeX. Nội dung sẽ được chèn trực tiếp để bạn xem và chỉnh sửa trước khi lưu phiên bản mới."
                       : "Select what you want to insert into the LaTeX source. Changes apply live in the editor so you can inspect or tweak them before saving a version."}
                   </p>
-                  <div className="space-y-2">
-                    {pendingAttribution.authorNames.length > 0 && (
-                      <div className="rounded-md border border-border bg-background/90 p-2 space-y-1.5">
-                        <label className="flex items-start gap-2 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            className="mt-0.5 shrink-0"
-                            checked={includeAttributionAuthors}
-                            onChange={e => setIncludeAttributionAuthors(e.target.checked)}
-                          />
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <span className="font-medium text-foreground">
-                              {isVi ? "Chèn / cập nhật danh sách tác giả (\\author{...})" : "Insert / update author list (\\author{...})"}
-                            </span>
-                            <pre className="overflow-x-auto rounded bg-muted/60 px-2 py-1 font-mono text-[11px] text-foreground whitespace-pre-wrap break-all">
-                              {formatAuthorLatexSnippet(
-                                pendingAttribution.authors?.length ? pendingAttribution.authors : pendingAttribution.authorNames,
-                                includeAttributionContact,
-                              )}
-                            </pre>
+                  {(() => {
+                    const liveMainText = (liveMainFileId ? providers.current.get(liveMainFileId)?.text.toString() : undefined)
+                      ?? provider?.text.toString()
+                      ?? "";
+                    const traits = detectLatexLayoutTraits(liveMainText);
+                    const defaultAckSnippet = formatAcknowledgementsLatexSnippet(pendingAttribution.acknowledgements, {
+                      language: traits.isVietnamese ? "vi" : undefined,
+                    });
+                    const ackValue = customAckLatex ?? defaultAckSnippet;
+                    return (
+                      <div className="space-y-2">
+                        {(traits.isPdfImport || !traits.hasMaketitle) && pendingAttribution.authorNames.length > 0 && (
+                          <div className="rounded-md border border-amber-500/35 bg-amber-500/[0.06] px-2.5 py-2 text-[11px] leading-relaxed text-amber-950 dark:text-amber-200">
+                            {isVi
+                              ? "Lưu ý: Tệp này chưa có lệnh \\maketitle (hoặc được dựng từ PDF), nên khối \\author{...} chỉ giúp hệ thống đối chiếu danh sách tác giả — hãy kiểm tra trực tiếp tên tác giả hiển thị trên trang bìa PDF."
+                              : "Note: This file has no \\maketitle command (or was imported from PDF), so \\author{...} is used for authorship reconciliation only — verify author names directly on the PDF cover page."}
                           </div>
-                        </label>
-                        {includeAttributionAuthors && pendingAttribution.authors?.some(a => Boolean(a.email || a.affiliation)) && (
-                          <label className="ml-5 inline-flex items-center gap-1.5 text-[11px] text-muted-foreground cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={includeAttributionContact}
-                              onChange={e => setIncludeAttributionContact(e.target.checked)}
-                            />
-                            <span>
-                              {isVi
-                                ? "Hiển thị Đơn vị & Email ngay dưới tên tác giả (và ghi chú tác giả liên hệ)"
-                                : "Show affiliation & email directly under each author name (plus corresponding author note)"}
-                            </span>
-                          </label>
+                        )}
+                        {pendingAttribution.authorNames.length > 0 && (
+                          <div className="rounded-md border border-border bg-background/90 p-2 space-y-1.5">
+                            <label className="flex items-start gap-2 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                className="mt-0.5 shrink-0"
+                                checked={includeAttributionAuthors}
+                                onChange={e => setIncludeAttributionAuthors(e.target.checked)}
+                              />
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-medium text-foreground">
+                                    {isVi ? "Chèn / cập nhật danh sách tác giả" : "Insert / update author list"}
+                                  </span>
+                                  <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                                    {traits.documentClass}
+                                  </span>
+                                </div>
+                                <pre className="overflow-x-auto rounded bg-muted/60 px-2 py-1.5 font-mono text-[11px] leading-relaxed text-foreground whitespace-pre-wrap break-words">
+                                  {formatAuthorLatexSnippet(
+                                    pendingAttribution.authors?.length ? pendingAttribution.authors : pendingAttribution.authorNames,
+                                    includeAttributionContact,
+                                    traits.documentClass,
+                                  )}
+                                </pre>
+                              </div>
+                            </label>
+                            {includeAttributionAuthors && traits.documentClass !== "llncs" && pendingAttribution.authors?.some(a => Boolean(a.email || a.affiliation)) && (
+                              <label className="ml-5 inline-flex items-center gap-1.5 text-[11px] text-muted-foreground cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={includeAttributionContact}
+                                  onChange={e => setIncludeAttributionContact(e.target.checked)}
+                                />
+                                <span>
+                                  {isVi
+                                    ? "Kèm đơn vị (nghiêng) và email ở chú thích chân trang (\\thanks)"
+                                    : "Include italic affiliation and email footnote (\\thanks)"}
+                                </span>
+                              </label>
+                            )}
+                          </div>
+                        )}
+                        {pendingAttribution.acknowledgements.length > 0 && (
+                          <div className="rounded-md border border-border bg-background/90 p-2 space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <label className="inline-flex items-center gap-2 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  className="shrink-0"
+                                  checked={includeAttributionAcks}
+                                  onChange={e => setIncludeAttributionAcks(e.target.checked)}
+                                />
+                                <span className="font-medium text-foreground">
+                                  {isVi ? "Chèn mục Lời cảm ơn (có thể sửa trực tiếp bên dưới)" : "Insert Acknowledgments section (editable below)"}
+                                </span>
+                              </label>
+                              {customAckLatex !== null && (
+                                <button
+                                  type="button"
+                                  className="text-[11px] font-medium text-primary hover:underline"
+                                  onClick={() => setCustomAckLatex(null)}
+                                >
+                                  {isVi ? "Khôi phục mẫu" : "Reset snippet"}
+                                </button>
+                              )}
+                            </div>
+                            {includeAttributionAcks && (
+                              <textarea
+                                rows={4}
+                                value={ackValue}
+                                onChange={e => setCustomAckLatex(e.target.value)}
+                                aria-label={isVi ? "Nội dung LaTeX lời cảm ơn" : "Acknowledgments LaTeX content"}
+                                className="w-full rounded border border-border/80 bg-muted/40 px-2.5 py-1.5 font-mono text-[11px] leading-relaxed text-foreground focus:border-primary/50 focus:bg-background focus:outline-none focus:ring-1 focus:ring-primary/30"
+                              />
+                            )}
+                          </div>
                         )}
                       </div>
-                    )}
-                    {pendingAttribution.acknowledgements.length > 0 && (
-                      <label className="flex items-start gap-2 rounded-md border border-border bg-background/90 p-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          className="mt-0.5 shrink-0"
-                          checked={includeAttributionAcks}
-                          onChange={e => setIncludeAttributionAcks(e.target.checked)}
-                        />
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <span className="font-medium text-foreground">
-                            {isVi ? "Chèn mục Lời cảm ơn (\\section*{Acknowledgments})" : "Insert Acknowledgments section (\\section*{Acknowledgments})"}
-                          </span>
-                          <pre className="overflow-x-auto rounded bg-muted/60 px-2 py-1 font-mono text-[11px] text-foreground whitespace-pre-wrap break-words">
-                            {formatAcknowledgementsLatexSnippet(pendingAttribution.acknowledgements)}
-                          </pre>
-                        </div>
-                      </label>
-                    )}
-                  </div>
+                    );
+                  })()}
                   <div className="flex flex-wrap items-center gap-2 pt-0.5">
                     <Button
                       type="button"

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyAttributionToLatexSource,
+  inspectSnapshotLatexAttribution,
   reconcileManuscriptSnapshotAuthors,
 } from "../manuscript-author-reconciliation.js";
 
@@ -97,5 +98,93 @@ describe("manuscript-author-reconciliation", () => {
     });
     expect(check.status).toBe("MATCHED");
     expect(check.unlistedManuscriptAuthors).toEqual([]);
+  });
+
+  it("reconciles manually authored IEEEtran, ACM, clean article footnotes, and Vietnamese Lời cảm ơn accurately", () => {
+    const ieeeTex = `\\documentclass[conference]{IEEEtran}
+\\author{
+  \\IEEEauthorblockN{Nguyễn Đình Thanh\\textsuperscript{*}}
+  \\IEEEauthorblockA{\\textit{FPT University} \\\\ \\texttt{a@fpt.edu.vn}}
+  \\and
+  \\IEEEauthorblockN{Lê Văn B}
+  \\IEEEauthorblockA{\\textit{FPT University}}
+}
+\\begin{document}\\maketitle\\end{document}`;
+    const ieeeCheck = reconcileManuscriptSnapshotAuthors({
+      manifest: { files: [{ path: "main.tex", text: ieeeTex }] },
+      proposedAuthors: [
+        { userId: "u1", order: 1, displayName: "Nguyễn Đình Thanh", creditRoles: ["WRITING_ORIGINAL_DRAFT"], confirmed: true } as never,
+        { userId: "u2", order: 2, displayName: "Lê Văn B", creditRoles: ["CONCEPTUALIZATION"], confirmed: true } as never,
+      ],
+    });
+    expect(ieeeCheck.status).toBe("MATCHED");
+    expect(ieeeCheck.extractedAuthors).toEqual(["Nguyễn Đình Thanh", "Lê Văn B"]);
+    expect(ieeeCheck.unlistedManuscriptAuthors).toEqual([]);
+
+    const acmTex = `\\documentclass[sigconf]{acmart}
+\\author{Nguyễn Đình Thanh}
+\\affiliation{\\institution{FPT University}}
+\\email{a@fpt.edu.vn}
+\\author{Lê Văn B}
+\\affiliation{\\institution{FPT University}}
+\\begin{document}
+\\section*{Lời cảm ơn}
+Nhóm tác giả xin cảm ơn TS. Phạm Bảo Ngọc đã góp ý phương pháp luận.
+\\end{document}`;
+    const inspected = inspectSnapshotLatexAttribution({ files: [{ path: "main.tex", text: acmTex }] });
+    expect(inspected.authors).toEqual(["Nguyễn Đình Thanh", "Lê Văn B"]);
+    expect(inspected.acknowledgementsText).toContain("TS. Phạm Bảo Ngọc");
+
+    const manualArticleTex = `\\documentclass{article}
+\\author{
+  Nguyễn Đình Thanh\\thanks{Corresponding author: \\texttt{a@fpt.edu.vn}}\\\\ {\\small\\textit{FPT University}}
+  \\and
+  Lê Văn B\\\\ FPT University
+}
+\\begin{document}\\maketitle\\end{document}`;
+    const manualCheck = reconcileManuscriptSnapshotAuthors({
+      manifest: { files: [{ path: "main.tex", text: manualArticleTex }] },
+      proposedAuthors: [
+        { userId: "u1", order: 1, displayName: "Nguyễn Đình Thanh", creditRoles: ["WRITING_ORIGINAL_DRAFT"], confirmed: true } as never,
+        { userId: "u2", order: 2, displayName: "Lê Văn B", creditRoles: ["CONCEPTUALIZATION"], confirmed: true } as never,
+      ],
+    });
+    expect(manualCheck.status).toBe("MATCHED");
+    expect(manualCheck.unlistedManuscriptAuthors).toEqual([]);
+  });
+
+  it("rejects given-name typos and same-surname+middle-name collisions while still accepting middle initials and reordered full names", () => {
+    const typoTex = sampleTemplate.replace("\\author{}", "\\author{Nguyễn Đình Thanhs}");
+    const typoCheck = reconcileManuscriptSnapshotAuthors({
+      manifest: { files: [{ path: "main.tex", text: typoTex }] },
+      proposedAuthors: [
+        { userId: "u1", order: 1, displayName: "Nguyễn Đình Thanh", creditRoles: ["WRITING_ORIGINAL_DRAFT"], confirmed: true } as never,
+      ],
+    });
+    expect(typoCheck.status).toBe("MISMATCH");
+    expect(typoCheck.missingDeclaredAuthors).toEqual(["Nguyễn Đình Thanh"]);
+
+    const differentPersonTex = sampleTemplate.replace("\\author{}", "\\author{Nguyễn Đình Nam}");
+    const differentPersonCheck = reconcileManuscriptSnapshotAuthors({
+      manifest: { files: [{ path: "main.tex", text: differentPersonTex }] },
+      proposedAuthors: [
+        { userId: "u1", order: 1, displayName: "Nguyễn Đình Thanh", creditRoles: ["WRITING_ORIGINAL_DRAFT"], confirmed: true } as never,
+      ],
+    });
+    expect(differentPersonCheck.status).toBe("MISMATCH");
+
+    const validVariationsTex = sampleTemplate.replace(
+      "\\author{}",
+      "\\author{Nguyễn D. Thanh \\and Thanh Dinh Nguyen \\and Phạm Bảo Ngọc}",
+    );
+    const validCheck = reconcileManuscriptSnapshotAuthors({
+      manifest: { files: [{ path: "main.tex", text: validVariationsTex }] },
+      proposedAuthors: [
+        { userId: "u1", order: 1, displayName: "Nguyễn Đình Thanh", creditRoles: ["WRITING_ORIGINAL_DRAFT"], confirmed: true } as never,
+        { userId: "u2", order: 2, displayName: "Nguyen Dinh Thanh (K18 HCM)", creditRoles: ["CONCEPTUALIZATION"], confirmed: true } as never,
+        { userId: "u3", order: 3, displayName: "TS. Phạm Bảo Ngọc (Demo)", creditRoles: ["SUPERVISION"], confirmed: true } as never,
+      ],
+    });
+    expect(validCheck.status).toBe("MATCHED");
   });
 });
