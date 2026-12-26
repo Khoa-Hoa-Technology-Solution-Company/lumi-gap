@@ -111,6 +111,25 @@ export interface WorkspaceDecision {
 }
 export interface SaveWorkspaceDecision { decision: string; context: string; alternatives: string; rationale: string; link: WorkspaceLink | null; threadId: string | null; clientKey?: string }
 export interface PlanShareSummary { id: string; revisionId: string; version: number; relationshipId: string; mentor: WorkspacePerson; revokedAt: string | null; createdAt: string }
+export interface WorkspacePendingAttribution {
+  checkId: string;
+  manuscriptId: string;
+  manuscriptTitle: string;
+  snapshotId: string;
+  snapshotLabel: string;
+  sourceVersion: number;
+  declarationVersion: number;
+  action:
+    | "CONFIRM_AUTHORSHIP"
+    | "CONFIRM_ACKNOWLEDGEMENT"
+    | "REVIEW_OMISSION"
+    | "RESPOND_TO_FEEDBACK"
+    | "AWAITING_CONFIRMATIONS";
+  pendingFeedbackCount?: number;
+  confirmedCount?: number;
+  totalRequiredCount?: number;
+  href: string;
+}
 export interface WorkspaceOverview {
   project: { id: string; title: string; status: ProjectStatus; researchStage: ResearchStage | null; version: number };
   capabilities: { editResearch: boolean; manageProject: boolean; collaborate: boolean };
@@ -120,6 +139,7 @@ export interface WorkspaceOverview {
   plan: ResearchPlanContent;
   progress: { papers: number; pendingScreening: number; included: number; evidence: number; gaps: number; questions: number };
   attention: { overdueTasks: number; blockedTasks: number; mentorQuestions: number; mentorFeedback: number; reviewResponses: number };
+  pendingAttributions?: WorkspacePendingAttribution[];
   myTasks: WorkspaceTask[];
   recentArtifacts: Array<{ id: string; title: string; kind: "REPORT" | "MANUSCRIPT"; updatedAt: string }>;
   nextMilestone: WorkspaceMilestone | null;

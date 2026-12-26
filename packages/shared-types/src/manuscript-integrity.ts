@@ -124,7 +124,7 @@ export interface IntegrityStoredRecord {
   evidenceDigest: string; checksum: string; content: unknown; acknowledgedBy: Array<{ userId: string; at: string }>;
 }
 export interface IntegrityAiOperation {
-  id: string; actorId: string; actorName: string; category: IntegrityAiCategory; action: string; status: string;
+  id: string; actorId: string; actorName: string; actorAvatarUrl?: string; category: IntegrityAiCategory; action: string; status: string;
   createdAt: string; acceptedEdits: Array<{ id: string; acceptedById: string; fileId: string; sequence: number; sourceVersion: number; createdAt: string; exactSourceCaptured: boolean }>;
 }
 export interface IntegrityCheck {
@@ -162,7 +162,7 @@ export interface IntegrityReadiness {
   aiOperations: IntegrityAiOperation[];
   adoptedEvidence?: import("./manuscript.js").ManuscriptAdoptedEvidenceRecord[];
   legacyExternalAi: Array<{ id: string; tool: string; purpose: string; actorId: string | null; declaredAt: string }>;
-  mentors: Array<{ id: string; userId: string; name: string; role: string; status: string; accessRevoked: boolean; acceptedAgreementIds: string[]; acceptedFeedbackRefs: Array<{ id: string; revisionRef: string | null }> }>;
+  mentors: Array<{ id: string; userId: string; name: string; avatarUrl?: string; email?: string; role: string; status: string; accessRevoked: boolean; acceptedAgreementIds: string[]; acceptedFeedbackRefs: Array<{ id: string; revisionRef: string | null }> }>;
   cases: Array<{ id: string; kind: string; status: string }>;
   records: Partial<Record<IntegrityRecordKind, IntegrityStoredRecord>>;
   history: Array<{ id: string; kind: IntegrityRecordKind; version: number; createdAt: string; checksum: string }>;

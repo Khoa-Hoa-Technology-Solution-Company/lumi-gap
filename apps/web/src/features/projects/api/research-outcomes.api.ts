@@ -85,7 +85,8 @@ export const researchOutcomesApi = {
       params: { version }, responseType: "blob",
     })).data;
   },
-  async updateOutput(id: string, outputId: string, payload: Pick<ResearchOutputItem, "title" | "description" | "accessLevel" | "provenance" | "license"> & { expectedUpdatedAt: string }) {
+  async updateOutput(id: string, outputId: string, payload: Pick<ResearchOutputItem, "title" | "description" | "accessLevel" | "provenance" | "license">
+    & Partial<Pick<ResearchOutputItem, "contributorIds" | "linkedRefs">> & { expectedUpdatedAt: string }) {
     return (await api.patch<{ data: ResearchOutputItem }>(`${root(id)}/research-outputs/${encodeURIComponent(outputId)}`, payload)).data.data;
   },
   getPublicationTarget: (id: string) => get<Conference | null>(`${root(id)}/publication-target`),

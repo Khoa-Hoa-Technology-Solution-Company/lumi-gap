@@ -1,4 +1,5 @@
 import { deliverAcademicSafetyEmail } from "../modules/academic-safety/academic-safety.notifications.js";
+import { remindPendingAttributions } from "../modules/workspaces/manuscript-attribution.service.js";
 import { maintainScreeningCases } from "../modules/projects/screening-case-maintenance.js";
 import { Worker } from "bullmq";
 import { enforcePostgresOnlyRuntime } from "../infrastructure/database/postgres-only-runtime.js";
@@ -29,6 +30,7 @@ import { runOpsMonitorTick, sendOpsDigest } from "../modules/admin-ops/ops-monit
 
 enforcePostgresOnlyRuntime();
 
+const ATTRIBUTION_REMINDERS_JOB = "remind-pending-attributions";
 const TREND_FOLLOW_JOB = "check-trend-follows";
 const TREND_WARM_JOB = "warm-trend-scope";
 const OPS_MONITOR_JOB = "ops-monitor-tick";
@@ -120,6 +122,7 @@ async function main() {
   const worker = new Worker(
     QUEUE_NAMES.notifications,
     async (job) => {
+      if (job.name === ATTRIBUTION_REMINDERS_JOB) return remindPendingAttributions();
       if (job.name === TREND_FOLLOW_JOB) {
         const result = await trendFollowService.checkFollowedTopics();
         logger.info({ jobId: job.id, ...result }, "followed trend topics checked");
@@ -152,6 +155,7 @@ async function main() {
   });
 
   // Daily verdict check of followed trend topics. BullMQ dedups by repeat key, so restarts do not stack schedules.
+  await notificationQueue.add(ATTRIBUTION_REMINDERS_JOB, {}, { repeat: { every: 60 * 60 * 1000 } });
   await notificationQueue.add(TREND_FOLLOW_JOB, {}, { repeat: { pattern: env.TREND_FOLLOW_CRON } });
   // Keeps the trend overview fast: its per-topic series are re-fetched before their cache entries expire.
   await notificationQueue.add(TREND_WARM_JOB, {}, { repeat: { pattern: env.TREND_WARM_CRON }, attempts: 2 });

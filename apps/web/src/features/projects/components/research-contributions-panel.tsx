@@ -18,7 +18,6 @@ function ResearchRecord({ projectId, record, supplement }: { projectId: string; 
   const { t, language } = useI18n();
   const { pathname } = useLocation();
   const declarationHref = projectSectionHref(projectId, "contributions", { contributionTab: "declarations", contributionId: record.sourceId });
-  const activityTypeLabel = activityTypeLabels[record.type];
   const recordTitle =
     record.type === "CONTRIBUTION_DECLARED"
       ? t("researchContribution.declaredWork")
@@ -26,9 +25,7 @@ function ResearchRecord({ projectId, record, supplement }: { projectId: string; 
         ? t("researchContribution.versionReview")
         : record.type === "MENTOR_FEEDBACK_RECORDED"
           ? t("researchContribution.academicFeedback")
-          : activityTypeLabel
-            ? t(activityTypeLabel)
-            : t(activityLabels[record.category]);
+          : t(activityTypeLabels[record.type] ?? activityLabels[record.category]);
 
   return (
     <li className="research-contribution-record">

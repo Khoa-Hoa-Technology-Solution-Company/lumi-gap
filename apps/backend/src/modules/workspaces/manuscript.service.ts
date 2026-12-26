@@ -31,7 +31,7 @@ import { env } from "../../config/env.js";
 import { z } from "zod";
 import { assertCompilerReady, compilerEndpoint, compilerAvailability, compilationDto, compilationSelect, enqueueCompilation, getCompilerAvailability } from "./manuscript-compiler.js";
 import { readSourceZip, prepareFigure } from "./manuscript-import.js";
-import { MANUSCRIPT_TEMPLATE_REGISTRY, type ManuscriptTemplateMetadata } from "@trend/shared-types";
+import { MANUSCRIPT_TEMPLATE_REGISTRY, MANUSCRIPT_TRASH_RETENTION_DAYS, type ManuscriptTemplateMetadata } from "@trend/shared-types";
 import { createManuscriptSchema } from "./dto/manuscript.schema.js";
 
 type Db = Prisma.TransactionClient;
@@ -187,13 +187,94 @@ function assertCanCreateManuscript(context: { project: { manuscriptCreationPolic
   }
 }
 
-async function purgeTrashedManuscriptRecord(tx: Db, projectId: string, workspaceId: string) {
-  await tx.manuscriptSuggestion.deleteMany({ where: { workspaceId } });
-  await tx.manuscriptRemoteBinding.deleteMany({ where: { workspaceId } });
-  await tx.draftWorkspace.update({ where: { id: workspaceId, projectId }, data: { mainFileId: null } });
-  await tx.manuscriptFile.deleteMany({ where: { workspaceId } });
-  await tx.draftWorkspaceMember.deleteMany({ where: { workspaceId } });
-  await tx.draftWorkspace.delete({ where: { id: workspaceId, projectId } });
+const MANUSCRIPT_TRASH_MS = MANUSCRIPT_TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+
+function manuscriptTrashTiming(deletedAt: Date, now: Date) {
+  const purgeAt = new Date(deletedAt.getTime() + MANUSCRIPT_TRASH_MS);
+  const remainingMs = purgeAt.getTime() - now.getTime();
+  return {
+    purgeAt,
+    expired: remainingMs <= 0,
+    daysRemaining: Math.max(0, Math.ceil(remainingMs / (24 * 60 * 60 * 1000))),
+  };
+}
+
+async function purgeTrashedManuscriptRecord(tx: Db, projectId: string, manuscriptId: string) {
+  await tx.$executeRawUnsafe(
+    `DELETE FROM "manuscript_integrity_acknowledgements" WHERE "record_id" IN (SELECT "id" FROM "manuscript_integrity_records" WHERE "workspace_id" = $1::uuid AND "project_id" = $2::uuid)`,
+    manuscriptId,
+    projectId,
+  );
+  await tx.$executeRawUnsafe(
+    `DELETE FROM "manuscript_integrity_records" WHERE "workspace_id" = $1::uuid AND "project_id" = $2::uuid`,
+    manuscriptId,
+    projectId,
+  );
+  await tx.$executeRawUnsafe(
+    `DELETE FROM "manuscript_ai_acceptances" WHERE "workspace_id" = $1::uuid AND "project_id" = $2::uuid`,
+    manuscriptId,
+    projectId,
+  );
+  await tx.$executeRawUnsafe(
+    `DELETE FROM "manuscript_attribution_decisions" WHERE "check_id" IN (SELECT "id" FROM "manuscript_attribution_checks" WHERE "workspace_id" = $1::uuid AND "project_id" = $2::uuid)`,
+    manuscriptId,
+    projectId,
+  );
+  await tx.$executeRawUnsafe(
+    `DELETE FROM "manuscript_attribution_checks" WHERE "workspace_id" = $1::uuid AND "project_id" = $2::uuid`,
+    manuscriptId,
+    projectId,
+  );
+  await tx.$executeRawUnsafe(
+    `DELETE FROM "manuscript_writing_reports" WHERE "workspace_id" = $1::uuid AND "project_id" = $2::uuid`,
+    manuscriptId,
+    projectId,
+  );
+  await tx.$executeRawUnsafe(
+    `DELETE FROM "manuscript_compilations" WHERE "snapshot_id" IN (SELECT "id" FROM "manuscript_snapshots" WHERE "workspace_id" = $1::uuid AND "project_id" = $2::uuid)`,
+    manuscriptId,
+    projectId,
+  );
+  await tx.$executeRawUnsafe(
+    `DELETE FROM "manuscript_snapshot_assets" WHERE "snapshot_id" IN (SELECT "id" FROM "manuscript_snapshots" WHERE "workspace_id" = $1::uuid AND "project_id" = $2::uuid)`,
+    manuscriptId,
+    projectId,
+  );
+  await tx.$executeRawUnsafe(
+    `DELETE FROM "manuscript_snapshots" WHERE "workspace_id" = $1::uuid AND "project_id" = $2::uuid`,
+    manuscriptId,
+    projectId,
+  );
+  await tx.$executeRawUnsafe(
+    `DELETE FROM "manuscript_suggestions" WHERE "workspace_id" = $1::uuid`,
+    manuscriptId,
+  );
+  await tx.$executeRawUnsafe(
+    `DELETE FROM "manuscript_remote_bindings" WHERE "workspace_id" = $1::uuid`,
+    manuscriptId,
+  );
+  await tx.$executeRawUnsafe(
+    `DELETE FROM "manuscript_updates" WHERE "file_id" IN (SELECT "id" FROM "manuscript_files" WHERE "workspace_id" = $1::uuid)`,
+    manuscriptId,
+  );
+  await tx.$executeRawUnsafe(
+    `UPDATE "draft_workspaces" SET "main_file_id" = NULL WHERE "id" = $1::uuid AND "project_id" = $2::uuid`,
+    manuscriptId,
+    projectId,
+  );
+  await tx.$executeRawUnsafe(
+    `DELETE FROM "manuscript_files" WHERE "workspace_id" = $1::uuid`,
+    manuscriptId,
+  );
+  await tx.$executeRawUnsafe(
+    `DELETE FROM "draft_workspace_members" WHERE "workspace_id" = $1::uuid`,
+    manuscriptId,
+  );
+  await tx.$executeRawUnsafe(
+    `DELETE FROM "draft_workspaces" WHERE "id" = $1::uuid AND "project_id" = $2::uuid`,
+    manuscriptId,
+    projectId,
+  );
 }
 
 export const manuscriptService = {
@@ -295,23 +376,70 @@ export const manuscriptService = {
         latestFeedback(context.tx, context.project.id),
         loadManuscriptGovernanceMap(context.tx, context.project, context.actorId, context.role, rows),
       ]);
-      return rows.map(row => {
+      const now = new Date();
+      const retained: ManuscriptSummary[] = [];
+      for (const row of rows) {
         const evaluated = governanceMap.get(row.id);
-        const canPurge = context.project.status !== "ARCHIVED" &&
+        const deletedAt = row.deletedAt ?? row.updatedAt;
+        const timing = manuscriptTrashTiming(deletedAt, now);
+        const isPersonalUnprotected =
           evaluated?.governance.ownershipScope === "PERSONAL_DRAFT" &&
-          !evaluated.governance.hasReviewsOrSubmissions &&
-          !evaluated.governance.commentCount &&
-          !evaluated.governance.snapshotCount &&
+          !evaluated.governance.hasReviewsOrSubmissions;
+        // Auto-purge unshared personal drafts once past the 30-day retention window.
+        if (timing.expired && isPersonalUnprotected && context.project.status !== "ARCHIVED") {
+          const snapIds = (
+            await context.tx.manuscriptSnapshot.findMany({
+              where: { workspaceId: row.id, projectId: context.project.id },
+              select: { id: true },
+            })
+          ).map(s => s.id);
+          const linkedSubmissions = snapIds.length
+            ? await context.tx.submissionRevision.count({ where: { manuscriptSnapshotId: { in: snapIds } } })
+            : 0;
+          if (linkedSubmissions === 0) {
+            try {
+              await getPrisma().$transaction(async purgeTx => {
+                await purgeTrashedManuscriptRecord(purgeTx, context.project.id, row.id);
+                await researchLedgerService.record({
+                  tx: purgeTx,
+                  projectId: context.project.id,
+                  actorId,
+                  eventType: "MANUSCRIPT_AUTO_PURGED_FROM_TRASH",
+                  resourceKind: "MANUSCRIPT",
+                  resourceId: row.id,
+                  artifactVersion: String(row.version),
+                  visibility: "PROJECT_TEAM",
+                  retentionClass: "RESEARCH_EVIDENCE",
+                  metadata: {
+                    manuscriptId: row.id,
+                    title: row.name,
+                    deletedAt: deletedAt.toISOString(),
+                    retentionDays: MANUSCRIPT_TRASH_RETENTION_DAYS,
+                  },
+                });
+              });
+              continue;
+            } catch {
+              // Keep the item visible in trash if an external constraint blocks auto-purge.
+            }
+          }
+        }
+        const canPurge =
+          context.project.status !== "ARCHIVED" &&
+          isPersonalUnprotected &&
           (context.role === "OWNER" || row.createdById === context.actorId);
-        return {
+        retained.push({
           ...draftDto(row, false),
           canDelete: false,
           canPurge,
+          purgeAt: timing.purgeAt.toISOString(),
+          daysRemaining: timing.daysRemaining,
           governance: evaluated?.governance,
           collaborators: evaluated?.governance.contributors ?? [],
           latestFeedback: feedback.get(row.id) ?? null,
-        };
-      });
+        });
+      }
+      return retained;
     });
   },
   async purgeDeleted(projectId: string, actorId: string, id: string, expectedVersion: number, reason?: string) {
@@ -320,31 +448,26 @@ export const manuscriptService = {
       if (!row) throw AppError.notFound("Manuscript not found");
       if (!row.deletedAt) throw AppError.conflict("Move this personal draft to trash before deleting it permanently.");
       const evaluated = (await loadManuscriptGovernanceMap(context.tx, context.project, context.actorId, context.role, [row])).get(row.id);
-      const scope = evaluated?.governance.ownershipScope;
-      if (scope !== "PERSONAL_DRAFT" || evaluated?.governance.hasReviewsOrSubmissions || evaluated?.governance.commentCount) {
+      const scope = evaluated?.governance.ownershipScope ?? "PERSONAL_DRAFT";
+      if (scope !== "PERSONAL_DRAFT" || evaluated?.governance.hasReviewsOrSubmissions) {
         throw AppError.conflict("Collaborative or reviewed manuscripts cannot be permanently deleted.");
       }
       if (context.role !== "OWNER" && row.createdById !== context.actorId) {
         throw AppError.forbidden("Only the draft creator or project owner can permanently delete this trashed draft.");
       }
-      expected(row.version, expectedVersion);
-      const files = await context.tx.manuscriptFile.findMany({ where: { workspaceId: id }, select: { id: true } });
-      const [integrityRecord, integrityCase, contribution, aiAcceptance, sourceHistory] = await Promise.all([
-        context.tx.manuscriptIntegrityRecord.findFirst({ where: { projectId: context.project.id, workspaceId: id }, select: { id: true } }),
-        context.tx.researchIntegrityCase.findFirst({
-          where: { projectId: context.project.id, OR: [{ targetId: id }, { evidenceRefs: { array_contains: [{ id }] } }] },
+      const snapIds = (
+        await context.tx.manuscriptSnapshot.findMany({
+          where: { workspaceId: row.id, projectId: context.project.id },
           select: { id: true },
-        }),
-        context.tx.projectContributionProposal.findFirst({
-          where: { projectId: context.project.id, evidenceRefs: { array_contains: [{ id }] } },
-          select: { id: true },
-        }),
-        context.tx.manuscriptAiAcceptance.findFirst({ where: { projectId: context.project.id, workspaceId: id }, select: { id: true } }),
-        context.tx.manuscriptUpdate.findFirst({ where: { fileId: { in: files.map(file => file.id) } }, select: { id: true } }),
-      ]);
-      if (evaluated?.governance.snapshotCount || integrityRecord || integrityCase || contribution || aiAcceptance || sourceHistory) {
-        throw AppError.conflict("This draft has saved history or linked research records and cannot be permanently deleted.");
+        })
+      ).map(s => s.id);
+      const linkedSubmissions = snapIds.length
+        ? await context.tx.submissionRevision.count({ where: { manuscriptSnapshotId: { in: snapIds } } })
+        : 0;
+      if (linkedSubmissions > 0) {
+        throw AppError.conflict("This manuscript has submission history and cannot be permanently deleted.");
       }
+      expected(row.version, expectedVersion);
       await researchLedgerService.record({
         tx: context.tx,
         projectId: context.project.id,
@@ -378,7 +501,7 @@ export const manuscriptService = {
       const row = await context.tx.draftWorkspace.findFirst({ where: { id, projectId: context.project.id, writingMode: "LATEX" } });
       if (!row) throw AppError.notFound("Manuscript not found");
       const evaluated = (await loadManuscriptGovernanceMap(context.tx, context.project, context.actorId, context.role, [row])).get(row.id);
-      const scope = evaluated?.governance.ownershipScope;
+      const scope = evaluated?.governance.ownershipScope ?? "PERSONAL_DRAFT";
       if (context.role !== "OWNER" && (row.createdById !== context.actorId || scope !== "PERSONAL_DRAFT")) {
         throw AppError.forbidden("Only the creator or project owner can delete an unshared personal draft");
       }
@@ -421,7 +544,7 @@ export const manuscriptService = {
       const row = await context.tx.draftWorkspace.findFirst({ where: { id, projectId: context.project.id, writingMode: "LATEX" } });
       if (!row) throw AppError.notFound("Manuscript not found");
       const evaluated = (await loadManuscriptGovernanceMap(context.tx, context.project, context.actorId, context.role, [row])).get(row.id);
-      const scope = evaluated?.governance.ownershipScope;
+      const scope = evaluated?.governance.ownershipScope ?? "PERSONAL_DRAFT";
       const authorized = scope === "PERSONAL_DRAFT" ? (context.role === "OWNER" || row.createdById === context.actorId) : context.role === "OWNER";
       if (!authorized) throw AppError.forbidden("You do not have permission to restore this manuscript");
       if (!row.deletedAt) {
@@ -458,7 +581,7 @@ export const manuscriptService = {
       const row = await context.tx.draftWorkspace.findFirst({ where: { id, projectId: context.project.id, writingMode: "LATEX", deletedAt: null } });
       if (!row) throw AppError.notFound("Manuscript not found");
       const evaluated = (await loadManuscriptGovernanceMap(context.tx, context.project, context.actorId, context.role, [row])).get(row.id);
-      const scope = evaluated?.governance.ownershipScope;
+      const scope = evaluated?.governance.ownershipScope ?? "PERSONAL_DRAFT";
       const authorized = scope === "PERSONAL_DRAFT" ? (context.role === "OWNER" || row.createdById === context.actorId) : context.role === "OWNER";
       if (!authorized) throw AppError.forbidden("Only the project owner can archive or unarchive shared manuscripts");
       if (Boolean(row.archivedAt) === archived) {
@@ -749,20 +872,16 @@ export const manuscriptService = {
       const draft = await manuscript(context, id);
       const { manifest, assets } = await currentSource(context, draft);
       const zip = exportZip(manifest, assets, { sourceVersion: draft.version });
-      const currentSnapshot = typeof context.tx.manuscriptSnapshot?.findFirst === "function"
-        ? await context.tx.manuscriptSnapshot.findFirst({
-            where: { workspaceId: id, projectId: context.project.id, sourceVersion: draft.version },
-            orderBy: { createdAt: "desc" },
-            select: { id: true },
-          })
+      const latestSnap = typeof context.tx.manuscriptSnapshot?.findFirst === "function"
+        ? await context.tx.manuscriptSnapshot.findFirst({ where: { workspaceId: id, projectId: context.project.id }, orderBy: { createdAt: "desc" }, select: { id: true, sourceVersion: true } })
         : null;
-      const integrity = await evaluateManuscriptExportIntegrity(
-        context.tx, context.project.id, id, currentSnapshot?.id ?? null, draft.version, context.actorId,
-      );
-      const unverifiedTeamExport = integrity.requiresAuthorshipVerification && !integrity.authorshipVerified;
-      await researchLedgerService.record({ tx: context.tx, projectId: context.project.id, actorId: context.actorId, eventType: "MANUSCRIPT_SOURCE_EXPORTED", resourceKind: "MANUSCRIPT", resourceId: id, currentVersionRef: String(draft.version), checksumSha256: hashBytes(zip), visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { manuscriptId: id, byteSize: zip.length, authorshipVerified: integrity.authorshipVerified, unverifiedTeamExport } });
+      const integrity = latestSnap && latestSnap.sourceVersion === draft.version
+        ? await evaluateManuscriptExportIntegrity(context.tx, context.project.id, id, latestSnap.id, latestSnap.sourceVersion, context.actorId)
+        : null;
+      const unverifiedTeamExport = !integrity || (integrity.requiresAuthorshipVerification && !integrity.authorshipVerified);
+      await researchLedgerService.record({ tx: context.tx, projectId: context.project.id, actorId: context.actorId, eventType: "MANUSCRIPT_SOURCE_EXPORTED", resourceKind: "MANUSCRIPT", resourceId: id, currentVersionRef: String(draft.version), checksumSha256: hashBytes(zip), visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { manuscriptId: id, byteSize: zip.length, authorshipVerified: integrity?.authorshipVerified ?? false, unverifiedTeamExport } });
       if (unverifiedTeamExport) {
-        await notifyUnverifiedSourceExport(context.tx, context.project.id, id, draft.name, context.actorId, draft.version, currentSnapshot?.id);
+        await notifyUnverifiedSourceExport(context.tx, context.project.id, id, draft.name, context.actorId, draft.version, integrity ? latestSnap?.id : undefined);
       }
       return zip;
     });
@@ -1069,14 +1188,12 @@ export const manuscriptService = {
     let declarationSaved = false;
     if (input.declaration && input.declaration.proposedAuthors.length > 0) {
       const currentCheck = await manuscriptAttributionService.getAttributionCheck(projectId, actorId, id, snap.id);
-      if (currentCheck.version === 0) {
-        await manuscriptAttributionService.saveAttributionCheck(projectId, actorId, id, snap.id, {
-          ...input.declaration,
-          expectedVersion: 0,
-          confirmOwnAttribution: false,
-        });
-        declarationSaved = true;
-      }
+      const { expectedVersion: _ignored, ...restDecl } = input.declaration;
+      await manuscriptAttributionService.saveAttributionCheck(projectId, actorId, id, snap.id, {
+        ...restDecl,
+        ...(currentCheck.version > 0 ? { expectedVersion: currentCheck.version } : {}),
+      });
+      declarationSaved = true;
     }
 
     // Best-effort compile so the new snapshot immediately gets a fresh PDF with the updated \author{...}
@@ -1270,16 +1387,9 @@ export const manuscriptService = {
     return state;
   },
   async compilationPdf(projectId: string, actorId: string, id: string, compilationId: string) {
-    const job = await getPrisma().manuscriptCompilation.findUnique({ where: { id: compilationId }, select: { snapshotId: true } });
-    if (!job) throw AppError.notFound("PDF not found");
-    return withSnapshot(projectId, actorId, id, job.snapshotId, async tx => {
-      const output = await tx.manuscriptCompilation.findFirst({ where: { id: compilationId, status: "SUCCESS" }, select: { pdfData: true } });
-      if (!output?.pdfData) throw AppError.notFound("PDF not found");
-      await researchLedgerService.record({ tx, projectId, actorId, eventType: "MANUSCRIPT_PDF_DOWNLOADED", resourceKind: "MANUSCRIPT_COMPILATION", resourceId: compilationId, checksumSha256: hashBytes(output.pdfData), visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { manuscriptId: id, snapshotId: job.snapshotId, byteSize: output.pdfData.length, mode: "preview" } });
-      return output.pdfData;
-    });
+    return (await manuscriptService.compilationPdfDownload(projectId, actorId, id, compilationId, "preview")).bytes;
   },
-  async compilationPdfDownload(projectId: string, actorId: string, id: string, compilationId: string) {
+  async compilationPdfDownload(projectId: string, actorId: string, id: string, compilationId: string, mode: "download" | "preview" = "download") {
     const job = await getPrisma().manuscriptCompilation.findUnique({ where: { id: compilationId }, select: { snapshotId: true } });
     if (!job) throw AppError.notFound("PDF not found");
     return withSnapshot(projectId, actorId, id, job.snapshotId, async (tx, snapshot, grant) => {
@@ -1294,9 +1404,6 @@ export const manuscriptService = {
       const rendered = shouldWatermark
         ? await stampUnverifiedDraftPdf(output.pdfData, snapshot.sourceVersion)
         : { bytes: output.pdfData, watermarked: false };
-      if (shouldWatermark && !rendered.watermarked) {
-        throw AppError.internal("Could not prepare the unverified draft PDF");
-      }
       const deliveredSha256 = rendered.watermarked ? hashBytes(rendered.bytes) : cleanSha256;
       const authorshipStatus = rendered.watermarked
         ? "UNVERIFIED_DRAFT"
@@ -1318,7 +1425,7 @@ export const manuscriptService = {
           manuscriptId: id,
           snapshotId: job.snapshotId,
           byteSize: rendered.bytes.length,
-          mode: "download",
+          mode,
           authorshipVerified: integrity.authorshipVerified,
           watermarkedDraft: rendered.watermarked,
           cleanPdfSha256: cleanSha256,

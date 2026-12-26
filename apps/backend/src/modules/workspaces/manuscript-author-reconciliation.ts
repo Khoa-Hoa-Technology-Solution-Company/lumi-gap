@@ -75,6 +75,7 @@ function cleanAuthorSegment(raw: string): string {
     "corref",
     "fnref",
     "address",
+    "textsuperscript",
   ];
   for (const cmd of dropWithArg) {
     const regex = new RegExp(`\\\\${cmd}\\s*(?:\\[[^\\]]*\\])?\\s*\\{`, "g");
@@ -110,12 +111,14 @@ function extractAuthorsFromLatex(combinedLatex: string): {
   const doubleBlindDetected = doubleBlindPattern.test(cleaned);
 
   const rawBlocks: string[] = [];
-  const macroPatterns = [
-    /\\author\s*(?:\[[^\]]*\])?\s*\{/g,
-    /\\IEEEauthorblockN\s*\{/g,
-    /\\icmlauthor\s*\{/g,
-    /\\addauthor\s*\{/g,
-  ];
+  const hasIeeeBlocks = /\\IEEEauthorblockN\s*\{/.test(cleaned);
+  const macroPatterns = hasIeeeBlocks
+    ? [/\\IEEEauthorblockN\s*\{/g]
+    : [
+        /\\author\s*(?:\[[^\]]*\])?\s*\{/g,
+        /\\icmlauthor\s*\{/g,
+        /\\addauthor\s*\{/g,
+      ];
 
   for (const pattern of macroPatterns) {
     let match: RegExpExecArray | null;
@@ -135,7 +138,7 @@ function extractAuthorsFromLatex(combinedLatex: string): {
 
   const names: string[] = [];
   const metadataLinePattern =
-    /\\(?:small|footnotesize|scriptsize|tiny|texttt|email|affil|affiliation|address|inst)\b|@|\bemail\s*:/i;
+    /\\(?:small|footnotesize|scriptsize|tiny|texttt|email|affil|affiliation|address|inst)\b|@|\bemail\s*:|\b(?:university|institute|department|college|school|faculty|laboratory|independent)\b|(?:đại\s+học|trường|viện|khoa)/i;
   for (const block of rawBlocks) {
     // Split on \and or semicolons first so each author's multi-line affiliation/email
     // lines (e.g. Name \\ {\small Affiliation} \\ {\small \texttt{email}}) stay attached
@@ -186,7 +189,8 @@ function extractAuthorsFromLatex(combinedLatex: string): {
 function extractAcknowledgementsText(combinedLatex: string): string {
   const cleaned = stripLatexComments(combinedLatex);
   const parts: string[] = [];
-  const sectionPattern = /\\section\*?\s*\{\s*Acknowledge?ments?\s*\}|\\begin\{acknowledge?ments?\}|\\acks\b/gi;
+  const sectionPattern =
+    /\\section\*?\s*\{\s*(?:Acknowledge?ments?|L[ơờ]i\s+c[aả]m\s+[ơơ]n|C[aả]m\s+[ơơ]n)\s*\}|\\begin\{acknowledge?ments?\}|\\acks\b/gi;
   let match: RegExpExecArray | null;
   while ((match = sectionPattern.exec(cleaned)) !== null) {
     const start = match.index + match[0].length;
@@ -233,24 +237,81 @@ export function inspectSnapshotLatexAttribution(manifest: unknown): SnapshotLate
   };
 }
 
+const HONORIFIC_TOKENS = new Set([
+  "dr",
+  "prof",
+  "assoc",
+  "asst",
+  "mr",
+  "ms",
+  "mrs",
+  "ts",
+  "ths",
+  "pgs",
+  "gs",
+  "cn",
+  "ks",
+]);
+
+function normalizePersonTokens(value: string): string[] {
+  const withoutParens = value.replace(/\([^)]*\)/g, " ").trim();
+  const base = normalizeName(withoutParens || value);
+  if (!base) return [];
+  const raw = base.split(" ").filter(Boolean);
+  let start = 0;
+  while (start < raw.length - 1 && HONORIFIC_TOKENS.has(raw[start]!)) {
+    start += 1;
+  }
+  const stripped = raw.slice(start);
+  // Drop only single-letter *middle* initials (e.g. "Nguyen D. Thanh"), while preserving
+  // first/last single-letter names such as "Le Van B" or "Dr. A".
+  return stripped.filter((token, idx) => token.length > 1 || idx === 0 || idx === stripped.length - 1);
+}
+
+/** Checks whether the snapshot's Acknowledgments LaTeX text mentions a person by normalized tokens. */
+export function acknowledgementMentionsPerson(acknowledgementsText: string, name: string): boolean {
+  const normAck = normalizeName(acknowledgementsText);
+  if (!normAck) return false;
+  const tokens = normalizePersonTokens(name);
+  if (tokens.length === 0) return false;
+  return tokens.every(t => ` ${normAck} `.includes(` ${t} `));
+}
+
 function namesMatch(proposedName: string, extractedName: string): boolean {
   const normProposed = normalizeName(proposedName);
   const normExtracted = normalizeName(extractedName);
   if (!normProposed || !normExtracted) return false;
   if (normProposed === normExtracted) return true;
 
-  const pTokens = normProposed.split(" ").filter(t => t.length > 1);
-  const eTokens = normExtracted.split(" ").filter(t => t.length > 1);
+  const pTokens = normalizePersonTokens(proposedName);
+  const eTokens = normalizePersonTokens(extractedName);
   if (pTokens.length === 0 || eTokens.length === 0) return false;
 
-  // Exact token set match (handles "Nguyen Van An" vs "An Van Nguyen")
-  if (pTokens.length === eTokens.length && pTokens.every(t => eTokens.includes(t))) {
+  // Exact token set match (handles "Nguyen Dinh Thanh" vs "Thanh Dinh Nguyen",
+  // honorifics like "TS. Pham Bao Ngoc", and parenthetical tags like "(K18 HCM)").
+  if (
+    pTokens.length === eTokens.length &&
+    pTokens.every(t => eTokens.includes(t)) &&
+    eTokens.every(t => pTokens.includes(t))
+  ) {
     return true;
   }
-  // Substring containment when at least 2 multi-char tokens match (handles middle-initial or affiliation suffix)
-  const overlap = pTokens.filter(t => eTokens.includes(t));
-  if (overlap.length >= Math.min(2, pTokens.length) && overlap.length >= Math.ceil(pTokens.length * 0.6)) {
-    return true;
+
+  // Allow omitted middle name / middle initial ONLY when lengths differ and
+  // BOTH the first and last name tokens of the fuller name match exactly.
+  // This prevents typos ("Nguyễn Đình Thanhs") or same surname+middle ("Nguyễn Đình Nam")
+  // from falsely matching "Nguyễn Đình Thanh".
+  if (pTokens.length !== eTokens.length) {
+    const shorter = pTokens.length < eTokens.length ? pTokens : eTokens;
+    const longer = pTokens.length < eTokens.length ? eTokens : pTokens;
+    if (
+      shorter.length >= 2 &&
+      shorter.every(t => longer.includes(t)) &&
+      shorter.includes(longer[0]!) &&
+      shorter.includes(longer[longer.length - 1]!)
+    ) {
+      return true;
+    }
   }
   return false;
 }
@@ -474,14 +535,33 @@ export function applyAttributionToLatexSource(
     .filter(a => a.name.length > 0);
 
   if (validAcks.length > 0) {
+    const viRe = /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
+    const isVi = validAcks.some(a => viRe.test(a.contributionSummary));
+    const heading = isVi ? "\\section*{Lời cảm ơn}" : "\\section*{Acknowledgments}";
     const ackBody = validAcks
-      .map(a =>
-        a.contributionSummary
-          ? `We thank ${escapeLatexText(a.name)} for ${escapeLatexText(a.contributionSummary)}.`
-          : `We thank ${escapeLatexText(a.name)} for their support.`,
-      )
+      .map(a => {
+        const name = escapeLatexText(a.name);
+        const rawSummary = a.contributionSummary.replace(/[.。]+$/, "");
+        if (!rawSummary) {
+          return isVi
+            ? `Nhóm tác giả xin cảm ơn ${name} đã hỗ trợ nghiên cứu này.`
+            : `We thank ${name} for their support.`;
+        }
+        if (isVi) {
+          if (/^(?:c[aả]m\s+[ơơ]n|xin\s+c[aả]m\s+[ơơ]n|thank|we\s+thank)/i.test(rawSummary)) {
+            return `Nhóm tác giả xin gửi lời cảm ơn đến ${name}: ${escapeLatexText(rawSummary)}.`;
+          }
+          if (/^(?:đã|hỗ\s+trợ|góp\s+ý|đóng\s+góp|hướng\s+dẫn|cung\s+cấp|tham\s+gia|phản\s+biện)(?=\s|$)/i.test(rawSummary)) {
+            const normalized = /^đã(?=\s|$)/i.test(rawSummary) ? escapeLatexText(rawSummary) : `đã ${escapeLatexText(rawSummary)}`;
+            return `Nhóm tác giả xin cảm ơn ${name} ${normalized}.`;
+          }
+          return `Nhóm tác giả xin cảm ơn ${name} về ${escapeLatexText(rawSummary)}.`;
+        }
+        const cleanEn = rawSummary.replace(/^for\s+/i, "").replace(/^your\b/i, "their");
+        return `We thank ${name} for ${escapeLatexText(cleanEn)}.`;
+      })
       .join(" ");
-    const ackBlock = `${ACK_START_MARKER}\n\\section*{Acknowledgments}\n${ackBody}\n${ACK_END_MARKER}`;
+    const ackBlock = `${ACK_START_MARKER}\n${heading}\n${ackBody}\n${ACK_END_MARKER}`;
 
     const startIdx = next.indexOf(ACK_START_MARKER);
     const endIdx = next.indexOf(ACK_END_MARKER);

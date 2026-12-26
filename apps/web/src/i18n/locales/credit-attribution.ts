@@ -340,6 +340,8 @@ export const creditAttributionVi: Record<string, string> = {
   "Approved CRediT statement": "Tuyên bố CRediT đã được xác nhận",
   "Copy statement": "Sao chép tuyên bố",
   "Select and copy the statement manually.": "Hãy chọn và sao chép nội dung thủ công.",
+  "Affected contributors must confirm the proposed change to their attribution.": "Người có đóng góp cần xác nhận thay đổi về cách ghi nhận công sức của họ.",
+  "The review period for omitted contributors is still open.": "Người không được ghi tên vẫn còn thời gian phản hồi.",
   "Select exactly one corresponding author in Manuscript Attribution.": "Chọn đúng một tác giả liên hệ trong khai báo tác giả.",
   "Each proposed author must review their display name, email and affiliation in Manuscript Attribution.": "Mỗi tác giả cần xem lại tên công bố, email và đơn vị trong khai báo tác giả.",
   "Acknowledged contributors must confirm permission, or documented permission is required for people without an account.": "Người được ghi lời cảm ơn cần xác nhận cho phép. Với người không có tài khoản, cần ghi căn cứ cho phép.",

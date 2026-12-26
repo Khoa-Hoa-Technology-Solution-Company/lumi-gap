@@ -53,7 +53,7 @@ it('retains server-authenticated identity and expected version for an attributio
   await render(<ManuscriptAttributionDialog projectId="p" manuscriptId="m" snapshotId="s" snapshotLabel="Snapshot 1" sourceVersion={1} canWrite={false}/>);await click('Pre-Submission Attribution Check');await settle();await click('Confirm My Attribution');expect(mocks.decide).toHaveBeenCalledWith('p','m','check-3',{decision:'CONFIRM',note:'',expectedVersion:3,expectedDecisionId:null});
 });
 it('unlocks a saved declaration immediately for editing, requires an amendment reason at save time, and preserves clean author DTO',async()=>{
-  const check={checkId:'check-3',version:3,snapshotChecksum:'abc',status:'PENDING_CONFIRMATION',proposedAuthors:authors.map(author=>({...author,rationale:'',name:'Read-only name',confirmed:false,decision:null})),acknowledgements:[],omittedContributors:[],detectedContributors:[{userId:'B',name:'Student B',sources:[],membershipStatus:'ACTIVE',allocationPercentage:null}],decisions:[],blockingReasons:[],readyForInternalSubmission:false,viewerCanManage:true,viewerCanDecide:true,hasSucceededCompilation:false,publicationPolicy:policy};
+  const check={checkId:'check-3',version:3,snapshotChecksum:'abc',status:'PENDING_CONFIRMATION',proposedAuthors:authors.map(author=>({...author,rationale:'',name:'Read-only name',confirmed:false,decision:null})),acknowledgements:[],omittedContributors:[],detectedContributors:[{userId:'B',name:'Student B',sources:[],membershipStatus:'ACTIVE',allocationPercentage:null}],decisions:[],blockingReasons:[],readyForInternalSubmission:false,viewerCanManage:true,viewerCanDecide:true,hasSucceededCompilation:true,publicationPolicy:policy};
   mocks.get.mockResolvedValue(check);mocks.save.mockImplementation(async(_project,_manuscript,_snapshot,input)=>({...check,...input,checkId:'check-4',version:4}));
   await render(<ManuscriptAttributionDialog projectId="p" manuscriptId="m" snapshotId="s" snapshotLabel="Snapshot 1" sourceVersion={1} canWrite/>);await click('Pre-Submission Attribution Check');await settle();
   // Saved declaration is locked by default until leader clicks Create amended declaration
@@ -94,7 +94,7 @@ it('allows the project owner to add a non-LaTeX project member from eligibleProj
     acknowledgements:[],omittedContributors:[],
     detectedContributors:[{userId:'A',name:'Student A',sources:['LaTeX source revision'],membershipStatus:'OWNER',allocationPercentage:null,creditRoles:['WRITING_ORIGINAL_DRAFT' as const],retainedWords:120,attributionState:'AUTHOR'}],
     eligibleProjectParticipants:[{userId:'C',name:'Student C',email:'c@example.invalid',affiliation:'QA University',sources:['Project-wide research contribution'],membershipStatus:'ACTIVE',allocationPercentage:null,creditRoles:['SOFTWARE' as const,'FORMAL_ANALYSIS' as const],retainedWords:0,attributionState:'UNREVIEWED'}],
-    decisions:[],blockingReasons:[],readyForInternalSubmission:false,viewerCanManage:true,viewerCanDecide:false,hasSucceededCompilation:false,publicationPolicy:policy,
+    decisions:[],blockingReasons:[],readyForInternalSubmission:false,viewerCanManage:true,viewerCanDecide:false,hasSucceededCompilation:true,publicationPolicy:policy,
   };
   mocks.get.mockResolvedValue(check);
   mocks.save.mockImplementation(async(_p,_m,_s,input)=>({...check,...input,checkId:'check-1',version:1,status:'PENDING_CONFIRMATION'}));
@@ -124,4 +124,120 @@ it('blocks Save with a 3-step checklist until LaTeX source includes all declared
   expect(document.body.textContent).toContain('Trước khi lưu');
   expect(document.body.textContent).toContain('Chưa có trong \\author{...}: Student A');
   expect(document.body.textContent).toContain('Mở LaTeX để chèn \\author{...}');
+});
+it('shows avatars and disambiguates two contributors with the exact same display name in rows and checklist',async()=>{
+  mocks.get.mockResolvedValue({
+    viewerId:'u1',checkId:null,version:0,snapshotChecksum:'abc',status:'UNINITIALIZED',
+    proposedAuthors:[],acknowledgements:[],omittedContributors:[],
+    detectedContributors:[
+      {userId:'u1',name:'Nguyễn Văn A',email:'a1@fpt.edu.vn',affiliation:'FPT HCM',avatarUrl:'https://cdn.example.invalid/u1.png',sources:['LaTeX source revision'],membershipStatus:'OWNER',allocationPercentage:null,creditRoles:[],retainedWords:120,attributionState:'UNREVIEWED'},
+      {userId:'u2',name:'Nguyễn Văn A',email:'a2@fpt.edu.vn',affiliation:'FPT HN',sources:['Project contribution (accepted)'],membershipStatus:'ACTIVE',allocationPercentage:null,creditRoles:[],retainedWords:0,attributionState:'UNREVIEWED'},
+    ],
+    decisions:[],blockingReasons:[],readyForInternalSubmission:false,viewerCanManage:true,viewerCanDecide:false,hasSucceededCompilation:true,publicationPolicy:policy,
+  });
+  await render(<ManuscriptAttributionDialog projectId="p" manuscriptId="m" snapshotId="s" snapshotLabel="v1" sourceVersion={1} canWrite defaultOpen/>);
+  expect(document.querySelector('img[src="https://cdn.example.invalid/u1.png"]')).not.toBeNull();
+  expect(document.body.textContent).toContain('a1@fpt.edu.vn');
+  expect(document.body.textContent).toContain('a2@fpt.edu.vn');
+  expect(document.body.textContent).toContain('Nguyễn Văn A (a1@fpt.edu.vn)');
+  expect(document.body.textContent).toContain('Nguyễn Văn A (a2@fpt.edu.vn)');
+});
+it('shows recorded clarification status instead of an active duplicate clarification form after CLARIFY is sent',async()=>{
+  mocks.get.mockResolvedValue({
+    viewerId:'B',checkId:'check-2',version:2,snapshotChecksum:'abc',status:'PENDING_CONFIRMATION',
+    proposedAuthors:authors,acknowledgements:[],omittedContributors:[],detectedContributors:[],
+    decisions:[{id:'dec-1',userId:'B',userName:'Student B',participantKind:'AUTHOR',decision:'CLARIFY',note:'Thiếu vai trò phần mềm của tôi',createdAt:'2026-12-25T10:00:00Z'}],
+    blockingReasons:[],readyForInternalSubmission:false,viewerCanManage:false,viewerCanDecide:true,hasSucceededCompilation:true,publicationPolicy:policy,
+  });
+  await render(<ManuscriptAttributionDialog inline projectId="p" manuscriptId="m" snapshotId="s" snapshotLabel="v2" sourceVersion={2} canWrite={false}/>);
+  expect(document.body.textContent).toContain('Đã gửi yêu cầu làm rõ');
+  expect(document.body.textContent).toContain('Thiếu vai trò phần mềm của tôi');
+  expect([...document.querySelectorAll('button')].some(b=>b.textContent?.includes('Request Clarification'))).toBe(false);
+  expect(document.body.textContent).not.toContain('Đi tới phần xác nhận');
+});
+it('shows a dedicated Research Advisor role banner when a mentor reviews scoped manuscript attribution',async()=>{
+  mocks.get.mockResolvedValue({
+    viewerId:'mentor-1',checkId:'check-2',version:2,snapshotChecksum:'abc',status:'PENDING_CONFIRMATION',
+    proposedAuthors:authors,acknowledgements:[{userId:'mentor-1',name:'Dr. Advisor',contributionSummary:'Guided experimental design',creditRoles:['SUPERVISION']}],
+    omittedContributors:[],
+    detectedContributors:[{userId:'mentor-1',name:'Dr. Advisor',email:'advisor@fpt.edu.vn',sources:['Accepted advisor review'],membershipStatus:'ADVISOR',allocationPercentage:null,creditRoles:['SUPERVISION'],retainedWords:0,attributionState:'ACKNOWLEDGED'}],
+    decisions:[],blockingReasons:[],readyForInternalSubmission:false,viewerCanManage:false,viewerCanDecide:true,hasSucceededCompilation:true,publicationPolicy:policy,
+  });
+  await render(<ManuscriptAttributionDialog inline projectId="p" manuscriptId="m" snapshotId="s" snapshotLabel="v2" sourceVersion={2} canWrite={false}/>);
+  expect(document.body.textContent).toContain('Cố vấn nghiên cứu');
+  expect(document.body.textContent).toContain('Vai trò cố vấn không tự động suy ra quyền tác giả');
+});
+
+it("shows overdue follow-up without offering to confirm on someone's behalf", async () => {
+  mocks.get.mockResolvedValue({
+    checkId: "check", version: 1, viewerId: "A", viewerCanManage: true, viewerCanDecide: true,
+    snapshotChecksum: "abc", status: "PENDING_CONFIRMATION", readyForInternalSubmission: false,
+    proposedAuthors: authors.map(a => ({ ...a, name: a.displayName, confirmed: a.userId === "A", reminderCount: 2 })),
+    pendingAuthorIds: ["B"], responseDueAt: "2020-01-01T00:00:00Z", decisions: [],
+    acknowledgements: [], omittedContributors: [], detectedContributors: [], blockingReasons: [], publicationPolicy: policy,
+  });
+  await render(<ManuscriptAttributionDialog projectId="p" manuscriptId="m" snapshotId="s" snapshotLabel="v1" sourceVersion={1} canWrite />);
+  await click("Pre-Submission Attribution Check");
+  await settle();
+  expect(document.body.textContent).toContain("Đã quá hạn phản hồi");
+  expect(document.body.textContent).toContain("Im lặng không được tính là đồng ý");
+  expect(document.body.textContent).toContain("Gửi nhắc lại");
+  expect(document.body.textContent).not.toContain("Tiếp tục nếu không phản hồi");
+});
+
+it("blocks saving an authorship declaration when the snapshot has no compiled PDF (LaTeX error)", async () => {
+  mocks.get.mockResolvedValue({
+    checkId: null, version: 0, snapshotChecksum: "abc", status: "UNINITIALIZED",
+    proposedAuthors: [{ userId: "A", order: 1, creditRoles: ["WRITING_ORIGINAL_DRAFT" as const], displayName: "Student A", email: "a@example.invalid", affiliation: "QA University", corresponding: true, rationale: "" }],
+    acknowledgements: [], omittedContributors: [],
+    detectedContributors: [{ userId: "A", name: "Student A", email: "a@example.invalid", affiliation: "QA University", sources: ["LaTeX source revision"], membershipStatus: "OWNER", allocationPercentage: null, creditRoles: ["WRITING_ORIGINAL_DRAFT" as const], retainedWords: 120, attributionState: "AUTHOR" }],
+    decisions: [], blockingReasons: [], readyForInternalSubmission: false,
+    viewerCanManage: true, viewerCanDecide: false, hasSucceededCompilation: false, publicationPolicy: policy,
+  });
+  await render(<ManuscriptAttributionDialog inline projectId="p" manuscriptId="m" snapshotId="s" snapshotLabel="v4" sourceVersion={4} canWrite />);
+  const saveButton = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("Save Attribution Declaration"))!;
+  expect(saveButton.disabled).toBe(true);
+  expect(document.body.textContent).toContain("chưa biên dịch ra tệp PDF");
+  expect(document.body.textContent).toContain("Mở trình soạn thảo để sửa & biên dịch PDF");
+  expect(mocks.save).not.toHaveBeenCalled();
+});
+
+it("strips view-only fields (avatarUrl, email) from acknowledgements and empty optional fields before saving", async () => {
+  const check = {
+    checkId: null, version: 0, snapshotChecksum: "abc", status: "UNINITIALIZED",
+    proposedAuthors: [],
+    acknowledgements: [],
+    omittedContributors: [],
+    inheritedDraft: {
+      sourceVersion: 2,
+      proposedAuthors: [{
+        userId: "A", order: 1, creditRoles: ["WRITING_ORIGINAL_DRAFT" as const],
+        displayName: "Student A", name: "Student A", email: "a@example.invalid",
+        affiliation: "QA University", orcid: "", corresponding: true, rationale: "",
+      }],
+      acknowledgements: [{
+        userId: "B", name: "Student B", email: "b@example.invalid", avatarUrl: "https://cdn.example.invalid/b.png",
+        affiliation: "QA University", contributionSummary: "Provided helpful feedback", creditRoles: [],
+      }],
+      omittedContributors: [],
+      publicationPolicy: { ...policy, guidanceUrl: "" },
+    },
+    detectedContributors: [
+      { userId: "A", name: "Student A", email: "a@example.invalid", affiliation: "QA University", sources: ["LaTeX source revision"], membershipStatus: "OWNER", allocationPercentage: null, creditRoles: ["WRITING_ORIGINAL_DRAFT" as const], retainedWords: 120, attributionState: "AUTHOR" },
+      { userId: "B", name: "Student B", email: "b@example.invalid", affiliation: "QA University", sources: ["Project contribution (accepted)"], membershipStatus: "ACTIVE", allocationPercentage: null, creditRoles: [], retainedWords: 0, attributionState: "ACKNOWLEDGED" },
+    ],
+    decisions: [], blockingReasons: [], readyForInternalSubmission: false,
+    viewerCanManage: true, viewerCanDecide: false, hasSucceededCompilation: true, publicationPolicy: policy,
+  };
+  mocks.get.mockResolvedValue(check);
+  mocks.save.mockResolvedValue({ ...check, checkId: "check-1", version: 1, status: "PENDING_CONFIRMATION" });
+
+  await render(<ManuscriptAttributionDialog inline projectId="p" manuscriptId="m" snapshotId="s" snapshotLabel="v3" sourceVersion={3} canWrite />);
+  await click("Save Attribution Declaration");
+
+  const payload = mocks.save.mock.calls[0]![3];
+  expect(payload.acknowledgements[0]).not.toHaveProperty("avatarUrl");
+  expect(payload.acknowledgements[0]).not.toHaveProperty("email");
+  expect(payload.proposedAuthors[0]).not.toHaveProperty("orcid");
+  expect(payload.publicationPolicy).not.toHaveProperty("guidanceUrl");
 });

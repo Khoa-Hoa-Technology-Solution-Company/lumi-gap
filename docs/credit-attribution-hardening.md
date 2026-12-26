@@ -116,11 +116,25 @@ Historical rows default to `{}` and retain their original policy semantics. The
 migration is `20261111110000_attribution_publication_policy`; it has been applied only
 to the isolated test database.
 
-Saving a proposal does not implicitly approve the proposer. Every proposed author
-must explicitly confirm their own information and exact manuscript version. Linked
-acknowledged contributors confirm permission when required. For people without an
-account, a documented permission note may be supplied; it remains user-provided
-evidence, not a verified electronic signature.
+Sending the declaration records the owner's own decision when listed, unless
+the owner has an unresolved objection. Each other author must approve their own
+information and exact manuscript version. Linked acknowledged contributors
+confirm permission when required. Documented permission for people without an
+account is recorded separately.
+
+The seven-calendar-day target is a follow-up convention for LumiGap, never a
+consent rule. The notification worker checks hourly for unanswered requests on
+days three and six. It skips superseded declarations, sealed or archived work,
+and people who have already responded. Manual and scheduled reminders share a
+24-hour cooldown. Responses are accepted after the target date.
+
+For a justified omission with only indirect evidence, allow 72 hours to respond
+or close the window early on personal agreement. Previously confirmed authors,
+retained writing, positive allocation shares and accepted contributions require
+explicit review of removal or reclassification. Open objections never expire.
+The owner and an active advisor without an open objection may reply. Only the
+affected person can withdraw their objection. Legacy override records are kept
+as audit history and the old override endpoint rejects attempts to bypass review.
 
 Updates require the current check version. Identical saves retain existing consent;
 material author/order/role/policy changes create a new check and new approvals.
@@ -128,7 +142,7 @@ Changing only the display order of the same CRediT roles is treated as a no-op,
 including in acknowledgements; author order remains a material change.
 Responses bind to the authenticated account, current check and prior personal
 response ID. Identical retries are idempotent; a stale tab cannot overwrite a newer
-response. Existing confirmations are never copied to a new declaration. Unresolved
+response. Only non-material metadata corrections on the same snapshot retain confirmations. Unresolved
 clarifications/disputes are carried forward, with original timestamps and explicit
 origin references, including across snapshots in the same manuscript.
 
@@ -148,16 +162,20 @@ This grant is disclosed when proposing authors and is independent of project/men
 membership. It does not grant LaTeX source, ZIP/assets, editing, other snapshots or
 other project data. If no successful compilation exists, the UI asks the team to
 compile the selected snapshot; it never invents a PDF or starts a paid/remote job.
-Normal drafting is still available while authorship is pending.
+Normal drafting is still available while authorship is pending. For team manuscripts,
+PDF previews and downloads use the same draft watermark until attribution clears.
+If watermarking fails, the request fails without serving the original bytes.
+A project reduced to one member retains its collaboration history. A source ZIP
+remains subject to export permissions and is logged separately. LumiGap cannot
+control an external compilation or submission.
 
 ### Disputes, sealing and exports
 
 Existing work, allocation and research-integrity disputes remain authoritative.
 The owner cannot clear another participant's attribution response by resaving or
-opening a new snapshot. Authorship/contribution integrity cases require documented
-institutional administrator resolution; an accused participant cannot self-resolve.
-This records an institutional process, not LumiGap's legal or scientific judgment.
-Personal author approval is never forced by an administrator.
+opening a new snapshot. Routine feedback stays with the team and has no Admin
+approval step. Independently filed formal integrity cases retain their existing
+permissions, history and resolution process. They cannot supply author consent.
 
 Internal sealing checks the exact ordered author list and snapshot, reviewed
 contributors, required metadata/permissions, individual approvals and outstanding

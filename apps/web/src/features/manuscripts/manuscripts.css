@@ -1210,7 +1210,13 @@
   gap: 6px;
   font-size: 11px;
   color: var(--ide-muted);
-  max-width: 150px
+  min-width: 132px;
+  max-width: 160px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: none;
+  transition: color 180ms ease
 }
 
 .writing-sync:before {

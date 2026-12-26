@@ -17,6 +17,7 @@ import { loadManuscriptAdoptedEvidence } from "./manuscript-research-sources.ser
 import { evaluateProjectPaperCitationPolicy } from "./manuscript-citation-policy.js";
 import { citationKey, sourceText } from "./manuscript-source.js";
 import { normalizeProjectDoi } from "../projects/project-paper-identity.js";
+import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
 
 type Db = Prisma.TransactionClient;
 type RecordRow = Awaited<ReturnType<Db["manuscriptIntegrityRecord"]["findFirstOrThrow"]>>;
@@ -99,10 +100,31 @@ async function gather(c: WorkspaceContext, manuscriptId: string, snapshotId: str
     c.tx.mentorRelationship.findMany({ where: { projectId: c.project.id }, take: 100, orderBy: { id: "asc" } }),
     c.tx.projectActivity.findMany({ where: { projectId: c.project.id, type: "EXTERNAL_AI_DECLARED" }, take: 500, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, entityId: true, metadata: true, actorId: true, createdAt: true } }),
   ]);
-  const runPeople = await c.tx.user.findMany({ where: { id: { in: [...new Set(runs.map(run => run.ownerId))] } }, select: { id: true, fullName: true } });
+  const runOwnerIds = [...new Set(runs.map(run => run.ownerId))];
+  const mentorUserIds = [...new Set(relationships.map(rel => rel.mentorUserId))];
+  const integrityUserIds = [...new Set([...runOwnerIds, ...mentorUserIds])];
+  const integrityUsers = integrityUserIds.length
+    ? await c.tx.user.findMany({
+        where: { id: { in: integrityUserIds } },
+        select: { id: true, legacyMongoId: true, fullName: true, email: true, avatarUrl: true },
+      })
+    : [];
+  const integrityUserById = new Map(integrityUsers.map(u => [u.id, u]));
+  const integrityAvatars = await resolveCanonicalAvatarMap(integrityUsers, { viewerId: c.actorId, authenticatedViewer: true, db: c.tx });
   const aiOperations: IntegrityAiOperation[] = runs.map(run => {
     let action = "unknown"; try { action = String(JSON.parse(run.prompt ?? "{}").action ?? "unknown"); } catch { /* Never disclose malformed prompts. */ }
-    return { id: run.id, actorId: run.ownerId, actorName: runPeople.find(person => person.id === run.ownerId)?.fullName ?? "Research participant", category: category[action] ?? "OTHER", action, status: run.status, createdAt: run.createdAt.toISOString(), acceptedEdits: acceptances.filter(acceptance => acceptance.runId === run.id).map(acceptance => ({ id: acceptance.id, acceptedById: acceptance.acceptedById, fileId: acceptance.fileId, sequence: acceptance.sequence, sourceVersion: acceptance.sourceVersion, createdAt: acceptance.createdAt.toISOString(), exactSourceCaptured: manifest.files.some(file => file.id === acceptance.fileId && file.sequence === acceptance.sequence && file.checksum === acceptance.sourceChecksum) && acceptance.createdAt <= snapshot.createdAt })) };
+    const actorAvatarUrl = integrityAvatars.get(run.ownerId);
+    return {
+      id: run.id,
+      actorId: run.ownerId,
+      actorName: integrityUserById.get(run.ownerId)?.fullName ?? "Research participant",
+      ...(actorAvatarUrl ? { actorAvatarUrl } : {}),
+      category: category[action] ?? "OTHER",
+      action,
+      status: run.status,
+      createdAt: run.createdAt.toISOString(),
+      acceptedEdits: acceptances.filter(acceptance => acceptance.runId === run.id).map(acceptance => ({ id: acceptance.id, acceptedById: acceptance.acceptedById, fileId: acceptance.fileId, sequence: acceptance.sequence, sourceVersion: acceptance.sourceVersion, createdAt: acceptance.createdAt.toISOString(), exactSourceCaptured: manifest.files.some(file => file.id === acceptance.fileId && file.sequence === acceptance.sequence && file.checksum === acceptance.sourceChecksum) && acceptance.createdAt <= snapshot.createdAt })),
+    };
   });
   const seen = new Set<string>();
   const legacyExternalAi = legacyActivities.flatMap(activity => {
@@ -120,7 +142,8 @@ async function gather(c: WorkspaceContext, manuscriptId: string, snapshotId: str
     ? { ...rawSimilarity, matchesCurrentSnapshot: rawSimilarity.snapshotVersionChecked === snapshot.sourceVersion }
     : null;
   const authorVersion = { id: authorship.checkId, version: authorship.version, authors: authorship.proposedAuthors.map(author => ({ userId: author.userId, order: author.order, creditRoles: author.creditRoles })) };
-  const aiDigest = integrityDigest({ snapshot: snapshot.checksum, authorVersion, aiOperations, legacyExternalAi, count: runCount, updatedRuns: runs.map(run => run.updatedAt.toISOString()) });
+  const aiOperationsForDigest = aiOperations.map(({ actorAvatarUrl: _avatar, ...rest }) => rest);
+  const aiDigest = integrityDigest({ snapshot: snapshot.checksum, authorVersion, aiOperations: aiOperationsForDigest, legacyExternalAi, count: runCount, updatedRuns: runs.map(run => run.updatedAt.toISOString()) });
   const rightsDigest = integrityDigest({ snapshot: snapshot.checksum, authorVersion });
   const policy = records.POLICY?.content as IntegrityPolicyInput ?? defaultPolicy;
   const rights = records.RIGHTS_DECLARATION?.content as IntegrityRightsInput | undefined;
@@ -141,11 +164,16 @@ async function gather(c: WorkspaceContext, manuscriptId: string, snapshotId: str
       ? `${snapshotEnv === "SANDBOX" ? "https://sandbox.orcid.org" : "https://orcid.org"}/${author.orcid}`
       : undefined;
 
+    const identityMeta = {
+      ...(author.avatarUrl ? { avatarUrl: author.avatarUrl } : {}),
+      ...((author.email || author.accountEmail) ? { email: author.email || author.accountEmail } : {}),
+    };
     if (author.orcid && author.orcidSource === "AUTHENTICATED" && author.orcidSharingConsent === true) {
       const stillMatches = Boolean(live?.identifier && live.identifier === author.orcid && liveEnv === snapshotEnv);
       return {
         userId: author.userId,
         authorName: author.displayName || author.name || "Author",
+        ...identityMeta,
         order: author.order,
         status: stillMatches ? "AUTHENTICATED_SHARED" : "CHANGED_SINCE_SNAPSHOT",
         snapshotOrcid: author.orcid,
@@ -161,6 +189,7 @@ async function gather(c: WorkspaceContext, manuscriptId: string, snapshotId: str
       return {
         userId: author.userId,
         authorName: author.displayName || author.name || "Author",
+        ...identityMeta,
         order: author.order,
         status: "MANUALLY_DECLARED",
         snapshotOrcid: author.orcid,
@@ -173,6 +202,7 @@ async function gather(c: WorkspaceContext, manuscriptId: string, snapshotId: str
       return {
         userId: author.userId,
         authorName: author.displayName || author.name || "Author",
+        ...identityMeta,
         order: author.order,
         status: "CONNECTED_NOT_SHARED",
         note: "Author has a connected ORCID account, but has not authorized sharing it on this manuscript.",
@@ -181,6 +211,7 @@ async function gather(c: WorkspaceContext, manuscriptId: string, snapshotId: str
     return {
       userId: author.userId,
       authorName: author.displayName || author.name || "Author",
+      ...identityMeta,
       order: author.order,
       status: "NOT_CONNECTED",
       note: "No ORCID connected. ORCID is optional and does not restrict submission eligibility.",
@@ -196,10 +227,23 @@ async function gather(c: WorkspaceContext, manuscriptId: string, snapshotId: str
   const supportingEvidenceRefs = ledgerRows.map(row => ({ id: row.id, kind: row.resourceKind, resourceId: row.resourceId, version: row.artifactVersion, checksum: row.checksumSha256, recordedAt: row.createdAt.toISOString() }));
   const mentors: IntegrityReadiness["mentors"] = [];
   for (const relationship of relationships) {
-    const [person, access] = await Promise.all([c.tx.user.findUnique({ where: { id: relationship.mentorUserId }, select: { fullName: true } }), c.tx.mentorAccess.findUnique({ where: { relationshipId: relationship.id } })]);
+    const person = integrityUserById.get(relationship.mentorUserId);
+    const avatarUrl = integrityAvatars.get(relationship.mentorUserId);
+    const access = await c.tx.mentorAccess.findUnique({ where: { relationshipId: relationship.id } });
     const agreements = access ? await c.tx.mentorAgreement.findMany({ where: { accessId: access.id, status: "ACCEPTED" }, select: { id: true } }) : [];
     const feedback = access ? await c.tx.mentorFeedback.findMany({ where: { accessId: access.id, status: { in: ["ACCEPTED", "RESOLVED"] } }, select: { id: true, resultingRevisionRef: true } }) : [];
-    mentors.push({ id: relationship.id, userId: relationship.mentorUserId, name: person?.fullName ?? "Mentor", role: relationship.mentorRole, status: relationship.status, accessRevoked: !access || Boolean(access.revokedAt) || Boolean(access.expiresAt && access.expiresAt <= new Date()) || relationship.status !== "ACTIVE", acceptedAgreementIds: agreements.map(row => row.id).sort(), acceptedFeedbackRefs: feedback.map(row => ({ id: row.id, revisionRef: row.resultingRevisionRef })).sort((a, b) => a.id.localeCompare(b.id)) });
+    mentors.push({
+      id: relationship.id,
+      userId: relationship.mentorUserId,
+      name: person?.fullName ?? "Mentor",
+      ...(avatarUrl ? { avatarUrl } : {}),
+      ...(person?.email ? { email: person.email } : {}),
+      role: relationship.mentorRole,
+      status: relationship.status,
+      accessRevoked: !access || Boolean(access.revokedAt) || Boolean(access.expiresAt && access.expiresAt <= new Date()) || relationship.status !== "ACTIVE",
+      acceptedAgreementIds: agreements.map(row => row.id).sort(),
+      acceptedFeedbackRefs: feedback.map(row => ({ id: row.id, revisionRef: row.resultingRevisionRef })).sort((a, b) => a.id.localeCompare(b.id)),
+    });
   }
   const base = `/projects/${encodeURIComponent(c.project.id)}/manuscripts/${encodeURIComponent(manuscriptId)}/integrity?snapshot=${snapshotId}`;
   const checks: IntegrityReadiness["checks"] = [];
@@ -239,7 +283,8 @@ async function gather(c: WorkspaceContext, manuscriptId: string, snapshotId: str
   const writable = !draft.archivedAt && !["ARCHIVED", "COMPLETED"].includes(c.project.status);
   check("SNAPSHOT", !writable ? "PENDING" : currentSnapshot ? "VERIFIED" : "STALE", !writable || c.role === null || policy.requireCurrentSnapshot && !currentSnapshot, !writable || c.role === null ? "This project or manuscript is read-only for the viewer. Internal submission is not authorized." : currentSnapshot ? "The saved snapshot matches the current persisted file inventory and sequences." : "The working manuscript differs from this historical snapshot. These results apply only to the selected saved version.", `/projects/${c.project.id}/manuscripts/${manuscriptId}`);
   const evidenceVersions = { attribution: authorship.checkId, attributionVersion: authorship.version, citation: records.CITATION_AUDIT?.id ?? null, toolCheckRun: records.TOOL_CHECK_RUN?.id ?? null, ethics: records.ETHICS_DECLARATION?.id ?? null, similarity: records.SIMILARITY_REPORT?.id ?? null, ai: records.AI_DECLARATION?.id ?? null, rights: records.RIGHTS_DECLARATION?.id ?? null, policy: records.POLICY?.id ?? null, aiScope: aiDigest, rightsScope: rightsDigest, metadata: metadataDigest, sourceVersion: draft.version, aiOperationCount: runCount, displayedAiOperations: runs.length, ledger: integrityDigest(supportingEvidenceRefs) };
-  const evidenceDigest = integrityDigest({ snapshot: snapshot.checksum, evidenceVersions, decisions: authorship.decisions.map(item => ({ id: item.id, decision: item.decision })), contributions: authorship.detectedContributors.map(person => ({ userId: person.userId, creditRoles: person.creditRoles, sources: person.sources, attributionState: person.attributionState })), checks, mentors, cases, acknowledgements: [records.AI_DECLARATION?.acknowledgedBy, records.RIGHTS_DECLARATION?.acknowledgedBy], exportPolicy: c.project.exportPolicy, aiDataPolicy: c.project.aiDataPolicy, externalLookupPolicy: c.project.externalLookupPolicy, projectStatus: c.project.status, currentSnapshot });
+  const mentorsForDigest = mentors.map(({ avatarUrl: _avatar, email: _email, ...rest }) => rest);
+  const evidenceDigest = integrityDigest({ snapshot: snapshot.checksum, evidenceVersions, decisions: authorship.decisions.map(item => ({ id: item.id, decision: item.decision })), contributions: authorship.detectedContributors.map(person => ({ userId: person.userId, creditRoles: person.creditRoles, sources: person.sources, attributionState: person.attributionState })), checks, mentors: mentorsForDigest, cases, acknowledgements: [records.AI_DECLARATION?.acknowledgedBy, records.RIGHTS_DECLARATION?.acknowledgedBy], exportPolicy: c.project.exportPolicy, aiDataPolicy: c.project.aiDataPolicy, externalLookupPolicy: c.project.externalLookupPolicy, projectStatus: c.project.status, currentSnapshot });
   const blocking = checks.some(item => item.blocking);
   return { schemaVersion: "LUMIGAP_INTEGRITY_V1", algorithmVersion: "READINESS_V1", projectId: c.project.id, viewerId: c.actorId, manuscriptId, snapshotId, snapshotVersion: snapshot.sourceVersion, snapshotChecksum: snapshot.checksum, evaluatedAt: new Date().toISOString(), evidenceDigest,
     state: blocking ? checks.some(item => item.state === "DISPUTED") ? "DISPUTED" : "PENDING" : checks.some(item => item.state === "STALE") ? "STALE" : checks.some(item => item.state !== "VERIFIED") ? "NEEDS_REVIEW" : "VERIFIED", maySubmit: !blocking, currentSnapshot, policy, checks, evidenceVersions, supportingEvidenceRefs, authorship, authorOrcidEvidence, citations, toolCheckRun, ethicsDeclaration, similarityReport, aiOperations, adoptedEvidence, legacyExternalAi, mentors, cases, records,

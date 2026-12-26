@@ -15,6 +15,7 @@ export interface AttributionLatexAuthorEntry {
   name: string;
   email?: string;
   affiliation?: string;
+  orcid?: string;
   corresponding?: boolean;
 }
 
@@ -98,7 +99,7 @@ export function saveRestoredAttributionDraft(data: RestoredAttributionDraft): vo
   }
 }
 
-export function consumeRestoredAttributionDraft(
+export function peekRestoredAttributionDraft(
   projectId: string,
   manuscriptId: string,
   snapshotId: string,
@@ -120,11 +121,32 @@ export function consumeRestoredAttributionDraft(
     if (parsed.targetSnapshotId !== snapshotId) {
       return null;
     }
-    sessionStorage.removeItem(key);
     return parsed;
   } catch {
     return null;
   }
+}
+
+export function clearRestoredAttributionDraft(
+  projectId: string,
+  manuscriptId: string,
+): void {
+  try {
+    sessionStorage.removeItem(restoreKey(projectId, manuscriptId));
+  } catch {
+    // Ignore
+  }
+}
+
+export function consumeRestoredAttributionDraft(
+  projectId: string,
+  manuscriptId: string,
+  snapshotId: string,
+): RestoredAttributionDraft | null {
+  const parsed = peekRestoredAttributionDraft(projectId, manuscriptId, snapshotId);
+  if (!parsed) return null;
+  clearRestoredAttributionDraft(projectId, manuscriptId);
+  return parsed;
 }
 
 function extractBalancedBraceArg(source: string, openBraceIndex: number): { content: string; endIndex: number } | null {
@@ -166,54 +188,183 @@ function normalizeAuthorEntries(
             name: item.name.trim(),
             email: item.email?.trim() || undefined,
             affiliation: item.affiliation?.trim() || undefined,
+            orcid: item.orcid?.trim() || undefined,
             corresponding: Boolean(item.corresponding),
           },
     )
     .filter(entry => entry.name.length > 0);
 }
 
+export type LatexDocumentClass = "article" | "IEEEtran" | "acmart" | "llncs";
+
+export interface LatexLayoutTraits {
+  documentClass: LatexDocumentClass;
+  hasMaketitle: boolean;
+  isPdfImport: boolean;
+  isVietnamese: boolean;
+}
+
+const VIETNAMESE_DIACRITIC_RE =
+  /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
+
+export function detectLatexLayoutTraits(source: string): LatexLayoutTraits {
+  const classMatch = /\\documentclass\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/.exec(source);
+  const rawClass = (classMatch?.[1] ?? "").trim();
+  const documentClass: LatexDocumentClass = /^IEEEtran$/i.test(rawClass)
+    ? "IEEEtran"
+    : /^acmart$/i.test(rawClass)
+      ? "acmart"
+      : /^llncs$/i.test(rawClass)
+        ? "llncs"
+        : "article";
+  const withoutComments = source.replace(/(?<!\\)%[^\n]*/g, "");
+  const hasMaketitle = /\\maketitle\b/.test(withoutComments);
+  const isPdfImport =
+    /\\LGpage\b|\\LGblock\b|Layout-aware editable reconstruction|Reconstructed layout\./i.test(source);
+  const isVietnamese = VIETNAMESE_DIACRITIC_RE.test(withoutComments);
+  return { documentClass, hasMaketitle, isPdfImport, isVietnamese };
+}
+
 function formatAuthorEntryBody(
   entries: AttributionLatexAuthorEntry[],
   includeContactDetails: boolean,
+  documentClass: LatexDocumentClass = "article",
 ): string {
+  if (documentClass === "IEEEtran") {
+    return entries
+      .map(entry => {
+        const name = escapeLatexText(entry.name);
+        const nameWithMark = includeContactDetails && entry.corresponding ? `${name}\\textsuperscript{*}` : name;
+        if (!includeContactDetails) {
+          return `  \\IEEEauthorblockN{${name}}`;
+        }
+        const affParts: string[] = [];
+        if (entry.affiliation) affParts.push(`\\textit{${escapeLatexText(entry.affiliation)}}`);
+        if (entry.email) affParts.push(`\\texttt{${escapeLatexText(entry.email)}}`);
+        if (entry.orcid) affParts.push(`ORCID: ${escapeLatexText(entry.orcid)}`);
+        return affParts.length > 0
+          ? `  \\IEEEauthorblockN{${nameWithMark}}\n  \\IEEEauthorblockA{${affParts.join(" \\\\ ")}}`
+          : `  \\IEEEauthorblockN{${nameWithMark}}`;
+      })
+      .join("\n  \\and\n");
+  }
+
+  if (documentClass === "llncs" || !includeContactDetails) {
+    return entries.map(entry => escapeLatexText(entry.name)).join(" \\and ");
+  }
+
+  // Clean academic `article` format: keep the author line crisp (name + italic affiliation),
+  // and place email / corresponding author / ORCID cleanly in the page footnote via \thanks{...}.
   return entries
     .map(entry => {
       const escapedName = escapeLatexText(entry.name);
-      if (!includeContactDetails) return escapedName;
-      const lines: string[] = [
-        entry.corresponding ? `${escapedName}\\thanks{Corresponding author}` : escapedName,
-      ];
-      if (entry.affiliation) lines.push(`{\\small ${escapeLatexText(entry.affiliation)}}`);
-      if (entry.email) lines.push(`{\\small \\texttt{${escapeLatexText(entry.email)}}}`);
-      return lines.join("\\\\ ");
+      const thanksParts: string[] = [];
+      if (entry.corresponding && entry.email) {
+        thanksParts.push(`Corresponding author: \\texttt{${escapeLatexText(entry.email)}}`);
+      } else if (entry.corresponding) {
+        thanksParts.push("Corresponding author");
+      } else if (entry.email) {
+        thanksParts.push(`\\texttt{${escapeLatexText(entry.email)}}`);
+      }
+      if (entry.orcid) {
+        thanksParts.push(`ORCID: ${escapeLatexText(entry.orcid)}`);
+      }
+      const thanksNote = thanksParts.length > 0 ? `\\thanks{${thanksParts.join("; ")}}` : "";
+      const firstLine = `${escapedName}${thanksNote}`;
+      if (entry.affiliation) {
+        return `  ${firstLine}\\\\ {\\small\\textit{${escapeLatexText(entry.affiliation)}}}`;
+      }
+      return `  ${firstLine}`;
     })
-    .join(" \\and ");
+    .join("\n  \\and\n");
 }
 
 export function formatAuthorLatexSnippet(
   authors: string[] | AttributionLatexAuthorEntry[],
   includeContactDetails = false,
+  documentClass: LatexDocumentClass = "article",
 ): string {
   const entries = normalizeAuthorEntries(authors);
   if (entries.length === 0) return "";
-  return `\\author{${formatAuthorEntryBody(entries, includeContactDetails)}}`;
+  if (documentClass === "acmart") {
+    return entries
+      .map(entry => {
+        const lines = [`\\author{${escapeLatexText(entry.name)}}`];
+        if (includeContactDetails && entry.orcid) {
+          lines.push(`\\orcid{${escapeLatexText(entry.orcid)}}`);
+        }
+        if (includeContactDetails && entry.affiliation) {
+          lines.push(`\\affiliation{\\institution{${escapeLatexText(entry.affiliation)}}}`);
+        }
+        if (includeContactDetails && entry.email) {
+          lines.push(`\\email{${escapeLatexText(entry.email)}}`);
+        }
+        return lines.join("\n");
+      })
+      .join("\n");
+  }
+  const body = formatAuthorEntryBody(entries, includeContactDetails, documentClass);
+  const multiline = body.includes("\n");
+  return multiline ? `\\author{\n${body}\n}` : `\\author{${body}}`;
+}
+
+function formatSingleAcknowledgementSentence(
+  entry: { name: string; contributionSummary: string },
+  isVietnamese: boolean,
+): string {
+  const name = escapeLatexText(entry.name);
+  const rawSummary = entry.contributionSummary.trim().replace(/[.。]+$/, "");
+  if (!rawSummary) {
+    return isVietnamese
+      ? `Nhóm tác giả xin cảm ơn ${name} đã hỗ trợ nghiên cứu này.`
+      : `We thank ${name} for their support.`;
+  }
+  const summary = escapeLatexText(rawSummary);
+  if (isVietnamese) {
+    if (/^(?:c[aả]m\s+[ơơ]n|xin\s+c[aả]m\s+[ơơ]n|thank|we\s+thank)/i.test(rawSummary)) {
+      return `Nhóm tác giả xin gửi lời cảm ơn đến ${name}: ${summary}.`;
+    }
+    if (/^(?:đã|hỗ\s+trợ|góp\s+ý|đóng\s+góp|hướng\s+dẫn|cung\s+cấp|tham\s+gia|phản\s+biện)(?=\s|$)/i.test(rawSummary)) {
+      const normalized = /^đã(?=\s|$)/i.test(rawSummary) ? summary : `đã ${summary}`;
+      return `Nhóm tác giả xin cảm ơn ${name} ${normalized}.`;
+    }
+    return `Nhóm tác giả xin cảm ơn ${name} về ${summary}.`;
+  }
+  if (/^(?:thank|we\s+thank|the\s+authors\s+thank)\b/i.test(rawSummary)) {
+    return `We thank ${name}: ${summary}.`;
+  }
+  const cleanEn = rawSummary
+    .replace(/^for\s+/i, "")
+    .replace(/^your\b/i, "their");
+  return `We thank ${name} for ${escapeLatexText(cleanEn)}.`;
 }
 
 export function formatAcknowledgementsLatexSnippet(
   acknowledgements: Array<{ name: string; contributionSummary: string }>,
+  options?: { language?: "vi" | "en" },
 ): string {
   const validAcks = acknowledgements
     .map(a => ({ name: a.name.trim(), contributionSummary: a.contributionSummary.trim() }))
     .filter(a => a.name.length > 0);
   if (validAcks.length === 0) return "";
+  const isVietnamese =
+    options?.language === "vi" ||
+    (options?.language !== "en" &&
+      validAcks.some(a => VIETNAMESE_DIACRITIC_RE.test(a.contributionSummary)));
+  const heading = isVietnamese ? "\\section*{Lời cảm ơn}" : "\\section*{Acknowledgments}";
   const ackBody = validAcks
-    .map(a =>
-      a.contributionSummary
-        ? `We thank ${escapeLatexText(a.name)} for ${escapeLatexText(a.contributionSummary)}.`
-        : `We thank ${escapeLatexText(a.name)} for their support.`,
-    )
+    .map(a => formatSingleAcknowledgementSentence(a, isVietnamese))
     .join(" ");
-  return `${ACK_START_MARKER}\n\\section*{Acknowledgments}\n${ackBody}\n${ACK_END_MARKER}`;
+  return `${ACK_START_MARKER}\n${heading}\n${ackBody}\n${ACK_END_MARKER}`;
+}
+
+export function wrapManagedAcknowledgementsBlock(rawBlock: string): string {
+  const trimmed = rawBlock.trim();
+  if (!trimmed) return "";
+  if (trimmed.includes(ACK_START_MARKER) && trimmed.includes(ACK_END_MARKER)) {
+    return trimmed;
+  }
+  return `${ACK_START_MARKER}\n${trimmed}\n${ACK_END_MARKER}`;
 }
 
 export function applyAttributionToLatexClient(
@@ -225,6 +376,8 @@ export function applyAttributionToLatexClient(
     includeAuthorContactDetails?: boolean;
     includeAcknowledgements: boolean;
     acknowledgements: Array<{ name: string; contributionSummary: string }>;
+    customAcknowledgementsBlock?: string;
+    language?: "vi" | "en";
   },
 ): {
   content: string;
@@ -241,20 +394,45 @@ export function applyAttributionToLatexClient(
   let ackMode: "replace" | "insert" | "none" = "none";
   let focusCharIndex = -1;
 
+  const traits = detectLatexLayoutTraits(source);
   const authorEntries = options.includeAuthors
     ? normalizeAuthorEntries(options.authors?.length ? options.authors : options.authorNames)
     : [];
   if (authorEntries.length > 0) {
-    const authorBody = formatAuthorEntryBody(authorEntries, Boolean(options.includeAuthorContactDetails));
-    const authorMacro = `\\author{${authorBody}}`;
+    const authorMacro = formatAuthorLatexSnippet(
+      authorEntries,
+      Boolean(options.includeAuthorContactDetails),
+      traits.documentClass,
+    );
     const authorRegex = /\\author\s*(?:\[[^\]]*\])?\s*\{/g;
     const match = authorRegex.exec(next);
     if (match) {
       const openIdx = match.index + match[0].length - 1;
       const extracted = extractBalancedBraceArg(next, openIdx);
       if (extracted) {
-        const replacement = `${next.slice(match.index, openIdx)}{${authorBody}}`;
-        next = next.slice(0, match.index) + replacement + next.slice(extracted.endIndex + 1);
+        if (traits.documentClass === "acmart") {
+          // Replace the full contiguous block of \author / \affiliation / \email macros.
+          let blockEnd = extracted.endIndex + 1;
+          const tailMacroRe = /^\s*\\(?:author|affiliation|email|orcid)\s*(?:\[[^\]]*\])?\s*\{/;
+          while (blockEnd < next.length) {
+            const sub = tailMacroRe.exec(next.slice(blockEnd));
+            if (!sub) break;
+            const subOpen = blockEnd + sub[0].length - 1;
+            const subArg = extractBalancedBraceArg(next, subOpen);
+            if (!subArg) break;
+            blockEnd = subArg.endIndex + 1;
+          }
+          next = next.slice(0, match.index) + authorMacro + next.slice(blockEnd);
+        } else {
+          const authorBody = formatAuthorEntryBody(
+            authorEntries,
+            Boolean(options.includeAuthorContactDetails),
+            traits.documentClass,
+          );
+          const wrappedBody = authorBody.includes("\n") ? `\n${authorBody}\n` : authorBody;
+          const replacement = `${next.slice(match.index, openIdx)}{${wrappedBody}}`;
+          next = next.slice(0, match.index) + replacement + next.slice(extracted.endIndex + 1);
+        }
         updatedAuthors = true;
         authorMode = "replace";
         focusCharIndex = match.index;
@@ -291,7 +469,11 @@ export function applyAttributionToLatexClient(
   }
 
   const ackBlock = options.includeAcknowledgements
-    ? formatAcknowledgementsLatexSnippet(options.acknowledgements)
+    ? options.customAcknowledgementsBlock?.trim()
+      ? wrapManagedAcknowledgementsBlock(options.customAcknowledgementsBlock)
+      : formatAcknowledgementsLatexSnippet(options.acknowledgements, {
+          language: options.language ?? (traits.isVietnamese ? "vi" : undefined),
+        })
     : "";
   if (ackBlock) {
     const startIdx = next.indexOf(ACK_START_MARKER);
@@ -356,18 +538,89 @@ export function normalizePersonName(value: string): string {
     .trim();
 }
 
+const HONORIFIC_TOKENS = new Set([
+  "dr",
+  "prof",
+  "assoc",
+  "asst",
+  "mr",
+  "ms",
+  "mrs",
+  "ts",
+  "ths",
+  "pgs",
+  "gs",
+  "cn",
+  "ks",
+]);
+
+function normalizePersonTokens(value: string): string[] {
+  const withoutParens = value.replace(/\([^)]*\)/g, " ").trim();
+  const base = normalizePersonName(withoutParens || value);
+  if (!base) return [];
+  const raw = base.split(" ").filter(Boolean);
+  let start = 0;
+  while (start < raw.length - 1 && HONORIFIC_TOKENS.has(raw[start]!)) {
+    start += 1;
+  }
+  const stripped = raw.slice(start);
+  return stripped.filter((token, idx) => token.length > 1 || idx === 0 || idx === stripped.length - 1);
+}
+
 /** Mirrors the backend name matching used for \author{...} reconciliation. */
 export function personNamesMatch(a: string, b: string): boolean {
   const na = normalizePersonName(a);
   const nb = normalizePersonName(b);
   if (!na || !nb) return false;
   if (na === nb) return true;
-  const ta = na.split(" ").filter(t => t.length > 1);
-  const tb = nb.split(" ").filter(t => t.length > 1);
+
+  const ta = normalizePersonTokens(a);
+  const tb = normalizePersonTokens(b);
   if (ta.length === 0 || tb.length === 0) return false;
-  if (ta.length === tb.length && ta.every(t => tb.includes(t))) return true;
-  const overlap = ta.filter(t => tb.includes(t));
-  return overlap.length >= Math.min(2, ta.length) && overlap.length >= Math.ceil(ta.length * 0.6);
+
+  if (ta.length === tb.length && ta.every(t => tb.includes(t)) && tb.every(t => ta.includes(t))) {
+    return true;
+  }
+  if (ta.length !== tb.length) {
+    const shorter = ta.length < tb.length ? ta : tb;
+    const longer = ta.length < tb.length ? tb : ta;
+    if (
+      shorter.length >= 2 &&
+      shorter.every(t => longer.includes(t)) &&
+      shorter.includes(longer[0]!) &&
+      shorter.includes(longer[longer.length - 1]!)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Extracts the sentence from the manuscript's LaTeX Acknowledgments section that
+ * mentions `name` (by normalized name tokens), or returns "" when absent.
+ */
+export function extractAcknowledgementExcerptForPerson(
+  acknowledgementsText: string,
+  name: string,
+): string {
+  const raw = acknowledgementsText.trim();
+  if (!raw) return "";
+  const tokens = normalizePersonTokens(name);
+  if (tokens.length === 0) return "";
+  const normAll = normalizePersonName(raw);
+  if (!tokens.every(t => ` ${normAll} `.includes(` ${t} `))) {
+    return "";
+  }
+  const sentences = raw
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map(s => s.trim())
+    .filter(Boolean);
+  const matchingSentence = sentences.find(sentence => {
+    const normSentence = normalizePersonName(sentence);
+    return tokens.every(t => ` ${normSentence} `.includes(` ${t} `));
+  });
+  return (matchingSentence ?? raw).slice(0, 300);
 }
 
 export interface DraftLatexSyncResult {
@@ -430,7 +683,7 @@ export function evaluateDraftLatexSync(
     .map(n => n.trim())
     .filter(Boolean)
     .filter(name => {
-      const tokens = normalizePersonName(name).split(" ").filter(t => t.length > 1);
+      const tokens = normalizePersonTokens(name);
       if (tokens.length === 0) return false;
       return !tokens.every(t => ` ${ackText} `.includes(` ${t} `));
     });

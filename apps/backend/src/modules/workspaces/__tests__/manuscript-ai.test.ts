@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { compiledManuscriptRepair, validateManuscriptAiOutput } from "../manuscript-ai.service.js";
+import { compiledManuscriptRepair, includedStandaloneSubfileRepair, validateManuscriptAiOutput } from "../manuscript-ai.service.js";
 import { manuscriptAiSchema } from "../dto/manuscript-ai.schema.js";
 
 vi.mock("../../../infrastructure/queue.js", () => ({ aiJobsQueue: { add: vi.fn() } }));
@@ -25,6 +25,35 @@ describe("compiler-backed repair checks", () => {
     expect(compiledManuscriptRepair(null, 8)).toBeNull();
     expect(compiledManuscriptRepair(compiled, 9)).toBeNull();
     for (const status of ["FAILED", "QUEUED", "COMPILING", "BLOCKED", "TIMED_OUT"] as const) expect(compiledManuscriptRepair({ ...compiled, status }, 8)).toBeNull();
+  });
+  it("diagnoses standalone original-layout.tex included from main.tex without looping edits", () => {
+    const failed = { id, status: "FAILED" as const, sourceVersion: 82, diagnostics: "./original-layout.tex:1: LaTeX Error: Can be used only in preamble." };
+    const mainSource = "\\documentclass{article}\n\\begin{document}\n\\input{pages/page-1.tex}\n\\include{original-layout.tex}\n\\end{document}";
+    const subSource = "\\begin{document}\n\\includepdf[pages=-,fitpaper=true]{original.pdf}\n\\end{document}";
+    const hint = includedStandaloneSubfileRepair({
+      targetPath: "original-layout.tex",
+      targetSource: subSource,
+      originalSelection: subSource,
+      mainPath: "main.tex",
+      mainSource,
+      compilation: failed,
+      version: 82,
+    });
+    expect(hint).not.toBeNull();
+    expect(hint?.text).toBe(subSource);
+    expect(hint?.repair?.outcome).toBe("NO_CHANGE");
+    expect(hint?.explanation).toContain("main.tex");
+    expect(hint?.explanation).toContain("\\include{original-layout.tex}");
+    // Does not trigger when main.tex does not include the sub-file
+    expect(includedStandaloneSubfileRepair({
+      targetPath: "original-layout.tex",
+      targetSource: subSource,
+      originalSelection: subSource,
+      mainPath: "main.tex",
+      mainSource: mainSource.replace("\\include{original-layout.tex}", ""),
+      compilation: failed,
+      version: 82,
+    })).toBeNull();
   });
 });
 describe("manuscript AI output boundary", () => {

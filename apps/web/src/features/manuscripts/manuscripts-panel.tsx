@@ -23,7 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { MANUSCRIPT_TYPES, MANUSCRIPT_DOCUMENT_TYPES, MANUSCRIPT_TEMPLATE_REGISTRY, isManuscriptTemplateCompatible, type CreateManuscript, type ManuscriptSummary, type ManuscriptType, type ManuscriptTemplate, type ProjectManuscriptCreationPolicy } from "@trend/shared-types";
+import { MANUSCRIPT_TYPES, MANUSCRIPT_DOCUMENT_TYPES, MANUSCRIPT_TEMPLATE_REGISTRY, MANUSCRIPT_TRASH_RETENTION_DAYS, isManuscriptTemplateCompatible, type CreateManuscript, type ManuscriptSummary, type ManuscriptType, type ManuscriptTemplate, type ProjectManuscriptCreationPolicy } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -233,8 +233,26 @@ export function ManuscriptsPanel({
         <h2>{t("Manuscripts")}</h2>
         <p>{t("Write and refine your team's research documents together.")}</p>
       </div>
-      {!readOnly && (isOwner || effectiveCanCreate) ? (
+      {!readOnly && (isOwner || effectiveCanCreate || (trashedQuery.data?.length ?? 0) > 0) ? (
         <div className="writing-actions">
+          {(trashedQuery.data?.length ?? 0) > 0 ? (
+            <Button
+              type="button"
+              variant={showTrash ? "secondary" : "outline"}
+              size="sm"
+              onClick={() => {
+                setShowTrash(current => !current);
+                if (!showTrash) {
+                  setTimeout(() => {
+                    document.getElementById("manuscript-trash-section")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                  }, 50);
+                }
+              }}
+            >
+              <Trash2 size={14} aria-hidden="true" />
+              <span>{isVi ? `Thùng rác (${trashedQuery.data!.length})` : `Trash (${trashedQuery.data!.length})`}</span>
+            </Button>
+          ) : null}
           {isOwner ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -619,8 +637,8 @@ export function ManuscriptsPanel({
                           refreshManuscriptQueries(row.id);
                           toast.info(
                             isVi
-                              ? `Đã chuyển "${row.title}" vào Thùng rác bản thảo.`
-                              : `Moved "${row.title}" to Manuscript Trash.`,
+                              ? `Đã chuyển "${row.title}" vào Thùng rác bản thảo (tự xóa vĩnh viễn sau ${MANUSCRIPT_TRASH_RETENTION_DAYS} ngày).`
+                              : `Moved "${row.title}" to Manuscript Trash (auto-deleted after ${MANUSCRIPT_TRASH_RETENTION_DAYS} days).`,
                             {
                               action: {
                                 label: isVi ? "Mở thùng rác" : "Open trash",
@@ -689,7 +707,7 @@ export function ManuscriptsPanel({
     )}
 
     {!readOnly && (trashedQuery.data?.length ?? 0) > 0 ? (
-      <div className="writing-trash-section">
+      <div id="manuscript-trash-section" className="writing-trash-section">
         <button
           type="button"
           className="writing-trash-toggle"
@@ -706,8 +724,8 @@ export function ManuscriptsPanel({
           <div className="writing-trash-list">
             <p className="px-1 pb-1.5 text-xs text-muted-foreground">
               {isVi
-                ? "Bạn có thể khôi phục bản nháp hoặc xóa vĩnh viễn bản nháp đủ điều kiện."
-                : "Restore drafts from trash or permanently delete eligible drafts."}
+                ? `Bản nháp cá nhân trong thùng rác sẽ tự động bị xóa vĩnh viễn sau ${MANUSCRIPT_TRASH_RETENTION_DAYS} ngày. Bạn có thể khôi phục hoặc xóa vĩnh viễn ngay.`
+                : `Personal drafts in trash are automatically deleted permanently after ${MANUSCRIPT_TRASH_RETENTION_DAYS} days. You can restore or delete them permanently now.`}
             </p>
             {trashedQuery.data!.map(item => (
               <article key={item.id} className="writing-trash-item">
@@ -717,6 +735,13 @@ export function ManuscriptsPanel({
                     {item.deletedAt
                       ? `${t("Moved to trash")} ${new Date(item.deletedAt).toLocaleDateString(language === "vi" ? "vi-VN" : "en-GB", { day: "2-digit", month: "2-digit", year: "numeric" })}`
                       : t("Personal draft")}
+                    {typeof item.daysRemaining === "number"
+                      ? ` · ${
+                          item.daysRemaining > 0
+                            ? (isVi ? `Còn ${item.daysRemaining} ngày trước khi xóa vĩnh viễn` : `${item.daysRemaining} day(s) left before permanent deletion`)
+                            : (isVi ? "Sắp tự động xóa vĩnh viễn" : "Scheduled for automatic deletion")
+                        }`
+                      : ""}
                     {item.governance?.createdBy ? ` · ${t("Created by").replace(/:\s*$/, "")}: ${item.governance.createdBy.name}` : ""}
                     {item.governance?.snapshotCount ? ` · ${item.governance.snapshotCount} ${t("snapshots preserved")}` : ""}
                   </span>

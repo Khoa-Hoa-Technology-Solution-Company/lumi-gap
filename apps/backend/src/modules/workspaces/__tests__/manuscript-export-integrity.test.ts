@@ -51,17 +51,15 @@ describe("manuscript-export-integrity", () => {
       expect(reloaded.getPageCount()).toBe(1);
     });
 
-    it("falls back safely to original bytes when given non-PDF mock content", async () => {
+    it("never returns unstamped bytes if marking the draft fails", async () => {
       const mockBytes = new Uint8Array(Buffer.from("%PDF-1.4 mock-bytes"));
-      const stamped = await stampUnverifiedDraftPdf(mockBytes, 2);
-
-      expect(stamped.watermarked).toBe(false);
-      expect(Buffer.from(stamped.bytes).equals(Buffer.from(mockBytes))).toBe(true);
+      await expect(stampUnverifiedDraftPdf(mockBytes, 2)).rejects.toMatchObject({ statusCode: 409 });
     });
   });
 
   describe("evaluateManuscriptExportIntegrity", () => {
-    it("marks solo projects as clean without requiring multi-author verification", async () => {
+    it("grants the solo exemption only after checking collaboration history", async () => {
+      mockReadManuscriptAttribution.mockResolvedValue({ soloExportEligible: true, checkId: null });
       const tx = {
         project: { findUnique: vi.fn().mockResolvedValue({ ownerId: "u-owner" }) },
         projectMember: { findMany: vi.fn().mockResolvedValue([{ userId: "u-owner" }]) },
@@ -87,7 +85,11 @@ describe("manuscript-export-integrity", () => {
         pdfSha256: "a".repeat(64),
         blockingReason: null,
       });
-      expect(mockReadManuscriptAttribution).not.toHaveBeenCalled();
+      expect(mockReadManuscriptAttribution).toHaveBeenCalledOnce();
+      mockReadManuscriptAttribution.mockResolvedValue({ soloExportEligible: false, checkId: "pending", readyForInternalSubmission: false, blockingReasons: ["Contributor left the team"] });
+      const afterRemoval = await evaluateManuscriptExportIntegrity(tx, "p1", "m1", "s1", 3, "u-owner");
+      expect(afterRemoval.authorshipVerified).toBe(false);
+      expect(afterRemoval.requiresAuthorshipVerification).toBe(true);
     });
 
     it("marks multi-member projects as unverified draft when attribution is incomplete", async () => {
@@ -152,6 +154,39 @@ describe("manuscript-export-integrity", () => {
       expect(result.requiresAuthorshipVerification).toBe(true);
       expect(result.authorshipVerified).toBe(true);
       expect(result.checkId).toBe("chk-1");
+      expect(result.blockingReason).toBeNull();
+    });
+
+    it("recognizes verified attribution from a sibling snapshot sharing the exact same source checksum", async () => {
+      const tx = {
+        project: { findUnique: vi.fn().mockResolvedValue({ ownerId: "u-owner" }) },
+        projectMember: {
+          findMany: vi.fn().mockResolvedValue([{ userId: "u-owner" }, { userId: "u-2" }]),
+        },
+        manuscriptSnapshot: {
+          findUnique: vi.fn().mockResolvedValue({ checksum: "same-source-checksum" }),
+          findMany: vi.fn().mockResolvedValue([{ id: "snap-verified-sibling" }]),
+        },
+      } as never;
+      mockReadManuscriptAttribution
+        .mockResolvedValueOnce({
+          checkId: null,
+          snapshotId: "snap-compiled",
+          readyForInternalSubmission: false,
+          blockingReasons: ["No attribution check saved for this snapshot."],
+        })
+        .mockResolvedValueOnce({
+          checkId: "chk-sibling",
+          snapshotId: "snap-verified-sibling",
+          readyForInternalSubmission: true,
+          blockingReasons: [],
+        });
+
+      const result = await evaluateManuscriptExportIntegrity(tx, "p1", "m1", "snap-compiled", 2, "u-owner", "f".repeat(64));
+
+      expect(result.authorshipVerified).toBe(true);
+      expect(result.checkId).toBe("chk-sibling");
+      expect(result.snapshotId).toBe("snap-verified-sibling");
       expect(result.blockingReason).toBeNull();
     });
   });

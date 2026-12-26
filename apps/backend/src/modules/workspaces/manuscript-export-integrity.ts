@@ -13,15 +13,66 @@ type Db = Prisma.TransactionClient;
 const SHA256_HEX_RE = /^[a-f0-9]{64}$/i;
 
 /**
+ * Resolves the authoritative attribution check for a snapshot.
+ * Only when the snapshot has no check or dispute, consider sibling snapshots of the
+ * same manuscript that share the exact same immutable source checksum so users
+ * are never penalized for duplicate manual snapshots of identical source code.
+ */
+async function resolveBestAttributionForSnapshot(
+  tx: Db,
+  projectId: string,
+  manuscriptId: string,
+  snapshotId: string,
+  actorId: string,
+) {
+  const direct = await readManuscriptAttribution(tx, projectId, manuscriptId, snapshotId, actorId);
+  if (direct.checkId || direct.unresolvedDisputes?.length || direct.soloExportEligible) {
+    return direct;
+  }
+
+  if (
+    typeof tx.manuscriptSnapshot?.findUnique !== "function" ||
+    typeof tx.manuscriptSnapshot?.findMany !== "function"
+  ) {
+    return direct;
+  }
+
+  const currentSnap = await tx.manuscriptSnapshot.findUnique({
+    where: { id: snapshotId },
+    select: { checksum: true },
+  });
+  if (!currentSnap?.checksum) return direct;
+
+  const siblings = await tx.manuscriptSnapshot.findMany({
+    where: {
+      projectId,
+      workspaceId: manuscriptId,
+      checksum: currentSnap.checksum,
+      id: { not: snapshotId },
+    },
+    orderBy: { createdAt: "desc" },
+    take: 10,
+    select: { id: true },
+  });
+
+  for (const sibling of siblings) {
+    const candidate = await readManuscriptAttribution(tx, projectId, manuscriptId, sibling.id, actorId);
+    if (candidate.checkId) {
+      return candidate;
+    }
+  }
+  return direct;
+}
+
+/**
  * Evaluates whether a manuscript snapshot has verified co-author attribution
- * for clean external export. Solo projects (teamSize <= 1) do not require
- * multi-author verification.
+ * for clean external export. Check historical involvement before granting a solo exemption.
  */
 export async function evaluateManuscriptExportIntegrity(
   tx: Db,
   projectId: string,
   manuscriptId: string,
-  snapshotId: string | null,
+  snapshotId: string,
   sourceVersion: number,
   actorId: string,
   pdfSha256: string | null = null,
@@ -35,15 +86,22 @@ export async function evaluateManuscriptExportIntegrity(
         })
       : Promise.resolve([]),
     typeof tx.draftWorkspace?.findFirst === "function"
-      ? tx.draftWorkspace.findFirst({ where: { id: manuscriptId, projectId }, select: { documentType: true } })
+      ? tx.draftWorkspace.findFirst({
+          where: { id: manuscriptId, projectId },
+          select: { documentType: true },
+        })
       : Promise.resolve(null),
   ]);
   const teamIds = new Set<string>(activeMembers.map(m => m.userId));
   if (project?.ownerId) teamIds.add(project.ownerId);
   const teamSize = Math.max(1, teamIds.size);
 
-  const isInternalArtifact = draftMeta?.documentType === "PRESENTATION" || draftMeta?.documentType === "RESEARCH_PROPOSAL";
-  if (teamSize <= 1 || isInternalArtifact) {
+  // Slides (PRESENTATION) and internal proposals (RESEARCH_PROPOSAL) do not require
+  // multi-author publication verification / draft watermarks.
+  const exemptDocumentType =
+    draftMeta?.documentType === "PRESENTATION" || draftMeta?.documentType === "RESEARCH_PROPOSAL";
+
+  if (exemptDocumentType) {
     return {
       teamSize,
       requiresAuthorshipVerification: false,
@@ -56,28 +114,19 @@ export async function evaluateManuscriptExportIntegrity(
     };
   }
 
-  if (!snapshotId) {
-    return {
-      teamSize,
-      requiresAuthorshipVerification: true,
-      authorshipVerified: false,
-      checkId: null,
-      snapshotId,
-      sourceVersion,
-      pdfSha256,
-      blockingReason: "Save this version and complete authorship verification.",
-    };
-  }
-
   try {
-    const attribution = await readManuscriptAttribution(tx, projectId, manuscriptId, snapshotId, actorId);
+    const attribution = await resolveBestAttributionForSnapshot(tx, projectId, manuscriptId, snapshotId, actorId);
+    if (teamSize === 1 && attribution.soloExportEligible) {
+      return { teamSize, requiresAuthorshipVerification: false, authorshipVerified: true,
+        checkId: null, snapshotId, sourceVersion, pdfSha256, blockingReason: null };
+    }
     const authorshipVerified = Boolean(attribution.checkId && attribution.readyForInternalSubmission);
     return {
       teamSize,
       requiresAuthorshipVerification: true,
       authorshipVerified,
       checkId: attribution.checkId ?? null,
-      snapshotId,
+      snapshotId: attribution.snapshotId ?? snapshotId,
       sourceVersion,
       pdfSha256,
       blockingReason: authorshipVerified ? null : (attribution.blockingReasons[0] ?? null),
@@ -99,8 +148,7 @@ export async function evaluateManuscriptExportIntegrity(
 
 /**
  * Stamps a centered diagonal translucent watermark across the body of every PDF page
- * plus a discreet footer notice when downloaded from a multi-member project without
- * completed co-author verification. Falls back safely to raw bytes if the PDF cannot be parsed.
+ * plus a footer notice. Never serve clean bytes if the draft cannot be marked.
  */
 export async function stampUnverifiedDraftPdf(
   pdfBytes: Uint8Array,
@@ -111,7 +159,7 @@ export async function stampUnverifiedDraftPdf(
     const font = await doc.embedFont(StandardFonts.Helvetica);
     const boldFont = await doc.embedFont(StandardFonts.HelveticaBold);
     const pages = doc.getPages();
-    if (!pages.length) return { bytes: pdfBytes, watermarked: false };
+    if (!pages.length) throw new Error("No PDF pages to stamp");
 
     const mainWatermark = "DRAFT - UNVERIFIED AUTHORSHIP";
     const subWatermark = `LumiGap v${sourceVersion} - Verify co-authors before submission`;
@@ -175,8 +223,8 @@ export async function stampUnverifiedDraftPdf(
     const stamped = await doc.save();
     return { bytes: stamped, watermarked: true };
   } catch (error) {
-    logger.warn({ err: error, sourceVersion }, "Failed to stamp draft watermark on manuscript PDF; serving original bytes");
-    return { bytes: pdfBytes, watermarked: false };
+    logger.warn({ err: error, sourceVersion }, "Failed to stamp draft watermark on manuscript PDF");
+    throw AppError.conflict("Could not mark this draft PDF. Recompile the manuscript and retry.");
   }
 }
 

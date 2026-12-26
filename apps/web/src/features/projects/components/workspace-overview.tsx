@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import type { IProject, ResearchStage } from "@trend/shared-types";
+import { isAdminSystemRole, type IProject, type NotificationItem, type ResearchStage } from "@trend/shared-types";
 import {
   ArrowUpRight,
+  Bell,
   UsersRound,
   GraduationCap,
   Compass,
@@ -36,6 +37,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAuthStore } from "@/stores/auth-store";
 import { useI18n } from "@/i18n";
+import { cn } from "@/utils/cn";
+import { useNotifications, useMarkNotificationRead } from "@/features/notifications";
+import { getNotificationDestination } from "@/features/notifications/utils/notification-destination";
 import { workspaceApi } from "../api/workspace.api";
 import { contributionsApi } from "../api/contributions.api";
 import { useWorkspaceCommand, useWorkspaceOverview } from "../hooks/use-workspace";
@@ -147,7 +151,11 @@ const activityLabels: Record<string, string> = {
 
 export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
   const { t, language } = useI18n();
+  const isVi = language === "vi";
+  const navigate = useNavigate();
   const currentUserId = useAuthStore(state => state.user?.id);
+  const currentSystemRole = useAuthStore(state => state.user?.systemRole);
+  const isAdmin = isAdminSystemRole(currentSystemRole);
   const id = project._id;
   const overview = useWorkspaceOverview(id);
   const contributionSummary = useQuery({
@@ -156,6 +164,8 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
     enabled: Boolean(id && currentUserId && typeof contributionsApi.summary === "function"),
     staleTime: 15_000,
   });
+  const notificationsQuery = useNotifications({ enabled: Boolean(currentUserId) });
+  const markNotificationRead = useMarkNotificationRead();
   const [progressDialogOpen, setProgressDialogOpen] = useState(false);
 
   if (overview.isLoading) return <WorkspaceLoading />;
@@ -169,21 +179,73 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
 
   // Shared contribution acknowledgement count used consistently by both Needs Attention and Integrity & Contributions.
   const pendingForViewer = contributionSummary.data?.pendingForViewer ?? 0;
+  const pendingAttributions = data.pendingAttributions ?? [];
+
+  // Project-scoped notifications preview (shared cache with header NotificationMenu, strictly newest first).
+  const projectIds = new Set([id, data.project.id].filter(Boolean));
+  const projectNotifications = (notificationsQuery.data ?? [])
+    .filter((item): item is NotificationItem => item.targetKind === "project" && Boolean(item.targetId && projectIds.has(item.targetId)))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  const projectUnreadCount = projectNotifications.filter(n => !n.isRead).length;
+  const previewNotifications = projectNotifications.slice(0, 4);
+
+  const openProjectNotification = (notification: NotificationItem) => {
+    if (!notification.isRead && notification.type !== "SCREENING_DISCUSSION_MESSAGE") {
+      markNotificationRead.mutate(notification.id);
+    }
+    const destination = getNotificationDestination(notification, isAdmin);
+    if (destination) navigate(destination);
+  };
 
   const teamAttention = [
     { count: data.attention.overdueTasks, label: "Overdue tasks", href: projectSectionHref(id, "tasks") },
     { count: data.attention.blockedTasks, label: "Blocked tasks", href: projectSectionHref(id, "tasks") },
     { count: data.attention.mentorFeedback, label: "Mentor feedback is waiting for a team response", href: projectSectionHref(id, "plan") },
-    { count: data.attention.reviewResponses, label: "Review responses requiring action", href: "/reviews" },
+    { count: data.attention.reviewResponses, label: "Review responses requiring action", href: projectSectionHref(id, "submissions", { filter: "NEEDS_REVISION" }) },
   ].filter(item => item.count > 0);
 
-  const personalAttention = pendingForViewer > 0
-    ? [{
-        count: pendingForViewer,
-        label: "Contributions awaiting your acknowledgement",
-        href: projectSectionHref(id, "contributions", { contributionTab: "pending" }),
-      }]
-    : [];
+  const personalAttention = [
+    ...pendingAttributions.map(item => ({
+      key: `attr:${item.checkId}`,
+      count:
+        item.action === "RESPOND_TO_FEEDBACK"
+          ? (item.pendingFeedbackCount ?? 1)
+          : item.action === "AWAITING_CONFIRMATIONS" && item.totalRequiredCount !== undefined && item.confirmedCount !== undefined
+            ? Math.max(1, item.totalRequiredCount - item.confirmedCount)
+            : 1,
+      label:
+        item.action === "CONFIRM_AUTHORSHIP"
+          ? (isVi
+              ? `Xác nhận quyền tác giả · ${item.manuscriptTitle} (khai báo #${item.declarationVersion})`
+              : `Confirm authorship · ${item.manuscriptTitle} (declaration #${item.declarationVersion})`)
+          : item.action === "CONFIRM_ACKNOWLEDGEMENT"
+            ? (isVi
+                ? `Xác nhận lời cảm ơn · ${item.manuscriptTitle} (khai báo #${item.declarationVersion})`
+                : `Confirm acknowledgment · ${item.manuscriptTitle} (declaration #${item.declarationVersion})`)
+            : item.action === "REVIEW_OMISSION"
+              ? (isVi
+                  ? `Xem lý do không ghi tên tác giả · ${item.manuscriptTitle} (khai báo #${item.declarationVersion})`
+                  : `Review non-author explanation · ${item.manuscriptTitle} (declaration #${item.declarationVersion})`)
+              : item.action === "AWAITING_CONFIRMATIONS"
+                ? (isVi
+                    ? `Đang chờ xác nhận quyền tác giả · ${item.manuscriptTitle}${item.totalRequiredCount ? ` (${item.confirmedCount ?? 0}/${item.totalRequiredCount})` : ""}`
+                    : `Awaiting authorship confirmations · ${item.manuscriptTitle}${item.totalRequiredCount ? ` (${item.confirmedCount ?? 0}/${item.totalRequiredCount})` : ""}`)
+                : (isVi
+                    ? `Phản hồi tác giả cần xử lý · ${item.manuscriptTitle} (khai báo #${item.declarationVersion})`
+                    : `Authorship feedback to address · ${item.manuscriptTitle} (declaration #${item.declarationVersion})`),
+      href: item.href,
+      raw: true,
+    })),
+    ...(pendingForViewer > 0
+      ? [{
+          key: "contrib:pending",
+          count: pendingForViewer,
+          label: "Contributions awaiting your acknowledgement",
+          href: projectSectionHref(id, "contributions", { contributionTab: "pending" }),
+          raw: false,
+        }]
+      : []),
+  ];
 
   const hasAnyAttention = teamAttention.length > 0 || personalAttention.length > 0 || data.attention.mentorQuestions > 0;
 
@@ -350,6 +412,84 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
           </div>
         </div>
 
+        {/* Highlighted authorship confirmation / feedback banner so teammates never miss it when entering Overview */}
+        {pendingAttributions.length > 0 ? (() => {
+          const hasOwnPendingAction = pendingAttributions.some(
+            item => item.action === "CONFIRM_AUTHORSHIP" || item.action === "CONFIRM_ACKNOWLEDGEMENT" || item.action === "REVIEW_OMISSION",
+          );
+          const hasFeedbackAction = pendingAttributions.some(item => item.action === "RESPOND_TO_FEEDBACK");
+          const waitingOnly = !hasOwnPendingAction && !hasFeedbackAction;
+          const primaryItem = pendingAttributions[0]!;
+          return (
+          <section
+            aria-label={isVi ? "Xác nhận quyền tác giả đang chờ" : "Pending authorship confirmations"}
+            className={cn(
+              "rounded-lg border px-4 py-3",
+              waitingOnly
+                ? "border-amber-500/30 bg-amber-500/[0.05]"
+                : "border-primary/30 bg-primary/[0.04]",
+            )}
+          >
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-2.5 min-w-0">
+                {waitingOnly ? (
+                  <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                ) : (
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                )}
+                <div className="min-w-0 space-y-1">
+                  <p className="text-sm font-semibold text-foreground leading-snug">
+                    {hasOwnPendingAction
+                      ? (isVi
+                          ? "Bạn có khai báo quyền tác giả bản thảo đang chờ xác nhận"
+                          : "You have manuscript authorship declarations awaiting your confirmation")
+                      : hasFeedbackAction
+                        ? (isVi
+                            ? "Có phản hồi quyền tác giả cần bạn xem xét và chỉnh sửa"
+                            : "Authorship feedback requires your review")
+                        : (isVi
+                            ? "Khai báo quyền tác giả đang chờ hoàn tất xác nhận"
+                            : "Manuscript authorship declarations awaiting confirmations")}
+                  </p>
+                  <ul className="space-y-1">
+                    {pendingAttributions.slice(0, 3).map(item => (
+                      <li key={item.checkId} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                        <Link to={item.href} className="font-medium text-foreground hover:text-primary hover:underline">
+                          {item.manuscriptTitle}
+                        </Link>
+                        <span>· {isVi ? `Khai báo #${item.declarationVersion}` : `Declaration #${item.declarationVersion}`}</span>
+                        {item.totalRequiredCount ? (
+                          <span className="tabular-nums">
+                            · {item.confirmedCount ?? 0}/{item.totalRequiredCount} {isVi ? "đã xác nhận" : "confirmed"}
+                          </span>
+                        ) : null}
+                        {item.action === "RESPOND_TO_FEEDBACK" && item.pendingFeedbackCount ? (
+                          <span className="font-medium text-amber-700 dark:text-amber-300">
+                            · {isVi ? `${item.pendingFeedbackCount} phản hồi cần xử lý` : `${item.pendingFeedbackCount} open feedback`}
+                          </span>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0 pl-6 sm:pl-0">
+                <Button asChild size="sm" variant={waitingOnly ? "outline" : "default"} className={cn("h-8 px-3 text-xs font-medium", waitingOnly && "bg-background")}>
+                  <Link to={primaryItem.href}>
+                    {primaryItem.action === "RESPOND_TO_FEEDBACK"
+                      ? (isVi ? "Xem phản hồi" : "Review feedback")
+                      : primaryItem.action === "AWAITING_CONFIRMATIONS"
+                        ? (isVi ? "Xem chi tiết" : "View status")
+                        : (isVi ? "Xem & xác nhận ngay" : "Review & confirm")}
+                    <ArrowUpRight className="ml-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </Button>
+              </div>
+            </div>
+          </section>
+          );
+        })() : null}
+
         {/* Container-aware 2-column grid (main flexible + 280–340px secondary column, 24–28px gap) */}
         <div className="pw-overview-grid">
           {/* Main Column */}
@@ -362,6 +502,15 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
                   <h2 className="font-semibold text-[15px] text-foreground leading-snug">{t("Research direction")}</h2>
                   <span className="text-xs text-muted-foreground hidden sm:inline">· {t("Core focus & framing")}</span>
                 </div>
+                {hasResearchDirectionContent ? (
+                  <Link
+                    to={projectSectionHref(id, "plan")}
+                    className="text-xs font-medium text-muted-foreground hover:text-foreground inline-flex items-center gap-1 shrink-0 transition-colors"
+                  >
+                    {t("Edit plan")}
+                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                ) : null}
               </div>
 
               {hasResearchDirectionContent ? (
@@ -701,7 +850,7 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
                   </span>
                   <ul className="space-y-1.5">
                     {personalAttention.map(item => (
-                      <li key={item.label}>
+                      <li key={item.key}>
                         <Link
                           to={item.href}
                           className="flex items-center gap-2.5 px-2.5 py-2 rounded-md bg-card border border-border hover:border-border-strong text-xs text-foreground transition-colors"
@@ -709,7 +858,7 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
                           <span className="h-5 min-w-[20px] px-1.5 rounded-full bg-primary/12 text-primary font-semibold flex items-center justify-center text-[11px] tabular-nums">
                             {item.count}
                           </span>
-                          <span className="font-medium leading-snug flex-1">{t(item.label)}</span>
+                          <span className="font-medium leading-snug flex-1">{item.raw ? item.label : t(item.label)}</span>
                           <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground shrink-0" aria-hidden="true" />
                         </Link>
                       </li>
@@ -777,6 +926,109 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
                   </p>
                 )
               ) : null}
+            </section>
+
+            {/* Panel 1.5: Project Notifications Preview (surfaces bell notifications right inside Overview) */}
+            <section className="rounded-lg border border-border bg-surface-2/60 p-4" aria-label={isVi ? "Thông báo dự án" : "Project notifications"}>
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Bell className={cn("h-4 w-4 shrink-0", projectUnreadCount > 0 ? "text-primary" : "text-muted-foreground")} aria-hidden="true" />
+                  <h2 className="font-semibold text-sm text-foreground truncate">
+                    {isVi ? "Thông báo dự án" : "Project notifications"}
+                  </h2>
+                  {projectUnreadCount > 0 ? (
+                    <span className="shrink-0 rounded-full bg-primary/12 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-primary">
+                      {isVi ? `${projectUnreadCount} mới` : `${projectUnreadCount} new`}
+                    </span>
+                  ) : null}
+                </div>
+                <Link
+                  to="/notifications"
+                  className="text-xs font-medium text-muted-foreground hover:text-foreground inline-flex items-center gap-0.5 shrink-0 transition-colors"
+                >
+                  {isVi ? "Tất cả" : "View all"}
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </div>
+
+              {notificationsQuery.isLoading ? (
+                <div className="space-y-2" role="status" aria-label={t("Loading notifications...")}>
+                  <Skeleton className="h-12 rounded-md" />
+                  <Skeleton className="h-12 rounded-md" />
+                </div>
+              ) : previewNotifications.length > 0 ? (
+                <div className="space-y-1.5">
+                  <ul className="space-y-1.5">
+                    {previewNotifications.map(item => {
+                      const destination = getNotificationDestination(item, isAdmin);
+                      const rowClasses = cn(
+                        "group flex w-full items-start gap-2.5 rounded-md border px-2.5 py-2 text-left transition-colors",
+                        !item.isRead
+                          ? "border-primary/25 bg-card hover:border-primary/45"
+                          : "border-border bg-card/65 hover:border-border-strong hover:bg-card",
+                      );
+                      const content = (
+                        <>
+                          <span
+                            className={cn(
+                              "mt-1.5 h-2 w-2 shrink-0 rounded-full",
+                              !item.isRead ? "bg-primary" : "bg-border-strong",
+                            )}
+                            aria-hidden="true"
+                          />
+                          <span className="min-w-0 flex-1 space-y-0.5">
+                            <span className="flex items-center justify-between gap-2">
+                              <span className={cn("truncate text-xs leading-snug", !item.isRead ? "font-semibold text-foreground" : "font-medium text-foreground/90")}>
+                                {item.title}
+                              </span>
+                              {destination ? (
+                                <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground opacity-70 group-hover:opacity-100" aria-hidden="true" />
+                              ) : null}
+                            </span>
+                            <span className="block line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
+                              {item.message}
+                            </span>
+                            <span className="block text-[10.5px] text-muted-foreground/80 tabular-nums">
+                              {formatRelativeActivity(item.createdAt, language, t)}
+                            </span>
+                          </span>
+                        </>
+                      );
+                      return (
+                        <li key={item.id}>
+                          {destination ? (
+                            <button
+                              type="button"
+                              className={rowClasses}
+                              onClick={() => openProjectNotification(item)}
+                            >
+                              {content}
+                            </button>
+                          ) : (
+                            <div className={rowClasses}>{content}</div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {projectNotifications.length > previewNotifications.length ? (
+                    <Link
+                      to="/notifications"
+                      className="block pt-1 text-center text-xs font-medium text-primary hover:underline"
+                    >
+                      {isVi
+                        ? `Xem thêm ${projectNotifications.length - previewNotifications.length} thông báo khác`
+                        : `View ${projectNotifications.length - previewNotifications.length} more notifications`}
+                    </Link>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  {isVi
+                    ? "Chưa có thông báo mới cho dự án này."
+                    : "No recent notifications for this project."}
+                </p>
+              )}
             </section>
 
             {/* Panel 2: Integrity & Contributions */}

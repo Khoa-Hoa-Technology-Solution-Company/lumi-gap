@@ -1200,8 +1200,9 @@ export function MentorshipList({
     const kindText = t(item.kind === "REQUEST" ? (item.direction === "LECTURER_TO_PROJECT" ? "Mentorship offer" : "Mentorship request") : "Academic Mentor");
     const isMentorSide = item.mentorUser._id === userId;
     const primaryTitle = isMentorSide ? (item.project?.title ?? t("Research project")) : item.mentorUser.fullName;
+    const representative = item.kind === "REQUEST" ? item.dossier?.team.representative : undefined;
     const senderInstitution = item.kind === "REQUEST"
-      ? (item.dossier?.team.representative?.institutionName || item.requestedBy.institutionName)
+      ? (representative?.institutionName || item.requestedBy.institutionName)
       : undefined;
     const senderRole = item.kind === "REQUEST"
       ? formatAcademicRoleLabel(item.requestedBy.academicRole, t)
@@ -1217,7 +1218,7 @@ export function MentorshipList({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-1 items-start gap-3">
             <div className={`flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border text-xs font-bold ${avatarTint}`} aria-hidden="true">
-              <AvatarImage src={isMentorSide ? (item.kind === "REQUEST" ? item.dossier?.team.representative?.avatarUrl : undefined) : item.mentorUser.avatarUrl} fallback={personInitials(primaryTitle)} />
+              <AvatarImage src={isMentorSide ? representative?.avatarUrl : item.mentorUser.avatarUrl} fallback={personInitials(primaryTitle)} />
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">

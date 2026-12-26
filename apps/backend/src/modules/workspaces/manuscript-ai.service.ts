@@ -82,6 +82,57 @@ export function compiledManuscriptRepair(compilation: Pick<ManuscriptCompilation
     citations: [], warnings, repair: { outcome: warnings.length ? "WARNINGS" : "COMPILED", sourceVersion: version, compilationId: compilation.id } };
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function mainFileIncludesSubfile(mainSource: string, subfilePath: string): boolean {
+  const withoutExt = subfilePath.replace(/\.tex$/i, "");
+  const escaped = [subfilePath, withoutExt].filter(Boolean).map(escapeRegExp).join("|");
+  const beginDocIdx = mainSource.indexOf("\\begin{document}");
+  const body = beginDocIdx >= 0 ? mainSource.slice(beginDocIdx) : mainSource;
+  const pattern = new RegExp(`\\\\(?:include|input)\\s*\\{\\s*(?:\\.\\/)?(?:${escaped})\\s*\\}`, "i");
+  return pattern.test(body);
+}
+
+/**
+ * Deterministic safeguard for a common PDF-import / multi-file LaTeX trap:
+ * `main.tex` calls `\include{original-layout.tex}` (or another standalone wrapper using `\includepdf`
+ * when `main.tex` does not load `pdfpages`), causing `Can be used only in preamble` in the sub-file.
+ * Editing the sub-file cannot fix this because `\include` belongs in `main.tex` (and repair policy forbids
+ * adding `\usepackage{pdfpages}`). Return an actionable NO_CHANGE explanation immediately instead of letting
+ * the LLM loop and strip the sub-file piecemeal.
+ */
+export function includedStandaloneSubfileRepair(params: {
+  targetPath: string;
+  targetSource: string;
+  originalSelection: string;
+  mainPath?: string;
+  mainSource?: string;
+  compilation: Pick<ManuscriptCompilation, "id" | "status" | "sourceVersion" | "diagnostics"> | null;
+  version: number;
+  instruction?: string;
+}): ManuscriptAiResult | null {
+  const { targetPath, targetSource, originalSelection, mainPath, mainSource, compilation, version, instruction = "" } = params;
+  if (instruction.trim() || !mainPath || !mainSource || targetPath === mainPath) return null;
+  if (!compilation || compilation.sourceVersion !== version || compilation.status === "SUCCESS") return null;
+  if (!/Can be used only in preamble/i.test(compilation.diagnostics)) return null;
+  if (!mainFileIncludesSubfile(mainSource, targetPath)) return null;
+
+  const isOriginalLayout = /(?:^|\/)original-layout\.tex$/i.test(targetPath);
+  const usesIncludePdfWithoutPkg =
+    /\\includepdf\b/.test(targetSource) && !/\\usepackage(?:\[[^\]]*\])?\{[^}]*\bpdfpages\b[^}]*\}/.test(mainSource);
+  if (!isOriginalLayout && !usesIncludePdfWithoutPkg) return null;
+
+  return {
+    text: originalSelection,
+    explanation: `Tệp "${targetPath}" là một tài liệu LaTeX độc lập (nhúng trực tiếp PDF gốc bằng gói pdfpages), không phải tệp con để chèn vào giữa "${mainPath}". Khi "${mainPath}" gọi \\include{${targetPath}} hoặc \\input{${targetPath}} bên trong \\begin{document}, LaTeX sẽ báo lỗi "Can be used only in preamble" (và nếu xóa phần mở đầu thì lệnh \\includepdf cũng sẽ lỗi vì "${mainPath}" không nạp \\usepackage{pdfpages}). Cách sửa đúng: mở tệp "${mainPath}", xóa dòng \\include{${targetPath}} (hoặc \\input{${targetPath}}) rồi biên dịch lại.`,
+    citations: [],
+    warnings: [],
+    repair: { outcome: "NO_CHANGE", sourceVersion: version, compilationId: compilation.id },
+  };
+}
+
 // Only server-resolved project references may become citations. The model never supplies BibTeX or keys.
 export function validateManuscriptAiOutput(raw: unknown, sources: Source[], allowedKeys: string[], action: ManuscriptAiInput["action"], original = "", scope?: Parameters<typeof validateManuscriptProposal>[3]): ManuscriptAiResult {
   const output = outputSchema.parse(raw);
@@ -270,13 +321,22 @@ export const manuscriptAiService = {
       const textFiles = detail.files.filter(f => f.kind === "TEXT").sort((a, b) => Number(b.id === input.fileId) - Number(a.id === input.fileId));
       const contextFileIds = new Set(textFiles.slice(0, 16).map(f => f.id));
       // Validate against complete bibliography files, even when their content is outside the prompt budget.
-      const loaded = await Promise.all(textFiles.filter(f => contextFileIds.has(f.id) || f.path.endsWith(".bib")).map(async f => {
+      const loaded = await Promise.all(textFiles.filter(f => contextFileIds.has(f.id) || f.id === detail.mainFileId || f.path.endsWith(".bib")).map(async f => {
         const content = await manuscriptService.fileContent(row.projectId!, row.ownerId, row.workspaceId!, f.id);
         const text = content.state ? sourceText(Buffer.from(content.state, "base64")) : "";
         if (f.id === input.fileId && (text.slice(input.from, input.to) !== input.original || (input.sourceSequence !== undefined && content.sequence !== input.sourceSequence))) throw AppError.conflict("Source changed before AI processing");
-        return { id: f.id, path: f.path, sequence: content.sequence, fullSource: f.id === input.fileId ? text : "", keys: f.path.endsWith(".bib") ? [...text.matchAll(/@[A-Za-z]+\s*\{\s*([^,\s]+)\s*,/g)].map(m => m[1]!) : [], text: f.id === input.fileId ? text.slice(Math.max(0, input.from - 4000), input.to + 4000) : text.slice(0, 2000) };
+        const isMainContextForRepair = input.action === "repair" && f.id === detail.mainFileId && f.id !== input.fileId;
+        const contextExcerpt = f.id === input.fileId
+          ? text.slice(Math.max(0, input.from - 4000), input.to + 4000)
+          : isMainContextForRepair && text.length > 6000
+            ? `${text.slice(0, 3000)}\n% ... omitted ...\n${text.slice(-3000)}`
+            : isMainContextForRepair
+              ? text
+              : text.slice(0, 2000);
+        return { id: f.id, path: f.path, sequence: content.sequence, fullSource: f.id === input.fileId || f.id === detail.mainFileId ? text : "", keys: f.path.endsWith(".bib") ? [...text.matchAll(/@[A-Za-z]+\s*\{\s*([^,\s]+)\s*,/g)].map(m => m[1]!) : [], text: contextExcerpt };
       }));
       const target = loaded.find(file => file.id === input.fileId);
+      const mainLoaded = loaded.find(file => file.id === detail.mainFileId);
       if (!target) throw AppError.conflict("The source file no longer exists");
       const proposalScope = { fullSource: target.fullSource, from: input.from, to: input.to, paths: detail.files.map(file => file.path), supportedText: input.instruction };
       const ensureSourceCurrent = async () => {
@@ -301,6 +361,22 @@ export const manuscriptAiService = {
           await ensureSourceCurrent();
           compiled.scope = { fileId: input.fileId, path: target.path, sourceSequence: target.sequence, sourceVersion: detail.version };
           await completeAiRun(runId, { resultSummary: JSON.stringify(compiled) });
+          return;
+        }
+        const standaloneSubfile = includedStandaloneSubfileRepair({
+          targetPath: target.path,
+          targetSource: target.fullSource,
+          originalSelection: input.original,
+          mainPath: mainLoaded?.path,
+          mainSource: mainLoaded?.fullSource,
+          compilation: latest.latest,
+          version: detail.version,
+          instruction: input.instruction,
+        });
+        if (standaloneSubfile) {
+          await ensureSourceCurrent();
+          standaloneSubfile.scope = { fileId: input.fileId, path: target.path, sourceSequence: target.sequence, sourceVersion: detail.version };
+          await completeAiRun(runId, { resultSummary: JSON.stringify(standaloneSubfile) });
           return;
         }
       }

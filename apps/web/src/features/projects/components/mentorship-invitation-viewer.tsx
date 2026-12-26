@@ -104,6 +104,7 @@ function InvitationViewer({
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
   const [confirmDecline, setConfirmDecline] = useState(false);
   const [confirmAccept, setConfirmAccept] = useState(false);
+  const [reviewAfterConflict, setReviewAfterConflict] = useState(false);
   const [activeTab, setActiveTab] = useState<DossierTab>(initialTab);
   const [clarificationPrefill, setClarificationPrefill] = useState<string>("");
   const [clarificationNonce, setClarificationNonce] = useState(0);
@@ -121,7 +122,7 @@ function InvitationViewer({
     retry: false,
     staleTime: 0,
     refetchOnWindowFocus: false,
-    refetchInterval: current => current.state.data?.status === "PENDING" ? 10_000 : false,
+    refetchInterval: current => !confirmAccept && current.state.data?.status === "PENDING" ? 10_000 : false,
   });
 
   const item = query.data;
@@ -157,11 +158,17 @@ function InvitationViewer({
     setConfirmWithdraw(false);
     setConfirmDecline(false);
     setConfirmAccept(false);
+    setReviewAfterConflict(false);
   }, [activeRequestId]);
 
   const isLecturerProposal = item?.direction === "LECTURER_TO_PROJECT";
   const recipientMentor = viewer === "RECIPIENT" && item?.direction === "PROJECT_TO_LECTURER";
-  const blockedMsg = blockedReasonMessage(item?.acceptBlockedReason, isVi);
+  const blockedMsg = blockedReasonMessage(item?.acceptBlockedReason, isVi) ||
+    (reviewAfterConflict && !query.isFetching
+      ? (isVi
+        ? "Chưa thể chấp nhận lời mời. Hãy xem lại thông tin và quyền truy cập mới nhất trước khi xác nhận."
+        : "The invitation could not be accepted. Review the latest details and access permissions before confirming again.")
+      : null);
 
   const pendingDialogTitle = isLecturerProposal
     ? viewer === "SENDER"
@@ -964,7 +971,10 @@ function InvitationViewer({
                 {item?.actions.accept ? (
                   <Button
                     disabled={query.isFetching}
-                    onClick={() => setConfirmAccept(true)}
+                    onClick={() => {
+                      setReviewAfterConflict(false);
+                      setConfirmAccept(true);
+                    }}
                   >
                     {isLecturerProposal
                       ? isVi
@@ -1024,9 +1034,18 @@ function InvitationViewer({
 
       {item && pending && viewer === "RECIPIENT" && item.actions.accept ? (
         <AcceptInvitationDialog
+          key={activeRequestId}
           item={item}
           open={confirmAccept}
           onOpenChange={setConfirmAccept}
+          onConflict={() => {
+            setConfirmAccept(false);
+            setReviewAfterConflict(true);
+            setActiveTab("overview");
+            setScopeResponses({});
+            if (bodyRef.current) bodyRef.current.scrollTop = 0;
+            void query.refetch();
+          }}
           needConfirmations={needConfirmations}
           totalScopeTopics={hasScopeConfirmation ? scopeTopics.length : 0}
           onAccepted={updated => {

@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/i18n";
+import { cn } from "@/utils/cn";
 import { downloadBlob } from "@/features/gap-closure/api/gap-closure.api";
 import { researchOutcomesApi, type OutcomeReferences } from "../api/research-outcomes.api";
 import { useWorkspaceResource } from "../hooks/use-workspace";
@@ -258,13 +259,9 @@ function OutputEditor({
   const creating = target === "create";
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState<ResearchOutputKind>("DATASET");
-  const [provenance, setProvenance] = useState<ResearchOutputProvenance>("TEAM_CREATED");
-  const [accessLevel, setAccess] = useState<ResearchOutputAccessLevel>("PROJECT_PRIVATE");
   const [method, setMethod] = useState<SourceChoice>("URL");
   const [file, setFile] = useState<File>();
   const [url, setUrl] = useState("");
-  const [doi, setDoi] = useState("");
-  const [license, setLicense] = useState("");
   const [description, setDescription] = useState("");
   const [versionLabel, setVersionLabel] = useState(
     creating ? "v1" : `v${target.currentVersion.versionNumber + 1}`,
@@ -272,11 +269,8 @@ function OutputEditor({
   const [internalKind, setInternalKind] =
     useState<ResearchOutputInternalRef["kind"]>("MANUSCRIPT_SNAPSHOT");
   const [internalId, setInternalId] = useState("");
-  const [advanced, setAdvanced] = useState(false);
   const [githubOpen, setGithubOpen] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const [contributorIds, setContributors] = useState<string[]>([]);
-  const [refs, setRefs] = useState<ResearchOutputLinkedRefs>({});
   const [clientKey] = useState(() => crypto.randomUUID());
   useUnsavedWorkspace(dirty);
 
@@ -285,7 +279,7 @@ function OutputEditor({
     "outcome-references",
     () => researchOutcomesApi.references(projectId),
     null,
-    method === "INTERNAL" || advanced,
+    method === "INTERNAL",
   );
   const data = references.isError ? undefined : references.data;
   const internalChoices =
@@ -305,15 +299,19 @@ function OutputEditor({
       { id: string; title: string }[] | undefined
     >)[internalKind] ?? [];
 
+  const trimmedUrl = url.trim();
+  const isBareDoi = /^10\.\d{4,9}\/\S+$/i.test(trimmedUrl);
+  const isHttpsUrl = /^https:\/\/\S+$/i.test(trimmedUrl);
+
   const oversized = Boolean(file && file.size > 25 * 1024 * 1024);
   const mutation = useMutation({
     mutationFn: () => {
       const source = {
-        versionLabel: versionLabel.trim(),
+        versionLabel: versionLabel.trim() || "v1",
         clientKey,
-        linkedRefs: refs,
-        externalUrl: method === "URL" ? url.trim() || undefined : undefined,
-        doi: doi.trim() || undefined,
+        linkedRefs: {},
+        externalUrl: method === "URL" && !isBareDoi ? trimmedUrl || undefined : undefined,
+        doi: method === "URL" && isBareDoi ? trimmedUrl : undefined,
         internalRef: method === "INTERNAL" ? { kind: internalKind, id: internalId } : undefined,
       };
       const attached = method === "FILE" ? file : undefined;
@@ -325,10 +323,10 @@ function OutputEditor({
               title: title.trim(),
               kind,
               description: description.trim(),
-              provenance,
-              accessLevel,
-              license: license.trim(),
-              contributorIds,
+              provenance: "TEAM_CREATED",
+              accessLevel: "PROJECT_PRIVATE",
+              license: "",
+              contributorIds: [],
             },
             attached,
           )
@@ -351,61 +349,12 @@ function OutputEditor({
       ? Boolean(file && !oversized)
       : method === "INTERNAL"
         ? Boolean(internalId && data)
-        : Boolean(url.trim() || doi.trim());
+        : Boolean(isHttpsUrl || isBareDoi);
 
   function submit(event: FormEvent) {
     event.preventDefault();
     if (validSource && !mutation.isPending) mutation.mutate();
   }
-
-  const referenceGroups: {
-    key: keyof Pick<
-      ResearchOutputLinkedRefs,
-      | "taskIds"
-      | "milestoneIds"
-      | "researchQuestionIds"
-      | "evidenceIds"
-      | "snapshotIds"
-      | "contributionIds"
-    >;
-    label: string;
-    options: { id: string; title: string }[];
-  }[] = data
-    ? [
-        {
-          key: "researchQuestionIds",
-          label: tr("Câu hỏi nghiên cứu", "Research questions"),
-          options: data.questions,
-        },
-        { key: "taskIds", label: tr("Công việc", "Tasks"), options: data.tasks },
-        { key: "milestoneIds", label: tr("Cột mốc", "Milestones"), options: data.milestones },
-        {
-          key: "evidenceIds",
-          label: tr("Minh chứng nghiên cứu", "Research evidence"),
-          options: data.evidence.map(item => ({ id: item.id, title: item.claim })),
-        },
-        {
-          key: "snapshotIds",
-          label: tr("Phiên bản bản thảo", "Manuscript snapshots"),
-          options: data.snapshots.map(item => ({ id: item.id, title: item.label })),
-        },
-        {
-          key: "contributionIds",
-          label: tr("Hồ sơ đóng góp", "Contribution records"),
-          options: data.contributions,
-        },
-      ]
-    : [];
-
-  const parentVersionOptions =
-    data?.outputVersions
-      .filter(item => creating || item.outputId !== target.id)
-      .map(item => ({ id: item.id, title: `${item.title} · ${item.versionLabel}` })) ?? [];
-  const selectedParentIds = refs.parentOutputVersions?.flatMap(item => item.versionId ?? []) ?? [];
-  const linkedCount =
-    contributorIds.length +
-    referenceGroups.reduce((sum, group) => sum + (refs[group.key]?.length ?? 0), 0) +
-    selectedParentIds.length;
 
   return (
     <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit} onChange={() => setDirty(true)}>
@@ -429,15 +378,15 @@ function OutputEditor({
       </div>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4 sm:px-6">
-        {creating && (
-          <div className="grid gap-3 sm:grid-cols-2">
+        {creating ? (
+          <div className="grid gap-3 sm:grid-cols-3">
             <label className={labelClass + " sm:col-span-2"}>
               <span>{tr("Tên sản phẩm", "Output title")}</span>
               <Input
                 required
                 minLength={2}
                 maxLength={200}
-                placeholder={tr("VD: Bộ dữ liệu thí nghiệm, Mã nguồn huấn luyện…", "e.g. Experiment dataset, Training code…")}
+                placeholder={tr("VD: Slide báo cáo, Bộ dữ liệu, Mã nguồn…", "e.g. Presentation slides, Dataset, Training code…")}
                 value={title}
                 onChange={event => setTitle(event.target.value)}
               />
@@ -456,307 +405,182 @@ function OutputEditor({
                 ))}
               </select>
             </label>
-            <label className={labelClass}>
-              <span>{tr("Nguồn gốc", "Provenance")}</span>
-              <select
-                className={selectClass}
-                value={provenance}
-                onChange={event => setProvenance(event.target.value as ResearchOutputProvenance)}
-              >
-                {Object.entries(provenanceLabels).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label[vi ? 0 : 1]}
-                  </option>
-                ))}
-              </select>
-            </label>
           </div>
-        )}
-
-        <label className={labelClass}>
-          <span>{tr("Nơi lưu trữ", "Storage method")}</span>
-          <select
-            className={selectClass}
-            value={method}
-            onChange={event => {
-              const value = event.target.value as SourceChoice;
-              setMethod(value);
-              setGithubOpen(false);
-              if (value !== "URL" && accessLevel === "EXTERNAL_PUBLIC") setAccess("PROJECT_PRIVATE");
-            }}
-          >
-            <option value="URL">{tr("Liên kết HTTPS hoặc DOI", "HTTPS link or DOI")}</option>
-            <option value="FILE">{tr("Tải tệp từ máy", "Upload a file")}</option>
-            <option value="INTERNAL">{tr("Chọn tài nguyên LumiGap", "Choose a LumiGap resource")}</option>
-          </select>
-        </label>
-
-        {method === "URL" && (
-          <div className="space-y-2.5">
-            <label className={labelClass}>
-              <span>{tr("Liên kết nguồn", "Source URL")}</span>
-              <Input
-                type="url"
-                value={url}
-                maxLength={1000}
-                placeholder="https://"
-                onChange={event => setUrl(event.target.value)}
-              />
-            </label>
-            <button
-              type="button"
-              aria-expanded={githubOpen}
-              onClick={() => setGithubOpen(current => !current)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
-            >
-              {githubOpen ? (
-                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              <span>{tr("Chọn từ GitHub đã kết nối", "Choose from connected GitHub")}</span>
-            </button>
-            {githubOpen && (
-              <div className="rounded-lg border border-border bg-muted/20 p-3">
-                <OutputGithubReference
-                  projectId={projectId}
-                  vi={vi}
-                  select={value => {
-                    setUrl(value);
-                    setDirty(true);
-                  }}
-                />
-              </div>
-            )}
-          </div>
-        )}
-
-        {method === "FILE" && (
+        ) : (
           <label className={labelClass}>
-            <span>{tr("Tệp tải lên (tối đa 25 MB)", "File upload (up to 25 MB)")}</span>
+            <span>{tr("Nhãn phiên bản", "Version label")}</span>
             <Input
-              type="file"
-              accept=".csv,.tsv,.json,.jsonl,.xlsx,.pdf,.png,.jpg,.jpeg,.webp,.txt,.md,.tex,.bib,.ipynb"
-              onChange={event => setFile(event.target.files?.[0])}
+              required
+              maxLength={80}
+              value={versionLabel}
+              onChange={event => setVersionLabel(event.target.value)}
             />
-            {oversized && (
-              <span role="alert" className="text-xs text-destructive">
-                {tr(
-                  "Dùng kho bên ngoài cho tệp lớn hơn 25 MB.",
-                  "Link an external repository for files larger than 25 MB.",
-                )}
-              </span>
-            )}
           </label>
         )}
 
-        {method === "INTERNAL" && (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className={labelClass}>
-              <span>{tr("Loại tài nguyên", "Resource type")}</span>
-              <select
-                className={selectClass}
-                value={internalKind}
-                onChange={event => {
-                  setInternalKind(event.target.value as ResearchOutputInternalRef["kind"]);
-                  setInternalId("");
-                }}
-              >
-                <option value="MANUSCRIPT_SNAPSHOT">
-                  {tr("Phiên bản bản thảo", "Manuscript snapshot")}
-                </option>
-                <option value="MANUSCRIPT">{tr("Bản thảo hiện tại", "Live manuscript")}</option>
-                <option value="REPORT">{tr("Báo cáo đã hoàn tất", "Final report")}</option>
-                <option value="EVIDENCE">{tr("Minh chứng nghiên cứu", "Research evidence")}</option>
-              </select>
-            </label>
-            <label className={labelClass}>
-              <span>{tr("Tài nguyên", "Resource")}</span>
-              <select
-                required
-                className={selectClass}
-                value={internalId}
-                onChange={event => setInternalId(event.target.value)}
-              >
-                <option value="">
-                  {references.isLoading
-                    ? tr("Đang tải…", "Loading…")
-                    : tr("Chọn tài nguyên", "Select a resource")}
-                </option>
-                {internalChoices.map(item => (
-                  <option key={item.id} value={item.id}>
-                    {item.title}
-                  </option>
-                ))}
-              </select>
-            </label>
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-medium text-foreground">
+              {tr("Nguồn sản phẩm", "Output source")}
+            </span>
+            <div
+              role="group"
+              aria-label={tr("Nơi lưu trữ", "Storage method")}
+              className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-xs"
+            >
+              {(
+                [
+                  ["URL", tr("Liên kết", "Link")],
+                  ["FILE", tr("Tải tệp", "Upload file")],
+                  ["INTERNAL", tr("Tài nguyên LumiGap", "LumiGap resource")],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={method === value}
+                  onClick={() => {
+                    setMethod(value);
+                    setGithubOpen(false);
+                  }}
+                  className={cn(
+                    "rounded px-2.5 py-1 font-medium transition-colors",
+                    method === value
+                      ? "bg-background text-foreground shadow-2xs"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
-        )}
+
+          {method === "URL" && (
+            <div className="space-y-2">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label htmlFor="research-output-url" className="text-xs font-medium text-muted-foreground">
+                    {tr("Liên kết nguồn (HTTPS hoặc DOI)", "Source URL (HTTPS or DOI)")}
+                  </label>
+                  <button
+                    type="button"
+                    aria-expanded={githubOpen}
+                    onClick={() => setGithubOpen(current => !current)}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                  >
+                    {githubOpen ? (
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span>{tr("Chọn từ GitHub đã kết nối", "Choose from connected GitHub")}</span>
+                  </button>
+                </div>
+                <Input
+                  id="research-output-url"
+                  type="text"
+                  value={url}
+                  maxLength={1000}
+                  placeholder="https://… hoặc 10.…"
+                  onChange={event => setUrl(event.target.value)}
+                />
+              </div>
+              {githubOpen && (
+                <div className="rounded-lg border border-border bg-muted/20 p-3">
+                  <OutputGithubReference
+                    projectId={projectId}
+                    vi={vi}
+                    select={value => {
+                      setUrl(value);
+                      setDirty(true);
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {method === "FILE" && (
+            <label className={labelClass}>
+              <span>{tr("Tệp tải lên (tối đa 25 MB)", "File upload (up to 25 MB)")}</span>
+              <Input
+                type="file"
+                accept=".csv,.tsv,.json,.jsonl,.xlsx,.pdf,.png,.jpg,.jpeg,.webp,.txt,.md,.tex,.bib,.ipynb"
+                onChange={event => setFile(event.target.files?.[0])}
+              />
+              {oversized && (
+                <span role="alert" className="text-xs text-destructive">
+                  {tr(
+                    "Dùng kho bên ngoài cho tệp lớn hơn 25 MB.",
+                    "Link an external repository for files larger than 25 MB.",
+                  )}
+                </span>
+              )}
+            </label>
+          )}
+
+          {method === "INTERNAL" && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className={labelClass}>
+                <span>{tr("Loại tài nguyên", "Resource type")}</span>
+                <select
+                  className={selectClass}
+                  value={internalKind}
+                  onChange={event => {
+                    setInternalKind(event.target.value as ResearchOutputInternalRef["kind"]);
+                    setInternalId("");
+                  }}
+                >
+                  <option value="MANUSCRIPT_SNAPSHOT">
+                    {tr("Phiên bản bản thảo", "Manuscript snapshot")}
+                  </option>
+                  <option value="MANUSCRIPT">{tr("Bản thảo hiện tại", "Live manuscript")}</option>
+                  <option value="REPORT">{tr("Báo cáo đã hoàn tất", "Final report")}</option>
+                  <option value="EVIDENCE">{tr("Minh chứng nghiên cứu", "Research evidence")}</option>
+                </select>
+              </label>
+              <label className={labelClass}>
+                <span>{tr("Tài nguyên", "Resource")}</span>
+                <select
+                  required
+                  className={selectClass}
+                  value={internalId}
+                  onChange={event => setInternalId(event.target.value)}
+                >
+                  <option value="">
+                    {references.isLoading
+                      ? tr("Đang tải…", "Loading…")
+                      : tr("Chọn tài nguyên", "Select a resource")}
+                  </option>
+                  {internalChoices.map(item => (
+                    <option key={item.id} value={item.id}>
+                      {item.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
+        </div>
 
         <label className={labelClass}>
           <span>
             {creating
-              ? tr("Mô tả", "Description")
-              : tr("Thay đổi trong phiên bản này", "Changes in this version")}
+              ? tr("Mô tả ngắn (tùy chọn)", "Short description (optional)")
+              : tr("Thay đổi trong phiên bản này (tùy chọn)", "Changes in this version (optional)")}
           </span>
           <textarea
-            className="project-form-textarea min-h-[76px]"
+            className="project-form-textarea min-h-[64px]"
+            rows={2}
+            placeholder={creating ? tr("Tóm tắt nội dung hoặc cách dùng sản phẩm này…", "Briefly describe this output…") : ""}
             value={description}
             maxLength={creating ? 4000 : 2000}
             onChange={event => setDescription(event.target.value)}
           />
         </label>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          {creating && (
-            <label className={labelClass}>
-              <span>{tr("Quyền truy cập", "Access")}</span>
-              <select
-                className={selectClass}
-                value={accessLevel}
-                onChange={event => setAccess(event.target.value as ResearchOutputAccessLevel)}
-              >
-                {Object.entries(accessLabels)
-                  .filter(([value]) => value !== "EXTERNAL_PUBLIC" || method === "URL")
-                  .map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label[vi ? 0 : 1]}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          )}
-          {method === "URL" && !url.trim() && (
-            <label className={labelClass}>
-              <span>DOI</span>
-              <Input
-                value={doi}
-                maxLength={200}
-                placeholder="10.…"
-                onChange={event => setDoi(event.target.value)}
-              />
-            </label>
-          )}
-        </div>
-
-        <div className="rounded-lg border border-border bg-muted/20">
-          <button
-            type="button"
-            aria-expanded={advanced}
-            onClick={() => setAdvanced(current => !current)}
-            className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm font-medium text-foreground transition-colors hover:bg-muted/40"
-          >
-            <span className="flex items-center gap-2">
-              {advanced ? (
-                <ChevronDown className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-              ) : (
-                <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-              )}
-              <span>{tr("Phiên bản & liên kết nghiên cứu", "Version & research links")}</span>
-            </span>
-            <span className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground">
-              <span className="rounded bg-background px-1.5 py-0.5 font-mono text-[11px] border border-border">
-                {versionLabel || "v1"}
-              </span>
-              {linkedCount > 0 && (
-                <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary tabular-nums">
-                  +{linkedCount}
-                </span>
-              )}
-            </span>
-          </button>
-
-          {advanced && (
-            <div className="space-y-4 border-t border-border px-3.5 py-3.5">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className={labelClass}>
-                  <span>{tr("Nhãn phiên bản", "Version label")}</span>
-                  <Input
-                    required
-                    maxLength={80}
-                    value={versionLabel}
-                    onChange={event => setVersionLabel(event.target.value)}
-                  />
-                </label>
-                {creating && (
-                  <label className={labelClass}>
-                    <span>{tr("Giấy phép", "License")}</span>
-                    <Input
-                      value={license}
-                      maxLength={120}
-                      placeholder="VD: MIT, CC-BY-4.0"
-                      onChange={event => setLicense(event.target.value)}
-                    />
-                  </label>
-                )}
-                {(method !== "URL" || Boolean(url.trim())) && (
-                  <label className={labelClass}>
-                    <span>DOI</span>
-                    <Input
-                      value={doi}
-                      maxLength={200}
-                      placeholder="10.…"
-                      onChange={event => setDoi(event.target.value)}
-                    />
-                  </label>
-                )}
-              </div>
-
-              {creating && (
-                <ContributorChipPicker
-                  label={tr("Người đóng góp khai báo", "Declared contributors")}
-                  options={data?.members.map(item => ({ id: item.id, title: item.name })) ?? []}
-                  values={contributorIds}
-                  onChange={ids => {
-                    setContributors(ids);
-                    setDirty(true);
-                  }}
-                  vi={vi}
-                />
-              )}
-
-              {(referenceGroups.some(g => g.options.length > 0) || parentVersionOptions.length > 0) && (
-                <div className="space-y-2">
-                  <p className="text-xs font-medium text-muted-foreground">
-                    {tr("Liên kết tới tài nguyên nghiên cứu (tùy chọn)", "Link to research records (optional)")}
-                  </p>
-                  <div className="space-y-1.5">
-                    {referenceGroups.map(group => (
-                      <ReferenceChecklistGroup
-                        key={group.key}
-                        label={group.label}
-                        options={group.options}
-                        values={refs[group.key] ?? []}
-                        onChange={ids => {
-                          setRefs(current => ({ ...current, [group.key]: ids }));
-                          setDirty(true);
-                        }}
-                        vi={vi}
-                      />
-                    ))}
-                    <ReferenceChecklistGroup
-                      label={tr("Phiên bản sản phẩm nguồn", "Parent output versions")}
-                      options={parentVersionOptions}
-                      values={selectedParentIds}
-                      onChange={ids => {
-                        setRefs(current => ({
-                          ...current,
-                          parentOutputVersions: data?.outputVersions
-                            .filter(item => ids.includes(item.id))
-                            .map(item => ({ outputId: item.outputId, versionId: item.id })),
-                        }));
-                        setDirty(true);
-                      }}
-                      vi={vi}
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {references.isError && (advanced || method === "INTERNAL") && (
+        {references.isError && method === "INTERNAL" && (
           <WorkspaceError error={references.error} retry={() => void references.refetch()} />
         )}
         {mutation.isError && <WorkspaceError error={mutation.error} />}
@@ -882,8 +706,50 @@ function OutputSettingsDialog({
   const [license, setLicense] = useState(item.license ?? "");
   const [accessLevel, setAccessLevel] = useState(item.accessLevel);
   const [provenance, setProvenance] = useState(item.provenance);
+  const [contributorIds, setContributors] = useState<string[]>(
+    () => [...item.contributorIds],
+  );
+  const [refs, setRefs] = useState<ResearchOutputLinkedRefs>(() => ({
+    taskIds: item.linkedRefs?.taskIds ?? [],
+    milestoneIds: item.linkedRefs?.milestoneIds ?? [],
+    researchQuestionIds: item.linkedRefs?.researchQuestionIds ?? [],
+    evidenceIds: item.linkedRefs?.evidenceIds ?? [],
+    snapshotIds: item.linkedRefs?.snapshotIds ?? [],
+    contributionIds: item.linkedRefs?.contributionIds ?? [],
+  }));
   const [dirty, setDirty] = useState(false);
   useUnsavedWorkspace(dirty);
+
+  const references = useWorkspaceResource(
+    projectId,
+    "outcome-references",
+    () => researchOutcomesApi.references(projectId),
+    null,
+    true,
+  );
+  const refData = references.isError ? undefined : references.data;
+  const referenceGroups: {
+    key: keyof Pick<
+      ResearchOutputLinkedRefs,
+      | "taskIds"
+      | "milestoneIds"
+      | "researchQuestionIds"
+      | "evidenceIds"
+      | "snapshotIds"
+      | "contributionIds"
+    >;
+    label: string;
+    options: { id: string; title: string }[];
+  }[] = refData
+    ? [
+        { key: "researchQuestionIds", label: tr("Câu hỏi nghiên cứu", "Research questions"), options: refData.questions },
+        { key: "taskIds", label: tr("Công việc", "Tasks"), options: refData.tasks },
+        { key: "milestoneIds", label: tr("Cột mốc", "Milestones"), options: refData.milestones },
+        { key: "evidenceIds", label: tr("Minh chứng nghiên cứu", "Research evidence"), options: refData.evidence.map(e => ({ id: e.id, title: e.claim })) },
+        { key: "snapshotIds", label: tr("Phiên bản bản thảo", "Manuscript snapshots"), options: refData.snapshots.map(s => ({ id: s.id, title: s.label })) },
+        { key: "contributionIds", label: tr("Hồ sơ đóng góp", "Contribution records"), options: refData.contributions },
+      ]
+    : [];
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -893,6 +759,8 @@ function OutputSettingsDialog({
         license: license.trim() || null,
         accessLevel,
         provenance,
+        contributorIds,
+        linkedRefs: refs,
         expectedUpdatedAt: item.updatedAt,
       }),
     onSuccess: saved,
@@ -975,13 +843,47 @@ function OutputSettingsDialog({
           <label className={labelClass + " sm:col-span-2"}>
             <span>{tr("Mô tả", "Description")}</span>
             <textarea
-              className="project-form-textarea min-h-[96px]"
+              className="project-form-textarea min-h-[84px]"
               maxLength={4000}
               value={description}
               onChange={event => setDescription(event.target.value)}
             />
           </label>
         </div>
+        {refData && (
+          <ContributorChipPicker
+            label={tr("Người đóng góp khai báo", "Declared contributors")}
+            options={refData.members.map(m => ({ id: m.id, title: m.name }))}
+            values={contributorIds}
+            onChange={ids => {
+              setContributors(ids);
+              setDirty(true);
+            }}
+            vi={vi}
+          />
+        )}
+        {referenceGroups.some(g => g.options.length > 0) && (
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-muted-foreground">
+              {tr("Liên kết tới tài nguyên nghiên cứu", "Link to research records")}
+            </p>
+            <div className="space-y-1.5">
+              {referenceGroups.map(group => (
+                <ReferenceChecklistGroup
+                  key={group.key}
+                  label={group.label}
+                  options={group.options}
+                  values={refs[group.key] ?? []}
+                  onChange={ids => {
+                    setRefs(current => ({ ...current, [group.key]: ids }));
+                    setDirty(true);
+                  }}
+                  vi={vi}
+                />
+              ))}
+            </div>
+          </div>
+        )}
         {mutation.isError && <WorkspaceError error={mutation.error} />}
       </div>
 

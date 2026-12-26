@@ -31,6 +31,8 @@ import { PersonalContributionProfile } from "./personal-contribution-profile";
 import { MentorRoleAssignments } from "./mentor-role-assignments";
 import { formatPermissionLabel } from "./research-team-dossier-sheet";
 import { useI18n } from "@/i18n";
+import { useNotifications, useMarkNotificationRead } from "@/features/notifications";
+import { getNotificationDestination } from "@/features/notifications/utils/notification-destination";
 import { mentorAccessApi } from "../api/mentor-access.api";
 import "../project-workspace.css";
 import "../workspace-coordination.css";
@@ -128,6 +130,16 @@ function MentorProjectAttention({ data, policy, embedded }: { data: Workspace; p
     return item ? [{ ...entry, item }] : [];
   });
   const review = policy.reviewResources?.find(entry => ["REQUESTED", "ACCEPTED", "IN_REVIEW", "RESUBMITTED"].includes(entry.status));
+  const notificationsQuery = useNotifications();
+  const markRead = useMarkNotificationRead();
+  const attributionAlerts = (notificationsQuery.data ?? [])
+    .filter(n =>
+      !n.isRead &&
+      n.targetKind === "project" &&
+      n.targetId === data.projectId &&
+      (n.type.startsWith("MANUSCRIPT_ATTRIBUTION_") || n.type === "MANUSCRIPT_INTEGRITY_DECLARATION"),
+    )
+    .slice(0, 3);
   const hasFeed = policy.policy.permissions.includes("MENTOR_CHAT");
   const loading = hasFeed && feeds.some(feed => feed.isLoading);
   const error = hasFeed && feeds.some(feed => feed.isError);
@@ -135,8 +147,25 @@ function MentorProjectAttention({ data, policy, embedded }: { data: Workspace; p
     <h2>{vi ? "Theo dõi dự án" : "Project follow-up"}</h2>
     {loading && <p role="status" className="text-sm text-muted-foreground">{vi ? "Đang tải cập nhật…" : "Loading updates…"}</p>}
     {error && <p role="status" className="text-sm text-muted-foreground">{vi ? "Một số cập nhật chưa tải được." : "Some updates could not be loaded."}</p>}
-    {!loading && !error && items.length === 0 && !review && <p className="text-sm text-muted-foreground">{vi ? "Chưa có nội dung cần theo dõi." : "There are no follow-ups yet."}</p>}
+    {!loading && !error && items.length === 0 && !review && attributionAlerts.length === 0 && <p className="text-sm text-muted-foreground">{vi ? "Chưa có nội dung cần theo dõi." : "There are no follow-ups yet."}</p>}
     <ul className="divide-y">
+      {attributionAlerts.map(alert => {
+        const dest = getNotificationDestination(alert, false);
+        return <li key={alert.id} className="py-2.5">
+          <p className="text-xs font-medium text-primary">{vi ? "Xác nhận quyền tác giả / khai báo bản thảo" : "Manuscript attribution / declaration"} · <WorkspaceDate value={alert.createdAt} /></p>
+          {dest ? (
+            <Link
+              className="text-sm font-medium text-primary hover:underline break-words"
+              to={dest}
+              onClick={() => markRead.mutate(alert.id)}
+            >
+              {alert.title}
+            </Link>
+          ) : (
+            <p className="text-sm font-medium text-foreground break-words">{alert.title}</p>
+          )}
+        </li>;
+      })}
       {items.map(({ section, label, item }) => {
         const query = new URLSearchParams({ tab: "chat", channel: "mentors", guidance: "1", guidanceSection: section, mentorAccess: policy.policy.id, feedback: item.id });
         const path = `/projects/${encodeURIComponent(data.projectId)}?${query}`;

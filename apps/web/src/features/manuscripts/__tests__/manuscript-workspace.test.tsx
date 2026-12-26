@@ -700,16 +700,16 @@ it("disables source export and file downloads with an owner-only explanation whe
   expect(host.textContent).toContain("Only the project owner can export source files");
 });
 
-it("keeps the PDF preview clean and opens a just-in-time draft dialog on download or source export for unverified teams", async () => {
+it("keeps the preview toolbar compact and opens a just-in-time draft dialog on download or source export for unverified teams", async () => {
   const compiled = {
     id: "comp-1",
     snapshotId: "snap-1",
     sourceVersion: 2,
     engine: "pdflatex" as const,
     texLiveVersion: "2022" as const,
+    toolchain: null,
     status: "SUCCESS" as const,
     diagnostics: "",
-    toolchain: "TeX Live",
     checksum: "a".repeat(64),
     createdAt: "2026-12-23T10:00:00.000Z",
     completedAt: "2026-12-23T10:00:05.000Z",
@@ -764,9 +764,9 @@ it("shows compact verified pill in PDF bar opening SHA-256 verification dialog w
     sourceVersion: 3,
     engine: "pdflatex" as const,
     texLiveVersion: "2022" as const,
+    toolchain: null,
     status: "SUCCESS" as const,
     diagnostics: "",
-    toolchain: "TeX Live",
     checksum: sha,
     createdAt: "2026-12-23T10:00:00.000Z",
     completedAt: "2026-12-23T10:00:05.000Z",

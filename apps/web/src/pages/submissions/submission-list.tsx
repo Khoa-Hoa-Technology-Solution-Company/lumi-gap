@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   ArrowUpDown,
@@ -315,13 +315,25 @@ const FILTER_OPTIONS: Array<{ key: SubmissionListFilter; label: string }> = [
 export function SubmissionListPage({ projectId, readOnly = false, canSend = true }: { projectId?: string; readOnly?: boolean; canSend?: boolean }) {
   const query = useSubmissions(projectId);
   const { t, language } = useI18n();
+  const [searchParams] = useSearchParams();
   const locale = language === "vi" ? "vi-VN" : "en-US";
   const Heading = projectId ? "h2" : "h1";
   const newPath = projectId ? projectSubmissionPath(projectId, "new") : "/submissions/new";
 
+  const requestedFilter = searchParams.get("filter");
+  const initialFilter: SubmissionListFilter = FILTER_OPTIONS.some((opt) => opt.key === requestedFilter)
+    ? (requestedFilter as SubmissionListFilter)
+    : "ALL";
+
   const [searchTerm, setSearchTerm] = useState("");
-  const [activeFilter, setActiveFilter] = useState<SubmissionListFilter>("ALL");
+  const [activeFilter, setActiveFilter] = useState<SubmissionListFilter>(initialFilter);
   const [sortBy, setSortBy] = useState<SubmissionListSort>("PRIORITY");
+
+  useEffect(() => {
+    if (requestedFilter && FILTER_OPTIONS.some((opt) => opt.key === requestedFilter)) {
+      setActiveFilter(requestedFilter as SubmissionListFilter);
+    }
+  }, [requestedFilter]);
 
   const enrichedRows = useMemo(() => {
     const items = query.data ?? [];
