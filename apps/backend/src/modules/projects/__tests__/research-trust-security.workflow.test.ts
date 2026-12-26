@@ -678,8 +678,13 @@ describe.sequential("Research Contribution, Integrity & Security Workflow — Al
       acknowledgements: [],
     });
 
-    // Every author explicitly approves the exact snapshot.
-    await manuscriptAttributionService.decideAttributionCheck(cleanProject.id, ownerId, ms.id, saved.checkId!, { decision: "CONFIRM", note: "I approve this version and attribution" });
+    // Sending the declaration confirms the owner's part only.
+    expect(saved.decisions).toEqual([
+      expect.objectContaining({ userId: ownerId, participantKind: "AUTHOR", decision: "CONFIRM" }),
+    ]);
+    expect(saved.pendingAuthorIds).toEqual([memberCId]);
+    expect(saved.readyForInternalSubmission).toBe(false);
+
     await manuscriptAttributionService.decideAttributionCheck(cleanProject.id, memberCId, ms.id, saved.checkId!, {
       decision: "CONFIRM",
       note: "Confirmed",
@@ -691,6 +696,7 @@ describe.sequential("Research Contribution, Integrity & Security Workflow — Al
       ms.id,
       snap.id,
     );
+    expect(check.pendingAuthorIds).toEqual([]);
     expect(check.readyForInternalSubmission).toBe(true);
 
     const sealed = await manuscriptService.publish(
