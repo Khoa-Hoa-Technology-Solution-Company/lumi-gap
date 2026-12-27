@@ -223,6 +223,7 @@ const authorshipWorkflowLabels = {
 
 export const creditAttributionVi: Record<string, string> = {
   ...Object.fromEntries(Object.entries(authorshipWorkflowLabels).map(([key, [, vi]]) => [key, vi])),
+  "Previously confirmed manuscript author": "Đã xác nhận là tác giả ở phiên bản trước",
   "Manuscript workspace creator": "Người tạo bản thảo",
   "Snapshot creator": "Người lưu phiên bản",
   "Manuscript file contributor": "Người đóng góp tệp bản thảo",

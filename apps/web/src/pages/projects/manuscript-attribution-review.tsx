@@ -1,4 +1,4 @@
-import { Link, Navigate, useParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { ManuscriptAttributionDialog } from "@/features/manuscripts/components/manuscript-attribution-dialog";
@@ -8,6 +8,7 @@ import { useI18n } from "@/i18n";
 export function ManuscriptAttributionReviewPage() {
   const { projectId = "", id = "", snapshotId = "" } = useParams();
   const { t } = useI18n();
+  const fromMentor = useLocation().state?.fromMentorOverview === true;
 
   const checkQuery = useQuery({
     queryKey: ["manuscript-attribution-check", projectId, id, snapshotId, "current"],
@@ -30,10 +31,10 @@ export function ManuscriptAttributionReviewPage() {
       <div className="space-y-3">
         <Link
           className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-          to="/notifications"
+          to={fromMentor ? "/mentor-workspace?view=overview" : "/notifications"}
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          {t("Notifications")}
+          {t(fromMentor ? "mentorWorkspace.dashboardTitle" : "Notifications")}
         </Link>
         <div className="space-y-1">
           <div className="flex items-center gap-2">

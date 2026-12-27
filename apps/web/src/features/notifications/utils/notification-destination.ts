@@ -22,6 +22,15 @@ export function getNotificationDestination(
   ) {
     return "/academics/contributions";
   }
+  if (notification.type === "MENTOR_PUBLICATION_STATUS_UPDATED" && notification.targetId) {
+    return `/mentor-workspace?view=project&projectId=${encodeURIComponent(notification.targetId)}&tab=overview`;
+  }
+  if (
+    (notification.type === "PUBLICATION_RECORDED" || notification.type === "PUBLICATION_ATTEMPT_UPDATED") &&
+    notification.targetId
+  ) {
+    return `/projects/${encodeURIComponent(notification.targetId)}?tab=outcomes&outcomeTab=publications`;
+  }
   if (notification.type === "PROJECT_MEMBER_LEFT" && notification.targetId) {
     return `/projects/${encodeURIComponent(notification.targetId)}?tab=tasks&assignee=unassigned`;
   }

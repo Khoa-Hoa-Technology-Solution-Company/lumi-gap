@@ -176,3 +176,15 @@ it("does not reopen retired ORCID recovery from historical notifications", () =>
   expect(getNotificationDestination({ ...notice, type: "ORCID_RECOVERY_REVIEW_REQUIRED" }, true)).toBeNull();
   expect(getNotificationDestination({ type: "ORCID_RECOVERY_COMPLETED", targetKind: null, targetId: null }, false)).toBeNull();
 });
+
+it("routes publication submission notifications to project outcomes for members and mentor workspace for active mentors", () => {
+  expect(getNotificationDestination({ type: "PUBLICATION_ATTEMPT_UPDATED", targetKind: "project", targetId: "proj-1" }, false)).toBe(
+    "/projects/proj-1?tab=outcomes&outcomeTab=publications",
+  );
+  expect(getNotificationDestination({ type: "PUBLICATION_RECORDED", targetKind: "project", targetId: "proj-1" }, false)).toBe(
+    "/projects/proj-1?tab=outcomes&outcomeTab=publications",
+  );
+  expect(getNotificationDestination({ type: "MENTOR_PUBLICATION_STATUS_UPDATED", targetKind: "project", targetId: "proj-1" }, false)).toBe(
+    "/mentor-workspace?view=project&projectId=proj-1&tab=overview",
+  );
+});

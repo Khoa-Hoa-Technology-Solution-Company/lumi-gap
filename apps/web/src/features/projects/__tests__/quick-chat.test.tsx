@@ -80,7 +80,7 @@ vi.mock("../hooks/use-projects", async (importOriginal) => {
 // Mock mentor project entry
 vi.mock("../hooks/use-mentor-project-entry", () => ({
   projectAccessDenied: () => false,
-  useMentorProjectEntry: () => ({ data: null, isLoading: false, error: null }),
+  useProjectMentorFallback: () => ({ data: null, isLoading: false, error: null }),
 }));
 
 // Mock Gaps

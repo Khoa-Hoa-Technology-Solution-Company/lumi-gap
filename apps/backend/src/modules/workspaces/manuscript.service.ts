@@ -1,4 +1,6 @@
+import { notificationText } from "../notifications/notification-messages.js";
 import * as Y from "yjs";
+import type { AuthorSourcePatch } from "@trend/shared-types";
 import { captureWritingChange, initialGithubWritingBaseline, type GithubWritingSource, type WritingSpan, type WritingBaseline } from "./manuscript-writing.calculator.js";
 import { verifyGithubManuscriptSource, type GithubManuscriptSource } from "./manuscript-github-source.js";
 import { captureHistory, captureWritingHistory, retainedWritingHistory, historySummary, retainedHistory, restoreHistory } from "./manuscript-history.js";
@@ -6,7 +8,7 @@ import { isDeepStrictEqual } from "node:util";
 import { zipSync, strToU8 } from "fflate";
 import { manuscriptEvents } from "./manuscript-events.js";
 import { assertCanExportProjectSource, researchLedgerService } from "../audit/research-ledger.service.js";
-import { assertVerifiedAttributionForPublish, manuscriptAttributionService } from "./manuscript-attribution.service.js";
+import { assertVerifiedAttributionForPublish, attributionDraftSchema, manuscriptAttributionService } from "./manuscript-attribution.service.js";
 import { applyAttributionToLatexSource } from "./manuscript-author-reconciliation.js";
 import { loadManuscriptGovernanceMap } from "./manuscript-governance.js";
 import { assertIntegrityForSubmission, checkIndependentReviewIntegrity } from "./manuscript-integrity.service.js";
@@ -20,7 +22,6 @@ import { withWorkspace, jsonSnapshot, workspacePeople, workspacePerson, workspac
 import { lockProjectAccounts, assertActiveProjectAccount } from "../projects/project-transaction.js";
 import { assertReviewerInTransaction } from "../reviews/peer-review-access.js";
 import { readableReviewAssignments } from "../reviews/mentor-review-access.js";
-import { notificationText } from "../notifications/notification-messages.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { hashBytes, sourceState, sourceDocument, sourceText, validateDocument, manuscriptPath, manuscriptTemplate, citationKey, bibtexEntry, MAX_CRDT_BYTES } from "./manuscript-source.js";
 import { analyzePaperCitationInManuscript } from "./manuscript-citation-usage.js";
@@ -41,10 +42,11 @@ export { manuscriptEvents } from "./manuscript-events.js";
 export { compilerAvailability } from "./manuscript-compiler.js";
 const fileSelect = { id: true, path: true, kind: true, version: true, sequence: true, sizeBytes: true, mimeType: true, checksum: true, updatedAt: true } as const;
 function fileDto(row: Pick<File, keyof typeof fileSelect>): ManuscriptFile { return { ...row, kind: row.kind as ManuscriptFile["kind"], updatedAt: row.updatedAt.toISOString() }; }
-function draftDto(row: Draft, canWrite: boolean): ManuscriptSummary { return { id: row.id, projectId: row.projectId, title: row.name, description: row.description, documentType: row.documentType as ManuscriptSummary["documentType"], documentTypeLabel: row.documentTypeLabel, templateMetadata: row.templateMetadata as ManuscriptTemplateMetadata | null, template: row.template as ManuscriptSummary["template"], version: row.version, mainFileId: row.mainFileId, archived: Boolean(row.archivedAt), archivedAt: row.archivedAt ? row.archivedAt.toISOString() : null, deletedAt: row.deletedAt ? row.deletedAt.toISOString() : null, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), canWrite: canWrite && !row.archivedAt && !row.deletedAt }; }
-async function manuscript(context: WorkspaceContext, id: string, write = false) {
+function draftDto(row: Draft, canWrite: boolean): ManuscriptSummary { return { id: row.id, projectId: row.projectId, title: row.name, description: row.description, documentType: row.documentType as ManuscriptSummary["documentType"], documentTypeLabel: row.documentTypeLabel, templateMetadata: row.templateMetadata as ManuscriptTemplateMetadata | null, template: row.template as ManuscriptSummary["template"], version: row.version, mainFileId: row.mainFileId, archived: Boolean(row.archivedAt), archivedAt: row.archivedAt ? row.archivedAt.toISOString() : null, deletedAt: row.deletedAt ? row.deletedAt.toISOString() : null, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), attributionLockSnapshotId: row.attributionLockSnapshotId ?? null, canWrite: canWrite && !row.archivedAt && !row.deletedAt && !row.attributionLockSnapshotId }; }
+async function manuscript(context: WorkspaceContext, id: string, write: boolean | "review" = false) {
   const row = await context.tx.draftWorkspace.findFirst({ where: { id, projectId: context.project.id, writingMode: "LATEX", deletedAt: null } });
   if (!row) throw AppError.notFound("Manuscript not found");
+  if (write === true && row.attributionLockSnapshotId) throw AppError.conflict("Manuscript locked for authorship confirmation.");
   if (write && row.archivedAt) throw AppError.conflict("Archived manuscripts are read-only");
   return row;
 }
@@ -135,7 +137,7 @@ export async function sealManuscriptTx(
   review?: { checkId: string; onPdfStored: (uri: string) => void },
 ) {
   const resolvedProjectId = context.project.id, resolvedActorId = context.actorId;
-  await manuscript(context, id, true);
+  await manuscript(context, id, "review");
   const snapshot = await context.tx.manuscriptSnapshot.findFirst({ where: { id: snapshotId, workspaceId: id, projectId: resolvedProjectId } });
   if (!snapshot) throw AppError.notFound("Snapshot not found");
   const prior = await context.tx.submissionRevision.findFirst({
@@ -147,13 +149,13 @@ export async function sealManuscriptTx(
     if (JSON.stringify(authors.map(a => a.userId)) !== JSON.stringify(authorIds)) throw AppError.conflict("This version is already sealed with a different declared author list");
     return { submissionId: prior.submissionId, revisionId: prior.id };
   }
-  const { checkId, eligibleAuthorIds } = await assertVerifiedAttributionForPublish(context.tx, resolvedProjectId, id, snapshotId, authorIds);
+  const { checkId, eligibleAuthorIds, doubleBlind } = await assertVerifiedAttributionForPublish(context.tx, resolvedProjectId, id, snapshotId, authorIds);
   if (review && review.checkId !== checkId) throw AppError.conflict("The author declaration has changed. Review the latest confirmations.");
   const integrityReport = review
     ? await checkIndependentReviewIntegrity(context, id, snapshotId)
     : await assertIntegrityForSubmission(context, id, snapshotId);
   const manifest = snapshot.manifest as unknown as ManuscriptManifest;
-  const content = manifest.files.filter(f => f.kind === "TEXT").map(f => `=== ${f.path} ===\n${f.text}`).join("\n\n");
+  const content = doubleBlind ? "" : manifest.files.filter(f => f.kind === "TEXT").map(f => `=== ${f.path} ===\n${f.text}`).join("\n\n");
   const compiled =
     typeof context.tx.manuscriptCompilation?.findFirst === "function"
       ? await context.tx.manuscriptCompilation.findFirst({
@@ -163,15 +165,16 @@ export async function sealManuscriptTx(
         })
       : null;
   let storedPdf: { uri: string; fileName: string; sizeBytes: number } | null = null;
+  if (doubleBlind && !compiled?.pdfData) throw AppError.conflict("Compile the anonymous PDF before submitting this version.");
   if (compiled?.pdfData) {
     const pdfBuffer = Buffer.from(compiled.pdfData);
-    const safeName = `${manifest.title.replace(/[^a-zA-Z0-9._-]+/g, "-").slice(0, 60) || "manuscript"}-v${snapshot.sourceVersion}.pdf`;
+    const safeName = doubleBlind ? "manuscript.pdf" : `${manifest.title.replace(/[^a-zA-Z0-9._-]+/g, "-").slice(0, 60) || "manuscript"}-v${snapshot.sourceVersion}.pdf`;
     const saved = await pdfStorageService.savePdf(pdfBuffer, safeName);
     review?.onPdfStored(saved.uri);
     storedPdf = { uri: saved.uri, fileName: safeName, sizeBytes: pdfBuffer.length };
   }
   const submission = await context.tx.submission.create({ data: { projectId: resolvedProjectId, createdById: resolvedActorId, title: `${manifest.title.slice(0, 135)} (${snapshot.label})`, submissionType: manifest.documentType, status: "submitted" } });
-  const revision = await context.tx.submissionRevision.create({ data: { submissionId: submission.id, revisionNumber: 1, uploadedById: resolvedActorId, contentSnapshot: content, contentType: storedPdf ? "PDF" : "LATEX", ...(storedPdf ? { storageUri: storedPdf.uri, originalFileName: storedPdf.fileName } : {}), checksumSha256: hashBytes(content), sizeBytes: storedPdf ? storedPdf.sizeBytes : Buffer.byteLength(content), manuscriptSnapshotId: snapshotId, attributionCheckId: checkId, integrityReportId: integrityReport.id } });
+  const revision = await context.tx.submissionRevision.create({ data: { submissionId: submission.id, revisionNumber: 1, uploadedById: resolvedActorId, contentSnapshot: doubleBlind ? null : content, contentType: storedPdf ? "PDF" : "LATEX", ...(storedPdf ? { storageUri: storedPdf.uri, originalFileName: storedPdf.fileName } : {}), checksumSha256: hashBytes(doubleBlind && compiled?.pdfData ? compiled.pdfData : content), sizeBytes: storedPdf ? storedPdf.sizeBytes : Buffer.byteLength(content), manuscriptSnapshotId: snapshotId, attributionCheckId: checkId, integrityReportId: integrityReport.id } });
   await context.tx.submission.update({ where: { id: submission.id }, data: { currentRevisionId: revision.id } });
   if (!authorIds.length || new Set(authorIds).size !== authorIds.length || authorIds.some(userId => !eligibleAuthorIds.has(userId))) throw AppError.badRequest("Choose declared authors from the project team or eligible contributors");
   for (const userId of authorIds) await assertActiveProjectAccount(context.tx, userId);
@@ -277,7 +280,57 @@ async function purgeTrashedManuscriptRecord(tx: Db, projectId: string, manuscrip
   );
 }
 
+async function persistSourceUpdate(
+  context: WorkspaceContext, row: File, update: Buffer<ArrayBuffer>,
+  input: { clientSessionId: string; clientSequence: number },
+) {
+  const { id: fileId, workspaceId: id } = row;
+  const checksum = hashBytes(update);
+  const [history] = await context.tx.$queryRaw<Array<{ bytes: bigint; updates: bigint }>>`SELECT coalesce(sum(octet_length(u.update)),0)::bigint AS bytes, count(*)::bigint AS updates FROM manuscript_updates u JOIN manuscript_files f ON f.id=u.file_id WHERE f.workspace_id=${id}::uuid`;
+  if (history && (history.bytes + BigInt(update.length) > 100_000_000n || history.updates >= 100_000n)) throw AppError.badRequest("Collaborative history quota reached; create a new draft from a snapshot");
+  const doc = sourceDocument(row.crdtState);
+  let state: Uint8Array<ArrayBuffer>;
+  let writingSpans: WritingSpan[] = [];
+  let writingBaseline: WritingBaseline | undefined;
+  try {
+    Y.applyUpdate(doc, update); state = validateDocument(doc);
+    const original = sourceDocument(row.crdtState);
+    try { const captured = captureWritingChange(original, doc, context.actorId, row.writingBaseline); writingSpans = captured.spans; writingBaseline = captured.baseline; } finally { original.destroy(); }
+  }
+  catch (error) { if (error instanceof AppError) throw error; throw AppError.badRequest("Invalid CRDT update"); }
+  finally { doc.destroy(); }
+  const nextHash = hashBytes(state), actualChange = nextHash !== row.checksum;
+  let sequence = row.sequence, fileVersion = row.version;
+  if (actualChange) {
+    const sizeBytes = Buffer.byteLength(sourceText(state));
+    await enforceQuota(context.tx, id, 0, sizeBytes - row.sizeBytes);
+    const updated = await context.tx.manuscriptFile.update({ where: { id: fileId }, data: { crdtState: state, sizeBytes, checksum: nextHash, sequence: { increment: 1 }, version: { increment: 1 }, writingBaseline: jsonSnapshot(writingBaseline) } });
+    sequence = updated.sequence; fileVersion = updated.version; await changed(context.tx, id);
+    const eventKey = `manuscript:writing:${fileId}:${context.actorId}:${input.clientSessionId}`;
+    if (!await context.tx.projectActivity.findFirst({ where: { projectId: context.project.id, idempotencyKey: eventKey } })) await workspaceEvent(context, "MANUSCRIPT_WRITING_SESSION", "MANUSCRIPT", id, { fileId, attribution: "AUTHENTICATED_EDIT_SESSION_ONLY" }, eventKey);
+  }
+  await context.tx.manuscriptUpdate.create({ data: { fileId, actorId: context.actorId, clientSessionId: input.clientSessionId, clientSequence: input.clientSequence, serverSequence: sequence, update, checksum, writingSpans: jsonSnapshot(writingSpans) } });
+  return { sequence, fileVersion, state: Buffer.from(state).toString("base64"), replay: !actualChange };
+}
+
 export const manuscriptService = {
+  async attributionDraft(projectId: string, actorId: string, id: string, update?: unknown) {
+    const input = update === undefined ? null : attributionDraftSchema.parse(update);
+    return withWorkspace(projectId, actorId, { write: !!input, transactional: true }, async context => {
+      if (context.role !== "OWNER") throw AppError.forbidden("Only the project owner can access the authorship draft.");
+      await manuscript(context, id, !!input);
+      const where = { workspaceId: id };
+      const previous = await context.tx.manuscriptAttributionDraft.findUnique({ where });
+      const revision = previous?.revision ?? 0;
+      if (!input) return { revision, draft: previous?.ownerId === context.actorId ? previous.payload : null };
+      if (revision !== input.expectedRevision) throw AppError.conflict("The authorship draft changed. Reload the editor before saving.");
+      const data = { ownerId: context.actorId, payload: input.draft ? jsonSnapshot(input.draft) : Prisma.DbNull };
+      const saved = await context.tx.manuscriptAttributionDraft.upsert({
+        where, create: { ...where, ...data }, update: { ...data, revision: { increment: 1 } },
+      });
+      return { revision: saved.revision, draft: saved.payload };
+    });
+  },
   async importZip(projectId: string, actorId: string, input: { title: string; mainFile: string; clientKey: string; engine?: ManuscriptEngine; github?: GithubManuscriptSource }, bytes: Uint8Array) {
     const exists = await withWorkspace(projectId, actorId, { write: true }, async context => {
       assertCanCreateManuscript(context);
@@ -502,6 +555,7 @@ export const manuscriptService = {
       if (!row) throw AppError.notFound("Manuscript not found");
       const evaluated = (await loadManuscriptGovernanceMap(context.tx, context.project, context.actorId, context.role, [row])).get(row.id);
       const scope = evaluated?.governance.ownershipScope ?? "PERSONAL_DRAFT";
+      if (row.attributionLockSnapshotId) throw AppError.conflict("Reopen editing before deleting a locked manuscript.");
       if (context.role !== "OWNER" && (row.createdById !== context.actorId || scope !== "PERSONAL_DRAFT")) {
         throw AppError.forbidden("Only the creator or project owner can delete an unshared personal draft");
       }
@@ -584,11 +638,15 @@ export const manuscriptService = {
       const scope = evaluated?.governance.ownershipScope ?? "PERSONAL_DRAFT";
       const authorized = scope === "PERSONAL_DRAFT" ? (context.role === "OWNER" || row.createdById === context.actorId) : context.role === "OWNER";
       if (!authorized) throw AppError.forbidden("Only the project owner can archive or unarchive shared manuscripts");
+      if (archived && row.attributionLockSnapshotId) {
+        const submitted = await context.tx.submissionRevision.findFirst({ where: { manuscriptSnapshotId: row.attributionLockSnapshotId, attributionCheckId: { not: null } }, select: { id: true } });
+        if (!submitted) throw AppError.conflict("Reopen editing before archiving a manuscript under authorship review.");
+      }
       if (Boolean(row.archivedAt) === archived) {
         return { ...draftDto(row, context.project.status !== "ARCHIVED"), canDelete: evaluated?.canDelete ?? false, governance: evaluated?.governance };
       }
       expected(row.version, expectedVersion);
-      const updated = await context.tx.draftWorkspace.update({ where: { id }, data: { archivedAt: archived ? new Date() : null, version: { increment: 1 } } });
+      const updated = await context.tx.draftWorkspace.update({ where: { id }, data: { archivedAt: archived ? new Date() : null, attributionLockSnapshotId: null, version: { increment: 1 } } });
       await workspaceRevision(context, "MANUSCRIPT", updated);
       const eventType = archived ? "MANUSCRIPT_ARCHIVED" : "MANUSCRIPT_UNARCHIVED";
       await workspaceEvent(context, eventType, "MANUSCRIPT", id, { version: updated.version, ownershipScope: scope, ...(reason ? { reason } : {}) });
@@ -664,7 +722,7 @@ export const manuscriptService = {
       ]);
       const evaluated = governanceMap.get(row.id);
       const canExportSource = context.project.exportPolicy !== "OWNER_ONLY" || context.role === "OWNER";
-      return { ...draftDto(row, context.project.status !== "ARCHIVED"), canDelete: evaluated?.canDelete ?? false, governance: evaluated?.governance, canSendMentorFeedback: context.role === "OWNER" && context.project.status !== "ARCHIVED" && !row.archivedAt, canRequestIndependentReview: context.role === "OWNER" && !["ARCHIVED", "COMPLETED"].includes(context.project.status) && !row.archivedAt, canManageGithub: context.role === "OWNER" && context.project.status !== "ARCHIVED" && !row.archivedAt, canExportSource, files: files.map(fileDto), collaborators: [...people.values()], latestFeedback: feedback.get(id) ?? null, compiler, compilerSettings: { engine: (row.compilerEngine ?? "pdflatex") as ManuscriptEngine, texLiveVersion: (row.compilerRelease ?? compiler.versions?.[0] ?? "2022") as import("@trend/shared-types").ManuscriptTexLive, revision: row.compilerRevision } };
+      return { ...draftDto(row, context.project.status !== "ARCHIVED"), canDelete: evaluated?.canDelete ?? false, governance: evaluated?.governance, canManageAttribution: context.role === "OWNER" && context.project.status !== "ARCHIVED" && !row.archivedAt && !row.attributionLockSnapshotId, canSendMentorFeedback: context.role === "OWNER" && context.project.status !== "ARCHIVED" && !row.archivedAt, canRequestIndependentReview: context.role === "OWNER" && !["ARCHIVED", "COMPLETED"].includes(context.project.status) && !row.archivedAt, canManageGithub: context.role === "OWNER" && context.project.status !== "ARCHIVED" && !row.archivedAt && !row.attributionLockSnapshotId, canExportSource, files: files.map(fileDto), collaborators: [...people.values()], latestFeedback: feedback.get(id) ?? null, compiler, compilerSettings: { engine: (row.compilerEngine ?? "pdflatex") as ManuscriptEngine, texLiveVersion: (row.compilerRelease ?? compiler.versions?.[0] ?? "2022") as import("@trend/shared-types").ManuscriptTexLive, revision: row.compilerRevision } };
     });
   },
   async compilerSettings(projectId: string, actorId: string, id: string, input: { engine: ManuscriptEngine; texLiveVersion: import("@trend/shared-types").ManuscriptTexLive; expectedRevision: number }) {
@@ -741,7 +799,7 @@ export const manuscriptService = {
   async fileContent(projectId: string, actorId: string, id: string, fileId: string) {
     return withWorkspace(projectId, actorId, {}, async context => {
       const draft = await manuscript(context, id); const row = await file(context, id, fileId);
-      return { ...fileDto(row), state: row.crdtState ? Buffer.from(row.crdtState).toString("base64") : null, canWrite: !draft.archivedAt && context.project.status !== "ARCHIVED", data: row.assetData };
+      return { ...fileDto(row), state: row.crdtState ? Buffer.from(row.crdtState).toString("base64") : null, canWrite: !draft.archivedAt && !draft.attributionLockSnapshotId && context.project.status !== "ARCHIVED", data: row.assetData };
     });
   },
   async applyUpdate(projectId: string, actorId: string, id: string, fileId: string, input: { clientSessionId: string; clientSequence: number; update: string }, sessionId?: string) {
@@ -762,31 +820,7 @@ export const manuscriptService = {
       }
       const last = await context.tx.manuscriptUpdate.findFirst({ where: { fileId, actorId: context.actorId, clientSessionId: input.clientSessionId }, orderBy: { clientSequence: "desc" }, select: { clientSequence: true } });
       if (input.clientSequence !== (last?.clientSequence ?? 0) + 1) throw AppError.conflict("Send collaborative updates in sequence");
-      const [history] = await context.tx.$queryRaw<Array<{ bytes: bigint; updates: bigint }>>`SELECT coalesce(sum(octet_length(u.update)),0)::bigint AS bytes, count(*)::bigint AS updates FROM manuscript_updates u JOIN manuscript_files f ON f.id=u.file_id WHERE f.workspace_id=${id}::uuid`;
-      if (history && (history.bytes + BigInt(update.length) > 100_000_000n || history.updates >= 100_000n)) throw AppError.badRequest("Collaborative history quota reached; create a new draft from a snapshot");
-      const doc = sourceDocument(row.crdtState);
-      let state: Uint8Array<ArrayBuffer>;
-      let writingSpans: WritingSpan[] = [];
-      let writingBaseline: WritingBaseline | undefined;
-      try {
-        Y.applyUpdate(doc, update); state = validateDocument(doc);
-        const original = sourceDocument(row.crdtState);
-        try { const captured = captureWritingChange(original, doc, context.actorId, row.writingBaseline); writingSpans = captured.spans; writingBaseline = captured.baseline; } finally { original.destroy(); }
-      }
-      catch (error) { if (error instanceof AppError) throw error; throw AppError.badRequest("Invalid CRDT update"); }
-      finally { doc.destroy(); }
-      const nextHash = hashBytes(state), actualChange = nextHash !== row.checksum;
-      let sequence = row.sequence, fileVersion = row.version;
-      if (actualChange) {
-        const sizeBytes = Buffer.byteLength(sourceText(state));
-        await enforceQuota(context.tx, id, 0, sizeBytes - row.sizeBytes);
-        const updated = await context.tx.manuscriptFile.update({ where: { id: fileId }, data: { crdtState: state, sizeBytes, checksum: nextHash, sequence: { increment: 1 }, version: { increment: 1 }, writingBaseline: jsonSnapshot(writingBaseline) } });
-        sequence = updated.sequence; fileVersion = updated.version; await changed(context.tx, id);
-        const eventKey = `manuscript:writing:${fileId}:${context.actorId}:${input.clientSessionId}`;
-        if (!await context.tx.projectActivity.findFirst({ where: { projectId: context.project.id, idempotencyKey: eventKey } })) await workspaceEvent(context, "MANUSCRIPT_WRITING_SESSION", "MANUSCRIPT", id, { fileId, attribution: "AUTHENTICATED_EDIT_SESSION_ONLY" }, eventKey);
-      }
-      await context.tx.manuscriptUpdate.create({ data: { fileId, actorId: context.actorId, clientSessionId: input.clientSessionId, clientSequence: input.clientSequence, serverSequence: sequence, update, checksum, writingSpans: jsonSnapshot(writingSpans) } });
-      return { sequence, fileVersion, state: Buffer.from(state).toString("base64"), replay: !actualChange };
+      return persistSourceUpdate(context, row, update, input);
     });
     if (!result.replay) notifyChange(projectId, id);
     return result;
@@ -802,7 +836,15 @@ export const manuscriptService = {
   },
   async snapshot(projectId: string, actorId: string, id: string, input: CreateManuscriptSnapshot) {
     return withWorkspace(projectId, actorId, { write: true }, async context => {
-      const draft = await manuscript(context, id, true);
+      const draft = await manuscript(context, id, "review");
+      if (draft.attributionLockSnapshotId) {
+        if (!input.reuseUnchanged) throw AppError.conflict("Manuscript locked for authorship confirmation.");
+        const locked = await context.tx.manuscriptSnapshot.findFirstOrThrow({
+          where: { id: draft.attributionLockSnapshotId, workspaceId: id, projectId: context.project.id },
+        });
+        assertMinimumSequences((locked.manifest as unknown as ManuscriptManifest).files, input.minimumSequences);
+        return { id: locked.id, sourceVersion: locked.sourceVersion };
+      }
       const prior = await context.tx.manuscriptSnapshot.findUnique({ where: { workspaceId_createdById_clientKey: { workspaceId: id, createdById: context.actorId, clientKey: input.clientKey } } });
       if (prior) {
         if (prior.label !== input.label) throw AppError.conflict("This snapshot request key was already used");
@@ -1089,6 +1131,56 @@ export const manuscriptService = {
     manuscriptEvents.emit("source", { projectId, manuscriptId: id, ...result });
     notifyChange(projectId, id); return result;
   },
+  async authorLayoutSources(projectId: string, actorId: string, id: string) {
+    return withWorkspace(projectId, actorId, { write: true }, async context => {
+      if (context.role !== "OWNER") throw AppError.forbidden("Only the project owner can prepare the author layout");
+      const draft = await manuscript(context, id, true);
+      const rows = await context.tx.manuscriptFile.findMany({
+        where: { workspaceId: id, deletedAt: null, kind: "TEXT", path: { endsWith: ".tex", mode: "insensitive" } },
+        select: { id: true, path: true, crdtState: true },
+      });
+      return {
+        version: draft.version, main: rows.find(row => row.id === draft.mainFileId)?.path,
+        files: rows.map(row => ({ path: row.path, text: sourceText(row.crdtState!) })),
+      };
+    });
+  },
+  async applyAuthorLayout(projectId: string, actorId: string, id: string, input: { version: number; patches: AuthorSourcePatch[] }) {
+    const changes = await withWorkspace(projectId, actorId, { write: true }, async context => {
+      if (context.role !== "OWNER") throw AppError.forbidden("Only the project owner can apply the author layout");
+      const draft = await manuscript(context, id, true);
+      expected(draft.version, input.version);
+      const rows = await context.tx.manuscriptFile.findMany({
+        where: { workspaceId: id, deletedAt: null, kind: "TEXT", path: { in: input.patches.map(patch => patch.path) } },
+      });
+      if (rows.length !== input.patches.length) throw AppError.conflict("Source files changed. Preview again.");
+      const updates = [];
+      for (const { path, edits } of input.patches) {
+        const row = rows.find(file => file.path === path);
+        if (!row || !/\.tex$/i.test(path)) throw AppError.badRequest("Choose a LaTeX source file");
+        const doc = sourceDocument(row.crdtState);
+        try {
+          const text = doc.getText("source");
+          const vector = Y.encodeStateVector(doc);
+          let boundary = text.length;
+          for (const { from, to, insert } of [...edits].reverse()) {
+            if (from > to || to > boundary) throw AppError.badRequest("Invalid LaTeX edit range");
+            if (to > from) text.delete(from, to - from);
+            if (insert) text.insert(from, insert);
+            boundary = from;
+          }
+          const update = Buffer.from(Y.encodeStateAsUpdate(doc, vector));
+          const result = await persistSourceUpdate(context, row, update, { clientSessionId: crypto.randomUUID(), clientSequence: 1 });
+          updates.push({ fileId: row.id, update: update.toString("base64"), sequence: result.sequence, fileVersion: result.fileVersion });
+        } finally { doc.destroy(); }
+      }
+      return updates;
+    });
+    // Publish only after every file has committed.
+    for (const change of changes) manuscriptEvents.emit("source", { projectId, manuscriptId: id, ...change });
+    notifyChange(projectId, id);
+    return { updatedFiles: changes.length };
+  },
   async applyAttributionLatex(
     projectId: string,
     actorId: string,
@@ -1293,57 +1385,14 @@ export const manuscriptService = {
     return withWorkspace(projectId, actorId, { write: true }, async context => { await manuscript(context, id, true); return run(context); });
   },
   async publish(projectId: string, actorId: string, id: string, snapshotId: string, authorIds: string[]) {
-    let uploadedPdfUri: string | undefined;
-    return withWorkspace(projectId, actorId, { write: true, accounts: authorIds }, async context => {
-      const resolvedProjectId = context.project.id, resolvedActorId = context.actorId;
-      await manuscript(context, id, true);
-      const snapshot = await context.tx.manuscriptSnapshot.findFirst({ where: { id: snapshotId, workspaceId: id, projectId: resolvedProjectId } });
-      if (!snapshot) throw AppError.notFound("Snapshot not found");
-      const prior = await context.tx.submissionRevision.findFirst({ where: { manuscriptSnapshotId: snapshotId } });
-      if (prior) {
-        const authors = await context.tx.submissionAuthor.findMany({ where: { submissionId: prior.submissionId }, orderBy: { position: "asc" }, select: { userId: true } });
-        if (JSON.stringify(authors.map(a => a.userId)) !== JSON.stringify(authorIds)) throw AppError.conflict("This version is already sealed with a different declared author list");
-        return { submissionId: prior.submissionId, revisionId: prior.id };
-      }
-      const { checkId, eligibleAuthorIds } = await assertVerifiedAttributionForPublish(context.tx, resolvedProjectId, id, snapshotId, authorIds);
-      const integrityReport = await assertIntegrityForSubmission(context, id, snapshotId);
-      const manifest = snapshot.manifest as unknown as ManuscriptManifest;
-      const content = manifest.files.filter(f => f.kind === "TEXT").map(f => `=== ${f.path} ===\n${f.text}`).join("\n\n");
-      const compiled =
-        typeof context.tx.manuscriptCompilation?.findFirst === "function"
-          ? await context.tx.manuscriptCompilation.findFirst({
-              where: { snapshotId, status: "SUCCESS", pdfData: { not: null } },
-              orderBy: { createdAt: "desc" },
-              select: { pdfData: true },
-            })
-          : null;
-      let storedPdf: { uri: string; fileName: string; sizeBytes: number; checksum: string } | null = null;
-      if (compiled?.pdfData) {
-        const pdfBuffer = Buffer.from(compiled.pdfData);
-        const safeName = `${manifest.title.replace(/[^a-zA-Z0-9._-]+/g, "-").slice(0, 60) || "manuscript"}-v${snapshot.sourceVersion}.pdf`;
-        const saved = await pdfStorageService.savePdf(pdfBuffer, safeName);
-        uploadedPdfUri = saved.uri;
-        storedPdf = { uri: saved.uri, fileName: safeName, sizeBytes: pdfBuffer.length, checksum: hashBytes(pdfBuffer) };
-      }
-      const submission = await context.tx.submission.create({ data: { projectId: resolvedProjectId, createdById: resolvedActorId, title: `${manifest.title.slice(0, 135)} (${snapshot.label})`, submissionType: manifest.documentType, status: "submitted" } });
-      const revision = await context.tx.submissionRevision.create({ data: { submissionId: submission.id, revisionNumber: 1, uploadedById: resolvedActorId, contentSnapshot: storedPdf ? null : content, contentType: storedPdf ? "PDF" : "LATEX", ...(storedPdf ? { storageUri: storedPdf.uri, originalFileName: storedPdf.fileName } : {}), checksumSha256: storedPdf?.checksum ?? hashBytes(content), sizeBytes: storedPdf?.sizeBytes ?? Buffer.byteLength(content), manuscriptSnapshotId: snapshotId, attributionCheckId: checkId, integrityReportId: integrityReport.id } });
-      await context.tx.submission.update({ where: { id: submission.id }, data: { currentRevisionId: revision.id } });
-      if (!authorIds.length || new Set(authorIds).size !== authorIds.length || authorIds.some(userId => !eligibleAuthorIds.has(userId))) throw AppError.badRequest("Choose declared authors from the project team or eligible contributors");
-      for (const userId of authorIds) await assertActiveProjectAccount(context.tx, userId);
-      await context.tx.submissionAuthor.createMany({ data: authorIds.map((userId, position) => ({ submissionId: submission.id, userId, position })) });
-      await workspaceEvent(context, "MANUSCRIPT_VERSION_SUBMITTED", "MANUSCRIPT", id, { snapshotId, revisionId: revision.id, attributionCheckId: checkId, attribution: "SUBMISSION_ACTOR_ONLY" }, `manuscript:publish:${snapshotId}`);
-      await researchLedgerService.record({ tx: context.tx, projectId: resolvedProjectId, actorId: resolvedActorId, eventType: "MANUSCRIPT_SUBMISSION_SNAPSHOT_CREATED", resourceKind: "SUBMISSION_REVISION", resourceId: revision.id, currentVersionRef: "1", checksumSha256: revision.checksumSha256 ?? null, visibility: "PROJECT_TEAM", retentionClass: "ATTRIBUTION_RECORD", metadata: { manuscriptId: id, snapshotId, attributionCheckId: checkId, submissionId: submission.id, authorIds } });
-      return { submissionId: submission.id, revisionId: revision.id };
-    }).catch(async error => {
-      if (uploadedPdfUri) await pdfStorageService.deletePdf(uploadedPdfUri).catch(() => undefined);
-      throw error;
-    });
+    return withWorkspace(projectId, actorId, { write: true, accounts: authorIds }, context => sealManuscriptTx(context, id, snapshotId, authorIds));
   },
   async compile(projectId: string, actorId: string, id: string, snapshotId: string, requestedEngine?: ManuscriptEngine, requestedRelease?: import("@trend/shared-types").ManuscriptTexLive) {
     // Warm runtime compiler readiness cache BEFORE acquiring the workspace transaction lock.
     await getCompilerAvailability();
     const result = await withWorkspace(projectId, actorId, { write: true }, async context => {
-      const draft = await manuscript(context, id, true);
+      const draft = await manuscript(context, id, "review");
+      if (draft.attributionLockSnapshotId && draft.attributionLockSnapshotId !== snapshotId) throw AppError.conflict("Compile the locked manuscript version.");
       if (!draft.compilerEngine || !draft.compilerRelease) {
         const last = await context.tx.manuscriptCompilation.findFirst({ where: { snapshotId: { in: (await context.tx.manuscriptSnapshot.findMany({ where: { workspaceId: id }, select: { id: true } })).map(s => s.id) } }, orderBy: { createdAt: "desc" } });
         draft.compilerEngine ??= last?.toolchain?.match(/^(pdflatex|xelatex|lualatex)/)?.[1] ?? null; draft.compilerRelease ??= last?.texLiveVersion ?? null;
@@ -1481,7 +1530,11 @@ async function withSnapshot<T>(projectId: string, actorId: string, id: string, s
       // Mentor consent never grants source/ZIP/assets or a whole snapshot.
       // Approved sections are served only by mentor-access, as published text.
       if (!mentorRelationshipId) {
-        const revisions = await tx.submissionRevision.findMany({ where: { manuscriptSnapshotId: snapshotId }, select: { id: true, submissionId: true } });
+        // PDF-only revisions never grant source, ZIP, assets or compiler diagnostics.
+        const revisions = await tx.submissionRevision.findMany({
+          where: { manuscriptSnapshotId: snapshotId, OR: [{ contentType: { not: "PDF" } }, { contentSnapshot: { not: null } }] },
+          select: { id: true, submissionId: true },
+        });
         for (const revision of revisions) {
           const assignments = await readableReviewAssignments(tx, revision.submissionId, actorId);
           if (assignments.some(assignment => !assignment.mentorGuidance && assignment.artifactRevisionId === revision.id)) { reviewer = true; break; }

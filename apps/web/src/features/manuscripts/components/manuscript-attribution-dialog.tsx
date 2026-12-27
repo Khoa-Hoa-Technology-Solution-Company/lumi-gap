@@ -3,18 +3,12 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ShieldCheck,
   ShieldAlert,
-  Users,
   AlertCircle,
-  Info,
   Check,
   CheckCircle2,
   Clock,
   GraduationCap,
   HelpCircle,
-  Mail,
-  Pencil,
-  RotateCcw,
-  Wand2,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -34,12 +28,10 @@ import { cn } from "@/utils/cn";
 import { useI18n } from "@/i18n";
 import { manuscriptsApi } from "../manuscripts.api";
 import type {
-  CreditRole,
-  DetectedScopeContributor,
   ProposedManuscriptAcknowledgement,
   ManuscriptPublicationPolicy,
 } from "@trend/shared-types";
-import { creditRoleMetadata } from "@trend/shared-types";
+import { duplicateContributorNames } from "./attribution-contributors";
 import {
   AttributionAuthorFields,
   AttributionFeedbackResolutionPanel,
@@ -50,14 +42,16 @@ import {
 import { useUnsavedWorkspace } from "@/features/projects/components/workspace-common";
 import { CreditStatement } from "./credit-statement";
 import { AttributionTiming } from "./attribution-timing";
+import { AttributionPdfCheck, ContactWarnings, useSubmissionPdfScan } from "./attribution-pdf-check";
+import { latexContactIssues, pdfContactIssues, validPublicationEmail } from "@trend/shared-types";
+import { validAuthorOrcid } from "../author-contacts";
+import { AttributionTitlePage } from "./attribution-title-page";
 import { AttributionReviewDocument } from "./attribution-review-document";
 import { attributionReadinessItems } from "./attribution-readiness";
 import {
   clearRestoredAttributionDraft,
   evaluateDraftLatexSync,
   extractAcknowledgementExcerptForPerson,
-  peekRestoredAttributionDraft,
-  savePendingAttributionLatex,
 } from "../attribution-latex-insert";
 import { Link, useNavigate } from "react-router-dom";
 import { SubmitReviewDialog } from "@/features/reviews/components/submit-review-dialog";
@@ -66,6 +60,13 @@ import type {
 } from "@trend/shared-types";
 
 interface Props {
+  editorReview?: {
+    draft: import("@trend/shared-types").ManuscriptAttributionDraft;
+    revision: number;
+    onEdit: () => void;
+    onSync?: () => void;
+    onSent: () => void;
+  };
   projectId: string;
   manuscriptId: string;
   snapshotId: string;
@@ -164,6 +165,7 @@ function ChecklistStep({
 }
 
 export function ManuscriptAttributionDialog({
+  editorReview,
   projectId,
   manuscriptId,
   snapshotId,
@@ -230,128 +232,63 @@ export function ManuscriptAttributionDialog({
     !check?.hasSucceededCompilation &&
     (latestCompilationStatus === "FAILED" || latestCompilationStatus === "TIMED_OUT");
 
-  // Local draft state for editing declaration
-  const [proposedAuthors, setProposedAuthors] = useState<
-    SaveManuscriptAttributionInput["proposedAuthors"]
-  >([]);
-  const [omittedContributors, setOmittedContributors] = useState<
-    Array<{ userId: string; justification: string }>
-  >([]);
+  // Only the editor supplies a working copy. All other entry points show the recorded round.
+  const workingCopy = editorReview?.draft;
+  const proposedAuthors: SaveManuscriptAttributionInput["proposedAuthors"] = workingCopy?.proposedAuthors ?? check?.proposedAuthors ?? [];
+  const omittedContributors = workingCopy?.omittedContributors ?? check?.omittedContributors ?? [];
+  const acks = workingCopy?.acknowledgements ?? check?.acknowledgements ?? [];
+  const policy = workingCopy?.publicationPolicy ?? check?.publicationPolicy ??
+    { name: "Team publication policy", version: "1", requireAcknowledgementPermission: true };
   const actionLock = useRef(false);
-  const [dirty, setDirty] = useState(false);
-  const [editingAmendment, setEditingAmendment] = useState(false);
+  const [lockAction, setLockAction] = useState<"send" | "reopen" | null>(null);
   const [amendmentModalOpen, setAmendmentModalOpen] = useState(false);
   const [amendmentDraftReason, setAmendmentDraftReason] = useState("");
-  const [acks, setAcks] = useState<ProposedManuscriptAcknowledgement[]>([]);
-  const [policy, setPolicy] = useState<ManuscriptPublicationPolicy>({ name: "Team publication policy", version: "1", requireAcknowledgementPermission: true });
   const [decisionNote, setDecisionNote] = useState("");
   const [decisionIntent, setDecisionIntent] = useState<"CLARIFY" | "DISPUTE" | null>(null);
-  const [restoredFromLatexNotice, setRestoredFromLatexNotice] = useState<{
-    insertedAuthors: boolean;
-    insertedAcknowledgements: boolean;
-  } | null>(null);
-  const [inheritedNotice, setInheritedNotice] = useState<{
-    sourceVersion: number | null;
-  } | null>(null);
-  useUnsavedWorkspace(inline && (dirty || Boolean(decisionNote.trim())));
+  useUnsavedWorkspace(inline && Boolean(decisionNote.trim()));
   useEffect(() => {
-    setDirty(false);
-    setEditingAmendment(false);
     setAmendmentModalOpen(false);
     setAmendmentDraftReason("");
-    setRestoredFromLatexNotice(null);
-    setInheritedNotice(null);
     setDecisionIntent(null);
+    setLockAction(null);
   }, [snapshotId]);
 
-  useEffect(() => {
-    if (check && !dirty) {
-      const restored = peekRestoredAttributionDraft(projectId, manuscriptId, snapshotId);
-      if (restored) {
-        setAcks(restored.draft.acknowledgements);
-        setPolicy(restored.draft.publicationPolicy);
-        setProposedAuthors(restored.draft.proposedAuthors);
-        setOmittedContributors(restored.draft.omittedContributors);
-        setDirty(true);
-        if (check.checkId && check.version > 0) {
-          setEditingAmendment(true);
-        }
-        if (restored.insertedAuthors || restored.insertedAcknowledgements) {
-          setRestoredFromLatexNotice({
-            insertedAuthors: restored.insertedAuthors,
-            insertedAcknowledgements: restored.insertedAcknowledgements,
-          });
-        }
-        return;
-      }
-      if (!check.checkId && check.viewerCanManage && check.inheritedDraft) {
-        const prior = check.inheritedDraft;
-        setAcks(prior.acknowledgements);
-        setPolicy(
-          prior.publicationPolicy ??
-            check.publicationPolicy ?? { name: "Team publication policy", version: "1", requireAcknowledgementPermission: true },
-        );
-        setProposedAuthors(
-          prior.proposedAuthors.map((a, idx) => ({
-            displayName: a.displayName || a.name,
-            email: a.email,
-            affiliation: a.affiliation,
-            orcid: a.orcid,
-            corresponding: a.corresponding,
-            userId: a.userId,
-            order: a.order || idx + 1,
-            creditRoles: [...a.creditRoles],
-            rationale: a.rationale || "",
-          })),
-        );
-        setOmittedContributors(
-          prior.omittedContributors.map((o) => ({
-            userId: o.userId,
-            justification: o.justification || "",
-          })),
-        );
-        setDirty(true);
-        setInheritedNotice({ sourceVersion: prior.sourceVersion });
-        return;
-      }
-      setAcks(check.acknowledgements);
-      setPolicy(check.publicationPolicy ?? { name: "Team publication policy", version: "1", requireAcknowledgementPermission: true });
-      setProposedAuthors(
-        check.proposedAuthors.map((a, idx) => ({
-          displayName: a.displayName,
-          email: a.email,
-          affiliation: a.affiliation,
-          orcid: a.orcid,
-          corresponding: a.corresponding,
-          userId: a.userId,
-          order: a.order || idx + 1,
-          creditRoles: [...a.creditRoles],
-          rationale: a.rationale || "",
-        })),
-      );
-      setOmittedContributors(
-        check.omittedContributors.map((o) => ({
-          userId: o.userId,
-          justification: o.justification || "",
-        })),
-      );
-    }
-  }, [check, dirty, projectId, manuscriptId, snapshotId]);
+  const refreshLock = () => {
+    void queryClient.invalidateQueries({ queryKey: ["mentor-workspace"] });
+    void queryClient.invalidateQueries({ queryKey: ["manuscript-integrity"] });
+    void queryClient.invalidateQueries({ queryKey: ["integrity-snapshots"] });
+    void queryClient.invalidateQueries({ queryKey: ["manuscript-attribution-check", projectId, manuscriptId] });
+    void queryClient.invalidateQueries({ predicate: ({ queryKey: key }) =>
+      (key[0] === "manuscript" || key[0] === "manuscripts") && key[2] === projectId && (!key[3] || key[3] === manuscriptId) });
+  };
+  const reopenMutation = useMutation({
+    mutationFn: (id: string) => manuscriptsApi.reopenAttribution(projectId, manuscriptId, id),
+    onSuccess: () => {
+      setLockAction(null);
+
+      navigate(`/projects/${encodeURIComponent(projectId)}/manuscripts/${encodeURIComponent(manuscriptId)}?authors=1`);
+      refreshLock();
+      toast.success(isVi ? "Đã mở lại bản thảo để chỉnh sửa." : "Manuscript reopened for editing.");
+    },
+    onError: (error: unknown) => {
+      toast.error(extractAttributionError(error, isVi ? "Chưa thể mở lại bản thảo." : "Could not reopen the manuscript."));
+    },
+  });
 
   const saveMutation = useMutation({
     mutationFn: (input: SaveManuscriptAttributionInput) =>
       manuscriptsApi.saveAttributionCheck(projectId, manuscriptId, snapshotId, input),
     onSuccess: (updated) => {
       clearRestoredAttributionDraft(projectId, manuscriptId);
-      setDirty(false);
-      setEditingAmendment(false);
+      editorReview?.onSent();
+
       setAmendmentModalOpen(false);
       setAmendmentDraftReason("");
-      setRestoredFromLatexNotice(null);
-      setInheritedNotice(null);
+
+      setLockAction(null);
       queryClient.setQueryData(queryKey, updated);
-      void queryClient.invalidateQueries({ queryKey: ["manuscript-integrity"] });
-      toast.success(t("Attribution declaration saved."));
+      refreshLock();
+      toast.success(isVi ? "Đã khóa bản thảo và lưu khai báo tác giả." : "Manuscript locked and authorship declaration saved.");
     },
     onError: (err: unknown) => {
       const apiMsg = (err as { response?: { data?: { error?: { message?: string } } }; message?: string })?.response?.data?.error?.message;
@@ -360,61 +297,17 @@ export function ManuscriptAttributionDialog({
   });
 
   const viewerAuthorEntry = check?.proposedAuthors.find(a => a.userId === check.viewerId);
+  const decisionSection = useRef<HTMLElement>(null);
   useEffect(() => {
     setShareOwnOrcid(Boolean(viewerAuthorEntry?.orcidSharingConsent));
   }, [viewerAuthorEntry?.orcidSharingConsent, snapshotId]);
-
-  const openLatexToInsertAttribution = () => {
-    const authorsForLatex = proposedAuthors
-      .map(a => {
-        const candidate = allKnownCandidates.find(c => c.userId === a.userId);
-        const name = a.displayName?.trim() || candidate?.name || "";
-        return {
-          name,
-          email: a.email?.trim() || candidate?.email || undefined,
-          affiliation: a.affiliation?.trim() || candidate?.affiliation || undefined,
-          orcid: a.orcid?.trim() || undefined,
-          corresponding: Boolean(a.corresponding),
-        };
-      })
-      .filter(a => a.name.length > 0);
-    const authorNames = authorsForLatex.map(a => a.name);
-    const validAcks = acks
-      .map(a => ({ name: a.name.trim(), contributionSummary: a.contributionSummary.trim() }))
-      .filter(a => a.name.length > 0);
-    if (authorNames.length === 0 && validAcks.length === 0) {
-      toast.info(
-        isVi
-          ? "Hãy chọn ít nhất 1 tác giả hoặc người được ghi lời cảm ơn trước khi mở LaTeX."
-          : "Select at least one author or acknowledged contributor before opening LaTeX.",
-      );
-      return;
-    }
-    clearRestoredAttributionDraft(projectId, manuscriptId);
-    savePendingAttributionLatex({
-      projectId,
-      manuscriptId,
-      sourceSnapshotId: snapshotId,
-      authorNames,
-      authors: authorsForLatex,
-      acknowledgements: validAcks,
-      draft: {
-        proposedAuthors,
-        acknowledgements: acks,
-        omittedContributors,
-        publicationPolicy: policy,
-      },
-      createdAt: Date.now(),
-    });
-    setDirty(false);
-    navigate(`/projects/${encodeURIComponent(projectId)}/manuscripts/${encodeURIComponent(manuscriptId)}?insertAttribution=1`);
-  };
 
   const decideMutation = useMutation({
     mutationFn: (data: { decision: "CONFIRM" | "CLARIFY" | "DISPUTE"; note?: string; orcidSharingConsent?: boolean }) =>
       manuscriptsApi.decideAttributionCheck(projectId, manuscriptId, check!.checkId!, { ...data, expectedVersion: check!.version, expectedDecisionId: check!.decisions.filter(d => d.userId === check!.viewerId).at(-1)?.id ?? null }),
     onSuccess: (updated) => {
       queryClient.setQueryData(queryKey, updated);
+      void queryClient.invalidateQueries({ queryKey: ["mentor-workspace"] });
       void queryClient.invalidateQueries({ queryKey: ["manuscript-integrity"] });
       toast.success(t("Decision recorded."));
       setDecisionNote("");
@@ -460,28 +353,6 @@ export function ManuscriptAttributionDialog({
     },
   });
 
-  const buildPrefillFromDetected = (detected?: DetectedScopeContributor) => {
-    if (!detected) return { creditRoles: [] as CreditRole[], summary: "" };
-    const roles = new Set<CreditRole>(detected.creditRoles ?? []);
-    if (roles.size === 0) {
-      const hasWriting = detected.sources.some(s =>
-        ["Manuscript workspace creator", "Manuscript file contributor", "LaTeX source revision", "Retained manuscript writing"].includes(s),
-      );
-      const hasReviewEdit = detected.sources.some(s =>
-        ["Accepted manuscript suggestion", "Submitted review of a manuscript version"].includes(s),
-      );
-      if (hasWriting) roles.add("WRITING_ORIGINAL_DRAFT");
-      if (hasReviewEdit) roles.add("WRITING_REVIEW_EDITING");
-      if (detected.membershipStatus === "ADVISOR") roles.add("SUPERVISION");
-    }
-    // Keep free-text contribution rationale / acknowledgment summary blank so authors
-    // write natural human prose instead of leaking internal system tags into the paper.
-    return {
-      creditRoles: [...roles],
-      summary: "",
-    };
-  };
-
   const allKnownCandidates = [
     ...(check?.detectedContributors ?? []),
     ...(check?.eligibleProjectParticipants ?? []),
@@ -503,7 +374,7 @@ export function ManuscriptAttributionDialog({
       ...peopleById[a.userId],
       name: a.displayName || a.name || peopleById[a.userId]?.name,
       avatarUrl: a.avatarUrl ?? peopleById[a.userId]?.avatarUrl,
-      email: a.accountEmail ?? a.email ?? peopleById[a.userId]?.email,
+      email: a.accountEmail ?? peopleById[a.userId]?.email ?? a.email,
       affiliation: a.affiliation ?? peopleById[a.userId]?.affiliation,
       decision: a.decision ?? peopleById[a.userId]?.decision,
       decisionNote: a.decisionNote ?? peopleById[a.userId]?.decisionNote,
@@ -552,78 +423,13 @@ export function ManuscriptAttributionDialog({
     };
   }
 
-  const duplicateNames = (() => {
-    const byName = new Map<string, Set<string>>();
-    for (const [uid, meta] of Object.entries(peopleById)) {
-      const key = (meta.name ?? "").trim().toLocaleLowerCase("vi-VN");
-      if (!key) continue;
-      if (!byName.has(key)) byName.set(key, new Set());
-      byName.get(key)!.add(uid);
-    }
-    return new Set([...byName.entries()].filter(([, ids]) => ids.size > 1).map(([k]) => k));
-  })();
-
+  const duplicateNames = duplicateContributorNames(peopleById);
   const isDuplicateName = (raw?: string | null) =>
     Boolean(raw && duplicateNames.has(raw.trim().toLocaleLowerCase("vi-VN")));
 
-  const setContributorAsAuthor = (userId: string) => {
-    setDirty(true);
-    setAcks(prev => prev.filter(a => a.userId !== userId));
-    setOmittedContributors((prev) => prev.filter((o) => o.userId !== userId));
-    setProposedAuthors((prev) => {
-      if (prev.some((a) => a.userId === userId)) return prev;
-      const detected = allKnownCandidates.find(c => c.userId === userId);
-      const prefill = buildPrefillFromDetected(detected);
-      if (prefill.creditRoles.length > 0 || prefill.summary) {
-        toast.info(
-          isVi
-            ? "Đã tự động điền đóng góp hiện có từ dự án. Hãy rà soát và bổ sung thêm vai trò CRediT còn thiếu."
-            : "Pre-filled recorded contributions from the project. Review and add any missing CRediT roles.",
-        );
-      }
-      return [
-        ...prev,
-        {
-          userId,
-          order: prev.length + 1,
-          creditRoles: prefill.creditRoles,
-          displayName: detected?.name,
-          ...(detected?.email ? { email: detected.email } : {}),
-          ...(detected?.affiliation ? { affiliation: detected.affiliation } : {}),
-          corresponding: prev.length === 0,
-          rationale: prefill.summary,
-        },
-      ];
-    });
-  };
-
-  const setContributorAsAcknowledged = (c: DetectedScopeContributor) => {
-    setDirty(true);
-    setProposedAuthors((values) =>
-      values.filter((author) => author.userId !== c.userId).map((author, index) => ({ ...author, order: index + 1 })),
-    );
-    setOmittedContributors((values) => values.filter((person) => person.userId !== c.userId));
-    const prefill = buildPrefillFromDetected(c);
-    setAcks((values) =>
-      values.some((person) => person.userId === c.userId)
-        ? values
-        : [...values, { userId: c.userId, name: c.name, contributionSummary: prefill.summary, creditRoles: prefill.creditRoles }],
-    );
-  };
-
-  const setContributorAsOmitted = (userId: string) => {
-    setDirty(true);
-    setAcks(prev => prev.filter(a => a.userId !== userId));
-    setProposedAuthors((prev) => prev.filter((a) => a.userId !== userId).map((a, i) => ({ ...a, order: i + 1 })));
-    setOmittedContributors((prev) => {
-      if (prev.some((o) => o.userId === userId)) return prev;
-      return [...prev, { userId, justification: "" }];
-    });
-  };
-
   const effectiveCanWrite = (canWrite || Boolean(check?.viewerCanManage)) && !effectiveReadOnly;
   const hasSavedDeclaration = Boolean(check?.checkId && check.version > 0);
-  const isEditing = Boolean(effectiveCanWrite && check?.viewerCanManage && (!hasSavedDeclaration || editingAmendment));
+  const isEditing = Boolean(editorReview && effectiveCanWrite && check?.viewerCanManage && !check.attributionLockSnapshotId);
 
   // Pre-save checklist: the declaration can only be saved once every detected
   // contributor is classified, author details are complete, and the LaTeX source
@@ -632,7 +438,18 @@ export function ManuscriptAttributionDialog({
     a => a.displayName?.trim() || allKnownCandidates.find(c => c.userId === a.userId)?.name || "",
   );
   const draftAckNames = acks.map(a => a.name.trim()).filter(Boolean);
-  const latexSync = evaluateDraftLatexSync(check?.latexAttribution, draftAuthorNames, draftAckNames);
+  const anonymous = (isEditing ? policy : check?.publicationPolicy)?.doubleBlind ?? check?.latexAttribution?.doubleBlind ?? false;
+  const latexSync = evaluateDraftLatexSync(check?.latexAttribution, draftAuthorNames, draftAckNames, anonymous);
+  const scan = useSubmissionPdfScan({ projectId, manuscriptId, snapshotId, viewerId: check?.viewerId },
+    isEditing && !!check?.hasSucceededCompilation);
+  const sourceIssues = isEditing && !anonymous
+    ? latexContactIssues(proposedAuthors, check?.latexAttribution?.authorEntries ?? []) : [];
+  const pdfIssues = isEditing && !anonymous && scan.firstPage ? pdfContactIssues(scan.firstPage, proposedAuthors) : [];
+  const distinctSourceIssues = sourceIssues.filter(issue => !pdfIssues.some(p => p.field === issue.field && p.actual === issue.actual));
+  const pdfCheck = <AttributionPdfCheck key={snapshotId} projectId={projectId} manuscriptId={manuscriptId}
+    declared={proposedAuthors} onSync={editorReview?.onSync}
+    snapshotId={snapshotId} viewerId={check?.viewerId} anonymous={anonymous} authors={draftAuthorNames}
+    acknowledged={draftAckNames} affiliations={proposedAuthors.map(a => a.affiliation?.trim() ?? "").filter(Boolean)} />;
   const unclassifiedContributors = (check?.detectedContributors ?? []).filter(
     c =>
       !proposedAuthors.some(a => a.userId === c.userId) &&
@@ -654,10 +471,10 @@ export function ManuscriptAttributionDialog({
     a => !a.displayName?.trim() || !a.email?.trim() || !a.affiliation?.trim(),
   );
   const authorsInvalidEmail = proposedAuthors.filter(
-    a => a.email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a.email.trim()),
+    a => a.email?.trim() && !validPublicationEmail(a.email),
   );
   const authorsInvalidOrcid = proposedAuthors.filter(
-    a => a.orcid?.trim() && !/^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/.test(a.orcid.trim()),
+    a => a.orcid?.trim() && !validAuthorOrcid(a.orcid),
   );
   const correspondingCount = proposedAuthors.filter(a => a.corresponding).length;
   const acksMissingName = acks.filter(a => !a.name.trim());
@@ -672,7 +489,7 @@ export function ManuscriptAttributionDialog({
   const externalAcksMissingPermission = policy.requireAcknowledgementPermission
     ? acks.filter(a => !a.userId && a.name.trim() && !a.permissionNote?.trim())
     : [];
-  const stepCompiledPdfOk = Boolean(check?.hasSucceededCompilation);
+  const stepCompiledPdfOk = Boolean(check?.hasSucceededCompilation) && !scan.loading && !pdfIssues.length;
   const stepContributorsOk = unclassifiedContributors.length === 0 && omittedMissingReason.length === 0;
   const stepDetailsOk =
     proposedAuthors.length > 0 &&
@@ -684,47 +501,11 @@ export function ManuscriptAttributionDialog({
     acksMissingName.length === 0 &&
     acksMissingSummary.length === 0 &&
     externalAcksMissingPermission.length === 0;
-  const stepLatexOk = latexSync.authorsInSync && latexSync.acknowledgementsInSync;
+  const stepLatexOk = latexSync.authorsInSync && latexSync.acknowledgementsInSync && !sourceIssues.some(issue => issue.blocking);
   const canSaveDraft = stepCompiledPdfOk && stepContributorsOk && stepDetailsOk && stepLatexOk;
 
-  const autofillAuthorContacts = () => {
-    setDirty(true);
-    let filledCount = 0;
-    setProposedAuthors(prev =>
-      prev.map((a, idx) => {
-        const detected = allKnownCandidates.find(c => c.userId === a.userId);
-        const nextEmail = a.email?.trim() || detected?.email;
-        const nextAff = a.affiliation?.trim() || detected?.affiliation;
-        const nextCorr = prev.some(x => x.corresponding) ? a.corresponding : idx === 0;
-        if (nextEmail !== a.email || nextAff !== a.affiliation || nextCorr !== a.corresponding) {
-          filledCount++;
-        }
-        return {
-          ...a,
-          ...(nextEmail ? { email: nextEmail } : {}),
-          ...(nextAff ? { affiliation: nextAff } : {}),
-          corresponding: nextCorr,
-        };
-      }),
-    );
-    toast.info(
-      filledCount > 0
-        ? (isVi ? "Đã tự điền Email / Đơn vị từ hồ sơ tài khoản. Hãy kiểm tra rồi lưu." : "Filled Email / Affiliation from account profiles. Review and save.")
-        : (isVi ? "Hồ sơ tài khoản chưa có sẵn Đơn vị — vui lòng nhập thủ công vào ô Đơn vị của tác giả." : "Account profiles have no saved affiliation yet — please enter affiliation manually."),
-    );
-  };
-
-  const resetDraftToSaved = () => {
-    clearRestoredAttributionDraft(projectId, manuscriptId);
-    setDirty(false);
-    setEditingAmendment(false);
-    setAmendmentModalOpen(false);
-    setAmendmentDraftReason("");
-    setRestoredFromLatexNotice(null);
-  };
-
   const submitDeclaration = (amendmentReason?: string) => {
-    if (actionLock.current) return;
+    if (!editorReview || !isEditing || !canSaveDraft || actionLock.current) return;
     actionLock.current = true;
     const cleanAuthors: SaveManuscriptAttributionInput["proposedAuthors"] = proposedAuthors.map((a, idx) => ({
       userId: a.userId,
@@ -756,10 +537,11 @@ export function ManuscriptAttributionDialog({
       version: policy.version.trim() || "1",
       requireAcknowledgementPermission: policy.requireAcknowledgementPermission,
       ...(policy.guidanceUrl?.trim() ? { guidanceUrl: policy.guidanceUrl.trim() } : {}),
-      ...(typeof policy.doubleBlind === "boolean" ? { doubleBlind: policy.doubleBlind } : {}),
+      ...(anonymous || policy.doubleBlind !== undefined ? { doubleBlind: anonymous } : {}),
     };
     saveMutation.mutate({
       expectedVersion: check!.version,
+      expectedDraftRevision: editorReview.revision,
       ...(amendmentReason ? { amendmentReason: amendmentReason.trim() } : {}),
       publicationPolicy: cleanPolicy,
       proposedAuthors: cleanAuthors,
@@ -818,11 +600,11 @@ export function ManuscriptAttributionDialog({
       setAmendmentModalOpen(true);
       return;
     }
-    submitDeclaration();
+    setLockAction("send");
   };
 
   const ready = Boolean(check?.canRequestIndependentReview && check.readyForInternalSubmission && check.checkId && !check.sealed && canWrite);
-  if (requestOpen && ready && check?.checkId && !dirty) {
+  if (requestOpen && ready && check?.checkId && !editorReview) {
     return <SubmitReviewDialog
       manuscript={{
         projectId: check.projectId, manuscriptId, snapshotId, checkId: check.checkId,
@@ -847,6 +629,11 @@ export function ManuscriptAttributionDialog({
   const formattedSnapshotLabel = formatSnapshotLabel(snapshotLabel || check?.snapshotLabel || "", language);
 
   const latestDecisionMap = new Map((check?.decisions ?? []).map(d => [d.userId, d]));
+  const viewerOmission = !editorReview && hasSavedDeclaration && check?.viewerId
+    ? omittedContributors.find(person => person.userId === check.viewerId)
+    : undefined;
+  const omissionDecision = viewerOmission && latestDecisionMap.get(viewerOmission.userId);
+  const omissionAccepted = omissionDecision?.decision === "CONFIRM";
   const openFeedbackDecisions = [...latestDecisionMap.values()].filter(
     d => (d.decision === "CLARIFY" || d.decision === "DISPUTE"),
   );
@@ -875,6 +662,7 @@ export function ManuscriptAttributionDialog({
     return hasStructuralIssue ? attributionReadinessItems(check, t) : [];
   })();
 
+  const editorPath = "/projects/" + encodeURIComponent(projectId) + "/manuscripts/" + encodeURIComponent(manuscriptId) + "?authors=1";
   const body = query.isLoading ? (
     <div className="space-y-4 py-6">
       <Skeleton className="h-10 w-full" />
@@ -884,8 +672,102 @@ export function ManuscriptAttributionDialog({
     <div className="p-4 text-center text-muted-foreground">
       {t("Could not load attribution check details.")}
     </div>
+  ) : editorReview && (!check.viewerCanManage || check.attributionLockSnapshotId || effectiveReadOnly) ? (
+    <div role="alert" className="space-y-3 text-sm">
+      <p>{isVi ? "Bản thảo hoặc quyền chỉnh sửa đã thay đổi. Hãy kiểm tra lại phiên bản mới nhất trước khi gửi." : "The manuscript or your editing access changed. Review the latest version before sending."}</p>
+      <Button onClick={onClose}>{isVi ? "Quay lại bản thảo" : "Back to manuscript"}</Button>
+    </div>
+  ) : !editorReview && !hasSavedDeclaration && !check.viewerCanDecide ? (
+    <div className="space-y-3 text-sm">
+      <p className="font-medium">{isVi ? "Phiên bản này chưa được gửi xác nhận." : "This version has not been sent for confirmation."}</p>
+      {!effectiveReadOnly && check.viewerCanManage && !check.attributionLockSnapshotId ? <>
+        <p className="text-muted-foreground">{isVi ? "Khai báo tác giả, kiểm tra PDF và gửi từ trình soạn thảo. Phản hồi của nhóm sẽ hiện ở đây." : "Declare authors, review the PDF and send from the editor. Team responses will appear here."}</p>
+        <Button size="sm" asChild><Link to={editorPath}>{isVi ? "Mở bản khai trong trình soạn thảo" : "Open authorship draft in editor"}</Link></Button>
+      </> : <p className="text-muted-foreground">{isVi ? "Khi trưởng nhóm gửi bản khai, bạn có thể xem và phản hồi tại đây." : "Once the owner sends the declaration, you can review and respond here."}</p>}
+    </div>
   ) : (
     <div className="space-y-5">
+      {viewerOmission && (
+        <aside aria-label={isVi ? "Tư cách tác giả của bạn" : "Your authorship status"}
+          className="flex items-start gap-2.5 rounded-lg border border-warning/40 bg-warning/10 px-3.5 py-3 text-sm text-foreground">
+          <AlertCircle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
+          <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+            <p className="font-semibold">
+              {isVi ? "Bạn không có tên trong danh sách tác giả của phiên bản này." : "You are not listed as an author on this version."}
+            </p>
+            {viewerOmission.justification.trim() && (
+              <p className="leading-relaxed">
+                <span className="font-medium">{isVi ? "Lý do nhóm đưa ra" : "The team’s reason"}</span>
+                {" · "}{viewerOmission.justification.trim()}
+              </p>
+            )}
+            {omissionAccepted ? (
+              <p className="text-xs">{isVi ? "Bạn đã đồng ý không ghi tên mình là tác giả." : "You agreed not to be listed as an author."}</p>
+            ) : !effectiveReadOnly && !check.sealed && check.viewerCanDecide && !check.viewerCanManage && (
+              <button type="button" className="py-1 text-sm font-medium text-primary underline underline-offset-4"
+                onClick={() => {
+                  decisionSection.current?.focus({ preventScroll: true });
+                  decisionSection.current?.scrollIntoView({ block: "start" });
+                }}>
+                {omissionDecision && !omissionDecision.carriedForward
+                  ? (isVi ? "Xem phản hồi của bạn" : "View your response")
+                  : (isVi ? "Xem và phản hồi" : "Review and respond")}
+              </button>
+            )}
+          </div>
+        </aside>
+      )}
+      {check.attributionLockSnapshotId === snapshotId && !effectiveReadOnly && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+          <div className="min-w-0 flex-1 basis-56" role="status">
+            <p className="text-sm font-medium text-foreground">
+              {isVi ? `Đã khóa bản thảo v${check.sourceVersion}` : `Manuscript v${check.sourceVersion} locked`}
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {check.sealed
+                ? (isVi ? "Bản đã nộp được giữ nguyên." : "The submitted version is preserved.")
+                : check.readyForInternalSubmission
+                  ? (isVi ? "Đã hoàn tất xác nhận tác giả cho phiên bản này." : "Authorship confirmed for this version.")
+                  : (isVi ? "Bạn vẫn có thể xem bản thảo và phản hồi khai báo tác giả." : "You can still review the manuscript and respond to the declaration.")}
+            </p>
+          </div>
+          {check.viewerCanReopen && (
+            <Button type="button" size="sm" variant="outline" disabled={saveMutation.isPending || reopenMutation.isPending}
+              onClick={() => setLockAction("reopen")}>
+              {isVi ? "Mở lại chỉnh sửa" : "Reopen for editing"}
+            </Button>
+          )}
+        </div>
+      )}
+      <Dialog open={lockAction !== null} onOpenChange={value => { if (!value && !saveMutation.isPending && !reopenMutation.isPending) setLockAction(null); }}>
+        <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto" data-no-i18n>
+          <DialogHeader>
+            <DialogTitle>{lockAction === "reopen"
+              ? (isVi ? "Mở lại bản thảo?" : "Reopen the manuscript?")
+              : (isVi ? "Khóa bản thảo và gửi xác nhận?" : "Lock the manuscript and request confirmation?")}</DialogTitle>
+            <DialogDescription className="leading-6">
+              {lockAction === "reopen"
+                ? check.sealed
+                  ? (isVi ? "Bản đã nộp và các xác nhận cũ được giữ nguyên. Bạn cần gửi phiên bản mới để xác nhận trước khi nộp lại." : "The submitted version and its approvals will be preserved. A new version requires fresh confirmation.")
+                  : (isVi ? "Vòng xác nhận này sẽ kết thúc. Khai báo, lịch sử và các phản đối chưa giải quyết được giữ lại. Bạn cần gửi xác nhận lại trước khi xuất bản chính thức." : "This round will end. The declaration, history and unresolved objections will be retained. Request fresh confirmation before official export.")
+                : (isVi ? `Không ai có thể sửa nội dung bản v${check.sourceVersion ?? sourceVersion} sau khi gửi. Mọi người vẫn có thể xem và phản hồi. Nếu mở lại để sửa, bạn cần gửi xác nhận lại.` : `Editing will be locked for everyone on v${check.sourceVersion ?? sourceVersion}. Participants can still review and respond. Reopening requires a new round of confirmations.`)}
+            </DialogDescription>
+          </DialogHeader>
+          {lockAction === "send" && pdfCheck}
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" disabled={saveMutation.isPending || reopenMutation.isPending} onClick={() => setLockAction(null)}>
+              {isVi ? "Hủy" : "Cancel"}
+            </Button>
+            <Button type="button" disabled={saveMutation.isPending || reopenMutation.isPending || (lockAction === "send" && !canSaveDraft)}
+              onClick={() => {
+                if (lockAction === "send" && canSaveDraft && isEditing) submitDeclaration();
+                if (lockAction === "reopen" && check.viewerCanReopen && check.checkId) reopenMutation.mutate(check.checkId);
+              }}>
+              {lockAction === "reopen" ? (isVi ? "Mở lại" : "Reopen") : (isVi ? "Khóa và gửi" : "Lock and send")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {check.officialSubmissionId && (
         <Button asChild variant="outline" size="sm">
           <Link to={"/submissions/" + encodeURIComponent(check.officialSubmissionId)}>
@@ -930,28 +812,38 @@ export function ManuscriptAttributionDialog({
                       ? "Vui lòng đợi biên dịch hoàn tất để đồng tác giả có thể xem đúng tệp PDF khi xác nhận."
                       : "Wait for compilation to finish so co-authors can inspect the compiled PDF when confirming.")
                   : (isVi
-                      ? "Đồng tác giả cần xem được tệp PDF của đúng phiên bản này khi xác nhận. Hãy mở trình soạn thảo để sửa lỗi LaTeX và biên dịch PDF thành công trước."
+                      ? "Hãy biên dịch thành công phiên bản này để đồng tác giả xem đúng tệp PDF khi xác nhận."
                       : "Co-authors need to see the compiled PDF of this exact version before confirming. Open the editor to fix any LaTeX errors and compile a PDF first.")}
               </p>
             </div>
           </div>
-          {canWrite && !isCompilingPdf && (
+          {canWrite && !isCompilingPdf && (editorReview ? (
+            <Button size="sm" variant="outline" onClick={onClose}>{isVi ? "Quay lại bản thảo" : "Back to manuscript"}</Button>
+          ) : (
             <Button asChild size="sm" variant="outline" className="h-8 shrink-0 bg-background text-xs">
               <Link to={`/projects/${encodeURIComponent(projectId)}/manuscripts/${encodeURIComponent(manuscriptId)}`}>
                 {isVi ? "Mở trình soạn thảo để sửa & biên dịch PDF" : "Open editor to fix & compile PDF"}
               </Link>
             </Button>
-          )}
+          ))}
         </div>
       )}
 
-            {/* Unified Status & Primary Action Header (flat top band, no nested box) */}
-            <div
-              className={cn(
-                "space-y-2.5 border-b border-border/80 pb-4",
-                editingAmendment && "rounded-lg border border-amber-500/35 bg-amber-500/[0.05] p-3.5",
-              )}
-            >
+            {editorReview ? (
+              <section className="space-y-3 border-b border-border pb-4 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <strong>{anonymous ? (isVi ? "Phản biện ẩn danh" : "Anonymous review") : (isVi ? "Có tên tác giả" : "Identified submission")}</strong>
+                  <Button type="button" variant="outline" size="sm" disabled={saveMutation.isPending} onClick={editorReview.onEdit}>
+                    {isVi ? "Chỉnh sửa bản khai" : "Edit declaration"}
+                  </Button>
+                </div>
+                {check.hasSucceededCompilation && pdfCheck}
+                <ContactWarnings issues={distinctSourceIssues} source="LaTeX" onSync={pdfIssues.length ? undefined : editorReview.onSync} />
+                <AttributionTitlePage key={"title-" + snapshotId} vi={isVi} anonymous={anonymous}
+                  authors={proposedAuthors} initialTitle={check.manuscriptTitle} />
+              </section>
+            ) : (
+            <div className="space-y-2.5 border-b border-border/80 pb-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -1003,11 +895,7 @@ export function ManuscriptAttributionDialog({
                     })()}
                   </div>
                   <p className="text-xs leading-relaxed text-muted-foreground">
-                    {editingAmendment
-                      ? (isVi
-                          ? `Đang soạn bản sửa đổi #${check.version + 1} (chưa lưu). Bản #${check.version} vẫn được giữ nguyên nếu bạn hủy.`
-                          : `Drafting amended declaration #${check.version + 1} (unsaved). Declaration #${check.version} remains unchanged if cancelled.`)
-                      : hasSavedDeclaration
+                    {hasSavedDeclaration
                         ? check.status === "VERIFIED"
                           ? (isVi
                               ? `Khai báo #${check.version} đã hoàn tất và mở khóa PDF sạch kèm mã SHA-256.`
@@ -1025,16 +913,14 @@ export function ManuscriptAttributionDialog({
                                   ? `Đã gửi bản khai báo #${check.version} — đang chờ đồng tác giả xem lại ý kiến trước đó và xác nhận.`
                                   : `Declaration #${check.version} has been shared — waiting for the co-author to review and confirm.`)
                               : (isVi
-                                  ? `Đang chờ hoàn tất xác nhận để mở khóa bản PDF sạch — nhóm vẫn có thể chỉnh sửa và tải bản nháp.`
-                                  : `Waiting for confirmations to unlock clean PDF — the team can still edit and download drafts.`)
-                        : (isVi
-                            ? "Phân loại từng người đóng góp và chọn vai trò CRediT để gửi đồng tác giả xác nhận."
-                            : "Classify each contributor and assign CRediT roles to send for co-author confirmation.")}
+                                  ? `Đang chờ hoàn tất xác nhận để mở khóa bản PDF sạch — nhóm vẫn có thể tải bản nháp.`
+                                  : `Waiting for confirmations to unlock clean PDF — the team can still download drafts.`)
+                        : null}
                   </p>
-                  {!editingAmendment && !check.readyForInternalSubmission && check.checkId && (
+                  {!check.readyForInternalSubmission && check.checkId && (
                     <AttributionTiming check={check} />
                   )}
-                  {!editingAmendment && check.version > 1 && check.amendmentReason && (
+                  {check.version > 1 && check.amendmentReason && (
                     <p className="rounded-md border border-border/70 bg-background/80 px-2.5 py-1.5 text-[11.5px] leading-relaxed text-foreground">
                       <span className="font-semibold text-muted-foreground">
                         {isVi ? `Lý do cập nhật bản #${check.version}: ` : `Update note for #${check.version}: `}
@@ -1044,33 +930,16 @@ export function ManuscriptAttributionDialog({
                   )}
                 </div>
 
-                {effectiveCanWrite && check.viewerCanManage && hasSavedDeclaration && !check.sealed && (
-                  editingAmendment ? (
-                    <Button type="button" size="sm" variant="ghost" className="h-8 text-xs shrink-0" onClick={resetDraftToSaved}>
-                      <RotateCcw className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                      {isVi ? "Hủy chỉnh sửa" : "Cancel editing"}
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={hasFreshAuthorFeedback ? "default" : "outline"}
-                      className="h-8 text-xs shrink-0"
-                      onClick={() => setEditingAmendment(true)}
-                    >
-                      <Pencil className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                      {hasFreshAuthorFeedback
-                        ? (isVi ? `Chỉnh sửa theo phản hồi (#${check.version + 1})` : `Amend for feedback (#${check.version + 1})`)
-                        : (isVi ? `Tạo bản sửa đổi (#${check.version + 1})` : `Create amended declaration (#${check.version + 1})`)}
-                    </Button>
-                  )
-                )}
               </div>
 
+              {anonymous && (
+                <p className="text-xs text-muted-foreground">{isVi ? "Phản biện ẩn danh · Danh sách tác giả dùng để xác nhận nội bộ." : "Anonymous review · Authors are listed for internal confirmation."}</p>
+              )}
+
               {/* Scoped reviewers without editor access who are credited as authors/acknowledged (or active team members) can open the exact snapshot PDF here */}
-              {!effectiveCanWrite &&
+              {(!effectiveCanWrite || (check.viewerCanManage && !isEditing)) &&
                 (() => {
-                  const viewerIsCredited =
+                  const viewerIsCredited = check.viewerCanManage ||
                     !check.viewerId ||
                     check.proposedAuthors.some(a => a.userId === check.viewerId) ||
                     check.acknowledgements.some(a => a.userId === check.viewerId);
@@ -1081,7 +950,7 @@ export function ManuscriptAttributionDialog({
                     </div>
                   );
                 })()}
-            </div>
+            </div>)}
 
             {(() => {
               const topDecision = check.decisions.filter(d => d.userId === check.viewerId).at(-1);
@@ -1098,50 +967,6 @@ export function ManuscriptAttributionDialog({
                 </div>
               );
             })()}
-
-            {/* Inherited declaration notice (when opening a newer LaTeX snapshot) */}
-            {inheritedNotice && !restoredFromLatexNotice && (
-              <div
-                role="status"
-                className="flex items-start gap-2.5 rounded-lg border border-primary/30 bg-primary/[0.05] px-3.5 py-2.5 text-xs"
-              >
-                <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                <div className="space-y-0.5">
-                  <p className="font-semibold text-foreground">
-                    {isVi
-                      ? `Đã giữ lại danh sách tác giả & vai trò từ khai báo trước${inheritedNotice.sourceVersion ? ` (v${inheritedNotice.sourceVersion})` : ""}.`
-                      : `Carried over authors & roles from the previous declaration${inheritedNotice.sourceVersion ? ` (v${inheritedNotice.sourceVersion})` : ""}.`}
-                  </p>
-                  <p className="text-muted-foreground">
-                    {isVi
-                      ? `Bạn không cần nhập lại. Mục "Trước khi lưu" ở cuối trang cho biết còn thiếu gì so với mã nguồn v${sourceVersion}.`
-                      : `No need to re-enter. The "Before saving" checklist at the bottom shows what is still missing for v${sourceVersion}.`}
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {/* Restored from LaTeX insertion banner */}
-            {restoredFromLatexNotice && (
-              <div
-                role="status"
-                className="flex items-start gap-2.5 rounded-lg border border-emerald-500/35 bg-emerald-500/[0.07] px-3.5 py-2.5 text-xs"
-              >
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                <div className="space-y-0.5">
-                  <p className="font-semibold text-emerald-900 dark:text-emerald-200">
-                    {isVi
-                      ? `Đã cập nhật ${restoredFromLatexNotice.insertedAcknowledgements ? "tác giả & lời cảm ơn" : "\\author{...}"} vào mã nguồn LaTeX (v${sourceVersion}).`
-                      : `Inserted ${restoredFromLatexNotice.insertedAcknowledgements ? "authors & acknowledgments" : "\\author{...}"} into LaTeX source (v${sourceVersion}).`}
-                  </p>
-                  <p className="text-muted-foreground">
-                    {isVi
-                      ? "Danh sách tác giả và vai trò bạn đã chọn vẫn được giữ nguyên. Kiểm tra mục \"Trước khi lưu\" ở cuối trang rồi bấm Lưu để gửi đồng tác giả xác nhận."
-                      : "Your selected authors and roles were preserved. Check the \"Before saving\" list at the bottom, then save to notify co-authors."}
-                  </p>
-                </div>
-              </div>
-            )}
 
             {/* Status / requirements notice (calm waiting tone for normal pending items; destructive only for real errors/disputes) */}
             {nonCardBlockers.length > 0 && (() => {
@@ -1189,48 +1014,13 @@ export function ManuscriptAttributionDialog({
                     <li key={idx}>{reason}</li>
                   ))}
                 </ul>
-                {canWrite && check.viewerCanManage && check.authorReconciliation?.status === "MISMATCH" && proposedAuthors.length > 0 && (
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="h-7 text-xs"
-                      disabled={saveMutation.isPending}
-                      onClick={openLatexToInsertAttribution}
-                    >
-                      <Wand2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                      {acks.some(a => a.name.trim())
-                        ? (isVi ? "Mở LaTeX để chèn tác giả & lời cảm ơn" : "Open LaTeX to insert authors & acknowledgments")
-                        : (isVi ? "Mở LaTeX để chèn \\author{...}" : "Open LaTeX to insert \\author{...}")}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-7 text-xs bg-background"
-                      onClick={() => {
-                        const names = proposedAuthors
-                          .map(a => a.displayName?.trim() || allKnownCandidates.find(c => c.userId === a.userId)?.name || "")
-                          .filter(Boolean);
-                        const snippet = `\\author{${names.join(" \\and ")}}`;
-                        void navigator.clipboard?.writeText(snippet).then(
-                          () => toast.success(isVi ? `Đã sao chép: ${snippet}` : `Copied: ${snippet}`),
-                          () => toast.info(snippet),
-                        );
-                      }}
-                    >
-                      {isVi ? "Sao chép lệnh \\author{...}" : "Copy \\author{...}"}
-                    </Button>
-                  </div>
-                )}
               </div>
               );
             })()}
 
-            {/* In View Mode (!isEditing), show the clean Author Roster first and tuck detected provenance under a collapsible section to avoid duplicating the list twice */}
-            {!isEditing && (() => {
+            {(() => {
               const blockerControls: AttributionBlockerControls | undefined =
-                !effectiveReadOnly && hasSavedDeclaration && !check.sealed && Boolean(check.checkId)
+                !editorReview && !effectiveReadOnly && hasSavedDeclaration && !check.sealed && Boolean(check.checkId)
                   ? {
                       canManage: Boolean(effectiveCanWrite && check.viewerCanManage),
                       viewerIsActiveMentor: Boolean(check.viewerIsActiveMentor && !openFeedbackDecisions.some(d => d.userId === check.viewerId)),
@@ -1263,15 +1053,16 @@ export function ManuscriptAttributionDialog({
               <>
                 <AttributionAuthorFields
                   authors={proposedAuthors}
-                  onAuthors={values => { setProposedAuthors(values); setDirty(true); }}
+                  onAuthors={() => {}}
                   acknowledgements={acks}
-                  onAcknowledgements={values => { setAcks(values); setDirty(true); }}
+                  onAcknowledgements={() => {}}
                   policy={policy}
-                  onPolicy={value => { setPolicy(value); setDirty(true); }}
+                  onPolicy={() => {}}
                   disabled
                   peopleById={peopleById}
                   viewerId={check.viewerId}
                   hasSavedDeclaration={hasSavedDeclaration}
+                  reviewingDraft={isEditing}
                   blockerControls={blockerControls}
                   latexAcknowledgementsText={latexAckText}
                 />
@@ -1283,6 +1074,7 @@ export function ManuscriptAttributionDialog({
                     <div className="divide-y divide-border/70 border-t border-border/70">
                       {omittedContributors.map(o => {
                         const meta = peopleById[o.userId];
+                        const isViewer = Boolean(check.viewerId && o.userId === check.viewerId);
                         const hasFeedback = Boolean(
                           meta?.decision === "CLARIFY" || meta?.decision === "DISPUTE",
                         );
@@ -1295,7 +1087,7 @@ export function ManuscriptAttributionDialog({
                           (hasFeedback || meta?.confirmed || meta?.decision === "CONFIRM" || isAwaitingOmissionReview),
                         );
                         return (
-                          <div key={o.userId} className="space-y-2 py-3 text-xs">
+                          <div key={o.userId} className={cn("space-y-2 py-3 text-xs", isViewer && "rounded-md border-l-2 border-l-warning bg-warning/10 px-3")}>
                             <div className="flex flex-wrap items-start justify-between gap-2">
                               <div className="flex min-w-0 items-start gap-3">
                                 <UserAvatar
@@ -1304,12 +1096,13 @@ export function ManuscriptAttributionDialog({
                                   className={cn("mt-0.5 h-7 w-7 text-[10px]", !meta?.avatarUrl && getAvatarToneClass(o.userId))}
                                 />
                                 <div className="min-w-0 space-y-0.5">
-                                  <p className="text-sm font-semibold text-foreground">
+                                  <p className="text-sm font-semibold text-foreground [overflow-wrap:anywhere]">
                                     {meta?.name ?? o.userId}
+                                    {isViewer && <Badge variant="secondary" className="ml-1.5 bg-warning/20 text-foreground">{isVi ? "Bạn" : "You"}</Badge>}
                                     {meta?.email ? <span className="ml-1.5 text-xs font-normal text-muted-foreground">{meta.email}</span> : null}
                                   </p>
                                   {o.justification.trim() ? (
-                                    <p className="text-xs leading-relaxed text-muted-foreground">{o.justification}</p>
+                                    <p className="text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">{o.justification}</p>
                                   ) : null}
                                 </div>
                               </div>
@@ -1326,7 +1119,7 @@ export function ManuscriptAttributionDialog({
                               <AttributionFeedbackResolutionPanel
                                 userId={o.userId}
                                 meta={meta}
-                                isViewer={Boolean(check.viewerId && o.userId === check.viewerId)}
+                                isViewer={isViewer}
                                 blockerControls={blockerControls}
                                 allowPendingReminder={check.requiredReleaseIds?.includes(o.userId) ?? false}
                               />
@@ -1385,247 +1178,7 @@ export function ManuscriptAttributionDialog({
               );
             })()}
 
-            {/* Section 1: Detected Scope Contributors (open in Edit Mode, collapsed audit provenance in View Mode) */}
-            {check.detectedContributors.length > 0 && (isEditing ? (
-            <section className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="text-sm font-semibold flex items-center gap-1.5">
-                  <Users className="h-4 w-4 text-primary" aria-hidden="true" />
-                  {t("Detected Scope Contributors")} ({check.detectedContributors.length})
-                </h4>
-                <span className="text-xs text-muted-foreground">
-                  {t("All detected contributors must be reviewed")}
-                </span>
-              </div>
-
-              {duplicateNames.size > 0 && (
-                <p className="rounded-md border border-border bg-muted/40 px-3 py-1.5 text-[11px] text-muted-foreground">
-                  {isVi
-                    ? "Có thành viên trùng tên hiển thị — hãy đối chiếu ảnh đại diện và email bên dưới mỗi tên để chọn đúng người."
-                    : "Some contributors share the same display name — use the avatar and email under each name to tell them apart."}
-                </p>
-              )}
-
-              <div className="rounded-lg border border-border bg-card divide-y divide-border/80">
-                {check.detectedContributors.map((c) => {
-                  const isAuthor = proposedAuthors.some((a) => a.userId === c.userId);
-                  const isAck = acks.some((a) => a.userId === c.userId);
-                  const isOmitted = omittedContributors.some((o) => o.userId === c.userId);
-                  const meta = peopleById[c.userId];
-                  const isViewer = Boolean(check.viewerId && c.userId === check.viewerId);
-                  const duplicate = isDuplicateName(c.name);
-                  const decision = meta?.decision;
-
-                  return (
-                    <div key={c.userId} className="p-4 space-y-3 text-xs">
-                      {/* Row 1: Full-width identity header + status badge on the right */}
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex min-w-0 flex-1 items-center gap-3">
-                          <UserAvatar
-                            src={c.avatarUrl ?? meta?.avatarUrl}
-                            name={c.name}
-                            className={cn(
-                              "h-9 w-9 shrink-0 text-xs",
-                              !(c.avatarUrl ?? meta?.avatarUrl) && getAvatarToneClass(c.userId),
-                            )}
-                          />
-                          <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-semibold text-sm text-foreground leading-snug">{c.name}</span>
-                              {isViewer && (
-                                <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                                  {isVi ? "Bạn" : "You"}
-                                </span>
-                              )}
-                              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                                {c.membershipStatus === "FORMER"
-                                  ? t("Đã kết thúc tham gia dự án")
-                                  : c.membershipStatus === "ADVISOR"
-                                    ? t("Cố vấn nghiên cứu")
-                                    : c.membershipStatus === "OWNER"
-                                      ? t("Trưởng nhóm")
-                                      : t("Thành viên")}
-                              </span>
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-                              {c.email && (
-                                <span
-                                  className={cn(
-                                    "inline-flex items-center gap-1",
-                                    duplicate && "rounded bg-muted/80 px-1.5 py-0.5 font-mono text-[11px] text-foreground-2",
-                                  )}
-                                >
-                                  <Mail className="h-3 w-3 shrink-0 opacity-70" aria-hidden="true" />
-                                  {c.email}
-                                </span>
-                              )}
-                              {c.affiliation && <span>· {c.affiliation}</span>}
-                              {c.allocationPercentage && (
-                                <span>· {c.allocationPercentage} {t("matrix share")}</span>
-                              )}
-                              {c.retainedWords > 0 && (
-                                <span>· ~{c.retainedWords} {t("words in source")}</span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        {hasSavedDeclaration && (isAuthor || isAck) && (
-                          <div className="shrink-0">
-                            {decision === "CONFIRM" || meta?.confirmed ? (
-                              <Badge variant="outline" className="gap-1 border-emerald-500/35 bg-emerald-500/10 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
-                                <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                {isVi ? "Đã xác nhận" : "Confirmed"}
-                              </Badge>
-                            ) : decision === "DISPUTE" ? (
-                              <Badge variant="outline" className="gap-1 border-destructive/40 bg-destructive/10 text-[10px] font-medium text-destructive">
-                                <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                {isVi ? "Phản đối" : "Disputed"}
-                              </Badge>
-                            ) : decision === "CLARIFY" ? (
-                              <Badge variant="outline" className="gap-1 border-amber-500/40 bg-amber-500/10 text-[10px] font-medium text-amber-800 dark:text-amber-300">
-                                <HelpCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                {isVi ? "Cần làm rõ" : "Clarification"}
-                              </Badge>
-                            ) : (
-                              <Badge variant="outline" className="gap-1 border-border bg-muted/50 text-[10px] font-medium text-muted-foreground">
-                                <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                {isVi ? "Chờ xác nhận" : "Pending"}
-                              </Badge>
-                            )}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Row 2: Full-width compact evidence chips (no narrow column wrapping) */}
-                      <div className="flex flex-wrap items-center gap-1.5 sm:pl-12">
-                        <span className="text-[11px] font-medium text-muted-foreground mr-0.5">
-                          {t("Evidence sources")}:
-                        </span>
-                        {(c.sources.length > 0 ? c.sources : ["Recorded activity"]).map((source, idx) => (
-                          <span
-                            key={`${source}-${idx}`}
-                            className="inline-flex items-center rounded-md border border-border/70 bg-muted/40 px-2 py-0.5 text-[11px] text-foreground-2"
-                          >
-                            {t(source)}
-                          </span>
-                        ))}
-                      </div>
-
-                      {/* Row 3: Full-width classification controls */}
-                      {isEditing && (
-                        <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2.5 sm:pl-12">
-                          <Button
-                            type="button"
-                            size="sm"
-                            aria-pressed={isAuthor}
-                            className="h-7 text-xs px-2.5 gap-1"
-                            variant={isAuthor ? "default" : "outline"}
-                            onClick={() => setContributorAsAuthor(c.userId)}
-                          >
-                            {isAuthor && <Check className="h-3.5 w-3.5 shrink-0" />}
-                            {t("Declare Author")}
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            aria-pressed={isAck}
-                            variant="outline"
-                            className={
-                              isAck
-                                ? "h-7 text-xs px-2.5 gap-1 border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700 hover:text-white dark:border-emerald-500 dark:bg-emerald-600 dark:hover:bg-emerald-500"
-                                : "h-7 text-xs px-2.5 gap-1"
-                            }
-                            onClick={() => setContributorAsAcknowledged(c)}
-                          >
-                            {isAck && <Check className="h-3.5 w-3.5 shrink-0" />}
-                            {t("Acknowledge contributor")}
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            aria-pressed={isOmitted}
-                            variant="outline"
-                            className={
-                              isOmitted
-                                ? "h-7 text-xs px-2.5 gap-1 border-amber-600 bg-amber-600 text-white hover:bg-amber-700 hover:text-white dark:border-amber-500 dark:bg-amber-600 dark:hover:bg-amber-500"
-                                : "h-7 text-xs px-2.5 gap-1 text-muted-foreground hover:text-foreground"
-                            }
-                            onClick={() => setContributorAsOmitted(c.userId)}
-                          >
-                            {isOmitted && <Check className="h-3.5 w-3.5 shrink-0" />}
-                            {t("Omit with Justification")}
-                          </Button>
-                        </div>
-                      )}
-
-                      {/* If omitted, show justification textarea when editing or read-only text when locked */}
-                      {isOmitted && isEditing ? (() => {
-                        const justificationValue =
-                          omittedContributors.find((o) => o.userId === c.userId)?.justification || "";
-                        const trimmedLen = justificationValue.trim().length;
-                        const fieldId = `omission-justification-${c.userId}`;
-                        return (
-                          <div className="sm:pl-12">
-                            <div className="space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/[0.04] p-3">
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <label
-                                  htmlFor={fieldId}
-                                  className="text-xs font-semibold text-foreground"
-                                >
-                                  {isVi ? "Lý do không ghi tên tác giả" : "Reason for non-authorship"}
-                                  <span className="ml-0.5 text-destructive" aria-hidden="true">*</span>
-                                </label>
-                                <span
-                                  className={cn(
-                                    "text-[11px] tabular-nums",
-                                    trimmedLen < 5
-                                      ? "font-medium text-amber-700 dark:text-amber-300"
-                                      : "text-muted-foreground",
-                                  )}
-                                >
-                                  {trimmedLen < 5
-                                    ? (isVi ? "Bắt buộc · tối thiểu 5 ký tự" : "Required · min 5 characters")
-                                    : `${justificationValue.length}/1000`}
-                                </span>
-                              </div>
-                              <textarea
-                                id={fieldId}
-                                rows={3}
-                                maxLength={1000}
-                                className="w-full resize-y rounded-md border border-border bg-background px-3 py-2 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                placeholder={t("e.g. Contributed exploratory literature only; did not participate in manuscript drafting.")}
-                                value={justificationValue}
-                                onChange={(e) => {
-                                  setDirty(true);
-                                  setOmittedContributors((prev) =>
-                                    prev.map((o) =>
-                                      o.userId === c.userId ? { ...o, justification: e.target.value } : o,
-                                    ),
-                                  );
-                                }}
-                              />
-                              <p className="text-[11px] leading-relaxed text-muted-foreground">
-                                {isVi
-                                  ? "Nội dung giải thích này sẽ hiển thị minh bạch cho người đóng góp liên quan khi họ xem bản khai báo."
-                                  : "This explanation is shown transparently to the contributor when they review the declaration."}
-                              </p>
-                            </div>
-                          </div>
-                        );
-                      })() : isOmitted && omittedContributors.find(o => o.userId === c.userId)?.justification ? (
-                        <p className="text-xs text-muted-foreground sm:pl-12">
-                          <span className="font-medium text-foreground">{isVi ? "Lý do loại khỏi tác giả: " : "Non-author justification: "}</span>
-                          {omittedContributors.find(o => o.userId === c.userId)?.justification}
-                        </p>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-            ) : (
+            {check.detectedContributors.length > 0 && (
               <details className="border-t border-border/70 pt-4 text-xs">
                 <summary className="cursor-pointer select-none font-medium text-muted-foreground hover:text-foreground">
                   {isVi
@@ -1665,142 +1218,9 @@ export function ManuscriptAttributionDialog({
                   })}
                 </div>
               </details>
-            ))}
-
-            {(check.eligibleProjectParticipants?.length ?? 0) > 0 && isEditing && (
-              <section className="space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="text-sm font-semibold flex items-center gap-1.5">
-                    <Users className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                    {isVi
-                      ? `Thành viên & cố vấn khác trong dự án (${check.eligibleProjectParticipants!.length})`
-                      : `Other project members & advisors (${check.eligibleProjectParticipants!.length})`}
-                  </h4>
-                  <span className="text-xs text-muted-foreground">
-                    {isVi
-                      ? "Tùy chọn — thêm nếu có đóng góp code, dữ liệu, phương pháp hoặc hướng dẫn"
-                      : "Optional — add if they contributed code, data, methodology, or supervision"}
-                  </span>
-                </div>
-
-                <div className="rounded-lg border border-border bg-muted/15 divide-y divide-border/80 max-h-72 overflow-y-auto">
-                  {check.eligibleProjectParticipants!.map((c) => {
-                    const isAuthor = proposedAuthors.some((a) => a.userId === c.userId);
-                    const isAck = acks.some((a) => a.userId === c.userId);
-                    const meta = peopleById[c.userId];
-                    const isViewer = Boolean(check.viewerId && c.userId === check.viewerId);
-                    const duplicate = isDuplicateName(c.name);
-                    return (
-                      <div key={c.userId} className="p-3.5 space-y-2 text-xs">
-                        <div className="flex flex-wrap items-center justify-between gap-2.5">
-                          <div className="flex min-w-0 flex-1 items-center gap-3">
-                            <UserAvatar
-                              src={c.avatarUrl ?? meta?.avatarUrl}
-                              name={c.name}
-                              className={cn(
-                                "h-8 w-8 shrink-0 text-[11px]",
-                                !(c.avatarUrl ?? meta?.avatarUrl) && getAvatarToneClass(c.userId),
-                              )}
-                            />
-                            <div className="min-w-0 flex-1 space-y-0.5">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-semibold text-sm text-foreground leading-snug">{c.name}</span>
-                                {isViewer && (
-                                  <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                                    {isVi ? "Bạn" : "You"}
-                                  </span>
-                                )}
-                                <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                                  {c.membershipStatus === "FORMER"
-                                    ? t("Đã kết thúc tham gia dự án")
-                                    : c.membershipStatus === "ADVISOR"
-                                      ? t("Cố vấn nghiên cứu")
-                                      : c.membershipStatus === "OWNER"
-                                        ? t("Trưởng nhóm")
-                                        : t("Thành viên")}
-                                </span>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
-                                {c.email && (
-                                  <span
-                                    className={cn(
-                                      "inline-flex items-center gap-1",
-                                      duplicate && "rounded bg-muted/80 px-1.5 py-0.5 font-mono text-foreground-2",
-                                    )}
-                                  >
-                                    <Mail className="h-3 w-3 shrink-0 opacity-70" aria-hidden="true" />
-                                    {c.email}
-                                  </span>
-                                )}
-                                {c.affiliation && <span>· {c.affiliation}</span>}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
-                            <Button
-                              type="button"
-                              size="sm"
-                              aria-pressed={isAuthor}
-                              className="h-7 text-xs px-2.5 gap-1"
-                              variant={isAuthor ? "default" : "outline"}
-                              onClick={() => setContributorAsAuthor(c.userId)}
-                            >
-                              {isAuthor && <Check className="h-3.5 w-3.5 shrink-0" />}
-                              {t("Declare Author")}
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              aria-pressed={isAck}
-                              variant="outline"
-                              className={
-                                isAck
-                                  ? "h-7 text-xs px-2.5 gap-1 border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700 hover:text-white dark:border-emerald-500 dark:bg-emerald-600 dark:hover:bg-emerald-500"
-                                  : "h-7 text-xs px-2.5 gap-1"
-                              }
-                              onClick={() => setContributorAsAcknowledged(c)}
-                            >
-                              {isAck && <Check className="h-3.5 w-3.5 shrink-0" />}
-                              {t("Acknowledge contributor")}
-                            </Button>
-                            {(isAuthor || isAck) && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                className="h-7 text-xs px-2 text-muted-foreground"
-                                variant="ghost"
-                                onClick={() => {
-                                  setDirty(true);
-                                  setProposedAuthors(values => values.filter(author => author.userId !== c.userId).map((author, index) => ({ ...author, order: index + 1 })));
-                                  setAcks(values => values.filter(person => person.userId !== c.userId));
-                                }}
-                              >
-                                {isVi ? "Bỏ chọn" : "Remove"}
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-
-                        {(c.sources.length > 0 || c.creditRoles.length > 0) && (
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground sm:pl-11">
-                            <span>{c.sources.map(source => t(source)).join(" · ")}</span>
-                            {c.creditRoles.length > 0 && (
-                              <span>
-                                · {isVi ? "CRediT dự án: " : "Project CRediT: "}
-                                {c.creditRoles.map(role => (isVi ? creditRoleMetadata[role].nameVi : creditRoleMetadata[role].name)).join(", ")}
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
             )}
 
-            {!check.viewerCanManage && !check.sealed && (() => {
+            {!effectiveReadOnly && !check.viewerIsProjectOwner && !check.viewerCanManage && !check.sealed && (() => {
               const viewerCandidate = allKnownCandidates.find(c => c.userId === check.viewerId);
               const viewerDecisionKind = check.decisions.find(d => d.userId === check.viewerId)?.participantKind;
               const isAdvisorViewer = viewerCandidate?.membershipStatus === "ADVISOR" || viewerDecisionKind === "ADVISOR";
@@ -1838,27 +1258,12 @@ export function ManuscriptAttributionDialog({
               );
             })()}
             {isEditing && (
-              <AttributionAuthorFields
-                authors={proposedAuthors}
-                onAuthors={values => { setProposedAuthors(values); setDirty(true); }}
-                acknowledgements={acks}
-                onAcknowledgements={values => { setAcks(values); setDirty(true); }}
-                policy={policy}
-                onPolicy={value => { setPolicy(value); setDirty(true); }}
-                disabled={!isEditing || saveMutation.isPending || decideMutation.isPending}
-                peopleById={peopleById}
-                viewerId={check.viewerId}
-                hasSavedDeclaration={hasSavedDeclaration}
-                latexAcknowledgementsText={latexAckText}
-              />
-            )}
-            {isEditing && (
               <section
-                aria-label={isVi ? "Trước khi lưu" : "Before saving"}
+                aria-label={isVi ? "Trước khi gửi" : "Before sending"}
                 className="space-y-2.5 rounded-lg border border-border bg-muted/20 p-3.5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="text-sm font-semibold">{isVi ? "Trước khi lưu" : "Before saving"}</h4>
+                  <h4 className="text-sm font-semibold">{isVi ? "Trước khi gửi" : "Before sending"}</h4>
                   <span className="text-xs text-muted-foreground">
                     {isVi
                       ? `${[stepCompiledPdfOk, stepContributorsOk, stepDetailsOk, stepLatexOk].filter(Boolean).length}/4 mục đã xong`
@@ -1872,7 +1277,9 @@ export function ManuscriptAttributionDialog({
                     title={isVi
                       ? `Phiên bản v${sourceVersion || check.sourceVersion} đã biên dịch PDF thành công`
                       : `Version v${sourceVersion || check.sourceVersion} has a compiled PDF`}
-                    details={!stepCompiledPdfOk
+                    details={scan.loading ? [isVi ? "Đang đối chiếu PDF với bản khai…" : "Checking the PDF against the declaration…"]
+                      : pdfIssues.length ? [isVi ? "Thông tin liên hệ trên PDF khác bản khai." : "PDF contact details differ from the declaration."]
+                      : !stepCompiledPdfOk
                       ? [
                           isCompilingPdf
                             ? (isVi ? "Hệ thống đang biên dịch PDF — vui lòng đợi vài giây." : "PDF compilation is currently in progress.")
@@ -1885,13 +1292,6 @@ export function ManuscriptAttributionDialog({
                                   : "No compiled PDF exists for this version yet. Open the editor and compile a PDF before sending."),
                         ]
                       : []}
-                    action={!stepCompiledPdfOk && !isCompilingPdf && canWrite ? (
-                      <Button asChild size="sm" variant="outline" className="h-7 bg-background text-xs">
-                        <Link to={`/projects/${encodeURIComponent(projectId)}/manuscripts/${encodeURIComponent(manuscriptId)}`}>
-                          {isVi ? "Mở trình soạn thảo để sửa & biên dịch PDF" : "Open editor to fix & compile PDF"}
-                        </Link>
-                      </Button>
-                    ) : undefined}
                   />
                   <ChecklistStep
                     ok={stepContributorsOk}
@@ -1951,23 +1351,25 @@ export function ManuscriptAttributionDialog({
                             : `External acknowledgments need documented permission: ${externalAcksMissingPermission.map(a => a.name).join(", ")}`]
                         : []),
                     ]}
-                    action={proposedAuthors.some(a => !a.email?.trim() || !a.affiliation?.trim()) ? (
-                      <Button type="button" size="sm" variant="outline" className="h-7 text-xs bg-background" onClick={autofillAuthorContacts}>
-                        {isVi ? "Tự điền Email & Đơn vị từ hồ sơ" : "Auto-fill Email & Affiliation"}
-                      </Button>
-                    ) : undefined}
                   />
                   <ChecklistStep
                     ok={stepLatexOk}
-                    skipped={!latexSync.known}
+                    skipped={(anonymous && stepLatexOk) || !latexSync.known || (!check.latexAttribution?.authorMacroFound && stepLatexOk)}
                     index={4}
-                    title={isVi
+                    title={sourceIssues.some(issue => issue.blocking) ? (isVi ? "Thông tin liên hệ trong LaTeX khác bản khai" : "LaTeX contact details differ from the declaration")
+                      : !latexSync.authorsInSync ? (isVi ? "Danh sách hoặc thứ tự tác giả trong LaTeX chưa khớp với bản khai" : "The LaTeX author list or order differs from the declaration")
+                      : !latexSync.acknowledgementsInSync ? (isVi ? "Lời cảm ơn trong LaTeX chưa khớp với bản khai" : "The LaTeX acknowledgments differ from the declaration")
+                      : anonymous ? (isVi ? "Không yêu cầu ghi tên trong bản phản biện" : "Names are optional in anonymous review")
+                      : !check.latexAttribution?.authorMacroFound ? (isVi ? "Đối chiếu tác giả với bản nộp" : "Check authors against the submission")
+                      : isVi
                       ? `Mã nguồn LaTeX v${sourceVersion} đã ghi đúng tác giả${draftAckNames.length ? " & lời cảm ơn" : ""}`
                       : `LaTeX source v${sourceVersion} lists the authors${draftAckNames.length ? " & acknowledgments" : ""}`}
-                    details={!latexSync.known
+                    details={anonymous && stepLatexOk
+                      ? [isVi ? "Kiểm tra PDF để tránh lộ danh tính, kể cả trong lời cảm ơn." : "Check the PDF for identifying information, including acknowledgments."]
+                      : !latexSync.known
                       ? [isVi ? "Không đọc được mã nguồn của phiên bản này — hãy tự đối chiếu với PDF." : "Source could not be inspected — compare against the PDF manually."]
                       : [
-                          ...(latexSync.doubleBlind ? [isVi ? "Bản ẩn danh (double-blind): không cần ghi tên tác giả trong \\author{...}." : "Double-blind: author names are not required in \\author{...}."] : []),
+                          ...(!check.latexAttribution?.authorMacroFound ? [isVi ? "Không tìm thấy khối tác giả. Hãy xem PDF hoặc trang tiêu đề riêng." : "No author block detected. Check the PDF or separate title page."] : []),
                           ...(latexSync.missingAuthors.length
                             ? [isVi ? `Chưa có trong \\author{...}: ${latexSync.missingAuthors.join(", ")}` : `Not in \\author{...}: ${latexSync.missingAuthors.join(", ")}`]
                             : []),
@@ -1982,36 +1384,26 @@ export function ManuscriptAttributionDialog({
                             : []),
                           ...(!stepLatexOk
                             ? [isVi
-                                ? "Nếu bạn tự sửa main.tex, hãy lưu phiên bản mới rồi chọn phiên bản đó ở ô \"Phiên bản kiểm tra\" — khai báo sẽ được giữ lại."
-                                : "If you edited main.tex yourself, save a new version and select it in \"Version to review\" — your draft is kept."]
+                                ? "Chỉnh sửa bản khai hoặc mã LaTeX rồi kiểm tra lại PDF. Bản khai nháp vẫn được giữ."
+                                : "Edit the draft or LaTeX, then review the PDF again. Your draft is kept."]
                             : []),
                         ]}
-                    action={latexSync.known && !stepLatexOk && (proposedAuthors.length > 0 || draftAckNames.length > 0) ? (
-                      <Button type="button" size="sm" className="h-7 text-xs" disabled={saveMutation.isPending} onClick={openLatexToInsertAttribution}>
-                        <Wand2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                        {draftAckNames.length
-                          ? (isVi ? "Mở LaTeX để chèn tác giả & lời cảm ơn" : "Open LaTeX to insert authors & acknowledgments")
-                          : (isVi ? "Mở LaTeX để chèn \\author{...}" : "Open LaTeX to insert \\author{...}")}
-                      </Button>
-                    ) : undefined}
                   />
                 </ol>
               </section>
             )}
             {isEditing && (
               <div className="flex flex-wrap items-center gap-3">
-                <Button disabled={!dirty || !canSaveDraft || saveMutation.isPending} onClick={handleSaveDeclaration}>
+                <Button disabled={!canSaveDraft || saveMutation.isPending} onClick={handleSaveDeclaration}>
                   {hasSavedDeclaration
                     ? isMaterialAmendment
                       ? (isVi ? `Lưu & gửi bản sửa đổi #${check.version + 1}` : `Save amended declaration #${check.version + 1}`)
                       : (isVi ? `Lưu cập nhật thông tin (#${check.version + 1})` : `Save metadata update (#${check.version + 1})`)
-                    : t("Save Attribution Declaration")}
+                    : (isVi ? "Khóa và gửi xác nhận" : "Lock and request confirmation")}
                 </Button>
-                {hasSavedDeclaration && (
-                  <Button type="button" variant="ghost" disabled={saveMutation.isPending} onClick={resetDraftToSaved}>
-                    {isVi ? "Hủy chỉnh sửa" : "Cancel editing"}
-                  </Button>
-                )}
+                {editorReview && !canSaveDraft && <Button type="button" variant="outline" onClick={editorReview.onEdit}>
+                  {isVi ? "Hoàn thiện bản khai" : "Complete declaration"}
+                </Button>}
                 <span className="text-xs text-muted-foreground">
                   {hasSavedDeclaration
                     ? isMaterialAmendment
@@ -2022,25 +1414,24 @@ export function ManuscriptAttributionDialog({
                           ? "Chỉ sửa thông tin phụ (Email, Đơn vị, ORCID, mô tả) — xác nhận hiện có của đồng tác giả sẽ được giữ nguyên và không gửi lại thông báo."
                           : "Minor metadata edit only (email, affiliation, ORCID, note) — existing co-author confirmations are preserved with no notification spam.")
                     : (isVi
-                        ? "Khi lưu, phần xác nhận của bạn sẽ được ghi nhận tự động và gửi thông báo tới các thành viên liên quan."
+                        ? "Khi gửi, hệ thống ghi nhận xác nhận của bạn nếu bạn có tên trong khai báo và thông báo cho những người liên quan."
                         : "Saving automatically confirms your own attribution and notifies teammates.")}
                 </span>
               </div>
             )}
-            {dirty && !isEditing && <p role="status" className="text-sm text-muted-foreground">{isVi ? "Lưu thay đổi trước khi xác nhận. Thay đổi quan trọng cần từng người xác nhận lại." : "Save before confirming. Material changes require new individual approvals."}</p>}
             {Boolean(saveMutation.error || decideMutation.error) && (
               <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
                 <span>{extractAttributionError(saveMutation.error || decideMutation.error, t("Could not save attribution declaration."))}</span>
-                <Button variant="outline" size="sm" onClick={() => { setDirty(false); void query.refetch(); }}>
-                  {t("Reload saved declaration")}
+                <Button variant="outline" size="sm" onClick={() => { if (editorReview) return editorReview.onEdit(); void query.refetch(); }}>
+                  {editorReview ? (isVi ? "Mở lại bản khai" : "Reload draft") : t("Reload saved declaration")}
                 </Button>
               </div>
             )}
-            {!dirty && check.readyForInternalSubmission && (
+            {!editorReview && check.readyForInternalSubmission && (
               <CreditStatement key={check.checkId} projectId={projectId} manuscriptId={manuscriptId} snapshotId={snapshotId} enabled />
             )}
             {/* Section 3: Author Decision & Dispute Action */}
-            {!effectiveReadOnly && check.viewerCanDecide && (() => {
+            {!editorReview && !effectiveReadOnly && check.viewerCanDecide && (() => {
               const viewerLatestDecision = check.decisions.filter(d => d.userId === check.viewerId).at(-1);
               const alreadyConfirmed = viewerLatestDecision?.decision === "CONFIRM";
               if (check.viewerCanManage && check.viewerId && !viewerLatestDecision && !viewerAuthorEntry && !check.acknowledgements.some(a => a.userId === check.viewerId)) return null;
@@ -2094,22 +1485,20 @@ export function ManuscriptAttributionDialog({
                     : !check.viewerCanManage
                       ? (isVi ? "Thành viên nhóm" : "Team member")
                       : null;
-              const viewerIsOmitted = Boolean(
-                check.viewerId && check.omittedContributors.some(o => o.userId === check.viewerId),
-              );
               const viewerIsAcknowledgedOnly = Boolean(
                 check.viewerId &&
                   !check.proposedAuthors.some(a => a.userId === check.viewerId) &&
                   check.acknowledgements.some(a => a.userId === check.viewerId),
               );
-              const confirmButtonLabel = viewerIsOmitted
-                ? (isVi ? "Tôi đồng ý với phân loại này" : "Agree with this classification")
+              const decisionButtonClass = viewerOmission ? "h-auto min-h-10 max-w-full whitespace-normal py-2 sm:min-h-8" : undefined;
+              const confirmButtonLabel = viewerOmission
+                ? (isVi ? "Tôi đồng ý không đứng tên tác giả" : "I agree not to be listed as an author")
                 : viewerIsAcknowledgedOnly
                   ? (isVi ? "Xác nhận ghi nhận lời cảm ơn" : "Confirm acknowledgment")
                   : t("Confirm My Attribution");
               const alreadyObjectedOnThisVersion = alreadyClarifiedOnThisVersion || alreadyDisputedOnThisVersion;
               return (
-              <section id="attribution-decision-section" className="space-y-3 border-t border-border pt-5">
+              <section ref={decisionSection} tabIndex={-1} id="attribution-decision-section" className="scroll-mt-20 space-y-3 border-t border-border pt-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-baseline gap-2">
                     <h4 className="text-sm font-semibold text-foreground">{t("Your Attribution Decision")}</h4>
@@ -2122,7 +1511,7 @@ export function ManuscriptAttributionDialog({
                   {alreadyConfirmed && (
                     <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
                       <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      {isVi ? "Bạn đã xác nhận" : "Confirmed"}
+                      {viewerOmission ? (isVi ? "Đã đồng ý không đứng tên" : "Agreed not to be listed") : (isVi ? "Bạn đã xác nhận" : "Confirmed")}
                     </span>
                   )}
                   {alreadyClarifiedOnThisVersion && (
@@ -2184,7 +1573,8 @@ export function ManuscriptAttributionDialog({
                           <Button
                             size="sm"
                             variant="default"
-                            disabled={dirty || decideMutation.isPending}
+                            className={decisionButtonClass}
+                            disabled={decideMutation.isPending}
                             onClick={() =>
                               decideMutation.mutate({
                                 decision: "CONFIRM",
@@ -2214,11 +1604,11 @@ export function ManuscriptAttributionDialog({
                         <p className="whitespace-pre-wrap text-foreground-2">“{cleanDecisionNote}”</p>
                       </div>
                     )}
-                    <p className="text-xs leading-relaxed text-muted-foreground">
-                      {viewerIsOmitted
+                    <p className={viewerOmission ? "text-sm font-medium leading-relaxed text-foreground" : "text-xs leading-relaxed text-muted-foreground"}>
+                      {viewerOmission
                         ? (isVi
-                            ? "Bạn đang được xếp vào mục Không ghi tên tác giả kèm lý do ở trên. Chọn Đồng ý nếu thống nhất, hoặc Không đồng ý / Yêu cầu chỉnh sửa."
-                            : "You are listed under Justified non-authors with the explanation above. Agree if accurate, or disagree and request changes.")
+                            ? "Bạn có đồng ý để nhóm không ghi tên bạn là tác giả của phiên bản này không?"
+                            : "Do you agree to be left off the author list for this version?")
                         : viewerIsAcknowledgedOnly
                           ? (isVi
                               ? "Bạn đang được ghi nhận ở mục Lời cảm ơn. Kiểm tra thông tin bên trên rồi chọn Xác nhận hoặc Không đồng ý / Yêu cầu chỉnh sửa."
@@ -2242,7 +1632,8 @@ export function ManuscriptAttributionDialog({
                           <Button
                             size="sm"
                             variant="default"
-                            disabled={dirty || decideMutation.isPending}
+                            className={decisionButtonClass}
+                            disabled={decideMutation.isPending}
                             onClick={() =>
                               decideMutation.mutate({
                                 decision: "CONFIRM",
@@ -2261,12 +1652,9 @@ export function ManuscriptAttributionDialog({
                           type="button"
                           size="sm"
                           variant={decisionIntent === "DISPUTE" ? "destructive" : "outline"}
-                          className={
-                            decisionIntent === "DISPUTE"
-                              ? undefined
-                              : "border-destructive/35 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                          }
-                          disabled={dirty || decideMutation.isPending}
+                          className={cn(decisionButtonClass, decisionIntent !== "DISPUTE" &&
+                            "border-destructive/35 text-destructive hover:bg-destructive/10 hover:text-destructive")}
+                          disabled={decideMutation.isPending}
                           onClick={() => {
                             setDecisionIntent(prev => (prev === "DISPUTE" ? null : "DISPUTE"));
                           }}
@@ -2314,7 +1702,7 @@ export function ManuscriptAttributionDialog({
                               size="sm"
                               variant="destructive"
                               className="h-7 text-xs"
-                              disabled={dirty || decideMutation.isPending || decisionNote.trim().length < disputeMin}
+                              disabled={decideMutation.isPending || decisionNote.trim().length < disputeMin}
                               onClick={() => {
                                 decideMutation.mutate({ decision: "DISPUTE", note: decisionNote.trim() });
                               }}
@@ -2333,7 +1721,7 @@ export function ManuscriptAttributionDialog({
 
             {canWrite && check.viewerCanManage && hasSavedDeclaration && !check.sealed && (
               <Dialog open={amendmentModalOpen} onOpenChange={setAmendmentModalOpen}>
-                <DialogContent className="sm:max-w-[520px]" data-no-i18n>
+                <DialogContent className="sm:max-w-[520px] max-h-[90dvh] overflow-y-auto" data-no-i18n>
                   <DialogHeader>
                     <DialogTitle className="flex items-center gap-2 text-base">
                       <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
@@ -2379,6 +1767,7 @@ export function ManuscriptAttributionDialog({
                       </p>
                     )}
                   </div>
+                  {amendmentModalOpen && pdfCheck}
                   <DialogFooter className="flex-wrap gap-2 sm:justify-end">
                     <Button type="button" size="sm" variant="ghost" onClick={() => setAmendmentModalOpen(false)}>
                       {t("Cancel")}
@@ -2457,10 +1846,10 @@ export function ManuscriptAttributionDialog({
         <DialogHeader className="space-y-1 border-b border-border/70 pb-3 pr-10 text-left">
           <div className="flex min-w-0 items-center gap-2">
             <ShieldCheck className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-            <DialogTitle className="min-w-0 text-base font-semibold leading-snug">{t("Manuscript Attribution Check")}</DialogTitle>
+            <DialogTitle className="min-w-0 text-base font-semibold leading-snug">{editorReview ? (isVi ? "Kiểm tra trước khi gửi xác nhận" : "Review before sending") : t("Manuscript Attribution Check")}</DialogTitle>
           </div>
           <DialogDescription className="text-xs">
-            {t("Revision")} #{sourceVersion || check?.sourceVersion}{formattedSnapshotLabel ? ` · ${formattedSnapshotLabel}` : ""}
+            {t("Revision")} #{sourceVersion || check?.sourceVersion}{!editorReview && formattedSnapshotLabel ? ` · ${formattedSnapshotLabel}` : ""}
           </DialogDescription>
         </DialogHeader>
         {body}

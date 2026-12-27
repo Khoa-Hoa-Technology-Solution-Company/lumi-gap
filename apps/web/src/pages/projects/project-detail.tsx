@@ -1,12 +1,13 @@
 import { lazy, Suspense, useState, useEffect, useRef } from "react";
 import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
-import { Archive, ArrowLeft, Eye, PanelLeftOpen } from "lucide-react";
+import { Archive, ArrowLeft, Eye, Loader2, PanelLeftOpen } from "lucide-react";
 import type { GapAnalysisResult, ResearchGapItem } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageLoading } from "@/components/page-loading";
 import { useProject } from "@/features/projects/hooks/use-projects";
 import { useGaps } from "@/features/gaps";
+import { gapSourceQuery, type GapAssessmentFilter, type GapSourceFilter } from "@/features/projects/components/gap-list-filters";
 import { resolveProjectTab, projectSections, type ProjectTab } from "@/features/projects/components/project-section-nav";
 import { WorkspaceOverviewPanel } from "@/features/projects/components/workspace-overview";
 import { canLeaveWorkspace } from "@/features/projects/components/workspace-common";
@@ -21,11 +22,10 @@ import { ProjectNextSteps } from "@/features/projects/components/project-next-st
 import type { ManuscriptCreationDraft } from "@/features/manuscripts/manuscripts-panel";
 import { useI18n } from "@/i18n";
 import { cn } from "@/utils/cn";
-import { projectAccessDenied, useMentorProjectEntry } from "@/features/projects/hooks/use-mentor-project-entry";
+import { projectAccessDenied, useProjectMentorFallback } from "@/features/projects/hooks/use-mentor-project-entry";
 import { MentorProjectWorkspace } from "@/features/projects/components/mentor-project-workspace";
 import { mentorWorkspaceDestination } from "@/features/projects/utils/mentor-workspace-navigation";
 import { PublicProjectView } from "@/features/projects/components/public-project-view";
-import { gapSourceQuery, type GapAssessmentFilter, type GapSourceFilter } from "@/features/projects/components/gap-list-filters";
 import { useProjectWorkspaceShell } from "./projects-workspace";
 
 type ContentLayoutVariant = "fluid" | "wide" | "contained";
@@ -88,7 +88,7 @@ export function ProjectDetailPage() {
   const publicPreview = searchParams.get("preview") === "public";
   const { data: project, isLoading, isError, error, isFetching, refetch } = useProject(id, publicPreview ? "public" : undefined);
   const mentorFallback = Boolean(!publicPreview && currentUser && (projectAccessDenied(error) || project?.isPublicSummary));
-  const mentorEntry = useMentorProjectEntry(id, mentorFallback);
+  const mentorEntry = useProjectMentorFallback(id, mentorFallback);
   const tabParam = searchParams.get("tab");
   const legacyCloseout = ["outcomes", "closeout"].includes(tabParam ?? "") && (
     tabParam === "closeout" || ["closeout", "completion"].includes(searchParams.get("outcomeTab") ?? searchParams.get("outcome") ?? searchParams.get("view") ?? "")
@@ -144,27 +144,30 @@ export function ProjectDetailPage() {
   }
 
   if (mentorFallback && mentorEntry.isLoading) return <div className="project-page-width py-6" role="status"><Skeleton className="h-10 w-64" /><Skeleton className="mt-5 h-64 w-full" /><span className="sr-only">Đang tải không gian cố vấn…</span></div>;
-  if (mentorFallback && !mentorEntry.error && mentorEntry.data?.policies.some(p => p.mentorId === mentorEntry.data.viewerId && p.policy.effective)) {
+  if (mentorFallback && mentorEntry.data) {
     if (currentUser?.academicRole === "LECTURER") {
       return <Navigate to={mentorWorkspaceDestination(`${location.pathname}${location.search}${location.hash}`)} replace />;
     }
     return <MentorProjectWorkspace data={mentorEntry.data} />;
   }
 
-  if (!project || projectAccessDenied(error) || (project.isPublicSummary && isError)) {
-    const status = (error as { response?: { status?: number } } | null)?.response?.status;
-    const unavailable = status === 403 || status === 404;
+  const invitationHint = (
+    <p className="text-sm text-muted-foreground">
+      {t("Ask the project leader to invite you, or check your invitations with the account they invited.")}{" "}
+      <Link className="font-medium text-primary underline underline-offset-2" to="/projects?view=invitations">
+        {t("View project invitations")}
+      </Link>
+    </p>
+  );
+  const unavailable = projectAccessDenied(error);
+  if (!project || unavailable || (project.isPublicSummary && isError)) {
     return (
       <div className="project-workspace">
         <div className="project-page-width">
           {currentUser && <Link to="/projects" className="project-breadcrumb hover:text-primary">{t("Back to projects")}</Link>}
           <div className="border-y py-12 text-center text-muted-foreground space-y-3" role="status">
-            <p>{isError && !unavailable ? t("The project could not be loaded. Refresh and try again.") : t("Project not found or you do not have access.")}</p>
-            {unavailable && currentUser ? (
-              <p className="text-xs max-w-md mx-auto">
-                {t("If you previously participated in this project, your recorded contributions and authorship items remain accessible in your personal contribution history.")}
-              </p>
-            ) : null}
+            <p className="font-medium text-foreground">{isError && !unavailable ? t("The project could not be loaded. Refresh and try again.") : t("Project not found or you do not have access.")}</p>
+            {unavailable && currentUser && invitationHint}
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
               {isError && !unavailable ? <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>{t("Try again")}</Button> : null}
               {unavailable && currentUser ? (
@@ -185,6 +188,18 @@ export function ProjectDetailPage() {
     }
     return (
       <div className="project-workspace min-w-0 flex-1 overflow-y-auto bg-card max-[899px]:min-h-[calc(100dvh-var(--app-header-height))]">
+        {!publicPreview && activeTab !== "overview" && (
+          <div className="border-b border-border bg-surface-2 px-4 sm:px-6" role="status">
+            <div className="project-content-frame space-y-1 py-3 text-sm" data-content-layout="contained">
+              <p className="font-medium text-foreground">
+                {activeTab === "manuscripts"
+                  ? t("You do not have access to the manuscripts. You can view the public project summary below.")
+                  : t("You do not have access to this section. You can view the public project summary below.")}
+              </p>
+              {invitationHint}
+            </div>
+          </div>
+        )}
         {publicPreview && (
           <div className="border-b border-border bg-surface-2 px-4 sm:px-6" data-no-i18n>
             <div className="project-content-frame flex flex-wrap items-center justify-between gap-3 py-2.5 text-[13px]" data-content-layout="contained">

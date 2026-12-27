@@ -1,9 +1,27 @@
 import type { CreateManuscript, ManuscriptSummary, ManuscriptDetail, ManuscriptContext, ManuscriptSnapshot, ManuscriptComment } from "@trend/shared-types";
 import { api } from "@/services/api-client";
+import type { ManuscriptAttributionDraft, ManuscriptAttributionDraftView } from "@trend/shared-types";
+import type { AuthorSourceFile, AuthorSourcePatch } from "@trend/shared-types";
 import type { ManuscriptCompilation, ManuscriptCompilationState, ManuscriptEngine, CreateManuscriptSnapshot } from "@trend/shared-types";
 import type { ManuscriptAiInput, ManuscriptAiRun, ManuscriptSyncQuery, ManuscriptSyncLocation } from "@trend/shared-types";
 const root = (project: string, id?: string) => `/projects/${encodeURIComponent(project)}/manuscripts${id ? `/${encodeURIComponent(id)}` : ""}`;
 export const manuscriptsApi = {
+  attributionDraft: async (project: string, id: string) =>
+    (await api.get<{ data: ManuscriptAttributionDraftView }>(root(project, id) + "/attribution-draft")).data.data,
+  saveAttributionDraft: async (project: string, id: string, expectedRevision: number, draft: ManuscriptAttributionDraft | null) =>
+    (await api.put<{ data: ManuscriptAttributionDraftView }>(root(project, id) + "/attribution-draft", {
+      expectedRevision,
+      draft: draft && {
+        ...draft,
+        publicationPolicy: { ...draft.publicationPolicy, guidanceUrl: draft.publicationPolicy.guidanceUrl?.trim() || undefined },
+        acknowledgements: draft.acknowledgements.map(({ userId, name, affiliation, contributionSummary, permissionNote, creditRoles }) =>
+          ({ userId, name, affiliation, contributionSummary, permissionNote, creditRoles })),
+      },
+    })).data.data,
+  authorLayoutSources: async (project: string, id: string) =>
+    (await api.get<{ data: { version: number; main?: string; files: AuthorSourceFile[] } }>(root(project, id) + "/author-layout")).data.data,
+  applyAuthorLayout: async (project: string, id: string, version: number, patches: AuthorSourcePatch[]) =>
+    (await api.post<{ data: { updatedFiles: number } }>(root(project, id) + "/author-layout", { version, patches })).data.data,
   contributions: async (project: string, id: string, params?: { memberId?: string; fileId?: string }) => (await api.get<{ data: import("@trend/shared-types").ManuscriptContributionsSummary }>(`${root(project, id)}/contributions`, { params })).data.data,
   writingReports: async (project: string, id: string, page = 1) => (await api.get<{ data: { items: import("@trend/shared-types").ManuscriptWritingReport[]; page: number; total: number; hasNext: boolean } }>(`${root(project, id)}/writing-reports`, { params: { page } })).data.data,
   requestWritingReport: async (project: string, id: string, snapshotId: string) => (await api.post<{ data: import("@trend/shared-types").ManuscriptWritingReport }>(`${root(project, id)}/writing-reports`, { snapshotId })).data.data,
@@ -110,6 +128,10 @@ export const manuscriptsApi = {
   viewSnapshot: async (project: string, id: string, snapshotId: string, signal?: AbortSignal) => (await api.get<{ data: ManuscriptSnapshot }>(`${root(project, id)}/snapshots/${encodeURIComponent(snapshotId)}`, { signal, timeout: 20000 })).data.data,
   restore: async (project: string, id: string, snapshotId: string, title: string, clientKey: string) => (await api.post<{ data: ManuscriptSummary }>(`${root(project, id)}/snapshots/${snapshotId}/restore`, { title, clientKey })).data.data,
   attributionCheck: async (project: string, id: string, snapshotId: string, checkId?: string) => (await api.get<{ data: import("@trend/shared-types").ManuscriptAttributionCheckView }>(`${root(project, id)}/snapshots/${encodeURIComponent(snapshotId)}/attribution-check`, { params: checkId ? { checkId } : undefined })).data.data,
+  reopenAttribution: async (project: string, id: string, checkId: string) =>
+    (await api.post<{ data: { manuscriptId: string; snapshotId: string } }>(
+      `${root(project, id)}/attribution-checks/${encodeURIComponent(checkId)}/reopen`,
+    )).data.data,
   saveAttributionCheck: async (project: string, id: string, snapshotId: string, data: import("@trend/shared-types").SaveManuscriptAttributionInput) => (await api.post<{ data: import("@trend/shared-types").ManuscriptAttributionCheckView }>(`${root(project, id)}/snapshots/${encodeURIComponent(snapshotId)}/attribution-check`, data)).data.data,
   applyAttributionLatex: async (
     project: string,

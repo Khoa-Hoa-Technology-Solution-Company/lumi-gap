@@ -59,6 +59,7 @@ export interface ManuscriptGovernanceSummary {
 }
 export const MANUSCRIPT_TRASH_RETENTION_DAYS = 30;
 export interface ManuscriptSummary {
+  attributionLockSnapshotId?: string | null;
   id: string; projectId: string; title: string; description: string; documentType: ManuscriptType;
   documentTypeLabel?: string | null;
   templateMetadata?: ManuscriptTemplateMetadata | null;
@@ -86,6 +87,7 @@ export interface ManuscriptCompilerAvailability {
   configuredVersions?: ManuscriptTexLive[];
 }
 export interface ManuscriptDetail extends ManuscriptSummary {
+  canManageAttribution?: boolean;
   canSendMentorFeedback?: boolean;
   canRequestIndependentReview?: boolean;
   canManageGithub?: boolean;
@@ -105,6 +107,14 @@ export interface ManuscriptCompilation {
   createdAt: string; completedAt: string | null;
 }
 export interface ManuscriptPdfExportIntegrity {
+  /** Summary for the locked version only. No participant details are exposed. */
+  lockedReview?: {
+    submitted: boolean;
+    submissionId?: string;
+    needsAttention: boolean;
+    progress?: { confirmed: number; total: number };
+  };
+  doubleBlind?: boolean;
   teamSize: number;
   requiresAuthorshipVerification: boolean;
   authorshipVerified: boolean;
@@ -115,6 +125,7 @@ export interface ManuscriptPdfExportIntegrity {
   blockingReason: string | null;
 }
 export interface ManuscriptPdfVerificationResult {
+  doubleBlind?: boolean;
   verified: boolean;
   status: "VERIFIED" | "UNVERIFIED_DRAFT" | "NOT_FOUND";
   sha256: string;
@@ -230,6 +241,8 @@ export interface ManuscriptAiAdoptedEvidence {
   locator?: string | null;
   claim?: string;
 }
+export const AUTHOR_LAYOUT_MODES = ["identified", "anonymous", "separate"] as const;
+export type AuthorLayoutMode = typeof AUTHOR_LAYOUT_MODES[number];
 export interface ManuscriptAiInput {
   fileId: string; action: ManuscriptAiAction; from: number; to: number; original: string;
   sourceSequence?: number;

@@ -1212,6 +1212,12 @@ export const mentorWorkspaceEn = {
   "reviewWorkspace.readiness.resolvePreviousForCommentOnly": "{{count}} previous-round item(s) still require revision — switch to Request revision instead of Comments only",
   "reviewWorkspace.submitDialog.currentRevisions": "Revision requests in this round",
   "reviewWorkspace.submitDialog.commentOnlyExcluded": "Comment-only mode: {{count}} draft revision item(s) will not be sent.",
+  "mentorWorkspace.attribution.title": "Authorship confirmation",
+  "mentorWorkspace.attribution.AUTHOR": "Confirm authorship",
+  "mentorWorkspace.attribution.ACKNOWLEDGED": "Review acknowledgment",
+  "mentorWorkspace.attribution.CONTRIBUTOR": "Review contribution",
+  "mentorWorkspace.attribution.more": "Show {{count}} more",
+  "mentorWorkspace.attribution.less": "Show fewer",
 };
 
 export const mentorWorkspaceVi: Record<keyof typeof mentorWorkspaceEn, string> = {
@@ -2428,4 +2434,10 @@ export const mentorWorkspaceVi: Record<keyof typeof mentorWorkspaceEn, string> =
   "reviewWorkspace.readiness.integrityInsufficientNote": "Nêu rõ minh chứng còn thiếu (tối thiểu 10 ký tự) cho mục Chưa đủ minh chứng",
   "reviewWorkspace.readiness.integrityInsufficientBlocksApproval": "Mục chưa đủ minh chứng cần được bổ sung trước khi chấp thuận nội bộ",
   "reviewWorkspace.readiness.excerptBlocksApproval": "Không thể chấp thuận sẵn sàng nội bộ cho toàn bộ bản thảo khi chỉ rà soát bản trích được chia sẻ",
+  "mentorWorkspace.attribution.title": "Xác nhận quyền tác giả",
+  "mentorWorkspace.attribution.AUTHOR": "Xác nhận tư cách tác giả",
+  "mentorWorkspace.attribution.ACKNOWLEDGED": "Xem lời cảm ơn",
+  "mentorWorkspace.attribution.CONTRIBUTOR": "Xem khai báo đóng góp",
+  "mentorWorkspace.attribution.more": "Xem thêm {{count}} yêu cầu",
+  "mentorWorkspace.attribution.less": "Thu gọn",
 };

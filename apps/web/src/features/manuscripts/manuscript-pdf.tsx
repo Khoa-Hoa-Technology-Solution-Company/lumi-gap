@@ -6,6 +6,8 @@ import { ArrowRight, Check, Copy, Download, FileText, Loader2, ShieldAlert, Shie
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n";
+import type { AuthorPdfIdentity } from "./attribution-pdf-check";
+import { PdfIdentityWarnings } from "./components/attribution-pdf-check";
 import { manuscriptsApi, saveDownload } from "./manuscripts.api";
 const PdfPreview = lazy(() => import("@/features/academic-profile/components/private-evidence-pdf-preview"));
 
@@ -25,19 +27,75 @@ export const latexErrorHint = (message: string) =>
       : /Can be used only in preamble/i.test(message)
         ? "This command or standalone file (such as original-layout.tex) cannot appear after \\begin{document}. If it is loaded via \\include or \\input in main.tex, remove that line from main.tex."
         : undefined;
-export function ManuscriptPdf({ projectId, id, userId, state, sourceVersion, pending, available, compilerReason, compiling, onCompile, onExportSource, onSource, onRepair, sourceTarget }: {
+export function PdfDownloadDialog({ projectId, id, snapshotId, anonymous, isUnverifiedTeam, downloading,
+  draftDialogOpen, setDraftDialogOpen, executeDownload }: {
+  projectId: string; id: string; snapshotId: string; anonymous: boolean; isUnverifiedTeam: boolean;
+  downloading: boolean; draftDialogOpen: boolean; setDraftDialogOpen: (open: boolean) => void; executeDownload: () => Promise<void>;
+}) {
+  const { t, language } = useI18n();
+  return (
+  <Dialog open={draftDialogOpen} onOpenChange={setDraftDialogOpen}>
+    <DialogContent className="sm:max-w-[540px]" data-no-i18n>
+      <DialogHeader>
+        <DialogTitle className="flex items-center gap-2 text-base">
+          <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+          <span>{isUnverifiedTeam ? t("Download draft PDF") : (language === "vi" ? "Tải PDF phản biện ẩn danh" : "Download anonymous review PDF")}</span>
+        </DialogTitle>
+        <DialogDescription className="pt-1 text-sm leading-relaxed">
+          {anonymous && (language === "vi" ? "Hãy kiểm tra tên, email, đơn vị, lời cảm ơn và thuộc tính PDF trước khi chia sẻ. LumiGap không tự xóa các thông tin này. " : "Check names, email, affiliations, acknowledgments and PDF properties before sharing. LumiGap does not redact this information. ")}
+          {isUnverifiedTeam && t("Authorship is pending. The preview and downloaded PDF carry a draft watermark on every page.")}
+        </DialogDescription>
+      </DialogHeader>
+      {isUnverifiedTeam && <p className="rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
+        {t("Complete authorship confirmation in the Research Integrity Center to unlock clean submission PDFs and SHA-256 verification.")}
+      </p>}
+      <DialogFooter className="flex-wrap gap-2 sm:justify-end">
+        <Button type="button" size="sm" variant="ghost" onClick={() => setDraftDialogOpen(false)}>
+          {t("Cancel")}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={downloading}
+          onClick={() => {
+            setDraftDialogOpen(false);
+            void executeDownload();
+          }}
+        >
+          <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+          {isUnverifiedTeam ? t("Download watermarked draft") : (language === "vi" ? "Tải PDF" : "Download PDF")}
+        </Button>
+        {isUnverifiedTeam && <Button asChild size="sm">
+          <Link
+            to={`/projects/${projectId}/manuscripts/${id}/integrity?snapshot=${encodeURIComponent(snapshotId)}&panel=authors`}
+            onClick={() => setDraftDialogOpen(false)}
+          >
+            {t("Verify authorship")}
+          </Link>
+        </Button>}
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+  );
+}
+
+export function ManuscriptPdf({ projectId, id, userId, state, sourceVersion, pending, available, compilerReason, compiling, onCompile, onExportSource, onSource, onRepair, sourceTarget, authorIdentity, onSyncAuthors }: {
+  onSyncAuthors?: () => void;
+  authorIdentity?: AuthorPdfIdentity;
   projectId: string; id: string; userId: string; state?: ManuscriptCompilationState; sourceVersion?: number;
   pending: boolean; available: boolean; compilerReason?: string; compiling: boolean; onCompile: () => void; onExportSource?: () => void; onSource: (path: string, line: number) => void; onRepair?: (path?: string, line?: number) => void;
   sourceTarget?: { path: string; line: number; key: number };
 }) {
-  const { t } = useI18n(), latest = state?.latest, success = state?.successful;
+  const { t, language } = useI18n(), latest = state?.latest, success = state?.successful;
   const integrity = state?.exportIntegrity ?? null;
+  const anonymous = integrity?.doubleBlind === true;
   const isUnverifiedTeam = Boolean(integrity?.requiresAuthorshipVerification && !integrity.authorshipVerified);
   const isVerifiedTeam = Boolean(integrity?.requiresAuthorshipVerification && integrity.authorshipVerified);
   const verifiedSha256 = integrity?.pdfSha256 ?? success?.checksum ?? null;
   const running = latest?.status === "QUEUED" || latest?.status === "COMPILING" || compiling;
   const failed = latest && ["FAILED", "BLOCKED", "TIMED_OUT"].includes(latest.status);
-  const pdf = useQuery({ queryKey: ["manuscript-pdf", userId, projectId, id, success?.id], queryFn: () => manuscriptsApi.pdf(projectId, id, success!.id), enabled: Boolean(success), staleTime: Infinity, gcTime: 0, retry: false });
+  const pdf = useQuery({ queryKey: ["manuscript-pdf", userId, projectId, id, success?.id, isUnverifiedTeam], queryFn: () => manuscriptsApi.pdf(projectId, id, success!.id), enabled: Boolean(success), staleTime: Infinity, gcTime: 0, retry: false });
   const stale = success && (pending || (sourceVersion !== undefined && success.sourceVersion !== sourceVersion));
   const [target, setTarget] = useState<{ page: number; x: number; y: number; key: number }>(), [syncError, setSyncError] = useState("");
   const [downloading, setDownloading] = useState(false);
@@ -86,14 +144,14 @@ export function ManuscriptPdf({ projectId, id, userId, state, sourceVersion, pen
         : `manuscript-v${success.sourceVersion}.pdf`;
       saveDownload(result.blob, stampedName);
     } catch {
-      saveDownload(pdf.data, filename);
+      setSyncError(language === "vi" ? "Không tải được PDF. Hãy kiểm tra quyền truy cập và thử lại." : "PDF download failed. Check your access and try again.");
     } finally {
       setDownloading(false);
     }
   };
   const onDownloadClick = () => {
     if (!success || !pdf.data || downloading) return;
-    if (isUnverifiedTeam) {
+    if (isUnverifiedTeam || anonymous) {
       setDraftDialogOpen(true);
       return;
     }
@@ -144,49 +202,10 @@ export function ManuscriptPdf({ projectId, id, userId, state, sourceVersion, pen
         </div>
       </div>
 
-      {isUnverifiedTeam ? (
-        <Dialog open={draftDialogOpen} onOpenChange={setDraftDialogOpen}>
-          <DialogContent className="sm:max-w-[540px]" data-no-i18n>
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-base">
-                <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-                <span>{t("Download draft PDF")}</span>
-              </DialogTitle>
-              <DialogDescription className="pt-1 text-sm leading-relaxed">
-                {t("Authorship is pending. The preview and downloaded PDF carry a draft watermark on every page.")}
-              </DialogDescription>
-            </DialogHeader>
-            <p className="rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
-              {t("Complete authorship confirmation in the Research Integrity Center to unlock clean submission PDFs and SHA-256 verification.")}
-            </p>
-            <DialogFooter className="flex-wrap gap-2 sm:justify-end">
-              <Button type="button" size="sm" variant="ghost" onClick={() => setDraftDialogOpen(false)}>
-                {t("Cancel")}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={downloading}
-                onClick={() => {
-                  setDraftDialogOpen(false);
-                  void executeDownload();
-                }}
-              >
-                <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                {t("Download watermarked draft")}
-              </Button>
-              <Button asChild size="sm">
-                <Link
-                  to={`/projects/${projectId}/manuscripts/${id}/integrity?snapshot=${encodeURIComponent(success.snapshotId)}&panel=authors`}
-                  onClick={() => setDraftDialogOpen(false)}
-                >
-                  {t("Verify authorship")}
-                </Link>
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+      {isUnverifiedTeam || anonymous ? (
+        <PdfDownloadDialog projectId={projectId} id={id} snapshotId={success.snapshotId}
+          anonymous={anonymous} isUnverifiedTeam={isUnverifiedTeam} downloading={downloading}
+          draftDialogOpen={draftDialogOpen} setDraftDialogOpen={setDraftDialogOpen} executeDownload={executeDownload} />
       ) : null}
 
       {isVerifiedTeam && verifiedSha256 ? (
@@ -195,10 +214,12 @@ export function ManuscriptPdf({ projectId, id, userId, state, sourceVersion, pen
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-base">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                <span>{t("Authorship verified · Clean PDF ready")}</span>
+                <span>{anonymous ? (language === "vi" ? "Đã xác nhận tác giả nội bộ" : "Internal authorship confirmed") : t("Authorship verified · Clean PDF ready")}</span>
               </DialogTitle>
               <DialogDescription className="pt-1 text-sm leading-relaxed">
-                {t("This PDF matches an authenticated LumiGap compilation whose co-author list was confirmed by the research team.")}
+                {anonymous
+                  ? (language === "vi" ? "Tra cứu PDF sẽ ẩn tên tác giả. Hãy tự kiểm tra nội dung PDF để bảo đảm ẩn danh." : "Public verification hides author names. Inspect the PDF itself for identifying details.")
+                  : t("This PDF matches an authenticated LumiGap compilation whose co-author list was confirmed by the research team.")}
               </DialogDescription>
             </DialogHeader>
             <div className="rounded-lg border border-border bg-muted/40 p-3">
@@ -225,6 +246,8 @@ export function ManuscriptPdf({ projectId, id, userId, state, sourceVersion, pen
       ) : null}
 
       {failed || stale ? <p role="status" className="writing-pdf-stale">{failed ? t("Showing the last successful PDF (revision {{version}}). The current source has not compiled.", { version: success.sourceVersion }) : t("Source changed. Compile again to update this PDF.")}</p> : null}
+      {authorIdentity && pdf.data && !stale && !failed && !running && latest?.id === success.id &&
+        <PdfIdentityWarnings key={success.id} compact blob={pdf.data} cacheKey={[userId, projectId, id, "compile", success.id]} identity={authorIdentity} onSync={onSyncAuthors} />}
       {syncError ? <p role="status" className="writing-small">{syncError}</p> : null}
       {pdf.isLoading ? <p role="status">{t("Loading private PDF…")}</p> : pdf.error ? <div role="alert"><p>{t("Could not load the PDF. Check your access and try again.")}</p><Button size="sm" variant="outline" onClick={() => void pdf.refetch()}>{t("Try again")}</Button></div> : pdf.data ? <Suspense fallback={<p role="status">{t("Loading private PDF…")}</p>}><PdfPreview blob={pdf.data} zoomable compact continuous target={target} onPoint={!stale ? (page, x, y) => void inverse(page, x, y) : undefined} /></Suspense> : null}
       {latest?.status === "SUCCESS" && latest.diagnostics ? <details className="writing-compile-log"><summary>{t("Compiler log")}</summary><pre>{latest.diagnostics}</pre></details> : null}

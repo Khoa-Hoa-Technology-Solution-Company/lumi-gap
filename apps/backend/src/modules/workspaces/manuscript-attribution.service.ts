@@ -1,8 +1,12 @@
+import { notificationText } from "../notifications/notification-messages.js";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import {
   creditRoles,
+  latexContactIssues,
+  pdfContactIssues,
+  validPublicationEmail,
   canonicalCreditRoles,
   creditRoleMetadata,
   CREDIT_STANDARD,
@@ -21,7 +25,7 @@ import {
   type ReviewedNonAuthorJustification,
   type SaveManuscriptAttributionInput,
 } from "@trend/shared-types";
-import type { Prisma } from "../../generated/prisma/client.js";
+import { Prisma } from "../../generated/prisma/client.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
@@ -30,9 +34,9 @@ import { assertActiveProjectAccount, lockProjectAccounts } from "../projects/pro
 import { jsonSnapshot, workspacePeople } from "../projects/workspace-access.js";
 import { isValidOrcid } from "../academic-profiles/dto/academic-profile.schema.js";
 import { contributionEvidenceChanged } from "../projects/contribution-evidence.js";
-import { notificationText } from "../notifications/notification-messages.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { acknowledgementMentionsPerson, inspectSnapshotLatexAttribution, reconcileManuscriptSnapshotAuthors } from "./manuscript-author-reconciliation.js";
+import { readCompiledCover } from "./manuscript-pdf-contacts.js";
 import { stampUnverifiedDraftPdf } from "./manuscript-export-integrity.js";
 
 type Db = Prisma.TransactionClient;
@@ -43,6 +47,7 @@ const EXTERNAL_SUBMISSION_NOTICE =
 export const saveManuscriptAttributionSchema = z
   .object({
     expectedVersion: z.number().int().min(0).optional(),
+    expectedDraftRevision: z.number().int().nonnegative().optional(),
     publicationPolicy: z.object({ name: z.string().trim().min(3).max(200), version: z.string().trim().min(1).max(80), guidanceUrl: z.string().url().max(1000).refine(value => value.startsWith("https://"), "Use an HTTPS policy link").optional(), requireAcknowledgementPermission: z.boolean(), doubleBlind: z.boolean().optional() }).strict().optional(),
     proposedAuthors: z
       .array(
@@ -57,7 +62,7 @@ export const saveManuscriptAttributionSchema = z
               .refine(r => new Set(r).size === r.length, "Duplicate CRediT role"),
             rationale: z.string().trim().max(1000).optional().default(""),
             displayName: z.string().trim().min(1).max(200).optional(),
-            email: z.string().trim().email().max(254).optional(),
+            email: z.string().trim().email().max(254).refine(validPublicationEmail, "Invalid author email").optional(),
             affiliation: z.string().trim().max(240).optional(),
             orcid: z.string().regex(/^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/).refine(isValidOrcid, "Invalid ORCID checksum").optional(),
             orcidSource: z.enum(["AUTHENTICATED", "MANUAL"]).optional(),
@@ -104,6 +109,27 @@ export const saveManuscriptAttributionSchema = z
       .default([]),
   })
   .strict();
+
+// Drafts may be incomplete. Final submission always uses the stricter schema above.
+const declaration = saveManuscriptAttributionSchema.shape;
+export const attributionDraftSchema = z.object({
+  expectedRevision: z.number().int().nonnegative(),
+  draft: z.object({
+    proposedAuthors: z.array(declaration.proposedAuthors.element.extend({
+      creditRoles: z.array(z.enum(creditRoles)).max(creditRoles.length),
+      displayName: z.string().max(200).optional(),
+      email: z.string().max(254).optional(),
+      orcid: z.string().max(100).optional(),
+    })).max(200),
+    acknowledgements: z.array(declaration.acknowledgements.removeDefault().unwrap().element.extend({
+      name: z.string().max(200),
+    })).max(200),
+    omittedContributors: z.array(z.object({
+      userId: z.string().uuid(), justification: z.string().max(1000),
+    }).strict()).max(200),
+    publicationPolicy: declaration.publicationPolicy.unwrap(),
+  }).strict().nullable(),
+}).strict();
 
 export const manuscriptAttributionDecisionSchema = z
   .object({
@@ -315,7 +341,7 @@ async function gatherScopeState(
     throw AppError.notFound("Attribution declaration version not found");
   }
   const isHistoricalDeclaration = Boolean(
-    requestedCheckId && currentCheck && latestCheck && latestCheck.id !== currentCheck.id,
+    latestCheck && (latestCheck.status === "SUPERSEDED" || latestCheck.id !== currentCheck?.id),
   );
   const declarationHistory: ManuscriptAttributionHistoryItem[] = validSnapshotChecks.map(row => ({
     checkId: row.id,
@@ -964,7 +990,7 @@ async function gatherScopeState(
   const authorReconciliation = reconcileManuscriptSnapshotAuthors({
     manifest: snapshot.manifest,
     proposedAuthors,
-    doubleBlindPolicy: Boolean(publicationPolicy?.doubleBlind),
+    doubleBlindPolicy: publicationPolicy?.doubleBlind,
   });
   if (latestCheck && proposedAuthors.length > 0 && authorReconciliation.status === "MISMATCH") {
     blockingReasons.push(
@@ -972,6 +998,14 @@ async function gatherScopeState(
     );
   }
 
+  // A sealed revision keeps its evidence even when the team starts another round.
+  const official = await tx.submissionRevision.findFirst({
+    where: { manuscriptSnapshotId: snapshotId, attributionCheckId: { not: null } },
+    select: { submissionId: true },
+  });
+  if (isHistoricalDeclaration || (latestCheck && !official && draft.attributionLockSnapshotId !== snapshotId)) {
+    blockingReasons.push("This authorship round is no longer active.");
+  }
   const readyForInternalSubmission = Boolean(latestCheck) && blockingReasons.length === 0;
   const computedStatus: ManuscriptAttributionStatus = !latestCheck
     ? "UNINITIALIZED"
@@ -980,12 +1014,6 @@ async function gatherScopeState(
       : readyForInternalSubmission
         ? "VERIFIED"
         : "PENDING_CONFIRMATION";
-
-  // Mentor feedback is a draft and does not lock the author declaration.
-  const official = await tx.submissionRevision.findFirst({
-    where: { manuscriptSnapshotId: snapshotId, attributionCheckId: { not: null } },
-    select: { submissionId: true },
-  });
 
   // When this snapshot has no declaration yet, surface the latest declaration from
   // a previous snapshot of the same manuscript as an editable draft so users don't
@@ -996,8 +1024,7 @@ async function gatherScopeState(
       where: {
         projectId,
         workspaceId: manuscriptId,
-        snapshotId: { not: snapshotId },
-        status: { not: "SUPERSEDED" },
+        // An explicitly reopened round is also a draft source, never a source of consent.
       },
       orderBy: [{ createdAt: "desc" }, { version: "desc" }],
     });
@@ -1078,7 +1105,7 @@ async function gatherScopeState(
         const carriedReconciliation = reconcileManuscriptSnapshotAuthors({
           manifest: snapshot.manifest,
           proposedAuthors: carriedAuthors,
-          doubleBlindPolicy: Boolean(priorPolicy?.doubleBlind),
+          doubleBlindPolicy: priorPolicy?.doubleBlind,
         });
         inheritedDraft = {
           sourceSnapshotId: priorCheck.snapshotId,
@@ -1149,6 +1176,8 @@ function buildView(
     isProjectOwner || state.memberMap.get(actorId)?.status === "ACTIVE";
   const writable =
     !state.isHistoricalDeclaration &&
+    state.draft.version === state.snapshot.sourceVersion &&
+    (!state.draft.attributionLockSnapshotId || state.draft.attributionLockSnapshotId === state.snapshot.id) &&
     isProjectOwner &&
     !state.sealed &&
     state.project.status !== "ARCHIVED" &&
@@ -1206,10 +1235,17 @@ function buildView(
   return {
     viewerId: actorId,
     checkId: state.latestCheck?.id ?? null,
+    attributionLockSnapshotId: state.draft.attributionLockSnapshotId ?? null,
+    viewerCanReopen: isProjectOwner && !state.isHistoricalDeclaration && Boolean(state.latestCheck)
+      && state.draft.attributionLockSnapshotId === state.snapshot.id && !state.draft.archivedAt
+      && !["ARCHIVED", "COMPLETED"].includes(state.project.status),
     projectId: state.project.id,
     manuscriptId: state.draft.id,
     snapshotId: state.snapshot.id,
     snapshotLabel: state.snapshot.label,
+    ...(isProjectOwner && state.snapshot.manifest && typeof state.snapshot.manifest === "object" &&
+      "title" in state.snapshot.manifest && typeof state.snapshot.manifest.title === "string"
+      ? { manuscriptTitle: state.snapshot.manifest.title } : {}),
     sourceVersion: state.snapshot.sourceVersion,
     snapshotChecksum: state.snapshot.checksum,
     hasSucceededCompilation: state.hasSucceededCompilation,
@@ -1230,6 +1266,7 @@ function buildView(
     snapshotDigestSha256: state.latestCheck?.snapshotDigestSha256 ?? null,
     verifiedAt: state.readyForInternalSubmission ? state.latestCheck?.verifiedAt?.toISOString() ?? null : null,
     createdAt: state.latestCheck?.createdAt?.toISOString() ?? null,
+    viewerIsProjectOwner: isProjectOwner,
     viewerCanManage: writable,
     canRequestIndependentReview: writable && state.project.ownerId === actorId && state.project.status !== "COMPLETED",
     documentType: state.snapshot.manifest && typeof state.snapshot.manifest === "object" && "documentType" in state.snapshot.manifest
@@ -1237,6 +1274,7 @@ function buildView(
     viewerCanDecide:
       !state.isHistoricalDeclaration &&
       Boolean(state.latestCheck) &&
+      state.draft.attributionLockSnapshotId === state.snapshot.id && !state.draft.archivedAt &&
       !state.sealed &&
       (isInvolved || isActiveProjectMember) &&
       state.project.status !== "ARCHIVED",
@@ -1273,7 +1311,7 @@ export async function assertVerifiedAttributionForPublish(
   manuscriptId: string,
   snapshotId: string,
   authorIds: string[],
-): Promise<{ checkId: string; eligibleAuthorIds: Set<string> }> {
+): Promise<{ checkId: string; eligibleAuthorIds: Set<string>; doubleBlind: boolean }> {
   const state = await gatherScopeState(tx, projectId, manuscriptId, snapshotId);
   if (!state.latestCheck || !state.readyForInternalSubmission) {
     throw AppError.conflict(
@@ -1296,6 +1334,7 @@ export async function assertVerifiedAttributionForPublish(
   return {
     checkId: state.latestCheck.id,
     eligibleAuthorIds: state.historicalUserSet,
+    doubleBlind: state.publicationPolicy?.doubleBlind ?? state.authorReconciliation.doubleBlind,
   };
 }
 
@@ -1325,7 +1364,7 @@ export async function remindPendingAttributions(now = new Date()) {
             });
             if (!current || current.id !== row.id) return;
             const state = await gatherScopeState(tx, projectId, manuscriptId, snapshotId);
-            if (state.sealed || state.project.status === "ARCHIVED" || state.draft.archivedAt ||
+            if (state.draft.attributionLockSnapshotId !== snapshotId || state.sealed || state.project.status === "ARCHIVED" || state.draft.archivedAt ||
               state.latestCheck?.id !== row.id || state.readyForInternalSubmission) return;
             const recipients = new Set([...state.pendingAuthorIds, ...state.pendingAcknowledgementIds, ...state.requiredReleaseIds]);
             for (const uid of recipients) {
@@ -1443,6 +1482,37 @@ export const manuscriptAttributionService = {
     }, { maxWait: 10000, timeout: 20000 });
   },
 
+  async reopenAttribution(projectId: string, actorId: string, manuscriptId: string, checkId: string) {
+    return getPrisma().$transaction(async tx => {
+      await lockProjectAccounts(tx, [actorId], projectId);
+      await assertActiveProjectAccount(tx, actorId);
+      const project = await tx.project.findUnique({ where: { id: projectId } });
+      if (!project || project.deletedAt || project.ownerId !== actorId) throw AppError.notFound("Manuscript not found");
+      const check = await tx.manuscriptAttributionCheck.findFirst({ where: { id: checkId, projectId, workspaceId: manuscriptId } });
+      if (!check || check.status === "SUPERSEDED") throw AppError.conflict("Attribution changed. Reload before deciding.");
+      const draft = await tx.draftWorkspace.findFirst({ where: { id: manuscriptId, projectId, writingMode: "LATEX", deletedAt: null } });
+      if (!draft || draft.attributionLockSnapshotId !== check.snapshotId || draft.archivedAt || ["ARCHIVED", "COMPLETED"].includes(project.status)) {
+        throw AppError.conflict("This manuscript cannot be reopened.");
+      }
+      const sealed = await tx.submissionRevision.findFirst({
+        where: { manuscriptSnapshotId: check.snapshotId, attributionCheckId: { not: null } }, select: { submissionId: true },
+      });
+      // Sealed evidence stays immutable. A subsequent submission needs a fresh snapshot.
+      if (!sealed) await tx.manuscriptAttributionCheck.update({ where: { id: check.id }, data: { status: "SUPERSEDED" } });
+      await tx.draftWorkspace.update({
+        where: { id: manuscriptId },
+        data: { attributionLockSnapshotId: null, ...(sealed ? { version: { increment: 1 } } : {}) },
+      });
+      await researchLedgerService.record({
+        tx, projectId, actorId, eventType: "MANUSCRIPT_ATTRIBUTION_REOPENED", resourceKind: "MANUSCRIPT_ATTRIBUTION",
+        resourceId: check.id, artifactVersion: String(check.version), checksumSha256: check.snapshotDigestSha256,
+        visibility: "PROJECT_TEAM", retentionClass: "ATTRIBUTION_RECORD",
+        metadata: { manuscriptId, snapshotId: check.snapshotId, sealed: Boolean(sealed) },
+      });
+      return { manuscriptId, snapshotId: check.snapshotId };
+    });
+  },
+
   async saveAttributionCheck(
     projectId: string,
     actorId: string,
@@ -1470,13 +1540,22 @@ export const manuscriptAttributionService = {
       if (state.project.ownerId !== actorId) {
         throw AppError.forbidden("Only the project owner can create or edit the manuscript attribution declaration.");
       }
-      if (state.project.status === "ARCHIVED" || state.draft.archivedAt) {
+      if (["ARCHIVED", "COMPLETED"].includes(state.project.status) || state.draft.archivedAt) {
         throw AppError.conflict("Archived manuscripts or projects are read-only");
       }
       if (state.sealed) throw AppError.conflict("This snapshot is sealed. Create a new manuscript snapshot for attribution changes.");
-      if (!state.hasSucceededCompilation && state.hasFailedOrPendingCompilation) {
+      const workingCopy = await tx.manuscriptAttributionDraft.findUnique({ where: { workspaceId: manuscriptId } });
+      if ((input.expectedDraftRevision !== undefined && input.expectedDraftRevision !== (workingCopy?.revision ?? 0)) ||
+          (workingCopy?.payload && workingCopy.ownerId === actorId && input.expectedDraftRevision === undefined)) {
+        throw AppError.conflict("The authorship draft changed. Reload the editor before sending.");
+      }
+      if (state.draft.version !== state.snapshot.sourceVersion ||
+          (state.draft.attributionLockSnapshotId && state.draft.attributionLockSnapshotId !== snapshotId)) {
+        throw AppError.conflict("The manuscript changed. Review the current version before requesting confirmation.");
+      }
+      if (!state.hasSucceededCompilation && (input.expectedDraftRevision !== undefined || state.hasFailedOrPendingCompilation)) {
         throw AppError.conflict(
-          "This manuscript version has failed LaTeX compilation or is still compiling. Fix any LaTeX errors and compile a PDF before sending an authorship declaration.",
+          "This manuscript version needs a successfully compiled PDF before sending an authorship declaration.",
         );
       }
       const currentVersion = state.latestCheck?.version ?? 0;
@@ -1556,6 +1635,24 @@ export const manuscriptAttributionService = {
         await assertActiveProjectAccount(tx, author.userId);
       }
 
+      if (sortedAuthors.some(a => a.email && !validPublicationEmail(a.email))) {
+        throw AppError.badRequest("Invalid author email");
+      }
+      if (!publicationPolicy.doubleBlind) {
+        const latex = inspectSnapshotLatexAttribution(state.snapshot.manifest);
+        if (latexContactIssues(sortedAuthors, latex.authorEntries ?? []).some(issue => issue.blocking)) {
+          throw AppError.conflict("Author email or ORCID in LaTeX differs from the declaration. Update the source and recompile.");
+        }
+        if (state.hasSucceededCompilation) {
+          const compiled = await tx.manuscriptCompilation.findFirst({
+            where: { snapshotId, status: "SUCCESS" }, orderBy: { completedAt: "desc" }, select: { pdfData: true },
+          });
+          if (compiled?.pdfData && pdfContactIssues(await readCompiledCover(compiled.pdfData), sortedAuthors).length) {
+            throw AppError.conflict("Author email or ORCID in the PDF differs from the declaration. Update the source and recompile.");
+          }
+        }
+      }
+
       const bucketUsers = new Set<string>();
       for (const uid of [
         ...sortedAuthors.map(a => a.userId),
@@ -1592,7 +1689,7 @@ export const manuscriptAttributionService = {
       });
       const nextVersion = (maxRow?.version ?? 0) + 1;
 
-      if (state.latestCheck && isDeepStrictEqual({ authors: compareRoleSets(state.latestCheck.proposedAuthors), acknowledgements: compareRoleSets(state.latestCheck.acknowledgements), omitted: state.latestCheck.omittedContributors, text: state.latestCheck.acknowledgementText, policy: state.latestCheck.publicationPolicy }, { authors: compareRoleSets(jsonSnapshot(sortedAuthors)), acknowledgements: compareRoleSets(jsonSnapshot(input.acknowledgements)), omitted: jsonSnapshot(input.omittedContributors), text: input.acknowledgementText, policy: jsonSnapshot(publicationPolicy) })) return buildView(state, actorId);
+      if (state.draft.attributionLockSnapshotId === snapshotId && state.latestCheck && isDeepStrictEqual({ authors: compareRoleSets(state.latestCheck.proposedAuthors), acknowledgements: compareRoleSets(state.latestCheck.acknowledgements), omitted: state.latestCheck.omittedContributors, text: state.latestCheck.acknowledgementText, policy: state.latestCheck.publicationPolicy }, { authors: compareRoleSets(jsonSnapshot(sortedAuthors)), acknowledgements: compareRoleSets(jsonSnapshot(input.acknowledgements)), omitted: jsonSnapshot(input.omittedContributors), text: input.acknowledgementText, policy: jsonSnapshot(publicationPolicy) })) return buildView(state, actorId);
 
       // Distinguish material changes (authors, order, displayName, corresponding, CRediT roles,
       // acknowledgments, omissions, policy) from minor metadata edits (email, affiliation, ORCID, rationale).
@@ -1652,6 +1749,14 @@ export const manuscriptAttributionService = {
         },
       });
 
+      if (!state.draft.attributionLockSnapshotId) {
+        await tx.draftWorkspace.update({ where: { id: manuscriptId }, data: { attributionLockSnapshotId: snapshotId } });
+        await tx.manuscriptAttributionDraft.upsert({
+          where: { workspaceId: manuscriptId },
+          create: { workspaceId: manuscriptId, ownerId: actorId },
+          update: { payload: Prisma.DbNull, ownerId: actorId, revision: { increment: 1 } },
+        });
+      }
       // An editor cannot resolve another person's challenge by superseding a check.
       // For minor metadata-only edits, also preserve existing co-author CONFIRM decisions.
       const latestDecisions = new Map(state.decisionViews.map(decision => [decision.userId, decision]));
@@ -1851,6 +1956,9 @@ export const manuscriptAttributionService = {
       }
 
       const state = await gatherScopeState(tx, projectId, manuscriptId, check.snapshotId, actorId);
+      if (state.draft.attributionLockSnapshotId !== check.snapshotId || state.latestCheck?.id !== check.id) {
+        throw AppError.conflict("This authorship round is no longer active.");
+      }
       if (state.project.status === "ARCHIVED") {
         throw AppError.conflict("Archived projects are read-only");
       }
@@ -2018,6 +2126,9 @@ export const manuscriptAttributionService = {
       }
 
       const state = await gatherScopeState(tx, projectId, manuscriptId, check.snapshotId, actorId);
+      if (state.draft.attributionLockSnapshotId !== check.snapshotId || state.latestCheck?.id !== check.id) {
+        throw AppError.conflict("This authorship round is no longer active.");
+      }
       if (state.project.ownerId !== actorId) {
         throw AppError.forbidden("Only the project owner can send attribution confirmation reminders.");
       }
@@ -2112,6 +2223,9 @@ export const manuscriptAttributionService = {
       }
 
       const state = await gatherScopeState(tx, projectId, manuscriptId, check.snapshotId, actorId);
+      if (state.draft.attributionLockSnapshotId !== check.snapshotId || state.latestCheck?.id !== check.id) {
+        throw AppError.conflict("This authorship round is no longer active.");
+      }
       const isOwner = state.project.ownerId === actorId;
       const ownDecision = state.decisionViews.filter(d => d.userId === actorId).at(-1);
       const isMediator = state.activeMentorUserSet.has(actorId) && (!ownDecision || ownDecision.decision === "CONFIRM");

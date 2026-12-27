@@ -66,6 +66,7 @@ export const manuscriptSync = {
 
       const draft = await context.tx.draftWorkspace.findFirst({ where: { id, projectId: project, writingMode: "LATEX", archivedAt: null, deletedAt: null } });
       if (!draft) throw AppError.notFound("Writable manuscript not found");
+      if (draft.attributionLockSnapshotId) throw AppError.conflict("Manuscript locked for authorship confirmation.");
       if (draft.version !== input.expectedVersion) throw AppError.conflict("Source changed. Inspect synchronization again.");
       const prior = await context.tx.manuscriptRemoteBinding.findUnique({ where: { workspaceId: id } });
       if ((prior?.revision ?? 0) !== input.expectedRevision) throw AppError.conflict("Another member updated the remote connection");
@@ -82,6 +83,7 @@ export const manuscriptSync = {
       if (context.role !== "OWNER") throw AppError.forbidden("Only the project owner can manage GitHub synchronization");
       const draft = await context.tx.draftWorkspace.findFirst({ where: { id, projectId: project, writingMode: "LATEX", archivedAt: null, deletedAt: null } });
       if (!draft) throw AppError.notFound("Writable manuscript not found");
+      if (draft.attributionLockSnapshotId) throw AppError.conflict("Manuscript locked for authorship confirmation.");
       const existing = await context.tx.manuscriptRemoteBinding.findUnique({ where: { workspaceId: id } });
       if (!existing) throw AppError.notFound("Remote connection not found");
       if (existing.revision !== input.expectedRevision) throw AppError.conflict("Another member updated the remote connection");
@@ -109,6 +111,7 @@ export const manuscriptSync = {
       if (!input.remoteHead) return null;
       const draft = await context.tx.draftWorkspace.findFirst({ where: { id, projectId: project, writingMode: "LATEX", archivedAt: null, deletedAt: null } });
       if (!draft) throw AppError.notFound("Writable manuscript not found");
+      if (draft.attributionLockSnapshotId) throw AppError.conflict("Manuscript locked for authorship confirmation.");
       const prior = await context.tx.projectActivity.findFirst({ where: { projectId: project, idempotencyKey: key } });
       if (prior) return { appliedVersion: replayReceipt(prior, draft.version) };
       if (draft.version !== input.expectedVersion) throw AppError.conflict("Source changed. Inspect synchronization again.");
@@ -139,6 +142,7 @@ export const manuscriptSync = {
 
       const draft = await context.tx.draftWorkspace.findFirst({ where: { id, projectId: project, writingMode: "LATEX", archivedAt: null, deletedAt: null } });
       if (!draft) throw AppError.notFound("Writable manuscript not found");
+      if (draft.attributionLockSnapshotId) throw AppError.conflict("Manuscript locked for authorship confirmation.");
       const prior = await context.tx.projectActivity.findFirst({ where: { projectId: project, idempotencyKey: key } });
       if (prior) return { version: replayReceipt(prior, draft.version) };
       if (draft.version !== input.expectedVersion) throw AppError.conflict("Source changed. Inspect synchronization again.");

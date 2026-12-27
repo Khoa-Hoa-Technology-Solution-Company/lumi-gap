@@ -1,8 +1,7 @@
 import { mailboxPolicyForUser } from "../identity/email-ownership.service.js";
-import { notificationText } from "../notifications/notification-messages.js";
 import { resolveCanonicalAvatarMap, resolveCanonicalAvatarUrl } from "../academic-profiles/canonical-avatar.js";
 import { mentorAllowsDirectAssignment, mentorGuidanceSection, type GuidanceTaskState, type MentorGuidanceSection } from "@trend/shared-types";
-import { mentorDefaultPermissions, type AssignMentorTaskResult, type WorkspaceTaskPriority, type AcceptMentorTaskProposalResult, type MentorAssignedTask, type MentorAccessPage, type MentorAccessPolicy, type MentorFeedback, type MentorPermission, type MentorPolicyInput, type MentorRelatedTaskSummary, type MentorResourceInboxQuery, type MentorResourceKind, type MentorShareInput, type MentorAccessWorkspace, type ProgressMetricsPreview, type ProjectChatReference } from "@trend/shared-types";
+import { mentorDefaultPermissions, type AssignMentorTaskResult, type WorkspaceTaskPriority, type AcceptMentorTaskProposalResult, type MentorAssignedTask, type MentorAccessPage, type MentorAccessPolicy, type MentorFeedback, type MentorPermission, type MentorPolicyInput, type MentorPublicationStatusItem, type MentorRelatedTaskSummary, type MentorResourceInboxQuery, type MentorResourceKind, type MentorShareInput, type MentorAccessWorkspace, type ProgressMetricsPreview, type ProjectChatReference, type PublicationAttemptItem } from "@trend/shared-types";
 import { notificationService } from "../notifications/notification.service.js";
 import { dispatchMentorshipNotifications, mentorshipNotification } from "./mentorship-notifications.js";
 import { terminateMentorRelationshipTx } from "./mentor-offboarding.js";
@@ -27,6 +26,58 @@ import { mentorChatMessage, plainMentorFeedback } from "./mentor-chat-query.js";
 import { mentorChatEventHub } from "./mentor-chat.events.js";
 import { assertMentorChatReference } from "./mentor-chat-references.service.js";
 import { buildProgressMetricsPreview, computeProjectProgressSnapshot, parseStoredGuidance, parseStoredResultReport, stripServerGuidanceFields } from "./mentor-progress-guidance.js";
+import { notificationText } from "../notifications/notification-messages.js";
+import { reconstructPublicationAttempts } from "./research-publication-outcome.service.js";
+
+/**
+ * Strictly projects only minimal, non-sensitive publication status fields for active mentors.
+ * Never exposes internal portal URLs, external submission IDs, reviewer feedback, notes,
+ * or unsubmitted/withdrawn internal drafts.
+ */
+export function projectMentorPublicationStatuses(
+  attempts: ReadonlyArray<PublicationAttemptItem>,
+  lookups?: {
+    manuscriptTitleById?: ReadonlyMap<string, string>;
+    personNameById?: ReadonlyMap<string, string>;
+  },
+): MentorPublicationStatusItem[] {
+  return attempts
+    .filter(item => item.status !== "NOT_SUBMITTED" && item.status !== "WITHDRAWN")
+    .slice(0, 5)
+    .map(item => {
+      const manuscriptTitle =
+        item.status === "PUBLISHED" && item.publishedTitle?.trim()
+          ? item.publishedTitle.trim()
+          : item.manuscriptId
+            ? (lookups?.manuscriptTitleById?.get(item.manuscriptId) ?? null)
+            : null;
+      const correspondingAuthorName = item.correspondingAuthorId
+        ? (lookups?.personNameById?.get(item.correspondingAuthorId) ?? null)
+        : null;
+      return {
+        id: item.id,
+        venueName: item.venueName,
+        venueType: item.venueType ?? "OTHER",
+        status: item.status,
+        ...(manuscriptTitle ? { manuscriptTitle } : {}),
+        ...(correspondingAuthorName ? { correspondingAuthorName } : {}),
+        submittedAt: item.submittedAt ?? null,
+        ...(item.status === "REVISION_REQUESTED" && item.revisionDeadline
+          ? { revisionDeadline: item.revisionDeadline }
+          : {}),
+        ...((item.status === "ACCEPTED" || item.status === "PUBLISHED") && item.acceptedAt
+          ? { acceptedAt: item.acceptedAt }
+          : {}),
+        ...(item.status === "PUBLISHED"
+          ? {
+              publishedAt: item.publishedAt ?? null,
+              doi: item.doi ?? null,
+              publicationUrl: item.publicationUrl ?? (item.doi ? `https://doi.org/${item.doi}` : null),
+            }
+          : {}),
+      };
+    });
+}
 
 // Only bibliographic fields may cross the grant boundary. Never return the Paper
 // row (which contains private upload paths and analysis), or project notes.
@@ -616,11 +667,34 @@ export const mentorAccessService = {
         }),
       };
       const readOnly = ["ARCHIVED", "COMPLETED"].includes(c.project.status);
+      const canViewPublicationStatus = Boolean(c.role) || policies.some(({ policy }) =>
+        policy.effective && policy.permissions.includes("SUBMISSIONS_VIEW"));
+      let publications: MentorPublicationStatusItem[] | undefined;
+      if (canViewPublicationStatus) {
+        const pubEvents = await c.tx.researchEvidenceEvent.findMany({
+          where: { projectId: c.project.id, resourceKind: "PUBLICATION_ATTEMPT" },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        });
+        if (pubEvents.length > 0) {
+          const attempts = reconstructPublicationAttempts(c.project.id, pubEvents);
+          const manuscriptIds = [...new Set(attempts.map(a => a.manuscriptId).filter((mid): mid is string => Boolean(mid)))];
+          const manuscriptRows = manuscriptIds.length
+            ? await c.tx.draftWorkspace.findMany({
+                where: { projectId: c.project.id, id: { in: manuscriptIds } },
+                select: { id: true, name: true },
+              })
+            : [];
+          const manuscriptTitleById = new Map(manuscriptRows.map(m => [m.id, m.name]));
+          const personNameById = new Map(people.map(p => [p.id, p.fullName]));
+          const projected = projectMentorPublicationStatuses(attempts, { manuscriptTitleById, personNameById });
+          if (projected.length > 0) publications = projected;
+        }
+      }
       const assignableMembers = !c.role && !readOnly && policies.some(entry => entry.policy.effective && mentorAllowsDirectAssignment(entry.policy))
         ? people.filter(person => person.emailVerifiedAt && person.id !== c.actorId).map(person => ({
           id: person.id, name: person.fullName, role: person.id === c.project.ownerId ? "OWNER" as const : "MEMBER" as const, avatarUrl: resolveCanonicalAvatarUrl(person, profileByUser.get(person.id), { viewerId: c.actorId, authenticatedViewer: true }) ?? null,
         })) : undefined;
-      return { viewerId: c.actorId, projectId: c.project.id, title: c.project.title, basics, assignableMembers, canManage: c.role === "OWNER", readOnly, ...pageResult([], total, page), policies };
+      return { viewerId: c.actorId, projectId: c.project.id, title: c.project.title, basics, ...(publications ? { publications } : {}), assignableMembers, canManage: c.role === "OWNER", readOnly, ...pageResult([], total, page), policies };
     });
   },
   async paperPdf(project: string, actor: string, id: string, shareId: string) {

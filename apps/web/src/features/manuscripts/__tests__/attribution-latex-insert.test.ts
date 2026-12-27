@@ -18,6 +18,77 @@ import {
 } from "../attribution-latex-insert";
 
 describe("attribution-latex-insert", () => {
+  it.each([
+    "We thank Nguyễn Đình An. We also thank Lê Văn Thanh.",
+    "We thank Nguyễn Đình An and Lê Văn Thanh.",
+    "We thank Lê Nguyễn Đình, Thanh Phạm.",
+    "We thank Nguyễn X. Thanh.",
+    "We thank Nguyễn Đình ThanhPhương.",
+    String.raw`We thank \href{mailto:nguyen.dinh.thanh@example.org}{Minh An}.`,
+    String.raw`Contact \texttt{nguyen\_dinh\_thanh@example.org} for details.`,
+    String.raw`See \url{https://example.org/nguyen/dinh/thanh} and \label{nguyen-dinh-thanh}.`,
+    String.raw`See \cite{nguyen-dinh-thanh}. % Nguyễn Đình Thanh`,
+  ])("does not assemble an acknowledged name from unrelated words or hidden metadata in %s", text => {
+    const name = "Nguyễn Đình Thanh";
+    expect(extractAcknowledgementExcerptForPerson(text, name)).toBe("");
+    expect(evaluateDraftLatexSync({ available: true, authorMacroFound: true, authors: ["Mai An"],
+      doubleBlind: false, acknowledgementsText: text }, ["Mai An"], [name])).toMatchObject({
+      authorsInSync: true, acknowledgementsInSync: false, missingAcknowledgements: [name],
+    });
+  });
+
+  it.each([
+    String.raw`{\fontsize{40}{48}\selectfont\bfseries Nguyễn Đình Thanh}`,
+    String.raw`\textbf{Nguyễn} \textit{Đình Thanh}`,
+    String.raw`\href{mailto:person@example.org}{Nguyễn Đình Thanh}`,
+    "TS. Nguyen Dinh Thanh",
+    "Nguyễn D. Thanh",
+    "Thanh Dinh Nguyen",
+  ])("keeps an existing visible acknowledgment for %s and only appends a missing contributor once", byline => {
+    const source = "\\begin{document}\n\\section*{Acknowledgments}\nWe thank " + byline
+      + " for support. Funded by X.\n\\bibliography{refs}\n\\end{document}";
+    const options = { includeAuthors: false, authorNames: [], includeAcknowledgements: true, appendAcknowledgements: true,
+      acknowledgements: [{ name: "Nguyễn Đình Thanh", contributionSummary: "" }, { name: "Minh An", contributionSummary: "review" }] };
+    const result = applyAttributionToLatexClient(source, options).content;
+    expect(result).toBe(source.replace("Funded by X.", "Funded by X.\nWe thank Minh An for review.\n"));
+    expect(applyAttributionToLatexClient(result, options).content).toBe(result);
+  });
+
+  it("appends a real name even when the same words occur in a mail link or belong to other people", () => {
+    const source = String.raw`\begin{document}
+\section*{Lời cảm ơn}
+Xin cảm ơn Nguyễn Đình An và \href{mailto:nguyen.dinh.thanh@example.org}{Lê Văn Thanh}.
+\end{document}`;
+    const options = { includeAuthors: false, authorNames: [], includeAcknowledgements: true, appendAcknowledgements: true,
+      acknowledgements: [{ name: "Nguyễn Đình Thanh", contributionSummary: "" }] };
+    const result = applyAttributionToLatexClient(source, options).content;
+    expect(result).toContain("Nhóm tác giả xin cảm ơn Nguyễn Đình Thanh đã hỗ trợ nghiên cứu này.");
+    expect(applyAttributionToLatexClient(result, options).content).toBe(result);
+  });
+
+  it("keeps manual acknowledgments and inserts only missing people, once", () => {
+    const source = "% \\author{Do not edit}\n\\author{Old}\n\\begin{document}\n\\section*{Acknowledgements}\nWe thank Nguyễn Đình Thanh for their support. Funded by X.\n\\begin{thebibliography}{9}\n\\end{thebibliography}\n\\end{document}";
+    const options = { includeAuthors: true, authorNames: ["A Nguyen"], includeAcknowledgements: true,
+      acknowledgements: [{ name: "Nguyễn Đình Thanh", contributionSummary: "We thank Nguyễn Đình Thanh for your support." },
+        { name: "B Tran", contributionSummary: "review" }] };
+    const applied = applyAttributionToLatexClient(source, options);
+    expect(applied.content).toContain("% \\author{Do not edit}\n\\author{A Nguyen}");
+    expect(applied.content.match(/\\section/g)).toHaveLength(1);
+    expect(applied.content).toContain("Funded by X.\nWe thank B Tran for review.");
+    expect(applied.content.match(/Nguyễn Đình Thanh/g)).toHaveLength(1);
+    expect(applyAttributionToLatexClient(applied.content, options).content).toBe(applied.content);
+    const snippet = formatAcknowledgementsLatexSnippet(options.acknowledgements, { documentClass: "acmart" });
+    expect(snippet).toContain("\\begin{acks}\nWe thank Nguyễn Đình Thanh for their support.");
+    expect(snippet.match(/Nguyễn Đình Thanh/g)).toHaveLength(1);
+  });
+
+  it("does not require identifying names in anonymous copies or a macro for a separate title page", () => {
+    const latex = { available: true, authorMacroFound: true, authors: [], doubleBlind: false, acknowledgementsText: "" };
+    expect(evaluateDraftLatexSync(latex, ["A"], ["B"], true)).toMatchObject({ authorsInSync: true, acknowledgementsInSync: true });
+    expect(evaluateDraftLatexSync({ ...latex, authorMacroFound: false }, ["A"], []).authorsInSync).toBe(true);
+    expect(evaluateDraftLatexSync(latex, ["A"], []).authorsInSync).toBe(false);
+  });
+
   beforeEach(() => {
     sessionStorage.clear();
   });
@@ -106,7 +177,7 @@ describe("attribution-latex-insert", () => {
       "IEEEtran",
     );
     expect(ieeeSnippet).toContain("\\IEEEauthorblockN{Nguyen Dinh Thanh\\textsuperscript{*}}");
-    expect(ieeeSnippet).toContain("\\IEEEauthorblockA{\\textit{FPT University} \\\\ \\texttt{a@fpt.edu.vn}}");
+    expect(ieeeSnippet).toContain("\\IEEEauthorblockA{* Corresponding author \\\\ \\textit{FPT University} \\\\ \\texttt{a@fpt.edu.vn}}");
 
     const acmSnippet = formatAuthorLatexSnippet(
       [{ name: "Nguyen Dinh Thanh", affiliation: "FPT University", email: "a@fpt.edu.vn", orcid: "0000-0002-1825-0097" }],
@@ -136,7 +207,7 @@ describe("attribution-latex-insert", () => {
       { name: "Nguyễn Đình Thanh", contributionSummary: "Cảm ơn nhiều nhé" },
     ]);
     expect(viAlreadyThanking).not.toContain("We thank");
-    expect(viAlreadyThanking).toContain("Nhóm tác giả xin gửi lời cảm ơn đến Nguyễn Đình Thanh: Cảm ơn nhiều nhé.");
+    expect(viAlreadyThanking).toContain("Nhóm tác giả xin chân thành cảm ơn Nguyễn Đình Thanh.");
 
     const pdfTraits = detectLatexLayoutTraits("\\documentclass{article}\n\\begin{document}\n\\LGpage{1}{2}{3}{4}{5}{6}\n\\end{document}");
     expect(pdfTraits.isPdfImport).toBe(true);
@@ -211,6 +282,11 @@ describe("attribution-latex-insert", () => {
     expect(personNamesMatch("Nguyễn Đình Thanh", "Nguyễn Đình Nam")).toBe(false);
     expect(personNamesMatch("Lê Văn B", "Lê Văn C")).toBe(false);
     expect(personNamesMatch("Nguyễn Đình Thanh", "Nguyễn Đình")).toBe(false);
+    expect(personNamesMatch("Nguyễn Đình Thanh", "Nguyễn X. Thanh")).toBe(false);
+    expect(personNamesMatch("Nguyễn D. Thanh", "Nguyễn X. Thanh")).toBe(false);
+    expect(personNamesMatch("Nguyễn Đình Thanh", "Nguyễn Đình Thanh 42")).toBe(false);
+    expect(personNamesMatch("王明", "王亮")).toBe(false);
+    expect(personNamesMatch("王明", "王明")).toBe(true);
     // Legitimate variations still match
     expect(personNamesMatch("Nguyễn Đình Thanh", "Nguyen Dinh Thanh")).toBe(true);
     expect(personNamesMatch("Nguyễn Đình Thanh", "Thanh Dinh Nguyen")).toBe(true);

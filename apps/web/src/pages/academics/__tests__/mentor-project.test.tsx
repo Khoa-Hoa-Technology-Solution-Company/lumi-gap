@@ -100,6 +100,36 @@ it("does not let a nonowner teammate propose or accept agreements", async () => 
   mocks.actorId = "member"; mocks.workspace.mockResolvedValue({ ...base, viewerId: "member" }); mocks.agreements.mockResolvedValue({ ...emptyPage, total: 1, items: [{ id: "agreement", proposedById: "mentor", creditRoles: ["SUPERVISION"], acknowledgement: "Đề nghị ghi nhận", status: "PROPOSED" }] }); await mount();
   expect(button("Đề xuất thỏa thuận")).toBeUndefined(); expect(button("Chấp nhận thỏa thuận")).toBeUndefined(); expect(button("Gửi phản hồi")).toBeDefined();
 });
+it("shows a compact read-only publication status summary on overview for active mentors only", async () => {
+  const view: MentorAccessWorkspace = {
+    ...structuredClone(base),
+    publications: [
+      { id: "pub-1", venueName: "IEEE Access", venueType: "JOURNAL", status: "PUBLISHED", manuscriptTitle: "Automated Gap Analysis", correspondingAuthorName: "Nguyễn Đình Thanh", submittedAt: "2026-12-01", publishedAt: "2026-12-20", doi: "10.1109/ACCESS.2026.999", publicationUrl: "https://doi.org/10.1109/ACCESS.2026.999" },
+      { id: "pub-2", venueName: "NeurIPS 2026", venueType: "CONFERENCE", status: "REVISION_REQUESTED", manuscriptTitle: "Workshop Draft", submittedAt: "2026-12-10", revisionDeadline: "2027-01-15" },
+    ],
+  };
+  mocks.workspace.mockResolvedValue(view);
+  await act(async () => root.render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/mentor-workspace?view=project&projectId=project&tab=overview"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <MentorProjectPage embedded />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  ));
+  await tick(); await tick();
+  expect(host.textContent).toContain("Trạng thái công bố");
+  expect(host.textContent).toContain("Chỉ xem");
+  expect(host.textContent).toContain("Automated Gap Analysis");
+  expect(host.textContent).toContain("IEEE Access");
+  expect(host.textContent).toContain("Phụ trách: Nguyễn Đình Thanh");
+  expect(host.textContent).toContain("Đã công bố");
+  expect(host.textContent).toContain("DOI: 10.1109/ACCESS.2026.999");
+  expect(host.textContent).toContain("NeurIPS 2026");
+  expect(host.textContent).toContain("Yêu cầu chỉnh sửa");
+  expect(host.textContent).toContain("Hạn sửa:");
+  expect(button("Ghi nhận lần nộp bài")).toBeUndefined();
+});
+
 it("keeps completed projects readable and disables new collaboration", async () => {
   mocks.workspace.mockResolvedValue({ ...base, readOnly: true }); await mount(); expect(host.textContent).toContain("Tóm tắt được duyệt"); expect(button("Gửi phản hồi")).toBeUndefined(); expect(button("Đề xuất thỏa thuận")).toBeUndefined();
 });

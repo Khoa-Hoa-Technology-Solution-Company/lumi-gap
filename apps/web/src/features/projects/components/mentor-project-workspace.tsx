@@ -2,15 +2,17 @@ import { MentoringScopeSummary } from "./mentoring-scope";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueries } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRight, Building2, Calendar, ChevronRight, Lock, LogOut, ShieldCheck, Users, ArrowLeft } from "lucide-react";
+import { AlertTriangle, ArrowRight, BookCheck, Building2, Calendar, ChevronRight, ExternalLink, Lock, LogOut, ShieldCheck, Users, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import {
   mentorRoleLabelKeys,
   type GuidanceTaskState,
   type MentorGuidanceSection,
   type MentorAccessWorkspace as Workspace,
+  type MentorPublicationStatusItem,
   type MentorProjectTeamMember,
   type MentorRole,
+  type PublicationAttemptStatus,
 } from "@trend/shared-types";
 import { Badge } from "@/components/ui/badge";
 import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
@@ -105,6 +107,130 @@ function formatAcademicRole(role: string | null | undefined, isVi: boolean): str
   if (role === "RESEARCHER") return isVi ? "Nghiên cứu viên" : "Researcher";
   if (role === "LECTURER") return isVi ? "Giảng viên" : "Lecturer";
   return role;
+}
+
+const PUBLICATION_STATUS_META: Record<
+  PublicationAttemptStatus,
+  { vi: string; en: string; tone: string }
+> = {
+  NOT_SUBMITTED: { vi: "Chưa nộp", en: "Not submitted", tone: "border-border bg-muted/40 text-muted-foreground" },
+  SUBMITTED: { vi: "Đã nộp", en: "Submitted", tone: "border-primary/30 bg-primary/10 text-primary" },
+  UNDER_REVIEW: { vi: "Đang phản biện", en: "Under review", tone: "border-primary/30 bg-primary/10 text-primary" },
+  REVISION_REQUESTED: { vi: "Yêu cầu chỉnh sửa", en: "Revision requested", tone: "border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300" },
+  RESUBMITTED: { vi: "Đã nộp lại", en: "Resubmitted", tone: "border-primary/30 bg-primary/10 text-primary" },
+  ACCEPTED: { vi: "Được chấp nhận", en: "Accepted", tone: "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" },
+  REJECTED: { vi: "Bị từ chối", en: "Rejected", tone: "border-border bg-muted/50 text-muted-foreground" },
+  WITHDRAWN: { vi: "Đã rút bài", en: "Withdrawn", tone: "border-border bg-muted/50 text-muted-foreground" },
+  PUBLISHED: { vi: "Đã công bố", en: "Published", tone: "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" },
+};
+
+const PUBLICATION_VENUE_LABELS: Record<MentorPublicationStatusItem["venueType"], [string, string]> = {
+  JOURNAL: ["Tạp chí", "Journal"],
+  CONFERENCE: ["Hội nghị", "Conference"],
+  WORKSHOP: ["Workshop", "Workshop"],
+  PREPRINT: ["Preprint", "Preprint"],
+  OTHER: ["Khác", "Other"],
+};
+
+function MentorPublicationStatusSection({
+  publications,
+  isVi,
+}: {
+  publications: MentorPublicationStatusItem[];
+  isVi: boolean;
+}) {
+  if (!publications.length) return null;
+  return (
+    <section
+      className="mentor-project-summary space-y-2.5"
+      aria-label={isVi ? "Trạng thái công bố" : "Publication status"}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2">
+          <BookCheck className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
+          <span>{isVi ? "Trạng thái công bố" : "Publication status"}</span>
+        </h2>
+        <span className="text-[11px] text-muted-foreground">
+          {isVi ? "Chỉ xem" : "Read-only"}
+        </span>
+      </div>
+      <ul className="divide-y divide-border/70">
+        {publications.map(item => {
+          const statusMeta = PUBLICATION_STATUS_META[item.status];
+          const venueLabel = PUBLICATION_VENUE_LABELS[item.venueType]?.[isVi ? 0 : 1] ?? "";
+          const pubLink = item.status === "PUBLISHED"
+            ? (item.publicationUrl || (item.doi ? `https://doi.org/${item.doi}` : null))
+            : null;
+          return (
+            <li key={item.id} className="flex flex-wrap items-start justify-between gap-2 py-2.5 first:pt-1 last:pb-0">
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="text-sm font-medium text-foreground break-words">
+                  {item.manuscriptTitle || item.venueName}
+                </p>
+                {item.manuscriptTitle && (
+                  <p className="text-xs text-foreground/80 break-words">
+                    {venueLabel ? `${venueLabel} · ` : ""}{item.venueName}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                  {!item.manuscriptTitle && venueLabel && <span>{venueLabel}</span>}
+                  {item.submittedAt && (
+                    <span>
+                      {!item.manuscriptTitle && venueLabel ? "· " : ""}
+                      {isVi ? "Nộp: " : "Submitted: "}
+                      <WorkspaceDate value={item.submittedAt} />
+                    </span>
+                  )}
+                  {item.status === "REVISION_REQUESTED" && item.revisionDeadline && (
+                    <span className="font-medium text-amber-800 dark:text-amber-300">
+                      · {isVi ? "Hạn sửa: " : "Revision due: "}
+                      <WorkspaceDate value={item.revisionDeadline} />
+                    </span>
+                  )}
+                  {(item.status === "ACCEPTED" || item.status === "PUBLISHED") && item.acceptedAt && (
+                    <span>
+                      · {isVi ? "Chấp nhận: " : "Accepted: "}
+                      <WorkspaceDate value={item.acceptedAt} />
+                    </span>
+                  )}
+                  {item.status === "PUBLISHED" && item.publishedAt && (
+                    <span>
+                      · {isVi ? "Công bố: " : "Published: "}
+                      <WorkspaceDate value={item.publishedAt} />
+                    </span>
+                  )}
+                  {item.correspondingAuthorName && (
+                    <span>
+                      · {isVi ? "Phụ trách: " : "Contact: "}
+                      {item.correspondingAuthorName}
+                    </span>
+                  )}
+                  {item.status === "PUBLISHED" && item.doi && (
+                    pubLink ? (
+                      <a
+                        href={pubLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-mono text-[11px] text-primary hover:underline"
+                      >
+                        <span>· DOI: {item.doi}</span>
+                        <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      </a>
+                    ) : (
+                      <span className="font-mono text-[11px]">· DOI: {item.doi}</span>
+                    )
+                  )}
+                </div>
+              </div>
+              <Badge variant="outline" className={`shrink-0 text-[11px] font-medium ${statusMeta.tone}`}>
+                {isVi ? statusMeta.vi : statusMeta.en}
+              </Badge>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 }
 
 function MentorProjectAttention({ data, policy, embedded }: { data: Workspace; policy: Workspace["policies"][number]; embedded: boolean }) {
@@ -492,6 +618,10 @@ export function MentorProjectWorkspace({
                         </div>
                       ) : null}
                     </section>
+                  ) : null}
+
+                  {ownPolicy?.policy.effective && data.publications?.length ? (
+                    <MentorPublicationStatusSection publications={data.publications} isVi={isVi} />
                   ) : null}
 
                   {ownPolicy && <MentorProjectAttention data={data} policy={ownPolicy} embedded={embedded} />}

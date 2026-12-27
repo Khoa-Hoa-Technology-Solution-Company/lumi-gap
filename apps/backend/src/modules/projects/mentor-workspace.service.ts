@@ -168,6 +168,37 @@ export const mentorWorkspaceService = {
         SELECT id::text AS id,title,status,legacy_mongo_id AS "legacyId" FROM scope ORDER BY lower(title),id`;
       const selectedProject = query.projectId ? projectOptions.find(p => p.id === query.projectId || p.legacyId === query.projectId) : undefined;
       if (query.projectId && !selectedProject) throw AppError.notFound("This mentorship is unavailable or access has ended");
+      // Read the current declaration, not notification read status. Restrict the
+      // projection to accepted, unexpired mentorships and the mentor's own role.
+      const person = Prisma.sql`jsonb_build_array(jsonb_build_object('userId', ${actor.id}::text))`;
+      const pendingAttributions = await tx.$queryRaw<NonNullable<MentorWorkspaceData["pendingAttributions"]>>`${base}
+        SELECT s.id::text AS "projectId", s.title AS "projectTitle", d.id::text AS "manuscriptId",
+          d.name AS "manuscriptTitle", snap.id::text AS "snapshotId", snap.source_version AS "sourceVersion",
+          CASE WHEN c.proposed_authors @> ${person} THEN 'AUTHOR'
+               WHEN c.acknowledgements @> ${person} THEN 'ACKNOWLEDGED'
+               ELSE 'CONTRIBUTOR' END AS role
+        FROM scope s
+        JOIN draft_workspaces d ON d.project_id=s.id AND d.writing_mode='LATEX'
+          AND d.archived_at IS NULL AND d.deleted_at IS NULL
+        JOIN manuscript_snapshots snap ON snap.id=d.attribution_lock_snapshot_id
+          AND snap.project_id=s.id AND snap.workspace_id=d.id
+        JOIN LATERAL (
+          SELECT id, status, proposed_authors, acknowledgements, omitted_contributors, created_at
+          FROM manuscript_attribution_checks
+          WHERE snapshot_id=snap.id AND workspace_id=d.id AND project_id=s.id
+          ORDER BY version DESC LIMIT 1
+        ) c ON c.status IN ('PENDING_CONFIRMATION','DISPUTED')
+        LEFT JOIN LATERAL (
+          SELECT decision, note FROM manuscript_attribution_decisions
+          WHERE check_id=c.id AND project_id=s.id AND user_id=${actor.id}::uuid
+          ORDER BY created_at DESC, id DESC LIMIT 1
+        ) mine ON true
+        WHERE s.status NOT IN ('ARCHIVED','COMPLETED')
+          ${selectedProject ? Prisma.sql`AND s.id=${selectedProject.id}::uuid` : Prisma.empty}
+          AND (c.proposed_authors @> ${person} OR c.acknowledgements @> ${person} OR c.omitted_contributors @> ${person})
+          AND (mine.decision IS NULL OR (mine.decision <> 'CONFIRM' AND mine.note LIKE '[Carried forward from decision %'))
+          AND NOT EXISTS (SELECT 1 FROM submission_revisions sr WHERE sr.manuscript_snapshot_id=snap.id AND sr.attribution_check_id IS NOT NULL)
+        ORDER BY c.created_at DESC, d.id`;
       const projectFilter = selectedProject ? Prisma.sql`AND "projectId"=${selectedProject.id}` : Prisma.empty;
       const filters = [Prisma.sql`true`];
       if (selectedProject) filters.push(Prisma.sql`"projectId"=${selectedProject.id}`);
@@ -368,6 +399,7 @@ export const mentorWorkspaceService = {
         };
       };
       return {
+        pendingAttributions,
         items: rows.map(mapRow),
         facets: Object.fromEntries(Object.entries(facets[0] ?? {}).map(([key, count]) => [key, Number(count)])) as NonNullable<MentorWorkspaceData["facets"]>,
         recentActivity: recentRows.map(mapRow),

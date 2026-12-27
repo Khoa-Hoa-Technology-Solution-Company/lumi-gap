@@ -529,13 +529,25 @@ export const researchOutputService = {
         tx.researchPlan.findUnique({ where: { projectId: id }, select: { questions: true } }),
         readOutputs(tx, id),
       ]);
-      const members = await workspacePeople(tx, [project.ownerId, ...people.map(item => item.userId)]);
+      const memberIds = [...new Set([project.ownerId, ...people.map(item => item.userId)])];
+      const [members, memberEmails] = await Promise.all([
+        workspacePeople(tx, memberIds, actorId),
+        memberIds.length
+          ? tx.user.findMany({ where: { id: { in: memberIds } }, select: { id: true, email: true } })
+          : [],
+      ]);
+      const emailById = new Map(memberEmails.map(u => [u.id, u.email]));
       const questions = (Array.isArray(plan?.questions) ? plan.questions : []).flatMap(question =>
         question && typeof question === "object" && !Array.isArray(question) && typeof question.id === "string"
           ? [{ id: question.id, title: String(question.question ?? question.title ?? question.text ?? question.id) }] : [],
       );
       return {
-        members: [...members.values()].map(({ id, name }) => ({ id, name })),
+        members: [...members.values()].map(({ id, name, avatarUrl }) => ({
+          id,
+          name,
+          ...(avatarUrl ? { avatarUrl } : {}),
+          ...(emailById.get(id) ? { email: emailById.get(id) } : {}),
+        })),
         manuscripts, snapshots, reports, evidence, tasks, milestones, contributions, questions,
         outputVersions: outputs.filter(item => !item.archived && (role === "OWNER" || item.accessLevel !== "RESTRICTED_METADATA_ONLY")).flatMap(item =>
           item.versions.map(version => ({ id: version.versionId!, outputId: item.id, title: item.title, versionLabel: version.versionLabel }))),

@@ -1,3 +1,4 @@
+import { notificationText } from "../notifications/notification-messages.js";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { publicationStatusTransitions } from "@trend/shared-types";
@@ -13,7 +14,6 @@ import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { researchLedgerService } from "../audit/research-ledger.service.js";
 import { toConference } from "../conferences/conference.service.js";
 import { notificationService } from "../notifications/notification.service.js";
-import { notificationText } from "../notifications/notification-messages.js";
 import { authorizeProjectTransaction, lockProjectAccounts } from "./project-transaction.js";
 import { jsonSnapshot, withWorkspace, workspaceId, workspacePeople, type WorkspaceContext, type WorkspaceDb } from "./workspace-access.js";
 import { normalizeResearchDoi, validateSafeExternalUrl } from "./research-output.service.js";
@@ -441,14 +441,71 @@ async function saveAttempt(projectInput: string, actorInput: string, input: Crea
           } : {}),
         }),
       } });
-      if (status === "PUBLISHED" && current?.status !== status) {
-        const members = await tx.projectMember.findMany({ where: { projectId, status: "ACTIVE" }, select: { userId: true } });
-        for (const userId of new Set([project.ownerId, ...members.map(item => item.userId)])) {
-          if (userId === actorId) continue;
+      const nextVersion = (current?.version ?? 0) + 1;
+      const statusChanged = creating || current?.status !== status;
+      const statusLabel = { label: `publication.${status === "PUBLISHED" && venueType === "PREPRINT" ? "PREPRINT" : status}` as const };
+      const actorUser = await tx.user.findUnique({ where: { id: actorId }, select: { fullName: true } });
+      const actorName = actorUser?.fullName?.trim() || "Thành viên nhóm";
+
+      // Notify all active project members (excluding actor) on create or update
+      const members = await tx.projectMember.findMany({ where: { projectId, status: "ACTIVE" }, select: { userId: true } });
+      const teamRecipientIds = new Set([project.ownerId, ...members.map(item => item.userId)]);
+      const teamNotifType = status === "PUBLISHED" && current?.status !== status
+        ? "PUBLICATION_RECORDED"
+        : "PUBLICATION_ATTEMPT_UPDATED";
+      const notificationParams = {
+        project: project.title,
+        venue: venueName,
+        status: statusLabel,
+        doi: status === "PUBLISHED" && doi ? ` (DOI: ${doi})` : "",
+      };
+      const teamText = notificationText(creating ? "projects.publication_attempt_created" : "projects.publication_attempt_updated", {
+        ...notificationParams,
+        actor: actorName,
+      });
+
+      for (const userId of teamRecipientIds) {
+        if (userId === actorId) continue;
+        await notificationService.create({
+          userId,
+          type: teamNotifType,
+          ...teamText,
+          targetKind: "project",
+          targetId: projectId,
+          eventKey:
+            teamNotifType === "PUBLICATION_RECORDED"
+              ? `PUB_RECORDED:${resourceId}:${userId}`
+              : `PUB_ATTEMPT:${resourceId}:v${nextVersion}:${userId}`,
+          emailStatus: "SKIPPED",
+        }, tx);
+      }
+
+      // Notify active mentors (effective access only) on real submission milestones
+      // — never expose internal drafts (NOT_SUBMITTED/WITHDRAWN), portal URLs, IDs, or reviewer notes.
+      if (statusChanged && status !== "NOT_SUBMITTED" && status !== "WITHDRAWN") {
+        const { effectiveMentorAccess } = await import("./mentor-access.service.js");
+        const accessRows = await tx.mentorAccess.findMany({
+          where: {
+            projectId,
+            relationshipId: { not: null },
+            revokedAt: null,
+            OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+          },
+        });
+        const notified = new Set(teamRecipientIds);
+        for (const access of accessRows) {
+          const mentorUserId = access.mentorUserId;
+          if (mentorUserId === actorId || notified.has(mentorUserId)
+            || !access.permissions.includes("SUBMISSIONS_VIEW") || !await effectiveMentorAccess(tx, access)) continue;
+          notified.add(mentorUserId);
           await notificationService.create({
-            userId, type: "PUBLICATION_RECORDED",
-            ...notificationText("projects.publication_recorded", { project: project.title, venue: venueName }), targetKind: "project", targetId: projectId,
-            eventKey: `PUB_RECORDED:${resourceId}:${userId}`, emailStatus: "SKIPPED",
+            userId: mentorUserId,
+            type: "MENTOR_PUBLICATION_STATUS_UPDATED",
+            ...notificationText("mentor.publication_status_updated", notificationParams),
+            targetKind: "project",
+            targetId: projectId,
+            eventKey: `MENTOR_PUB_STATUS:${resourceId}:v${nextVersion}:${mentorUserId}`,
+            emailStatus: "SKIPPED",
           }, tx);
         }
       }

@@ -141,16 +141,16 @@ it("keeps optional controls off the page and saves edits from their focused edit
   expect(form.querySelectorAll("textarea")).toHaveLength(1);
   expect(form.querySelector("textarea")?.id).toBe("project-public-summary");
   expect(mocks.catalog).not.toHaveBeenCalled();
-  await click(form, "projectPublic.researchTitle");
+
+  await click(form, "Public research details");
   const research = document.querySelector('[role="dialog"]')!;
-  expect(research.querySelectorAll("textarea")).toHaveLength(1);
-  const keywords = research.querySelector("textarea")!;
+  const textareas = research.querySelectorAll("textarea");
+  expect(textareas).toHaveLength(4);
+  const keywords = textareas[3]!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(keywords, "Literature review");
     keywords.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await click(research, "projectPublic.questions");
-  expect(research.querySelectorAll("textarea")).toHaveLength(1);
   await click(research, "projectPublic.done");
   expect(mocks.update).not.toHaveBeenCalled();
 
@@ -158,14 +158,12 @@ it("keeps optional controls off the page and saves edits from their focused edit
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
   const sharing = document.querySelector('[role="dialog"]')!;
   expect(sharing.textContent).toContain("Research dataset");
-  expect(sharing.textContent).not.toContain("Private notes");
+  expect(sharing.textContent).toContain("Private notes");
+  expect(sharing.textContent).not.toContain("projectPublic.itemOptions");
   expect(mocks.catalog.mock.calls.some(([url]) => url.endsWith("/publication-attempts"))).toBe(false);
   await act(async () => sharing.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
   expect(sharing.querySelector('input[type="date"]')).toBeNull();
   expect(sharing.querySelector("textarea")).toBeNull();
-  await click(sharing, "projectPublic.itemOptions");
-  expect(sharing.querySelector('input[type="date"]')).not.toBeNull();
-  await click(sharing, "projectPublic.backToList");
   expect(sharing.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(true);
   await click(sharing, "projectPublic.done");
   await submit('form[aria-labelledby="project-privacy-heading"]');

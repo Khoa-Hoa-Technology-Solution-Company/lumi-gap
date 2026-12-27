@@ -48,6 +48,41 @@ describe.skipIf(!enabled).sequential("mentor workspace PostgreSQL projection and
   }
   type Fixture = Awaited<ReturnType<typeof fixture>>;
   const read = (actor: string, extra = {}) => service.read(actor, query.parse(extra));
+  it("shows only a mentor's unanswered requests for the active locked declaration", async () => {
+    const f = await fixture();
+    const other = await fixture(f.actor);
+    const draft = await db.draftWorkspace.create({ data: {
+      projectId: f.p.id, name: "Shared article", createdById: f.owner, writingMode: "LATEX", clientKey: randomUUID(),
+    } });
+    const snap = await db.manuscriptSnapshot.create({ data: {
+      projectId: f.p.id, workspaceId: draft.id, label: "Final", sourceVersion: 5,
+      manifest: {}, checksum: "a".repeat(64), createdById: f.owner, clientKey: randomUUID(),
+    } });
+    const declaration = { projectId: f.p.id, workspaceId: draft.id, snapshotId: snap.id,
+      snapshotDigestSha256: "b".repeat(64), createdById: f.owner };
+    const first = await db.manuscriptAttributionCheck.create({ data: {
+      ...declaration, version: 1, proposedAuthors: [{ userId: f.actor, email: "private@example.org" }],
+    } });
+    const pending = async () => (await read(f.actor)).pendingAttributions;
+    expect(await pending()).toEqual([]);
+    await db.draftWorkspace.update({ where: { id: draft.id }, data: { attributionLockSnapshotId: snap.id } });
+    expect(await pending()).toEqual([{ projectId: f.p.id, projectTitle: f.p.title, manuscriptId: draft.id,
+      manuscriptTitle: draft.name, snapshotId: snap.id, sourceVersion: 5, role: "AUTHOR" }]);
+    expect((await read(f.actor, { projectId: other.p.id })).pendingAttributions).toEqual([]);
+    await db.manuscriptAttributionDecision.create({ data: { checkId: first.id, projectId: f.p.id,
+      userId: f.actor, participantKind: "AUTHOR", decision: "CONFIRM" } });
+    expect(await pending()).toEqual([]);
+    await db.manuscriptAttributionCheck.create({ data: {
+      ...declaration, version: 2, acknowledgements: [{ userId: f.actor }],
+    } });
+    expect(await pending()).toMatchObject([{ role: "ACKNOWLEDGED" }]);
+    await db.manuscriptAttributionCheck.create({ data: { ...declaration, version: 3, acknowledgements: [{ userId: f.owner }] } });
+    expect(await pending()).toEqual([]);
+    await db.manuscriptAttributionCheck.create({ data: { ...declaration, version: 4, omittedContributors: [{ userId: f.actor }] } });
+    expect(await pending()).toMatchObject([{ role: "CONTRIBUTOR" }]);
+    await db.mentorAccess.update({ where: { id: f.access.id }, data: { revokedAt: new Date() } });
+    expect(await pending()).toEqual([]);
+  });
   const task = (f: Fixture, extra = {}) => db.projectTask.create({ data: { projectId: f.p.id, title: "Directly assigned work", assigneeId: f.actor, createdById: f.owner, clientKey: randomUUID(), ...extra } });
   async function review(f: Fixture, shared = true) {
     const submission = await db.submission.create({ data: { projectId: f.p.id, createdById: f.owner, title: "Pinned manuscript", submissionType: "RESEARCH_PAPER" } });

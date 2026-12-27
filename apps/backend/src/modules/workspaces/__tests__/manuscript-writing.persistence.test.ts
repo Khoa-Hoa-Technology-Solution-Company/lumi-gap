@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import * as Y from "yjs";
 import { getPrisma } from "../../../infrastructure/database/prisma.js";
 import { createProjectFixture } from "../../../test-utils/project-fixture.js";
 import { manuscriptService as writing } from "../manuscript.service.js";
+import { manuscriptAttributionService } from "../manuscript-attribution.service.js";
 import { manuscriptWritingService as reports } from "../manuscript-writing.service.js";
 import { manuscriptSuggestions } from "../manuscript-suggestions.js";
 import { sourceDocument } from "../manuscript-source.js";
@@ -36,6 +37,77 @@ describe.skipIf(!enabled).sequential("retained writing in isolated PostgreSQL", 
     return { project: project.id, id: manuscript.id, file };
   }
   type Fixture = Awaited<ReturnType<typeof fixture>>;
+  it("retains the draft on failed review and clears it only when the reviewed snapshot is locked", async () => {
+    const f = await fixture();
+    const { id } = await writing.snapshot(f.project, owner, f.id, { label: "Preview", clientKey: randomUUID(), minimumSequences: {} });
+    const draft = {
+      proposedAuthors: [{ userId: owner, order: 1, displayName: "Writing Owner", corresponding: true,
+        creditRoles: ["SOFTWARE" as const], email: "owner@example.org", affiliation: "Example University" }],
+      acknowledgements: [], omittedContributors: [],
+      publicationPolicy: { name: "Team publication policy", version: "1", requireAcknowledgementPermission: true },
+    };
+    const { revision } = await writing.attributionDraft(f.project, owner, f.id, { draft, expectedRevision: 0 });
+    const send = () => manuscriptAttributionService.saveAttributionCheck(f.project, owner, f.id, id,
+      { ...draft, expectedVersion: 0, expectedDraftRevision: revision });
+    await expect(send()).rejects.toMatchObject({ statusCode: 409 });
+    expect((await writing.attributionDraft(f.project, owner, f.id)).draft).toMatchObject(draft);
+    const pdfData = Buffer.from("%PDF-1.4\nSynthetic document\n%%EOF");
+    await db.manuscriptCompilation.create({ data: { snapshotId: id, requestedById: owner, status: "SUCCESS",
+      pdfData, checksum: createHash("sha256").update(pdfData).digest("hex"), toolchain: "Fixture", completedAt: new Date() } });
+    const sent = await send();
+    expect(sent.attributionLockSnapshotId).toBe(id);
+    expect(sent.decisions).toContainEqual(expect.objectContaining({ userId: owner, decision: "CONFIRM" }));
+    expect(await writing.attributionDraft(f.project, owner, f.id)).toEqual({ revision: 2, draft: null });
+    await expect(writing.attributionDraft(f.project, owner, f.id, { draft, expectedRevision: 2 })).rejects.toMatchObject({ statusCode: 409 });
+    await manuscriptAttributionService.reopenAttribution(f.project, owner, f.id, sent.checkId!);
+    const reopened = await manuscriptAttributionService.getAttributionCheck(f.project, owner, f.id, id);
+    expect(reopened.inheritedDraft?.proposedAuthors[0]?.userId).toBe(owner);
+    expect(reopened.decisions).toEqual([]);
+  });
+  it("keeps incomplete authorship private, rejects stale edits and never changes the source version", async () => {
+    const f = await fixture();
+    const read = (actor = owner) => writing.attributionDraft(f.project, actor, f.id);
+    const draft = {
+      proposedAuthors: [{ userId: owner, order: 1, creditRoles: [], email: "unfinished", rationale: "" }],
+      acknowledgements: [], omittedContributors: [{ userId: member, justification: "" }],
+      publicationPolicy: { name: "Team publication policy", version: "1", requireAcknowledgementPermission: true },
+    };
+    const save = (expectedRevision: number, actor = owner) =>
+      writing.attributionDraft(f.project, actor, f.id, { draft, expectedRevision });
+    const before = await writing.detail(f.project, owner, f.id);
+    expect(await read()).toEqual({ revision: 0, draft: null });
+    await expect(save(0, member)).rejects.toMatchObject({ statusCode: 403 });
+    const results = await Promise.allSettled([save(0), save(0)]);
+    expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
+    expect(await read()).toEqual({ revision: 1, draft });
+    await expect(read(member)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(save(0)).rejects.toMatchObject({ statusCode: 409 });
+    await writing.attributionDraft(f.project, owner, f.id, { draft: null, expectedRevision: 1 });
+    expect(await read()).toEqual({ revision: 2, draft: null });
+    await expect(save(1)).rejects.toMatchObject({ statusCode: 409 });
+    expect((await writing.detail(f.project, owner, f.id)).version).toBe(before.version);
+  });
+  it("updates linked author files atomically and rejects stale previews and non-owners", async () => {
+    const f = await fixture();
+    for (const path of ["authors.tex", "thanks.tex"]) {
+      await writing.createFile(f.project, owner, f.id, { path, kind: "TEXT", content: "Original", clientKey: randomUUID() });
+    }
+    const load = () => writing.authorLayoutSources(f.project, owner, f.id);
+    const before = await load();
+    const patches = ["authors.tex", "thanks.tex"].map(path => ({ path, edits: [{ from: 0, to: 8, insert: "Updated" }] }));
+    const apply = (actor: string, changes = patches) =>
+      writing.applyAuthorLayout(f.project, actor, f.id, { version: before.version, patches: changes });
+    await expect(writing.authorLayoutSources(f.project, member, f.id)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(apply(member)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(apply(owner, [patches[0]!, { path: "thanks.tex", edits: [{ from: 0, to: 90, insert: "" }] }]))
+      .rejects.toMatchObject({ statusCode: 400 });
+    expect(await load()).toEqual(before);
+    expect(await apply(owner)).toEqual({ updatedFiles: 2 });
+    const after = await load();
+    expect(after.files.filter(file => file.text === "Updated")).toHaveLength(2);
+    await expect(apply(owner)).rejects.toMatchObject({ statusCode: 409 });
+    expect(await load()).toEqual(after);
+  });
   async function edit(f: Fixture, actor: string, update: (text: Y.Text) => void) {
     const saved = await writing.fileContent(f.project, actor, f.id, f.file), doc = sourceDocument(Buffer.from(saved.state!, "base64")), vector = Y.encodeStateVector(doc);
     update(doc.getText("source"));

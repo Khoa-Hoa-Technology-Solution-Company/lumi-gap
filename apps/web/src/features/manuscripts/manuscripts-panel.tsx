@@ -127,7 +127,7 @@ export function ManuscriptsPanel({
   onDraftConsumed?: () => void;
 }) {
   const { t, language } = useI18n(), navigate = useNavigate(), client = useQueryClient();
-  const isVi = language === "vi";
+  const isVi = language !== "en";
   const userId = useAuthStore(s => s.user?.id);
   const canCreateManuscript = !readOnly && (isOwner || manuscriptCreationPolicy !== "OWNER_ONLY");
   const query = useQuery({ queryKey: ["manuscripts", userId, projectId], queryFn: () => manuscriptsApi.list(projectId), refetchInterval: 15000 });
@@ -530,6 +530,11 @@ export function ManuscriptsPanel({
                           <Archive size={11} aria-hidden="true" />
                           {t("Archived (Read-only)")}
                         </span>
+                      ) : row.attributionLockSnapshotId ? (
+                        <span className="writing-state-tag is-readonly">
+                          <Lock size={11} aria-hidden="true" />
+                          {language === "vi" ? "Đã khóa bản thảo" : "Manuscript locked"}
+                        </span>
                       ) : !row.canWrite ? (
                         <span className="writing-state-tag is-readonly">
                           <Lock size={11} aria-hidden="true" />
@@ -600,7 +605,7 @@ export function ManuscriptsPanel({
                       {row.documentType !== "PRESENTATION" && row.documentType !== "RESEARCH_PROPOSAL" ? (
                         <Link
                           className="writing-integrity-link"
-                          to={`/projects/${projectId}/manuscripts/${row.id}/integrity`}
+                          to={`/projects/${projectId}/manuscripts/${row.id}/integrity${row.attributionLockSnapshotId ? `?snapshot=${row.attributionLockSnapshotId}` : ""}`}
                           title={t("Pre-submission review")}
                           aria-label={`${t("Pre-submission review")} — ${row.title}`}
                         >
@@ -653,7 +658,7 @@ export function ManuscriptsPanel({
                   ) : row.documentType !== "PRESENTATION" && row.documentType !== "RESEARCH_PROPOSAL" ? (
                     <Link
                       className="writing-integrity-link"
-                      to={`/projects/${projectId}/manuscripts/${row.id}/integrity`}
+                      to={`/projects/${projectId}/manuscripts/${row.id}/integrity${row.attributionLockSnapshotId ? `?snapshot=${row.attributionLockSnapshotId}` : ""}`}
                       title={t("Pre-submission review")}
                       aria-label={`${t("Pre-submission review")} — ${row.title}`}
                     >
