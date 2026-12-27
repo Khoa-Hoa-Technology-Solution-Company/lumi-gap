@@ -1,4 +1,4 @@
-import { researchWorkspaceUpdatesVi, supplementalResearchWorkspaceVi } from "./research-workspace-updates";
+import { publicationWorkflowVi, researchWorkspaceUpdatesVi, supplementalResearchWorkspaceVi } from "./research-workspace-updates";
 import { mentorWorkspaceUpdatesVi } from "./mentor-workspace-updates";
 import { portfolioCoverageVi } from "./portfolio-coverage";
 import { authIdentityVi } from "./auth-identity";
@@ -78,6 +78,7 @@ import { settingsRedesignVi } from "./settings-redesign";
 import { trendForecastVi } from "./trend-forecast/vi";
 
 export const vi: Record<keyof typeof en, string> = {
+  ...publicationWorkflowVi,
   ...mentorRecommendationVi,
   ...registrationVi,
   ...en,

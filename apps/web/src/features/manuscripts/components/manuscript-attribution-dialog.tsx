@@ -1490,7 +1490,7 @@ export function ManuscriptAttributionDialog({
                   !check.proposedAuthors.some(a => a.userId === check.viewerId) &&
                   check.acknowledgements.some(a => a.userId === check.viewerId),
               );
-              const decisionButtonClass = viewerOmission ? "h-auto min-h-10 max-w-full whitespace-normal py-2 sm:min-h-8" : undefined;
+              const decisionButtonClass = cn(viewerOmission && "h-auto min-h-10 max-w-full whitespace-normal py-2 sm:min-h-8");
               const confirmButtonLabel = viewerOmission
                 ? (isVi ? "Tôi đồng ý không đứng tên tác giả" : "I agree not to be listed as an author")
                 : viewerIsAcknowledgedOnly
