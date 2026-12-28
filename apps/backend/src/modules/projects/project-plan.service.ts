@@ -52,9 +52,8 @@ export async function validatePlanQuestions(context: WorkspaceContext, before: R
 
 export const projectPlanService = {
   async get(projectId: string, actorId: string, revisionId?: string): Promise<ResearchPlanView> {
-    return withWorkspace(projectId, actorId, { mentor: true }, async context => {
+    return withWorkspace(projectId, actorId, { mentor: true, mentorScope: "SHARED_RESOURCES" }, async context => {
       const { tx, project, role } = context;
-      const plan = await tx.researchPlan.findUniqueOrThrow({ where: { projectId: project.id } });
       let selected = revisionId;
       if (!role && !selected) {
         const relations = await tx.mentorRelationship.findMany({ where: { projectId: project.id, mentorUserId: context.actorId, status: "ACTIVE" }, select: { id: true } });
@@ -62,6 +61,7 @@ export const projectPlanService = {
         if (!share) throw AppError.notFound("No research plan has been shared with you");
         selected = share.revisionId;
       }
+      const plan = await tx.researchPlan.findUniqueOrThrow({ where: { projectId: project.id } });
       const revision = selected ? await authorizedPlanRevision(context, selected) : await tx.planRevision.findUnique({ where: { planId_version: { planId: plan.id, version: plan.version } } });
       return { projectId: project.id, projectTitle: project.title, version: revision?.version ?? plan.version, content: selected && revision ? revision.snapshot as unknown as ResearchPlanContent : planContent(plan, project), currentRevisionId: revision?.id ?? null, canEdit: Boolean(role && !selected && project.status !== "ARCHIVED"), canShare: role === "OWNER" && project.status !== "ARCHIVED", archived: project.status === "ARCHIVED", access: role ? "TEAM" : "MENTOR" };
     });

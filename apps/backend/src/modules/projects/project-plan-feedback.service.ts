@@ -13,7 +13,7 @@ async function anchor(context: WorkspaceContext, revisionId?: string) {
 }
 export const projectPlanFeedbackService = {
   async list(projectId: string, actorId: string, query: z.infer<typeof planThreadsQuerySchema>) {
-    return withWorkspace(projectId, actorId, { mentor: true }, async context => {
+    return withWorkspace(projectId, actorId, { mentor: true, mentorScope: "SHARED_RESOURCES" }, async context => {
       const target = await anchor(context, query.revisionId);
       const where = { projectId: context.project.id, targetKind: target.targetKind, targetId: target.targetId, context: { path: ["planSection", "section"], equals: query.section } };
       const [rows, total] = await Promise.all([context.tx.projectDiscussion.findMany({ where, take: query.pageSize, skip: (query.page - 1) * query.pageSize, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }), context.tx.projectDiscussion.count({ where })]);
@@ -23,7 +23,7 @@ export const projectPlanFeedbackService = {
   },
   async create(projectId: string, actorId: string, raw: z.infer<typeof planThreadSchema>) {
     const input = planThreadSchema.parse(raw);
-    return withWorkspace(projectId, actorId, { write: true, mentor: true, accounts: input.mentions }, async context => {
+    return withWorkspace(projectId, actorId, { write: true, mentor: true, mentorScope: "SHARED_RESOURCES", accounts: input.mentions }, async context => {
       const target = await anchor(context, input.revisionId);
       if (!context.role && input.mentions.length) throw AppError.forbidden("Mentors cannot mention private project members");
       for (const id of input.mentions) await assertWorkspaceAssignee(context, id);

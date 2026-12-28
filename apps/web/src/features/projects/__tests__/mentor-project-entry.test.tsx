@@ -76,6 +76,24 @@ it("keeps mentor chat visible when an internal team or AI channel is requested",
   expect(host.querySelectorAll(".project-chat-surface")).toHaveLength(1);
   expect(host.querySelector(".project-chat-channels")).toBeNull();
 });
+it("opens chat history when a deep link explicitly requests messages instead of guidance", async () => {
+  await mount("/projects/project?tab=chat&channel=mentors&guidance=0&guidanceSection=messages&mentorAccess=access");
+  expect(host.querySelector(".mentor-message-chat [role=log]")).not.toBeNull();
+  expect(mocks.feedback).toHaveBeenCalledWith("project", "access", 1, undefined, { section: "messages" }, expect.anything());
+});
+it("opens a mentored project sent with the canonical ID even when the directory uses its legacy link", async () => {
+  const canonicalId = "22222222-2222-4222-8222-222222222222";
+  const legacyId = "6ab33f1537802fe30d38753b";
+  data.projectId = canonicalId;
+  mocks.mine.mockResolvedValue({
+    relationships: [{ projectId: legacyId, workspaceProjectId: canonicalId, mentorUser: { _id: "mentor" },
+      status: "ACTIVE", actions: { openProject: true }, project: { title: data.title } }],
+    relationshipMeta: { totalPages: 1 },
+  });
+  await mount(`/projects/${canonicalId}?tab=chat&channel=mentors`);
+  expect(mocks.workspace).toHaveBeenCalledWith(canonicalId, 1);
+  expect(host.querySelector(".mentor-message-chat")).not.toBeNull();
+});
 it("opens the mentor's own tasks at tab=tasks using the shared project navigation", async () => {
   data.policies[0]!.policy.permissions.push("TASKS_VIEW");
   mocks.work.mockResolvedValue({ items: [

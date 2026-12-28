@@ -24,7 +24,7 @@ describe("mentor workspace routes and filters", () => {
     const row = { kind: "MANUSCRIPT_REVIEW" as const, sourceId: "request", projectId: "project", status: "TODO" as const, assignmentId: "assignment" };
     expect(mentorWorkHref(row)).toBe("/review-requests/request");
     expect(mentorWorkHref({ ...row, status: "IN_PROGRESS" })).toBe("/reviews/assignment");
-    expect(mentorWorkHref({ ...row, kind: "MENTOR_QUESTION" })).toBe("/projects/project?tab=tasks&discussion=request");
+    expect(mentorWorkHref({ ...row, kind: "MENTOR_QUESTION" })).toBe("/projects/project/plan-review?discussion=request");
     expect(mentorWorkHref({ ...row, kind: "TASK" })).toBe("/projects/project?tab=tasks&workItem=TASK:request");
     expect(mentorWorkHref({ ...row, kind: "TASK", resourceId: "shared-submission" })).toBe("/projects/project?view=resources&resourceId=shared-submission");
   });

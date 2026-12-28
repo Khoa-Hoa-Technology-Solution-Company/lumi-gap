@@ -27,7 +27,7 @@ export function useMentorProjectEntry(projectId: string | undefined, enabled = t
 export function useProjectMentorFallback(projectId: string | undefined, enabled: boolean) {
   const directory = useMentoredProjects(enabled);
   const shouldCheck = enabled && Boolean(
-    directory.data?.some(item => item.projectId === projectId)
+    directory.data?.some(item => item.projectId === projectId || item.workspaceProjectId === projectId)
     // Keep direct mentor links usable if the directory is temporarily offline.
     || (directory.isError && !projectAccessDenied(directory.error)),
   );

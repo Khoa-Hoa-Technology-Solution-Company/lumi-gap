@@ -86,7 +86,11 @@ export function getNotificationDestination(
       if (notification.type === "MENTORSHIP_INFO_REQUESTED" && notification.mentorshipRequestId) query.set("invitationTab", "conversation");
       return `/academic-support?${query}`;
     }
-    if (notification.type.endsWith("_ACCEPTED")) return "/academic-support?view=active";
+    if (notification.type.endsWith("_ACCEPTED")) {
+      const query = new URLSearchParams({ view: "active" });
+      if (notification.targetId) query.set("projectId", notification.targetId);
+      return `/academic-support?${query}`;
+    }
     if (["_DECLINED", "_CANCELLED", "_EXPIRED", "_ENDED", "_POSITION_FILLED"].some(suffix => notification.type.endsWith(suffix))) return "/academic-support?view=history";
     if ((notification.type === "MENTORSHIP_SUGGESTED" || notification.type.startsWith("MENTORSHIP_SUGGESTION_")) && notification.targetId) return `/projects/${encodeURIComponent(notification.targetId)}?tab=support`;
     return notification.targetId ? `/academic-support?projectId=${encodeURIComponent(notification.targetId)}` : "/academic-support";

@@ -369,7 +369,9 @@ async function present(requests: MentorshipRequest[], relationships: MentorRelat
       const p = projectMap.get(r.projectId)!, principal = p.ownerId === actorId || r.mentorUserId === actorId;
       const active = r.status === "ACTIVE", mentorEligible = isVerifiedLecturer(userMap.get(r.mentorUserId) ?? null, profileMap.get(r.mentorUserId) ?? null) && Boolean(mailbox.get(r.mentorUserId)?.primaryTrusted);
       return {
-        kind: "RELATIONSHIP" as const, id: r.id, mentorRole: r.mentorRole as MentorRole, accessPolicy: accessPolicies.get(r.sourceRequestId), sourceRequestId: r.sourceRequestId, projectId: publicDatabaseId(p), project: mentorshipPreview(p, teamCounts.get(p.id)), mentorUser: person(r.mentorUserId), status: r.status,
+        kind: "RELATIONSHIP" as const, id: r.id, mentorRole: r.mentorRole as MentorRole, accessPolicy: accessPolicies.get(r.sourceRequestId), sourceRequestId: r.sourceRequestId, projectId: publicDatabaseId(p),
+        ...(p.legacyMongoId && r.mentorUserId === actorId ? { workspaceProjectId: p.id } : {}),
+        project: mentorshipPreview(p, teamCounts.get(p.id)), mentorUser: person(r.mentorUserId), status: r.status,
         startedAt: r.startedAt.toISOString(), endedAt: r.endedAt?.toISOString(), endedById: r.endedById ?? undefined,
         endReason: principal ? r.endReason ?? undefined : undefined,
         initialAgreement: sourceById.has(r.sourceRequestId) ? buildInitialAgreement(sourceById.get(r.sourceRequestId)!, readRequestMentoringTerms(sourceById.get(r.sourceRequestId))) : undefined,

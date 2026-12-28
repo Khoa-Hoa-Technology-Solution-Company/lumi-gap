@@ -339,6 +339,7 @@ export function MentorSharedResourceInbox({ projectId: scopeProjectId, hideHeadi
   const search = params.get("q") ?? "";
   const projectId = scopeProjectId ?? params.get("projectId") ?? "";
   const paperId = params.get("paper") ?? "";
+  const resourceId = params.get("resourceId") ?? "";
   const rawCategory = params.get("category") ?? "ALL";
   const category: MentorResourceCategory = (RESOURCE_CATEGORIES as readonly string[]).includes(rawCategory)
     ? (rawCategory as MentorResourceCategory)
@@ -347,19 +348,21 @@ export function MentorSharedResourceInbox({ projectId: scopeProjectId, hideHeadi
   const sort: MentorResourceSort = (RESOURCE_SORTS as readonly string[]).includes(rawSort)
     ? (rawSort as MentorResourceSort)
     : "newest";
-  const page = Math.max(1, Math.min(10000, Number(params.get("page")) || 1));
+  const pageParam = Number(params.get("page"));
+  const page = Number.isInteger(pageParam) && pageParam > 0 && pageParam <= 10000 ? pageParam : 1;
   const q = useDebouncedValue(search, 250);
 
   const queryPayload = useMemo(() => ({
     q,
     ...(projectId ? { projectId } : {}),
     ...(paperId ? { paperId } : {}),
+    ...(resourceId ? { resourceId } : {}),
     ...(category !== "ALL" ? { category } : {}),
     ...(sort !== "newest" ? { sort } : {}),
-  }), [q, projectId, paperId, category, sort]);
+  }), [q, projectId, paperId, resourceId, category, sort]);
 
   const inbox = useQuery({
-    queryKey: ["mentor-access", actor, "inbox", page, q, projectId, paperId, category, sort],
+    queryKey: ["mentor-access", actor, "inbox", page, queryPayload],
     queryFn: () => mentorAccessApi.inbox(page, queryPayload),
     retry: false,
     refetchInterval: activeReader ? false : 30000,
@@ -377,10 +380,10 @@ export function MentorSharedResourceInbox({ projectId: scopeProjectId, hideHeadi
     setParams(next, { replace: true });
   };
 
-  const clear = () => update({ q: "", ...(!scopeProjectId ? { projectId: "" } : {}), paper: "", category: "", sort: "" });
+  const clear = () => update({ q: "", ...(!scopeProjectId ? { projectId: "" } : {}), paper: "", resourceId: "", category: "", sort: "" });
 
   const items = useMemo(() => inbox.data?.items ?? [], [inbox.data]);
-  const filtered = Boolean(q || (!scopeProjectId && projectId) || paperId || category !== "ALL" || sort !== "newest");
+  const filtered = Boolean(q || (!scopeProjectId && projectId) || paperId || resourceId || category !== "ALL" || sort !== "newest");
   const showToolbar = !inbox.error && Boolean(inbox.data && ((inbox.data.unfilteredTotal ?? items.length) > 0 || filtered));
   const returnTo = buildMentorResourcesReturn(params, scopeProjectId);
 
@@ -418,7 +421,7 @@ export function MentorSharedResourceInbox({ projectId: scopeProjectId, hideHeadi
                   aria-pressed={active}
                   className="mentor-res-cat-pill"
                   data-active={active ? "true" : undefined}
-                  onClick={() => update({ category: cat === "ALL" ? "" : cat, paper: "" })}
+                  onClick={() => update({ category: cat === "ALL" ? "" : cat, paper: "", resourceId: "" })}
                 >
                   <span>{t(CATEGORY_LABEL_KEYS[cat])}</span>
                   {hasCategoryCounts ? (

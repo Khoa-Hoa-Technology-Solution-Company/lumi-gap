@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useIsMutating, useMutation, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { MessageSquare, Reply, X } from "lucide-react";
 import { isAxiosError } from "axios";
 import type { MentorAccessPage, MentorAccessWorkspace, MentorFeedback, ProjectChatReference } from "@trend/shared-types";
@@ -22,6 +22,7 @@ type ChatDraft = {
   reply: Pick<MentorFeedback, "id" | "authorName" | "body"> | null;
   reference: ProjectChatReference | null;
   attempt?: { body: string; replyToId: string | null; reference: ProjectChatReference | null; clientKey: string };
+  failed?: boolean;
 };
 const emptyDraft: ChatDraft = { body: "", reply: null, reference: null };
 const draftsByCache = new WeakMap<QueryClient, Map<string, ChatDraft>>();
@@ -47,7 +48,8 @@ export function MentorMessageThread({ projectId, actorId, accessId, mentorView, 
   const cache = useQueryClient();
   const drafts = getDrafts(cache);
   const draftKey = `${actorId}:${accessId}`;
-  const [{ body: draft, reply, reference }, setComposer] = useState(() => drafts.get(draftKey) ?? emptyDraft);
+  const sendKey = ["mentor-chat-send", actorId, accessId] as const;
+  const [{ body: draft, reply, reference, failed }, setComposer] = useState(() => drafts.get(draftKey) ?? emptyDraft);
   const [picker, setPicker] = useState<ProjectChatReference["kind"]>();
   const saveComposer = (next: ChatDraft) => {
     drafts.delete(draftKey);
@@ -252,6 +254,7 @@ export function MentorMessageThread({ projectId, actorId, accessId, mentorView, 
     olderAnchor.current = undefined;
   }, [query.isFetchingNextPage, messages, containerRef]);
   const send = useMutation({
+    mutationKey: sendKey,
     mutationFn: ({ body, replyToId, reference: ref, clientKey }: NonNullable<ChatDraft["attempt"]>) =>
       mentorAccessApi.comment(projectId, accessId, { shareId: null, replyToId, kind: "MESSAGE", body, creditRoles: [], clientKey, ...(ref ? { reference: ref } : {}) }),
     onMutate: async (variables) => {
@@ -290,6 +293,7 @@ export function MentorMessageThread({ projectId, actorId, accessId, mentorView, 
       return { previousHistory, optimisticId };
     },
     onSuccess: (created, variables, context) => {
+      if (drafts.get(draftKey)?.attempt === variables) saveComposer(emptyDraft);
       const createdObj = created && typeof created === "object" ? created as Partial<MentorFeedback> : undefined;
       if (context?.optimisticId && createdObj?.id) {
         cache.setQueryData<InfiniteData<MentorAccessPage<MentorFeedback>>>(historyKey, old => {
@@ -321,7 +325,9 @@ export function MentorMessageThread({ projectId, actorId, accessId, mentorView, 
         void cache.invalidateQueries({ queryKey: ["mentor-chat-references", projectId, accessId] });
       }
     },
-    onError: (error, _variables, context) => {
+    onError: (error, variables, context) => {
+      const saved = drafts.get(draftKey);
+      if (saved?.attempt === variables) saveComposer({ ...saved, failed: true });
       if (context?.previousHistory) {
         cache.setQueryData(historyKey, context.previousHistory);
       }
@@ -330,9 +336,14 @@ export function MentorMessageThread({ projectId, actorId, accessId, mentorView, 
       void cache.invalidateQueries({ queryKey: mentorChatInboxKey });
     },
   });
-  const pending = send.isPending;
+  const pending = useIsMutating({ mutationKey: sendKey, exact: true }) > 0;
   const sending = useRef(false);
-  useUnsavedWorkspace(pending || (!inInbox && Boolean(draft || reference)));
+  // Inbox navigation keeps both the durable server request and the draft
+  // scoped to that conversation, even if its composer unmounts during send.
+  useUnsavedWorkspace(!inInbox && (pending || Boolean(draft || reference)));
+  useEffect(() => {
+    if (!pending) setComposer(drafts.get(draftKey) ?? emptyDraft);
+  }, [pending, drafts, draftKey]);
   const canWrite = !readOnly && !denied && canChat;
   const starters = !vi ? [] : mentorView ? [
     { label: "Hỏi tiến độ", body: "Nhóm cập nhật giúp mình tiến độ và những vướng mắc hiện tại nhé." },
@@ -354,7 +365,7 @@ export function MentorMessageThread({ projectId, actorId, accessId, mentorView, 
   const cancelReply = () => { setReply(null); inputRef.current?.focus(); };
   const submit = async () => {
     const body = draft.trim();
-    if (!canWrite || sending.current || query.isLoading || query.isError || (!reference && body.length < 1) || body.length > 5000) return;
+    if (!canWrite || pending || sending.current || query.isLoading || query.isError || (!reference && body.length < 1) || body.length > 5000) return;
     const replyToId = reply?.id ?? null;
     const previous = drafts.get(draftKey)?.attempt;
     const sameRef = previous?.reference?.kind === reference?.kind && previous?.reference?.id === reference?.id;
@@ -365,7 +376,6 @@ export function MentorMessageThread({ projectId, actorId, accessId, mentorView, 
     jumpToLatest();
     try {
       await send.mutateAsync(attempt);
-      if (drafts.get(draftKey)?.attempt === attempt) saveComposer(emptyDraft);
       setPicker(undefined);
       jumpToLatest();
     } catch {
@@ -458,7 +468,7 @@ export function MentorMessageThread({ projectId, actorId, accessId, mentorView, 
         />
       </div>
       {(query.isError || denied) && <div role="alert" className="project-chat-error"><span>{denied ? (vi ? "Bạn không còn quyền xem cuộc trò chuyện này." : "You no longer have access to this conversation.") : (vi ? "Chưa tải được tin nhắn. Nội dung đang soạn vẫn được giữ." : "Messages couldn’t load. Your draft is still available.")}</span>{!denied && <Button type="button" variant="ghost" size="sm" onClick={() => void query.refetch()}>{vi ? "Thử lại" : "Retry"}</Button>}</div>}
-      {send.isError && !denied && <p role="alert" className="project-chat-error">{vi ? "Chưa gửi được. Hãy thử gửi lại." : "Message couldn’t be sent. Try sending it again."}</p>}
+      {failed && !denied && <p role="alert" className="project-chat-error">{vi ? "Chưa gửi được. Hãy thử gửi lại." : "Message couldn’t be sent. Try sending it again."}</p>}
       {canWrite ? <div className="mentor-collab-composer" onKeyDown={event => {
         if (event.key === "Escape" && !pending && !event.nativeEvent.isComposing) {
           if (picker) { event.preventDefault(); setPicker(undefined); inputRef.current?.focus(); }

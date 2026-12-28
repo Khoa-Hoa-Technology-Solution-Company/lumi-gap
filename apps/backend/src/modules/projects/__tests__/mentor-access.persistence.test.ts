@@ -228,6 +228,25 @@ describe.skipIf(!enabled).sequential("mentor consent and resource access on Post
     const latest = await db.mentorFeedback.findFirstOrThrow({ where: { accessId: a.access.id }, orderBy: { createdAt: "desc" } });
     await service.markChatRead(a.id, a.mentor, a.access.id, latest.id);
     await chat(b, b.owner, "A new message from team Beta");
+    await db.project.update({ where: { id: a.id }, data: { legacyMongoId: "100000000000000000000001" } });
+    const plan = await db.researchPlan.findUniqueOrThrow({ where: { projectId: a.id } });
+    const { projectPlanService } = await import("../project-plan.service.js");
+    const planView = await projectPlanService.get(a.id, a.owner);
+    const approvedPlan = "Research plan approved for mentor review";
+    const revision = await db.planRevision.create({ data: {
+      projectId: a.id, planId: plan.id, version: plan.version + 1,
+      snapshot: JSON.parse(JSON.stringify({ ...planView.content, problem: approvedPlan })),
+    } });
+    await db.planShare.create({ data: {
+      projectId: a.id, relationshipId: a.access.relationshipId!, revisionId: revision.id, sharedById: a.owner,
+    } });
+    await expect(projectPlanService.get(a.id, a.outsider, revision.id)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(projectPlanService.get(b.id, a.mentor, revision.id)).rejects.toMatchObject({ statusCode: 404 });
+    const question = await db.projectDiscussion.create({ data: {
+      projectId: a.id, authorId: a.owner, title: "Question about the approved plan", body: "Can we compare two study groups?",
+      category: "MENTOR_QUESTION", targetKind: "PLAN_REVISION", targetId: revision.id,
+      mentorRelationshipId: a.access.relationshipId!, clientKey: randomUUID(),
+    } });
 
     const { createApp } = await import("../../../app.js");
     const { authService } = await import("../../auth/auth.service.js");
@@ -245,6 +264,7 @@ describe.skipIf(!enabled).sequential("mentor consent and resource access on Post
         alpha: { title, projectId: a.id, accessId: a.access.id },
         beta: { title: "Inbox Beta", projectId: b.id, accessId: b.access.id },
         gamma: { title: "Inbox Gamma", projectId: c.id, accessId: c.access.id },
+        sharedPlan: { revisionId: revision.id, discussionId: question.id, text: approvedPlan, question: question.title },
         mentor: await session(a.mentor), student: await session(a.owner),
       });
       expect(await db.mentorFeedback.count({ where: { accessId: a.access.id, body: "Inbox reply from mentor" } })).toBe(1);

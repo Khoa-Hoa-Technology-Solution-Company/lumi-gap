@@ -13,6 +13,7 @@ export async function runMentorInboxBrowser(input: {
   alpha: Conversation;
   beta: Conversation;
   gamma: Conversation;
+  sharedPlan: { revisionId: string; discussionId: string; text: string; question: string };
   mentor: Account;
   student: Account;
 }) {
@@ -129,9 +130,17 @@ export async function runMentorInboxBrowser(input: {
     await expect(detail.locator(".mentor-message-reply")).toContainText("A new message from team Alpha");
 
     const attempts: string[] = [];
+    let releaseBetaReply!: () => void;
+    const betaReplyResponse = new Promise<void>(resolve => { releaseBetaReply = resolve; });
     await mentor.route("**/mentor-access/*/feedback", async route => {
       if (route.request().method() !== "POST") return route.continue();
-      attempts.push(route.request().postDataJSON().clientKey);
+      const { body, clientKey } = route.request().postDataJSON();
+      if (body === "Reply to team Beta") {
+        const accepted = await route.fetch();
+        await betaReplyResponse;
+        return route.fulfill({ response: accepted });
+      }
+      attempts.push(clientKey);
       if (attempts.length === 1) {
         const accepted = await route.fetch();
         expect(accepted.status()).toBe(201);
@@ -154,16 +163,31 @@ export async function runMentorInboxBrowser(input: {
     await row(input.beta).click();
     await expect(detail.getByRole("log")).toContainText("A new message from team Beta");
     await composer.fill("Reply to team Beta");
-    await send.click();
+    try {
+      await send.click();
+      await expect(detail.getByRole("log")).toContainText("Reply to team Beta");
+      await row(input.alpha).click();
+      await expect(mentor).toHaveURL(conversationHref(input.alpha));
+      await expect(detail.getByRole("log")).toContainText("Inbox reply from mentor");
+      await expect(detail.getByRole("log")).not.toContainText("Reply to team Beta");
+    } finally {
+      releaseBetaReply();
+    }
+    await row(input.beta).click();
+    await expect(composer).toHaveValue("");
     await expect(detail.getByRole("log")).toContainText("Reply to team Beta");
     await row(input.alpha).click();
-    await expect(detail.getByRole("log")).toContainText("Inbox reply from mentor");
-    await expect(detail.getByRole("log")).not.toContainText("Reply to team Beta");
+    await expect(mentor).toHaveURL(conversationHref(input.alpha));
     await detail.getByRole("link", { name: "Open project" }).click();
     await expect(mentor).toHaveURL(/view=project/);
-    const mentorProjectChat = new URLSearchParams({ view: "project", ...Object.fromEntries(groupQuery(input.alpha)), ...Object.fromEntries(projectQuery(input.alpha)) });
-    await mentor.goto(new URL(`/mentor-workspace?${mentorProjectChat}`, base).href);
+    await mentor.goto(new URL(`/projects/${input.alpha.projectId}?${projectQuery(input.alpha)}`, base).href);
+    await expect(mentor).toHaveURL(/\/mentor-workspace\?.*view=project/);
     await expect(mentor.getByRole("log")).toContainText("Inbox reply from mentor");
+    const planQuery = new URLSearchParams({ revision: input.sharedPlan.revisionId, discussion: input.sharedPlan.discussionId });
+    await mentor.goto(new URL(`/projects/${input.alpha.projectId}/plan-review?${planQuery}`, base).href);
+    await expect(mentor.getByText(input.sharedPlan.text, { exact: true })).toBeVisible();
+    await expect(mentor.getByRole("heading", { name: input.sharedPlan.question })).toBeVisible();
+    await expect(mentor.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
     if (process.env.MENTOR_INBOX_SCREENSHOTS) {
       const dir = resolve(webRoot, ".cache/mentor-inbox-qa");
       await mkdir(dir, { recursive: true });
