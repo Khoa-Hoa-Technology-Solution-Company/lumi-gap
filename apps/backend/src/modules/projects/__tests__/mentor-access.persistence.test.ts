@@ -32,7 +32,9 @@ vi.mock("../../../infrastructure/queue.js", () => {
     notificationQueue: queue(), aiJobsQueue: queue(), openAlexIngestQueue: queue(), apiSyncQueue: queue(),
     embeddingQueue: queue(), paperAnalysisQueue: queue(), corpusValidationQueue: queue(), reportQueue: queue(),
     gapsQueue: queue(), taggingQueue: queue(), topicBackfillQueue: queue(), manuscriptCompileQueue: queue(),
-    communitySummaryQueue: queue(), hasLiveJob: vi.fn().mockResolvedValue(false),
+    communitySummaryQueue: queue(), communityPostsQueue: queue(), trendForecastQueue: queue(),
+    TREND_FORECAST_JOB: "run", TREND_FORECAST_SCHEDULER_ID: "trend-forecast-weekly",
+    hasLiveJob: vi.fn().mockResolvedValue(false),
   };
 });
 const enabled = process.env.MENTOR_ACCESS_INTEGRATION === "1";
