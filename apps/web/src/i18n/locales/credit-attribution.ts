@@ -231,6 +231,8 @@ export const creditAttributionVi: Record<string, string> = {
   "Accepted manuscript suggestion": "Đề xuất sửa bản thảo đã được chấp nhận",
   "Submitted review of a manuscript version": "Đã gửi nhận xét cho phiên bản bản thảo",
   "Submitted review of a manuscript excerpt": "Đã gửi nhận xét cho đoạn trích của bản thảo",
+  "Contributors need review": "Cần rà soát người đóng góp",
+  "listed participants confirmed": "người trong bản khai đã xác nhận",
   "Retained manuscript writing": "Nội dung viết được giữ trong bản thảo",
   "Unresolved contribution correction": "Chỉnh sửa đóng góp chưa được giải quyết",
   "Agreed contribution matrix share": "Phân bổ đóng góp đã được thống nhất",

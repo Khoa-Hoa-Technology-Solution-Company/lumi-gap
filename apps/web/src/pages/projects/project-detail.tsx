@@ -82,7 +82,7 @@ function ProjectTabFallback() {
 
 export function ProjectDetailPage() {
   const currentUser = useAuthStore(s => s.user);
-  const { t, language } = useI18n();
+  const { t } = useI18n();
   const { id } = useParams<{ id: string }>();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -209,24 +209,22 @@ export function ProjectDetailPage() {
               <div className="flex items-start gap-2 text-foreground">
                 <Eye className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                 <div>
-                  {language === "vi"
-                    ? "Đây là trang dự án mà khách truy cập nhìn thấy."
-                    : "This is the project page visitors see."}
+                  {t("This is the project page visitors see.")}
                   {!hasPublicResults && <p className="mt-0.5 text-xs text-muted-foreground">
-                    {language === "vi" ? "Chưa có công bố hoặc sản phẩm hiển thị công khai." : "No publications or outputs are visible to visitors yet."}
+                    {t("No publications or outputs are visible to visitors yet.")}
                   </p>}
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Button asChild variant="outline" size="sm" className="gap-1.5">
                   <Link to={"/projects/" + project._id + "?tab=members&team=settings&section=privacy"}>
-                    <span>{language === "vi" ? "Cài đặt hiển thị công khai" : "Public visibility settings"}</span>
+                    <span>{t("Public visibility settings")}</span>
                   </Link>
                 </Button>
                 <Button asChild variant="outline" size="sm" className="gap-1.5">
                   <Link to={portfolioBack ?? "/projects/" + project._id}>
                     <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{portfolioBack ? (language === "vi" ? "Quay lại hồ sơ" : "Back to profile") : (language === "vi" ? "Quay lại dự án" : t("Back to project"))}</span>
+                    <span>{portfolioBack ? t("Back to profile") : t("Back to project")}</span>
                   </Link>
                 </Button>
               </div>

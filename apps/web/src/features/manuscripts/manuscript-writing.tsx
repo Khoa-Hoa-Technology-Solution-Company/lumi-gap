@@ -478,8 +478,7 @@ export function ManuscriptWriting({
   onNavigateSource?: (fileId: string, line?: number) => void;
   defaultTechnicalOpen?: boolean;
 }) {
-  const { t, language } = useI18n();
-  const isVi = language === "vi";
+  const { t } = useI18n();
   const userId = useAuthStore(state => state.user?.id ?? "");
 
   const summaryKey = ["manuscript-contributions", userId, projectId, manuscriptId];
@@ -514,9 +513,7 @@ export function ManuscriptWriting({
           ) : null}
         </div>
         <p className="mc-subtitle">
-          {isVi
-            ? "Thống kê phần viết và người tham gia bản thảo này. Khai báo & xác nhận chi tiết được quản lý tập trung tại dự án."
-            : "Writing statistics and contributors for this manuscript. Manage full declarations and acknowledgements in Project Contributions."}
+          {t("Writing statistics and contributors for this manuscript. Manage full declarations and acknowledgements in Project Contributions.")}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <Link
@@ -526,7 +523,7 @@ export function ManuscriptWriting({
             <span>{t("Project Contributions")}</span>
             {pendingCount > 0 ? (
               <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums text-amber-800 dark:text-amber-300">
-                {pendingCount} {isVi ? "cần bạn xác nhận" : "pending"}
+                {t("{{count}} pending", { count: pendingCount })}
               </span>
             ) : null}
             <ExternalLink className="ml-auto h-3 w-3 text-muted-foreground" aria-hidden="true" />
@@ -535,8 +532,8 @@ export function ManuscriptWriting({
             <Button asChild size="sm" variant={attribution?.viewerNeedsDecision ? "secondary" : "outline"} className="h-7 px-2 text-xs">
               <Link to={attributionUrl}>
                 {attribution?.viewerNeedsDecision
-                  ? (isVi ? "Xác nhận quyền tác giả" : "Confirm authorship")
-                  : (isVi ? "Xem khai báo tác giả" : "View authorship declaration")}
+                  ? t("Confirm authorship")
+                  : t("View authorship declaration")}
               </Link>
             </Button>
           ) : null}
@@ -544,14 +541,14 @@ export function ManuscriptWriting({
         {verifiedNames && (
           <dl className="space-y-1 rounded-md border border-border bg-muted/30 px-2.5 py-2 text-xs">
             <div className="flex flex-wrap gap-x-1.5">
-              <dt className="font-medium text-foreground">{isVi ? "Tác giả đã xác nhận" : "Confirmed authors"}</dt>
+              <dt className="font-medium text-foreground">{t("Confirmed authors")}</dt>
               <dd className="break-words text-muted-foreground">{verifiedNames.authors.join(", ")}</dd>
             </div>
             <div className="flex flex-wrap gap-x-1.5">
-              <dt className="font-medium text-foreground">{isVi ? "Lời cảm ơn trong bản khai" : "Acknowledgements in the declaration"}</dt>
+              <dt className="font-medium text-foreground">{t("Acknowledgements in the declaration")}</dt>
               <dd className="break-words text-muted-foreground">{verifiedNames.acknowledgements.join(", ") || (verifiedNames.hasAcknowledgementText
-                ? (isVi ? "Xem nội dung trong bản khai" : "See text in the declaration")
-                : (isVi ? "Chưa ghi" : "None recorded"))}</dd>
+                ? t("See text in the declaration")
+                : t("None recorded"))}</dd>
             </div>
           </dl>
         )}

@@ -27,7 +27,12 @@ vi.mock("../manuscripts.api", () => ({ manuscriptsApi: api }));
 vi.mock("@/features/projects/api/contributions.api", () => ({ contributionsApi: contribApi }));
 vi.mock("@/features/projects/api/contribution-evaluation.api", () => ({ contributionEvaluationApi: evaluations }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (s: { user: { id: string } }) => unknown) => select({ user: { id: "writer" } }) }));
-vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string) => key, language: "en" }) }));
+vi.mock("@/i18n", () => ({
+  useI18n: () => ({
+    t: (key: string, values?: Record<string, string | number>) => key.replace(/\{\{(\w+)\}\}/g, (token, name) => String(values?.[name] ?? token)),
+    language: "en",
+  }),
+}));
 
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>, client: QueryClient;
 

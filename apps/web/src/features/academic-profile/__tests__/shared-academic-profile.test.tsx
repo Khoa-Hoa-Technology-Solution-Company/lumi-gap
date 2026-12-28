@@ -13,7 +13,12 @@ import { PublicAcademicProfilePage } from "@/pages/academics/public-academic-pro
 import { ConfirmationDialog } from "@/components/confirmation-dialog";
 
 const mocks = vi.hoisted(() => ({ save: vi.fn(), saveMentoring: vi.fn(), close: vi.fn(), options: vi.fn(), recognizedInstitution: undefined as { id: string; name: string; domain: string } | undefined }));
-vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string) => key, language: "en" }) }));
+vi.mock("@/i18n", () => ({
+  useI18n: () => ({
+    t: (key: string, values?: Record<string, string | number>) => key.replace(/\{\{(\w+)\}\}/g, (token, name) => String(values?.[name] ?? token)),
+    language: "en",
+  }),
+}));
 vi.mock("../hooks/use-academic-profile", () => ({
   useAcademicAvatar: (url?: string) => url ?? null,
   useRemoveOrcidRecord: () => ({ mutateAsync: vi.fn(), isPending: false }),
