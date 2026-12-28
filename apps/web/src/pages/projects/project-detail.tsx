@@ -55,7 +55,7 @@ const AnalysisSetDiscovery = lazy(() => import("@/features/projects/components/a
 const GapDetailDrawer = lazy(() => import("@/features/gaps/components/gap-detail-drawer").then(m => ({ default: m.GapDetailDrawer })));
 const ProjectGapDiscovery = lazy(() => import("@/features/projects/components/project-gap-discovery").then(m => ({ default: m.ProjectGapDiscovery })));
 const ProjectResearchWorkspace = lazy(() => import("@/features/projects/components/project-research-workspace").then(m => ({ default: m.ProjectResearchWorkspace })));
-const ProjectGapList = lazy(() => import("@/features/projects/components/project-gap-results").then(m => ({ default: m.ProjectGapList })));
+const ProjectGapResults = lazy(() => import("@/features/projects/components/project-gap-results").then(m => ({ default: m.ProjectGapResults })));
 const ProjectDiscussionPanel = lazy(() => import("@/features/projects/components/project-discussion-panel").then(m => ({ default: m.ProjectDiscussionPanel })));
 const ProjectLiteratureWorkspace = lazy(() => import("@/features/projects/components/project-literature-workspace").then(m => ({ default: m.ProjectLiteratureWorkspace })));
 const ResearchLiterature = lazy(() => import("@/features/projects/components/research-literature").then(m => ({ default: m.ResearchLiterature })));
@@ -186,6 +186,8 @@ export function ProjectDetailPage() {
     if (!currentUser) {
       return <div className="px-4 sm:px-6"><PublicProjectView project={project} guest /></div>;
     }
+    const portfolioBack = publicPreview ? publicPortfolioPath(location.state?.fromPortfolio) : undefined;
+    const hasPublicResults = Boolean(project.publicResearch?.outputs.length || project.publicResearch?.publications.length);
     return (
       <div className="project-workspace min-w-0 flex-1 overflow-y-auto bg-card max-[899px]:min-h-[calc(100dvh-var(--app-header-height))]">
         {!publicPreview && activeTab !== "overview" && (
@@ -203,24 +205,27 @@ export function ProjectDetailPage() {
         {publicPreview && (
           <div className="border-b border-border bg-surface-2 px-4 sm:px-6" data-no-i18n>
             <div className="project-content-frame flex flex-wrap items-center justify-between gap-3 py-2.5 text-[13px]" data-content-layout="contained">
-              <div className="flex items-center gap-2 text-foreground">
-                <Eye className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                <span>
+              <div className="flex items-start gap-2 text-foreground">
+                <Eye className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                <div>
                   {language === "vi"
-                    ? "Bạn đang xem dự án như khách truy cập. Tài liệu nội bộ được giữ riêng tư."
-                    : "You’re viewing this project as a visitor. Internal documents remain private."}
-                </span>
+                    ? "Đây là trang dự án mà khách truy cập nhìn thấy."
+                    : "This is the project page visitors see."}
+                  {!hasPublicResults && <p className="mt-0.5 text-xs text-muted-foreground">
+                    {language === "vi" ? "Chưa có công bố hoặc sản phẩm hiển thị công khai." : "No publications or outputs are visible to visitors yet."}
+                  </p>}
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Button asChild variant="outline" size="sm" className="gap-1.5">
                   <Link to={"/projects/" + project._id + "?tab=members&team=settings&section=privacy"}>
-                    <span>{language === "vi" ? "Chỉnh sửa trang công khai" : "Edit public page"}</span>
+                    <span>{language === "vi" ? "Cài đặt hiển thị công khai" : "Public visibility settings"}</span>
                   </Link>
                 </Button>
                 <Button asChild variant="outline" size="sm" className="gap-1.5">
-                  <Link to={"/projects/" + project._id}>
+                  <Link to={portfolioBack ?? "/projects/" + project._id}>
                     <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{language === "vi" ? "Quay lại dự án" : t("Back to project")}</span>
+                    <span>{portfolioBack ? (language === "vi" ? "Quay lại hồ sơ" : "Back to profile") : (language === "vi" ? "Quay lại dự án" : t("Back to project"))}</span>
                   </Link>
                 </Button>
               </div>

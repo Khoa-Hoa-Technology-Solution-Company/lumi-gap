@@ -498,6 +498,34 @@ it("keeps readonly manuscript permissions after the layout change", async () => 
   expect(host.querySelector(".writing-aside form")).toBeNull();
 });
 const compiled = { id: "compiled", snapshotId: "sealed", sourceVersion: 1, engine: "pdflatex" as const, status: "SUCCESS" as const, diagnostics: "", toolchain: "TeX Live", checksum: "checksum", createdAt: "2026-10-19", completedAt: "2026-10-19" };
+it("keeps the authorship draft and explains an unavailable compiler when only an older PDF exists", async () => {
+  data.userId = "writer";
+  data.compilerReason = "WORKER_UNAVAILABLE";
+  data.state = { latest: compiled, successful: compiled };
+  data.snapshot.mockResolvedValue({ id: "latest-saved", sourceVersion: 2 });
+  savedAuthorship.current = { revision: 5, draft: {
+    proposedAuthors: [{ userId: "writer", order: 1, displayName: "Saved Author", email: "saved@example.org",
+      corresponding: true, creditRoles: ["SOFTWARE"], affiliation: "University" }],
+    acknowledgements: [], omittedContributors: [],
+    publicationPolicy: { name: "Team publication policy", version: "1", requireAcknowledgementPermission: true },
+  } };
+  const host = await render(workspace());
+  const action = (label: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find(node => node.textContent?.trim() === label);
+  const settle = async () => act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
+  for (let attempt = 0; attempt < 10 && !action("Check compiler availability"); attempt++) await settle();
+  expect(button(host, "Compile PDF").disabled).toBe(true);
+  expect(host.querySelector(".writing-pdf-stale")?.textContent).toContain("The PDF compilation queue worker is temporarily offline.");
+  await act(async () => action("Review PDF and send")!.click());
+  await settle();
+  expect(data.compile).not.toHaveBeenCalled();
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(savedAuthorship.current.revision).toBe(5);
+
+  data.available = true;
+  await act(async () => action("Check compiler availability")!.click());
+  await settle();
+  expect(button(host, "Compile PDF").disabled).toBe(false);
+});
 it("seals saved source and starts a real compile API job, then shows queued state", async () => {
   data.available = true;
   data.snapshot.mockResolvedValue({ id: "sealed", sourceVersion: 2 });

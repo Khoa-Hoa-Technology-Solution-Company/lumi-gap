@@ -764,6 +764,7 @@ export const manuscriptsVi = {
   "Version history": "Lịch sử phiên bản",
   "Export source": "Xuất mã nguồn",
   "Compile PDF": "Biên dịch PDF",
+  "Check compiler availability": "Kiểm tra lại dịch vụ biên dịch",
   "Synchronization is interrupted. Unsaved edits remain in this tab.": "Đồng bộ bị gián đoạn. Các thay đổi chưa lưu vẫn được giữ trong thẻ này.",
   "Download unsaved file": "Tải tệp chưa đồng bộ",
   "This manuscript is read-only.": "Bản thảo này chỉ cho phép xem.",

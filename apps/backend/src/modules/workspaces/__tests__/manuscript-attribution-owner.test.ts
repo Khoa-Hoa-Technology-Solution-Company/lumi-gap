@@ -104,6 +104,7 @@ function buildMockTx(options?: { activeMentor?: boolean }) {
     mentorFeedback: { findMany: vi.fn().mockResolvedValue([]) },
     mentorResourceShare: { findMany: vi.fn().mockResolvedValue([]) },
     researchIntegrityCase: { findMany: vi.fn().mockResolvedValue([]) },
+    submission: { findMany: vi.fn().mockResolvedValue([]) },
     submissionRevision: {
       findMany: vi.fn().mockResolvedValue([]),
       findFirst: vi.fn().mockResolvedValue(null),
@@ -189,6 +190,24 @@ describe("manuscriptAttributionService owner-only & creator auto-confirm", () =>
     expect(view.viewerIsProjectOwner).toBe(true);
     expect(view.manuscriptTitle).toBe("Saved paper title");
     expect(view.viewerCanManage).toBe(false);
+  });
+
+  it("requires review of a submitted excerpt reviewer without automatically making them an author or granting the full PDF", async () => {
+    const { tx } = buildMockTx({ activeMentor: true });
+    const submission = "20000000-0000-4000-8000-000000000002";
+    const revision = "40000000-0000-4000-8000-000000000002";
+    tx.submission.findMany.mockResolvedValue([{ id: submission }]);
+    tx.submissionRevision.findMany.mockResolvedValue([{ id: revision, submissionId: submission, manuscriptSnapshotId: null }]);
+    tx.humanReview.findMany.mockResolvedValue([{ id: "submitted-review", revisionId: revision, reviewerId: MENTOR, overallComment: "Please clarify the sampling strategy." }]);
+    mockGetPrisma.mockReturnValue({ $transaction: (cb: (client: unknown) => unknown) => cb(tx) });
+
+    const view = await manuscriptAttributionService.getAttributionCheck(PROJECT_ID, OWNER, MANUSCRIPT_ID, SNAPSHOT_ID);
+    expect(tx.submission.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { projectId: PROJECT_ID, reviewSourceManuscriptId: MANUSCRIPT_ID } }));
+    expect(tx.humanReview.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { revisionId: { in: [revision] }, status: "SUBMITTED" } }));
+    expect(view.detectedContributors).toContainEqual(expect.objectContaining({ userId: MENTOR, sources: ["Submitted review of a manuscript excerpt"] }));
+    expect(view.unreviewedContributorIds).toContain(MENTOR);
+    expect(view.proposedAuthors.some(author => author.userId === MENTOR)).toBe(false);
+    await expect(manuscriptAttributionService.reviewPdf(PROJECT_ID, MENTOR, MANUSCRIPT_ID, SNAPSHOT_ID)).rejects.toMatchObject({ statusCode: 404 });
   });
 
   it("forbids active non-owner members from creating/editing attribution and sets viewerCanManage=false", async () => {

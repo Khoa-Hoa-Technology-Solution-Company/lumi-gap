@@ -72,6 +72,7 @@ export function MainLayout() {
 
 function AppLayout() {
   const location = useLocation();
+  const publicProjectPreview = Boolean(useMatch("/projects/:id")) && new URLSearchParams(location.search).get("preview") === "public";
   const isHomeSurface = location.pathname === "/home" || location.pathname === "/" || location.pathname === "/literature";
   const isProjectsSurface = location.pathname === "/projects" || location.pathname.startsWith("/projects/");
   const isForumSurface = location.pathname === "/forum" || location.pathname.startsWith("/forum/") || /^\/(?:u|academics)\/[^/]+\/(?:activity|summary)\/?$/.test(location.pathname);
@@ -141,11 +142,11 @@ function AppLayout() {
 
   const unreadCount = notifications?.filter((n) => !n.isRead).length || 0;
 
-  if (isAuthed && (currentUserQuery.isLoading || currentUserQuery.isPlaceholderData)) {
+  if (!publicProjectPreview && isAuthed && (currentUserQuery.isLoading || currentUserQuery.isPlaceholderData)) {
     return <AppLoading />;
   }
 
-  if (isAuthed && !currentUserQuery.isFetching && currentUserData?.user) {
+  if (!publicProjectPreview && isAuthed && !currentUserQuery.isFetching && currentUserData?.user) {
     const currentPath = `${location.pathname}${location.search}${location.hash}`;
     const destination = resolvePostAuthPath(currentUserData.user, currentPath);
     if (destination !== currentPath) {

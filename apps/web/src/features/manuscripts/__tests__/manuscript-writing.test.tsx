@@ -79,6 +79,7 @@ const summaryFixture = (): ManuscriptContributionsSummary => ({
     status: "PENDING_CONFIRMATION",
     readyForInternalSubmission: false,
     viewerCanDecide: true,
+    viewerNeedsDecision: true,
     pendingDecisionsCount: 1,
     disputedCount: 0,
   },
@@ -394,7 +395,24 @@ describe("writing evidence and manuscript contributions panel", () => {
     const link = host.querySelector<HTMLAnchorElement>('a[href*="/projects/project?tab=contributions"]');
     expect(link).not.toBeNull();
     expect(link?.getAttribute("href")).toContain("contributionTab=pending");
-    expect(link?.textContent).toContain("2 pending");
+    expect(link?.textContent).toContain("1 pending");
+    const authorship = host.querySelector('a[href="/projects/project/manuscripts/manuscript/integrity?snapshot=snapshot&panel=authors"]');
+    expect(authorship?.textContent).toBe("Confirm authorship");
+  });
+
+  it("keeps verified authorship visible without sending a reader to pending project work", async () => {
+    const summary = summaryFixture();
+    summary.viewerActionableDeclarations = [];
+    summary.attributionCheck = {
+      ...summary.attributionCheck!, status: "VERIFIED", readyForInternalSubmission: true,
+      viewerNeedsDecision: false, verifiedNames: { authors: ["Alice"], acknowledgements: [], hasAcknowledgementText: false },
+    };
+    api.contributions.mockResolvedValueOnce(summary);
+    await render(<ManuscriptWriting projectId="project" manuscriptId="manuscript" canWrite={false} prepare={vi.fn()} />);
+    expect(host.querySelector('a[href*="contributionTab=pending"]')).toBeNull();
+    expect(host.querySelector('a[href*="panel=authors"]')?.textContent).toBe("View authorship declaration");
+    expect(host.textContent).toContain("Confirmed authorsAlice");
+    expect(host.textContent).toContain("Acknowledgements in the declarationNone recorded");
   });
 
   it("shows recoverable error state when summary loading fails", async () => {
