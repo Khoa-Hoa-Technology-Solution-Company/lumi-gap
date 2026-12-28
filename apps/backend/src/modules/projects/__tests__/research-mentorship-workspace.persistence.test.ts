@@ -26,7 +26,7 @@ describe("explicit guidance contracts", () => {
   it("preserves plan discussion links and gives guidance a canonical exact-feedback link", () => {
     const row = { id: "GUIDANCE:source", kind: "MENTOR_QUESTION" as const, sourceId: "source", projectId: "project", status: "TODO" as const, assignmentId: null };
     expect(mentorWorkHref(row)).toBe("/projects/project?tab=chat&guidance=1&feedback=source");
-    expect(mentorWorkHref({ ...row, id: "QUESTION:source" })).toBe("/projects/project?tab=tasks&discussion=source");
+    expect(mentorWorkHref({ ...row, id: "QUESTION:source" })).toBe("/projects/project/plan-review?discussion=source");
     expect(mentorWorkspaceQuerySchema.safeParse({ item: `GUIDANCE:${randomUUID()}` }).success).toBe(true);
   });
 });
