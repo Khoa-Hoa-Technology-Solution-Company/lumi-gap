@@ -168,6 +168,7 @@ export interface MentorResourceInboxQuery {
   q?: string;
   projectId?: string;
   paperId?: string;
+  resourceId?: string;
   category?: MentorResourceCategory;
   sort?: MentorResourceSort;
   pageSize?: number;

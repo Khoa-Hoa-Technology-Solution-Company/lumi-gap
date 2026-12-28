@@ -42,6 +42,8 @@ import "@/pages/academics/mentor-project.css";
 
 const ProjectReviewCenter = lazy(() => import("@/pages/reviews/review-dashboard").then(module => ({ default: module.ReviewDashboardPage })));
 const ProjectResourceInbox = lazy(() => import("./mentor-paper-sharing").then(module => ({ default: module.MentorSharedResourceInbox })));
+const SharedPlan = lazy(() => import("./workspace-plan").then(module => ({ default: module.WorkspacePlanPanel })));
+const SharedPlanDiscussions = lazy(() => import("./workspace-discussions").then(module => ({ default: module.WorkspaceDiscussionsPanel })));
 
 const MENTOR_PROJECT_TAB_LABELS: Partial<Record<ProjectTab, string>> = {
   chat: "mentorGuidance.projectGuidance",
@@ -66,7 +68,7 @@ export function MentorProjectNav({
     if (!(await canLeaveWorkspace())) return;
     const next = new URLSearchParams(params);
     next.set("tab", tab); next.delete("section"); if (next.get("view") === "resources") next.delete("view"); next.delete("feedback");
-    for (const key of ["guidanceCompose", "mentorShare", "access"]) next.delete(key);
+    for (const key of ["guidanceCompose", "mentorShare", "access", "plan", "revision", "discussion", "discussionView"]) next.delete(key);
     if (tab === "chat") { next.set("channel", "mentors"); next.set("guidance", "1"); }
     else { next.delete("channel"); next.delete("guidance"); next.delete("guidanceSection"); }
     setParams(next);
@@ -340,8 +342,18 @@ export function MentorProjectWorkspace({
   const [endReason, setEndReason] = useState("");
 
   const href = (path: string) => (embedded ? mentorWorkspaceDestination(path) : path);
+  const documentsHref = (showAccess: boolean) => {
+    const next = new URLSearchParams(projectParams);
+    next.set("tab", "papers");
+    for (const key of ["mentorShare", "plan", "revision", "discussion", "discussionView"]) next.delete(key);
+    if (showAccess) next.set("access", "1");
+    else next.delete("access");
+    return { search: next.toString() };
+  };
   const activeTab: ProjectTab = params.get("section") === "resources" || params.get("view") === "resources" ? "papers" : ["contributions", "chat", "tasks", "papers", "submissions"].includes(projectParams.get("tab") ?? "")
     ? projectParams.get("tab") as ProjectTab : "overview";
+  const showMessages = projectParams.get("guidance") === "0"
+    || (projectParams.has("channel") && !projectParams.has("guidance") && !projectParams.has("feedback"));
 
   const ownPolicy = data.policies.find(p => p.mentorId === data.viewerId && p.policy.effective);
   const contributionAccess = Boolean(ownPolicy?.policy.permissions.includes("CONTRIBUTIONS_VIEW"));
@@ -441,15 +453,23 @@ export function MentorProjectWorkspace({
         {/* Active Tab Content Region */}
         <div className="mentor-project-tab-body">
           {activeTab === "papers" ? <div {...panelProps("papers")} className="space-y-4">
-            {params.has("mentorShare") || params.get("access") === "1" ? <>
+            {projectParams.get("plan") === "1" ? <>
               <Button asChild variant="ghost" size="sm">
-                <Link to={mentorProjectDocumentsHref(data.projectId, "papers")}>{t("mentorWorkspace.resources")}</Link>
+                <Link to={documentsHref(false)}>{t("mentorWorkspace.resources")}</Link>
+              </Button>
+              <Suspense fallback={<p role="status">{t("mentorGuidance.loading")}</p>}>
+                <SharedPlan projectId={data.projectId} mentor />
+                <SharedPlanDiscussions projectId={data.projectId} readOnly={data.readOnly} mentor />
+              </Suspense>
+            </> : params.has("mentorShare") || params.get("access") === "1" ? <>
+              <Button asChild variant="ghost" size="sm">
+                <Link to={documentsHref(false)}>{t("mentorWorkspace.resources")}</Link>
               </Button>
               <MentorAccessWorkspace projectId={data.projectId} mentorView mode="documents" embedded hideMentorHeader />
             </> : <>
               <div className="flex justify-end">
                 <Button asChild variant="ghost" size="sm">
-                  <Link to={`${mentorProjectDocumentsHref(data.projectId, "papers")}&access=1`}>{t("mentorWorkspace.projectDocumentAccess")}</Link>
+                  <Link to={documentsHref(true)}>{t("mentorWorkspace.projectDocumentAccess")}</Link>
                 </Button>
               </div>
               <Suspense fallback={<p role="status">{t("mentorGuidance.loading")}</p>}>
@@ -511,7 +531,7 @@ export function MentorProjectWorkspace({
             </div>
           ) : activeTab === "chat" ? (
             <div {...panelProps("chat")} className="coord-discussions">
-              <MentorAccessWorkspace projectId={data.projectId} mentorView mode={params.has("channel") && !params.has("guidance") && !params.has("feedback") ? "conversation" : "guidance"} embedded hideMentorHeader />
+              <MentorAccessWorkspace projectId={data.projectId} mentorView mode={showMessages ? "conversation" : "guidance"} embedded hideMentorHeader />
             </div>
           ) : (
             <div className="space-y-6" {...panelProps("overview")}>

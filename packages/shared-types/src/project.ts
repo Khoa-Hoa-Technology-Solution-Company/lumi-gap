@@ -850,6 +850,8 @@ export interface MentorRelationship {
   accessPolicy?: import("./mentor-access.js").MentorAccessPolicy;
   mentorRole?: MentorRole;
   id: string; projectId: string; sourceRequestId: string;
+  /** Canonical database ID for projects whose public links still use a legacy ID. */
+  workspaceProjectId?: string;
   project?: MentorProjectPreview; mentorUser: MentorshipPerson;
   status: MentorRelationshipStatus; startedAt: string;
   endedAt?: string; endedById?: string; endReason?: string;

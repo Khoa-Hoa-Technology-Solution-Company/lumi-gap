@@ -149,7 +149,7 @@ export function mentorWorkHref(row: Pick<WorkRow, "kind" | "sourceId" | "project
   if (row.accessIssue && row.canContactTeam) return `/projects/${row.projectId}?tab=chat&channel=mentors`;
   if (row.kind === "MANUSCRIPT_REVIEW" && row.resourceId) return `/reviews/mentor-entry/${row.resourceId}`;
   if (row.kind === "MENTOR_QUESTION" && row.id?.startsWith("GUIDANCE:")) return `/projects/${row.projectId}?tab=chat&guidance=1&feedback=${row.sourceId}`;
-  if (row.kind === "MENTOR_QUESTION") return `/projects/${row.projectId}?tab=tasks&discussion=${row.sourceId}`;
+  if (row.kind === "MENTOR_QUESTION") return `/projects/${row.projectId}/plan-review?discussion=${row.sourceId}`;
   if (row.kind !== "TASK") return row.assignmentId && row.status === "IN_PROGRESS"
     ? `/reviews/${row.assignmentId}` : `/review-requests/${row.sourceId}`;
   return row.resourceId ? `/projects/${row.projectId}?view=resources&resourceId=${row.resourceId}` : `/projects/${row.projectId}?tab=tasks&workItem=TASK:${row.sourceId}`;

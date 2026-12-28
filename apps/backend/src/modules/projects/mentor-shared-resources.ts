@@ -401,10 +401,11 @@ export function filterSortAndPaginateResources(
     .map(([id, title]) => ({ id, title }))
     .sort((a, b) => a.title.localeCompare(b.title, "vi", { sensitivity: "base" }) || a.id.localeCompare(b.id));
 
-  // Pre-category filtering (projectId, paperId, search query)
+  // Scope links and filters to the authorized resource list before pagination.
   const preCategory = authorizedItems.filter(item => {
     if (query.projectId && item.projectId !== query.projectId) return false;
     if (query.paperId && !(item.resource.kind === "PAPER" && item.resource.resourceId === query.paperId)) return false;
+    if (query.resourceId && item.resource.resourceId !== query.resourceId) return false;
     if (q && !itemMatchesQuery(item, q)) return false;
     return true;
   });

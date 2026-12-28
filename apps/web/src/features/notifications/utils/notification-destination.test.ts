@@ -71,7 +71,7 @@ describe("getNotificationDestination", () => {
     expect(getNotificationDestination({ type, targetKind: "project", targetId: "project/one", mentorshipRequestId: "request/one" }, false)).toBe("/academic-support?view=incoming&invitationProjectId=project%2Fone&requestId=request%2Fone");
   });
   it.each(["MENTORSHIP_REQUEST_ACCEPTED", "MENTORSHIP_OFFER_ACCEPTED", "MENTORSHIP_ACCEPTED"])("opens active mentorships for %s", type => {
-    expect(getNotificationDestination({ type, targetKind: "project", targetId: "project" }, false)).toBe("/academic-support?view=active");
+    expect(getNotificationDestination({ type, targetKind: "project", targetId: "project" }, false)).toBe("/academic-support?view=active&projectId=project");
   });
   it.each(["MENTORSHIP_REQUEST_DECLINED", "MENTORSHIP_CANCELLED", "MENTORSHIP_EXPIRED", "MENTORSHIP_ENDED", "MENTORSHIP_POSITION_FILLED"])("opens history for %s", type => {
     expect(getNotificationDestination({ type, targetKind: "project", targetId: "project" }, false)).toBe("/academic-support?view=history");

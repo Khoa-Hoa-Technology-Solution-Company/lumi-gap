@@ -293,6 +293,9 @@ describe("mentor-shared-resources aggregation, canonical deduplication & filteri
     expect(onlyPlans.total).toBe(1);
     expect(onlyPlans.categoryCounts?.ALL).toBe(4);
     expect(onlyPlans.categoryCounts?.RESEARCH_PLAN).toBe(1);
+    const plan = onlyPlans.items[0]!;
+    expect(filterSortAndPaginateResources(aggregated, 1, { resourceId: plan.resource.resourceId }).items).toEqual([plan]);
+    expect(filterSortAndPaginateResources(aggregated, 1, { resourceId: "not-shared" }).items).toEqual([]);
   });
 
   it("validates inbox query schema strictly and rejects invalid params", () => {

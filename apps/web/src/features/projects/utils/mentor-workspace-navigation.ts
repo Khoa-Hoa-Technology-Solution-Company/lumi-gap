@@ -3,6 +3,20 @@ import { mentorWorkKinds, type MentorProjectFilter, type MentorProjectSort, type
 export function canonicalMentorProjectQuery(params: URLSearchParams): URLSearchParams {
   if (params.get("section") === "resources" || params.get("view") === "resources") return params;
   const tab = params.get("tab");
+  const section = params.get("section");
+  const sharedPlan = tab === "plan" || section === "plan" || (tab === "tasks" && params.has("discussion"));
+  const category = tab === "manuscripts" ? "MANUSCRIPT_REPORT"
+    : sharedPlan ? "RESEARCH_PLAN"
+    : tab === "gaps" || section === "gaps" ? "RESEARCH_GAP"
+    : undefined;
+  if (category) {
+    const canonical = new URLSearchParams(params);
+    canonical.set("tab", "papers");
+    if (!canonical.has("category")) canonical.set("category", category);
+    if (sharedPlan) canonical.set("plan", "1");
+    if (section === "plan" || section === "gaps") canonical.delete("section");
+    return canonical;
+  }
   if (tab && tab !== "overview") return params;
   if (!params.has("feedback") && !(params.get("guidance") === "1" && params.has("guidanceSection"))) return params;
   const canonical = new URLSearchParams(params);
@@ -18,7 +32,7 @@ export function legacyAcademicSupportDestination(params: URLSearchParams, lectur
   if (!lecturer) {
     const teamProjectId = params.get("invitationProjectId") || projectId;
     if (!teamProjectId) return "/projects";
-    const search = new URLSearchParams({ tab: "support", view: "requests" });
+    const search = new URLSearchParams({ tab: "support", view: params.get("view") === "active" ? "mentors" : "requests" });
     if (params.has("requestId")) search.set("requestId", params.get("requestId")!);
     if (params.get("invitationTab") === "conversation") search.set("invitationTab", "conversation");
     return `/projects/${encodeURIComponent(teamProjectId)}?${search}`;
@@ -32,7 +46,7 @@ export function legacyAcademicSupportDestination(params: URLSearchParams, lectur
   for (const key of ["invitationProjectId", "requestId", "invitationTab"]) {
     if (params.has(key)) next.set(key, params.get(key)!);
   }
-  return `/mentor-workspace?${next}${hash === "#mentoring-settings" ? hash : ""}`;
+  return `/mentor-workspace?${projectId ? canonicalMentorProjectQuery(next) : next}${hash === "#mentoring-settings" ? hash : ""}`;
 }
 
 const RESOURCE_CATEGORIES: readonly MentorResourceCategory[] = ["ALL", "MANUSCRIPT_REPORT", "REFERENCE_PAPER", "RESEARCH_PLAN", "RESEARCH_GAP"];
@@ -140,6 +154,8 @@ export function buildMentorResourcesReturn(params: URLSearchParams, scopeProject
   if (Number.isInteger(page) && page > 1 && page <= 10000) result.set("page", String(page));
   const paper = params.get("paper");
   if (paper && UUID_PATTERN.test(paper)) result.set("paper", paper);
+  const resourceId = params.get("resourceId");
+  if (resourceId && UUID_PATTERN.test(resourceId)) result.set("resourceId", resourceId);
   return `/mentor-workspace?${result}`;
 }
 
@@ -254,6 +270,12 @@ export function mentorWorkspaceDestination(href: string): string {
     return `/mentor-workspace?${params}`;
   }
   if (href === "/notifications") return "/mentor-workspace?view=notifications";
+  const plan = /^\/projects\/([^/?#]+)\/plan-review(?:\?([^#]*))?(#.*)?$/.exec(href);
+  if (plan) {
+    const params = new URLSearchParams(plan[2]);
+    params.set("tab", "plan");
+    return mentorWorkspaceDestination(`/academic-support/projects/${plan[1]}?${params}${plan[3] ?? ""}`);
+  }
   const support = /^\/academic-support(?:\?([^#]*))?$/.exec(href);
   if (support) return legacyAcademicSupportDestination(new URLSearchParams(support[1]), true);
   const project = /^\/(?:projects|academic-support\/projects)\/([^/?#]+)(?:\?([^#]*))?(#.*)?$/.exec(href);
@@ -263,7 +285,7 @@ export function mentorWorkspaceDestination(href: string): string {
   params.set("view", "project");
   try { params.set("projectId", decodeURIComponent(project[1]!)); }
   catch { return href; }
-  return `/mentor-workspace?${params}${project[3] ?? ""}`;
+  return `/mentor-workspace?${canonicalMentorProjectQuery(params)}${project[3] ?? ""}`;
 }
 
 /** Old embedded personal-library links belong to the research workspace. */

@@ -40,12 +40,14 @@ export function MentorChatInbox({ actorId }: { actorId: string }) {
   const list = useMentorChatInbox(actorId, { ...(page > 1 ? { page } : {}), ...(q ? { q } : {}), ...(unread ? { unread: "true" as const } : {}) });
   const detail = useMentorChatInbox(actorId, { projectId, accessId }, validSelection);
   const detailDenied = isAxiosError(detail.error) && [401, 403, 404].includes(detail.error.response?.status ?? 0);
-  const unavailable = selected && (!validSelection || detailDenied || detail.isSuccess && !detail.data.items.length);
+  // Exact lookups accept both ID formats, but always have the same access ID.
+  const loadedConversation = detail.data?.items.find(item => item.accessId === accessId);
+  const unavailable = selected && (!validSelection || detailDenied || detail.isSuccess && !loadedConversation);
   const conversations = list.isError ? [] : list.data?.items ?? [];
   const cachedConversation = validSelection
     ? conversations.find(item => item.accessId === accessId && item.projectId === projectId)
     : undefined;
-  const conversation = unavailable ? undefined : (detail.data?.items[0] ?? cachedConversation);
+  const conversation = unavailable ? undefined : (loadedConversation ?? cachedConversation);
   const activeAccessId = conversation?.accessId;
   const listScroll = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);

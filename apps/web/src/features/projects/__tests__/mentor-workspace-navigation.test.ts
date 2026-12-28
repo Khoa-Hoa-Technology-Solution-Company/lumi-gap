@@ -34,6 +34,19 @@ it.each([
   expect(mentorWorkspaceDestination(path)).toBe(path);
 });
 
+it("keeps the plan revision and discussion when opening a plan question from mentor work", () => {
+  for (const path of [
+    "/projects/project/plan-review?discussion=thread&revision=revision-1",
+    "/projects/project?tab=tasks&discussion=thread&revision=revision-1",
+  ]) {
+    const result = new URL(mentorWorkspaceDestination(path), "http://localhost");
+    expect(Object.fromEntries(result.searchParams)).toMatchObject({
+      view: "project", projectId: "project", tab: "papers", plan: "1",
+      discussion: "thread", revision: "revision-1",
+    });
+  }
+});
+
 it.each([
   ["view=research-projects", "/projects"],
   ["view=research-projects&directory=trash", "/projects?view=trash"],
@@ -53,6 +66,18 @@ it("keeps mentor project, invitations, resources and notification links in the s
   expect(Object.fromEntries(project.searchParams)).toEqual({ view: "project", projectId: "a/b", tab: "chat", channel: "mentors", workItem: "TASK:item" });
   const resources = new URL(mentorWorkspaceDestination("/academic-support/projects/project?view=resources"), "http://localhost");
   expect(Object.fromEntries(resources.searchParams)).toEqual({ view: "project", projectId: "project", section: "resources" });
+});
+
+it.each([
+  ["/projects/project?tab=manuscripts", "MANUSCRIPT_REPORT"],
+  ["/projects/project/plan-review", "RESEARCH_PLAN"],
+  ["/academic-support/projects/project?section=gaps", "RESEARCH_GAP"],
+])("opens old project links at the corresponding shared document list: %s", (path, category) => {
+  const result = new URL(mentorWorkspaceDestination(path), "http://localhost");
+  expect(result.pathname).toBe("/mentor-workspace");
+  expect(Object.fromEntries(result.searchParams)).toMatchObject({
+    view: "project", projectId: "project", tab: "papers", category,
+  });
 });
 
 it.each(["/profile", "/projects/project/manuscripts/draft", "https://example.test/projects/project", "//example.test/projects/project", "/projects/%zz", "/reviews/%zz"])("preserves unrelated destinations without inventing access: %s", path => {
@@ -159,8 +184,10 @@ it.each([
   ["view=https://example.test", true, "/mentor-workspace?view=incoming"],
   ["view=history", false, "/projects"],
   ["projectId=project", false, "/projects/project?tab=support&view=requests"],
+  ["view=active&projectId=project", false, "/projects/project?tab=support&view=mentors"],
+  ["view=active&projectId=project", true, "/mentor-workspace?view=project&projectId=project"],
   ["invitationProjectId=project&requestId=request", false, "/projects/project?tab=support&view=requests&requestId=request"],
-  ["projectId=project&section=gaps", true, "/mentor-workspace?view=project&projectId=project&section=gaps"],
+  ["projectId=project&section=gaps", true, "/mentor-workspace?view=project&projectId=project&tab=papers&category=RESEARCH_GAP"],
   ["view=incoming&invitationProjectId=project&requestId=request", true, "/mentor-workspace?view=incoming&invitationProjectId=project&requestId=request"],
 ] as const)("retires standalone support links without losing their actor or context: %s", (query, lecturer, target) => {
   expect(legacyAcademicSupportDestination(new URLSearchParams(query), lecturer)).toBe(target);

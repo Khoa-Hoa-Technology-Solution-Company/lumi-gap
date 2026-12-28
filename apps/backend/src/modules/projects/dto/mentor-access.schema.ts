@@ -22,6 +22,7 @@ export const mentorResourceInboxSchema = z.object({
   q: z.string().trim().max(160).default(""),
   projectId: z.string().uuid().optional(),
   paperId: z.string().uuid().optional(),
+  resourceId: z.string().uuid().optional(),
   category: z.enum(mentorResourceCategories).default("ALL"),
   sort: z.enum(mentorResourceSorts).default("newest"),
 }).strict();
