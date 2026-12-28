@@ -1,10 +1,11 @@
 import { confirmUnsavedChanges } from "@/services/confirmation";
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { toast } from "sonner";
 import { useLatest } from "@/hooks/use-latest";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { EditorView } from "@codemirror/view";
-import { ArrowLeft, Plus, Upload, Download, History, BookOpen, MessageSquare, ChevronRight, Trash2, Pencil, PanelLeft, PanelRight, MoreHorizontal, X, FileText, FileWarning, Maximize2, Columns3, Search, Sparkles, Github, Users, RefreshCw, ShieldAlert, CheckCircle2, Wand2 } from "lucide-react";
+import { ArrowLeft, Plus, Upload, Download, History, BookOpen, MessageSquare, ChevronRight, Trash2, Pencil, PanelLeft, PanelRight, MoreHorizontal, X, FileText, FileWarning, Maximize2, Columns3, Search, Sparkles, Github, Users, RefreshCw, ShieldAlert, CheckCircle2 } from "lucide-react";
 import type { ManuscriptFile, ManuscriptSyncState, SnapshotFile, ManuscriptEngine, ManuscriptAiResult, ManuscriptResearchSourceEvidence } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -32,6 +33,12 @@ import { MentorManuscriptDialog } from "@/features/submissions/components/mentor
 import { projectSubmissionPath } from "@/features/submissions/project-submission-path";
 import { mentorWorkspaceDestination } from "@/features/projects/utils/mentor-workspace-navigation";
 import { ManuscriptCommentThread } from "./manuscript-comment-thread";
+import type { AuthorFileChange } from "./author-layout-proposal";
+import { ManuscriptAttributionDialog } from "./components/manuscript-attribution-dialog";
+import { ManuscriptLockNotice } from "./components/manuscript-lock-notice";
+import { AuthorLayoutDialog } from "./components/author-layout-dialog";
+import type { AuthorPdfIdentity } from "./attribution-pdf-check";
+import { authorLayoutEdits } from "./author-layout-edits";
 import { ManuscriptPdf, latexErrors } from "./manuscript-pdf";
 import { selectRepairWindow } from "./latex-repair-diff";
 import { ManuscriptOutline } from "./manuscript-outline";
@@ -47,13 +54,9 @@ import { manuscriptIntegrityApi } from "./manuscript-integrity.api";
 import { captureAiSelection, resolveAiSelection, type AiSelection } from "./ai-selection";
 import { resolveWritingCitations } from "./ai-citations";
 import {
-  applyAttributionToLatexClient,
   clearPendingAttributionLatex,
-  detectLatexLayoutTraits,
-  formatAcknowledgementsLatexSnippet,
-  formatAuthorLatexSnippet,
   loadPendingAttributionLatex,
-  saveRestoredAttributionDraft,
+  type AttributionDraftCarryOver,
   type PendingAttributionLatexProposal,
 } from "./attribution-latex-insert";
 import "./manuscripts.css";
@@ -80,31 +83,32 @@ export function ManuscriptEditorPage() {
 function ManuscriptWorkspace() {
   const { projectId = "", id = "" } = useParams(), navigate = useNavigate(), [searchParams, setSearchParams] = useSearchParams();
   const snapshotId = searchParams.get("snapshot") ?? undefined;
-  const insertAttributionParam = searchParams.get("insertAttribution") === "1";
   const { t, language } = useI18n(), client = useQueryClient(), userId = useAuthStore(s => s.user?.id ?? ""), academicRole = useAuthStore(s => s.user?.academicRole);
   const isVi = language === "vi";
-  const [pendingAttribution, setPendingAttribution] = useState<PendingAttributionLatexProposal | null>(() =>
-    !snapshotId && insertAttributionParam ? loadPendingAttributionLatex(projectId, id) : null,
-  );
-  const [includeAttributionAuthors, setIncludeAttributionAuthors] = useState(() =>
-    Boolean(pendingAttribution && pendingAttribution.authorNames.length > 0),
-  );
-  const [includeAttributionContact, setIncludeAttributionContact] = useState(() =>
-    Boolean(pendingAttribution?.authors?.some(a => Boolean(a.email || a.affiliation))),
-  );
-  const [includeAttributionAcks, setIncludeAttributionAcks] = useState(() =>
-    Boolean(pendingAttribution && pendingAttribution.acknowledgements.length > 0),
-  );
-  const [customAckLatex, setCustomAckLatex] = useState<string | null>(null);
-  const [attributionInsertStatus, setAttributionInsertStatus] = useState<"pending" | "inserted">("pending");
-  const [returningToIntegrity, setReturningToIntegrity] = useState(false);
+  const [preparingReview, setPreparingReview] = useState(false);
+  const [authorSnapshot, setAuthorSnapshot] = useState<string>();
+  const [review, setReview] = useState<{ id: string; sourceVersion: number; draft: AttributionDraftCarryOver; revision: number }>();
   const key = ["manuscript", userId, projectId, id];
   const detail = useQuery({ queryKey: key, queryFn: () => manuscriptsApi.detail(projectId, id), enabled: !snapshotId, refetchInterval: 15000 });
+  const draftKey = ["authorship-draft", userId, projectId, id];
+  const canDeclare = Boolean(!snapshotId && detail.data?.canManageAttribution && !detail.data.attributionLockSnapshotId);
+  const draftQuery = useQuery({
+    queryKey: draftKey, queryFn: () => manuscriptsApi.attributionDraft(projectId, id),
+    enabled: canDeclare, gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false, retry: false,
+  });
+  const legacy = useMemo(() => {
+    if (!canDeclare || draftQuery.data?.revision !== 0) return null;
+    const saved = loadPendingAttributionLatex(projectId, id);
+    return saved?.preparedBy === userId ? saved : null;
+  }, [canDeclare, draftQuery.data?.revision, userId, projectId, id]);
+  const pendingAttribution = draftQuery.data?.draft ? { draft: draftQuery.data.draft } : legacy;
   const snapshot = useQuery({ queryKey: [...key, "snapshot", snapshotId], queryFn: () => manuscriptsApi.viewSnapshot(projectId, id, snapshotId!), enabled: Boolean(snapshotId) });
   const context = useQuery({ queryKey: [...key, "context"], queryFn: () => manuscriptsApi.context(projectId, id), enabled: !snapshotId && Boolean(detail.data), staleTime: 30000 });
   const comments = useInfiniteQuery({ queryKey: [...key, "comment-pages", snapshotId], queryFn: ({ pageParam }) => manuscriptsApi.commentPage(projectId, id, snapshotId, pageParam), initialPageParam: undefined as string | undefined, getNextPageParam: page => page.nextCursor ?? undefined, enabled: Boolean(snapshotId && snapshot.data), refetchInterval: snapshotId ? 10000 : false });
   const versions = useQuery({ queryKey: [...key, "versions"], queryFn: () => manuscriptsApi.snapshots(projectId, id), enabled: !snapshotId && Boolean(detail.data) });
-  const compilations = useQuery({ queryKey: [...key, "compilations", snapshotId], queryFn: () => manuscriptsApi.compilations(projectId, id, snapshotId), enabled: Boolean(detail.data || snapshot.data), refetchInterval: query => ["QUEUED", "COMPILING"].includes(query.state.data?.latest?.status ?? "") ? 2000 : 15000 });
+  const lockedSnapshotId = !snapshotId ? detail.data?.attributionLockSnapshotId : undefined;
+  const compilationSnapshot = snapshotId ?? lockedSnapshotId ?? undefined;
+  const compilations = useQuery({ queryKey: [...key, "compilations", compilationSnapshot], queryFn: () => manuscriptsApi.compilations(projectId, id, compilationSnapshot), enabled: Boolean(detail.data || snapshot.data), refetchInterval: query => ["QUEUED", "COMPILING"].includes(query.state.data?.latest?.status ?? "") ? 2000 : 15000 });
   const commentItems = comments.data?.pages.flatMap(page => page.items) ?? [];
   const [engineChoice, setEngine] = useState<ManuscriptEngine>(), [compiling, setCompiling] = useState(false);
   const [texChoice, setTexChoice] = useState<import("@trend/shared-types").ManuscriptTexLive>();
@@ -132,6 +136,8 @@ function ManuscriptWorkspace() {
   const [mentorSendOpen, setMentorSendOpen] = useState(false);
   const [exportWarnOpen, setExportWarnOpen] = useState(false);
   const [mentorFocusSection, setMentorFocusSection] = useState<{ filePath: string; fromLine: number }>();
+  const [identityCheck, setIdentityCheck] = useState<{ jobId: string; identity: AuthorPdfIdentity }>();
+  const [authorLayoutOpen, setAuthorLayoutOpen] = useState(false);
   const [citationPickerOpen, setCitationPickerOpen] = useState(false);
   const [selectedAiEvidence, setSelectedAiEvidence] = useState<ManuscriptResearchSourceEvidence[]>([]);
   const toggleSelectedAiEvidence = (item: ManuscriptResearchSourceEvidence) => {
@@ -152,7 +158,7 @@ function ManuscriptWorkspace() {
   const [openFiles, setOpenFiles] = useState<string[]>([]);
   const [cursor, setCursor] = useState<SourceSelection>({ line: 1, column: 1, length: 0 });
   const onSelection = (next: SourceSelection) => setCursor(current => current.line === next.line && current.column === next.column && current.length === next.length && current.position === next.position ? current : next);
-  const [error, setError] = useState(""), [success, setSuccess] = useState(""), [busy, setBusy] = useState(false), [fileForm, setFileForm] = useState<"TEXT" | "FOLDER" | "RENAME" | "DELETE" | null>(null), [path, setPath] = useState("");
+  const [error, setError] = useState(""), [busy, setBusy] = useState(false), [fileForm, setFileForm] = useState<"TEXT" | "FOLDER" | "RENAME" | "DELETE" | null>(null), [path, setPath] = useState("");
   const [fileTarget, setFileTarget] = useState<ManuscriptFile>();
   const [note, setNote] = useState("");
   const [commentFilter, setCommentFilter] = useState("ALL");
@@ -235,7 +241,6 @@ function ManuscriptWorkspace() {
     operation.current = true;
     setBusy(true);
     setError("");
-    setSuccess("");
     try {
       await work();
       return true;
@@ -274,7 +279,7 @@ function ManuscriptWorkspace() {
   );
   const requestExportSource = () => {
     if (!canExportSource) return;
-    if (unverifiedTeamExport) {
+    if (unverifiedTeamExport || compilations.data?.exportIntegrity?.doubleBlind) {
       setExportWarnOpen(true);
       return;
     }
@@ -286,114 +291,106 @@ function ManuscriptWorkspace() {
     if (!githubReturned || snapshotId) return;
     setGithubOpen(true); setGithubReturned(false);
   }, [githubReturned, snapshotId, setGithubReturned]);
-  useEffect(() => {
-    if (snapshotId || !insertAttributionParam) return;
-    const loaded = loadPendingAttributionLatex(projectId, id);
-    if (loaded) {
-      setPendingAttribution(loaded);
-      setIncludeAttributionAuthors(loaded.authorNames.length > 0);
-      setIncludeAttributionContact(Boolean(loaded.authors?.some(a => Boolean(a.email || a.affiliation))));
-      setIncludeAttributionAcks(loaded.acknowledgements.length > 0);
-      setCustomAckLatex(null);
-      setAttributionInsertStatus("pending");
-    }
-  }, [insertAttributionParam, snapshotId, projectId, id]);
   const liveMainFileId = detail.data?.mainFileId;
-  useEffect(() => {
-    if (!pendingAttribution || snapshotId || !liveMainFileId) return;
+  const showAuthorTool = Boolean(canWrite && liveMainFileId && !detail.data?.attributionLockSnapshotId);
+  const captureAuthorVersion = async () => {
+    await flush();
+    return manuscriptsApi.snapshot(projectId, id, {
+      label: isVi ? "Kiểm tra tác giả và đóng góp" : "Review authors and contributions",
+      clientKey: crypto.randomUUID(), reuseUnchanged: true,
+      minimumSequences: Object.fromEntries([...providers.current.entries()].map(([file, p]) => [file, p.getSnapshot().sequence])),
+    });
+  };
+  const [syncFromDeclaration, setSyncFromDeclaration] = useState(false);
+  const openAuthorLayout = () => openAuthorForm(false);
+  const openAuthorForm = (sync: boolean) => {
+    if (!showAuthorTool || !liveMainFileId || visualDirty || busy || preparingReview) return;
+    setSyncFromDeclaration(sync);
     setFileId(liveMainFileId);
     setVisual(false);
     setPane("editor");
-  }, [pendingAttribution, snapshotId, liveMainFileId]);
-  const dismissAttributionProposal = (returnToIntegrity: boolean) => {
-    const currentProposal = pendingAttribution;
-    const sourceSnapshotId = currentProposal?.sourceSnapshotId;
-    clearPendingAttributionLatex(projectId, id);
-    setPendingAttribution(null);
-    setAttributionInsertStatus("pending");
-    if (returnToIntegrity && sourceSnapshotId) {
-      if (currentProposal?.draft) {
-        saveRestoredAttributionDraft({
-          projectId,
-          manuscriptId: id,
-          targetSnapshotId: sourceSnapshotId,
-          draft: currentProposal.draft,
-          insertedAuthors: false,
-          insertedAcknowledgements: false,
-          createdAt: Date.now(),
-        });
-      }
-      navigate(
-        `/projects/${encodeURIComponent(projectId)}/manuscripts/${encodeURIComponent(id)}/integrity?snapshot=${encodeURIComponent(sourceSnapshotId)}&panel=authors&openReview=1`,
-      );
-      return;
-    }
-    if (searchParams.has("insertAttribution")) {
-      const next = new URLSearchParams(searchParams);
-      next.delete("insertAttribution");
-      setSearchParams(next, { replace: true });
+    if (!canDeclare) { setAuthorLayoutOpen(true); return; }
+    void run(async () => {
+      const result = await draftQuery.refetch({ throwOnError: true });
+      if (!result.data) throw new Error("Could not load the authorship draft.");
+      const latest = versions.data?.[0];
+      if (!latest || latest.sourceVersion !== detail.data?.version || [...providers.current.values()].some(p => p.getSnapshot().pending)) {
+        const saved = await captureAuthorVersion();
+        setAuthorSnapshot(saved.id);
+        void versions.refetch();
+      } else setAuthorSnapshot(latest.id);
+      setAuthorLayoutOpen(true);
+    });
+  };
+  useEffect(() => {
+    if (!showAuthorTool || busy || !searchParams.has("authors") || !sync.ready || visualDirty) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete("authors");
+    setSearchParams(next, { replace: true });
+    openAuthorLayout();
+  }, [showAuthorTool, busy, searchParams, sync.ready, visualDirty]);
+  const persistDraft = async (draft: AttributionDraftCarryOver | null) => {
+    if (!draftQuery.data || !canDeclare) throw new Error("DRAFT_SAVE_FAILED");
+    try {
+      const saved = await manuscriptsApi.saveAttributionDraft(projectId, id, draftQuery.data.revision, draft);
+      client.setQueryData(draftKey, saved);
+      clearPendingAttributionLatex(projectId, id);
+      return saved;
+    } catch (error) {
+      throw new Error((error as { response?: { status?: number } }).response?.status === 409 ? "DRAFT_CONFLICT" : "DRAFT_SAVE_FAILED");
     }
   };
-  const acceptAttributionLatexInsert = () => {
-    if (!pendingAttribution) return;
+  const applyAuthorLayout = async (
+    before: string, after: string, expectedSequence: number, proposal?: PendingAttributionLatexProposal,
+    batch?: { version: number; changes: AuthorFileChange[] },
+  ) => {
     const editor = view.current;
-    const activeProvider = liveMainFileId ? providers.current.get(liveMainFileId) : provider;
-    if (!editor || !activeProvider || selected?.id !== liveMainFileId) {
-      setError(
-        isVi
-          ? "Vui lòng đợi tệp main.tex đồng bộ xong rồi bấm Chấp nhận & chèn lại."
-          : "Wait for main.tex to finish syncing before inserting.",
-      );
-      return;
+    const state = provider?.getSnapshot();
+    if (!showAuthorTool || !detail.data?.canManageAttribution || !editor || !provider || !state?.canWrite ||
+        !state.ready || state.pending || visual || visualDirty || busy || selected?.id !== liveMainFileId ||
+        provider.fileId !== liveMainFileId || state.sequence !== expectedSequence ||
+        provider.text.toString() !== before || editor.state.doc.toString() !== before) return false;
+    if (proposal) {
+      await persistDraft(proposal.draft);
+      // The collaborative source may have moved during the draft request.
+      const latest = provider.getSnapshot();
+      if (!latest.canWrite || latest.pending || latest.sequence !== expectedSequence ||
+          view.current !== editor || editor.state.doc.toString() !== before || provider.text.toString() !== before) return false;
     }
-    const state = activeProvider.getSnapshot();
-    if (!state.ready || !state.canWrite || visual) {
-      setError(
-        isVi
-          ? "Trình soạn thảo đang đồng bộ hoặc ở chế độ chỉ đọc."
-          : "Editor is still syncing or read-only.",
-      );
-      return;
+    if (batch) {
+      if ([...providers.current.values()].some(p => p.getSnapshot().pending)) return false;
+      const patches = batch.changes.map(change => ({
+        path: change.path, edits: authorLayoutEdits(change.before, change.content),
+      }));
+      await manuscriptsApi.applyAuthorLayout(projectId, id, batch.version, patches);
+      void detail.refetch();
+    } else if (before !== after) {
+      const changes = authorLayoutEdits(before, after);
+      if (!changes.length) return false;
+      const transaction = editor.state.update({ changes, scrollIntoView: true, selection: { anchor: changes[0]!.from } });
+      if (transaction.newDoc.toString() !== after) return false;
+      provider.undoManager.stopCapturing();
+      editor.dispatch(transaction);
+      provider.undoManager.stopCapturing();
+    } else if (!proposal && !detail.data.compiler.available) return false;
+    setAuthorLayoutOpen(false);
+    if (batch || before !== after) {
+      toast.success(isVi ? "Đã cập nhật LaTeX" : "LaTeX updated", { id: "author-layout-" + id });
     }
-    const currentText = editor.state.doc.toString();
-    const applied = applyAttributionToLatexClient(currentText, {
-      includeAuthors: includeAttributionAuthors,
-      authorNames: pendingAttribution.authorNames,
-      authors: pendingAttribution.authors,
-      includeAuthorContactDetails: includeAttributionContact,
-      includeAcknowledgements: includeAttributionAcks,
-      acknowledgements: pendingAttribution.acknowledgements,
-      customAcknowledgementsBlock: customAckLatex ?? undefined,
-    });
-    if (!applied.updatedAuthors && !applied.updatedAcknowledgements) return;
-    activeProvider.undoManager.stopCapturing();
-    editor.dispatch({
-      changes: { from: 0, to: currentText.length, insert: applied.content },
-    });
-    activeProvider.undoManager.stopCapturing();
-    const targetLine = Math.max(1, Math.min(applied.focusLine, editor.state.doc.lines));
-    const linePos = editor.state.doc.line(targetLine).from;
-    editor.dispatch({ selection: { anchor: linePos }, scrollIntoView: true });
-    editor.focus();
-    setError("");
-    setAttributionInsertStatus("inserted");
+    return true;
   };
-  const saveInsertedAttributionAndReturn = async () => {
-    if (!pendingAttribution || returningToIntegrity) return;
-    setReturningToIntegrity(true);
+  const prepareAuthorReview = async () => {
+    if (!pendingAttribution || preparingReview || !canDeclare || !draftQuery.data) return;
+    setPreparingReview(true);
     setError("");
     try {
-      await flush();
-      const minimumSequences = Object.fromEntries(
-        [...providers.current.entries()].map(([file, p]) => [file, p.getSnapshot().sequence]),
-      );
-      const sealed = await manuscriptsApi.snapshot(projectId, id, {
-        label: isVi ? "Cập nhật tác giả & lời cảm ơn" : "Updated authors & acknowledgments",
-        clientKey: crypto.randomUUID(),
-        minimumSequences,
-        reuseUnchanged: true,
-      });
-      if (detail.data?.compiler.available) {
+      const saved = legacy ? await persistDraft(legacy.draft) : draftQuery.data;
+      if (!saved.draft) return;
+      const sealed = await captureAuthorVersion();
+      void versions.refetch();
+      const last = compilations.data?.latest;
+      const alreadyCompiled = last?.status === "SUCCESS" && last.snapshotId === sealed.id && last.engine === engine && last.texLiveVersion === texLiveVersion;
+      if (detail.data?.compiler.available && !alreadyCompiled) {
         let job = await manuscriptsApi.compile(projectId, id, sealed.id, engine, texLiveVersion);
         const deadline = Date.now() + 30_000;
         while ((job.status === "QUEUED" || job.status === "COMPILING") && Date.now() < deadline) {
@@ -412,35 +409,17 @@ function ManuscriptWorkspace() {
                   ? "Bản LaTeX bị lỗi biên dịch nên không thể gửi sang xác nhận tác giả. Hãy xem lỗi ở khung bên phải, sửa mã LaTeX rồi thử lại."
                   : "LaTeX compilation failed, so this version cannot be sent for authorship confirmation. Fix the errors shown in the preview panel and try again.")
               : (isVi
-                  ? "PDF vẫn đang biên dịch. Hãy đợi biên dịch hoàn tất thành công ở khung bên phải rồi bấm Lưu & quay lại."
+                  ? "PDF vẫn đang biên dịch. Hãy đợi biên dịch hoàn tất thành công ở khung bên phải rồi kiểm tra lại."
                   : "PDF is still compiling. Wait for compilation to succeed in the preview panel, then continue."),
           );
           return;
         }
       }
-      saveRestoredAttributionDraft({
-        projectId,
-        manuscriptId: id,
-        targetSnapshotId: sealed.id,
-        draft: pendingAttribution.draft,
-        insertedAuthors: includeAttributionAuthors,
-        insertedAcknowledgements: includeAttributionAcks,
-        createdAt: Date.now(),
-      });
-      clearPendingAttributionLatex(projectId, id);
-      setPendingAttribution(null);
-      void client.invalidateQueries({ queryKey: ["integrity-snapshots"] });
-      navigate(
-        `/projects/${encodeURIComponent(projectId)}/manuscripts/${encodeURIComponent(id)}/integrity?snapshot=${encodeURIComponent(sealed.id)}&panel=authors&openReview=1`,
-      );
+      setReview({ ...sealed, draft: saved.draft, revision: saved.revision });
     } catch {
-      setError(
-        isVi
-          ? "Chưa thể lưu phiên bản mới. Các chỉnh sửa trong main.tex vẫn được giữ, hãy thử lại."
-          : "Could not save a new version. Your edits in main.tex are kept; please try again.",
-      );
+      setError(isVi ? "Chưa thể chuẩn bị PDF. Bản khai vẫn được giữ, hãy tải lại và thử lại." : "Could not prepare the PDF. Your draft is kept. Reload and try again.");
     } finally {
-      setReturningToIntegrity(false);
+      setPreparingReview(false);
     }
   };
   const addCitation = async (
@@ -452,7 +431,6 @@ function ManuscriptWorkspace() {
     operation.current = true;
     setBusy(true);
     setError("");
-    setSuccess("");
     try {
       const active = view.current, source = provider;
       if (visualRef.current || !active || !source || !canWrite || !selected?.path.endsWith(".tex")) throw new Error("CITATION_NOT_READY");
@@ -495,14 +473,15 @@ function ManuscriptWorkspace() {
     return manuscriptsApi.snapshot(projectId, id, { label, clientKey: crypto.randomUUID(), minimumSequences, reuseUnchanged: true });
   };
   const createSnapshot = () => run(async () => { await flush(); const minimumSequences = Object.fromEntries([...providers.current.entries()].map(([file, p]) => [file, p.getSnapshot().sequence])); await manuscriptsApi.snapshot(projectId, id, { label: label.trim(), clientKey: snapshotKey, minimumSequences }); setLabel(""); setSnapshotKey(crypto.randomUUID()); await versions.refetch(); });
-  const compile = () => run(async () => {
+  const compile = (identity?: AuthorPdfIdentity) => run(async () => {
     setCompiling(true); openSide("preview");
     try {
       await flush();
       const minimumSequences = Object.fromEntries([...providers.current.entries()].map(([file, p]) => [file, p.getSnapshot().sequence]));
       const sealed = await manuscriptsApi.snapshot(projectId, id, { label: `PDF · ${new Date().toISOString()}`, clientKey: crypto.randomUUID(), minimumSequences, reuseUnchanged: true });
-      await manuscriptsApi.compile(projectId, id, sealed.id, engine, texLiveVersion);
-      await compilations.refetch(); await versions.refetch();
+      const job = await manuscriptsApi.compile(projectId, id, sealed.id, engine, texLiveVersion);
+      if (identity) setIdentityCheck({ jobId: job.id, identity });
+      await Promise.all([compilations.refetch(), versions.refetch(), detail.refetch()]);
     } finally { setCompiling(false); }
   });
   useEffect(() => {
@@ -775,17 +754,31 @@ function ManuscriptWorkspace() {
       .map(r => r.citationKey),
     ...bibKeySet,
   ])];
+  const savedIdentity = canDeclare && pendingAttribution?.draft;
+  const authorIdentity = savedIdentity ? {
+        declared: savedIdentity.proposedAuthors,
+        anonymous: !!savedIdentity.publicationPolicy.doubleBlind,
+        authors: savedIdentity.proposedAuthors.flatMap(a => a.displayName?.trim() ? [a.displayName.trim()] : []),
+        acknowledged: savedIdentity.acknowledgements.map(a => a.name),
+        affiliations: savedIdentity.proposedAuthors.flatMap(a => a.affiliation ? [a.affiliation] : []),
+      } : identityCheck && identityCheck.jobId === compilations.data?.successful?.id ? identityCheck.identity : undefined;
   const compiledSuccess = !pendingAny && compilations.data?.latest?.status === "SUCCESS" && compilations.data.latest.sourceVersion === (snapshot.data?.sourceVersion ?? detail.data?.version);
   const failedCompileErrors = compilations.data?.latest && ["FAILED", "BLOCKED", "TIMED_OUT"].includes(compilations.data.latest.status)
     ? latexErrors(compilations.data.latest.diagnostics)
     : [];
+  const disconnected = sync.error || ["OFFLINE", "RECONNECTING", "SYNC_ERROR"].includes(sync.status);
+  const syncUnavailable = !sync.ready || displayedSync === "SYNCING" ? t("Wait for the current file to finish syncing.")
+    : !sync.canWrite ? t("This manuscript is read-only.")
+    : "";
+  const authorLayoutUnavailable = !selectedAvailable || selected?.kind !== "TEXT" || visualDirty || visual
+    ? (isVi ? "Mở tệp LaTeX ở chế độ mã nguồn để chỉnh sửa thông tin tác giả." : "Open the LaTeX file in Source mode to edit author details.")
+    : disconnected ? (isVi ? "Hãy kết nối lại để chỉnh sửa bản thảo." : "Reconnect to edit the manuscript.")
+    : syncUnavailable;
   const aiUnavailableReason = !selectedAvailable || selected?.kind !== "TEXT" ? t("Open a .tex file to use LaTeX AI assistance.")
     : visualDirty ? t("Save or cancel your visual edit before using AI.")
     : visual ? t("Switch to Source to select text and use AI.")
-    : sync.error || ["OFFLINE", "RECONNECTING", "SYNC_ERROR"].includes(sync.status) ? t("AI will be available when the editor reconnects.")
-    : !sync.ready || displayedSync === "SYNCING" ? t("Wait for the current file to finish syncing.")
-    : !sync.canWrite ? t("This manuscript is read-only.")
-    : "";
+    : disconnected ? t("AI will be available when the editor reconnects.")
+    : syncUnavailable;
   const activeRepairAnchorLine = repairAnchor?.path === selected?.path
     ? repairAnchor?.line
     : failedCompileErrors.find(item => item.path === selected?.path)?.line;
@@ -794,6 +787,26 @@ function ManuscriptWorkspace() {
     ? latexOutline(snapshotId ? (selected as SnapshotFile).text ?? "" : provider?.text.toString() ?? "")
     : [];
   return <div className="writing-workspace" data-no-i18n>
+    {review && canDeclare && <ManuscriptAttributionDialog
+      key={review.id} projectId={projectId} manuscriptId={id} snapshotId={review.id} sourceVersion={review.sourceVersion}
+      snapshotLabel={"v" + review.sourceVersion} canWrite defaultOpen hideTrigger
+      editorReview={{ draft: review.draft, revision: review.revision, onEdit: () => { setReview(undefined); openAuthorLayout(); },
+        onSync: () => { setReview(undefined); openAuthorForm(true); },
+        onSent: () => {
+          setReview(undefined);
+          client.removeQueries({ queryKey: draftKey, exact: true });
+          navigate("/projects/" + encodeURIComponent(projectId) + "/manuscripts/" + encodeURIComponent(id) + "/integrity?snapshot=" + encodeURIComponent(review.id));
+        },
+      }}
+      onClose={() => setReview(undefined)} />}
+    {authorLayoutOpen && showAuthorTool && selected?.id === liveMainFileId && provider && sync.ready && liveMainFileId && selected ? (
+      <AuthorLayoutDialog syncFromDeclaration={syncFromDeclaration} key={liveMainFileId} project={projectId} manuscript={id} viewer={userId}
+        path={selected.path} source={provider.text.toString()} sequence={sync.sequence} title={title ?? ""}
+        collaborators={detail.data?.collaborators} canApply={!!detail.data?.canManageAttribution} unavailable={authorLayoutUnavailable}
+        snapshot={authorSnapshot ?? versions.data?.[0]?.id ?? compilations.data?.successful?.snapshotId}
+        onCompile={detail.data?.compiler.available && !compileRunning ? identity => { void compile(identity); } : undefined}
+        pending={pendingAttribution} onApply={applyAuthorLayout} onClose={() => setAuthorLayoutOpen(false)} />
+    ) : null}
     {!snapshotId ? (
       <ManuscriptCitationPicker
         open={citationPickerOpen}
@@ -838,16 +851,18 @@ function ManuscriptWorkspace() {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
             <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-            <span>{t("Authorship is not verified yet")}</span>
+            <span>{compilations.data?.exportIntegrity?.doubleBlind ? (isVi ? "Tệp nguồn có thể lộ danh tính" : "Source files may reveal identities") : t("Authorship is not verified yet")}</span>
           </DialogTitle>
           <DialogDescription className="pt-1 text-sm leading-relaxed">
-            {t("This manuscript has not completed authorship review. A source archive is not a verified submission.")}
+            {compilations.data?.exportIntegrity?.doubleBlind
+              ? (isVi ? "ZIP chứa mã LaTeX gốc, có thể có tên tác giả, email và lời cảm ơn kể cả khi PDF đã ẩn tên. Hãy kiểm tra trước khi chia sẻ." : "The original LaTeX archive may contain author names, email and acknowledgments even if the PDF is anonymous. Inspect it before sharing.")
+              : t("This manuscript has not completed authorship review. A source archive is not a verified submission.")}
           </DialogDescription>
         </DialogHeader>
-        <ul className="space-y-2 rounded-lg border border-border bg-muted/40 px-3.5 py-3 text-xs leading-relaxed text-muted-foreground">
+        {unverifiedTeamExport && <ul className="space-y-2 rounded-lg border border-border bg-muted/40 px-3.5 py-3 text-xs leading-relaxed text-muted-foreground">
           <li>• {t("Exporting raw LaTeX source (.zip) now will be recorded in the project audit ledger and teammates will be notified.")}</li>
           <li>• {t("Complete authorship confirmation in the Research Integrity Center to unlock clean submission PDFs and SHA-256 verification.")}</li>
-        </ul>
+        </ul>}
         <DialogFooter className="flex-wrap gap-2 sm:justify-end">
           <Button type="button" size="sm" variant="ghost" onClick={() => setExportWarnOpen(false)}>
             {t("Cancel")}
@@ -865,20 +880,20 @@ function ManuscriptWorkspace() {
             <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
             {t("Export source anyway (.zip)")}
           </Button>
-          <Button asChild size="sm">
+          {unverifiedTeamExport && <Button asChild size="sm">
             <Link
               to={`/projects/${projectId}/manuscripts/${id}/integrity${snapshotId ? `?snapshot=${encodeURIComponent(snapshotId)}` : compilations.data?.successful?.snapshotId ? `?snapshot=${encodeURIComponent(compilations.data.successful.snapshotId)}&panel=authors` : ""}`}
               onClick={() => setExportWarnOpen(false)}
             >
               {t("Verify authorship")}
             </Link>
-          </Button>
+          </Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
     {structure ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><StructureDialog draft={structure} onClose={() => setStructure(undefined)} onApply={(target, text) => applyWritingSuggestion(target, text, "replace", undefined, [], true)} /></Suspense> : null}
     <nav className="writing-breadcrumbs" aria-label={t("Manuscript navigation")}><Link to={`/projects/${projectId}`}>{t("Project")}</Link><ChevronRight aria-hidden="true" /><Link to={`/projects/${projectId}?tab=manuscripts`}>{t("Manuscripts")}</Link><ChevronRight aria-hidden="true" /><span>{title}</span></nav>
-    <header className="writing-toolbar"><div className="writing-title"><Link aria-label={t("Back to project")} to={`/projects/${projectId}?tab=manuscripts`}><ArrowLeft className="h-4 w-4" /></Link><div><h1 title={title}>{title}</h1><span className="writing-draft-label">{snapshotId ? `${t("Immutable version")} · ${snapshot.data?.label ? formatSnapshotLabel(snapshot.data.label, language).displayTitle : ""}` : t("Working draft")}</span></div></div>
+    <header className="writing-toolbar"><div className="writing-title"><Link aria-label={t("Back to project")} to={`/projects/${projectId}?tab=manuscripts`}><ArrowLeft className="h-4 w-4" /></Link><div><h1 title={title}>{title}</h1><span className="writing-draft-label">{snapshotId ? `${t("Immutable version")} · ${snapshot.data?.label ? formatSnapshotLabel(snapshot.data.label, language).displayTitle : ""}` : lockedSnapshotId ? "v" + detail.data?.version + " · " + t("Read-only") : t("Working draft")}</span></div></div>
       <div className="writing-online" aria-label={t("Online collaborators")}>{online.map(person => <span key={person.user.id} title={person.user.name} style={{ borderColor: person.user.color }} aria-label={person.user.name}>{getUserInitials(person.user.name)}</span>)}</div>
       <span role="status" className={`writing-sync ${displayedSync === "SAVED" ? "is-saved" : ""}`}>{snapshotId ? t("Read-only") : pendingAny || selected?.kind === "TEXT" ? t(syncLabels[displayedSync]) : t("Persisted file")}</span>
       <div className="writing-toolbar-actions">
@@ -912,6 +927,7 @@ function ManuscriptWorkspace() {
           <DropdownMenuItem onSelect={() => { setAsideOpen(open => !open); setPane(asideOpen ? "editor" : "preview"); }}>{t("Toggle information panel")}</DropdownMenuItem>
         </DropdownMenuContent></DropdownMenu>
         <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant="ghost" aria-label={t("Manuscript actions")} title={t("Manuscript actions")}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end" data-no-i18n>
+          {showAuthorTool && <DropdownMenuItem disabled={visualDirty || busy} onSelect={openAuthorLayout}><Users />{isVi ? "Tác giả & đóng góp" : "Authors & contributions"}</DropdownMenuItem>}
           <DropdownMenuItem onSelect={() => requestExportSource()} disabled={busy || !canExportSource} title={!canExportSource ? exportRestrictedHint : undefined}><Download /><span>{t("Export source")}</span>{!canExportSource ? <span className="ml-auto pl-3 text-[11px] text-muted-foreground">{exportOwnerOnlyTag}</span> : null}</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => openSide("references")} disabled={Boolean(snapshotId)}><BookOpen />{t("Research context")}</DropdownMenuItem>
           {!snapshotId && <DropdownMenuItem onSelect={() => openSide("writing")}><Users />{t("Manuscript contributions")}</DropdownMenuItem>}
@@ -925,12 +941,14 @@ function ManuscriptWorkspace() {
     </header>
     {error ? <div role="alert" className="writing-error">{error}</div> : null}
     {(snapshotId ? snapshot.error : detail.error) ? <div role="alert" className="writing-notice"><p>{t("The operation failed. Your changes are retained; refresh and try again.")}</p><Button size="sm" variant="outline" onClick={() => void (snapshotId ? snapshot.refetch() : detail.refetch())}>{t("Try again")}</Button></div> : null}
-    {success ? <div role="status" className="writing-notice">{success}</div> : null}
     {sync.recoveryError ? <div role="alert" className="writing-notice">{t("Local recovery is unavailable in this browser. Keep this tab open until changes are saved to the server.")}</div> : null}
     {snapshot.data?.formalAssignmentId ? <div className="writing-notice"><Link to={`/reviews/${snapshot.data.formalAssignmentId}`}>{t("Open formal review workspace")}</Link></div> : null}
     {[...providers.current.entries()].filter(([file, p]) => !files.some(f => f.id === file) && (p.getSnapshot().pending || removedDraft?.id === file)).map(([file, p]) => <div key={file} role="alert" className="writing-notice"><p>{t("A file was removed while this tab had unsaved edits.")}</p><Button size="sm" variant="outline" onClick={() => saveDownload(new Blob([p.text.toString()], { type: "text/plain;charset=utf-8" }), "recovered-source.tex")}>{t("Download unsaved file")}</Button></div>)}
     {sync.error ? <div role="alert" className="writing-notice"><p>{t("Synchronization is interrupted. Unsaved edits remain in this tab.")}</p><Button size="sm" variant="outline" onClick={localRecovery}>{t("Download unsaved file")}</Button></div> : null}
-    {!canWrite && !snapshotId ? <p className="writing-notice">{t("This manuscript is read-only.")}</p> : null}
+    {lockedSnapshotId ? (
+      <ManuscriptLockNotice key={lockedSnapshotId} projectId={projectId} id={id} snapshotId={lockedSnapshotId}
+        state={compilations.isError ? undefined : compilations.data} onRefresh={() => { void detail.refetch(); void compilations.refetch(); }} />
+    ) : !canWrite && !snapshotId ? <p className="writing-notice">{t("This manuscript is read-only.")}</p> : null}
     <nav className="writing-mobile-tabs" aria-label={t("Writing panels")}>{(["files", "editor", "preview"] as Pane[]).map(tab => <button key={tab} aria-pressed={pane === tab} onClick={() => setPane(tab)}>{t(tab === "files" ? "Files" : tab === "editor" ? "Editor" : aside === "writing" ? "Contributions" : "Preview")}</button>)}</nav>
     <div className="writing-viewbar"><div><Button size="sm" variant="ghost" aria-label={t("Toggle files panel")} aria-expanded={filesOpen} aria-controls="writing-files" onClick={() => setFilesOpen(open => !open)}><PanelLeft className="h-4 w-4" />{t("Files")}</Button><Button size="sm" variant="ghost" disabled={pendingAny || !selected?.path.endsWith(".tex") || !compilations.data?.successful || compilations.data.successful.sourceVersion !== (snapshot.data?.sourceVersion ?? detail.data?.version)} onClick={() => { if (selected) { setPdfSourceTarget({ path: selected.path, line: cursor.line, key: Date.now() }); openSide("preview"); } }}>{t("Find in PDF")}</Button><span className="writing-file-total">{files.filter(file => file.kind !== "FOLDER").length} {t("files")}</span></div><div><Button size="sm" variant="ghost" aria-label={t("Manuscript contributions")} aria-pressed={asideOpen && aside === "writing"} disabled={Boolean(snapshotId)} onClick={() => openSide("writing")}><Users className="h-4 w-4" />{t("Contributions")}</Button><Button size="sm" variant="ghost" aria-label={t("Research context")} aria-pressed={asideOpen && aside === "references"} disabled={Boolean(snapshotId)} onClick={() => openSide("references")}><BookOpen className="h-4 w-4" />{t("Research context")}</Button><Button size="sm" variant="ghost" aria-label={t("Toggle information panel")} aria-expanded={asideOpen} aria-controls="writing-aside" onClick={() => setAsideOpen(open => !open)}><PanelRight className="h-4 w-4" />{t(aside === "preview" ? "PDF preview" : aside === "comments" ? "Comments" : aside === "versions" ? "Version history" : aside === "ai" ? "AI Assistant" : aside === "writing" ? "Manuscript contributions" : "Research context")}</Button></div></div>
     <ManuscriptPanes filesOpen={filesOpen} asideOpen={asideOpen} activePane={pane} files={
@@ -951,214 +969,32 @@ function ManuscriptWorkspace() {
             selectFile(tabs[next]!.id);
             event.currentTarget.closest('[role="tablist"]')?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
           }}><FileText aria-hidden="true" /><span>{file.path.split("/").pop()}</span></button>{file.id !== mainFileId ? <button aria-label={t("Close file {{name}}", { name: file.path })} onClick={() => void closeFile(file.id)}><X /></button> : null}</div>)}</header>
-          <div hidden={visual && !snapshotId && selected?.path.endsWith(".tex")}><ManuscriptSourceToolbar onStructure={kind => { void openStructure(kind); }} filename={selected?.path ?? ""} getView={() => view.current} canEdit={Boolean(selectedAvailable && provider && sync.canWrite)} canStructure={Boolean(selectedAvailable && provider && sync.canWrite && sync.ready && displayedSync !== "SYNCING")} canCite={canCiteHere} onOpenCitationPicker={!snapshotId ? () => setCitationPickerOpen(true) : undefined} canSearch={selected?.kind === "TEXT" && (Boolean(snapshotId) || sync.ready)} /></div>
-          {!snapshotId && pendingAttribution && (
-            <section
-              aria-label={isVi ? "Đề xuất chèn tác giả vào LaTeX" : "Insert attribution into LaTeX"}
-              className={`shrink-0 border-b px-4 py-3 text-xs ${
-                attributionInsertStatus === "inserted"
-                  ? "border-emerald-500/35 bg-emerald-500/[0.07]"
-                  : "border-primary/25 bg-primary/[0.04]"
-              }`}
-            >
-              {attributionInsertStatus === "pending" ? (
-                <div className="space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 font-semibold text-foreground">
-                      <Wand2 className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-                      <span>
-                        {isVi
-                          ? `Đề xuất chèn thông tin quyền tác giả vào ${selected?.path ?? "main.tex"}`
-                          : `Suggested authorship insertion for ${selected?.path ?? "main.tex"}`}
-                      </span>
-                    </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="h-6 px-2 text-[11px] text-muted-foreground"
-                      onClick={() => dismissAttributionProposal(true)}
-                    >
-                      {isVi ? "Quay lại kiểm tra" : "Back to check"}
-                    </Button>
-                  </div>
-                  <p className="text-muted-foreground">
-                    {isVi
-                      ? "Chọn các mục bạn muốn chèn vào mã nguồn LaTeX. Nội dung sẽ được chèn trực tiếp để bạn xem và chỉnh sửa trước khi lưu phiên bản mới."
-                      : "Select what you want to insert into the LaTeX source. Changes apply live in the editor so you can inspect or tweak them before saving a version."}
-                  </p>
-                  {(() => {
-                    const liveMainText = (liveMainFileId ? providers.current.get(liveMainFileId)?.text.toString() : undefined)
-                      ?? provider?.text.toString()
-                      ?? "";
-                    const traits = detectLatexLayoutTraits(liveMainText);
-                    const defaultAckSnippet = formatAcknowledgementsLatexSnippet(pendingAttribution.acknowledgements, {
-                      language: traits.isVietnamese ? "vi" : undefined,
-                    });
-                    const ackValue = customAckLatex ?? defaultAckSnippet;
-                    return (
-                      <div className="space-y-2">
-                        {(traits.isPdfImport || !traits.hasMaketitle) && pendingAttribution.authorNames.length > 0 && (
-                          <div className="rounded-md border border-amber-500/35 bg-amber-500/[0.06] px-2.5 py-2 text-[11px] leading-relaxed text-amber-950 dark:text-amber-200">
-                            {isVi
-                              ? "Lưu ý: Tệp này chưa có lệnh \\maketitle (hoặc được dựng từ PDF), nên khối \\author{...} chỉ giúp hệ thống đối chiếu danh sách tác giả — hãy kiểm tra trực tiếp tên tác giả hiển thị trên trang bìa PDF."
-                              : "Note: This file has no \\maketitle command (or was imported from PDF), so \\author{...} is used for authorship reconciliation only — verify author names directly on the PDF cover page."}
-                          </div>
-                        )}
-                        {pendingAttribution.authorNames.length > 0 && (
-                          <div className="rounded-md border border-border bg-background/90 p-2 space-y-1.5">
-                            <label className="flex items-start gap-2 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                className="mt-0.5 shrink-0"
-                                checked={includeAttributionAuthors}
-                                onChange={e => setIncludeAttributionAuthors(e.target.checked)}
-                              />
-                              <div className="min-w-0 flex-1 space-y-1">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="font-medium text-foreground">
-                                    {isVi ? "Chèn / cập nhật danh sách tác giả" : "Insert / update author list"}
-                                  </span>
-                                  <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
-                                    {traits.documentClass}
-                                  </span>
-                                </div>
-                                <pre className="overflow-x-auto rounded bg-muted/60 px-2 py-1.5 font-mono text-[11px] leading-relaxed text-foreground whitespace-pre-wrap break-words">
-                                  {formatAuthorLatexSnippet(
-                                    pendingAttribution.authors?.length ? pendingAttribution.authors : pendingAttribution.authorNames,
-                                    includeAttributionContact,
-                                    traits.documentClass,
-                                  )}
-                                </pre>
-                              </div>
-                            </label>
-                            {includeAttributionAuthors && traits.documentClass !== "llncs" && pendingAttribution.authors?.some(a => Boolean(a.email || a.affiliation)) && (
-                              <label className="ml-5 inline-flex items-center gap-1.5 text-[11px] text-muted-foreground cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={includeAttributionContact}
-                                  onChange={e => setIncludeAttributionContact(e.target.checked)}
-                                />
-                                <span>
-                                  {isVi
-                                    ? "Kèm đơn vị (nghiêng) và email ở chú thích chân trang (\\thanks)"
-                                    : "Include italic affiliation and email footnote (\\thanks)"}
-                                </span>
-                              </label>
-                            )}
-                          </div>
-                        )}
-                        {pendingAttribution.acknowledgements.length > 0 && (
-                          <div className="rounded-md border border-border bg-background/90 p-2 space-y-1.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <label className="inline-flex items-center gap-2 cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  className="shrink-0"
-                                  checked={includeAttributionAcks}
-                                  onChange={e => setIncludeAttributionAcks(e.target.checked)}
-                                />
-                                <span className="font-medium text-foreground">
-                                  {isVi ? "Chèn mục Lời cảm ơn (có thể sửa trực tiếp bên dưới)" : "Insert Acknowledgments section (editable below)"}
-                                </span>
-                              </label>
-                              {customAckLatex !== null && (
-                                <button
-                                  type="button"
-                                  className="text-[11px] font-medium text-primary hover:underline"
-                                  onClick={() => setCustomAckLatex(null)}
-                                >
-                                  {isVi ? "Khôi phục mẫu" : "Reset snippet"}
-                                </button>
-                              )}
-                            </div>
-                            {includeAttributionAcks && (
-                              <textarea
-                                rows={4}
-                                value={ackValue}
-                                onChange={e => setCustomAckLatex(e.target.value)}
-                                aria-label={isVi ? "Nội dung LaTeX lời cảm ơn" : "Acknowledgments LaTeX content"}
-                                className="w-full rounded border border-border/80 bg-muted/40 px-2.5 py-1.5 font-mono text-[11px] leading-relaxed text-foreground focus:border-primary/50 focus:bg-background focus:outline-none focus:ring-1 focus:ring-primary/30"
-                              />
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
-                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="h-7 text-xs"
-                      disabled={
-                        !canWrite ||
-                        !sync.ready ||
-                        !sync.canWrite ||
-                        selected?.id !== liveMainFileId ||
-                        (!includeAttributionAuthors && !includeAttributionAcks)
-                      }
-                      onClick={acceptAttributionLatexInsert}
-                    >
-                      <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                      {isVi ? "Chấp nhận & chèn vào main.tex" : "Accept & insert into main.tex"}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-7 text-xs"
-                      onClick={() => dismissAttributionProposal(true)}
-                    >
-                      {isVi ? "Bỏ qua & quay lại kiểm tra" : "Cancel & return to check"}
-                    </Button>
-                    {(!sync.ready || selected?.id !== liveMainFileId) && (
-                      <span className="text-[11px] text-muted-foreground">
-                        {isVi ? "Đang tải tệp main.tex…" : "Loading main.tex…"}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-wrap items-center justify-between gap-2.5">
-                  <div className="flex min-w-0 flex-1 items-start gap-2">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                    <div className="space-y-0.5">
-                      <p className="font-semibold text-emerald-900 dark:text-emerald-200">
-                        {isVi ? "Đã chèn vào main.tex" : "Inserted into main.tex"}
-                      </p>
-                      <p className="text-muted-foreground">
-                        {isVi
-                          ? "Bạn có thể xem lại hoặc sửa trực tiếp trong mã nguồn (nhấn Ctrl+Z để hoàn tác). Khi sẵn sàng, bấm lưu phiên bản mới để quay lại kiểm tra và gửi xác nhận."
-                          : "Review or edit directly in the source (press Ctrl+Z to undo). When ready, save a new version to return and complete the authorship check."}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="h-7 text-xs"
-                      disabled={returningToIntegrity || pendingAny}
-                      onClick={() => void saveInsertedAttributionAndReturn()}
-                    >
-                      {returningToIntegrity
-                        ? (isVi ? "Đang lưu phiên bản mới…" : "Saving new version…")
-                        : (isVi ? "Lưu phiên bản mới & quay lại kiểm tra" : "Save new version & return to check")}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 text-xs"
-                      disabled={returningToIntegrity}
-                      onClick={() => dismissAttributionProposal(false)}
-                    >
-                      {isVi ? "Ở lại trình soạn thảo" : "Stay in editor"}
-                    </Button>
-                  </div>
-                </div>
-              )}
+          <div hidden={visual && !snapshotId && selected?.path.endsWith(".tex")}><ManuscriptSourceToolbar onAuthors={showAuthorTool && !busy && !visualDirty ? openAuthorLayout : undefined} onStructure={kind => { void openStructure(kind); }} filename={selected?.path ?? ""} getView={() => view.current} canEdit={Boolean(selectedAvailable && provider && sync.canWrite)} canStructure={Boolean(selectedAvailable && provider && sync.canWrite && sync.ready && displayedSync !== "SYNCING")} canCite={canCiteHere} onOpenCitationPicker={!snapshotId ? () => setCitationPickerOpen(true) : undefined} canSearch={selected?.kind === "TEXT" && (Boolean(snapshotId) || sync.ready)} /></div>
+          {canDeclare && draftQuery.isError && (
+            <div role="alert" className="flex flex-wrap items-center gap-2 border-b px-4 py-2 text-xs text-destructive">
+              {isVi ? "Chưa tải được bản khai tác giả." : "Could not load your authorship draft."}
+              <Button variant="outline" size="sm" onClick={() => void draftQuery.refetch()}>{isVi ? "Thử lại" : "Retry"}</Button>
+            </div>
+          )}
+          {canDeclare && pendingAttribution && (
+            <section aria-label={isVi ? "Bản khai tác giả" : "Authorship draft"} className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-muted/40 px-4 py-2 text-xs">
+              <p className="flex items-center gap-2 font-medium"><CheckCircle2 className="size-4 shrink-0 text-primary" />
+                {legacy ? (isVi ? "Bản khai trên thiết bị này" : "Draft on this device")
+                  : (isVi ? "Đã lưu bản khai nháp" : "Authorship draft saved")}
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button size="sm" variant="ghost" disabled={busy || preparingReview || visualDirty} onClick={openAuthorLayout}>
+                  {isVi ? "Chỉnh sửa" : "Edit draft"}
+                </Button>
+                <Button size="sm" disabled={busy || preparingReview || pendingAny || visualDirty} onClick={() => void prepareAuthorReview()}>
+                  {preparingReview ? (isVi ? "Đang chuẩn bị PDF…" : "Preparing PDF…") : (isVi ? "Kiểm tra PDF và gửi" : "Review PDF and send")}
+                </Button>
+                <Button size="sm" variant="ghost" disabled={busy || preparingReview} onClick={() => {
+                  if (window.confirm(isVi ? "Xóa bản khai nháp? Nội dung LaTeX vẫn được giữ nguyên." : "Discard this draft? Your LaTeX files will be kept.")) {
+                    void run(async () => { await persistDraft(null); });
+                  }
+                }}>{isVi ? "Xóa nháp" : "Discard draft"}</Button>
+              </div>
             </section>
           )}
           {attributionFileId && <div className="writing-source-attribution-controls">
@@ -1195,7 +1031,7 @@ function ManuscriptWorkspace() {
           </p>}
         </section>} aside={
           <aside id="writing-aside" className="writing-aside" aria-label={t("Context panel")}><header><label className="sr-only" htmlFor="writing-context-panel">{t("Context panel")}</label><select id="writing-context-panel" value={aside} onChange={e => openSide(e.target.value as Aside)}><option value="preview">{t("PDF preview")}</option>{!snapshotId && canWrite ? <option value="ai">{t("AI Assistant")}</option> : null}{!snapshotId ? <option value="references">{t("Research context")}</option> : null}{snapshotId ? <option value="comments">{t("Comments")}</option> : null}{!snapshotId ? <><option value="versions">{t("Version history")}</option><option value="writing">{t("Manuscript contributions")}</option></> : null}</select><button className="writing-collapse-aside" aria-label={t("Hide information panel")} onClick={() => { setAsideOpen(false); setPane("editor"); }}><X className="h-4 w-4" /></button></header>
-            {aside === "preview" ? <div className="writing-preview-tabpanel" id="writing-preview-tabpanel">{compilations.error ? <div role="alert" className="writing-notice"><p>{t("Could not load the PDF. Check your access and try again.")}</p><Button size="sm" variant="outline" onClick={() => void compilations.refetch()}>{t("Try again")}</Button></div> : <ManuscriptPdf sourceTarget={pdfSourceTarget} projectId={projectId} id={id} userId={userId} state={compilations.data} sourceVersion={snapshot.data?.sourceVersion ?? detail.data?.version} pending={pendingAny} available={canWrite && Boolean(detail.data?.compiler.available)} compilerReason={detail.data?.compiler.reason} compiling={compiling} onCompile={() => void compile()} onExportSource={!snapshotId && canExportSource ? () => requestExportSource() : undefined} onRepair={canWrite && !snapshotId ? requestRepair : undefined} onSource={(path, line) => { const target = files.find(file => file.path === path); if (target) void navigateSource(target.id, line); }} />}</div> : null}
+            {aside === "preview" ? <div className="writing-preview-tabpanel" id="writing-preview-tabpanel">{compilations.error ? <div role="alert" className="writing-notice"><p>{t("Could not load the PDF. Check your access and try again.")}</p><Button size="sm" variant="outline" onClick={() => void compilations.refetch()}>{t("Try again")}</Button></div> : <ManuscriptPdf authorIdentity={authorIdentity} onSyncAuthors={savedIdentity && showAuthorTool && !busy && !visualDirty && !preparingReview ? () => openAuthorForm(true) : undefined} sourceTarget={pdfSourceTarget} projectId={projectId} id={id} userId={userId} state={compilations.data} sourceVersion={snapshot.data?.sourceVersion ?? detail.data?.version} pending={pendingAny} available={canWrite && Boolean(detail.data?.compiler.available)} compilerReason={detail.data?.compiler.reason} compiling={compiling} onCompile={() => void compile()} onExportSource={!snapshotId && canExportSource ? () => requestExportSource() : undefined} onRepair={canWrite && !snapshotId ? requestRepair : undefined} onSource={(path, line) => { const target = files.find(file => file.path === path); if (target) void navigateSource(target.id, line); }} />}</div> : null}
             {!snapshotId && canWrite ? <div className="writing-ai-scroll" hidden={aside !== "ai"}>
               <ManuscriptAi
                 key={`${projectId}:${id}:${userId}`}

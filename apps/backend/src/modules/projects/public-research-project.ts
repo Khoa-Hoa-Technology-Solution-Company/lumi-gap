@@ -277,10 +277,9 @@ export async function writePublicProjectSettings(tx: Db, projectId: string, acto
   const resources = resourcesForProject(projectId, events);
   for (const selection of value.outputs) {
     const item = resources.outputs.get(selection.id);
-    if (!item || item.archived || item.accessLevel === "PROJECT_PRIVATE" ||
+    if (!item || item.archived ||
       item.currentVersion.versionId !== selection.versionId ||
-      (selection.exposure === "LINK" && (item.accessLevel !== "EXTERNAL_PUBLIC" ||
-        !versionPublicLink(item.currentVersion)))) {
+      (selection.exposure === "LINK" && !versionPublicLink(item.currentVersion))) {
       throw AppError.badRequest("Choose an eligible current output version from this project");
     }
   }
@@ -495,9 +494,9 @@ export async function batchPublicProjectResearch(
         if (selection.publishFrom && selection.publishFrom > now) return [];
         const item = outputs.get(selection.id);
         const version = item?.currentVersion;
-        if (!item || !version || item.archived || item.accessLevel === "PROJECT_PRIVATE" || version.versionId !== selection.versionId ||
+        if (!item || !version || item.archived || version.versionId !== selection.versionId ||
           outputMetadata[item.id]?.title !== item.title) return [];
-        const href = selection.exposure === "LINK" && item.accessLevel === "EXTERNAL_PUBLIC" ? versionPublicLink(version) : undefined;
+        const href = selection.exposure === "LINK" ? versionPublicLink(version) : undefined;
         return [{
           id: item.id, versionId: version.versionId, kind: item.kind, title: item.title, provenance: item.provenance,
           description: selection.description || undefined, versionLabel: version.versionLabel, exposure: href ? "LINK" : "METADATA",

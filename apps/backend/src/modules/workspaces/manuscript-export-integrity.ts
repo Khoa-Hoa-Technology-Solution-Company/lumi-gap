@@ -1,16 +1,33 @@
+import { notificationText } from "../notifications/notification-messages.js";
 import { PDFDocument, StandardFonts, degrees, rgb } from "pdf-lib";
 import type { Prisma } from "../../generated/prisma/client.js";
-import type { ManuscriptPdfExportIntegrity, ManuscriptPdfVerificationResult } from "@trend/shared-types";
+import type { ManuscriptAttributionCheckView, ManuscriptPdfExportIntegrity, ManuscriptPdfVerificationResult } from "@trend/shared-types";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
-import { logger } from "../../infrastructure/logger.js";
 import { AppError } from "../../common/exceptions/app-error.js";
-import { notificationText } from "../notifications/notification-messages.js";
+import { logger } from "../../infrastructure/logger.js";
 import { notificationService } from "../notifications/notification.service.js";
-import { manuscriptAttributionService, readManuscriptAttribution } from "./manuscript-attribution.service.js";
+import { readManuscriptAttribution } from "./manuscript-attribution.service.js";
 
 type Db = Prisma.TransactionClient;
 
 const SHA256_HEX_RE = /^[a-f0-9]{64}$/i;
+
+function lockedReview(check: ManuscriptAttributionCheckView): ManuscriptPdfExportIntegrity["lockedReview"] {
+  const participants = new Set(check.proposedAuthors.map(author => author.userId));
+  if (check.publicationPolicy?.requireAcknowledgementPermission) {
+    for (const person of check.acknowledgements) if (person.userId) participants.add(person.userId);
+  }
+  const pending = new Set([...check.pendingAuthorIds, ...check.pendingAcknowledgementIds ?? [], ...check.requiredReleaseIds ?? []]);
+  // A release from an omitted contributor is a separate requirement. Don't show
+  // a misleading fraction if it involves someone outside the regular roster.
+  const showProgress = pending.size > 0 && [...pending].every(id => participants.has(id));
+  return {
+    submitted: Boolean(check.sealed),
+    ...(check.officialSubmissionId ? { submissionId: check.officialSubmissionId } : {}),
+    needsAttention: check.status === "DISPUTED" || check.unresolvedDisputes.length > 0,
+    ...(showProgress ? { progress: { confirmed: participants.size - pending.size, total: participants.size } } : {}),
+  };
+}
 
 /**
  * Resolves the authoritative attribution check for a snapshot.
@@ -26,7 +43,9 @@ async function resolveBestAttributionForSnapshot(
   actorId: string,
 ) {
   const direct = await readManuscriptAttribution(tx, projectId, manuscriptId, snapshotId, actorId);
-  if (direct.checkId || direct.unresolvedDisputes?.length || direct.soloExportEligible) {
+  // Never use a duplicate save to bypass a reopened round or an active lock.
+  if (direct.checkId || direct.declarationHistory?.length || direct.attributionLockSnapshotId ||
+      direct.unresolvedDisputes?.length || direct.soloExportEligible) {
     return direct;
   }
 
@@ -57,7 +76,7 @@ async function resolveBestAttributionForSnapshot(
 
   for (const sibling of siblings) {
     const candidate = await readManuscriptAttribution(tx, projectId, manuscriptId, sibling.id, actorId);
-    if (candidate.checkId) {
+    if (candidate.checkId && !candidate.sealed) {
       return candidate;
     }
   }
@@ -116,15 +135,19 @@ export async function evaluateManuscriptExportIntegrity(
 
   try {
     const attribution = await resolveBestAttributionForSnapshot(tx, projectId, manuscriptId, snapshotId, actorId);
+    const doubleBlind = attribution.publicationPolicy?.doubleBlind ?? attribution.authorReconciliation?.doubleBlind;
     if (teamSize === 1 && attribution.soloExportEligible) {
-      return { teamSize, requiresAuthorshipVerification: false, authorshipVerified: true,
+      return { teamSize, ...(doubleBlind ? { doubleBlind } : {}), requiresAuthorshipVerification: false, authorshipVerified: true,
         checkId: null, snapshotId, sourceVersion, pdfSha256, blockingReason: null };
     }
     const authorshipVerified = Boolean(attribution.checkId && attribution.readyForInternalSubmission);
     return {
+      ...(attribution.checkId && attribution.attributionLockSnapshotId === snapshotId && attribution.snapshotId === snapshotId
+        ? { lockedReview: lockedReview(attribution) } : {}),
       teamSize,
       requiresAuthorshipVerification: true,
       authorshipVerified,
+      ...(doubleBlind ? { doubleBlind } : {}),
       checkId: attribution.checkId ?? null,
       snapshotId: attribution.snapshotId ?? snapshotId,
       sourceVersion,
@@ -280,7 +303,7 @@ export async function notifyUnverifiedSourceExport(
  * Verifies a compiled manuscript PDF SHA-256 hash against LumiGap's recorded compilations
  * and co-author attribution confirmations without exposing private manuscript contents.
  */
-export async function verifyManuscriptPdfBySha256(rawSha256: string, actorId: string): Promise<ManuscriptPdfVerificationResult> {
+export async function verifyManuscriptPdfBySha256(rawSha256: string): Promise<ManuscriptPdfVerificationResult> {
   const sha256 = rawSha256.trim().toLowerCase();
   if (!SHA256_HEX_RE.test(sha256)) {
     return { verified: false, status: "NOT_FOUND", sha256 };
@@ -315,15 +338,18 @@ export async function verifyManuscriptPdfBySha256(rawSha256: string, actorId: st
     return { verified: false, status: "NOT_FOUND", sha256 };
   }
 
-  let attribution;
-  try {
-    attribution = await manuscriptAttributionService.getAttributionCheck(snap.projectId, actorId, snap.workspaceId, snap.id);
-  } catch (error) {
-    if (error instanceof AppError && error.statusCode === 404) {
-      return { verified: false, status: "NOT_FOUND", sha256 };
-    }
-    throw error;
+  const project = await db.project.findUnique({
+    where: { id: snap.projectId },
+    select: { ownerId: true },
+  });
+
+  if (!project) {
+    return { verified: false, status: "NOT_FOUND", sha256 };
   }
+
+  const attribution = await db.$transaction(async tx =>
+    resolveBestAttributionForSnapshot(tx, snap.projectId, snap.workspaceId, snap.id, project.ownerId),
+  );
 
   if (!attribution.checkId || !attribution.readyForInternalSubmission) {
     return {
@@ -342,10 +368,14 @@ export async function verifyManuscriptPdfBySha256(rawSha256: string, actorId: st
     sourceVersion: snap.sourceVersion,
     compiledAt: compilation.completedAt?.toISOString() ?? null,
     verifiedAt: attribution.verifiedAt ?? null,
-    authors: attribution.proposedAuthors.map(author => ({
-      order: author.order,
-      name: author.displayName || author.name || "Researcher",
-      creditRoles: author.creditRoles,
-    })),
+    ...((attribution.publicationPolicy?.doubleBlind ?? attribution.authorReconciliation?.doubleBlind)
+      ? { doubleBlind: true }
+      : {
+          authors: attribution.proposedAuthors.map(author => ({
+            order: author.order,
+            name: author.displayName || author.name || "Researcher",
+            creditRoles: author.creditRoles,
+          })),
+        }),
   };
 }

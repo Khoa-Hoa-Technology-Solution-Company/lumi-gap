@@ -1,15 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { PDFDocument } from "pdf-lib";
-import { AppError } from "../../../common/exceptions/app-error.js";
 
 const mockReadManuscriptAttribution = vi.fn();
-const mockGetAttributionCheck = vi.fn();
 const mockGetPrisma = vi.fn();
 const mockNotificationCreate = vi.fn();
 
 vi.mock("../manuscript-attribution.service.js", () => ({
   readManuscriptAttribution: (...args: unknown[]) => mockReadManuscriptAttribution(...args),
-  manuscriptAttributionService: { getAttributionCheck: (...args: unknown[]) => mockGetAttributionCheck(...args) },
 }));
 
 vi.mock("../../../infrastructure/database/prisma.js", () => ({
@@ -58,6 +55,32 @@ describe("manuscript-export-integrity", () => {
   });
 
   describe("evaluateManuscriptExportIntegrity", () => {
+    it("counts required acknowledgments once and reports feedback and submissions for the locked version only", async () => {
+      const tx = {
+        project: { findUnique: vi.fn().mockResolvedValue({ ownerId: "owner" }) },
+        projectMember: { findMany: vi.fn().mockResolvedValue([{ userId: "member" }]) },
+      } as never;
+      const check = {
+        checkId: "c1", snapshotId: "s1", attributionLockSnapshotId: "s1", readyForInternalSubmission: false,
+        proposedAuthors: [{ userId: "owner" }, { userId: "member" }],
+        acknowledgements: [{ userId: "helper" }, { name: "External" }],
+        publicationPolicy: { requireAcknowledgementPermission: true }, pendingAuthorIds: [],
+        requiredReleaseIds: ["helper"], pendingAcknowledgementIds: ["helper"], unresolvedDisputes: [], blockingReasons: [],
+      };
+      const evaluate = () => evaluateManuscriptExportIntegrity(tx, "p1", "m1", "s1", 3, "owner");
+      mockReadManuscriptAttribution.mockResolvedValue(check);
+      expect((await evaluate()).lockedReview).toEqual({
+        submitted: false, needsAttention: false, progress: { confirmed: 2, total: 3 },
+      });
+      mockReadManuscriptAttribution.mockResolvedValue({ ...check, unresolvedDisputes: [{ source: "ATTRIBUTION_CLARIFICATION" }] });
+      expect((await evaluate()).lockedReview?.needsAttention).toBe(true);
+      mockReadManuscriptAttribution.mockResolvedValue({ ...check, sealed: true, officialSubmissionId: "paper", readyForInternalSubmission: true,
+        pendingAcknowledgementIds: [], requiredReleaseIds: [] });
+      expect((await evaluate()).lockedReview).toEqual({ submitted: true, submissionId: "paper", needsAttention: false });
+      mockReadManuscriptAttribution.mockResolvedValue({ ...check, attributionLockSnapshotId: "s2" });
+      expect((await evaluate()).lockedReview).toBeUndefined();
+    });
+
     it("grants the solo exemption only after checking collaboration history", async () => {
       mockReadManuscriptAttribution.mockResolvedValue({ soloExportEligible: true, checkId: null });
       const tx = {
@@ -111,28 +134,6 @@ describe("manuscript-export-integrity", () => {
       expect(result.requiresAuthorshipVerification).toBe(true);
       expect(result.authorshipVerified).toBe(false);
       expect(result.blockingReason).toBe("No attribution check saved for this snapshot.");
-    });
-
-    it("keeps a disputed snapshot unverified even if another snapshot shares its source", async () => {
-      const tx = {
-        project: { findUnique: vi.fn().mockResolvedValue({ ownerId: "u-owner" }) },
-        projectMember: { findMany: vi.fn().mockResolvedValue([{ userId: "u-owner" }, { userId: "u-2" }]) },
-        manuscriptSnapshot: {
-          findUnique: vi.fn().mockResolvedValue({ checksum: "same-source" }),
-          findMany: vi.fn().mockResolvedValue([{ id: "older-verified-snapshot" }]),
-        },
-      };
-      mockReadManuscriptAttribution.mockImplementation(async (_tx, _projectId, _manuscriptId, snapshotId) =>
-        snapshotId === "disputed-snapshot"
-          ? { checkId: "disputed-check", readyForInternalSubmission: false, blockingReasons: ["Open dispute"] }
-          : { checkId: "previous-check", readyForInternalSubmission: true, blockingReasons: [] },
-      );
-
-      const result = await evaluateManuscriptExportIntegrity(tx as never, "p1", "m1", "disputed-snapshot", 3, "u-owner");
-
-      expect(result).toMatchObject({ snapshotId: "disputed-snapshot", authorshipVerified: false, blockingReason: "Open dispute" });
-      expect(mockReadManuscriptAttribution).toHaveBeenCalledTimes(1);
-      expect(tx.manuscriptSnapshot.findMany).not.toHaveBeenCalled();
     });
 
     it("marks multi-member projects as verified when attribution check is ready", async () => {
@@ -220,8 +221,23 @@ describe("manuscript-export-integrity", () => {
   });
 
   describe("verifyManuscriptPdfBySha256", () => {
+    it("verifies an anonymous PDF without publishing identities or roles", async () => {
+      mockGetPrisma.mockReturnValue({
+        manuscriptCompilation: { findFirst: vi.fn().mockResolvedValue({ id: "c", snapshotId: "s" }) },
+        manuscriptSnapshot: { findUnique: vi.fn().mockResolvedValue({ id: "s", projectId: "p", workspaceId: "m", sourceVersion: 1 }) },
+        project: { findUnique: vi.fn().mockResolvedValue({ ownerId: "owner" }) },
+        $transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb({})),
+      });
+      mockReadManuscriptAttribution.mockResolvedValue({
+        checkId: "private", readyForInternalSubmission: true, publicationPolicy: { doubleBlind: true },
+        proposedAuthors: [{ displayName: "Secret Name", creditRoles: ["SOFTWARE"] }],
+      });
+      const result = await verifyManuscriptPdfBySha256("a".repeat(64));
+      expect(result).toMatchObject({ verified: true, doubleBlind: true });
+      expect(result).not.toHaveProperty("authors");
+    });
     it("rejects malformed hashes without querying the database", async () => {
-      const result = await verifyManuscriptPdfBySha256("not-a-sha256", "u-owner");
+      const result = await verifyManuscriptPdfBySha256("not-a-sha256");
 
       expect(result).toEqual({
         verified: false,
@@ -237,29 +253,9 @@ describe("manuscript-export-integrity", () => {
         manuscriptCompilation: { findFirst: vi.fn().mockResolvedValue(null) },
       });
 
-      const result = await verifyManuscriptPdfBySha256(sha.toUpperCase(), "u-owner");
+      const result = await verifyManuscriptPdfBySha256(sha.toUpperCase());
 
       expect(result).toEqual({ verified: false, status: "NOT_FOUND", sha256: sha });
-    });
-
-    it("does not reveal a matching private snapshot to an unauthorized account", async () => {
-      const sha = "f".repeat(64);
-      mockGetPrisma.mockReturnValue({
-        manuscriptCompilation: {
-          findFirst: vi.fn().mockResolvedValue({ snapshotId: "snap-1" }),
-        },
-        manuscriptSnapshot: {
-          findUnique: vi.fn().mockResolvedValue({ id: "snap-1", projectId: "p1", workspaceId: "m1" }),
-        },
-      });
-      mockGetAttributionCheck.mockRejectedValue(AppError.notFound());
-
-      expect(await verifyManuscriptPdfBySha256(sha, "outside-user")).toEqual({
-        verified: false,
-        status: "NOT_FOUND",
-        sha256: sha,
-      });
-      expect(mockGetAttributionCheck).toHaveBeenCalledWith("p1", "outside-user", "m1", "snap-1");
     });
 
     it("returns UNVERIFIED_DRAFT when compilation exists but attribution is incomplete", async () => {
@@ -286,13 +282,13 @@ describe("manuscript-export-integrity", () => {
         },
         $transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb({})),
       });
-      mockGetAttributionCheck.mockResolvedValue({
+      mockReadManuscriptAttribution.mockResolvedValue({
         checkId: null,
         readyForInternalSubmission: false,
         proposedAuthors: [],
       });
 
-      const result = await verifyManuscriptPdfBySha256(sha, "u-owner");
+      const result = await verifyManuscriptPdfBySha256(sha);
 
       expect(result).toEqual({
         verified: false,
@@ -327,7 +323,7 @@ describe("manuscript-export-integrity", () => {
         },
         $transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb({})),
       });
-      mockGetAttributionCheck.mockResolvedValue({
+      mockReadManuscriptAttribution.mockResolvedValue({
         checkId: "chk-2",
         readyForInternalSubmission: true,
         verifiedAt: "2026-12-23T11:30:00.000Z",
@@ -337,7 +333,7 @@ describe("manuscript-export-integrity", () => {
         ],
       });
 
-      const result = await verifyManuscriptPdfBySha256(sha, "u-owner");
+      const result = await verifyManuscriptPdfBySha256(sha);
 
       expect(result).toEqual({
         verified: true,

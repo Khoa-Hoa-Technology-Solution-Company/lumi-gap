@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   command: vi.fn(),
   packet: vi.fn(),
   snapshots: vi.fn(),
+  snapshot: vi.fn(),
   attributionCheck: vi.fn(),
   attributionProps: [] as Array<Record<string, unknown>>,
 }));
@@ -25,6 +26,7 @@ vi.mock("../manuscript-integrity.api", () => ({
 vi.mock("../manuscripts.api", () => ({
   manuscriptsApi: {
     snapshots: mocks.snapshots,
+    snapshot: mocks.snapshot,
     attributionCheck: mocks.attributionCheck,
   },
 }));
@@ -154,6 +156,7 @@ beforeEach(() => {
   root = createRoot(host);
   data = sample();
   mocks.attributionProps.length = 0;
+  mocks.snapshot.mockReset();
   mocks.snapshots.mockReset().mockResolvedValue([{ id: "snapshot", label: "PDF · 2026-12-25T06:56:38.644Z", sourceVersion: 3 }]);
   mocks.overview.mockReset().mockImplementation(async () => data);
   mocks.attributionCheck.mockReset().mockResolvedValue({
@@ -187,7 +190,7 @@ describe("ManuscriptIntegrityPage (focused inline authorship)", () => {
     expect(sheet?.dataset.canWrite).toBe("true");
     expect(sheet?.dataset.readonly).toBe("false");
     expect(host.querySelector("select")).toBeNull();
-    expect(host.textContent).toContain("Latest manuscript");
+    expect(host.textContent).toContain("Latest saved version");
     expect(host.textContent).not.toContain("v39");
   });
 
@@ -225,10 +228,50 @@ describe("ManuscriptIntegrityPage (focused inline authorship)", () => {
     expect(currentSheet?.dataset.canWrite).toBe("true");
   });
 
+  it("keeps a closed round accessible without presenting it as a current approval", async () => {
+    const history = [{ checkId: "ended", version: 1, status: "SUPERSEDED", createdAt: "2026-12-26T08:52:00.000Z", isCurrent: false }];
+    mocks.attributionCheck.mockImplementation(async (_p: string, _m: string, _s: string, checkId?: string) => ({
+      checkId: checkId ?? null, isHistoricalDeclaration: Boolean(checkId), declarationHistory: history,
+    }));
+    await mount("?check=ended");
+    const select = host.querySelector<HTMLSelectElement>('select[aria-label="Declaration version"]')!;
+    expect(select.value).toBe("ended");
+    expect(select.options[0]?.value).toBe("");
+    expect(host.querySelector<HTMLElement>('[data-testid="inline-attribution"]')?.dataset.readonly).toBe("true");
+    await act(async () => { select.value = ""; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    await tick(); await tick();
+    expect(host.querySelector<HTMLElement>('[data-testid="inline-attribution"]')?.dataset.readonly).toBe("false");
+  });
+
   it("shows draft-changed warning when viewing a snapshot behind the current working manuscript", async () => {
     data.currentSnapshot = false;
     await mount();
     expect(host.textContent).toContain("The working manuscript has changed. These results only apply to saved version v3.");
+  });
+
+  it("links the owner to the editor without saving or sending from an older version", async () => {
+    data.currentSnapshot = false;
+    Object.assign(data.evidenceVersions, { sourceVersion: 4 });
+    Object.assign(data.authorship, { viewerIsProjectOwner: true });
+    await mount("?snapshot=snapshot");
+    expect(host.textContent).toContain("Saved version v3 is read-only. The draft is now v4.");
+    expect(host.querySelector<HTMLElement>('[data-testid="inline-attribution"]')?.dataset.readonly).toBe("true");
+    expect(host.querySelector('a[href$="?authors=1"]')?.getAttribute("href")).toBe("/projects/project/manuscripts/manuscript?authors=1");
+    expect(mocks.snapshot).not.toHaveBeenCalled();
+    expect(mocks.command).not.toHaveBeenCalled();
+  });
+
+  it.each(["member", "archived", "locked"])("does not offer to save a stale snapshot when %s", async reason => {
+    data.currentSnapshot = false;
+    data.permissions.canWrite = reason !== "archived";
+    Object.assign(data.authorship, {
+      viewerIsProjectOwner: reason !== "member",
+      attributionLockSnapshotId: reason === "locked" ? "locked" : null,
+    });
+    await mount();
+    expect(host.querySelector('a[href$="?authors=1"]')).toBeNull();
+    if (reason === "member") expect(host.textContent).toContain("The project owner needs to save");
+    expect(mocks.snapshot).not.toHaveBeenCalled();
   });
 
   it("locks deep-linked older snapshots to read-only and lets users switch back to the latest snapshot in one click", async () => {
@@ -286,7 +329,8 @@ describe("ManuscriptIntegrityPage (focused inline authorship)", () => {
     await act(async () => root.unmount());
     root = createRoot(host);
     await mount();
-    expect(host.textContent).toContain("Create a saved snapshot");
+    expect(host.textContent).toContain("No versions have been sent");
+    expect(host.querySelector('a[href$="?authors=1"]')).toBeTruthy();
   });
 
   it("redirects mentors or former members who open /integrity?snapshot=... directly to /attribution/:snapshotId", async () => {

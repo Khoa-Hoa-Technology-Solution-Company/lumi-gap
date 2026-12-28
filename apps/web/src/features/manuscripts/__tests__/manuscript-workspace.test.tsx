@@ -2,12 +2,14 @@
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { EditorView } from "@codemirror/view";
+import { toast } from "sonner";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import type { ManuscriptFile, ManuscriptComment, ManuscriptCompilationState, ManuscriptReference, ManuscriptSnapshot } from "@trend/shared-types";
 import { ManuscriptPanes } from "../manuscript-panes";
 import { ManuscriptFileTree } from "../manuscript-file-tree";
+import { saveDownload } from "../manuscripts.api";
 import { ManuscriptEditorPage } from "../manuscript-editor";
 import { latexErrors } from "../manuscript-pdf";
 import { ManuscriptSourceToolbar } from "../manuscript-source-toolbar";
@@ -46,9 +48,19 @@ vi.mock("@/features/academic-profile/components/private-evidence-pdf-preview", (
 const data = vi.hoisted(() => ({ lastProvider: null as any, userId: "", canWrite: true, canExportSource: true, canSendMentorFeedback: true, canRequestIndependentReview: false, available: false, compilerReason: "COMPILER_NOT_CONFIGURED" as string, detailFailed: false, removedFiles: [] as string[], changeFile: vi.fn(), olderComments: [] as ManuscriptComment[], discussion: vi.fn(), versions: [] as ManuscriptSnapshot[], viewSnapshot: vi.fn(), extraFiles: [] as ManuscriptFile[], references: [] as ManuscriptReference[], insertCitation: vi.fn(), state: { latest: null, successful: null } as ManuscriptCompilationState, compile: vi.fn(), snapshot: vi.fn(), assist: vi.fn(), aiRun: vi.fn(), comments: [] as ManuscriptComment[], comment: vi.fn(), reply: vi.fn() }));
 const file = (id: string, path: string, kind: ManuscriptFile["kind"] = "TEXT"): ManuscriptFile => ({ id, path, kind, version: 1, sequence: 0, sizeBytes: 0, mimeType: null, checksum: null, updatedAt: "2026-10-19" });
 vi.mock("../github-connection.api", () => ({ githubConnectionApi: { status: async () => ({ configured: false, connected: false }) } }));
+const locked = vi.hoisted(() => ({ snapshot: null as string | null, download: vi.fn() }));
+const savedAuthorship = { current: { revision: 0, draft: null as unknown } };
 vi.mock("../manuscripts.api", () => ({ manuscriptsApi: {
+  downloadPdf: locked.download,
+  attributionDraft: async () => savedAuthorship.current,
+  saveAttributionDraft: async (_project: string, _id: string, revision: number, draft: unknown) => {
+    if (revision !== savedAuthorship.current.revision) throw { response: { status: 409 } };
+    return (savedAuthorship.current = { revision: revision + 1, draft });
+  },
+  attributionCheck: async () => ({ sourceVersion: 2, snapshotId: "initial", viewerCanManage: true, viewerIsProjectOwner: true,
+    detectedContributors: [], eligibleProjectParticipants: [], proposedAuthors: [], acknowledgements: [], omittedContributors: [] }),
   remote: async () => null, remoteHistory: async () => [],
-  detail: async () => { if (data.detailFailed) throw new Error("Network interrupted"); return { id: "draft", title: "Team research paper", files: [{ id: "main", path: "main.tex", kind: "TEXT", version: 1 }, { id: "intro", path: "sections/introduction.tex", kind: "TEXT", version: 1 }, ...data.extraFiles].filter(file => !data.removedFiles.includes(file.id)), collaborators: [], compiler: { available: data.available, reason: data.available ? "READY" : data.compilerReason }, version: 2, mainFileId: "main", canWrite: data.canWrite, canManageGithub: data.canWrite, canExportSource: data.canExportSource, canSendMentorFeedback: data.canSendMentorFeedback, canRequestIndependentReview: data.canRequestIndependentReview }; },
+  detail: async () => { if (data.detailFailed) throw new Error("Network interrupted"); return { id: "draft", attributionLockSnapshotId: locked.snapshot, title: "Team research paper", files: [{ id: "main", path: "main.tex", kind: "TEXT", version: 1 }, { id: "intro", path: "sections/introduction.tex", kind: "TEXT", version: 1 }, ...data.extraFiles].filter(file => !data.removedFiles.includes(file.id)), collaborators: [], compiler: { available: data.available, reason: data.available ? "READY" : data.compilerReason }, version: 2, mainFileId: "main", canWrite: data.canWrite, canManageAttribution: data.canWrite, canManageGithub: data.canWrite, canExportSource: data.canExportSource, canSendMentorFeedback: data.canSendMentorFeedback, canRequestIndependentReview: data.canRequestIndependentReview }; },
   changeFile: data.changeFile,
   compilations: async () => data.state, compile: data.compile, snapshot: data.snapshot,
   assist: data.assist, aiRun: data.aiRun,
@@ -64,7 +76,7 @@ beforeAll(() => {
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
   Range.prototype.getBoundingClientRect = () => new DOMRect();
 });
-afterEach(async () => { await cleanup?.(); vi.unstubAllGlobals(); data.userId = ""; data.canWrite = true; data.canExportSource = true; data.available = false; data.compilerReason = "COMPILER_NOT_CONFIGURED"; data.detailFailed = false; data.removedFiles = []; data.olderComments = []; data.versions = []; data.state = { latest: null, successful: null }; data.comments = []; data.extraFiles = []; data.references = []; vi.clearAllMocks(); });
+afterEach(async () => { locked.snapshot = null; savedAuthorship.current = { revision: 0, draft: null }; await cleanup?.(); vi.unstubAllGlobals(); data.userId = ""; data.canWrite = true; data.canExportSource = true; data.available = false; data.compilerReason = "COMPILER_NOT_CONFIGURED"; data.detailFailed = false; data.removedFiles = []; data.olderComments = []; data.versions = []; data.state = { latest: null, successful: null }; data.comments = []; data.extraFiles = []; data.references = []; vi.clearAllMocks(); });
 async function render(node: React.ReactNode, githubConnected = false, search = "") {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
@@ -77,6 +89,139 @@ async function render(node: React.ReactNode, githubConnected = false, search = "
 }
 const button = (host: HTMLElement, label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
 const workspace = () => <Routes><Route path="/projects/:projectId/manuscripts/:id" element={<ManuscriptEditorPage />} /></Routes>;
+
+it("tracks the locked version through feedback, confirmation and submission and never saves a stale draft as clean", async () => {
+  data.canWrite = false;
+  locked.snapshot = "locked";
+  const job = { id: "compiled", snapshotId: "locked", sourceVersion: 2, status: "SUCCESS" as const,
+    engine: "pdflatex" as const, diagnostics: "", toolchain: null, checksum: null, createdAt: "", completedAt: null };
+  const integrity = { snapshotId: "locked", sourceVersion: 2, teamSize: 3, requiresAuthorshipVerification: true,
+    authorshipVerified: false, checkId: "check", pdfSha256: null, blockingReason: null };
+  const review = { submitted: false, needsAttention: false };
+  data.state = { latest: job, successful: job, exportIntegrity: { ...integrity, lockedReview: { ...review, progress: { confirmed: 2, total: 3 } } } };
+  const host = await render(workspace());
+  const update = async (next: ManuscriptCompilationState["exportIntegrity"]) => {
+    data.state = { ...data.state, exportIntegrity: next };
+    await act(async () => { await workspaceClient.invalidateQueries({ queryKey: ["manuscript", "", "project", "draft", "compilations"] }); });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
+  };
+  const clean = () => [...host.querySelectorAll("button")].find(b => b.textContent === "Download clean PDF");
+  await vi.waitFor(() => expect(host.textContent).toContain("Awaiting authorship confirmation (2/3)"));
+  expect(host.textContent).not.toContain("Working draft");
+  expect(clean()).toBeUndefined();
+  await update({ ...integrity, lockedReview: { ...review, needsAttention: true } });
+  expect(host.textContent).toContain("View feedback");
+  await update({ ...integrity, authorshipVerified: true, snapshotId: "other" });
+  expect(clean()).toBeUndefined();
+  await update({ ...integrity, authorshipVerified: true, lockedReview: review });
+  expect(host.textContent).toContain("Authorship confirmed");
+  expect(host.querySelector('a[href$="integrity?snapshot=locked"]')?.textContent).toBe("View details");
+  const blob = new Blob(["PDF"]);
+  locked.download.mockResolvedValueOnce({ status: "UNVERIFIED_DRAFT", blob }).mockResolvedValueOnce({ status: "VERIFIED_CLEAN", blob });
+  await act(async () => clean()!.click());
+  expect(saveDownload).not.toHaveBeenCalled();
+  await act(async () => clean()!.click());
+  expect(locked.download).toHaveBeenCalledWith("project", "draft", "compiled");
+  expect(saveDownload).toHaveBeenCalledWith(blob, "manuscript-v2.pdf");
+  await update({ ...integrity, authorshipVerified: true, lockedReview: { ...review, submitted: true, submissionId: "paper" } });
+  expect(host.querySelector('a[href="/submissions/paper"]')?.textContent).toBe("View submission");
+  await update({ ...integrity, authorshipVerified: true, lockedReview: { ...review, submitted: true } });
+  expect(host.textContent).toContain("Manuscript submitted");
+  expect(host.querySelector('a[href="/submissions/paper"]')).toBeNull();
+});
+
+it("opens the author tool on the main source and never offers it on a read-only draft", async () => {
+  data.userId = "writer";
+  data.snapshot.mockResolvedValue({ id: "initial", sourceVersion: 2 });
+  const host = await render(workspace());
+  await act(async () => button(host, "Authors & contributions").click());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  expect(data.snapshot).toHaveBeenCalledWith("project", "draft", expect.objectContaining({ reuseUnchanged: true }));
+  expect(document.body.textContent).toContain("Save authorship draft");
+  expect(Array.from(document.querySelectorAll('[role="dialog"] summary'), node => node.textContent?.trim())).toContain("Syntax guide");
+  expect(data.assist).not.toHaveBeenCalled();
+  data.canWrite = false;
+  await act(async () => { await workspaceClient.invalidateQueries({ queryKey: ["manuscript"] }); });
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
+  expect(button(host, "Authors & contributions")).toBeNull();
+  expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it.each([true, false])("applies authors with a toast and only compiles when available (%s)", async available => {
+  const success = vi.spyOn(toast, "success").mockReturnValue("updated");
+  try {
+    data.userId = "writer";
+    data.available = available;
+    if (available) data.compile.mockResolvedValueOnce({ id: "author-job", status: "QUEUED" });
+    data.snapshot.mockResolvedValue({ id: "initial", sourceVersion: 2 });
+    savedAuthorship.current = { revision: 1, draft: {
+      proposedAuthors: [{ userId: "writer", order: 1, displayName: "New Author", corresponding: true, creditRoles: ["SOFTWARE"] }],
+      acknowledgements: [], omittedContributors: [],
+      publicationPolicy: { name: "Team publication policy", version: "1", requireAcknowledgementPermission: true },
+    } };
+    const host = await render(workspace());
+    const editor = EditorView.findFromDOM(host.querySelector<HTMLElement>(".cm-editor")!)!;
+    const source = "\\documentclass{article}\n\\author{Old Author}\n\\begin{document}\nBody\n\\end{document}";
+    await act(async () => editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: source } }));
+    const open = async () => {
+      await act(async () => button(host, "Authors & contributions").click());
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+    };
+    const click = async (label: string) => act(async () => {
+      Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
+        .find(node => node.textContent === label)!.click();
+    });
+    await open();
+    await click("Save authorship draft");
+    expect(success).not.toHaveBeenCalled();
+    await open();
+    await click("Preview changes");
+    expect(data.compile).not.toHaveBeenCalled();
+    expect(editor.state.doc.toString()).toBe(source);
+    await click(available ? "Apply and compile PDF" : "Apply to LaTeX");
+    if (available) {
+      expect(data.compile).toHaveBeenCalledOnce();
+      expect(data.compile).toHaveBeenCalledWith("project", "draft", "initial", "pdflatex", "2022");
+    } else expect(data.compile).not.toHaveBeenCalled();
+    expect(editor.state.doc.toString()).toContain("New Author");
+    expect(editor.state.doc.toString()).toContain("\\title{Team research paper}");
+    expect(editor.state.doc.toString()).toContain("\\maketitle");
+    expect(success).toHaveBeenCalledOnce();
+    expect(success).toHaveBeenCalledWith("LaTeX updated", { id: "author-layout-draft" });
+    expect(host.querySelector(".writing-workspace > .writing-notice[role=status]")).toBeNull();
+  } finally {
+    success.mockRestore();
+  }
+});
+
+it("loads a private draft via the authors link and keeps the saved version when another tab changes it", async () => {
+  data.userId = "writer";
+  data.snapshot.mockResolvedValue({ id: "initial", sourceVersion: 2 });
+  savedAuthorship.current = { revision: 5, draft: {
+    proposedAuthors: [{ userId: "writer", order: 1, displayName: "Saved Author", email: "saved@example.org",
+      corresponding: true, creditRoles: ["SOFTWARE"], affiliation: "University" }],
+    acknowledgements: [], omittedContributors: [],
+    publicationPolicy: { name: "Team publication policy", version: "1", requireAcknowledgementPermission: true },
+  } };
+  const host = await render(workspace(), false, "?authors=1");
+  const settle = async () => act(async () => { await new Promise(resolve => setTimeout(resolve, 55)); });
+  await settle(); await settle();
+  const save = () => Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
+    .find(node => node.textContent === "Save authorship draft")!;
+  expect(document.body.querySelector('input[value="Saved Author"]')).toBeTruthy();
+  await act(async () => save().click());
+  await settle();
+  expect(savedAuthorship.current.revision).toBe(6);
+  expect(host.textContent).toContain("Review PDF and send");
+  expect(data.compile).not.toHaveBeenCalled();
+  await act(async () => button(host, "Authors & contributions").click());
+  await settle();
+  savedAuthorship.current = { revision: 7, draft: null };
+  await act(async () => save().click());
+  await settle();
+  expect(document.body.textContent).toContain("The draft changed elsewhere");
+  expect(savedAuthorship.current).toEqual({ revision: 7, draft: null });
+});
 
 it("retries an initial manuscript request after a network failure", async () => {
   data.detailFailed = true;
@@ -754,6 +899,48 @@ it("keeps the preview toolbar compact and opens a just-in-time draft dialog on d
   await act(async () => exportItem.click());
   expect(document.body.textContent).toContain("Authorship is not verified yet");
   expect(document.body.textContent).toContain("Export source anyway (.zip)");
+});
+
+it("warns before downloading a verified anonymous PDF without calling it a draft", async () => {
+  const sha = "b".repeat(64);
+  const compiled = {
+    id: "comp-2",
+    snapshotId: "snap-2",
+    sourceVersion: 3,
+    engine: "pdflatex" as const,
+    texLiveVersion: "2022" as const,
+    toolchain: null,
+    status: "SUCCESS" as const,
+    diagnostics: "",
+    checksum: sha,
+    createdAt: "2026-12-23T10:00:00.000Z",
+    completedAt: "2026-12-23T10:00:05.000Z",
+  };
+  data.state = {
+    latest: compiled,
+    successful: compiled,
+    exportIntegrity: {
+      teamSize: 3,
+      requiresAuthorshipVerification: true,
+      authorshipVerified: true,
+      doubleBlind: true,
+      checkId: "chk-1",
+      snapshotId: "snap-2",
+      sourceVersion: 3,
+      pdfSha256: sha,
+      blockingReason: null,
+    },
+  };
+  const host = await render(workspace());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 40)); });
+  const download = [...host.querySelectorAll<HTMLButtonElement>(".writing-pdf-meta button")].find(node => node.textContent?.includes("Download PDF"))!;
+  for (let attempt = 0; download.disabled && attempt < 20; attempt++) {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  }
+  expect(download.disabled).toBe(false);
+  await act(async () => download.click());
+  expect(document.body.textContent).toContain("LumiGap does not redact this information.");
+  expect(document.body.textContent).not.toContain("Download watermarked draft");
 });
 
 it("shows compact verified pill in PDF bar opening SHA-256 verification dialog when team authorship is confirmed", async () => {

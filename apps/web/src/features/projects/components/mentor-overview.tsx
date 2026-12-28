@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -26,13 +26,51 @@ import { useAuthStore } from "@/stores/auth-store";
 import { reviewsApi, type ReviewCenterItem } from "@/features/reviews";
 import {
   getNotificationDestination,
+  notificationsApi,
   useMarkNotificationRead,
-  useNotifications,
 } from "@/features/notifications";
 import { academicSupportApi } from "../api/academic-support.api";
 import { MentorWorkRows } from "./mentor-work-queue";
 import { mentorWorkspaceDestination } from "../utils/mentor-workspace-navigation";
 import "../mentor-overview.css";
+
+function MentorAttributionRequests({ requests }: { requests: NonNullable<MentorWorkspaceData["pendingAttributions"]> }) {
+  const { t } = useI18n();
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <section className="mentor-overview-card-section" aria-labelledby="mentor-authorship-title">
+      <header className="mentor-overview-section-heading">
+        <h2 id="mentor-authorship-title" className="flex items-center gap-2">
+          {t("mentorWorkspace.attribution.title")}
+          <Badge variant="secondary">{requests.length}</Badge>
+        </h2>
+      </header>
+      <ul id="mentor-authorship-requests" className="mentor-compact-list rounded-xl border border-border bg-card px-3">
+        {(expanded ? requests : requests.slice(0, 3)).map(item => (
+          <li key={item.snapshotId}>
+            <Link className="mentor-compact-row" state={{ fromMentorOverview: true }}
+              to={"/projects/" + encodeURIComponent(item.projectId) + "/manuscripts/" + encodeURIComponent(item.manuscriptId) + "/attribution/" + encodeURIComponent(item.snapshotId)}>
+              <FileText size={17} className="shrink-0 text-primary" aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <div className="mentor-compact-title truncate" title={item.manuscriptTitle}>{item.manuscriptTitle}</div>
+                <div className="mentor-compact-meta">
+                  <span className="min-w-0 truncate" title={item.projectTitle}>{item.projectTitle}</span>
+                  <span>· v{item.sourceVersion}</span>
+                </div>
+                <span className="text-xs font-medium text-primary">{t("mentorWorkspace.attribution." + item.role)}</span>
+              </div>
+              <ArrowRight className="mentor-compact-arrow" size={16} aria-hidden="true" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {requests.length > 3 && <Button type="button" variant="ghost" size="sm" aria-expanded={expanded}
+        aria-controls="mentor-authorship-requests" onClick={() => setExpanded(value => !value)}>
+        {expanded ? t("mentorWorkspace.attribution.less") : t("mentorWorkspace.attribution.more", { count: requests.length - 3 })}
+      </Button>}
+    </section>
+  );
+}
 
 const KNOWN_ARTIFACTS = new Set([
   "RESEARCH_PAPER",
@@ -101,8 +139,13 @@ export function MentorOverview({ data, fetching, refresh, openWork }: {
   });
 
 
-  // The shared hook asks for the text in the interface language and refetches when it changes.
-  const notificationsQuery = useNotifications();
+  const notificationsQuery = useQuery({
+    queryKey: ["notifications", actorId],
+    queryFn: () => notificationsApi.list(),
+    enabled: Boolean(actorId),
+    retry: false,
+    staleTime: 30_000,
+  });
 
   const opportunitiesQuery = useQuery({
     queryKey: ["academic-support", "opportunities", "overview", actorId],
@@ -113,6 +156,7 @@ export function MentorOverview({ data, fetching, refresh, openWork }: {
   });
 
   const { summary } = data;
+  const pendingAttributions = data.pendingAttributions ?? [];
   const completedCount = summary.completed ?? 0;
   const waitingCount = summary.waiting ?? 0;
   const sharedResourcesCount = summary.sharedResources ?? 0;
@@ -328,7 +372,8 @@ export function MentorOverview({ data, fetching, refresh, openWork }: {
 
       <div className="mentor-overview-columns">
         <div className="mentor-overview-main-col">
-          <section className="mentor-overview-priorities" aria-labelledby="mentor-priorities-title">
+          {pendingAttributions.length > 0 && <MentorAttributionRequests requests={pendingAttributions} />}
+          {(data.items.length > 0 || !pendingAttributions.length) && <section className="mentor-overview-priorities" aria-labelledby="mentor-priorities-title">
             <header className="mentor-overview-section-heading">
               <div>
                 <h2 id="mentor-priorities-title">{t("mentorWorkspace.priorities")}</h2>
@@ -363,7 +408,7 @@ export function MentorOverview({ data, fetching, refresh, openWork }: {
                 </Button>
               </div>
             )}
-          </section>
+          </section>}
 
           <section className="mentor-overview-card-section" aria-labelledby="mentor-progress-title">
             <header className="mentor-overview-section-heading">

@@ -2,9 +2,15 @@ import { describe, expect, it } from "vitest";
 import { PDFDocument, PDFName, PDFRawStream, StandardFonts, decodePDFRawStream } from "pdf-lib";
 import { randomUUID } from "node:crypto";
 import { extractMentorPdfPages } from "../mentor-pdf-excerpt.js";
-import { artifactDigest, mentorReviewScopeView } from "../mentor-review-artifact.js";
+import { artifactDigest, mentorReviewScopeView, reviewDocumentView } from "../mentor-review-artifact.js";
 import { mentorManuscriptSendSchema } from "../dto/mentor-manuscript.schema.js";
 import { manuscriptReviewSections, parseMentorReviewPages, type ManuscriptManifest } from "@trend/shared-types";
+
+it("does not link reviewers to a PDF-only submission's private source", () => {
+  const revision = { contentType: "PDF", contentSnapshot: null, manuscriptSnapshotId: "private" };
+  expect(reviewDocumentView(revision, false)).toEqual({ contentType: "PDF", contentSnapshot: null, manuscriptSnapshotId: undefined });
+  expect(reviewDocumentView({ ...revision, contentSnapshot: "public source" }, false).manuscriptSnapshotId).toBe("private");
+});
 
 async function fixture() {
   const pdf = await PDFDocument.create(), font = await pdf.embedFont(StandardFonts.Helvetica);

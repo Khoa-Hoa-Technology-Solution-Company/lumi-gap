@@ -5,7 +5,6 @@ import { FileCheck2, FileWarning, Loader2, ShieldAlert, ShieldCheck, Upload } fr
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/i18n";
-import { useAuthStore } from "@/stores/auth-store";
 import { manuscriptsApi } from "@/features/manuscripts/manuscripts.api";
 
 const SHA256_RE = /^[a-f0-9]{64}$/i;
@@ -38,7 +37,6 @@ function formatCreditRole(role: string): string {
 
 export function VerifyManuscriptPage() {
   const { t, language } = useI18n();
-  const viewerId = useAuthStore(state => state.user?.id);
   const [params, setParams] = useSearchParams();
   const initialHash = (params.get("sha256") ?? "").trim().toLowerCase();
   const [hashInput, setHashInput] = useState(initialHash);
@@ -59,12 +57,11 @@ export function VerifyManuscriptPage() {
   }, [params, activeHash]);
 
   const verification = useQuery({
-    queryKey: ["manuscript-pdf-verify", viewerId, activeHash],
+    queryKey: ["manuscript-pdf-verify", activeHash],
     queryFn: () => manuscriptsApi.verifyPdfHash(activeHash),
     enabled: SHA256_RE.test(activeHash),
     retry: false,
     staleTime: 60_000,
-    gcTime: 0,
   });
 
   const submitHash = (candidate: string) => {
@@ -100,6 +97,10 @@ export function VerifyManuscriptPage() {
   return (
     <main className="mx-auto w-full max-w-2xl px-4 py-10 sm:py-14" data-no-i18n>
       <header className="mb-6">
+        <div className="mb-3 inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/50 px-2.5 py-1 text-xs font-medium text-muted-foreground">
+          <ShieldCheck className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+          <span>LumiGap · SHA-256</span>
+        </div>
         <h1 className="text-2xl font-semibold tracking-[-0.02em] text-foreground">
           {t("Verify Manuscript Authorship")}
         </h1>
@@ -255,18 +256,23 @@ export function VerifyManuscriptPage() {
                 ) : null}
                 {result.compiledAt ? (
                   <div>
-                    <dt className="text-muted-foreground">{t("Compiled at")}</dt>
+                    <dt className="text-muted-foreground">{t("Compiled")}</dt>
                     <dd className="mt-0.5 font-medium text-foreground">{formatDateTime(result.compiledAt, language)}</dd>
                   </div>
                 ) : null}
                 {result.verifiedAt ? (
                   <div>
-                    <dt className="text-muted-foreground">{t("Verified at")}</dt>
+                    <dt className="text-muted-foreground">{t("Verified")}</dt>
                     <dd className="mt-0.5 font-medium text-foreground">{formatDateTime(result.verifiedAt, language)}</dd>
                   </div>
                 ) : null}
               </dl>
 
+              {result.status === "VERIFIED" && result.doubleBlind && (
+                <p className="text-sm text-muted-foreground">
+                  {language === "vi" ? "Tên tác giả được ẩn trong bản phản biện này." : "Author names are hidden for anonymous review."}
+                </p>
+              )}
               {result.status === "VERIFIED" && result.authors?.length ? (
                 <div className="mt-4">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">

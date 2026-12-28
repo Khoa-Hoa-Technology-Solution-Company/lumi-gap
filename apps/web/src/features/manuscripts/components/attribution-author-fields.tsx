@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   creditRoleMetadata,
+  validPublicationEmail,
   type SaveManuscriptAttributionInput,
   type ProposedManuscriptAcknowledgement,
   type ManuscriptPublicationPolicy,
@@ -342,6 +343,7 @@ export function AttributionAuthorFields({
   peopleById,
   viewerId,
   hasSavedDeclaration,
+  reviewingDraft,
   blockerControls,
   latexAcknowledgementsText,
 }: {
@@ -355,6 +357,7 @@ export function AttributionAuthorFields({
   peopleById?: Record<string, AttributionPersonMeta>;
   viewerId?: string;
   hasSavedDeclaration?: boolean;
+  reviewingDraft?: boolean;
   blockerControls?: AttributionBlockerControls;
   latexAcknowledgementsText?: string;
 }) {
@@ -390,6 +393,15 @@ export function AttributionAuthorFields({
         const affiliation = author.affiliation || meta?.affiliation;
         const labelName = author.displayName || meta?.name || t("Author");
         const isViewer = Boolean(viewerId && author.userId === viewerId);
+        const invalidEmail = !!author.email?.trim() && !validPublicationEmail(author.email);
+        const differentEmail = !!author.email?.trim() && !!meta?.email &&
+          author.email.trim().toLowerCase() !== meta.email.trim().toLowerCase();
+        const emailHint = invalidEmail
+          ? <span className="block text-xs text-destructive">{isVi ? "Email công bố không hợp lệ." : "Invalid publication email."}</span>
+          : differentEmail && <span className="block break-words text-xs font-normal text-muted-foreground">
+              {isVi ? "Email công bố khác email tài khoản (" : "Publication email differs from the account email ("}
+              {meta?.email}{isVi ? "). Hãy kiểm tra lại trước khi gửi." : "). Double-check before sending."}
+            </span>;
 
         if (disabled) {
           const rationaleInfo = author.rationale?.trim() ? translateRationale(author.rationale, t) : null;
@@ -429,6 +441,7 @@ export function AttributionAuthorFields({
                         {author.orcid && <span className="font-mono text-[11px]">· ORCID {author.orcid}</span>}
                       </p>
                     )}
+                    {(isViewer || blockerControls?.canManage || reviewingDraft) && emailHint}
                   </div>
                 </div>
                 {hasSavedDeclaration && (
@@ -574,6 +587,7 @@ export function AttributionAuthorFields({
                     className={inputClass}
                     value={author[key] ?? ''}
                     type={key === 'email' ? 'email' : 'text'}
+                    aria-invalid={key === "email" && invalidEmail || undefined}
                     maxLength={key === 'orcid' ? 120 : 240}
                     placeholder={key === 'orcid' ? (isVi ? '0000-0000-0000-0000 (có thể dán link orcid.org)' : '0000-0000-0000-0000 (or paste orcid.org URL)') : undefined}
                     onChange={event => {
@@ -582,6 +596,7 @@ export function AttributionAuthorFields({
                       update(author.userId, { [key]: val || undefined });
                     }}
                   />
+                  {key === "email" && emailHint}
                 </label>
               ))}
             </div>
@@ -698,7 +713,7 @@ export function AttributionAuthorFields({
               const isViewer = Boolean(viewerId && ack.userId && ack.userId === viewerId);
 
               return (
-                <fieldset key={ack.userId || index} disabled={disabled} className="space-y-3 rounded-lg border border-border bg-card p-3.5">
+                <fieldset key={ack.userId || index} disabled={disabled} className="min-w-0 space-y-3 rounded-lg border border-border bg-card p-3.5">
                   {ack.userId && (
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2.5">
                       <div className="flex min-w-0 items-center gap-2">
@@ -729,8 +744,17 @@ export function AttributionAuthorFields({
                   )}
                   <label className="block text-xs font-medium text-muted-foreground">
                     {t("Name")}
-                    <input className={inputClass} value={ack.name} maxLength={200} onChange={event => onAcknowledgements(acknowledgements.map((a, i) => i === index ? { ...a, name: event.target.value } : a))} />
+                    <input className={inputClass} value={ack.name} maxLength={200} onChange={event => {
+                      const name = event.target.value;
+                      const permissionNote = !ack.userId && name.trim() !== ack.name.trim() ? undefined : ack.permissionNote;
+                      onAcknowledgements(acknowledgements.map((a, i) => i === index ? { ...a, name, permissionNote } : a));
+                    }} />
                   </label>
+                  {!ack.userId && <label className="block text-xs font-medium text-muted-foreground">
+                    {isVi ? "Đơn vị công tác (tùy chọn)" : "Affiliation (optional)"}
+                    <input className={inputClass} value={ack.affiliation ?? ""} maxLength={240}
+                      onChange={event => onAcknowledgements(acknowledgements.map((a, i) => i === index ? { ...a, affiliation: event.target.value } : a))} />
+                  </label>}
                   {(() => {
                     const latexExcerpt = extractAcknowledgementExcerptForPerson(latexAcknowledgementsText ?? "", ack.name || meta?.name || "");
                     const hasRoles = (ack.creditRoles?.length ?? 0) > 0;
@@ -802,8 +826,11 @@ export function AttributionAuthorFields({
                   })()}
                   {!ack.userId && (
                     <label className="block text-xs font-medium text-muted-foreground">
-                      {t("Documented permission (user-provided)")}
-                      <textarea rows={2} className={inputClass} value={ack.permissionNote ?? ''} maxLength={1000} onChange={event => onAcknowledgements(acknowledgements.map((a, i) => i === index ? { ...a, permissionNote: event.target.value } : a))} />
+                      {isVi ? "Người này đã đồng ý được ghi tên bằng cách nào?" : "How did this person agree to be named?"}
+                      {policy?.requireAcknowledgementPermission && <span>{isVi ? " (bắt buộc khi gửi)" : " (required before sending)"}</span>}
+                      <textarea rows={2} className={inputClass} value={ack.permissionNote ?? ''} maxLength={1000}
+                        placeholder={isVi ? "Ví dụ: Đã đồng ý qua email ngày 25/12/2026" : "Example: Agreed by email on 25 December 2026"}
+                        onChange={event => onAcknowledgements(acknowledgements.map((a, i) => i === index ? { ...a, permissionNote: event.target.value } : a))} />
                     </label>
                   )}
                   <CreditRolePicker compact value={ack.creditRoles} disabled={disabled} onChange={creditRoles => onAcknowledgements(acknowledgements.map((a, i) => i === index ? { ...a, creditRoles } : a))} />

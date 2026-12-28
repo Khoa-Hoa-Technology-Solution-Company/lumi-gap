@@ -9,7 +9,7 @@ import { ProjectDetailPage } from "@/pages/projects/project-detail";
 import { ProjectsWorkspacePage, ProjectWorkspaceStart } from "@/pages/projects/projects-workspace";
 
 const mocks = vi.hoisted(() => ({ detail: vi.fn(), list: vi.fn(), workspace: vi.fn(), work: vi.fn(), tasks: vi.fn(), feedback: vi.fn(), comment: vi.fn(), mine: vi.fn(), actor: "mentor" }));
-vi.mock("../api/projects.api", () => ({ projectsApi: { detail: mocks.detail, list: mocks.list, listMyInvitations: async () => [] } }));
+vi.mock("../api/projects.api", () => ({ projectsApi: { detail: mocks.detail, list: mocks.list, listTrash: async () => [], listMyInvitations: async () => [] } }));
 vi.mock("../api/academic-support.api", () => ({ academicSupportApi: { mine: mocks.mine } }));
 vi.mock("../api/mentor-access.api", () => ({ mentorAccessApi: mocks }));
 vi.mock("../api/mentor-workspace.api", () => ({ mentorWorkspaceApi: { read: mocks.work } }));
@@ -29,7 +29,9 @@ async function mount(url = "/projects/project?tab=chat&channel=mentors") {
 beforeEach(() => {
   vi.clearAllMocks(); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   mocks.actor = "mentor";
-  mocks.mine.mockResolvedValue({ relationships: [], relationshipMeta: { totalPages: 1 } });
+  mocks.mine.mockResolvedValue({ relationships: [
+    { projectId: "project", mentorUser: { _id: "mentor" }, status: "ACTIVE", actions: { openProject: true }, project: { title: "Mentored study" } },
+  ], relationshipMeta: { totalPages: 1 } });
   mocks.detail.mockRejectedValue(denied); mocks.list.mockResolvedValue([]);
   data = { viewerId: "mentor", projectId: "project", title: "Actual research project", canManage: false, readOnly: false, page: 1, pageSize: 20, total: 1, hasNext: false,
     basics: { summary: "Published research summary", researchField: "Education", status: "ACTIVE", team: [{ id: "owner", name: "Team owner", role: "OWNER" }, { id: "member", name: "Team member", role: "MEMBER" }] },
@@ -46,14 +48,13 @@ afterEach(async () => { await act(async () => root.unmount()); client.clear(); h
 
 it("opens the mentor conversation at the original project link despite member detail returning 404", async () => {
   await mount();
-  expect(host.querySelector("h1")?.textContent).toBe(data.title);
+  expect(host.querySelector(".coord-discussions .mentor-message-chat")?.getAttribute("aria-label")).toBe("Tin nhắn với cố vấn");
   expect(host.textContent).toContain(data.title);
   expect(host.querySelector('aside [aria-current="page"]')?.textContent).toContain("mentorGuidance.projectGuidance");
-  await vi.waitFor(() => expect(host.querySelector('.mentor-access-workspace .mentor-message-chat')).not.toBeNull());
-  expect(host.querySelector('.mentor-guidance-subnav')).toBeNull();
-  expect(host.querySelector('.project-chat-channels')).toBeNull();
+  await vi.waitFor(() => expect(host.querySelector('.mentor-message-chat textarea')?.hasAttribute("disabled")).toBe(false));
+  expect(host.querySelectorAll(".project-chat-surface")).toHaveLength(1);
   expect(host.querySelector(".mentor-conversation-workspace ul")).toBeNull();
-  await act(async () => [...host.querySelectorAll("button")].find(button => button.getAttribute("aria-label")?.includes("3 người tham gia"))!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label*="3 người tham gia"]')!.click());
   expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Team owner");
   expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Team member");
   await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] button')!.click());
@@ -65,15 +66,15 @@ it("opens the mentor conversation at the original project link despite member de
   expect(mocks.workspace).toHaveBeenCalledWith("project", 1);
   const input = host.querySelector("textarea")!;
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, "Please compare the study methods"); input.dispatchEvent(new Event("input", { bubbles: true })); });
-  await act(async () => host.querySelector<HTMLButtonElement>(".mentor-collab-composer button[type=submit]")!.click()); await tick();
+  await act(async () => [...host.querySelectorAll("button")].find(b => b.textContent === "Gửi")!.click()); await tick();
   expect(mocks.comment).toHaveBeenCalledWith("project", "access", expect.objectContaining({ kind: "MESSAGE", shareId: null, body: "Please compare the study methods" }));
 });
 it("keeps mentor chat visible when an internal team or AI channel is requested", async () => {
   await mount("/projects/project?tab=chat&channel=team-ai");
-  await vi.waitFor(() => expect(host.querySelector('.mentor-access-workspace .mentor-message-chat')).not.toBeNull());
-  expect(host.querySelector('.mentor-guidance-subnav')).toBeNull();
+  expect(host.querySelector('aside #project-tab-chat[aria-selected="true"]')?.textContent).toContain("mentorGuidance.projectGuidance");
   expect(host.querySelector('.mentor-collab-composer textarea')).not.toBeNull();
-  expect(host.querySelector('.project-chat-channels')).toBeNull();
+  expect(host.querySelectorAll(".project-chat-surface")).toHaveLength(1);
+  expect(host.querySelector(".project-chat-channels")).toBeNull();
 });
 it("opens the mentor's own tasks at tab=tasks using the shared project navigation", async () => {
   data.policies[0]!.policy.permissions.push("TASKS_VIEW");
@@ -129,15 +130,54 @@ it("shows only basic project information and the group roster by default", async
   expect(host.textContent).toContain("Published research summary");
   expect(host.textContent).toContain("Team owner");
   expect(host.textContent).toContain("Team member");
-  expect(host.querySelector('aside #project-tab-chat')).not.toBeNull();
+  expect(host.querySelector('aside #project-tab-chat')?.textContent).toContain("mentorGuidance.projectGuidance");
   expect(host.textContent).not.toContain("Cấu hình quyền và chia sẻ");
 });
-it("keeps outsiders on the unavailable screen without leaking cached mentor content", async () => {
-  mocks.workspace.mockRejectedValue(denied);
-  await mount();
+it.each([403, 404])("handles private manuscript links for outsiders without probing mentor access (%s)", async status => {
+  mocks.actor = "outsider";
+  mocks.detail.mockRejectedValue({ response: { status } });
+  client.setQueryData(["mentor-access", mocks.actor, "project", "workspace", 1], data);
+  await mount("/projects/project?tab=manuscripts");
   expect(host.textContent).toContain("Project not found or you do not have access.");
+  expect(host.querySelector('a[href="/projects?view=invitations"]')).not.toBeNull();
+  expect(host.querySelector('a[href*="contributionProjectId=project"]')).not.toBeNull();
   expect(host.textContent).not.toContain(data.title);
-  expect(host.querySelector("textarea")).toBeNull();
+  expect(host.querySelector("#project-tab-manuscripts")).toBeNull();
+  expect(mocks.workspace).not.toHaveBeenCalled();
+});
+it("shows only public information and invitation guidance on a shared manuscript link", async () => {
+  mocks.mine.mockResolvedValue({ relationships: [
+    { projectId: "another", mentorUser: { _id: "mentor" }, status: "ACTIVE", actions: { openProject: true }, project: { title: "Other study" } },
+  ], relationshipMeta: { totalPages: 1 } });
+  mocks.detail.mockResolvedValue({ _id: "project", title: "Visible study", isPublicSummary: true, visibility: "PUBLIC",
+    status: "ACTIVE", researchAreas: [], members: [], papers: [], createdAt: "2026-10-01", updatedAt: "2026-10-01" });
+  await mount("/projects/project?tab=manuscripts");
+  expect(host.textContent).toContain("Visible study");
+  expect(host.textContent).toContain("You do not have access to the manuscripts.");
+  expect(host.querySelector('a[href="/projects?view=invitations"]')).not.toBeNull();
+  expect(host.querySelector("#project-tab-manuscripts")).toBeNull();
+  expect(mocks.workspace).not.toHaveBeenCalled();
+});
+it("still checks the mentor policy when the directory is temporarily offline", async () => {
+  mocks.mine.mockRejectedValue(new Error("offline"));
+  await mount();
+  expect(host.textContent).toContain(data.title);
+});
+it("stops polling a denied workspace even if the mentor directory is stale", async () => {
+  mocks.workspace.mockRejectedValue(denied);
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  try {
+    await mount();
+    expect(host.textContent).toContain("Project not found or you do not have access.");
+    expect(host.textContent).not.toContain(data.title);
+    expect(host.querySelector("textarea")).toBeNull();
+    expect(mocks.workspace).toHaveBeenCalledOnce();
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    await tick();
+    expect(mocks.workspace).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 it("removes mentor content and the composer after access revocation", async () => {
   await mount();
@@ -149,7 +189,7 @@ it("removes mentor content and the composer after access revocation", async () =
 it("does not allow a chat composer without the existing chat permission", async () => {
   data.policies[0]!.policy.permissions = [];
   await mount();
-  await vi.waitFor(() => expect(host.textContent).toContain("Bạn không còn quyền xem cuộc trò chuyện này."));
+  await vi.waitFor(() => expect(host.querySelector('.mentor-message-chat [role="alert"]')?.textContent).toContain("Bạn không còn quyền xem cuộc trò chuyện này."));
   expect(host.querySelector("textarea")).toBeNull();
   expect(mocks.comment).not.toHaveBeenCalled();
 });

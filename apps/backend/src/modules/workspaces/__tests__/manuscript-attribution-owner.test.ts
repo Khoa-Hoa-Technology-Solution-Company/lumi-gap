@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PDFDocument } from "pdf-lib";
 
 const mockGetPrisma = vi.fn();
 const mockNotifyCreate = vi.fn();
@@ -49,18 +50,19 @@ function buildMockTx(options?: { activeMentor?: boolean }) {
     });
   });
 
+  const draft = { id: MANUSCRIPT_ID, projectId: PROJECT_ID, createdById: OWNER, archivedAt: null, version: 2, attributionLockSnapshotId: null as string | null };
   const tx = {
     $queryRaw: vi.fn().mockResolvedValue([]),
     project: {
       findUnique: vi.fn().mockResolvedValue({ id: PROJECT_ID, ownerId: OWNER, status: "ACTIVE" }),
     },
+    manuscriptAttributionDraft: {
+      findUnique: vi.fn().mockResolvedValue(null),
+      upsert: vi.fn().mockResolvedValue({}),
+    },
     draftWorkspace: {
-      findFirst: vi.fn().mockResolvedValue({
-        id: MANUSCRIPT_ID,
-        projectId: PROJECT_ID,
-        createdById: OWNER,
-        archivedAt: null,
-      }),
+      findFirst: vi.fn().mockResolvedValue(draft),
+      update: vi.fn(async ({ data }) => Object.assign(draft, data)),
     },
     manuscriptSnapshot: {
       findFirst: vi.fn().mockResolvedValue({
@@ -72,7 +74,7 @@ function buildMockTx(options?: { activeMentor?: boolean }) {
         label: "v2",
         sourceVersion: 2,
         checksum: "a".repeat(64),
-        manifest: { documentType: "RESEARCH_PAPER", files: [] },
+        manifest: { title: "Saved paper title", documentType: "RESEARCH_PAPER", files: [] },
       }),
       findMany: vi.fn().mockResolvedValue([{ id: SNAPSHOT_ID }]),
     },
@@ -87,7 +89,7 @@ function buildMockTx(options?: { activeMentor?: boolean }) {
     manuscriptUpdate: { findMany: vi.fn().mockResolvedValue([]) },
     manuscriptSuggestion: { findMany: vi.fn().mockResolvedValue([]) },
     manuscriptWritingReport: { findUnique: vi.fn().mockResolvedValue(null) },
-    manuscriptCompilation: { count: vi.fn().mockResolvedValue(1) },
+    manuscriptCompilation: { count: vi.fn().mockResolvedValue(1), findFirst: vi.fn().mockResolvedValue(null) },
     projectContributionProposal: { findMany: vi.fn().mockResolvedValue([]) },
     contributionParticipant: { findMany: vi.fn().mockResolvedValue([]) },
     contributionReview: { findMany: vi.fn().mockResolvedValue([]) },
@@ -127,7 +129,8 @@ function buildMockTx(options?: { activeMentor?: boolean }) {
       ]),
     },
     manuscriptAttributionCheck: {
-      findFirst: vi.fn(async () => createdChecks.at(-1) ?? null),
+      findFirst: vi.fn(async ({ where }: { where: { id?: string; status?: unknown } }) =>
+        [...createdChecks].reverse().find(row => (!where.id || row.id === where.id) && (!where.status || row.status !== "SUPERSEDED")) ?? null),
       findMany: vi.fn(async () => [...createdChecks].reverse()),
       findUnique: vi.fn(async ({ where }: { where: { id: string } }) => createdChecks.find(c => c.id === where.id) ?? null),
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
@@ -161,7 +164,7 @@ function buildMockTx(options?: { activeMentor?: boolean }) {
     },
   };
 
-  return { tx, createdChecks, createdDecisions };
+  return { tx, draft, createdChecks, createdDecisions };
 }
 
 describe("manuscriptAttributionService owner-only & creator auto-confirm", () => {
@@ -176,6 +179,18 @@ describe("manuscriptAttributionService owner-only & creator auto-confirm", () =>
     );
   });
 
+  it("distinguishes project ownership from permission to edit a stale snapshot", async () => {
+    const { tx } = buildMockTx();
+    await tx.draftWorkspace.update({ data: { version: 3 } });
+    mockGetPrisma.mockReturnValue({
+      $transaction: vi.fn(async (cb: (client: unknown) => unknown) => cb(tx)),
+    });
+    const view = await manuscriptAttributionService.getAttributionCheck(PROJECT_ID, OWNER, MANUSCRIPT_ID, SNAPSHOT_ID);
+    expect(view.viewerIsProjectOwner).toBe(true);
+    expect(view.manuscriptTitle).toBe("Saved paper title");
+    expect(view.viewerCanManage).toBe(false);
+  });
+
   it("forbids active non-owner members from creating/editing attribution and sets viewerCanManage=false", async () => {
     const { tx } = buildMockTx();
     mockGetPrisma.mockReturnValue({
@@ -184,6 +199,8 @@ describe("manuscriptAttributionService owner-only & creator auto-confirm", () =>
 
     const view = await manuscriptAttributionService.getAttributionCheck(PROJECT_ID, MEMBER, MANUSCRIPT_ID, SNAPSHOT_ID);
     expect(view.viewerCanManage).toBe(false);
+    expect(view.viewerIsProjectOwner).toBe(false);
+    expect(view.manuscriptTitle).toBeUndefined();
 
     await expect(
       manuscriptAttributionService.saveAttributionCheck(PROJECT_ID, MEMBER, MANUSCRIPT_ID, SNAPSHOT_ID, {
@@ -204,13 +221,52 @@ describe("manuscriptAttributionService owner-only & creator auto-confirm", () =>
     ).rejects.toMatchObject({ statusCode: 403 });
   });
 
+  it("rejects an outdated draft before locking or notifying anyone", async () => {
+    const { tx } = buildMockTx();
+    tx.manuscriptAttributionDraft.findUnique.mockResolvedValue({ ownerId: OWNER, revision: 4, payload: {} });
+    mockGetPrisma.mockReturnValue({ $transaction: (cb: (client: unknown) => unknown) => cb(tx) });
+    for (const expectedDraftRevision of [undefined, 3]) {
+      await expect(manuscriptAttributionService.saveAttributionCheck(PROJECT_ID, OWNER, MANUSCRIPT_ID, SNAPSHOT_ID, {
+        expectedDraftRevision,
+        proposedAuthors: [{ userId: OWNER, order: 1, creditRoles: ["SOFTWARE"] }],
+        acknowledgements: [], omittedContributors: [],
+      })).rejects.toMatchObject({ statusCode: 409 });
+    }
+    expect(tx.draftWorkspace.update).not.toHaveBeenCalled();
+    expect(tx.manuscriptAttributionDraft.upsert).not.toHaveBeenCalled();
+  });
+
+  it.each(["LaTeX", "PDF", "invalid"])("rejects a conflicting %s contact before locking or notifying", async source => {
+    const { tx } = buildMockTx();
+    mockGetPrisma.mockReturnValue({ $transaction: (cb: (client: unknown) => unknown) => cb(tx) });
+    if (source === "LaTeX") {
+      const snapshot = await tx.manuscriptSnapshot.findFirst();
+      tx.manuscriptSnapshot.findFirst.mockResolvedValue({
+        ...snapshot, manifest: { files: [{ path: "main.tex", text: String.raw`\documentclass{article}\author{Project Owner\thanks{Corresponding author: \texttt{owner@example.edu}}}` }] },
+      });
+    } else if (source === "PDF") {
+      const doc = await PDFDocument.create();
+      doc.addPage().drawText("Corresponding author: owner@example.edu");
+      tx.manuscriptCompilation.findFirst.mockResolvedValue({ pdfData: await doc.save() });
+    }
+    await expect(manuscriptAttributionService.saveAttributionCheck(PROJECT_ID, OWNER, MANUSCRIPT_ID, SNAPSHOT_ID, {
+      proposedAuthors: [{ userId: OWNER, displayName: "Project Owner", corresponding: true, order: 1,
+        email: source === "invalid" ? "owner@bad..edu" : "owner.it@example.edu", affiliation: "FPT", creditRoles: ["SOFTWARE"] }],
+      acknowledgements: [], omittedContributors: [],
+    })).rejects.toThrow(source === "invalid" ? /Invalid author email/ : new RegExp(source + " differs"));
+    expect(tx.draftWorkspace.update).not.toHaveBeenCalled();
+    expect(mockNotifyCreate).not.toHaveBeenCalled();
+  });
+
   it("auto-confirms the owner on save and only notifies other co-authors", async () => {
     const { tx, createdDecisions } = buildMockTx();
     mockGetPrisma.mockReturnValue({
       $transaction: vi.fn(async (cb: (client: unknown) => unknown) => cb(tx)),
     });
 
+    tx.manuscriptAttributionDraft.findUnique.mockResolvedValue({ ownerId: OWNER, revision: 4, payload: {} });
     const saved = await manuscriptAttributionService.saveAttributionCheck(PROJECT_ID, OWNER, MANUSCRIPT_ID, SNAPSHOT_ID, {
+      expectedDraftRevision: 4,
       proposedAuthors: [
         {
           userId: OWNER,

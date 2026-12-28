@@ -20,6 +20,16 @@ interface LocalizedText { readonly en: string; readonly vi: string }
 interface CatalogEntry { readonly title: LocalizedText; readonly message: LocalizedText }
 
 export const NOTIFICATION_LABELS = {
+  "publication.NOT_SUBMITTED": { en: "Not submitted", vi: "Chưa nộp" },
+  "publication.SUBMITTED": { en: "Submitted", vi: "Đã nộp" },
+  "publication.UNDER_REVIEW": { en: "Under review", vi: "Đang phản biện" },
+  "publication.REVISION_REQUESTED": { en: "Revision requested", vi: "Yêu cầu chỉnh sửa" },
+  "publication.RESUBMITTED": { en: "Resubmitted", vi: "Đã nộp lại" },
+  "publication.ACCEPTED": { en: "Accepted", vi: "Được chấp nhận" },
+  "publication.REJECTED": { en: "Rejected", vi: "Bị từ chối" },
+  "publication.WITHDRAWN": { en: "Withdrawn", vi: "Đã rút bài" },
+  "publication.PUBLISHED": { en: "Published", vi: "Đã công bố" },
+  "publication.PREPRINT": { en: "Preprint posted", vi: "Đã đăng preprint" },
   "trend.rising": { en: "rising", vi: "đang tăng" },
   "trend.saturated": { en: "saturated", vi: "bão hoà" },
   "trend.past_peak": { en: "past its peak", vi: "qua đỉnh" },
@@ -531,6 +541,18 @@ const CATALOG = {
   "projects.integrity_appeal_decided": {
     title: { en: "Integrity appeal decision recorded", vi: "Đã ghi nhận quyết định khiếu nại" },
     message: { en: "Your appeal for {caseTitle} was {decision}.", vi: "Khiếu nại của bạn về hồ sơ {caseTitle} đã có kết quả ({decision})." },
+  },
+  "projects.publication_attempt_created": {
+    title: { en: "Submission recorded", vi: "Đã ghi nhận lần nộp bài" },
+    message: { en: "{actor} recorded a submission to {venue} for {project}. Status: {status}.{doi}", vi: "{actor} đã ghi nhận lần nộp tại {venue} cho dự án {project}. Trạng thái: {status}.{doi}" },
+  },
+  "projects.publication_attempt_updated": {
+    title: { en: "Submission updated", vi: "Đã cập nhật lần nộp bài" },
+    message: { en: "{actor} updated the submission to {venue} for {project}. Status: {status}.{doi}", vi: "{actor} đã cập nhật lần nộp tại {venue} cho dự án {project}. Trạng thái: {status}.{doi}" },
+  },
+  "mentor.publication_status_updated": {
+    title: { en: "Publication progress updated", vi: "Đã cập nhật tiến độ công bố" },
+    message: { en: "The submission to {venue} for {project} is now marked {status}.{doi}", vi: "Lần nộp tại {venue} của dự án {project} có trạng thái {status}.{doi}" },
   },
   "projects.publication_recorded": {
     title: { en: "Publication recorded for research project", vi: "Đã ghi nhận công bố của dự án" },

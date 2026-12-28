@@ -7,12 +7,14 @@ import { workspacePeople, workspacePerson, type WorkspaceContext, type Workspace
 
 export interface DraftGovernanceInput {
   id: string;
+  attributionLockSnapshotId?: string | null;
   createdById: string;
   archivedAt: Date | null;
   deletedAt: Date | null;
 }
 
 export interface ManuscriptSignals {
+  lockSubmitted?: boolean;
   contributorIds: Set<string>;
   snapshotCount: number;
   submissionIds: Set<string>;
@@ -69,7 +71,8 @@ export function buildManuscriptGovernance(
   }
 
   const canDelete = deleteBlockedReason === null;
-  const canArchive = projectActive && !isDeleted && !isArchived && canGovernAsset;
+  const canArchive = projectActive && !isDeleted && !isArchived && canGovernAsset &&
+    (!row.attributionLockSnapshotId || Boolean(signals.lockSubmitted));
   const canUnarchive = projectActive && !isDeleted && isArchived && canGovernAsset;
   const canRestore =
     projectActive &&
@@ -235,6 +238,7 @@ export async function loadManuscriptGovernanceMap(
           select: {
             id: true,
             manuscriptSnapshotId: true,
+            attributionCheckId: true,
             submissionId: true,
             uploadedById: true,
           },
@@ -284,6 +288,9 @@ export async function loadManuscriptGovernanceMap(
     const sig = signalsByWorkspace.get(wsId);
     if (sig) {
       sig.submissionIds.add(rev.submissionId);
+      if (rev.attributionCheckId && rows.some(row => row.id === wsId && row.attributionLockSnapshotId === rev.manuscriptSnapshotId)) {
+        sig.lockSubmitted = true;
+      }
       sig.contributorIds.add(rev.uploadedById);
     }
   }

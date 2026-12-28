@@ -265,10 +265,10 @@ function SnapshotWorkspace({
   selectedCheckId?: string;
   isHistoricalSnapshot?: boolean;
   latestSnapshot?: { id: string; sourceVersion: number };
-  onSelectSnapshot?: (id: string) => void;
+  onSelectSnapshot: (id: string) => void;
   onSelectCheck: (checkId: string | undefined) => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const user = useAuthStore(state => state.user?.id);
   const key = ["manuscript-integrity", user, projectId, manuscriptId, snapshotId];
   const query = useQuery({
@@ -308,9 +308,12 @@ function SnapshotWorkspace({
   const view = query.data;
   const attributionData = attributionQuery.data;
   const declarationHistory = attributionData?.declarationHistory ?? [];
-  const currentDecl = declarationHistory.find(item => item.isCurrent) ?? declarationHistory[0];
-  const isHistoricalDeclaration = Boolean(attributionData?.isHistoricalDeclaration && currentDecl);
-  const canWrite = isHistoricalSnapshot || isHistoricalDeclaration ? false : view.permissions.canWrite;
+  const currentDecl = declarationHistory.find(item => item.isCurrent);
+  const isHistoricalDeclaration = Boolean(attributionData?.isHistoricalDeclaration);
+  const readOnlySnapshot = isHistoricalSnapshot || isHistoricalDeclaration || !view.currentSnapshot;
+  const draftVersion = view.evidenceVersions.sourceVersion;
+  const canSaveCurrent = view.permissions.canWrite && view.authorship.viewerIsProjectOwner &&
+    !view.authorship.attributionLockSnapshotId;
 
   return (
     <div className="space-y-4 [overflow-wrap:anywhere]">
@@ -328,17 +331,15 @@ function SnapshotWorkspace({
               )}
             </p>
           </div>
-          {onSelectSnapshot && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="shrink-0 bg-background"
-              onClick={() => onSelectSnapshot(latestSnapshot.id)}
-            >
-              {t("Switch to latest (v{{latest}})", { latest: latestSnapshot.sourceVersion })}
-            </Button>
-          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="shrink-0 bg-background"
+            onClick={async () => { if (await canLeaveWorkspace()) onSelectSnapshot(latestSnapshot.id); }}
+          >
+            {t("Switch to latest (v{{latest}})", { latest: latestSnapshot.sourceVersion })}
+          </Button>
         </div>
       ) : isHistoricalDeclaration && currentDecl && attributionData ? (
         <div
@@ -364,18 +365,40 @@ function SnapshotWorkspace({
             {t("Switch to current (#{{current}})", { current: currentDecl.version })}
           </Button>
         </div>
-      ) : !view.currentSnapshot ? (
-        <p role="status" className="flex items-start gap-2 rounded-md bg-warning/10 p-3 text-sm leading-6">
-          <CircleAlert className="mt-1 size-4 shrink-0 text-warning" aria-hidden />
-          {t("The working manuscript has changed. These results only apply to saved version v{{version}}.", {
-            version: view.snapshotVersion,
-          })}
+      ) : isHistoricalDeclaration ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {language === "vi" ? "Vòng xác nhận này đã kết thúc. Bạn chỉ có thể xem lại phản hồi." : "This round has ended. Responses are read-only."}
         </p>
+      ) : !view.currentSnapshot ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-warning/10 p-3 text-sm leading-6">
+          <div role="status" className="flex min-w-0 flex-1 basis-64 items-start gap-2">
+            <CircleAlert className="mt-1 size-4 shrink-0 text-warning" aria-hidden />
+            <p>
+              {typeof draftVersion === "number" && draftVersion !== view.snapshotVersion
+                ? t("Saved version v{{version}} is read-only. The draft is now v{{draft}}.", {
+                    version: view.snapshotVersion, draft: draftVersion,
+                  })
+                : t("The working manuscript has changed. These results only apply to saved version v{{version}}.", {
+                    version: view.snapshotVersion,
+                  })}
+              {view.authorship.viewerIsProjectOwner === false && view.permissions.canWrite && !view.authorship.attributionLockSnapshotId &&
+                <> {t("The project owner needs to save the current draft before declaring authors.")}</>}
+            </p>
+          </div>
+          {canSaveCurrent && (
+            <Button asChild size="sm" className="h-auto max-w-full whitespace-normal">
+              <Link to={"/projects/" + projectId + "/manuscripts/" + manuscriptId + "?authors=1"}>
+                {language === "vi" ? "Mở bản khai trong trình soạn thảo" : "Open authorship draft in editor"}
+              </Link>
+            </Button>
+          )}
+        </div>
       ) : null}
 
       {query.isError && <Failure error={query.error} />}
 
       <ManuscriptAttributionDialog
+        key={`${snapshotId}:${selectedCheckId ?? "current"}`}
         inline
         projectId={projectId}
         manuscriptId={manuscriptId}
@@ -383,8 +406,8 @@ function SnapshotWorkspace({
         checkId={selectedCheckId}
         snapshotLabel={view.authorship.snapshotLabel}
         sourceVersion={view.snapshotVersion}
-        canWrite={canWrite}
-        readOnlySnapshot={isHistoricalSnapshot || isHistoricalDeclaration}
+        canWrite={view.permissions.canWrite && !readOnlySnapshot}
+        readOnlySnapshot={readOnlySnapshot}
       />
     </div>
   );
@@ -443,7 +466,7 @@ export function ManuscriptIntegrityPage() {
   }
 
   const declarationHistory: ManuscriptAttributionHistoryItem[] = attributionMeta.data?.declarationHistory ?? [];
-  const currentDecl = declarationHistory.find(item => item.isCurrent) ?? declarationHistory[0];
+  const currentDecl = declarationHistory.find(item => item.isCurrent);
   const activeCheckValue = requestedCheck && declarationHistory.some(item => item.checkId === requestedCheck)
     ? requestedCheck
     : currentDecl?.checkId ?? "";
@@ -469,7 +492,7 @@ export function ManuscriptIntegrityPage() {
 
   const staticCaption = selectedVersion
     ? [
-        !isHistoricalSnapshot && t("Latest manuscript"),
+        !isHistoricalSnapshot && t("Latest saved version"),
         selectedVersion.submissionId && t("Submitted for review"),
         formatSnapshotCaption(selectedVersion.label, language),
       ]
@@ -503,7 +526,7 @@ export function ManuscriptIntegrityPage() {
           )}
         </div>
 
-        {!declaration && declarationHistory.length >= 2 ? (
+        {!declaration && (declarationHistory.length >= 2 || (!currentDecl && declarationHistory.length > 0)) ? (
           <label className="min-w-0 space-y-1 text-sm sm:w-72 sm:shrink-0">
             <span className="block text-[13px] font-medium">{t("Declaration version")}</span>
             <select
@@ -515,6 +538,7 @@ export function ManuscriptIntegrityPage() {
                 selectCheck(nextId === currentDecl?.checkId ? undefined : nextId);
               }}
             >
+              {!currentDecl && <option value="">{language === "vi" ? "Khai báo mới" : "New declaration"}</option>}
               {declarationHistory.map(item => (
                 <option key={item.checkId} value={item.checkId}>
                   {declarationOptionLabel(item)}
@@ -553,20 +577,16 @@ export function ManuscriptIntegrityPage() {
           selectedCheckId={requestedCheck}
           isHistoricalSnapshot={isHistoricalSnapshot}
           latestSnapshot={latestVersion ? { id: latestVersion.id, sourceVersion: latestVersion.sourceVersion } : undefined}
-          onSelectSnapshot={nextId => {
-            void canLeaveWorkspace().then(allowed => {
-              if (allowed) setParams({ snapshot: nextId });
-            });
-          }}
+          onSelectSnapshot={nextId => setParams({ snapshot: nextId })}
           onSelectCheck={selectCheck}
         />
       ) : (
         <section className="space-y-4 rounded-lg border bg-card p-5">
           <p className="max-w-prose text-sm leading-6">
-            {t("Create a saved snapshot from manuscript version history before checking research integrity.")}
+            {language === "vi" ? "Chưa có phiên bản nào được gửi xác nhận. Trưởng nhóm có thể khai báo và gửi từ trình soạn thảo." : "No versions have been sent for confirmation. The owner can declare authors and send from the editor."}
           </p>
           <Button asChild size="sm">
-            <Link to={`/projects/${projectId}/manuscripts/${id}`}>
+            <Link to={`/projects/${projectId}/manuscripts/${id}?authors=1`}>
               {t("Open manuscript")}
               <ArrowRight aria-hidden />
             </Link>

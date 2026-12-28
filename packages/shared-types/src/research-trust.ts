@@ -596,6 +596,8 @@ export interface ManuscriptAttributionHistoryItem {
 }
 
 export interface ManuscriptAttributionCheckView {
+  attributionLockSnapshotId?: string | null;
+  viewerCanReopen?: boolean;
   canRequestIndependentReview?: boolean;
   officialSubmissionId?: string;
   documentType?: string;
@@ -605,6 +607,7 @@ export interface ManuscriptAttributionCheckView {
   manuscriptId: string;
   snapshotId: string;
   snapshotLabel: string;
+  manuscriptTitle?: string;
   sourceVersion: number;
   snapshotChecksum: string;
   hasSucceededCompilation: boolean;
@@ -626,6 +629,7 @@ export interface ManuscriptAttributionCheckView {
   snapshotDigestSha256: string | null;
   verifiedAt: string | null;
   createdAt: string | null;
+  viewerIsProjectOwner?: boolean;
   viewerCanManage: boolean;
   viewerCanDecide: boolean;
   hasActiveMentor?: boolean;
@@ -648,6 +652,7 @@ export interface ManuscriptAttributionCheckView {
   authorReconciliation?: ManuscriptAuthorReconciliation;
   /** What the LaTeX source of this exact snapshot currently says (author block + Acknowledgments), so the editor can check the unsaved draft against it. */
   latexAttribution?: {
+    authorEntries?: import("./manuscript-latex.js").AttributionLatexAuthorEntry[];
     available: boolean;
     authorMacroFound: boolean;
     authors: string[];
@@ -691,6 +696,7 @@ export interface CreditContributionStatement {
 
 export interface SaveManuscriptAttributionInput {
   expectedVersion?: number;
+  expectedDraftRevision?: number;
   amendmentReason?: string;
   publicationPolicy?: ManuscriptPublicationPolicy;
   proposedAuthors: Array<{
@@ -719,6 +725,18 @@ export interface SaveManuscriptAttributionInput {
     userId: string;
     justification: string;
   }>;
+}
+
+export interface ManuscriptAttributionDraft {
+  proposedAuthors: SaveManuscriptAttributionInput["proposedAuthors"];
+  acknowledgements: ProposedManuscriptAcknowledgement[];
+  omittedContributors: SaveManuscriptAttributionInput["omittedContributors"];
+  publicationPolicy: ManuscriptPublicationPolicy;
+}
+
+export interface ManuscriptAttributionDraftView {
+  revision: number;
+  draft: ManuscriptAttributionDraft | null;
 }
 
 export type IntegrityCaseKind =

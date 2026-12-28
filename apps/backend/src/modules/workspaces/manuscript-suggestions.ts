@@ -1,3 +1,4 @@
+import { notificationText } from "../notifications/notification-messages.js";
 import * as Y from "yjs";
 import { captureWritingChange } from "./manuscript-writing.calculator.js";
 import type { CreateManuscriptSuggestion, ManuscriptSuggestion } from "@trend/shared-types";
@@ -5,11 +6,11 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import { withWorkspace, workspaceEvent, workspacePeople, workspacePerson, jsonSnapshot, type WorkspaceContext } from "../projects/workspace-access.js";
 import { hashBytes, sourceDocument, validateDocument } from "./manuscript-source.js";
 import { notificationService } from "../notifications/notification.service.js";
-import { notificationText } from "../notifications/notification-messages.js";
 
 async function draft(context: WorkspaceContext, id: string, write = false) {
   const row = await context.tx.draftWorkspace.findFirst({ where: { id, projectId: context.project.id, writingMode: "LATEX", deletedAt: null } });
   if (!row) throw AppError.notFound("Manuscript not found");
+  if (write && row.attributionLockSnapshotId) throw AppError.conflict("Manuscript locked for authorship confirmation.");
   if (write && row.archivedAt) throw AppError.conflict("Archived manuscripts are read-only");
 }
 type Anchor = { start: Y.RelativePosition; end: Y.RelativePosition; before: string; after: string };

@@ -111,7 +111,7 @@ describe.skipIf(!enabled).sequential("mentor consent and resource access on Post
     await service.markChatRead(a.id, mentor, a.access.id, legacy.id);
     expect((await read({ q: "ALPHA" })).items[0]).toMatchObject({ latestMessage: { id: legacy.id }, unreadCount: 0 });
     const first = await chat(a, a.owner, "Question from team Alpha");
-    await chat(b, b.owner, "Question from team Beta");
+    const beta = await chat(b, b.owner, "Question from team Beta");
     const second = await chat(a, a.member, "Follow-up from team Alpha");
     const own = await chat(a, mentor, "Answer to team Alpha", first.id);
     const other = await chat(unrelated, unrelated.owner, "Private to the other mentor");
@@ -128,14 +128,22 @@ describe.skipIf(!enabled).sequential("mentor consent and resource access on Post
       guidance: { type: "QUESTION", title: "Structured research question", responseRequested: true },
     }));
     await chat(b, mentor, "Structured reply", guidance.id);
-    const shared = await simpleShare(b, (await paper(b)).id);
+    const beforeShare = await read();
+    expect(beforeShare.totalUnread).toBe(3);
+    expect(beforeShare.items.map(item => [item.projectTitle, item.latestMessage?.id, item.unreadCount])).toEqual([
+      ["Inbox Alpha", own.id, 2], ["Inbox Beta", beta.id, 1], ["Inbox Gamma", undefined, 0],
+    ]);
+    // Sharing a paper posts a chat card. Comments on the document stay in its own thread.
+    const article = await paper(b);
+    const shared = await simpleShare(b, article.id);
+    const card = await db.mentorFeedback.findFirstOrThrow({
+      where: { projectId: b.id, accessId: b.access.id, authorId: b.owner, kind: "MESSAGE", body: article.title, shareId: null },
+    });
     await service.comment(b.id, b.owner, b.access.id, message({ shareId: shared.id, kind: "COMMENT", body: "Document feedback" }));
     const inbox = await read();
     expect(inbox.totalUnread).toBe(4);
-    expect(inbox.items).toMatchObject([
-      { projectTitle: "Inbox Beta", latestMessage: { preview: shared.title }, unreadCount: 2 },
-      { projectTitle: "Inbox Alpha", latestMessage: { id: own.id }, unreadCount: 2 },
-      { projectTitle: "Inbox Gamma", unreadCount: 0 },
+    expect(inbox.items.map(item => [item.projectTitle, item.latestMessage?.id, item.unreadCount])).toEqual([
+      ["Inbox Beta", card.id, 2], ["Inbox Alpha", own.id, 2], ["Inbox Gamma", undefined, 0],
     ]);
     expect((await read({ q: "aLpHa", unread: "true" })).items.map(item => item.accessId)).toEqual([a.access.id]);
     expect((await read({ q: "%" })).items).toEqual([]);
@@ -178,10 +186,15 @@ describe.skipIf(!enabled).sequential("mentor consent and resource access on Post
     const activeAccess = await db.mentorAccess.findUniqueOrThrow({ where: { requestId: secondReq.id } });
     expect(activeAccess.id).not.toBe(f.access.id);
 
-    // All three messages were written by other participants in the conversation.
+    // The member received both mentor messages and the owner's question.
+    // The owner does not count their own question as unread.
     const before = await service.workspace(f.id, f.member, 1, false, activeAccess.id);
     const activePolicyBefore = before.policies.find(p => p.policy.id === activeAccess.id);
-    expect(activePolicyBefore).toMatchObject({ unreadCount: 3, latestMessage: { id: teamMsg.id } });
+    expect(activePolicyBefore).toMatchObject({ unreadCount: 3, latestMessage: { id: teamMsg.id, own: false } });
+    const ownerView = await service.workspace(f.id, f.owner, 1, false, activeAccess.id);
+    expect(ownerView.policies.find(p => p.policy.id === activeAccess.id)).toMatchObject({
+      unreadCount: 2, latestMessage: { id: teamMsg.id, own: true },
+    });
 
     // Marking read through the NEW active accessId with a message from session 1 must succeed.
     await expect(service.markChatRead(f.id, f.member, activeAccess.id, teamMsg.id)).resolves.toEqual({ messageId: teamMsg.id });
@@ -660,7 +673,13 @@ describe.skipIf(!enabled).sequential("mentor consent and resource access on Post
   });
   it("serializes revocation with comments and permits security revocation on archived projects", async () => {
     const f = await fixture(); await db.project.update({ where: { id: f.id }, data: { status: "ARCHIVED" } });
+    await expect(service.revoke(f.id, f.member, f.access.id, { expectedVersion: f.access.version, reason: "Not the owner", confirmed: true })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(configure(f, advisor())).rejects.toMatchObject({ statusCode: 409 });
+    await expect(service.comment(f.id, f.owner, f.access.id, message())).rejects.toMatchObject({ statusCode: 409 });
+    expect((await policy(f)).revokedAt).toBeNull();
     await revoke(f);
+    expect((await db.project.findUniqueOrThrow({ where: { id: f.id } })).status).toBe("ARCHIVED");
+    expect((await db.mentorRelationship.findUniqueOrThrow({ where: { id: f.access.relationshipId! } })).status).toBe("ENDED");
     expect(await canAccessProjectAsMentor(f.id, f.mentor)).toBe(false);
     await expect(service.workspace(f.id, f.mentor)).rejects.toMatchObject({ statusCode: 404 });
     expect((await service.history(f.id, f.owner, f.access.id)).items[0]!.type).toBe("ACCESS_REVOKED");

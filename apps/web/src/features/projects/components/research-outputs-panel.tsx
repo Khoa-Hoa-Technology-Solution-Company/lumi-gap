@@ -2,7 +2,6 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
-  ResearchOutputAccessLevel,
   ResearchOutputInternalRef,
   ResearchOutputItem,
   ResearchOutputKind,
@@ -58,12 +57,6 @@ const provenanceLabels = {
   EXTERNAL_SOURCE: ["Tài nguyên đầu vào", "External input"],
   DERIVED_PROCESSED: ["Phát triển từ nguồn khác", "Derived from another source"],
 } satisfies Record<ResearchOutputProvenance, [string, string]>;
-
-const accessLabels = {
-  PROJECT_PRIVATE: ["Riêng tư trong dự án", "Private to project"],
-  RESTRICTED_METADATA_ONLY: ["Thành viên chỉ xem thông tin", "Metadata only for members"],
-  EXTERNAL_PUBLIC: ["Nguồn đã công khai bên ngoài", "Source publicly available elsewhere"],
-} satisfies Record<ResearchOutputAccessLevel, [string, string]>;
 
 const sourceLabels = {
   EXTERNAL_LINK: ["Liên kết ngoài", "External reference"],
@@ -536,7 +529,6 @@ function OutputEditor({
                     {tr("Phiên bản bản thảo", "Manuscript snapshot")}
                   </option>
                   <option value="MANUSCRIPT">{tr("Bản thảo hiện tại", "Live manuscript")}</option>
-                  <option value="REPORT">{tr("Báo cáo đã hoàn tất", "Final report")}</option>
                   <option value="EVIDENCE">{tr("Minh chứng nghiên cứu", "Research evidence")}</option>
                 </select>
               </label>
@@ -704,7 +696,6 @@ function OutputSettingsDialog({
   const [title, setTitle] = useState(item.title);
   const [description, setDescription] = useState(item.description ?? "");
   const [license, setLicense] = useState(item.license ?? "");
-  const [accessLevel, setAccessLevel] = useState(item.accessLevel);
   const [provenance, setProvenance] = useState(item.provenance);
   const [contributorIds, setContributors] = useState<string[]>(
     () => [...item.contributorIds],
@@ -757,7 +748,7 @@ function OutputSettingsDialog({
         title: title.trim(),
         description: description.trim(),
         license: license.trim() || null,
-        accessLevel,
+        accessLevel: item.accessLevel,
         provenance,
         contributorIds,
         linkedRefs: refs,
@@ -811,27 +802,6 @@ function OutputSettingsDialog({
             </select>
           </label>
           <label className={labelClass}>
-            <span>{tr("Quyền truy cập", "Access")}</span>
-            <select
-              className={selectClass}
-              value={accessLevel}
-              onChange={event => setAccessLevel(event.target.value as ResearchOutputAccessLevel)}
-            >
-              {Object.entries(accessLabels)
-                .filter(
-                  ([key]) =>
-                    key !== "EXTERNAL_PUBLIC" ||
-                    item.versions.every(version => !version.file && !version.internalRef) ||
-                    item.accessLevel === key,
-                )
-                .map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label[vi ? 0 : 1]}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <label className={labelClass + " sm:col-span-2"}>
             <span>{tr("Giấy phép", "License")}</span>
             <Input
               maxLength={120}
@@ -939,8 +909,7 @@ function OutputDetailDialog({
           </span>
         </div>
         <DialogDescription className="mt-1 text-xs text-muted-foreground">
-          {kinds[item.kind]?.[ix] ?? item.kind} · {provenanceLabels[item.provenance][ix]} ·{" "}
-          {accessLabels[item.accessLevel][ix]}
+          {kinds[item.kind]?.[ix] ?? item.kind} · {provenanceLabels[item.provenance][ix]}
         </DialogDescription>
       </div>
 
@@ -1399,7 +1368,7 @@ export function ResearchOutputsPanel({
                   {provenanceLabels[item.provenance][ix]} ·{" "}
                   {sourceLabels[item.currentVersion.storageKind]?.[ix] ??
                     item.currentVersion.storageKind}{" "}
-                  · {accessLabels[item.accessLevel][ix]} · {item.addedBy.name} ·{" "}
+                  · {item.addedBy.name} ·{" "}
                   {date.format(new Date(item.updatedAt))}
                 </p>
 

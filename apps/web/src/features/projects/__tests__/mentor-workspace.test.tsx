@@ -106,10 +106,35 @@ it("hides stale private rows when a refetch is denied", async () => {
 });
 it("keeps invitations and notifications separate from work and opens the aggregate dashboard", async () => {
   await mount(<MentorWorkspacePage />);
+  expect(host.querySelector("#mentor-authorship-requests")).toBeNull();
   expect(host.textContent).toContain("Your priorities");
   expect(host.querySelector('a[href="/mentor-workspace?view=incoming"]')).not.toBeNull();
   expect(host.querySelector('a[href="/mentor-workspace?view=notifications"]')).not.toBeNull();
   expect(host.querySelector('a[href="/mentor-workspace?view=review&assignmentId=assignment"]')).not.toBeNull();
+});
+it("links pending mentor attribution requests to the exact shared version and clears them after a response", async () => {
+  data.items = [];
+  data.pendingAttributions = (["AUTHOR", "ACKNOWLEDGED", "CONTRIBUTOR", "AUTHOR"] as const).map((role, index) => ({
+    projectId: "team", projectTitle: "Research team", manuscriptId: "article-" + index, manuscriptTitle: "Manuscript " + index,
+    snapshotId: "version-" + index, sourceVersion: 12 + index, role,
+  }));
+  await mount(<MentorWorkspacePage />, "/mentor-workspace?view=overview");
+  const list = host.querySelector("#mentor-authorship-requests")!;
+  expect(list.querySelectorAll("a")).toHaveLength(3);
+  const first = list.querySelector("a")!;
+  expect(first.getAttribute("href")).toBe("/projects/team/manuscripts/article-0/attribution/version-0");
+  expect(first.textContent).toContain("Research team");
+  expect(first.textContent).toContain("v12");
+  expect(first.textContent).toContain("Confirm authorship");
+  expect(list.textContent).toContain("Review acknowledgment");
+  expect(list.textContent).toContain("Review contribution");
+  expect(host.textContent).not.toContain("No requests waiting for you");
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-controls="mentor-authorship-requests"]')!.click());
+  expect(list.querySelectorAll("a")).toHaveLength(4);
+  data.pendingAttributions = [];
+  await act(async () => { await client.invalidateQueries({ queryKey: ["mentor-workspace"] }); });
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
+  expect(host.querySelector("#mentor-authorship-requests")).toBeNull();
 });
 it("shows actionable work beside real research teams and keeps academic review in the sidebar", async () => {
   await mount(<MentorWorkspacePage />);

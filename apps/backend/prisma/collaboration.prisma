@@ -892,6 +892,7 @@ model DraftWorkspace {
   description   String   @default("")
   version       Int      @default(1)
   mainFileId    String?  @map("main_file_id") @db.Uuid
+  attributionLockSnapshotId String? @map("attribution_lock_snapshot_id") @db.Uuid
   archivedAt    DateTime? @map("archived_at") @db.Timestamptz(6)
   deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(6)
   clientKey     String?  @map("client_key") @db.Uuid
@@ -902,6 +903,17 @@ model DraftWorkspace {
   @@index([projectId, writingMode, updatedAt])
 
   @@map("draft_workspaces")
+}
+
+// Private working copy. Keep the revision after clearing to reject stale tabs.
+model ManuscriptAttributionDraft {
+  workspaceId String @id @map("workspace_id") @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  revision Int @default(1)
+  payload Json?
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("manuscript_attribution_drafts")
 }
 
 model DraftWorkspaceMember {

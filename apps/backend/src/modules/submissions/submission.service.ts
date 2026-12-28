@@ -1,5 +1,4 @@
 import { mentorReviewScopeView, reviewDocumentView } from "./mentor-review-artifact.js";
-import { notificationText } from "../notifications/notification-messages.js";
 import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
 import type { MentorArtifactPreviewInput } from "@trend/shared-types";
 import type { z } from "zod";
@@ -8,7 +7,7 @@ import { currentProjectIds, currentProjectMembership } from "../authorization/pr
 import crypto from "node:crypto";
 import type { UserRole } from "@trend/shared-types";
 import { scientificIntegrityChecks } from "@trend/shared-types";
-import { decodeFeedbackItem, revisionItemRequiresAction } from "../reviews/academic-review.rules.js";
+import { decodeFeedbackItem, isSuggestionRevisionItem } from "../reviews/academic-review.rules.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { hasPermission } from "../../common/authorization/permissions.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
@@ -34,7 +33,6 @@ import { lockProjectAccounts } from "../projects/project-transaction.js";
 import { mentorManuscriptService } from "./mentor-manuscript.service.js";
 import { assertVerifiedAttributionForPublish } from "../workspaces/manuscript-attribution.service.js";
 import type { MentorManuscriptSendInput } from "@trend/shared-types";
-import { announceNotification } from "../notifications/notification-events.js";
 
 type UploadedPdf = { buffer: Buffer; originalname: string; size: number };
 /** Job name on the ai-jobs queue that runs one AI pre-review. */
@@ -169,13 +167,15 @@ function sanitizeSharedIntegrityChecks(raw: unknown): Record<string, { status: s
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     if (!allowedKeys.has(key) || !value || typeof value !== "object" || Array.isArray(value)) continue;
     const entry = value as { status?: unknown; note?: unknown };
-    if (entry.status !== "CHECKED" && entry.status !== "CONCERN" && entry.status !== "NOT_APPLICABLE" && entry.status !== "INSUFFICIENT_EVIDENCE") continue;
+    if (entry.status !== "CHECKED" && entry.status !== "CONCERN" && entry.status !== "INSUFFICIENT_EVIDENCE" && entry.status !== "NOT_APPLICABLE") continue;
     const note = (entry.status === "CONCERN" || entry.status === "INSUFFICIENT_EVIDENCE") && typeof entry.note === "string" && entry.note.trim() ? entry.note.trim() : undefined;
     out[key] = note ? { status: entry.status, note } : { status: entry.status };
   }
   return Object.keys(out).length > 0 ? out : null;
 }
 
+// Ordinary submissions and revisions share submission_revisions_size_check.
+// Mentor feedback has a separate upload policy.
 const SUBMISSION_PDF_MAX_BYTES = 10 * 1024 * 1024;
 async function persistFile(file: UploadedPdf) {
   if (file.buffer.length > SUBMISSION_PDF_MAX_BYTES || file.size > SUBMISSION_PDF_MAX_BYTES) {
@@ -235,7 +235,7 @@ async function enrichSubmissionList(rows: SubmissionRow[]) {
     reviewIds.length
       ? prisma.reviewRevisionItem.findMany({
           where: { reviewId: { in: reviewIds }, status: { in: ["OPEN", "REOPENED"] } },
-          select: { id: true, reviewId: true, priority: true, criterionKey: true, requiresAction: true },
+          select: { id: true, reviewId: true, priority: true, criterionKey: true },
         })
       : Promise.resolve([]),
   ]);
@@ -298,7 +298,7 @@ async function enrichSubmissionList(rows: SubmissionRow[]) {
     for (const rev of subReviews) {
       if (revisionReqAssignments.size > 0 && !revisionReqAssignments.has(rev.assignmentId)) continue;
       for (const item of itemsByReview.get(rev.id) ?? []) {
-        if (!revisionItemRequiresAction(item)) openSuggestionCount += 1;
+        if (isSuggestionRevisionItem(item)) openSuggestionCount += 1;
         else openMandatoryRevisionCount += 1;
       }
     }
@@ -539,14 +539,14 @@ async function syncRevisionWithMentorWorkflow(
       },
     });
     try {
-      const row = await tx.notification.create({
+      await tx.notification.create({
         data: {
           userId: mentorId,
           type: "SUBMISSION_REVISED",
-          ...notificationText("submissions.revised", { revision: newRevision.revisionNumber, title: submission.title }),
+          title: `Bản thảo đã được cập nhật (v${newRevision.revisionNumber})`,
+          message: `Sinh viên đã nộp phiên bản mới cho bản thảo "${submission.title}".`,
         },
       });
-      await announceNotification(tx, row);
     } catch {
       // Non-fatal
     }
@@ -574,7 +574,7 @@ export const submissionService = {
     const mentor = input.mentorId ? await resolveUser(input.mentorId) : null;
     const persisted = file ? await persistFile(file) : null;
     let checksumSha256: string | null = persisted?.checksumSha256 ?? null;
-    const stored = persisted?.stored ?? null;
+    let stored = persisted?.stored ?? null;
     try {
       const result = await getPrisma().$transaction(async (tx) => {
         await lockProjectAccounts(tx, [actor.id, ...(mentor ? [mentor.id] : [])], project.id);
@@ -595,6 +595,7 @@ export const submissionService = {
         let snapshotContent = input.contentSnapshot ?? null;
         let snapshotContentType: "PDF" | "MARKDOWN" | "LATEX" = persisted ? "PDF" : "MARKDOWN";
         let resolvedSnapshotId: string | null = null;
+        let anonymousPdfSize: number | undefined;
         let verifiedAttributionCheckId: string | null = null;
         let verifiedIntegrityReportId: string | null = null;
         if (input.manuscriptSnapshotId && typeof tx.manuscriptSnapshot?.findFirst === "function") {
@@ -603,6 +604,20 @@ export const submissionService = {
           if (!mentor) {
             const verified = await assertVerifiedAttributionForPublish(tx, project.id, msSnapshot.workspaceId, msSnapshot.id, authorIds);
             verifiedAttributionCheckId = verified.checkId;
+            if (verified.doubleBlind) {
+              if (file) throw AppError.badRequest("Use the compiled snapshot PDF for anonymous submission.");
+              const compiled = await tx.manuscriptCompilation.findFirst({
+                where: { snapshotId: msSnapshot.id, status: "SUCCESS", pdfData: { not: null } },
+                orderBy: { createdAt: "desc" }, select: { pdfData: true },
+              });
+              if (!compiled?.pdfData) throw AppError.conflict("Compile the anonymous PDF before submitting this version.");
+              const bytes = Buffer.from(compiled.pdfData);
+              stored = await pdfStorageService.savePdf(bytes, "manuscript.pdf");
+              anonymousPdfSize = bytes.length;
+              checksumSha256 = crypto.createHash("sha256").update(bytes).digest("hex");
+              snapshotContent = null;
+              snapshotContentType = "PDF";
+            }
             if (typeof tx.manuscriptIntegrityRecord?.findFirst === "function") {
               const integrityReport = await assertIntegrityForSubmission(
                 { tx, project: liveProject, actorId: actor.id, role: liveProject.ownerId === actor.id ? "OWNER" : "MEMBER" },
@@ -613,12 +628,14 @@ export const submissionService = {
             }
           }
           resolvedSnapshotId = msSnapshot.id;
-          snapshotContentType = "LATEX";
-          const manifest = msSnapshot.manifest as { files?: Array<{ path?: string; text?: string; content?: string }> } | null;
-          const sourceFiles = (manifest?.files ?? []).map(file => ({ path: file.path, text: file.text ?? file.content }));
-          snapshotContent = sourceFiles.filter(file => typeof file.text === "string" && file.text.trim()).map(file => `% File: ${file.path ?? "main.tex"}\n${file.text}`).join("\n\n");
-          if (!snapshotContent) throw AppError.conflict("This manuscript snapshot has no readable source content");
-          checksumSha256 = checksumSha256 ?? msSnapshot.checksum;
+          if (anonymousPdfSize === undefined) {
+            snapshotContentType = "LATEX";
+            const manifest = msSnapshot.manifest as { files?: Array<{ path?: string; text?: string; content?: string }> } | null;
+            const sourceFiles = (manifest?.files ?? []).map(file => ({ path: file.path, text: file.text ?? file.content }));
+            snapshotContent = sourceFiles.filter(file => typeof file.text === "string" && file.text.trim()).map(file => `% File: ${file.path ?? "main.tex"}\n${file.text}`).join("\n\n");
+            if (!snapshotContent) throw AppError.conflict("This manuscript snapshot has no readable source content");
+            checksumSha256 = checksumSha256 ?? msSnapshot.checksum;
+          }
         } else {
           if (!mentor && typeof tx.researchIntegrityCase?.count === "function") {
             const openAttributionDisputes = await tx.researchIntegrityCase.count({
@@ -636,9 +653,9 @@ export const submissionService = {
             checksumSha256 = crypto.createHash("sha256").update(snapshotContent).digest("hex");
           }
         }
-        const revision = await tx.submissionRevision.create({ data: { submissionId: submission.id, revisionNumber: 1, uploadedById: actor.id, storageUri: stored?.uri ?? null, checksumSha256, sizeBytes: file ? file.size : snapshotContent ? Buffer.byteLength(snapshotContent) : 0, originalFileName: file ? file.originalname : resolvedSnapshotId ? `snapshot-${resolvedSnapshotId.slice(0, 8)}.tex` : null, ...(snapshotContent ? { contentSnapshot: snapshotContent } : {}), ...( !file ? { contentType: snapshotContentType } : {}), ...(resolvedSnapshotId ? { manuscriptSnapshotId: resolvedSnapshotId } : {}), ...(verifiedAttributionCheckId ? { attributionCheckId: verifiedAttributionCheckId } : {}), ...(verifiedIntegrityReportId ? { integrityReportId: verifiedIntegrityReportId } : {}), ...(input.message ? { responseToReview: input.message } : {}) } });
+        const revision = await tx.submissionRevision.create({ data: { submissionId: submission.id, revisionNumber: 1, uploadedById: actor.id, storageUri: stored?.uri ?? null, checksumSha256, sizeBytes: anonymousPdfSize ?? (file ? file.size : snapshotContent ? Buffer.byteLength(snapshotContent) : 0), originalFileName: anonymousPdfSize !== undefined ? "manuscript.pdf" : file ? file.originalname : resolvedSnapshotId ? `snapshot-${resolvedSnapshotId.slice(0, 8)}.tex` : null, ...(snapshotContent ? { contentSnapshot: snapshotContent } : {}), ...( !file ? { contentType: snapshotContentType } : {}), ...(resolvedSnapshotId ? { manuscriptSnapshotId: resolvedSnapshotId } : {}), ...(verifiedAttributionCheckId ? { attributionCheckId: verifiedAttributionCheckId } : {}), ...(verifiedIntegrityReportId ? { integrityReportId: verifiedIntegrityReportId } : {}), ...(input.message ? { responseToReview: input.message } : {}) } });
         let updated = await tx.submission.update({ where: { id: submission.id }, data: { currentRevisionId: revision.id } });
-        const review = mentor ? await createAssignedMentorReview(tx, { submissionId: submission.id, reviewerId: mentor.id, senderId: actor.id, revisionId: revision.id, message: input.message, legacyDefaultTemplate: true }) : null;
+        const review = mentor ? await createAssignedMentorReview(tx, { submissionId: submission.id, reviewerId: mentor.id, senderId: actor.id, revisionId: revision.id, message: input.message }) : null;
         if (review) updated = await tx.submission.findUniqueOrThrow({ where: { id: submission.id } });
         return { submission: updated, revision, review };
       });
@@ -812,9 +829,7 @@ export const submissionService = {
     const visibleAssignments = access === "blind" ? assignments.filter((item) => item.reviewerId === actor.id) : assignments;
     const requests = await prisma.reviewRequest.findMany({ where: { submissionId: submission.id, ...(access === "blind" ? { id: { in: visibleAssignments.flatMap((item) => item.reviewRequestId ? [item.reviewRequestId] : []) } } : {}) }, orderBy: { createdAt: "desc" } });
     const users = await prisma.user.findMany({ where: { id: { in: [...new Set([...reviews.map((item) => item.reviewerId), ...visibleAssignments.map((item) => item.reviewerId)])] } }, select: { id: true, legacyMongoId: true, fullName: true, email: true, avatarUrl: true, role: true } });
-    const avatarById = access === "blind"
-      ? new Map<string, string>()
-      : await resolveCanonicalAvatarMap(users, { viewerId: actor.id, authenticatedViewer: true, db: prisma });
+    const avatarById = await resolveCanonicalAvatarMap(users, { viewerId: actor.id, authenticatedViewer: true, db: prisma });
     const userMap = new Map(users.map((item) => [item.id, item.fullName]));
     const versions = await prisma.submissionRevision.findMany({ where: { submissionId: submission.id, ...(allowed ? { id: { in: [...allowed.keys()] } } : {}) }, orderBy: { revisionNumber: "desc" } });
     const reviewIds = reviews.map(review => review.id);
@@ -869,9 +884,6 @@ export const submissionService = {
       reviewMode: review.templateVersionId ? reviewModeByVersionId.get(review.templateVersionId) ?? null : null,
       weightedScore: review.weightedScore,
       overallAssessment: review.overallAssessment,
-      recommendation: review.recommendation,
-      mentorAction: review.mentorAction,
-      feedbackOnly: review.feedbackOnly,
       keyStrengths: review.keyStrengths,
       keyConcerns: review.keyConcerns,
       overallComment: review.overallComment,

@@ -184,7 +184,22 @@ export interface MentorWorkspaceLatestMessage {
   own: boolean;
   createdAt: string;
 }
-export interface MentorAccessWorkspace { viewerId: string; projectId: string; title: string; assignableMembers?: MentorTaskAssignee[]; basics?: MentorProjectBasics; canManage: boolean; readOnly: boolean; page: number; pageSize: number; total: number; hasNext: boolean; policies: { confirmedSupportNeeds?: string[]; mentoringScope?: Pick<import("./project.js").MentorshipInitialAgreement, "agreedSupportAreas" | "sharedSupportAreas" | "sharedNeeds" | "needConfirmations">; policy: MentorAccessPolicy; mentorRole?: string | null; startedAt?: string; mentorInstitution?: string | null; mentorAvatarUrl?: string | null; mentorId: string; mentorName: string; invitationState: "PENDING" | "ACCEPTED" | "REJECTED" | "CANCELLED" | "EXPIRED"; unreadCount?: number; latestMessage?: MentorWorkspaceLatestMessage | null; reviewResources?: MentorReviewResource[]; shares: MentorResourceSummary[] }[] }
+/** Read-only, minimal publication progress summary shown to active mentors (no internal portal URLs, IDs, or reviewer feedback). */
+export interface MentorPublicationStatusItem {
+  id: string;
+  venueName: string;
+  venueType: "JOURNAL" | "CONFERENCE" | "WORKSHOP" | "PREPRINT" | "OTHER";
+  status: import("./research-trust.js").PublicationAttemptStatus;
+  manuscriptTitle?: string | null;
+  correspondingAuthorName?: string | null;
+  submittedAt?: string | null;
+  revisionDeadline?: string | null;
+  acceptedAt?: string | null;
+  publishedAt?: string | null;
+  doi?: string | null;
+  publicationUrl?: string | null;
+}
+export interface MentorAccessWorkspace { viewerId: string; projectId: string; title: string; assignableMembers?: MentorTaskAssignee[]; basics?: MentorProjectBasics; publications?: MentorPublicationStatusItem[]; canManage: boolean; readOnly: boolean; page: number; pageSize: number; total: number; hasNext: boolean; policies: { confirmedSupportNeeds?: string[]; mentoringScope?: Pick<import("./project.js").MentorshipInitialAgreement, "agreedSupportAreas" | "sharedSupportAreas" | "sharedNeeds" | "needConfirmations">; policy: MentorAccessPolicy; mentorRole?: string | null; startedAt?: string; mentorInstitution?: string | null; mentorAvatarUrl?: string | null; mentorId: string; mentorName: string; invitationState: "PENDING" | "ACCEPTED" | "REJECTED" | "CANCELLED" | "EXPIRED"; unreadCount?: number; latestMessage?: MentorWorkspaceLatestMessage | null; reviewResources?: MentorReviewResource[]; shares: MentorResourceSummary[] }[] }
 export interface MentorAccessPage<T> { items: T[]; total: number; page: number; pageSize: number; hasNext: boolean }
 /** Only tasks assigned to the authenticated mentor in this project. */
 export interface MentorAssignedTask {

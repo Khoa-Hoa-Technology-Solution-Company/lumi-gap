@@ -9,7 +9,8 @@ import { extractMentorPdfPages } from "./mentor-pdf-excerpt.js";
 export const artifactDigest = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
 export function reviewDocumentView(revision: Pick<SubmissionRevision, "contentType" | "contentSnapshot" | "manuscriptSnapshotId">, mentorGuidance: boolean) {
-  const pdfOnly = mentorGuidance && revision.contentType === "LATEX";
+  const pdfOnly = (mentorGuidance && revision.contentType === "LATEX") ||
+    (revision.contentType === "PDF" && revision.contentSnapshot === null);
   return {
     contentType: pdfOnly ? "PDF" : revision.contentType,
     contentSnapshot: pdfOnly ? null : revision.contentSnapshot,

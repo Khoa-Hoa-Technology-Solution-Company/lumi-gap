@@ -24,10 +24,10 @@ describe.skipIf(!isolated).sequential("manuscripts in disposable PostgreSQL", ()
     const user = await db.user.create({ data: { fullName: name, email: `writing-${crypto.randomUUID()}@example.org`, emailVerifiedAt: new Date(), onboardingCompletedAt: new Date(), admissionBasis: "INVITATION" } });
     await db.academicProfile.create({ data: { userId: user.id, primaryPosition: lecturer ? "LECTURER" : "RESEARCH_STAFF", academicRole: lecturer ? "LECTURER" : "RESEARCHER", roleVerificationStatus: lecturer ? "VERIFIED" : "SELF_DECLARED", positionStatus: lecturer ? "VERIFIED" : "NOT_SUBMITTED", supportAvailability: { enabled: true }, reviewAvailability: { enabled: true, maximumActiveReviews: 10 } } }); return user.id;
   }
-  async function draft() {
+  async function draft(paper = false) {
     const project = await createProjectFixture({ data: { title: "Collaborative research", ownerId: owner, status: "ACTIVE" } });
     await db.projectMember.create({ data: { projectId: project.id, userId: member } });
-    const manuscript = await writing.create(project.id, owner, { title: "Methods study", documentType: "RESEARCH_PROPOSAL", template: "PROPOSAL", description: "", clientKey: crypto.randomUUID() });
+    const manuscript = await writing.create(project.id, owner, { title: "Methods study", documentType: paper ? "RESEARCH_PAPER" : "RESEARCH_PROPOSAL", template: paper ? "BLANK" : "PROPOSAL", description: "", clientKey: crypto.randomUUID() });
     const detail = await writing.detail(project.id, owner, manuscript.id); return { project: project.id, id: manuscript.id, detail, file: detail.mainFileId! };
   }
   async function update(d: Awaited<ReturnType<typeof draft>>, user: string, edit: (text: Y.Text) => void, fileId = d.file) {
@@ -38,6 +38,70 @@ describe.skipIf(!isolated).sequential("manuscripts in disposable PostgreSQL", ()
   }
   beforeAll(async () => { owner = await actor("Owner"); member = await actor("Member"); outsider = await actor("Outsider"); mentor = await actor("Mentor", true); reviewer = await actor("Reviewer", true); });
   afterEach(() => vi.restoreAllMocks());
+
+  it("locks source writes during authorship review and preserves objections across reopening", async () => {
+    const d = await draft(true);
+    const snapshot = () => writing.snapshot(d.project, owner, d.id, { label: "Review", clientKey: crypto.randomUUID(), minimumSequences: {} });
+    const send = (id: string) => manuscriptAttributionService.saveAttributionCheck(d.project, owner, d.id, id, {
+      proposedAuthors: [owner, member].map((userId, index) => ({
+        userId, order: index + 1, displayName: index ? "Member" : "Owner", corresponding: !index,
+        email: `author${index}@example.invalid`, affiliation: "University", creditRoles: ["METHODOLOGY"],
+      })), acknowledgements: [], omittedContributors: [],
+    });
+    const v1 = await snapshot();
+    const review = await send(v1.id);
+    expect(review.viewerCanReopen).toBe(true);
+    expect((await writing.detail(d.project, member, d.id)).canWrite).toBe(false);
+    expect((await writing.fileContent(d.project, owner, d.id, d.file)).canWrite).toBe(false);
+    for (const user of [owner, member]) {
+      await expect(update(d, user, text => text.insert(0, "blocked"))).rejects.toMatchObject({ statusCode: 409 });
+    }
+    await expect(snapshot()).rejects.toMatchObject({ statusCode: 409 });
+    await expect(writing.snapshot(d.project, member, d.id, { label: "Preview", reuseUnchanged: true, minimumSequences: {}, clientKey: crypto.randomUUID() })).resolves.toMatchObject({ id: v1.id });
+    await expect(manuscriptAttributionService.reopenAttribution(d.project, member, d.id, review.checkId!)).rejects.toMatchObject({ statusCode: 404 });
+    const dispute = await manuscriptAttributionService.decideAttributionCheck(d.project, member, d.id, review.checkId!, {
+      decision: "DISPUTE", note: "My contribution to data collection is missing.",
+    });
+    expect(dispute.status).toBe("DISPUTED");
+    await manuscriptAttributionService.reopenAttribution(d.project, owner, d.id, review.checkId!);
+    await expect(manuscriptAttributionService.decideAttributionCheck(d.project, member, d.id, review.checkId!, { decision: "CONFIRM" })).rejects.toMatchObject({ statusCode: 409 });
+    expect((await writing.detail(d.project, owner, d.id)).canWrite).toBe(true);
+    const history = await manuscriptAttributionService.getAttributionCheck(d.project, owner, d.id, v1.id, review.checkId!);
+    expect(history.isHistoricalDeclaration).toBe(true);
+    expect(history.viewerCanDecide).toBe(false);
+    await update(d, member, text => text.insert(0, "% revision\n"));
+    await expect(send(v1.id)).rejects.toMatchObject({ statusCode: 409 });
+    const v2 = await snapshot();
+    const next = await manuscriptAttributionService.getAttributionCheck(d.project, owner, d.id, v2.id);
+    expect(next.inheritedDraft?.proposedAuthors).toHaveLength(2);
+    expect(next.inheritedDraft?.proposedAuthors.every(author => !author.confirmed)).toBe(true);
+    const round = await send(v2.id);
+    expect(round.status).toBe("DISPUTED");
+    expect(round.decisions.some(item => item.userId === member && item.decision === "DISPUTE")).toBe(true);
+    await expect(manuscriptAttributionService.reopenAttribution(d.project, owner, d.id, review.checkId!)).rejects.toMatchObject({ statusCode: 409 });
+  }, 30000);
+
+  it("requires fresh co-author consent after reopening even with identical content", async () => {
+    const d = await draft(true);
+    const version = await writing.snapshot(d.project, owner, d.id, { label: "Current", clientKey: crypto.randomUUID(), minimumSequences: {} });
+    const send = () => manuscriptAttributionService.saveAttributionCheck(d.project, owner, d.id, version.id, {
+      proposedAuthors: [owner, member].map((userId, index) => ({
+        userId, order: index + 1, displayName: index ? "Member" : "Owner", corresponding: !index,
+        email: `author${index}@example.invalid`, affiliation: "University", creditRoles: ["METHODOLOGY"],
+      })), acknowledgements: [], omittedContributors: [],
+    });
+    const first = await send();
+    const verified = await manuscriptAttributionService.decideAttributionCheck(d.project, member, d.id, first.checkId!, { decision: "CONFIRM" });
+    expect(verified.readyForInternalSubmission).toBe(true);
+    expect((await writing.detail(d.project, owner, d.id)).canWrite).toBe(false);
+    await manuscriptAttributionService.reopenAttribution(d.project, owner, d.id, first.checkId!);
+    await expect(writing.publish(d.project, owner, d.id, version.id, [owner, member])).rejects.toMatchObject({ statusCode: 409 });
+    const next = await send();
+    expect(next.checkId).not.toBe(first.checkId);
+    expect(next.readyForInternalSubmission).toBe(false);
+    expect(next.pendingAuthorIds).toEqual([member]);
+    expect(next.decisions.filter(decision => decision.decision === "CONFIRM").map(decision => decision.userId)).toEqual([owner]);
+  }, 30000);
 
   it("persists manuscript-specific compiler settings with revision checks and revoked access", async () => {
     // Registry lookup only; these persistence tests do not invoke a TeX service.
@@ -394,11 +458,11 @@ describe.skipIf(!isolated).sequential("manuscripts in disposable PostgreSQL", ()
     expect(available.items.map(thread => thread.id)).toEqual([ordinary.id]); expect(available.total).toBe(1);
   });
   it("executes formal request, acceptance and structured review against the sealed source only", async () => {
-    const d = await draft(), v1 = await writing.snapshot(d.project, owner, d.id, { label: "Submission v1", clientKey: crypto.randomUUID(), minimumSequences: {} });
+    const d = await draft(true), v1 = await writing.snapshot(d.project, owner, d.id, { label: "Submission v1", clientKey: crypto.randomUUID(), minimumSequences: {} });
     await manuscriptAttributionService.saveAttributionCheck(d.project, owner, d.id, v1.id, { proposedAuthors: [{ userId: owner, order: 1, displayName: "Research author 1", email: "author-1@example.invalid", affiliation: "Test institution", corresponding: true, creditRoles: ["CONCEPTUALIZATION"] }, { userId: member, order: 2, displayName: "Research author 2", email: "author-2@example.invalid", affiliation: "Test institution", corresponding: false, creditRoles: ["WRITING_REVIEW_EDITING"] }], acknowledgements: [], omittedContributors: [] });
     const checkView = await manuscriptAttributionService.getAttributionCheck(d.project, member, d.id, v1.id);
     await manuscriptAttributionService.decideAttributionCheck(d.project, member, d.id, checkView.checkId!, { decision: "CONFIRM" });
-    await manuscriptAttributionService.decideAttributionCheck(d.project, owner, d.id, checkView.checkId!, { decision: "CONFIRM", note: "Explicit approval of this exact version" });
+    expect(checkView.proposedAuthors.find(author => author.userId === owner)?.confirmed).toBe(true);
     const sealed = await writing.publish(d.project, member, d.id, v1.id, [owner, member]);
     await expect(writing.publish(d.project, member, d.id, v1.id, [member])).rejects.toMatchObject({ statusCode: 409 });
     const template = await reviewTemplateService.create({ name: "Manuscript methods rubric", source: "PERSONAL", reviewMode: "RUBRIC_ASSESSMENT", publish: true, guidelines: [], criteria: [{ key: "method", title: "Method", weight: 1, required: true, levels: [{ label: "Clear", score: 4 }, { label: "Needs revision", score: 1 }] }] }, owner, "USER");
@@ -411,6 +475,9 @@ describe.skipIf(!isolated).sequential("manuscripts in disposable PostgreSQL", ()
     expect(await writing.commentPage(d.project, reviewer, d.id, v1.id)).toEqual({ items: [], nextCursor: null });
     expect((await reviewService.getReview(request.assignment.id, reviewer)).manuscriptSource).toEqual({ projectId: d.project, manuscriptId: d.id, snapshotId: v1.id });
     const view = await writing.viewSnapshot(d.project, reviewer, d.id, v1.id); expect(view.canComment).toBe(false); expect(view.formalRevisionId).toBe(sealed.revisionId);
+    await expect(update(d, member, text => text.insert(0, "% locked"))).rejects.toMatchObject({ statusCode: 409 });
+    await manuscriptAttributionService.reopenAttribution(d.project, owner, d.id, checkView.checkId!);
+    expect((await manuscriptAttributionService.getAttributionCheck(d.project, owner, d.id, v1.id)).sealed).toBe(true);
     await update(d, member, text => text.insert(0, "% live source changed after review started\n"));
     const v2 = await writing.snapshot(d.project, owner, d.id, { label: "Submission v2", clientKey: crypto.randomUUID(), minimumSequences: {} });
     await expect(writing.viewSnapshot(d.project, reviewer, d.id, v2.id)).rejects.toMatchObject({ statusCode: 404 });

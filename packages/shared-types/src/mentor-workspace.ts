@@ -61,6 +61,16 @@ export interface MentorProjectSummary {
   mentorRole?: string; startedAt?: string; sharedCount?: number; completedCount?: number; canChat?: boolean;
 }
 export interface MentorWorkspaceData {
+  /** Personal requests for the current locked round, independent of work queue pagination. */
+  pendingAttributions?: Array<{
+    projectId: string;
+    projectTitle: string;
+    manuscriptId: string;
+    manuscriptTitle: string;
+    snapshotId: string;
+    sourceVersion: number;
+    role: "AUTHOR" | "ACKNOWLEDGED" | "CONTRIBUTOR";
+  }>;
   items: MentorWorkItem[];
   /** Counts share project/search/kind scope, excluding status, item and pagination. */
   facets?: Record<NonNullable<MentorWorkQuery["status"]>, number>;

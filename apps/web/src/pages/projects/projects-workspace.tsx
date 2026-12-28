@@ -11,7 +11,7 @@ import { projectWorkspaceHref, readLastVisitedProject, writeLastVisitedProject }
 import { ProjectsListPage } from "./projects-list";
 import { ProjectSectionNav, projectSections, resolveProjectTab, type ProjectTab } from "@/features/projects/components/project-section-nav";
 import { canLeaveWorkspace } from "@/features/projects/components/workspace-common";
-import { useMentorProjectEntry } from "@/features/projects/hooks/use-mentor-project-entry";
+import { useProjectMentorFallback } from "@/features/projects/hooks/use-mentor-project-entry";
 import { useProjectChatUnread } from "@/features/projects/hooks/use-project-team-chat-unread";
 import { MentorProjectNav } from "@/features/projects/components/mentor-project-workspace";
 import { mentorWorkspaceDestination } from "@/features/projects/utils/mentor-workspace-navigation";
@@ -46,12 +46,7 @@ export function ProjectsWorkspacePage() {
     id && !publicPreview && user?.academicRole === "LECTURER" && !currentProject?.accessRole
       && (currentProjectStatus === 403 || currentProjectStatus === 404 || currentProject?.isPublicSummary),
   );
-  const lecturerMentorEntry = useMentorProjectEntry(id, lecturerNeedsMentorCheck);
-  const lecturerEffectiveMentor = Boolean(
-    lecturerNeedsMentorCheck
-      && !lecturerMentorEntry.error
-      && lecturerMentorEntry.data?.policies.some(p => p.mentorId === lecturerMentorEntry.data.viewerId && p.policy.effective),
-  );
+  const lecturerMentorEntry = useProjectMentorFallback(id, lecturerNeedsMentorCheck);
   const activeTab = resolveProjectTab(params.get("tab"));
   const activeSectionLabel = t(projectSections.find(section => section.key === activeTab)?.label ?? "Overview");
 
@@ -84,7 +79,7 @@ export function ProjectsWorkspacePage() {
     if (currentProjectLoading || (lecturerNeedsMentorCheck && lecturerMentorEntry.isLoading)) {
       return <div className="project-workspace flex min-h-screen items-center justify-center"><PageLoading /></div>;
     }
-    if (lecturerEffectiveMentor) {
+    if (lecturerNeedsMentorCheck && lecturerMentorEntry.data) {
       return <Navigate to={mentorWorkspaceDestination(`${location.pathname}${location.search}${location.hash}`)} replace />;
     }
   }
@@ -184,8 +179,7 @@ function WorkspaceSidebar({
   // still contain an older row while its background refresh is in progress.
   const status = (projectError as { response?: { status?: number } } | null)?.response?.status;
   const unavailable = status === 403 || status === 404;
-  const mentorEntry = useMentorProjectEntry(id, Boolean(id && (unavailable || currentProject?.isPublicSummary)));
-  const mentor = !mentorEntry.error && mentorEntry.data?.policies.some(p => p.mentorId === mentorEntry.data.viewerId && p.policy.effective) ? mentorEntry.data : undefined;
+  const { data: mentor } = useProjectMentorFallback(id, Boolean(id && (unavailable || currentProject?.isPublicSummary)));
   const project = unavailable ? undefined : currentProject ? (currentProject.accessRole ? currentProject : undefined) : projects?.find(item => item._id === id);
   const { totalUnreadCount: chatUnreadCount } = useProjectChatUnread(id, Boolean(id && project));
   const loading = !!id && !unavailable && !project && (projectsLoading || projectLoading);

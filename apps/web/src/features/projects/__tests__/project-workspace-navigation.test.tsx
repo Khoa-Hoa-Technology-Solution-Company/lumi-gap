@@ -15,7 +15,7 @@ import {
 vi.mock("../hooks/use-mentored-projects", () => ({ useMentoredProjects: () => ({ data: [], isLoading: false, isError: false }) }));
 
 const mocks = vi.hoisted(() => ({ projects: vi.fn(), project: vi.fn(), mentorEntry: vi.fn(), invitations: vi.fn(), respond: vi.fn(), user: { id: "me", systemRole: "USER", emailVerifiedAt: "2026-01-01" } as { id: string; systemRole: string; emailVerifiedAt: string; academicRole?: string } | null }));
-vi.mock("../hooks/use-mentor-project-entry", () => ({ useMentorProjectEntry: mocks.mentorEntry }));
+vi.mock("../hooks/use-mentor-project-entry", () => ({ useProjectMentorFallback: mocks.mentorEntry }));
 vi.mock("../hooks/use-project-team-chat-unread", () => ({ useProjectChatUnread: () => ({ teamUnreadCount: 0, mentorUnreadCount: 0, totalUnreadCount: 0, hasTeamUnread: false, hasMentorUnread: false, hasUnread: false, isLoading: false }) }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "en", t: (key: string, values?: Record<string, string | number>) => key.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values?.[name] ?? "")) }) }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (selector: (state: { user: typeof mocks.user }) => unknown) => selector({ user: mocks.user }) }));

@@ -2,10 +2,13 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { publicationStatusTransitions, type Conference, type PublicationAttemptItem, type PublicationAttemptStatus } from "@trend/shared-types";
-import { Plus } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { UserAvatar, getAvatarToneClass } from "@/components/ui/user-avatar";
+import { cn } from "@/utils/cn";
 import { useI18n } from "@/i18n";
+import { formatSnapshotLabel } from "@/features/manuscripts/manuscript-version-history";
 import { researchOutcomesApi, type AttemptDetails } from "../api/research-outcomes.api";
 import { useWorkspaceResource } from "../hooks/use-workspace";
 import { PublicationTarget } from "./publication-target";
@@ -26,8 +29,8 @@ const verification = {
   EXTERNAL_METADATA: ["Khớp metadata Crossref", "Crossref metadata matched"], VERIFIED: ["Đã xác minh", "Verified"],
 };
 const preprintStates = new Set<PublicationAttemptStatus>(["NOT_SUBMITTED", "SUBMITTED", "PUBLISHED", "WITHDRAWN"]);
-const label = "block space-y-1 text-sm font-medium";
-const select = "project-form-select w-full font-normal";
+const label = "block space-y-1.5 text-sm font-medium text-foreground";
+const select = "project-form-select h-9 w-full font-normal";
 const inputDate = (value?: string | null) => value && /^\d{4}-\d\d-\d\d/.test(value) ? value.slice(0, 10) : "";
 const today = () => {
   const now = new Date();
@@ -101,82 +104,277 @@ function PublicationEditor({ projectId, item, conference, isOwner, close, saved 
     },
     onSuccess: saved,
   });
+  const formatSnap = (rawLabel: string) => formatSnapshotLabel(rawLabel, language).displayTitle;
+  const missingCreateManuscript = !item && !manuscriptId;
+  const missingVenueName = !item && venueName.trim().length < 2;
+  const missingResubmitSnapshot = needsNewSnapshot && (!snapshotId || snapshotId === item?.snapshotId);
+  const saveBlockedHint = missingCreateManuscript
+    ? tr("Chọn bản thảo đã nộp để lưu.", "Choose a submitted manuscript to save.")
+    : missingVenueName
+      ? tr("Nhập tên nơi nộp (tối thiểu 2 ký tự).", "Enter a venue name (at least 2 characters).")
+      : missingResubmitSnapshot
+        ? tr("Chọn một phiên bản bản thảo mới hơn cho lần nộp lại.", "Choose a newer manuscript snapshot for resubmission.")
+        : "";
+  const toggleEvidence = (versionId: string) => {
+    setEvidence(prev => (prev.includes(versionId) ? prev.filter(id => id !== versionId) : [...prev, versionId]));
+    setDirty(true);
+  };
   function submit(event: FormEvent) { event.preventDefault(); if (!mutation.isPending) mutation.mutate(); }
 
   return <form className="space-y-4 rounded-lg border border-border bg-card p-4 sm:p-5" onChange={() => setDirty(true)} onSubmit={submit}>
-    <h3 className="font-semibold">{item ? tr("Cập nhật lần nộp", "Update submission") + " · " + item.venueName : tr("Ghi nhận lần nộp bài", "Record a submission")}</h3>
+    <div className="space-y-0.5">
+      <h3 className="text-base font-semibold text-foreground">{item ? tr("Cập nhật lần nộp", "Update submission") + " · " + item.venueName : tr("Ghi nhận lần nộp bài", "Record a submission")}</h3>
+      {!item && (
+        <p className="text-xs text-muted-foreground">
+          {tr("Điền các mục có dấu * để lưu tiến độ nộp bài của nhóm. Các thông tin còn lại là tùy chọn.", "Complete required (*) fields to record this submission. All other details are optional.")}
+        </p>
+      )}
+    </div>
+
     <div className="grid gap-3 sm:grid-cols-2">
       {!item && <>
-        <label className={label}><span>{tr("Bản thảo đã nộp", "Submitted manuscript")}</span><select required className={select} value={manuscriptId} onChange={event => { setManuscript(event.target.value); setSnapshot(""); }}>
-          <option value="">{referenceData ? tr("Chọn bản thảo", "Choose a manuscript") : tr("Đang tải bản thảo…", "Loading manuscripts…")}</option>
-          {referenceData?.manuscripts.map(manuscript => <option key={manuscript.id} value={manuscript.id}>{manuscript.name}</option>)}
-        </select></label>
-        <label className={label}><span>{tr("Loại nơi nộp", "Venue type")}</span><select className={select} value={venueType} onChange={event => {
-          const value = event.target.value as keyof typeof venues;
-          setVenueType(value);
-          if (value === "PREPRINT" && !preprintStates.has(status)) setStatus("SUBMITTED");
-        }}>
-          {Object.entries(venues).map(([key, pair]) => <option key={key} value={key}>{pair[ix]}</option>)}
-        </select></label>
-        <label className={label}><span>{tr("Tên nơi nộp", "Venue name")}</span><Input value={venueName} onChange={event => setVenueName(event.target.value)} required minLength={2} maxLength={300} /></label>
-        <label className={label}><span>{tr("Ngày nộp", "Submission date")}</span><Input required type="date" value={submittedAt} onChange={event => setSubmitted(event.target.value)} /></label>
+        <label className={label}>
+          <span>{tr("Bản thảo đã nộp", "Submitted manuscript")}<span className="ml-0.5 text-destructive" aria-hidden="true">*</span></span>
+          <select
+            required
+            className={select}
+            value={manuscriptId}
+            onChange={event => {
+              const nextMs = event.target.value;
+              setManuscript(nextMs);
+              const latestSnap = referenceData?.snapshots.find(s => s.workspaceId === nextMs);
+              setSnapshot(latestSnap?.id ?? "");
+            }}
+          >
+            <option value="">{referenceData ? tr("Chọn bản thảo", "Choose a manuscript") : tr("Đang tải bản thảo…", "Loading manuscripts…")}</option>
+            {referenceData?.manuscripts.map(manuscript => <option key={manuscript.id} value={manuscript.id}>{manuscript.name}</option>)}
+          </select>
+        </label>
+        <label className={label}>
+          <span>{tr("Phiên bản đã nộp", "Submitted snapshot")}{needsNewSnapshot ? <span className="ml-0.5 text-destructive" aria-hidden="true">*</span> : <span className="ml-1 text-xs font-normal text-muted-foreground">{tr("(tùy chọn)", "(optional)")}</span>}</span>
+          <select
+            required={needsNewSnapshot}
+            disabled={!manuscriptId}
+            className={select}
+            value={snapshotId}
+            onChange={event => setSnapshot(event.target.value)}
+          >
+            <option value="">{manuscriptId ? tr("Mặc định / Chọn phiên bản", "Default / Choose a snapshot") : tr("Chọn bản thảo trước", "Choose a manuscript first")}</option>
+            {snapshots.map((snapshot, idx) => (
+              <option key={snapshot.id} value={snapshot.id}>
+                {idx === 0 ? `${formatSnap(snapshot.label)} (${tr("Mới nhất", "Latest")})` : formatSnap(snapshot.label)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={label}>
+          <span>{tr("Loại nơi nộp", "Venue type")}<span className="ml-0.5 text-destructive" aria-hidden="true">*</span></span>
+          <select className={select} value={venueType} onChange={event => {
+            const value = event.target.value as keyof typeof venues;
+            setVenueType(value);
+            if (value === "PREPRINT" && !preprintStates.has(status)) setStatus("SUBMITTED");
+          }}>
+            {Object.entries(venues).map(([key, pair]) => <option key={key} value={key}>{pair[ix]}</option>)}
+          </select>
+        </label>
+        <label className={label}>
+          <span>{tr("Tên nơi nộp", "Venue name")}<span className="ml-0.5 text-destructive" aria-hidden="true">*</span></span>
+          <Input
+            value={venueName}
+            placeholder={tr("VD: ACM SIGIR 2026, IEEE Access…", "e.g., ACM SIGIR 2026, IEEE Access…")}
+            onChange={event => setVenueName(event.target.value)}
+            required
+            minLength={2}
+            maxLength={300}
+          />
+        </label>
+        <label className={label}>
+          <span>{tr("Ngày nộp", "Submission date")}<span className="ml-0.5 text-destructive" aria-hidden="true">*</span></span>
+          <Input required type="date" value={submittedAt} onChange={event => setSubmitted(event.target.value)} />
+        </label>
       </>}
-      {manuscriptId && <label className={label}><span>{tr("Phiên bản đã nộp", "Submitted snapshot")}</span><select required={needsNewSnapshot} className={select} value={snapshotId} onChange={event => setSnapshot(event.target.value)}>
-        <option value="">{tr("Chọn phiên bản", "Choose a snapshot")}</option>
-        {snapshots.map(snapshot => <option key={snapshot.id} value={snapshot.id} disabled={needsNewSnapshot && item?.snapshotId === snapshot.id}>{snapshot.label}</option>)}
-      </select></label>}
-      <label className={label}><span>{tr("Trạng thái", "Status")}</span><select className={select} value={status} onChange={event => setStatus(event.target.value as PublicationAttemptStatus)}>
-        {statusChoices.map(value => <option key={value} value={value}>
-          {venueType === "PREPRINT" && value === "PUBLISHED" ? tr("Đã đăng preprint", "Preprint posted") : statuses[value][ix]}
-        </option>)}
-      </select></label>
-      <label className={label}><span>{tr("Mã bài nộp", "External submission ID")}</span><Input value={externalId} maxLength={160} onChange={event => setExternalId(event.target.value)} /></label>
-      {isOwner && <label className={label}><span>{tr("Tác giả liên hệ / người phụ trách", "Corresponding author / publication delegate")}</span><select className={select} value={author} onChange={event => setAuthor(event.target.value)}>
-        <option value="">{tr("Chưa chỉ định", "Unassigned")}</option>
-        {referenceData?.members.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
-      </select></label>}
-      <label className={label}><span>{tr("Cổng nộp bài", "Submission portal")}</span><Input type="url" value={portal} onChange={event => setPortal(event.target.value)} /></label>
+      {item && manuscriptId && (
+        <label className={label}>
+          <span>{tr("Phiên bản đã nộp", "Submitted snapshot")}{needsNewSnapshot ? <span className="ml-0.5 text-destructive" aria-hidden="true">*</span> : null}</span>
+          <select required={needsNewSnapshot} className={select} value={snapshotId} onChange={event => setSnapshot(event.target.value)}>
+            <option value="">{tr("Chọn phiên bản", "Choose a snapshot")}</option>
+            {snapshots.map((snapshot, idx) => (
+              <option key={snapshot.id} value={snapshot.id} disabled={needsNewSnapshot && item?.snapshotId === snapshot.id}>
+                {idx === 0 ? `${formatSnap(snapshot.label)} (${tr("Mới nhất", "Latest")})` : formatSnap(snapshot.label)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label className={label}>
+        <span>{tr("Trạng thái", "Status")}<span className="ml-0.5 text-destructive" aria-hidden="true">*</span></span>
+        <select className={select} value={status} onChange={event => setStatus(event.target.value as PublicationAttemptStatus)}>
+          {statusChoices.map(value => <option key={value} value={value}>
+            {venueType === "PREPRINT" && value === "PUBLISHED" ? tr("Đã đăng preprint", "Preprint posted") : statuses[value][ix]}
+          </option>)}
+        </select>
+      </label>
       {item && <label className={label}><span>{tr("Ngày thay đổi trạng thái", "Status change date")}</span><Input type="date" value={occurredAt} onChange={event => setOccurredAt(event.target.value)} /></label>}
     </div>
-    {status === "REVISION_REQUESTED" && <div className="grid gap-3 border-t pt-3">
+
+    {status === "REVISION_REQUESTED" && <div className="grid gap-3 border-t border-border/70 pt-3">
       <label className={label}><span>{tr("Hạn chỉnh sửa", "Revision deadline")}</span><Input type="date" value={deadline} onChange={event => setDeadline(event.target.value)} /></label>
       <label className={label}><span>{tr("Phản hồi từ nơi nộp", "Venue feedback")}</span><textarea className="project-form-textarea" value={feedback} maxLength={5000} onChange={event => setFeedback(event.target.value)} /></label>
     </div>}
-    {status === "ACCEPTED" && <label className={label}><span>{tr("Ngày chấp nhận", "Acceptance date")}</span><Input type="date" required value={acceptedAt} onChange={event => setAcceptedAt(event.target.value)} /></label>}
-    {status === "PUBLISHED" && <fieldset className="grid gap-3 border-t pt-3 sm:grid-cols-2">
+    {status === "ACCEPTED" && <label className={label}><span>{tr("Ngày chấp nhận", "Acceptance date")}<span className="ml-0.5 text-destructive" aria-hidden="true">*</span></span><Input type="date" required value={acceptedAt} onChange={event => setAcceptedAt(event.target.value)} /></label>}
+    {status === "PUBLISHED" && <fieldset className="grid gap-3 border-t border-border/70 pt-3 sm:grid-cols-2">
       <legend className="pr-2 text-sm font-semibold">{tr("Thông tin đã công bố", "Published details")}</legend>
-      <label className={label}><span>DOI</span><Input value={doi} maxLength={200} onChange={event => setDoi(event.target.value)} /></label>
+      <label className={label}><span>DOI</span><Input value={doi} placeholder="10.1145/..." maxLength={200} onChange={event => setDoi(event.target.value)} /></label>
       <div className="self-end">
         <Button type="button" variant="outline" disabled={!doi.trim() || lookup.isPending} onClick={() => lookup.mutate()}>{tr("Tra metadata Crossref", "Look up Crossref metadata")}</Button>
       </div>
       {lookup.isError && <div className="sm:col-span-2"><WorkspaceError error={lookup.error} /></div>}
       {lookedUpDoi && <p role="status" className="text-xs text-muted-foreground sm:col-span-2">{tr("Đã lấy metadata. Hãy đối chiếu loại tài liệu, tiêu đề, tác giả và nơi công bố trước khi lưu.", "Metadata retrieved. Check the document type, title, authors, and venue before saving.")}</p>}
-      <label className={label}><span>{tr("Đường dẫn công bố", "Publication URL")}</span><Input type="url" required={!doi.trim()} value={publicationUrl} onChange={event => setPublicationUrl(event.target.value)} /></label>
-      <label className={label}><span>{tr("Ngày công bố", "Publication date")}</span><Input required type="date" value={publishedAt} onChange={event => setPublished(event.target.value)} /></label>
-      <label className={label + " sm:col-span-2"}><span>{tr("Tiêu đề chính thức", "Published title")}</span><Input required maxLength={400} value={publishedTitle} onChange={event => setPublishedTitle(event.target.value)} /></label>
-      <label className={label + " sm:col-span-2"}><span>{tr("Tác giả chính thức, mỗi người một dòng", "Published authors, one per line")}</span><textarea className="project-form-textarea" required value={authors} onChange={event => setAuthors(event.target.value)} /></label>
+      <label className={label}><span>{tr("Đường dẫn công bố", "Publication URL")}</span><Input type="url" required={!doi.trim()} placeholder="https://..." value={publicationUrl} onChange={event => setPublicationUrl(event.target.value)} /></label>
+      <label className={label}><span>{tr("Ngày công bố", "Publication date")}<span className="ml-0.5 text-destructive" aria-hidden="true">*</span></span><Input required type="date" value={publishedAt} onChange={event => setPublished(event.target.value)} /></label>
+      <label className={label + " sm:col-span-2"}><span>{tr("Tiêu đề chính thức", "Published title")}<span className="ml-0.5 text-destructive" aria-hidden="true">*</span></span><Input required maxLength={400} value={publishedTitle} onChange={event => setPublishedTitle(event.target.value)} /></label>
+      <label className={label + " sm:col-span-2"}><span>{tr("Tác giả chính thức, mỗi người một dòng", "Published authors, one per line")}<span className="ml-0.5 text-destructive" aria-hidden="true">*</span></span><textarea className="project-form-textarea" required value={authors} onChange={event => setAuthors(event.target.value)} /></label>
     </fieldset>}
-    {referenceData?.outputVersions.length ? <details className="border-t pt-3">
-      <summary className="cursor-pointer text-sm font-medium">{tr("Minh chứng và sản phẩm liên quan", "Evidence and related outputs")}</summary>
-      <label className={label + " mt-2"}><span>{tr("Phiên bản sản phẩm làm minh chứng", "Output versions used as evidence")}</span><select multiple className={select + " min-h-24"} value={evidence}
-        onChange={event => setEvidence([...event.target.selectedOptions].map(option => option.value))}>
-        {referenceData.outputVersions.map(option => <option key={option.id} value={option.id}>{option.title} · {option.versionLabel}</option>)}
-      </select></label>
-    </details> : null}
-    {item && <div className="space-y-2">
+
+    <div className="space-y-3 border-t border-border/70 pt-3">
+      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        {tr("Thông tin theo dõi bổ sung (tùy chọn)", "Optional tracking details")}
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className={label}>
+          <span>{tr("Mã bài nộp", "External submission ID")} <span className="text-xs font-normal text-muted-foreground">{tr("(tùy chọn)", "(optional)")}</span></span>
+          <Input value={externalId} placeholder={tr("VD: SIGIR-2026-0142", "e.g., SIGIR-2026-0142")} maxLength={160} onChange={event => setExternalId(event.target.value)} />
+        </label>
+        <label className={label}>
+          <span>{tr("Cổng nộp bài", "Submission portal")} <span className="text-xs font-normal text-muted-foreground">{tr("(tùy chọn)", "(optional)")}</span></span>
+          <Input type="url" placeholder="https://openreview.net/…" value={portal} onChange={event => setPortal(event.target.value)} />
+        </label>
+        {isOwner && (
+          <div className="space-y-2 sm:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-medium text-foreground">
+                {tr("Tác giả liên hệ / người phụ trách", "Corresponding author / publication delegate")}{" "}
+                <span className="text-xs font-normal text-muted-foreground">{tr("(tùy chọn)", "(optional)")}</span>
+              </span>
+              {author && (
+                <button
+                  type="button"
+                  className="text-xs text-muted-foreground hover:text-foreground"
+                  onClick={() => { setAuthor(""); setDirty(true); }}
+                >
+                  {tr("Bỏ chọn", "Clear")}
+                </button>
+              )}
+            </div>
+            <div
+              className="flex flex-wrap gap-2"
+              role="radiogroup"
+              aria-label={tr("Tác giả liên hệ / người phụ trách", "Corresponding author / publication delegate")}
+            >
+              {(referenceData?.members ?? []).map(person => {
+                const selected = author === person.id;
+                const hasDuplicateName =
+                  (referenceData?.members ?? []).filter(m => m.name.trim().toLowerCase() === person.name.trim().toLowerCase()).length > 1;
+                return (
+                  <button
+                    key={person.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => {
+                      setAuthor(selected ? "" : person.id);
+                      setDirty(true);
+                    }}
+                    className={cn(
+                      "inline-flex max-w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left transition-colors",
+                      selected
+                        ? "border-primary bg-primary/10 text-foreground"
+                        : "border-border bg-background text-foreground hover:bg-muted/60",
+                    )}
+                  >
+                    <UserAvatar
+                      src={person.avatarUrl}
+                      name={person.name}
+                      className={cn(
+                        "h-6 w-6 shrink-0 text-[10px]",
+                        !person.avatarUrl && getAvatarToneClass(person.id),
+                      )}
+                    />
+                    <span className="min-w-0">
+                      <span className="block truncate text-xs font-medium leading-tight">{person.name}</span>
+                      {(person.email && (hasDuplicateName || selected)) && (
+                        <span className="block truncate text-[11px] leading-tight text-muted-foreground">{person.email}</span>
+                      )}
+                    </span>
+                    {selected && <Check className="ml-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {referenceData?.outputVersions.length ? (
+        <div className="space-y-2 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-medium text-foreground">
+              {tr("Minh chứng và sản phẩm liên quan", "Related outputs & evidence")}{" "}
+              <span className="text-xs font-normal text-muted-foreground">{tr("(tùy chọn)", "(optional)")}</span>
+            </span>
+            {evidence.length > 0 && (
+              <button
+                type="button"
+                className="text-xs text-muted-foreground hover:text-foreground"
+                onClick={() => { setEvidence([]); setDirty(true); }}
+              >
+                {tr(`Bỏ chọn (${evidence.length})`, `Clear (${evidence.length})`)}
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={tr("Phiên bản sản phẩm làm minh chứng", "Output versions used as evidence")}>
+            {referenceData.outputVersions.map(option => {
+              const active = evidence.includes(option.id);
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => toggleEvidence(option.id)}
+                  className={
+                    "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors " +
+                    (active
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border bg-background text-foreground hover:bg-muted/60")
+                  }
+                >
+                  {active && <Check className="h-3 w-3 shrink-0" aria-hidden="true" />}
+                  <span className="max-w-[16rem] truncate">{option.title} · {option.versionLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+    </div>
+
+    {item && <div className="space-y-2 border-t border-border/70 pt-3">
       {isOwner && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={correction} onChange={event => {
         setCorrection(event.target.checked);
         if (!event.target.checked) setStatus(item.status);
       }} />{tr("Sửa thông tin lịch sử", "Correct historical information")}</label>}
-      <label className={label}><span>{correction ? tr("Lý do sửa", "Correction reason") : tr("Ghi chú", "Note")}</span>
+      <label className={label}><span>{correction ? tr("Lý do sửa", "Correction reason") : tr("Ghi chú", "Note")}{correction ? <span className="ml-0.5 text-destructive" aria-hidden="true">*</span> : null}</span>
         <textarea className="project-form-textarea" value={note} onChange={event => setNote(event.target.value)} required={correction} minLength={correction ? 5 : undefined} maxLength={2000} />
       </label>
     </div>}
     {references.isError && <WorkspaceError error={references.error} retry={() => void references.refetch()} />}
     {mutation.isError && <WorkspaceError error={mutation.error} />}
-    <div className="flex flex-wrap justify-end gap-2">
-      <Button type="button" variant="ghost" onClick={close} disabled={mutation.isPending}>{tr("Hủy", "Cancel")}</Button>
-      <Button type="submit" disabled={mutation.isPending || (!item && !manuscriptId) || (needsNewSnapshot && (!snapshotId || snapshotId === item?.snapshotId))}>{mutation.isPending ? tr("Đang lưu…", "Saving…") : tr("Lưu lần nộp", "Save submission")}</Button>
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
+      <span className="text-xs text-muted-foreground">{saveBlockedHint}</span>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={close} disabled={mutation.isPending}>{tr("Hủy", "Cancel")}</Button>
+        <Button type="submit" disabled={mutation.isPending || missingCreateManuscript || missingVenueName || missingResubmitSnapshot}>{mutation.isPending ? tr("Đang lưu…", "Saving…") : tr("Lưu lần nộp", "Save submission")}</Button>
+      </div>
     </div>
   </form>;
 }

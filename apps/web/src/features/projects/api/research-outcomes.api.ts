@@ -25,7 +25,7 @@ export type OutputInput = SourceInput & {
 export type VersionInput = SourceInput & { changeNote?: string; expectedVersion: number };
 type LabeledReference = { id: string; title: string };
 export interface OutcomeReferences {
-  members: { id: string; name: string }[];
+  members: { id: string; name: string; avatarUrl?: string | null; email?: string | null }[];
   manuscripts: { id: string; name: string }[];
   snapshots: { id: string; workspaceId: string; label: string }[];
   reports: { id: string; title: string | null; topic: string | null }[];

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  acknowledgementMentionsPerson,
   applyAttributionToLatexSource,
   inspectSnapshotLatexAttribution,
   reconcileManuscriptSnapshotAuthors,
@@ -17,6 +18,85 @@ Hello world.
 `;
 
 describe("manuscript-author-reconciliation", () => {
+  it("matches visible names in acknowledgments, never contact addresses, fragments or other sections", () => {
+    const inspect = (body: string) => inspectSnapshotLatexAttribution({
+      files: [{ path: "main.tex", text: "\\author{Mai An}\n\\section*{Acknowledgments}\n" + body
+        + "\n\\section{References}\nNguyễn Đình Thanh" }],
+    });
+    const hidden = inspect(String.raw`We thank Nguyễn Đình An and Lê Văn Thanh.
+      \href{mailto:nguyen.dinh.thanh@example.org}{Minh An}. % Nguyễn Đình Thanh`);
+    expect(acknowledgementMentionsPerson(hidden.acknowledgementsText, "Nguyễn Đình Thanh")).toBe(false);
+    expect(acknowledgementMentionsPerson(hidden.acknowledgementsText, "Minh An")).toBe(true);
+    const visible = inspect(String.raw`We thank {\fontsize{40}{48}\selectfont\bfseries Nguyễn Đình Thanh}.`);
+    expect(acknowledgementMentionsPerson(visible.acknowledgementsText, "Nguyen Dinh Thanh")).toBe(true);
+    expect(visible.authors).toEqual(["Mai An"]);
+  });
+
+  it("checks initials, publication names, missing authors and order even with styled multiline bylines", () => {
+    const proposedAuthors = [
+      { userId: "u1", order: 1, displayName: "Nguyễn Đình Thanh", name: "Tên Tài Khoản" },
+      { userId: "u2", order: 2, displayName: "Lê Minh Khoa" },
+    ] as never[];
+    const check = (byline: string) => reconcileManuscriptSnapshotAuthors({
+      manifest: { files: [{ path: "main.tex", text: "\\author{" + byline + "\\\\ FPT University}" }] },
+      proposedAuthors,
+    });
+    expect(check("\\textcolor{blue}{Nguyễn D. Thanh}\\\\ Lê Minh Khoa").status).toBe("MATCHED");
+    expect(check("Nguyễn X. Thanh\\\\ Lê Minh Khoa").status).toBe("MISMATCH");
+    expect(check("Tên Tài Khoản\\\\ Lê Minh Khoa").status).toBe("MISMATCH");
+    expect(check("Lê Minh Khoa\\\\ Nguyễn Đình Thanh").status).toBe("MISMATCH");
+    expect(check("Nguyễn Đình Thanh").missingDeclaredAuthors).toEqual(["Lê Minh Khoa"]);
+    expect(check("Nguyễn Đình Thanh\\\\ Lê Minh Khoa\\\\ 王明").unlistedManuscriptAuthors).toEqual(["王明"]);
+  });
+
+  it("ignores the size and baseline of a styled author while preserving contact details", () => {
+    const text = String.raw`\title{aaaa}
+\author{
+    {\fontsize{40}{48}\selectfont\bfseries Nguyễn Đình Thanh}
+    \thanks{Corresponding author: \texttt{thanh.it@example.edu}}\\[10pt]
+    {\normalsize\textit{FPT University}}
+}
+\date{}`;
+    const manifest = { files: [{ path: "main.tex", text }] };
+    expect(inspectSnapshotLatexAttribution(manifest)).toMatchObject({
+      authors: ["Nguyễn Đình Thanh"],
+      authorEntries: [{ name: "Nguyễn Đình Thanh", email: "thanh.it@example.edu", corresponding: true, affiliation: "FPT University" }],
+    });
+    const reconcile = (displayName: string) => reconcileManuscriptSnapshotAuthors({
+      manifest, proposedAuthors: [{ userId: "u1", order: 1, displayName, creditRoles: [], confirmed: true } as never],
+    });
+    expect(reconcile("Nguyễn Đình Thanh").status).toBe("MATCHED");
+    expect(reconcile("Nguyễn Đình An").status).toBe("MISMATCH");
+  });
+
+  it("inspects included sources in order without counting an unused copy of the byline", () => {
+    const manifest = { mainFileId: "m", files: [
+      { path: "old.tex", text: "\\author{Old Name}" },
+      { path: "authors.tex", text: "\\author{Anh Tran}" },
+      { path: "thanks.tex", text: "Thanks to Minh." },
+      { id: "m", path: "paper.tex", text: "\\input{authors}\n\\section*{Acknowledgments}\n\\input{thanks}\n\\bibliography{refs}" },
+    ] };
+    expect(inspectSnapshotLatexAttribution(manifest)).toMatchObject({ authors: ["Anh Tran"], acknowledgementsText: "Thanks to Minh." });
+  });
+  it("does not let anonymous mode bypass a conflicting named byline or order", () => {
+    const check = (names: string) => reconcileManuscriptSnapshotAuthors({
+      manifest: { files: [{ path: "main.tex", text: sampleTemplate.replace("\\author{}", "\\author{" + names + "}") }] },
+      doubleBlindPolicy: true,
+      proposedAuthors: ["Anh Tran", "Mai Nguyen"].map((displayName, i) => ({ userId: String(i), displayName, order: i + 1, creditRoles: [], confirmed: true } as never)),
+    });
+    expect(check("Anonymous Authors").status).toBe("DOUBLE_BLIND_CONFIRMED");
+    expect(check("Anh Tran \\and Mai Nguyen").status).toBe("DOUBLE_BLIND_CONFIRMED");
+    expect(check("Anh Tran").status).toBe("MISMATCH");
+    expect(check("Mai Nguyen \\and Anh Tran").status).toBe("MISMATCH");
+  });
+
+  it("recognizes anonymous class options and ACM acks without treating ordinary prose as policy", () => {
+    const inspect = (text: string) => inspectSnapshotLatexAttribution({ files: [{ path: "main.tex", text }] });
+    expect(inspect("\\documentclass[review,anonymous]{acmart}\n\\author{A Tran}\n\\begin{acks}We thank Ana\\end{acks}")).toMatchObject({
+      doubleBlind: true, acknowledgementsText: "We thank Ana",
+    });
+    expect(inspect("\\documentclass[anonymous=false]{acmart}\n\\author{John Blind}\nWe study double-blind review.").doubleBlind).toBe(false);
+  });
   it("flags an empty \\author{} macro as MISMATCH when authors are declared", () => {
     const res = reconcileManuscriptSnapshotAuthors({
       manifest: { files: [{ path: "main.tex", text: sampleTemplate }] },
