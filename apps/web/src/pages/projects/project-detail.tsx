@@ -26,6 +26,7 @@ import { projectAccessDenied, useProjectMentorFallback } from "@/features/projec
 import { MentorProjectWorkspace } from "@/features/projects/components/mentor-project-workspace";
 import { mentorWorkspaceDestination } from "@/features/projects/utils/mentor-workspace-navigation";
 import { PublicProjectView } from "@/features/projects/components/public-project-view";
+import { publicPortfolioPath } from "@/features/projects/utils/project-workspace-navigation";
 import { useProjectWorkspaceShell } from "./projects-workspace";
 
 type ContentLayoutVariant = "fluid" | "wide" | "contained";
@@ -55,7 +56,7 @@ const AnalysisSetDiscovery = lazy(() => import("@/features/projects/components/a
 const GapDetailDrawer = lazy(() => import("@/features/gaps/components/gap-detail-drawer").then(m => ({ default: m.GapDetailDrawer })));
 const ProjectGapDiscovery = lazy(() => import("@/features/projects/components/project-gap-discovery").then(m => ({ default: m.ProjectGapDiscovery })));
 const ProjectResearchWorkspace = lazy(() => import("@/features/projects/components/project-research-workspace").then(m => ({ default: m.ProjectResearchWorkspace })));
-const ProjectGapResults = lazy(() => import("@/features/projects/components/project-gap-results").then(m => ({ default: m.ProjectGapResults })));
+const ProjectGapList = lazy(() => import("@/features/projects/components/project-gap-results").then(m => ({ default: m.ProjectGapList })));
 const ProjectDiscussionPanel = lazy(() => import("@/features/projects/components/project-discussion-panel").then(m => ({ default: m.ProjectDiscussionPanel })));
 const ProjectLiteratureWorkspace = lazy(() => import("@/features/projects/components/project-literature-workspace").then(m => ({ default: m.ProjectLiteratureWorkspace })));
 const ResearchLiterature = lazy(() => import("@/features/projects/components/research-literature").then(m => ({ default: m.ResearchLiterature })));
