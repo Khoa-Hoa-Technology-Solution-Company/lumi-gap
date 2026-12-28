@@ -303,7 +303,7 @@ export function VerifyManuscriptPage() {
                     ))}
                   </ol>
                   <p className="mt-2 text-xs text-muted-foreground">
-                    {language === "vi" ? "Danh sách được lấy từ bản khai quyền tác giả đã xác nhận của phiên bản này." : "These names come from the confirmed authorship declaration for this version."}
+                    {t("These names come from the confirmed authorship declaration for this version.")}
                   </p>
                 </div>
               ) : null}

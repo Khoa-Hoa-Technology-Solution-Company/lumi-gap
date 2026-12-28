@@ -868,7 +868,7 @@ export function ManuscriptAttributionDialog({
                     />
                     <span className="text-sm font-semibold text-foreground">
                       {check.status === "PENDING_CONFIRMATION" && check.unreviewedContributorIds?.length
-                        ? (isVi ? "Cần rà soát người đóng góp" : "Contributors need review")
+                        ? t("Contributors need review")
                         : t({ UNINITIALIZED: "Attribution not declared", PENDING_CONFIRMATION: "Awaiting individual approvals", DISPUTED: "Attribution disputed", VERIFIED: "Individual approvals complete", SUPERSEDED: "Replaced by a newer declaration" }[check.status])}
                     </span>
                     {(() => {
@@ -897,7 +897,7 @@ export function ManuscriptAttributionDialog({
                       return (
                         <span className="text-xs font-medium tabular-nums text-muted-foreground">
                           · {completedCount}/{requiredIds.size}{" "}
-                          {isVi ? "người trong bản khai đã xác nhận" : "listed participants confirmed"}
+                          {t("listed participants confirmed")}
                         </span>
                       );
                     })()}
