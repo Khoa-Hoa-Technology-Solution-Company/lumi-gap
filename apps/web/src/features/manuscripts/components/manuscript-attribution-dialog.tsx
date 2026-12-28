@@ -253,11 +253,16 @@ export function ManuscriptAttributionDialog({
     setLockAction(null);
   }, [snapshotId]);
 
+  const refreshContributionSummary = () => {
+    void queryClient.invalidateQueries({ predicate: ({ queryKey: key }) =>
+      key[0] === "manuscript-contributions" && key[2] === projectId && key[3] === manuscriptId });
+  };
   const refreshLock = () => {
     void queryClient.invalidateQueries({ queryKey: ["mentor-workspace"] });
     void queryClient.invalidateQueries({ queryKey: ["manuscript-integrity"] });
     void queryClient.invalidateQueries({ queryKey: ["integrity-snapshots"] });
     void queryClient.invalidateQueries({ queryKey: ["manuscript-attribution-check", projectId, manuscriptId] });
+    refreshContributionSummary();
     void queryClient.invalidateQueries({ predicate: ({ queryKey: key }) =>
       (key[0] === "manuscript" || key[0] === "manuscripts") && key[2] === projectId && (!key[3] || key[3] === manuscriptId) });
   };
@@ -309,6 +314,7 @@ export function ManuscriptAttributionDialog({
       queryClient.setQueryData(queryKey, updated);
       void queryClient.invalidateQueries({ queryKey: ["mentor-workspace"] });
       void queryClient.invalidateQueries({ queryKey: ["manuscript-integrity"] });
+      refreshContributionSummary();
       toast.success(t("Decision recorded."));
       setDecisionNote("");
       setDecisionIntent(null);
@@ -861,7 +867,9 @@ export function ManuscriptAttributionDialog({
                       aria-hidden="true"
                     />
                     <span className="text-sm font-semibold text-foreground">
-                      {t({ UNINITIALIZED: "Attribution not declared", PENDING_CONFIRMATION: "Awaiting individual approvals", DISPUTED: "Attribution disputed", VERIFIED: "Individual approvals complete", SUPERSEDED: "Replaced by a newer declaration" }[check.status])}
+                      {check.status === "PENDING_CONFIRMATION" && check.unreviewedContributorIds?.length
+                        ? (isVi ? "Cần rà soát người đóng góp" : "Contributors need review")
+                        : t({ UNINITIALIZED: "Attribution not declared", PENDING_CONFIRMATION: "Awaiting individual approvals", DISPUTED: "Attribution disputed", VERIFIED: "Individual approvals complete", SUPERSEDED: "Replaced by a newer declaration" }[check.status])}
                     </span>
                     {(() => {
                       const requiredIds = new Set<string>(check.proposedAuthors.map(a => a.userId));
@@ -889,7 +897,7 @@ export function ManuscriptAttributionDialog({
                       return (
                         <span className="text-xs font-medium tabular-nums text-muted-foreground">
                           · {completedCount}/{requiredIds.size}{" "}
-                          {isVi ? "đã xác nhận" : "confirmed"}
+                          {isVi ? "người trong bản khai đã xác nhận" : "listed participants confirmed"}
                         </span>
                       );
                     })()}

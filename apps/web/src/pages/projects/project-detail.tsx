@@ -26,6 +26,7 @@ import { projectAccessDenied, useProjectMentorFallback } from "@/features/projec
 import { MentorProjectWorkspace } from "@/features/projects/components/mentor-project-workspace";
 import { mentorWorkspaceDestination } from "@/features/projects/utils/mentor-workspace-navigation";
 import { PublicProjectView } from "@/features/projects/components/public-project-view";
+import { publicPortfolioPath } from "@/features/projects/utils/project-workspace-navigation";
 import { useProjectWorkspaceShell } from "./projects-workspace";
 
 type ContentLayoutVariant = "fluid" | "wide" | "contained";
@@ -186,6 +187,8 @@ export function ProjectDetailPage() {
     if (!currentUser) {
       return <div className="px-4 sm:px-6"><PublicProjectView project={project} guest /></div>;
     }
+    const portfolioBack = publicPreview ? publicPortfolioPath(location.state?.fromPortfolio) : undefined;
+    const hasPublicResults = Boolean(project.publicResearch?.outputs.length || project.publicResearch?.publications.length);
     return (
       <div className="project-workspace min-w-0 flex-1 overflow-y-auto bg-card max-[899px]:min-h-[calc(100dvh-var(--app-header-height))]">
         {!publicPreview && activeTab !== "overview" && (
@@ -203,24 +206,27 @@ export function ProjectDetailPage() {
         {publicPreview && (
           <div className="border-b border-border bg-surface-2 px-4 sm:px-6" data-no-i18n>
             <div className="project-content-frame flex flex-wrap items-center justify-between gap-3 py-2.5 text-[13px]" data-content-layout="contained">
-              <div className="flex items-center gap-2 text-foreground">
-                <Eye className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                <span>
+              <div className="flex items-start gap-2 text-foreground">
+                <Eye className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                <div>
                   {language === "vi"
-                    ? "Bạn đang xem dự án như khách truy cập. Tài liệu nội bộ được giữ riêng tư."
-                    : "You’re viewing this project as a visitor. Internal documents remain private."}
-                </span>
+                    ? "Đây là trang dự án mà khách truy cập nhìn thấy."
+                    : "This is the project page visitors see."}
+                  {!hasPublicResults && <p className="mt-0.5 text-xs text-muted-foreground">
+                    {language === "vi" ? "Chưa có công bố hoặc sản phẩm hiển thị công khai." : "No publications or outputs are visible to visitors yet."}
+                  </p>}
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Button asChild variant="outline" size="sm" className="gap-1.5">
                   <Link to={"/projects/" + project._id + "?tab=members&team=settings&section=privacy"}>
-                    <span>{language === "vi" ? "Chỉnh sửa trang công khai" : "Edit public page"}</span>
+                    <span>{language === "vi" ? "Cài đặt hiển thị công khai" : "Public visibility settings"}</span>
                   </Link>
                 </Button>
                 <Button asChild variant="outline" size="sm" className="gap-1.5">
-                  <Link to={"/projects/" + project._id}>
+                  <Link to={portfolioBack ?? "/projects/" + project._id}>
                     <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{language === "vi" ? "Quay lại dự án" : t("Back to project")}</span>
+                    <span>{portfolioBack ? (language === "vi" ? "Quay lại hồ sơ" : "Back to profile") : (language === "vi" ? "Quay lại dự án" : t("Back to project"))}</span>
                   </Link>
                 </Button>
               </div>

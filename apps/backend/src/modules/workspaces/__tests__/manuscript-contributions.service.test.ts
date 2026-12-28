@@ -256,6 +256,7 @@ describe("manuscriptContributionsService.summary", () => {
       status: "PENDING_CONFIRMATION",
       readyForInternalSubmission: false,
       viewerCanDecide: true,
+      pendingAuthorIds: [ALICE_ID],
       proposedAuthors: [{ userId: ALICE_ID, confirmed: false }],
       decisions: [],
     });
@@ -360,6 +361,7 @@ describe("manuscriptContributionsService.summary", () => {
           },
         ]),
       },
+      submission: { findMany: vi.fn().mockResolvedValue([]) },
       submissionRevision: { findMany: vi.fn().mockResolvedValue([]) },
       contributionParticipant: { findMany: vi.fn().mockResolvedValue([]) },
       contributionReview: { findMany: vi.fn().mockResolvedValue([]) },
@@ -413,6 +415,24 @@ describe("manuscriptContributionsService.summary", () => {
     // 8. Actionable viewer declarations surfaced
     expect(summary.viewerActionableDeclarations).toHaveLength(1);
     expect(summary.attributionCheck?.viewerCanDecide).toBe(true);
+    expect(summary.attributionCheck?.viewerNeedsDecision).toBe(true);
+
+    readManuscriptAttribution.mockResolvedValueOnce({
+      checkId: "check-1",
+      status: "VERIFIED",
+      readyForInternalSubmission: true,
+      viewerCanDecide: true,
+      pendingAuthorIds: [],
+      proposedAuthors: [{ userId: ALICE_ID, displayName: "Alice Nguyen", confirmed: true }],
+      acknowledgements: [{ name: "Research Mentor", email: "private@example.test" }],
+      acknowledgementText: "",
+      decisions: [],
+    });
+    const verified = await manuscriptContributionsService.summary(PROJECT_ID, ALICE_ID, MANUSCRIPT_ID);
+    expect(verified.attributionCheck?.viewerNeedsDecision).toBe(false);
+    expect(verified.attributionCheck?.verifiedNames).toEqual({
+      authors: ["Alice Nguyen"], acknowledgements: ["Research Mentor"], hasAcknowledgementText: false,
+    });
   });
 
   it("rejects access when the manuscript does not exist in the project", async () => {

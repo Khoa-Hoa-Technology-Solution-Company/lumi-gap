@@ -193,6 +193,11 @@ export function ResearchProjectCard({ project, owner, profileVisibility }: {
               {publications !== undefined && <ResultCount value={publications} label={vi ? "Công bố" : "Publications"} href={publicationsHref} titles={project.projectResultsPreview?.publications} />}
               {outputs !== undefined && <ResultCount value={outputs} label={vi ? "Sản phẩm" : "Outputs"} href={outputsHref} titles={project.projectResultsPreview?.outputs} />}
             </dd>
+            {owner && project.workspaceResults && project.publicProjectHref && (
+              <dd className="text-xs text-muted-foreground">
+                {vi ? `Khách thấy ${project.projectPublicationCount ?? 0} công bố · ${project.projectOutputCount ?? 0} sản phẩm` : `Visitors see ${project.projectPublicationCount ?? 0} publications · ${project.projectOutputCount ?? 0} outputs`}
+              </dd>
+            )}
           </div>}
           {project.personalContributionCount !== undefined && <div className="space-y-1 border-t border-border pt-3">
             <dt className="text-xs font-medium text-muted-foreground">{vi ? "Đóng góp cá nhân" : "Personal contributions"}</dt>
@@ -212,7 +217,7 @@ export function ResearchProjectCard({ project, owner, profileVisibility }: {
         {vi ? "Hồ sơ đóng góp riêng" : "Private contribution record"}
       </Link>}
       {owner && project.workspaceResults && project.publicProjectHref && <PortfolioProjectLink to={project.publicProjectHref} className="inline-flex min-h-10 items-center text-foreground-2 hover:text-primary hover:underline sm:min-h-8">
-        {vi ? "Trang công khai" : "Public page"}
+        {vi ? "Xem như khách" : "View as visitor"}
       </PortfolioProjectLink>}
       {project.href && <PortfolioProjectLink to={project.href} className="ml-auto inline-flex min-h-10 items-center gap-1.5 text-primary hover:underline sm:min-h-8">
         {project.workspaceResults ? (vi ? "Mở dự án" : "Open project") : (vi ? "Xem trang dự án" : "View project page")}

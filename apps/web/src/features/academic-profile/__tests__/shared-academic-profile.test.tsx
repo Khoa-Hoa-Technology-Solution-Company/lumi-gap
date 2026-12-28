@@ -612,6 +612,18 @@ describe("shared academic profile presentation and editing", () => {
     expect(container.textContent).toContain("Public project results");
   });
 
+  it("shows the owner how many results visitors can see alongside internal results", async () => {
+    await render(<ResearchProjectCard owner project={{
+      projectId: "public", title: "Public research", role: "OWNER", status: "PLANNING", visibility: "PUBLIC",
+      href: "/projects/public", publicProjectHref: "/projects/public?preview=public",
+      workspaceResults: { publications: 0, outputs: 1 }, projectPublicationCount: 0, projectOutputCount: 0,
+      projectResultsPreview: { publications: [], outputs: ["Final report"] },
+    }} />);
+    expect(container.textContent).toContain("Final report");
+    expect(container.textContent).toContain("Visitors see 0 publications · 0 outputs");
+    expect(container.querySelector('a[href="/projects/public?preview=public"]')?.textContent).toBe("View as visitor");
+  });
+
   it("renders clickable profile links for project members and mentors while keeping private profiles unlinked", async () => {
     await render(
       <ResearchProjectCard

@@ -375,6 +375,8 @@ export interface ManuscriptContributionsSummary {
     status: string;
     readyForInternalSubmission: boolean;
     viewerCanDecide: boolean;
+    viewerNeedsDecision?: boolean;
+    verifiedNames?: { authors: string[]; acknowledgements: string[]; hasAcknowledgementText: boolean };
     pendingDecisionsCount: number;
     disputedCount: number;
   } | null;

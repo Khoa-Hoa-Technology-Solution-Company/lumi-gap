@@ -495,9 +495,12 @@ export function ManuscriptWriting({
   const isStale = Boolean(
     summary?.latestSnapshot && effectiveVersion !== undefined && summary.latestSnapshot.sourceVersion !== effectiveVersion,
   );
-  const pendingCount =
-    (summary?.viewerActionableDeclarations.length ?? 0) +
-    (summary?.attributionCheck?.viewerCanDecide ? 1 : 0);
+  const pendingCount = summary?.viewerActionableDeclarations.length ?? 0;
+  const attribution = summary?.attributionCheck;
+  const attributionUrl = attribution?.checkId
+    ? `/projects/${encodeURIComponent(projectId)}/manuscripts/${encodeURIComponent(manuscriptId)}/integrity?snapshot=${encodeURIComponent(attribution.snapshotId)}&panel=authors`
+    : undefined;
+  const verifiedNames = attribution?.verifiedNames;
 
   const projectContributionsUrl = `/projects/${encodeURIComponent(projectId)}?tab=contributions${pendingCount > 0 ? "&contributionTab=pending" : ""}`;
 
@@ -515,18 +518,43 @@ export function ManuscriptWriting({
             ? "Thống kê phần viết và người tham gia bản thảo này. Khai báo & xác nhận chi tiết được quản lý tập trung tại dự án."
             : "Writing statistics and contributors for this manuscript. Manage full declarations and acknowledgements in Project Contributions."}
         </p>
-        <Link
-          to={projectContributionsUrl}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/50"
-        >
-          <span>{t("Project Contributions")}</span>
-          {pendingCount > 0 ? (
-            <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums text-amber-800 dark:text-amber-300">
-              {pendingCount} {isVi ? "chờ duyệt" : "pending"}
-            </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to={projectContributionsUrl}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/50"
+          >
+            <span>{t("Project Contributions")}</span>
+            {pendingCount > 0 ? (
+              <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums text-amber-800 dark:text-amber-300">
+                {pendingCount} {isVi ? "cần bạn xác nhận" : "pending"}
+              </span>
+            ) : null}
+            <ExternalLink className="ml-auto h-3 w-3 text-muted-foreground" aria-hidden="true" />
+          </Link>
+          {attributionUrl ? (
+            <Button asChild size="sm" variant={attribution?.viewerNeedsDecision ? "secondary" : "outline"} className="h-7 px-2 text-xs">
+              <Link to={attributionUrl}>
+                {attribution?.viewerNeedsDecision
+                  ? (isVi ? "Xác nhận quyền tác giả" : "Confirm authorship")
+                  : (isVi ? "Xem khai báo tác giả" : "View authorship declaration")}
+              </Link>
+            </Button>
           ) : null}
-          <ExternalLink className="ml-auto h-3 w-3 text-muted-foreground" aria-hidden="true" />
-        </Link>
+        </div>
+        {verifiedNames && (
+          <dl className="space-y-1 rounded-md border border-border bg-muted/30 px-2.5 py-2 text-xs">
+            <div className="flex flex-wrap gap-x-1.5">
+              <dt className="font-medium text-foreground">{isVi ? "Tác giả đã xác nhận" : "Confirmed authors"}</dt>
+              <dd className="break-words text-muted-foreground">{verifiedNames.authors.join(", ")}</dd>
+            </div>
+            <div className="flex flex-wrap gap-x-1.5">
+              <dt className="font-medium text-foreground">{isVi ? "Lời cảm ơn trong bản khai" : "Acknowledgements in the declaration"}</dt>
+              <dd className="break-words text-muted-foreground">{verifiedNames.acknowledgements.join(", ") || (verifiedNames.hasAcknowledgementText
+                ? (isVi ? "Xem nội dung trong bản khai" : "See text in the declaration")
+                : (isVi ? "Chưa ghi" : "None recorded"))}</dd>
+            </div>
+          </dl>
+        )}
         {isStale && summary?.latestSnapshot && effectiveVersion !== undefined ? (
           <p className="mc-stale-banner" role="status">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

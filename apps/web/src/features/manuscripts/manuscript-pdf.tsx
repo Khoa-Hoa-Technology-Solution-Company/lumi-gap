@@ -80,11 +80,19 @@ export function PdfDownloadDialog({ projectId, id, snapshotId, anonymous, isUnve
   );
 }
 
-export function ManuscriptPdf({ projectId, id, userId, state, sourceVersion, pending, available, compilerReason, compiling, onCompile, onExportSource, onSource, onRepair, sourceTarget, authorIdentity, onSyncAuthors }: {
+export function compilerUnavailableMessage(reason: string | undefined, t: (key: string) => string): string {
+  if (reason === "COMPILER_UNAVAILABLE") return t("The PDF compiler service is temporarily unavailable. Your saved source is safe — try again shortly or export LaTeX source.");
+  if (reason === "WORKER_UNAVAILABLE") return t("The PDF compilation queue worker is temporarily offline. Your saved source is safe — try again shortly or export LaTeX source.");
+  return t("PDF compilation is not available on this server.");
+}
+
+export function ManuscriptPdf({ projectId, id, userId, state, sourceVersion, pending, available, compilerReason, compiling, onCompile, onRetryCompiler, checkingCompiler, onExportSource, onSource, onRepair, sourceTarget, authorIdentity, onSyncAuthors }: {
   onSyncAuthors?: () => void;
   authorIdentity?: AuthorPdfIdentity;
   projectId: string; id: string; userId: string; state?: ManuscriptCompilationState; sourceVersion?: number;
   pending: boolean; available: boolean; compilerReason?: string; compiling: boolean; onCompile: () => void; onExportSource?: () => void; onSource: (path: string, line: number) => void; onRepair?: (path?: string, line?: number) => void;
+  onRetryCompiler?: () => void;
+  checkingCompiler?: boolean;
   sourceTarget?: { path: string; line: number; key: number };
 }) {
   const { t, language } = useI18n(), latest = state?.latest, success = state?.successful;
@@ -164,11 +172,7 @@ export function ManuscriptPdf({ projectId, id, userId, state, sourceVersion, pen
       setTimeout(() => setCopiedHash(false), 1800);
     });
   };
-  const unavailableDetail = compilerReason === "COMPILER_UNAVAILABLE"
-    ? t("The PDF compiler service is temporarily unavailable. Your saved source is safe — try again shortly or export LaTeX source.")
-    : compilerReason === "WORKER_UNAVAILABLE"
-      ? t("The PDF compilation queue worker is temporarily offline. Your saved source is safe — try again shortly or export LaTeX source.")
-      : t("PDF compilation is not available on this server.");
+  const unavailableDetail = compilerUnavailableMessage(compilerReason, t);
   return <div className="writing-pdf-panel">
     {running ? <div className="writing-compile-progress" role="status"><Loader2 className="h-4 w-4 animate-spin" />{t(latest?.status === "COMPILING" ? "Compiling PDF…" : "Waiting for compiler…")}</div> : null}
     {latest && failed ? <section className="writing-compile-errors" role="alert"><strong>{t(latest.status === "TIMED_OUT" ? "PDF compilation timed out" : "PDF compilation failed")}</strong><p>{t("Fix the source errors and compile again. Your saved source is retained.")}</p>{latexErrors(latest.diagnostics).map((error, index) => <button key={index} onClick={() => onSource(error.path, error.line)}><code>{error.path}:{error.line}</code><span>{error.message}{latexErrorHint(error.message) ? <small className="writing-error-hint">{t(latexErrorHint(error.message)!)}</small> : null}</span></button>)}{onRepair ? <Button size="sm" variant="outline" className="writing-ai-repair-button" aria-label={t("Ask AI to fix errors")} disabled={running} onClick={() => { const error = latexErrors(latest.diagnostics)[0]; onRepair(error?.path, error?.line); }}>{t("Ask AI to fix errors")}</Button> : null}{latest.diagnostics ? <details><summary>{t("Compiler log")}</summary><pre>{latest.diagnostics}</pre></details> : null}</section> : null}
@@ -245,7 +249,15 @@ export function ManuscriptPdf({ projectId, id, userId, state, sourceVersion, pen
         </Dialog>
       ) : null}
 
-      {failed || stale ? <p role="status" className="writing-pdf-stale">{failed ? t("Showing the last successful PDF (revision {{version}}). The current source has not compiled.", { version: success.sourceVersion }) : t("Source changed. Compile again to update this PDF.")}</p> : null}
+      {failed || stale ? <div className="writing-pdf-stale space-y-2">
+        <p role="status">{failed || (!available && onRetryCompiler)
+          ? t("Showing the last successful PDF (revision {{version}}). The current source has not compiled.", { version: success.sourceVersion })
+          : t("Source changed. Compile again to update this PDF.")}</p>
+        {!available && onRetryCompiler ? <>
+          <p>{unavailableDetail}</p>
+          <Button type="button" variant="outline" size="sm" disabled={checkingCompiler} onClick={onRetryCompiler}>{t("Check compiler availability")}</Button>
+        </> : null}
+      </div> : null}
       {authorIdentity && pdf.data && !stale && !failed && !running && latest?.id === success.id &&
         <PdfIdentityWarnings key={success.id} compact blob={pdf.data} cacheKey={[userId, projectId, id, "compile", success.id]} identity={authorIdentity} onSync={onSyncAuthors} />}
       {syncError ? <p role="status" className="writing-small">{syncError}</p> : null}

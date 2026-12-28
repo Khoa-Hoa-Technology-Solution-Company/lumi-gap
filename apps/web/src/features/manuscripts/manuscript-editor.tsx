@@ -39,7 +39,7 @@ import { ManuscriptLockNotice } from "./components/manuscript-lock-notice";
 import { AuthorLayoutDialog } from "./components/author-layout-dialog";
 import type { AuthorPdfIdentity } from "./attribution-pdf-check";
 import { authorLayoutEdits } from "./author-layout-edits";
-import { ManuscriptPdf, latexErrors } from "./manuscript-pdf";
+import { ManuscriptPdf, compilerUnavailableMessage, latexErrors } from "./manuscript-pdf";
 import { selectRepairWindow } from "./latex-repair-diff";
 import { ManuscriptOutline } from "./manuscript-outline";
 import { ManuscriptWriting } from "./manuscript-writing";
@@ -388,9 +388,15 @@ function ManuscriptWorkspace() {
       if (!saved.draft) return;
       const sealed = await captureAuthorVersion();
       void versions.refetch();
-      const last = compilations.data?.latest;
+      const last = compilations.data?.successful ?? compilations.data?.latest;
       const alreadyCompiled = last?.status === "SUCCESS" && last.snapshotId === sealed.id && last.engine === engine && last.texLiveVersion === texLiveVersion;
-      if (detail.data?.compiler.available && !alreadyCompiled) {
+      if (!alreadyCompiled) {
+        const compiler = detail.data?.compiler.available ? detail.data.compiler : (await detail.refetch()).data?.compiler;
+        if (!compiler?.available) {
+          openSide("preview");
+          setError(compilerUnavailableMessage(compiler?.reason, t));
+          return;
+        }
         let job = await manuscriptsApi.compile(projectId, id, sealed.id, engine, texLiveVersion);
         const deadline = Date.now() + 30_000;
         while ((job.status === "QUEUED" || job.status === "COMPILING") && Date.now() < deadline) {
@@ -1031,7 +1037,7 @@ function ManuscriptWorkspace() {
           </p>}
         </section>} aside={
           <aside id="writing-aside" className="writing-aside" aria-label={t("Context panel")}><header><label className="sr-only" htmlFor="writing-context-panel">{t("Context panel")}</label><select id="writing-context-panel" value={aside} onChange={e => openSide(e.target.value as Aside)}><option value="preview">{t("PDF preview")}</option>{!snapshotId && canWrite ? <option value="ai">{t("AI Assistant")}</option> : null}{!snapshotId ? <option value="references">{t("Research context")}</option> : null}{snapshotId ? <option value="comments">{t("Comments")}</option> : null}{!snapshotId ? <><option value="versions">{t("Version history")}</option><option value="writing">{t("Manuscript contributions")}</option></> : null}</select><button className="writing-collapse-aside" aria-label={t("Hide information panel")} onClick={() => { setAsideOpen(false); setPane("editor"); }}><X className="h-4 w-4" /></button></header>
-            {aside === "preview" ? <div className="writing-preview-tabpanel" id="writing-preview-tabpanel">{compilations.error ? <div role="alert" className="writing-notice"><p>{t("Could not load the PDF. Check your access and try again.")}</p><Button size="sm" variant="outline" onClick={() => void compilations.refetch()}>{t("Try again")}</Button></div> : <ManuscriptPdf authorIdentity={authorIdentity} onSyncAuthors={savedIdentity && showAuthorTool && !busy && !visualDirty && !preparingReview ? () => openAuthorForm(true) : undefined} sourceTarget={pdfSourceTarget} projectId={projectId} id={id} userId={userId} state={compilations.data} sourceVersion={snapshot.data?.sourceVersion ?? detail.data?.version} pending={pendingAny} available={canWrite && Boolean(detail.data?.compiler.available)} compilerReason={detail.data?.compiler.reason} compiling={compiling} onCompile={() => void compile()} onExportSource={!snapshotId && canExportSource ? () => requestExportSource() : undefined} onRepair={canWrite && !snapshotId ? requestRepair : undefined} onSource={(path, line) => { const target = files.find(file => file.path === path); if (target) void navigateSource(target.id, line); }} />}</div> : null}
+            {aside === "preview" ? <div className="writing-preview-tabpanel" id="writing-preview-tabpanel">{compilations.error ? <div role="alert" className="writing-notice"><p>{t("Could not load the PDF. Check your access and try again.")}</p><Button size="sm" variant="outline" onClick={() => void compilations.refetch()}>{t("Try again")}</Button></div> : <ManuscriptPdf authorIdentity={authorIdentity} onSyncAuthors={savedIdentity && showAuthorTool && !busy && !visualDirty && !preparingReview ? () => openAuthorForm(true) : undefined} sourceTarget={pdfSourceTarget} projectId={projectId} id={id} userId={userId} state={compilations.data} sourceVersion={snapshot.data?.sourceVersion ?? detail.data?.version} pending={pendingAny} available={canWrite && Boolean(detail.data?.compiler.available)} compilerReason={detail.data?.compiler.reason} compiling={compiling} onCompile={() => void compile()} onRetryCompiler={canWrite ? () => void detail.refetch() : undefined} checkingCompiler={detail.isFetching} onExportSource={!snapshotId && canExportSource ? () => requestExportSource() : undefined} onRepair={canWrite && !snapshotId ? requestRepair : undefined} onSource={(path, line) => { const target = files.find(file => file.path === path); if (target) void navigateSource(target.id, line); }} />}</div> : null}
             {!snapshotId && canWrite ? <div className="writing-ai-scroll" hidden={aside !== "ai"}>
               <ManuscriptAi
                 key={`${projectId}:${id}:${userId}`}

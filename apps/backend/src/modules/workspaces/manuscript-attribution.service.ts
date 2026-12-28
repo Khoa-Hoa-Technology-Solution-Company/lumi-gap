@@ -38,6 +38,7 @@ import { notificationService } from "../notifications/notification.service.js";
 import { acknowledgementMentionsPerson, inspectSnapshotLatexAttribution, reconcileManuscriptSnapshotAuthors } from "./manuscript-author-reconciliation.js";
 import { readCompiledCover } from "./manuscript-pdf-contacts.js";
 import { stampUnverifiedDraftPdf } from "./manuscript-export-integrity.js";
+import { findManuscriptReviewRevisions } from "./manuscript-review-revisions.js";
 
 type Db = Prisma.TransactionClient;
 
@@ -282,6 +283,7 @@ async function gatherScopeState(
     openIntegrityCases,
     currentCheck,
     snapshotCheckRows,
+    official,
   ] = await Promise.all([
     tx.projectMember.findMany({ where: { projectId } }),
     tx.projectMembershipPeriod.findMany({ where: { projectId } }),
@@ -327,6 +329,10 @@ async function gatherScopeState(
       where: { snapshotId, projectId, workspaceId: manuscriptId },
       orderBy: { version: "desc" },
     }),
+    tx.submissionRevision.findFirst({
+      where: { manuscriptSnapshotId: snapshotId, attributionCheckId: { not: null } },
+      select: { submissionId: true },
+    }),
   ]);
 
   const validSnapshotChecks = snapshotCheckRows.filter(
@@ -354,8 +360,14 @@ async function gatherScopeState(
   // Project-wide declarations and negotiated shares do not belong to every paper.
   // Use explicit evidence links, including published revisions of this workspace.
   const manuscriptSnapshots = await tx.manuscriptSnapshot.findMany({ where: { workspaceId: manuscriptId, projectId }, select: { id: true } });
-  const manuscriptRevisions = await tx.submissionRevision.findMany({ where: { manuscriptSnapshotId: { in: manuscriptSnapshots.map(s => s.id) } }, select: { id: true, submissionId: true } });
-  const manuscriptReviews = await tx.humanReview.findMany({ where: { revisionId: { in: manuscriptRevisions.map(r => r.id) }, status: "SUBMITTED" }, select: { id: true, reviewerId: true, overallComment: true } });
+  // Include excerpt feedback when checking an unsealed round. Officially submitted
+  // versions keep the same evidence scope that applied when they were sealed.
+  const manuscriptRevisions = await findManuscriptReviewRevisions(tx, projectId, manuscriptId, manuscriptSnapshots.map(s => s.id), !official);
+  const excerptRevisionIds = new Set(manuscriptRevisions.filter(revision => !revision.manuscriptSnapshotId).map(revision => revision.id));
+  const manuscriptReviews = await tx.humanReview.findMany({
+    where: { revisionId: { in: manuscriptRevisions.map(r => r.id) }, status: "SUBMITTED" },
+    select: { id: true, revisionId: true, reviewerId: true, overallComment: true },
+  });
   const targets = new Set([`MANUSCRIPT:${manuscriptId}`, ...manuscriptSnapshots.map(s => `MANUSCRIPT_SNAPSHOT:${s.id}`), ...manuscriptRevisions.flatMap(r => [`SUBMISSION:${r.submissionId}`, `SUBMISSION_REVISION:${r.id}`]), ...manuscriptReviews.map(r=>`HUMAN_REVIEW:${r.id}`)]);
   const scopedRefs = (value: unknown) => Array.isArray(value) && value.some(ref => ref && typeof ref === "object" && targets.has(`${ref.kind}:${ref.id}`));
   const proposals = projectProposals.filter(proposal => scopedRefs(proposal.evidenceRefs));
@@ -508,7 +520,11 @@ async function gatherScopeState(
   for (const u of updateActors) addSource(u.actorId, "LaTeX source revision");
   for (const s of acceptedSuggestions) addSource(s.authorId, "Accepted manuscript suggestion");
   for (const review of manuscriptReviews) {
-    if ((review.overallComment?.trim().length ?? 0) >= 5) addSource(review.reviewerId, "Submitted review of a manuscript version");
+    if ((review.overallComment?.trim().length ?? 0) >= 5) {
+      addSource(review.reviewerId, excerptRevisionIds.has(review.revisionId)
+        ? "Submitted review of a manuscript excerpt"
+        : "Submitted review of a manuscript version");
+    }
   }
 
   const reportContributors = (
@@ -999,10 +1015,6 @@ async function gatherScopeState(
   }
 
   // A sealed revision keeps its evidence even when the team starts another round.
-  const official = await tx.submissionRevision.findFirst({
-    where: { manuscriptSnapshotId: snapshotId, attributionCheckId: { not: null } },
-    select: { submissionId: true },
-  });
   if (isHistoricalDeclaration || (latestCheck && !official && draft.attributionLockSnapshotId !== snapshotId)) {
     blockingReasons.push("This authorship round is no longer active.");
   }

@@ -15,6 +15,7 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import { withWorkspace, workspacePeople, workspacePerson, type WorkspaceContext } from "../projects/workspace-access.js";
 import { presentWorkContribution } from "../projects/work-contributions.service.js";
 import { readManuscriptAttribution } from "./manuscript-attribution.service.js";
+import { findManuscriptReviewRevisions } from "./manuscript-review-revisions.js";
 
 export interface ManuscriptContributionsQuery {
   memberId?: string;
@@ -185,12 +186,7 @@ async function buildSummary(
         createdAt: true,
       },
     }),
-    snapshotIds.length
-      ? c.tx.submissionRevision.findMany({
-          where: { manuscriptSnapshotId: { in: snapshotIds } },
-          select: { id: true, submissionId: true, manuscriptSnapshotId: true },
-        })
-      : Promise.resolve([]),
+    findManuscriptReviewRevisions(c.tx, c.project.id, manuscriptId, snapshotIds),
   ]);
 
   const revisionIds = revisions.map(r => r.id);
@@ -295,26 +291,39 @@ async function buildSummary(
     }
   }
 
-  // Attribution check summary for latest snapshot (read-only, no mutations).
+  // Review the locked version even when another save is listed first.
   const latestSnap = snapshots[0] ?? null;
+  const attributionSnapshotId = draft.attributionLockSnapshotId ?? latestSnap?.id;
   let attributionCheck: ManuscriptContributionsSummary["attributionCheck"] = null;
-  if (latestSnap) {
+  if (attributionSnapshotId) {
     try {
       const checkView = await readManuscriptAttribution(
         c.tx,
         c.project.id,
         manuscriptId,
-        latestSnap.id,
+        attributionSnapshotId,
         c.actorId,
       );
       const pendingDecisionsCount = checkView.proposedAuthors.filter(a => !a.confirmed).length;
       const disputedCount = checkView.decisions.filter(d => d.decision === "DISPUTE").length;
       attributionCheck = {
-        snapshotId: latestSnap.id,
+        snapshotId: attributionSnapshotId,
         checkId: checkView.checkId,
         status: checkView.status,
         readyForInternalSubmission: checkView.readyForInternalSubmission,
         viewerCanDecide: checkView.viewerCanDecide,
+        viewerNeedsDecision: checkView.viewerCanDecide && !checkView.readyForInternalSubmission && (
+          checkView.pendingAuthorIds.includes(c.actorId) ||
+          Boolean(checkView.pendingAcknowledgementIds?.includes(c.actorId) ||
+            checkView.requiredReleaseIds?.includes(c.actorId) || checkView.pendingOmissionIds?.includes(c.actorId))
+        ),
+        ...(checkView.checkId && checkView.readyForInternalSubmission ? {
+          verifiedNames: {
+            authors: checkView.proposedAuthors.map(author => author.displayName || author.name || "Researcher"),
+            acknowledgements: checkView.acknowledgements.map(person => person.name),
+            hasAcknowledgementText: Boolean(checkView.acknowledgementText.trim()),
+          },
+        } : {}),
         pendingDecisionsCount,
         disputedCount,
       };
