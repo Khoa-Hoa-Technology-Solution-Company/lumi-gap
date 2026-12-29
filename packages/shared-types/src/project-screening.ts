@@ -517,7 +517,7 @@ export interface ScreeningMetrics {
   totalPapers: number; evaluatedPapers: number; fullyParticipated: number; fullyReviewed: number; agreements: number; disagreements: number; pendingReviews: number;
   submittedReviews: number; assignedReviews: number; completionRate: number | null; agreementRate: number | null; conflictRate: number | null;
   unresolved: number; resolved: number; excludedFromAgreement: number;
-  distribution: Record<ScreeningState, number>; exclusionReasons: { reason: string; count: number }[];
+  distribution: Record<ScreeningState, number>; exclusionReasons: { reason: string; count: number; papers?: { paperId: string; title: string; phase?: ScreeningPhase }[] }[];
   workload: { reviewerId: string; name: string; assigned: number; completed: number; overdue: number }[];
   kappa: { value: number | null; reason: "OK" | "NO_PAIRS" | "INCONSISTENT_PAIRS" | "MULTI_RATER" | "DEGENERATE"; papers: number; reviewerIds: string[] };
 }

@@ -22,7 +22,7 @@ import type { ScreeningBoard, ScreeningMetrics, ScreeningChoice } from "@trend/s
 import type { z } from "zod";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
-import { withProjectMaintenanceLock, withWorkspace, workspaceId, jsonSnapshot, expectWorkspaceVersion, assertWorkspaceAssignee } from "./workspace-access.js";
+import { withProjectMaintenanceLock, withWorkspace, workspaceId, jsonSnapshot, expectWorkspaceVersion, assertWorkspaceAssignee, type WorkspaceContext } from "./workspace-access.js";
 import { researchPaper } from "./project-evidence.service.js";
 import { balancedReviewers, cohenKappa, computeTeamWorkflowGuidance, independentWorkflow, automaticFullTextStage } from "./screening.calculator.js";
 import { advanceScreeningStage, effectiveAssignments, projectScreeningStatus, recomputeScreening, roundView, roundSettings, screeningCommand, screeningPeople, screeningRound, screeningSettings, settingsForNewScreening, screeningReviewsVisible } from "./screening-context.js";
@@ -199,6 +199,19 @@ async function openRescreenRoundTx(
   return { next, details };
 }
 
+async function hasSubmittedRoundReview(c: WorkspaceContext, roundId: string) {
+  const assignments = await c.tx.screeningAssignment.findMany({
+    where: { projectId: c.project.id, roundId },
+    select: { id: true, submittedAt: true },
+  });
+  if (assignments.some(assignment => assignment.submittedAt)) return true;
+  if (!assignments.length) return false;
+  return Boolean(await c.tx.screeningReview.findFirst({
+    where: { projectId: c.project.id, assignmentId: { in: assignments.map(assignment => assignment.id) } },
+    select: { id: true },
+  }));
+}
+
 export const screeningService = {
   async config(project: string, actor: string) {
     return withWorkspace(project, actor, {}, async c => {
@@ -233,29 +246,43 @@ export const screeningService = {
       // Legacy votes have no round snapshot. Never unblind them by changing future-round settings.
       await c.tx.project.update({ where: { id: c.project.id }, data: { screeningMode: "INDEPENDENT", screeningBlinded: data.reviewMode === "INDEPENDENT" ? true : data.blindReview, inclusionCriteria: data.inclusionCriteria, exclusionCriteria: data.exclusionCriteria, version: { increment: 1 } } });
       let replacedUnsubmittedCount = 0;
+      let updatedCriteriaCount = 0;
       if (applyToUnsubmittedRounds && data.reviewMode !== "COLLABORATIVE") {
         const [nextSettings, livePeople] = await Promise.all([screeningSettings(c), screeningPeople(c)]);
-        if (nextSettings.requiredReviewers <= livePeople.length) {
-          const activeRounds = await c.tx.screeningRound.findMany({
-            where: {
-              projectId: c.project.id,
-              active: true,
-              legacyNeedsAudit: false,
-              status: { in: ["NOT_REVIEWED", "IN_REVIEW"] },
-            },
-            orderBy: { createdAt: "asc" },
-          });
-          for (const previous of activeRounds) {
-            const prevSettings = roundSettings(previous.settings);
-            const mismatched =
-              prevSettings.reviewMode !== nextSettings.reviewMode ||
-              prevSettings.requiredReviewers !== nextSettings.requiredReviewers ||
-              (prevSettings.screeningMode ?? "SINGLE_STAGE") !== (nextSettings.screeningMode ?? "SINGLE_STAGE");
-            if (!mismatched) continue;
-            const prevSubmitted = await c.tx.screeningAssignment.count({
-              where: { projectId: c.project.id, roundId: previous.id, submittedAt: { not: null } },
-            });
-            if (prevSubmitted > 0) continue;
+        const activeRounds = await c.tx.screeningRound.findMany({
+          where: {
+            projectId: c.project.id,
+            active: true,
+            legacyNeedsAudit: false,
+            status: { in: ["NOT_REVIEWED", "IN_REVIEW"] },
+          },
+          orderBy: { createdAt: "asc" },
+        });
+        for (const previous of activeRounds) {
+          const prevSettings = roundSettings(previous.settings);
+          const workflowMismatched =
+            prevSettings.reviewMode !== nextSettings.reviewMode ||
+            prevSettings.requiredReviewers !== nextSettings.requiredReviewers ||
+            (prevSettings.screeningMode ?? "SINGLE_STAGE") !== (nextSettings.screeningMode ?? "SINGLE_STAGE");
+          const criteriaMismatched =
+            JSON.stringify(prevSettings.inclusionCriteria ?? []) !== JSON.stringify(nextSettings.inclusionCriteria ?? []) ||
+            JSON.stringify(prevSettings.exclusionCriteria ?? []) !== JSON.stringify(nextSettings.exclusionCriteria ?? []) ||
+            JSON.stringify(prevSettings.researchQuestions ?? []) !== JSON.stringify(nextSettings.researchQuestions ?? []);
+          if (!workflowMismatched && !criteriaMismatched) continue;
+          if (await hasSubmittedRoundReview(c, previous.id)) continue;
+
+          const activeUnfinished = workflowMismatched
+            ? await c.tx.screeningAssignment.findMany({
+                where: { projectId: c.project.id, roundId: previous.id, active: true, submittedAt: null },
+                select: { active: true, submittedAt: true, dueAt: true },
+              })
+            : [];
+          const hasOccupiedClaim = activeUnfinished.some(a => occupiedScreeningSlot(a));
+          const deadlockedOldRound = prevSettings.requiredReviewers > livePeople.length;
+          const canReplaceWorkflow = workflowMismatched && (!hasOccupiedClaim || deadlockedOldRound);
+
+          if (canReplaceWorkflow) {
+            if (nextSettings.requiredReviewers > livePeople.length) continue;
             const targetPhase = nextSettings.stages?.includes(previous.phase as "TITLE_ABSTRACT" | "FULL_TEXT")
               ? (previous.phase as "TITLE_ABSTRACT" | "FULL_TEXT")
               : (nextSettings.stages?.[0] ?? "TITLE_ABSTRACT");
@@ -323,12 +350,56 @@ export const screeningService = {
               await projectScreeningStatus(c, created, "NOT_REVIEWED");
             }
             replacedUnsubmittedCount += 1;
+          } else if (criteriaMismatched) {
+            const mergedSettings = {
+              ...prevSettings,
+              inclusionCriteria: nextSettings.inclusionCriteria,
+              exclusionCriteria: nextSettings.exclusionCriteria,
+              researchQuestions: nextSettings.researchQuestions,
+              version: nextSettings.version,
+            };
+            await c.tx.screeningRound.update({
+              where: { id: previous.id },
+              data: { settings: jsonSnapshot(mergedSettings), version: { increment: 1 } },
+            });
+            await c.tx.screeningAudit.create({
+              data: {
+                projectId: c.project.id,
+                roundId: previous.id,
+                actorId: c.actorId,
+                type: "ROUND_CRITERIA_UPDATED",
+                details: jsonSnapshot({
+                  settingsVersion: nextSettings.version,
+                  previousCriteria: {
+                    inclusionCriteria: prevSettings.inclusionCriteria,
+                    exclusionCriteria: prevSettings.exclusionCriteria,
+                    researchQuestions: prevSettings.researchQuestions,
+                  },
+                  inclusionCriteriaCount: nextSettings.inclusionCriteria.length,
+                  exclusionCriteriaCount: nextSettings.exclusionCriteria.length,
+                  researchQuestionsCount: nextSettings.researchQuestions.length,
+                }),
+              },
+            });
+            updatedCriteriaCount += 1;
           }
         }
       }
+      const syncedTotal = replacedUnsubmittedCount + updatedCriteriaCount;
       return {
-        result: { version: row.version, ...(replacedUnsubmittedCount > 0 ? { replacedUnsubmittedCount } : {}) },
-        details: { ...data, version: row.version, appliesTo: replacedUnsubmittedCount > 0 ? "FUTURE_AND_UNSUBMITTED_ROUNDS" : "FUTURE_ROUNDS", replacedUnsubmittedCount },
+        result: {
+          version: row.version,
+          ...(replacedUnsubmittedCount > 0 ? { replacedUnsubmittedCount } : {}),
+          ...(updatedCriteriaCount > 0 ? { updatedCriteriaCount } : {}),
+        },
+        details: {
+          ...data,
+          version: row.version,
+          appliesTo: syncedTotal > 0 ? "FUTURE_AND_UNSUBMITTED_ROUNDS" : "FUTURE_ROUNDS",
+          syncUnsubmittedRounds: applyToUnsubmittedRounds,
+          replacedUnsubmittedCount,
+          updatedCriteriaCount,
+        },
       };
     });
   },
@@ -1123,6 +1194,7 @@ export const screeningService = {
       metrics.rescreeningPapers = rounds.filter(r => published.get(r.paperId)?.id !== r.id).length;
       const publishedDecisions = await c.tx.screeningFinalDecision.findMany({ where: { projectId: c.project.id, roundId: { in: [...published.values()].map(r => r.id) } }, orderBy: { roundVersion: "desc" } });
       const primaryReasons = new Map<string, number>();
+      const primaryReasonPapers = new Map<string, Array<{ paperId: string; phase: ScreeningPhase }>>();
       const stageReasons: Record<ScreeningPhase, Map<string, number>> = { TITLE_ABSTRACT: new Map(), FULL_TEXT: new Map() };
       let finalIncluded = 0;
       for (const r of published.values()) {
@@ -1139,10 +1211,18 @@ export const screeningService = {
           bucket.excludedByCriteria++;
           const reason = (final.exclusionReason || final.reason || "Không ghi cụ thể").trim();
           primaryReasons.set(reason, (primaryReasons.get(reason) ?? 0) + 1);
+          const list = primaryReasonPapers.get(reason) ?? [];
+          list.push({ paperId: r.paperId, phase });
+          primaryReasonPapers.set(reason, list);
           stageReasons[phase].set(reason, (stageReasons[phase].get(reason) ?? 0) + 1);
         }
       }
       reasons.clear(); for (const [reason, count] of primaryReasons) reasons.set(reason, count);
+      const excludedPaperIds = [...new Set([...primaryReasonPapers.values()].flat().map(item => item.paperId))];
+      const excludedPaperRows = excludedPaperIds.length
+        ? await c.tx.paper.findMany({ where: { id: { in: excludedPaperIds } }, select: { id: true, title: true } })
+        : [];
+      const excludedTitleMap = new Map(excludedPaperRows.map(p => [p.id, p.title]));
       const totalExcluded = metrics.publishedSelection.TITLE_ABSTRACT.excludedByCriteria + metrics.publishedSelection.FULL_TEXT.excludedByCriteria;
       const totalClosedUnresolved = metrics.publishedSelection.TITLE_ABSTRACT.closedUnresolved + metrics.publishedSelection.FULL_TEXT.closedUnresolved;
       metrics.prismaSummary = {
@@ -1164,7 +1244,20 @@ export const screeningService = {
           },
         },
       };
-      metrics.workload = [...workload.values()]; metrics.exclusionReasons = [...reasons].map(([reason, count]) => ({ reason, count })); metrics.kappa = cohenKappa(pairs); return metrics;
+      metrics.workload = [...workload.values()];
+      metrics.exclusionReasons = [...reasons]
+        .sort((a, b) => b[1] - a[1])
+        .map(([reason, count]) => ({
+          reason,
+          count,
+          papers: (primaryReasonPapers.get(reason) ?? []).map(item => ({
+            paperId: item.paperId,
+            title: excludedTitleMap.get(item.paperId) || "Bài báo",
+            phase: item.phase,
+          })),
+        }));
+      metrics.kappa = cohenKappa(pairs);
+      return metrics;
     });
   },
 
@@ -1196,13 +1289,127 @@ export const screeningService = {
         data: { active: false, dueAt: null }
       });
       const remaining = await effectiveAssignments(c, roundId);
-      if (remaining.length === 0 && round.status === "IN_REVIEW") {
-        await c.tx.screeningRound.update({ where: { id: roundId }, data: { status: "NOT_REVIEWED", version: { increment: 1 } } });
+      let activeRoundId = roundId;
+      let syncedToCurrentSettings = false;
+      if (remaining.length === 0) {
+        if (round.status === "IN_REVIEW") {
+          await c.tx.screeningRound.update({ where: { id: roundId }, data: { status: "NOT_REVIEWED", version: { increment: 1 } } });
+        }
+        if (!round.legacyNeedsAudit && !await hasSubmittedRoundReview(c, roundId)) {
+          const [nextSettings, livePeople] = await Promise.all([screeningSettings(c), screeningPeople(c)]);
+          const syncRequested = nextSettings.version > 0 && await c.tx.screeningAudit.findFirst({
+            where: {
+              projectId: c.project.id,
+              type: "CONFIGURED",
+              AND: [
+                { details: { path: ["version"], equals: nextSettings.version } },
+                { details: { path: ["syncUnsubmittedRounds"], equals: true } },
+              ],
+            },
+            select: { id: true },
+          });
+          const prevSettings = roundSettings(round.settings);
+          const workflowMismatched =
+            syncRequested &&
+            nextSettings.reviewMode !== "COLLABORATIVE" &&
+            prevSettings.reviewMode !== "COLLABORATIVE" &&
+            (prevSettings.reviewMode !== nextSettings.reviewMode ||
+              prevSettings.requiredReviewers !== nextSettings.requiredReviewers ||
+              (prevSettings.screeningMode ?? "SINGLE_STAGE") !== (nextSettings.screeningMode ?? "SINGLE_STAGE"));
+          const criteriaMismatched =
+            syncRequested &&
+            (JSON.stringify(prevSettings.inclusionCriteria ?? []) !== JSON.stringify(nextSettings.inclusionCriteria ?? []) ||
+              JSON.stringify(prevSettings.exclusionCriteria ?? []) !== JSON.stringify(nextSettings.exclusionCriteria ?? []) ||
+              JSON.stringify(prevSettings.researchQuestions ?? []) !== JSON.stringify(nextSettings.researchQuestions ?? []));
+
+          if (workflowMismatched && nextSettings.requiredReviewers <= livePeople.length) {
+            const targetPhase = nextSettings.stages?.includes(round.phase as "TITLE_ABSTRACT" | "FULL_TEXT")
+              ? (round.phase as "TITLE_ABSTRACT" | "FULL_TEXT")
+              : (nextSettings.stages?.[0] ?? "TITLE_ABSTRACT");
+            const phaseAllowed =
+              targetPhase !== "FULL_TEXT" ||
+              !nextSettings.screeningMode ||
+              (await screeningFullTextAvailable(c, round.paperId));
+            if (phaseAllowed) {
+              await c.tx.screeningRound.update({
+                where: { id: round.id },
+                data: { active: false, version: { increment: 1 } },
+              });
+              const [lastPaperRound, priorRescreening] = await Promise.all([
+                c.tx.screeningRound.findFirst({
+                  where: { projectId: c.project.id, paperId: round.paperId },
+                  orderBy: { number: "desc" },
+                  select: { number: true },
+                }),
+                c.tx.screeningAudit.findFirst({
+                  where: { projectId: c.project.id, roundId: round.id, type: "RESCREENING_STARTED" },
+                  orderBy: { createdAt: "desc" },
+                  select: { details: true },
+                }),
+              ]);
+              const created = await c.tx.screeningRound.create({
+                data: {
+                  projectId: c.project.id,
+                  paperId: round.paperId,
+                  phase: targetPhase,
+                  number: (lastPaperRound?.number ?? round.number) + 1,
+                  settings: jsonSnapshot(nextSettings),
+                  createdById: c.actorId,
+                },
+              });
+              await c.tx.screeningAudit.create({
+                data: {
+                  projectId: c.project.id,
+                  roundId: created.id,
+                  actorId: c.actorId,
+                  type: "ROUND_REPLACED_MISCONFIGURED",
+                  details: jsonSnapshot({
+                    previousRoundId: round.id,
+                    previousRoundNumber: round.number,
+                    previousSettings: prevSettings,
+                    newSettings: nextSettings,
+                    eligibleReviewerCount: livePeople.length,
+                    submittedReviewsPreserved: 0,
+                    triggeredBy: "RELEASE_TO_CURRENT_SETTINGS",
+                  }),
+                },
+              });
+              if (priorRescreening) {
+                await c.tx.screeningAudit.create({
+                  data: {
+                    projectId: c.project.id,
+                    roundId: created.id,
+                    actorId: c.actorId,
+                    type: "RESCREENING_STARTED",
+                    details: jsonSnapshot(priorRescreening.details ?? {}),
+                  },
+                });
+              } else {
+                await projectScreeningStatus(c, created, "NOT_REVIEWED");
+              }
+              activeRoundId = created.id;
+              syncedToCurrentSettings = true;
+            }
+          } else if (criteriaMismatched) {
+            const mergedSettings = {
+              ...prevSettings,
+              inclusionCriteria: nextSettings.inclusionCriteria,
+              exclusionCriteria: nextSettings.exclusionCriteria,
+              researchQuestions: nextSettings.researchQuestions,
+              version: nextSettings.version,
+            };
+            await c.tx.screeningRound.update({
+              where: { id: round.id },
+              data: { settings: jsonSnapshot(mergedSettings), version: { increment: 1 } },
+            });
+            syncedToCurrentSettings = true;
+          }
+        }
       }
       return {
-        roundId,
-        result: { roundId, released: true },
-        details: { reviewerId: c.actorId }
+        roundId: activeRoundId,
+        result: { roundId: activeRoundId, released: true, ...(syncedToCurrentSettings ? { syncedToCurrentSettings: true } : {}) },
+        details: { reviewerId: c.actorId, ...(syncedToCurrentSettings ? { syncedToCurrentSettings: true, previousRoundId: roundId } : {}) }
       };
     });
   },

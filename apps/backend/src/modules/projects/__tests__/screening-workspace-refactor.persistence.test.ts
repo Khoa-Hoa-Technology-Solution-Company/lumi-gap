@@ -82,6 +82,61 @@ describe.skipIf(!enabled).sequential("paper screening workspace refactor on Post
     return paper;
   }
 
+  it("updates criteria on untouched rounds and preserves the snapshot of a reopened review", async () => {
+    const project = await createProjectFixture({ data: { title: "Screening criteria update", ownerId: owner, status: "ACTIVE" } });
+    await db.projectMember.create({ data: { projectId: project.id, userId: memberA } });
+    const policy = {
+      reviewMode: "INDEPENDENT" as const, requiredReviewers: 2, screeningMode: "SINGLE_STAGE" as const,
+      consensusPolicy: "UNANIMOUS" as const, aiAssisted: false, inclusionCriteria: ["Original population"],
+      exclusionCriteria: [], researchQuestions: [],
+    };
+    await service.configure(project.id, owner, { ...policy, expectedVersion: 0, clientKey: key() });
+    const reviewed = await addPaper(project.id, "Source with a submitted screening ballot");
+    const untouched = await addPaper(project.id, "Source with no screening ballots");
+    const reviewedRoundId = (await service.start(project.id, owner, { paperIds: [reviewed.id], phase: "TITLE_ABSTRACT", confirmRescreen: false, clientKey: key() })).roundIds[0]!;
+    const untouchedRoundId = (await service.start(project.id, owner, { paperIds: [untouched.id], phase: "TITLE_ABSTRACT", confirmRescreen: false, clientKey: key() })).roundIds[0]!;
+    await service.claim(project.id, memberA, reviewedRoundId, { clientKey: key() });
+    const assignment = await db.screeningAssignment.findUniqueOrThrow({ where: { roundId_reviewerId: { roundId: reviewedRoundId, reviewerId: memberA } } });
+    await service.submit(project.id, memberA, reviewedRoundId, {
+      assignmentId: assignment.id, expectedRevision: assignment.revision, decision: "INCLUDE", confirmed: true, clientKey: key(),
+    });
+    await db.screeningAssignment.update({ where: { id: assignment.id }, data: { submittedAt: null, revision: { increment: 1 } } });
+    const reviewedBefore = await db.screeningRound.findUniqueOrThrow({ where: { id: reviewedRoundId } });
+
+    const saved = await service.configure(project.id, owner, {
+      ...policy, expectedVersion: 1, inclusionCriteria: ["Updated population"], applyToUnsubmittedRounds: true, clientKey: key(),
+    });
+    expect(saved).toMatchObject({ updatedCriteriaCount: 1 });
+    expect(await db.screeningRound.findUniqueOrThrow({ where: { id: reviewedRoundId } })).toEqual(reviewedBefore);
+    expect(await db.screeningRound.findUniqueOrThrow({ where: { id: untouchedRoundId } })).toMatchObject({
+      active: true, settings: { inclusionCriteria: ["Updated population"] },
+    });
+  });
+
+  it.each([true, false])("respects the owner's update choice %s when the last reviewer releases an old round", async applyToUnsubmittedRounds => {
+    const project = await createProjectFixture({ data: { title: "Review release after workflow update", ownerId: owner, status: "ACTIVE" } });
+    await db.projectMember.create({ data: { projectId: project.id, userId: memberA } });
+    const policy = {
+      screeningMode: "SINGLE_STAGE" as const, consensusPolicy: "UNANIMOUS" as const, aiAssisted: false,
+      inclusionCriteria: [], exclusionCriteria: [], researchQuestions: [],
+    };
+    await service.configure(project.id, owner, {
+      ...policy, reviewMode: "SIMPLE", requiredReviewers: 1, blindReview: false, expectedVersion: 0, clientKey: key(),
+    });
+    const paper = await addPaper(project.id, "Source with a held review slot");
+    const oldRound = (await service.start(project.id, owner, { paperIds: [paper.id], phase: "TITLE_ABSTRACT", confirmRescreen: false, clientKey: key() })).roundIds[0]!;
+    await service.claim(project.id, memberA, oldRound, { clientKey: key() });
+    await service.configure(project.id, owner, {
+      ...policy, reviewMode: "INDEPENDENT", requiredReviewers: 2, expectedVersion: 1, applyToUnsubmittedRounds, clientKey: key(),
+    });
+    expect(await db.screeningRound.findUniqueOrThrow({ where: { id: oldRound } })).toMatchObject({ active: true });
+    const released = await service.release(project.id, memberA, oldRound, { clientKey: key() });
+    const active = await db.screeningRound.findFirstOrThrow({ where: { projectId: project.id, paperId: paper.id, active: true } });
+    expect(released.roundId).toBe(active.id);
+    expect(active.id === oldRound).toBe(!applyToUnsubmittedRounds);
+    expect(active.settings).toMatchObject({ requiredReviewers: applyToUnsubmittedRounds ? 2 : 1 });
+  });
+
   it("recommends SIMPLE for 1 eligible person (excluding mentors) and INDEPENDENT for >=2 without writes on GET", async () => {
     const project = await createProjectFixture({ data: { title: "Eligibility project", ownerId: owner, status: "ACTIVE" } });
     // Attach an active mentor — mentors MUST NOT count in screeningPeople

@@ -176,7 +176,7 @@ export function ResearchLiterature({
 
   return (
     <div className="research-workflow" data-no-i18n>
-      {!readOnly && !isFocusedEvidenceReader && <ProjectMentorAction projectId={projectId} />}
+      {!readOnly && !isFocusedEvidenceReader && view !== "my-work" && <ProjectMentorAction projectId={projectId} />}
       {/* Keep navigation out of the focused evidence reader. */}
       {!isFocusedEvidenceReader && (
       <div className="papers-workspace-nav-bar">

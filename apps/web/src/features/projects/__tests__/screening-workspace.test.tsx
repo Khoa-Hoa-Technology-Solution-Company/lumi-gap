@@ -17,7 +17,10 @@ vi.mock("../api/screening.api", () => ({ screeningApi: mocks }));
 vi.mock("../components/research-attribution", () => ({ ResearchAttribution: () => null }));
 vi.mock("@/services/confirmation", () => ({ confirmUnsavedChanges: mocks.confirm }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (state: { user: { id: string } }) => unknown) => select({ user: { id: "actor" } }) }));
-vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "vi", t: (key: string) => key }) }));
+vi.mock("@/i18n", async () => {
+  const { screeningQueueVi } = await import("@/i18n/locales/screening-queue");
+  return { useI18n: () => ({ language: "vi", t: (key: string) => screeningQueueVi[key] ?? key }) };
+});
 const settings = { reviewMode: "INDEPENDENT" as const, blindReview: true, resolutionPolicy: "ADJUDICATION" as const, version: 1, requiredReviewers: 2, consensusPolicy: "UNANIMOUS" as const, aiAssisted: false, inclusionCriteria: ["Sinh viên đại học"], exclusionCriteria: [], researchQuestions: ["Câu hỏi nghiên cứu"] };
 const round: ScreeningRoundView = { finalizer: { id: "owner", name: "Chủ dự án" }, canFinalize: false, id: "round", paperId: "paper", number: 1, phase: "TITLE_ABSTRACT", version: 2, status: "IN_REVIEW", active: true, settings, unblindedAt: null, independenceCompromised: false, assigned: 2, completed: 1, assignments: [{ id: "mine", reviewerId: "actor", name: "Tôi", revision: 1, completed: false, active: true, dueAt: null, overdue: false }, { id: "peer", reviewerId: "peer", name: "Thành viên B", revision: 1, completed: true, active: true, dueAt: null, overdue: false }], myAssignmentId: "mine", reviews: [], myReview: null, hiddenReviews: true, finalDecision: null, canReview: true, canManage: false, aiVisible: false };
 const board: ScreeningBoard = { filters: { proposers: [{ id: "peer", name: "Thành viên B" }], reviewers: [{ id: "actor", name: "Tôi" }, { id: "peer", name: "Thành viên B" }] }, progress: { total: 1, reviewed: 1, finalized: 0, legacy: 0 }, items: [{ proposer: { id: "peer", name: "Thành viên B" }, proposedAt: "2026-10-29T00:00:00.000Z", proposalReason: "Nguồn phương pháp nghiên cứu", updatedAt: "2026-10-29T00:00:00.000Z", canEditProposal: false, paperId: "paper", title: "Nghiên cứu <script>unsafe()</script>", abstractText: "Tóm tắt nguyên gốc", doi: "10.1/example", publicationYear: 2025, legacyStatus: "MAYBE", legacyProvenance: false, round }], page: 1, pageSize: 20, total: 1, hasNext: false, settings, people: [{ id: "actor", name: "Tôi" }, { id: "peer", name: "Thành viên B" }], canManage: false, myProgress: { assigned: 1, completed: 0, pending: 1, overdue: 0 } };
@@ -25,6 +28,12 @@ let root: Root, container: HTMLDivElement, client: QueryClient;
 async function settle() { await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); }); }
 async function render(node: ReactNode, path = "/projects/p?tab=papers&source=paper") { await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>{node}</MemoryRouter></QueryClientProvider>)); await settle(); }
 async function click(label: string) { const element = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === label); expect(element, label).toBeDefined(); await act(async () => element!.click()); await settle(); }
+async function chooseWorkflow(workflow: string) {
+  const button = container.querySelector<HTMLButtonElement>('button[data-workflow="' + workflow + '"]');
+  expect(button, workflow).not.toBeNull();
+  await act(async () => button!.click());
+  await settle();
+}
 async function fill(label: string, text: string) { const input = [...document.querySelectorAll("label")].find(l => l.textContent?.startsWith(label))?.querySelector<HTMLInputElement | HTMLTextAreaElement>("input,textarea"); expect(input, label).toBeDefined(); await act(async () => { const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(input, text); input!.dispatchEvent(new Event("input", { bubbles: true })); }); await settle(); }
 async function chooseExclusionReason(value: string) {
   const select = [...document.querySelectorAll("label")].find(label => label.textContent?.startsWith("Lý do loại") || label.textContent?.startsWith("Tiêu chí loại"))?.querySelector<HTMLSelectElement>("select");
@@ -491,12 +500,13 @@ it("preserves settings drafts across collaborator changes until explicitly reloa
   await fill("Ghi chú câu hỏi cho quy trình (tùy chọn)", "Câu hỏi tôi đang soạn");
   const updated = { ...settings, version: 2, researchQuestions: ["Câu hỏi mới của nhóm"] };
   await render(<ScreeningSettingsForm projectId="p" settings={updated} />);
-  expect(document.querySelector<HTMLTextAreaElement>("textarea")?.value).toBe("Câu hỏi tôi đang soạn");
+  const questions = () => container.querySelector<HTMLTextAreaElement>('textarea[name="researchQuestions"]')?.value;
+  expect(questions()).toBe("Câu hỏi tôi đang soạn");
   expect([...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Lưu cấu hình cho vòng mới")!.disabled).toBe(true);
   mocks.confirm.mockResolvedValue(false); await click("Tải cấu hình hiện tại");
-  expect(document.querySelector<HTMLTextAreaElement>("textarea")?.value).toBe("Câu hỏi tôi đang soạn");
+  expect(questions()).toBe("Câu hỏi tôi đang soạn");
   mocks.confirm.mockResolvedValue(true); await click("Tải cấu hình hiện tại");
-  expect(document.querySelector<HTMLTextAreaElement>("textarea")?.value).toBe("Câu hỏi mới của nhóm");
+  expect(questions()).toBe("Câu hỏi mới của nhóm");
 });
 it("locks settings inputs while saving so later edits cannot be discarded by the response", async () => {
   let finish!: (value: { version: number }) => void;
@@ -520,12 +530,38 @@ it("explains submitted versus occupied slots and omits personal review forms fro
 it("configures one reviewer without needing a third teammate", async () => {
   mocks.configure.mockResolvedValue({ version: 2 });
   await render(<ScreeningSettingsForm projectId="p" settings={settings} />);
-  const select = [...document.querySelectorAll("label")].find(l => l.textContent?.startsWith("Phương thức đánh giá"))!.querySelector("select")!;
-  await act(async () => { select.value = "SIMPLE"; select.dispatchEvent(new Event("change", { bubbles: true })); }); await settle();
-  const number = document.querySelector<HTMLInputElement>('input[type="number"]')!;
-  expect(number.value).toBe("1"); expect(number.min).toBe("1"); expect(number.max).toBe("1");
+  await chooseWorkflow("SIMPLE");
+  expect(container.querySelectorAll("form select")).toHaveLength(1);
+  expect(container.querySelector('input[type="number"]')).toBeNull();
+  expect(container.textContent).toContain("Một người mở bài và gửi phiếu trực tiếp.");
   await click("Lưu cấu hình cho vòng mới");
   expect(mocks.configure).toHaveBeenCalledWith("p", expect.objectContaining({ reviewMode: "SIMPLE", requiredReviewers: 1, blindReview: false, resolutionPolicy: "ADJUDICATION" }));
+});
+it("saves both stages with two independent reviewers and automatically syncs unsubmitted rounds", async () => {
+  mocks.configure.mockResolvedValue({ version: 2 });
+  await render(<ScreeningSettingsForm projectId="p" settings={settings} />);
+  await chooseWorkflow("TWO_STAGE");
+  expect(container.textContent).toContain("cần có toàn văn và hai phiếu mới ở vòng sau.");
+  await click("Lưu cấu hình cho vòng mới");
+  expect(mocks.configure).toHaveBeenCalledWith("p", expect.objectContaining({
+    screeningMode: "TWO_STAGE",
+    workflowKind: "SYSTEMATIC_REVIEW",
+    reviewMode: "INDEPENDENT",
+    requiredReviewers: 2,
+    blindReview: true,
+    resolutionPolicy: "CONSENSUS",
+    stages: ["TITLE_ABSTRACT", "FULL_TEXT"],
+    applyToUnsubmittedRounds: true,
+  }));
+});
+it("shows the current criteria and full-text step to members without exposing settings controls", async () => {
+  mocks.board.mockResolvedValue({ ...board, settings: { ...settings, screeningMode: "TWO_STAGE" } });
+  await render(<ScreeningWorkspace projectId="p" readOnly={false} />);
+  const guide = container.querySelector('[aria-labelledby="screening-workflow-overview"]')!;
+  expect(guide.querySelectorAll("ol > li")).toHaveLength(3);
+  expect(guide.textContent).toContain("Bài qua vòng đầu sẽ chờ nguồn toàn văn");
+  expect(guide.textContent).toContain("Sinh viên đại học");
+  expect(container.querySelector(".screening-settings")).toBeNull();
 });
 it("requires the assigned finalizer to confirm and explain a final decision", async () => {
   const review = { id: "review", assignmentId: "mine", reviewerId: "actor", revision: 1, decision: "INCLUDE" as const, exclusionReason: "", comment: "Matches criteria", submittedAt: "2026-10-29T01:00:00Z" };
@@ -815,9 +851,7 @@ it("offers bulk replacement of unsubmitted outdated rounds in ScreeningWorkspace
   }));
 
   await render(<ScreeningSettingsForm projectId="p" settings={{ ...settings, reviewMode: "SIMPLE", requiredReviewers: 1 }} />);
-  const select = [...document.querySelectorAll("label")].find(l => l.textContent?.startsWith("Phương thức đánh giá"))!.querySelector("select")!;
-  await act(async () => { select.value = "INDEPENDENT"; select.dispatchEvent(new Event("change", { bubbles: true })); }); await settle();
-  expect(document.body.textContent).toContain("Áp dụng luôn cho các bài chưa có phiếu đánh giá");
+  await chooseWorkflow("INDEPENDENT");
   await click("Lưu cấu hình cho vòng mới");
   expect(mocks.configure).toHaveBeenCalledWith("p", expect.objectContaining({
     reviewMode: "INDEPENDENT",

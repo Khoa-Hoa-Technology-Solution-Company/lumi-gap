@@ -145,11 +145,13 @@ it("renders exactly 4 primary tabs and preserves existing views", async () => {
   ]);
   expect(selectedTabLabels(".papers-primary-tabs")).toEqual(["Việc của tôi"]);
   expect(container.textContent).toContain("MY_WORK_VIEW");
+  expect(container.querySelector('a[href*="guidanceCompose=1"]')).toBeNull();
 
   await clickTab(".papers-primary-tabs button", "Hàng đợi đánh giá");
   expect(selectedTabLabels(".papers-primary-tabs")).toEqual(["Hàng đợi đánh giá"]);
   expect(selectedTabLabels(".papers-subnav-bar")).toEqual(["Hàng đợi chung"]);
   expect(container.textContent).toContain("SCREENING_QUEUE_VIEW");
+  expect(container.querySelector('a[href*="guidanceCompose=1"]')).not.toBeNull();
 
   await clickTab(".papers-subnav-bar button", "Tôi đã đề xuất");
   expect(selectedTabLabels(".papers-primary-tabs")).toEqual(["Hàng đợi đánh giá"]);

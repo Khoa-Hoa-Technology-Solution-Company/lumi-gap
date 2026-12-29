@@ -57,7 +57,7 @@ it("shows the saved single-reviewer workflow honestly and offers its owner the e
   expect(container.textContent).not.toContain("0/2 suất đã nhận");
   expect(container.textContent).toContain("Đánh giá đơn lẻ");
   expect(button("Đánh giá ngay")).toBeDefined();
-  expect(container.querySelector('a[href="/projects/project?tab=papers&view=screening"]')).not.toBeNull();
+  expect(container.querySelector('a[href="/projects/project?tab=members&team=screening"]')).not.toBeNull();
   expect(container.textContent).toContain("Nhóm có 2 thành viên đủ điều kiện đánh giá");
   expect(api.claim).not.toHaveBeenCalled();
 });

@@ -10,7 +10,7 @@ import { ScreeningPacketPreview } from "./screening-adjudication";
 import { LibraryAssessment } from "./library-assessment";
 import { LegacyScreeningRepair } from "./screening-legacy-repair";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CheckCircle2, AlertTriangle, Clock, Edit3, Info, RotateCcw, History, UserPlus, ShieldCheck, Lock, Settings2, Plus, StickyNote, Users } from "lucide-react";
+import { CheckCircle2, AlertTriangle, Clock, Edit3, Eye, Info, ListChecks, RotateCcw, History, UserPlus, ShieldCheck, Lock, Settings2, Plus, StickyNote, Users } from "lucide-react";
 import { toast } from "sonner";
 import { hasMeaningfulResearchText, type ScreeningChoice, type ScreeningPaperRow, type ScreeningPhase, type ScreeningRescreenReasonCategory, type ScreeningRescreenRestrictionReason, type ScreeningRoundView, type ScreeningSettings, type WorkspacePerson } from "@trend/shared-types";
 import { AssessmentContextFields, initialAssessmentContext, ReviewContextSummary } from "./assessment-context";
@@ -268,6 +268,7 @@ export function ScreeningPaperDetail({
               people={people}
               readOnly={readOnly || (!round.active && !round.canManage)}
               newRoundPhase={settings?.stages?.[0] ?? "TITLE_ABSTRACT"}
+              projectSettings={settings}
               roundCount={past.data?.total ?? 1}
               onShowHistory={openDecisionHistory}
               onRescreened={() => { setPastId(null); void past.refetch(); }}
@@ -390,6 +391,7 @@ function RoundContentInner({
   people,
   readOnly: projectReadOnly,
   newRoundPhase,
+  projectSettings,
   discussionRequested = false,
   onBack,
   roundCount = 1,
@@ -409,6 +411,7 @@ function RoundContentInner({
   people: WorkspacePerson[];
   readOnly: boolean;
   newRoundPhase: "TITLE_ABSTRACT" | "FULL_TEXT";
+  projectSettings?: ScreeningSettings;
   roundCount?: number;
   onShowHistory?: () => void;
   onRescreened?: () => void;
@@ -427,6 +430,7 @@ function RoundContentInner({
   const [hadReviewAccess, setHadReviewAccess] = useState(initial.canReview && !initial.legacyNeedsAudit);
   const [hadManagementAccess, setHadManagementAccess] = useState(initial.canManage || initial.canFinalize || Boolean(initial.canDefer));
   const [isEditingVote, setIsEditingVote] = useState(false);
+  const [criteriaOpen, setCriteriaOpen] = useState(false);
   useEffect(() => {
     if (round.canReview && !round.legacyNeedsAudit) setHadReviewAccess(true);
     if (round.canManage || round.canFinalize || round.canDefer || round.canReopenOwn) setHadManagementAccess(true);
@@ -684,13 +688,19 @@ function RoundContentInner({
         const meaningfulInclusion = filterMeaningfulItems(round.settings.inclusionCriteria);
         const meaningfulExclusion = filterMeaningfulItems(round.settings.exclusionCriteria);
         const hasScreeningCriteria = Boolean(meaningfulInclusion.length || meaningfulExclusion.length);
+        const projectHasSavedCriteria = Boolean(
+          filterMeaningfulItems(projectSettings?.inclusionCriteria).length ||
+          filterMeaningfulItems(projectSettings?.exclusionCriteria).length,
+        );
         const openSettingsView = () => {
           const next = new URLSearchParams(params);
           const returnView = params.get("view") ?? "queue";
-          next.set("view", "screening");
+          next.set("tab", "members");
+          next.set("team", "screening");
           next.set("focus", "criteria");
           next.set("returnPaper", paper?.paperId ?? round.paperId);
           next.set("returnView", returnView);
+          next.delete("view");
           next.delete("paper");
           next.delete("source");
           next.delete("round");
@@ -917,42 +927,116 @@ function RoundContentInner({
               />
             )}
 
-            {/* 2, 3, 4. Direct Snapshot: Objectives -> Research Questions -> Inclusion Criteria -> Exclusion Criteria (NO accordion, NO checkboxes) */}
-            <section className="paper-criteria-snapshot space-y-4" data-screening-section="criteria" aria-label="Bối cảnh và tiêu chí sàng lọc của vòng">
-              {meaningfulObjectives.length > 0 && (
-                <div className="space-y-1.5" data-criteria-block="objectives">
-                  <h4 className="text-sm font-semibold text-foreground">Mục tiêu nghiên cứu</h4>
-                  <ul className="space-y-1 text-[13.5px] leading-relaxed text-foreground/90">
-                    {meaningfulObjectives.map((item, idx) => <li key={`obj-${idx}`}>{item}</li>)}
-                  </ul>
-                </div>
-              )}
+            {/* 2, 3, 4. Compact Criteria & Context Trigger + Pop-up Dialog (zero layout shift inside right pane) */}
+            <section className="paper-criteria-snapshot space-y-2" data-screening-section="criteria" aria-label="Bối cảnh và tiêu chí sàng lọc của vòng">
+              {(meaningfulObjectives.length > 0 || meaningfulRqs.length > 0 || meaningfulInclusion.length > 0 || meaningfulExclusion.length > 0) && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setCriteriaOpen(true)}
+                    className="flex w-full items-center justify-between gap-2 rounded-lg border border-border bg-muted/25 px-3 py-2 text-left text-xs transition-colors hover:bg-muted/50 hover:border-border-strong"
+                  >
+                    <span className="inline-flex items-center gap-1.5 font-medium text-foreground min-w-0">
+                      <ListChecks className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                      <span className="truncate">Tiêu chí &amp; câu hỏi nghiên cứu</span>
+                    </span>
+                    <span className="inline-flex items-center gap-2 shrink-0 text-[11px] text-muted-foreground tabular-nums">
+                      <span>
+                        {[
+                          meaningfulInclusion.length > 0 ? `${meaningfulInclusion.length} đưa vào` : null,
+                          meaningfulExclusion.length > 0 ? `${meaningfulExclusion.length} loại` : null,
+                          meaningfulRqs.length > 0 ? `${meaningfulRqs.length} câu hỏi` : null,
+                          meaningfulObjectives.length > 0 ? `${meaningfulObjectives.length} mục tiêu` : null,
+                        ].filter(Boolean).join(" · ")}
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-medium text-primary">
+                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        Xem
+                      </span>
+                    </span>
+                  </button>
 
-              {meaningfulRqs.length > 0 && (
-                <div className="space-y-1.5" data-criteria-block="questions">
-                  <h4 className="text-sm font-semibold text-foreground">Câu hỏi nghiên cứu</h4>
-                  <ul className="space-y-1 text-[13.5px] leading-relaxed text-foreground/90">
-                    {meaningfulRqs.map((item, idx) => <li key={`rq-${idx}`}>{item}</li>)}
-                  </ul>
-                </div>
-              )}
+                  {/* Accessible screen-reader summary of frozen round criteria */}
+                  <div className="sr-only">
+                    {meaningfulObjectives.join(" ")} {meaningfulRqs.join(" ")} {meaningfulInclusion.join(" ")} {meaningfulExclusion.join(" ")}
+                  </div>
 
-              {meaningfulInclusion.length > 0 && (
-                <div className="space-y-1.5" data-criteria-block="inclusion">
-                  <h4 className="text-sm font-semibold text-foreground">Tiêu chí đưa vào</h4>
-                  <ul className="space-y-1 pl-3 border-l-2 border-emerald-500/50 text-[13.5px] leading-relaxed text-foreground/90">
-                    {meaningfulInclusion.map((item, idx) => <li key={`inc-${idx}`}>{item}</li>)}
-                  </ul>
-                </div>
-              )}
+                  <Dialog open={criteriaOpen} onOpenChange={setCriteriaOpen}>
+                    <DialogContent className="max-w-lg max-h-[82dvh] flex flex-col gap-0 p-0 overflow-hidden" data-no-i18n>
+                      <DialogHeader className="border-b border-border px-5 py-4">
+                        <DialogTitle className="flex items-center gap-2 text-base">
+                          <ListChecks className="h-4 w-4 text-primary" aria-hidden="true" />
+                          <span>Tiêu chí &amp; câu hỏi nghiên cứu</span>
+                        </DialogTitle>
+                        <DialogDescription className="text-xs">
+                          Tiêu chí áp dụng cho vòng đánh giá hiện tại (v{round.settings.version || 1}).
+                        </DialogDescription>
+                      </DialogHeader>
 
-              {meaningfulExclusion.length > 0 && (
-                <div className="space-y-1.5" data-criteria-block="exclusion">
-                  <h4 className="text-sm font-semibold text-foreground">Tiêu chí loại</h4>
-                  <ul className="space-y-1 pl-3 border-l-2 border-rose-500/50 text-[13.5px] leading-relaxed text-foreground/90">
-                    {meaningfulExclusion.map((item, idx) => <li key={`exc-${idx}`}>{item}</li>)}
-                  </ul>
-                </div>
+                      <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+                        {meaningfulInclusion.length > 0 && (
+                          <div className="space-y-1.5" data-criteria-block="inclusion">
+                            <h4 className="!m-0 text-xs font-semibold text-foreground flex items-center gap-1.5">
+                              <span className="h-2 w-2 rounded-full bg-emerald-600 shrink-0" />
+                              <span>Tiêu chí đưa vào ({meaningfulInclusion.length})</span>
+                            </h4>
+                            <ul className="space-y-1.5 pl-3 border-l-2 border-emerald-500/50 text-sm leading-relaxed text-foreground/90">
+                              {meaningfulInclusion.map((item, idx) => <li key={`inc-${idx}`}>{item}</li>)}
+                            </ul>
+                          </div>
+                        )}
+
+                        {meaningfulExclusion.length > 0 && (
+                          <div className="space-y-1.5" data-criteria-block="exclusion">
+                            <h4 className="!m-0 text-xs font-semibold text-foreground flex items-center gap-1.5">
+                              <span className="h-2 w-2 rounded-full bg-rose-600 shrink-0" />
+                              <span>Tiêu chí loại ({meaningfulExclusion.length})</span>
+                            </h4>
+                            <ul className="space-y-1.5 pl-3 border-l-2 border-rose-500/50 text-sm leading-relaxed text-foreground/90">
+                              {meaningfulExclusion.map((item, idx) => <li key={`exc-${idx}`}>{item}</li>)}
+                            </ul>
+                          </div>
+                        )}
+
+                        {meaningfulRqs.length > 0 && (
+                          <div className="space-y-1.5" data-criteria-block="questions">
+                            <h4 className="!m-0 text-xs font-semibold text-foreground">Câu hỏi nghiên cứu ({meaningfulRqs.length})</h4>
+                            <ul className="space-y-1.5 pl-3 border-l-2 border-border text-sm leading-relaxed text-muted-foreground">
+                              {meaningfulRqs.map((item, idx) => <li key={`rq-${idx}`}>{item}</li>)}
+                            </ul>
+                          </div>
+                        )}
+
+                        {meaningfulObjectives.length > 0 && (
+                          <div className="space-y-1.5" data-criteria-block="objectives">
+                            <h4 className="!m-0 text-xs font-semibold text-foreground">Mục tiêu nghiên cứu ({meaningfulObjectives.length})</h4>
+                            <ul className="space-y-1.5 pl-3 border-l-2 border-border text-sm leading-relaxed text-muted-foreground">
+                              {meaningfulObjectives.map((item, idx) => <li key={`obj-${idx}`}>{item}</li>)}
+                            </ul>
+                          </div>
+                        )}
+                      </div>
+
+                      <DialogFooter className="border-t border-border bg-muted/20 px-5 py-3 flex items-center justify-between sm:justify-between gap-2">
+                        {!readOnly && round.canManage ? (
+                          <button
+                            type="button"
+                            className="text-xs font-medium text-primary hover:underline"
+                            onClick={() => {
+                              setCriteriaOpen(false);
+                              openSettingsView();
+                            }}
+                          >
+                            Chỉnh sửa tiêu chí
+                          </button>
+                        ) : <span />}
+                        <Button type="button" size="sm" variant="outline" onClick={() => setCriteriaOpen(false)}>
+                          Đóng
+                        </Button>
+                      </DialogFooter>
+                    </DialogContent>
+                  </Dialog>
+                </>
               )}
 
               {!hasScreeningCriteria && (
@@ -961,17 +1045,21 @@ function RoundContentInner({
                   data-screening-section="criteria-empty"
                 >
                   <p className="min-w-0 flex-1 leading-relaxed">
-                    {isSystematicMode
-                      ? "Tổng quan hệ thống yêu cầu thiết lập tiêu chí giao thức rõ ràng trước khi áp dụng cho vòng mới."
-                      : "Chưa thiết lập tiêu chí đưa vào và tiêu chí loại. Bạn vẫn có thể đánh giá sơ bộ theo định hướng đề tài, nhưng độ nhất quán giữa các bài sẽ hạn chế."}
+                    {projectHasSavedCriteria
+                      ? round.completed > 0
+                        ? "Vòng này được mở trước khi nhóm thiết lập tiêu chí. Các vòng đã có phiếu luôn giữ nguyên tiêu chí ban đầu để đảm bảo liêm chính."
+                        : "Dự án đã có tiêu chí mới hơn nhưng vòng cũ này chưa đồng bộ. Hãy lưu lại cấu hình (tick áp dụng cho bài chưa có phiếu) để cập nhật."
+                      : isSystematicMode
+                        ? "Tổng quan hệ thống yêu cầu thiết lập tiêu chí giao thức rõ ràng trước khi áp dụng cho vòng mới."
+                        : "Chưa thiết lập tiêu chí đưa vào và tiêu chí loại. Bạn vẫn có thể đánh giá sơ bộ theo định hướng đề tài, nhưng độ nhất quán giữa các bài sẽ hạn chế."}
                   </p>
-                  {!readOnly && (
+                  {!readOnly && (!projectHasSavedCriteria || round.completed === 0) && (
                     <button
                       type="button"
                       className="shrink-0 font-semibold text-primary hover:underline"
                       onClick={openSettingsView}
                     >
-                      Thiết lập tiêu chí
+                      {projectHasSavedCriteria ? "Mở cấu hình tiêu chí" : "Thiết lập tiêu chí"}
                     </button>
                   )}
                 </div>
