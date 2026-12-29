@@ -54,6 +54,7 @@ import { createOpaqueToken, hashOpaqueToken } from "../auth/token.service.js";
 import { capabilityService } from "../authorization/capability.service.js";
 import { normalizeEmail } from "../identity/identity-foundation.rules.js";
 import { pipelineService } from "../pipeline/pipeline.service.js";
+import { getCorpusCounts } from "../pipeline/corpus-counts.js";
 import { deriveSystemHealth, redactAuditDetails, sanitizeOperationalError } from "./admin-redaction.js";
 import {
   deriveUserActivationState,
@@ -1670,7 +1671,7 @@ export const adminService = {
       activeEmbConn,
     ] = await Promise.all([
       this.summary(),
-      prisma.paper.count(),
+      getCorpusCounts().then((counts) => counts.total),
       prisma.report.count(),
       prisma.researchGap.count(),
       safeSection("projects", unavailableSections, () =>

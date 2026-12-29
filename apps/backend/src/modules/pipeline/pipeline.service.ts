@@ -7,6 +7,7 @@ import { aiJobsQueue, apiSyncQueue, communityPostsQueue, communitySummaryQueue, 
 import { readWorkerHeartbeats, type WorkerHeartbeatRecord } from "../../infrastructure/worker-heartbeat.js";
 import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
+import { getCorpusCounts } from "./corpus-counts.js";
 
 const STUCK_GENERATING_MS = 5 * 60_000;
 const STUCK_QUEUED_MS = 30 * 60_000;
@@ -595,13 +596,11 @@ export const pipelineService = createPipelineStatusService({
   queueAdapters: PIPELINE_QUEUES.map((entry) => queueAdapter(entry.name, entry.label, entry.queue)),
   hasForecastSchedule: async () => Boolean(await trendForecastQueue.getJobScheduler(TREND_FORECAST_SCHEDULER_ID)),
   corpusRepository: {
-    countTotalPapers: () => getPrisma().paper.count(),
-    countActivePapers: () => getPrisma().paper.count({ where: { dataStatus: "active" } }),
-    countAnalyzablePapers: () => getPrisma().paper.count({ where: { isAiAnalyzable: true } }),
-    countEmbeddedPapers: () => getPrisma().$queryRaw<Array<{ count: bigint }>>`
-      SELECT COUNT(*)::bigint AS count FROM papers WHERE is_ai_analyzable = TRUE AND embedding IS NOT NULL
-    `.then((rows) => Number(rows[0]?.count ?? 0)),
-    countAiAnalyzedPapers: () => getPrisma().paper.count({ where: { isAiAnalyzable: true, aiAnalysis: { not: null as never } } }),
+    countTotalPapers: async () => (await getCorpusCounts()).total,
+    countActivePapers: async () => (await getCorpusCounts()).active,
+    countAnalyzablePapers: async () => (await getCorpusCounts()).analyzable,
+    countEmbeddedPapers: async () => (await getCorpusCounts()).embedded,
+    countAiAnalyzedPapers: async () => (await getCorpusCounts()).aiAnalyzed,
   },
   staleRepository: {
     countReportsQueuedBefore: (before) => getPrisma().report.count({ where: { status: "queued", updatedAt: { lt: before } } }),
