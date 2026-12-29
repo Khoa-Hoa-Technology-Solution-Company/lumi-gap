@@ -107,7 +107,7 @@ export function MyProposalsView({
       <div className="my-proposals-header">
         <div className="my-proposals-header-left">
           <div className="flex items-center gap-2">
-            <h2 className="text-xl font-bold tracking-tight text-foreground">{t("Đề xuất của tôi")}</h2>
+            <h2 className="text-xl font-bold tracking-tight text-foreground">{t("Tôi đã đề xuất")}</h2>
             {board && (
               <span className="my-proposals-count-badge">
                 {t("Papers contributed: {{count}}", { count: board.total })}

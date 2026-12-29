@@ -7,6 +7,7 @@ import { MyWorkView } from "./my-work-view";
 import { ScreeningQueueView } from "./screening-queue-view";
 import { MyProposalsView } from "./my-proposals-view";
 import { ScreeningWorkspace } from "./screening-workspace";
+import { ProjectMentorAction } from "./project-mentor-action";
 import { LiteratureTopicClustersView } from "./literature-topic-clusters";
 import { ReadingPaperModal } from "./reading-paper-modal";
 import { Button } from "@/components/ui/button";
@@ -42,8 +43,7 @@ const PRIMARY_TABS: Array<{
 
 const QUEUE_SUBTABS = [
   { view: "queue" as const, label: "Hàng đợi chung" },
-  { view: "my-proposals" as const, label: "Đề xuất của tôi" },
-  { view: "screening" as const, label: "Quy trình sàng lọc" },
+  { view: "my-proposals" as const, label: "Tôi đã đề xuất" },
 ];
 
 function revealActiveTab(tab: HTMLButtonElement | null | undefined) {
@@ -170,8 +170,13 @@ export function ResearchLiterature({
   const isFocusedEvidenceReader =
     view === "evidence" && Boolean(params.get("extract") || params.get("paper"));
 
+  const activePanelLabel = view === "screening" ? "literature-queue-workflow"
+    : primaryTab === "queue" ? "literature-queue-tab-" + view
+      : activePrimaryTabButtonId;
+
   return (
     <div className="research-workflow" data-no-i18n>
+      {!readOnly && !isFocusedEvidenceReader && <ProjectMentorAction projectId={projectId} />}
       {/* Keep navigation out of the focused evidence reader. */}
       {!isFocusedEvidenceReader && (
       <div className="papers-workspace-nav-bar">
@@ -237,7 +242,7 @@ export function ResearchLiterature({
                   role="tab"
                   aria-selected={active}
                   aria-controls="research-literature-tabpanel"
-                  tabIndex={active ? 0 : -1}
+                  tabIndex={active || (view === "screening" && index === 0) ? 0 : -1}
                   className={`papers-subnav-tab ${active ? "active" : ""}`}
                   onClick={() => void change(sub.view)}
                   onKeyDown={(e) =>
@@ -251,10 +256,8 @@ export function ResearchLiterature({
                 >
                   {sub.view === "queue" ? (
                     <Layers size={14} className="tab-icon" aria-hidden="true" />
-                  ) : sub.view === "my-proposals" ? (
-                    <UserCheck size={14} className="tab-icon" aria-hidden="true" />
                   ) : (
-                    <Sliders size={14} className="tab-icon" aria-hidden="true" />
+                    <UserCheck size={14} className="tab-icon" aria-hidden="true" />
                   )}
                   <span>{t(sub.label)}</span>
                 </button>
@@ -262,15 +265,28 @@ export function ResearchLiterature({
             })}
           </div>
 
+          <Button
+            id="literature-queue-workflow"
+            type="button"
+            variant={view === "screening" ? "secondary" : "outline"}
+            size="sm"
+            aria-pressed={view === "screening"}
+            aria-controls="research-literature-tabpanel"
+            className="papers-queue-workflow-btn"
+            onClick={() => void change("screening")}
+            title={t("Quy trình và kiểm soát sàng lọc nâng cao")}
+          >
+            <Sliders size={13} aria-hidden="true" />
+            {t("Quy trình sàng lọc")}
+          </Button>
         </div>
       )}
-
 
       {/* Main View Renderer */}
       <div
         id="research-literature-tabpanel"
-        role="tabpanel"
-        aria-labelledby={primaryTab === "queue" ? `literature-queue-tab-${view}` : activePrimaryTabButtonId}
+        role={view === "screening" ? "region" : "tabpanel"}
+        aria-labelledby={activePanelLabel}
         className="min-w-0"
       >
         {view === "my-work" ? (
