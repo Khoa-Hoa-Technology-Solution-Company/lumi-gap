@@ -261,11 +261,12 @@
   height: 32px;
   padding: 0 12px;
   border-radius: 8px;
-  border: 1px solid transparent;
-  background: transparent;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--card));
   color: hsl(var(--foreground));
   transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
   cursor: pointer;
+  box-shadow: var(--shadow-glass);
 }
 
 .quick-chat-trigger-btn:hover {

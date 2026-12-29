@@ -2432,8 +2432,9 @@
     margin-top: 0;
   }
 
-  /* Full-height flex container when viewing the Kanban board so columns fill available viewport height */
-  .projects-app-shell .project-browser-panel:has(.project-detail-page[data-active-tab="tasks"]) {
+  /* Full-height flex container when viewing the Kanban board or Chat so content fills remaining viewport height even with status banners */
+  .projects-app-shell .project-browser-panel:has(.project-detail-page[data-active-tab="tasks"]),
+  .projects-app-shell .project-browser-panel:has(.project-detail-page[data-active-tab="chat"]):not(:has(.project-conversation.has-research-guidance)) {
     display: flex;
     flex-direction: column;
     padding-bottom: 14px;
@@ -2445,12 +2446,31 @@
   .projects-app-shell .project-browser-panel:has(.project-detail-page[data-active-tab="tasks"]) .project-workspace-layout,
   .projects-app-shell .project-browser-panel:has(.project-detail-page[data-active-tab="tasks"]) .project-workspace-shell,
   .projects-app-shell .project-browser-panel:has(.project-detail-page[data-active-tab="tasks"]) .project-workspace-content,
-  .projects-app-shell .project-browser-panel:has(.project-detail-page[data-active-tab="tasks"]) #project-panel-tasks {
+  .projects-app-shell .project-browser-panel:has(.project-detail-page[data-active-tab="tasks"]) #project-panel-tasks,
+  .projects-app-shell .project-browser-panel:has(.project-detail-page[data-active-tab="chat"]):not(:has(.project-conversation.has-research-guidance)) .project-workspace,
+  .projects-app-shell .project-browser-panel:has(.project-detail-page[data-active-tab="chat"]):not(:has(.project-conversation.has-research-guidance)) .project-detail-page,
+  .projects-app-shell .project-browser-panel:has(.project-detail-page[data-active-tab="chat"]):not(:has(.project-conversation.has-research-guidance)) .project-content-frame,
+  .projects-app-shell .project-browser-panel:has(.project-detail-page[data-active-tab="chat"]):not(:has(.project-conversation.has-research-guidance)) .project-workspace-layout,
+  .projects-app-shell .project-browser-panel:has(.project-detail-page[data-active-tab="chat"]):not(:has(.project-conversation.has-research-guidance)) .project-workspace-shell,
+  .projects-app-shell .project-browser-panel:has(.project-detail-page[data-active-tab="chat"]):not(:has(.project-conversation.has-research-guidance)) .project-workspace-content,
+  .projects-app-shell .project-browser-panel:has(.project-detail-page[data-active-tab="chat"]):not(:has(.project-conversation.has-research-guidance)) #project-panel-chat,
+  .projects-app-shell .project-browser-panel:has(.project-detail-page[data-active-tab="chat"]):not(:has(.project-conversation.has-research-guidance)) .coord-discussions {
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
     padding-top: 0;
+  }
+
+  .projects-app-shell .project-browser-panel:has(.project-detail-page[data-active-tab="chat"]):not(:has(.project-conversation.has-research-guidance)) .project-detail-topbar {
+    flex-shrink: 0;
+  }
+
+  .projects-app-shell .project-browser-panel:has(.project-detail-page[data-active-tab="chat"]):not(:has(.project-conversation.has-research-guidance)) .project-conversation {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 360px;
+    max-height: none;
   }
 
   /* Hide Project Sidebar completely when collapsed instead of rendering a second 60px icon rail */
@@ -2480,7 +2500,8 @@
     padding: 18px 24px 40px;
   }
 
-  .projects-app-shell .project-browser-panel:has(.project-detail-page[data-active-tab="tasks"]) {
+  .projects-app-shell .project-browser-panel:has(.project-detail-page[data-active-tab="tasks"]),
+  .projects-app-shell .project-browser-panel:has(.project-detail-page[data-active-tab="chat"]):not(:has(.project-conversation.has-research-guidance)) {
     padding-bottom: 16px;
   }
 }

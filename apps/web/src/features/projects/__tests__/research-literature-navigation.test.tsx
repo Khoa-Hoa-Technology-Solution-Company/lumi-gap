@@ -58,12 +58,12 @@ async function settle() {
   });
 }
 
-async function renderPath(path: string, children: ReactNode = <div>ORGANIZE_FALLBACK</div>) {
+async function renderPath(path: string, children: ReactNode = <div>ORGANIZE_FALLBACK</div>, readOnly = false) {
   await act(async () => {
     root.render(
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-          <ResearchLiterature projectId="proj-1" readOnly={false}>
+          <ResearchLiterature projectId="proj-1" readOnly={readOnly}>
             {children}
           </ResearchLiterature>
           <LocationProbe />
@@ -151,15 +151,21 @@ it("renders exactly 4 primary tabs and preserves existing views", async () => {
   expect(selectedTabLabels(".papers-subnav-bar")).toEqual(["Hàng đợi chung"]);
   expect(container.textContent).toContain("SCREENING_QUEUE_VIEW");
 
-  await clickTab(".papers-subnav-bar button", "Đề xuất của tôi");
+  await clickTab(".papers-subnav-bar button", "Tôi đã đề xuất");
   expect(selectedTabLabels(".papers-primary-tabs")).toEqual(["Hàng đợi đánh giá"]);
-  expect(selectedTabLabels(".papers-subnav-bar")).toEqual(["Đề xuất của tôi"]);
+  expect(selectedTabLabels(".papers-subnav-bar")).toEqual(["Tôi đã đề xuất"]);
   expect(container.textContent).toContain("MY_PROPOSALS_VIEW");
   expect(container.querySelector('[data-testid="loc"]')?.textContent).toContain("view=my-proposals");
 
-  await clickTab(".papers-subnav-bar button", "Quy trình sàng lọc");
+  const workflow = container.querySelector<HTMLButtonElement>(".papers-queue-workflow-btn");
+  expect(workflow?.getAttribute("aria-pressed")).toBe("false");
+  expect(container.querySelectorAll(".papers-subnav-tabs [role=tab]")).toHaveLength(2);
+  await clickTab(".papers-queue-workflow-btn", "Quy trình sàng lọc");
   expect(selectedTabLabels(".papers-primary-tabs")).toEqual(["Hàng đợi đánh giá"]);
-  expect(container.textContent).toContain("SCREENING_WORKSPACE_VIEW");
+  expect(workflow?.getAttribute("aria-pressed")).toBe("true");
+  expect(container.querySelector('[role="region"][aria-labelledby="literature-queue-workflow"]')?.textContent)
+    .toContain("SCREENING_WORKSPACE_VIEW");
+  expect(container.querySelector("#literature-queue-tab-queue")?.getAttribute("tabindex")).toBe("0");
 
   await clickTab(".papers-primary-tabs button", "Thư viện");
   expect(selectedTabLabels(".papers-primary-tabs")).toEqual(["Thư viện"]);
@@ -173,8 +179,24 @@ it("renders exactly 4 primary tabs and preserves existing views", async () => {
   expect(container.textContent).not.toContain("Tổng hợp bằng chứng");
 });
 
+it("shows mentor guidance for editable literature and omits it in read-only mode", async () => {
+  await renderPath("/projects/proj-1?tab=papers&view=queue");
+  const mentor = container.querySelector<HTMLAnchorElement>('a[href*="guidanceCompose=1"]');
+  expect(mentor?.getAttribute("href")).toBe("/projects/proj-1?tab=support&view=mentors&guidance=1&guidanceCompose=1");
+
+  await renderPath("/projects/proj-1?tab=papers&view=queue", null, true);
+  expect(container.querySelector('a[href*="guidanceCompose=1"]')).toBeNull();
+  expect(container.querySelector(".papers-queue-workflow-btn")).not.toBeNull();
+});
+
+it("opens the standalone screening workflow from an existing deep link", async () => {
+  await renderPath("/projects/proj-1?tab=papers&view=screening");
+  expect(container.querySelector(".papers-queue-workflow-btn")?.getAttribute("aria-pressed")).toBe("true");
+  expect(container.textContent).toContain("SCREENING_WORKSPACE_VIEW");
+});
+
 it.each([
-  ["?tab=papers&view=my-proposals", "Hàng đợi đánh giá", "Đề xuất của tôi", "MY_PROPOSALS_VIEW"],
+  ["?tab=papers&view=my-proposals", "Hàng đợi đánh giá", "Tôi đã đề xuất", "MY_PROPOSALS_VIEW"],
 ])("resolves direct deep link %s accurately on initial load", async (search, expectedPrimary, expectedSecondary, expectedContent) => {
   await renderPath(`/projects/proj-1${search}`);
   if (expectedPrimary) {

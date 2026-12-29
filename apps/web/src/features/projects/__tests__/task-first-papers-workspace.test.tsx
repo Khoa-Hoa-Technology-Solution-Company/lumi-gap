@@ -396,7 +396,7 @@ describe("Task-First Papers Workspace Views", () => {
     });
     await settle();
 
-    expect(container.textContent).toContain("Đề xuất của tôi");
+    expect(container.textContent).toContain("Tôi đã đề xuất");
     expect(container.textContent).toContain("Excluded Literature Study");
     expect(container.textContent).toContain("Đã loại");
     expect(container.textContent).toContain("Tài liệu không nằm trong phạm vi giáo dục đại học.");
