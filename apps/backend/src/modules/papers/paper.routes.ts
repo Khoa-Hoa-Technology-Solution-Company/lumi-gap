@@ -85,6 +85,7 @@ async function saveUploadedPdf(req: Request): Promise<string | undefined> {
  * AI Paper Review & Format Checking Routes
  */
 paperRouter.get("/format-presets", paperReviewController.getFormatPresets);
+paperRouter.get("/project-manuscripts", requireAuth, paperReviewController.listProjectManuscripts);
 paperRouter.post("/format-check", requireAuth, uploadPaperReviewPdf, paperReviewController.checkFormat);
 paperRouter.post("/review", requireAuth, uploadPaperReviewPdf, paperReviewController.reviewPaper);
 paperRouter.get("/reviews", requireAuth, paperReviewController.listReviews);

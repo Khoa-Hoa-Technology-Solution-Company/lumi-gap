@@ -1,11 +1,26 @@
-import type { PaperReviewAnalysis } from "@trend/shared-types";
+import type {
+  FormatCheckCounts,
+  FormatCheckFinding,
+  FormatCheckOutcome,
+  FormatCheckPreset,
+  FormatCheckPresetRules,
+  PaperReviewAnalysis,
+  PaperReviewPaperType,
+} from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { env } from "../../config/env.js";
 import { logger } from "../../infrastructure/logger.js";
 
 export interface FormatCheckResponse {
   preset: string;
+  preset_description?: string;
+  source_url?: string;
+  rules?: FormatCheckPresetRules;
+  outcome: FormatCheckOutcome;
   passed: boolean;
+  counts: FormatCheckCounts;
+  findings: FormatCheckFinding[];
+  limitations: string[];
   summary: string;
   measurements: Record<string, unknown>;
   report_markdown: string;
@@ -14,6 +29,7 @@ export interface FormatCheckResponse {
 export interface ReviewPaperResponse {
   success: boolean;
   strictness: string;
+  paper_type?: PaperReviewPaperType;
   model: string;
   profile: {
     title?: string;
@@ -114,7 +130,7 @@ export const aiReviewerClient = {
   /**
    * Lấy danh sách các preset kiểm tra chuẩn định dạng (IEEE, Springer,...)
    */
-  async getFormatPresets(): Promise<Array<{ name: string; description: string; source_url?: string }>> {
+  async getFormatPresets(): Promise<FormatCheckPreset[]> {
     try {
       const res = await fetch(`${env.AI_REVIEWER_URL}/internal/format-presets`, {
         headers: {
@@ -127,7 +143,7 @@ export const aiReviewerClient = {
         throw new Error(`Presets request returned status ${res.status}`);
       }
 
-      return (await res.json()) as Array<{ name: string; description: string; source_url?: string }>;
+      return (await res.json()) as FormatCheckPreset[];
     } catch (err: unknown) {
       logger.error({ err }, "Failed to fetch format presets from AI Reviewer");
       throw AppError.serviceUnavailable("Không thể lấy danh sách mẫu định dạng từ AI Reviewer");
@@ -157,6 +173,11 @@ export const aiReviewerClient = {
         signal: AbortSignal.timeout(60000), // Đo lường PDF tối đa 60s
       });
 
+      if (res.status === 400 || res.status === 422) {
+        const detail = ((await res.json().catch(() => null)) as { detail?: unknown } | null)?.detail;
+        if (typeof detail === "string" && detail) throw AppError.badRequest(detail);
+      }
+
       if (!res.ok) {
         const errorBody = await res.text();
         logger.error({ status: res.status, errorBody }, "AI Reviewer format-check failed");
@@ -179,13 +200,19 @@ export const aiReviewerClient = {
     fileName: string,
     strictness: string = "balanced",
     personalApiKey?: string,
+    paperType: PaperReviewPaperType = "auto",
+    model?: string,
   ): Promise<ReviewPaperResponse> {
     const formData = new FormData();
     const blob = new Blob([fileBuffer], { type: "application/pdf" });
     formData.append("file", blob, fileName);
     formData.append("strictness", strictness);
+    formData.append("paper_type", paperType);
     if (personalApiKey) {
       formData.append("api_key", personalApiKey);
+    }
+    if (model) {
+      formData.append("model", model);
     }
 
     try {

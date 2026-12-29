@@ -1,8 +1,12 @@
 import type {
+  FormatCheckPreset,
+  PaperFormatCheckResult,
   Paper,
   PaperRef,
+  PaperReviewPaperType,
   PaperTranslation,
   PaperTranslationCapabilities,
+  ProjectManuscriptPdfSource,
   SearchSortKey,
 } from "@trend/shared-types";
 import { api } from "@/services/api-client";
@@ -110,11 +114,23 @@ export const papersApi = {
     if (!Array.isArray(data?.relatedWorks)) throw new Error("Dữ liệu bài báo liên quan không hợp lệ.");
     return data;
   },
-  async getFormatPresets(): Promise<Array<{ name: string; description: string; source_url?: string }>> {
+  async getFormatPresets(): Promise<FormatCheckPreset[]> {
     const res = await api.get("/papers/format-presets");
     return res.data?.data || [];
   },
-  async checkFormat(file: File, presetName: string) {
+  async listProjectManuscripts(): Promise<ProjectManuscriptPdfSource[]> {
+    const res = await api.get("/papers/project-manuscripts");
+    return res.data?.data || [];
+  },
+  async downloadProjectManuscriptPdf(source: ProjectManuscriptPdfSource): Promise<File> {
+    const res = await api.get(
+      `/projects/${encodeURIComponent(source.projectId)}/manuscripts/${encodeURIComponent(source.workspaceId)}/compilations/${encodeURIComponent(source.compilationId)}/pdf`,
+      { responseType: "blob" },
+    );
+    const safeName = source.manuscriptName.replace(/[^\p{L}\p{N}_-]+/gu, "_").replace(/^_+|_+$/g, "") || "manuscript";
+    return new File([res.data], `${safeName}-v${source.sourceVersion}.pdf`, { type: "application/pdf" });
+  },
+  async checkFormat(file: File, presetName: string): Promise<PaperFormatCheckResult> {
     const formData = new FormData();
     formData.append("file", file);
     formData.append("presetName", presetName);
@@ -123,10 +139,16 @@ export const papersApi = {
     });
     return res.data?.data;
   },
-  async submitReview(file: File, strictness: string, usePersonalKey: boolean) {
+  async submitReview(
+    file: File,
+    strictness: string,
+    usePersonalKey: boolean,
+    paperType: PaperReviewPaperType = "auto",
+  ) {
     const formData = new FormData();
     formData.append("file", file);
     formData.append("strictness", strictness);
+    formData.append("paperType", paperType);
     formData.append("usePersonalKey", String(usePersonalKey));
     const res = await api.post("/papers/review", formData, {
       headers: { "Content-Type": "multipart/form-data" },
@@ -141,7 +163,7 @@ export const papersApi = {
     const res = await api.get(`/papers/reviews/${id}`);
     return res.data?.data;
   },
-  async listFormatChecks() {
+  async listFormatChecks(): Promise<PaperFormatCheckResult[]> {
     const res = await api.get("/papers/format-checks");
     return res.data?.data || [];
   },

@@ -258,13 +258,13 @@ def infer_template(filename: str, content: bytes) -> tuple[dict, list[str]]:
 
 def report_markdown(result: dict) -> str:
     profile = result['profile']
-    labels = dict(pass_='Đạt phép kiểm tra', fail='Sai quy tắc', warning='Cần đối chiếu', not_assessed='Chưa đánh giá')
+    labels = {'pass': 'Đạt phép kiểm tra', 'fail': 'Sai quy tắc', 'warning': 'Cần đối chiếu', 'not_assessed': 'Chưa đánh giá'}
     rev = profile.get('revision', '1.0')
     lines = ['# Báo cáo kiểm tra định dạng', '', f"Chuẩn: {profile['name']} · v{rev}", '',
              f"Kết quả: {result['outcome']}", '', f"SHA-256 PDF: `{result['manuscript_sha256']}`", '',
              '## Phạm vi', '', *['- ' + s for s in result['limitations']], '', '## Kết quả chi tiết', '']
     for f in result['findings']:
-        lines.extend([f"### {f['rule']} — {labels.get(f['status'], labels['pass_'])}", '',
+        lines.extend([f"### {f['rule']} — {labels.get(f['status'], labels['pass'])}", '',
                       f"Vị trí: {'Trang ' + str(f['page']) if f['page'] else 'Toàn bài'}", '',
                       'Đo được: ' + f['evidence'], '', 'Yêu cầu: ' + f['expected'], '', 'Cách xử lý: ' + f['correction'], ''])
     return '\n'.join(lines)
