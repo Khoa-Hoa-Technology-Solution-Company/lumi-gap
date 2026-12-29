@@ -420,9 +420,11 @@
 }
 .project-team-subnav {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   padding: 3px;
+  max-width: 100%;
   background: var(--pw-sidebar);
   border: 1px solid var(--pw-border);
   border-radius: 8px;

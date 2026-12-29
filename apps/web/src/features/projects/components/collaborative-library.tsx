@@ -584,7 +584,16 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
                       </span>
                     ) : round?.assignments.length ? (
                       <span className="library-opinion-muted">
-                        {round.assignments.length} thành viên đã nhận đánh giá
+                        {(() => {
+                          const pendingNames = round.assignments
+                            .filter(a => !a.completed)
+                            .map(a => a.name)
+                            .filter(Boolean);
+                          if (pendingNames.length > 0) {
+                            return `Đang đánh giá: ${pendingNames.join(", ")}`;
+                          }
+                          return `${round.assignments.length} thành viên đã nhận đánh giá`;
+                        })()}
                       </span>
                     ) : (
                       <span className="library-opinion-muted">Chưa có đánh giá của nhóm</span>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { IProject } from "@trend/shared-types";
-import { FileText, FolderCog, History, Lock, RotateCcw, Shield, ShieldCheck, SlidersHorizontal, Users } from "lucide-react";
+import { FileText, FolderCog, History, ListChecks, Lock, RotateCcw, Shield, ShieldCheck, SlidersHorizontal, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -13,10 +13,18 @@ import { ProjectMembersTab } from "./project-members-tab";
 import { ProjectMentorSummary } from "./project-mentor-summary";
 import { ProjectGeneralSettings, ProjectPrivacySettings } from "./project-settings-form";
 import { ProjectSecurityPanel } from "./project-security-panel";
+import { ScreeningWorkspace } from "./screening-workspace";
 import { canLeaveWorkspace } from "./workspace-common";
 import { ProjectLifecycleSection } from "./project-lifecycle-section";
 
+type TeamTab = "people" | "settings" | "screening";
 type SettingsSection = "general" | "privacy" | "security" | "audit" | "lifecycle";
+
+const TEAM_TABS: Array<{ id: TeamTab; tabId: string; panelId: string; icon: typeof Users }> = [
+  { id: "people", tabId: "project-people-tab", panelId: "project-people-panel", icon: Users },
+  { id: "settings", tabId: "project-settings-tab", panelId: "project-settings-panel", icon: SlidersHorizontal },
+  { id: "screening", tabId: "project-screening-tab", panelId: "project-screening-panel", icon: ListChecks },
+];
 
 const SETTINGS_SECTIONS: Array<{ id: SettingsSection; label: string; icon: typeof FileText }> = [
   { id: "general", label: "General information", icon: FileText },
@@ -30,6 +38,12 @@ const VALID_SECTIONS = new Set<SettingsSection>(SETTINGS_SECTIONS.map(item => it
 
 function resolveSettingsSection(raw: string | null): SettingsSection {
   return raw && VALID_SECTIONS.has(raw as SettingsSection) ? (raw as SettingsSection) : "general";
+}
+
+function resolveTeamTab(raw: string | null): TeamTab {
+  if (raw === "settings") return "settings";
+  if (raw === "screening") return "screening";
+  return "people";
 }
 
 function Pagination({ page, totalPages, onChange, label }: { page: number; totalPages: number; onChange: (page: number) => void; label: string }) {
@@ -52,7 +66,7 @@ export function ProjectTeamSettings({ project }: { project: IProject }) {
   const { t } = useI18n();
   const userId = useAuthStore(state => state.user?.id);
   const [params, setParams] = useSearchParams();
-  const settings = params.get("team") === "settings";
+  const activeTab = resolveTeamTab(params.get("team"));
   const activeSection = resolveSettingsSection(params.get("section"));
   const [page, setPage] = useState(1);
   const [invitationPage, setInvitationPage] = useState(1);
@@ -63,6 +77,25 @@ export function ProjectTeamSettings({ project }: { project: IProject }) {
     setInvitationPage(current => Math.min(current, Math.max(1, team.data.invitationMeta.totalPages)));
   }, [team.data]);
 
+  const selectTeamTab = async (nextTab: TeamTab) => {
+    if (nextTab === activeTab) return;
+    if (!(await canLeaveWorkspace())) return;
+    const next = new URLSearchParams(params);
+    if (nextTab === "people") {
+      next.delete("team");
+      next.delete("section");
+    } else {
+      next.set("team", nextTab);
+      if (nextTab !== "settings") next.delete("section");
+    }
+    if (nextTab !== "screening") {
+      next.delete("focus");
+      next.delete("returnPaper");
+      next.delete("returnView");
+    }
+    setParams(next, { replace: true });
+  };
+
   const selectSection = async (nextSection: SettingsSection) => {
     if (nextSection === activeSection) return;
     if (!(await canLeaveWorkspace())) return;
@@ -71,6 +104,12 @@ export function ProjectTeamSettings({ project }: { project: IProject }) {
     if (nextSection === "general") next.delete("section");
     else next.set("section", nextSection);
     setParams(next, { replace: true });
+  };
+
+  const tabLabel = (id: TeamTab) => {
+    if (id === "people") return t("People");
+    if (id === "settings") return t("Project settings");
+    return t("Quy trình sàng lọc");
   };
 
   return (
@@ -106,46 +145,46 @@ export function ProjectTeamSettings({ project }: { project: IProject }) {
       </header>
 
       <div className="project-team-subnav" role="tablist" aria-label={t("Team & settings")}>
-        {([false, true] as const).map(value => (
-          <button
-            type="button"
-            role="tab"
-            key={String(value)}
-            tabIndex={settings === value ? 0 : -1}
-            id={value ? "project-settings-tab" : "project-people-tab"}
-            aria-selected={settings === value}
-            aria-controls={value ? "project-settings-panel" : "project-people-panel"}
-            onKeyDown={event => {
-              if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-              event.preventDefault();
-              const target = event.key === "Home" ? false : event.key === "End" ? true : !value;
-              document.getElementById(target ? "project-settings-tab" : "project-people-tab")?.click();
-              document.getElementById(target ? "project-settings-tab" : "project-people-tab")?.focus();
-            }}
-            onClick={async () => {
-              if (!(await canLeaveWorkspace())) return;
-              const next = new URLSearchParams(params);
-              if (value) {
-                next.set("team", "settings");
-              } else {
-                next.delete("team");
-                next.delete("section");
-              }
-              setParams(next, { replace: true });
-            }}
-          >
-            {value ? <SlidersHorizontal className="h-4 w-4" /> : <Users className="h-4 w-4" />}
-            <span>{t(value ? "Project settings" : "People")}</span>
-            {!value && team.data?.members?.length ? (
-              <span className="ml-1 px-1.5 py-0.5 rounded-md text-[11px] font-medium bg-muted text-muted-foreground tabular-nums">
-                {team.data.memberMeta.total || team.data.members.length}
-              </span>
-            ) : null}
-          </button>
-        ))}
+        {TEAM_TABS.map((item, index) => {
+          const Icon = item.icon;
+          const selected = activeTab === item.id;
+          return (
+            <button
+              type="button"
+              role="tab"
+              key={item.id}
+              tabIndex={selected ? 0 : -1}
+              id={item.tabId}
+              aria-selected={selected}
+              aria-controls={item.panelId}
+              onKeyDown={event => {
+                if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+                event.preventDefault();
+                const nextIndex =
+                  event.key === "Home"
+                    ? 0
+                    : event.key === "End"
+                    ? TEAM_TABS.length - 1
+                    : (index + (event.key === "ArrowRight" ? 1 : -1) + TEAM_TABS.length) % TEAM_TABS.length;
+                const target = TEAM_TABS[nextIndex]!;
+                document.getElementById(target.tabId)?.click();
+                document.getElementById(target.tabId)?.focus();
+              }}
+              onClick={() => void selectTeamTab(item.id)}
+            >
+              <Icon className="h-4 w-4" aria-hidden="true" />
+              <span>{tabLabel(item.id)}</span>
+              {item.id === "people" && team.data?.members?.length ? (
+                <span className="ml-1 px-1.5 py-0.5 rounded-md text-[11px] font-medium bg-muted text-muted-foreground tabular-nums">
+                  {team.data.memberMeta.total || team.data.members.length}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
       </div>
 
-      {settings ? (
+      {activeTab === "settings" ? (
         <section id="project-settings-panel" role="tabpanel" aria-labelledby="project-settings-tab" className="min-w-0">
           <div className="grid grid-cols-1 lg:grid-cols-[216px_minmax(0,1fr)] gap-6 items-start">
             <nav
@@ -199,6 +238,15 @@ export function ProjectTeamSettings({ project }: { project: IProject }) {
               ) : null}
             </div>
           </div>
+        </section>
+      ) : activeTab === "screening" ? (
+        <section id="project-screening-panel" role="tabpanel" aria-labelledby="project-screening-tab" className="min-w-0">
+          <ScreeningWorkspace
+            key={`screening:${project._id}`}
+            projectId={project._id}
+            readOnly={project.status === "ARCHIVED" || project.status === "COMPLETED"}
+            embedded
+          />
         </section>
       ) : (
         <section id="project-people-panel" role="tabpanel" aria-labelledby="project-people-tab">

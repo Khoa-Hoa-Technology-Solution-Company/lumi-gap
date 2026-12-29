@@ -205,7 +205,7 @@ export async function roundView(c: WorkspaceContext, row: ScreeningRound, publis
   const claimBlockedReason = claimLimitReached
     ? `Bạn đang giữ tối đa ${MAX_ACTIVE_QUEUE_CLAIMS}/${MAX_ACTIVE_QUEUE_CLAIMS} bài trong hàng đợi. Hãy hoàn tất hoặc trả bớt bài trước khi nhận thêm.`
     : null;
-  const canSoloAutoClaim = Boolean(canClaim && settings.reviewMode === "SIMPLE" && settings.requiredReviewers === 1 && assignments.length === 0);
+  const canSoloAutoClaim = Boolean(canClaim && settings.reviewMode === "SIMPLE" && settings.requiredReviewers === 1 && assignments.length === 0 && livePeople.length <= 1);
   const projectSettings = await screeningSettings(c);
   let roundRecovery: ScreeningRoundView["roundRecovery"] = null;
   if (writable && row.active && !["INCLUDED", "EXCLUDED", "BACKGROUND", "WAITING_FULLTEXT", "CLOSED_UNRESOLVED"].includes(row.status) && settings.reviewMode !== "COLLABORATIVE") {
@@ -215,7 +215,8 @@ export async function roundView(c: WorkspaceContext, row: ScreeningRound, publis
     const remainingSlots = Math.max(0, settings.requiredReviewers - submitted.length);
     const settingsChanged = projectSettings.reviewMode !== settings.reviewMode || projectSettings.requiredReviewers !== settings.requiredReviewers || (projectSettings.screeningMode ?? "SINGLE_STAGE") !== (settings.screeningMode ?? "SINGLE_STAGE");
     const isConflictState = ["CONSENSUS_REQUIRED", "CONSENSUS_IN_PROGRESS", "NEEDS_RESOLUTION", "NEEDS_MORE_INFO"].includes(row.status);
-    if (submitted.length === 0 && (settings.requiredReviewers > livePeople.length || (projectSettings.version > 0 && settingsChanged))) {
+    const deadlockedByTeamSize = settings.requiredReviewers > livePeople.length;
+    if (submitted.length === 0 && (deadlockedByTeamSize || (projectSettings.version > 0 && settingsChanged && assignments.length === 0))) {
       const requiresConfigConfirmation = projectSettings.requiredReviewers > livePeople.length;
       const isSystematicProtocol =
         settings.workflowKind === "SYSTEMATIC_REVIEW" ||

@@ -1,16 +1,60 @@
-import { useState } from "react";
+import { useId, useState } from "react";
+import { Check, FileText, User, Users } from "lucide-react";
 import type { ScreeningBoard, ScreeningSettings, ScreeningPhase, ScreeningTeamWorkflowGuidance, WorkspacePerson } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { useI18n } from "@/i18n";
 import { screeningApi } from "../api/screening.api";
 import { useUnsavedWorkspace, canLeaveWorkspace } from "./workspace-common";
 import { ScreeningError, useScreeningCommand } from "./screening-common";
+
+export const screeningWorkflowLabels = {
+  SIMPLE: "One stage, one reviewer",
+  INDEPENDENT: "One stage, two independent reviewers",
+  TWO_STAGE: "Two stages, two independent reviewers per stage",
+  COLLABORATIVE: "Legacy collaborative workflow",
+};
+
+type ScreeningWorkflow = keyof typeof screeningWorkflowLabels;
+
+const WORKFLOW_CARD_OPTIONS: Array<{
+  id: Exclude<ScreeningWorkflow, "COLLABORATIVE">;
+  icon: typeof User;
+  shortTitle: string;
+  fit: string;
+}> = [
+  {
+    id: "SIMPLE",
+    icon: User,
+    shortTitle: "1 người đánh giá",
+    fit: "Cá nhân hoặc rà soát tài liệu nhanh.",
+  },
+  {
+    id: "INDEPENDENT",
+    icon: Users,
+    shortTitle: "2 người độc lập",
+    fit: "Chấm mù độc lập, tự mở thảo luận khi bất đồng.",
+  },
+  {
+    id: "TWO_STAGE",
+    icon: FileText,
+    shortTitle: "2 giai đoạn",
+    fit: "Tiêu đề và tóm tắt, sau đó toàn văn. Hai người đánh giá độc lập mỗi giai đoạn.",
+  },
+];
+
+export function screeningWorkflow(settings: Pick<ScreeningSettings, "reviewMode" | "screeningMode">): ScreeningWorkflow {
+  return settings.reviewMode === "INDEPENDENT" && settings.screeningMode === "TWO_STAGE"
+    ? "TWO_STAGE"
+    : settings.reviewMode;
+}
 
 export function ScreeningSettingsForm({
   projectId,
   settings,
   teamGuidance,
-  defaultOpenCriteria = false,
+  defaultOpenCriteria: _defaultOpenCriteria = false,
+  hideIntro = false,
   onReturnToPaper,
 }: {
   projectId: string;
@@ -18,16 +62,19 @@ export function ScreeningSettingsForm({
   teamGuidance?: ScreeningTeamWorkflowGuidance;
   adjudicatorOptions?: Array<WorkspacePerson & { mentor: boolean }>;
   defaultOpenCriteria?: boolean;
+  hideIntro?: boolean;
   onReturnToPaper?: () => void;
 }) {
-  const [required, setRequired] = useState(settings.requiredReviewers), [policy, setPolicy] = useState(settings.consensusPolicy), [assisted, setAssisted] = useState(settings.aiAssisted);
+  const { t } = useI18n();
+  const workflowHintId = useId();
+  const [required, setRequired] = useState(settings.requiredReviewers), [policy, setPolicy] = useState(settings.consensusPolicy);
   const [reviewMode, setReviewMode] = useState(settings.reviewMode), [blindReview, setBlindReview] = useState(settings.blindReview), [resolutionPolicy, setResolutionPolicy] = useState(settings.resolutionPolicy);
   const [authorized, setAuthorized] = useState(settings.authorizedAdjudicatorIds ?? []), [conservative, setConservative] = useState(settings.allowConservativeFullText ?? false);
   const [preferred, setPreferred] = useState(settings.preferredAdjudicatorId ?? ""), [coordinators, setCoordinators] = useState(settings.adjudicationCoordinatorIds ?? []), [hours, setHours] = useState(settings.consensusWindowHours ?? 48);
   const [stages, setStages] = useState<ScreeningPhase[]>(settings.stages ?? ["TITLE_ABSTRACT"]);
   const [screeningMode, setScreeningMode] = useState<"SINGLE_STAGE" | "TWO_STAGE">(settings.screeningMode ?? "SINGLE_STAGE");
   const [questions, setQuestions] = useState(settings.researchQuestions.join("\n")), [include, setInclude] = useState(settings.inclusionCriteria.join("\n")), [exclude, setExclude] = useState(settings.exclusionCriteria.join("\n"));
-  const command = useScreeningCommand(projectId), [saved, setSaved] = useState(false), [replacedCount, setReplacedCount] = useState(0), [baseVersion, setBaseVersion] = useState(settings.version);
+  const command = useScreeningCommand(projectId), [saved, setSaved] = useState(false), [replacedCount, setReplacedCount] = useState(0), [updatedCriteriaCount, setUpdatedCriteriaCount] = useState(0), [baseVersion, setBaseVersion] = useState(settings.version);
   const [applyToUnsubmitted, setApplyToUnsubmitted] = useState(true);
   const lines = (text: string) => text.split("\n").map(s => s.trim()).filter(Boolean);
   const [reminderHours, setReminderHours] = useState(settings.adjudicationReminderHours ?? 72), [reassignHours, setReassignHours] = useState(settings.adjudicationReassignHours ?? 168);
@@ -38,6 +85,11 @@ export function ScreeningSettingsForm({
     effectiveScreeningMode !== (settings.screeningMode ?? "SINGLE_STAGE") ||
     reviewMode !== settings.reviewMode ||
     required !== settings.requiredReviewers;
+  const criteriaChanged =
+    include !== settings.inclusionCriteria.join("\n") ||
+    exclude !== settings.exclusionCriteria.join("\n") ||
+    questions !== settings.researchQuestions.join("\n");
+  const canSyncUnsubmitted = (workflowChanged || criteriaChanged) && reviewMode !== "COLLABORATIVE";
   const payload = {
     workflowKind: effectiveWorkflowKind,
     consensusWindowHours: hours,
@@ -55,29 +107,38 @@ export function ScreeningSettingsForm({
     expectedVersion: baseVersion,
     requiredReviewers: required,
     consensusPolicy: policy,
-    aiAssisted: assisted,
+    aiAssisted: settings.aiAssisted,
     researchQuestions: lines(questions),
     inclusionCriteria: lines(include),
     exclusionCriteria: lines(exclude),
     stages: effectiveStages,
-    ...(workflowChanged ? { applyToUnsubmittedRounds: applyToUnsubmitted } : {}),
+    ...(canSyncUnsubmitted ? { applyToUnsubmittedRounds: applyToUnsubmitted } : {}),
   };
-  const dirty = effectiveScreeningMode !== (settings.screeningMode ?? "SINGLE_STAGE") || reminderHours !== (settings.adjudicationReminderHours ?? 72) || reassignHours !== (settings.adjudicationReassignHours ?? 168) || preferred !== (settings.preferredAdjudicatorId ?? "") || hours !== (settings.consensusWindowHours ?? 48) || JSON.stringify(coordinators) !== JSON.stringify(settings.adjudicationCoordinatorIds ?? []) || JSON.stringify(authorized) !== JSON.stringify(settings.authorizedAdjudicatorIds ?? []) || conservative !== (settings.allowConservativeFullText ?? false) || JSON.stringify(effectiveStages) !== JSON.stringify(settings.stages ?? ["TITLE_ABSTRACT"]) || reviewMode !== settings.reviewMode || blindReview !== settings.blindReview || resolutionPolicy !== settings.resolutionPolicy || required !== settings.requiredReviewers || policy !== settings.consensusPolicy || assisted !== settings.aiAssisted || questions !== settings.researchQuestions.join("\n") || include !== settings.inclusionCriteria.join("\n") || exclude !== settings.exclusionCriteria.join("\n");
+  const dirty = effectiveScreeningMode !== (settings.screeningMode ?? "SINGLE_STAGE") || reminderHours !== (settings.adjudicationReminderHours ?? 72) || reassignHours !== (settings.adjudicationReassignHours ?? 168) || preferred !== (settings.preferredAdjudicatorId ?? "") || hours !== (settings.consensusWindowHours ?? 48) || JSON.stringify(coordinators) !== JSON.stringify(settings.adjudicationCoordinatorIds ?? []) || JSON.stringify(authorized) !== JSON.stringify(settings.authorizedAdjudicatorIds ?? []) || conservative !== (settings.allowConservativeFullText ?? false) || JSON.stringify(effectiveStages) !== JSON.stringify(settings.stages ?? ["TITLE_ABSTRACT"]) || reviewMode !== settings.reviewMode || blindReview !== settings.blindReview || resolutionPolicy !== settings.resolutionPolicy || required !== settings.requiredReviewers || policy !== settings.consensusPolicy || questions !== settings.researchQuestions.join("\n") || include !== settings.inclusionCriteria.join("\n") || exclude !== settings.exclusionCriteria.join("\n");
   useUnsavedWorkspace(dirty || command.isPending);
 
-  const applyRecommendedMode = (target: "SIMPLE" | "INDEPENDENT") => {
-    setReviewMode(target);
-    setRequired(target === "SIMPLE" ? 1 : 2);
-    setBlindReview(target === "INDEPENDENT");
-    setResolutionPolicy("CONSENSUS");
-    if (target === "SIMPLE") {
-      setScreeningMode("SINGLE_STAGE");
+  const workflow = screeningWorkflow({ reviewMode, screeningMode: effectiveScreeningMode });
+  const selectWorkflow = (option: ScreeningWorkflow) => {
+    const mode = option === "TWO_STAGE" ? "INDEPENDENT" : option;
+    setReviewMode(mode);
+    setRequired(mode === "INDEPENDENT" ? 2 : 1);
+    setBlindReview(mode === "INDEPENDENT");
+    setScreeningMode(option === "TWO_STAGE" ? "TWO_STAGE" : "SINGLE_STAGE");
+    if (option === "SIMPLE" || option === "TWO_STAGE" || effectiveScreeningMode === "TWO_STAGE") {
       setStages(["TITLE_ABSTRACT"]);
     }
+    if (option === "TWO_STAGE") setResolutionPolicy("CONSENSUS");
+    if (mode === "COLLABORATIVE") setResolutionPolicy("ADJUDICATION");
+  };
+  const applyRecommendedMode = (target: "SIMPLE" | "INDEPENDENT") => {
+    selectWorkflow(target);
+    setResolutionPolicy("CONSENSUS");
   };
 
-  return <form className="screening-form" onSubmit={async e => { e.preventDefault(); setSaved(false); setReplacedCount(0); let version = baseVersion; let replaced = 0; if (await command.run(payload, async clientKey => { const result = await screeningApi.configure(projectId, { ...payload, clientKey }) as { version: number; replacedUnsubmittedCount?: number }; version = result.version; replaced = result.replacedUnsubmittedCount ?? 0; return result; })) { setSaved(true); setReplacedCount(replaced); setBaseVersion(version); } }}>
-    <p>Cấu hình v{settings.version}. Thay đổi chỉ áp dụng cho vòng bắt đầu sau khi lưu; snapshot vòng cũ và phiếu đã gửi được bảo toàn. Mỗi tiêu chí hoặc câu hỏi nằm trên một dòng.</p>
+  return <form className="screening-form !mt-0 !gap-3.5" onSubmit={async e => { e.preventDefault(); setSaved(false); setReplacedCount(0); setUpdatedCriteriaCount(0); let version = baseVersion; let replaced = 0; let updatedCriteria = 0; if (await command.run(payload, async clientKey => { const result = await screeningApi.configure(projectId, { ...payload, clientKey }) as { version: number; replacedUnsubmittedCount?: number; updatedCriteriaCount?: number }; version = result.version; replaced = result.replacedUnsubmittedCount ?? 0; updatedCriteria = result.updatedCriteriaCount ?? 0; return result; })) { setSaved(true); setReplacedCount(replaced); setUpdatedCriteriaCount(updatedCriteria); setBaseVersion(version); } }}>
+    {!hideIntro && (
+      <p className="text-xs text-muted-foreground">{t("Saved changes set the rules for new rounds. Rounds with submitted reviews keep their original rules and history.")}</p>
+    )}
     {teamGuidance?.mismatchKind && (
       <div role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs space-y-2">
         <p className="font-medium text-foreground">
@@ -99,75 +160,154 @@ export function ScreeningSettingsForm({
         )}
       </div>
     )}
-    <fieldset disabled={command.isPending}><legend className="sr-only">Quy tắc cho vòng mới</legend>
-    <label>Chế độ sàng lọc
-      <select
-        value={effectiveScreeningMode}
-        onChange={e => {
-          const mode = e.target.value as "SINGLE_STAGE" | "TWO_STAGE";
-          setScreeningMode(mode);
-          if (mode === "TWO_STAGE") {
-            setReviewMode("INDEPENDENT");
-            setRequired(2);
-            setBlindReview(true);
-            setResolutionPolicy("CONSENSUS");
-            setStages(["TITLE_ABSTRACT", "FULL_TEXT"]);
-          } else {
-            setStages(["TITLE_ABSTRACT"]);
-          }
-        }}
-      >
-        <option value="SINGLE_STAGE">Sàng lọc một giai đoạn (Dự án thông thường)</option>
-        <option value="TWO_STAGE">Tổng quan hệ thống hai giai đoạn: Tiêu đề / Tóm tắt → Toàn văn</option>
-      </select>
-      <small>{effectiveScreeningMode === "TWO_STAGE" ? "Tổng quan hệ thống luôn yêu cầu đúng 2 reviewer độc lập và cổng chuyển sang Toàn văn." : "Hỗ trợ Đơn giản (1 reviewer khi làm độc lập) hoặc Độc lập (2 reviewer khi nhóm từ 2 người trở lên)."}</small>
-    </label>
-    <label>Phương thức đánh giá
-      <select
-        value={reviewMode}
-        disabled={effectiveScreeningMode === "TWO_STAGE"}
-        onChange={e => {
-          const mode = e.target.value as typeof reviewMode;
-          setReviewMode(mode);
-          setRequired(mode !== "INDEPENDENT" ? 1 : 2);
-          setBlindReview(mode === "INDEPENDENT");
-          if (mode === "COLLABORATIVE") setResolutionPolicy("ADJUDICATION");
-          if (mode === "SIMPLE") {
-            setScreeningMode("SINGLE_STAGE");
-            setStages(["TITLE_ABSTRACT"]);
-          }
-        }}
-      >
-        {settings.reviewMode === "COLLABORATIVE" && <option value="COLLABORATIVE">Cộng tác, quy trình lịch sử</option>}
-        <option value="SIMPLE">Đơn giản, một reviewer (không tính đồng thuận độc lập)</option>
-        <option value="INDEPENDENT">Độc lập, đúng hai reviewer</option>
-      </select>
-    </label>
-    <div className="screening-form-grid"><label>Số người đánh giá bắt buộc<input readOnly type="number" min={reviewMode !== "INDEPENDENT" ? 1 : 2} max={reviewMode !== "INDEPENDENT" ? 1 : 2} value={required} onChange={e => setRequired(Number(e.target.value))} required /></label>
-      {reviewMode === "INDEPENDENT" && <p className="text-sm">Bất đồng: hai reviewer thảo luận và cập nhật phiếu; quá hạn chỉ là mốc tiến độ và hai người có thể thống nhất kết thúc nếu không đạt đồng thuận.</p>}</div>
-    <label className="screening-check"><input type="checkbox" disabled={reviewMode !== "SIMPLE"} checked={reviewMode === "INDEPENDENT" || blindReview} onChange={e => setBlindReview(e.target.checked)} />Ẩn phiếu người khác đến khi tất cả reviewer hoàn thành</label>
-    <p>{reviewMode === "INDEPENDENT" ? "Hai reviewer đánh giá độc lập với hai lựa chọn Phù hợp / Không phù hợp. Khi bất đồng, mỗi người cập nhật phiếu của mình; hệ thống chốt khi hai đánh giá hiện hành trùng nhau." : reviewMode === "SIMPLE" ? "Một reviewer gửi phiếu trực tiếp (không cần bước nhận lượt thủ công). Quyết định được ghi nhận tách biệt khỏi tỷ lệ đồng thuận độc lập và Cohen’s Kappa." : "Thành viên tự lưu ý kiến và trao đổi. Người phụ trách chọn bài ghi quyết định riêng, có lý do."}</p>
-    {reviewMode === "INDEPENDENT" && <label>Thời hạn thảo luận tham khảo (giờ)<input type="number" min={1} max={336} value={hours} onChange={e => setHours(Number(e.target.value))} required /><small>Mốc tiến độ tính từ lúc phát hiện bất đồng; không tự chốt hoặc tự loại bài khi quá hạn.</small></label>}
-    <details open={defaultOpenCriteria}><summary>Câu hỏi và tiêu chí của quy trình</summary>
-    {settings.questionOptions?.length ? <ul>{settings.questionOptions.map((q, i) => <li key={q.id}>RQ{i + 1}: {q.text}</li>)}</ul> : <p>Liên kết RQ lấy từ kế hoạch nghiên cứu. Chưa có RQ vẫn có thể đánh giá bài.</p>}
-    <label>Ghi chú câu hỏi cho quy trình (tùy chọn)<textarea value={questions} onChange={e => setQuestions(e.target.value)} rows={2} maxLength={30000} /></label>
-    <label>Tiêu chí đưa vào<textarea value={include} onChange={e => setInclude(e.target.value)} rows={3} maxLength={15000} /></label>
-    <label>Tiêu chí loại ra<textarea value={exclude} onChange={e => setExclude(e.target.value)} rows={3} maxLength={15000} /></label></details>
-    <label className="screening-check"><input type="checkbox" checked={assisted} onChange={e => setAssisted(e.target.checked)} />Cho phép xem phân tích hỗ trợ đọc trước khi gửi phiếu</label>
-    {workflowChanged && reviewMode !== "COLLABORATIVE" && (
-      <label className="screening-check">
-        <input
-          type="checkbox"
-          checked={applyToUnsubmitted}
-          onChange={e => setApplyToUnsubmitted(e.target.checked)}
-        />
-        Áp dụng luôn cho các bài chưa có phiếu đánh giá (thay thế vòng 0 phiếu theo cấu hình mới, giữ nguyên bài đã có phiếu và lịch sử)
-      </label>
-    )}
+    <fieldset className="grid-cols-[minmax(0,1fr)]" disabled={command.isPending}>
+      <legend className="sr-only">{t("Rules for new rounds")}</legend>
+
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-foreground">{t("Review workflow")}</span>
+          {teamGuidance && (
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {teamGuidance.eligibleReviewerCount} thành viên đủ điều kiện
+            </span>
+          )}
+        </div>
+
+        {/* Accessible native select kept synced for keyboard/assistive tech (visible only for legacy collaborative mode) */}
+        <label className={settings.reviewMode === "COLLABORATIVE" ? "min-w-0 max-w-md" : "sr-only"}>
+          {t("Review workflow")}
+          <select className="w-full min-w-0" aria-describedby={workflowHintId} value={workflow} onChange={event => selectWorkflow(event.target.value as ScreeningWorkflow)}>
+            {settings.reviewMode === "COLLABORATIVE" && <option value="COLLABORATIVE">{t(screeningWorkflowLabels.COLLABORATIVE)}</option>}
+            <option value="SIMPLE">{t(screeningWorkflowLabels.SIMPLE)}</option>
+            <option value="INDEPENDENT">{t(screeningWorkflowLabels.INDEPENDENT)}</option>
+            <option value="TWO_STAGE">{t(screeningWorkflowLabels.TWO_STAGE)}</option>
+          </select>
+        </label>
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="group" aria-label="Chọn chế độ quy trình">
+          {WORKFLOW_CARD_OPTIONS.map(({ id, icon: Icon, shortTitle, fit }) => {
+            const selected = workflow === id;
+            const recommended =
+              (teamGuidance?.recommendedReviewMode === "SIMPLE" && id === "SIMPLE") ||
+              (teamGuidance?.recommendedReviewMode === "INDEPENDENT" && id === "INDEPENDENT");
+            return (
+              <button
+                key={id}
+                type="button"
+                data-workflow={id}
+                aria-pressed={selected}
+                disabled={command.isPending}
+                data-selected={selected ? "true" : "false"}
+                onClick={() => selectWorkflow(id)}
+                className="screening-workflow-card"
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-foreground">
+                    <Icon className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
+                    <span>{shortTitle}</span>
+                  </span>
+                  {selected ? (
+                    <Check className="h-3.5 w-3.5 text-primary shrink-0" aria-label="Đang chọn" />
+                  ) : recommended ? (
+                    <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary shrink-0">
+                      Đề xuất
+                    </span>
+                  ) : null}
+                </div>
+                <span className="text-[11.5px] text-muted-foreground leading-snug">{fit}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <p id={workflowHintId} className="sr-only">
+          {t(workflow === "TWO_STAGE"
+            ? "Review the title and abstract first. Papers that advance require full text and a new pair of reviews."
+            : workflow === "INDEPENDENT"
+              ? "Two people assess the paper separately in one stage. Each review stays hidden until both are submitted."
+              : workflow === "SIMPLE"
+                ? "One person opens the paper and submits a review directly."
+                : "Review and record the decision according to the existing collaborative rules.")}
+        </p>
+      </div>
+
+      {workflowChanged && reviewMode === "INDEPENDENT" && teamGuidance && teamGuidance.eligibleReviewerCount < 2 && (
+        <p role="status" className="rounded-md border border-warning/30 bg-warning/10 p-2.5 text-xs">
+          {t("There are {{count}} eligible reviewers. This workflow needs two before a round can be completed.", { count: teamGuidance.eligibleReviewerCount })}
+        </p>
+      )}
+
+      {reviewMode === "INDEPENDENT" && (() => {
+        const clampedHours = Math.min(336, Math.max(1, Number.isFinite(hours) ? hours : 48));
+        return (
+          <label className="screening-inline-field rounded-lg border border-border bg-muted/20 px-3.5 py-2.5">
+            <span className="min-w-0 flex-1 space-y-1">
+              <span className="block text-[13px] font-medium text-foreground">Thời hạn thảo luận tham khảo</span>
+              <span className="block text-[11.5px] leading-snug text-muted-foreground">
+                Khi hai người bất đồng, hệ thống dùng mốc {clampedHours} giờ để theo dõi tiến độ. Quá hạn vẫn có thể tiếp tục thảo luận.
+              </span>
+              <span className="block text-[11.5px] leading-snug text-muted-foreground">
+                Hạn nhận bài từ hàng đợi cố định: <strong className="font-medium text-foreground/85">24g + 12g trễ hạn</strong> (gia hạn tối đa <strong className="font-medium text-foreground/85">1 lần +24g</strong>).
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 shrink-0">
+              <input className="w-20 text-center tabular-nums" type="number" min={1} max={336} value={hours} onChange={e => setHours(Number(e.target.value))} required />
+              <span className="text-xs text-muted-foreground">giờ</span>
+            </span>
+          </label>
+        );
+      })()}
+
+      <div className="border-t border-border pt-3 space-y-2.5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h4 className="!m-0 text-xs font-semibold text-foreground">{t("Review criteria and research questions")}</h4>
+          <span className="text-[11.5px] text-muted-foreground">{t("Enter one criterion or question per line.")}</span>
+        </div>
+        <div className="screening-form-grid">
+          <label>Tiêu chí đưa vào
+            <textarea
+              value={include}
+              onChange={e => setInclude(e.target.value)}
+              rows={2}
+              maxLength={15000}
+              placeholder="VD: Nghiên cứu thực nghiệm từ 2020–2026"
+            />
+          </label>
+          <label>Tiêu chí loại ra
+            <textarea
+              value={exclude}
+              onChange={e => setExclude(e.target.value)}
+              rows={2}
+              maxLength={15000}
+              placeholder="VD: Không có toàn văn hoặc chưa bình duyệt"
+            />
+          </label>
+        </div>
+        <label>Ghi chú câu hỏi cho quy trình (tùy chọn)
+          <textarea
+            name="researchQuestions"
+            value={questions}
+            onChange={e => setQuestions(e.target.value)}
+            rows={2}
+            maxLength={30000}
+            placeholder="VD: Phương pháp nào hiệu quả nhất trên tập dữ liệu mục tiêu?"
+          />
+        </label>
+        {settings.questionOptions?.length ? <p className="text-xs text-muted-foreground">{t("Reviewers can also link their reviews to questions from the research plan.")}</p> : null}
+      </div>
+      {canSyncUnsubmitted && (
+        <label className="screening-check screening-check-row">
+          <input type="checkbox" checked={applyToUnsubmitted} onChange={event => setApplyToUnsubmitted(event.target.checked)} />
+          <span>
+            {t("Also update active rounds with no submitted reviews")}
+            <small>Cập nhật tiêu chí hoặc thay thế vòng đủ điều kiện. Phiếu đã gửi vẫn giữ quy tắc của vòng cũ.</small>
+          </span>
+        </label>
+      )}
     </fieldset>
-    {settings.version !== baseVersion && <><p role="status">Cấu hình đã thay đổi. Bản nháp của bạn vẫn được giữ; tải cấu hình hiện tại trước khi lưu.</p><Button type="button" variant="outline" disabled={command.isPending} onClick={async () => { if (!(await canLeaveWorkspace())) return; setPreferred(settings.preferredAdjudicatorId ?? ""); setCoordinators(settings.adjudicationCoordinatorIds ?? []); setHours(settings.consensusWindowHours ?? 48); setReminderHours(settings.adjudicationReminderHours ?? 72); setReassignHours(settings.adjudicationReassignHours ?? 168); setAuthorized(settings.authorizedAdjudicatorIds ?? []); setConservative(settings.allowConservativeFullText ?? false); setScreeningMode(settings.screeningMode ?? "SINGLE_STAGE"); setStages(settings.stages ?? ["TITLE_ABSTRACT"]); setReviewMode(settings.reviewMode); setBlindReview(settings.blindReview); setResolutionPolicy(settings.resolutionPolicy); setRequired(settings.requiredReviewers); setPolicy(settings.consensusPolicy); setAssisted(settings.aiAssisted); setQuestions(settings.researchQuestions.join("\n")); setInclude(settings.inclusionCriteria.join("\n")); setExclude(settings.exclusionCriteria.join("\n")); setBaseVersion(settings.version); }}>Tải cấu hình hiện tại</Button></>}
+    {settings.version !== baseVersion && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 text-xs"><p role="status" className="flex-1">Cấu hình đã thay đổi. Bản nháp của bạn vẫn được giữ; tải cấu hình hiện tại trước khi lưu.</p><Button type="button" size="sm" variant="outline" disabled={command.isPending} onClick={async () => { if (!(await canLeaveWorkspace())) return; setPreferred(settings.preferredAdjudicatorId ?? ""); setCoordinators(settings.adjudicationCoordinatorIds ?? []); setHours(settings.consensusWindowHours ?? 48); setReminderHours(settings.adjudicationReminderHours ?? 72); setReassignHours(settings.adjudicationReassignHours ?? 168); setAuthorized(settings.authorizedAdjudicatorIds ?? []); setConservative(settings.allowConservativeFullText ?? false); setScreeningMode(settings.screeningMode ?? "SINGLE_STAGE"); setStages(settings.stages ?? ["TITLE_ABSTRACT"]); setReviewMode(settings.reviewMode); setBlindReview(settings.blindReview); setResolutionPolicy(settings.resolutionPolicy); setRequired(settings.requiredReviewers); setPolicy(settings.consensusPolicy); setQuestions(settings.researchQuestions.join("\n")); setInclude(settings.inclusionCriteria.join("\n")); setExclude(settings.exclusionCriteria.join("\n")); setBaseVersion(settings.version); }}>Tải cấu hình hiện tại</Button></div>}
     <ScreeningError error={command.error} />
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2 pt-1">
       <Button disabled={command.isPending || settings.version !== baseVersion || (!dirty && settings.version > 0)}>Lưu cấu hình cho vòng mới</Button>
       {onReturnToPaper && (
         <Button type="button" variant="outline" onClick={onReturnToPaper}>
@@ -179,10 +319,14 @@ export function ScreeningSettingsForm({
       )}
     </div>
     {saved && (
-      <p role="status">
-        {replacedCount > 0
-          ? `Đã lưu cấu hình mới và cập nhật ${replacedCount} bài chưa có phiếu sang quy trình hiện hành (snapshot và phiếu lịch sử được giữ nguyên).`
-          : "Đã lưu cấu hình cho vòng mới (snapshot và phiếu lịch sử được giữ nguyên)."}
+      <p role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-300">
+        {replacedCount > 0 && updatedCriteriaCount > 0
+          ? `Đã lưu cấu hình mới, thay thế ${replacedCount} bài và cập nhật tiêu chí cho ${updatedCriteriaCount} bài chưa có phiếu (vòng đã có phiếu giữ nguyên lịch sử).`
+          : replacedCount > 0
+            ? `Đã lưu cấu hình mới và cập nhật ${replacedCount} bài chưa có phiếu sang quy trình hiện hành (snapshot và phiếu lịch sử được giữ nguyên).`
+            : updatedCriteriaCount > 0
+              ? `Đã lưu cấu hình mới và đồng bộ tiêu chí cho ${updatedCriteriaCount} bài chưa có phiếu (các vòng đã có phiếu giữ nguyên snapshot).`
+              : "Đã lưu cấu hình cho vòng mới (snapshot và phiếu lịch sử được giữ nguyên)."}
       </p>
     )}
   </form>;
