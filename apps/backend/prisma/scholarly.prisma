@@ -276,6 +276,8 @@ model Paper {
   @@index([arxivId])
   @@index([pubmedId])
   @@index([publicationYear, citationCount])
+  @@index([dataStatus, citationCount(sort: Desc), publicationYear(sort: Desc)], map: "papers_data_status_citation_count_idx")
+  @@index([dataStatus, createdAt(sort: Desc)], map: "papers_data_status_created_at_idx")
   @@index([language])
   @@index([paperStatus])
   @@index([ingestSource])

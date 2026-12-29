@@ -3,6 +3,7 @@ import type {
 } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { Prisma } from "../../generated/prisma/client.js";
+import { cache } from "../../infrastructure/cache.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import type {
   ListKeywordsQuery, ListNodesQuery, UpdateKeywordInput, UpdateNodeInput,
@@ -14,6 +15,29 @@ type TopicRow = Awaited<ReturnType<ReturnType<typeof getPrisma>["researchTopic"]
 type KeywordRow = Awaited<ReturnType<ReturnType<typeof getPrisma>["keyword"]["findFirstOrThrow"]>>;
 
 const CHILDREN_LIMIT = 50;
+
+const COVERAGE_CACHE_KEY = "taxonomy:coverage:v1";
+const COVERAGE_TTL_SECONDS = 10 * 60;
+
+/**
+ * Active papers linked to a catalogue topic / keyword. Counting them reads every paper link in the corpus, and the
+ * numbers only move when a sync or backfill runs, so they are reused for ten minutes.
+ */
+async function catalogCoverage(): Promise<{ withTopic: number; withKeyword: number }> {
+  const cached = await cache.get<{ withTopic: number; withKeyword: number }>(COVERAGE_CACHE_KEY);
+  if (cached) return cached;
+  const rows = await getPrisma().$queryRaw<Array<{ with_topic: number; with_keyword: number }>>(Prisma.sql`
+    SELECT
+      (SELECT COUNT(DISTINCT pt.paper_id)::int FROM paper_topics pt
+         JOIN papers p ON p.id = pt.paper_id
+         WHERE pt.topic_id IS NOT NULL AND p.data_status = 'active') AS with_topic,
+      (SELECT COUNT(DISTINCT pk.paper_id)::int FROM paper_keywords pk
+         JOIN papers p ON p.id = pk.paper_id
+         WHERE pk.keyword_id IS NOT NULL AND p.data_status = 'active') AS with_keyword`);
+  const coverage = { withTopic: Number(rows[0]?.with_topic ?? 0), withKeyword: Number(rows[0]?.with_keyword ?? 0) };
+  await cache.set(COVERAGE_CACHE_KEY, coverage, COVERAGE_TTL_SECONDS);
+  return coverage;
+}
 
 function toNode(row: TopicRow, childCount: number): TaxonomyNode {
   return {
@@ -247,14 +271,7 @@ export const taxonomyService = {
     const prisma = getPrisma();
     const [papers, coverage, levels, keywordGroups, tagGroups, domains, topics] = await Promise.all([
       prisma.paper.count({ where: { dataStatus: "active" } }),
-      prisma.$queryRaw<Array<{ with_topic: number; with_keyword: number }>>(Prisma.sql`
-        SELECT
-          (SELECT COUNT(DISTINCT pt.paper_id)::int FROM paper_topics pt
-             JOIN papers p ON p.id = pt.paper_id
-             WHERE pt.topic_id IS NOT NULL AND p.data_status = 'active') AS with_topic,
-          (SELECT COUNT(DISTINCT pk.paper_id)::int FROM paper_keywords pk
-             JOIN papers p ON p.id = pk.paper_id
-             WHERE pk.keyword_id IS NOT NULL AND p.data_status = 'active') AS with_keyword`),
+      catalogCoverage(),
       prisma.researchTopic.groupBy({ by: ["level"], _count: { _all: true } }),
       prisma.keyword.groupBy({ by: ["status"], _count: { _all: true } }),
       prisma.tag.groupBy({ by: ["status"], _count: { _all: true } }),
@@ -288,8 +305,8 @@ export const taxonomyService = {
     });
     return {
       papers,
-      withTopic: Number(coverage[0]?.with_topic ?? 0),
-      withKeyword: Number(coverage[0]?.with_keyword ?? 0),
+      withTopic: coverage.withTopic,
+      withKeyword: coverage.withKeyword,
       nodesByLevel,
       keywords,
       tags,

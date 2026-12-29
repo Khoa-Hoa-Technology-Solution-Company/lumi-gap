@@ -35,6 +35,12 @@ x-backend-common: &backend-common
     - jwt-keys:/run/secrets:ro
     - backend-uploads:/app/apps/backend/uploads
 
+# Workers run the compiled JavaScript, like the VPS stack: pnpm + tsx costs
+# another 100-150 MB of RAM in each of these processes.
+x-backend-worker: &backend-worker
+  <<: *backend-common
+  working_dir: /app/apps/backend
+
 services:
   # PostgreSQL + pgvector is the default application persistence layer.
   postgres:
@@ -204,28 +210,28 @@ services:
 
   # Handles the existing admin /sync endpoint and scheduled topic imports.
   worker-sync:
-    <<: *backend-common
-    command: ["pnpm", "--filter", "backend", "worker:sync"]
+    <<: *backend-worker
+    command: ["node", "dist/workers/sync.worker.js"]
 
   worker-report:
-    <<: *backend-common
-    command: ["pnpm", "--filter", "backend", "worker:report"]
+    <<: *backend-worker
+    command: ["node", "dist/workers/report.worker.js"]
 
   worker-gaps:
-    <<: *backend-common
-    command: ["pnpm", "--filter", "backend", "worker:gaps"]
+    <<: *backend-worker
+    command: ["node", "dist/workers/gaps.worker.js"]
 
   worker-ai-jobs:
-    <<: *backend-common
-    command: ["pnpm", "--filter", "backend", "worker:ai-jobs"]
+    <<: *backend-worker
+    command: ["node", "dist/workers/ai-jobs.worker.js"]
 
   worker-embedding:
-    <<: *backend-common
-    command: ["pnpm", "--filter", "backend", "worker:embedding"]
+    <<: *backend-worker
+    command: ["node", "dist/workers/embedding.worker.js"]
 
   worker-paper-analysis:
-    <<: *backend-common
-    command: ["pnpm", "--filter", "backend", "worker:paper-analysis"]
+    <<: *backend-worker
+    command: ["node", "dist/workers/paper-analysis.worker.js"]
     volumes:
       - backend-uploads:/app/apps/backend/uploads:ro
       - jwt-keys:/run/secrets:ro
@@ -235,39 +241,39 @@ services:
         condition: service_healthy
 
   worker-notifications:
-    <<: *backend-common
-    command: ["pnpm", "--filter", "backend", "worker:notifications"]
+    <<: *backend-worker
+    command: ["node", "dist/workers/notification.worker.js"]
 
   worker-corpus-validation:
-    <<: *backend-common
-    command: ["pnpm", "--filter", "backend", "worker:corpus-validation"]
+    <<: *backend-worker
+    command: ["node", "dist/workers/corpus-validation.worker.js"]
 
   worker-community-summary:
-    <<: *backend-common
-    command: ["pnpm", "--filter", "backend", "worker:community-summary"]
+    <<: *backend-worker
+    command: ["node", "dist/workers/community-summary.worker.js"]
 
   # Statistical trend forecast: weekly on TREND_FORECAST_CRON (and when an admin
   # asks), about 1,400 OpenAlex requests plus a few LLM calls per run.
   worker-trend-forecast:
-    <<: *backend-common
-    command: ["pnpm", "--filter", "backend", "worker:trend-forecast"]
+    <<: *backend-worker
+    command: ["node", "dist/workers/trend-forecast.worker.js"]
 
   # Applies tag rules after admin edits and re-tags every active tag on TAGGING_CRON.
   worker-tagging:
-    <<: *backend-common
-    command: ["pnpm", "--filter", "backend", "worker:tagging"]
+    <<: *backend-worker
+    command: ["node", "dist/workers/tagging.worker.js"]
 
   # Imports the OpenAlex works a thin catalogue entry is missing, one requested
   # run at a time, within the TOPIC_BACKFILL_* budgets. It has no schedule.
   worker-topic-backfill:
-    <<: *backend-common
-    command: ["pnpm", "--filter", "backend", "worker:topic-backfill"]
+    <<: *backend-worker
+    command: ["node", "dist/workers/topic-backfill.worker.js"]
 
   # Runs the OpenAlex campaigns an admin planned and started; it never starts
   # one by itself. Without OPENALEX_API_KEY it stays idle and reports no heartbeat.
   worker-openalex-ingest:
-    <<: *backend-common
-    command: ["pnpm", "--filter", "backend", "worker:openalex-ingest"]
+    <<: *backend-worker
+    command: ["node", "dist/workers/openalex-ingest.worker.js"]
 
 volumes:
   jwt-keys:

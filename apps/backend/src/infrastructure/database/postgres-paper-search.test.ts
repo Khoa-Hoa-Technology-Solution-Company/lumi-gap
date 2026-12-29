@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PAPER_EMBEDDING_DIMENSIONS, buildHybridSearchSql, filterSql, isUsableSearchVector, vectorParameter } from "./postgres-paper-search.js";
+const db = vi.hoisted(() => ({ $transaction: vi.fn(), $executeRaw: vi.fn(), $queryRaw: vi.fn() }));
+vi.mock("./prisma.js", () => ({ getPrisma: () => db }));
+
+import { PAPER_EMBEDDING_DIMENSIONS, VECTOR_CANDIDATES, buildHybridSearchSql, filterSql, isUsableSearchVector, searchPapersHybrid, vectorParameter } from "./postgres-paper-search.js";
 
 describe("PostgreSQL vector query input", () => {
   it.each([1e100, 1e30, 1e-30, Number.MIN_VALUE, 0, NaN, Infinity])("rejects cosine vectors unusable in float32: %s", (value) => {
@@ -133,6 +136,13 @@ describe("buildHybridSearchSql", () => {
     expect(sql).toContain("<=>");
   });
 
+  it("caps the ranked full-text matches only when asked to", () => {
+    expect(buildHybridSearchSql({ query: "learning", limit: 10 }).sql).not.toContain("citation_count DESC");
+    const { sql, values } = buildHybridSearchSql({ query: "learning", limit: 10, maxKeywordMatches: 1000 });
+    expect(sql).toMatch(/@@ websearch_to_tsquery\('simple', \?\) DESC, citation_count DESC, id\s+LIMIT \?/);
+    expect(values).toContain(1000);
+  });
+
   it("omits the vector branch for keyword-only search", () => {
     const { sql } = buildHybridSearchSql({ query: "transformers", limit: 10 });
     expect(sql).not.toContain("<=>");
@@ -144,5 +154,34 @@ describe("buildHybridSearchSql", () => {
 
   it("rejects an out-of-range limit", () => {
     expect(() => buildHybridSearchSql({ query: "x", limit: 0 })).toThrow(/limit must be/);
+  });
+});
+
+describe("searchPapersHybrid candidate selection", () => {
+  const embedding = Array.from({ length: PAPER_EMBEDDING_DIMENSIONS }, () => 0.1);
+  const candidates = (count: number) => Array.from({ length: count }, (_, i) => ({ id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}` }));
+  const finalSql = () => (db.$queryRaw.mock.calls.at(-1)![0] as { sql: string }).sql;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    db.$queryRaw.mockResolvedValue([]);
+  });
+
+  it("ranks only the index candidates when the index returned a full set", async () => {
+    db.$transaction.mockResolvedValue(candidates(VECTOR_CANDIDATES));
+    await searchPapersHybrid({ embedding, query: "x", limit: 10, approximate: true });
+    expect(finalSql()).toMatch(/embedding IS NOT NULL AND id = ANY\(/);
+  });
+
+  it("compares every filtered paper when the index returned too few candidates", async () => {
+    db.$transaction.mockResolvedValue(candidates(VECTOR_CANDIDATES - 1));
+    await searchPapersHybrid({ embedding, query: "x", limit: 10, approximate: true });
+    expect(finalSql()).not.toContain("AND id = ANY(");
+  });
+
+  it("stays exact unless the caller asks for an approximate search", async () => {
+    await searchPapersHybrid({ embedding, query: "x", limit: 10 });
+    expect(db.$transaction).not.toHaveBeenCalled();
+    expect(finalSql()).not.toContain("AND id = ANY(");
   });
 });

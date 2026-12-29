@@ -112,12 +112,12 @@ async function retrievePostgres(opts: RetrieveOptions): Promise<Array<Record<str
   }).slice(0, Math.max(1, opts.topK));
 }
 
-/** Unfiltered searches compare the query with every stored embedding, which takes seconds on a cold database. */
+/** Interactive search: preselects papers through the vector index and keeps the ranked ids for the next page. */
 async function reusedHybridHits(input: Parameters<typeof searchPapersHybrid>[0], corpusSize: number): ReturnType<typeof searchPapersHybrid> {
   const key = `search:hits:v1:${hashKey({ ...input, corpusSize })}`;
   const cached = await cache.get<Awaited<ReturnType<typeof searchPapersHybrid>>>(key);
   if (cached) return cached;
-  const hits = await searchPapersHybrid(input);
+  const hits = await searchPapersHybrid({ ...input, approximate: true });
   await cache.set(key, hits, SEARCH_HITS_TTL_SECONDS);
   return hits;
 }
