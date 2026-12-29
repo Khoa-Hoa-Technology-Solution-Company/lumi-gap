@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { normalizeDoiSearchQuery, tokenizeAuthorSearchQuery } from "../paper.service.js";
+import { AUTHOR_SEARCH_EXPRESSION, normalizeDoiSearchQuery, tokenizeAuthorSearchQuery } from "../paper.service.js";
 
 describe("paper keyword/DOI search", () => {
   it.each([
@@ -21,5 +22,14 @@ describe("paper keyword/DOI search", () => {
     expect(tokenizeAuthorSearchQuery("Phong X. Nguyen")).toEqual(["phong", "x", "nguyen"]);
     expect(tokenizeAuthorSearchQuery("Huỳnh Thị Thanh Bình")).toEqual(["huynh", "thi", "thanh", "binh"]);
     expect(tokenizeAuthorSearchQuery("   ")).toEqual([]);
+  });
+
+  it("searches authors with exactly the indexed expression", () => {
+    // PostgreSQL ignores the trigram index (and scans every author) as soon as the two differ.
+    const migration = readFileSync(
+      new URL("../../../../prisma/migrations/20261229090000_search_performance_indexes/migration.sql", import.meta.url),
+      "utf8",
+    );
+    expect(migration).toContain(`${AUTHOR_SEARCH_EXPRESSION} gin_trgm_ops`);
   });
 });

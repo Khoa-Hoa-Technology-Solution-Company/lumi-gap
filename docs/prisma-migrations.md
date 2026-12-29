@@ -40,6 +40,20 @@ Two more things block `migrate dev` today:
 3. Apply it with `pnpm --filter backend db:migrate:deploy` and check `db:migrate:status`.
 4. Review the SQL in the pull request like code.
 
+## Building large indexes on a live database
+
+A plain `CREATE INDEX` in a migration blocks writes to the table, and the deploy waits for it. For a large table, write
+it as `CREATE INDEX IF NOT EXISTS` and build it on the server **before** deploying, without blocking anyone:
+
+```bash
+sed 's/CREATE INDEX IF NOT EXISTS/CREATE INDEX CONCURRENTLY IF NOT EXISTS/' \
+  apps/backend/prisma/migrations/20261229090000_search_performance_indexes/migration.sql \
+  | docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+If it is interrupted, the unfinished index stays behind as `INVALID` and `IF NOT EXISTS` would keep it. List such
+indexes with `SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;`, drop them and run the command again.
+
 ## Long-term fix
 
 Declare the relations, the defaults and (where Prisma supports it) the indexes in the `.prisma` files until

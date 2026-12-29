@@ -52,7 +52,7 @@ function render(language: "en" | "vi" = "en"): string {
 
 describe("PaperTopicTrendCard", () => {
   beforeAll(async () => {
-    await loadDictionary("vi");
+    await Promise.all([loadDictionary("en"), loadDictionary("vi")]);
   });
   beforeEach(() => {
     hooks.result = { data: undefined, isLoading: false };

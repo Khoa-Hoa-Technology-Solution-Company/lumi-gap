@@ -202,6 +202,10 @@ export function buildHybridSearchSql(input: {
   query?: string;
   filters?: PostgresPaperSearchFilters;
   limit: number;
+  /** Papers preselected by findVectorCandidates: the vector branch ranks only these. */
+  vectorCandidateIds?: readonly string[];
+  /** Rank at most this many full-text matches: title matches first (ts_rank_cd favours them too), then the most cited. */
+  maxKeywordMatches?: number;
 }): Prisma.Sql {
   const { limit } = input;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
@@ -215,22 +219,33 @@ export function buildHybridSearchSql(input: {
   const tsQuery = query ? Prisma.sql`websearch_to_tsquery('simple', ${query})` : undefined;
   const vectorLiteral = vector ? Prisma.sql`CAST(${vector} AS vector)` : undefined;
 
+  const candidateCondition = input.vectorCandidateIds
+    ? Prisma.sql`AND id = ANY(${[...input.vectorCandidateIds]}::uuid[])`
+    : Prisma.empty;
+
   const vecCte = vectorLiteral
     ? Prisma.sql`
       SELECT f.id, row_number() OVER (ORDER BY f.embedding <=> ${vectorLiteral}, f.id) AS rnk
       FROM (
         SELECT id, embedding FROM filtered
-        WHERE embedding IS NOT NULL
+        WHERE embedding IS NOT NULL ${candidateCondition}
         ORDER BY embedding <=> ${vectorLiteral}, id
         LIMIT ${limit}
       ) f`
     : Prisma.sql`SELECT NULL::uuid AS id, NULL::bigint AS rnk WHERE FALSE`;
+  const keywordMatches = input.maxKeywordMatches
+    ? Prisma.sql`(
+          SELECT id, search_document FROM filtered
+          WHERE search_document @@ ${tsQuery}
+          ORDER BY to_tsvector('simple', title) @@ ${tsQuery} DESC, citation_count DESC, id
+          LIMIT ${input.maxKeywordMatches}
+        ) matches`
+    : Prisma.sql`filtered WHERE search_document @@ ${tsQuery}`;
   const kwCte = tsQuery
     ? Prisma.sql`
       SELECT f.id, f.rank, row_number() OVER (ORDER BY f.rank DESC, f.id) AS rnk
       FROM (
-        SELECT id, ts_rank_cd(search_document, ${tsQuery})::double precision AS rank FROM filtered
-        WHERE search_document @@ ${tsQuery}
+        SELECT id, ts_rank_cd(search_document, ${tsQuery})::double precision AS rank FROM ${keywordMatches}
         ORDER BY rank DESC, id
         LIMIT ${limit}
       ) f`
@@ -248,7 +263,7 @@ export function buildHybridSearchSql(input: {
   // store and cannot use the GIN index for the keyword branch.
   return Prisma.sql`
     WITH filtered AS NOT MATERIALIZED (
-      SELECT p.id, p.embedding, p.search_document
+      SELECT p.id, p.embedding, p.search_document, p.title, p.citation_count
       FROM papers p
       WHERE TRUE
         ${filters}
@@ -275,8 +290,55 @@ export function buildHybridSearchSql(input: {
   `;
 }
 
-export async function searchPapersHybrid(input: Parameters<typeof buildHybridSearchSql>[0]): Promise<PostgresPaperSearchRow[]> {
-  return getPrisma().$queryRaw<PostgresPaperSearchRow[]>(buildHybridSearchSql(input));
+/**
+ * Candidates read from the binary index (pgvector allows an hnsw.ef_search of at most 1000). Each one costs a random
+ * read of its full 3 KB vector, so more candidates mean better recall but a slower first search on a cold cache.
+ */
+export const VECTOR_CANDIDATES = 500;
+
+/** Ranking reads each match's full search document from disk; for "learning" (a third of the corpus) that took 30 s. */
+export const MAX_RANKED_KEYWORD_MATCHES = 1000;
+
+/**
+ * Papers whose binary-quantized embedding is closest to the query, through papers_embedding_binary_hnsw_idx. Comparing
+ * every full vector takes tens of seconds on a corpus of hundreds of thousands; this takes milliseconds.
+ * Returns null when fewer than VECTOR_CANDIDATES were found: the filters are then narrow (or the corpus small), the
+ * index scan may have stopped early, and the caller must compare the filtered papers exactly instead.
+ */
+export async function findVectorCandidates(
+  embedding: readonly number[],
+  filters: PostgresPaperSearchFilters = {},
+): Promise<string[] | null> {
+  const vector = vectorParameter(embedding);
+  const count = Prisma.raw(String(VECTOR_CANDIDATES));
+  // SET LOCAL only lives for this transaction, so pooled connections keep their defaults. The timeout is far above
+  // Prisma's 5 s default: right after a restart the index is read from disk, and slow is better than an error.
+  const rows = await getPrisma().$transaction(async (tx) => {
+    await tx.$executeRaw(Prisma.sql`SET LOCAL hnsw.ef_search = ${count}`);
+    await tx.$executeRaw(Prisma.sql`SET LOCAL hnsw.iterative_scan = relaxed_order`);
+    return tx.$queryRaw<{ id: string }[]>(Prisma.sql`
+      SELECT p.id
+      FROM papers p
+      WHERE p.embedding IS NOT NULL
+        ${filterSql(filters)}
+      ORDER BY binary_quantize(p.embedding)::bit(768) <~> binary_quantize(CAST(${vector} AS vector(768)))::bit(768)
+      LIMIT ${count}
+    `);
+  }, { maxWait: 10_000, timeout: 60_000 });
+  return rows.length < VECTOR_CANDIDATES ? null : rows.map((row) => row.id);
+}
+
+/**
+ * `approximate` preselects the vector candidates through the index and caps the ranked full-text matches: use it where a person waits for the answer. Leave
+ * it off for background analysis (reports, gaps), which compares every paper exactly.
+ */
+export async function searchPapersHybrid(
+  { approximate, ...input }: Omit<Parameters<typeof buildHybridSearchSql>[0], "vectorCandidateIds" | "maxKeywordMatches"> & { approximate?: boolean },
+): Promise<PostgresPaperSearchRow[]> {
+  const candidates = approximate && input.embedding ? await findVectorCandidates(input.embedding, input.filters) : null;
+  return getPrisma().$queryRaw<PostgresPaperSearchRow[]>(
+    buildHybridSearchSql({ ...input, vectorCandidateIds: candidates ?? undefined, maxKeywordMatches: approximate ? MAX_RANKED_KEYWORD_MATCHES : undefined }),
+  );
 }
 
 export type PaperNeighbourRow = {
@@ -291,7 +353,7 @@ export type PaperNeighbourRow = {
 /**
  * Nearest active papers to a paper's own stored embedding (cosine, 0..1). Reuses the vector already in
  * PostgreSQL, so no embedding API call is made; returns [] when the paper has no embedding yet.
- * The source vector is read first and passed as a parameter so the ORDER BY can use the vector index.
+ * Candidates come from the vector index, then the full vectors rank them.
  */
 export async function findPaperEmbeddingNeighbours(paperId: string, limit: number): Promise<PaperNeighbourRow[]> {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error("limit must be an integer between 1 and 100");
@@ -300,6 +362,7 @@ export async function findPaperEmbeddingNeighbours(paperId: string, limit: numbe
   `);
   if (!source) return [];
   const vector = Prisma.sql`CAST(${source.embedding} AS vector)`;
+  const candidates = await findVectorCandidates(JSON.parse(source.embedding) as number[], { dataStatus: "active" });
   return getPrisma().$queryRaw<PaperNeighbourRow[]>(Prisma.sql`
     SELECT
       p.id,
@@ -310,6 +373,7 @@ export async function findPaperEmbeddingNeighbours(paperId: string, limit: numbe
       (1 - ((p.embedding <=> ${vector}) / 2.0))::double precision AS similarity
     FROM papers p
     WHERE p.embedding IS NOT NULL AND p.data_status = 'active' AND p.id <> ${paperId}::uuid
+      ${candidates ? Prisma.sql`AND p.id = ANY(${candidates}::uuid[])` : Prisma.empty}
     ORDER BY p.embedding <=> ${vector}, p.id
     LIMIT ${limit}
   `);

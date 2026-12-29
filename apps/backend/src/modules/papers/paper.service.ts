@@ -3,6 +3,7 @@ import type { Paper, PaperRef } from "@trend/shared-types";
 import { Prisma } from "../../generated/prisma/client.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { normalizeAcademicTitle } from "../../common/text/academic-text.js";
+import { cache, hashKey } from "../../infrastructure/cache.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { pdfStorageService } from "../../infrastructure/pdf-storage.service.js";
@@ -56,6 +57,12 @@ export function normalizeDoiSearchQuery(query: string): string | undefined {
 const AUTHOR_TRANSLATE_FROM = "àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ–‐‑−—.";
 const AUTHOR_TRANSLATE_TO   = "aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd      ";
 
+/**
+ * Written with literals, not bound parameters: PostgreSQL only uses paper_authors_display_name_search_idx when the
+ * query repeats the indexed expression exactly. Changing it needs a migration that rebuilds that index.
+ */
+export const AUTHOR_SEARCH_EXPRESSION = `translate(lower(display_name), '${AUTHOR_TRANSLATE_FROM}', '${AUTHOR_TRANSLATE_TO}')`;
+
 /** Normalize an author query into accent-free, punctuation-free lowercase tokens for flexible author matching. */
 export function tokenizeAuthorSearchQuery(query: string): string[] {
   const normalized = query
@@ -73,7 +80,7 @@ export function tokenizeAuthorSearchQuery(query: string): string[] {
 async function findPaperIdsByAuthorQuery(query: string): Promise<string[]> {
   const tokens = tokenizeAuthorSearchQuery(query);
   if (!tokens.length) return [];
-  const normalizedCol = Prisma.sql`translate(lower(display_name), ${AUTHOR_TRANSLATE_FROM}, ${AUTHOR_TRANSLATE_TO})`;
+  const normalizedCol = Prisma.raw(AUTHOR_SEARCH_EXPRESSION);
   const conditions = tokens.map((token) => {
     const escaped = token.replace(/[\\%_]/g, "\\$&");
     return Prisma.sql`${normalizedCol} LIKE ${`%${escaped}%`} ESCAPE '\\'`;
@@ -169,6 +176,26 @@ async function listWhere(input: ListPapersParams): Promise<Record<string, unknow
   return where;
 }
 
+const SLOW_COUNT_MS = 500;
+const SLOW_COUNT_TTL_SECONDS = 10 * 60;
+
+/**
+ * Total of a list. A very common word matches a large part of the corpus and PostgreSQL has to visit every match to
+ * count them, so a slow total of a text search is reused for a few minutes (next page, another sort order). Fast
+ * totals are always live.
+ */
+async function countListed(input: ListPapersParams, where: Record<string, unknown>): Promise<number> {
+  if (!input.q) return getPrisma().paper.count({ where });
+  const { page: _page, pageSize: _pageSize, sort: _sort, ...criteria } = input;
+  const key = `papers:list-total:v1:${hashKey(criteria)}`;
+  const cached = await cache.get<number>(key);
+  if (cached !== null) return cached;
+  const startedAt = performance.now();
+  const total = await getPrisma().paper.count({ where });
+  if (performance.now() - startedAt >= SLOW_COUNT_MS) await cache.set(key, total, SLOW_COUNT_TTL_SECONDS);
+  return total;
+}
+
 function cleanUpdate(input: Record<string, unknown>) {
   const allowed = ["title", "abstractText", "journalName", "publicationYear", "publicationDate", "paperKind", "language", "openAccessStatus", "openAccessUrl", "paperLink", "licenseName", "citationCount", "fwci", "paperStatus", "dataStatus", "rejectionReason", "pdfPath", "uploadedAt"];
   const data: Record<string, unknown> = Object.fromEntries(allowed.filter((key) => input[key] !== undefined).map((key) => [key, input[key]]));
@@ -180,7 +207,7 @@ function cleanUpdate(input: Record<string, unknown>) {
 export const paperService = {
   async list(input: ListPapersParams): Promise<ListPapersResult> {
     const where = await listWhere(input); const orderBy = input.sort === "citations" ? { citationCount: "desc" as const } : input.sort === "year" ? { publicationYear: "desc" as const } : input.q ? [{ citationCount: "desc" as const }, { publicationYear: "desc" as const }] : { createdAt: "desc" as const };
-    const [rows, total] = await Promise.all([getPrisma().paper.findMany({ where, orderBy, skip: (input.page - 1) * input.pageSize, take: input.pageSize }), getPrisma().paper.count({ where })]);
+    const [rows, total] = await Promise.all([getPrisma().paper.findMany({ where, orderBy, skip: (input.page - 1) * input.pageSize, take: input.pageSize }), countListed(input, where)]);
     return { papers: await hydratePapers(rows), total };
   },
   async getById(id: string, viewer: PaperDetailViewer = {}): Promise<PaperDetailDto | null> {
@@ -211,7 +238,7 @@ export const paperService = {
     await notificationService.create({ role: "admin", ...notificationText("papers.submission_requested", { user: user.fullName, title: row.title }), type: "paper_submission", targetKind: "paper", targetId: row.id }); return (await hydratePapers([row], true))[0]!;
   },
   async getMyPapers(userId: string) { const user = await resolveUser(userId); return hydratePapers(await getPrisma().paper.findMany({ where: { OR: [{ requestedById: user.id }, { uploadedById: user.id }] }, orderBy: { createdAt: "desc" } }), true); },
-  async getAllPapersAdmin({ status, search, kind = "normal", page, pageSize }: AdminListPapersParams): Promise<AdminListPapersResult> { const base = { ...(status ? { paperStatus: status } : {}), ...(search ? { OR: [{ title: { contains: search, mode: "insensitive" as const } }, { doi: { contains: search, mode: "insensitive" as const } }] } : {}) }; const where = { ...base, ...(kind === "pdf" ? { pdfPath: { not: null } } : { pdfPath: null }) }; const [rows, total, normalTotal, pdfTotal] = await Promise.all([getPrisma().paper.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize }), getPrisma().paper.count({ where }), getPrisma().paper.count({ where: { ...base, pdfPath: null } }), getPrisma().paper.count({ where: { ...base, pdfPath: { not: null } } })]); return { papers: await hydratePapers(rows, true), total, normalTotal, pdfTotal }; },
+  async getAllPapersAdmin({ status, search, kind = "normal", page, pageSize }: AdminListPapersParams): Promise<AdminListPapersResult> { const base = { ...(status ? { paperStatus: status } : {}), ...(search ? { OR: [{ title: { contains: search, mode: "insensitive" as const } }, { doi: { contains: search, mode: "insensitive" as const } }] } : {}) }; const where = { ...base, ...(kind === "pdf" ? { pdfPath: { not: null } } : { pdfPath: null }) }; const [rows, normalTotal, pdfTotal] = await Promise.all([getPrisma().paper.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize }), getPrisma().paper.count({ where: { ...base, pdfPath: null } }), getPrisma().paper.count({ where: { ...base, pdfPath: { not: null } } })]); return { papers: await hydratePapers(rows, true), total: kind === "pdf" ? pdfTotal : normalTotal, normalTotal, pdfTotal }; },
 
   async assertCanUploadPdf(paperId: string, uploaderId: string, uploaderRole: string) { const [paper, user] = await Promise.all([resolvePaper(paperId), resolveUser(uploaderId)]); if (!paper) throw AppError.notFound("Paper not found"); if (uploaderRole !== "admin" && paper.requestedById !== user.id && paper.uploadedById !== user.id) throw AppError.forbidden(); return paper; },
   async uploadPdf(paperId: string, uploaderId: string, uploaderRole: string, pdfPath: string) { const paper = await this.assertCanUploadPdf(paperId, uploaderId, uploaderRole); const user = await resolveUser(uploaderId); if (paper.pdfPath) await pdfStorageService.deletePdf(paper.pdfPath); const updated = await getPrisma().paper.update({ where: { id: paper.id }, data: { pdfPath, uploadedById: user.id, uploadedAt: new Date(), paperStatus: paper.requestedById === user.id ? "pending" : "pending-requester-acceptance" } }); return (await hydratePapers([updated], true))[0]!; },

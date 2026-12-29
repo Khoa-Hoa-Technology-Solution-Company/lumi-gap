@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "node:path";
+import { flattenLocales } from "./vite.flatten-locales";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ command, isPreview, mode }) => {
@@ -8,7 +9,7 @@ export default defineConfig(({ command, isPreview, mode }) => {
   const publicConfig = loadEnv(mode, envDir, "API_PORT");
   return {
     envDir,
-    plugins: [react()],
+    plugins: [react(), flattenLocales()],
     // Generated preview/QA HTML is not an application entry point.
     optimizeDeps: {
       entries: ["index.html"],
@@ -22,9 +23,6 @@ export default defineConfig(({ command, isPreview, mode }) => {
             const normalizedId = id.replace(/\\/g, "/");
             if (normalizedId.endsWith("/src/i18n/locales/en.ts")) {
               return "i18n-en";
-            }
-            if (normalizedId.endsWith("/src/i18n/locales/new-ui.ts")) {
-              return "i18n-new-ui";
             }
             if (!normalizedId.includes("node_modules")) return undefined;
             if (
