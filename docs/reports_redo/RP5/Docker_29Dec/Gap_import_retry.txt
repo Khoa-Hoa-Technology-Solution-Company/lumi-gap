@@ -1,0 +1,12 @@
+✓ src/modules/projects/__tests__/global-gap-import.persistence.test.ts > global opportunity to project candidate (isolated PostgreSQL) > imports a separate candidate with frozen provenance and no included or accepted papers 418ms
+✓ src/modules/projects/__tests__/global-gap-import.persistence.test.ts > global opportunity to project candidate (isolated PostgreSQL) > serializes concurrent imports and returns the existing edited candidate without overwriting it
+✓ src/modules/projects/__tests__/global-gap-import.persistence.test.ts > global opportunity to project candidate (isolated PostgreSQL) > enforces source ownership, destination membership, archive rules and project isolation
+✓ src/modules/projects/__tests__/global-gap-import.persistence.test.ts > global opportunity to project candidate (isolated PostgreSQL) > rejects stale input and detects changed source metadata without rewriting the imported snapshot
+✓ src/modules/projects/__tests__/global-gap-import.persistence.test.ts > global opportunity to project candidate (isolated PostgreSQL) > rejects source analyses bound to another project and untrusted client provenance
+✓ src/modules/projects/__tests__/global-gap-import.persistence.test.ts > global opportunity to project candidate (isolated PostgreSQL) > rejects unavailable source references instead of silently losing provenance
+✓ src/modules/projects/__tests__/global-gap-import.persistence.test.ts > global opportunity to project candidate (isolated PostgreSQL) > blocks a closed personal opportunity before it can become an unchecked project candidate
+✓ src/modules/projects/__tests__/global-gap-import.persistence.test.ts > global opportunity to project candidate (isolated PostgreSQL) > uses existing assessment and version-pinned research questions, then blocks stale evidence
+Test Files  1 passed (1)
+Tests  8 passed (8)
+Start at  09:14:02
+Duration  7.27s (transform 2.94s, setup 0ms, collect 4.81s, tests 2.14s, environment 0ms, prepare 70ms)

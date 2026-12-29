@@ -1,0 +1,4953 @@
+// LumiGap database, PostgreSQL 16 with pgvector
+
+// ---- Account and academic identity
+Table academic_email_verification_challenges [headercolor: #316896] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  user_id uuid [not null]
+  email "varchar(320)" [not null]
+  code_hash text [not null]
+  attempts integer [not null]
+  max_attempts integer [not null]
+  expires_at "timestamptz(6)" [not null]
+  consumed_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  sent_at "timestamptz(6)" [not null]
+}
+Table academic_external_identities [headercolor: #316896] {
+  id uuid [pk]
+  profile_id uuid [not null]
+  provider "varchar(40)" [not null]
+  external_id "varchar(200)"
+  profile_url text
+  status "varchar(24)" [not null]
+  source "varchar(24)" [not null]
+  linked_at "timestamptz(6)"
+  verified_at "timestamptz(6)"
+  position integer [not null]
+}
+Table academic_featured_works [headercolor: #316896] {
+  id uuid [pk]
+  profile_id uuid [not null]
+  paper_id uuid
+  doi text
+  title text
+  year integer
+  source "varchar(24)" [not null]
+  position integer [not null]
+  kind "varchar(32)" [not null]
+  project_id uuid
+  submission_id uuid
+  report_id uuid
+  gap_id uuid
+}
+Table academic_identity_links [headercolor: #316896] {
+  id uuid [pk]
+  user_id uuid [not null]
+  provider "varchar(32)" [not null]
+  label "varchar(120)"
+  identifier "varchar(255)"
+  profile_url text
+  connection_method "varchar(24)" [not null]
+  status "varchar(24)" [not null]
+  visibility "varchar(24)" [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  verification_status "varchar(24)" [not null]
+}
+Table academic_profile_appeals [headercolor: #316896] {
+  id uuid [pk]
+  report_id uuid [not null]
+  appellant_id uuid [not null]
+  decision_version integer [not null]
+  reason "varchar(3000)" [not null]
+  evidence_links "text[]" [not null]
+  status "varchar(24)" [not null]
+  reviewed_by_id uuid
+  decision_reason "varchar(2000)"
+  sole_admin_reason "varchar(1000)"
+  version integer [not null]
+  created_at "timestamptz(6)" [not null]
+  reviewed_at "timestamptz(6)"
+}
+Table academic_profile_handles [headercolor: #316896] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  handle "varchar(40)" [not null, unique]
+  user_id uuid [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table academic_profile_report_events [headercolor: #316896] {
+  id uuid [pk]
+  report_id uuid [not null]
+  actor_id uuid [not null]
+  kind "varchar(32)" [not null]
+  message "varchar(3000)" [not null]
+  evidence_links "text[]" [not null]
+  internal_note "varchar(2000)"
+  created_at "timestamptz(6)" [not null]
+}
+Table academic_profile_reports [headercolor: #316896] {
+  id uuid [pk]
+  reporter_id uuid [not null]
+  target_user_id uuid [not null]
+  category "varchar(40)" [not null]
+  claim_scope "varchar(24)" [not null]
+  claim_record_id uuid
+  verification_request_id uuid
+  snapshot jsonb [not null]
+  description "varchar(3000)" [not null]
+  evidence_links "text[]" [not null]
+  status "varchar(32)" [not null]
+  assigned_to_id uuid
+  decision "varchar(32)"
+  public_reason "varchar(2000)"
+  version integer [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  adverse_decision "varchar(32)"
+  decision_version integer
+  claim_fingerprint "character(64)"
+}
+Table academic_profiles [headercolor: #316896] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  user_id uuid [not null, unique]
+  public_handle "varchar(40)" [unique]
+  cover_storage_key "varchar(160)"
+  cover_updated_at "timestamptz(6)"
+  profile_visibility "varchar(24)" [not null]
+  headline "varchar(180)"
+  biography text
+  academic_title "varchar(80)"
+  affiliation_ror_id "varchar(64)"
+  affiliation_department "varchar(200)"
+  affiliation_position "varchar(160)"
+  affiliation_start_year integer
+  institutional_email "varchar(320)"
+  institutional_email_verified_at "timestamptz(6)"
+  expertise_areas "text[]"
+  skills "text[]"
+  research_keywords "text[]"
+  support_availability jsonb [not null]
+  review_availability jsonb [not null]
+  verification_status "varchar(32)" [not null]
+  verification_requested_at "timestamptz(6)"
+  verified_at "timestamptz(6)"
+  verified_by_id uuid
+  rejected_at "timestamptz(6)"
+  rejected_by_id uuid
+  rejection_reason text
+  verification_method "varchar(120)"
+  verification_note text
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  primary_position "varchar(40)"
+  identity_status "varchar(24)" [not null]
+  email_status "varchar(24)" [not null]
+  affiliation_status "varchar(24)" [not null]
+  position_status "varchar(24)" [not null]
+  orcid_status "varchar(24)" [not null]
+  onboarding_completed_at "timestamptz(6)"
+  avatar_storage_key "varchar(180)"
+  avatar_mime_type "varchar(64)"
+  avatar_size_bytes integer
+  avatar_width integer
+  avatar_height integer
+  avatar_updated_at "timestamptz(6)"
+  cover_mime_type "varchar(64)"
+  cover_size_bytes integer
+  cover_width integer
+  cover_height integer
+  privacy_settings jsonb [not null]
+  position_title "varchar(160)"
+  position_category "varchar(32)" [not null]
+  position_source "varchar(24)" [not null]
+  show_in_researcher_search boolean [not null]
+  allow_collaboration_requests boolean [not null]
+  academic_role "varchar(24)"
+  role_verification_status "varchar(24)" [not null]
+  role_verification_method "varchar(48)"
+  role_verified_at "timestamptz(6)"
+  role_verified_by_id uuid
+  mentorship_email_enabled boolean [not null]
+  notification_locale "varchar(8)" [not null]
+  research_specializations "text[]" [not null]
+  research_classification jsonb [not null]
+  academic_restriction_case_id uuid
+}
+Table academic_programs [headercolor: #316896] {
+  id uuid [pk]
+  institution_id uuid [not null]
+  campus_id uuid
+  code "varchar(64)"
+  name "varchar(200)" [not null]
+  is_active boolean [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table academic_verification_evidence [headercolor: #316896] {
+  id uuid [pk]
+  profile_id uuid [not null]
+  type "varchar(64)" [not null]
+  value text
+  status "varchar(24)" [not null]
+  source "varchar(24)" [not null]
+  created_at "timestamptz(6)" [not null]
+  validated_at "timestamptz(6)"
+}
+Table account_invitations [headercolor: #316896] {
+  id uuid [pk]
+  user_id uuid [not null]
+  email "varchar(320)" [not null]
+  intended_role "varchar(24)" [not null]
+  status "varchar(32)" [not null]
+  delivery_status "varchar(24)" [not null]
+  token_hash text
+  reason "varchar(500)"
+  invited_by_id uuid [not null]
+  last_sent_at "timestamptz(6)"
+  last_delivery_error "varchar(400)"
+  expires_at "timestamptz(6)"
+  consumed_at "timestamptz(6)"
+  revoked_at "timestamptz(6)"
+  revoked_by_id uuid
+  revoke_reason "varchar(500)"
+  confirmed_at "timestamptz(6)"
+  confirmed_by_id uuid
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table affiliations [headercolor: #316896] {
+  id uuid [pk]
+  user_id uuid [not null]
+  institution_name "varchar(200)" [not null]
+  institution_domain "varchar(255)"
+  ror_id "varchar(64)"
+  department "varchar(200)"
+  academic_title "varchar(120)"
+  verification_status "varchar(24)" [not null]
+  verification_source "varchar(48)" [not null]
+  is_primary boolean [not null]
+  valid_from date
+  valid_until date
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  position_title "varchar(160)"
+  position_category "varchar(32)" [not null]
+  position_source "varchar(24)" [not null]
+  position_status "varchar(24)" [not null]
+  institution_id uuid [not null]
+  campus_id uuid
+  program_id uuid
+  verification_method "varchar(48)"
+  verified_at "timestamptz(6)"
+  verified_by_id uuid
+  student_code "varchar(80)"
+  cohort "varchar(80)"
+  is_current boolean [not null]
+  start_date date
+  end_date date
+}
+Table campuses [headercolor: #316896] {
+  id uuid [pk]
+  institution_id uuid [not null]
+  code "varchar(40)"
+  name "varchar(160)" [not null]
+  city "varchar(120)"
+  country "varchar(120)"
+  is_active boolean [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table email_verification_tokens [headercolor: #316896] {
+  id uuid [pk]
+  user_id uuid [not null]
+  token_hash text [not null, unique]
+  expires_at "timestamptz(6)" [not null]
+  consumed_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  user_email_id uuid
+  email "varchar(320)"
+  purpose "varchar(40)" [not null]
+  delivery_state "varchar(24)" [not null]
+  invalidated_at "timestamptz(6)"
+}
+Table github_connections [headercolor: #316896] {
+  user_id uuid [pk]
+  github_user_id "varchar(32)"
+  login "varchar(100)"
+  encrypted_access_token text
+  encrypted_refresh_token text
+  expires_at "timestamptz(6)"
+  refresh_expires_at "timestamptz(6)"
+  revision integer [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table institution_domains [headercolor: #316896] {
+  id uuid [pk]
+  institution_id uuid [not null]
+  domain "varchar(255)" [not null, unique]
+  trusted boolean [not null]
+  status "varchar(24)" [not null]
+  verification_method "varchar(48)" [not null]
+  type "varchar(16)" [not null]
+  allow_subdomains boolean [not null]
+  verified_at timestamptz
+}
+Table institutions [headercolor: #316896] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  name "varchar(200)" [not null]
+  ror_id "varchar(64)"
+  verification_policy jsonb [not null]
+  is_active boolean [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  slug "varchar(160)" [not null, unique]
+  host_institution boolean [not null]
+  status "varchar(24)" [not null]
+}
+Table oauth_accounts [headercolor: #316896] {
+  id uuid [pk]
+  user_id uuid [not null]
+  provider "varchar(32)" [not null]
+  provider_account_id "varchar(255)" [not null]
+  email "varchar(320)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table orcid_imported_records [headercolor: #316896] {
+  id uuid [pk]
+  user_id uuid [not null]
+  identity_link_id uuid
+  orcid "varchar(32)" [not null]
+  environment "varchar(16)" [not null]
+  record_type "varchar(24)" [not null]
+  source_key "varchar(180)" [not null]
+  put_code "varchar(64)"
+  title "varchar(500)"
+  subtitle "varchar(500)"
+  organization_name "varchar(240)"
+  department_name "varchar(240)"
+  role_title "varchar(240)"
+  publication_year integer
+  start_year integer
+  end_year integer
+  work_type "varchar(80)"
+  is_preprint boolean [not null]
+  journal_title "varchar(300)"
+  doi "varchar(200)"
+  external_ids jsonb [not null]
+  url "varchar(500)"
+  source_name "varchar(240)"
+  source_client_id "varchar(120)"
+  assertion_origin "varchar(32)" [not null]
+  reconciliation_status "varchar(32)" [not null]
+  matched_paper_id uuid
+  matched_openalex_id "varchar(64)"
+  reconciliation_note "varchar(400)"
+  visibility "varchar(24)" [not null]
+  withdrawn_at "timestamptz(6)"
+  removed_by_user_at "timestamptz(6)"
+  last_seen_at "timestamptz(6)" [not null]
+  imported_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  start_month integer
+  end_month integer
+}
+Table orcid_recovery_requests [headercolor: #316896] {
+  id uuid [pk]
+  destination_user_id uuid [not null]
+  source_user_id uuid [not null]
+  source_identity_id uuid [not null]
+  orcid "varchar(19)" [not null]
+  environment "varchar(16)" [not null]
+  status "varchar(16)" [not null]
+  version integer [not null]
+  submission_key uuid [not null]
+  submission_hash "varchar(64)" [not null]
+  ownership_evidence text [not null]
+  oauth_verified_at timestamptz [not null]
+  expires_at timestamptz [not null]
+  approval_basis "varchar(32)"
+  reviewed_by_id uuid
+  reviewed_at timestamptz
+  verification_reference text
+  reason_code "varchar(40)"
+  disputed_at timestamptz
+  completed_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+Table orcid_sync_states [headercolor: #316896] {
+  user_id uuid [pk]
+  identity_link_id uuid
+  orcid "varchar(32)"
+  environment "varchar(16)" [not null]
+  status "varchar(24)" [not null]
+  last_synced_at "timestamptz(6)"
+  last_attempted_at "timestamptz(6)"
+  last_error_code "varchar(64)"
+  last_error_summary "varchar(240)"
+  imported_works_count integer [not null]
+  imported_education_count integer [not null]
+  imported_employment_count integer [not null]
+  imported_keywords_count integer [not null]
+  withdrawn_count integer [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table password_reset_tokens [headercolor: #316896] {
+  id uuid [pk]
+  user_id uuid [not null]
+  token_hash text [not null, unique]
+  expires_at "timestamptz(6)" [not null]
+  consumed_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+}
+Table refresh_tokens [headercolor: #316896] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  user_id uuid [not null]
+  token_hash text [not null]
+  user_agent text
+  ip_address "varchar(64)"
+  expires_at "timestamptz(6)" [not null]
+  revoked_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  family_id uuid [not null]
+  rotated_to_id uuid
+  revocation_reason "varchar(64)"
+  last_used_at "timestamptz(6)"
+}
+Table user_capabilities [headercolor: #316896] {
+  id uuid [pk]
+  user_id uuid [not null]
+  capability "varchar(48)" [not null]
+  status "varchar(24)" [not null]
+  source "varchar(48)" [not null]
+  granted_by_id uuid
+  granted_at "timestamptz(6)" [not null]
+  expires_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table user_display_name_changes [headercolor: #316896] {
+  id uuid [pk]
+  user_id uuid [not null]
+  changed_at "timestamptz(6)" [not null]
+}
+Table user_emails [headercolor: #316896] {
+  id uuid [pk]
+  user_id uuid [not null]
+  normalized_email "varchar(320)" [not null, unique]
+  is_primary boolean [not null]
+  purpose "varchar(32)" [not null]
+  verified_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table users [headercolor: #316896] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  email "varchar(320)" [not null, unique]
+  password_hash text
+  google_id text [unique]
+  full_name "varchar(300)" [not null]
+  role "varchar(32)" [not null]
+  academic_profile_type "varchar(32)"
+  avatar_url text
+  institution text
+  research_interests "text[]"
+  is_active boolean [not null]
+  points integer [not null]
+  credits integer [not null]
+  penalty_points integer [not null]
+  personal_gemini_key text
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  system_role "varchar(32)" [not null]
+  account_status "varchar(24)" [not null]
+  email_verified_at "timestamptz(6)"
+  last_login_at "timestamptz(6)"
+  onboarding_completed_at "timestamptz(6)"
+  account_status_reason "varchar(500)"
+  account_status_changed_at "timestamptz(6)"
+  account_status_changed_by_id uuid
+  admission_basis "varchar(32)" [not null]
+  admission_source_id uuid
+  admitted_at "timestamptz(6)" [not null]
+  welcome_email_sent_at "timestamptz(6)"
+}
+Table verification_evidence [headercolor: #316896] {
+  id uuid [pk]
+  user_id uuid [not null]
+  academic_profile_id uuid
+  verification_type "varchar(40)" [not null]
+  source_type "varchar(48)" [not null]
+  source_reference "varchar(500)"
+  status "varchar(24)" [not null]
+  reviewed_by_id uuid
+  reviewed_at "timestamptz(6)"
+  submitted_at "timestamptz(6)" [not null]
+  expires_at "timestamptz(6)"
+  rejection_reason text
+  metadata jsonb [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  evidence_storage_key "varchar(240)"
+  evidence_file_name "varchar(180)"
+  evidence_mime_type "varchar(80)"
+  evidence_size_bytes integer
+  superseded_at "timestamptz(6)"
+  verification_method "varchar(48)"
+  institution_id uuid
+  submission_key uuid
+  submission_hash "varchar(64)"
+  previous_request_id uuid
+  revision integer [not null]
+  invalidated_at timestamptz
+}
+Table verification_evidence_deletions [headercolor: #316896] {
+  storage_key "varchar(240)" [pk]
+  user_id uuid [not null]
+  created_at "timestamptz(6)" [not null]
+  not_before "timestamptz(6)" [not null]
+}
+Table verification_evidence_sources [headercolor: #316896] {
+  id uuid [pk]
+  request_id uuid [not null]
+  slot integer [not null]
+  type "varchar(48)" [not null]
+  email_identity_id uuid
+  reference text
+  storage_key "varchar(240)"
+  file_name "varchar(180)"
+  size_bytes integer
+  status "varchar(24)" [not null]
+  checked_by_id uuid
+  checked_at timestamptz
+  reviewer_note text
+  created_at timestamptz [not null]
+  source_kind "varchar(16)"
+  custom_evidence_name "varchar(200)"
+  additional_explanation "varchar(1000)"
+  mime_type "varchar(80)"
+  url_trust_status "varchar(32)"
+  updated_at "timestamptz(6)" [not null]
+  previous_source_id uuid
+}
+Table verification_evidence_uploads [headercolor: #316896] {
+  id uuid [pk]
+  user_id uuid [not null]
+  institution_id uuid [not null]
+  position_title "varchar(160)" [not null]
+  storage_key "varchar(240)" [not null, unique]
+  file_name "varchar(180)" [not null]
+  mime_type "varchar(80)" [not null]
+  size_bytes integer [not null]
+  content_hash "varchar(64)" [not null]
+  expires_at "timestamptz(6)" [not null]
+  consumed_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+}
+TableGroup "Account and academic identity" [color: #316896] {
+  academic_email_verification_challenges
+  academic_external_identities
+  academic_featured_works
+  academic_identity_links
+  academic_profile_appeals
+  academic_profile_handles
+  academic_profile_report_events
+  academic_profile_reports
+  academic_profiles
+  academic_programs
+  academic_verification_evidence
+  account_invitations
+  affiliations
+  campuses
+  email_verification_tokens
+  github_connections
+  institution_domains
+  institutions
+  oauth_accounts
+  orcid_imported_records
+  orcid_recovery_requests
+  orcid_sync_states
+  password_reset_tokens
+  refresh_tokens
+  user_capabilities
+  user_display_name_changes
+  user_emails
+  users
+  verification_evidence
+  verification_evidence_deletions
+  verification_evidence_sources
+  verification_evidence_uploads
+}
+
+// ---- Literature and trend discovery
+Table author_affiliations [headercolor: #2E7D6B] {
+  id uuid [pk]
+  author_id uuid [not null]
+  name text [not null]
+  country text
+  ror text
+  position integer [not null]
+}
+Table authors [headercolor: #2E7D6B] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  openalex_id text [unique]
+  orcid text
+  scholar_id text
+  display_name text [not null]
+  h_index integer
+  cited_by_count integer [not null]
+  works_count integer [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table bookmarks [headercolor: #2E7D6B] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  user_id uuid [not null]
+  paper_id uuid
+  report_id uuid
+  note "varchar(500)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table journal_issns [headercolor: #2E7D6B] {
+  id uuid [pk]
+  journal_id uuid [not null]
+  issn "varchar(32)" [not null]
+}
+Table journals [headercolor: #2E7D6B] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  openalex_id text [unique]
+  eissn text
+  crossref_id text
+  name text [not null]
+  publisher text
+  country text
+  type "varchar(32)" [not null]
+  is_open_access boolean [not null]
+  homepage_url text
+  works_count integer [not null]
+  cited_by_count integer [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table keywords [headercolor: #2E7D6B] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  keyword_name text [not null]
+  normalized_name text [not null, unique]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  aliases "text[]" [not null]
+  status "varchar(16)" [not null]
+  merged_into_id uuid
+  paper_count integer [not null]
+  openalex_id "varchar(300)" [unique]
+  synced_at "timestamptz(6)"
+  source_version "varchar(120)"
+}
+Table knowledge_entities [headercolor: #2E7D6B] {
+  id uuid [pk]
+  kind "varchar(32)" [not null]
+  normalized_name text [not null]
+  name text [not null]
+}
+Table knowledge_relations [headercolor: #2E7D6B] {
+  id uuid [pk]
+  chunk_id uuid [not null]
+  entity_id uuid [not null]
+  kind "varchar(32)" [not null]
+  quote text [not null]
+}
+Table paper_authors [headercolor: #2E7D6B] {
+  paper_id uuid [not null]
+  author_id uuid
+  display_name text [not null]
+  position integer [not null]
+  is_corresponding boolean [not null]
+  indexes {
+    (paper_id, position) [pk]
+  }
+}
+Table paper_chunks [headercolor: #2E7D6B] {
+  id uuid [pk]
+  document_id uuid [not null]
+  position integer [not null]
+  page_number integer
+  text text [not null]
+  content_hash "varchar(64)" [not null]
+  embedding "vector(768)"
+}
+Table paper_documents [headercolor: #2E7D6B] {
+  id uuid [pk]
+  paper_id uuid [not null, unique]
+  status "varchar(24)" [not null]
+  source_kind "varchar(24)" [not null]
+  source_hash "varchar(64)" [not null]
+  content_hash "varchar(64)"
+  index_version text
+  indexing_token uuid
+  page_count integer [not null]
+  warnings "text[]" [not null]
+  error_message text
+  indexed_at timestamptz
+  updated_at timestamptz [not null]
+}
+Table paper_downloads [headercolor: #2E7D6B] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  paper_id uuid [not null]
+  user_id uuid [not null]
+  cost integer [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table paper_format_checks [headercolor: #2E7D6B] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  user_id uuid [not null]
+  file_name text [not null]
+  preset text [not null]
+  passed boolean [not null]
+  summary text [not null]
+  measurements jsonb [not null]
+  report_markdown text [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table paper_identities [headercolor: #2E7D6B] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  provider "varchar(32)" [not null]
+  normalized_value text [not null]
+  paper_id uuid [not null]
+  first_seen_campaign_id uuid
+  last_verified_at "timestamptz(6)" [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table paper_keywords [headercolor: #2E7D6B] {
+  paper_id uuid [not null]
+  keyword_id uuid
+  keyword_name text [not null]
+  detected_by "varchar(24)" [not null]
+  confidence float8
+  position integer [not null]
+  indexes {
+    (paper_id, position) [pk]
+  }
+}
+Table paper_quality_checks [headercolor: #2E7D6B] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  paper_id uuid [not null, unique]
+  has_title boolean [not null]
+  has_abstract boolean [not null]
+  has_doi boolean [not null]
+  has_journal boolean [not null]
+  has_publication_year boolean [not null]
+  has_authors boolean [not null]
+  has_open_access_url boolean [not null]
+  quality_score float8 [not null]
+  check_status "varchar(16)" [not null]
+  checked_at "timestamptz(6)" [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table paper_reviews [headercolor: #2E7D6B] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  user_id uuid [not null]
+  paper_id uuid
+  file_name text [not null]
+  file_size integer [not null]
+  strictness "varchar(16)" [not null]
+  model text [not null]
+  status "varchar(24)" [not null]
+  recommendation text [not null]
+  scores jsonb [not null]
+  profile jsonb [not null]
+  bilingual_review jsonb [not null]
+  report_markdown text
+  artifacts_dir text
+  error_message text
+  credits_charged integer [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  analysis jsonb [not null]
+}
+Table paper_source_records [headercolor: #2E7D6B] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  paper_id uuid [not null]
+  provider_id uuid [not null]
+  external_record_id text
+  raw_metadata jsonb
+  metadata_hash text
+  fetched_at "timestamptz(6)" [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table paper_tags [headercolor: #2E7D6B] {
+  paper_id uuid [not null]
+  tag_id uuid [not null]
+  source "varchar(16)" [not null]
+  confidence float8
+  created_at "timestamptz(6)" [not null]
+  indexes {
+    (paper_id, tag_id) [pk]
+  }
+}
+Table paper_topics [headercolor: #2E7D6B] {
+  paper_id uuid [not null]
+  topic_id uuid
+  openalex_topic_id text
+  topic_name text [not null]
+  detected_by "varchar(24)" [not null]
+  confidence float8
+  is_primary boolean [not null]
+  subfield_id text
+  subfield_name text
+  field_id text
+  field_name text
+  domain_id text
+  domain_name text
+  position integer [not null]
+  indexes {
+    (paper_id, position) [pk]
+  }
+}
+Table paper_translations [headercolor: #2E7D6B] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  paper_id uuid [not null]
+  source_language "varchar(24)" [not null]
+  target_language "varchar(24)" [not null]
+  source_text_hash text [not null]
+  translated_title text [not null]
+  translated_abstract text [not null]
+  provider text [not null]
+  provider_version text [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table papers [headercolor: #2E7D6B] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  doi text [unique]
+  openalex_id text [unique]
+  semantic_scholar_id text
+  arxiv_id text
+  pubmed_id text
+  title text [not null]
+  abstract_text text
+  journal_id uuid
+  journal_name text
+  publication_year integer [not null]
+  publication_date date
+  paper_kind "varchar(32)" [not null]
+  language "varchar(16)" [not null]
+  open_access_status "varchar(24)" [not null]
+  open_access_url text
+  paper_link text
+  license_name text
+  citation_count integer [not null]
+  fwci float8
+  citation_normalized_percentile jsonb
+  related_works_count integer [not null]
+  primary_provider "varchar(32)" [not null]
+  pdf_path text
+  requested_by_id uuid
+  uploaded_by_id uuid
+  uploaded_at "timestamptz(6)"
+  upload_rewarded_at "timestamptz(6)"
+  rejection_reason text
+  paper_status "varchar(40)" [not null]
+  data_status "varchar(24)" [not null]
+  data_quality_score float8 [not null]
+  is_ai_analyzable boolean [not null]
+  metadata_score float8 [not null]
+  source_score float8 [not null]
+  duplicate_score float8 [not null]
+  relevance_score float8 [not null]
+  prestige_score float8 [not null]
+  utility_score float8 [not null]
+  quality_score float8 [not null]
+  quality_tier integer [not null]
+  quality_tier_name text [not null]
+  download_cost integer
+  upload_credit_reward integer [not null]
+  average_rating float8 [not null]
+  total_ratings integer [not null]
+  download_count integer [not null]
+  view_count integer [not null]
+  embedding "vector(768)"
+  embedding_model text
+  embedding_version text
+  embedding_dimensions integer
+  embedding_updated_at "timestamptz(6)"
+  referenced_works "text[]"
+  related_works "text[]"
+  ai_score jsonb
+  ai_analysis jsonb
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  search_document tsvector
+  ingest_source "varchar(32)"
+  ingest_source_detail text
+}
+Table project_trend_snapshots [headercolor: #2E7D6B] {
+  id uuid [pk]
+  project_id uuid [not null]
+  created_by_id uuid [not null]
+  topic "varchar(300)" [not null]
+  openalex_topic_id "varchar(64)"
+  year_from integer [not null]
+  year_to integer [not null]
+  verdict "varchar(24)" [not null]
+  data_source "varchar(16)" [not null]
+  total_papers integer [not null]
+  statistics jsonb [not null]
+  note "varchar(1000)"
+  created_at "timestamptz(6)" [not null]
+}
+Table research_briefs [headercolor: #2E7D6B] {
+  id uuid [pk]
+  owner_id uuid [not null]
+  status "varchar(16)" [not null]
+  source_kind "varchar(24)" [not null]
+  forecast_run_id uuid
+  topic_id "varchar(64)" [not null]
+  topic_name "varchar(300)" [not null]
+  subfield_name "varchar(300)"
+  direction_kind "varchar(24)"
+  language "varchar(8)" [not null]
+  source_snapshot jsonb [not null]
+  seed_paper_ids "uuid[]" [not null]
+  questions jsonb [not null]
+  selected_question jsonb
+  coverage jsonb
+  gap_analysis_id uuid
+  project_id uuid
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  questions_status "varchar(16)" [not null]
+  questions_error text
+  questions_credit_tx_id uuid
+  questions_requested_at "timestamptz(6)"
+}
+Table research_topics [headercolor: #2E7D6B] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  parent_topic_id uuid
+  topic_name text [not null]
+  description text
+  research_field text
+  openalex_id text
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  level "varchar(16)" [not null]
+  aliases "text[]" [not null]
+  openalex_keywords "text[]" [not null]
+  works_count integer [not null]
+  paper_count integer [not null]
+  status "varchar(16)" [not null]
+  synced_at "timestamptz(6)"
+  source_version "varchar(120)"
+  label_vi "varchar(300)"
+}
+Table search_logs [headercolor: #2E7D6B] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  user_id uuid
+  query text [not null]
+  mode "varchar(32)" [not null]
+  result_count integer [not null]
+  duration_ms integer [not null]
+  filters jsonb [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table tag_rules [headercolor: #2E7D6B] {
+  id uuid [pk]
+  tag_id uuid [not null]
+  rule_kind "varchar(16)" [not null]
+  effect "varchar(16)" [not null]
+  research_topic_id uuid
+  keyword_id uuid
+  created_at "timestamptz(6)" [not null]
+}
+Table tag_suggestions [headercolor: #2E7D6B] {
+  id uuid [pk]
+  target_key "varchar(80)" [not null, unique]
+  kind "varchar(16)" [not null]
+  research_topic_id uuid
+  keyword_id uuid
+  name "varchar(200)" [not null]
+  status "varchar(16)" [not null]
+  paper_count integer [not null]
+  uncovered_count integer [not null]
+  recent_count integer [not null]
+  prior_count integer [not null]
+  growth_rate float8 [not null]
+  score float8 [not null]
+  overlap_tag_id uuid
+  overlap_share float8
+  created_tag_id uuid
+  decided_by_id uuid
+  decided_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table tags [headercolor: #2E7D6B] {
+  id uuid [pk]
+  slug "varchar(120)" [not null, unique]
+  name "varchar(200)" [not null]
+  description text
+  status "varchar(16)" [not null]
+  color "varchar(16)"
+  paper_count integer [not null]
+  created_by_id uuid
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table trend_explanations [headercolor: #2E7D6B] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  user_id uuid [not null]
+  topic text
+  language "varchar(8)" [not null]
+  year_from integer [not null]
+  year_to integer [not null]
+  scope_hash text [not null]
+  scope_label text [not null]
+  scope_filters jsonb [not null]
+  explanation jsonb [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table trend_forecast_runs [headercolor: #2E7D6B] {
+  id uuid [pk]
+  scope_version "varchar(32)" [not null]
+  decision_year integer [not null]
+  horizon integer [not null]
+  data_cutoff date [not null]
+  status "varchar(16)" [not null]
+  options jsonb [not null]
+  track_record jsonb [not null]
+  model jsonb [not null]
+  calibration jsonb [not null]
+  topic_count integer [not null]
+  error text
+  triggered_by_id uuid
+  created_at "timestamptz(6)" [not null]
+  completed_at "timestamptz(6)"
+  subfield_stats jsonb [not null]
+  field_summary jsonb [not null]
+}
+Table trend_forecast_topics [headercolor: #2E7D6B] {
+  id uuid [pk]
+  run_id uuid [not null]
+  rank integer [not null]
+  topic_id "varchar(64)" [not null]
+  topic_name "varchar(300)" [not null]
+  subfield_name "varchar(300)"
+  probability float8 [not null]
+  raw_probability float8 [not null]
+  outlook "varchar(16)" [not null]
+  signals jsonb [not null]
+  flagged boolean [not null]
+  level_shift_z float8
+  papers_last_year integer [not null]
+  explanations jsonb [not null]
+  coverage jsonb [not null]
+}
+Table trend_topic_follows [headercolor: #2E7D6B] {
+  id uuid [pk]
+  user_id uuid [not null]
+  topic "varchar(300)" [not null]
+  topic_key "varchar(300)" [not null]
+  openalex_topic_id "varchar(64)"
+  note "varchar(500)"
+  last_verdict "varchar(24)"
+  last_data_source "varchar(16)"
+  last_checked_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table user_topic_follows [headercolor: #2E7D6B] {
+  user_id uuid [not null]
+  topic_key "varchar(120)" [not null]
+  label "varchar(200)" [not null]
+  created_at "timestamptz(6)" [not null]
+  indexes {
+    (user_id, topic_key) [pk]
+  }
+}
+Table user_topic_mutes [headercolor: #2E7D6B] {
+  user_id uuid [not null]
+  topic_key "varchar(120)" [not null]
+  label "varchar(200)" [not null]
+  created_at "timestamptz(6)" [not null]
+  indexes {
+    (user_id, topic_key) [pk]
+  }
+}
+TableGroup "Literature and trend discovery" [color: #2E7D6B] {
+  author_affiliations
+  authors
+  bookmarks
+  journal_issns
+  journals
+  keywords
+  knowledge_entities
+  knowledge_relations
+  paper_authors
+  paper_chunks
+  paper_documents
+  paper_downloads
+  paper_format_checks
+  paper_identities
+  paper_keywords
+  paper_quality_checks
+  paper_reviews
+  paper_source_records
+  paper_tags
+  paper_topics
+  paper_translations
+  papers
+  project_trend_snapshots
+  research_briefs
+  research_topics
+  search_logs
+  tag_rules
+  tag_suggestions
+  tags
+  trend_explanations
+  trend_forecast_runs
+  trend_forecast_topics
+  trend_topic_follows
+  user_topic_follows
+  user_topic_mutes
+}
+
+// ---- Evidence-grounded reports
+Table mcp_tool_runs [headercolor: #8A5A2B] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  report_id uuid
+  user_id uuid
+  tool_name text [not null]
+  input jsonb
+  output jsonb
+  duration_ms integer
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table quality_evaluations [headercolor: #8A5A2B] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  paper_id uuid
+  report_id uuid
+  gap_id uuid
+  relevance integer
+  groundedness integer
+  completeness integer
+  overall float8
+  rationale text [not null]
+  model text [not null]
+  prompt_version text [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  assessment jsonb
+  input_fingerprint "varchar(64)"
+}
+Table quality_project_assessments [headercolor: #8A5A2B] {
+  id uuid [pk]
+  project_id uuid [not null]
+  paper_id uuid [not null]
+  assessment jsonb [not null]
+  input_fingerprint "varchar(64)" [not null]
+  model text [not null]
+  prompt_version "varchar(64)" [not null]
+  language "varchar(8)" [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table rag_queries [headercolor: #8A5A2B] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  report_id uuid [not null]
+  user_id uuid [not null]
+  query_text text [not null]
+  top_k integer [not null]
+  year_from integer
+  year_to integer
+  embedding_ms integer [not null]
+  search_ms integer [not null]
+  llm_ms integer [not null]
+  cache_hit boolean [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table rag_query_results [headercolor: #8A5A2B] {
+  query_id uuid [not null]
+  paper_id uuid [not null]
+  score float8 [not null]
+  rank integer [not null]
+  indexes {
+    (query_id, paper_id) [pk]
+  }
+}
+Table report_papers [headercolor: #8A5A2B] {
+  report_id uuid [not null]
+  paper_id uuid [not null]
+  kind "varchar(16)" [not null]
+  position integer [not null]
+  indexes {
+    (report_id, paper_id, kind) [pk]
+  }
+}
+Table reports [headercolor: #8A5A2B] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  user_id uuid [not null]
+  project_id uuid
+  topic text
+  query text [not null]
+  status "varchar(24)" [not null]
+  markdown text
+  research_gap_snapshots jsonb [not null]
+  model_version text [not null]
+  prompt_version text [not null]
+  cache_key text
+  year_from integer
+  year_to integer
+  scope_filters jsonb [not null]
+  language "varchar(8)" [not null]
+  deep_analysis boolean [not null]
+  fast boolean [not null]
+  error_message text
+  completed_at "timestamptz(6)"
+  credit_transaction_id uuid
+  credit_cost integer
+  credit_action text
+  credit_refunded_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  title "varchar(240)"
+  artifact_type "varchar(32)" [not null]
+  artifact_status "varchar(24)" [not null]
+  is_ai_generated boolean [not null]
+  evidence_snapshot jsonb [not null]
+  grounding_checks jsonb
+}
+Table user_ratings [headercolor: #8A5A2B] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  user_id uuid [not null]
+  paper_id uuid
+  report_id uuid
+  gap_id uuid
+  stars integer [not null]
+  comment text
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+TableGroup "Evidence-grounded reports" [color: #8A5A2B] {
+  mcp_tool_runs
+  quality_evaluations
+  quality_project_assessments
+  rag_queries
+  rag_query_results
+  report_papers
+  reports
+  user_ratings
+}
+
+// ---- Research gap discovery
+Table calibration_questions [headercolor: #7A3E8E] {
+  id uuid [pk]
+  calibration_id uuid [not null]
+  question text [not null]
+  facets jsonb [not null]
+  witness_doi text [not null]
+  witness_quote text
+  label_source "varchar(24)" [not null]
+  label_source_ref text
+  result "varchar(16)" [not null]
+  closure_check_id uuid
+  created_by_id uuid [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table closure_calibrations [headercolor: #7A3E8E] {
+  id uuid [pk]
+  name "varchar(200)" [not null]
+  domain "varchar(200)" [not null]
+  judge_kind "varchar(16)" [not null]
+  protocol_version "varchar(32)" [not null]
+  status "varchar(16)" [not null]
+  delta float8 [not null]
+  n integer [not null]
+  misses integer [not null]
+  eps_hat float8
+  created_by_id uuid [not null]
+  computed_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  mode "varchar(16)" [not null]
+}
+Table corpus_papers [headercolor: #7A3E8E] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  corpus_id uuid [not null]
+  paper_id uuid [not null]
+  included boolean [not null]
+  exclusion_reason text
+  evidence jsonb [not null]
+  added_by_id uuid [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table coverage_check_items [headercolor: #7A3E8E] {
+  coverage_check_id uuid [not null]
+  doi text [not null]
+  position integer [not null]
+  title text
+  found_local boolean [not null]
+  found_openalex boolean [not null]
+  paper_id uuid
+  openalex_id text
+  indexes {
+    (coverage_check_id, doi) [pk]
+  }
+}
+Table coverage_checks [headercolor: #7A3E8E] {
+  id uuid [pk]
+  topic "varchar(300)" [not null]
+  normalized_topic "varchar(300)" [not null]
+  project_id uuid
+  reference_source text [not null]
+  m integer [not null]
+  x integer [not null]
+  delta float8 [not null]
+  p_hat float8 [not null]
+  created_by_id uuid [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table gap_analyses [headercolor: #7A3E8E] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  user_id uuid [not null]
+  project_id uuid
+  topic text [not null]
+  year_from integer
+  year_to integer
+  evidence_mode "varchar(16)" [not null]
+  status "varchar(24)" [not null]
+  error_message text
+  prompt_version text [not null]
+  model_version text [not null]
+  credit_transaction_id uuid
+  credit_cost integer
+  credit_action text
+  credit_refunded_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  evidence_snapshot jsonb [not null]
+  research_question "varchar(500)"
+  brief_id uuid
+}
+Table gap_analysis_papers [headercolor: #7A3E8E] {
+  analysis_id uuid [not null]
+  paper_id uuid [not null]
+  position integer [not null]
+  indexes {
+    (analysis_id, paper_id) [pk]
+  }
+}
+Table gap_closure_checks [headercolor: #7A3E8E] {
+  id uuid [pk]
+  target_kind "varchar(24)" [not null]
+  target_id uuid [not null]
+  protocol_version "varchar(32)" [not null]
+  status "varchar(16)" [not null]
+  question text [not null]
+  facets jsonb [not null]
+  queries jsonb [not null]
+  year_from integer
+  year_to integer
+  judge_kind "varchar(16)"
+  coverage_check_id uuid
+  calibration_id uuid
+  delta float8
+  eps_hat float8
+  p_hat float8
+  bound float8
+  max_false_novelty float8
+  decision "varchar(24)"
+  decision_reasons jsonb [not null]
+  witness_document_id uuid
+  corroborated boolean [not null]
+  error_message text
+  created_by_id uuid [not null]
+  decided_by_id uuid
+  decided_at "timestamptz(6)"
+  credit_transaction_id uuid
+  credit_cost integer
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  bound_mode "varchar(16)"
+  gap_scope_hash "varchar(64)"
+}
+Table gap_closure_documents [headercolor: #7A3E8E] {
+  id uuid [pk]
+  check_id uuid [not null]
+  dedupe_key text [not null]
+  paper_id uuid
+  openalex_id text
+  doi text
+  title text [not null]
+  abstract_text text
+  publication_year integer
+  retrieved_from "varchar(16)" [not null]
+  query_index integer [not null]
+  rank integer [not null]
+  ai_label "varchar(16)"
+  ai_quote text
+  ai_facets jsonb
+  ai_quote_verified boolean [not null]
+  human_label "varchar(16)"
+  human_quote text
+  human_facets jsonb
+  reviewer_id uuid
+  reviewed_at "timestamptz(6)"
+  second_label "varchar(16)"
+  second_reviewer_id uuid
+  second_reviewed_at "timestamptz(6)"
+  limitation_statement boolean [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table gap_direction_items [headercolor: #7A3E8E] {
+  id uuid [pk]
+  directions_id uuid [not null]
+  title text [not null]
+  rationale text [not null]
+  suggested_approach text [not null]
+  position integer [not null]
+}
+Table gap_direction_papers [headercolor: #7A3E8E] {
+  direction_id uuid [not null]
+  paper_id uuid [not null]
+  position integer [not null]
+  indexes {
+    (direction_id, paper_id) [pk]
+  }
+}
+Table gap_directions [headercolor: #7A3E8E] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  gap_id uuid [not null, unique]
+  model text [not null]
+  prompt_version text [not null]
+  evidence_hash text [not null]
+  credit_transaction_id uuid
+  credit_cost integer
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table gap_evidence_records [headercolor: #7A3E8E] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  gap_id uuid [not null]
+  paper_id uuid [not null]
+  evidence_kind "varchar(16)" [not null]
+  evidence_type "varchar(120)" [not null]
+  excerpt text
+  explanation text [not null]
+  added_by_id uuid [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  source_location text
+  project_paper_id uuid
+  corpus_paper_id uuid
+  forum_reference_id uuid
+  forum_post_id uuid
+  forum_comment_id uuid
+  evidence_item_id uuid
+  evidence_revision_id uuid
+}
+Table gap_validations [headercolor: #7A3E8E] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  gap_id uuid [not null]
+  reviewer_id uuid [not null]
+  action "varchar(32)" [not null]
+  comment text [not null]
+  suggested_changes text
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  gap_version integer [not null]
+}
+Table literature_corpora [headercolor: #7A3E8E] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  owner_id uuid [not null]
+  project_id uuid
+  name "varchar(200)" [not null]
+  topic "varchar(300)" [not null]
+  research_goal text
+  domain text
+  keywords "text[]"
+  picoc jsonb [not null]
+  search_strategy text
+  status "varchar(16)" [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table research_gap_papers [headercolor: #7A3E8E] {
+  gap_id uuid [not null]
+  paper_id uuid [not null]
+  kind "varchar(16)" [not null]
+  position integer [not null]
+  indexes {
+    (gap_id, paper_id, kind) [pk]
+  }
+}
+Table research_gaps [headercolor: #7A3E8E] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  topic text [not null]
+  normalized_topic text [not null]
+  title "varchar(200)" [not null]
+  description text [not null]
+  rationale text [not null]
+  gap_type "varchar(64)" [not null]
+  scope text
+  established_knowledge text
+  observed_limitation text
+  missing_evidence text
+  significance_explanation text
+  suggested_research_question text
+  validation_status "varchar(32)" [not null]
+  gap_confidence "varchar(16)" [not null]
+  research_priority "varchar(16)" [not null]
+  origin "varchar(24)" [not null]
+  confidence float8 [not null]
+  probe jsonb
+  intersection_count integer
+  parent_counts jsonb
+  parent_trend jsonb
+  evidence_confidence float8
+  source "varchar(16)" [not null]
+  source_report_id uuid
+  analysis_id uuid
+  user_id uuid [not null]
+  project_id uuid
+  corpus_id uuid
+  status "varchar(16)" [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  forum_shareable boolean [not null]
+  evidence_scope_size integer
+  project_evidence jsonb
+  version integer [not null]
+  assessment_status "varchar(32)" [not null]
+  assessment_rationale text [not null]
+  assumptions text [not null]
+  closure_status "varchar(24)" [not null]
+  question_facets jsonb
+  latest_closure_check_id uuid
+  global_evidence jsonb
+  refinement jsonb
+}
+TableGroup "Research gap discovery" [color: #7A3E8E] {
+  calibration_questions
+  closure_calibrations
+  corpus_papers
+  coverage_check_items
+  coverage_checks
+  gap_analyses
+  gap_analysis_papers
+  gap_closure_checks
+  gap_closure_documents
+  gap_direction_items
+  gap_direction_papers
+  gap_directions
+  gap_evidence_records
+  gap_validations
+  literature_corpora
+  research_gap_papers
+  research_gaps
+}
+
+// ---- Research project workspace
+Table plan_revisions [headercolor: #B04A3A] {
+  id uuid [pk]
+  project_id uuid [not null]
+  plan_id uuid [not null]
+  version integer [not null]
+  snapshot jsonb [not null]
+  changed_by_id uuid
+  change_summary "varchar(500)"
+  created_at timestamptz [not null]
+}
+Table project_activities [headercolor: #B04A3A] {
+  id uuid [pk]
+  project_id uuid [not null]
+  actor_id uuid
+  type "varchar(48)" [not null]
+  entity_kind "varchar(32)"
+  entity_id "varchar(64)"
+  metadata jsonb [not null]
+  created_at "timestamptz(6)" [not null]
+  source_module "varchar(32)"
+  artifact_version integer
+  idempotency_key "varchar(160)"
+}
+Table project_chat_citations [headercolor: #B04A3A] {
+  message_id uuid [not null]
+  paper_id uuid [not null]
+  position integer [not null]
+  citation_number integer
+  source_kind "varchar(24)"
+  excerpt text
+  page_number integer
+  chunk_id uuid
+  indexes {
+    (message_id, paper_id) [pk]
+  }
+}
+Table project_chat_messages [headercolor: #B04A3A] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  project_id uuid [not null]
+  user_id uuid [not null]
+  scope "varchar(16)" [not null]
+  role "varchar(16)" [not null]
+  content text [not null]
+  credit_transaction_id uuid
+  credit_cost integer
+  is_pinned boolean [not null]
+  pinned_at "timestamptz(6)"
+  pinned_by_id uuid
+  created_at "timestamptz(6)" [not null]
+  client_key uuid
+  retrieval_meta jsonb
+}
+Table project_decisions [headercolor: #B04A3A] {
+  id uuid [pk]
+  project_id uuid [not null]
+  decision "varchar(500)" [not null]
+  context text [not null]
+  alternatives text [not null]
+  rationale text [not null]
+  target_kind "varchar(32)"
+  target_id uuid
+  thread_id uuid
+  recorded_by_id uuid [not null]
+  version integer [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+Table project_discussions [headercolor: #B04A3A] {
+  id uuid [pk]
+  project_id uuid [not null]
+  title "varchar(240)" [not null]
+  body text [not null]
+  category "varchar(32)" [not null]
+  status "varchar(16)" [not null]
+  conclusion text [not null]
+  author_id uuid [not null]
+  target_kind "varchar(32)"
+  target_id uuid
+  mentor_relationship_id uuid
+  client_key uuid [not null]
+  version integer [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  context jsonb [not null]
+}
+Table project_invitations [headercolor: #B04A3A] {
+  id uuid [pk]
+  project_id uuid [not null]
+  invited_user_id uuid
+  email "varchar(320)" [not null]
+  message "varchar(1000)"
+  invited_by_id uuid [not null]
+  status "varchar(24)" [not null]
+  expires_at "timestamptz(6)" [not null]
+  responded_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  token_hash "varchar(128)"
+  purpose "varchar(48)" [not null]
+  last_sent_at "timestamptz(6)" [not null]
+}
+Table project_members [headercolor: #B04A3A] {
+  id uuid [pk]
+  project_id uuid [not null]
+  user_id uuid [not null]
+  role "varchar(24)" [not null]
+  status "varchar(24)" [not null]
+  joined_at "timestamptz(6)" [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  mentorship_profile_shared boolean [not null]
+  mentorship_role_note "varchar(200)"
+  mentorship_consent_updated_at "timestamptz(6)"
+}
+Table project_membership_periods [headercolor: #B04A3A] {
+  id uuid [pk]
+  project_id uuid [not null]
+  user_id uuid [not null]
+  joined_at timestamptz [not null]
+  left_at timestamptz
+  provenance "varchar(32)" [not null]
+}
+Table project_milestones [headercolor: #B04A3A] {
+  id uuid [pk]
+  project_id uuid [not null]
+  title "varchar(240)" [not null]
+  description text [not null]
+  due_at timestamptz
+  status "varchar(24)" [not null]
+  version integer [not null]
+  created_by_id uuid [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+Table project_tasks [headercolor: #B04A3A] {
+  id uuid [pk]
+  project_id uuid [not null]
+  title "varchar(240)" [not null]
+  description text [not null]
+  status "varchar(24)" [not null]
+  blocked_reason text [not null]
+  assignee_id uuid
+  created_by_id uuid [not null]
+  milestone_id uuid
+  due_at timestamptz
+  completed_at timestamptz
+  target_kind "varchar(32)"
+  target_id uuid
+  client_key uuid [not null]
+  version integer [not null]
+  deleted_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  priority "ProjectTaskPriority" [not null]
+  sort_order integer [not null]
+  parent_task_id uuid
+  checklist jsonb [not null]
+  completed_by_id uuid
+}
+Table project_team_message_reads [headercolor: #B04A3A] {
+  message_id uuid [not null]
+  user_id uuid [not null]
+  read_at "timestamptz(6)" [not null]
+  indexes {
+    (message_id, user_id) [pk]
+  }
+}
+Table project_team_messages [headercolor: #B04A3A] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  project_id uuid [not null]
+  sender_id uuid [not null]
+  content text [not null]
+  is_deleted boolean [not null]
+  deleted_at "timestamptz(6)"
+  deleted_by_id uuid
+  delete_reason text
+  created_at "timestamptz(6)" [not null]
+  thread_id uuid
+  reply_to_id uuid
+  client_key uuid
+}
+Table project_workspace_comments [headercolor: #B04A3A] {
+  id uuid [pk]
+  project_id uuid [not null]
+  target_kind "varchar(32)" [not null]
+  target_id uuid [not null]
+  author_id uuid [not null]
+  body text [not null]
+  client_key uuid [not null]
+  created_at timestamptz [not null]
+}
+Table project_workspace_revisions [headercolor: #B04A3A] {
+  id uuid [pk]
+  project_id uuid [not null]
+  entity_kind "varchar(32)" [not null]
+  entity_id uuid [not null]
+  version integer [not null]
+  snapshot jsonb [not null]
+  actor_id uuid [not null]
+  created_at timestamptz [not null]
+}
+Table projects [headercolor: #B04A3A] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  title "varchar(100)" [not null]
+  description text
+  owner_id uuid [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  research_field "varchar(200)"
+  status "varchar(24)" [not null]
+  visibility "varchar(24)" [not null]
+  archived_at "timestamptz(6)"
+  inclusion_criteria "text[]" [not null]
+  exclusion_criteria "text[]" [not null]
+  mentorship_discovery "varchar(24)" [not null]
+  mentorship_summary "varchar(2000)"
+  mentorship_expertise "text[]" [not null]
+  research_areas "text[]" [not null]
+  public_summary "varchar(2000)"
+  created_by_id uuid
+  creation_key "varchar(128)"
+  creation_request_hash "varchar(64)"
+  version integer [not null]
+  research_stage "varchar(32)"
+  screening_mode "varchar(24)" [not null]
+  screening_blinded boolean [not null]
+  task_board_version integer [not null]
+  mentorship_research_areas "text[]" [not null]
+  mentorship_needs "varchar(2000)" [not null]
+  export_policy "varchar(24)" [not null]
+  ai_data_policy "varchar(24)" [not null]
+  external_lookup_policy "varchar(24)" [not null]
+  mentorship_methodologies "text[]" [not null]
+  research_classification jsonb [not null]
+  mentorship_classification jsonb [not null]
+  mentorship_support_types "text[]" [not null]
+  deleted_at "timestamptz(6)"
+  deleted_by_id uuid
+  purge_at "timestamptz(6)"
+  mentorship_profile jsonb [not null]
+  research_keywords "text[]" [not null]
+}
+Table recruitment_applications [headercolor: #B04A3A] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  opening_id uuid [not null]
+  project_id uuid [not null]
+  applicant_id uuid [not null]
+  cover_letter text [not null]
+  skills "text[]"
+  status "varchar(24)" [not null]
+  decided_by_id uuid
+  decided_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table recruitment_openings [headercolor: #B04A3A] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  project_id uuid [not null]
+  created_by_id uuid [not null]
+  title "varchar(180)" [not null]
+  description text [not null]
+  requirements "text[]"
+  capacity integer [not null]
+  accepted_count integer [not null]
+  status "varchar(16)" [not null]
+  closes_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table research_plans [headercolor: #B04A3A] {
+  id uuid [pk]
+  project_id uuid [not null, unique]
+  approach "varchar(32)" [not null]
+  version integer [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  problem text [not null]
+  objectives "text[]" [not null]
+  questions jsonb [not null]
+  scope text [not null]
+  methodology text [not null]
+  search_strategy text [not null]
+  deliverables "text[]" [not null]
+  updated_by_id uuid
+}
+TableGroup "Research project workspace" [color: #B04A3A] {
+  plan_revisions
+  project_activities
+  project_chat_citations
+  project_chat_messages
+  project_decisions
+  project_discussions
+  project_invitations
+  project_members
+  project_membership_periods
+  project_milestones
+  project_tasks
+  project_team_message_reads
+  project_team_messages
+  project_workspace_comments
+  project_workspace_revisions
+  projects
+  recruitment_applications
+  recruitment_openings
+  research_plans
+}
+
+// ---- Literature screening and evidence
+Table project_evidence_items [headercolor: #4B6B2F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  paper_id uuid [not null]
+  claim text [not null]
+  quotation text [not null]
+  locator text [not null]
+  context text [not null]
+  methodology text [not null]
+  population text [not null]
+  results text [not null]
+  limitations text [not null]
+  themes "text[]" [not null]
+  origin "varchar(24)" [not null]
+  review_state "varchar(16)" [not null]
+  review_rationale text [not null]
+  reviewed_by_id uuid
+  reviewed_at "timestamptz(6)"
+  extracted_by_id uuid [not null]
+  source_snapshot jsonb [not null]
+  version integer [not null]
+  client_key uuid [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  criteria_values jsonb [not null]
+}
+Table project_feasibility_assessments [headercolor: #4B6B2F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  target_kind "varchar(16)" [not null]
+  target_id uuid [not null]
+  target_version integer [not null]
+  assessor_id uuid [not null]
+  data_availability smallint [not null]
+  expertise smallint [not null]
+  resources smallint [not null]
+  timeline smallint [not null]
+  risk smallint [not null]
+  notes text [not null]
+  version integer [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table project_limitation_sources [headercolor: #4B6B2F] {
+  limitation_id uuid [not null]
+  project_id uuid [not null]
+  evidence_item_id uuid [not null]
+  added_by_id uuid [not null]
+  created_at "timestamptz(6)" [not null]
+  indexes {
+    (limitation_id, evidence_item_id) [pk]
+  }
+}
+Table project_limitations [headercolor: #4B6B2F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  statement text [not null]
+  category "varchar(24)" [not null]
+  status "varchar(16)" [not null]
+  status_rationale text [not null]
+  gap_id uuid
+  created_by_id uuid [not null]
+  client_key uuid [not null]
+  version integer [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table project_matrix_criteria [headercolor: #4B6B2F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  label "varchar(80)" [not null]
+  description "varchar(500)" [not null]
+  position integer [not null]
+  created_by_id uuid [not null]
+  archived_at "timestamptz(6)"
+  version integer [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table project_paper_files [headercolor: #4B6B2F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  paper_id uuid [not null]
+  uploaded_by_id uuid [not null]
+  content bytea [not null]
+  sha256 "varchar(64)" [not null]
+  byte_size integer [not null]
+  created_at "timestamptz(6)" [not null]
+}
+Table project_papers [headercolor: #4B6B2F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  paper_id uuid [not null]
+  added_by_id uuid
+  created_at "timestamptz(6)" [not null]
+  screening_status "varchar(24)" [not null]
+  reading_status "varchar(24)" [not null]
+  inclusion_reason text
+  exclusion_reason text
+  notes text
+  updated_at "timestamptz(6)" [not null]
+  exclusion_note text
+  screened_by_id uuid
+  screened_at "timestamptz(6)"
+  tags "text[]" [not null]
+  collection_name "varchar(120)"
+  import_source "varchar(24)" [not null]
+  source_reference "varchar(1000)"
+  proposal_reason text [not null]
+}
+Table project_screening_decisions [headercolor: #4B6B2F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  paper_id uuid [not null]
+  reviewer_id uuid [not null]
+  phase "varchar(24)" [not null]
+  decision "varchar(24)" [not null]
+  reason text [not null]
+  version integer [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  assigned boolean [not null]
+}
+Table screening_adjudication_cases [headercolor: #4B6B2F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  round_id uuid [not null]
+  active boolean [not null]
+  status "varchar(32)" [not null]
+  version integer [not null]
+  packet_version integer [not null]
+  packet jsonb [not null]
+  reviewer_ids "uuid[]" [not null]
+  requested_by_ids "uuid[]" [not null]
+  deadline timestamptz [not null]
+  created_at timestamptz [not null]
+  completed_at timestamptz
+  locked_at timestamptz
+  final_decision_id uuid [unique]
+}
+Table screening_adjudication_conflicts [headercolor: #4B6B2F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  case_id uuid [not null]
+  invitation_id uuid [not null]
+  reported_by_id uuid [not null]
+  reason text [not null]
+  resolved_by_id uuid
+  resolution text
+  upheld boolean
+  created_at timestamptz [not null]
+  resolved_at timestamptz
+}
+Table screening_adjudication_invitations [headercolor: #4B6B2F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  case_id uuid [not null]
+  user_id uuid [not null]
+  role "varchar(32)" [not null]
+  status "varchar(16)" [not null]
+  created_at timestamptz [not null]
+  responded_at timestamptz
+  response_reason text
+}
+Table screening_adjudication_statements [headercolor: #4B6B2F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  case_id uuid [not null]
+  reviewer_id uuid [not null]
+  packet_version integer [not null]
+  revision integer [not null]
+  use_existing boolean [not null]
+  text text [not null]
+  created_at timestamptz [not null]
+}
+Table screening_ai_suggestions [headercolor: #4B6B2F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  round_id uuid [not null]
+  actor_id uuid [not null]
+  client_key uuid [not null]
+  status "varchar(16)" [not null]
+  input jsonb [not null]
+  input_hash "varchar(64)" [not null]
+  result jsonb
+  created_at timestamptz [not null]
+  generated_at timestamptz
+}
+Table screening_assignments [headercolor: #4B6B2F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  round_id uuid [not null]
+  reviewer_id uuid [not null]
+  active boolean [not null]
+  revision integer [not null]
+  submitted_at timestamptz
+  due_at timestamptz
+  created_at timestamptz [not null]
+}
+Table screening_audit [headercolor: #4B6B2F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  round_id uuid
+  actor_id uuid [not null]
+  type "varchar(48)" [not null]
+  details jsonb [not null]
+  client_key uuid
+  request_hash "varchar(64)"
+  result jsonb [not null]
+  created_at timestamptz [not null]
+}
+Table screening_final_decisions [headercolor: #4B6B2F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  round_id uuid [not null]
+  round_version integer [not null]
+  decision "varchar(24)" [not null]
+  source "varchar(16)" [not null]
+  reason text [not null]
+  resolver_id uuid
+  review_ids "uuid[]" [not null]
+  created_at timestamptz [not null]
+  resolution_type "varchar(32)"
+  exclusion_reason "varchar(500)"
+  source_material text
+}
+Table screening_legacy_records [headercolor: #4B6B2F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  paper_id uuid [not null]
+  snapshot jsonb [not null]
+  created_at timestamptz [not null]
+}
+Table screening_obligation_events [headercolor: #4B6B2F] {
+  id uuid [pk]
+  obligation_id uuid [not null]
+  status "varchar(24)" [not null]
+  reason text [not null]
+  created_at timestamptz [not null]
+}
+Table screening_obligations [headercolor: #4B6B2F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  paper_id uuid [not null]
+  round_id uuid [not null]
+  assignee_id uuid [not null]
+  action_type "varchar(24)" [not null]
+  workflow_instance_id "varchar(160)" [not null]
+  status "varchar(24)" [not null]
+  reason text [not null]
+  due_at timestamptz
+  ended_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+Table screening_reviews [headercolor: #4B6B2F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  assignment_id uuid [not null]
+  revision integer [not null]
+  decision "varchar(16)" [not null]
+  exclusion_reason "varchar(500)" [not null]
+  comment text [not null]
+  submitted_at timestamptz [not null]
+  scope "varchar(24)"
+  full_text_reference text
+  research_questions jsonb [not null]
+}
+Table screening_rounds [headercolor: #4B6B2F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  paper_id uuid [not null]
+  number integer [not null]
+  phase "varchar(24)" [not null]
+  active boolean [not null]
+  settings jsonb [not null]
+  status "varchar(24)" [not null]
+  version integer [not null]
+  unblinded_at timestamptz
+  independence_compromised boolean [not null]
+  created_by_id uuid [not null]
+  created_at timestamptz [not null]
+  finalizer_id uuid
+  legacy_needs_audit boolean [not null]
+  consensus_started_at timestamptz
+  consensus_deadline timestamptz
+}
+Table screening_settings [headercolor: #4B6B2F] {
+  project_id uuid [pk]
+  version integer [not null]
+  required_reviewers integer [not null]
+  consensus_policy "varchar(24)" [not null]
+  ai_assisted boolean [not null]
+  inclusion_criteria "text[]" [not null]
+  exclusion_criteria "text[]" [not null]
+  research_questions "text[]" [not null]
+  updated_at timestamptz [not null]
+  review_mode "varchar(24)" [not null]
+  blind_review boolean [not null]
+  resolution_policy "varchar(24)" [not null]
+  stages "text[]" [not null]
+  authorized_adjudicator_ids "uuid[]" [not null]
+  allow_conservative_full_text boolean [not null]
+  discovery_goal_enabled boolean [not null]
+  discovery_goal_target integer [not null]
+  discovery_goal_period "varchar(16)" [not null]
+  discovery_goal_paused boolean [not null]
+  preferred_adjudicator_id uuid
+  adjudication_coordinator_ids "uuid[]" [not null]
+  statement_window_hours integer [not null]
+  adjudication_reminder_hours integer [not null]
+  adjudication_reassign_hours integer [not null]
+  screening_mode "varchar(24)"
+  consensus_window_hours integer [not null]
+}
+TableGroup "Literature screening and evidence" [color: #4B6B2F] {
+  project_evidence_items
+  project_feasibility_assessments
+  project_limitation_sources
+  project_limitations
+  project_matrix_criteria
+  project_paper_files
+  project_papers
+  project_screening_decisions
+  screening_adjudication_cases
+  screening_adjudication_conflicts
+  screening_adjudication_invitations
+  screening_adjudication_statements
+  screening_ai_suggestions
+  screening_assignments
+  screening_audit
+  screening_final_decisions
+  screening_legacy_records
+  screening_obligation_events
+  screening_obligations
+  screening_reviews
+  screening_rounds
+  screening_settings
+}
+
+// ---- Academic mentorship
+Table mentor_access [headercolor: #3D4F9F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  request_id uuid [not null, unique]
+  relationship_id uuid [unique]
+  mentor_user_id uuid [not null]
+  preset "varchar(16)" [not null]
+  permissions "text[]" [not null]
+  version integer [not null]
+  expires_at timestamptz
+  revoked_at timestamptz
+  configured_by_id uuid [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+Table mentor_access_events [headercolor: #3D4F9F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  access_id uuid [not null]
+  actor_id uuid [not null]
+  type "varchar(32)" [not null]
+  details jsonb [not null]
+  created_at timestamptz [not null]
+}
+Table mentor_agreements [headercolor: #3D4F9F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  access_id uuid [not null]
+  proposed_by_id uuid [not null]
+  credit_roles "text[]" [not null]
+  acknowledgement text [not null]
+  note text [not null]
+  status "varchar(16)" [not null]
+  responded_by_id uuid
+  responded_at timestamptz
+  client_key uuid [not null]
+  created_at timestamptz [not null]
+}
+Table mentor_candidates [headercolor: #3D4F9F] {
+  id uuid [pk]
+  plan_id uuid [not null]
+  mentor_user_id uuid [not null]
+  mentor_role "varchar(16)" [not null]
+  priority integer [not null]
+  status "varchar(16)" [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table mentor_chat_reads [headercolor: #3D4F9F] {
+  access_id uuid [not null]
+  project_id uuid [not null]
+  user_id uuid [not null]
+  message_id uuid [not null]
+  message_created_at timestamptz [not null]
+  indexes {
+    (access_id, user_id) [pk]
+  }
+}
+Table mentor_feedback [headercolor: #3D4F9F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  access_id uuid [not null]
+  share_id uuid
+  reply_to_id uuid
+  author_id uuid [not null]
+  kind "varchar(16)" [not null]
+  body text [not null]
+  credit_roles "text[]" [not null]
+  status "varchar(16)" [not null]
+  version integer [not null]
+  handled_by_id uuid
+  handled_at timestamptz
+  response text [not null]
+  client_key uuid [not null]
+  created_at timestamptz [not null]
+  resulting_revision_ref "varchar(120)"
+  assignment_share_id uuid
+}
+Table mentor_invitation_plans [headercolor: #3D4F9F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  created_by_id uuid [not null]
+  status "varchar(16)" [not null]
+  parallel_invitations boolean [not null]
+  closed_roles "text[]" [not null]
+  version integer [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table mentor_relationships [headercolor: #3D4F9F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  mentor_user_id uuid [not null]
+  status "varchar(24)" [not null]
+  ended_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  ended_by_id uuid
+  source_request_id uuid [not null, unique]
+  started_at "timestamptz(6)" [not null]
+  end_reason "varchar(1000)"
+  mentor_role "varchar(16)" [not null]
+}
+Table mentor_resource_shares [headercolor: #3D4F9F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  access_id uuid [not null]
+  kind "varchar(24)" [not null]
+  resource_id uuid [not null]
+  section_key "varchar(64)" [not null]
+  title "varchar(240)" [not null]
+  content text [not null]
+  shared_by_id uuid [not null]
+  revoked_at timestamptz
+  created_at timestamptz [not null]
+  access_mode "varchar(16)"
+  source_file_id uuid
+  message "varchar(2000)"
+}
+Table mentor_suggestions [headercolor: #3D4F9F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  mentor_user_id uuid [not null]
+  suggested_by uuid [not null]
+  message "varchar(1000)" [not null]
+  status "varchar(24)" [not null]
+  request_id uuid
+  resolved_by uuid
+  resolved_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table mentorship_application_events [headercolor: #3D4F9F] {
+  id uuid [pk]
+  application_id uuid [not null]
+  actor_id uuid [not null]
+  type "varchar(32)" [not null]
+  details jsonb [not null]
+  created_at "timestamptz(6)" [not null]
+  client_key uuid
+  command_hash "varchar(64)"
+}
+Table mentorship_application_notes [headercolor: #3D4F9F] {
+  id uuid [pk]
+  application_id uuid [not null]
+  author_id uuid [not null]
+  body "varchar(2000)" [not null]
+  client_key uuid [not null]
+  created_at "timestamptz(6)" [not null]
+}
+Table mentorship_applications [headercolor: #3D4F9F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  lecturer_id uuid [not null]
+  mentor_role "varchar(16)" [not null]
+  message "varchar(2000)" [not null]
+  areas "text[]" [not null]
+  methodologies "text[]" [not null]
+  capabilities "text[]" [not null]
+  availability "varchar(1000)" [not null]
+  status "varchar(24)" [not null]
+  version integer [not null]
+  submission_key uuid [not null]
+  submission_hash "varchar(64)" [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table mentorship_attachments [headercolor: #3D4F9F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  uploaded_by_id uuid [not null]
+  file_name "varchar(180)" [not null]
+  mime_type "varchar(100)" [not null]
+  byte_size integer [not null]
+  sha256 "varchar(64)" [not null]
+  content bytea [not null]
+  created_at "timestamptz(6)" [not null]
+}
+Table mentorship_drafts [headercolor: #3D4F9F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  user_id uuid [not null]
+  direction "varchar(32)" [not null]
+  mentor_role "varchar(16)" [not null]
+  message text [not null]
+  attachment_ids "uuid[]" [not null]
+  version integer [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  recipient_key "varchar(36)" [not null]
+  dossier jsonb
+}
+Table mentorship_request_attachments [headercolor: #3D4F9F] {
+  request_id uuid [not null]
+  attachment_id uuid [not null]
+  indexes {
+    (request_id, attachment_id) [pk]
+  }
+}
+Table mentorship_request_messages [headercolor: #3D4F9F] {
+  id uuid [pk]
+  request_id uuid [not null]
+  project_id uuid [not null]
+  author_id uuid [not null]
+  body "varchar(2000)" [not null]
+  client_key uuid [not null]
+  created_at "timestamptz(6)" [not null]
+}
+Table mentorship_requests [headercolor: #3D4F9F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  mentor_user_id uuid [not null]
+  requested_by uuid [not null]
+  direction "varchar(32)" [not null]
+  status "varchar(24)" [not null]
+  message text
+  response_note text
+  close_reason "varchar(48)"
+  idempotency_key "varchar(80)"
+  responded_at "timestamptz(6)"
+  expires_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  mentor_role "varchar(16)" [not null]
+  invitation_snapshot jsonb
+  reservation_enforced boolean [not null]
+  candidate_id uuid [unique]
+  application_id uuid
+  proposal_version integer [not null]
+  previous_request_id uuid
+  terms_snapshot jsonb
+  accepted_scope jsonb
+}
+Table plan_shares [headercolor: #3D4F9F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  revision_id uuid [not null]
+  relationship_id uuid [not null]
+  shared_by_id uuid [not null]
+  revoked_at timestamptz
+  created_at timestamptz [not null]
+}
+TableGroup "Academic mentorship" [color: #3D4F9F] {
+  mentor_access
+  mentor_access_events
+  mentor_agreements
+  mentor_candidates
+  mentor_chat_reads
+  mentor_feedback
+  mentor_invitation_plans
+  mentor_relationships
+  mentor_resource_shares
+  mentor_suggestions
+  mentorship_application_events
+  mentorship_application_notes
+  mentorship_applications
+  mentorship_attachments
+  mentorship_drafts
+  mentorship_request_attachments
+  mentorship_request_messages
+  mentorship_requests
+  plan_shares
+}
+
+// ---- Manuscript and peer review
+Table ai_pre_reviews [headercolor: #A0426F] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  submission_id uuid [not null]
+  requested_by_id uuid [not null]
+  provider "varchar(80)"
+  model "varchar(160)"
+  status "varchar(24)" [not null]
+  summary text
+  goal_alignment jsonb
+  rq_coverage jsonb [not null]
+  unsupported_claims jsonb [not null]
+  citation_issues "text[]"
+  contribution_comparison text
+  review_focus_areas "text[]"
+  limitations "text[]"
+  raw_structured_output jsonb
+  error_message text
+  completed_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table draft_workspace_members [headercolor: #A0426F] {
+  workspace_id uuid [not null]
+  user_id uuid [not null]
+  indexes {
+    (workspace_id, user_id) [pk]
+  }
+}
+Table draft_workspaces [headercolor: #A0426F] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  project_id uuid [not null]
+  name "varchar(160)" [not null]
+  created_by_id uuid [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  writing_mode "varchar(16)" [not null]
+  document_type "varchar(32)" [not null]
+  template "varchar(32)" [not null]
+  description text [not null]
+  version integer [not null]
+  main_file_id uuid
+  archived_at timestamptz
+  client_key uuid
+  research_link jsonb
+  compiler_engine "varchar(16)"
+  compiler_release "varchar(4)"
+  compiler_revision integer [not null]
+  deleted_at "timestamptz(6)"
+  document_type_label "varchar(80)"
+  template_metadata jsonb
+}
+Table external_review_invitations [headercolor: #A0426F] {
+  id uuid [pk]
+  token_hash "varchar(128)" [not null, unique]
+  reviewer_email "varchar(320)" [not null]
+  invited_user_id uuid
+  requester_id uuid [not null]
+  submission_id uuid [not null]
+  project_id uuid [not null]
+  template_version_id uuid [not null]
+  artifact_revision_id uuid [not null]
+  status "varchar(24)" [not null]
+  message text
+  due_at "timestamptz(6)"
+  expires_at "timestamptz(6)" [not null]
+  responded_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table human_reviews [headercolor: #A0426F] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  assignment_id uuid [not null]
+  reviewer_id uuid [not null]
+  submission_id uuid [not null]
+  revision_id uuid [not null]
+  template_id uuid
+  status "varchar(16)" [not null]
+  overall_comment text
+  recommendation "varchar(24)"
+  submitted_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  round_number integer [not null]
+  template_version_id uuid
+  key_strengths text
+  key_concerns text
+  overall_assessment "varchar(24)"
+  weighted_score float8
+  reviewer_academic_role "varchar(24)"
+  integrity_checks jsonb [not null]
+  client_key uuid
+  submission_hash "character(64)"
+  mentor_action "varchar(16)"
+  feedback_only boolean
+  feedback_integrity_checks jsonb [not null]
+}
+Table manuscript_ai_acceptances [headercolor: #A0426F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  workspace_id uuid [not null]
+  run_id uuid [not null]
+  accepted_by_id uuid [not null]
+  file_id uuid [not null]
+  sequence integer [not null]
+  source_version integer [not null]
+  source_checksum "character(64)" [not null]
+  proposal_checksum "character(64)" [not null]
+  client_key uuid [not null]
+  created_at "timestamptz(6)" [not null]
+}
+Table manuscript_attribution_checks [headercolor: #A0426F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  workspace_id uuid [not null]
+  snapshot_id uuid [not null]
+  version integer [not null]
+  status "varchar(24)" [not null]
+  proposed_authors jsonb [not null]
+  acknowledgements jsonb [not null]
+  acknowledgement_text text [not null]
+  omitted_contributors jsonb [not null]
+  snapshot_digest_sha256 "character(64)" [not null]
+  created_by_id uuid [not null]
+  verified_at timestamptz
+  created_at timestamptz [not null]
+  publication_policy jsonb [not null]
+}
+Table manuscript_attribution_decisions [headercolor: #A0426F] {
+  id uuid [pk]
+  check_id uuid [not null]
+  project_id uuid [not null]
+  user_id uuid [not null]
+  participant_kind "varchar(24)" [not null]
+  decision "varchar(16)" [not null]
+  note text [not null]
+  created_at timestamptz [not null]
+}
+Table manuscript_compilations [headercolor: #A0426F] {
+  id uuid [pk]
+  snapshot_id uuid [not null]
+  requested_by_id uuid [not null]
+  status "varchar(24)" [not null]
+  diagnostics text [not null]
+  pdf_data bytea
+  checksum "character(64)"
+  toolchain "varchar(200)"
+  created_at timestamptz [not null]
+  completed_at timestamptz
+  synctex_data bytea
+  tex_live_version "varchar(4)" [not null]
+}
+Table manuscript_files [headercolor: #A0426F] {
+  id uuid [pk]
+  workspace_id uuid [not null]
+  path "varchar(240)" [not null]
+  kind "varchar(16)" [not null]
+  version integer [not null]
+  sequence integer [not null]
+  crdt_state bytea
+  asset_data bytea
+  mime_type "varchar(80)"
+  size_bytes integer [not null]
+  checksum "character(64)"
+  deleted_at timestamptz
+  created_by_id uuid [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  writing_baseline jsonb
+}
+Table manuscript_integrity_acknowledgements [headercolor: #A0426F] {
+  id uuid [pk]
+  record_id uuid [not null]
+  user_id uuid [not null]
+  evidence_digest "character(64)" [not null]
+  created_at "timestamptz(6)" [not null]
+}
+Table manuscript_integrity_records [headercolor: #A0426F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  workspace_id uuid [not null]
+  snapshot_id uuid [not null]
+  kind "varchar(32)" [not null]
+  version integer [not null]
+  content jsonb [not null]
+  evidence_digest "character(64)" [not null]
+  checksum "character(64)" [not null]
+  created_by_id uuid [not null]
+  client_key uuid [not null]
+  command_hash "character(64)" [not null]
+  created_at "timestamptz(6)" [not null]
+}
+Table manuscript_remote_bindings [headercolor: #A0426F] {
+  workspace_id uuid [pk]
+  repository "varchar(201)" [not null]
+  branch "varchar(200)" [not null]
+  head "character(40)" [not null]
+  baseline jsonb [not null]
+  revision integer [not null]
+  updated_by_id uuid [not null]
+  updated_at timestamptz [not null]
+}
+Table manuscript_snapshot_assets [headercolor: #A0426F] {
+  snapshot_id uuid [not null]
+  file_id uuid [not null]
+  data bytea [not null]
+  indexes {
+    (snapshot_id, file_id) [pk]
+  }
+}
+Table manuscript_snapshots [headercolor: #A0426F] {
+  id uuid [pk]
+  workspace_id uuid [not null]
+  project_id uuid [not null]
+  label "varchar(160)" [not null]
+  source_version integer [not null]
+  manifest jsonb [not null]
+  checksum "character(64)" [not null]
+  created_by_id uuid [not null]
+  client_key uuid [not null]
+  created_at timestamptz [not null]
+  collaboration_state jsonb
+  writing_state jsonb
+}
+Table manuscript_suggestions [headercolor: #A0426F] {
+  id uuid [pk]
+  workspace_id uuid [not null]
+  file_id uuid [not null]
+  author_id uuid [not null]
+  client_key uuid [not null]
+  original text [not null]
+  replacement text [not null]
+  note "varchar(2000)" [not null]
+  anchor jsonb [not null]
+  source_sequence integer [not null]
+  status "varchar(16)" [not null]
+  resolved_by_id uuid
+  resolved_at timestamptz
+  created_at timestamptz [not null]
+  revision integer [not null]
+}
+Table manuscript_updates [headercolor: #A0426F] {
+  id uuid [pk]
+  file_id uuid [not null]
+  actor_id uuid [not null]
+  client_session_id uuid [not null]
+  client_sequence integer [not null]
+  server_sequence integer [not null]
+  update bytea [not null]
+  checksum "character(64)" [not null]
+  created_at timestamptz [not null]
+  writing_spans jsonb
+}
+Table manuscript_writing_reports [headercolor: #A0426F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  workspace_id uuid [not null]
+  snapshot_id uuid [not null, unique]
+  actor_id uuid [not null]
+  status "varchar(16)" [not null]
+  result jsonb
+  input_hash "character(64)"
+  created_at timestamptz [not null]
+  calculated_at timestamptz
+}
+Table review_conflicts [headercolor: #A0426F] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  submission_id uuid [not null]
+  reviewer_id uuid [not null]
+  status "varchar(24)" [not null]
+  reason text
+  detected_by "varchar(16)" [not null]
+  resolved_by_id uuid
+  resolved_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table review_criteria [headercolor: #A0426F] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  template_id uuid [not null]
+  key "varchar(80)" [not null]
+  label "varchar(160)" [not null]
+  description text
+  weight float8
+  order integer [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  version_id uuid [not null]
+  required boolean [not null]
+  allow_not_applicable boolean [not null]
+}
+Table review_criterion_levels [headercolor: #A0426F] {
+  id uuid [pk]
+  criterion_id uuid [not null]
+  label "varchar(120)" [not null]
+  description text
+  score integer [not null]
+  position integer [not null]
+  created_at "timestamptz(6)" [not null]
+}
+Table review_requests [headercolor: #A0426F] {
+  id uuid [pk]
+  submission_id uuid [not null]
+  project_id uuid [not null]
+  requester_id uuid [not null]
+  template_version_id uuid
+  artifact_revision_id uuid [not null]
+  status "varchar(24)" [not null]
+  message text
+  due_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  completed_at "timestamptz(6)"
+  origin "varchar(32)" [not null]
+  responded_at "timestamptz(6)"
+  expires_at "timestamptz(6)"
+  formal_review_required boolean [not null]
+}
+Table review_responses [headercolor: #A0426F] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  review_id uuid [not null]
+  criterion_key "varchar(80)" [not null]
+  comment text [not null]
+  evidence text
+  rating integer
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  assessment "varchar(32)"
+  performance_level_id uuid
+  score float8
+  not_applicable boolean [not null]
+}
+Table review_revision_items [headercolor: #A0426F] {
+  id uuid [pk]
+  review_id uuid [not null]
+  position integer [not null]
+  priority "varchar(16)" [not null]
+  description text [not null]
+  status "varchar(16)" [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  criterion_key "varchar(80)"
+  locator "varchar(500)"
+  quotation text
+  integrity_check_key "varchar(80)"
+  requires_action boolean
+}
+Table review_revision_responses [headercolor: #A0426F] {
+  id uuid [pk]
+  revision_item_id uuid [not null]
+  submission_revision_id uuid [not null]
+  response_text text [not null]
+  status "varchar(16)" [not null]
+  created_at "timestamptz(6)" [not null]
+}
+Table review_template_versions [headercolor: #A0426F] {
+  id uuid [pk]
+  template_id uuid [not null]
+  version_number integer [not null]
+  review_mode "varchar(32)" [not null]
+  description text
+  guidelines "text[]" [not null]
+  status "varchar(16)" [not null]
+  created_by_id uuid
+  created_at "timestamptz(6)" [not null]
+  published_at "timestamptz(6)"
+}
+Table review_templates [headercolor: #A0426F] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  name "varchar(200)" [not null]
+  description text
+  submission_type text
+  active boolean [not null]
+  version integer [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  source "varchar(16)" [not null]
+  owner_id uuid
+  project_id uuid
+  artifact_type "varchar(40)"
+  status "varchar(16)" [not null]
+  active_version_id uuid
+}
+Table reviewer_assignments [headercolor: #A0426F] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  submission_id uuid [not null]
+  reviewer_id uuid [not null]
+  assigned_by_id uuid [not null]
+  anonymous_code text [not null, unique]
+  status "varchar(24)" [not null]
+  decision "varchar(24)"
+  review_text text
+  due_at "timestamptz(6)"
+  completed_at "timestamptz(6)"
+  conflict_checks jsonb [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  review_request_id uuid [unique]
+  artifact_revision_id uuid
+  mentor_access_id uuid
+}
+Table section_revisions [headercolor: #A0426F] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  workspace_id uuid [not null]
+  section_id uuid [not null]
+  version integer [not null]
+  title "varchar(240)" [not null]
+  content text [not null]
+  order integer [not null]
+  changed_by_id uuid [not null]
+  change_summary text
+  created_at "timestamptz(6)" [not null]
+}
+Table submission_authors [headercolor: #A0426F] {
+  submission_id uuid [not null]
+  user_id uuid [not null]
+  position integer [not null]
+  indexes {
+    (submission_id, user_id) [pk]
+  }
+}
+Table submission_declared_conflicts [headercolor: #A0426F] {
+  submission_id uuid [not null]
+  user_id uuid [not null]
+  indexes {
+    (submission_id, user_id) [pk]
+  }
+}
+Table submission_revisions [headercolor: #A0426F] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  submission_id uuid [not null]
+  revision_number integer [not null]
+  uploaded_by_id uuid [not null]
+  response_to_review text
+  storage_uri text
+  checksum_sha256 "character(64)"
+  size_bytes integer [not null]
+  original_file_name "varchar(255)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  content_snapshot text
+  content_type "varchar(16)" [not null]
+  source_revision_id uuid
+  manuscript_snapshot_id uuid
+  attribution_check_id uuid
+  integrity_report_id uuid
+  review_scope jsonb [not null]
+}
+Table submissions [headercolor: #A0426F] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  project_id uuid [not null]
+  created_by_id uuid [not null]
+  title "varchar(300)" [not null]
+  abstract_text text
+  submission_type "varchar(40)"
+  research_field "varchar(200)"
+  research_goal text
+  research_questions "text[]"
+  claimed_research_gap text
+  claimed_contribution text
+  methodology text
+  scope text
+  keywords "text[]"
+  expected_review_workload "varchar(160)"
+  status "varchar(32)" [not null]
+  current_revision_number integer [not null]
+  current_revision_id uuid
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  source_report_id uuid [unique]
+  open_for_review boolean [not null]
+  source_manuscript_id uuid [unique]
+  review_source_manuscript_id uuid
+  review_scope_key "character(64)" [unique]
+}
+Table workspace_comments [headercolor: #A0426F] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  workspace_id uuid [not null]
+  section_id uuid [not null]
+  author_id uuid [not null]
+  body text [not null]
+  section_version integer [not null]
+  status "varchar(16)" [not null]
+  resolved_by_id uuid
+  resolved_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table workspace_sections [headercolor: #A0426F] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  workspace_id uuid [not null]
+  title "varchar(240)" [not null]
+  content text [not null]
+  order integer [not null]
+  version integer [not null]
+  created_by_id uuid [not null]
+  updated_by_id uuid [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+TableGroup "Manuscript and peer review" [color: #A0426F] {
+  ai_pre_reviews
+  draft_workspace_members
+  draft_workspaces
+  external_review_invitations
+  human_reviews
+  manuscript_ai_acceptances
+  manuscript_attribution_checks
+  manuscript_attribution_decisions
+  manuscript_compilations
+  manuscript_files
+  manuscript_integrity_acknowledgements
+  manuscript_integrity_records
+  manuscript_remote_bindings
+  manuscript_snapshot_assets
+  manuscript_snapshots
+  manuscript_suggestions
+  manuscript_updates
+  manuscript_writing_reports
+  review_conflicts
+  review_criteria
+  review_criterion_levels
+  review_requests
+  review_responses
+  review_revision_items
+  review_revision_responses
+  review_template_versions
+  review_templates
+  reviewer_assignments
+  section_revisions
+  submission_authors
+  submission_declared_conflicts
+  submission_revisions
+  submissions
+  workspace_comments
+  workspace_sections
+}
+
+// ---- Research contribution and integrity
+Table allocation_approvals [headercolor: #5F5F5F] {
+  id uuid [pk]
+  revision_id uuid [not null]
+  user_id uuid [not null]
+  decision "varchar(16)" [not null]
+  explanation text [not null]
+  created_at timestamptz [not null]
+}
+Table allocation_periods [headercolor: #5F5F5F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  title "varchar(240)" [not null]
+  description text [not null]
+  scope "varchar(500)" [not null]
+  period_start timestamptz [not null]
+  period_end timestamptz [not null]
+  policy_version "varchar(48)" [not null]
+  created_by_id uuid [not null]
+  client_key uuid [not null]
+  created_at timestamptz [not null]
+}
+Table allocation_revisions [headercolor: #5F5F5F] {
+  id uuid [pk]
+  period_id uuid [not null]
+  project_id uuid [not null]
+  revision integer [not null]
+  draft_version integer [not null]
+  status "varchar(24)" [not null]
+  rationale text [not null]
+  roster jsonb [not null]
+  evidence_summary jsonb [not null]
+  created_by_id uuid [not null]
+  client_key uuid [not null]
+  submitted_at timestamptz
+  finalized_at timestamptz
+  self_acknowledged boolean [not null]
+  created_at timestamptz [not null]
+  evaluation_snapshot_id uuid
+  evaluation_reference jsonb
+  matrix jsonb
+  finalized_by_id uuid
+}
+Table allocation_shares [headercolor: #5F5F5F] {
+  revision_id uuid [not null]
+  user_id uuid [not null]
+  basis_points integer [not null]
+  rationale text [not null]
+  indexes {
+    (revision_id, user_id) [pk]
+  }
+}
+Table contribution_evaluation_decisions [headercolor: #5F5F5F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  evaluation_id uuid [not null]
+  user_id uuid [not null]
+  kind "varchar(24)" [not null]
+  decision "varchar(16)" [not null]
+  note text [not null]
+  payload_hash "character(64)" [not null]
+  created_at timestamptz [not null]
+}
+Table contribution_evaluation_rules [headercolor: #5F5F5F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  version integer [not null]
+  title "varchar(240)" [not null]
+  rationale text [not null]
+  default_weight integer [not null]
+  max_weight integer [not null]
+  created_by_id uuid [not null]
+  client_key uuid [not null]
+  created_at timestamptz [not null]
+}
+Table contribution_evaluation_runs [headercolor: #5F5F5F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  period_id uuid [not null]
+  rule_id uuid [not null]
+  actor_id uuid [not null]
+  client_key uuid [not null]
+  status "varchar(16)" [not null]
+  created_at timestamptz [not null]
+}
+Table contribution_evaluation_snapshots [headercolor: #5F5F5F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  period_id uuid [not null]
+  rule_id uuid [not null]
+  run_id uuid [not null, unique]
+  input_hash "character(64)" [not null]
+  input_version bigint [not null]
+  payload jsonb [not null]
+  created_at timestamptz [not null]
+}
+Table contribution_evaluation_states [headercolor: #5F5F5F] {
+  project_id uuid [pk]
+  version bigint [not null]
+}
+Table contribution_outcome_evaluations [headercolor: #5F5F5F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  outcome_id uuid [not null]
+  rule_id uuid [not null]
+  version integer [not null]
+  payload jsonb [not null]
+  payload_hash "character(64)" [not null]
+  created_by_id uuid [not null]
+  client_key uuid [not null]
+  created_at timestamptz [not null]
+}
+Table contribution_outcome_sources [headercolor: #5F5F5F] {
+  contribution_id uuid [pk]
+  project_id uuid [not null]
+  outcome_id uuid [not null]
+  updated_at timestamptz [not null]
+}
+Table contribution_outcomes [headercolor: #5F5F5F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  key "varchar(100)" [not null]
+  created_by_id uuid [not null]
+  created_at timestamptz [not null]
+}
+Table contribution_participants [headercolor: #5F5F5F] {
+  proposal_id uuid [not null]
+  user_id uuid [not null]
+  roles "text[]" [not null]
+  participation jsonb [not null]
+  indexes {
+    (proposal_id, user_id) [pk]
+  }
+}
+Table contribution_reviews [headercolor: #5F5F5F] {
+  id uuid [pk]
+  proposal_id uuid [not null]
+  version integer [not null]
+  user_id uuid [not null]
+  decision "varchar(24)" [not null]
+  note text [not null]
+  created_at timestamptz [not null]
+}
+Table project_contribution_history [headercolor: #5F5F5F] {
+  id uuid [pk]
+  proposal_id uuid [not null]
+  action "varchar(24)" [not null]
+  actor_id uuid [not null]
+  note text
+  created_at "timestamptz(6)" [not null]
+  version integer [not null]
+  snapshot jsonb [not null]
+}
+Table project_contribution_proposals [headercolor: #5F5F5F] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  project_id uuid [not null]
+  contributor_id uuid [not null]
+  roles "text[]"
+  description text [not null]
+  evidence text
+  visibility "varchar(16)" [not null]
+  status "varchar(32)" [not null]
+  confirmation_required_from "varchar(16)" [not null]
+  proposed_by_id uuid [not null]
+  confirmed_by_id uuid
+  confirmed_at "timestamptz(6)"
+  rejected_by_id uuid
+  rejected_at "timestamptz(6)"
+  rejection_reason text
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  title "varchar(240)" [not null]
+  source "varchar(24)" [not null]
+  work_date timestamptz [not null]
+  version integer [not null]
+  client_key uuid
+  evidence_refs jsonb [not null]
+  category "varchar(40)" [not null]
+  outcome text [not null]
+  milestone_id uuid
+  external_evidence jsonb [not null]
+}
+Table research_contributions [headercolor: #5F5F5F] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  contributor_id uuid [not null]
+  project_id uuid
+  submission_id uuid
+  contribution_type "varchar(48)" [not null]
+  description text
+  evidence text
+  provenance "varchar(32)" [not null]
+  verification_status "varchar(32)" [not null]
+  visibility "varchar(16)" [not null]
+  verified_by_id uuid
+  verified_at "timestamptz(6)"
+  source_review_assignment_id uuid [unique]
+  source_project_contribution_id uuid
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table research_evidence_events [headercolor: #5F5F5F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  actor_id uuid
+  event_type "varchar(48)" [not null]
+  resource_kind "varchar(32)" [not null]
+  resource_id "varchar(120)"
+  artifact_version "varchar(80)"
+  previous_version_ref "varchar(120)"
+  current_version_ref "varchar(120)"
+  checksum_sha256 "character(64)"
+  reason text
+  visibility "varchar(24)" [not null]
+  retention_class "varchar(32)" [not null]
+  metadata jsonb [not null]
+  created_at timestamptz [not null]
+}
+Table research_integrity_cases [headercolor: #5F5F5F] {
+  id uuid [pk]
+  project_id uuid [not null]
+  kind "varchar(32)" [not null]
+  status "varchar(24)" [not null]
+  reporter_id uuid [not null]
+  respondent_user_id uuid
+  target_kind "varchar(32)" [not null]
+  target_id "varchar(120)"
+  title "varchar(200)" [not null]
+  description text [not null]
+  evidence_refs jsonb [not null]
+  preserved_snapshot jsonb
+  containment_actions jsonb [not null]
+  escalated_at timestamptz
+  resolved_at timestamptz
+  resolved_by_id uuid
+  resolution_summary text
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+Table research_integrity_events [headercolor: #5F5F5F] {
+  id uuid [pk]
+  case_id uuid [not null]
+  project_id uuid [not null]
+  actor_id uuid [not null]
+  action "varchar(32)" [not null]
+  note text [not null]
+  metadata jsonb [not null]
+  created_at timestamptz [not null]
+}
+TableGroup "Research contribution and integrity" [color: #5F5F5F] {
+  allocation_approvals
+  allocation_periods
+  allocation_revisions
+  allocation_shares
+  contribution_evaluation_decisions
+  contribution_evaluation_rules
+  contribution_evaluation_runs
+  contribution_evaluation_snapshots
+  contribution_evaluation_states
+  contribution_outcome_evaluations
+  contribution_outcome_sources
+  contribution_outcomes
+  contribution_participants
+  contribution_reviews
+  project_contribution_history
+  project_contribution_proposals
+  research_contributions
+  research_evidence_events
+  research_integrity_cases
+  research_integrity_events
+}
+
+// ---- Community and conference discovery
+Table communities [headercolor: #1F7A8C] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  name "varchar(120)" [not null]
+  slug "varchar(120)" [not null, unique]
+  description text [not null]
+  research_topics "text[]"
+  visibility "varchar(16)" [not null]
+  rules "text[]"
+  owner_id uuid [not null]
+  member_count integer [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  search_document tsvector
+  research_field "varchar(160)"
+  icon "varchar(40)"
+  status "varchar(16)" [not null]
+  thread_count integer [not null]
+  review_note text
+  reviewed_by_id uuid
+  reviewed_at "timestamptz(6)"
+  embedding "vector(768)"
+  embedding_model text
+  embedding_version text
+  embedding_dimensions integer
+  embedding_updated_at "timestamptz(6)"
+  is_forum_category boolean [not null]
+  sort_order integer [not null]
+}
+Table community_memberships [headercolor: #1F7A8C] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  community_id uuid [not null]
+  user_id uuid [not null]
+  role "varchar(16)" [not null]
+  status "varchar(16)" [not null]
+  joined_at "timestamptz(6)" [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  assigned_by_id uuid
+  assigned_at "timestamptz(6)"
+  revoked_at "timestamptz(6)"
+}
+Table community_post_images [headercolor: #1F7A8C] {
+  id uuid [pk]
+  mime_type "varchar(32)" [not null]
+  data bytea [not null]
+  created_at "timestamptz(6)" [not null]
+}
+Table community_post_runs [headercolor: #1F7A8C] {
+  id uuid [pk]
+  schedule_id uuid [not null]
+  status "varchar(16)" [not null]
+  trigger "varchar(16)" [not null]
+  post_id uuid
+  title "varchar(240)"
+  image_id uuid
+  source_keys "text[]" [not null]
+  message text
+  started_at "timestamptz(6)"
+  finished_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+}
+Table community_post_schedules [headercolor: #1F7A8C] {
+  id uuid [pk]
+  name "varchar(120)" [not null]
+  category_id uuid [not null]
+  research_community_id uuid
+  author_id uuid [not null]
+  times "text[]" [not null]
+  days_of_week "integer[]" [not null]
+  timezone "varchar(64)" [not null]
+  topics "text[]" [not null]
+  use_lumigap boolean [not null]
+  rss_feeds "text[]" [not null]
+  generate_image boolean [not null]
+  language "varchar(8)" [not null]
+  instructions text
+  enabled boolean [not null]
+  next_run_at "timestamptz(6)"
+  last_run_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  image_model text
+}
+Table conferences [headercolor: #1F7A8C] {
+  id uuid [pk]
+  slug "varchar(120)" [not null, unique]
+  acronym "varchar(40)" [not null]
+  name "varchar(300)" [not null]
+  edition integer
+  website_url text
+  cfp_url text
+  city "varchar(120)"
+  country "varchar(120)"
+  format "varchar(16)" [not null]
+  research_areas "text[]" [not null]
+  topics "text[]" [not null]
+  paper_types "text[]" [not null]
+  page_limit "varchar(200)"
+  core_rank "varchar(4)"
+  rank_source "varchar(40)"
+  scopus_indexed boolean [not null]
+  indexing "text[]" [not null]
+  publisher "varchar(120)"
+  abstract_deadline "timestamptz(6)"
+  submission_deadline "timestamptz(6)" [not null]
+  notification_date date
+  camera_ready_date date
+  event_start_date date
+  event_end_date date
+  dates_confirmed boolean [not null]
+  source_note text
+  last_verified_at "timestamptz(6)"
+  status "varchar(16)" [not null]
+  created_by_id uuid
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  ccf_rank "varchar(2)"
+  source "varchar(16)" [not null]
+  external_id "varchar(80)"
+  admin_edited_at "timestamptz(6)"
+  last_synced_at "timestamptz(6)"
+}
+Table copyright_claims [headercolor: #1F7A8C] {
+  id uuid [pk]
+  claimant_name "varchar(200)" [not null]
+  claimant_email "varchar(320)" [not null]
+  claimant_organization "varchar(240)"
+  target_type "varchar(16)" [not null]
+  target_id uuid [not null]
+  copyrighted_work_description text [not null]
+  ownership_basis text [not null]
+  original_source_url text
+  details text [not null]
+  source_report_id uuid
+  status "varchar(32)" [not null]
+  assigned_to uuid
+  email_verification_token_hash text
+  email_verification_expires_at "timestamptz(6)"
+  email_verified_at "timestamptz(6)"
+  submitted_at "timestamptz(6)" [not null]
+  resolved_at "timestamptz(6)"
+  resolution_note text
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table forum_comment_revisions [headercolor: #1F7A8C] {
+  id uuid [pk]
+  comment_id uuid [not null]
+  revision integer [not null]
+  body text [not null]
+  edited_by_id uuid [not null]
+  created_at "timestamptz(6)" [not null]
+}
+Table forum_comments [headercolor: #1F7A8C] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  post_id uuid [not null]
+  author_id uuid [not null]
+  parent_comment_id uuid
+  body text [not null]
+  status "varchar(16)" [not null]
+  score integer [not null]
+  vote_score integer [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  edited_at "timestamptz(6)"
+  post_number integer [not null]
+  visibility_status "varchar(16)" [not null]
+  is_locked boolean [not null]
+  moderation_version integer [not null]
+  auto_hide_exempt_at "timestamptz(6)"
+}
+Table forum_content_reports [headercolor: #1F7A8C] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  reporter_id uuid [not null]
+  post_id uuid
+  comment_id uuid
+  community_id uuid
+  reason "varchar(32)" [not null]
+  description text
+  status "varchar(16)" [not null]
+  reviewed_by_id uuid
+  reviewed_at "timestamptz(6)"
+  moderation_note text
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  target_type "varchar(16)" [not null]
+  target_id uuid
+  assigned_to_id uuid
+  assigned_at "timestamptz(6)"
+  claim_expires_at "timestamptz(6)"
+  reported_revision_id uuid
+  content_snapshot jsonb
+  version integer [not null]
+  resolved_at "timestamptz(6)"
+  resolution_note text
+  escalated_at "timestamptz(6)"
+  research_community_id uuid
+}
+Table forum_moderation_actions [headercolor: #1F7A8C] {
+  id uuid [pk]
+  actor_id uuid
+  community_id uuid
+  post_id uuid
+  comment_id uuid
+  report_id uuid
+  action "varchar(40)" [not null]
+  reason text
+  created_at "timestamptz(6)" [not null]
+  target_type "varchar(16)"
+  target_id uuid
+  user_id uuid
+  source_appeal_id uuid
+  policy_rule_code "varchar(80)"
+  policy_version "varchar(40)"
+  previous_state jsonb
+}
+Table forum_post_daily_views [headercolor: #1F7A8C] {
+  post_id uuid [not null]
+  day date [not null]
+  count integer [not null]
+  indexes {
+    (post_id, day) [pk]
+  }
+}
+Table forum_post_gaps [headercolor: #1F7A8C] {
+  post_id uuid [not null]
+  gap_id uuid [not null]
+  indexes {
+    (post_id, gap_id) [pk]
+  }
+}
+Table forum_post_papers [headercolor: #1F7A8C] {
+  post_id uuid [not null]
+  paper_id uuid [not null]
+  position integer [not null]
+  indexes {
+    (post_id, paper_id) [pk]
+  }
+}
+Table forum_post_projects [headercolor: #1F7A8C] {
+  post_id uuid [not null]
+  project_id uuid [not null]
+  indexes {
+    (post_id, project_id) [pk]
+  }
+}
+Table forum_post_revisions [headercolor: #1F7A8C] {
+  id uuid [pk]
+  post_id uuid [not null]
+  revision integer [not null]
+  title "varchar(240)" [not null]
+  body text [not null]
+  tags "text[]" [not null]
+  edited_by_id uuid [not null]
+  created_at "timestamptz(6)" [not null]
+}
+Table forum_post_tags [headercolor: #1F7A8C] {
+  post_id uuid [not null]
+  tag_id uuid [not null]
+  indexes {
+    (post_id, tag_id) [pk]
+  }
+}
+Table forum_post_views [headercolor: #1F7A8C] {
+  id uuid [pk]
+  post_id uuid [not null]
+  viewer_key "varchar(160)" [not null]
+  viewed_at "timestamptz(6)" [not null]
+}
+Table forum_posts [headercolor: #1F7A8C] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  author_id uuid [not null]
+  community_id uuid
+  research_gap_id uuid
+  linked_paper_id uuid
+  linked_research_gap_id uuid
+  linked_project_id uuid
+  type "varchar(32)" [not null]
+  title "varchar(240)" [not null]
+  body text [not null]
+  tags "text[]"
+  status "varchar(16)" [not null]
+  accepted_comment_id uuid
+  score integer [not null]
+  vote_score integer [not null]
+  comment_count integer [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  is_pinned boolean [not null]
+  pinned_at "timestamptz(6)"
+  edited_at "timestamptz(6)"
+  last_activity_at "timestamptz(6)" [not null]
+  view_count integer [not null]
+  public_slug "varchar(280)" [unique]
+  public_slug_aliases "text[]" [not null]
+  views_tracked_since "timestamptz(6)" [not null]
+  visibility_status "varchar(16)" [not null]
+  is_locked boolean [not null]
+  moderation_version integer [not null]
+  research_community_id uuid
+  auto_hide_exempt_at "timestamptz(6)"
+  body_hash "varchar(64)"
+  topic_keys "text[]" [not null]
+  derived_topic_keys "text[]" [not null]
+  derived_topic_weights "real[]" [not null]
+}
+Table forum_reactions [headercolor: #1F7A8C] {
+  id uuid [pk]
+  target_type "varchar(16)" [not null]
+  target_id uuid [not null]
+  user_id uuid [not null]
+  reaction "varchar(24)" [not null]
+  created_at "timestamptz(6)" [not null]
+}
+Table forum_references [headercolor: #1F7A8C] {
+  id uuid [pk]
+  post_id uuid
+  comment_id uuid
+  paper_id uuid
+  doi text
+  url text
+  title text
+  verified boolean [not null]
+  position integer [not null]
+  authors "text[]" [not null]
+  year integer
+  created_by_id uuid
+  created_at "timestamptz(6)" [not null]
+}
+Table forum_restrictions [headercolor: #1F7A8C] {
+  id uuid [pk]
+  user_id uuid [not null]
+  scope "varchar(16)" [not null]
+  community_id uuid
+  restriction_type "varchar(24)" [not null]
+  reason text [not null]
+  starts_at "timestamptz(6)" [not null]
+  expires_at "timestamptz(6)"
+  created_by uuid [not null]
+  revoked_at "timestamptz(6)"
+  revoked_by uuid
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table forum_tags [headercolor: #1F7A8C] {
+  id uuid [pk]
+  name "varchar(80)" [not null]
+  slug "varchar(80)" [not null, unique]
+  created_at "timestamptz(6)" [not null]
+}
+Table forum_thread_follows [headercolor: #1F7A8C] {
+  post_id uuid [not null]
+  user_id uuid [not null]
+  created_at "timestamptz(6)" [not null]
+  notification_level "varchar(16)" [not null]
+  indexes {
+    (post_id, user_id) [pk]
+  }
+}
+Table forum_votes [headercolor: #1F7A8C] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  post_id uuid
+  comment_id uuid
+  user_id uuid [not null]
+  value integer [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table moderation_appeals [headercolor: #1F7A8C] {
+  id uuid [pk]
+  moderation_action_id uuid [not null, unique]
+  appellant_id uuid [not null]
+  reason text [not null]
+  status "varchar(24)" [not null]
+  submitted_at "timestamptz(6)" [not null]
+  submit_deadline_at "timestamptz(6)" [not null]
+  reviewed_by uuid
+  reviewed_at "timestamptz(6)"
+  decision_reason text
+  sole_admin_exception boolean [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+TableGroup "Community and conference discovery" [color: #1F7A8C] {
+  communities
+  community_memberships
+  community_post_images
+  community_post_runs
+  community_post_schedules
+  conferences
+  copyright_claims
+  forum_comment_revisions
+  forum_comments
+  forum_content_reports
+  forum_moderation_actions
+  forum_post_daily_views
+  forum_post_gaps
+  forum_post_papers
+  forum_post_projects
+  forum_post_revisions
+  forum_post_tags
+  forum_post_views
+  forum_posts
+  forum_reactions
+  forum_references
+  forum_restrictions
+  forum_tags
+  forum_thread_follows
+  forum_votes
+  moderation_appeals
+}
+
+// ---- AI research assistance
+Table agent_actions [headercolor: #8C6D1F] {
+  id uuid [pk]
+  user_id uuid [not null]
+  conversation_id uuid [not null]
+  tool_name "varchar(64)" [not null]
+  args jsonb [not null]
+  summary "varchar(500)" [not null]
+  status "varchar(16)" [not null]
+  result jsonb
+  expires_at "timestamptz(6)" [not null]
+  created_at "timestamptz(6)" [not null]
+  resolved_at "timestamptz(6)"
+}
+Table agent_ai_connections [headercolor: #8C6D1F] {
+  id uuid [pk]
+  name "varchar(100)" [not null]
+  provider "varchar(24)" [not null]
+  base_url text [not null]
+  encrypted_key text
+  model text [not null]
+  is_active boolean [not null]
+  created_by_id uuid
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table agent_conversations [headercolor: #8C6D1F] {
+  id uuid [pk]
+  user_id uuid [not null]
+  title "varchar(200)" [not null]
+  last_message_at "timestamptz(6)" [not null]
+  created_at "timestamptz(6)" [not null]
+}
+Table agent_memories [headercolor: #8C6D1F] {
+  id uuid [pk]
+  user_id uuid [not null]
+  kind "varchar(16)" [not null]
+  content "varchar(500)" [not null]
+  content_hash "varchar(64)" [not null]
+  source "varchar(16)" [not null]
+  importance smallint [not null]
+  embedding "vector(768)"
+  last_used_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table agent_messages [headercolor: #8C6D1F] {
+  id uuid [pk]
+  conversation_id uuid [not null]
+  user_id uuid [not null]
+  role "varchar(16)" [not null]
+  content text [not null]
+  client_key uuid
+  metadata jsonb
+  created_at "timestamptz(6)" [not null]
+}
+Table agent_rules [headercolor: #8C6D1F] {
+  id uuid [pk]
+  user_id uuid [not null]
+  content "varchar(500)" [not null]
+  is_enabled boolean [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table agent_settings [headercolor: #8C6D1F] {
+  user_id uuid [pk]
+  memory_enabled boolean [not null]
+  custom_instructions text
+  habits jsonb [not null]
+  updated_at "timestamptz(6)" [not null]
+  persona "varchar(20)" [not null]
+}
+Table ai_run_evidence [headercolor: #8C6D1F] {
+  run_id uuid [not null]
+  evidence_id uuid [not null]
+  position integer [not null]
+  indexes {
+    (run_id, evidence_id) [pk]
+  }
+}
+Table ai_runs [headercolor: #8C6D1F] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  owner_id uuid [not null]
+  project_id uuid
+  workspace_id uuid
+  job_type "varchar(32)" [not null]
+  prompt text
+  status "varchar(24)" [not null]
+  attempts integer [not null]
+  max_attempts integer [not null]
+  queue_job_id text
+  cost_usd "numeric(18,8)"
+  latency_ms integer
+  result_summary text
+  error_code "varchar(120)"
+  error_message text
+  started_at "timestamptz(6)"
+  completed_at "timestamptz(6)"
+  cancel_requested_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table platform_ai_connections [headercolor: #8C6D1F] {
+  id uuid [pk]
+  name "varchar(100)" [not null]
+  provider "varchar(24)" [not null]
+  base_url text [not null]
+  encrypted_key text
+  fast_model text [not null]
+  deep_model text [not null]
+  is_active boolean [not null]
+  created_by_id uuid
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table platform_embedding_connections [headercolor: #8C6D1F] {
+  id uuid [pk]
+  name "varchar(100)" [not null]
+  base_url text [not null]
+  encrypted_key text
+  model text [not null]
+  verified_similarity float8
+  is_active boolean [not null]
+  created_by_id uuid
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table user_ai_connections [headercolor: #8C6D1F] {
+  id uuid [pk]
+  user_id uuid [not null]
+  name "varchar(100)" [not null]
+  provider "varchar(24)" [not null]
+  base_url text [not null]
+  encrypted_key text
+  model text [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table user_ai_preferences [headercolor: #8C6D1F] {
+  user_id uuid [pk]
+  connection_id uuid
+}
+TableGroup "AI research assistance" [color: #8C6D1F] {
+  agent_actions
+  agent_ai_connections
+  agent_conversations
+  agent_memories
+  agent_messages
+  agent_rules
+  agent_settings
+  ai_run_evidence
+  ai_runs
+  platform_ai_connections
+  platform_embedding_connections
+  user_ai_connections
+  user_ai_preferences
+}
+
+// ---- Platform administration, credits and data pipeline
+Table api_providers [headercolor: #50407A] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  provider_name text [not null, unique]
+  base_url text [not null]
+  provider_kind "varchar(32)" [not null]
+  provider_status "varchar(16)" [not null]
+  rate_limit_per_min integer [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table api_sync_configs [headercolor: #50407A] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  provider_id uuid [not null]
+  created_by_id uuid
+  config_name text [not null]
+  search_text text [not null]
+  from_publication_year integer
+  to_publication_year integer
+  schedule_cron text
+  config_status "varchar(16)" [not null]
+  last_run_at "timestamptz(6)"
+  next_run_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table api_sync_runs [headercolor: #50407A] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  sync_config_id uuid
+  provider_id uuid [not null]
+  run_status "varchar(16)" [not null]
+  search_text text
+  started_at "timestamptz(6)" [not null]
+  finished_at "timestamptz(6)"
+  total_fetched integer [not null]
+  total_inserted integer [not null]
+  total_updated integer [not null]
+  total_duplicates integer [not null]
+  error_message text
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table audit_logs [headercolor: #50407A] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  user_id uuid
+  action_name text [not null]
+  target_table_name text
+  target_record_id text
+  details jsonb
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table corpus_validation_runs [headercolor: #50407A] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  campaign_id uuid [not null]
+  state "varchar(16)" [not null]
+  overall_status "varchar(24)"
+  decision "varchar(32)"
+  validator_version text [not null]
+  snapshot_committed_pages integer [not null]
+  idempotency_key text [not null, unique]
+  active_key text
+  execution_token text
+  metrics jsonb
+  checks jsonb [not null]
+  failure_reason text
+  requested_at "timestamptz(6)" [not null]
+  started_at "timestamptz(6)"
+  completed_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table credit_transactions [headercolor: #50407A] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  user_id uuid [not null]
+  type "varchar(16)" [not null]
+  action "varchar(64)" [not null]
+  amount integer [not null]
+  balance_after integer [not null]
+  target_kind "varchar(32)"
+  target_legacy_mongo_id "varchar(24)"
+  target_uuid uuid
+  idempotency_key text [not null, unique]
+  status "varchar(16)" [not null]
+  refunded_transaction_id uuid
+  metadata jsonb
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table data_migration_checkpoints [headercolor: #50407A] {
+  id uuid [pk]
+  run_id uuid [not null]
+  source_collection "varchar(120)" [not null]
+  phase "varchar(40)" [not null]
+  last_source_id "varchar(64)"
+  scanned_count integer [not null]
+  migrated_count integer [not null]
+  failed_count integer [not null]
+  is_complete boolean [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table data_migration_failures [headercolor: #50407A] {
+  id uuid [pk]
+  run_id uuid [not null]
+  source_collection "varchar(120)" [not null]
+  source_id "varchar(64)" [not null]
+  phase "varchar(40)" [not null]
+  error_code "varchar(80)"
+  error_message text [not null]
+  safe_context jsonb
+  attempt_count integer [not null]
+  resolved_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table data_migration_id_maps [headercolor: #50407A] {
+  id uuid [pk]
+  source_collection "varchar(120)" [not null]
+  source_id "varchar(64)" [not null]
+  target_table "varchar(120)" [not null]
+  target_id uuid [not null]
+  created_at "timestamptz(6)" [not null]
+}
+Table data_migration_runs [headercolor: #50407A] {
+  id uuid [pk]
+  migration_key "varchar(120)" [not null, unique]
+  source_database "varchar(160)" [not null]
+  source_fingerprint "varchar(128)"
+  status "varchar(24)" [not null]
+  stats jsonb [not null]
+  started_at "timestamptz(6)" [not null]
+  completed_at "timestamptz(6)"
+  last_error text
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table device_tokens [headercolor: #50407A] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  user_id uuid [not null]
+  token text [not null, unique]
+  platform "varchar(16)" [not null]
+  device_name "varchar(120)"
+  last_seen_at "timestamptz(6)" [not null]
+  disabled_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  locale "varchar(8)"
+}
+Table ingest_dead_letters [headercolor: #50407A] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  campaign_id uuid [not null]
+  partition_id uuid
+  attempt_id uuid
+  state "varchar(16)" [not null]
+  reason_code text [not null]
+  source_identity text
+  request_fingerprint text
+  payload_hash text
+  details jsonb
+  resolution_note text
+  resolved_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table notification_reads [headercolor: #50407A] {
+  notification_id uuid [not null]
+  user_id uuid [not null]
+  read_at "timestamptz(6)" [not null]
+  indexes {
+    (notification_id, user_id) [pk]
+  }
+}
+Table notifications [headercolor: #50407A] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  user_id uuid
+  role "varchar(32)"
+  title text [not null]
+  message text [not null]
+  type text [not null]
+  paper_id uuid
+  target_kind "varchar(32)"
+  target_legacy_mongo_id "varchar(24)"
+  target_uuid uuid
+  is_read boolean [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  event_key "varchar(200)" [unique]
+  email_payload jsonb
+  email_status "varchar(24)"
+  email_claimed_at "timestamptz(6)"
+  email_sent_at "timestamptz(6)"
+  dispatched_at "timestamptz(6)"
+  push_sent_at "timestamptz(6)"
+  message_key "varchar(80)"
+  message_params jsonb
+}
+Table openalex_ingest_campaigns [headercolor: #50407A] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  campaign_key text [not null, unique]
+  provider_name text [not null]
+  campaign_kind "varchar(16)" [not null]
+  state "varchar(40)" [not null]
+  target_unique_works integer [not null]
+  manifest jsonb [not null]
+  progress jsonb [not null]
+  started_at "timestamptz(6)"
+  completed_at "timestamptz(6)"
+  failure_reason text
+  completion_note text
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  target_tag_id uuid
+}
+Table openalex_ingest_page_attempts [headercolor: #50407A] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  campaign_id uuid [not null]
+  partition_id uuid [not null]
+  idempotency_key text [not null]
+  cursor_before text
+  cursor_after text
+  request_fingerprint text [not null]
+  response_hash text
+  state "varchar(24)" [not null]
+  expected_result_count integer [not null]
+  accepted_count integer [not null]
+  rejected_count integer [not null]
+  conflict_count integer [not null]
+  error_message text
+  committed_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table openalex_ingest_partitions [headercolor: #50407A] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  campaign_id uuid [not null]
+  partition_key text [not null]
+  cohort_id text [not null]
+  stratum_key text [not null]
+  filter_expression text [not null]
+  planned_population integer [not null]
+  target_count integer [not null]
+  selection_method "varchar(24)" [not null]
+  seed integer
+  state "varchar(24)" [not null]
+  checkpoint_cursor text
+  accepted_count integer [not null]
+  committed_attempts integer [not null]
+  checkpoint_version integer [not null]
+  lease_owner_id text
+  lease_expires_at "timestamptz(6)"
+  lease_heartbeat_at "timestamptz(6)"
+  last_error text
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table openalex_refresh_watermarks [headercolor: #50407A] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  refresh_policy_key text [not null, unique]
+  provider_name text [not null]
+  last_successful_at "timestamptz(6)"
+  source_updated_since "timestamptz(6)"
+  overlap_hours integer [not null]
+  last_campaign_id uuid
+  state "varchar(16)" [not null]
+  failure_reason text
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table paper_cohort_memberships [headercolor: #50407A] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  paper_id uuid [not null]
+  cohort_id text [not null]
+  campaign_id uuid [not null]
+  stratum_key text [not null]
+  sampling_weight float8
+  selection_method "varchar(32)" [not null]
+  policy_version text [not null]
+  reason "varchar(32)" [not null]
+  source_population integer
+  selected_at "timestamptz(6)" [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table payment_orders [headercolor: #50407A] {
+  id uuid [pk]
+  legacy_mongo_id "varchar(24)" [unique]
+  order_code bigint [not null, unique]
+  user_id uuid [not null]
+  amount integer [not null]
+  credits integer [not null]
+  status "varchar(16)" [not null]
+  payment_link_id text
+  checkout_url text
+  qr_code text
+  paid_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table platform_api_keys [headercolor: #50407A] {
+  id uuid [pk]
+  provider "varchar(32)" [not null]
+  label "varchar(100)" [not null]
+  encrypted_key text [not null]
+  key_hint "varchar(8)" [not null]
+  priority integer [not null]
+  is_enabled boolean [not null]
+  cooldown_until "timestamptz(6)"
+  invalid_at "timestamptz(6)"
+  last_error text
+  last_error_at "timestamptz(6)"
+  last_used_at "timestamptz(6)"
+  success_count bigint [not null]
+  failure_count integer [not null]
+  created_by_id uuid
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+  purpose "varchar(16)" [not null]
+  base_url "varchar(500)"
+  model "varchar(200)"
+}
+Table topic_backfill_runs [headercolor: #50407A] {
+  id uuid [pk]
+  target_kind "varchar(16)" [not null]
+  target_id uuid [not null]
+  target_name text [not null]
+  state "varchar(16)" [not null]
+  trigger "varchar(16)" [not null]
+  requested_by_id uuid
+  max_new_papers integer [not null]
+  paper_count_before integer [not null]
+  fetched_count integer [not null]
+  inserted_count integer [not null]
+  skipped_count integer [not null]
+  rejected_count integer [not null]
+  pages_fetched integer [not null]
+  error_message text
+  started_at "timestamptz(6)"
+  finished_at "timestamptz(6)"
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+Table topic_watches [headercolor: #50407A] {
+  id uuid [pk]
+  target_kind "varchar(16)" [not null]
+  target_id uuid [not null]
+  target_name text [not null]
+  enabled boolean [not null]
+  phase "varchar(16)" [not null]
+  daily_max_new_papers integer
+  backlog_target_papers integer [not null]
+  backlog_inserted integer [not null]
+  query_fingerprint text
+  query_index integer [not null]
+  cursor text
+  window_from date
+  window_started_on date
+  last_window_completed_on date
+  quota_day date
+  inserted_on_quota_day integer [not null]
+  total_inserted integer [not null]
+  total_skipped integer [not null]
+  last_run_at "timestamptz(6)"
+  last_error text
+  created_by_id uuid
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+TableGroup "Platform administration, credits and data pipeline" [color: #50407A] {
+  api_providers
+  api_sync_configs
+  api_sync_runs
+  audit_logs
+  corpus_validation_runs
+  credit_transactions
+  data_migration_checkpoints
+  data_migration_failures
+  data_migration_id_maps
+  data_migration_runs
+  device_tokens
+  ingest_dead_letters
+  notification_reads
+  notifications
+  openalex_ingest_campaigns
+  openalex_ingest_page_attempts
+  openalex_ingest_partitions
+  openalex_refresh_watermarks
+  paper_cohort_memberships
+  payment_orders
+  platform_api_keys
+  topic_backfill_runs
+  topic_watches
+}
+
+Ref: refresh_tokens.user_id > users.id
+Ref: academic_profiles.user_id - users.id
+Ref: academic_profiles.verified_by_id > users.id
+Ref: academic_profiles.rejected_by_id > users.id
+Ref: academic_profile_handles.user_id > users.id
+Ref: academic_external_identities.profile_id > academic_profiles.id
+Ref: academic_featured_works.profile_id > academic_profiles.id
+Ref: academic_featured_works.paper_id > papers.id
+Ref: academic_verification_evidence.profile_id > academic_profiles.id
+Ref: academic_email_verification_challenges.user_id > users.id
+Ref: author_affiliations.author_id > authors.id
+Ref: journal_issns.journal_id > journals.id
+Ref: research_topics.parent_topic_id > research_topics.id
+Ref: papers.journal_id > journals.id
+Ref: papers.requested_by_id > users.id
+Ref: papers.uploaded_by_id > users.id
+Ref: paper_authors.paper_id > papers.id
+Ref: paper_authors.author_id > authors.id
+Ref: paper_keywords.paper_id > papers.id
+Ref: paper_keywords.keyword_id > keywords.id
+Ref: paper_topics.paper_id > papers.id
+Ref: paper_topics.topic_id > research_topics.id
+Ref: paper_identities.paper_id > papers.id
+Ref: paper_identities.first_seen_campaign_id > openalex_ingest_campaigns.id
+Ref: paper_source_records.paper_id > papers.id
+Ref: paper_source_records.provider_id > api_providers.id
+Ref: paper_quality_checks.paper_id - papers.id
+Ref: paper_downloads.paper_id > papers.id
+Ref: paper_downloads.user_id > users.id
+Ref: paper_translations.paper_id > papers.id
+Ref: paper_reviews.user_id > users.id
+Ref: paper_reviews.paper_id > papers.id
+Ref: paper_format_checks.user_id > users.id
+Ref: projects.owner_id > users.id
+Ref: project_members.project_id > projects.id
+Ref: project_members.user_id > users.id
+Ref: project_papers.project_id > projects.id
+Ref: project_papers.paper_id > papers.id
+Ref: project_papers.added_by_id > users.id
+Ref: project_chat_messages.project_id > projects.id
+Ref: project_chat_messages.user_id > users.id
+Ref: project_chat_messages.pinned_by_id > users.id
+Ref: project_chat_messages.credit_transaction_id > credit_transactions.id
+Ref: project_chat_citations.message_id > project_chat_messages.id
+Ref: project_chat_citations.paper_id > papers.id
+Ref: project_team_messages.project_id > projects.id
+Ref: project_team_messages.sender_id > users.id
+Ref: project_team_messages.deleted_by_id > users.id
+Ref: project_team_message_reads.message_id > project_team_messages.id
+Ref: project_team_message_reads.user_id > users.id
+Ref: project_contribution_proposals.project_id > projects.id
+Ref: project_contribution_proposals.contributor_id > users.id
+Ref: project_contribution_proposals.proposed_by_id > users.id
+Ref: project_contribution_proposals.confirmed_by_id > users.id
+Ref: project_contribution_proposals.rejected_by_id > users.id
+Ref: project_contribution_history.proposal_id > project_contribution_proposals.id
+Ref: project_contribution_history.actor_id > users.id
+Ref: communities.owner_id > users.id
+Ref: community_memberships.community_id > communities.id
+Ref: community_memberships.user_id > users.id
+Ref: forum_posts.author_id > users.id
+Ref: forum_posts.community_id > communities.id
+Ref: forum_posts.research_gap_id > research_gaps.id
+Ref: forum_posts.linked_paper_id > papers.id
+Ref: forum_posts.linked_research_gap_id > research_gaps.id
+Ref: forum_posts.linked_project_id > projects.id
+Ref: forum_post_papers.post_id > forum_posts.id
+Ref: forum_post_papers.paper_id > papers.id
+Ref: forum_comments.post_id > forum_posts.id
+Ref: forum_comments.author_id > users.id
+Ref: forum_comments.parent_comment_id > forum_comments.id
+Ref: forum_posts.accepted_comment_id > forum_comments.id
+Ref: forum_references.post_id > forum_posts.id
+Ref: forum_references.comment_id > forum_comments.id
+Ref: forum_references.paper_id > papers.id
+Ref: forum_votes.post_id > forum_posts.id
+Ref: forum_votes.comment_id > forum_comments.id
+Ref: forum_votes.user_id > users.id
+Ref: forum_content_reports.reporter_id > users.id
+Ref: forum_content_reports.post_id > forum_posts.id
+Ref: forum_content_reports.comment_id > forum_comments.id
+Ref: forum_content_reports.community_id > communities.id
+Ref: forum_content_reports.reviewed_by_id > users.id
+Ref: recruitment_openings.project_id > projects.id
+Ref: recruitment_openings.created_by_id > users.id
+Ref: recruitment_applications.opening_id > recruitment_openings.id
+Ref: recruitment_applications.project_id > projects.id
+Ref: recruitment_applications.applicant_id > users.id
+Ref: recruitment_applications.decided_by_id > users.id
+Ref: draft_workspaces.project_id > projects.id
+Ref: draft_workspaces.created_by_id > users.id
+Ref: draft_workspace_members.workspace_id > draft_workspaces.id
+Ref: draft_workspace_members.user_id > users.id
+Ref: workspace_sections.workspace_id > draft_workspaces.id
+Ref: workspace_sections.created_by_id > users.id
+Ref: workspace_sections.updated_by_id > users.id
+Ref: section_revisions.workspace_id > draft_workspaces.id
+Ref: section_revisions.section_id > workspace_sections.id
+Ref: section_revisions.changed_by_id > users.id
+Ref: workspace_comments.workspace_id > draft_workspaces.id
+Ref: workspace_comments.section_id > workspace_sections.id
+Ref: workspace_comments.author_id > users.id
+Ref: workspace_comments.resolved_by_id > users.id
+Ref: bookmarks.user_id > users.id
+Ref: bookmarks.paper_id > papers.id
+Ref: bookmarks.report_id > reports.id
+Ref: reports.user_id > users.id
+Ref: reports.project_id > projects.id
+Ref: reports.credit_transaction_id > credit_transactions.id
+Ref: report_papers.report_id > reports.id
+Ref: report_papers.paper_id > papers.id
+Ref: rag_queries.report_id > reports.id
+Ref: rag_queries.user_id > users.id
+Ref: rag_query_results.query_id > rag_queries.id
+Ref: rag_query_results.paper_id > papers.id
+Ref: gap_analyses.user_id > users.id
+Ref: gap_analyses.project_id > projects.id
+Ref: gap_analyses.credit_transaction_id > credit_transactions.id
+Ref: gap_analysis_papers.analysis_id > gap_analyses.id
+Ref: gap_analysis_papers.paper_id > papers.id
+Ref: research_gaps.source_report_id > reports.id
+Ref: research_gaps.analysis_id > gap_analyses.id
+Ref: research_gaps.user_id > users.id
+Ref: research_gaps.project_id > projects.id
+Ref: research_gaps.corpus_id > literature_corpora.id
+Ref: research_gap_papers.gap_id > research_gaps.id
+Ref: research_gap_papers.paper_id > papers.id
+Ref: gap_directions.gap_id - research_gaps.id
+Ref: gap_directions.credit_transaction_id > credit_transactions.id
+Ref: gap_direction_items.directions_id > gap_directions.id
+Ref: gap_direction_papers.direction_id > gap_direction_items.id
+Ref: gap_direction_papers.paper_id > papers.id
+Ref: gap_evidence_records.gap_id > research_gaps.id
+Ref: gap_evidence_records.paper_id > papers.id
+Ref: gap_evidence_records.added_by_id > users.id
+Ref: gap_validations.gap_id > research_gaps.id
+Ref: gap_validations.reviewer_id > users.id
+Ref: literature_corpora.owner_id > users.id
+Ref: literature_corpora.project_id > projects.id
+Ref: corpus_papers.corpus_id > literature_corpora.id
+Ref: corpus_papers.paper_id > papers.id
+Ref: corpus_papers.added_by_id > users.id
+Ref: quality_evaluations.paper_id > papers.id
+Ref: quality_evaluations.report_id > reports.id
+Ref: quality_evaluations.gap_id > research_gaps.id
+Ref: user_ratings.user_id > users.id
+Ref: user_ratings.paper_id > papers.id
+Ref: user_ratings.report_id > reports.id
+Ref: user_ratings.gap_id > research_gaps.id
+Ref: account_invitations.user_id > users.id
+Ref: submissions.created_by_id > users.id
+Ref: submission_authors.submission_id > submissions.id
+Ref: submission_authors.user_id > users.id
+Ref: submission_declared_conflicts.submission_id > submissions.id
+Ref: submission_declared_conflicts.user_id > users.id
+Ref: submission_revisions.submission_id > submissions.id
+Ref: submission_revisions.uploaded_by_id > users.id
+Ref: submissions.current_revision_id > submission_revisions.id
+Ref: reviewer_assignments.submission_id > submissions.id
+Ref: reviewer_assignments.reviewer_id > users.id
+Ref: reviewer_assignments.assigned_by_id > users.id
+Ref: ai_pre_reviews.submission_id > submissions.id
+Ref: ai_pre_reviews.requested_by_id > users.id
+Ref: review_conflicts.submission_id > submissions.id
+Ref: review_conflicts.reviewer_id > users.id
+Ref: review_conflicts.resolved_by_id > users.id
+Ref: review_criteria.template_id > review_templates.id
+Ref: human_reviews.assignment_id > reviewer_assignments.id
+Ref: human_reviews.reviewer_id > users.id
+Ref: human_reviews.submission_id > submissions.id
+Ref: human_reviews.revision_id > submission_revisions.id
+Ref: human_reviews.template_id > review_templates.id
+Ref: review_responses.review_id > human_reviews.id
+Ref: research_contributions.contributor_id > users.id
+Ref: research_contributions.project_id > projects.id
+Ref: research_contributions.submission_id > submissions.id
+Ref: research_contributions.verified_by_id > users.id
+Ref: research_contributions.source_review_assignment_id - reviewer_assignments.id
+Ref: research_contributions.source_project_contribution_id > project_contribution_proposals.id
+Ref: ai_runs.owner_id > users.id
+Ref: ai_runs.project_id > projects.id
+Ref: ai_runs.workspace_id > draft_workspaces.id
+Ref: ai_run_evidence.run_id > ai_runs.id
+Ref: credit_transactions.user_id > users.id
+Ref: credit_transactions.refunded_transaction_id > credit_transactions.id
+Ref: payment_orders.user_id > users.id
+Ref: notifications.user_id > users.id
+Ref: notifications.paper_id > papers.id
+Ref: notification_reads.notification_id > notifications.id
+Ref: notification_reads.user_id > users.id
+Ref: device_tokens.user_id > users.id
+Ref: search_logs.user_id > users.id
+Ref: audit_logs.user_id > users.id
+Ref: mcp_tool_runs.report_id > reports.id
+Ref: mcp_tool_runs.user_id > users.id
+Ref: trend_explanations.user_id > users.id
+Ref: api_sync_configs.provider_id > api_providers.id
+Ref: api_sync_configs.created_by_id > users.id
+Ref: api_sync_runs.sync_config_id > api_sync_configs.id
+Ref: api_sync_runs.provider_id > api_providers.id
+Ref: openalex_ingest_partitions.campaign_id > openalex_ingest_campaigns.id
+Ref: openalex_ingest_page_attempts.campaign_id > openalex_ingest_campaigns.id
+Ref: openalex_ingest_page_attempts.partition_id > openalex_ingest_partitions.id
+Ref: ingest_dead_letters.campaign_id > openalex_ingest_campaigns.id
+Ref: ingest_dead_letters.partition_id > openalex_ingest_partitions.id
+Ref: ingest_dead_letters.attempt_id > openalex_ingest_page_attempts.id
+Ref: corpus_validation_runs.campaign_id > openalex_ingest_campaigns.id
+Ref: openalex_refresh_watermarks.last_campaign_id > openalex_ingest_campaigns.id
+Ref: paper_cohort_memberships.paper_id > papers.id
+Ref: paper_cohort_memberships.campaign_id > openalex_ingest_campaigns.id
+Ref: account_invitations.invited_by_id > users.id
+Ref: forum_moderation_actions.post_id > forum_posts.id
+Ref: forum_moderation_actions.comment_id > forum_comments.id
+Ref: forum_moderation_actions.report_id > forum_content_reports.id
+Ref: account_invitations.revoked_by_id > users.id
+Ref: account_invitations.confirmed_by_id > users.id
+Ref: forum_post_daily_views.post_id > forum_posts.id
+Ref: data_migration_checkpoints.run_id > data_migration_runs.id
+Ref: data_migration_failures.run_id > data_migration_runs.id
+Ref: review_templates.active_version_id > review_template_versions.id
+Ref: review_criteria.version_id > review_template_versions.id
+Ref: review_criterion_levels.criterion_id > review_criteria.id
+Ref: review_requests.submission_id > submissions.id
+Ref: review_requests.project_id > projects.id
+Ref: review_requests.requester_id > users.id
+Ref: review_requests.template_version_id > review_template_versions.id
+Ref: review_requests.artifact_revision_id > submission_revisions.id
+Ref: reviewer_assignments.review_request_id - review_requests.id
+Ref: human_reviews.template_version_id > review_template_versions.id
+Ref: review_responses.performance_level_id > review_criterion_levels.id
+Ref: review_revision_items.review_id > human_reviews.id
+Ref: review_revision_responses.revision_item_id > review_revision_items.id
+Ref: review_revision_responses.submission_revision_id > submission_revisions.id
+Ref: forum_references.created_by_id > users.id
+Ref: forum_post_tags.post_id > forum_posts.id
+Ref: forum_post_tags.tag_id > forum_tags.id
+Ref: forum_post_gaps.post_id > forum_posts.id
+Ref: affiliations.user_id > users.id
+Ref: verification_evidence.user_id > users.id
+Ref: verification_evidence.academic_profile_id > academic_profiles.id
+Ref: verification_evidence.reviewed_by_id > users.id
+Ref: paper_chunks.document_id > paper_documents.id
+Ref: knowledge_relations.chunk_id > paper_chunks.id
+Ref: knowledge_relations.entity_id > knowledge_entities.id
+Ref: submission_revisions.source_revision_id > submission_revisions.id
+Ref: reviewer_assignments.artifact_revision_id > submission_revisions.id
+Ref: user_ai_connections.user_id > users.id
+Ref: user_capabilities.user_id > users.id
+Ref: user_capabilities.granted_by_id > users.id
+Ref: oauth_accounts.user_id > users.id
+Ref: email_verification_tokens.user_id > users.id
+Ref: password_reset_tokens.user_id > users.id
+Ref: forum_post_gaps.gap_id > research_gaps.id
+Ref: mentor_feedback.(assignment_share_id, access_id, project_id) > mentor_resource_shares.(id, access_id, project_id)
+Ref: forum_post_projects.post_id > forum_posts.id
+Ref: mentor_chat_reads.user_id > users.id
+Ref: mentor_chat_reads.(message_id, access_id, project_id) > mentor_feedback.(id, access_id, project_id)
+Ref: forum_post_projects.project_id > projects.id
+Ref: forum_thread_follows.post_id > forum_posts.id
+Ref: forum_thread_follows.user_id > users.id
+Ref: users.account_status_changed_by_id > users.id
+Ref: user_ai_preferences.user_id - users.id
+Ref: user_ai_preferences.connection_id > user_ai_connections.id
+Ref: plan_shares.project_id > projects.id
+Ref: plan_shares.shared_by_id > users.id
+Ref: plan_shares.(revision_id, project_id) > plan_revisions.(id, project_id)
+Ref: plan_shares.(relationship_id, project_id) > mentor_relationships.(id, project_id)
+Ref: project_milestones.project_id > projects.id
+Ref: project_milestones.created_by_id > users.id
+Ref: academic_identity_links.user_id > users.id
+Ref: user_display_name_changes.user_id > users.id
+Ref: verification_evidence_sources.email_identity_id > user_emails.id
+Ref: verification_evidence_sources.checked_by_id > users.id
+Ref: project_discussions.project_id > projects.id
+Ref: project_discussions.author_id > users.id
+Ref: project_discussions.(mentor_relationship_id, project_id) > mentor_relationships.(id, project_id)
+Ref: project_invitations.project_id > projects.id
+Ref: project_invitations.invited_user_id > users.id
+Ref: project_invitations.invited_by_id > users.id
+Ref: project_activities.project_id > projects.id
+Ref: project_activities.actor_id > users.id
+Ref: submissions.source_report_id - reports.id
+Ref: verification_evidence_uploads.user_id > users.id
+Ref: forum_moderation_actions.actor_id > users.id
+Ref: forum_moderation_actions.community_id > communities.id
+Ref: review_templates.owner_id > users.id
+Ref: review_templates.project_id > projects.id
+Ref: review_template_versions.template_id > review_templates.id
+Ref: review_template_versions.created_by_id > users.id
+Ref: user_emails.user_id > users.id
+Ref: email_verification_tokens.user_email_id > user_emails.id
+Ref: institution_domains.institution_id > institutions.id
+Ref: trend_forecast_runs.triggered_by_id > users.id
+Ref: campuses.institution_id > institutions.id
+Ref: academic_programs.institution_id > institutions.id
+Ref: academic_programs.campus_id > campuses.id
+Ref: affiliations.institution_id > institutions.id
+Ref: affiliations.campus_id > campuses.id
+Ref: affiliations.program_id > academic_programs.id
+Ref: affiliations.verified_by_id > users.id
+Ref: academic_profiles.role_verified_by_id > users.id
+Ref: mentor_relationships.project_id > projects.id
+Ref: mentor_relationships.mentor_user_id > users.id
+Ref: forum_post_revisions.post_id > forum_posts.id
+Ref: forum_post_revisions.edited_by_id > users.id
+Ref: forum_comment_revisions.comment_id > forum_comments.id
+Ref: forum_comment_revisions.edited_by_id > users.id
+Ref: verification_evidence_uploads.institution_id > institutions.id
+Ref: verification_evidence.previous_request_id > verification_evidence.id
+Ref: verification_evidence_sources.previous_source_id > verification_evidence_sources.id
+Ref: submissions.project_id > projects.id
+Ref: projects.created_by_id > users.id
+Ref: project_decisions.project_id > projects.id
+Ref: external_review_invitations.invited_user_id > users.id
+Ref: external_review_invitations.requester_id > users.id
+Ref: external_review_invitations.submission_id > submissions.id
+Ref: external_review_invitations.project_id > projects.id
+Ref: external_review_invitations.template_version_id > review_template_versions.id
+Ref: external_review_invitations.artifact_revision_id > submission_revisions.id
+Ref: gap_evidence_records.project_paper_id > project_papers.id
+Ref: gap_evidence_records.corpus_paper_id > corpus_papers.id
+Ref: gap_evidence_records.forum_reference_id > forum_references.id
+Ref: gap_evidence_records.forum_post_id > forum_posts.id
+Ref: gap_evidence_records.forum_comment_id > forum_comments.id
+Ref: communities.reviewed_by_id > users.id
+Ref: forum_post_views.post_id > forum_posts.id
+Ref: project_decisions.recorded_by_id > users.id
+Ref: paper_documents.paper_id - papers.id
+Ref: project_decisions.(thread_id, project_id) > project_discussions.(id, project_id)
+Ref: project_membership_periods.project_id > projects.id
+Ref: project_membership_periods.user_id > users.id
+Ref: contribution_participants.proposal_id > project_contribution_proposals.id
+Ref: contribution_participants.user_id > users.id
+Ref: manuscript_updates.file_id > manuscript_files.id
+Ref: manuscript_updates.actor_id > users.id
+Ref: verification_evidence.institution_id > institutions.id
+Ref: verification_evidence_sources.request_id > verification_evidence.id
+Ref: allocation_revisions.created_by_id > users.id
+Ref: allocation_revisions.(period_id, project_id) > allocation_periods.(id, project_id)
+Ref: mentorship_requests.project_id > projects.id
+Ref: mentorship_requests.mentor_user_id > users.id
+Ref: mentorship_requests.requested_by > users.id
+Ref: mentor_relationships.source_request_id - mentorship_requests.id
+Ref: trend_forecast_topics.run_id > trend_forecast_runs.id
+Ref: research_plans.project_id - projects.id
+Ref: research_plans.updated_by_id > users.id
+Ref: plan_revisions.project_id > projects.id
+Ref: plan_revisions.plan_id > research_plans.id
+Ref: plan_revisions.changed_by_id > users.id
+Ref: project_tasks.project_id > projects.id
+Ref: project_tasks.assignee_id > users.id
+Ref: project_tasks.created_by_id > users.id
+Ref: project_tasks.(milestone_id, project_id) > project_milestones.(id, project_id)
+Ref: project_workspace_comments.project_id > projects.id
+Ref: project_workspace_comments.author_id > users.id
+Ref: project_workspace_revisions.project_id > projects.id
+Ref: project_workspace_revisions.actor_id > users.id
+Ref: project_team_messages.(thread_id, project_id) > project_discussions.(id, project_id)
+Ref: project_team_messages.(reply_to_id, project_id) > project_team_messages.(id, project_id)
+Ref: allocation_shares.revision_id > allocation_revisions.id
+Ref: allocation_shares.user_id > users.id
+Ref: project_evidence_items.project_id > projects.id
+Ref: project_evidence_items.paper_id > papers.id
+Ref: project_evidence_items.reviewed_by_id > users.id
+Ref: project_evidence_items.extracted_by_id > users.id
+Ref: project_evidence_items.(project_id, paper_id) > project_papers.(project_id, paper_id)
+Ref: project_screening_decisions.project_id > projects.id
+Ref: project_screening_decisions.paper_id > papers.id
+Ref: project_screening_decisions.reviewer_id > users.id
+Ref: project_screening_decisions.(project_id, paper_id) > project_papers.(project_id, paper_id)
+Ref: project_paper_files.project_id > projects.id
+Ref: project_paper_files.paper_id > papers.id
+Ref: project_paper_files.uploaded_by_id > users.id
+Ref: project_paper_files.(project_id, paper_id) > project_papers.(project_id, paper_id)
+Ref: gap_evidence_records.evidence_item_id > project_evidence_items.id
+Ref: gap_evidence_records.evidence_revision_id > project_workspace_revisions.id
+Ref: contribution_reviews.proposal_id > project_contribution_proposals.id
+Ref: contribution_reviews.user_id > users.id
+Ref: allocation_periods.project_id > projects.id
+Ref: allocation_periods.created_by_id > users.id
+Ref: allocation_approvals.(revision_id, user_id) - allocation_shares.(revision_id, user_id)
+Ref: manuscript_snapshots.workspace_id > draft_workspaces.id
+Ref: manuscript_snapshots.project_id > projects.id
+Ref: research_briefs.owner_id > users.id
+Ref: research_briefs.forecast_run_id > trend_forecast_runs.id
+Ref: research_briefs.gap_analysis_id > gap_analyses.id
+Ref: research_briefs.project_id > projects.id
+Ref: gap_analyses.brief_id > research_briefs.id
+Ref: manuscript_files.workspace_id > draft_workspaces.id
+Ref: manuscript_files.created_by_id > users.id
+Ref: draft_workspaces.main_file_id > manuscript_files.id
+Ref: manuscript_snapshots.created_by_id > users.id
+Ref: contribution_evaluation_states.project_id - projects.id
+Ref: manuscript_snapshot_assets.snapshot_id > manuscript_snapshots.id
+Ref: manuscript_snapshot_assets.file_id > manuscript_files.id
+Ref: manuscript_compilations.snapshot_id > manuscript_snapshots.id
+Ref: manuscript_compilations.requested_by_id > users.id
+Ref: submission_revisions.manuscript_snapshot_id > manuscript_snapshots.id
+Ref: project_tasks.completed_by_id > users.id
+Ref: project_tasks.(parent_task_id, project_id) > project_tasks.(id, project_id)
+Ref: mentor_suggestions.project_id > projects.id
+Ref: mentor_suggestions.mentor_user_id > users.id
+Ref: mentor_suggestions.suggested_by > users.id
+Ref: mentor_suggestions.request_id > mentorship_requests.id
+Ref: mentor_suggestions.resolved_by > users.id
+Ref: manuscript_suggestions.resolved_by_id > users.id
+Ref: manuscript_suggestions.(file_id, workspace_id) > manuscript_files.(id, workspace_id)
+Ref: screening_audit.project_id > projects.id
+Ref: research_gaps.latest_closure_check_id > gap_closure_checks.id
+Ref: gap_closure_checks.coverage_check_id > coverage_checks.id
+Ref: gap_closure_checks.calibration_id > closure_calibrations.id
+Ref: gap_closure_checks.created_by_id > users.id
+Ref: gap_closure_checks.decided_by_id > users.id
+Ref: gap_closure_documents.check_id > gap_closure_checks.id
+Ref: gap_closure_documents.paper_id > papers.id
+Ref: gap_closure_documents.reviewer_id > users.id
+Ref: gap_closure_documents.second_reviewer_id > users.id
+Ref: gap_closure_checks.witness_document_id > gap_closure_documents.id
+Ref: coverage_checks.project_id > projects.id
+Ref: coverage_checks.created_by_id > users.id
+Ref: coverage_check_items.coverage_check_id > coverage_checks.id
+Ref: coverage_check_items.paper_id > papers.id
+Ref: closure_calibrations.created_by_id > users.id
+Ref: calibration_questions.calibration_id > closure_calibrations.id
+Ref: calibration_questions.closure_check_id > gap_closure_checks.id
+Ref: calibration_questions.created_by_id > users.id
+Ref: mentorship_attachments.project_id > projects.id
+Ref: mentorship_attachments.uploaded_by_id > users.id
+Ref: mentorship_request_attachments.request_id > mentorship_requests.id
+Ref: mentorship_request_attachments.attachment_id > mentorship_attachments.id
+Ref: mentorship_drafts.project_id > projects.id
+Ref: mentorship_drafts.user_id > users.id
+Ref: quality_project_assessments.project_id > projects.id
+Ref: quality_project_assessments.paper_id > papers.id
+Ref: manuscript_suggestions.workspace_id > draft_workspaces.id
+Ref: manuscript_suggestions.author_id > users.id
+Ref: manuscript_remote_bindings.workspace_id - draft_workspaces.id
+Ref: manuscript_remote_bindings.updated_by_id > users.id
+Ref: contribution_evaluation_decisions.(evaluation_id, project_id) > contribution_outcome_evaluations.(id, project_id)
+Ref: github_connections.user_id - users.id
+Ref: platform_ai_connections.created_by_id > users.id
+Ref: trend_topic_follows.user_id > users.id
+Ref: project_trend_snapshots.project_id > projects.id
+Ref: project_trend_snapshots.created_by_id > users.id
+Ref: contribution_evaluation_rules.project_id > projects.id
+Ref: contribution_evaluation_rules.created_by_id > users.id
+Ref: contribution_outcomes.project_id > projects.id
+Ref: contribution_outcomes.created_by_id > users.id
+Ref: contribution_outcome_sources.(contribution_id, project_id) - project_contribution_proposals.(id, project_id)
+Ref: contribution_outcome_sources.(outcome_id, project_id) > contribution_outcomes.(id, project_id)
+Ref: contribution_outcome_evaluations.created_by_id > users.id
+Ref: contribution_outcome_evaluations.(outcome_id, project_id) > contribution_outcomes.(id, project_id)
+Ref: contribution_outcome_evaluations.(rule_id, project_id) > contribution_evaluation_rules.(id, project_id)
+Ref: contribution_evaluation_decisions.user_id > users.id
+Ref: contribution_evaluation_runs.actor_id > users.id
+Ref: contribution_evaluation_runs.(period_id, project_id) > allocation_periods.(id, project_id)
+Ref: contribution_evaluation_runs.(rule_id, project_id) > contribution_evaluation_rules.(id, project_id)
+Ref: contribution_evaluation_snapshots.(period_id, project_id) > allocation_periods.(id, project_id)
+Ref: contribution_evaluation_snapshots.(rule_id, project_id) > contribution_evaluation_rules.(id, project_id)
+Ref: contribution_evaluation_snapshots.(run_id, project_id) - contribution_evaluation_runs.(id, project_id)
+Ref: allocation_revisions.(evaluation_snapshot_id, project_id) > contribution_evaluation_snapshots.(id, project_id)
+Ref: manuscript_writing_reports.project_id > projects.id
+Ref: manuscript_writing_reports.workspace_id > draft_workspaces.id
+Ref: manuscript_writing_reports.actor_id > users.id
+Ref: manuscript_writing_reports.(snapshot_id, project_id) - manuscript_snapshots.(id, project_id)
+Ref: screening_settings.project_id - projects.id
+Ref: screening_rounds.created_by_id > users.id
+Ref: screening_rounds.(project_id, paper_id) > project_papers.(project_id, paper_id)
+Ref: screening_assignments.reviewer_id > users.id
+Ref: screening_assignments.(round_id, project_id) > screening_rounds.(id, project_id)
+Ref: screening_audit.actor_id > users.id
+Ref: screening_audit.(round_id, project_id) > screening_rounds.(id, project_id)
+Ref: screening_legacy_records.(project_id, paper_id) - project_papers.(project_id, paper_id)
+Ref: screening_reviews.(assignment_id, project_id) > screening_assignments.(id, project_id)
+Ref: screening_final_decisions.resolver_id > users.id
+Ref: screening_final_decisions.(round_id, project_id) > screening_rounds.(id, project_id)
+Ref: screening_ai_suggestions.actor_id > users.id
+Ref: screening_ai_suggestions.(round_id, project_id) > screening_rounds.(id, project_id)
+Ref: forum_posts.research_community_id > communities.id
+Ref: mentor_access.project_id > projects.id
+Ref: mentor_access.mentor_user_id > users.id
+Ref: mentor_access.configured_by_id > users.id
+Ref: mentor_access.(request_id, project_id, mentor_user_id) - mentorship_requests.(id, project_id, mentor_user_id)
+Ref: mentor_access.(relationship_id, project_id, mentor_user_id, request_id) - mentor_relationships.(id, project_id, mentor_user_id, source_request_id)
+Ref: conferences.created_by_id > users.id
+Ref: mentor_resource_shares.shared_by_id > users.id
+Ref: mentor_resource_shares.(access_id, project_id) > mentor_access.(id, project_id)
+Ref: mentor_feedback.author_id > users.id
+Ref: mentor_feedback.handled_by_id > users.id
+Ref: mentor_feedback.(access_id, project_id) > mentor_access.(id, project_id)
+Ref: mentor_feedback.(share_id, access_id, project_id) > mentor_resource_shares.(id, access_id, project_id)
+Ref: mentor_feedback.(reply_to_id, access_id, project_id) > mentor_feedback.(id, access_id, project_id)
+Ref: mentor_agreements.proposed_by_id > users.id
+Ref: mentor_agreements.responded_by_id > users.id
+Ref: mentor_agreements.(access_id, project_id) > mentor_access.(id, project_id)
+Ref: mentor_access_events.actor_id > users.id
+Ref: mentor_access_events.(access_id, project_id) > mentor_access.(id, project_id)
+Ref: screening_rounds.finalizer_id > users.id
+Ref: forum_content_reports.research_community_id > communities.id
+Ref: manuscript_ai_acceptances.project_id > projects.id
+Ref: manuscript_ai_acceptances.workspace_id > draft_workspaces.id
+Ref: manuscript_ai_acceptances.run_id > ai_runs.id
+Ref: manuscript_ai_acceptances.accepted_by_id > users.id
+Ref: allocation_revisions.finalized_by_id > users.id
+Ref: keywords.merged_into_id > keywords.id
+Ref: manuscript_ai_acceptances.(file_id, workspace_id) > manuscript_files.(id, workspace_id)
+Ref: submission_revisions.integrity_report_id > manuscript_integrity_records.id
+Ref: tags.created_by_id > users.id
+Ref: tag_rules.tag_id > tags.id
+Ref: tag_rules.research_topic_id > research_topics.id
+Ref: tag_rules.keyword_id > keywords.id
+Ref: submission_revisions.(integrity_report_id, manuscript_snapshot_id) > manuscript_integrity_records.(id, snapshot_id)
+Ref: manuscript_ai_acceptances.(workspace_id, project_id) > draft_workspaces.(id, project_id)
+Ref: manuscript_ai_acceptances.(run_id, project_id, workspace_id, accepted_by_id) > ai_runs.(id, project_id, workspace_id, owner_id)
+Ref: paper_tags.paper_id > papers.id
+Ref: paper_tags.tag_id > tags.id
+Ref: research_evidence_events.actor_id > users.id
+Ref: manuscript_attribution_checks.project_id > projects.id
+Ref: manuscript_attribution_checks.workspace_id > draft_workspaces.id
+Ref: manuscript_attribution_checks.created_by_id > users.id
+Ref: manuscript_attribution_checks.(snapshot_id, project_id) > manuscript_snapshots.(id, project_id)
+Ref: manuscript_attribution_decisions.user_id > users.id
+Ref: manuscript_attribution_decisions.(check_id, project_id) > manuscript_attribution_checks.(id, project_id)
+Ref: submission_revisions.attribution_check_id > manuscript_attribution_checks.id
+Ref: research_integrity_cases.project_id > projects.id
+Ref: research_integrity_cases.reporter_id > users.id
+Ref: research_integrity_cases.respondent_user_id > users.id
+Ref: research_integrity_cases.resolved_by_id > users.id
+Ref: research_integrity_events.actor_id > users.id
+Ref: research_integrity_events.(case_id, project_id) > research_integrity_cases.(id, project_id)
+Ref: mentorship_applications.project_id > projects.id
+Ref: mentorship_applications.lecturer_id > users.id
+Ref: topic_backfill_runs.requested_by_id > users.id
+Ref: openalex_ingest_campaigns.target_tag_id > tags.id
+Ref: platform_embedding_connections.created_by_id > users.id
+Ref: mentor_invitation_plans.project_id > projects.id
+Ref: mentor_invitation_plans.created_by_id > users.id
+Ref: mentor_candidates.plan_id > mentor_invitation_plans.id
+Ref: mentor_candidates.mentor_user_id > users.id
+Ref: mentorship_requests.candidate_id - mentor_candidates.id
+Ref: mentorship_requests.(application_id, project_id, mentor_user_id) > mentorship_applications.(id, project_id, lecturer_id)
+Ref: mentorship_application_events.application_id > mentorship_applications.id
+Ref: mentorship_application_events.actor_id > users.id
+Ref: mentorship_application_notes.application_id > mentorship_applications.id
+Ref: screening_adjudication_cases.(round_id, project_id) > screening_rounds.(id, project_id)
+Ref: screening_adjudication_invitations.user_id > users.id
+Ref: screening_adjudication_invitations.(case_id, project_id) > screening_adjudication_cases.(id, project_id)
+Ref: screening_adjudication_statements.reviewer_id > users.id
+Ref: screening_adjudication_statements.(case_id, project_id) > screening_adjudication_cases.(id, project_id)
+Ref: screening_adjudication_conflicts.invitation_id > screening_adjudication_invitations.id
+Ref: screening_adjudication_conflicts.reported_by_id > users.id
+Ref: screening_adjudication_conflicts.resolved_by_id > users.id
+Ref: screening_adjudication_conflicts.(case_id, project_id) > screening_adjudication_cases.(id, project_id)
+Ref: mentorship_application_notes.author_id > users.id
+Ref: screening_adjudication_cases.(final_decision_id, project_id, round_id) - screening_final_decisions.(id, project_id, round_id)
+Ref: manuscript_integrity_records.created_by_id > users.id
+Ref: manuscript_integrity_records.(snapshot_id, project_id, workspace_id) > manuscript_snapshots.(id, project_id, workspace_id)
+Ref: manuscript_integrity_acknowledgements.record_id > manuscript_integrity_records.id
+Ref: manuscript_integrity_acknowledgements.user_id > users.id
+Ref: screening_obligations.project_id > projects.id
+Ref: screening_obligations.paper_id > papers.id
+Ref: screening_obligations.assignee_id > users.id
+Ref: screening_obligations.(round_id, project_id) > screening_rounds.(id, project_id)
+Ref: screening_obligation_events.obligation_id > screening_obligations.id
+Ref: user_topic_mutes.user_id > users.id
+Ref: user_topic_follows.user_id > users.id
+Ref: project_matrix_criteria.project_id > projects.id
+Ref: project_matrix_criteria.created_by_id > users.id
+Ref: project_limitations.project_id > projects.id
+Ref: project_limitations.gap_id > research_gaps.id
+Ref: project_limitations.created_by_id > users.id
+Ref: project_limitation_sources.added_by_id > users.id
+Ref: project_limitation_sources.(project_id, limitation_id) > project_limitations.(project_id, id)
+Ref: project_limitation_sources.(project_id, evidence_item_id) > project_evidence_items.(project_id, id)
+Ref: topic_watches.created_by_id > users.id
+Ref: project_feasibility_assessments.project_id > projects.id
+Ref: project_feasibility_assessments.assessor_id > users.id
+Ref: orcid_sync_states.user_id - users.id
+Ref: projects.deleted_by_id > users.id
+Ref: reviewer_assignments.mentor_access_id > mentor_access.id
+Ref: submissions.source_manuscript_id - draft_workspaces.id
+Ref: project_contribution_proposals.(milestone_id, project_id) > project_milestones.(id, project_id)
+Ref: mentorship_requests.previous_request_id > mentorship_requests.id
+Ref: mentorship_request_messages.request_id > mentorship_requests.id
+Ref: mentorship_request_messages.project_id > projects.id
+Ref: mentorship_request_messages.author_id > users.id
+Ref: platform_api_keys.created_by_id > users.id
+Ref: orcid_sync_states.identity_link_id > academic_identity_links.id
+Ref: orcid_imported_records.user_id > users.id
+Ref: orcid_imported_records.identity_link_id > academic_identity_links.id
+Ref: orcid_imported_records.matched_paper_id > papers.id
+Ref: orcid_recovery_requests.destination_user_id > users.id
+Ref: orcid_recovery_requests.source_user_id > users.id
+Ref: orcid_recovery_requests.reviewed_by_id > users.id
+Ref: submissions.review_source_manuscript_id > draft_workspaces.id
+Ref: academic_profile_appeals.report_id > academic_profile_reports.id
+Ref: academic_profile_appeals.appellant_id > users.id
+Ref: academic_profile_appeals.reviewed_by_id > users.id
+Ref: agent_messages.conversation_id > agent_conversations.id
+Ref: agent_messages.user_id > users.id
+Ref: tag_suggestions.research_topic_id > research_topics.id
+Ref: tag_suggestions.keyword_id > keywords.id
+Ref: tag_suggestions.overlap_tag_id > tags.id
+Ref: tag_suggestions.created_tag_id > tags.id
+Ref: tag_suggestions.decided_by_id > users.id
+Ref: agent_conversations.user_id > users.id
+Ref: academic_profile_reports.reporter_id > users.id
+Ref: academic_profile_reports.target_user_id > users.id
+Ref: academic_profile_reports.verification_request_id > verification_evidence.id
+Ref: academic_profile_reports.assigned_to_id > users.id
+Ref: academic_profiles.academic_restriction_case_id > academic_profile_reports.id
+Ref: academic_profile_report_events.report_id > academic_profile_reports.id
+Ref: academic_profile_report_events.actor_id > users.id
+Ref: agent_ai_connections.created_by_id > users.id
+Ref: agent_settings.user_id - users.id
+Ref: agent_rules.user_id > users.id
+Ref: agent_memories.user_id > users.id
+Ref: agent_actions.user_id > users.id
+Ref: agent_actions.conversation_id > agent_conversations.id
+Ref: community_post_schedules.category_id > communities.id
+Ref: community_post_schedules.research_community_id > communities.id
+Ref: community_post_schedules.author_id > users.id
+Ref: community_post_runs.schedule_id > community_post_schedules.id
+Ref: community_post_runs.post_id > forum_posts.id
+Ref: community_post_runs.image_id > community_post_images.id

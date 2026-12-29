@@ -1,0 +1,19 @@
+✓ src/modules/projects/__tests__/collaborative-research.persistence.test.ts > collaborative research workflow, disposable PostgreSQL > imports DOI references once, preserves absent metadata, retries safely and never merges title-only identities 1067ms
+× src/modules/projects/__tests__/collaborative-research.persistence.test.ts > collaborative research workflow, disposable PostgreSQL > scopes private PDF bytes, deduplicates uploads and blocks invalid files and referenced removal 1726ms
+→ Không thể đọc cấu trúc của bản PDF này. Hãy xuất lại tài liệu thành PDF và thử lại.
+✓ src/modules/projects/__tests__/collaborative-research.persistence.test.ts > collaborative research workflow, disposable PostgreSQL > blocks direct legacy decisions while keeping notes and version protection 375ms
+✓ src/modules/projects/__tests__/collaborative-research.persistence.test.ts > collaborative research workflow, disposable PostgreSQL > keeps blinded votes separate, identifies conflicts, resolves explicitly and rejects policy bypass 334ms
+✓ src/modules/projects/__tests__/collaborative-research.persistence.test.ts > collaborative research workflow, disposable PostgreSQL > revokes independent assignments on member removal and never restores old votes on rejoining 462ms
+✓ src/modules/projects/__tests__/collaborative-research.persistence.test.ts > collaborative research workflow, disposable PostgreSQL > preserves origin, pending review and immutable source snapshots, with concurrent edit protection 1486ms
+✓ src/modules/projects/__tests__/collaborative-research.persistence.test.ts > collaborative research workflow, disposable PostgreSQL > adopts corpus suggestions without trusting them, retains the original proposal and rejects cross-project provenance 1363ms
+✓ src/modules/projects/__tests__/collaborative-research.persistence.test.ts > collaborative research workflow, disposable PostgreSQL > connects structured and legacy evidence to tasks, discussions and focused views without crossing project boundaries 1103ms
+✓ src/modules/projects/__tests__/collaborative-research.persistence.test.ts > collaborative research workflow, disposable PostgreSQL > links supporting and contrary accepted revisions and pins derived questions without rewriting evidence 742ms
+× src/modules/projects/__tests__/collaborative-research.persistence.test.ts > collaborative research workflow, disposable PostgreSQL > invalidates expert packets on source changes and counts only current-revision expert decisions
+→ Link at least one current supporting extraction before requesting or approving expert validation
+× src/modules/projects/__tests__/collaborative-research.persistence.test.ts > collaborative research workflow, disposable PostgreSQL > enforces signed HTTP sessions, project boundaries and private PDF responses 793ms
+→ Không thể đọc cấu trúc của bản PDF này. Hãy xuất lại tài liệu thành PDF và thử lại.
+✓ src/modules/projects/__tests__/collaborative-research.persistence.test.ts > collaborative research workflow, disposable PostgreSQL > denies legacy mentor research access while preserving team research and archived reads 668ms
+Test Files  1 failed | 1 skipped (2)
+Tests  3 failed | 9 passed | 8 skipped (20)
+Start at  09:11:16
+Duration  21.80s (transform 5.35s, setup 0ms, collect 10.55s, tests 10.69s, environment 0ms, prepare 143ms)

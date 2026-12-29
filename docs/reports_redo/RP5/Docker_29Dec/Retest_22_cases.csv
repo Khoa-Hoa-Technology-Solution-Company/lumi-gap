@@ -1,0 +1,80 @@
+﻿Case,Test name,16 Dec,29 Dec,Observed result,Original steps,Expected result
+ST-212,Compare papers with missing metrics,Failed,Failed,One paper omitted citation count and one explicitly specified zero. PostgreSQL and both detail views showed 0 for each.,"1. Compare a paper with no citation count to one with exactly zero citations.
+2. Check the two titles and citation fields against the records.","- The first count is unavailable.
+- The second count is 0.
+- Each title matches the source."
+ST-025,Compare research topics,Failed,Failed,The shared 2023–2026 series contained zero for missing observations with no availability flag.,"1. Compare both topics over the same period.
+2. Find the year with no observation and compare it with a year that has a recorded zero.","- Both topics use the same period.
+- The chart identifies missing observations."
+ST-147,Missing trend observations,Failed,Failed,The full comparison filled gaps with zero. The shorter 2025–2026 request returned 404 for a topic with no papers. Neither result distinguished a missing observation from a recorded zero.,"1. Compare two topics over the same years.
+2. Inspect the year with no observation and the forecast period.
+3. Change to a period with insufficient overlap.",- The comparison identifies gaps in the observations and explains the limits of the shared time period.
+ST-028,Forecast research directions,N/A,Passed,The completed sample run separated the June 2026 cutoff from the 2027 forecast. The All IT view identified uncertainty and proposed two research directions.,"1. Open a topic with a completed forecast.
+2. Identify the last observed year.
+3. Compare the later estimates with the suggested research directions.",- The chart separates forecasts from past observations and explains the limits of each suggestion.
+IT-214,Forecast processing with sparse and failed data,N/A,Passed,An interrupted forecast request produced a retry message. Restoring retrieval returned the forecast with its cutoff. The sparse comparison returned no estimate.,"1. Request trend forecast for the sample topic.
+2. Interrupt data retrieval.
+3. Repeat after recovery.",- The chart explains insufficient history or a failed request and never presents an estimate as an observed result.
+ST-029,Create research brief,N/A,Passed,Saved a question on adaptive feedback with two papers. Reopening the brief preserved the selected question and paper titles.,"1. Select a topic and two findings.
+2. Enter a research question and save the brief.
+3. Reopen it and follow the linked papers.","- The saved brief includes the selected topic, findings and source papers."
+ST-216,Research brief source preservation,N/A,Passed,Both saved links retained their original paper IDs. Following each link opened the matching paper title.,"1. Select a topic and two findings, then create a brief.
+2. Reopen the brief and follow its paper links.
+3. Compare the paper identifiers with the original selection.","- The brief retains both source identifiers.
+- Each link opens the paper used for the corresponding finding."
+AT-173,Trends and research brief (acceptance),N/A,Passed,"Compared two topics, checked the forecast horizon and opened both sources. Creating a project carried both papers into the literature queue. Missing-year defects remain tracked separately.","1. Compare two topics over the same years.
+2. Inspect the forecast and identify the last observed year.
+3. Create a brief and open its sources.","- The chart separates observed and projected values.
+- The brief links its findings to the selected papers."
+ST-035,Report history and search,Failed,Passed,Title search and the Failed filter each isolated the intended record. Newest First matched the creation dates. The paper filter excluded another account’s report. A date-range filter is outside the written steps.,"1. Search for a known title and sort the results by creation date.
+2. Filter by status.
+3. Find reports citing a known paper and check access.",Only authorized reports appear. The order and status match the selected controls. Each cited-paper result references the selected paper.
+AT-174,Evidence to research question (acceptance),Failed,Blocked,"The queued report failed and its credits were refunded. No generated citations could be checked. Separate database tests passed for contrary evidence, closed opportunities, stale evidence and question provenance.","1. Generate a cited report and verify its sources.
+2. Review supporting and conflicting evidence.
+3. Try to derive a question before support and again after setting the gap to CLOSED.
+4. Reopen a supported gap and trace the question to the report.","- The team can trace the research question to the report and evidence.
+- Closed or unsupported gaps cannot produce a question."
+ST-050,Personal Agent scoped research answer,N/A,Blocked,The Agent returned HTTP 503 for a research prompt. Another user could not read the private conversation (404). A generated answer and its grounding could not be checked.,"1. Ask for answer using accessible material.
+2. Ask for inaccessible project material.
+3. Compare records before and after the request.",- The answer draws only on sources available to the user and leaves saved records unchanged.
+ST-051,Preview the proposed action,N/A,Partial,The seeded preview showed a pending bookmark and confirmation controls. Leaving the screen did not execute it. A live prompt could not create a fresh preview.,"1. Ask the Agent to change a test record.
+2. Inspect the target, proposed values and expected effect.
+3. Close the preview and reopen the record.","- The preview shows the proposed action and its target.
+- Closing it leaves the record unchanged."
+ST-230,Approval parameter mismatch,N/A,Failed,A confirmation request containing a different target still confirmed the original stored bookmark. The second target stayed unchanged. The case requires both targets to remain unchanged.,"1. Display proposed action.
+2. Alter target or inputs before execution.
+3. Approve original preview.
+4. Inspect both targets.",- A change to the proposed inputs invalidates the approval and leaves the target unchanged.
+ST-291,Close action preview without consent,N/A,Passed,The pending proposal survived navigation. Cancelling from the conversation set it to REJECTED. The bookmark count stayed at one.,"1. Open the proposed action and close it without giving consent.
+2. Inspect the target record and proposal state.
+3. Reject the pending proposal and reopen the record.","- Closing the preview leaves the action unapproved.
+- Rejection prevents execution and preserves the record."
+ST-052,Personal Agent approval and rejection,N/A,Partial,Rejected actions could not be confirmed. A separate approval created one bookmark. The admin-only action failed for a student. A live role change between preview and approval was not exercised.,"1. Reject one proposal and check the target.
+2. Approve a separate proposal and inspect its effect.
+3. Revoke access before the next approved action runs.","- A rejected or outdated action cannot run.
+- An approved action runs once after a fresh permission check."
+IT-152,Approved action permission recheck,N/A,Partial,"Repeated confirmation returned 409. A restricted action ended in FAILED, distinct from REJECTED. The test did not revoke an existing permission during a live approval.","1. Approve an action and repeat the same approval.
+2. Open a second proposal and revoke permission before execution.
+3. Compare the target and its history.","- A change in permissions stops the action.
+- The result distinguishes a failed check from a rejection and prevents duplicate changes."
+ST-127,Forum moderation and scheduled posts,N/A,Passed,Updated a category and saved a disabled weekly digest. Claimed an off-topic report and dismissed it. The stored decision retained the reason and administrator identity.,"1. Update a discussion category and schedule a post.
+2. Claim a reported post in that category.
+3. Record a moderation decision and reopen the case.","- The settings persist and the moderation record includes the reason, decision and responsible person."
+ST-135,Institution reference management,Failed,Passed,The administrator toggled isActive. Invalid input returned 400 and a student request returned 403. Both preserved the valid change. The administrator restored the original value.,"1. As an admin, change a permitted setting on a test institution.
+2. Reopen the record.
+3. Try an invalid change and repeat without admin access.",The valid change persists. The service rejects invalid or unauthorized changes and preserves the last valid value.
+AT-194,Review unresolved defects (acceptance),Failed,Failed,Citation and trend defects reproduced. The altered-input case also failed. The unresolved cases prevent acceptance.,"1. Review critical and major defects.
+2. Repeat each failed case after the fix.
+3. Check for unresolved issues.",- Acceptance remains open until every critical and major defect has been fixed and retested.
+AT-200,Check coverage and targets (acceptance),Failed,Failed,System testing remains below 95% and the branch measurement covers 22 files. Integration reached 96% in the original run. This targeted retest cannot certify the full core.,"1. Match the requirements to the test cases.
+2. Review access and failure scenarios.
+3. Compare branch coverage and pass percentages with the release targets.","- The records link each requirement to a case.
+- Core branch coverage reaches 80% and at least 95% of planned cases pass at each of the integration and system levels."
+ST-139,Cancel a pending top-up order,N/A,Passed,The pending test order became cancelled. The paid order rejected cancellation with 400 and retained its single credit entry.,"1. Request cancellation of a pending test order.
+2. Try the same action on a paid order.
+3. Compare both order histories and the wallet entries.","- Only a pending order can be cancelled.
+- A paid order remains paid and retains its ledger entry."
+IT-170,Payment arrives during cancellation,N/A,Passed,"Sent cancellation and a locally signed payment notification concurrently, then replayed the notification. The order ended paid. The wallet moved from 20 to 40 credits exactly once.","1. Deliver a verified payment while cancellation is pending.
+2. Repeat the same payment notification.
+3. Compare the order state with the ledger.","- The final order reflects the verified payment.
+- Replaying the notification cannot credit the wallet twice."

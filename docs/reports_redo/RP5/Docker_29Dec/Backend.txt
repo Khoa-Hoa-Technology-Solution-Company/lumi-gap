@@ -1,0 +1,139 @@
+✓ src/modules/agent/__tests__/agent.test.ts > agent privacy helpers > removes credentials and long identifiers before text is stored
+✓ src/modules/agent/__tests__/agent.test.ts > agent privacy helpers > keeps user data in tagged untrusted blocks and the safety rules in the system prompt
+✓ src/modules/agent/__tests__/agent.test.ts > agent privacy helpers > switches the persona without dropping the safety rules
+✓ src/modules/agent/__tests__/agent.test.ts > agent tools > declares every write tool so it needs confirmation
+✓ src/modules/agent/__tests__/agent.test.ts > agent tools > only proposes a write action and never runs it
+✓ src/modules/agent/__tests__/agent.test.ts > agent tools > rejects invalid write arguments without creating an action
+✓ src/modules/agent/__tests__/agent.test.ts > agent tools > runs a confirmed action with the confirming user's id only
+✓ src/modules/agent/__tests__/agent.test.ts > agent tools > creates a project only after the research-workflow check, owned by the confirming user
+✓ src/modules/agent/__tests__/agent.test.ts > agent tools > does not create the project when the user has no research-workflow access
+✓ src/modules/agent/__tests__/agent.test.ts > agent tools > proposes a project and an update only with valid details
+✓ src/modules/agent/__tests__/agent.test.ts > agent tools > publishes a forum post in the chosen category as the confirming user
+✓ src/modules/agent/__tests__/agent.test.ts > agent tools > queues a gap analysis after the research-workflow check
+✓ src/modules/agent/__tests__/agent.test.ts > agent tools > offers and runs the operations tools for admins only
+✓ src/modules/agent/__tests__/agent.test.ts > agent tools > keeps every worker, queue and lookup tool behind the admin role
+✓ src/modules/agent/__tests__/agent.test.ts > agent tools > passes the admin's filters to the operations service
+✓ src/modules/agent/__tests__/agent.test.ts > agent tools > lets only admins propose admin actions, and validates them before a card is shown
+✓ src/modules/agent/__tests__/agent.test.ts > agent tools > names the target account on account-status cards
+✓ src/modules/agent/__tests__/agent.test.ts > agent tools > runs a confirmed admin action only when the confirming user is still an admin
+✓ src/modules/agent/__tests__/agent.test.ts > agent tools > links admin pages for admins only and accepts only known admin links
+✓ src/modules/agent/__tests__/agent.test.ts > agent tools > builds in-app navigation links and refuses unknown pages
+✓ src/modules/agent/__tests__/agent.test.ts > agent tools > turns tool failures into an error payload for the model
+✓ src/modules/agent/__tests__/agent.test.ts > agent tools > does not save memory when the user turned memory off
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > normalizes nullable and nested provider fields according to PayOS serialization
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > fails closed when no checksum key is configured
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > rejects an invalid signature
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > rejects an invalid signature 00
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > rejects an invalid signature zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > rejects an invalid signature 0000000000000000000000000000000000000000000000000000000000000000
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > verifies every provider field retained by request validation
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > ignores unsuccessful transactions: {"code":"01"}
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > ignores unsuccessful transactions: {"success":false}
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > ignores unsuccessful transactions: {"data":{"code":"01"}}
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > ignores unsuccessful transactions: {"data":{"currency":"USD"}}
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > rejects a signed transaction that does not match the order {"amount":20000}
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > rejects a signed transaction that does not match the order {"paymentLinkId":"another-link"}
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > acknowledges duplicate paid orders without crediting again
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > credits a verified payment even when the order was already closed
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > still rejects a closed order whose payment does not match
+✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > rejects invalid amount undefined before database writes
+✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > rejects invalid amount null before database writes
+✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > rejects invalid amount 10000 before database writes
+✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > rejects invalid amount 0 before database writes
+✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > rejects invalid amount -1 before database writes
+✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > rejects invalid amount 0.5 before database writes
+✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > rejects invalid amount NaN before database writes
+✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > rejects invalid amount Infinity before database writes
+✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > rejects invalid amount 2147483648 before database writes
+✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > supports the legacy amount property and HTTP(S) redirect URLs
+✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > uses a single valid web origin for default redirects
+✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > does not offer mock payments in production
+✓ src/modules/credits/__tests__/payos.service.test.ts > time left to pay > is the full lifetime for a new order
+✓ src/modules/credits/__tests__/payos.service.test.ts > time left to pay > counts down, stops at zero and is zero once the order is closed
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS order reconciliation > credits a paid order whose webhook never arrived
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS order reconciliation > does not credit when PayOS reports a different payment link or amount
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS order reconciliation > closes an order PayOS reports as CANCELLED
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS order reconciliation > closes an order PayOS reports as EXPIRED
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS order reconciliation > leaves a still payable order pending on a manual check
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS order reconciliation > hides orders of other members
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS order reconciliation > surfaces a PayOS outage as 503
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS order cancellation > cancels the link at PayOS before closing the order
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS order cancellation > credits instead of cancelling when the order was paid just before
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS order cancellation > keeps the order pending when PayOS refuses the cancellation
+✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS order cancellation > refuses an order that is no longer pending
+✓ src/modules/credits/__tests__/payos.service.test.ts > stale PayOS order sweep > cancels links still payable past their expiry and marks them expired
+✓ src/modules/credits/__tests__/payos.service.test.ts > stale PayOS order sweep > credits a stale order that was in fact paid
+✓ src/modules/credits/__tests__/payos.service.test.ts > stale PayOS order sweep > only queries pending orders older than the link lifetime
+✓ src/modules/credits/__tests__/payos.service.test.ts > stale PayOS order sweep > expires local mock orders without calling PayOS and keeps going after a failure
+✓ src/modules/credits/__tests__/payos.service.test.ts > payment link expiry > sends an unsigned expiredAt with the PayOS request
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > returns the existing draft instead of creating a duplicate
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > rejects a flagged topic
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > 404s when the run or topic is missing
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > re-reads the draft after losing a unique-violation race
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > starting papers > queues the selection instead of choosing papers in the request
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > starting papers > still creates the brief when the selection cannot be queued
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > starting papers > chooses papers again on request, only for a draft that is not busy
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > starting papers > records papers the user picked, which ends a running selection
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > starting papers > shows the lens of each paper but not the internal record
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > starting papers > neither queues nor charges questions while papers are being chosen
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > adding a closest paper > puts it last and remembers that the user added it
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > adding a closest paper > accepts a paper of the selected question and a brief without a stored source
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > adding a closest paper > refuses a paper no question lists
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > adding a closest paper > refuses a closed, busy or full brief before looking anything up
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > adding a closest paper > changes nothing when the brief already has the paper
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > adding a closest paper > keeps a paper added at the same time
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > refuses to edit a converted brief
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > 404s on a brief of another owner
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > createProject > returns 409 with the project id when the brief is already converted
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > createProject > requires a selected question
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > createProject > rolls back (throws) when the brief cannot be claimed inside the transaction
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > createProject > claims the brief, fills the plan, then adds papers, tasks and a snapshot
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > createProject > adds the gap analysis evidence papers first, marks them included through screening, then the other seed papers
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > createProject > does not read the gap analysis when attachGapPapers is false
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > computeCoverage > copies the forecast coverage and fetches only the missing lenses, writing them back to the forecast
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > computeCoverage > covers only the direction lens and skips OpenAlex when the forecast has it
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > computeCoverage > reports an exhausted OpenAlex budget instead of falling back
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > does not queue or charge a brief without seed papers
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > refuses a converted brief and a brief already generating
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > charges, marks queued and enqueues the job
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > refunds and conflicts when the conditional claim loses a race
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > refunds and marks failed when the enqueue fails
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > picking a question > copies the stored grounding of the listed question
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > picking a question > keeps the grounding of the original question when the text is edited
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > picking a question > adds none to a template question picked after an AI one
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > picking a question > rejects grounding sent by the client
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > process > skips a brief it cannot claim
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > process > writes ai questions before the template and keeps the charge on a cache miss
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > process > tells the model which papers already did this kind of study and asks for the difference
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > process > stores the closest papers with the ai questions
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > process > uses the cache on a first request
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > process > skips the cache and lists the earlier questions on a suggest-again
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > process > refunds when the answer came from the cache
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > process > asks again once, then marks failed and refunds once
+✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > process > does not refund twice when the failure update was already claimed
+✓ src/modules/community-posts/__tests__/community-posts.test.ts > schedule slots > returns the next local slot in the schedule's time zone
+✓ src/modules/community-posts/__tests__/community-posts.test.ts > schedule slots > respects allowed weekdays and handles month rollover
+✓ src/modules/community-posts/__tests__/community-posts.test.ts > schedule slots > follows daylight-saving changes
+✓ src/modules/community-posts/__tests__/community-posts.test.ts > schedule slots > has no slot without valid times or a known zone
+✓ src/modules/community-posts/__tests__/community-posts.test.ts > feed parsing > reads RSS and Atom items and strips markup
+✓ src/modules/community-posts/__tests__/community-posts.test.ts > schedule input > accepts a valid schedule and rejects unsafe or empty sources
+✓ src/modules/community-posts/__tests__/community-posts.test.ts > post composition > adds the illustration, numbered sources and the AI disclosure
+✓ src/modules/community-posts/__tests__/community-posts.test.ts > post composition > marks sources and editor notes as data in the prompt
+✓ src/modules/community-posts/__tests__/community-posts.test.ts > tick and execution > claims a due slot once and queues one run
+✓ src/modules/community-posts/__tests__/community-posts.test.ts > tick and execution > skips a slot the worker missed instead of posting stale news
+✓ src/modules/community-posts/__tests__/community-posts.test.ts > tick and execution > writes the digest, stores the illustration and publishes as the schedule's admin
+✓ src/modules/community-posts/__tests__/community-posts.test.ts > tick and execution > publishes without an image when image generation fails, and skips when there is no news
+✓ src/modules/community-posts/__tests__/community-posts.test.ts > tick and execution > does nothing when the run was already claimed
+✓ src/modules/trends/__tests__/trend-forecast.engine.test.ts > forecastDecisionYear > uses the previous year until July is over
+✓ src/modules/trends/__tests__/trend-forecast.engine.test.ts > forecastDecisionYear > moves to the current year in August
+✓ src/modules/trends/__tests__/trend-forecast.engine.test.ts > resolveEngineOptions > fills the production defaults
+✓ src/modules/trends/__tests__/trend-forecast.engine.test.ts > resolveEngineOptions > keeps explicit values
+✓ src/modules/trends/__tests__/trend-forecast.engine.test.ts > applyStoredCalibration > is the identity for none
+✓ src/modules/trends/__tests__/trend-forecast.engine.test.ts > applyStoredCalibration > applies platt scaling
+✓ src/modules/trends/__tests__/trend-forecast.engine.test.ts > applyStoredCalibration > interpolates isotonic steps
+✓ src/modules/trends/__tests__/trend-forecast.engine.test.ts > runForecastEngine > ranks by raw probability with valid probabilities and a track record
+✓ src/modules/trends/__tests__/trend-forecast.engine.test.ts > runForecastEngine > throws when firstYear is after the last backtest year
+Test Files  5 passed (5)
+Tests  135 passed (135)
+Start at  09:07:19
+Duration  4.96s (transform 2.82s, setup 0ms, collect 6.78s, tests 557ms, environment 1ms, prepare 517ms)
