@@ -135,6 +135,16 @@ it("resolves primary tabs correctly across all view URL values", () => {
   expect(switched.get("section")).toBeNull();
 });
 
+it.each(["my-work", "queue", "my-proposals", "screening", "library", "clusters"])(
+  "keeps the mentor composer and its helper text out of the %s literature view",
+  async view => {
+    await renderPath("/projects/proj-1?tab=papers&view=" + view);
+    expect(container.querySelector('a[href*="guidanceCompose=1"]')).toBeNull();
+    expect(container.textContent).not.toContain("mentorGuidance.shareHint");
+    expect(primaryTabs()).toHaveLength(4);
+  },
+);
+
 it("renders exactly 4 primary tabs and preserves existing views", async () => {
   await renderPath("/projects/proj-1?tab=papers");
   expect(primaryTabs().map((b) => b.textContent?.trim())).toEqual([
@@ -151,7 +161,7 @@ it("renders exactly 4 primary tabs and preserves existing views", async () => {
   expect(selectedTabLabels(".papers-primary-tabs")).toEqual(["Hàng đợi đánh giá"]);
   expect(selectedTabLabels(".papers-subnav-bar")).toEqual(["Hàng đợi chung"]);
   expect(container.textContent).toContain("SCREENING_QUEUE_VIEW");
-  expect(container.querySelector('a[href*="guidanceCompose=1"]')).not.toBeNull();
+  expect(container.querySelector('a[href*="guidanceCompose=1"]')).toBeNull();
 
   await clickTab(".papers-subnav-bar button", "Tôi đã đề xuất");
   expect(selectedTabLabels(".papers-primary-tabs")).toEqual(["Hàng đợi đánh giá"]);
@@ -181,11 +191,7 @@ it("renders exactly 4 primary tabs and preserves existing views", async () => {
   expect(container.textContent).not.toContain("Tổng hợp bằng chứng");
 });
 
-it("shows mentor guidance for editable literature and omits it in read-only mode", async () => {
-  await renderPath("/projects/proj-1?tab=papers&view=queue");
-  const mentor = container.querySelector<HTMLAnchorElement>('a[href*="guidanceCompose=1"]');
-  expect(mentor?.getAttribute("href")).toBe("/projects/proj-1?tab=support&view=mentors&guidance=1&guidanceCompose=1");
-
+it("keeps screening accessible without the mentor composer in read-only mode", async () => {
   await renderPath("/projects/proj-1?tab=papers&view=queue", null, true);
   expect(container.querySelector('a[href*="guidanceCompose=1"]')).toBeNull();
   expect(container.querySelector(".papers-queue-workflow-btn")).not.toBeNull();
