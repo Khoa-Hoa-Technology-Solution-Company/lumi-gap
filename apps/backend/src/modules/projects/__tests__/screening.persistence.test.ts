@@ -1,4 +1,3 @@
-import { screeningCaseService as cases } from "../screening-case.service.js";
 import { projectEvidenceService as evidence } from "../project-evidence.service.js";
 import { projectSourcesService as sources } from "../project-sources.service.js";
 import { gapsService } from "../../gaps/gaps.service.js";
@@ -14,6 +13,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { Client } from "pg";
+import { PDFDocument } from "pdf-lib";
 import { getPrisma, disconnectPostgres } from "../../../infrastructure/database/prisma.js";
 import { createProjectFixture } from "../../../test-utils/project-fixture.js";
 import { screeningService as service } from "../screening.service.js";
@@ -87,7 +87,7 @@ describe.skipIf(!enabled).sequential("collaborative screening on isolated Postgr
   async function collaborative() {
     const p = await createProjectFixture({ data: { title: "Shared research library", ownerId: owner, status: "ACTIVE" } });
     await db.projectMember.create({ data: { projectId: p.id, userId: member } });
-    await db.screeningSettings.create({ data: { projectId: p.id, reviewMode: "COLLABORATIVE", requiredReviewers: 1, blindReview: false } });
+    await db.screeningSettings.create({ data: { projectId: p.id, reviewMode: "COLLABORATIVE", requiredReviewers: 1, blindReview: false, resolutionPolicy: "ADJUDICATION" } });
     const papers = await Promise.all(["First paper", "Second paper"].map(title => db.paper.create({ data: { title, abstractText: "Actual stored abstract for source verification", publicationYear: 2025, primaryProvider: "user", dataStatus: "active" } })));
     await db.projectPaper.createMany({ data: papers.map(paper => ({ projectId: p.id, paperId: paper.id, addedById: owner })) });
     return { id: p.id, paperIds: papers.map(p => p.id), paperId: papers[0]!.id };
@@ -104,9 +104,6 @@ describe.skipIf(!enabled).sequential("collaborative screening on isolated Postgr
   async function discuss(f: Awaited<ReturnType<typeof fixture>>) {
     for (const actor of [member, peer]) await service.comment(f.id, actor, f.roundId, { comment: "We discussed the population against the eligibility criteria", clientKey: randomUUID() });
   }
-  async function appoint(f: Awaited<ReturnType<typeof fixture>>, finalizerId: string, extra = {}) {
-    return service.finalizer(f.id, owner, f.roundId, { expectedVersion: (await service.detail(f.id, owner, f.roundId)).version, finalizerId, reason: "Independent methodological expertise is required for this dispute", confirmed: true, clientKey: randomUUID(), ...extra });
-  }
   async function lecturer(f: Awaited<ReturnType<typeof fixture>>) {
     const user = await db.user.create({ data: { email: `adjudicator-${randomUUID()}@example.org`, fullName: "Lecturer", emailVerifiedAt: new Date(), onboardingCompletedAt: new Date() } });
     await db.academicProfile.create({ data: { userId: user.id, academicRole: "LECTURER", primaryPosition: "LECTURER", roleVerificationStatus: "VERIFIED", positionStatus: "VERIFIED", supportAvailability: { enabled: true } } });
@@ -115,27 +112,17 @@ describe.skipIf(!enabled).sequential("collaborative screening on isolated Postgr
     await consent.accept(f.id, request.id, user.id, "Accepted", request.accessPolicy?.version);
     return { id: user.id, access: await db.mentorAccess.findUniqueOrThrow({ where: { requestId: request.id } }) };
   }
-  async function propose(f: Awaited<ReturnType<typeof fixture>>, actor = member, decision: "INCLUDED" | "EXCLUDED" = "INCLUDED") {
-    return service.proposeAgreement(f.id, actor, f.roundId, { expectedVersion: (await service.detail(f.id, actor, f.roundId)).version, decision, sourceMaterial: "Current stage abstract and eligibility criteria", reason: "Keep for full text to verify the disputed population", confirmed: true, clientKey: randomUUID() });
+  async function reassess(f: { id: string; roundId: string }, actor: string, decision: "INCLUDE" | "EXCLUDE", extra = {}) {
+    const view = await service.detail(f.id, actor, f.roundId);
+    return service.reassess(f.id, actor, f.roundId, { expectedRevision: view.assignments.find(a => a.id === view.myAssignmentId)!.revision, decision, reason: "Discussion clarified the source population", exclusionReason: decision === "EXCLUDE" ? "Population outside criteria" : "", comment: "", confirmed: true, clientKey: randomUUID(), ...extra });
   }
-  async function confirmAgreement(f: Awaited<ReturnType<typeof fixture>>, actor: string, proposalId: string, extra = {}) {
-    return service.confirmAgreement(f.id, actor, f.roundId, { expectedVersion: (await service.detail(f.id, actor, f.roundId)).version, proposalId, confirmed: true, clientKey: randomUUID(), ...extra });
+  /** A finished or understaffed round is never edited: re-screening always opens a new one. */
+  async function rescreen<T extends { id: string; roundId: string }>(f: T, actor = owner): Promise<T> {
+    const view = await service.detail(f.id, owner, f.roundId);
+    const opened = await service.reopenUnresolved(f.id, actor, f.roundId, { expectedVersion: view.version, reason: "New evidence requires another independent review", clientKey: randomUUID() });
+    return { ...f, roundId: opened.roundId! };
   }
 
-  async function assignedCase(f: { id: string; roundId: string }, adjudicator: string, requester = member, expire = false) {
-    if (adjudicator === outsider) await db.projectMember.upsert({ where: { projectId_userId: { projectId: f.id, userId: outsider } }, create: { projectId: f.id, userId: outsider }, update: { status: "ACTIVE" } });
-    const round = await service.detail(f.id, requester, f.roundId);
-    if (!await db.screeningAdjudicationCase.findFirst({ where: { roundId: f.roundId, active: true } })) await service.requestAdjudication(f.id, requester, f.roundId, { expectedVersion: round.version, clientKey: randomUUID() });
-    const assignments = await db.screeningAssignment.findMany({ where: { roundId: f.roundId, active: true } });
-    for (const assignment of assignments) {
-      if (expire && assignment.reviewerId === member) continue;
-      const cv = (await cases.view(f.id, assignment.reviewerId, f.roundId)).case!;
-      await cases.act(f.id, assignment.reviewerId, f.roundId, { action: "STATEMENT", caseId: cv.id, expectedPacketVersion: cv.packetVersion, expectedStatementRevision: cv.statements.find(s => s.reviewerId === assignment.reviewerId)!.revision, useExisting: true, clientKey: randomUUID() });
-    }
-    if (expire) await db.screeningAdjudicationCase.updateMany({ where: { roundId: f.roundId, active: true }, data: { deadline: new Date(Date.now() - 1000) } });
-    await cases.view(f.id, requester, f.roundId);
-    return cases.view(f.id, adjudicator, f.roundId);
-  }
   async function automatic(teamSize = 3, proposer = owner) {
     const p = await createProjectFixture({ data: { title: "V5 automatic workflow", ownerId: owner, status: "ACTIVE" } });
     if (teamSize > 1) await db.projectMember.createMany({ data: [member, peer, outsider].slice(0, teamSize - 1).map(userId => ({ projectId: p.id, userId })) });
@@ -151,11 +138,7 @@ describe.skipIf(!enabled).sequential("collaborative screening on isolated Postgr
     return { id: p.id, paperId: imported.paperId, roundId: round.id, input };
   }
 
-  it.each< [ScreeningChoice, ScreeningChoice, string] >([
-    ["INCLUDE", "EXCLUDE", "CONFLICT"], ["EXCLUDE", "INCLUDE", "CONFLICT"],
-    ["INCLUDE", "UNSURE", "NEEDS_CLARIFICATION"], ["EXCLUDE", "UNSURE", "NEEDS_CLARIFICATION"],
-    ["UNSURE", "UNSURE", "NEEDS_MORE_INFORMATION"],
-  ])("V7 %s/%s produces only relevant post-review tasks with classification %s", async (a,b,classification) => {
+  it.each<[ScreeningChoice, ScreeningChoice]>([["INCLUDE", "EXCLUDE"], ["EXCLUDE", "INCLUDE"]])("%s/%s opens discussion tasks only for the two disagreeing reviewers", async (a, b) => {
     const f = await automatic(4);
     await submit(f, member, a);
     expect((await service.detail(f.id, owner, f.roundId)).classification).toBeNull();
@@ -165,74 +148,81 @@ describe.skipIf(!enabled).sequential("collaborative screening on isolated Postgr
     for (const actor of [member, peer]) {
       const summary = await service.workspaceSummary(f.id, actor);
       expect(summary.myActiveClaims).toHaveLength(0); expect(summary.expiredClaims).toHaveLength(0);
-      expect(summary.pendingDiscussions).toEqual([expect.objectContaining({ roundId: f.roundId, classification })]);
+      expect(summary.pendingDiscussions).toEqual([expect.objectContaining({ roundId: f.roundId, classification: "CONFLICT" })]);
       expect(summary.eligibleQueueCount).toBe(0);
       expect((await service.detail(f.id, actor, f.roundId)).assignments.every(a => a.dueAt === null)).toBe(true);
     }
     expect((await service.workspaceSummary(f.id, outsider)).pendingDiscussions).toHaveLength(0);
-    expect((await service.workspaceSummary(f.id, owner)).recentProposals[0]).toMatchObject({ classification, reviewProgress: { completed: 2, required: 2 } });
-    expect((await service.board(f.id, owner, { ...page, status: classification as never })).total).toBe(1);
-    expect(await db.notification.count({ where: { eventKey: { startsWith: `SCREENING:${f.roundId}:DISCLOSURE:` } } })).toBe(2);
+    expect((await service.workspaceSummary(f.id, owner)).recentProposals[0]).toMatchObject({ classification: "CONFLICT", reviewProgress: { completed: 2, required: 2 } });
+    expect((await service.board(f.id, owner, { ...page, status: "CONFLICT" as never })).total).toBe(1);
+    const notices = await db.notification.findMany({ where: { eventKey: { startsWith: `SCREENING:${f.roundId}:CONSENSUS_REQUIRED:` } } });
+    expect(notices.map(n => n.userId).sort()).toEqual([member, peer].sort());
   });
-  it("V8 adjudication requires a rationale and enforces the frozen exclusion criterion", async () => {
-    const f = await automatic(4); await submit(f, member, "INCLUDE"); await submit(f, peer, "EXCLUDE"); await discuss(f);
-    const saved = await db.screeningRound.findUniqueOrThrow({ where: { id: f.roundId } });
-    await db.screeningRound.update({ where: { id: f.roundId }, data: { settings: { ...(saved.settings as object), exclusionCriteria: ["Wrong population"] } } });
-    await db.paper.update({ where: { id: f.paperId }, data: { abstractText: "Actual source identifies a population outside eligibility" } });
-    const v = await assignedCase(f, outsider);
-    const payload = { expectedVersion: v.version, expectedCaseVersion: v.case!.version, decision: "EXCLUDED" as const, reason: "The study population fails the registered criterion", confirmed: true as const, clientKey: randomUUID() };
-    await expect(service.resolve(f.id, outsider, f.roundId, { ...payload, reason: "Short" })).rejects.toThrow();
-    await expect(service.resolve(f.id, outsider, f.roundId, { ...payload, sourceMaterial: "Stored abstract identifies population", exclusionReason: "Invented criterion" })).rejects.toMatchObject({ statusCode: 400 });
-    await service.resolve(f.id, outsider, f.roundId, { ...payload, sourceMaterial: "Stored abstract identifies population", exclusionReason: "Wrong population" });
-    expect(await db.screeningFinalDecision.findFirst({ where: { roundId: f.roundId } })).toMatchObject({ decision: "EXCLUDED", resolutionType: "ADJUDICATION", exclusionReason: "Wrong population" });
-    expect((await service.workspaceSummary(f.id, member)).pendingDiscussions).toHaveLength(0);
-    expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(2);
+  it("refuses an uncertain independent ballot without filling the slot or recording a review", async () => {
+    const f = await automatic();
+    await expect(submit(f, member, "UNSURE")).rejects.toMatchObject({ statusCode: 400 });
+    await submit(f, peer, "INCLUDE");
+    await expect(submit(f, member, "UNSURE")).rejects.toMatchObject({ statusCode: 400 });
+    expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(1);
+    const view = await service.detail(f.id, member, f.roundId);
+    expect(view).toMatchObject({ completed: 1, canReview: true, hiddenReviews: true, finalDecision: null });
   });
-  it("V8 reviewer departure permits direct assignment after deadline without forging approval", async () => {
+  // Stored snapshots of every earlier workflow follow the two-reviewer agreement rules, see docs/screening-two-reviewer-consensus.md.
+  it.each([undefined, 3, 4, 10, 13])("refuses every retired third-party decision command on a workflow %s snapshot", async workflowVersion => {
+    const f = await fixture({ v3: true, reviewers: [member, peer] });
+    const { workflowVersion: _, ...settings } = (await db.screeningRound.findUniqueOrThrow({ where: { id: f.roundId } })).settings as Record<string, unknown>;
+    await db.screeningRound.update({ where: { id: f.roundId }, data: { settings: { ...settings, ...(workflowVersion ? { workflowVersion } : {}), allowConservativeFullText: true } as never } });
+    await db.projectMember.create({ data: { projectId: f.id, userId: outsider } });
+    await submit(f, member, "INCLUDE"); await submit(f, peer, "EXCLUDE"); await discuss(f);
+    const ballots = await db.screeningReview.findMany({ where: { projectId: f.id }, orderBy: { id: "asc" } });
+    const view = await service.detail(f.id, member, f.roundId);
+    expect(view).toMatchObject({ canRequestAdjudication: false, canAdvanceConservatively: false, canFinalize: false, canReopenOwn: false, finalizerAssigned: false });
+    const base = () => ({ expectedVersion: view.version, reason: "Attempt to decide in place of the reviewers", confirmed: true as const, clientKey: randomUUID() });
+    for (const actor of [owner, member, outsider]) {
+      await expect(service.requestAdjudication(f.id, actor, f.roundId, { expectedVersion: view.version, clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 409 });
+      for (const decision of ["INCLUDED", "EXCLUDED", "NEEDS_MORE_INFO"] as const)
+        await expect(service.resolve(f.id, actor, f.roundId, { ...base(), decision })).rejects.toMatchObject({ statusCode: 409 });
+    }
+    await expect(service.finalizer(f.id, owner, f.roundId, { ...base(), finalizerId: outsider })).rejects.toMatchObject({ statusCode: 409 });
+    await expect(service.unblind(f.id, owner, f.roundId, base())).rejects.toMatchObject({ statusCode: 409 });
+    await expect(service.advanceConservatively(f.id, member, f.roundId, base())).rejects.toMatchObject({ statusCode: 409 });
+    for (const actor of [owner, member])
+      await expect(service.reopen(f.id, actor, f.roundId, { ...base(), assignmentId: view.myAssignmentId! })).rejects.toMatchObject({ statusCode: 409 });
+    expect(await service.detail(f.id, member, f.roundId)).toMatchObject({ status: "CONSENSUS_IN_PROGRESS", version: view.version, finalDecision: null });
+    expect(await db.screeningReview.findMany({ where: { projectId: f.id }, orderBy: { id: "asc" } })).toEqual(ballots);
+    expect(await db.screeningFinalDecision.count({ where: { roundId: f.roundId } })).toBe(0);
+    expect(await db.screeningAdjudicationCase.count({ where: { roundId: f.roundId } })).toBe(0);
+    expect(await db.screeningRound.count({ where: { projectId: f.id } })).toBe(1);
+  });
+  it("a departed reviewer keeps their ballot, nobody consents for them and only the owner can open a recovery round", async () => {
     const f = await automatic(4); await submit(f, member, "INCLUDE"); await submit(f, peer, "EXCLUDE"); await discuss(f);
     await projectService.leaveProject(f.id, member);
     expect((await service.workspaceSummary(f.id, peer)).pendingDiscussions).toEqual([expect.objectContaining({ roundId: f.roundId })]);
-    await expect(propose(f, peer)).rejects.toMatchObject({ statusCode: 409 });
-    const v = await assignedCase(f, outsider, peer, true);
-    await service.resolve(f.id, outsider, f.roundId, { expectedVersion: v.version, expectedCaseVersion: v.case!.version, decision: "INCLUDED", sourceMaterial: "Stored abstract and registered criteria", reason: "Independent assessment confirms the registered eligibility criteria", confirmed: true, clientKey: randomUUID() });
-    expect(await db.screeningAssignment.count({ where: { roundId: f.roundId } })).toBe(2);
-    expect(await db.screeningAdjudicationStatement.count({ where: { caseId: v.case!.id, reviewerId: member } })).toBe(0);
-    expect(await db.screeningFinalDecision.findFirst({ where: { roundId: f.roundId } })).toMatchObject({ resolutionType: "ADJUDICATION", resolverId: outsider });
-  });
-  it("V8 an unavailable reviewer can be escalated with a common deadline and no substitute consent", async () => {
-    const f = await automatic(4); await submit(f, member, "INCLUDE"); await submit(f, peer, "EXCLUDE");
-    await projectService.leaveProject(f.id, member);
-    await service.comment(f.id, peer, f.roundId, { comment: "The other reviewer left; independent assessment is needed", clientKey: randomUUID() });
-    const r = await service.detail(f.id, peer, f.roundId);
-    expect(r.discussionReady).toBe(false); expect(r.canRequestAdjudication).toBe(true);
-    await service.requestAdjudication(f.id, peer, f.roundId, { expectedVersion: r.version, clientKey: randomUUID() });
-    await expect(cases.view(f.id, outsider, f.roundId)).rejects.toMatchObject({ statusCode: 404 });
-    const v = await cases.view(f.id, peer, f.roundId);
-    expect(v.case?.status).toBe("COLLECTING"); expect(v.canResolve).toBe(false);
+    const view = await service.detail(f.id, peer, f.roundId);
+    await expect(service.proposeAgreement(f.id, peer, f.roundId, { expectedVersion: view.version, decision: "CLOSED_UNRESOLVED", reason: "The other reviewer has left the project", reviewIds: view.reviews.map(r => r.id), retrieveFullText: false, confirmed: true, clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 409 });
     expect(await db.screeningFinalDecision.count({ where: { roundId: f.roundId } })).toBe(0);
+    await expect(rescreen(f, peer)).rejects.toMatchObject({ statusCode: 403 });
+    const next = await rescreen(f);
+    expect(next.roundId).not.toBe(f.roundId);
+    expect(await db.screeningAssignment.count({ where: { roundId: f.roundId } })).toBe(2);
+    expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(2);
+    expect(await db.screeningFinalDecision.count({ where: { projectId: f.id } })).toBe(0);
   });
-  it("V8 mentor adjudication exposes the neutral packet and rejects every follow-up chat", async () => {
+  it("an accepted lecturer receives no packet, task, discussion or vote when reviewers disagree", async () => {
     const f = await automatic(); const mentor = await lecturer(f);
     await submit(f, member, "INCLUDE"); await submit(f, peer, "EXCLUDE"); await discuss(f);
+    const view = await service.detail(f.id, member, f.roundId);
     expect(await service.adjudicationTasks(f.id, mentor.id)).toEqual([]);
-    const v = await assignedCase(f, mentor.id);
-    expect(v.thread).toEqual([]); expect(v.packet.discussion).toHaveLength(2);
+    await expect(service.adjudication(f.id, mentor.id, f.roundId)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(service.detail(f.id, mentor.id, f.roundId)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(service.history(f.id, mentor.id, f.roundId)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(service.board(f.id, mentor.id, page)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(service.comment(f.id, mentor.id, f.roundId, { comment: "Please clarify the population criterion", clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 403 });
     await expect(service.comment(f.id, peer, f.roundId, { comment: "Please clarify the population criterion", shareWithAdjudicator: true, clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 403 });
-    await expect(service.comment(f.id, mentor.id, f.roundId, { comment: "An adjudicator follow-up", clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 403 });
-    await db.mentorAccess.update({ where: { id: mentor.access.id }, data: { revokedAt: new Date() } });
-    await expect(service.adjudicationTasks(f.id, mentor.id)).rejects.toMatchObject({ statusCode: 404 });
-    await expect(cases.view(f.id, mentor.id, f.roundId)).rejects.toMatchObject({ statusCode: 404 });
-  });
-  it("V8 preserves historical proposal events as read-only context and completes a mentor task", async () => {
-    const f = await automatic(); await submit(f, member, "INCLUDE"); await submit(f, peer, "EXCLUDE"); await discuss(f);
-    await db.screeningAudit.create({ data: { projectId: f.id, roundId: f.roundId, actorId: member, type: "AGREEMENT_PROPOSED", details: { decision: "INCLUDED", reason: "Historical proposal retained" } } });
-    const mentor = await lecturer(f), v = await assignedCase(f, mentor.id);
-    expect(v.packet.protocol).toMatchObject({ workflowVersion: 10, version: 1 });
-    expect(v.packet.consensusAttempts).toEqual(expect.arrayContaining([expect.objectContaining({ action: "AGREEMENT_PROPOSED", decision: "INCLUDED" })]));
-    expect(await service.adjudicationTasks(f.id, mentor.id)).toHaveLength(1);
-    await service.resolve(f.id, mentor.id, f.roundId, { decision: "INCLUDED", expectedVersion: v.version, expectedCaseVersion: v.case!.version, reason: "Independent inspection confirms the study meets the criteria", sourceMaterial: "Stored abstract and registered criteria", confirmed: true, clientKey: randomUUID() });
-    expect(await service.adjudicationTasks(f.id, mentor.id)).toEqual([]);
-    expect(await db.screeningAssignment.count({ where: { roundId: f.roundId } })).toBe(2);
+    await expect(service.resolve(f.id, mentor.id, f.roundId, { decision: "INCLUDED", expectedVersion: view.version, reason: "Attempt to decide as an external lecturer", confirmed: true, clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 409 });
+    expect(await db.projectMember.count({ where: { projectId: f.id, userId: mentor.id } })).toBe(0);
+    expect(await db.mentorResourceShare.count({ where: { projectId: f.id } })).toBe(0);
+    expect(await db.screeningFinalDecision.count({ where: { roundId: f.roundId } })).toBe(0);
   });
   it("V6 adds a paper and two non-proposers claim without Owner setup, with idempotent import", async () => {
     const f = await automatic();
@@ -286,44 +276,21 @@ describe.skipIf(!enabled).sequential("collaborative screening on isolated Postgr
   });
   it("V8 own ballot revision records agreement automatically after discussion", async () => {
     const f = await automatic(); await submit(f, member, "INCLUDE"); await submit(f, peer, "EXCLUDE"); await discuss(f);
-    await expect(propose(f)).rejects.toMatchObject({ statusCode: 409 });
-    const r = await service.detail(f.id, peer, f.roundId);
-    await service.reassess(f.id, peer, f.roundId, { expectedRevision: r.version, decision: "INCLUDE", reason: "Discussion clarified the source population", confirmed: true, clientKey: randomUUID() });
+    await reassess(f, peer, "INCLUDE");
     const final = await service.detail(f.id, member, f.roundId);
-    expect(final.finalDecision).toMatchObject({ source: "CONSENSUS", decision: "INCLUDED" });
+    expect(final.finalDecision).toMatchObject({ source: "CONSENSUS", decision: "INCLUDED", resolverId: null });
     expect(final.resolutionType).toBe("CONSENSUS_AFTER_DISCUSSION");
     expect(final.reviewHistory).toHaveLength(3);
     expect(await db.screeningFinalDecision.count({ where: { roundId: f.roundId } })).toBe(1);
   });
-  it("V8 disallows common-decision proposals and confirmations while preserving individual reviews", async () => {
+  it.each(["INCLUDED", "EXCLUDED", "NEEDS_MORE_INFO"] as const)("V8 disallows a common %s proposal and confirmations while preserving individual reviews", async decision => {
     const f = await automatic(); await submit(f, member, "INCLUDE"); await submit(f, peer, "EXCLUDE"); await discuss(f);
-    await expect(propose(f)).rejects.toMatchObject({ statusCode: 409 });
-    await expect(confirmAgreement(f, peer, randomUUID())).rejects.toMatchObject({ statusCode: 409 });
-    expect((await service.detail(f.id, member, f.roundId))).toMatchObject({ status: "NEEDS_RESOLUTION", agreement: null, canProposeAgreement: false, finalDecision: null });
+    const view = await service.detail(f.id, member, f.roundId);
+    await expect(service.proposeAgreement(f.id, member, f.roundId, { expectedVersion: view.version, decision, sourceMaterial: "Current stage abstract and eligibility criteria", reason: "Keep for full text to verify the disputed population", retrieveFullText: false, confirmed: true, clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(service.confirmAgreement(f.id, peer, f.roundId, { expectedVersion: view.version, proposalId: randomUUID(), confirmed: true, clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 409 });
+    expect((await service.detail(f.id, member, f.roundId))).toMatchObject({ status: "CONSENSUS_IN_PROGRESS", agreement: null, canProposeAgreement: false, finalDecision: null });
     expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(2);
     expect(await db.screeningAudit.count({ where: { roundId: f.roundId, type: "AGREEMENT_PROPOSED" } })).toBe(0);
-  });
-  it("V8 uncertainty cannot be finalized as an information request by an adjudicator", async () => {
-    const f = await automatic(4); await submit(f, member, "UNSURE"); await submit(f, peer, "INCLUDE"); await discuss(f);
-    const v = await assignedCase(f, outsider);
-    await expect(service.resolve(f.id, outsider, f.roundId, { expectedVersion: v.version, expectedCaseVersion: v.case!.version, decision: "NEEDS_MORE_INFO", sourceMaterial: "Abstract does not clarify population", reason: "Request full text and clarify the study population", confirmed: true, clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 400 });
-    expect(await service.detail(f.id, owner, f.roundId)).toMatchObject({ status: "ADJUDICATING", finalDecision: null, resolution: null });
-    expect(await service.adjudicationTasks(f.id, outsider)).toHaveLength(1);
-    expect(await db.screeningRound.count({ where: { projectId: f.id } })).toBe(1);
-  });
-  it("V8 requests without a discussion quota are idempotent and require a sealed assignment before a binary resolution", async () => {
-    const f = await automatic(4); await submit(f, member, "INCLUDE"); await submit(f, peer, "EXCLUDE");
-    const r = await service.detail(f.id, member, f.roundId);
-    expect(r.canRequestAdjudication).toBe(true);
-    expect(r.discussionReady).toBe(false);
-    const payload = { expectedVersion: r.version, confirmed: true as const, clientKey: randomUUID() };
-    const requested = await service.requestAdjudication(f.id, member, f.roundId, payload);
-    expect(await service.requestAdjudication(f.id, member, f.roundId, payload)).toEqual(requested);
-    await expect(appoint(f, owner, { acknowledgeProposer: true })).rejects.toMatchObject({ statusCode: 409 });
-    const v = await assignedCase(f, outsider);
-    await service.resolve(f.id, outsider, f.roundId, { expectedVersion: v.version, expectedCaseVersion: v.case!.version, decision: "INCLUDED", sourceMaterial: "Abstract and stage criteria", reason: "The study meets the registered population criteria", confirmed: true, clientKey: randomUUID() });
-    expect((await service.detail(f.id, member, f.roundId))).toMatchObject({ status: "INCLUDED", resolutionType: "ADJUDICATION", finalDecision: { decision: "INCLUDED" } });
-    expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(2);
   });
   it("V5 begin is a write action, preserves legacy data and never self-claims a third review", async () => {
     const p = await createProjectFixture({ data: { title: "Existing library", ownerId: owner, status: "ACTIVE" } });
@@ -347,37 +314,14 @@ describe.skipIf(!enabled).sequential("collaborative screening on isolated Postgr
   });
 
 
-  it("V8 adjudication cannot open a new full-text stage through an information decision", async () => {
-    const f = await automatic(2);
-    const saved = await db.screeningRound.findUniqueOrThrow({ where: { id: f.roundId } });
-    await db.screeningRound.update({ where: { id: saved.id }, data: { settings: { ...(saved.settings as object), stages: ["TITLE_ABSTRACT", "FULL_TEXT"], allowConservativeFullText: true } } });
-    await submit(f, owner, "INCLUDE"); await submit(f, member, "EXCLUDE");
-    for (const actor of [owner, member]) await service.comment(f.id, actor, f.roundId, { comment: "We need full text to determine the population", clientKey: randomUUID() });
-    const r = await service.detail(f.id, owner, f.roundId);
-    expect(r.canAdvanceConservatively).toBe(false);
-    await expect(service.advanceConservatively(f.id, owner, f.roundId, { expectedVersion: r.version, reason: "Read the full text to assess population", confirmed: true, clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 403 });
-    const v = await assignedCase(f, outsider, owner);
-    await expect(service.resolve(f.id, outsider, f.roundId, { expectedVersion: v.version, expectedCaseVersion: v.case!.version, decision: "NEEDS_MORE_INFO", retrieveFullText: true, sourceMaterial: "Abstract is insufficient for population assessment", reason: "Read full text to verify the disputed population", confirmed: true, clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 400 });
-    expect(await service.detail(f.id, owner, f.roundId)).toMatchObject({ active: true, status: "ADJUDICATING", finalDecision: null });
-    expect((await service.board(f.id, member, page)).items[0]!.round!).toMatchObject({ phase: "TITLE_ABSTRACT", assigned: 2, completed: 2 });
-    expect(await db.screeningRound.count({ where: { projectId: f.id } })).toBe(1);
-    expect(await db.screeningFinalDecision.count({ where: { roundId: f.roundId } })).toBe(0);
-  });
-  it("V8 rechecks the frozen authorized list at adjudication time", async () => {
-    const f = await automatic(4); await submit(f, member, "INCLUDE"); await submit(f, peer, "EXCLUDE"); await discuss(f);
-    const v = await assignedCase(f, outsider);
-    const row = await db.screeningRound.findUniqueOrThrow({ where: { id: f.roundId } });
-    await db.screeningRound.update({ where: { id: row.id }, data: { settings: { ...(row.settings as object), authorizedAdjudicatorIds: [member] } } });
-    await expect(service.resolve(f.id, outsider, row.id, { decision: "INCLUDED", expectedVersion: v.version, expectedCaseVersion: v.case!.version, reason: "The old UI tab still thinks this person can decide", sourceMaterial: "Actual source abstract", confirmed: true, clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 403 });
-  });
-  it("V5 preserves Evidence Matrix entries and reopens accepted evidence when the screened source changes", async () => {
+  it("V5 preserves Evidence Matrix entries, keeps them accepted during re-screening and returns them for review once the paper is excluded", async () => {
     const f = await automatic(); await submit(f, member, "INCLUDE"); await submit(f, peer, "INCLUDE");
-    const full = (await service.board(f.id, member, page)).items[0]!.round!;
     const content = { claim: "A human-recorded finding", quotation: "", locator: "Results section", context: "University students", methodology: "Qualitative", population: "Students", results: "Observed outcome", limitations: "Small sample", themes: [] };
     const item = await evidence.create(f.id, member, { ...content, paperId: f.paperId, origin: "HUMAN", clientKey: randomUUID() });
     const accepted = await evidence.review(f.id, member, item.id, { expectedVersion: item.version, state: "ACCEPTED", sourceConfirmed: true, rationale: "Verified against the actual full text" });
-    const round = await service.detail(f.id, member, full.id);
-    await service.reopen(f.id, owner, full.id, { assignmentId: round.myAssignmentId!, expectedVersion: round.version, reason: "Newly identified population limitations require another review", confirmed: true, clientKey: randomUUID() });
+    const next = await rescreen(f);
+    expect(await db.projectEvidenceItem.findUniqueOrThrow({ where: { id: item.id } })).toMatchObject({ reviewState: "ACCEPTED", version: accepted.version });
+    await submit(next, member, "EXCLUDE"); await submit(next, peer, "EXCLUDE");
     const kept = await db.projectEvidenceItem.findUniqueOrThrow({ where: { id: item.id } });
     expect(kept).toMatchObject({ claim: content.claim, reviewState: "PENDING", version: accepted.version + 1 });
     const listed = await evidence.list(f.id, member, { page: 1, pageSize: 20, q: "" });
@@ -403,113 +347,50 @@ describe.skipIf(!enabled).sequential("collaborative screening on isolated Postgr
   it("lets a reviewer revise only their own unpublished vote without compromising independence", async () => {
     const f = await fixture({ v4: true, reviewers: [member, peer] });
     await submit(f, member, "INCLUDE");
-    const view = await service.detail(f.id, member, f.roundId);
-    expect(view.canReopenOwn).toBe(true);
-    const input = { assignmentId: view.myAssignmentId!, expectedVersion: view.version, reason: "Correct my population assessment before publication", confirmed: true as const, clientKey: randomUUID() };
-    await expect(service.reopen(f.id, peer, f.roundId, input)).rejects.toMatchObject({ statusCode: 403 });
-    await service.reopen(f.id, member, f.roundId, input);
+    const view = await service.detail(f.id, member, f.roundId), own = view.assignments.find(a => a.id === view.myAssignmentId)!;
+    await expect(service.submit(f.id, peer, f.roundId, { assignmentId: own.id, expectedRevision: own.revision, decision: "EXCLUDE", exclusionReason: "Population outside criteria", comment: "Overwrite another reviewer", confirmed: true, clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 403 });
     await submit(f, member, "EXCLUDE");
+    expect((await service.detail(f.id, member, f.roundId)).myReview).toMatchObject({ decision: "EXCLUDE", revision: own.revision + 1 });
     expect((await service.detail(f.id, peer, f.roundId)).reviews).toHaveLength(0);
     await submit(f, peer, "EXCLUDE");
     expect((await service.detail(f.id, owner, f.roundId))).toMatchObject({ independenceCompromised: false, status: "EXCLUDED" });
     expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(3);
   });
-  it("closes ordinary reviewer intake after completion and after reopening", async () => {
+  it("closes ordinary reviewer intake during discussion and after agreement", async () => {
     const f = await conflict();
     const assign = () => service.assign(f.id, owner, { roundIds: [f.roundId], mode: "MANUAL" as const, reviewerIds: [owner, member, peer], dueAt: null, clientKey: randomUUID() });
     await expect(assign()).rejects.toMatchObject({ statusCode: 409 });
-    const row = await service.detail(f.id, member, f.roundId);
-    await service.reopen(f.id, member, f.roundId, { assignmentId: row.myAssignmentId!, expectedVersion: row.version, reason: "Recheck my opinion with more evidence", confirmed: true, clientKey: randomUUID() });
+    await reassess(f, member, "INCLUDE", { reason: "Recheck my opinion with more evidence" });
     await expect(assign()).rejects.toMatchObject({ statusCode: 409 });
-    expect((await service.detail(f.id, member, f.roundId)).hiddenReviews).toBe(true);
-    await expect(service.comment(f.id, member, f.roundId, { comment: "Still waiting for revised independent opinion", clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 409 });
-    await submit(f, member, "INCLUDE");
-    expect((await service.detail(f.id, member, f.roundId)).hiddenReviews).toBe(false);
+    await expect(service.claim(f.id, owner, f.roundId, { clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 409 });
+    await reassess(f, peer, "INCLUDE");
+    expect((await service.detail(f.id, owner, f.roundId)).status).toBe("INCLUDED");
+    await expect(assign()).rejects.toMatchObject({ statusCode: 409 });
     expect(await db.screeningAssignment.count({ where: { roundId: f.roundId } })).toBe(2);
-  });
-  it("records a separate group agreement only after each reviewer confirms, without rewriting dissent", async () => {
-    const f = await conflict(); const before = await db.screeningReview.findMany({ where: { projectId: f.id }, orderBy: { id: "asc" } });
-    await expect(propose(f, owner)).rejects.toMatchObject({ statusCode: 403 });
-    const proposal = await propose(f); expect(proposal.id).toBeDefined();
-    expect((await service.detail(f.id, member, f.roundId)).agreement?.confirmedByIds).toEqual([]);
-    await expect(confirmAgreement(f, owner, proposal.id!)).rejects.toMatchObject({ statusCode: 409 });
-    const first = { expectedVersion: proposal.version!, proposalId: proposal.id!, confirmed: true as const, clientKey: randomUUID() };
-    const result = await service.confirmAgreement(f.id, member, f.roundId, first);
-    expect(await service.confirmAgreement(f.id, member, f.roundId, first)).toEqual(result);
-    expect((await service.detail(f.id, peer, f.roundId)).finalDecision).toBeNull();
-    await expect(confirmAgreement(f, member, proposal.id!)).rejects.toMatchObject({ statusCode: 409 });
-    await confirmAgreement(f, peer, proposal.id!);
-    const final = await service.detail(f.id, owner, f.roundId);
-    expect(final.finalDecision).toMatchObject({ source: "CONSENSUS", decision: "INCLUDED", resolverId: null });
-    expect(final.agreement?.confirmedByIds.sort()).toEqual([member, peer].sort());
-    expect(await db.screeningReview.findMany({ where: { projectId: f.id }, orderBy: { id: "asc" } })).toEqual(before);
-    expect(await db.screeningFinalDecision.count({ where: { roundId: f.roundId } })).toBe(1);
-    expect((await service.analytics(f.id, owner)).agreements).toBe(0);
-    const audit = await db.screeningAudit.findFirstOrThrow({ where: { roundId: f.roundId, type: "AGREEMENT_CONFIRMED" } });
-    await expect(db.screeningAudit.update({ where: { id: audit.id }, data: { details: {} } })).rejects.toThrow();
-  });
-  it("supersedes proposals and invalidates confirmations when a review is revised", async () => {
-    const f = await conflict(), first = await propose(f); await confirmAgreement(f, member, first.id!);
-    const second = await propose(f, peer, "EXCLUDED");
-    await expect(confirmAgreement(f, peer, first.id!)).rejects.toMatchObject({ statusCode: 409 });
-    expect((await service.detail(f.id, member, f.roundId)).agreement?.confirmedByIds).toEqual([]);
-    await confirmAgreement(f, member, second.id!);
-    const row = await service.detail(f.id, member, f.roundId);
-    await service.reopen(f.id, member, f.roundId, { assignmentId: row.myAssignmentId!, expectedVersion: row.version, reason: "Review revision invalidates the old shared agreement", confirmed: true, clientKey: randomUUID() });
-    await expect(confirmAgreement(f, peer, second.id!)).rejects.toMatchObject({ statusCode: 409 });
-    await submit(f, member, "INCLUDE");
-    expect((await service.detail(f.id, peer, f.roundId)).agreement).toBeNull();
-    await expect(confirmAgreement(f, peer, second.id!)).rejects.toMatchObject({ statusCode: 409 });
-  });
-  it("serializes competing proposals and stale confirmations", async () => {
-    const f = await conflict(); const version = (await service.detail(f.id, member, f.roundId)).version;
-    const outcomes = await Promise.allSettled([member, peer].map(actor => service.proposeAgreement(f.id, actor, f.roundId, { expectedVersion: version, decision: "INCLUDED", reason: "Keep the study for full text eligibility verification", confirmed: true, clientKey: randomUUID() })));
-    expect(outcomes.filter(r => r.status === "fulfilled")).toHaveLength(1);
-    const view = await service.detail(f.id, member, f.roundId);
-    await confirmAgreement(f, member, view.agreement!.id);
-    await expect(confirmAgreement(f, peer, view.agreement!.id, { expectedVersion: view.version })).rejects.toMatchObject({ statusCode: 409 });
-    await confirmAgreement(f, peer, view.agreement!.id);
-    expect(await db.screeningFinalDecision.count({ where: { roundId: f.roundId } })).toBe(1);
   });
   it("rejects configuration of three ordinary reviewers even under CONSENSUS protocol", async () => {
     await expect(fixture({ v4: true, consensus: true, count: 3, reviewers: [owner, member, peer] })).rejects.toThrow();
   });
-  it("does not bypass uncertainty or allow new agreement writes after project completion", async () => {
-    const f = await fixture({ v4: true, reviewers: [member, peer] });
-    await submit(f, member, "UNSURE"); await submit(f, peer, "INCLUDE");
-    await expect(propose(f)).rejects.toMatchObject({ statusCode: 403 });
-    const other = await conflict(), p = await propose(other);
-    await db.project.update({ where: { id: other.id }, data: { status: "COMPLETED" } });
-    await expect(confirmAgreement(other, member, p.id!)).rejects.toMatchObject({ statusCode: 409 });
+  it("accepts no ballot revision or closure proposal after project completion", async () => {
+    const f = await conflict(), view = await service.detail(f.id, member, f.roundId);
+    await db.project.update({ where: { id: f.id }, data: { status: "COMPLETED" } });
+    await expect(reassess(f, member, "EXCLUDE")).rejects.toMatchObject({ statusCode: 409 });
+    await expect(service.proposeAgreement(f.id, member, f.roundId, { expectedVersion: view.version, decision: "CLOSED_UNRESOLVED", reason: "We interpret the population criterion differently", reviewIds: view.reviews.map(r => r.id), retrieveFullText: false, confirmed: true, clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 409 });
+    expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(2);
+    expect(await db.screeningFinalDecision.count({ where: { roundId: f.roundId } })).toBe(0);
   });
   it("advances an agreed title decision to full text without treating it as final extraction approval", async () => {
     const f = await fixture({ v4: true, reviewers: [member, peer] });
     const snapshot = await db.screeningRound.findUniqueOrThrow({ where: { id: f.roundId } });
     await db.screeningRound.update({ where: { id: f.roundId }, data: { settings: { ...(snapshot.settings as Record<string, unknown>), stages: ["TITLE_ABSTRACT", "FULL_TEXT"] } as never } });
     await submit(f, member, "INCLUDE"); await submit(f, peer, "EXCLUDE");
-    const p = await propose(f); await confirmAgreement(f, member, p.id!); await confirmAgreement(f, peer, p.id!);
+    await reassess(f, peer, "INCLUDE");
     const title = await service.detail(f.id, owner, f.roundId);
     expect(title).toMatchObject({ active: false, extractionReady: false, status: "INCLUDED" });
     const fullText = await db.screeningRound.findFirstOrThrow({ where: { projectId: f.id, paperId: f.paperId, active: true } });
     expect(fullText.phase).toBe("FULL_TEXT");
     expect((await service.detail(f.id, owner, fullText.id))).toMatchObject({ assigned: 2, completed: 0, extractionReady: false });
-    expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(2);
-  });
-  it("shares only owner-selected discussion from the same round with a scoped lecturer", async () => {
-    const f = await conflict(), other = await conflict(), mentor = await lecturer(f); await discuss(f); await discuss(other);
-    const proposal = await propose(f); await confirmAgreement(f, member, proposal.id!);
-    const comments = await db.screeningAudit.findMany({ where: { roundId: f.roundId, type: "DISCUSSION" } });
-    const foreign = await db.screeningAudit.findFirstOrThrow({ where: { roundId: other.roundId, type: "DISCUSSION" } });
-    await expect(appoint(f, mentor.id, { shareWithMentor: true, discussionIds: [foreign.id] })).rejects.toMatchObject({ statusCode: 400 });
-    await appoint(f, mentor.id, { shareWithMentor: true, discussionIds: [comments[0]!.id] });
-    expect((await service.detail(f.id, member, f.roundId)).agreement).toBeNull();
-    await expect(confirmAgreement(f, peer, proposal.id!)).rejects.toMatchObject({ statusCode: 409 });
-    const packet = (await service.adjudication(f.id, mentor.id, f.roundId)).packet;
-    expect(packet.discussion?.map(d => d.id)).toEqual([comments[0]!.id]);
-    expect(packet.discussion?.[0]?.comment).toBe((comments[0]!.details as { comment: string }).comment);
-    expect((await service.adjudication(f.id, mentor.id, f.roundId)).availableDiscussion).toBeUndefined();
-    expect(JSON.stringify(packet)).not.toContain(comments[1]!.id);
-    await expect(service.history(f.id, mentor.id, f.roundId)).rejects.toMatchObject({ statusCode: 404 });
+    expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(3);
   });
   it("V3 prioritizes non-proposers on automatic assignment and falls back for two-person teams", async () => {
     const f = await fixture({ v3: true });
@@ -539,98 +420,6 @@ describe.skipIf(!enabled).sequential("collaborative screening on isolated Postgr
     expect((await db.projectPaper.findUniqueOrThrow({ where: { projectId_paperId: { projectId: f.id, paperId: f.paperId } } })).screeningStatus).not.toBe("INCLUDED");
     await expect(submit({ ...f, roundId: next.id }, owner, "INCLUDE")).rejects.toMatchObject({ statusCode: 400 });
   });
-  it("V3 treats unsure as missing information and blocks adjudication", async () => {
-    const f = await fixture({ v3: true }); await submit(f, owner, "INCLUDE"); await submit(f, member, "UNSURE");
-    expect((await service.detail(f.id, owner, f.roundId)).status).toBe("NEEDS_MORE_INFO");
-    await expect(appoint(f, peer)).rejects.toMatchObject({ statusCode: 409 });
-    expect(await db.screeningFinalDecision.count({ where: { roundId: f.roundId } })).toBe(0);
-  });
-  it("V3 requires discussion and explicit independent adjudicator; proposer needs acknowledgement", async () => {
-    const f = await conflict();
-    expect((await service.detail(f.id, owner, f.roundId)).finalizer.id).toBe("");
-    await expect(finalize(f)).rejects.toMatchObject({ statusCode: 403 });
-    await expect(appoint(f, owner, { acknowledgeProposer: true })).rejects.toMatchObject({ statusCode: 409 });
-    await service.comment(f.id, member, f.roundId, { comment: "First reviewer asks about population", clientKey: randomUUID() });
-    await expect(appoint(f, owner, { acknowledgeProposer: true })).rejects.toMatchObject({ statusCode: 409 });
-    await discuss(f);
-    await expect(appoint(f, member)).rejects.toMatchObject({ statusCode: 400 });
-    await expect(appoint(f, owner)).rejects.toMatchObject({ statusCode: 400 });
-    await appoint(f, owner, { acknowledgeProposer: true });
-    expect((await service.detail(f.id, owner, f.roundId)).status).toBe("ADJUDICATING");
-    await finalize(f);
-    expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(2);
-  });
-  it("V3 lets reviewers reopen their own published vote and preserves revisions and previous finals", async () => {
-    const f = await conflict(); await discuss(f); await appoint(f, owner, { acknowledgeProposer: true }); await finalize(f);
-    const row = await service.detail(f.id, member, f.roundId);
-    const input = { expectedVersion: row.version, assignmentId: row.myAssignmentId!, reason: "Recheck the population after new methodological evidence", confirmed: true as const, clientKey: randomUUID() };
-    await expect(service.reopen(f.id, peer, f.roundId, input)).rejects.toMatchObject({ statusCode: 403 });
-    await expect(service.reopen(f.id, member, f.roundId, input)).rejects.toMatchObject({ statusCode: 403 });
-    await service.reopen(f.id, owner, f.roundId, input);
-    expect((await service.detail(f.id, member, f.roundId))).toMatchObject({ finalDecision: null, independenceCompromised: true, finalizerAssigned: false });
-    await submit(f, member, "EXCLUDE");
-    expect((await service.detail(f.id, owner, f.roundId)).finalDecision?.source).toBe("CONSENSUS");
-    expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(3);
-    expect(await db.screeningFinalDecision.count({ where: { roundId: f.roundId } })).toBe(2);
-  });
-  it("requires discussion from both ordinary reviewers before adjudication", async () => {
-    const f = await conflict();
-    await service.comment(f.id, member, f.roundId, { comment: "We believe it satisfies the eligibility criteria", clientKey: randomUUID() });
-    expect((await service.detail(f.id, owner, f.roundId)).discussionReady).toBe(false);
-    await service.comment(f.id, peer, f.roundId, { comment: "Our disagreement concerns the selected population", clientKey: randomUUID() });
-    expect((await service.detail(f.id, owner, f.roundId)).discussionReady).toBe(true);
-  });
-  it("V3 shares only approved packet with accepted lecturer, grants no team access, and serializes resolution", async () => {
-    const f = await conflict(), mentor = await lecturer(f); await discuss(f);
-    await expect(appoint(f, mentor.id)).rejects.toMatchObject({ statusCode: 400 });
-    await appoint(f, mentor.id, { shareWithMentor: true });
-    const view = await service.adjudication(f.id, mentor.id, f.roundId);
-    expect(view.canResolve).toBe(true); expect(view.packet.reviews).toHaveLength(2);
-    expect(JSON.stringify(view.packet)).not.toContain('"reviewerId"');
-    expect(Object.keys(view.packet).sort()).toEqual(["roundId", "paperId", "phase", "roundVersion", "paper", "inclusionCriteria", "exclusionCriteria", "researchQuestions", "reviews", "protocol", "consensusAttempts", "sourceUrl"].sort());
-    expect(await db.projectMember.count({ where: { projectId: f.id, userId: mentor.id } })).toBe(0);
-    await expect(service.detail(f.id, mentor.id, f.roundId)).rejects.toMatchObject({ statusCode: 404 });
-    await expect(service.board(f.id, mentor.id, page)).rejects.toMatchObject({ statusCode: 404 });
-    await expect(service.adjudication(f.id, outsider, f.roundId)).rejects.toMatchObject({ statusCode: 404 });
-    const app = express(); app.use(express.json()); app.use("/projects/:id/research/screening-v2", requireAuth, screeningRouter); app.use(errorHandler);
-    const server = createServer(app); server.listen(0, "127.0.0.1"); await once(server, "listening");
-    const sessionId = randomUUID(); await db.refreshToken.create({ data: { userId: mentor.id, familyId: sessionId, tokenHash: hashOpaqueToken(randomUUID()), expiresAt: new Date(Date.now() + 3600000) } });
-    const token = tokenService.signAccessToken({ sub: mentor.id, systemRole: "USER", sessionId }).token;
-    const endpoint = `http://127.0.0.1:${(server.address() as { port: number }).port}/projects/${f.id}/research/screening-v2/rounds/${f.roundId}`;
-    try {
-      expect((await fetch(`${endpoint}/adjudication`)).status).toBe(401);
-      const headers = { authorization: `Bearer ${token}` };
-      const response = await fetch(`${endpoint}/adjudication`, { headers });
-      expect(response.status).toBe(200); expect(response.headers.get("cache-control")).toContain("no-store");
-      expect((await response.json()).data.packet).toEqual(view.packet);
-      expect((await fetch(endpoint, { headers })).status).toBe(404);
-    } finally { server.close(); server.closeAllConnections(); }
-    const notification = await db.notification.findFirstOrThrow({ where: { userId: mentor.id, type: "SCREENING_ADJUDICATION_ASSIGNED" } });
-    expect(notification.emailPayload).toMatchObject({ screeningRoundId: f.roundId });
-    const input = { decision: "INCLUDED" as const, expectedVersion: view.version, reason: "Eligibility is supported by the population and methodology", confirmed: true as const, clientKey: randomUUID() };
-    await expect(service.resolve(f.id, mentor.id, f.roundId, { ...input, expectedVersion: view.version - 1 })).rejects.toMatchObject({ statusCode: 409 });
-    const outcomes = await Promise.allSettled([service.resolve(f.id, mentor.id, f.roundId, input), service.resolve(f.id, mentor.id, f.roundId, { ...input, decision: "EXCLUDED", clientKey: randomUUID() })]);
-    expect(outcomes.filter(r => r.status === "fulfilled")).toHaveLength(1);
-    expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(2);
-    expect((await service.adjudication(f.id, mentor.id, f.roundId)).canResolve).toBe(false);
-    const review = await service.detail(f.id, member, f.roundId);
-    await service.reopen(f.id, owner, f.roundId, { assignmentId: review.myAssignmentId!, expectedVersion: review.version, reason: "New evidence requires reviewer reconsideration", confirmed: true, clientKey: randomUUID() });
-    await expect(service.adjudication(f.id, mentor.id, f.roundId)).rejects.toMatchObject({ statusCode: 404 });
-    await submit(f, member, "INCLUDE"); await discuss(f); await appoint(f, mentor.id, { shareWithMentor: true });
-    expect((await service.adjudication(f.id, mentor.id, f.roundId)).finalDecision).toBeNull();
-  });
-  it.each(["share", "policy", "completed", "forged"])("V3 blocks lecturer writes after %s changes", async change => {
-    const f = await conflict(), mentor = await lecturer(f); await discuss(f); await appoint(f, mentor.id, { shareWithMentor: true });
-    const view = await service.adjudication(f.id, mentor.id, f.roundId);
-    if (change === "policy") await db.mentorAccess.update({ where: { id: mentor.access.id }, data: { revokedAt: new Date() } });
-    if (change === "share" || change === "forged") {
-      await db.mentorResourceShare.updateMany({ where: { accessId: mentor.access.id }, data: { revokedAt: new Date() } });
-      if (change === "forged") await db.mentorResourceShare.create({ data: { projectId: f.id, accessId: mentor.access.id, sharedById: owner, kind: "PAPER", resourceId: f.paperId, sectionKey: `screening:${f.roundId}`, title: "Forged packet", content: JSON.stringify(view.packet) } });
-    }
-    if (change === "completed") await db.project.update({ where: { id: f.id }, data: { status: "COMPLETED" } });
-    await expect(service.resolve(f.id, mentor.id, f.roundId, { decision: "INCLUDED", expectedVersion: view.version, reason: "Attempt after access or project status changed", confirmed: true, clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: change === "completed" ? 409 : 404 });
-    expect(await db.screeningFinalDecision.count({ where: { roundId: f.roundId } })).toBe(0);
-  });
   it("seals actual research question text and reading scope in immutable review versions", async () => {
     const f = await collaborative(), questionId = randomUUID();
     await db.researchPlan.upsert({ where: { projectId: f.id }, create: { projectId: f.id, questions: [{ id: questionId, text: "How does the intervention support learning?" }] }, update: { questions: [{ id: questionId, text: "How does the intervention support learning?" }] } });
@@ -648,7 +437,7 @@ describe.skipIf(!enabled).sequential("collaborative screening on isolated Postgr
   });
   it("allows a sole researcher to select background, reopen it and preserve extracted evidence", async () => {
     const p = await createProjectFixture({ data: { title: "Sole researcher", ownerId: owner, status: "ACTIVE" } });
-    await db.screeningSettings.create({ data: { projectId: p.id, reviewMode: "COLLABORATIVE", requiredReviewers: 1, blindReview: false } });
+    await db.screeningSettings.create({ data: { projectId: p.id, reviewMode: "COLLABORATIVE", requiredReviewers: 1, blindReview: false, resolutionPolicy: "ADJUDICATION" } });
     const imported = await sources.import(p.id, owner, { title: "A useful background method", publicationYear: 2025, authors: ["A Researcher"], reference: "", clientKey: randomUUID() });
     const f = { id: p.id, paperId: imported.paperId };
     const a = await assess(f, owner, "INCLUDE");
@@ -672,31 +461,32 @@ describe.skipIf(!enabled).sequential("collaborative screening on isolated Postgr
     expect((await service.rounds(f.id, owner, f.paperId)).legacy).toBeNull();
   });
   it("enforces configured title/full-text stages before official analysis and verifies full-text review context", async () => {
-    const f = await fixture();
+    const f = await fixture(); await submit(f, owner, "INCLUDE"); await submit(f, member, "INCLUDE");
     // Use an explicit DTO: API-only read metadata is never submitted as configuration.
     const config = await service.config(f.id, owner);
-    await service.configure(f.id, owner, { reviewMode: "INDEPENDENT", blindReview: true, resolutionPolicy: "ADJUDICATION", expectedVersion: config.settings.version, requiredReviewers: 2, consensusPolicy: "UNANIMOUS", aiAssisted: false, inclusionCriteria: [], exclusionCriteria: [], researchQuestions: [], stages: ["TITLE_ABSTRACT", "FULL_TEXT"], clientKey: randomUUID() });
+    await service.configure(f.id, owner, { screeningMode: "TWO_STAGE", reviewMode: "INDEPENDENT", expectedVersion: config.settings.version, requiredReviewers: 2, consensusPolicy: "UNANIMOUS", aiAssisted: false, inclusionCriteria: [], exclusionCriteria: [], researchQuestions: [], stages: ["TITLE_ABSTRACT", "FULL_TEXT"], clientKey: randomUUID() });
     const second = await sources.import(f.id, member, { title: "Protocol source", authors: [], reference: "", clientKey: randomUUID() });
+    // Imported references start as drafts; analysis sets only accept papers that are active in the catalogue.
+    await db.paper.update({ where: { id: second.paperId }, data: { dataStatus: "active" } });
     await expect(service.start(f.id, owner, { paperIds: [second.paperId], phase: "FULL_TEXT", confirmRescreen: false, clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 409 });
     const next = { id: f.id, paperId: second.paperId, roundId: (await service.board(f.id, owner, page)).items.find(p => p.paperId === second.paperId)!.round!.id };
-    await historicRound(next.roundId);
     await service.assign(f.id, owner, { roundIds: [next.roundId], mode: "MANUAL", reviewerIds: [owner, member], dueAt: null, clientKey: randomUUID() });
-    await submit(next, owner, "INCLUDE");
-    await expect(finalize(next)).rejects.toMatchObject({ statusCode: 409 });
-    await submit(next, member, "INCLUDE"); await finalize(next);
+    await submit(next, owner, "INCLUDE"); await submit(next, member, "INCLUDE");
     expect((await service.detail(next.id, owner, next.roundId)).extractionReady).toBe(false);
-    expect((await db.projectPaper.findUniqueOrThrow({ where: { projectId_paperId: { projectId: f.id, paperId: next.paperId } } })).screeningStatus).toBe("MAYBE");
+    expect((await db.projectPaper.findUniqueOrThrow({ where: { projectId_paperId: { projectId: f.id, paperId: next.paperId } } })).screeningStatus).not.toBe("INCLUDED");
     await expect(sets.create(f.id, owner, { mode: "OFFICIAL", paperIds: [f.paperId, next.paperId], topic: "Review methods", clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 409 });
-    const full = await service.start(f.id, owner, { paperIds: [next.paperId], phase: "FULL_TEXT", confirmRescreen: true, clientKey: randomUUID() });
-    next.roundId = full.roundIds![0]!;
-    await historicRound(next.roundId);
+    const pdf = await PDFDocument.create(); pdf.addPage();
+    await sources.upload(f.id, owner, next.paperId, Buffer.from(await pdf.save()));
+    const waiting = await service.detail(f.id, owner, next.roundId);
+    expect(waiting.status).toBe("WAITING_FULLTEXT");
+    next.roundId = (await service.resumeFullText(f.id, owner, next.roundId, { expectedVersion: waiting.version, reason: "Full text source attached and checked", confirmed: true, clientKey: randomUUID() })).roundId!;
     await service.assign(f.id, owner, { roundIds: [next.roundId], mode: "MANUAL", reviewerIds: [owner, member], dueAt: null, clientKey: randomUUID() });
     await expect(submit(next, owner, "INCLUDE", { scope: "TITLE_ABSTRACT" })).rejects.toMatchObject({ statusCode: 400 });
     await expect(submit(next, owner, "INCLUDE")).rejects.toMatchObject({ statusCode: 400 });
     await submit(next, owner, "INCLUDE", { scope: "FULL_TEXT", fullTextReference: "Licensed PDF read through institutional access" });
     await submit(next, member, "INCLUDE", { scope: "FULL_TEXT", fullTextReference: "Institutional full text, methods and results sections" });
-    await finalize(next);
     expect((await service.detail(next.id, owner, next.roundId)).extractionReady).toBe(true);
+    expect((await sets.create(f.id, owner, { mode: "OFFICIAL", paperIds: [f.paperId, next.paperId], topic: "Review methods", clientKey: randomUUID() })).id).toBeDefined();
   });
   it("searches stored authors/keywords and pages discussion separately from assessment history", async () => {
     const f = await collaborative();
@@ -713,11 +503,11 @@ describe.skipIf(!enabled).sequential("collaborative screening on isolated Postgr
   });
   it("notifies only the other reviewer of new clarification messages, idempotently and with a scoped read receipt", async () => {
     const f = await fixture({ v4: true, reviewers: [member, peer] });
-    await submit(f, member, "UNSURE");
+    await submit(f, member, "INCLUDE");
     const input = { comment: "Please verify the original source before deciding", clientKey: randomUUID() };
     await expect(service.comment(f.id, member, f.roundId, input)).rejects.toMatchObject({ statusCode: 409 });
     expect(await db.notification.count({ where: { targetUuid: f.id, type: "SCREENING_DISCUSSION_MESSAGE" } })).toBe(0);
-    await submit(f, peer, "UNSURE");
+    await submit(f, peer, "EXCLUDE");
     await Promise.all([service.comment(f.id, member, f.roundId, input), service.comment(f.id, member, f.roundId, input)]);
     const notices = await db.notification.findMany({ where: { targetUuid: f.id, type: "SCREENING_DISCUSSION_MESSAGE" } });
     expect(notices).toHaveLength(1); expect(notices[0]!.userId).toBe(peer); expect(notices[0]!.isRead).toBe(false);
@@ -854,55 +644,39 @@ describe.skipIf(!enabled).sequential("collaborative screening on isolated Postgr
     await expect(withWorkspace(f.id, owner, {}, c => validateAnalysisSet(c, snapshot.id, f.paperIds))).rejects.toMatchObject({ statusCode: 409 });
     expect((await sets.get(f.id, owner, snapshot.id)).sources[0]?.finalDecisionId).toBe(snapshot.sources[0]?.finalDecisionId);
   });
-  it("supports a two-person Simple Review with a delegated finalizer and separate progress", async () => {
+  it("supports a two-person Simple Review that concludes on its single reviewer's ballot", async () => {
     const f = await fixture({ simple: true });
     expect(await db.projectMember.count({ where: { projectId: f.id } })).toBe(2);
     expect((await service.board(f.id, owner, page)).progress).toEqual({ total: 1, reviewed: 0, finalized: 0, legacy: 0 });
-    await expect(finalize(f)).rejects.toMatchObject({ statusCode: 409 });
-    await submit(f, member, "INCLUDE");
-    expect((await service.board(f.id, owner, page)).progress).toEqual({ total: 1, reviewed: 1, finalized: 0, legacy: 0 });
-    const ready = await service.detail(f.id, owner, f.roundId);
-    await service.finalizer(f.id, owner, f.roundId, { expectedVersion: ready.version, finalizerId: member, reason: "Delegate to the domain specialist on our team", confirmed: true, clientKey: randomUUID() });
     await expect(finalize(f)).rejects.toMatchObject({ statusCode: 403 });
-    await finalize(f, "INCLUDED", member);
-    expect((await service.detail(f.id, member, f.roundId)).finalDecision?.resolverId).toBe(member);
+    await submit(f, member, "INCLUDE");
+    const final = await service.detail(f.id, member, f.roundId);
+    expect(final).toMatchObject({ status: "INCLUDED", extractionReady: true, finalDecision: { decision: "INCLUDED", source: "MANUAL", resolverId: member } });
     expect((await service.board(f.id, owner, page)).progress).toEqual({ total: 1, reviewed: 1, finalized: 1, legacy: 0 });
+    await expect(service.finalizer(f.id, owner, f.roundId, { expectedVersion: final.version, finalizerId: owner, reason: "Take over a decision that is already recorded", confirmed: true, clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 409 });
+    for (const actor of [owner, member]) await expect(finalize(f, "EXCLUDED", actor)).rejects.toMatchObject({ statusCode: 403 });
+    expect(await db.screeningFinalDecision.count({ where: { roundId: f.roundId } })).toBe(1);
     const metrics = await service.analytics(f.id, owner);
     expect(metrics.resolved).toBe(0); expect(metrics.reviewedPapers).toBe(1); expect(metrics.finalizedPapers).toBe(1); expect(metrics.kappa.value).toBeNull();
   });
-  it("requires real reviewer agreement under consensus policy and rejects uncertain finalization", async () => {
+  it("requires real reviewer agreement under consensus policy and never concludes from an uncertain single review", async () => {
     const f = await fixture({ consensus: true }); await submit(f, owner, "INCLUDE"); await submit(f, member, "EXCLUDE");
-    await expect(finalize(f)).rejects.toMatchObject({ statusCode: 409 });
-    const conflict = await service.detail(f.id, owner, f.roundId);
-    await service.comment(f.id, member, f.roundId, { comment: "Discuss the eligibility evidence together", clientKey: randomUUID() });
-    await service.reopen(f.id, owner, f.roundId, { assignmentId: conflict.assignments.find(a => a.reviewerId === member)!.id, expectedVersion: conflict.version, reason: "Reviewer agreed to reassess after discussing evidence", confirmed: true, clientKey: randomUUID() });
-    await submit(f, member, "INCLUDE"); await finalize(f);
-    expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(3);
+    expect((await service.detail(f.id, owner, f.roundId)).finalDecision).toBeNull();
+    await reassess(f, member, "EXCLUDE");
+    expect((await service.detail(f.id, owner, f.roundId)).finalDecision).toBeNull();
+    await reassess(f, member, "INCLUDE");
+    expect((await service.detail(f.id, owner, f.roundId)).finalDecision).toMatchObject({ source: "CONSENSUS", decision: "INCLUDED", resolverId: null });
+    expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(4);
     const unsure = await fixture({ simple: true }); await submit(unsure, member, "UNSURE");
-    await expect(finalize(unsure)).rejects.toMatchObject({ statusCode: 409 });
-  });
-  it("serializes concurrent explicit finalizations after unanimous reviews", async () => {
-    const f = await fixture(); await submit(f, owner, "INCLUDE"); await submit(f, member, "INCLUDE");
-    const view = await service.detail(f.id, owner, f.roundId);
-    expect(view.finalDecision).toBeNull();
-    const input = { expectedVersion: view.version, decision: "INCLUDED" as const, reason: "Both reviewers satisfy the registered criteria", confirmed: true as const, clientKey: randomUUID() };
-    const secondInput = { ...input, clientKey: randomUUID() };
-    const results = await Promise.allSettled([service.resolve(f.id, owner, f.roundId, input), service.resolve(f.id, owner, f.roundId, secondInput)]);
-    expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
-    await service.resolve(f.id, owner, f.roundId, results[0]!.status === "fulfilled" ? input : secondInput);
-    expect(await db.screeningFinalDecision.count({ where: { roundId: f.roundId } })).toBe(1);
-    const final = await service.detail(f.id, owner, f.roundId);
-    await service.reopen(f.id, owner, f.roundId, { expectedVersion: final.version, assignmentId: final.assignments.find(a => a.reviewerId === member)!.id, reason: "New full text evidence requires reassessment", confirmed: true, clientKey: randomUUID() });
-    await submit(f, member, "EXCLUDE"); await finalize(f, "EXCLUDED");
-    const decisions = await db.screeningFinalDecision.findMany({ where: { roundId: f.roundId }, orderBy: { roundVersion: "asc" } });
-    expect(decisions.map(d => d.decision)).toEqual(["INCLUDED", "EXCLUDED"]);
-    expect(decisions[1]!.roundVersion).toBeGreaterThan(decisions[0]!.roundVersion);
+    await expect(finalize(unsure)).rejects.toMatchObject({ statusCode: 403 });
+    expect(await db.screeningFinalDecision.count({ where: { projectId: unsure.id } })).toBe(0);
   });
   it("keeps the same paper isolated across projects and prevents DOI duplicates", async () => {
     const f = await fixture({ simple: true }), other = await fixture({ simple: true });
     const paper = await db.paper.findUniqueOrThrow({ where: { id: f.paperId } });
     await projectService.addPaperToProject(other.id, f.paperId, member, "Addresses our first research question");
-    await submit(f, member, "INCLUDE"); await finalize(f);
+    await submit(f, member, "INCLUDE");
+    expect((await db.projectPaper.findUniqueOrThrow({ where: { projectId_paperId: { projectId: f.id, paperId: f.paperId } } })).screeningStatus).toBe("INCLUDED");
     expect((await db.projectPaper.findUniqueOrThrow({ where: { projectId_paperId: { projectId: other.id, paperId: f.paperId } } })).screeningStatus).toBe("UNDECIDED");
     expect((await db.paper.findUniqueOrThrow({ where: { id: f.paperId } })).title).toBe(paper.title);
     const view = await service.board(other.id, member, { ...page, proposerId: member, status: "NOT_REVIEWED" });
@@ -913,15 +687,17 @@ describe.skipIf(!enabled).sequential("collaborative screening on isolated Postgr
     const duplicate = await db.paper.create({ data: { title: "Different provider copy", publicationYear: 2025, primaryProvider: "user", dataStatus: "active", doi: `https://doi.org/${doi.toUpperCase()}` } });
     await expect(projectService.addPaperToProject(f.id, duplicate.id, member)).rejects.toMatchObject({ statusCode: 409 });
   });
-  it("honors configured non-blind review without leaking blind rounds through filters", async () => {
-    const open = await fixture({ unblinded: true }); await submit(open, member, "EXCLUDE");
-    expect((await service.detail(open.id, owner, open.roundId)).reviews).toHaveLength(1);
-    const blind = await fixture(); await submit(blind, member, "EXCLUDE");
-    const board = await service.board(blind.id, owner, { ...page, reviewerId: member, status: "IN_REVIEW" });
-    expect(board.items).toHaveLength(1); expect(board.items[0]!.round!.reviews).toEqual([]);
-    expect(JSON.stringify(await service.rounds(blind.id, owner, blind.paperId))).not.toContain("Population outside criteria");
-    const assigned = await service.detail(blind.id, owner, blind.roundId);
-    await expect(service.submit(blind.id, peer, blind.roundId, { assignmentId: assigned.myAssignmentId!, expectedRevision: 1, decision: "INCLUDE", exclusionReason: "", comment: "Overwrite another reviewer", confirmed: true, clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 403 });
+  it("keeps independent rounds blind even when non-blind review is requested, without leaking through filters", async () => {
+    for (const unblinded of [true, false]) {
+      const blind = await fixture({ unblinded }); await submit(blind, member, "EXCLUDE");
+      expect((await service.config(blind.id, owner)).settings.blindReview).toBe(true);
+      expect((await service.detail(blind.id, owner, blind.roundId)).reviews).toEqual([]);
+      const board = await service.board(blind.id, owner, { ...page, reviewerId: member, status: "IN_REVIEW" });
+      expect(board.items).toHaveLength(1); expect(board.items[0]!.round!.reviews).toEqual([]);
+      expect(JSON.stringify(await service.rounds(blind.id, owner, blind.paperId))).not.toContain("Population outside criteria");
+      const assigned = await service.detail(blind.id, owner, blind.roundId);
+      await expect(service.submit(blind.id, peer, blind.roundId, { assignmentId: assigned.myAssignmentId!, expectedRevision: 1, decision: "INCLUDE", exclusionReason: "", comment: "Overwrite another reviewer", confirmed: true, clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 403 });
+    }
   });
   it("returns the saved proposal timestamp, rejects stale edits, and replays retries exactly", async () => {
     const f = await fixture();
@@ -934,7 +710,7 @@ describe.skipIf(!enabled).sequential("collaborative screening on isolated Postgr
     await service.proposal(f.id, owner, f.paperId, { reason: "Updated after reading the complete study", expectedUpdatedAt: saved.updatedAt!, clientKey: randomUUID() });
     expect(await db.screeningAudit.count({ where: { projectId: f.id, type: "PROPOSAL_REASON_UPDATED" } })).toBe(2);
   });
-  it("locks proposal edits after the first submitted ballot, including reopened and historical rounds", async () => {
+  it("locks proposal edits after the first submitted ballot, including revised and later rounds", async () => {
     const f = await fixture();
     const before = (await service.board(f.id, owner, page)).items[0]!;
     expect(before.canEditProposal).toBe(true); // assignments without ballots do not lock it
@@ -944,12 +720,12 @@ describe.skipIf(!enabled).sequential("collaborative screening on isolated Postgr
     expect(locked.round!.reviews).toEqual([]); // capability must not reveal a blind ballot
     const edit = () => service.proposal(f.id, owner, f.paperId, { reason: "Attempted change after review", expectedUpdatedAt: locked.updatedAt, clientKey: randomUUID() });
     await expect(edit()).rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining("đã khóa") });
-    const round = await service.detail(f.id, owner, f.roundId);
-    await service.reopen(f.id, owner, f.roundId, { assignmentId: round.assignments.find(a => a.reviewerId === member)!.id, expectedVersion: round.version, reason: "Recheck the registered eligibility criteria", confirmed: true, clientKey: randomUUID() });
+    await submit(f, member, "INCLUDE");
     expect((await service.board(f.id, owner, page)).items[0]!.canEditProposal).toBe(false);
     await expect(edit()).rejects.toMatchObject({ statusCode: 409 });
-    await submit(f, owner, "INCLUDE"); await submit(f, member, "INCLUDE"); await finalize(f);
-    await service.start(f.id, owner, { paperIds: [f.paperId], phase: "TITLE_ABSTRACT", confirmRescreen: true, clientKey: randomUUID() });
+    await submit(f, owner, "INCLUDE");
+    const next = await rescreen(f);
+    expect(await db.screeningAssignment.count({ where: { roundId: next.roundId, submittedAt: { not: null } } })).toBe(0);
     expect((await service.board(f.id, owner, page)).items[0]!.canEditProposal).toBe(false);
     await expect(edit()).rejects.toMatchObject({ statusCode: 409 });
     expect((await db.projectPaper.findUniqueOrThrow({ where: { projectId_paperId: { projectId: f.id, paperId: f.paperId } } })).proposalReason).toBe(before.proposalReason);
@@ -978,21 +754,6 @@ describe.skipIf(!enabled).sequential("collaborative screening on isolated Postgr
     await projectService.addPaperToProject(other.id, f.paperId, owner, "A separate project-specific reason");
     expect((await service.board(other.id, owner, page)).items[0]!.canEditProposal).toBe(true);
   });
-  it("serializes finalizer reassignment against an in-flight final decision", async () => {
-    const f = await fixture({ simple: true }); await submit(f, member, "INCLUDE");
-    const ready = await service.detail(f.id, owner, f.roundId);
-    const results = await Promise.allSettled([
-      service.resolve(f.id, owner, f.roundId, { expectedVersion: ready.version, decision: "INCLUDED", reason: "Confirming the registered eligibility criteria", confirmed: true, clientKey: randomUUID() }),
-      service.finalizer(f.id, owner, f.roundId, { expectedVersion: ready.version, finalizerId: member, reason: "Assign responsibility to the specialist reviewer", confirmed: true, clientKey: randomUUID() }),
-    ]);
-    expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
-    const current = await service.detail(f.id, owner, f.roundId);
-    if (current.finalizer.id === member) {
-      await expect(finalize(f)).rejects.toMatchObject({ statusCode: 403 });
-      await finalize(f, "INCLUDED", member);
-    }
-    expect(await db.screeningFinalDecision.count({ where: { roundId: f.roundId } })).toBe(1);
-  });
   it("keeps choices, comments and derived metrics hidden even from the owner", async () => {
     const f = await fixture(); await submit(f, member, "EXCLUDE");
     const view = await service.detail(f.id, owner, f.roundId);
@@ -1002,42 +763,44 @@ describe.skipIf(!enabled).sequential("collaborative screening on isolated Postgr
     const metrics = await service.analytics(f.id, owner); expect(metrics.fullyReviewed).toBe(0); expect(metrics.exclusionReasons).toEqual([]); expect(metrics.kappa.value).toBeNull();
     await expect(ai.get(f.id, owner, f.roundId)).rejects.toMatchObject({ statusCode: 403 });
     await submit(f, owner, "EXCLUDE");
-    const complete = await service.detail(f.id, member, f.roundId); expect(complete.status).toBe("AWAITING_FINALIZATION"); expect(complete.reviews).toHaveLength(2); expect(complete.finalDecision).toBeNull();
-    await finalize(f, "EXCLUDED");
+    const complete = await service.detail(f.id, member, f.roundId); expect(complete.status).toBe("EXCLUDED"); expect(complete.reviews).toHaveLength(2);
+    expect(complete.finalDecision).toMatchObject({ decision: "EXCLUDED", source: "CONSENSUS", resolverId: null });
     expect((await db.projectPaper.findUniqueOrThrow({ where: { projectId_paperId: { projectId: f.id, paperId: f.paperId } } })).screeningStatus).toBe("EXCLUDED");
   });
   it("serializes simultaneous submissions and retries without duplicate reviews/finals", async () => {
     const f = await fixture(), key = randomUUID();
     await Promise.all([submit(f, owner, "INCLUDE", { clientKey: key }), submit(f, member, "INCLUDE")]);
     await submit(f, owner, "INCLUDE", { clientKey: key });
-    expect((await service.detail(f.id, owner, f.roundId)).status).toBe("AWAITING_FINALIZATION");
-    await finalize(f);
+    expect((await service.detail(f.id, owner, f.roundId)).status).toBe("INCLUDED");
     expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(2); expect(await db.screeningFinalDecision.count({ where: { projectId: f.id } })).toBe(1);
     await expect(submit(f, owner, "EXCLUDE", { clientKey: key })).rejects.toMatchObject({ statusCode: 409 });
     await expect(submit(f, owner, "INCLUDE")).rejects.toMatchObject({ statusCode: 409 });
   });
-  it("authorizes a single concurrent resolution and preserves original reviews", async () => {
+  it("records one agreement when both reviewers update at once and preserves original reviews", async () => {
     const f = await fixture(); await submit(f, owner, "INCLUDE"); await submit(f, member, "EXCLUDE");
-    const conflict = await service.detail(f.id, owner, f.roundId); expect(conflict.status).toBe("NEEDS_RESOLUTION");
-    const input = { expectedVersion: conflict.version, decision: "EXCLUDED" as const, reason: "The population fails the registered inclusion criteria", confirmed: true as const, clientKey: randomUUID() };
-    await expect(service.resolve(f.id, member, f.roundId, input)).rejects.toMatchObject({ statusCode: 403 });
-    const results = await Promise.allSettled([service.resolve(f.id, owner, f.roundId, input), service.resolve(f.id, owner, f.roundId, { ...input, clientKey: randomUUID() })]);
+    const conflict = await service.detail(f.id, owner, f.roundId); expect(conflict.status).toBe("CONSENSUS_REQUIRED");
+    const results = await Promise.allSettled([reassess(f, member, "INCLUDE"), reassess(f, member, "INCLUDE")]);
     expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
-    expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(2);
+    expect(await db.screeningFinalDecision.count({ where: { roundId: f.roundId } })).toBe(1);
+    expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(3);
     await expect(db.screeningReview.updateMany({ where: { projectId: f.id }, data: { comment: "Overwrite" } })).rejects.toThrow();
-    expect((await service.detail(f.id, owner, f.roundId)).finalDecision?.reason).toBe(input.reason);
-    expect((await service.analytics(f.id, owner)).resolved).toBe(1);
+    expect((await service.detail(f.id, owner, f.roundId)).finalDecision).toMatchObject({ source: "CONSENSUS", decision: "INCLUDED", resolverId: null });
   });
-  it("reopens by appending a new revision, never reblinds, and retains old revision content", async () => {
-    const f = await fixture(); await submit(f, owner, "INCLUDE"); await submit(f, member, "INCLUDE");
-    await finalize(f);
-    const view = await service.detail(f.id, owner, f.roundId), assignment = view.assignments.find(a => a.reviewerId === member)!;
-    await service.reopen(f.id, owner, f.roundId, { assignmentId: assignment.id, expectedVersion: view.version, reason: "Correct the population after reading full text", confirmed: true, clientKey: randomUUID() });
-    const open = await service.detail(f.id, member, f.roundId); expect(open.hiddenReviews).toBe(false); expect(open.independenceCompromised).toBe(true); expect(open.finalDecision).toBeNull();
-    await submit(f, member, "EXCLUDE");
-    expect(await db.screeningReview.count({ where: { assignmentId: assignment.id } })).toBe(2);
-    const history = await service.history(f.id, owner, f.roundId); expect(history.items.filter(i => i.type === "REVIEW_SUBMITTED" && i.details?.review)).toHaveLength(3);
-    const metrics = await service.analytics(f.id, owner); expect(metrics.excludedFromAgreement).toBe(1); expect(metrics.fullyReviewed).toBe(0);
+  it("re-screens through a new blind round and keeps the finished round, its ballots and its agreement metrics", async () => {
+    const f = await fixture({ reviewers: [member, peer] }); await submit(f, member, "INCLUDE"); await submit(f, peer, "INCLUDE");
+    const before = await service.detail(f.id, owner, f.roundId), metrics = await service.analytics(f.id, owner);
+    expect(metrics.fullyReviewed).toBe(1); expect(metrics.excludedFromAgreement).toBe(0);
+    await expect(reassess(f, member, "EXCLUDE")).rejects.toMatchObject({ statusCode: 409 });
+    const next = await rescreen(f);
+    await submit(next, member, "EXCLUDE");
+    const open = await service.detail(f.id, owner, next.roundId);
+    expect(open).toMatchObject({ hiddenReviews: true, reviews: [], finalDecision: null, independenceCompromised: false });
+    await submit(next, peer, "EXCLUDE");
+    const old = await service.detail(f.id, owner, f.roundId);
+    expect(old).toMatchObject({ active: false, status: "INCLUDED" });
+    expect(old.finalDecision).toEqual(before.finalDecision); expect(old.reviews).toEqual(before.reviews);
+    const history = await service.history(f.id, owner, f.roundId); expect(history.items.filter(i => i.type === "REVIEW_SUBMITTED" && i.details?.review)).toHaveLength(2);
+    expect((await db.screeningFinalDecision.findMany({ where: { projectId: f.id }, orderBy: { createdAt: "asc" } })).map(d => d.decision)).toEqual(["INCLUDED", "EXCLUDED"]);
   });
   it("does not allow an owner to bypass an unfinished blind protocol", async () => {
     const f = await fixture(); await submit(f, member, "INCLUDE"); const view = await service.detail(f.id, owner, f.roundId);
@@ -1051,7 +814,7 @@ describe.skipIf(!enabled).sequential("collaborative screening on isolated Postgr
     await projectService.leaveProject(f.id, peer); expect((await service.detail(f.id, owner, f.roundId)).assigned).toBe(1);
     await expect(submit(f, peer, "INCLUDE")).rejects.toMatchObject({ statusCode: 404 });
     await service.assign(f.id, owner, { roundIds: [f.roundId], mode: "AUTO", reviewerIds: [], dueAt: null, clientKey: randomUUID() });
-    await submit(f, owner, "INCLUDE"); await finalize(f); await projectService.leaveProject(f.id, member);
+    await submit(f, owner, "INCLUDE"); await projectService.leaveProject(f.id, member);
     expect((await service.detail(f.id, owner, f.roundId)).status).toBe("INCLUDED"); expect((await service.detail(f.id, owner, f.roundId)).reviews).toHaveLength(2);
     expect((await service.board(f.id, owner, page)).filters.reviewers.some(p => p.id === member)).toBe(true);
   });
@@ -1060,8 +823,7 @@ describe.skipIf(!enabled).sequential("collaborative screening on isolated Postgr
     await service.configure(f.id, owner, { expectedVersion: 1, reviewMode: "SIMPLE", requiredReviewers: 1, consensusPolicy: "UNANIMOUS", aiAssisted: false, inclusionCriteria: [], exclusionCriteria: [], researchQuestions: [], clientKey: randomUUID() });
     expect((await service.detail(f.id, owner, f.roundId)).settings.requiredReviewers).toBe(2);
     await submit(f, owner, "INCLUDE"); await submit(f, member, "INCLUDE");
-    await finalize(f);
-    await service.start(f.id, owner, { paperIds: [f.paperId], phase: "FULL_TEXT", confirmRescreen: true, clientKey: randomUUID() });
+    await rescreen(f);
     const history = await service.rounds(f.id, owner, f.paperId); expect(history.items).toHaveLength(2); expect(history.items[0]!.settings.requiredReviewers).toBe(1); expect(history.items[1]!.finalDecision?.decision).toBe("INCLUDED");
     expect(history.legacy).toMatchObject({ status: "INCLUDED", inclusionReason: "Historical decision" });
     await expect(projectService.removePaperFromProject(f.id, f.paperId, owner)).rejects.toMatchObject({ statusCode: 409 });
@@ -1109,7 +871,7 @@ describe.skipIf(!enabled).sequential("collaborative screening on isolated Postgr
     expect((await service.detail(f.id, member, f.roundId)).canReview).toBe(false);
   });
   it("rejects AI without criteria, malformed evidence, and queue failures without touching reviews", async () => {
-    const f = await fixture(); await submit(f, owner, "UNSURE"); await submit(f, member, "UNSURE");
+    const f = await fixture(); await submit(f, owner, "INCLUDE"); await submit(f, member, "EXCLUDE");
     await expect(ai.request(f.id, owner, f.roundId, randomUUID())).rejects.toMatchObject({ statusCode: 400 });
     const assisted = await fixture({ assisted: true });
     mocks.queue.add.mockRejectedValueOnce(new Error("Queue unavailable"));
@@ -1174,7 +936,7 @@ describe.skipIf(!enabled).sequential("collaborative screening on isolated Postgr
       expect((await fetch(`${base}/papers?filter=QUEUE&slots=INVALID`, { headers })).status).toBe(400);
       expect((await fetch(`${base}/papers?filter=QUEUE&slots=ALL`)).status).toBe(401);
       expect((await fetch(`${base}/rounds/${f.roundId}/reviews`, { method: "POST", headers, body: JSON.stringify({ decision: "EXCLUDE", confirmed: false }) })).status).toBe(400);
-      expect((await fetch(`${base}/rounds/${f.roundId}/resolve`, { method: "POST", headers, body: JSON.stringify({ expectedVersion: 1, reason: "Unauthorized member resolution", decision: "INCLUDED", confirmed: true, clientKey: randomUUID() }) })).status).toBe(403);
+      expect((await fetch(`${base}/rounds/${f.roundId}/resolve`, { method: "POST", headers, body: JSON.stringify({ expectedVersion: 1, reason: "Unauthorized member resolution", decision: "INCLUDED", confirmed: true, clientKey: randomUUID() }) })).status).toBe(409);
     } finally { server.close(); server.closeAllConnections(); }
   });
 });

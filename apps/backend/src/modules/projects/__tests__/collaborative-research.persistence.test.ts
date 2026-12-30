@@ -40,7 +40,7 @@ describe.skipIf(!isolated).sequential("collaborative research workflow, disposab
   async function source(id: string, include = true, legacy = false) {
     // Legacy API tests need an actual pre-protocol association. New imports initialize screening.
     const result = legacy ? await (async () => {
-      const paper = await db.paper.create({ data: { title: `Legacy study ${crypto.randomUUID()}`, primaryProvider: "user", publicationYear: 0, abstractText: "Different transfer outcomes were reported." } });
+      const paper = await db.paper.create({ data: { title: `Legacy study ${crypto.randomUUID()}`, primaryProvider: "user", dataStatus: "active", publicationYear: 0, abstractText: "Different transfer outcomes were reported." } });
       await db.projectPaper.create({ data: { projectId: id, paperId: paper.id, addedById: owner } });
       return { paperId: paper.id };
     })() : await sources.import(id, owner, { title: `Study ${crypto.randomUUID()}`, authors: ["Research Author"], reference: "Team reference", abstractText: "Different transfer outcomes were reported.", clientKey: crypto.randomUUID() }); papers.push(result.paperId);
