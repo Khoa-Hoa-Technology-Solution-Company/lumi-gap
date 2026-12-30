@@ -1,6 +1,6 @@
 <mxfile host="app.diagrams.net" pages="2">
   <diagram name="06A - Literature Screening &amp; Evidence - screening &amp; adjudication" id="89SqgHq-__RP0C2KI14w">
-    <mxGraphModel adaptiveColors="none" dx="1648" dy="695" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2040" pageHeight="2360" background="#ffffff" math="0" shadow="0">
+    <mxGraphModel dx="1648" dy="695" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2040" pageHeight="2360" background="#ffffff" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -2059,7 +2059,7 @@
     </mxGraphModel>
   </diagram>
   <diagram name="06B - Literature Screening &amp; Evidence - extraction &amp; matrix" id="s99PMNz26daNwOKlQApt">
-    <mxGraphModel adaptiveColors="none" grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1880" pageHeight="1490" background="#ffffff" math="0" shadow="0">
+    <mxGraphModel grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1880" pageHeight="1490" background="#ffffff" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />

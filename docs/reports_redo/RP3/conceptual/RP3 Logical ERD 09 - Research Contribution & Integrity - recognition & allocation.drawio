@@ -1,6 +1,6 @@
 <mxfile host="app.diagrams.net" pages="3">
   <diagram name="09A - Research Contribution &amp; Integrity - recognition &amp; allocation" id="SsDcRmsbMi3qei02C-_V">
-    <mxGraphModel adaptiveColors="none" dx="1103" dy="465" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2150" pageHeight="1780" background="#ffffff" math="0" shadow="0">
+    <mxGraphModel dx="1103" dy="465" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2150" pageHeight="1780" background="#ffffff" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -1507,7 +1507,7 @@
     </mxGraphModel>
   </diagram>
   <diagram name="09B - Research Contribution &amp; Integrity - contribution evaluation" id="ZvM7TNiiwlhbbci_d6XS">
-    <mxGraphModel adaptiveColors="none" grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1890" pageHeight="1370" background="#ffffff" math="0" shadow="0">
+    <mxGraphModel grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1890" pageHeight="1370" background="#ffffff" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -2521,7 +2521,7 @@
     </mxGraphModel>
   </diagram>
   <diagram name="09C - Research Contribution &amp; Integrity - provenance &amp; integrity" id="PpQTLJXvRIdMw4SAsENr">
-    <mxGraphModel adaptiveColors="none" grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1940" pageHeight="2090" background="#ffffff" math="0" shadow="0">
+    <mxGraphModel grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1940" pageHeight="2090" background="#ffffff" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />

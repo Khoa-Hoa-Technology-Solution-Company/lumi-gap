@@ -1,0 +1,51 @@
+11 POST /auth/login 200 
+11 GET /agent/conversations/0c0a9278-31b6-44e9-b3c2-f90d2a5a3dd0 200 
+[{"id":"17848213-453b-45ac-8d40-3866ef8a2238","conversationId":"0c0a9278-31b6-44e9-b3c2-f90d2a5a3dd0","role":"assistant","content":"Save Knowledge graphs for adaptive course planning to your library","metadata":{"actionIds":["12000000-0030-4000-8000-000000000003"],"toolsUsed":[]},"actions":[{"id":"12000000-0030-4000-8000-000000000003","toolName":"add_bookmark","summary":"Save Knowledge graphs for adaptive course planning to your library","status":"PENDING","expiresAt":"2026-1
+11 GET /papers/e1812f21-715b-443a-a948-26155c9204d4 200 
+11 GET /agent/conversations/0c0a9278-31b6-44e9-b3c2-f90d2a5a3dd0 200 
+[{"id":"17848213-453b-45ac-8d40-3866ef8a2238","conversationId":"0c0a9278-31b6-44e9-b3c2-f90d2a5a3dd0","role":"assistant","content":"Save Knowledge graphs for adaptive course planning to your library","metadata":{"actionIds":["12000000-0030-4000-8000-000000000003"],"toolsUsed":[]},"actions":[{"id":"12000000-0030-4000-8000-000000000003","toolName":"add_bookmark","summary":"Save K
+8 POST /auth/login 200 
+8 GET /agent/conversations/0c0a9278-31b6-44e9-b3c2-f90d2a5a3dd0 404 Conversation not found
+11 POST /agent/actions/12000000-0030-4000-8000-000000000001/reject 200 
+["REJECTED",null]
+11 POST /agent/actions/12000000-0030-4000-8000-000000000001/confirm 409 This action was already handled
+[null,409]
+11 POST /agent/actions/12000000-0030-4000-8000-000000000002/confirm 200 
+["CONFIRMED","Saved to your Library."]
+11 POST /agent/actions/12000000-0030-4000-8000-000000000002/confirm 409 This action was already handled
+[null,409]
+11 POST /agent/actions/12000000-0030-4000-8000-000000000003/confirm 200 
+["FAILED","Item is already bookmarked"]
+20 POST /auth/login 200 
+20 GET /admin/settings 200 
+20 PATCH /admin/settings/institutions/d60c1272-5bda-4285-b86f-69d6d55b07d0 200 
+20 GET /admin/settings 200 
+changed false
+20 PATCH /admin/settings/institutions/d60c1272-5bda-4285-b86f-69d6d55b07d0 400 Invalid request payload
+11 PATCH /admin/settings/institutions/d60c1272-5bda-4285-b86f-69d6d55b07d0 403 Forbidden
+20 GET /admin/settings 200 
+after invalid false
+20 PATCH /admin/settings/institutions/d60c1272-5bda-4285-b86f-69d6d55b07d0 200 
+11 POST /research-briefs 201 
+{"id":"e542262d-276a-4bbc-943e-494a057cc557","status":"DRAFT","sourceKind":"FORECAST_TOPIC","forecastRunId":"7987e01f-6c8e-4b7d-94
+11 PATCH /research-briefs/e542262d-276a-4bbc-943e-494a057cc557 200 
+11 GET /research-briefs/e542262d-276a-4bbc-943e-494a057cc557 200 
+{"kind":null,"scope":"Undergraduate computing","edited":true,"whyNow":"New cohorts","paperIds":["4075f96f-f057-4c41-9204-0b053d15cd9d","e1812f21-715b-443a-a948-26155c9204d4"],"question":"How does adaptive feedback support learning across two courses?","evidenceToSeek":"Delayed performance"}
+[{"id":"4075f96f-f057-4c41-9204-0b053d15cd9d","title":"Personalized feedback for undergraduate learners","publicationYear":2024,"citationCount":0,"doi":null,"openalexId":null,"chosenAs":null,"addedByUser":false},{"id":"e1812f21-715b-443a-a948-26155c9204d4","title":"Knowledge graphs for adaptive course planning","publicationYear":2025,"citationCount":0,"doi":null,"openalexId":null,"chosenAs":null,"addedByUser":false}]
+11 GET /papers/4075f96f-f057-4c41-9204-0b053d15cd9d 200 
+"Personalized feedback for undergraduate learners"
+11 GET /papers/e1812f21-715b-443a-a948-26155c9204d4 200 
+"Knowledge graphs for adaptive course planning"
+20 GET /admin/community-posts 200 
+20 POST /admin/community-posts 201 
+{"id":"b19a7e9f-b95e-411d-a8aa-53e450dade20","name":"RP5 weekly demo digest","categoryId":"50c0d3d6-13cf-43fc-84ce-ef182ab23562","categoryName":"Learning research","researchCommuni
+20 GET /forum/categories 200 
+[{"id":"50c0d3d6-13cf-43fc-84ce-ef182ab23562","name":"Learning research","slug":"learning-qa","description":"Adaptive learning and evaluation","status":"ACTIVE","sortOrder":0,"topi
+20 PATCH /forum/categories/50c0d3d6-13cf-43fc-84ce-ef182ab23562 200 
+20 PATCH /forum/categories/50c0d3d6-13cf-43fc-84ce-ef182ab23562 200 
+8 POST /forum/reports 201 
+{"id":"6ff98ede-117e-4744-aa6f-e256b0388087","status":"open","targetType":"THREAD","targetId":"49fe193d-3cb9-4555-bff6-7b0628bdd407","createdAt":"2026-12-30T06:45:16.344Z","autoHidden":false}
+20 POST /forum/reports/6ff98ede-117e-4744-aa6f-e256b0388087/claim 200 
+{"id":"6ff98ede-117e-4744-aa6f-e256b0388087","legacyMongoId":null,"reporterId":"8d1d36de-df34-4389-8
+20 POST /forum/reports/6ff98ede-117e-4744-aa6f-e256b0388087/action 200 
+{"id":"e803ce6d-6f2d-4026-bb56-d9c013798cf1","actorId":"27f3270a-241c-4401-8a6f-6c3ee92a4118","communityId":"50c0d3d6-13cf-43fc-84ce-ef182ab

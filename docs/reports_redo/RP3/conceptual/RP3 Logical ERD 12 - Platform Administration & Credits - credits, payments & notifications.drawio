@@ -1,6 +1,6 @@
 <mxfile host="app.diagrams.net" pages="3">
   <diagram name="12A - Platform Administration &amp; Credits - credits, payments &amp; notifications" id="FlmHB4hBDyyyBsegMqGa">
-    <mxGraphModel adaptiveColors="none" dx="2226" dy="939" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1410" pageHeight="1220" background="#ffffff" math="0" shadow="0">
+    <mxGraphModel dx="2226" dy="939" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1410" pageHeight="1220" background="#ffffff" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -819,7 +819,7 @@
     </mxGraphModel>
   </diagram>
   <diagram name="12B - Platform Administration &amp; Credits - scholarly ingestion" id="cAzm2kLFCDBYGEQfuv0m">
-    <mxGraphModel adaptiveColors="none" grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1910" pageHeight="1900" background="#ffffff" math="0" shadow="0">
+    <mxGraphModel grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1910" pageHeight="1900" background="#ffffff" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -2607,7 +2607,7 @@
     </mxGraphModel>
   </diagram>
   <diagram name="12C - Platform Administration &amp; Credits - configuration, taxonomy &amp; jobs" id="JBCivnMlFtbnlgdG2oiw">
-    <mxGraphModel adaptiveColors="none" grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="2620" pageHeight="2300" background="#ffffff" math="0" shadow="0">
+    <mxGraphModel grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="2620" pageHeight="2300" background="#ffffff" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />

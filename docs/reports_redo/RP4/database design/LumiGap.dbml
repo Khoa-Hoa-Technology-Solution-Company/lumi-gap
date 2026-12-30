@@ -948,6 +948,9 @@ Table research_briefs [headercolor: #2E7D6B] {
   questions_error text
   questions_credit_tx_id uuid
   questions_requested_at "timestamptz(6)"
+  seeds_status "varchar(16)" [not null]
+  seed_source jsonb
+  seeds_requested_at "timestamptz(6)"
 }
 Table research_topics [headercolor: #2E7D6B] {
   id uuid [pk]
@@ -1842,6 +1845,7 @@ Table projects [headercolor: #B04A3A] {
   purge_at "timestamptz(6)"
   mentorship_profile jsonb [not null]
   research_keywords "text[]" [not null]
+  manuscript_creation_policy "varchar(24)" [not null]
 }
 Table recruitment_applications [headercolor: #B04A3A] {
   id uuid [pk]
@@ -2569,6 +2573,7 @@ Table draft_workspaces [headercolor: #A0426F] {
   deleted_at "timestamptz(6)"
   document_type_label "varchar(80)"
   template_metadata jsonb
+  attribution_lock_snapshot_id uuid
 }
 Table external_review_invitations [headercolor: #A0426F] {
   id uuid [pk]
@@ -4326,6 +4331,26 @@ TableGroup "Platform administration, credits and data pipeline" [color: #50407A]
   topic_watches
 }
 
+Table project_paper_notes [headercolor: #316896] {
+  id uuid [pk]
+  project_id uuid [not null]
+  paper_id uuid [not null]
+  author_id uuid [not null]
+  content text [not null]
+  quote text [not null]
+  locator "varchar(500)" [not null]
+  created_at "timestamptz(6)" [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+
+Table manuscript_attribution_drafts [headercolor: #316896] {
+  workspace_id uuid [pk]
+  owner_id uuid [not null]
+  payload jsonb
+  revision integer [not null]
+  updated_at "timestamptz(6)" [not null]
+}
+
 Ref: refresh_tokens.user_id > users.id
 Ref: academic_profiles.user_id - users.id
 Ref: academic_profiles.verified_by_id > users.id
@@ -4951,3 +4976,9 @@ Ref: community_post_schedules.author_id > users.id
 Ref: community_post_runs.schedule_id > community_post_schedules.id
 Ref: community_post_runs.post_id > forum_posts.id
 Ref: community_post_runs.image_id > community_post_images.id
+
+Ref: draft_workspaces.(attribution_lock_snapshot_id, project_id, id) > manuscript_snapshots.(id, project_id, workspace_id)
+Ref: project_paper_notes.author_id > users.id
+Ref: project_paper_notes.project_id > projects.id
+Ref: project_paper_notes.paper_id > papers.id
+Ref: manuscript_attribution_drafts.workspace_id - draft_workspaces.id

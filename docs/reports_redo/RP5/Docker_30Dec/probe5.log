@@ -1,0 +1,25 @@
+11 POST /auth/login 200 
+11 GET /research-briefs/6718ac7d-574f-45b2-9212-496e5e794755 200 
+["id","status","sourceKind","forecastRunId","topicId","topicName","subfieldName","directionKind","language","source","seedPapers","seedsStatus","seedSource","coverage","questions","selectedQuestion","questionsStatus","questionsError","gapAnalysis","projectId","createdAt","updatedAt"]
+{"id":"6718ac7d-574f-45b2-9212-496e5e794755","status":"CONVERTED","sourceKind":"FORECAST_TOPIC","forecastRunId":"7987e01f-6c8e-4b7d-94dd-74e50c1b0b4c","topicId":"T51000","topicName":"Personalized learning","subfieldName":"Artificial Intelligence","directionKind":null,"language":"
+11 GET /papers/4075f96f-f057-4c41-9204-0b053d15cd9d 200 
+["Personalized feedback for undergraduate learners",0]
+11 GET /papers/e1812f21-715b-443a-a948-26155c9204d4 200 
+["Knowledge graphs for adaptive course planning",0]
+11 GET /trends/compare?topics=Personalized%20learning,Knowledge%20graphs&yearFrom=2023&yearTo=2026 200 
+{"yearTo":2026,"yearFrom":2023,"lastCompleteYear":2025,"topics":[{"topic":"Personalized learning","taxonomy":{"openalexTopicId":"T51000","topicName":"Personalized learning","fieldId":"17","fieldName":"Computer Science","subfieldName":"Artificial Intelligence"},"totalPapers":1,"yearlyBreakdown":[{"year":2023,"count":0},{"year":2024,"count"
+11 GET /trends/compare?topics=Personalized%20learning,Knowledge%20graphs&yearFrom=2025&yearTo=2026 404 No papers found for topic "Personalized learning" in 2025-2026
+{"error":404}
+11 GET /trends/forecast 200 
+{"runId":"7987e01f-6c8e-4b7d-94dd-74e50c1b0b4c","scopeVersion":"it-v2","decisionYear":2026,"horizon":1,"dataCutoff":"2026-06-30","question":"Thị phần của chủ đề trong các công bố IT có tăng nhanh thuộc nhóm 10% chủ đề đứng đầu từ 2025 đến hết 2027 không?","labelTop":0.1,"trackRecord":{"years":5,"k":10,"precisionAtK":0.62,"baseRate":0.1,"auc":0.81,"eceRaw":0.12,"eceCalibrated":0
+11 GET /reports 200 
+[["How does personalized feedback affect learning?","failed","2026-12-29T09:15:12.068Z"],["Personalized learning evidence","ready","2026-12-29T09:09:33.328Z"],["Adaptive assessment","failed","2026-12-28T09:09:33.352Z"]]
+11 GET /reports?paperId=4075f96f-f057-4c41-9204-0b053d15cd9d 200 
+[{"id":"a76d1c40-059c-4608-bb06-2c7caea45823","legacyMongoId":null,"userId":"5166501e-8c61-4970-80b7-ddece39584a1","projectId":nul
+owner true
+20 POST /auth/login 200 
+20 GET /admin/settings 200 
+["generatedAt","initialCredits","openAlexRateLimit","environmentPolicies","institutions","apiProviders"]
+{"id":"d60c1272-5bda-4285-b86f-69d6d55b07d0","name":"FPT University","slug":"fpt-university","rorId"
+20 GET /admin/community-posts 200 
+[{"id":"eeb6afbf-22cb-444b-8e69-3434da357b28","name":"Weekly learning studies","categoryId":"50c0d3d6-13cf-43fc-84ce-ef182ab23562","category

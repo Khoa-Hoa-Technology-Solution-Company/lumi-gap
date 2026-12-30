@@ -1,6 +1,6 @@
 <mxfile host="app.diagrams.net" pages="2">
   <diagram name="10A - Community &amp; Conference Discovery - discussion &amp; participation" id="6_nbcn22Xcy172L7LqI_">
-    <mxGraphModel adaptiveColors="none" dx="1154" dy="486" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2620" pageHeight="2110" background="#ffffff" math="0" shadow="0">
+    <mxGraphModel dx="1154" dy="486" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2620" pageHeight="2110" background="#ffffff" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -1826,7 +1826,7 @@
     </mxGraphModel>
   </diagram>
   <diagram name="10B - Community &amp; Conference Discovery - trust, safety &amp; moderation" id="3Cb760PBqjvDgymsVyUy">
-    <mxGraphModel adaptiveColors="none" grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="2230" pageHeight="2230" background="#ffffff" math="0" shadow="0">
+    <mxGraphModel grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="2230" pageHeight="2230" background="#ffffff" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />

@@ -1,0 +1,16 @@
+
+ RUN  v2.1.9 /app/apps/web
+
+Browserslist: browsers data (caniuse-lite) is 7 months old. Please run:
+  npx update-browserslist-db@latest
+  Why you should do it regularly: https://github.com/browserslist/update-db#readme
+ ✓ src/features/agent/__tests__/agent-ui.test.tsx > LumiGap Agent redesigned UI > exposes mode dropdown and session switcher inside HomeAgentChat composer 810ms
+ ✓ src/features/agent/__tests__/agent-ui.test.tsx > LumiGap Agent redesigned UI > manages sessions with grouping, search, 2-step delete, and Escape handling in AgentLauncher
+ ✓ src/features/agent/__tests__/agent-ui.test.tsx > LumiGap Agent redesigned UI > lets the user toggle owl animations off, and animates thinking -> speaking on send/reply
+ ✓ src/features/agent/__tests__/agent-ui.test.tsx > LumiGap Agent redesigned UI > renders the Crocodile mascot on admin routes and animates speaking on reply without a Speaking label
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  06:57:52
+   Duration  4.17s (transform 890ms, setup 0ms, collect 1.53s, tests 1.34s, environment 626ms, prepare 80ms)
+

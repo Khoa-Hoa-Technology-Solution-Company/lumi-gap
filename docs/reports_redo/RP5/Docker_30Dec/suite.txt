@@ -1,0 +1,699 @@
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > shareLogRatio > is about 0 when the share is unchanged
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > shareLogRatio > returns null when a total is 0
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > shareLogRatio > is positive when the share rises even though the scope also grows
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > shareLogRatio > is finite with 0 papers in one period (smoothing)
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > longTrend > is positive for a steadily rising share
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > longTrend > is 0 for a constant share
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > longTrend > is 0 when scope totals are missing
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > labelTopFraction > marks the top 10% of 20 values (2)
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > labelTopFraction > never labels zero or negative values
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > labelTopFraction > gives at least one 1 when any value is positive
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > labelTopFraction > gives all 0 when every value is negative
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > buildForecastRows > excludes topics below minPapers
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > buildForecastRows > computes h1Growth, prevYearGrowth and acceleration
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > buildForecastRows > computes neighborGrowth as the volume-weighted h1Growth of the other topics in the subfield
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > buildForecastRows > gives 0 neighborGrowth to a topic alone in its subfield
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > buildForecastRows > computes attentionGrowth from secondary counts, 0 when absent
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > buildForecastRows > assigns outcome and labels when the outcome year is complete
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > buildForecastRows > leaves outcome and label null when year + horizon > lastCompleteYear
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > buildForecastRows > returns no rows when the half-year data of a year is missing
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > detectLevelShift > flags a several-fold jump after a flat history
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > detectLevelShift > does not flag steady growth that continues at a similar pace
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > detectLevelShift > does not flag a jump below LEVEL_SHIFT_MIN_JUMP, however unusual
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > detectLevelShift > does not test with fewer than 3 history values
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > historicalGrowths > returns the yearly share growths of Y − 6..Y − 2
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > buildForecastRows noise filters > flags the jump, gives it no label and keeps it out of the neighbours
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > buildForecastRows noise filters > clips growth signals to ±LOG_GROWTH_CLIP but keeps the raw value
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > buildForecastRows noise filters > turns both filters off with clip Infinity and detectLevelShifts false
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > buildForecastRows noise filters > drops the label of a topic whose outcome is itself a level shift
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > fitLogistic + predictLogistic > ranks a high-h1Growth row above a low one with a positive h1Growth weight
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > fitLogistic + predictLogistic > ignores unlabelled rows
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > aucScore > is 1 for a perfect ranking
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > aucScore > is 0 for a reversed ranking
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > aucScore > is 0.5 when all scores tie
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > aucScore > is null with a single class
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > precisionAtK > returns the share of positives in the top k
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > precisionAtK > uses all rows when k exceeds the length
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > precisionAtK > is null for empty input or non-positive k
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > brierScore > is the mean squared error of the probabilities
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > brierScore > is null when empty
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > walkForward > evaluates only years with enough training years
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > walkForward > counts only training-year rows
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > walkForward > reports metrics for every method
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > fitPlatt + applyPlatt > pulls overconfident probabilities towards the observed rates
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > fitPlatt + applyPlatt > leaves already calibrated probabilities almost unchanged
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > fitPlatt + applyPlatt > returns the identity when only one class is present
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > fitPlatt + applyPlatt > stays finite for probabilities of exactly 0 and 1
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > fitPlatt + applyPlatt > is monotone for a > 0
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > fitPlatt + applyPlatt > preserves the ranking of a fitted scaling on the training samples
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > reliabilityBins > has one bin per pair of default edges
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > reliabilityBins > counts samples per bin, with an inner edge going to the upper bin and 1 in the last bin
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > reliabilityBins > gives empty bins count 0 and null means
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > reliabilityBins > computes the mean prediction and observed rate of a bin
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > expectedCalibrationError > is 0 for perfectly calibrated bins
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > expectedCalibrationError > matches a hand-computed case
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > expectedCalibrationError > is null for empty input
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > evaluateCalibration > calibrates only years with enough earlier years whose labels were known
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > evaluateCalibration > keeps the raw samples of exactly those years and the same labels in the calibrated ones
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > evaluateCalibration > is independent of the order of the evaluations
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > evaluateCalibration > returns nothing when there are too few earlier years
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > walkForward outOfSample > has one entry per labelled test row, with probabilities in [0, 1] and the row labels
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > walkForward outOfSample > skips unlabelled rows
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > fitIsotonic + applyIsotonic > returns a non-decreasing step function that pools violators
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > fitIsotonic + applyIsotonic > levels off an overconfident top: stated 0.97 maps to the observed rate (unsmoothed)
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > fitIsotonic + applyIsotonic > smooths each block's rate to (k + 1)/(n + 2) by default
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > fitIsotonic + applyIsotonic > merges a block smaller than minBlock into its neighbour, so a few hits cannot make a step of 1
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > fitIsotonic + applyIsotonic > never returns exactly 0 or 1 with the defaults
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > fitIsotonic + applyIsotonic > interpolates linearly between block points
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > fitIsotonic + applyIsotonic > is the identity when fitted on nothing
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > fitCalibrator > dispatches to Platt or isotonic
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > fitCalibrator > evaluateCalibration uses the requested method
+ ✓ src/modules/trends/__tests__/trend.forecast.test.ts > fitCalibrator > evaluateCalibration with a window fits only the most recent known years
+ ✓ src/modules/trends/__tests__/trend.openalex-overview.test.ts > getOpenAlexTrendsOverview > tests every topic of the IT scope against the yearly total of the scope
+ ✓ src/modules/trends/__tests__/trend.openalex-overview.test.ts > getOpenAlexTrendsOverview > a personal topic list leaves topics out without changing their verdicts, the totals or the requests
+ ✓ src/modules/trends/__tests__/trend.openalex-overview.test.ts > getOpenAlexTrendsOverview > lists small topics when minPapers allows them
+ ✓ src/modules/trends/__tests__/trend.openalex-overview.test.ts > getOpenAlexTrendsOverview > queries the facets over both chunks of the scope and adds them up
+ ✓ src/modules/trends/__tests__/trend.openalex-overview.test.ts > getOpenAlexTrendsOverview > reports domain and field filters as ignored: they are wider than the scope
+ ✓ src/modules/trends/__tests__/trend.openalex-overview.test.ts > getOpenAlexTrendsOverview > a subfield filter narrows the list and the facets, not the population
+ ✓ src/modules/trends/__tests__/trend.openalex-overview.test.ts > getOpenAlexTrendsOverview > sorts by verdict, slices to limit and recommends only rising topics
+ ✓ src/modules/trends/__tests__/trend.openalex-overview.test.ts > getOpenAlexTrendsOverview > pages the listed topics by verdict without changing which topics are tested
+ ✓ src/modules/trends/__tests__/trend.openalex-overview.test.ts > getOpenAlexTrendsOverview > accepts only trend and total as sortBy
+ ✓ src/modules/trends/__tests__/trend.openalex-overview.test.ts > getOpenAlexTrendsOverview > tests keywords between the two halves inside Computer Science and returns the rising ones with their series
+ ✓ src/modules/trends/__tests__/trend.openalex-overview.test.ts > getOpenAlexTrendsOverview > asks for the same topic and scope series whatever the window, so a year change reuses the cache
+ ✓ src/modules/trends/__tests__/trend.openalex-overview.test.ts > getOpenAlexTrendsOverview > defaults to a window of 15 complete years
+ ✓ src/modules/trends/__tests__/trend.openalex-overview.test.ts > getOpenAlexTrendsOverview > lets OpenAlex errors propagate so the caller can fall back to local data
+ ✓ src/modules/trends/__tests__/trend.openalex-overview.test.ts > getOpenAlexCompare verdicts > gives a compared topic the same verdict as the overview, whatever page the overview lists
+ ✓ src/modules/trends/__tests__/trend.openalex-overview.test.ts > getOpenAlexCompare verdicts > gives no verdict to a topic outside the scope, and tests nothing when every topic is outside
+ ✓ src/modules/trends/__tests__/trend.openalex-overview.test.ts > getOpenAlexCompare verdicts > still compares when the verdicts cannot be computed
+ ✓ src/modules/trends/__tests__/trend.openalex-overview.test.ts > getOpenAlexCompare verdicts > shares one test run between an overview and a comparison requested together
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > returns the existing draft instead of creating a duplicate
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > rejects a flagged topic
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > 404s when the run or topic is missing
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > re-reads the draft after losing a unique-violation race
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > starting papers > queues the selection instead of choosing papers in the request
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > starting papers > still creates the brief when the selection cannot be queued
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > starting papers > chooses papers again on request, only for a draft that is not busy
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > starting papers > records papers the user picked, which ends a running selection
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > starting papers > shows the lens of each paper but not the internal record
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > starting papers > neither queues nor charges questions while papers are being chosen
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > adding a closest paper > puts it last and remembers that the user added it
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > adding a closest paper > accepts a paper of the selected question and a brief without a stored source
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > adding a closest paper > refuses a paper no question lists
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > adding a closest paper > refuses a closed, busy or full brief before looking anything up
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > adding a closest paper > changes nothing when the brief already has the paper
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > adding a closest paper > keeps a paper added at the same time
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > refuses to edit a converted brief
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > 404s on a brief of another owner
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > createProject > returns 409 with the project id when the brief is already converted
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > createProject > requires a selected question
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > createProject > rolls back (throws) when the brief cannot be claimed inside the transaction
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > createProject > claims the brief, fills the plan, then adds papers, tasks and a snapshot
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > createProject > adds the gap analysis evidence papers first, marks them included through screening, then the other seed papers
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > createProject > does not read the gap analysis when attachGapPapers is false
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > computeCoverage > copies the forecast coverage and fetches only the missing lenses, writing them back to the forecast
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > computeCoverage > covers only the direction lens and skips OpenAlex when the forecast has it
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > computeCoverage > reports an exhausted OpenAlex budget instead of falling back
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > does not queue or charge a brief without seed papers
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > refuses a converted brief and a brief already generating
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > charges, marks queued and enqueues the job
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > refunds and conflicts when the conditional claim loses a race
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > refunds and marks failed when the enqueue fails
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > picking a question > copies the stored grounding of the listed question
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > picking a question > keeps the grounding of the original question when the text is edited
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > picking a question > adds none to a template question picked after an AI one
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > picking a question > rejects grounding sent by the client
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > process > skips a brief it cannot claim
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > process > writes ai questions before the template and keeps the charge on a cache miss
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > process > tells the model which papers already did this kind of study and asks for the difference
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > process > stores the closest papers with the ai questions
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > process > uses the cache on a first request
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > process > skips the cache and lists the earlier questions on a suggest-again
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > process > refunds when the answer came from the cache
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > process > asks again once, then marks failed and refunds once
+ ✓ src/modules/research-briefs/__tests__/research-brief.service.test.ts > researchBriefService > AI questions > process > does not refund twice when the failure update was already claimed
+ ✓ src/modules/agent/__tests__/agent.test.ts > agent privacy helpers > removes credentials and long identifiers before text is stored
+ ✓ src/modules/agent/__tests__/agent.test.ts > agent privacy helpers > keeps user data in tagged untrusted blocks and the safety rules in the system prompt
+ ✓ src/modules/agent/__tests__/agent.test.ts > agent privacy helpers > switches the persona without dropping the safety rules
+ ✓ src/modules/agent/__tests__/agent.test.ts > agent tools > declares every write tool so it needs confirmation
+ ✓ src/modules/agent/__tests__/agent.test.ts > agent tools > only proposes a write action and never runs it
+ ✓ src/modules/agent/__tests__/agent.test.ts > agent tools > rejects invalid write arguments without creating an action
+ ✓ src/modules/agent/__tests__/agent.test.ts > agent tools > runs a confirmed action with the confirming user's id only
+ ✓ src/modules/agent/__tests__/agent.test.ts > agent tools > creates a project only after the research-workflow check, owned by the confirming user
+ ✓ src/modules/agent/__tests__/agent.test.ts > agent tools > does not create the project when the user has no research-workflow access
+ ✓ src/modules/agent/__tests__/agent.test.ts > agent tools > proposes a project and an update only with valid details
+ ✓ src/modules/agent/__tests__/agent.test.ts > agent tools > publishes a forum post in the chosen category as the confirming user
+ ✓ src/modules/agent/__tests__/agent.test.ts > agent tools > queues a gap analysis after the research-workflow check
+ ✓ src/modules/agent/__tests__/agent.test.ts > agent tools > offers and runs the operations tools for admins only
+ ✓ src/modules/agent/__tests__/agent.test.ts > agent tools > keeps every worker, queue and lookup tool behind the admin role
+ ✓ src/modules/agent/__tests__/agent.test.ts > agent tools > passes the admin's filters to the operations service
+ ✓ src/modules/agent/__tests__/agent.test.ts > agent tools > lets only admins propose admin actions, and validates them before a card is shown
+ ✓ src/modules/agent/__tests__/agent.test.ts > agent tools > names the target account on account-status cards
+ ✓ src/modules/agent/__tests__/agent.test.ts > agent tools > runs a confirmed admin action only when the confirming user is still an admin
+ ✓ src/modules/agent/__tests__/agent.test.ts > agent tools > links admin pages for admins only and accepts only known admin links
+ ✓ src/modules/agent/__tests__/agent.test.ts > agent tools > builds in-app navigation links and refuses unknown pages
+ ✓ src/modules/agent/__tests__/agent.test.ts > agent tools > turns tool failures into an error payload for the model
+ ✓ src/modules/agent/__tests__/agent.test.ts > agent tools > does not save memory when the user turned memory off
+ ✓ src/modules/trends/__tests__/trend.openalex-detail.test.ts > resolveOpenAlexTopic > fetches an explicit id (short or URL) without touching the local table or searching
+ ✓ src/modules/trends/__tests__/trend.openalex-detail.test.ts > resolveOpenAlexTopic > returns null for an explicit id OpenAlex does not know, but rethrows other failures
+ ✓ src/modules/trends/__tests__/trend.openalex-detail.test.ts > resolveOpenAlexTopic > uses the local taxonomy table before searching OpenAlex by name
+ ✓ src/modules/trends/__tests__/trend.openalex-detail.test.ts > resolveOpenAlexTopic > falls back to an OpenAlex name search and accepts only an exact name match
+ ✓ src/modules/trends/__tests__/trend.openalex-detail.test.ts > resolveOpenAlexTopic > still searches by name when the local table is unavailable
+ ✓ src/modules/trends/__tests__/trend.openalex-detail.test.ts > getOpenAlexTopicDetail > returns null when the topic cannot be resolved
+ ✓ src/modules/trends/__tests__/trend.openalex-detail.test.ts > getOpenAlexTopicDetail > builds the OpenAlex filters, series, facets and top lists
+ ✓ src/modules/trends/__tests__/trend.openalex-detail.test.ts > getOpenAlexTopicDetail > drops a primary_topic scope clause so it cannot contradict the requested topic
+ ✓ src/modules/trends/__tests__/trend.openalex-detail.test.ts > getOpenAlexTopicDetail > defaults to a window of 15 complete years and skips breakdown requests when the topic has no papers
+ ✓ src/modules/trends/__tests__/trend.openalex-detail.test.ts > getOpenAlexTopicDetail > lets OpenAlex errors propagate so the service can fall back as a whole
+ ✓ src/modules/trends/__tests__/trend.openalex-detail.test.ts > getOpenAlexCompare > compares distinct topics and ignores the compared names as a taxonomy filter
+ ✓ src/modules/trends/__tests__/trend.openalex-detail.test.ts > getOpenAlexCompare > returns null when any topic cannot be resolved
+ ✓ src/modules/trends/__tests__/trend.openalex-detail.test.ts > getOpenAlexTopicCandidates > searches topics by name, applies the scope and minPapers, and shapes the items
+ ✓ src/modules/trends/__tests__/trend.openalex-detail.test.ts > getOpenAlexTopicCandidates > sorts by papers in the window and returns an empty list when nothing matches
+ ✓ src/modules/trends/__tests__/trend.openalex-detail.test.ts > getOpenAlexRelationships > returns null for an unresolved topic
+ ✓ src/modules/trends/__tests__/trend.openalex-detail.test.ts > getOpenAlexRelationships > groups co-assigned topics, excludes the topic itself and uses names as ids
+ ✓ src/modules/trends/__tests__/trend.openalex-detail.test.ts > getOpenAlexRelationships > falls back to yearly counts for the topic total when the group list lacks the topic itself
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > constants > are the spec values
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > classifyTrend (spec §4.1) > row 1: local source is insufficient (LOCAL_CORPUS) and keeps the numbers
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > classifyTrend (spec §4.1) > row 2: n = 4 is insufficient (TOO_FEW_YEARS)
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > classifyTrend (spec §4.1) > row 2: n = 5 passes the year gate
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > classifyTrend (spec §4.1) > row 3: fewer than 30 papers is insufficient (TOO_FEW_PAPERS)
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > classifyTrend (spec §4.1) > lists every failed data gate
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > classifyTrend (spec §4.1) > row 4: p* < α and S > 0 is rising
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > classifyTrend (spec §4.1) > row 5: p* < α and S < 0 is declining
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > classifyTrend (spec §4.1) > row 6: no significant trend is stable
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > classifyTrend (spec §4.1) > uses the q-value instead of the p-value when given
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > classifyTrend (spec §4.1) > confidence: high needs p* < 0.01 and n ≥ 8, otherwise medium
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > classifyTrend lifecycle (spec 2026-11-14 §5.3) > saturated: a significant increase that is flat near its peak
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > classifyTrend lifecycle (spec 2026-11-14 §5.3) > stays rising when the recent change is not flat or the share is not near its peak
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > classifyTrend lifecycle (spec 2026-11-14 §5.3) > past_peak: a significant increase whose share ended under half of its peak
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > classifyTrend lifecycle (spec 2026-11-14 §5.3) > n < 10 is never saturated or past_peak
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > classifyTrend lifecycle (spec 2026-11-14 §5.3) > only relabels a significant increase
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > classifyTrend lifecycle (spec 2026-11-14 §5.3) > takes other thresholds when given
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > plateauStatistics > computes r_R over the last 5 years and the peak ratio of the last 3
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > plateauStatistics > a share that fell back has a low peak ratio and a negative recent change
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > plateauStatistics > is null without data or with a zero share
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > shareTrendStatistics > computes Mann–Kendall, Sen's slope, its CI and the relative change of the share
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > shareTrendStatistics > handles an empty series
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > compareByTrend (spec §5) > groups by verdict and orders inside each group
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > compareByTrend (spec §5) > sorts by total papers for sortBy = total
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > countVerdicts > counts every verdict, 0 when none
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > buildRecommendedComparisons > takes the first three rising topics in trend order
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > buildRecommendedComparisons > recommends nothing with fewer than two rising topics
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > fastestRising > names the rising topic that heads the trend order, whatever the order of the list and the slope in points
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > fastestRising > is null when no topic rises
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > topicComparator > sorts by slope with missing slopes last
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > topicComparator > sorts by total papers and by name
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > pageTopics with q > matches the name case-insensitively and counts every match
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > pageTopics with q > matches the subfield and combines with the verdict
+ ✓ src/modules/trends/__tests__/trend.verdict.test.ts > pageTopics with q > an empty query keeps every topic
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > normalizes nullable and nested provider fields according to PayOS serialization
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > fails closed when no checksum key is configured
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > rejects an invalid signature 
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > rejects an invalid signature 00
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > rejects an invalid signature zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > rejects an invalid signature 0000000000000000000000000000000000000000000000000000000000000000
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > verifies every provider field retained by request validation
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > ignores unsuccessful transactions: {"code":"01"}
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > ignores unsuccessful transactions: {"success":false}
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > ignores unsuccessful transactions: {"data":{"code":"01"}}
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > ignores unsuccessful transactions: {"data":{"currency":"USD"}}
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > rejects a signed transaction that does not match the order {"amount":20000}
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > rejects a signed transaction that does not match the order {"paymentLinkId":"another-link"}
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > acknowledges duplicate paid orders without crediting again
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > credits a verified payment even when the order was already closed
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS webhook authentication and settlement > still rejects a closed order whose payment does not match
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > rejects invalid amount undefined before database writes
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > rejects invalid amount null before database writes
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > rejects invalid amount 10000 before database writes
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > rejects invalid amount 0 before database writes
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > rejects invalid amount -1 before database writes
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > rejects invalid amount 0.5 before database writes
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > rejects invalid amount NaN before database writes
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > rejects invalid amount Infinity before database writes
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > rejects invalid amount 2147483648 before database writes
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > supports the legacy amount property and HTTP(S) redirect URLs
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > uses a single valid web origin for default redirects
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > payment link input > does not offer mock payments in production
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > time left to pay > is the full lifetime for a new order
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > time left to pay > counts down, stops at zero and is zero once the order is closed
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS order reconciliation > credits a paid order whose webhook never arrived
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS order reconciliation > does not credit when PayOS reports a different payment link or amount
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS order reconciliation > closes an order PayOS reports as CANCELLED
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS order reconciliation > closes an order PayOS reports as EXPIRED
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS order reconciliation > leaves a still payable order pending on a manual check
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS order reconciliation > hides orders of other members
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS order reconciliation > surfaces a PayOS outage as 503
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS order cancellation > cancels the link at PayOS before closing the order
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS order cancellation > credits instead of cancelling when the order was paid just before
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS order cancellation > keeps the order pending when PayOS refuses the cancellation
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > PayOS order cancellation > refuses an order that is no longer pending
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > stale PayOS order sweep > cancels links still payable past their expiry and marks them expired
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > stale PayOS order sweep > credits a stale order that was in fact paid
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > stale PayOS order sweep > only queries pending orders older than the link lifetime
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > stale PayOS order sweep > expires local mock orders without calling PayOS and keeps going after a failure
+ ✓ src/modules/credits/__tests__/payos.service.test.ts > payment link expiry > sends an unsigned expiredAt with the PayOS request
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > buildBriefQuestionsPrompt > carries the preamble, METRICS and aliases but no raw paper ids
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > buildBriefQuestionsPrompt > neutralises delimiters inside abstracts
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > buildBriefQuestionsPrompt > has a version
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > buildBriefQuestionsPrompt > marks why a paper was picked and says nothing when that is unknown
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > grounding of a question (v4) > stores checked quotes, the difference and the keywords with public paper ids
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > grounding of a question (v4) > accepts other case, dashes and quote marks but not other words
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > grounding of a question (v4) > rejects a quote the model could not have read, one from another paper and one across title and abstract
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > grounding of a question (v4) > needs a quote for every cited paper and ignores quotes of others
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > grounding of a question (v4) > drops a passage that is not in the paper but keeps the question when another one is
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > grounding of a question (v4) > limits the quote length and keeps an unknown aspect as null
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > grounding of a question (v4) > does not ask for a quote of a paper with nothing long enough to quote
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > grounding of a question (v4) > cuts a long abstract between words
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > grounding of a question (v4) > requires a difference from a cited paper that already did this kind of study
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > grounding of a question (v4) > drops the difference when the question cites no paper picked for this kind of study
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > grounding of a question (v4) > keeps only keywords that are safe in an OpenAlex filter, without dropping the question
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > validateBriefQuestions > maps aliases to public paper ids and marks origin ai
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > validateBriefQuestions > drops an unknown alias
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > validateBriefQuestions > requires an alias when papers exist
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > validateBriefQuestions > leaves out a whyNow with unsupported numbers or without a hedge, and keeps the question
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > validateBriefQuestions > rejects gap claims in vi and en
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > validateBriefQuestions > drops a question identical to the template, a wrong kind, an overlong question and duplicates
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > validateBriefQuestions > needs two valid items
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > replaceAliasMentions > swaps known aliases written in prose for the short title and leaves unknown ones
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > suggest again > lists earlier suggestions in the prompt only when there are some
+ ✓ src/modules/research-briefs/__tests__/research-brief.prompt.test.ts > suggest again > drops an answer that repeats an earlier suggestion
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.service.test.ts > research brief paper selection > imports the chosen papers and records where they come from
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.service.test.ts > research brief paper selection > reuses papers of the corpus without importing them again
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.service.test.ts > research brief paper selection > skips a withdrawn paper without importing it, and takes the next one
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.service.test.ts > research brief paper selection > replaces papers that could not be imported
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.service.test.ts > research brief paper selection > reads a cached selection and fetches only the works it must import
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.service.test.ts > research brief paper selection > without OpenAlex > lets the queue retry a temporary error, then uses the topic's own papers
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.service.test.ts > research brief paper selection > without OpenAlex > falls back at once when the budget is used up
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.service.test.ts > research brief paper selection > without OpenAlex > falls back at once when the feature is off
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.service.test.ts > research brief paper selection > without OpenAlex > falls back at once when nothing matches
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.service.test.ts > research brief paper selection > without OpenAlex > fails when the corpus has no paper on the topic
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.service.test.ts > research brief paper selection > without OpenAlex > keeps papers chosen on OpenAlex earlier instead of replacing them with corpus papers
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.service.test.ts > research brief paper selection > keeps the papers questions cite and the user added, after the new ones and within the limit
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.service.test.ts > research brief paper selection > does nothing when another request or the user took over
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.service.test.ts > research brief paper selection > does not choose papers for a brief that is no longer a draft
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.service.test.ts > research brief paper selection > marks the brief failed when the job cannot be queued
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.service.test.ts > research brief paper selection > sweeps only selections whose job is gone
+ ✓ src/modules/trends/__tests__/trend.openalex-periods.test.ts > subYearPeriods > returns the last N complete months and the running one
+ ✓ src/modules/trends/__tests__/trend.openalex-periods.test.ts > subYearPeriods > crosses the year boundary and handles February
+ ✓ src/modules/trends/__tests__/trend.openalex-periods.test.ts > subYearPeriods > builds quarters and the year-to-date window
+ ✓ src/modules/trends/__tests__/trend.openalex-periods.test.ts > works dated 1 January > marks the month and the quarter that start on 1 January
+ ✓ src/modules/trends/__tests__/trend.openalex-periods.test.ts > works dated 1 January > subtracts them from that period, per group and chunk, never below zero
+ ✓ src/modules/trends/__tests__/trend.openalex-periods.test.ts > getOpenAlexTrendPeriods > tests monthly shares of the IT scope over the complete months only
+ ✓ src/modules/trends/__tests__/trend.openalex-periods.test.ts > getOpenAlexTrendPeriods > a subfield filter lists that part of the scope against the whole scope, and wider filters are ignored
+ ✓ src/modules/trends/__tests__/trend.openalex-periods.test.ts > getOpenAlexTrendPeriods > marks a too-short year-to-date window as insufficient
+ ✓ src/modules/trends/__tests__/trend.openalex-periods.test.ts > getOpenAlexTrendPeriods > validates the query
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > summarizeForecastBySubfield > groups by subfield and sends null or blank names to OTHER_SUBFIELD
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > summarizeForecastBySubfield > computes expectedFastGrowers, lift, likely and possible
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > summarizeForecastBySubfield > rounds expectedFastGrowers to 1 decimal and lift to 2 decimals
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > summarizeForecastBySubfield > marks subfields below SUBFIELD_MIN_TOPICS as small and sorts them after non-small ones regardless of lift
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > summarizeForecastBySubfield > sorts non-small subfields by lift descending
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > summarizeForecastBySubfield > keeps at most 3 topTopics ordered by rawProbability desc
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > buildFieldMetrics > counts the overview from the topics
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > buildFieldMetrics > caps topTopics at FIELD_TOP_TOPICS and the probability at 1-99
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > buildFieldMetrics > uses Vietnamese outlook words for vi and English for en
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > buildFieldMetrics > labels topics without a subfield as OTHER_SUBFIELD
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > validateFieldSummary (vi) > accepts a valid answer and takes the language from the input
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > validateFieldSummary (vi) > rejects a missing headline or summary
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > validateFieldSummary (vi) > rejects an invented number in the headline or the summary
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > validateFieldSummary (vi) > rejects a certainty word
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > validateFieldSummary (vi) > rejects a summary without a hedge word
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > validateFieldSummary (vi) > drops a theme whose topic ids are not in the metrics, keeps lowercase valid ids upper-cased and filters invalid ids
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > validateFieldSummary (vi) > drops subfieldOutlook entries with unknown names, matches case-insensitively and dedupes
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > validateFieldSummary (vi) > drops list items with an invented number
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > validateFieldSummary (vi) > caps themes at 4, subfieldOutlook at 6, suggestions at 4 and cautions at 3
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > validateFieldSummary (en) > accepts a valid answer and takes the language from the input
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > validateFieldSummary (en) > rejects a missing headline or summary
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > validateFieldSummary (en) > rejects an invented number in the headline or the summary
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > validateFieldSummary (en) > rejects a certainty word
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > validateFieldSummary (en) > rejects a summary without a hedge word
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > validateFieldSummary (en) > drops a theme whose topic ids are not in the metrics, keeps lowercase valid ids upper-cased and filters invalid ids
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > validateFieldSummary (en) > drops subfieldOutlook entries with unknown names, matches case-insensitively and dedupes
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > validateFieldSummary (en) > drops list items with an invented number
+ ✓ src/modules/trends/__tests__/trend-forecast-field.test.ts > validateFieldSummary (en) > caps themes at 4, subfieldOutlook at 6, suggestions at 4 and cautions at 3
+ ✓ src/modules/trends/__tests__/trend-follow.service.test.ts > followed topics after the method change > replaces a baseline stored with the earlier method without notifying
+ ✓ src/modules/trends/__tests__/trend-follow.service.test.ts > followed topics after the method change > notifies again once the baseline is from the new method
+ ✓ src/modules/trends/__tests__/trend-follow.service.test.ts > followed topics after the method change > labels followed topics that are outside the IT scope
+ ✓ src/modules/trends/__tests__/trend-follow.service.test.ts > followed topics after the method change > leaves the label out when the scope cannot be looked up
+ ✓ src/modules/trends/__tests__/trend-follow.service.test.ts > followed trend topics > stores the current verdict as the baseline when following
+ ✓ src/modules/trends/__tests__/trend-follow.service.test.ts > followed trend topics > answers 409 when a concurrent request followed the topic first
+ ✓ src/modules/trends/__tests__/trend-follow.service.test.ts > followed trend topics > rejects following the same topic twice
+ ✓ src/modules/trends/__tests__/trend-follow.service.test.ts > followed trend topics > computes each topic once and notifies only followers whose verdict changed
+ ✓ src/modules/trends/__tests__/trend-follow.service.test.ts > followed trend topics > does not notify when the verdict comes from the local corpus while the baseline is from OpenAlex
+ ✓ src/modules/trends/__tests__/trend-follow.service.test.ts > followed trend topics > replaces a local baseline with the OpenAlex verdict without notifying
+ ✓ src/modules/trends/__tests__/trend-follow.service.test.ts > followed trend topics > keeps the baseline when the notification cannot be sent, so the next run retries it
+ ✓ src/modules/trends/__tests__/trend-follow.service.test.ts > followed trend topics > keeps the previous verdict when the trend cannot be computed
+ ✓ src/modules/trends/__tests__/trend-follow.service.test.ts > followed trend topics > only lets the owner remove a follow
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > forecastOutlook > maps probability to the outlook thresholds
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > displayProbabilityPct > caps to 1-99 and rounds
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > buildForecastMetrics > takes probability and outlook from the probability
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > buildForecastMetrics > derives signals from the raw and feature values
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > buildForecastMetrics > lists the 3 strongest signals ordered by |weight * z| with direction
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > buildForecastMetrics > rounds the model track record
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > buildForecastPrompt > contains the METRICS block, paper ids and the output language
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > buildForecastPrompt > uses English for language en
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > validateForecastExplanation (vi) > accepts a good answer and takes probability/outlook from the metrics
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > validateForecastExplanation (vi) > rejects a summary with an invented number
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > validateForecastExplanation (vi) > rejects a summary with a certainty word
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > validateForecastExplanation (vi) > rejects a summary without a hedge word
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > validateForecastExplanation (vi) > rejects a non-object answer or a missing summary
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > validateForecastExplanation (vi) > rejects when every reason has an unknown signal key
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > validateForecastExplanation (vi) > drops a reason with an invented number but keeps a good one
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > validateForecastExplanation (vi) > drops suggestions containing a certainty word
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > validateForecastExplanation (vi) > strips unknown paper ids and drops drivers left with none
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > validateForecastExplanation (vi) > filters unknown signal keys out of a reason that also has a valid one
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > validateForecastExplanation (en) > accepts a good answer and takes probability/outlook from the metrics
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > validateForecastExplanation (en) > rejects a summary with an invented number
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > validateForecastExplanation (en) > rejects a summary with a certainty word
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > validateForecastExplanation (en) > rejects a summary without a hedge word
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > validateForecastExplanation (en) > rejects a non-object answer or a missing summary
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > validateForecastExplanation (en) > rejects when every reason has an unknown signal key
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > validateForecastExplanation (en) > drops a reason with an invented number but keeps a good one
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > validateForecastExplanation (en) > drops suggestions containing a certainty word
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > validateForecastExplanation (en) > strips unknown paper ids and drops drivers left with none
+ ✓ src/modules/trends/__tests__/trend-forecast.prompt.test.ts > validateForecastExplanation (en) > filters unknown signal keys out of a reason that also has a valid one
+ ✓ src/modules/agent/__tests__/agent-limits.test.ts > BR-70 agent AI connection > runs on the active agent connection, never on a personal one
+ ✓ src/modules/agent/__tests__/agent-limits.test.ts > BR-70 agent AI connection > falls back to the platform AI when no agent connection is active
+ ✓ src/modules/trends/__tests__/trend-explain.test.ts > validateTrendExplanation > keeps the explanation grounded with metric trace sources
+ ✓ src/modules/trends/__tests__/trend-explain.test.ts > validateTrendExplanation > falls back to every trace source when a signal names none
+ ✓ src/modules/trends/__tests__/trend-explain.test.ts > validateTrendExplanation > trims every list to its limit
+ ✓ src/modules/trends/__tests__/trend-explain.test.ts > validateTrendExplanation > throws LlmContentError on a wrong shape
+ ✓ src/modules/trends/__tests__/trend-explain.test.ts > validateTrendExplanation > rejects a summary with a number that is not in the metrics
+ ✓ src/modules/trends/__tests__/trend-explain.test.ts > validateTrendExplanation > drops bullets with invented numbers and keeps the ones that match
+ ✓ src/modules/trends/__tests__/trend-explain.test.ts > validateTrendExplanation > does not check numbers in suggested actions
+ ✓ src/modules/trends/__tests__/trend-explain.test.ts > validateTrendExplanation > keeps only drivers that cite papers the model was shown
+ ✓ src/modules/trends/__tests__/trend-explain.test.ts > pickRepresentativePapers > prefers papers from the three busiest years, then by citations
+ ✓ src/modules/trends/__tests__/trend-explain.test.ts > pickRepresentativePapers > falls back to the other years when there are too few
+ ✓ src/modules/trends/__tests__/trend-explain.test.ts > pickRepresentativePapers > limits to six by default
+ ✓ src/modules/trends/__tests__/trend-explain.test.ts > buildTrendExplainPrompt > fences the metrics and the representative papers
+ ✓ src/modules/trends/__tests__/trend-explain.test.ts > buildTrendExplainPrompt > has no digits in the output schema example
+ ✓ src/modules/trends/__tests__/trend-explain.test.ts > buildTrendExplainPrompt > allows the metrics, 100 and the rounded decimals only
+ ✓ src/modules/trends/__tests__/trend-explain.test.ts > generateTrendExplanationWithRetry > returns the first answer without retrying
+ ✓ src/modules/trends/__tests__/trend-explain.test.ts > generateTrendExplanationWithRetry > asks once more, bypassing the cache and naming the rejection, after a validation error
+ ✓ src/modules/trends/__tests__/trend-explain.test.ts > generateTrendExplanationWithRetry > throws the second validation error
+ ✓ src/modules/trends/__tests__/trend-explain.test.ts > generateTrendExplanationWithRetry > does not retry other errors
+ ✓ src/modules/agent/__tests__/agent-limits.test.ts > BR-71 agent message rate limit > accepts 15 messages per user per minute and refuses the 16th with HTTP 429
+ ✓ src/modules/agent/__tests__/agent-limits.test.ts > BR-73 agent storage limits > refuses a 31st rule with HTTP 400 and creates nothing
+ ✓ src/modules/agent/__tests__/agent-limits.test.ts > BR-73 agent storage limits > accepts the 30th rule
+ ✓ src/modules/agent/__tests__/agent-limits.test.ts > BR-73 agent storage limits > keeps 200 memories by removing the least important automatic ones
+ ✓ src/modules/agent/__tests__/agent-limits.test.ts > BR-73 agent storage limits > deletes no memory while the user has at most 200
+ ✓ src/modules/agent/__tests__/agent-limits.test.ts > BR-73 agent storage limits > keeps the 200 most recent conversations when a new one starts
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > buildReportPrompt > includes current full-text passages, graph facts and PDF locators
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > buildReportPrompt > numbers evidence [1..K] in input order
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > buildReportPrompt > includes the user question verbatim
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > buildReportPrompt > truncates long abstracts to MAX_ABSTRACT_CHARS
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > buildReportPrompt > shows first 3 authors + et al. for longer lists
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > buildReportPrompt > handles missing abstract gracefully
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > buildReportPrompt > adds an explicit English output-language contract
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > buildReportPrompt > resolves auto language from query and topic before building the prompt
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > buildReportPrompt > requires every report-derived gap to include a corpus-verifiable probe
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > REPORT_SYSTEM_PROMPT > pins the grounding and explicit output-language rules
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > REPORT_SYSTEM_PROMPT > declares abstract delimiters as untrusted DATA (anti prompt-injection)
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > report language resolution > bumps prompt version when report language behavior changes
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > report language resolution > detects English from ASCII academic questions
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > report language resolution > detects Vietnamese from Vietnamese diacritics
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > report language resolution > uses explicit language over auto detection
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > prompt-injection hardening > wraps each abstract in numbered delimiters
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > buildReportCacheKey > is stable for identical inputs
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > buildReportCacheKey > normalizes query case/whitespace
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > buildReportCacheKey > treats retrieval ORDER as significant — [n] citations are positional
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > buildReportCacheKey > changes when the paper SET changes
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > buildReportCacheKey > changes when model or filters change
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > trend metrics block > adds the fenced block after the evidence when metrics are given
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > trend metrics block > leaves the block out without metrics
+ ✓ src/modules/reports/__tests__/report.prompt.test.ts > trend metrics block > tells the model where corpus-level figures may come from
+ ✓ src/modules/research-briefs/__tests__/research-brief-nearest.test.ts > nearest paper rules > searches the most specific words, at most six, and no operators
+ ✓ src/modules/research-briefs/__tests__/research-brief-nearest.test.ts > nearest paper rules > builds a filter that only the fixed parts can shape
+ ✓ src/modules/research-briefs/__tests__/research-brief-nearest.test.ts > nearest paper rules > puts papers with more of the words first and drops those with too few
+ ✓ src/modules/research-briefs/__tests__/research-brief-nearest.test.ts > nearest paper rules > leaves out the brief's papers, by id, DOI or title, and repeats of one work
+ ✓ src/modules/research-briefs/__tests__/research-brief-nearest.test.ts > nearest paper search > gives every question its papers and caches the search
+ ✓ src/modules/research-briefs/__tests__/research-brief-nearest.test.ts > nearest paper search > tells no match from a search that failed, one question at a time
+ ✓ src/modules/research-briefs/__tests__/research-brief-nearest.test.ts > nearest paper search > never fails the questions
+ ✓ src/modules/research-briefs/__tests__/research-brief-nearest.test.ts > nearest paper search > adding one > reuses the paper of the corpus, and refuses one that was withdrawn
+ ✓ src/modules/research-briefs/__tests__/research-brief-nearest.test.ts > nearest paper search > adding one > imports a new paper with its origin and queues its embedding
+ ✓ src/modules/research-briefs/__tests__/research-brief-nearest.test.ts > nearest paper search > adding one > imports nothing when OpenAlex fails or has no usable abstract
+ ✓ src/modules/trends/__tests__/trend.profile-scope.test.ts > profile topic map > uses each name once, only scope subfields, and lists no topic twice in a rule
+ ✓ src/modules/trends/__tests__/trend.profile-scope.test.ts > resolvePersonalTopics > joins the topics of every area and interest, ignoring case
+ ✓ src/modules/trends/__tests__/trend.profile-scope.test.ts > resolvePersonalTopics > leaves Computer Science out when the other choices give enough topics, and uses it when they do not
+ ✓ src/modules/trends/__tests__/trend.profile-scope.test.ts > resolvePersonalTopics > knows common fields, abbreviations and Vietnamese names typed on the profile page
+ ✓ src/modules/trends/__tests__/trend.profile-scope.test.ts > resolvePersonalTopics > skips misfiled topics when it takes a whole subfield
+ ✓ src/modules/trends/__tests__/trend.profile-scope.test.ts > resolvePersonalTopics > narrows nothing below the minimum and reports fields outside IT
+ ✓ src/modules/trends/__tests__/trend.profile-scope.test.ts > resolvePersonalTopics > takes exact topic names and catalogue ids; free keywords that match nothing are not reported
+ ✓ src/modules/trends/__tests__/trend.profile-scope.test.ts > getPersonalScope > reads the caller's own profile
+ ✓ src/modules/trends/__tests__/trend.profile-scope.test.ts > getPersonalScope > only uses the catalogue entries the user picked, not their parents
+ ✓ src/modules/trends/__tests__/trend.profile-scope.test.ts > getPersonalScope > falls back to the whole scope for anonymous callers, unfinished profiles and an OpenAlex outage
+ ✓ src/modules/trends/__tests__/trend.evidence.test.ts > computeTopicStatistics with OpenAlex counts > tests the topic share of its field and the keyword shift between periods
+ ✓ src/modules/trends/__tests__/trend.evidence.test.ts > computeTopicStatistics with OpenAlex counts > measures a topic of the IT scope against the whole scope
+ ✓ src/modules/trends/__tests__/trend.evidence.test.ts > computeTopicStatistics with OpenAlex counts > gives a keyword missing from one period's ranking an exact count from its own query
+ ✓ src/modules/trends/__tests__/trend.evidence.test.ts > computeTopicStatistics with OpenAlex counts > falls back to the local corpus when OpenAlex fails
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.rules.test.ts > seed filters > covers three years ending at the decision year
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.rules.test.ts > seed filters > restricts every query to the primary topic and the years
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.rules.test.ts > seed filters > matches lens terms exactly, quoting phrases, without adding filter separators
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.rules.test.ts > seed filters > rejects a topic id that could add other filters
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.rules.test.ts > toSeedCandidates > keeps the order and the fields the selection needs
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.rules.test.ts > toSeedCandidates > drops overviews, model release notes, short abstracts and works without an id
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.rules.test.ts > toSeedCandidates > counts a preprint and its published version once
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.rules.test.ts > titleNamesLens > accepts hyphens, case and punctuation around the term
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.rules.test.ts > titleNamesLens > needs whole words of the right lens
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.rules.test.ts > rankSeeds > gives a direction brief three papers of its lens, then two representative ones
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.rules.test.ts > rankSeeds > gives a topic brief one paper per lens, then two representative ones
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.rules.test.ts > rankSeeds > uses representative papers instead of ones that only mention the lens in the abstract
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.rules.test.ts > rankSeeds > ignores papers of a lens the brief did not ask for
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.rules.test.ts > rankSeeds > fills from the lens when the topic has too few representative papers
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.rules.test.ts > rankSeeds > never repeats a work found by two queries, and moves on to the next one
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.rules.test.ts > rankSeeds > keeps a bounded list of reserves and gives the same answer twice
+ ✓ src/modules/research-briefs/__tests__/research-brief-seeds.rules.test.ts > rankSeeds > returns nothing when OpenAlex found nothing
+ ✓ src/modules/trends/__tests__/trend.statistics.test.ts > mannKendall > matches pymannkendall without ties
+ ✓ src/modules/trends/__tests__/trend.statistics.test.ts > mannKendall > applies the tie correction
+ ✓ src/modules/trends/__tests__/trend.statistics.test.ts > mannKendall > returns null for a constant or too-short series
+ ✓ src/modules/trends/__tests__/trend.statistics.test.ts > senSlope > matches pymannkendall
+ ✓ src/modules/trends/__tests__/trend.statistics.test.ts > senSlope > ignores a single outlier
+ ✓ src/modules/trends/__tests__/trend.statistics.test.ts > senSlopeCi95 (Helsel et al. 2020; Gilbert 1987) > matches the hand computation, with interpolation between ranks
+ ✓ src/modules/trends/__tests__/trend.statistics.test.ts > senSlopeCi95 (Helsel et al. 2020; Gilbert 1987) > does not depend on the input order
+ ✓ src/modules/trends/__tests__/trend.statistics.test.ts > senSlopeCi95 (Helsel et al. 2020; Gilbert 1987) > contains Sen's slope and widens with a larger confidence level
+ ✓ src/modules/trends/__tests__/trend.statistics.test.ts > senSlopeCi95 (Helsel et al. 2020; Gilbert 1987) > returns null when it cannot be computed
+ ✓ src/modules/trends/__tests__/trend.statistics.test.ts > benjaminiHochberg > matches statsmodels fdr_bh and keeps nulls
+ ✓ src/modules/trends/__tests__/trend.statistics.test.ts > logOddsRatio2x2 (Woolf 1955, Haldane 1956) > matches statsmodels Table2x2 with 0.5 added to every cell
+ ✓ src/modules/trends/__tests__/trend.statistics.test.ts > logOddsRatio2x2 (Woolf 1955, Haldane 1956) > stays finite with a zero cell
+ ✓ src/modules/trends/__tests__/trend.statistics.test.ts > logOddsRatio2x2 (Woolf 1955, Haldane 1956) > rejects impossible tables
+ ✓ src/modules/trends/__tests__/trend.statistics.test.ts > distribution helpers > match scipy
+ ✓ src/modules/trends/__tests__/trend.service.test.ts > local topic detail > matches a topic id exactly after shortening an OpenAlex URL
+ ✓ src/modules/trends/__tests__/trend.service.test.ts > local topic detail > reports the topic id as taxonomy.openalexTopicId and uses it for the statistics
+ ✓ src/modules/trends/__tests__/trend.service.test.ts > trend explanation > explains the exact OpenAlex topic a topic page linked, not a topic resolved by name
+ ✓ src/modules/trends/__tests__/trend.service.test.ts > topicPaperPool > keeps only papers whose primary topic it is, most cited first
+ ✓ src/modules/trends/__tests__/trend.service.test.ts > topicPaperPool > drops a second record of the same work by title or DOI, keeping the more cited one
+ ✓ src/modules/trends/__tests__/trend.service.test.ts > topicPaperPool > falls back to every paper of the topic when none has it as primary
+ ✓ src/modules/trends/__tests__/trend.formulas.report5.unit.test.ts > Report 5 FN-009: fillMissingYears — Annual publication counts > UT-044 [N] 2022 has 8 papers and 2020 has 2.
+ ✓ src/modules/trends/__tests__/trend.formulas.report5.unit.test.ts > Report 5 FN-009: fillMissingYears — Annual publication counts > UT-045 [B] No records or year limits.
+ ✓ src/modules/trends/__tests__/trend.formulas.report5.unit.test.ts > Report 5 FN-009: fillMissingYears — Annual publication counts > UT-046 [B] No records from 2020 to 2021.
+ ✓ src/modules/trends/__tests__/trend.formulas.report5.unit.test.ts > Report 5 FN-009: fillMissingYears — Annual publication counts > UT-047 [N] Limit counts of 2, 5 and 9 to 2021.
+ ✓ src/modules/trends/__tests__/trend.formulas.report5.unit.test.ts > Report 5 FN-010: yoyGrowthPct — Annual growth > UT-048 [N] Annual counts of 10, 15
+ ✓ src/modules/trends/__tests__/trend.formulas.report5.unit.test.ts > Report 5 FN-010: yoyGrowthPct — Annual growth > UT-049 [N] Annual counts of 20, 10
+ ✓ src/modules/trends/__tests__/trend.formulas.report5.unit.test.ts > Report 5 FN-010: yoyGrowthPct — Annual growth > UT-050 [B] Annual counts of 0, 5
+ ✓ src/modules/trends/__tests__/trend.formulas.report5.unit.test.ts > Report 5 FN-010: yoyGrowthPct — Annual growth > UT-051 [B] Annual counts of 7
+ ✓ src/modules/trends/__tests__/trend.formulas.report5.unit.test.ts > Report 5 FN-010: yoyGrowthPct — Annual growth > UT-052 [B] Annual counts of 10, 0
+ ✓ src/modules/trends/__tests__/trend.formulas.report5.unit.test.ts > Report 5 FN-011: cagrPct — Compound annual growth > UT-053 [N] Annual counts of 10, 20, 40
+ ✓ src/modules/trends/__tests__/trend.formulas.report5.unit.test.ts > Report 5 FN-011: cagrPct — Compound annual growth > UT-054 [N] Annual counts of 8, 4
+ ✓ src/modules/trends/__tests__/trend.formulas.report5.unit.test.ts > Report 5 FN-011: cagrPct — Compound annual growth > UT-055 [B] Annual counts of 0, 6
+ ✓ src/modules/trends/__tests__/trend.formulas.report5.unit.test.ts > Report 5 FN-011: cagrPct — Compound annual growth > UT-056 [B] Annual counts of 8
+ ✓ src/modules/trends/__tests__/trend.formulas.report5.unit.test.ts > Report 5 FN-011: cagrPct — Compound annual growth > UT-057 [N] Annual counts of 3, 3
+ ✓ src/modules/trends/__tests__/trend.formulas.report5.unit.test.ts > Report 5 FN-012: linearSlope — Change in paper counts > UT-058 [N] Annual counts of 2, 4, 6
+ ✓ src/modules/trends/__tests__/trend.formulas.report5.unit.test.ts > Report 5 FN-012: linearSlope — Change in paper counts > UT-059 [N] Annual counts of 8, 5, 2
+ ✓ src/modules/trends/__tests__/trend.formulas.report5.unit.test.ts > Report 5 FN-012: linearSlope — Change in paper counts > UT-060 [B] Annual counts of 7
+ ✓ src/modules/trends/__tests__/trend.formulas.report5.unit.test.ts > Report 5 FN-012: linearSlope — Change in paper counts > UT-061 [N] Annual counts of 4, 4, 4
+ ✓ src/modules/trends/__tests__/trend.formulas.report5.unit.test.ts > Report 5 FN-055: truncateToCompleteYears — Partial calendar years > UT-261 [B] Last complete year is 2022
+ ✓ src/modules/trends/__tests__/trend.formulas.report5.unit.test.ts > Report 5 FN-055: truncateToCompleteYears — Partial calendar years > UT-262 [N] Last complete year is 2021
+ ✓ src/modules/trends/__tests__/trend.formulas.report5.unit.test.ts > Report 5 FN-055: truncateToCompleteYears — Partial calendar years > UT-263 [B] Last complete year is 2019
+ ✓ src/modules/trends/__tests__/trend.formulas.report5.unit.test.ts > Report 5 FN-055: truncateToCompleteYears — Partial calendar years > UT-264 [B] Last complete year is 2020
+ ✓ src/modules/trends/__tests__/trend.overview-cache.test.ts > trend overview: a computed page is reused, a fallback or failure is not > computes once, stores the plain page for the TTL, then answers from the cache
+ ✓ src/modules/trends/__tests__/trend.overview-cache.test.ts > trend overview: a computed page is reused, a fallback or failure is not > concurrent misses share one computation
+ ✓ src/modules/trends/__tests__/trend.overview-cache.test.ts > trend overview: a computed page is reused, a fallback or failure is not > different queries do not share a page; the same query built in another order does
+ ✓ src/modules/trends/__tests__/trend.overview-cache.test.ts > trend overview: a computed page is reused, a fallback or failure is not > a personal list has its own page, shared by people with the same topics
+ ✓ src/modules/trends/__tests__/trend.overview-cache.test.ts > trend overview: a computed page is reused, a fallback or failure is not > the key moves with the year: the default window and last complete year depend on it
+ ✓ src/modules/trends/__tests__/trend.overview-cache.test.ts > trend overview: a computed page is reused, a fallback or failure is not > the local fallback is answered but not cached, so OpenAlex is tried again next time
+ ✓ src/modules/trends/__tests__/trend.overview-cache.test.ts > trend overview: a computed page is reused, a fallback or failure is not > an OpenAlex failure falls back without caching; without Redis every request computes
+ ✓ src/modules/research-briefs/__tests__/research-brief.mapping.test.ts > forecastResearchTemplates > returns one template per lens with the topic name filled in
+ ✓ src/modules/research-briefs/__tests__/research-brief.mapping.test.ts > brief mapping > builds a source snapshot with the direction when present
+ ✓ src/modules/research-briefs/__tests__/research-brief.mapping.test.ts > brief mapping > uses the direction template as the only question, or three lens templates without a direction
+ ✓ src/modules/research-briefs/__tests__/research-brief.mapping.test.ts > brief mapping > maps a row to a summary with probability and selected question text
+ ✓ src/modules/research-briefs/__tests__/research-brief.mapping.test.ts > brief mapping > derives plan fields, falling back to the topic name for the search strategy
+ ✓ src/modules/research-briefs/__tests__/research-brief.mapping.test.ts > brief mapping > has three starter tasks per language and detects unique violations
+ ✓ src/modules/research-briefs/__tests__/research-brief.mapping.test.ts > distinctWorks > keeps one record per title or DOI, in input order
+ ✓ src/modules/trends/__tests__/trend.descriptive.test.ts > describe > computes the hand-checked statistics of [2, 4, 4, 4, 5, 5, 7, 9]
+ ✓ src/modules/trends/__tests__/trend.descriptive.test.ts > describe > returns null for an empty series
+ ✓ src/modules/trends/__tests__/trend.descriptive.test.ts > describe > nulls the undefined measures for a single value
+ ✓ src/modules/trends/__tests__/trend.descriptive.test.ts > describe > has zero variance and no shape measures for a constant series
+ ✓ src/modules/trends/__tests__/trend.descriptive.test.ts > describe > gives skewness but not kurtosis for n = 3
+ ✓ src/modules/trends/__tests__/trend.descriptive.test.ts > describe > returns a null coefficient of variation when the mean is 0
+ ✓ src/modules/trends/__tests__/trend.descriptive.test.ts > describe > does not mutate its input
+ ✓ src/modules/trends/__tests__/trend.descriptive.test.ts > quantile > interpolates linearly between order statistics (type 7)
+ ✓ src/modules/trends/__tests__/trend.descriptive.test.ts > theilSenLine > recovers a perfect line with zero residuals
+ ✓ src/modules/trends/__tests__/trend.descriptive.test.ts > theilSenLine > keeps the slope of the line despite one large outlier
+ ✓ src/modules/trends/__tests__/trend.descriptive.test.ts > theilSenLine > returns null with fewer than 2 distinct x
+ ✓ src/modules/trends/__tests__/trend.descriptive.test.ts > residuals > keeps input order and computes residual = y − fitted
+ ✓ src/modules/trends/__tests__/trend.keywords.test.ts > splitPeriods > splits the years into an earlier and a later half; the later half takes the middle year
+ ✓ src/modules/trends/__tests__/trend.keywords.test.ts > splitPeriods > needs at least two years
+ ✓ src/modules/trends/__tests__/trend.keywords.test.ts > keywordShifts > computes the log odds ratio with the Haldane correction and BH q-values across all keywords
+ ✓ src/modules/trends/__tests__/trend.keywords.test.ts > keywordShifts > drops keywords that cannot be tested
+ ✓ src/modules/trends/__tests__/trend.keywords.test.ts > keywordShifts > a jump from a tiny base is weaker evidence than a large steady rise
+ ✓ src/modules/trends/__tests__/trend.keywords.test.ts > groupedKeywordShifts > gives every keyword the same result as testing them one by one
+ ✓ src/modules/trends/__tests__/trend.keywords.test.ts > groupedKeywordShifts > corrects for the keywords that are not named
+ ✓ src/modules/trends/__tests__/trend.keywords.test.ts > risingShifts > keeps the keywords that rose, strongest first, up to the limit
+ ✓ src/modules/trends/__tests__/trend-forecast.explain.test.ts > writes the missing explanation from the stored signals and keeps it for later readers
+ ✓ src/modules/trends/__tests__/trend-forecast.explain.test.ts > returns a stored explanation without calling the AI
+ ✓ src/modules/trends/__tests__/trend-forecast.explain.test.ts > never uses a reader's personal AI connection: the text is shown to everyone
+ ✓ src/modules/trends/__tests__/trend-forecast.explain.test.ts > shares one AI call between readers who ask at the same time, and allows a retry after a failure
+ ✓ src/modules/trends/__tests__/trend-forecast.explain.test.ts > refuses an unknown topic
+ ✓ src/modules/trends/__tests__/trend-forecast.explain.test.ts > refuses a run that did not finish
+ ✓ src/modules/trends/__tests__/trend-forecast.explain.test.ts > refuses a flagged topic
+ ✓ src/modules/trends/__tests__/trend-forecast.explain.test.ts > refuses a run without a track record
+ ✓ src/modules/trends/__tests__/trend-forecast.engine.test.ts > forecastDecisionYear > uses the previous year until July is over
+ ✓ src/modules/trends/__tests__/trend-forecast.engine.test.ts > forecastDecisionYear > moves to the current year in August
+ ✓ src/modules/trends/__tests__/trend-forecast.engine.test.ts > resolveEngineOptions > fills the production defaults
+ ✓ src/modules/trends/__tests__/trend-forecast.engine.test.ts > resolveEngineOptions > keeps explicit values
+ ✓ src/modules/trends/__tests__/trend-forecast.engine.test.ts > applyStoredCalibration > is the identity for none
+ ✓ src/modules/trends/__tests__/trend-forecast.engine.test.ts > applyStoredCalibration > applies platt scaling
+ ✓ src/modules/trends/__tests__/trend-forecast.engine.test.ts > applyStoredCalibration > interpolates isotonic steps
+ ✓ src/modules/trends/__tests__/trend-forecast.engine.test.ts > runForecastEngine > ranks by raw probability with valid probabilities and a track record 301ms
+ ✓ src/modules/trends/__tests__/trend-forecast.engine.test.ts > runForecastEngine > throws when firstYear is after the last backtest year
+ ✓ src/modules/trends/__tests__/trend-forecast.personal.test.ts > keeps the scope-wide rank and probability, and applies the limit to the caller's topics
+ ✓ src/modules/trends/__tests__/trend-forecast.personal.test.ts > gives the caller's topics their own research directions, against the medians of the whole run
+ ✓ src/modules/trends/__tests__/trend-forecast.personal.test.ts > gives every field its own strongest topics, so that one field cannot fill the list
+ ✓ src/modules/trends/__tests__/trend-forecast.personal.test.ts > repeats a topic rather than leaving a field empty
+ ✓ src/modules/trends/__tests__/trend-forecast.personal.test.ts > names the topics of the field summary, also those outside the caller's list
+ ✓ src/modules/trends/__tests__/trend-forecast-coverage.test.ts > lensSearchClause > joins terms with OR and quotes multi-word or hyphenated terms
+ ✓ src/modules/trends/__tests__/trend-forecast-coverage.test.ts > coverageWindow > covers the last three complete years
+ ✓ src/modules/trends/__tests__/trend-forecast-coverage.test.ts > buildLensCoverage > sums the window years only and computes the share
+ ✓ src/modules/trends/__tests__/trend-forecast-coverage.test.ts > buildLensCoverage > returns null coverage for a topic without papers and clamps an inconsistent lens count
+ ✓ src/modules/trends/__tests__/trend-forecast-coverage.test.ts > opportunityLabel > labels only rising topics by coverage against the lens median
+ ✓ src/modules/trends/__tests__/trend-forecast-coverage.test.ts > lensMedians > computes a median per lens over directions that have a figure, when there are at least 5
+ ✓ src/modules/trends/__tests__/trend-forecast-coverage.test.ts > lensMedians > returns null with four figures
+ ✓ src/modules/trends/__tests__/trend-forecast-coverage.test.ts > storedCoverage > keeps only well-formed lens entries
+ ✓ src/modules/trends/__tests__/trend.formulas.test.ts > fillMissingYears > fills gap years with 0 and sorts ascending
+ ✓ src/modules/trends/__tests__/trend.formulas.test.ts > fillMissingYears > extends to explicit bounds
+ ✓ src/modules/trends/__tests__/trend.formulas.test.ts > fillMissingYears > returns [] for empty input without bounds
+ ✓ src/modules/trends/__tests__/trend.formulas.test.ts > truncateToCompleteYears > drops the running calendar year
+ ✓ src/modules/trends/__tests__/trend.formulas.test.ts > yoyGrowthPct > computes plain growth: 10 → 15 = +50%
+ ✓ src/modules/trends/__tests__/trend.formulas.test.ts > yoyGrowthPct > computes decline: 20 → 15 = -25%
+ ✓ src/modules/trends/__tests__/trend.formulas.test.ts > yoyGrowthPct > clamps zero denominator: 0 → 5 = +500%
+ ✓ src/modules/trends/__tests__/trend.formulas.test.ts > yoyGrowthPct > returns 0 with fewer than 2 points
+ ✓ src/modules/trends/__tests__/trend.formulas.test.ts > cagrPct > 10 → 80 over 3 years = +100%/yr (doubling annually)
+ ✓ src/modules/trends/__tests__/trend.formulas.test.ts > cagrPct > uses only the last maxYears+1 points of a longer series
+ ✓ src/modules/trends/__tests__/trend.formulas.test.ts > cagrPct > null when the window starts at 0 (undefined from zero base)
+ ✓ src/modules/trends/__tests__/trend.formulas.test.ts > cagrPct > null with fewer than 2 points
+ ✓ src/modules/trends/__tests__/trend.formulas.test.ts > linearSlope > perfect +1/year line has slope 1
+ ✓ src/modules/trends/__tests__/trend.formulas.test.ts > linearSlope > flat series has slope 0
+ ✓ src/modules/trends/__tests__/trend.formulas.test.ts > linearSlope > declining series has negative slope
+ ✓ src/modules/trends/__tests__/trend.formulas.test.ts > linearSlope > returns 0 with fewer than 2 points
+ ✓ src/modules/trends/__tests__/trend.cross-topic.test.ts > tukeyFences > uses type-7 quartiles and 1.5 IQR
+ ✓ src/modules/trends/__tests__/trend.cross-topic.test.ts > tukeyFences > has no fences below 4 values
+ ✓ src/modules/trends/__tests__/trend.cross-topic.test.ts > analyseCrossTopics > leaves topics without r out of the population
+ ✓ src/modules/trends/__tests__/trend.cross-topic.test.ts > analyseCrossTopics > splits the population into tertiles of total papers
+ ✓ src/modules/trends/__tests__/trend.cross-topic.test.ts > analyseCrossTopics > flags anomalous topics per band and marks rising/declining ones clear in their direction
+ ✓ src/modules/trends/__tests__/trend.cross-topic.test.ts > analyseCrossTopics > describes r over the population and per band
+ ✓ src/modules/trends/__tests__/trend.cross-topic.test.ts > analyseCrossTopics > labels topics outside the population with a size band only
+ ✓ src/modules/trends/__tests__/trend.cross-topic.test.ts > analyseCrossTopics > returns null when too few topics have r
+ ✓ src/modules/trends/__tests__/trend.eda.test.ts > buildTopicEda > fits the line, flags the anomalous year and describes the series
+ ✓ src/modules/trends/__tests__/trend.eda.test.ts > buildTopicEda > flags a year whose residual is a MAD outlier
+ ✓ src/modules/trends/__tests__/trend.eda.test.ts > buildTopicEda > reports years without a population and years without topic papers
+ ✓ src/modules/trends/__tests__/trend.eda.test.ts > buildTopicEda > handles an empty series
+ ✓ src/modules/trends/__tests__/trend.eda.test.ts > buildTopicEda > gives no line or scores for a single year
+ ✓ src/modules/trends/__tests__/trend.routes.test.ts > throttles public trend reads that spend OpenAlex credits, per account when signed in
+ ✓ src/modules/trends/__tests__/trend.routes.test.ts > routes /emerging to its own handler, not to a topic named emerging, and throttles it
+ ✓ src/modules/trends/__tests__/trend.routes.test.ts > routes /my-fields to its own handler, not to a topic of that name
+ ✓ src/modules/trends/__tests__/trend.routes.test.ts > limits forecast explanations with the same budget as /explain
+ ✓ src/modules/trends/__tests__/trend.outliers.test.ts > madOutliers > flags a large positive outlier
+ ✓ src/modules/trends/__tests__/trend.outliers.test.ts > madOutliers > gives a negative outlier a negative score
+ ✓ src/modules/trends/__tests__/trend.outliers.test.ts > madOutliers > flags nothing in a regular series
+ ✓ src/modules/trends/__tests__/trend.outliers.test.ts > madOutliers > does not flag a value exactly at the cutoff
+ ✓ src/modules/trends/__tests__/trend.outliers.test.ts > madOutliers > returns mad 0 and no outliers when more than half the values are identical
+ ✓ src/modules/trends/__tests__/trend.outliers.test.ts > madOutliers > returns null for fewer than 3 values
+ ✓ src/modules/trends/__tests__/trend.outliers.test.ts > madOutliers > lets a custom cutoff change the result
+ ✓ src/modules/trends/__tests__/trend.outliers.test.ts > madOutliers > does not mutate the input and returns outliers in input order
+ ✓ src/modules/trends/__tests__/trend.personal-controller.test.ts > does not read the profile unless scope=mine is asked for
+ ✓ src/modules/trends/__tests__/trend.personal-controller.test.ts > passes the profile topics on and says the list is narrowed
+ ✓ src/modules/trends/__tests__/trend.personal-controller.test.ts > narrows to one field of the profile, and ignores a field that is no longer in it
+ ✓ src/modules/trends/__tests__/trend.personal-controller.test.ts > shows the whole scope when the profile cannot narrow it, and keeps null before the first forecast
+ ✓ src/modules/credits/__tests__/dto.credit.schema.report5.unit.test.ts > Report 5 FN-046: CreatePaymentLinkSchema — Payment link input > UT-215 [N] Top up 10,000 VND.
+ ✓ src/modules/credits/__tests__/dto.credit.schema.report5.unit.test.ts > Report 5 FN-046: CreatePaymentLinkSchema — Payment link input > UT-216 [B] Zero VND.
+ ✓ src/modules/credits/__tests__/dto.credit.schema.report5.unit.test.ts > Report 5 FN-046: CreatePaymentLinkSchema — Payment link input > UT-217 [A] Negative amount.
+ ✓ src/modules/credits/__tests__/dto.credit.schema.report5.unit.test.ts > Report 5 FN-046: CreatePaymentLinkSchema — Payment link input > UT-218 [A] Fractional VND.
+ ✓ src/modules/credits/__tests__/dto.credit.schema.report5.unit.test.ts > Report 5 FN-046: CreatePaymentLinkSchema — Payment link input > UT-219 [B] Maximum integer of 2,147,483,647.
+ ✓ src/modules/credits/__tests__/dto.credit.schema.report5.unit.test.ts > Report 5 FN-046: CreatePaymentLinkSchema — Payment link input > UT-220 [B] One above the maximum.
+ ✓ src/modules/credits/__tests__/dto.credit.schema.report5.unit.test.ts > Report 5 FN-046: CreatePaymentLinkSchema — Payment link input > UT-221 [A] No amount supplied.
+ ✓ src/modules/credits/__tests__/dto.credit.schema.report5.unit.test.ts > Report 5 FN-047: ListTransactionsQuerySchema — Wallet history > UT-222 [N] Show refunds.
+ ✓ src/modules/credits/__tests__/dto.credit.schema.report5.unit.test.ts > Report 5 FN-047: ListTransactionsQuerySchema — Wallet history > UT-223 [A] Unknown transaction type.
+ ✓ src/modules/credits/__tests__/dto.credit.schema.report5.unit.test.ts > Report 5 FN-047: ListTransactionsQuerySchema — Wallet history > UT-224 [B] Page size of 0.
+ ✓ src/modules/credits/__tests__/dto.credit.schema.report5.unit.test.ts > Report 5 FN-047: ListTransactionsQuerySchema — Wallet history > UT-225 [B] Page size of 1.
+ ✓ src/modules/credits/__tests__/dto.credit.schema.report5.unit.test.ts > Report 5 FN-047: ListTransactionsQuerySchema — Wallet history > UT-226 [B] Page size of 50.
+ ✓ src/modules/credits/__tests__/dto.credit.schema.report5.unit.test.ts > Report 5 FN-047: ListTransactionsQuerySchema — Wallet history > UT-227 [B] Page size of 51.
+ ✓ src/modules/trends/__tests__/trend-forecast-research.test.ts > forecast research directions > surfaces a lower-ranked topic with a contrast and ignores high volume, probability, and flagged jumps
+ ✓ src/modules/trends/__tests__/trend-forecast-research.test.ts > forecast research directions > uses different checks for a reversal across periods and a contrast within a subfield
+ ✓ src/modules/trends/__tests__/trend-forecast-research.test.ts > forecast research directions > limits examples per lens within a field and retains examples from smaller fields
+ ✓ src/modules/agent/__tests__/agent-ai.service.test.ts > agent AI connection save > activates the first connection so the agent uses it right away
+ ✓ src/modules/agent/__tests__/agent-ai.service.test.ts > agent AI connection save > keeps a new connection inactive when another one is already active
+ ✓ src/modules/agent/__tests__/agent-ai.service.test.ts > agent AI connection save > falls back to inactive when another admin activated a connection at the same time
+ ✓ src/modules/trends/__tests__/trend-forecast.run.test.ts > forecast run > re-fetches the OpenAlex counts and the coverage instead of reading last week's cache
+ ✓ src/modules/trends/__tests__/trend-forecast.run.test.ts > forecast run > records a failed fetch on the run and stores no forecast, so readers keep the previous one
+ ✓ src/modules/trends/__tests__/trend.openalex-scope.test.ts > buildOpenAlexScope > counts only research publication types without filters
+ ✓ src/modules/trends/__tests__/trend.openalex-scope.test.ts > buildOpenAlexScope > maps facet filters to OpenAlex clauses
+ ✓ src/modules/trends/__tests__/trend.openalex-scope.test.ts > buildOpenAlexScope > resolves taxonomy names through the local lookup and reports what it cannot apply
+ ✓ src/modules/trends/__tests__/trend.emerging.test.ts > emergingPeriods > splits the last 10 complete years into 7 earlier and 3 recent years
+ ✓ src/modules/trends/__tests__/trend.emerging.test.ts > selectEmerging > keeps keywords that are large enough, new and rising significantly, largest effect first
+ ✓ src/modules/trends/__tests__/trend.emerging.test.ts > selectEmerging > applies the novelty threshold inclusively
+ ✓ src/modules/trends/__tests__/trend.emerging.test.ts > selectEmerging > accepts custom thresholds (calibration)
+ ✓ src/modules/reports/__tests__/report.evidence.report5.unit.test.ts > Report 5 FN-056: mergeReportEvidence — Report sources > UT-265 [N] Keep selection order.
+ ✓ src/modules/reports/__tests__/report.evidence.report5.unit.test.ts > Report 5 FN-056: mergeReportEvidence — Report sources > UT-266 [N] B occurs in both sets.
+ ✓ src/modules/reports/__tests__/report.evidence.report5.unit.test.ts > Report 5 FN-056: mergeReportEvidence — Report sources > UT-267 [B] Limit of one paper.
+ ✓ src/modules/reports/__tests__/report.evidence.report5.unit.test.ts > Report 5 FN-056: mergeReportEvidence — Report sources > UT-268 [B] Limit of zero.
+ ✓ src/modules/reports/__tests__/report.evidence.report5.unit.test.ts > Report 5 FN-056: mergeReportEvidence — Report sources > UT-269 [A] Negative limit.
+ ✓ src/modules/reports/__tests__/report.evidence.report5.unit.test.ts > Report 5 FN-056: mergeReportEvidence — Report sources > UT-270 [N] Use only retrieved records.
+ ✓ src/modules/credits/__tests__/credit-policy.test.ts > Credit Policy > getAiActionCost > should return the correct cost for standard actions
+ ✓ src/modules/credits/__tests__/credit-policy.test.ts > Credit Policy > getAiActionCost > should return 0 for free actions
+ ✓ src/modules/credits/__tests__/credit-policy.test.ts > Credit Policy > resolveReportCreditCost > should resolve deep_mcp_report cost if deepAnalysis is true
+ ✓ src/modules/credits/__tests__/credit-policy.test.ts > Credit Policy > resolveReportCreditCost > should resolve deep_mcp_report even if both deepAnalysis and fast are true
+ ✓ src/modules/credits/__tests__/credit-policy.test.ts > Credit Policy > resolveReportCreditCost > should resolve fast_report if fast is true and deepAnalysis is false/undefined
+ ✓ src/modules/credits/__tests__/credit-policy.test.ts > Credit Policy > resolveReportCreditCost > should resolve standard_report by default
+ ✓ src/modules/trends/__tests__/trend.scope.test.ts > IT scope layers > keeps every layer-3 topic outside the layer 1-2 subfields, so the clauses stay disjoint
+ ✓ src/modules/trends/__tests__/trend.scope.test.ts > IT scope layers > covers the subfields, then the layer-3 topics, in OR chunks of at most 10
+ ✓ src/modules/trends/__tests__/trend.scope.test.ts > IT scope layers > puts a layer-3 topic in scope, but not the rest of its subfield
+ ✓ src/modules/trends/__tests__/trend.scope.test.ts > IT scope layers > names the layer of a topic
+ ✓ src/modules/credits/__tests__/credit-policy.report5.unit.test.ts > Report 5 FN-044: resolveReportCreditCost — Report pricing > UT-205 [N] Standard report
+ ✓ src/modules/credits/__tests__/credit-policy.report5.unit.test.ts > Report 5 FN-044: resolveReportCreditCost — Report pricing > UT-206 [N] Fast report
+ ✓ src/modules/credits/__tests__/credit-policy.report5.unit.test.ts > Report 5 FN-044: resolveReportCreditCost — Report pricing > UT-207 [N] Deep analysis
+ ✓ src/modules/credits/__tests__/credit-policy.report5.unit.test.ts > Report 5 FN-044: resolveReportCreditCost — Report pricing > UT-208 [B] Both fast and deep selected
+ ✓ src/modules/credits/__tests__/credit-policy.report5.unit.test.ts > Report 5 FN-045: getAiActionCost — Credit charges > UT-209 [B] Semantic search
+ ✓ src/modules/credits/__tests__/credit-policy.report5.unit.test.ts > Report 5 FN-045: getAiActionCost — Credit charges > UT-210 [N] AI ranking
+ ✓ src/modules/credits/__tests__/credit-policy.report5.unit.test.ts > Report 5 FN-045: getAiActionCost — Credit charges > UT-211 [N] Gap generation
+ ✓ src/modules/credits/__tests__/credit-policy.report5.unit.test.ts > Report 5 FN-045: getAiActionCost — Credit charges > UT-212 [N] Gap closure check
+ ✓ src/modules/credits/__tests__/credit-policy.report5.unit.test.ts > Report 5 FN-045: getAiActionCost — Credit charges > UT-213 [N] Project chat message
+ ✓ src/modules/credits/__tests__/credit-policy.report5.unit.test.ts > Report 5 FN-045: getAiActionCost — Credit charges > UT-214 [N] Paper request
+ ✓ src/modules/trends/__tests__/trend.openalex-refresh.test.ts > withOpenAlexRefresh > answers from the cache outside a refresh
+ ✓ src/modules/reports/__tests__/artifact-status.rules.test.ts > artifactStatusChangeError > locks the status while a review is active
+ ✓ src/modules/reports/__tests__/artifact-status.rules.test.ts > artifactStatusChangeError > does not allow REVIEWING to be set by hand
+ ✓ src/modules/reports/__tests__/artifact-status.rules.test.ts > artifactStatusChangeError > requires a completed review before FINAL
+ ✓ src/modules/reports/__tests__/artifact-status.rules.test.ts > artifactStatusChangeError > allows DRAFT and ARCHIVED when no review is active
+ ✓ src/modules/reports/__tests__/artifact-status.rules.test.ts > artifactDeleteError > allows deleting an artifact that was never reviewed
+ ✓ src/modules/reports/__tests__/artifact-status.rules.test.ts > artifactDeleteError > blocks deleting an artifact under review or with completed reviews
+ ✓ src/modules/trends/__tests__/trend.openalex-refresh.test.ts > withOpenAlexRefresh > skips the cache read inside a refresh and rewrites the entry 492ms
+ ✓ src/modules/trends/__tests__/trend.openalex-refresh.test.ts > withOpenAlexRefresh > only affects calls made inside it
+ ✓ src/modules/reports/__tests__/report.schema.test.ts > report DTO schemas > accepts selected paper ids when creating a report
+ ✓ src/modules/reports/__tests__/report.schema.test.ts > report DTO schemas > accepts project-scoped report creation without selected paper ids
+ ✓ src/modules/reports/__tests__/report.schema.test.ts > report DTO schemas > validates report evidence preview requests
+ ✓ src/modules/trends/__tests__/trend.forecast-controller.test.ts > returns data null before the first forecast run
+ ✓ src/modules/trends/__tests__/trend.forecast-controller.test.ts > queues a manual refresh with an hourly dedupe id and answers 202
+ ✓ src/modules/reports/__tests__/report.evidence.test.ts > mergeReportEvidence > pins selected papers first, keeps selected order, then fills with retrieved papers
+ ✓ src/modules/reports/__tests__/report.evidence.test.ts > mergeReportEvidence > dedupes retrieved papers already selected and enforces the evidence cap
+ ✓ src/modules/trends/__tests__/trend.compare-query.test.ts > compared topic names > keeps a topic whose name contains commas as one topic
+ ✓ src/modules/trends/__tests__/trend.compare-query.test.ts > compared topic names > still reads a plain comma-separated list
+ ✓ src/modules/trends/__tests__/trend.compare-query.test.ts > compared topic names > counts topics, not commas
+ ✓ src/modules/trends/__tests__/trend.compare-query.test.ts > compared topic names > round-trips names with a percent sign
+ ✓ src/modules/reports/__tests__/artifact-status.rules.report5.unit.test.ts > Report 5 FN-013: artifactDeleteError — Review history > UT-062 [N] No requests
+ ✓ src/modules/reports/__tests__/artifact-status.rules.report5.unit.test.ts > Report 5 FN-013: artifactDeleteError — Review history > UT-063 [B] First active request
+ ✓ src/modules/reports/__tests__/artifact-status.rules.report5.unit.test.ts > Report 5 FN-013: artifactDeleteError — Review history > UT-064 [B] One completed review
+ ✓ src/modules/reports/__tests__/artifact-status.rules.report5.unit.test.ts > Report 5 FN-013: artifactDeleteError — Review history > UT-065 [A] Both active and completed reviews
+ ✓ src/modules/trends/__tests__/trend.intelligence.test.ts > trend.intelligence > builds citation metrics with rounded average citations
+ ✓ src/modules/trends/__tests__/trend.intelligence.test.ts > trend.intelligence > fills missing citation years with zero metrics
+ ✓ src/modules/trends/__tests__/trend.openalex-client.test.ts > trackBudget > ignores responses without rate-limit headers (e.g. a 401)
+ ✓ src/modules/trends/__tests__/trend.openalex-client.test.ts > trackBudget > reserves 1000 credits under a large daily limit
+ ✓ src/modules/trends/__tests__/trend.openalex-client.test.ts > trackBudget > reserves a fifth of a small (keyless) daily limit
+ Test Files  56 passed (56)
+      Tests  696 passed (696)
+   Duration  24.77s (transform 6.41s, setup 0ms, collect 26.19s, tests 3.20s, environment 20ms, prepare 6.36s)

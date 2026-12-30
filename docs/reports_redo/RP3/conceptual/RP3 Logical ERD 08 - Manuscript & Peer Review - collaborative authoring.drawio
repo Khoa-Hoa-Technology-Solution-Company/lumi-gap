@@ -1,6 +1,6 @@
 <mxfile host="app.diagrams.net" pages="3">
   <diagram name="08A - Manuscript &amp; Peer Review - collaborative authoring" id="Uckxv1Ugwfsuu4aSCkZC">
-    <mxGraphModel adaptiveColors="none" dx="2488" dy="1049" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1890" pageHeight="2110" background="#ffffff" math="0" shadow="0">
+    <mxGraphModel dx="2488" dy="1049" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1890" pageHeight="2110" background="#ffffff" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -1742,7 +1742,7 @@
     </mxGraphModel>
   </diagram>
   <diagram name="08B - Manuscript &amp; Peer Review - submissions &amp; reviewer assignment" id="n3eKtv8VjPfofJMF1rP8">
-    <mxGraphModel adaptiveColors="none" grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="2220" pageHeight="2200" background="#ffffff" math="0" shadow="0">
+    <mxGraphModel grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="2220" pageHeight="2200" background="#ffffff" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -3367,7 +3367,7 @@
     </mxGraphModel>
   </diagram>
   <diagram name="08C - Manuscript &amp; Peer Review - rubrics, human reviews &amp; revisions" id="h9bDIAYM_AGo_8lFJSYw">
-    <mxGraphModel adaptiveColors="none" grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1900" pageHeight="1710" background="#ffffff" math="0" shadow="0">
+    <mxGraphModel grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1900" pageHeight="1710" background="#ffffff" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />

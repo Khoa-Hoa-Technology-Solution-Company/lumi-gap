@@ -1,0 +1,11 @@
+
+ RUN  v2.1.9 /app/apps/backend
+
+ ✓ src/modules/agent/__tests__/rp530.test.ts > IT-152 / ST-052: lose permission between preview and execution
+ ✓ src/modules/credits/__tests__/rp530.test.ts > IT-170: payment during cancellation followed by a duplicate notification
+
+ Test Files  2 passed (2)
+      Tests  2 passed | 68 skipped (70)
+   Start at  06:54:07
+   Duration  2.61s (transform 1.25s, setup 0ms, collect 2.06s, tests 16ms, environment 1ms, prepare 166ms)
+
