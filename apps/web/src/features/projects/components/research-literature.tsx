@@ -7,7 +7,6 @@ import { MyWorkView } from "./my-work-view";
 import { ScreeningQueueView } from "./screening-queue-view";
 import { MyProposalsView } from "./my-proposals-view";
 import { ScreeningWorkspace } from "./screening-workspace";
-import { ProjectMentorAction } from "./project-mentor-action";
 import { LiteratureTopicClustersView } from "./literature-topic-clusters";
 import { ReadingPaperModal } from "./reading-paper-modal";
 import { Button } from "@/components/ui/button";
@@ -176,7 +175,6 @@ export function ResearchLiterature({
 
   return (
     <div className="research-workflow" data-no-i18n>
-      {!readOnly && !isFocusedEvidenceReader && view !== "my-work" && <ProjectMentorAction projectId={projectId} />}
       {/* Keep navigation out of the focused evidence reader. */}
       {!isFocusedEvidenceReader && (
       <div className="papers-workspace-nav-bar">

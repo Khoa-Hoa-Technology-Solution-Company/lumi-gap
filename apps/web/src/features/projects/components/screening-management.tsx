@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Check, FileText, User, Users } from "lucide-react";
+import { Check, User, Users } from "lucide-react";
 import type { ScreeningBoard, ScreeningSettings, ScreeningPhase, ScreeningTeamWorkflowGuidance, WorkspacePerson } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -18,7 +18,7 @@ export const screeningWorkflowLabels = {
 type ScreeningWorkflow = keyof typeof screeningWorkflowLabels;
 
 const WORKFLOW_CARD_OPTIONS: Array<{
-  id: Exclude<ScreeningWorkflow, "COLLABORATIVE">;
+  id: "SIMPLE" | "INDEPENDENT";
   icon: typeof User;
   shortTitle: string;
   fit: string;
@@ -26,20 +26,14 @@ const WORKFLOW_CARD_OPTIONS: Array<{
   {
     id: "SIMPLE",
     icon: User,
-    shortTitle: "1 người đánh giá",
-    fit: "Cá nhân hoặc rà soát tài liệu nhanh.",
+    shortTitle: "One reviewer",
+    fit: "For individual work or a quick literature review.",
   },
   {
     id: "INDEPENDENT",
     icon: Users,
-    shortTitle: "2 người độc lập",
-    fit: "Chấm mù độc lập, tự mở thảo luận khi bất đồng.",
-  },
-  {
-    id: "TWO_STAGE",
-    icon: FileText,
-    shortTitle: "2 giai đoạn",
-    fit: "Tiêu đề và tóm tắt, sau đó toàn văn. Hai người đánh giá độc lập mỗi giai đoạn.",
+    shortTitle: "Two independent reviewers",
+    fit: "Reviews stay hidden until both are submitted. Disagreements open a discussion.",
   },
 ];
 
@@ -139,23 +133,25 @@ export function ScreeningSettingsForm({
     {!hideIntro && (
       <p className="text-xs text-muted-foreground">{t("Saved changes set the rules for new rounds. Rounds with submitted reviews keep their original rules and history.")}</p>
     )}
-    {teamGuidance?.mismatchKind && (
+    {teamGuidance?.mismatchKind && !workflowChanged && (
       <div role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs space-y-2">
         <p className="font-medium text-foreground">
-          {teamGuidance.mismatchKind === "SOLO_WITH_TWO_REVIEWER_SETTINGS"
-            ? `Dự án hiện chỉ có ${teamGuidance.eligibleReviewerCount} thành viên đủ điều kiện sàng lọc, nhưng cấu hình đang yêu cầu 2 reviewer độc lập.`
+          {t(teamGuidance.mismatchKind === "SOLO_WITH_TWO_REVIEWER_SETTINGS"
+            ? "Eligible reviewers: {{count}}. The saved workflow requires two independent reviewers."
             : teamGuidance.mismatchKind === "TEAM_WITH_SIMPLE_SETTINGS"
-              ? `Dự án hiện có ${teamGuidance.eligibleReviewerCount} thành viên đủ điều kiện sàng lọc, nhưng cấu hình đang ở chế độ Đơn giản (1 reviewer).`
-              : `Tổng quan hệ thống (2 giai đoạn) giữ yêu cầu đúng 2 reviewer độc lập; hiện dự án mới có ${teamGuidance.eligibleReviewerCount} thành viên đủ điều kiện.`}
+              ? "There are {{count}} eligible team members. The saved workflow uses one reviewer."
+              : "Two-stage screening requires two independent reviewers. Eligible members: {{count}}.",
+            { count: teamGuidance.eligibleReviewerCount },
+          )}
         </p>
         {teamGuidance.mismatchKind === "SOLO_WITH_TWO_REVIEWER_SETTINGS" && reviewMode !== "SIMPLE" && (
           <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => applyRecommendedMode("SIMPLE")}>
-            Chọn đề xuất: Đơn giản (1 reviewer) cho vòng mới
+            {t("Use one reviewer for new rounds")}
           </Button>
         )}
         {teamGuidance.mismatchKind === "TEAM_WITH_SIMPLE_SETTINGS" && reviewMode !== "INDEPENDENT" && (
           <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => applyRecommendedMode("INDEPENDENT")}>
-            Chọn đề xuất: Độc lập (2 reviewer) cho vòng mới
+            {t("Use two independent reviewers for new rounds")}
           </Button>
         )}
       </div>
@@ -168,28 +164,27 @@ export function ScreeningSettingsForm({
           <span className="text-xs font-semibold text-foreground">{t("Review workflow")}</span>
           {teamGuidance && (
             <span className="text-xs text-muted-foreground tabular-nums">
-              {teamGuidance.eligibleReviewerCount} thành viên đủ điều kiện
+              {teamGuidance.eligibleReviewerCount} {t(teamGuidance.eligibleReviewerCount === 1 ? "eligible reviewer" : "eligible reviewers")}
             </span>
           )}
         </div>
 
-        {/* Accessible native select kept synced for keyboard/assistive tech (visible only for legacy collaborative mode) */}
-        <label className={settings.reviewMode === "COLLABORATIVE" ? "min-w-0 max-w-md" : "sr-only"}>
-          {t("Review workflow")}
-          <select className="w-full min-w-0" aria-describedby={workflowHintId} value={workflow} onChange={event => selectWorkflow(event.target.value as ScreeningWorkflow)}>
-            {settings.reviewMode === "COLLABORATIVE" && <option value="COLLABORATIVE">{t(screeningWorkflowLabels.COLLABORATIVE)}</option>}
-            <option value="SIMPLE">{t(screeningWorkflowLabels.SIMPLE)}</option>
-            <option value="INDEPENDENT">{t(screeningWorkflowLabels.INDEPENDENT)}</option>
-            <option value="TWO_STAGE">{t(screeningWorkflowLabels.TWO_STAGE)}</option>
-          </select>
-        </label>
+        {settings.reviewMode === "COLLABORATIVE" && (
+          <label className="min-w-0 max-w-md">
+            {t("Review workflow")}
+            <select className="w-full min-w-0" aria-describedby={workflowHintId} value={workflow} onChange={event => selectWorkflow(event.target.value as ScreeningWorkflow)}>
+              <option value="COLLABORATIVE">{t(screeningWorkflowLabels.COLLABORATIVE)}</option>
+              <option value="SIMPLE">{t(screeningWorkflowLabels.SIMPLE)}</option>
+              <option value="INDEPENDENT">{t(screeningWorkflowLabels.INDEPENDENT)}</option>
+              <option value="TWO_STAGE">{t(screeningWorkflowLabels.TWO_STAGE)}</option>
+            </select>
+          </label>
+        )}
 
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="group" aria-label="Chọn chế độ quy trình">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="group" aria-label={t("Review workflow")} aria-describedby={workflowHintId}>
           {WORKFLOW_CARD_OPTIONS.map(({ id, icon: Icon, shortTitle, fit }) => {
-            const selected = workflow === id;
-            const recommended =
-              (teamGuidance?.recommendedReviewMode === "SIMPLE" && id === "SIMPLE") ||
-              (teamGuidance?.recommendedReviewMode === "INDEPENDENT" && id === "INDEPENDENT");
+            const selected = reviewMode === id;
+            const recommended = teamGuidance?.recommendedReviewMode === id;
             return (
               <button
                 key={id}
@@ -198,31 +193,46 @@ export function ScreeningSettingsForm({
                 aria-pressed={selected}
                 disabled={command.isPending}
                 data-selected={selected ? "true" : "false"}
-                onClick={() => selectWorkflow(id)}
+                onClick={() => { if (!selected) selectWorkflow(id); }}
                 className="screening-workflow-card"
               >
                 <div className="flex items-center justify-between gap-1.5">
                   <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-foreground">
                     <Icon className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
-                    <span>{shortTitle}</span>
+                    <span>{t(shortTitle)}</span>
                   </span>
                   {selected ? (
-                    <Check className="h-3.5 w-3.5 text-primary shrink-0" aria-label="Đang chọn" />
+                    <Check className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
                   ) : recommended ? (
                     <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary shrink-0">
-                      Đề xuất
+                      {t("Recommended for this team")}
                     </span>
                   ) : null}
                 </div>
-                <span className="text-[11.5px] text-muted-foreground leading-snug">{fit}</span>
+                <span className="text-[11.5px] text-muted-foreground leading-snug">{t(fit)}</span>
               </button>
             );
           })}
         </div>
 
+        {reviewMode === "INDEPENDENT" && (
+          <label className="screening-check screening-check-row">
+            <input
+              type="checkbox"
+              name="fullTextStage"
+              checked={workflow === "TWO_STAGE"}
+              onChange={event => selectWorkflow(event.target.checked ? "TWO_STAGE" : "INDEPENDENT")}
+            />
+            <span>
+              {t("Add a second stage for full-text review")}
+              <small>{t("Review the title and abstract first. Papers that advance require full text and a new pair of reviews.")}</small>
+            </span>
+          </label>
+        )}
+
         <p id={workflowHintId} className="sr-only">
           {t(workflow === "TWO_STAGE"
-            ? "Review the title and abstract first. Papers that advance require full text and a new pair of reviews."
+            ? screeningWorkflowLabels.TWO_STAGE
             : workflow === "INDEPENDENT"
               ? "Two people assess the paper separately in one stage. Each review stays hidden until both are submitted."
               : workflow === "SIMPLE"

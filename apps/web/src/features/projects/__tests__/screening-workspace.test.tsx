@@ -19,7 +19,7 @@ vi.mock("@/services/confirmation", () => ({ confirmUnsavedChanges: mocks.confirm
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (state: { user: { id: string } }) => unknown) => select({ user: { id: "actor" } }) }));
 vi.mock("@/i18n", async () => {
   const { screeningQueueVi } = await import("@/i18n/locales/screening-queue");
-  return { useI18n: () => ({ language: "vi", t: (key: string) => screeningQueueVi[key] ?? key }) };
+  return { useI18n: () => ({ language: "vi", t: (key: string, values?: { count?: number }) => (screeningQueueVi[key] ?? key).replace("{{count}}", String(values?.count ?? "")) }) };
 });
 const settings = { reviewMode: "INDEPENDENT" as const, blindReview: true, resolutionPolicy: "ADJUDICATION" as const, version: 1, requiredReviewers: 2, consensusPolicy: "UNANIMOUS" as const, aiAssisted: false, inclusionCriteria: ["Sinh viên đại học"], exclusionCriteria: [], researchQuestions: ["Câu hỏi nghiên cứu"] };
 const round: ScreeningRoundView = { finalizer: { id: "owner", name: "Chủ dự án" }, canFinalize: false, id: "round", paperId: "paper", number: 1, phase: "TITLE_ABSTRACT", version: 2, status: "IN_REVIEW", active: true, settings, unblindedAt: null, independenceCompromised: false, assigned: 2, completed: 1, assignments: [{ id: "mine", reviewerId: "actor", name: "Tôi", revision: 1, completed: false, active: true, dueAt: null, overdue: false }, { id: "peer", reviewerId: "peer", name: "Thành viên B", revision: 1, completed: true, active: true, dueAt: null, overdue: false }], myAssignmentId: "mine", reviews: [], myReview: null, hiddenReviews: true, finalDecision: null, canReview: true, canManage: false, aiVisible: false };
@@ -28,7 +28,7 @@ let root: Root, container: HTMLDivElement, client: QueryClient;
 async function settle() { await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); }); }
 async function render(node: ReactNode, path = "/projects/p?tab=papers&source=paper") { await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>{node}</MemoryRouter></QueryClientProvider>)); await settle(); }
 async function click(label: string) { const element = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === label); expect(element, label).toBeDefined(); await act(async () => element!.click()); await settle(); }
-async function chooseWorkflow(workflow: string) {
+async function chooseWorkflow(workflow: "SIMPLE" | "INDEPENDENT") {
   const button = container.querySelector<HTMLButtonElement>('button[data-workflow="' + workflow + '"]');
   expect(button, workflow).not.toBeNull();
   await act(async () => button!.click());
@@ -527,11 +527,37 @@ it("explains submitted versus occupied slots and omits personal review forms fro
   expect(document.body.textContent).not.toContain("Người chốt:");
   expect(document.querySelector('input[type="radio"][value="INCLUDE"]')).toBeNull();
 });
+it("recommends independent review for a team without replacing the saved workflow", async () => {
+  await render(<ScreeningSettingsForm projectId="p"
+    settings={{ ...settings, reviewMode: "SIMPLE", requiredReviewers: 1, blindReview: false }}
+    teamGuidance={{ eligibleReviewerCount: 3, recommendedReviewMode: "INDEPENDENT", mismatchKind: "TEAM_WITH_SIMPLE_SETTINGS" }}
+  />);
+  expect(container.querySelector('[data-workflow="SIMPLE"]')?.getAttribute("aria-pressed")).toBe("true");
+  expect(container.querySelector('[data-workflow="INDEPENDENT"]')?.textContent).toContain("Đề xuất");
+  expect(container.textContent).toContain("3 thành viên đủ điều kiện");
+  await chooseWorkflow("INDEPENDENT");
+  expect(container.textContent).not.toContain("Quy trình đã lưu chỉ cần 1 người đánh giá");
+  expect(mocks.configure).not.toHaveBeenCalled();
+});
+it("keeps a saved second stage selected and allows switching back to one stage", async () => {
+  mocks.configure.mockResolvedValue({ version: 2 });
+  await render(<ScreeningSettingsForm projectId="p" settings={{ ...settings, screeningMode: "TWO_STAGE", stages: ["TITLE_ABSTRACT", "FULL_TEXT"] }} />);
+  const fullText = container.querySelector<HTMLInputElement>('input[name="fullTextStage"]')!;
+  expect(fullText.checked).toBe(true);
+  await chooseWorkflow("INDEPENDENT");
+  expect(fullText.checked).toBe(true);
+  await act(async () => fullText.click());
+  await click("Lưu cấu hình cho vòng mới");
+  expect(mocks.configure).toHaveBeenCalledWith("p", expect.objectContaining({
+    screeningMode: "SINGLE_STAGE", requiredReviewers: 2, stages: ["TITLE_ABSTRACT"],
+  }));
+});
 it("configures one reviewer without needing a third teammate", async () => {
   mocks.configure.mockResolvedValue({ version: 2 });
   await render(<ScreeningSettingsForm projectId="p" settings={settings} />);
   await chooseWorkflow("SIMPLE");
-  expect(container.querySelectorAll("form select")).toHaveLength(1);
+  expect(container.querySelectorAll(".screening-workflow-card")).toHaveLength(2);
+  expect(container.querySelector('input[name="fullTextStage"]')).toBeNull();
   expect(container.querySelector('input[type="number"]')).toBeNull();
   expect(container.textContent).toContain("Một người mở bài và gửi phiếu trực tiếp.");
   await click("Lưu cấu hình cho vòng mới");
@@ -540,7 +566,12 @@ it("configures one reviewer without needing a third teammate", async () => {
 it("saves both stages with two independent reviewers and automatically syncs unsubmitted rounds", async () => {
   mocks.configure.mockResolvedValue({ version: 2 });
   await render(<ScreeningSettingsForm projectId="p" settings={settings} />);
-  await chooseWorkflow("TWO_STAGE");
+  const fullText = container.querySelector<HTMLInputElement>('input[name="fullTextStage"]')!;
+  expect(fullText.checked).toBe(false);
+  await act(async () => fullText.click());
+  await chooseWorkflow("INDEPENDENT");
+  expect(fullText.checked).toBe(true);
+  expect(container.querySelector('[data-workflow="INDEPENDENT"]')?.getAttribute("aria-pressed")).toBe("true");
   expect(container.textContent).toContain("cần có toàn văn và hai phiếu mới ở vòng sau.");
   await click("Lưu cấu hình cho vòng mới");
   expect(mocks.configure).toHaveBeenCalledWith("p", expect.objectContaining({
@@ -732,7 +763,7 @@ it("shows team-size mismatch guidance and lets Owner confirm SIMPLE + SINGLE_STA
     />,
   );
   expect(container.textContent).toContain("Dự án hiện chỉ có 1 thành viên đủ điều kiện sàng lọc");
-  await click("Chọn đề xuất: Đơn giản (1 reviewer) cho vòng mới");
+  await click("Dùng 1 người đánh giá cho vòng mới");
   await act(async () => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
   await settle();
   expect(mocks.configure).toHaveBeenCalledWith("p", expect.objectContaining({
