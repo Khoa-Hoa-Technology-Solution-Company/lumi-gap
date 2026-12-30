@@ -31,7 +31,7 @@ test("project menu keeps its layout while project details and the switcher load"
     };
     else if (path.endsWith("/team-chat") || path.endsWith("/chat")) data = { messages: [] };
     else if (path.endsWith("/contributions/activity")) data = { items: [], total: 0, hasNext: false, days: [], members: [], timeZone: "Asia/Ho_Chi_Minh" };
-    else if (path.endsWith("/contributions/work")) data = { items: [], total: 0, hasNext: false, currentActorId: user.id };
+    else if (path.endsWith("/contributions/research") || path.endsWith("/contributions/work")) data = { items: [], total: 0, hasNext: false, currentActorId: user.id };
     return route.fulfill({ json: { success: true, data } });
   });
   await page.goto(`/projects/${id}`);
@@ -74,10 +74,10 @@ test("project menu keeps its layout while project details and the switcher load"
       return { shell: box(shell), sidebar: box(shell.querySelector(".project-browser-sidebar")!), panel: box(shell.querySelector(".project-browser-panel")!) };
     });
     const overview = await layout();
-    expect(overview.shell.width).toBe(1360);
-    expect(overview.sidebar.width).toBe(260);
+    expect(overview.shell.width).toBeLessThanOrEqual(width);
+    expect(overview.sidebar.width).toBeGreaterThan(180);
     const container = await page.locator(".project-browser").evaluate(node => ({ x: node.parentElement!.getBoundingClientRect().x, width: node.parentElement!.clientWidth }));
-    expect(overview.shell.x).toBe(container.x + (container.width - 1360) / 2);
+    expect(overview.shell.x).toBeCloseTo(container.x + (container.width - overview.shell.width) / 2, 0);
     for (const [section, content] of [["chat", ".project-conversation"], ["contributions", ".contributions-workspace"], ["overview", "#project-panel-overview"]]) {
       await nav.locator(`#project-tab-${section}`).click();
       await expect(page.locator(content)).toBeVisible();

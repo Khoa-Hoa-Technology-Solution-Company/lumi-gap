@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { PROJECT_TRASH_RETENTION_DAYS, type IProject } from "@trend/shared-types";
-import { Archive, LogOut, PauseCircle, RotateCcw, Trash2 } from "lucide-react";
+import { Archive, LogOut, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -14,15 +14,13 @@ import {
   useLeaveProject,
   useProjectLeaveImpact,
   useRestoreProject,
-  useUpdateProject,
 } from "../hooks/use-projects";
 import { canLeaveWorkspace } from "./workspace-common";
 import { ProjectResearchCompletion } from "./project-research-completion";
 
-type LifecycleAction = "pause" | "archive" | "restore" | "delete" | "leave";
+type LifecycleAction = "archive" | "restore" | "delete" | "leave";
 
 const ACTION_TITLES: Record<LifecycleAction, string> = {
-  pause: "Pause project",
   archive: "Archive project",
   restore: "Restore archived project",
   delete: "Move project to Trash",
@@ -34,9 +32,7 @@ export function ProjectLifecycleSection({ project }: { project: IProject }) {
   const navigate = useNavigate();
   const owner = project.accessRole === "OWNER";
   const archived = project.status === "ARCHIVED";
-  const canPause = project.status === "PLANNING" || project.status === "ACTIVE";
 
-  const updateProject = useUpdateProject(project._id);
   const [action, setAction] = useState<LifecycleAction | null>(null);
   const [confirmation, setConfirmation] = useState("");
   const [leaveReason, setLeaveReason] = useState("");
@@ -45,7 +41,7 @@ export function ProjectLifecycleSection({ project }: { project: IProject }) {
   const restore = useRestoreProject(project._id);
   const softDelete = useDeleteProject(project._id);
   const leave = useLeaveProject(project._id);
-  const pending = updateProject.isPending || archive.isPending || restore.isPending || softDelete.isPending || leave.isPending;
+  const pending = archive.isPending || restore.isPending || softDelete.isPending || leave.isPending;
   const lock = useRef(false);
 
   const needsTitleConfirmation = action === "archive" || action === "delete";
@@ -62,13 +58,7 @@ export function ProjectLifecycleSection({ project }: { project: IProject }) {
     if (!action || pending || lock.current || !confirmMatches) return;
     lock.current = true;
     try {
-      if (action === "pause") {
-        await updateProject.mutateAsync({
-          expectedVersion: project.version,
-          status: "ON_HOLD",
-        });
-        toast.success(t("Project paused"));
-      } else if (action === "archive") {
+      if (action === "archive") {
         await archive.mutateAsync();
         toast.success(t("Project updated"));
       } else if (action === "restore") {
@@ -128,7 +118,7 @@ export function ProjectLifecycleSection({ project }: { project: IProject }) {
               {t("Project management")}
             </h3>
             <p className="text-sm text-muted-foreground">
-              {t("Research stage is updated in Overview. Use these actions to complete, pause, archive read-only snapshots, or move the project to Trash.")}
+              {t("Research stage is updated in Overview. Use these actions to record completion, archive as read-only, or move the project to Trash.")}
             </p>
           </div>
 
@@ -139,36 +129,13 @@ export function ProjectLifecycleSection({ project }: { project: IProject }) {
               {t("Archiving and trash")}
             </h4>
             <div className="divide-y divide-border/70 rounded-lg border border-border/70 bg-background">
-              {canPause ? (
-                <div className="flex flex-wrap items-center justify-between gap-4 p-4">
-                  <div className="max-w-prose">
-                    <p className="text-sm font-semibold text-foreground">
-                      {t("Pause this project")}
-                    </p>
-                    <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                      {t("Mark the project as on hold while the team takes a break. You can reopen it at any time from Research completion above.")}
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="shrink-0 gap-2"
-                    disabled={pending}
-                    onClick={() => void openAction("pause")}
-                  >
-                    <PauseCircle className="h-4 w-4" aria-hidden="true" />
-                    {t("Pause project")}
-                  </Button>
-                </div>
-              ) : null}
-
               <div className="flex flex-wrap items-center justify-between gap-4 p-4">
                 <div className="max-w-prose">
                   <p className="text-sm font-semibold text-foreground">
                     {t(archived ? "Restore archived project" : "Archive this project")}
                   </p>
                   <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                    {t("Archiving preserves research and history and makes the workspace read-only. You can restore an archived project at any time.")}
+                    {t("Archiving preserves research and history in read-only mode. You can restore it at any time.")}
                   </p>
                 </div>
                 <Button
@@ -190,10 +157,9 @@ export function ProjectLifecycleSection({ project }: { project: IProject }) {
                   </p>
                   <p className="mt-1 text-xs leading-5 text-muted-foreground">
                     {t(
-                      "Moving this project to Trash removes it from active workspaces and keeps papers, members, reviews, and research history recoverable for {{days}} days.",
+                      "Hides the project from active lists and keeps all data recoverable for {{days}} days (members and mentors are notified). Projects with mentorship, reviews, or CRediT records cannot be permanently deleted — use Archive instead.",
                       { days: PROJECT_TRASH_RETENTION_DAYS },
-                    )}{" "}
-                    {t("Active members and mentors will be notified. Projects with recorded mentorship, submitted reviews, or CRediT contributions are protected from permanent deletion — use Archive to freeze them instead.")}
+                    )}
                   </p>
                 </div>
                 <Button
@@ -251,18 +217,16 @@ export function ProjectLifecycleSection({ project }: { project: IProject }) {
           <DialogHeader>
             <DialogTitle>{action ? t(ACTION_TITLES[action]) : ""}</DialogTitle>
             <DialogDescription>
-              {action === "pause"
-                ? t("This marks the project as On hold while keeping all research data intact. You can reopen the project at any time to resume work.")
-                : action === "archive"
-                  ? t("Members can still read existing research. Pending invitations will be cancelled and discovery will close.")
-                  : action === "restore"
-                    ? t("Members can collaborate again. Cancelled invitations and closed discovery remain unchanged.")
-                    : action === "delete"
-                      ? t(
-                        "This action moves the project to Trash and blocks normal workspace access. Papers, members, reviews, and research history are preserved and can be restored within {{days}} days. Permanent deletion is only allowed after {{days}} days.",
-                        { days: PROJECT_TRASH_RETENTION_DAYS },
-                      )
-                      : t("You will lose access to private project content. This cannot leave the project without an owner.")}
+              {action === "archive"
+                ? t("Members can still read existing research. Pending invitations will be cancelled and discovery will close.")
+                : action === "restore"
+                  ? t("Members can collaborate again. Cancelled invitations and closed discovery remain unchanged.")
+                  : action === "delete"
+                    ? t(
+                      "This action moves the project to Trash and blocks normal workspace access. Papers, members, reviews, and research history are preserved and can be restored within {{days}} days. Permanent deletion is only allowed after {{days}} days.",
+                      { days: PROJECT_TRASH_RETENTION_DAYS },
+                    )
+                    : t("You will lose access to private project content. This cannot leave the project without an owner.")}
             </DialogDescription>
           </DialogHeader>
 
@@ -324,7 +288,7 @@ export function ProjectLifecycleSection({ project }: { project: IProject }) {
             </Button>
             <Button
               type="button"
-              variant={action === "restore" || action === "pause" ? "default" : "destructive"}
+              variant={action === "restore" ? "default" : "destructive"}
               disabled={pending || !confirmMatches}
               onClick={() => void confirm()}
             >

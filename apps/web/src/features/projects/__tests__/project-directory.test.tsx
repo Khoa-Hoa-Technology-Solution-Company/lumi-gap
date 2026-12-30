@@ -23,6 +23,7 @@ vi.mock("../hooks/use-projects", () => ({
   useTrashedProjects: () => ({ data: [], isLoading: false, isError: false, isFetching: false, refetch: vi.fn() }),
   useCreateProject: () => ({ mutateAsync: mocks.create, isPending: false }),
   useMyProjectInvitations: () => ({ data: mocks.invitations, refetch: mocks.refetchInvitations }),
+  useMyProjectInvitationStatus: () => ({ data: undefined, isLoading: false }),
   useRespondToProjectInvitation: () => ({ mutateAsync: mocks.respond }),
   useRestoreProject: () => ({ mutateAsync: vi.fn(), isPending: false }),
   usePermanentDeleteProject: () => ({ mutateAsync: vi.fn(), isPending: false }),

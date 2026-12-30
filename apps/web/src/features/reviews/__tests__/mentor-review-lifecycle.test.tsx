@@ -70,7 +70,7 @@ it.each([403, 404])("keeps the unavailable message for status %i", async status 
   mocks.detail.mockRejectedValueOnce({ response: { status } });
   await mount("&reader=1");
   const alert = host.querySelector('[role="alert"]')!;
-  expect(alert.textContent).toContain("Không tìm thấy yêu cầu đánh giá");
+  expect(alert.textContent).toContain(status === 403 ? "You do not have access to this review request" : "This review request no longer exists");
   expect(alert.querySelector("button")).toBeNull();
   expect(host.textContent).not.toContain("manuscript snapshot");
 });

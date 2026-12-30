@@ -5,6 +5,7 @@ import type {
   ProjectChatCitationSourceKind,
   ProjectChatRetrievalMeta,
   ProjectChatScope,
+  ProjectChatSelectedPassage,
   ProjectChatSourcesOverview,
   ProjectExternalLookupPolicy,
   ProjectScreeningStatus,
@@ -22,6 +23,7 @@ import { getEmbeddingProvider } from "../embeddings/embedding.factory.js";
 import { attachKnowledgeEvidence } from "../knowledge/knowledge.retrieval.js";
 import { getLlmProvider } from "../llm/llm.factory.js";
 import { cachedGenerate } from "../llm/llm.run.js";
+import { evidenceEligibility } from "./evidence-eligibility.js";
 import { projectChatEventHub } from "./project-chat.events.js";
 import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
 import {
@@ -55,9 +57,11 @@ export interface ProjectChatHistoryMessage {
   id: string;
   projectId: string;
   userId: string;
+  paperId?: string;
   scope: ProjectChatScope;
   role: "user" | "assistant";
   content: string;
+  selectedPassage?: ProjectChatSelectedPassage;
   citedPaperIds: string[];
   citations?: ProjectChatCitation[];
   retrievalMeta?: ProjectChatRetrievalMeta | null;
@@ -75,9 +79,11 @@ type ChatRow = {
   legacyMongoId: string | null;
   projectId: string;
   userId: string;
+  paperId?: string | null;
   scope: string;
   role: string;
   content: string;
+  selectedPassage?: unknown;
   clientKey?: string | null;
   retrievalMeta?: unknown;
   creditCost: number | null;
@@ -124,6 +130,21 @@ function parseRetrievalMeta(raw: unknown): ProjectChatRetrievalMeta | null {
   const meta = raw as Partial<ProjectChatRetrievalMeta>;
   if (typeof meta.intent !== "string" || typeof meta.admittedCount !== "number") return null;
   return meta as ProjectChatRetrievalMeta;
+}
+
+function parseSelectedPassage(raw: unknown): ProjectChatSelectedPassage | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const passage = raw as Partial<ProjectChatSelectedPassage>;
+  if (typeof passage.quote !== "string" || !passage.quote.trim()) return undefined;
+  const sourceScope =
+    passage.sourceScope === "ABSTRACT" || passage.sourceScope === "FULL_TEXT" || passage.sourceScope === "UNSPECIFIED"
+      ? passage.sourceScope
+      : undefined;
+  return {
+    quote: passage.quote,
+    ...(typeof passage.locator === "string" && passage.locator.trim() ? { locator: passage.locator } : {}),
+    ...(sourceScope ? { sourceScope } : {}),
+  };
 }
 
 function normalizeSourceKind(raw?: string | null): ProjectChatCitationSourceKind {
@@ -213,9 +234,19 @@ function buildProjectContextAnswer(
   ].join("\n");
 }
 
-/** Centralizes the private/team message visibility boundary. */
-export function buildChatHistoryFilter(projectId: string, userId: string, scope: ProjectChatScope): Prisma.ProjectChatMessageWhereInput {
-  return scope === "private" ? { projectId, userId, scope: "private" } : { projectId, scope };
+/** Centralizes the private/team and project-wide/per-paper message visibility boundary. */
+export function buildChatHistoryFilter(
+  projectId: string,
+  userId: string,
+  scope: ProjectChatScope,
+  paperId?: string | null,
+): Prisma.ProjectChatMessageWhereInput {
+  if (paperId) {
+    return { projectId, userId, scope: "private", paperId };
+  }
+  return scope === "private"
+    ? { projectId, userId, scope: "private", paperId: null }
+    : { projectId, scope, paperId: null };
 }
 
 export class ProjectChatService {
@@ -317,6 +348,13 @@ export class ProjectChatService {
     const userId = access.user.id;
     const focusedPaperId = focus?.paperId;
     const selectedPassage = focus?.selectedPassage;
+    if (focusedPaperId && scope !== "private") {
+      throw AppError.badRequest("Single-paper AI chat is private to each member");
+    }
+    const resolvedFocusedPaperId = focusedPaperId ? await this.resolvePaperInternalId(focusedPaperId) : null;
+    if (focusedPaperId && !resolvedFocusedPaperId) {
+      throw AppError.notFound("Bài báo không thuộc dự án này hoặc không khả dụng cho Trợ lý AI.");
+    }
 
     // Enforce authoritative AI security policy BEFORE any retrieval, deterministic reply, or credit debit.
     const projPolicy = await getPrisma().project.findUnique({
@@ -454,7 +492,7 @@ export class ProjectChatService {
       };
     }
 
-    const selectedHistory = await this.loadRecentHistory(projectId, userId, scope);
+    const selectedHistory = await this.loadRecentHistory(projectId, userId, scope, resolvedFocusedPaperId);
 
     // 3. General research methodology guidance (allowed even with 0 papers, clearly labeled, respects AI policy & credits).
     if (intent === "methodology") {
@@ -562,7 +600,7 @@ export class ProjectChatService {
 
     const fitted = fitToBudget({
       papers: enrichedEvidence,
-      history: focusedPaperId ? [] : selectedHistory,
+      history: selectedHistory,
       maxChars: env.CHAT_MAX_PROMPT_CHARS,
       abstractMaxChars: env.CHAT_ABSTRACT_MAX_CHARS,
       render: (evidence, history) => {
@@ -672,6 +710,8 @@ export class ProjectChatService {
         generated.creditCost,
         clientKey,
         retrievalMeta,
+        resolvedFocusedPaperId ?? undefined,
+        selectedPassage,
       );
     } catch (error) {
       if (txId) await creditService.refundCreditsOnce({ transactionId: txId, reason: "Project chat message could not be saved" });
@@ -718,6 +758,8 @@ export class ProjectChatService {
     creditCost = 1,
     clientKey?: string,
     retrievalMeta?: ProjectChatRetrievalMeta,
+    paperId?: string,
+    selectedPassage?: ProjectChatSelectedPassage,
   ): Promise<ProjectChatHistoryMessage[]> {
     const prisma = getPrisma();
     // Resolve canonical DB paper UUIDs while preserving the exact input order and citation numbers.
@@ -754,9 +796,11 @@ export class ProjectChatService {
         data: {
           projectId,
           userId,
+          ...(paperId ? { paperId } : {}),
           scope,
           role: "user",
           content: message,
+          ...(selectedPassage ? { selectedPassage: selectedPassage as unknown as Prisma.InputJsonValue } : {}),
           ...(clientKey ? { clientKey } : {}),
         },
       });
@@ -764,6 +808,7 @@ export class ProjectChatService {
         data: {
           projectId,
           userId,
+          ...(paperId ? { paperId } : {}),
           scope,
           role: "assistant",
           content: answer,
@@ -801,10 +846,22 @@ export class ProjectChatService {
     limit: number,
     scope: ProjectChatScope = "private",
     beforeId?: string,
+    paperIdInput?: string,
   ): Promise<ProjectChatHistoryMessage[]> {
     const access = await this.assertCanAccess(projectIdInput, userIdInput);
+    if (paperIdInput && scope !== "private") {
+      throw AppError.badRequest("Single-paper AI chat history is private");
+    }
     const db = getPrisma();
-    const where = buildChatHistoryFilter(access.project.id, access.user.id, scope);
+    let resolvedPaperId: string | null = null;
+    if (paperIdInput) {
+      resolvedPaperId = await this.resolvePaperInternalId(paperIdInput);
+      if (!resolvedPaperId) {
+        if (beforeId) throw AppError.notFound("AI chat history cursor not found");
+        return [];
+      }
+    }
+    const where = buildChatHistoryFilter(access.project.id, access.user.id, paperIdInput ? "private" : scope, resolvedPaperId);
     const cursor = beforeId
       ? await db.projectChatMessage.findFirst({ where: { ...idWhere(beforeId), ...where }, select: { id: true } })
       : null;
@@ -820,6 +877,33 @@ export class ProjectChatService {
     const requesters = await this.loadUserSummaries(rows.map((row) => row.userId));
     const pinnedBy = await this.loadUserSummaries(rows.flatMap((row) => (row.pinnedById ? [row.pinnedById] : [])));
     return this.hydrateMessages(access.project.id, rows.reverse(), requesters, pinnedBy);
+  }
+
+  async clearPaperHistory(
+    projectIdInput: string,
+    userIdInput: string,
+    paperIdInput: string,
+  ): Promise<{ deletedCount: number }> {
+    const access = await this.assertCanAccess(projectIdInput, userIdInput);
+    if (access.project.status === "ARCHIVED" || access.project.status === "COMPLETED") {
+      throw AppError.conflict("This project is read-only");
+    }
+    const resolvedPaperId = await this.resolvePaperInternalId(paperIdInput);
+    if (!resolvedPaperId) return { deletedCount: 0 };
+    const prisma = getPrisma();
+    return prisma.$transaction(async (db) => {
+      await lockProjectAccounts(db, [access.user.id], access.project.id);
+      await authorizeProjectTransaction(db, access.project.id, access.user.id, "CONTRIBUTE");
+      const targets = await db.projectChatMessage.findMany({
+        where: buildChatHistoryFilter(access.project.id, access.user.id, "private", resolvedPaperId),
+        select: { id: true },
+      });
+      if (!targets.length) return { deletedCount: 0 };
+      const ids = targets.map((row) => row.id);
+      await db.projectChatCitation.deleteMany({ where: { messageId: { in: ids } } });
+      const deleted = await db.projectChatMessage.deleteMany({ where: { id: { in: ids } } });
+      return { deletedCount: deleted.count };
+    });
   }
 
   async setPinned(projectIdInput: string, messageIdInput: string, userIdInput: string, pinned: boolean): Promise<ProjectChatHistoryMessage> {
@@ -911,16 +995,32 @@ export class ProjectChatService {
     }
   }
 
-  private async loadRecentHistory(projectId: string, userId: string, scope: ProjectChatScope): Promise<ChatHistoryTurn[]> {
+  private async loadRecentHistory(
+    projectId: string,
+    userId: string,
+    scope: ProjectChatScope,
+    paperId?: string | null,
+  ): Promise<ChatHistoryTurn[]> {
     const limit = env.CHAT_HISTORY_TURNS * 2;
     if (limit === 0) return [];
     const rows = await getPrisma().projectChatMessage.findMany({
-      where: buildChatHistoryFilter(projectId, userId, scope),
+      where: buildChatHistoryFilter(projectId, userId, scope, paperId),
       orderBy: [{ createdAt: "desc" }, { role: "asc" }, { id: "desc" }],
       take: limit,
       select: { role: true, content: true },
     });
     return rows.reverse().map((row) => ({ role: row.role as "user" | "assistant", content: row.content }));
+  }
+
+  private async resolvePaperInternalId(paperIdInput: string): Promise<string | null> {
+    const parsed = parseDatabaseId(paperIdInput);
+    if (!parsed) return null;
+    if (parsed.kind === "uuid") return parsed.value;
+    const paperRow = await getPrisma().paper.findUnique({
+      where: { legacyMongoId: parsed.value },
+      select: { id: true },
+    });
+    return paperRow?.id ?? null;
   }
 
   private async loadProjectEvidence(projectId: string, focusedPaperId?: string): Promise<ChatEvidencePaper[]> {
@@ -951,9 +1051,15 @@ export class ProjectChatService {
       orderBy: { createdAt: "asc" },
     });
     if (!links.length) return [];
+    if (targetPaperUuid) {
+      const eligibility = (await evidenceEligibility(prisma, projectId, [targetPaperUuid])).get(targetPaperUuid);
+      if (!eligibility?.eligible) {
+        throw AppError.conflict(eligibility?.eligibilityReason ?? "Bài báo chưa được chọn để phân tích sâu.");
+      }
+    }
     const paperIds = links.map((link) => link.paperId);
     const papers = await prisma.paper.findMany({
-      where: { id: { in: paperIds }, ...(focusedPaperId ? {} : { dataStatus: "active" }) },
+      where: { id: { in: paperIds }, dataStatus: "active" },
       select: { id: true, legacyMongoId: true, title: true, abstractText: true, publicationYear: true, journalName: true, doi: true },
     });
     if (!papers.length) return [];
@@ -1050,13 +1156,17 @@ export class ProjectChatService {
       citationsByMessage.set(c.messageId, list);
       citedInternalPaperIds.add(c.paperId);
     }
+    const rowPaperIds = new Set<string>();
+    for (const row of rows) {
+      if (row.paperId) rowPaperIds.add(row.paperId);
+    }
 
-    const paperIdsList = [...citedInternalPaperIds];
+    const paperIdsList = [...new Set([...citedInternalPaperIds, ...rowPaperIds])];
     const paperById = new Map<string, { id: string; legacyMongoId: string | null; title: string; publicationYear: number | null; journalName: string | null; doi: string | null; dataStatus?: string }>();
     const authorsByPaper = new Map<string, string[]>();
     const projectPaperStatusById = new Map<string, ProjectScreeningStatus>();
 
-    if (paperIdsList.length > 0) {
+    if (paperIdsList.length > 0 && typeof prisma.paper?.findMany === "function") {
       const [papers, authors, projectLinks] = await Promise.all([
         prisma.paper.findMany({
           where: { id: { in: paperIdsList } },
@@ -1110,13 +1220,19 @@ export class ProjectChatService {
         });
       }
 
+      const rowPaper = row.paperId ? paperById.get(row.paperId) : undefined;
+      const publicRowPaperId = row.paperId ? (rowPaper ? publicDatabaseId(rowPaper) : row.paperId) : undefined;
+      const selectedPassage = parseSelectedPassage(row.selectedPassage);
+
       return {
         id: publicDatabaseId(row),
         projectId: row.projectId,
         userId: row.userId,
+        ...(publicRowPaperId ? { paperId: publicRowPaperId } : {}),
         scope: row.scope as ProjectChatScope,
         role: row.role as "user" | "assistant",
         content: row.content,
+        ...(selectedPassage ? { selectedPassage } : {}),
         citedPaperIds,
         ...(citations.length > 0 ? { citations } : {}),
         retrievalMeta: parseRetrievalMeta(row.retrievalMeta),

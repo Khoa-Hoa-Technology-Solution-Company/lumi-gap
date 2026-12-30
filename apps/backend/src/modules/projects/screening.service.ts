@@ -1,6 +1,5 @@
-import { notificationText } from "../notifications/notification-messages.js";
 import { publishedScreeningRounds } from "./screening-effective.js";
-import { getDiscussionTiming } from "./screening-context.js";
+import { getDiscussionTiming, roundsWithBallots } from "./screening-context.js";
 import { evidenceEligibility } from "./evidence-eligibility.js";
 import { batchProjectManuscriptUsage } from "../workspaces/manuscript-citation-usage.js";
 import { proposeUnresolvedClosure, respondUnresolvedClosure, updateConsensusEvaluation, maintainProjectConsensus, consensusPending, usesTwoReviewerConsensus } from "./screening-consensus.js";
@@ -22,7 +21,7 @@ import type { ScreeningBoard, ScreeningMetrics, ScreeningChoice } from "@trend/s
 import type { z } from "zod";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
-import { withProjectMaintenanceLock, withWorkspace, workspaceId, jsonSnapshot, expectWorkspaceVersion, assertWorkspaceAssignee, type WorkspaceContext } from "./workspace-access.js";
+import { withProjectMaintenanceLock, withWorkspace, workspaceId, jsonSnapshot, expectWorkspaceVersion, assertWorkspaceAssignee } from "./workspace-access.js";
 import { researchPaper } from "./project-evidence.service.js";
 import { balancedReviewers, cohenKappa, computeTeamWorkflowGuidance, independentWorkflow, automaticFullTextStage } from "./screening.calculator.js";
 import { advanceScreeningStage, effectiveAssignments, projectScreeningStatus, recomputeScreening, roundView, roundSettings, screeningCommand, screeningPeople, screeningRound, screeningSettings, settingsForNewScreening, screeningReviewsVisible } from "./screening-context.js";
@@ -31,6 +30,7 @@ import type { ScreeningWorkspaceSummary, ScreeningPhase, ScreeningState } from "
 import { adjudicationPacket, adjudicationSection, screeningAdjudicatorPool, screeningAdjudicators, screeningDiscussionReady, screeningEscalationReady, sharedAdjudicationPacket, adjudicationTeamRequirement } from "./screening-adjudication-context.js";
 import { effectiveMentorAccess, publishMentorShare } from "./mentor-access.service.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import * as s from "./dto/screening.schema.js";
 import { assessmentContext, meaningfulLegacyScreening } from "./screening-review-context.js";
 import { reviewedProposalPapers } from "./screening-proposal.js";
@@ -199,19 +199,6 @@ async function openRescreenRoundTx(
   return { next, details };
 }
 
-async function hasSubmittedRoundReview(c: WorkspaceContext, roundId: string) {
-  const assignments = await c.tx.screeningAssignment.findMany({
-    where: { projectId: c.project.id, roundId },
-    select: { id: true, submittedAt: true },
-  });
-  if (assignments.some(assignment => assignment.submittedAt)) return true;
-  if (!assignments.length) return false;
-  return Boolean(await c.tx.screeningReview.findFirst({
-    where: { projectId: c.project.id, assignmentId: { in: assignments.map(assignment => assignment.id) } },
-    select: { id: true },
-  }));
-}
-
 export const screeningService = {
   async config(project: string, actor: string) {
     return withWorkspace(project, actor, {}, async c => {
@@ -258,7 +245,9 @@ export const screeningService = {
           },
           orderBy: { createdAt: "asc" },
         });
+        const reviewed = await roundsWithBallots(c, activeRounds.map(round => round.id));
         for (const previous of activeRounds) {
+          if (reviewed.has(previous.id)) continue;
           const prevSettings = roundSettings(previous.settings);
           const workflowMismatched =
             prevSettings.reviewMode !== nextSettings.reviewMode ||
@@ -269,7 +258,6 @@ export const screeningService = {
             JSON.stringify(prevSettings.exclusionCriteria ?? []) !== JSON.stringify(nextSettings.exclusionCriteria ?? []) ||
             JSON.stringify(prevSettings.researchQuestions ?? []) !== JSON.stringify(nextSettings.researchQuestions ?? []);
           if (!workflowMismatched && !criteriaMismatched) continue;
-          if (await hasSubmittedRoundReview(c, previous.id)) continue;
 
           const activeUnfinished = workflowMismatched
             ? await c.tx.screeningAssignment.findMany({
@@ -370,11 +358,6 @@ export const screeningService = {
                 type: "ROUND_CRITERIA_UPDATED",
                 details: jsonSnapshot({
                   settingsVersion: nextSettings.version,
-                  previousCriteria: {
-                    inclusionCriteria: prevSettings.inclusionCriteria,
-                    exclusionCriteria: prevSettings.exclusionCriteria,
-                    researchQuestions: prevSettings.researchQuestions,
-                  },
                   inclusionCriteriaCount: nextSettings.inclusionCriteria.length,
                   exclusionCriteriaCount: nextSettings.exclusionCriteria.length,
                   researchQuestionsCount: nextSettings.researchQuestions.length,
@@ -385,7 +368,7 @@ export const screeningService = {
           }
         }
       }
-      const syncedTotal = replacedUnsubmittedCount + updatedCriteriaCount;
+      const currentPeople = await screeningPeople(c);
       return {
         result: {
           version: row.version,
@@ -395,8 +378,9 @@ export const screeningService = {
         details: {
           ...data,
           version: row.version,
-          appliesTo: syncedTotal > 0 ? "FUTURE_AND_UNSUBMITTED_ROUNDS" : "FUTURE_ROUNDS",
+          eligibleReviewerCount: currentPeople.length,
           syncUnsubmittedRounds: applyToUnsubmittedRounds,
+          appliesTo: replacedUnsubmittedCount + updatedCriteriaCount > 0 ? "FUTURE_AND_UNSUBMITTED_ROUNDS" : "FUTURE_ROUNDS",
           replacedUnsubmittedCount,
           updatedCriteriaCount,
         },
@@ -411,16 +395,14 @@ export const screeningService = {
       for (const paperId of [...input.paperIds].sort()) {
         const link = await researchPaper(c, paperId);
         const previous = await c.tx.screeningRound.findFirst({ where: { projectId: c.project.id, paperId }, orderBy: { number: "desc" } });
-        const prevSubmitted = previous
-          ? await c.tx.screeningAssignment.count({ where: { projectId: c.project.id, roundId: previous.id, submittedAt: { not: null } } })
-          : 0;
+        const prevSubmitted = previous && (await roundsWithBallots(c, [previous.id])).has(previous.id);
         const prevSettings = previous ? roundSettings(previous.settings) : null;
         const replaceableUnsubmittedMismatch = Boolean(
           previous &&
           !previous.legacyNeedsAudit &&
           previous.active &&
           ["NOT_REVIEWED", "IN_REVIEW"].includes(previous.status) &&
-          prevSubmitted === 0 &&
+          !prevSubmitted &&
           prevSettings &&
           (prevSettings.reviewMode !== settings.reviewMode ||
             prevSettings.requiredReviewers !== settings.requiredReviewers ||
@@ -1295,29 +1277,28 @@ export const screeningService = {
         if (round.status === "IN_REVIEW") {
           await c.tx.screeningRound.update({ where: { id: roundId }, data: { status: "NOT_REVIEWED", version: { increment: 1 } } });
         }
-        if (!round.legacyNeedsAudit && !await hasSubmittedRoundReview(c, roundId)) {
+        const reviewed = await roundsWithBallots(c, [roundId]);
+        if (!reviewed.has(roundId) && !round.legacyNeedsAudit) {
           const [nextSettings, livePeople] = await Promise.all([screeningSettings(c), screeningPeople(c)]);
-          const syncRequested = nextSettings.version > 0 && await c.tx.screeningAudit.findFirst({
-            where: {
-              projectId: c.project.id,
-              type: "CONFIGURED",
-              AND: [
-                { details: { path: ["version"], equals: nextSettings.version } },
-                { details: { path: ["syncUnsubmittedRounds"], equals: true } },
-              ],
-            },
-            select: { id: true },
-          });
           const prevSettings = roundSettings(round.settings);
+          // An occupied slot may have deferred the change. Only apply the owner's
+          // choice for this exact settings version, never an older opt-in.
+          const configured = await c.tx.screeningAudit.findFirst({
+            where: { projectId: c.project.id, type: "CONFIGURED", details: { path: ["version"], equals: nextSettings.version } },
+            select: { details: true },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          });
+          const policy = configured?.details as { syncUnsubmittedRounds?: boolean; appliesTo?: string } | undefined;
+          const syncRequested = policy?.syncUnsubmittedRounds ?? (policy?.appliesTo === "FUTURE_AND_UNSUBMITTED_ROUNDS");
           const workflowMismatched =
-            syncRequested &&
+            syncRequested && nextSettings.version > 0 &&
             nextSettings.reviewMode !== "COLLABORATIVE" &&
             prevSettings.reviewMode !== "COLLABORATIVE" &&
             (prevSettings.reviewMode !== nextSettings.reviewMode ||
               prevSettings.requiredReviewers !== nextSettings.requiredReviewers ||
               (prevSettings.screeningMode ?? "SINGLE_STAGE") !== (nextSettings.screeningMode ?? "SINGLE_STAGE"));
           const criteriaMismatched =
-            syncRequested &&
+            syncRequested && nextSettings.version > 0 &&
             (JSON.stringify(prevSettings.inclusionCriteria ?? []) !== JSON.stringify(nextSettings.inclusionCriteria ?? []) ||
               JSON.stringify(prevSettings.exclusionCriteria ?? []) !== JSON.stringify(nextSettings.exclusionCriteria ?? []) ||
               JSON.stringify(prevSettings.researchQuestions ?? []) !== JSON.stringify(nextSettings.researchQuestions ?? []));
@@ -1514,7 +1495,7 @@ export const screeningService = {
       };
       const next = await c.tx.screeningRound.update({ where: { id: roundId }, data: { version: { increment: 1 } } });
       await notifyScreeningParticipants(c, row, "DISCUSSION_EXTENDED", notificationText("screening.discussion_extended", { hours: input.hours }), next.version);
-      return { roundId, result: { roundId, version: next.version, effectiveDeadlineAt: newEffectiveDeadline.toISOString() }, details: { hours: input.hours, reason: input.reason } };
+      return { roundId, result: { roundId, version: next.version, effectiveDeadlineAt: newEffectiveDeadline.toISOString() }, details: extensionDetails };
     });
   },
 

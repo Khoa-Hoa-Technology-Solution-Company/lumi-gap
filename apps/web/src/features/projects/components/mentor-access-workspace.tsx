@@ -519,7 +519,7 @@ export function MentorAccessWorkspace({
           )}
           {guidanceMode ? section === "messages"
             ? <MentorMessageThread key={`${data.viewerId}:${entry.policy.id}`} projectId={data.projectId} accessId={entry.policy.id} actorId={data.viewerId}
-              mentorView={data.viewerId === entry.mentorId} effective={entry.policy.effective} readOnly={data.readOnly || !entry.policy.effective} canChat={entry.policy.permissions.includes("MENTOR_CHAT")}
+              mentorView={data.viewerId === entry.mentorId} effective={entry.policy.effective} readOnly={(data.basics?.status === "COMPLETED" ? false : data.readOnly) || !entry.policy.effective} canChat={entry.policy.permissions.includes("MENTOR_CHAT")}
               latestWorkspaceMessageId={entry.latestMessage?.id} unreadCount={entry.unreadCount ?? 0} />
             : <MentorResearchGuidance key={entry.policy.id} section={section} projectId={projectId} entry={entry} actorId={data.viewerId} assignableMembers={data.assignableMembers} teamMembers={data.basics?.team} readOnly={data.readOnly || !entry.policy.effective} />
             : mode === "reviews" ? <MentorProjectReviewHistory projectId={projectId} entry={entry} /> : <AccessEntry key={entry.policy.id} projectId={projectId} data={data} entry={entry} actorId={data.viewerId} showCollaboration={mode === "all" || mode === "documents"} documentsOnly={mode === "documents"} page={page} embedded={embedded} hideMentorHeader={hideMentorHeader} />}

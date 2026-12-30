@@ -69,7 +69,7 @@ class RankingsScreen extends ConsumerWidget {
             userId: data.userId,
             list: rows,
           );
-    final myPoints = data == null ? null : myRow?.points ?? user?.points ?? 0;
+    final myPoints = data?.points;
 
     final Widget mine;
     if (me.hasValue) {
@@ -77,8 +77,6 @@ class RankingsScreen extends ConsumerWidget {
           // Admins are not ranked.
           ? const SizedBox.shrink()
           : RankingHero(
-              // The list's place when the user is in it: /rankings/me breaks
-              // ties differently, and the card must agree with the list.
               rank: myRow?.rank ?? data.rank,
               points: myPoints!,
               data: data,
@@ -96,11 +94,11 @@ class RankingsScreen extends ConsumerWidget {
 
     final List<Widget> list;
     if (rankings.hasValue) {
-      final podium = rows.where((u) => u.rank <= 3).toList();
-      final rest = rows.where((u) => u.rank > 3).toList();
-      // Before anyone has earned a point every place is a tie at 0: an empty
-      // board, not a podium (same rule as the web).
-      list = rows.every((u) => u.points <= 0)
+      final leaders = rows.where((u) => u.rank <= 3).toList();
+      final hasTiedLeaders = leaders.map((u) => u.rank).toSet().length < leaders.length;
+      final podium = hasTiedLeaders ? const <RankingUser>[] : leaders;
+      final rest = hasTiedLeaders ? rows : rows.where((u) => u.rank > 3).toList();
+      list = rows.isEmpty
           ? [
               LumiEmptyState(
                 icon: LucideIcons.trophy,

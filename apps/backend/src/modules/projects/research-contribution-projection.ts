@@ -217,7 +217,7 @@ export async function researchContributionArtifact(projectId: string, actorId: s
 }
 
 export async function withResearchContributions<T>(projectId: string, actorId: string, run: (c: ResearchContext) => Promise<T>, write = false) {
-  return withWorkspace(projectId, actorId, { write, mentor: true, mentorScope: "SHARED_RESOURCES" }, async c => {
+  return withWorkspace(projectId, actorId, { write, allowCompleted: true, mentor: true, mentorScope: "SHARED_RESOURCES" }, async c => {
     if (!c.role) {
       const policies = await c.tx.mentorAccess.findMany({ where: { projectId: c.project.id, mentorUserId: c.actorId, permissions: { has: "CONTRIBUTIONS_VIEW" } } });
       if (!(await Promise.all(policies.map(policy => effectiveMentorAccess(c.tx, policy)))).some(Boolean)) throw AppError.notFound("Contribution access is unavailable");

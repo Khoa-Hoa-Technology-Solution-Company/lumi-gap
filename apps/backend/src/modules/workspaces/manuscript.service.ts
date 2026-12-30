@@ -1,4 +1,3 @@
-import { notificationText } from "../notifications/notification-messages.js";
 import * as Y from "yjs";
 import type { AuthorSourcePatch } from "@trend/shared-types";
 import { captureWritingChange, initialGithubWritingBaseline, type GithubWritingSource, type WritingSpan, type WritingBaseline } from "./manuscript-writing.calculator.js";
@@ -23,6 +22,7 @@ import { lockProjectAccounts, assertActiveProjectAccount } from "../projects/pro
 import { assertReviewerInTransaction } from "../reviews/peer-review-access.js";
 import { readableReviewAssignments } from "../reviews/mentor-review-access.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import { hashBytes, sourceState, sourceDocument, sourceText, validateDocument, manuscriptPath, manuscriptTemplate, citationKey, bibtexEntry, MAX_CRDT_BYTES } from "./manuscript-source.js";
 import { analyzePaperCitationInManuscript } from "./manuscript-citation-usage.js";
 import { evaluateProjectPaperCitationPolicy } from "./manuscript-citation-policy.js";
@@ -42,6 +42,7 @@ export { manuscriptEvents } from "./manuscript-events.js";
 export { compilerAvailability } from "./manuscript-compiler.js";
 const fileSelect = { id: true, path: true, kind: true, version: true, sequence: true, sizeBytes: true, mimeType: true, checksum: true, updatedAt: true } as const;
 function fileDto(row: Pick<File, keyof typeof fileSelect>): ManuscriptFile { return { ...row, kind: row.kind as ManuscriptFile["kind"], updatedAt: row.updatedAt.toISOString() }; }
+const projectEditable = (status: string) => status !== "ARCHIVED" && status !== "COMPLETED";
 function draftDto(row: Draft, canWrite: boolean): ManuscriptSummary { return { id: row.id, projectId: row.projectId, title: row.name, description: row.description, documentType: row.documentType as ManuscriptSummary["documentType"], documentTypeLabel: row.documentTypeLabel, templateMetadata: row.templateMetadata as ManuscriptTemplateMetadata | null, template: row.template as ManuscriptSummary["template"], version: row.version, mainFileId: row.mainFileId, archived: Boolean(row.archivedAt), archivedAt: row.archivedAt ? row.archivedAt.toISOString() : null, deletedAt: row.deletedAt ? row.deletedAt.toISOString() : null, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), attributionLockSnapshotId: row.attributionLockSnapshotId ?? null, canWrite: canWrite && !row.archivedAt && !row.deletedAt && !row.attributionLockSnapshotId }; }
 async function manuscript(context: WorkspaceContext, id: string, write: boolean | "review" = false) {
   const row = await context.tx.draftWorkspace.findFirst({ where: { id, projectId: context.project.id, writingMode: "LATEX", deletedAt: null } });
@@ -404,7 +405,7 @@ export const manuscriptService = {
       return rows.map(row => {
         const evaluated = governanceMap.get(row.id);
         return {
-          ...draftDto(row, context.project.status !== "ARCHIVED"),
+          ...draftDto(row, projectEditable(context.project.status)),
           canDelete: evaluated?.canDelete ?? false,
           governance: evaluated?.governance,
           collaborators: [...people.values()],
@@ -439,7 +440,7 @@ export const manuscriptService = {
           evaluated?.governance.ownershipScope === "PERSONAL_DRAFT" &&
           !evaluated.governance.hasReviewsOrSubmissions;
         // Auto-purge unshared personal drafts once past the 30-day retention window.
-        if (timing.expired && isPersonalUnprotected && context.project.status !== "ARCHIVED") {
+        if (timing.expired && isPersonalUnprotected && projectEditable(context.project.status)) {
           const snapIds = (
             await context.tx.manuscriptSnapshot.findMany({
               where: { workspaceId: row.id, projectId: context.project.id },
@@ -478,7 +479,7 @@ export const manuscriptService = {
           }
         }
         const canPurge =
-          context.project.status !== "ARCHIVED" &&
+          projectEditable(context.project.status) &&
           isPersonalUnprotected &&
           (context.role === "OWNER" || row.createdById === context.actorId);
         retained.push({
@@ -602,7 +603,7 @@ export const manuscriptService = {
       const authorized = scope === "PERSONAL_DRAFT" ? (context.role === "OWNER" || row.createdById === context.actorId) : context.role === "OWNER";
       if (!authorized) throw AppError.forbidden("You do not have permission to restore this manuscript");
       if (!row.deletedAt) {
-        return { ...draftDto(row, context.project.status !== "ARCHIVED"), canDelete: evaluated?.canDelete ?? false, governance: evaluated?.governance };
+        return { ...draftDto(row, projectEditable(context.project.status)), canDelete: evaluated?.canDelete ?? false, governance: evaluated?.governance };
       }
       if (await context.tx.draftWorkspace.count({ where: { projectId: context.project.id, writingMode: "LATEX", deletedAt: null } }) >= 100) {
         throw AppError.badRequest("Project manuscript limit reached");
@@ -625,7 +626,7 @@ export const manuscriptService = {
         metadata: { manuscriptId: id, title: row.name, ownershipScope: scope },
       });
       const updatedGovernance = (await loadManuscriptGovernanceMap(context.tx, context.project, context.actorId, context.role, [restored])).get(restored.id);
-      return { ...draftDto(restored, context.project.status !== "ARCHIVED"), canDelete: updatedGovernance?.canDelete ?? false, governance: updatedGovernance?.governance };
+      return { ...draftDto(restored, projectEditable(context.project.status)), canDelete: updatedGovernance?.canDelete ?? false, governance: updatedGovernance?.governance };
     });
     notifyChange(projectId, id);
     return result;
@@ -643,7 +644,7 @@ export const manuscriptService = {
         if (!submitted) throw AppError.conflict("Reopen editing before archiving a manuscript under authorship review.");
       }
       if (Boolean(row.archivedAt) === archived) {
-        return { ...draftDto(row, context.project.status !== "ARCHIVED"), canDelete: evaluated?.canDelete ?? false, governance: evaluated?.governance };
+        return { ...draftDto(row, projectEditable(context.project.status)), canDelete: evaluated?.canDelete ?? false, governance: evaluated?.governance };
       }
       expected(row.version, expectedVersion);
       const updated = await context.tx.draftWorkspace.update({ where: { id }, data: { archivedAt: archived ? new Date() : null, attributionLockSnapshotId: null, version: { increment: 1 } } });
@@ -669,7 +670,7 @@ export const manuscriptService = {
         },
       });
       const updatedGovernance = (await loadManuscriptGovernanceMap(context.tx, context.project, context.actorId, context.role, [updated])).get(updated.id);
-      return { ...draftDto(updated, context.project.status !== "ARCHIVED"), canDelete: updatedGovernance?.canDelete ?? false, governance: updatedGovernance?.governance };
+      return { ...draftDto(updated, projectEditable(context.project.status)), canDelete: updatedGovernance?.canDelete ?? false, governance: updatedGovernance?.governance };
     });
     notifyChange(projectId, id);
     return result;
@@ -722,7 +723,8 @@ export const manuscriptService = {
       ]);
       const evaluated = governanceMap.get(row.id);
       const canExportSource = context.project.exportPolicy !== "OWNER_ONLY" || context.role === "OWNER";
-      return { ...draftDto(row, context.project.status !== "ARCHIVED"), canDelete: evaluated?.canDelete ?? false, governance: evaluated?.governance, canManageAttribution: context.role === "OWNER" && context.project.status !== "ARCHIVED" && !row.archivedAt && !row.attributionLockSnapshotId, canSendMentorFeedback: context.role === "OWNER" && context.project.status !== "ARCHIVED" && !row.archivedAt, canRequestIndependentReview: context.role === "OWNER" && !["ARCHIVED", "COMPLETED"].includes(context.project.status) && !row.archivedAt, canManageGithub: context.role === "OWNER" && context.project.status !== "ARCHIVED" && !row.archivedAt && !row.attributionLockSnapshotId, canExportSource, files: files.map(fileDto), collaborators: [...people.values()], latestFeedback: feedback.get(id) ?? null, compiler, compilerSettings: { engine: (row.compilerEngine ?? "pdflatex") as ManuscriptEngine, texLiveVersion: (row.compilerRelease ?? compiler.versions?.[0] ?? "2022") as import("@trend/shared-types").ManuscriptTexLive, revision: row.compilerRevision } };
+      const editable = projectEditable(context.project.status);
+      return { ...draftDto(row, editable), canDelete: evaluated?.canDelete ?? false, governance: evaluated?.governance, canManageAttribution: context.role === "OWNER" && editable && !row.archivedAt && !row.attributionLockSnapshotId, canSendMentorFeedback: context.role === "OWNER" && editable && !row.archivedAt, canRequestIndependentReview: context.role === "OWNER" && editable && !row.archivedAt, canManageGithub: context.role === "OWNER" && editable && !row.archivedAt && !row.attributionLockSnapshotId, canExportSource, files: files.map(fileDto), collaborators: [...people.values()], latestFeedback: feedback.get(id) ?? null, compiler, compilerSettings: { engine: (row.compilerEngine ?? "pdflatex") as ManuscriptEngine, texLiveVersion: (row.compilerRelease ?? compiler.versions?.[0] ?? "2022") as import("@trend/shared-types").ManuscriptTexLive, revision: row.compilerRevision } };
     });
   },
   async compilerSettings(projectId: string, actorId: string, id: string, input: { engine: ManuscriptEngine; texLiveVersion: import("@trend/shared-types").ManuscriptTexLive; expectedRevision: number }) {
@@ -799,7 +801,7 @@ export const manuscriptService = {
   async fileContent(projectId: string, actorId: string, id: string, fileId: string) {
     return withWorkspace(projectId, actorId, {}, async context => {
       const draft = await manuscript(context, id); const row = await file(context, id, fileId);
-      return { ...fileDto(row), state: row.crdtState ? Buffer.from(row.crdtState).toString("base64") : null, canWrite: !draft.archivedAt && !draft.attributionLockSnapshotId && context.project.status !== "ARCHIVED", data: row.assetData };
+      return { ...fileDto(row), state: row.crdtState ? Buffer.from(row.crdtState).toString("base64") : null, canWrite: !draft.archivedAt && !draft.attributionLockSnapshotId && projectEditable(context.project.status), data: row.assetData };
     });
   },
   async applyUpdate(projectId: string, actorId: string, id: string, fileId: string, input: { clientSessionId: string; clientSequence: number; update: string }, sessionId?: string) {
@@ -1378,8 +1380,8 @@ export const manuscriptService = {
     };
     if (input.snapshotId) return withSnapshot(projectId, actorId, id, input.snapshotId, async (tx, _row, grant) => {
       const project = await tx.project.findUniqueOrThrow({ where: { id: projectId } });
-      if (project.status === "ARCHIVED" || grant.reviewer) throw AppError.forbidden("This version is read-only");
-      if (grant.readOnly) throw AppError.conflict("Archived manuscripts are read-only");
+      if (!projectEditable(project.status) || grant.reviewer) throw AppError.forbidden("This version is read-only");
+      if (grant.readOnly) throw AppError.conflict("This manuscript is read-only");
       return run({ tx, project, actorId, role: grant.member ? project.ownerId === actorId ? "OWNER" : "MEMBER" : null });
     });
     return withWorkspace(projectId, actorId, { write: true }, async context => { await manuscript(context, id, true); return run(context); });
@@ -1545,7 +1547,7 @@ async function withSnapshot<T>(projectId: string, actorId: string, id: string, s
     }
     const draft = await tx.draftWorkspace.findFirst({ where: { id, projectId, writingMode: "LATEX", deletedAt: null }, select: { archivedAt: true } });
     if (!reviewer && !draft) throw AppError.notFound("Manuscript not found");
-    return run(tx, snapshot, { member, mentorRelationshipId, reviewer, readOnly: project.status === "ARCHIVED" || Boolean(draft?.archivedAt) });
+    return run(tx, snapshot, { member, mentorRelationshipId, reviewer, readOnly: !projectEditable(project.status) || Boolean(draft?.archivedAt) });
   }, { maxWait: 10000, timeout: 20000 });
 }
 function exportZip(manifest: ManuscriptManifest, assets: Map<string, Uint8Array>, metadata: object) {

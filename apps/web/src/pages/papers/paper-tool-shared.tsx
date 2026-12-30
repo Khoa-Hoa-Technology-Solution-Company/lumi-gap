@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -20,6 +20,21 @@ const PrivateEvidencePdfPreview = lazy(
 );
 
 export const MAX_PAPER_PDF_BYTES = 50 * 1024 * 1024;
+
+export const paperToolLayout = "grid grid-cols-1 items-start gap-6 lg:grid-cols-[clamp(20rem,32%,25rem)_minmax(0,1fr)]";
+export const paperToolSidebar = "min-w-0 space-y-5 lg:sticky lg:top-[calc(var(--app-header-height)+1rem)] lg:max-h-[calc(100dvh-var(--app-header-height)-2rem)] lg:overflow-y-auto lg:pr-2 lg:[scrollbar-width:thin]";
+
+export function usePaperReportRef(reportId?: string) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const report = ref.current;
+    if (!reportId || !report) return;
+    // Selecting another report deep in the page should reveal its summary.
+    const top = report.getBoundingClientRect().top;
+    if (top < 0 || top > window.innerHeight / 2) report.scrollIntoView?.({ block: "start" });
+  }, [reportId]);
+  return ref;
+}
 
 export async function pdfFingerprint(file: File): Promise<string | undefined> {
   if (!globalThis.crypto?.subtle) return undefined;
@@ -131,6 +146,7 @@ export function PdfPagePreviewDialog({
 
 export function ManuscriptPdfInput({
   inputId,
+  uploadHint,
   file,
   sourceLabel,
   disabled,
@@ -139,6 +155,7 @@ export function ManuscriptPdfInput({
   onBusyChange,
 }: {
   inputId: string;
+  uploadHint: string;
   file: File | null;
   sourceLabel?: string | null;
   disabled?: boolean;
@@ -149,6 +166,7 @@ export function ManuscriptPdfInput({
   const [sourceTab, setSourceTab] = useState<"upload" | "project">("upload");
   const [fileError, setFileError] = useState<string | null>(null);
   const [loadingManuscriptId, setLoadingManuscriptId] = useState<string | null>(null);
+  const [selectedCompilationId, setSelectedCompilationId] = useState<string>();
 
   const { data: projectManuscripts, isLoading: loadingManuscripts, isError: manuscriptsError } = useQuery({
     queryKey: ["paper-tools-project-manuscripts"],
@@ -175,6 +193,7 @@ export function ManuscriptPdfInput({
       }
       const pdfSha256 = await pdfFingerprint(pdfFile);
       const sourceLabel = source ? `${source.projectTitle} · ${source.manuscriptName} (v${source.sourceVersion})` : undefined;
+      setSelectedCompilationId(source?.compilationId);
       onSelectFile(pdfFile, { sourceLabel, pdfSha256 });
       if (source) toast.success(`Đã chọn bản thảo "${source.manuscriptName}" từ dự án.`);
     } catch {
@@ -225,8 +244,8 @@ export function ManuscriptPdfInput({
             e.preventDefault();
             if (!disabled) void handleCandidateFile(e.dataTransfer.files[0]);
           }}
-          onClick={() => { if (!disabled) document.getElementById(inputId)?.click(); }}
-          className={`rounded-lg border border-dashed p-5 text-center transition-colors ${
+          onClick={(e) => { if (!disabled && !(e.target instanceof HTMLInputElement)) document.getElementById(inputId)?.click(); }}
+          className={`rounded-lg border border-dashed p-5 text-center transition-colors focus-within:ring-2 focus-within:ring-inset focus-within:ring-primary ${
             disabled ? "opacity-60 cursor-not-allowed" : "cursor-pointer"
           } ${
             file
@@ -238,7 +257,8 @@ export function ManuscriptPdfInput({
             id={inputId}
             type="file"
             accept=".pdf,application/pdf"
-            className="hidden"
+            aria-label="Chọn bản thảo PDF"
+            className="sr-only"
             disabled={disabled}
             onChange={(e) => {
               const selected = e.target.files?.[0];
@@ -251,7 +271,7 @@ export function ManuscriptPdfInput({
               <FileText className="h-8 w-8 text-primary" />
               <p className="text-sm font-semibold text-foreground break-all line-clamp-2">{file.name}</p>
               {sourceLabel ? (
-                <p className="text-[11px] text-primary font-medium">{sourceLabel}</p>
+                <p className="text-[11px] text-primary font-medium break-all">{sourceLabel}</p>
               ) : null}
               <p className="text-xs text-muted-foreground tabular-nums">{formatFileSize(file.size)} · PDF hợp lệ</p>
               <div className="mt-1.5 flex items-center gap-2">
@@ -275,7 +295,7 @@ export function ManuscriptPdfInput({
             <div className="flex flex-col items-center gap-1">
               <Upload className="h-8 w-8 text-muted-foreground/70" />
               <p className="text-sm font-medium text-foreground">Kéo thả PDF vào đây hoặc bấm để chọn</p>
-              <p className="text-xs text-muted-foreground">Tối đa 50 MB · Hỗ trợ file PDF có lớp văn bản</p>
+              <p className="text-xs text-muted-foreground">{uploadHint}</p>
             </div>
           )}
         </div>
@@ -294,12 +314,11 @@ export function ManuscriptPdfInput({
             <div className="max-h-56 overflow-y-auto space-y-1.5 pr-0.5">
               {projectManuscripts.map((item) => {
                 const isLoadingThis = loadingManuscriptId === item.compilationId;
-                const isSelected = Boolean(
-                  file && sourceLabel?.includes(item.manuscriptName) && sourceLabel?.includes(`v${item.sourceVersion}`),
-                );
+                const isSelected = Boolean(file && selectedCompilationId === item.compilationId);
                 return (
                   <button
                     key={item.compilationId}
+                    aria-pressed={isSelected}
                     type="button"
                     disabled={disabled || Boolean(loadingManuscriptId)}
                     onClick={() => void handleCandidateFile(item)}

@@ -268,6 +268,16 @@ export function useMyProjectInvitations() {
   return useQuery({ queryKey: ["project-invitations", "mine"], queryFn: projectsApi.listMyInvitations, refetchOnWindowFocus: true });
 }
 
+export function useMyProjectInvitationStatus(projectId?: string | null) {
+  return useQuery({
+    queryKey: ["project-invitations", "mine", "status", projectId],
+    queryFn: () => projectsApi.getMyInvitationStatus(projectId!),
+    enabled: Boolean(projectId),
+    retry: false,
+    refetchOnWindowFocus: true,
+  });
+}
+
 export function useRespondToProjectInvitation() {
   const queryClient = useQueryClient();
   return useMutation({

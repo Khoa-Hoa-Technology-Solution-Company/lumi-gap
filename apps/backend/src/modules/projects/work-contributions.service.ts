@@ -223,13 +223,15 @@ async function present(context: WorkspaceContext, row: ProjectContributionPropos
     detail ? context.tx.projectContributionHistory.findMany({ where: { proposalId: row.id }, orderBy: { createdAt: "asc" } }) : Promise.resolve([]),
   ]);
   const people = listData?.people ?? await workspacePeople(context.tx, [row.proposedById, ...participants.map(p => p.userId), ...reviews.map(r => r.userId)]);
+  const independent = reviews.find(r => r.version === row.version && r.decision === "ACCEPT" && r.userId !== row.proposedById && !participants.some(p => p.userId === r.userId));
   const reviewActions: WorkContribution["reviewActions"] = [];
   const priorChallenge = contributionAcknowledgement(row.proposedById, row.version, participants, reviews, history).affected.has(context.actorId);
   if (context.project.status !== "ARCHIVED" && row.source !== "LEGACY" && ["SUBMITTED", "ACCEPTED", "SELF_RECORDED"].includes(row.status)) {
     if (row.proposedById !== context.actorId) {
       if (participants.some(p => p.userId === context.actorId) || priorChallenge) reviewActions.push("ACKNOWLEDGE");
-      else if (context.role) reviewActions.push("ACCEPT");
-      reviewActions.push("NEEDS_CHANGES", "DISPUTE", "INSUFFICIENT_INFORMATION");
+      else if (context.role && row.status !== "ACCEPTED" && !independent) reviewActions.push("ACCEPT");
+      reviewActions.push("NEEDS_CHANGES", "DISPUTE");
+      if (row.status !== "ACCEPTED") reviewActions.push("INSUFFICIENT_INFORMATION");
     }
   }
   const visibleEvidenceRefs = context.role || ownMentorRecord ? (row.evidenceRefs as unknown as ContributionInput["evidenceRefs"]) : [];
@@ -246,7 +248,6 @@ async function present(context: WorkspaceContext, row: ProjectContributionPropos
     const named = review.version === row.version ? participants : snapshot?.participants;
     return named ? named.some(p => p.userId === review.userId) ? "SELF" : "AFFECTED_CONTRIBUTOR" : "UNDETERMINED";
   };
-  const independent = reviews.find(r => r.version === row.version && r.decision === "ACCEPT" && r.userId !== row.proposedById && !participants.some(p => p.userId === r.userId));
   const reconciliationStatus: WorkContribution["reconciliationStatus"] = row.status === "ACCEPTED" && independent ? "CONFIRMED" : row.status === "DISPUTED" ? "DISPUTED" : row.status === "NEEDS_CHANGES" ? "NEEDS_CLARIFICATION" : row.status === "SUBMITTED" ? "PENDING" : "NOT_REVIEWED";
   const writingEvidence = context.role && retainedWritingEvidence(history);
   return { ...(writingEvidence && evidenceRefDetails.some(ref => ref.kind === "MANUSCRIPT_SNAPSHOT" && ref.id === writingEvidence.snapshotId && ref.available) ? { writingEvidence } : {}), mentorScoped: !context.role, sourceRecord: declarationSource(history), outcome: row.outcome, milestoneId: row.milestoneId, externalEvidence: context.role || ownMentorRecord ? row.externalEvidence as unknown as ContributionInput["externalEvidence"] : [], recognitionSource: row.source === "LEGACY" ? "IMPORTED" : participants.some(p => p.userId === row.proposedById) ? "SELF_DECLARED" : "MEMBER_DECLARED", reconciliationStatus, confirmation: reconciliationStatus === "CONFIRMED" && independent ? { userId: independent.userId, name: workspacePerson(people, independent.userId).name, version: row.version, confirmedAt: independent.createdAt.toISOString(), scope: "REPORTED_WORK_ONLY" } : null, id: row.id, projectId: row.projectId, title: row.title, description: row.description, category: resolveRowCategory(row), source: row.source as ContributionInput["source"], workDate: row.workDate.toISOString(), version: row.version, status: row.status, createdBy: workspacePerson(people, row.proposedById), participants: participants.map(p => ({ ...p, name: workspacePerson(people, p.userId).name, roles: p.roles as CreditRole[], participation: p.participation as unknown as ContributionInput["participants"][number]["participation"] })), evidence: row.evidence ?? "", evidenceRefs: visibleEvidenceRefs, evidenceRefDetails, ...(evidenceChanged ? { evidenceChanged } : {}), reviews: reviews.map(r => ({ ...r, scope: reviewScope(r), name: workspacePerson(people, r.userId).name, createdAt: r.createdAt.toISOString() })), history: (detail ? history : []).map(h => ({ ...h, snapshot: context.role ? h.snapshot : { title: (h.snapshot as { title?: string }).title, description: (h.snapshot as { description?: string }).description, participants: (h.snapshot as { participants?: unknown }).participants, status: (h.snapshot as { status?: string }).status }, createdAt: h.createdAt.toISOString() })), viewerId: context.actorId, reviewActions, canManage: Boolean(context.role || ownMentorRecord) && row.proposedById === context.actorId && row.source !== "LEGACY" && context.project.status !== "ARCHIVED", readOnly: context.project.status === "ARCHIVED", createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
@@ -424,7 +425,6 @@ export const workContributionsService = {
       // Surface manuscript-level authorship & CRediT declarations alongside project-level CRediT overview
       const manuscriptAuthorships: NonNullable<ContributionOverview["manuscriptAuthorships"]> = [];
       if (
-        context.role &&
         typeof context.tx.draftWorkspace?.findMany === "function" &&
         typeof context.tx.manuscriptAttributionCheck?.findMany === "function"
       ) {
@@ -451,10 +451,11 @@ export const workContributionsService = {
               verifiedAt: true,
             },
           });
-          // Show the latest declaration, including any pending amendment or dispute.
+          // Pick the most authoritative active check per manuscript (VERIFIED > newest check)
           const bestByManuscript = new Map<string, typeof checks[number]>();
           for (const chk of checks) {
-            if (!bestByManuscript.has(chk.workspaceId)) {
+            const existing = bestByManuscript.get(chk.workspaceId);
+            if (!existing || (existing.status !== "VERIFIED" && chk.status === "VERIFIED")) {
               bestByManuscript.set(chk.workspaceId, chk);
             }
           }
@@ -703,7 +704,8 @@ export const workContributionsService = {
       }
       const next = await context.tx.projectContributionProposal.update({ where: { id }, data: { status: single ? "SELF_RECORDED" : "SUBMITTED" } });
       await history(context, next, "SUBMITTED");
-      await contributionsNotify(context, [context.project.ownerId, ...roster.map(p => p.userId), ...participants.map(p => p.userId), ...acknowledgement.affected], "SUBMITTED", id, row.version);
+      const actorRow = await context.tx.user.findUnique({ where: { id: context.actorId }, select: { fullName: true } });
+      await contributionsNotify(context, [context.project.ownerId, ...roster.map(p => p.userId), ...participants.map(p => p.userId), ...acknowledgement.affected], "SUBMITTED", id, row.version, false, false, { title: row.title, actorName: actorRow?.fullName ?? undefined });
       return present(context, next);
     }, true);
   },
@@ -723,6 +725,9 @@ export const workContributionsService = {
       const priorHistory = await context.tx.projectContributionHistory.findMany({ where: { proposalId: id } });
       const correctingChallenge = contributionAcknowledgement(row.proposedById, row.version, participants, allReviews, priorHistory).affected.has(context.actorId);
       if (input.decision === "ACCEPT" && (!context.role || named || correctingChallenge || row.proposedById === context.actorId)) throw AppError.forbidden("Independent reviewers must be current peers outside the named contributors");
+      if (input.decision === "ACCEPT" && (row.status === "ACCEPTED" || allReviews.some(r => r.version === row.version && r.decision === "ACCEPT" && r.userId !== context.actorId))) {
+        throw AppError.conflict("This contribution version has already been independently confirmed.");
+      }
       if (input.decision === "ACKNOWLEDGE" && !named && !correctingChallenge) throw AppError.forbidden("Only named participants or affected correction reviewers can acknowledge");
       if (context.actorId === row.proposedById && input.decision !== "ACKNOWLEDGE") throw AppError.forbidden("Record creators cannot review or challenge their own submission");
       if (input.decision === "ACCEPT" && !(row.evidence?.trim() || (row.evidenceRefs as unknown[]).length || (row.externalEvidence as unknown[]).length)) throw AppError.conflict("Add evidence before independent verification");
@@ -745,7 +750,8 @@ export const workContributionsService = {
         },
       });
       await history(context, next, input.decision, input.note);
-      await contributionsNotify(context, [row.proposedById, ...participants.map(p => p.userId)], input.decision, id, row.version);
+      const actorRow = await context.tx.user.findUnique({ where: { id: context.actorId }, select: { fullName: true } });
+      await contributionsNotify(context, [row.proposedById, ...participants.map(p => p.userId)], input.decision, id, row.version, false, false, { title: row.title, actorName: actorRow?.fullName ?? undefined });
       return present(context, next);
     });
   },

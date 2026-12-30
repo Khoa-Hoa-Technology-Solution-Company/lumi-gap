@@ -110,6 +110,26 @@ export interface IncomingProjectInvitation {
   createdAt: string;
 }
 
+export type ProjectInvitationLookupStatus =
+  | "PENDING"
+  | "ACCEPTED"
+  | "DECLINED"
+  | "EXPIRED"
+  | "CANCELLED"
+  | "MEMBER_REMOVED"
+  | "PROJECT_DELETED"
+  | "NOT_FOUND";
+
+export interface ProjectInvitationContext {
+  projectId: string;
+  projectTitle?: string;
+  status: ProjectInvitationLookupStatus;
+  isActiveMember: boolean;
+  respondedAt?: string;
+  expiresAt?: string;
+  inviterName?: string;
+}
+
 export interface ProjectInvitationPreview {
   id: string;
   projectId: string;
@@ -1320,13 +1340,21 @@ export interface ProjectChatSourcesOverview {
   externalLookupPolicy: ProjectExternalLookupPolicy;
 }
 
+export interface ProjectChatSelectedPassage {
+  quote: string;
+  locator?: string;
+  sourceScope?: "ABSTRACT" | "FULL_TEXT" | "UNSPECIFIED";
+}
+
 export interface ProjectChatMessage {
   id: string;
   projectId: string;
   userId: string;
+  paperId?: string;
   scope: ProjectChatScope;
   role: ProjectChatRole;
   content: string;
+  selectedPassage?: ProjectChatSelectedPassage;
   citedPaperIds: string[];
   citations?: ProjectChatCitation[];
   retrievalMeta?: ProjectChatRetrievalMeta | null;
@@ -1344,11 +1372,7 @@ export interface SendProjectChatMessageRequest {
   scope?: ProjectChatScope;
   clientKey?: string;
   paperId?: string;
-  selectedPassage?: {
-    quote: string;
-    locator?: string;
-    sourceScope?: "ABSTRACT" | "FULL_TEXT" | "UNSPECIFIED";
-  };
+  selectedPassage?: ProjectChatSelectedPassage;
 }
 
 export interface SendProjectChatMessageResponse {
@@ -1364,6 +1388,10 @@ export interface SendProjectChatMessageResponse {
 
 export interface ProjectChatHistoryResponse {
   messages: ProjectChatMessage[];
+}
+
+export interface ClearProjectPaperChatResponse {
+  deletedCount: number;
 }
 
 export interface PinProjectChatMessageResponse {

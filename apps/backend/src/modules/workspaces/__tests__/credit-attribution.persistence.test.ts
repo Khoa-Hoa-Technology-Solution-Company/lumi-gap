@@ -1,3 +1,4 @@
+import { PDFDocument } from "pdf-lib";
 import { randomUUID, createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { creditRoles, creditRoleMetadata, escapeCreditLatex, type ContributionArtifactLink, type CreditRole, type SaveManuscriptAttributionInput } from "@trend/shared-types";
@@ -58,7 +59,7 @@ describe.skipIf(!enabled).sequential("CRediT and snapshot attribution on isolate
     expect((await work.review(f.project,users[1],row.id,{expectedVersion:1,decision:"ACKNOWLEDGE",note:"I agree with my assigned role"})).reviews.some(r=>r.userId===users[1])).toBe(true);
   });
   it("requires individual approvals and never infers authorship from a role or ownership",async()=>{
-    const f=await fixture(),check=await save(f);expect(check.pendingAuthorIds).toHaveLength(3);expect(check.decisions).toHaveLength(0);
+    const f=await fixture(),check=await save(f);expect(check.pendingAuthorIds).toEqual(expect.arrayContaining(users.slice(1,3)));expect(check.pendingAuthorIds).toHaveLength(2);expect(check.decisions).toMatchObject([{userId:users[0],decision:"CONFIRM"}]);
     const notice=(await notificationService.list(users[1],"USER")).find(item=>item.type==="MANUSCRIPT_ATTRIBUTION_REVIEW"&&item.manuscriptSnapshotId===f.snapshot);expect(notice).toMatchObject({manuscriptId:f.manuscript,manuscriptSnapshotId:f.snapshot});
     expect(manuscriptAttributionDecisionSchema.safeParse({decision:"CONFIRM",userId:users[1]}).success).toBe(false);
     await expect(attribution.decideAttributionCheck(f.project,users[4],f.manuscript,check.checkId!,{decision:"CONFIRM",note:""})).rejects.toMatchObject({statusCode:403});
@@ -73,6 +74,7 @@ describe.skipIf(!enabled).sequential("CRediT and snapshot attribution on isolate
     const check=await save(f,{...declaration([users[0]]),omittedContributors:[{userId:users[1],justification:"Contribution reviewed as non-author under the venue policy"}]});expect(check.detectedContributors.some(c=>c.userId===users[1])).toBe(true);
     await confirm(f,check.checkId!,users[1],"DISPUTE");
     const revised=await save(f,{...declaration(),expectedVersion:check.version});expect(revised.unresolvedDisputes.some(d=>d.userId===users[1])).toBe(true);
+    await attribution.reopenAttribution(f.project,users[0],f.manuscript,revised.checkId!);
     const next=await writing.snapshot(f.project,users[0],f.manuscript,{label:"Changed declaration",clientKey:randomUUID(),minimumSequences:{}}),second={...f,snapshot:next.id};
     const newer=await save(second);expect(newer.readyForInternalSubmission).toBe(false);expect(newer.unresolvedDisputes.some(d=>d.userId===users[1])).toBe(true);
     await expect(confirm(f,check.checkId!,users[1])).rejects.toMatchObject({statusCode:409});
@@ -90,14 +92,15 @@ describe.skipIf(!enabled).sequential("CRediT and snapshot attribution on isolate
   it("does not bypass a newer snapshot objection by sealing an earlier approved snapshot",async()=>{
     const f=await fixture(),original=await save(f);
     for(const actor of users.slice(0,3))await confirm(f,original.checkId!,actor);
+    await attribution.reopenAttribution(f.project,users[0],f.manuscript,original.checkId!);
     const next=await writing.snapshot(f.project,users[0],f.manuscript,{label:"Later authorship review",clientKey:randomUUID(),minimumSequences:{}}),later={...f,snapshot:next.id},changed=await save(later);
     await confirm(later,changed.checkId!,users[1],"DISPUTE");
     expect((await view(f)).unresolvedDisputes.some(item=>item.userId===users[1])).toBe(true);
     await expect(writing.publish(f.project,users[0],f.manuscript,f.snapshot,users.slice(0,3))).rejects.toMatchObject({statusCode:409});
     await expect(attribution.statement(f.project,users[0],f.manuscript,f.snapshot)).rejects.toMatchObject({statusCode:409});
     await confirm(later,changed.checkId!,users[1]);
-    expect((await view(later)).pendingAuthorIds).toEqual(expect.arrayContaining([users[0],users[2]]));
-    expect((await view(f)).readyForInternalSubmission).toBe(true);
+    expect((await view(later)).pendingAuthorIds).toEqual([users[2]]);
+    expect((await view(f)).readyForInternalSubmission).toBe(false);
   });
   it("lists only contributions still awaiting this viewer before counting and pagination",async()=>{
     const f=await fixture(),row=await record(f,users[0],[users[0],users[1]]),other=await record(f,users[0],[users[0],users[1]]);
@@ -113,9 +116,9 @@ describe.skipIf(!enabled).sequential("CRediT and snapshot attribution on isolate
     expect((await pending(users[1])).total).toBe(0);
   });
   it("rejects stale saves, duplicate concurrent decisions and changed author order approvals",async()=>{
-    const f=await fixture(),check=await save(f);await Promise.all([confirm(f,check.checkId!,users[0]),confirm(f,check.checkId!,users[0])]);expect(await db.manuscriptAttributionDecision.count({where:{checkId:check.checkId!,userId:users[0]}})).toBe(1);
+    const f=await fixture(),check=await save(f);await Promise.all([confirm(f,check.checkId!,users[1]),confirm(f,check.checkId!,users[1])]);expect(await db.manuscriptAttributionDecision.count({where:{checkId:check.checkId!,userId:users[1]}})).toBe(1);
     const same=await save(f,{...declaration(),expectedVersion:check.version});expect(same.checkId).toBe(check.checkId);
-    const changed=await save(f,{...declaration([users[1],users[0],users[2]]),expectedVersion:check.version});expect(changed.pendingAuthorIds).toHaveLength(3);
+    const changed=await save(f,{...declaration([users[1],users[0],users[2]]),expectedVersion:check.version});expect(changed.pendingAuthorIds).toHaveLength(2);expect(changed.pendingAuthorIds).toEqual(expect.arrayContaining(users.slice(1,3)));
     await expect(save(f,{...declaration(),expectedVersion:check.version})).rejects.toMatchObject({statusCode:409});await expect(attribution.decideAttributionCheck(f.project,users[0],f.manuscript,changed.checkId!,{decision:"CONFIRM",note:"",expectedVersion:1})).rejects.toMatchObject({statusCode:409});
   });
   it("retains exact-version consent when only the display order of the same CRediT roles changes",async()=>{
@@ -129,7 +132,7 @@ describe.skipIf(!enabled).sequential("CRediT and snapshot attribution on isolate
     expect(unchanged.checkId).toBe(check.checkId);expect(unchanged.pendingAuthorIds).toEqual([]);
     expect(unchanged.readyForInternalSubmission).toBe(true);
     reordered.proposedAuthors[0].creditRoles=["SOFTWARE"];
-    const material=await save(f,reordered);expect(material.checkId).not.toBe(check.checkId);expect(material.pendingAuthorIds).toHaveLength(3);
+    const material=await save(f,reordered);expect(material.checkId).not.toBe(check.checkId);expect(material.pendingAuthorIds).toHaveLength(2);expect(material.pendingAuthorIds).toEqual(expect.arrayContaining(users.slice(1,3)));
   });
   it("requires acknowledgement permission and corresponding author metadata under the selected policy",async()=>{
     const f=await fixture(),input={...declaration([users[0]]),acknowledgements:[{userId:users[1],name:"Data contributor",contributionSummary:"Prepared the research dataset",creditRoles:["DATA_CURATION" as const]}]};
@@ -144,8 +147,8 @@ describe.skipIf(!enabled).sequential("CRediT and snapshot attribution on isolate
   it("keeps former contributors involved without opening cross-project data",async()=>{
     const f=await fixture(),other=await fixture(),row=await record(f,users[1]);await work.submit(f.project,users[1],row.id,1);await db.projectMember.update({where:{projectId_userId:{projectId:f.project,userId:users[1]}},data:{status:"LEFT"}});
     const check=await save(f);expect((await view(f,users[1])).viewerCanDecide).toBe(true);await confirm(f,check.checkId!,users[1],"DISPUTE");await expect(attribution.getAttributionCheck(other.project,users[1],f.manuscript,f.snapshot)).rejects.toMatchObject({statusCode:404});
-    const pdf=Buffer.from('%PDF-1.4\nSynthetic test document\n%%EOF');await db.manuscriptCompilation.create({data:{snapshotId:f.snapshot,requestedById:users[0],status:"SUCCESS",pdfData:pdf,checksum:createHash("sha256").update(pdf).digest("hex"),toolchain:"Synthetic PDF access fixture",completedAt:new Date()}});
-    expect(Buffer.from(await attribution.reviewPdf(f.project,users[1],f.manuscript,f.snapshot))).toEqual(pdf);
+    const document=await PDFDocument.create();document.addPage();const pdf=Buffer.from(await document.save());await db.manuscriptCompilation.create({data:{snapshotId:f.snapshot,requestedById:users[0],status:"SUCCESS",pdfData:pdf,checksum:createHash("sha256").update(pdf).digest("hex"),toolchain:"Synthetic PDF access fixture",completedAt:new Date()}});
+    const draftPdf=Buffer.from(await attribution.reviewPdf(f.project,users[1],f.manuscript,f.snapshot));expect(draftPdf).not.toEqual(pdf);expect((await PDFDocument.load(draftPdf)).getPageCount()).toBe(1);
     await expect(writing.viewSnapshot(f.project,users[1],f.manuscript,f.snapshot)).rejects.toMatchObject({statusCode:404});
     await expect(attribution.reviewPdf(f.project,users[4],f.manuscript,f.snapshot)).rejects.toMatchObject({statusCode:404});
     await expect(db.$transaction(tx=>assertVerifiedAttributionForPublish(tx,f.project,f.manuscript,f.snapshot,users.slice(0,3)))).rejects.toMatchObject({statusCode:409});

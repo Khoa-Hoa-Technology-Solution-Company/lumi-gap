@@ -205,7 +205,7 @@ export function ScreeningDiscussion({ projectId, round, people, readOnly, query,
       {query.isError && query.data && <ScreeningError error={query.error} retry={() => void query.refetch()} />}
       <ScreeningError error={command.error} />
       {canCompose ? <ProjectChatComposer value={draft} onChange={value => { setDraft(value); if (command.isError) command.reset(); }} onSend={() => void submit()} textareaRef={textareaRef} minLength={3}
-        disabled={query.isError || query.isLoading} pending={command.isPending} label="Tin nhắn trao đổi về bài báo" placeholder="Nhập trao đổi hoặc căn cứ…" sendLabel={round.consensus ? "Gửi bình luận" : "Gửi"} keyboardHint="Enter để gửi · Shift+Enter để xuống dòng" mobileHint="Trao đổi về bài báo" /> :
+        disabled={query.isError || query.isLoading} pending={command.isPending} label="Tin nhắn trao đổi về bài báo" placeholder="Nhập bình luận…" sendLabel={round.consensus ? "Gửi bình luận" : "Gửi"} keyboardHint="Enter để gửi · Shift+Enter để xuống dòng" mobileHint="Trao đổi về bài báo" /> :
         <p className="screening-discussion-readonly">{round.finalDecision ? "Vòng đánh giá đã kết thúc. Bạn có thể xem lại cuộc trao đổi giữa hai reviewer." : round.adjudicationCase ? "Hồ sơ phân xử đã mở. Mỗi Reviewer bổ sung ý kiến riêng trong hồ sơ." : round.hiddenReviews ? "Trao đổi mở sau khi công bố phiếu đánh giá." : "Bạn đang xem lịch sử trao đổi."}</p>}
     </div>
   </div>;

@@ -135,4 +135,32 @@ describe("mentor academic relevance classifier", () => {
     ]);
     expect(sorted.map(item => item.lecturerId)).toEqual(["high", "low"]);
   });
+
+  it("breaks academic ties by matched supportTypes first, then matched research methods/skills", () => {
+    const sameClass = classify(lecturer({ declaredTopicIds: ["topic"] }));
+    const sorted = rankMentorAcademicCandidates("project-a", [
+      { ...ranked("none", sameClass, 5), matchedSupportTypeCount: 0, matchedMethodSkillCount: 0 },
+      { ...ranked("methods-only", sameClass, 1), matchedSupportTypeCount: 0, matchedMethodSkillCount: 2 },
+      { ...ranked("support-1-methods-0", sameClass, 1), matchedSupportTypeCount: 1, matchedMethodSkillCount: 0 },
+      { ...ranked("support-1-methods-2", sameClass, 1), matchedSupportTypeCount: 1, matchedMethodSkillCount: 2 },
+      { ...ranked("support-2-methods-0", sameClass, 1), matchedSupportTypeCount: 2, matchedMethodSkillCount: 0 },
+    ]);
+    expect(sorted.map(item => item.lecturerId)).toEqual([
+      "support-2-methods-0",
+      "support-1-methods-2",
+      "support-1-methods-0",
+      "methods-only",
+      "none",
+    ]);
+  });
+
+  it("never lets supportTypes or methods/skills outrank a stronger academic relevance class", () => {
+    const direct = classify(lecturer({ declaredTopicIds: ["topic"] }));
+    const fieldOnly = classify(lecturer({ declaredFieldIds: ["field-main"] }));
+    const sorted = rankMentorAcademicCandidates("project-a", [
+      { ...ranked("field-rich", fieldOnly, 5), matchedSupportTypeCount: 4, matchedMethodSkillCount: 6 },
+      { ...ranked("direct-minimal", direct, 1), matchedSupportTypeCount: 0, matchedMethodSkillCount: 0 },
+    ]);
+    expect(sorted.map(item => item.lecturerId)).toEqual(["direct-minimal", "field-rich"]);
+  });
 });

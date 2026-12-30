@@ -8,6 +8,7 @@ import { BookOpen, Plus, Search, ArrowRight, SlidersHorizontal, ArrowUpDown, X, 
 import type { ScreeningPaperRow, ScreeningBoard, ScreeningClaimResult } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useI18n } from "@/i18n";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { screeningApi } from "../api/screening.api";
@@ -17,7 +18,7 @@ import { ScreeningError, ScreeningPager, screeningMetadataWarning, useScreeningC
 import { ScreeningPaperDetail } from "./screening-round";
 import { PaperNotesDialog } from "./paper-notes-dialog";
 import { ProjectPdfUploadButton } from "./project-pdf-upload-button";
-import { buildEvidenceParams, buildPaperEvidenceIntent } from "../utils/literature-navigation";
+import { buildEvidenceParams, buildPaperEvidenceIntent, isSelectedForPaperAnalysis, paperEvidenceAccess } from "../utils/literature-navigation";
 import { useQuickChatStore } from "../stores/quick-chat-store";
 import { safeDoiUrl, safeHttpUrl } from "../utils/safe-url";
 import "../screening.css";
@@ -33,15 +34,21 @@ function canClaimIndependentReview(paper: ScreeningPaperRow, readOnly: boolean) 
     && ["NOT_REVIEWED", "IN_REVIEW"].includes(round.status) && round.assigned < round.settings.requiredReviewers;
 }
 
-export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId: string; readOnly: boolean; onAdd?: () => void }) {
+export function CollaborativeLibrary({ projectId, readOnly, onAdd, onOpenAnalysis }: { projectId: string; readOnly: boolean; onAdd?: () => void; onOpenAnalysis?: (paperId: string) => void }) {
+  const { t } = useI18n();
   const [params, setParams] = useSearchParams();
-  const statusFromUrl = params.get("status") ?? "";
-  const [search, setSearch] = useState(""), [status, setStatus] = useState(() => statusFromUrl), [proposer, setProposer] = useState(""), [tag, setTag] = useState(""), [sort, setSort] = useState("newest"), [page, setPage] = useState(1);
-  useEffect(() => {
-    if (!statusFromUrl) return;
-    setStatus(prev => (prev === statusFromUrl ? prev : statusFromUrl));
-    setPage(1);
-  }, [statusFromUrl]);
+  const requestedStatus = params.get("status") ?? "";
+  const status = Object.hasOwn(states, requestedStatus) || [
+    "UNDECIDED", "CONSENSUS_REQUIRED", "CONSENSUS_IN_PROGRESS", "CONFLICT", "NEEDS_CLARIFICATION",
+    "NEEDS_MORE_INFORMATION", "EXCLUSION_REASON_MISMATCH", "RESOLVED", "CLOSED_UNRESOLVED",
+  ].includes(requestedStatus) ? requestedStatus : "";
+  const [search, setSearch] = useState(""), [proposer, setProposer] = useState(""), [tag, setTag] = useState(""), [sort, setSort] = useState("newest"), [page, setPage] = useState(1);
+  const setStatus = (value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set("status", value);
+    else next.delete("status");
+    setParams(next, { replace: true });
+  };
   const [viewMode, setViewMode] = useState<"list" | "grid">(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("lumigap_papers_view");
@@ -55,7 +62,7 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
       localStorage.setItem("lumigap_papers_view", mode);
     }
   };
-  const q = useDebouncedValue(search, 250);
+  const q = useDebouncedValue(search.trim().slice(0, 200), 250);
   const [reviewer, setReviewer] = useState(""), [navigating, setNavigating] = useState(false);
   const [navigationError, setNavigationError] = useState<unknown>(null);
   const claimCommand = useScreeningCommand(projectId);
@@ -70,11 +77,19 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
     latestBoardRef.current = data.data;
   }
   const board = data.data ?? latestBoardRef.current;
+  useEffect(() => {
+    const current = data.data;
+    if (current && current.page === page && !data.isFetching && current.pageSize > 0) {
+      const lastPage = Math.max(1, Math.ceil(current.total / current.pageSize));
+      if (page > lastPage) setPage(lastPage);
+    }
+  }, [data.data, data.isFetching, page]);
   const progress = board?.progress;
   const summary = board?.librarySummary;
   const focusId = params.get("source"), local = board?.items.find(p => p.paperId === focusId);
   const focus = useResearchResource(projectId, ["library-source", focusId], () => screeningApi.board(projectId, { source: focusId!, page: 1, pageSize: 1 }), Boolean(focusId && board && !local));
   const focused = local ?? focus.data?.items[0];
+  const focusedAccess = focused && paperEvidenceAccess(focused, readOnly);
   const position = board?.items.findIndex(p => p.paperId === focusId) ?? -1;
 
   const navigatePaper = async (direction: -1 | 1) => {
@@ -164,8 +179,10 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
       } else await data.refetch();
     } finally { claimBusy.current = false; setClaimingRoundId(null); }
   };
-  const openEvidenceForPaper = (paperId: string, status?: "NOT_STARTED" | "AI_SUGGESTED" | "IN_PROGRESS" | "COMPLETED") => {
-    const next = buildEvidenceParams(params, buildPaperEvidenceIntent(paperId, status, readOnly, "library"));
+  const openEvidenceForPaper = (paper: ScreeningPaperRow) => {
+    const access = paperEvidenceAccess(paper, readOnly);
+    if (!access.canView) return;
+    const next = buildEvidenceParams(params, buildPaperEvidenceIntent(paper.paperId, paper.evidenceSummary?.status, !access.canExtract, "library"));
     void move(next);
   };
   const analyzeSet = (id: string, saved = false) => { const next = new URLSearchParams(params); next.set("tab", "gaps"); next.set("analysisSet", id); next.delete("source"); next.delete("view"); next.delete("automaticTask"); next.delete("taskReturn"); if (saved) setParams(next); else void move(next); };
@@ -196,6 +213,7 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
           <Search size={14} className="library-search-icon" aria-hidden="true" />
           <Input
             aria-label="Tìm trong thư viện"
+            maxLength={200}
             placeholder="Tiêu đề, tác giả, DOI, từ khóa…"
             value={search}
             onChange={e => { const value = e.target.value; change(() => setSearch(value)); }}
@@ -437,12 +455,11 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
       <div className={`library-list ${viewMode === "grid" ? "is-grid" : "is-list"}`}>
         {board.items.map(p => {
           const round = p.round, disagreement = round && !round.hiddenReviews && new Set(round.reviews.map(r => r.decision)).size > 1;
-          const isSelectedPaper = Boolean(p.evidenceSummary?.eligible ?? (round && (round.status === "INCLUDED" || round.publishedResult?.status === "INCLUDED") && round.extractionReady !== false));
+          const { eligible: isSelectedPaper, canView: showEvidenceProgress, canExtract } = paperEvidenceAccess(p, readOnly);
           const evStatus = p.evidenceSummary?.status ?? "NOT_STARTED";
           const evCount = p.evidenceSummary?.extractionCount ?? 0;
           const evVerified = p.evidenceSummary?.verifiedCount ?? 0;
-          const showEvidenceProgress = isSelectedPaper || evCount > 0;
-          const evidenceActionLabel = evStatus === "COMPLETED" ? "Xem bằng chứng" : evStatus === "IN_PROGRESS" || evStatus === "AI_SUGGESTED" ? "Tiếp tục phân tích" : "Phân tích bằng chứng";
+          const evidenceActionLabel = !canExtract || evStatus === "COMPLETED" ? "Xem bằng chứng" : evStatus === "IN_PROGRESS" || evStatus === "AI_SUGGESTED" ? "Tiếp tục phân tích" : "Phân tích bằng chứng";
           const sourceHref = safeHttpUrl(p.paperLink) ?? safeDoiUrl(p.doi);
           return (
             <article key={p.paperId} className="library-paper">
@@ -631,9 +648,14 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
                       variant={isSelectedPaper ? "default" : "outline"}
                       size="sm"
                       className="library-evidence-btn"
-                      onClick={() => openEvidenceForPaper(p.paperId, evStatus)}
+                      onClick={() => openEvidenceForPaper(p)}
                     >
                       <span>{evidenceActionLabel}</span>
+                    </Button>
+                  )}
+                  {onOpenAnalysis && isSelectedForPaperAnalysis(p) && (
+                    <Button type="button" size="sm" variant="outline" onClick={() => onOpenAnalysis(p.paperId)}>
+                      {t("projectLiterature.openDeepAnalysis")}
                     </Button>
                   )}
                   <Button variant="outline" size="sm" className="library-action-btn" onClick={() => open(p.paperId)}>
@@ -718,11 +740,11 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
             })()}
             <Button
               size="sm"
-              disabled={!focused.evidenceSummary?.eligible && (focused.round?.finalDecision?.decision !== "INCLUDED" || focused.round?.extractionReady === false) && (focused.evidenceSummary?.extractionCount ?? 0) === 0}
-              variant={focused.round?.finalDecision?.decision === "INCLUDED" || focused.evidenceSummary?.eligible ? "default" : "outline"}
-              onClick={() => openEvidenceForPaper(focused.paperId, focused.evidenceSummary?.status)}
+              disabled={!focusedAccess?.canView}
+              variant={focusedAccess?.canExtract ? "default" : "outline"}
+              onClick={() => openEvidenceForPaper(focused)}
             >
-              {focused.evidenceSummary?.status === "COMPLETED"
+              {!focusedAccess?.canExtract || focused.evidenceSummary?.status === "COMPLETED"
                 ? "Xem bằng chứng"
                 : focused.evidenceSummary?.status === "IN_PROGRESS" || focused.evidenceSummary?.status === "AI_SUGGESTED"
                 ? "Tiếp tục phân tích"

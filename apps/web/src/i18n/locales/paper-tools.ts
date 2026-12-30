@@ -117,6 +117,8 @@ const paperToolsLabels: ReadonlyArray<readonly [string, string]> = [
   ["All automated rules in this preset passed.", "Tất cả quy tắc tự động trong mẫu đều đạt."],
   ["File:", "Tệp:"],
   ["Up to 50 MB · Text-layer PDF supported", "Tối đa 50 MB · Hỗ trợ file PDF có lớp văn bản"],
+  ["Up to 50 MB · 1 to 200 pages", "Tối đa 50 MB · Từ 1 đến 200 trang"],
+  ["Select manuscript PDF", "Chọn bản thảo PDF"],
   ["Systematic review", "Tổng quan hệ thống"],
   ["Literature review", "Tổng quan tài liệu"],
   ["Auto-detect", "Tự động nhận diện"],

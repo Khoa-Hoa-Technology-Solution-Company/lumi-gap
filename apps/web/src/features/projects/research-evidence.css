@@ -747,6 +747,59 @@
   color: hsl(var(--muted-foreground));
 }
 
+.evidence-ai-history-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px 6px;
+  border-bottom: 1px solid hsl(var(--border) / .7);
+  font-size: .72rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.evidence-ai-history-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.evidence-ai-history-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  font-size: .72rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.evidence-ai-history-btn:hover:not(:disabled) {
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+}
+
+.evidence-ai-history-btn.is-danger {
+  color: hsl(var(--destructive));
+}
+
+.evidence-ai-history-btn.is-danger:hover:not(:disabled) {
+  background: hsl(var(--destructive) / .1);
+  color: hsl(var(--destructive));
+}
+
+.evidence-ai-history-btn:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
 .evidence-ai-empty {
   flex: 1;
   min-height: 0;
@@ -823,6 +876,34 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: hsl(var(--foreground));
+}
+
+.evidence-ai-turn-markdown {
+  min-width: 0;
+  white-space: normal;
+}
+
+.evidence-ai-turn-markdown > * + * {
+  margin-top: 0.5em;
+}
+
+.evidence-ai-turn-markdown ul,
+.evidence-ai-turn-markdown ol {
+  padding-inline-start: 1.35em;
+}
+
+.evidence-ai-turn-markdown ul { list-style-type: disc; }
+.evidence-ai-turn-markdown ol { list-style-type: decimal; }
+.evidence-ai-turn-markdown :is(strong, h1, h2, h3, h4, h5, h6) { font-weight: 650; }
+
+.evidence-ai-turn-markdown a {
+  color: hsl(var(--primary));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.evidence-ai-turn-markdown pre {
+  overflow-x: auto;
 }
 
 .evidence-ai-turn-footer {

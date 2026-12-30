@@ -123,7 +123,6 @@ export const projectWorkspaceVi = {
   "Open reading and extraction": "Mở không gian đọc & trích xuất",
   "Open review queue": "Mở hàng đợi đánh giá",
   "Page {{page}} · {{total}} items": "Trang {{page}} · {{total}} mục",
-  "Paper claimed. Aim to finish within 24 hours. You can still review it after the deadline.": "Đã nhận bài. Mục tiêu hoàn tất trong 24 giờ; quá hạn vẫn có thể tiếp tục.",
   "Paper comparison table": "Bảng so sánh bài báo",
   "Paper not found. The library may have changed.": "Không tìm thấy bài trong dự án. Thư viện có thể vừa thay đổi.",
   "Papers appear here when the team finishes screening and accepts them.": "Bài sẽ xuất hiện sau khi nhóm hoàn tất sàng lọc và chấp nhận tài liệu theo quy trình hiện hành.",

@@ -213,7 +213,10 @@ export function ProjectChatCitationPreviewDialog({
                     </Link>
                   </Button>
                   <Button asChild size="sm" variant="outline" className="gap-1.5">
-                    <Link to={`/projects/${encodeURIComponent(projectId)}?tab=papers`} onClick={onClose}>
+                    <Link
+                      to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=library&source=${encodeURIComponent(citation.paperId)}`}
+                      onClick={onClose}
+                    >
                       <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{t("View in project library")}</span>
                     </Link>

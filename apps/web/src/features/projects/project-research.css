@@ -41,9 +41,8 @@
 .research-toolbar input { max-width:29rem; font-size:0.875rem; }
 .research-form select,.research-form textarea,.research-workflow select,.research-workflow textarea,.research-gap-evaluation select,.research-gap-evaluation textarea { border:1px solid hsl(var(--border)); background:hsl(var(--background)); color:hsl(var(--foreground)); border-radius:7px; padding:.45rem .7rem; font-size:0.875rem; min-height:2.25rem; max-width:100%; }
 .research-form textarea,.research-workflow textarea,.research-gap-evaluation textarea { display:block; width:100%; min-height:5.5rem; resize:vertical; }
-.research-form label:not(.project-pdf-upload-btn):not(.research-check),.research-workflow label:not(.project-pdf-upload-btn):not(.research-check),.research-gap-evaluation label:not(.project-pdf-upload-btn):not(.research-check) { display:grid; gap:.35rem; font-size:0.875rem; margin:.75rem 0; }
-/* The PDF upload button is a <label> wrapping its file input: keep it a one-line button inside those forms. */
-.research-workflow label.project-pdf-upload,.research-form label.project-pdf-upload { display:inline-flex; margin:0; gap:.375rem; }
+.research-form label:not(.project-pdf-upload-btn):not(.research-check):not(.screening-check):not(.screening-inline-field),.research-workflow label:not(.project-pdf-upload-btn):not(.research-check):not(.screening-check):not(.screening-inline-field),.research-gap-evaluation label:not(.project-pdf-upload-btn):not(.research-check):not(.screening-check):not(.screening-inline-field) { display:grid; gap:.35rem; font-size:0.875rem; margin:.75rem 0; }
+.research-form label.project-pdf-upload-btn,.research-workflow label.project-pdf-upload-btn,.research-gap-evaluation label.project-pdf-upload-btn,label.project-pdf-upload-btn { display:inline-flex; align-items:center; justify-content:center; gap:.375rem; margin:0; }
 .research-workflow input:focus-visible,.research-workflow button:focus-visible,.research-workflow select:focus-visible,.research-workflow textarea:focus-visible,.research-gap-evaluation :is(button,input,textarea,select):focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:2px; }
 .research-form { max-width:52rem; display:grid; gap:.35rem; }
 .research-editor { padding:1.25rem 0; border-block:1px solid hsl(var(--border)); margin-bottom:1.25rem; }
@@ -69,7 +68,7 @@
 .research-votes li { padding:.6rem 0; font-size:.9rem; }
 .research-workflow details > summary,.research-gap-evaluation details > summary { cursor:pointer; padding:.6rem 0; font-size:.85rem; color:hsl(var(--primary)); }
 .research-workflow label.research-check, .research-form label.research-check, label.research-check { display:flex; align-items:flex-start; gap:.55rem; margin:.65rem 0; font-size:0.875rem; line-height:1.45; cursor:pointer; }
-.research-check input[type="checkbox"] { width:1rem; height:1rem; margin-top:.15rem; flex-shrink:0; accent-color:hsl(var(--primary)); }
+label.research-check > input[type="checkbox"] { width:16px; height:16px; margin:2px 0 0; flex-shrink:0; accent-color:hsl(var(--primary)); cursor:pointer; }
 .research-matrix-heading,.research-matrix-row { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,.9fr) minmax(0,1fr); gap:1.8rem; }
 .research-matrix-heading { font-size:.75rem; color:hsl(var(--muted-foreground)); padding:.7rem .5rem; border-bottom:1px solid hsl(var(--border)); }
 .research-matrix-row { padding:1.1rem 1.2rem; border:1px solid hsl(var(--border)); border-radius:10px; background:hsl(var(--card)); margin-bottom:.65rem; font-size:.875rem; line-height:1.6; }

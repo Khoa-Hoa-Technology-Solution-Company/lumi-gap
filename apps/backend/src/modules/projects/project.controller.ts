@@ -190,6 +190,12 @@ export class ProjectController {
     res.json({ success: true, data: result.items, meta: result.meta });
   }
 
+  async getMyInvitationStatus(req: Request, res: Response) {
+    res.setHeader("Cache-Control", "private, no-store");
+    const status = await projectService.getMyInvitationStatusForProject(String(req.params.projectId), req.user!.sub);
+    res.json({ success: true, data: status });
+  }
+
   async getInvitationByToken(req: Request, res: Response) {
     res.setHeader("Cache-Control", "private, no-store");
     const invitation = await projectService.getInvitationByToken(req.params.token as string, req.user?.sub);

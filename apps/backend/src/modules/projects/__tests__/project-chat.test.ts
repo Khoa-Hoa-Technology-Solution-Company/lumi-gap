@@ -186,14 +186,19 @@ describe("buildChatCacheKey", () => {
 });
 
 describe("buildChatHistoryFilter", () => {
-  it("keeps private AI history scoped to the current user", () => {
+  it("keeps project-wide private AI history scoped to the current user and excludes paper-focused chats", () => {
     const filter = buildChatHistoryFilter("project-id", "user-id", "private");
-    expect(filter).toEqual({ projectId: "project-id", userId: "user-id", scope: "private" });
+    expect(filter).toEqual({ projectId: "project-id", userId: "user-id", scope: "private", paperId: null });
   });
 
-  it("keeps team AI history shared across project members", () => {
+  it("keeps project-wide team AI history shared across project members and excludes paper-focused chats", () => {
     const filter = buildChatHistoryFilter("project-id", "user-id", "team");
-    expect(filter).toMatchObject({ scope: "team" });
+    expect(filter).toEqual({ projectId: "project-id", scope: "team", paperId: null });
     expect(filter).not.toHaveProperty("userId");
+  });
+
+  it("scopes paper-focused AI history strictly to the current user and paper", () => {
+    const filter = buildChatHistoryFilter("project-id", "user-id", "team", "paper-id");
+    expect(filter).toEqual({ projectId: "project-id", userId: "user-id", scope: "private", paperId: "paper-id" });
   });
 });

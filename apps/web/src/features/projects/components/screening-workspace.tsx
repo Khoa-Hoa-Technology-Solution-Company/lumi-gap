@@ -105,10 +105,10 @@ function ScreeningGuideDialog({
                 <div className="space-y-1 leading-relaxed">
                   <p>
                     <strong className="font-semibold text-foreground">Hệ thống tự động cấu hình thế nào?</strong>{" "}
-                    Khi dự án chưa lưu cấu hình thủ công, ở lần sàng lọc đầu tiên hệ thống tự chọn theo số thành viên hiện có: <strong>1 người → 1 người đánh giá</strong>; <strong>từ 2 người trở lên → 2 người đánh giá độc lập</strong> (chấm mù, hạn thảo luận tham khảo 48 giờ).
+                    Khi mới bắt đầu: <strong>1 người → 1 người đánh giá</strong>; <strong>từ 2 người trở lên → 2 người đánh giá độc lập</strong> (chấm mù, hạn thảo luận tham khảo 48 giờ).
                   </p>
                   <p>
-                    Nếu sau đó nhóm thêm hoặc bớt thành viên, hệ thống <strong>không tự ghi đè</strong> cấu hình đã lưu mà hiện cảnh báo kèm nút đề xuất để Chủ dự án xác nhận. Khi đổi chế độ, bài chưa ai nhận tự chuyển ngay; bài đang có người giữ chỗ hoặc đã có phiếu được giữ nguyên (và tự chuyển sang chế độ mới nếu người cuối cùng bấm <em>Trả suất</em>).
+                    Khi nhóm tăng từ 1 lên ≥ 2 thành viên (thành viên mới chấp nhận lời mời), nếu chế độ 1 người trước đó là mặc định lúc làm một mình, hệ thống <strong>tự động nâng lên 2 người đánh giá độc lập</strong> cho các vòng mới và các bài chưa có người nhận (bài đang chấm hoặc đã có phiếu giữ nguyên). Nếu Chủ dự án từng chủ động chọn 1 người khi nhóm đã có ≥ 2 thành viên, hệ thống giữ nguyên lựa chọn đó và chỉ hiện gợi ý.
                   </p>
                 </div>
               </div>
@@ -186,7 +186,7 @@ function ScreeningGuideDialog({
                     <span>Trường hợp 1: Cả 2 cùng chọn Phù hợp</span>
                   </div>
                   <p className="text-xs text-muted-foreground leading-relaxed">
-                    Nếu đủ căn cứ, bài được chọn sau giai đoạn cuối. Với quy trình hai giai đoạn, bài qua vòng tiêu đề và tóm tắt vẫn cần đánh giá toàn văn.
+                    Tự động chốt <strong>Đã chọn (Included)</strong> — mở khóa để cả team trích xuất minh chứng và phân tích chuyên sâu.
                   </p>
                 </div>
 
@@ -196,7 +196,7 @@ function ScreeningGuideDialog({
                     <span>Trường hợp 2: Cả 2 cùng chọn Loại</span>
                   </div>
                   <p className="text-xs text-muted-foreground leading-relaxed">
-                    Bài được loại khi hai phiếu có đủ căn cứ theo tiêu chí của giai đoạn. Lý do loại được lưu lại để thống kê.
+                    Tự động chốt <strong>Đã loại theo tiêu chí (Excluded)</strong>. Lý do loại được lưu lại để thống kê.
                   </p>
                 </div>
 
@@ -548,10 +548,10 @@ export function ScreeningWorkspace({
   useEffect(() => {
     if (focusCriteria && canConfigure) {
       setActiveTab("settings");
-    } else if (!embedded && !canConfigure) {
-      setActiveTab(current => current === "settings" ? "papers" : current);
+    } else if (!embedded && !canConfigure && activeTab === "settings") {
+      setActiveTab("papers");
     }
-  }, [focusCriteria, canConfigure, embedded]);
+  }, [focusCriteria, canConfigure, activeTab, embedded]);
 
   const switchSubTab = async (next: WorkspaceSubTab) => {
     if (next === activeTab) return;
@@ -603,7 +603,7 @@ export function ScreeningWorkspace({
     const next = new URLSearchParams(params);
     next.set("tab", "papers");
     next.set("view", returnView);
-    next.set(returnView === "library" ? "source" : "paper", returnPaperId);
+    next.set("paper", returnPaperId);
     next.delete("team");
     next.delete("section");
     next.delete("returnPaper");

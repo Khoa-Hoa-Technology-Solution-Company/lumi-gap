@@ -7,18 +7,17 @@ import { MyWorkView } from "./my-work-view";
 import { ScreeningQueueView } from "./screening-queue-view";
 import { MyProposalsView } from "./my-proposals-view";
 import { ScreeningWorkspace } from "./screening-workspace";
+import { ResearchEvidence } from "./research-evidence";
 import { LiteratureTopicClustersView } from "./literature-topic-clusters";
 import { ReadingPaperModal } from "./reading-paper-modal";
 import { Button } from "@/components/ui/button";
-import { Briefcase, Layers, UserCheck, BookOpen, FolderOpen, FolderKanban, Sliders } from "lucide-react";
+import { Briefcase, Layers, UserCheck, BookOpen, FolderOpen, FolderKanban, ArrowLeft } from "lucide-react";
 import {
-  buildEvidenceParams,
+  buildAcceptedPapersParams,
   buildLiteratureViewParams,
-  buildPaperEvidenceIntent,
-  evidenceRedirectParams,
+  buildPaperAnalysisParams,
   isProjectResearchAnalysisView,
   resolvePrimaryLiteratureTab,
-  type EvidenceIntentStatus,
   type PrimaryLiteratureTab,
 } from "../utils/literature-navigation";
 import "../project-research.css";
@@ -36,7 +35,7 @@ const PRIMARY_TABS: Array<{
     id: "analysis",
     targetView: "clusters",
     label: "Phân tích tài liệu",
-    title: "Phân cụm theo chủ đề, phương pháp và so sánh bài báo",
+    title: "projectLiterature.analysisTitle",
   },
 ];
 
@@ -44,15 +43,6 @@ const QUEUE_SUBTABS = [
   { view: "queue" as const, label: "Hàng đợi chung" },
   { view: "my-proposals" as const, label: "Tôi đã đề xuất" },
 ];
-
-function revealActiveTab(tab: HTMLButtonElement | null | undefined) {
-  const track = tab?.parentElement;
-  if (!tab || !track) return;
-  const bounds = tab.getBoundingClientRect();
-  const viewport = track.getBoundingClientRect();
-  if (bounds.left < viewport.left) track.scrollLeft += bounds.left - viewport.left;
-  else if (bounds.right > viewport.right) track.scrollLeft += bounds.right - viewport.right;
-}
 
 export function ResearchLiterature({
   projectId,
@@ -77,18 +67,8 @@ export function ResearchLiterature({
   const [paperSequence, setPaperSequence] = useState<Array<{ paperId: string; roundId?: string; section?: string }>>([]);
 
   useEffect(() => {
-    revealActiveTab(primaryTabRefs.current[PRIMARY_TABS.findIndex(tab => tab.id === primaryTab)]);
-    revealActiveTab(queueTabRefs.current[QUEUE_SUBTABS.findIndex(tab => tab.view === view)]);
-  }, [primaryTab, view, t]);
-
-  useEffect(() => {
     setActivePaperId(params.get("paper"));
   }, [params]);
-
-  // Extraction has one home: Research Gaps → Evidence. Old links to the Literature evidence view land there.
-  useEffect(() => {
-    if (view === "evidence") setParams(current => evidenceRedirectParams(current), { replace: true });
-  }, [view, setParams]);
 
   const change = async (value: string, extraParams?: Record<string, string>) => {
     if (!(await canLeaveWorkspace())) return;
@@ -100,11 +80,10 @@ export function ResearchLiterature({
     setParams(next, { replace: true });
   };
 
-  const openEvidenceForPaper = async (paperId: string, status?: EvidenceIntentStatus, from = view) => {
+  const openAnalysisForPaper = async (paperId: string) => {
     if (!(await canLeaveWorkspace())) return;
     setPaperSequence([]);
-    const next = buildEvidenceParams(params, buildPaperEvidenceIntent(paperId, status, readOnly, from));
-    setParams(next);
+    setParams(buildPaperAnalysisParams(params, paperId));
   };
 
   const openPaper = (
@@ -165,13 +144,25 @@ export function ResearchLiterature({
     return <Navigate replace to={{ search: `?${buildLiteratureViewParams(params, view)}` }} />;
   }
 
+  if (view === "paper-analysis") {
+    const extractId = params.get("extract");
+    if (extractId) {
+      return (
+        <div className="research-workflow" data-no-i18n>
+          <ResearchEvidence key={extractId} projectId={projectId} readOnly={readOnly} />
+        </div>
+      );
+    }
+    const analysisPaperId = params.get("paper");
+    const next = analysisPaperId
+      ? buildPaperAnalysisParams(params, analysisPaperId)
+      : buildAcceptedPapersParams(params);
+    return <Navigate replace to={{ search: `?${next}` }} />;
+  }
+
   const activePrimaryTabButtonId = `literature-primary-tab-${primaryTab}`;
   const isFocusedEvidenceReader =
     view === "evidence" && Boolean(params.get("extract") || params.get("paper"));
-
-  const activePanelLabel = view === "screening" ? "literature-queue-workflow"
-    : primaryTab === "queue" ? "literature-queue-tab-" + view
-      : activePrimaryTabButtonId;
 
   return (
     <div className="research-workflow" data-no-i18n>
@@ -181,7 +172,7 @@ export function ResearchLiterature({
         <nav
           className="papers-primary-tabs"
           role="tablist"
-          aria-label={t("Không gian làm việc tài liệu nghiên cứu")}
+          aria-label="Không gian làm việc tài liệu nghiên cứu"
         >
           {PRIMARY_TABS.map((tab, index) => {
             const active = primaryTab === tab.id;
@@ -196,7 +187,7 @@ export function ResearchLiterature({
                 aria-controls="research-literature-tabpanel"
                 tabIndex={active ? 0 : -1}
                 className={`papers-nav-tab ${active ? "active" : ""}`}
-                title={tab.title ? t(tab.title) : undefined}
+                title={tab.title}
                 onClick={() => void change(tab.targetView)}
                 onKeyDown={(e) =>
                   handleTabKeyDown(
@@ -208,13 +199,20 @@ export function ResearchLiterature({
                 }
               >
                 {renderPrimaryIcon(tab.id)}
-                <span>{t(tab.label)}</span>
+                <span>{tab.label}</span>
               </button>
             );
           })}
         </nav>
 
-        <Button variant="ghost" size="sm" className="sr-only" tabIndex={-1} onClick={() => void change("organize")}>
+        {/* Preserve hidden legacy Notes & Sources entry for compatibility */}
+        <Button
+          variant={view === "organize" ? "default" : "ghost"}
+          size="sm"
+          className="sr-only"
+          tabIndex={-1}
+          onClick={() => void change("organize")}
+        >
           <FolderOpen size={13} className="mr-1.5" aria-hidden="true" />
           {t("Notes & Sources")}
         </Button>
@@ -223,11 +221,11 @@ export function ResearchLiterature({
 
       {/* Queue Secondary Navigation */}
       {primaryTab === "queue" && (
-        <div className="papers-subnav-bar">
+        <div className="papers-subnav-bar" aria-label="Điều hướng hàng đợi đánh giá">
           <div
             className="papers-subnav-tabs"
             role="tablist"
-            aria-label={t("Phân loại hàng đợi đánh giá")}
+            aria-label="Phân loại hàng đợi đánh giá"
           >
             {QUEUE_SUBTABS.map((sub, index) => {
               const active = view === sub.view;
@@ -257,34 +255,48 @@ export function ResearchLiterature({
                   ) : (
                     <UserCheck size={14} className="tab-icon" aria-hidden="true" />
                   )}
-                  <span>{t(sub.label)}</span>
+                  <span>{sub.label}</span>
                 </button>
               );
             })}
           </div>
-
-          <Button
-            id="literature-queue-workflow"
-            type="button"
-            variant={view === "screening" ? "secondary" : "outline"}
-            size="sm"
-            aria-pressed={view === "screening"}
-            aria-controls="research-literature-tabpanel"
-            className="papers-queue-workflow-btn"
-            onClick={() => void change("screening")}
-            title={t("Quy trình và kiểm soát sàng lọc nâng cao")}
-          >
-            <Sliders size={13} aria-hidden="true" />
-            {t("Quy trình sàng lọc")}
-          </Button>
         </div>
       )}
+
+      {view === "evidence" && !params.get("extract") && !params.get("paper") && (() => {
+        const fromView = params.get("from");
+        if (fromView && params.has("evidence") && isProjectResearchAnalysisView(fromView)) return null;
+        const returnTarget = fromView && ["my-work", "library", "clusters", "matrix", "limitations", "queue"].includes(fromView) ? fromView : "my-work";
+        const returnLabel =
+          returnTarget === "library"
+            ? "Quay lại Thư viện"
+            : returnTarget === "matrix"
+            ? "Quay lại Ma trận tài liệu"
+            : returnTarget === "limitations"
+            ? "Quay lại Hạn chế"
+            : returnTarget === "clusters"
+            ? "Quay lại Phân tích tài liệu"
+            : returnTarget === "queue"
+            ? "Quay lại Hàng đợi"
+            : "Quay lại Việc của tôi";
+        return (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="mb-4"
+            onClick={() => void change(returnTarget)}
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {returnLabel}
+          </Button>
+        );
+      })()}
 
       {/* Main View Renderer */}
       <div
         id="research-literature-tabpanel"
-        role={view === "screening" ? "region" : "tabpanel"}
-        aria-labelledby={activePanelLabel}
+        role="tabpanel"
+        aria-labelledby={activePrimaryTabButtonId}
         className="min-w-0"
       >
         {view === "my-work" ? (
@@ -293,9 +305,10 @@ export function ResearchLiterature({
             projectId={projectId}
             readOnly={readOnly}
             onOpenPaper={openPaper}
-            onOpenEvidence={(paperId, status) => void openEvidenceForPaper(paperId, status, "my-work")}
+            onOpenAnalysis={openAnalysisForPaper}
             onSequenceChange={setPaperSequence}
             onSwitchView={(nextView, extra) => void change(nextView, extra)}
+            onAddPaper={onAddPaper}
           />
         ) : view === "queue" ? (
           <ScreeningQueueView
@@ -320,14 +333,15 @@ export function ResearchLiterature({
             projectId={projectId}
             readOnly={readOnly}
             onAdd={onAddPaper}
+            onOpenAnalysis={openAnalysisForPaper}
           />
         ) : view === "screening" ? (
           <ScreeningWorkspace key={`screening-${projectId}`} projectId={projectId} readOnly={readOnly} />
         ) : view === "evidence" ? (
-          null
-        ) : primaryTab === "analysis" ? (
+          <ResearchEvidence projectId={projectId} readOnly={readOnly} />
+        ) : view === "clusters" ? (
           <section aria-labelledby="literature-clusters-heading">
-            <h2 id="literature-clusters-heading" className="mb-3 text-base font-semibold">{t("Topics and comparison")}</h2>
+            <h2 id="literature-clusters-heading" className="mb-3 text-base font-semibold">{t("projectLiterature.compareClusters")}</h2>
             <LiteratureTopicClustersView
               key={`clusters-${projectId}`}
               projectId={projectId}
@@ -341,12 +355,13 @@ export function ResearchLiterature({
       </div>
 
       {/* Shared Reading & Assessment Dialog for any view outside library & dedicated evidence reading workspace */}
-      {activePaperId && view !== "library" && view !== "evidence" && (
+      {activePaperId && view !== "library" && view !== "evidence" && view !== "paper-analysis" && (
         <ReadingPaperModal
           projectId={projectId}
           paperId={activePaperId}
           readOnly={readOnly}
           onClose={closePaper}
+          onOpenAnalysis={openAnalysisForPaper}
           backLabel={view === "queue" ? "Quay lại hàng đợi" : "Quay lại danh sách"}
           fromView={view}
           paperIds={paperSequence.length > 1 ? paperSequence.map(item => item.paperId) : undefined}

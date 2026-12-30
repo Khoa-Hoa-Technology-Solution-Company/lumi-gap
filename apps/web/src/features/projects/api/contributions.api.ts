@@ -20,9 +20,14 @@ import type {
 import { api as apiClient } from "@/services/api-client";
 const path = (id: string, resource: string) => `/projects/${encodeURIComponent(id)}/contributions/${resource}`;
 async function get<T>(id: string, resource: string, params?: Record<string, unknown>) { return (await apiClient.get<{ data: T }>(path(id, resource), { params })).data.data; }
+async function getContributionPage<T extends ResearchContributionResult | ContributionPage>(id: string, resource: "research" | "work", params: Record<string, unknown>) {
+  const page = await get<T>(id, resource, params);
+  if (!Array.isArray(page?.items)) throw new Error("Invalid project contribution page");
+  return page;
+}
 async function write<T>(id: string, resource: string, data: unknown, edit = false) { return (await apiClient[edit ? "patch" : "post"]<{ data: T }>(path(id, resource), data)).data.data; }
 export const contributionsApi = {
-  research: (id: string, query: Record<string, unknown>) => get<ResearchContributionResult>(id, "research", query),
+  research: (id: string, query: Record<string, unknown>) => getContributionPage<ResearchContributionResult>(id, "research", query),
   researchPeople: (id: string) => get<ContributionFilterPerson[]>(id, "research-people"),
   statement: (id: string, scopeKey: string) => get<ContributionStatement>(id, "manuscript-statement", { scopeKey }),
   artifact: (id: string, link: ContributionArtifactLink) => get<{ href?: string; title?: string; content?: string }>(id, "research-artifact", { ...link }),
@@ -30,7 +35,7 @@ export const contributionsApi = {
   summary: (id: string) => get<import("@trend/shared-types").ContributionSummary>(id, "summary"),
   people: (id: string) => get<import("@trend/shared-types").ContributionPeople>(id, "work-people"),
   activity: (id: string, query: Record<string, unknown>) => get<ActivityResult>(id, "activity", query),
-  work: (id: string, query: Record<string, unknown>) => get<ContributionPage>(id, "work", query),
+  work: (id: string, query: Record<string, unknown>) => getContributionPage<ContributionPage>(id, "work", query),
   detail: (id: string, recordId: string) => get<WorkContribution>(id, `work/${recordId}`),
   save: (id: string, data: ContributionInput & { clientKey?: string; expectedVersion?: number; correctionReason?: string }, recordId?: string) => write<WorkContribution>(id, recordId ? `work/${recordId}` : "work", data, Boolean(recordId)),
   submit: (id: string, recordId: string, expectedVersion: number) => write<WorkContribution>(id, `work/${recordId}/submit`, { expectedVersion }),

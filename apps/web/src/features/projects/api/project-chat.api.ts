@@ -1,4 +1,5 @@
 import type {
+  ClearProjectPaperChatResponse,
   PinProjectChatMessageResponse,
   ProjectChatEvent,
   ProjectChatHistoryResponse,
@@ -19,13 +20,32 @@ interface StreamProjectChatEventsOptions {
 }
 
 export const projectChatApi = {
-  async listHistory(projectId: string, limit = 50, scope: ProjectChatScope = "private", beforeId?: string): Promise<ProjectChatMessage[]> {
+  async listHistory(
+    projectId: string,
+    limit = 50,
+    scope: ProjectChatScope = "private",
+    beforeId?: string,
+    paperId?: string,
+  ): Promise<ProjectChatMessage[]> {
     const res = await api.get<{
       success: boolean;
       data: ProjectChatHistoryResponse;
       meta: { count: number };
-    }>(API_ROUTES.projects.chat.history(projectId), { params: { limit, scope, beforeId } });
-    return res.data.data.messages;
+    }>(API_ROUTES.projects.chat.history(projectId), {
+      params: { limit, scope, beforeId, ...(paperId ? { paperId } : {}) },
+    });
+    const messages = res.data?.data?.messages;
+    if (!Array.isArray(messages)) throw new Error("Invalid project chat history response");
+    return messages;
+  },
+
+  async clearPaperHistory(projectId: string, paperId: string): Promise<ClearProjectPaperChatResponse> {
+    const res = await api.delete<{
+      success: boolean;
+      data: ClearProjectPaperChatResponse;
+      meta: null;
+    }>(API_ROUTES.projects.chat.history(projectId), { params: { paperId } });
+    return res.data.data;
   },
 
   async getSources(projectId: string): Promise<ProjectChatSourcesOverview> {
@@ -34,7 +54,9 @@ export const projectChatApi = {
       data: ProjectChatSourcesOverview;
       meta: null;
     }>(API_ROUTES.projects.chat.sources(projectId));
-    return res.data.data;
+    const sources = res.data?.data;
+    if (!sources?.coverage) throw new Error("Invalid project chat sources response");
+    return sources;
   },
 
   async sendMessage(

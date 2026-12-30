@@ -89,9 +89,9 @@ it("disables saving when no source is selected and explains how to find an eligi
 it("checks source eligibility for direct extraction links before allowing a save", async () => {
   mocks.evidenceWorkspace!.mockImplementation(async (_id, params) => ({ ...page, items: params.paperId ? [{ ...paper, eligible: false }] : [paper], questions, themes: [] }));
   await render(<ResearchEvidence projectId="p" readOnly={false} />, "/projects/p?tab=papers&view=evidence&extract=paper");
-  await fill("Nội dung trích xuất", "A manually entered interpretation");
-  expect(container.textContent).toContain("Bài đang chọn chưa đủ điều kiện phân tích");
-  expect([...container.querySelectorAll("button")].find(button => button.textContent === "Lưu bản nháp")?.disabled).toBe(true);
+  expect(container.textContent).toContain("projectLiterature.paperNotSelected");
+  expect(container.querySelector(".evidence-reading-grid")).toBeNull();
+  expect(mocks.paperAnalysis).not.toHaveBeenCalled();
   expect(mocks.createEvidence).not.toHaveBeenCalled(); expect(mocks.suggestions).not.toHaveBeenCalled();
 });
 it("requires active human confirmation before verification, keeps the opened version and never accepts on save", async () => {

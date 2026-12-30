@@ -18,7 +18,7 @@ vi.mock("../hooks/use-projects", () => ({
   useUpdateProject: () => ({ mutateAsync: mocks.update, isPending: false }),
   useArchiveProject: () => ({ isPending: false }), useRestoreProject: () => ({ isPending: false }),
   useDeleteProject: () => ({ isPending: false }), useLeaveProject: () => ({ isPending: false }),
-  useProjectLeaveImpact: () => ({ isLoading: false, isError: false, data: null }),
+  useProjectLeaveImpact: () => ({ data: undefined, isLoading: false, isError: false }),
 }));
 vi.mock("../components/project-mentor-summary", () => ({ ProjectMentorSummary: () => <p>Academic mentorship is separate</p> }));
 vi.mock("../components/project-members-tab", () => ({
@@ -103,6 +103,7 @@ it("keeps Invite member scoped to the People tab and out of the shared settings 
 it.each([
   { ...project, accessRole: "MEMBER" as const, ownerId: "other" },
   { ...project, status: "ARCHIVED" as const },
+  { ...project, status: "COMPLETED" as const },
 ])("does not offer invitations for $accessRole in $status", async value => {
   mocks.team.mockReturnValue({
     isLoading: false,

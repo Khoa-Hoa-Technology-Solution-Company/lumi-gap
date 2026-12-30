@@ -2,8 +2,10 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { publicationStatusTransitions, type Conference, type PublicationAttemptItem, type PublicationAttemptStatus } from "@trend/shared-types";
-import { Check, Plus } from "lucide-react";
+import { Check, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { UserAvatar, getAvatarToneClass } from "@/components/ui/user-avatar";
 import { cn } from "@/utils/cn";
@@ -199,7 +201,7 @@ function PublicationEditor({ projectId, item, conference, isOwner, close, saved 
           <select required={needsNewSnapshot} className={select} value={snapshotId} onChange={event => setSnapshot(event.target.value)}>
             <option value="">{tr("Chọn phiên bản", "Choose a snapshot")}</option>
             {snapshots.map((snapshot, idx) => (
-              <option key={snapshot.id} value={snapshot.id} disabled={needsNewSnapshot && item?.snapshotId === snapshot.id}>
+              <option key={snapshot.id} value={snapshot.id}>
                 {idx === 0 ? `${formatSnap(snapshot.label)} (${tr("Mới nhất", "Latest")})` : formatSnap(snapshot.label)}
               </option>
             ))}
@@ -385,8 +387,17 @@ export function PublicationAttemptsPanel({ projectId, isOwner, canEdit }: { proj
   const tr = (v: string, en: string) => vi ? v : en;
   const client = useQueryClient();
   const [editor, setEditor] = useState<"new" | PublicationAttemptItem | null>(null);
+  const [deletingAttempt, setDeletingAttempt] = useState<PublicationAttemptItem | null>(null);
   const query = useWorkspaceResource(projectId, "publication-attempts", () => researchOutcomesApi.listAttempts(projectId));
   const target = useWorkspaceResource(projectId, "publication-target", () => researchOutcomesApi.getPublicationTarget(projectId));
+  const deleteMutation = useMutation({
+    mutationFn: (attempt: PublicationAttemptItem) => researchOutcomesApi.deleteAttempt(projectId, attempt.id),
+    onSuccess: () => {
+      setDeletingAttempt(null);
+      toast.success(tr("Đã xóa bản ghi lần nộp bài", "Submission record deleted"));
+      refresh();
+    },
+  });
   const date = (value: string) => Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleDateString(language) : value;
   const status = (value: PublicationAttemptStatus, preprint: boolean) => preprint && value === "PUBLISHED"
     ? tr("Đã đăng preprint", "Preprint posted") : statuses[value]?.[ix] ?? value;
@@ -402,7 +413,7 @@ export function PublicationAttemptsPanel({ projectId, isOwner, canEdit }: { proj
   return <section className="space-y-4">
     {target.isLoading ? <WorkspaceLoading /> : target.isError ? <WorkspaceError error={target.error} retry={() => void target.refetch()} /> :
       <PublicationTarget projectId={projectId} conference={target.data ?? null} canManage={isOwner && canEdit && !editor} onChanged={() => target.refetch()} />}
-    {isOwner && !editor && <div className="flex justify-end"><Button size="sm" disabled={target.isLoading} onClick={() => setEditor("new")}><Plus size={15} />{tr("Ghi nhận lần nộp", "Record submission")}</Button></div>}
+    {isOwner && canEdit && !editor && <div className="flex justify-end"><Button size="sm" disabled={target.isLoading} onClick={() => setEditor("new")}><Plus size={15} />{tr("Ghi nhận lần nộp", "Record submission")}</Button></div>}
     {editor && <PublicationEditor key={editor === "new" ? "new" : editor.id} projectId={projectId} item={editor === "new" ? undefined : editor} conference={editor === "new" ? target.data : undefined} isOwner={isOwner} close={() => setEditor(null)} saved={refresh} />}
     {query.isLoading ? <WorkspaceLoading /> : query.isError ? <WorkspaceError error={query.error} retry={() => void query.refetch()} /> :
       !query.data?.length ? <p className="border-y py-6 text-sm text-muted-foreground">{tr("Chưa có lần nộp bài nào được ghi nhận.", "No publication submissions have been recorded.")}</p> :
@@ -414,7 +425,28 @@ export function PublicationAttemptsPanel({ projectId, isOwner, canEdit }: { proj
               <p className="text-xs text-muted-foreground">{item.publishedTitle ? item.venueName + " · " : ""}{item.venueType ? venues[item.venueType][ix] + " · " : ""}{status(item.status, item.venueType === "PREPRINT")}</p>
               <p className="text-xs text-muted-foreground">{tr("Ngày nộp", "Submitted")} {date(item.submittedAt)} · {verification[item.verificationState][ix]}{item.externalSubmissionId ? ` · ${item.externalSubmissionId}` : ""}</p>
             </div>
-            {(isOwner || item.canManage) && <Button size="sm" variant="outline" disabled={Boolean(editor)} onClick={() => setEditor(item)}>{tr("Cập nhật", "Update")}</Button>}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {canEdit && (isOwner || item.canManage) && (
+                <Button size="sm" variant="outline" disabled={Boolean(editor) || deleteMutation.isPending} onClick={() => setEditor(item)}>
+                  {tr("Cập nhật", "Update")}
+                </Button>
+              )}
+              {canEdit && isOwner && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  disabled={Boolean(editor) || deleteMutation.isPending}
+                  onClick={() => {
+                    deleteMutation.reset();
+                    setDeletingAttempt(item);
+                  }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{tr("Xóa", "Delete")}</span>
+                </Button>
+              )}
+            </div>
           </div>
           {item.venueType === "PREPRINT" && <p className="text-xs text-muted-foreground">{tr("Preprint là bản đăng trước phản biện.", "This record tracks a preprint posting.")}</p>}
           {item.authorshipComparison?.status === "MISMATCH" && <p role="note" className="text-sm text-muted-foreground">{tr("Danh sách tác giả khác hồ sơ bản thảo. Hãy đối chiếu trước khi cập nhật ghi nhận tác giả.", "The published author list and manuscript attribution differ. Review both records before updating attribution.")}</p>}
@@ -440,5 +472,45 @@ export function PublicationAttemptsPanel({ projectId, isOwner, canEdit }: { proj
           </details>}
         </li>)}
       </ul>}
+
+    <Dialog
+      open={Boolean(deletingAttempt)}
+      onOpenChange={open => {
+        if (!open && !deleteMutation.isPending) setDeletingAttempt(null);
+      }}
+    >
+      <DialogContent closeLabel={tr("Đóng", "Close")} data-no-i18n>
+        <DialogHeader>
+          <DialogTitle>{tr("Xóa bản ghi lần nộp bài", "Delete submission record")}</DialogTitle>
+          <DialogDescription>
+            {deletingAttempt
+              ? tr(
+                  `Bản ghi nộp bài tại "${deletingAttempt.publishedTitle || deletingAttempt.venueName}" sẽ bị xóa khỏi danh sách lần nộp, trang công khai và không gian cố vấn.`,
+                  `The submission record for "${deletingAttempt.publishedTitle || deletingAttempt.venueName}" will be removed from the submissions list, public page, and mentor workspace.`,
+                )
+              : ""}
+          </DialogDescription>
+        </DialogHeader>
+        {deleteMutation.isError && <WorkspaceError error={deleteMutation.error} />}
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={deleteMutation.isPending}
+            onClick={() => setDeletingAttempt(null)}
+          >
+            {tr("Hủy", "Cancel")}
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={!deletingAttempt || deleteMutation.isPending}
+            onClick={() => deletingAttempt && deleteMutation.mutate(deletingAttempt)}
+          >
+            {deleteMutation.isPending ? tr("Đang xóa…", "Deleting…") : tr("Xóa bản ghi", "Delete record")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </section>;
 }

@@ -1,6 +1,6 @@
 import { useI18n } from "@/i18n";
 import { useId, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ArrowRight, BookOpen, CheckCircle2, FileText, Library, Search } from "lucide-react";
 import { toast } from "sonner";
 import type { ScreeningEvaluationStatus, ScreeningClaimNextResult } from "@trend/shared-types";
@@ -16,12 +16,13 @@ import { EvaluationMetadata, EvaluationSummary, EvaluationPaperCard, ScreeningTa
 import { useScreeningClock } from "../hooks/use-screening-clock";
 import type { EvidenceIntentStatus } from "../utils/literature-navigation";
 
-export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, onSequenceChange, onSwitchView }: {
+export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenAnalysis, onSequenceChange, onSwitchView }: {
   projectId: string; readOnly: boolean; canManage?: boolean;
   onOpenPaper: (paperId: string, context?: { roundId: string; section: string }) => void;
-  onOpenEvidence?: (paperId: string, status?: EvidenceIntentStatus) => void;
+  onOpenAnalysis?: (paperId: string) => void;
   onSequenceChange?: (sequence: Array<{ paperId: string; roundId?: string; section?: string }>) => void;
   onSwitchView: (view: string, extraParams?: Record<string, string>) => void;
+  onAddPaper?: () => void;
 }) {
   const { t, language } = useI18n();
   const summaryQuery = useResearchResource(projectId, ["screening-workspace-summary"], () => screeningApi.workspaceSummary(projectId), true, () => true, 15000);
@@ -29,33 +30,20 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
   const now = useScreeningClock(summary, summaryQuery.refetch);
   const command = useScreeningCommand(projectId);
   const id = useId();
-  const [activeTab, setActiveTab] = useState<"TODO" | "REVIEWED" | "ACCEPTED">("TODO");
+  const [params, setParams] = useSearchParams();
+  const requestedTab = params.get("workTab");
+  const activeTab = requestedTab === "ACCEPTED" || requestedTab === "REVIEWED" ? requestedTab : "TODO";
+  const setActiveTab = (tab: "TODO" | "REVIEWED" | "ACCEPTED") => {
+    const next = new URLSearchParams(params);
+    if (tab === "TODO") next.delete("workTab");
+    else next.set("workTab", tab);
+    setParams(next, { replace: true });
+  };
   const [statusFilter, setStatusFilter] = useState<ScreeningEvaluationStatus | "ALL">("ALL");
   const [taskFilter, setTaskFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [adjudication, setAdjudication] = useState<{ roundId: string; section: string } | null>(null);
-  // With one required reviewer the owner's own vote is the decision, so the remaining queue can be accepted in one go.
-  const config = useResearchResource(projectId, ["screening-config"], () => screeningApi.config(projectId), !readOnly);
-  const singleReviewer = Boolean(config.data?.canManage && config.data.settings.requiredReviewers === 1);
-  const [includingAll, setIncludingAll] = useState<{ done: number; total: number } | null>(null);
-  const handleIncludeAll = async (total: number) => {
-    setIncludingAll({ done: 0, total });
-    let done = 0;
-    try {
-      for (let step = 0; step < Math.min(total, 50); step++) {
-        const claimed = await screeningApi.claimNext(projectId, { clientKey: crypto.randomUUID() });
-        if (!claimed.roundId) break;
-        await screeningApi.action(projectId, claimed.roundId, "reviews", { assignmentId: claimed.assignmentId, expectedRevision: 1, decision: "INCLUDE", exclusionReason: "", comment: "", confirmed: true, clientKey: crypto.randomUUID() });
-        setIncludingAll({ done: ++done, total });
-      }
-      toast.success(t("Marked {{count}} papers as relevant. AI extraction starts automatically.", { count: done }));
-    } catch {
-      toast.error(t("Stopped after {{count}} papers. Open the next paper to review it individually.", { count: done }));
-    } finally {
-      setIncludingAll(null);
-      await summaryQuery.refetch();
-    }
-  };
+  // Claiming a paper opens its frozen review form. Only that form submits a ballot.
   const handleClaimNext = async () => {
     try {
       let claimed: ScreeningClaimNextResult | undefined;
@@ -65,7 +53,7 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
       });
 
       if (ok && claimed?.paperId && claimed.roundId) {
-        toast.success(t("Paper claimed. Aim to finish within 24 hours. You can still review it after the deadline."));
+        toast.success(t("Review claimed. You have 24 hours plus a 12-hour grace period before the paper returns to the queue."));
         onOpenPaper(claimed.paperId, { roundId: claimed.roundId, section: "review" });
       } else if (ok) {
         toast.info(t("No eligible papers in the current queue."));
@@ -251,11 +239,9 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
               </p>
             )}
           </div>
-          <div className="flex flex-wrap gap-2">{summary.eligibleQueueCount > 0 && singleReviewer && <Button size="sm" onClick={() => void handleIncludeAll(summary.eligibleQueueCount)} disabled={command.isPending || Boolean(includingAll)}>
-            <CheckCircle2 size={14} aria-hidden="true" className="mr-1.5" />
-            {includingAll ? t("Marking {{done}}/{{total}}…", includingAll) : t("Mark all {{count}} as relevant", { count: summary.eligibleQueueCount })}
-          </Button>}
-          {summary.eligibleQueueCount > 0 ? <Button size="sm" variant="outline" onClick={() => void handleClaimNext()} disabled={command.isPending || Boolean(summary.claimLimitReached) || Boolean(includingAll)}>{t("Nhận bài tiếp theo")}</Button> : <Button size="sm" variant="outline" onClick={() => onSwitchView("library")}>{t("Mở Thư viện")}</Button>}</div>
+          {summary.eligibleQueueCount > 0
+            ? <Button size="sm" onClick={() => void handleClaimNext()} disabled={command.isPending || Boolean(summary.claimLimitReached)}>{t("Nhận bài tiếp theo")}</Button>
+            : <Button size="sm" variant="outline" onClick={() => onSwitchView("library")}>{t("Mở Thư viện")}</Button>}
         </div>}
       </section> : activeTab === "ACCEPTED" ? <section aria-label={t("Các bài được chấp nhận")} className="space-y-3">
         {filteredAccepted.map(item => {
@@ -270,13 +256,6 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
           const evStatus: EvidenceIntentStatus = ev?.status ?? "NOT_STARTED";
           const evCount = ev?.extractionCount ?? 0;
           const evVerified = ev?.verifiedCount ?? 0;
-
-          const primaryCtaLabel =
-            evStatus === "COMPLETED"
-              ? t("View evidence")
-              : evStatus === "AI_SUGGESTED" || evStatus === "IN_PROGRESS"
-                ? readOnly ? t("View evidence") : t("Continue analysis")
-                : readOnly ? t("View evidence") : t("Analyze evidence");
 
           const openReading = () => {
             onSequenceChange?.(acceptedSequence);
@@ -300,13 +279,13 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, o
                   <BookOpen size={13} aria-hidden="true" className="mr-1.5" />
                   {t("Xem bài báo")}
                 </Button>
-                {onOpenEvidence && (
+                {onOpenAnalysis && (
                   <Button
                     size="sm"
                     variant={evStatus === "COMPLETED" ? "outline" : "default"}
-                    onClick={() => onOpenEvidence(item.paperId, evStatus)}
+                    onClick={() => onOpenAnalysis(item.paperId)}
                   >
-                    {primaryCtaLabel}
+                    {t("projectLiterature.openDeepAnalysis")}
                     <ArrowRight size={13} aria-hidden="true" className="ml-1.5" />
                   </Button>
                 )}

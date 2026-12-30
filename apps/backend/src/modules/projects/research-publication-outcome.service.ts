@@ -264,6 +264,10 @@ export function reconstructPublicationAttempts(
   const attempts = new Map<string, PublicationAttemptItem>();
   for (const event of events) {
     if (!event.resourceId) continue;
+    if (event.eventType === "PUBLICATION_ATTEMPT_DELETED") {
+      attempts.delete(event.resourceId);
+      continue;
+    }
     const metadata = (event.metadata ?? {}) as Partial<PublicationAttemptItem> & { occurredAt?: string; verificationVersion?: number };
     const current = attempts.get(event.resourceId);
     const actor = people.get(event.actorId ?? "") ?? { id: event.actorId ?? "", name: "Member" };
@@ -641,7 +645,7 @@ export const researchPublicationOutcomeService = {
   },
   setTarget(projectId: string, userId: string, raw: unknown) {
     const { conferenceId } = publicationTargetSchema.parse(raw);
-    return withWorkspace(projectId, userId, { write: true, owner: true }, async ({ tx, project, actorId }) => {
+    return withWorkspace(projectId, userId, { write: true, owner: true, allowCompleted: true }, async ({ tx, project, actorId }) => {
       const [previous, conference] = await Promise.all([
         latestPublicationTarget(tx, project.id),
         publishedConference(tx, conferenceId),
@@ -689,6 +693,29 @@ export const researchPublicationOutcomeService = {
   },
   updateAttempt(projectId: string, actorId: string, attemptId: string, raw: unknown) {
     return saveAttempt(projectId, actorId, updatePublicationAttemptSchema.parse(raw), attemptId);
+  },
+  async deleteAttempt(projectId: string, actorId: string, attemptId: string) {
+    return withWorkspace(projectId, actorId, { write: true, owner: true, allowCompleted: true }, async ({ tx, project, actorId: resolvedActorId }) => {
+      const current = (await readAttempts(tx, project.id, resolvedActorId, true, attemptId))[0];
+      if (!current) throw AppError.notFound("Publication attempt not found");
+      await tx.researchEvidenceEvent.create({
+        data: {
+          projectId: project.id,
+          actorId: resolvedActorId,
+          eventType: "PUBLICATION_ATTEMPT_DELETED",
+          resourceKind: "PUBLICATION_ATTEMPT",
+          resourceId: attemptId,
+          visibility: "PROJECT_TEAM",
+          retentionClass: "ATTRIBUTION_RECORD",
+          metadata: jsonSnapshot({
+            deletedVersion: current.version,
+            venueName: current.venueName,
+            statusAtDelete: current.status,
+          }),
+        },
+      });
+      return { id: attemptId, deleted: true };
+    });
   },
   lookupDoiMetadata,
 };

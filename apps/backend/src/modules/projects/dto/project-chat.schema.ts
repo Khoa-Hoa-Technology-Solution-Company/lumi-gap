@@ -29,9 +29,16 @@ export const ListProjectChatQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   scope: ProjectChatScopeSchema,
   beforeId: objectId.optional(),
+  paperId: databaseIdSchema.optional(),
 });
 
 export type ListProjectChatQuery = z.infer<typeof ListProjectChatQuerySchema>;
+
+export const ClearProjectPaperChatQuerySchema = z.object({
+  paperId: databaseIdSchema,
+});
+
+export type ClearProjectPaperChatQuery = z.infer<typeof ClearProjectPaperChatQuerySchema>;
 
 export const StreamProjectChatQuerySchema = z.object({
   scope: ProjectChatScopeSchema.default("team"),

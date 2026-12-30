@@ -127,8 +127,9 @@ it("keeps the saved summary when privacy switches back to private", async () => 
 
 it("keeps optional controls off the page and saves edits from their focused editors", async () => {
   mocks.catalog.mockImplementation(async (url: string) => ({ data: { data: url.endsWith("/research-outputs") ? [
-    { id: "output", title: "Research dataset", accessLevel: "RESTRICTED_METADATA_ONLY", currentVersion: { versionId: "version-1", versionLabel: "v1" } },
-    { id: "private", title: "Private notes", accessLevel: "PROJECT_PRIVATE", currentVersion: { versionId: "version-2", versionLabel: "v1" } },
+    { id: "output", title: "Research dataset", accessLevel: "EXTERNAL_PUBLIC", currentVersion: { versionId: "version-1", versionLabel: "v1", externalUrl: "https://example.org/data" } },
+    { id: "private", title: "Private notes", accessLevel: "PROJECT_PRIVATE", currentVersion: { versionId: "version-2", versionLabel: "v1", externalUrl: "https://example.org/data?session=abc" } },
+    { id: "restricted", title: "Metadata only", accessLevel: "RESTRICTED_METADATA_ONLY", currentVersion: { versionId: "version-3", versionLabel: "v1", externalUrl: "https://example.org/limited" } },
   ] : [] } }));
   await render({ ...project, visibility: "PUBLIC", publicSummary: "Saved introduction" }, "/projects/project?tab=members&team=settings&section=privacy");
   const form = container.querySelector('form[aria-labelledby="project-privacy-heading"]')!;
@@ -164,7 +165,18 @@ it("keeps optional controls off the page and saves edits from their focused edit
   await act(async () => sharing.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
   expect(sharing.querySelector('input[type="date"]')).toBeNull();
   expect(sharing.querySelector("textarea")).toBeNull();
-  expect(sharing.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(true);
+  const [primary, link, privateItem, restricted] = sharing.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+  if (!primary || !link || !privateItem || !restricted) throw new Error("Expected three outputs and one optional public link");
+  expect(primary.checked).toBe(true);
+  expect(link.checked).toBe(false);
+  await act(async () => link.click());
+  expect(link.checked).toBe(true);
+  await act(async () => link.click());
+  for (const item of [privateItem, restricted]) {
+    await act(async () => item.click());
+    expect(item.closest("li")?.querySelectorAll("input[type=checkbox]")).toHaveLength(1);
+    await act(async () => item.click());
+  }
   await click(sharing, "projectPublic.done");
   await submit('form[aria-labelledby="project-privacy-heading"]');
   expect(mocks.update).toHaveBeenCalledWith({
@@ -176,17 +188,21 @@ it("keeps optional controls off the page and saves edits from their focused edit
   });
 });
 
-it("requires an explicit choice to copy the short description and omits the internal README",  async () => {
+it("does not copy the short description automatically, omits Use short description, and omits the internal README", async () => {
   await render({ ...project, description: "LumiGap short overview", publicSummary: undefined, publicReadme: "# LumiGap\n\nFull README content" }, "/projects/project?tab=members&team=settings&section=privacy");
   await act(async () => container.querySelectorAll<HTMLInputElement>('input[type=radio]')[1]!.click());
-  expect(container.querySelector<HTMLTextAreaElement>("#project-public-summary")?.value).toBe("");
+  const summary = container.querySelector<HTMLTextAreaElement>("#project-public-summary")!;
+  expect(summary.value).toBe("");
   expect(container.textContent).not.toContain("README.md");
-  await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Use short description")!.click());
-  expect(container.querySelector<HTMLTextAreaElement>("#project-public-summary")?.value).toBe("LumiGap short overview");
+  expect(container.textContent).not.toContain("Use short description");
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(summary, "LumiGap public summary");
+    summary.dispatchEvent(new Event("input", { bubbles: true }));
+  });
   await submit('form[aria-labelledby="project-privacy-heading"]');
   const confirm = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === "Confirm publication")!;
   await act(async () => confirm.click());
-  expect(mocks.update).toHaveBeenCalledWith({ visibility: "PUBLIC", publicSummary: "LumiGap short overview", expectedVersion: 3 });
+  expect(mocks.update).toHaveBeenCalledWith({ visibility: "PUBLIC", publicSummary: "LumiGap public summary", expectedVersion: 3 });
 });
 it("supports keyboard selection, custom areas, the three-item limit and Escape", async () => {
   await render(); const combo = container.querySelector<HTMLInputElement>('[role=combobox]')!;

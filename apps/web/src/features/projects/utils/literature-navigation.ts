@@ -1,3 +1,5 @@
+import type { ScreeningPaperRow } from "@trend/shared-types";
+
 export type PrimaryLiteratureTab = "my-work" | "queue" | "library" | "analysis";
 
 export type LiteratureView =
@@ -6,6 +8,7 @@ export type LiteratureView =
   | "my-proposals"
   | "screening"
   | "library"
+  | "paper-analysis"
   | "clusters"
   | "evidence"
   | "organize";
@@ -16,10 +19,37 @@ export const PRIMARY_LITERATURE_VIEW_MAP: Record<string, PrimaryLiteratureTab> =
   "my-proposals": "queue",
   "screening": "queue",
   "library": "library",
+  "paper-analysis": "analysis",
   "clusters": "analysis",
   "organize": "library",
   "evidence": "my-work",
 };
+
+
+export function isSelectedForPaperAnalysis({ evidenceSummary }: Pick<ScreeningPaperRow, "evidenceSummary">): boolean {
+  return evidenceSummary?.eligible === true;
+}
+
+/** A previous extraction remains readable after re-screening, but is not permission to create another. */
+export function paperEvidenceAccess(paper: Pick<ScreeningPaperRow, "round" | "evidenceSummary">, readOnly: boolean) {
+  const { round, evidenceSummary } = paper;
+  const eligible = evidenceSummary?.eligible ?? Boolean(
+    round && !round.legacyNeedsAudit && round.extractionReady !== false &&
+    (round.publishedResult?.status ?? round.finalDecision?.decision ?? round.status) === "INCLUDED",
+  );
+  return {
+    eligible,
+    canView: eligible || (evidenceSummary?.extractionCount ?? 0) > 0,
+    canExtract: eligible && !readOnly,
+  };
+}
+
+export function buildPaperAnalysisParams(current: URLSearchParams, paperId: string): URLSearchParams {
+  const next = buildEvidenceParams(current, { surface: "papers", createForPaperId: paperId, from: "paper-analysis" });
+  next.set("view", "paper-analysis");
+  for (const key of ["compare", "layout", "evidenceStatus", "evidenceFilter"]) next.delete(key);
+  return next;
+}
 
 export function isProjectResearchAnalysisView(view: string): view is "matrix" | "limitations" {
   return view === "matrix" || view === "limitations";
@@ -48,12 +78,21 @@ export function buildLiteratureViewParams(current: URLSearchParams, nextView: st
   next.delete("from");
   next.delete("automaticTask");
   next.delete("taskReturn");
+  next.delete("workTab");
   if (nextView !== "library") {
     next.delete("status");
   }
   if (nextView !== "clusters") {
     next.delete("compare");
   }
+  return next;
+}
+
+export function buildAcceptedPapersParams(current: URLSearchParams): URLSearchParams {
+  const next = buildLiteratureViewParams(current, "my-work");
+  next.set("tab", "papers");
+  next.delete("research");
+  next.set("workTab", "ACCEPTED");
   return next;
 }
 
@@ -66,10 +105,7 @@ export interface EvidenceNavigationOptions {
   createForPaperId?: string;
   /** Return destination view (e.g. "my-work", "library", "clusters", "matrix"). */
   from?: string;
-  /**
-   * Target workspace surface. Extraction lives in Research Gaps → Evidence (?tab=gaps&research=evidence, default);
-   * "papers" builds the legacy ?tab=papers&view=evidence address, which the Literature tab redirects.
-   */
+  /** Target workspace surface: "papers" (default, ?tab=papers&view=evidence) or "gaps" (?tab=gaps&research=evidence). */
   surface?: "papers" | "gaps";
 }
 
@@ -96,14 +132,15 @@ export function buildEvidenceParams(
   next.delete("status");
   next.delete("automaticTask");
   next.delete("taskReturn");
-  if (options.surface === "papers") {
-    next.set("tab", "papers");
-    next.set("view", "evidence");
-    next.delete("research");
-  } else {
+  next.delete("workTab");
+  if (options.surface === "gaps") {
     next.set("tab", "gaps");
     next.set("research", "evidence");
     next.delete("view");
+  } else {
+    next.set("tab", "papers");
+    next.set("view", "evidence");
+    next.delete("research");
   }
   if (options.evidenceId) {
     next.set("evidence", options.evidenceId);
@@ -146,19 +183,10 @@ export function buildPaperEvidenceIntent(
   status: EvidenceIntentStatus | undefined,
   readOnly: boolean,
   from?: string,
-  surface: "papers" | "gaps" = "gaps",
+  surface: "papers" | "gaps" = "papers",
 ): EvidenceNavigationOptions {
   if (!readOnly && status !== "COMPLETED") {
     return { createForPaperId: paperId, from, surface };
   }
   return { paperId, from, surface };
-}
-
-/** Legacy Literature evidence address (?tab=papers&view=evidence) rewritten to Research Gaps → Evidence, keeping focus params. */
-export function evidenceRedirectParams(current: URLSearchParams): URLSearchParams {
-  const next = new URLSearchParams(current);
-  next.set("tab", "gaps");
-  next.set("research", "evidence");
-  next.delete("view");
-  return next;
 }

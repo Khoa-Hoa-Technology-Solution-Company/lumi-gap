@@ -30,8 +30,8 @@ const COMPLETION_OUTCOMES = [
 
 export const completeProjectSchema = z
   .object({
-    outcome: z.enum(COMPLETION_OUTCOMES),
-    summary: z.string().trim().min(5).max(4000),
+    outcome: z.enum(COMPLETION_OUTCOMES).optional().default("COMPLETED"),
+    summary: z.string().trim().max(4000).optional().default(""),
     archiveImmediately: z.boolean().optional().default(false),
     limitations: z.string().trim().max(4000).optional(),
     expectedVersion: z.number().int().positive().optional(),
@@ -41,7 +41,7 @@ export const completeProjectSchema = z
 
 export const reopenProjectSchema = z
   .object({
-    reason: z.string().trim().min(5).max(2000),
+    reason: z.string().trim().max(2000).optional().default(""),
   })
   .strict();
 
@@ -138,7 +138,7 @@ export const researchCloseoutService = {
         publicationStatusSummary: String(meta.publicationStatusSummary ?? "Not published"),
         reopenedAt: reopen?.createdAt.toISOString() ?? null,
         reopenedBy: reopener ?? null,
-        reopenReason: reopen?.reason ?? null,
+        reopenReason: reopen?.reason?.trim() ? reopen.reason : null,
       });
       reopen = undefined;
     }
@@ -339,7 +339,7 @@ export const researchCloseoutService = {
         eventType: "RESEARCH_PROJECT_REOPENED",
         resourceKind: "PROJECT",
         resourceId: projectRow.id,
-        reason: input.reason,
+        reason: input.reason || undefined,
         visibility: "PROJECT_TEAM",
         retentionClass: "ATTRIBUTION_RECORD",
         metadata: { previousStatus: project.status },

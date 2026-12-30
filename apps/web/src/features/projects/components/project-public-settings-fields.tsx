@@ -219,8 +219,26 @@ const PUB_STATUS_LABELS: Record<PublicationAttemptStatus, [string, string]> = {
 function outputExternalLink(item: ResearchOutputItem): string | null {
   const v = item.currentVersion;
   if (v.externalUrl) return v.externalUrl;
+  if (v.githubRepo?.owner && v.githubRepo?.repo) {
+    return `https://github.com/${encodeURIComponent(v.githubRepo.owner)}/${encodeURIComponent(v.githubRepo.repo)}`;
+  }
   if (v.doi) return `https://doi.org/${encodeURI(v.doi)}`;
   return null;
+}
+
+// A link the owner can preview may still be ineligible for the public page.
+function canShareOutputLink(item: ResearchOutputItem) {
+  const version = item.currentVersion;
+  if (item.accessLevel === "RESTRICTED_METADATA_ONLY" || version.storageKind === "PROJECT_FILE" || version.storageKind === "INTERNAL_REF") return false;
+  if (version.doi) return true;
+  if (!version.externalUrl) return false;
+  try {
+    const url = new URL(version.externalUrl);
+    return url.protocol === "https:" && !url.port && !url.username && !url.password && !url.search && !url.hash &&
+      !/^\/(?:api\/|private\/|uploads\/)/i.test(url.pathname) && !/(?:^|\.)r2\.cloudflarestorage\.com$/.test(url.hostname);
+  } catch {
+    return false;
+  }
 }
 
 function outputPreviewLink(projectId: string, item: ResearchOutputItem): { href: string; external: boolean; labelVi: string; labelEn: string } | null {
@@ -281,10 +299,9 @@ function PublicSharingEditor({ projectId, value, onChange, canEdit }: PublicSett
       onChange({ ...value, outputs: remaining });
       return;
     }
-    const hasLink = Boolean(outputExternalLink(item));
     onChange({
       ...value,
-      outputs: [...remaining, { id: item.id, versionId, exposure: hasLink ? "LINK" : "METADATA", description: "" }],
+      outputs: [...remaining, { id: item.id, versionId, exposure: "METADATA", description: "" }],
     });
   };
 
@@ -326,7 +343,7 @@ function PublicSharingEditor({ projectId, value, onChange, canEdit }: PublicSett
                 const versionId = item.currentVersion.versionId!;
                 const selection = value.outputs.find(row => row.id === item.id && row.versionId === versionId);
                 const checked = Boolean(selection);
-                const extLink = outputExternalLink(item);
+                const extLink = canShareOutputLink(item);
                 const preview = outputPreviewLink(projectId, item);
                 const kindLabel = OUTPUT_KIND_LABELS[item.kind]?.[ix] ?? item.kind;
                 const fileName = item.currentVersion.file?.fileName;
@@ -387,7 +404,7 @@ function PublicSharingEditor({ projectId, value, onChange, canEdit }: PublicSett
                         )
                       )}
                     </div>
-                    {checked && extLink && (
+                    {checked && (extLink || selection?.exposure === "LINK") && (
                       <label className="mt-1.5 ml-6 inline-flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
                         <input
                           type="checkbox"
@@ -395,7 +412,9 @@ function PublicSharingEditor({ projectId, value, onChange, canEdit }: PublicSett
                           checked={selection?.exposure === "LINK"}
                           onChange={event => toggleOutputLinkExposure(item.id, event.target.checked)}
                         />
-                        <span>{vi ? "Kèm đường dẫn ngoài trên trang công khai" : "Include external link on public page"}</span>
+                        <span>{extLink
+                          ? (vi ? "Kèm đường dẫn ngoài trên trang công khai" : "Include external link on public page")
+                          : (vi ? "Đường dẫn không còn đủ điều kiện công khai. Hãy bỏ chọn trước khi lưu." : "This link is no longer eligible for public sharing. Uncheck it before saving.")}</span>
                       </label>
                     )}
                   </li>

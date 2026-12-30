@@ -234,7 +234,7 @@ export const projectTeamVi = {
   "Governance, security, membership, visibility, and export events are recorded here automatically. Everyday workspace edits are tracked separately in project activity.": "Các sự kiện quản trị, bảo mật, thành viên, quyền hiển thị và xuất dữ liệu được ghi nhận tự động tại đây. Các chỉnh sửa thường ngày nằm ở hoạt động dự án.",
   "Manage authorship, contribution records, and verification in Integrity & Contributions.": "Quản lý quyền tác giả, bản ghi đóng góp và xác minh tại Liêm chính & Đóng góp.",
   "Control project status, archive read-only snapshots, or move the project to Trash.": "Quản lý trạng thái dự án, lưu trữ bản chỉ đọc hoặc chuyển dự án vào thùng rác.",
-  "Research stage is updated in Overview. Use these actions to complete, pause, archive read-only snapshots, or move the project to Trash.": "Giai đoạn nghiên cứu được cập nhật tại Tổng quan. Dùng các thao tác dưới đây để hoàn tất, tạm dừng, lưu trữ bản chỉ đọc hoặc chuyển dự án vào thùng rác.",
+  "Research stage is updated in Overview. Use these actions to record completion, archive as read-only, or move the project to Trash.": "Giai đoạn nghiên cứu được cập nhật tại Tổng quan. Dùng các thao tác dưới đây để hoàn tất, lưu trữ bản chỉ đọc hoặc chuyển dự án vào thùng rác.",
   "Pause this project": "Tạm dừng dự án này",
   "Pause project": "Tạm dừng dự án",
   "Project paused": "Đã tạm dừng dự án",

@@ -16,6 +16,7 @@ interface ProjectDiscussionPanelProps {
   ownerId?: string;
   onAddPapers?: (semanticQuery?: string) => void;
   mentorView?: boolean;
+  teamChatReadOnly?: boolean;
 }
 
 type ChatMode = "team-chat" | "private-ai";
@@ -26,7 +27,7 @@ export function ProjectDiscussionPanel(props: ProjectDiscussionPanelProps) {
   return <DiscussionChannels key={`${props.projectId}:${currentUser?.id}`} {...props} />;
 }
 
-function DiscussionChannels({ projectId, paperCount, ownerId, onAddPapers, mentorView = false }: ProjectDiscussionPanelProps) {
+function DiscussionChannels({ projectId, paperCount, ownerId, onAddPapers, mentorView = false, teamChatReadOnly = false }: ProjectDiscussionPanelProps) {
   const { t } = useI18n();
   const id = useId();
   const currentUser = useAuthStore((s) => s.user);
@@ -94,7 +95,7 @@ function DiscussionChannels({ projectId, paperCount, ownerId, onAddPapers, mento
         })}
       </div>
       <div id={`${id}-panel`} className="project-chat-tabpanel" role="tabpanel" aria-labelledby={`${id}-${activeMode}`} key={activeMode}>
-        {activeMode === "mentors" ? <div className="project-mentor-channel"><MentorAccessWorkspace projectId={projectId} mentorView={mentorView} mode="conversation" /></div> : activeMode === "team-chat" ? <ProjectTeamChatPanel projectId={projectId} ownerId={ownerId} draft={drafts[activeMode]} onDraftChange={value => setDraft(activeMode, value)} onSent={content => clearSentDraft("team-chat", content)} /> : (
+        {activeMode === "mentors" ? <div className="project-mentor-channel"><MentorAccessWorkspace projectId={projectId} mentorView={mentorView} mode="conversation" /></div> : activeMode === "team-chat" ? <ProjectTeamChatPanel projectId={projectId} ownerId={ownerId} readOnly={teamChatReadOnly} draft={drafts[activeMode]} onDraftChange={value => setDraft(activeMode, value)} onSent={content => clearSentDraft("team-chat", content)} /> : (
           <ProjectChatPanel
             projectId={projectId}
             paperCount={paperCount}

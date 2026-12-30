@@ -253,9 +253,9 @@ describe("Research Paper Workflow — Selected Papers, Evidence Extraction & LaT
 
     await act(async () => analyzeBtn!.click());
     await settle();
-    // Extraction lives in Research Gaps → Evidence.
-    expect(container.querySelector('[data-testid="loc"]')?.textContent).toContain("tab=gaps");
-    expect(container.querySelector('[data-testid="loc"]')?.textContent).toContain("research=evidence");
+    // Keep extraction in the project's literature reader.
+    expect(container.querySelector('[data-testid="loc"]')?.textContent).toContain("tab=papers");
+    expect(container.querySelector('[data-testid="loc"]')?.textContent).toContain("view=evidence");
     expect(container.querySelector('[data-testid="loc"]')?.textContent).toContain("extract=p-unextracted");
   });
 

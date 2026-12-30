@@ -40,7 +40,7 @@ function LivingPlan({ projectId, mentor, view, revision, onRevision }: { project
   useUnsavedWorkspace(Boolean(note.trim()) || snapshotBusy);
   const snapshotId = revision ?? (mentor ? view.currentRevisionId : null);
   const currentContent = view.canEdit ? state.draft : view.content;
-  const status = state.saving ? "Saving…" : state.error ? "Could not sync changes" : state.dirty ? "Changes waiting to sync" : view.archived ? "Archived, read only" : "Draft saved";
+  const status = state.saving ? "Saving…" : state.error ? "Could not sync changes" : state.dirty ? "Changes waiting to sync" : view.archived ? "Read-only" : "Draft saved";
   const finishEditing = async () => {
     if (finishing) return;
     setFinishing(true);

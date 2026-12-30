@@ -7,7 +7,9 @@ from pathlib import Path
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from pdfplumber.utils.exceptions import PdfminerException
 from pydantic import BaseModel
+from pypdf.errors import PyPdfError
 
 from app.config import ALLOWED_STRICTNESS, OUTPUT_DIR, UPLOAD_DIR, system_gemini_base_url
 from app.format_checker import PRESETS, analyze_format, report_markdown
@@ -17,6 +19,8 @@ from app.pdf_utils import NoTextLayerError
 from app.pre_review import PreReviewRequest, run_pre_review
 from app.rag_routes import rag_router
 from app.internal_auth import verify_internal_key
+
+UNREADABLE_PDF = "Không thể đọc PDF. Hãy kiểm tra tệp có bị hỏng hoặc đặt mật khẩu, rồi xuất lại PDF và thử lại."
 
 
 def internal_router(database, security: Security) -> APIRouter:
@@ -115,6 +119,8 @@ def internal_router(database, security: Security) -> APIRouter:
             }
         except HTTPException:
             raise
+        except PdfminerException as exc:
+            raise HTTPException(status_code=422, detail=UNREADABLE_PDF) from exc
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         finally:
@@ -190,8 +196,10 @@ def internal_router(database, security: Security) -> APIRouter:
             raise
         except NoTextLayerError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except PyPdfError as exc:
+            raise HTTPException(status_code=422, detail=UNREADABLE_PDF) from exc
         except Exception as exc:
-            raise HTTPException(status_code=500, detail=f"Lỗi khi thẩm định bài báo: {str(exc)}") from exc
+            raise HTTPException(status_code=500, detail="Không thể hoàn tất phản biện bài báo.") from exc
         finally:
             if temp_file and temp_file.exists():
                 temp_file.unlink(missing_ok=True)

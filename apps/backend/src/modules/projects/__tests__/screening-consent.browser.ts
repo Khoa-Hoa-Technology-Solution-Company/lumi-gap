@@ -14,7 +14,7 @@ const expect = baseExpect.configure({ timeout: 20000 });
 export async function screeningConsentBrowser(db: PrismaClient, input: {
   projectId: string; roundId: string; paperId: string; owner: string; a: string; b: string; stranger: string;
 }) {
-  const output = resolve(process.cwd(), "../../docs/audits/2026-11-22-screening-consent");
+  const output = resolve(process.cwd(), "coverage/screening-consent");
   await mkdir(output, { recursive: true });
   const tokens = new Map<string, string>(), errors: string[] = [], steps: string[] = [];
   const network: Array<{ url: string; status: number }> = [];
@@ -60,7 +60,9 @@ export async function screeningConsentBrowser(db: PrismaClient, input: {
       for (const [name, width, height] of [["desktop", 1440, 960], ["tablet", 1024, 768], ["mobile", 390, 844]] as const) {
         await a.setViewportSize({ width, height });
         await conflict.evaluate(el => el.scrollIntoView({ block: "start" }));
-        expect(await conflict.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        await expect.poll(() => conflict.evaluate(el => el.scrollWidth - el.clientWidth), {
+          message: `Discussion must fit the ${name} panel`,
+        }).toBeLessThanOrEqual(1);
         await a.screenshot({ path: resolve(output, `conflict-${name}.png`), fullPage: false, animations: "disabled" });
       }
       await a.evaluate("document.documentElement.classList.add('dark')");
@@ -137,6 +139,12 @@ export async function screeningConsentBrowser(db: PrismaClient, input: {
       steps.push("Owner opens a fresh attempt from the result; URL and page show the new round and retain original ballots");
       expect(errors).toEqual([]);
     } catch (error) {
+      await writeFile(resolve(output, "failure-layout.json"), JSON.stringify(await a.locator(".screening-conflict-container").evaluateAll(nodes =>
+        nodes.flatMap(root => [root, ...root.querySelectorAll("*")].filter(el => el.clientWidth && el.scrollWidth > el.clientWidth + 1).map(el => ({
+          className: el.getAttribute("class"), width: el.clientWidth, content: el.scrollWidth,
+          overflow: el.ownerDocument.defaultView?.getComputedStyle(el).overflowX,
+          display: el.ownerDocument.defaultView?.getComputedStyle(el).display,
+        })))), null, 2));
       await a.screenshot({ path: resolve(output, "failure-a.png"), fullPage: true }).catch(() => {});
       await b.screenshot({ path: resolve(output, "failure-b.png"), fullPage: true }).catch(() => {});
       await writeFile(resolve(output, "failure-dom.html"), await a.content());

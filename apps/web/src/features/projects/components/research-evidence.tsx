@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { researchApi } from "../api/project-research.api";
 import { useResearchCommand, useResearchResource } from "../hooks/use-project-research";
-import { buildLiteratureViewParams, isProjectResearchAnalysisView } from "../utils/literature-navigation";
+import { buildAcceptedPapersParams, buildLiteratureViewParams, isProjectResearchAnalysisView } from "../utils/literature-navigation";
 import { canLeaveWorkspace, WorkspaceError, WorkspaceLoading } from "./workspace-common";
 import { EvidenceEditor, EvidenceDetail, EvidenceKindTag, VerificationBadge } from "./research-evidence-detail";
 import { ProjectPdfUploadButton } from "./project-pdf-upload-button";
@@ -21,6 +21,7 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
   const focused = params.get("evidence") ?? "";
   const extractParam = params.get("extract") ?? "";
   const fromParam = params.get("from") ?? "";
+  const inLiterature = params.get("tab") === "papers";
   const paperParam = params.get("paper") ?? (readOnly && extractParam ? extractParam : "");
 
   const [editor, setEditor] = useState<ProjectEvidence | "new" | null>(() => (extractParam ? "new" : null));
@@ -81,7 +82,7 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
         eligibility: effectiveEligibility,
         ...(paperParam ? { paperId: paperParam } : {}),
       }),
-    !focused,
+    !focused && (!inLiterature || !editor),
     // Papers are extracted automatically in the background; refresh until they all have their extractions.
     data => Boolean(data?.items.some(paper => paper.autoExtraction === "RUNNING")),
     10_000,
@@ -104,13 +105,15 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
     });
   };
   const closeEditor = () => {
-    setEditor(null);
     if (isProjectResearchAnalysisView(fromParam)) {
       setParams(buildLiteratureViewParams(params, fromParam), { replace: true });
       return;
     }
-    if (["my-work", "library", "clusters", "queue"].includes(fromParam)) {
-      // Extraction lives in Research Gaps; going back returns to the Literature view that opened it.
+    if (fromParam === "paper-analysis" || fromParam === "my-work") {
+      setParams(buildAcceptedPapersParams(params), { replace: true });
+      return;
+    }
+    if (["library", "clusters", "queue"].includes(fromParam)) {
       const next = new URLSearchParams(params);
       next.set("tab", "papers");
       next.delete("research");
@@ -122,13 +125,14 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
       setParams(next, { replace: true });
       return;
     }
+    setEditor(null);
     if (params.has("extract")) {
       const next = new URLSearchParams(params);
       next.delete("extract");
       setParams(next, { replace: true });
     }
   };
-  const backLabel =
+  const backLabel = fromParam === "paper-analysis" ? t("projectLiterature.backToApproved") :
     fromParam === "my-work"
       ? t("Back to accepted papers")
       : fromParam === "library"
@@ -194,6 +198,8 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
           initialPaperId={initialPaper}
           readOnly={readOnly}
           backLabel={backLabel}
+          literatureReader={inLiterature}
+          initialPanel={inLiterature && fromParam === "paper-analysis" && !readOnly ? "ai" : "evidence"}
           onClose={closeEditor}
         />
       </section>
@@ -261,7 +267,7 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
                 {rows[0]?.title && <strong className="text-foreground">{rows[0].title}</strong>}
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
-                {!readOnly && (
+                {!readOnly && (!inLiterature || rows.some(row => row.paperId === paperParam && row.eligible)) && (
                   <Button
                     type="button"
                     size="sm"
@@ -272,7 +278,7 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
                     {t("Open reading and extraction")}
                   </Button>
                 )}
-                {fromParam && ["my-work", "library", "clusters", "queue"].includes(fromParam) && (
+                {fromParam && ["my-work", "library", "clusters", "queue", "paper-analysis"].includes(fromParam) && (
                   <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={closeEditor}>
                     <ArrowLeft className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
                     {backLabel}
@@ -285,7 +291,7 @@ export function ResearchEvidence({ projectId, readOnly }: { projectId: string; r
             </div>
           )}
 
-          {!paperParam && ["my-work", "library", "clusters", "queue"].includes(fromParam) && (
+          {!paperParam && ["my-work", "library", "clusters", "queue", "paper-analysis"].includes(fromParam) && (
             <Button type="button" variant="ghost" size="sm" className="mb-2 h-7 px-2 text-xs" onClick={closeEditor}>
               <ArrowLeft className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
               {backLabel}

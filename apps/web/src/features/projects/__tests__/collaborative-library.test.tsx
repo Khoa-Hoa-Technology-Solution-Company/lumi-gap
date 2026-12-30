@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import type { ScreeningBoard, ScreeningRoundView } from "@trend/shared-types";
@@ -37,6 +37,35 @@ async function click(text: string) {
 async function input(element: HTMLInputElement | HTMLTextAreaElement, value: string) { await act(async () => { Object.getOwnPropertyDescriptor(element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, "value")!.set!.call(element, value); element.dispatchEvent(new Event("input", { bubbles: true })); }); }
 beforeEach(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); vi.clearAllMocks(); mocks.board.mockResolvedValue(board); mocks.assess.mockResolvedValue({ roundId: "round", revision: 1 }); mocks.sets.mockResolvedValue({ items: [], total: 0, page: 1, hasNext: false }); mocks.confirm.mockResolvedValue(true); client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } }); container = document.createElement("div"); document.body.append(container); root = createRoot(container); });
 afterEach(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); vi.unstubAllGlobals(); });
+
+function CurrentSearch() {
+  return <output>{useLocation().search}</output>;
+}
+
+it("keeps the URL and the server filter in sync when clearing an included-only view", async () => {
+  await render(<><CollaborativeLibrary projectId="p" readOnly={false} /><CurrentSearch /></>);
+  const pills = container.querySelectorAll<HTMLButtonElement>(".library-pill");
+  await act(async () => pills[1]!.click()); await settle();
+  expect(container.querySelector("output")?.textContent).toContain("status=INCLUDED");
+  expect(mocks.board).toHaveBeenLastCalledWith("p", expect.objectContaining({ status: "INCLUDED" }));
+  await act(async () => pills[0]!.click()); await settle();
+  expect(container.querySelector("output")?.textContent).not.toContain("status=");
+  expect(mocks.board.mock.calls.at(-1)?.[1]).not.toHaveProperty("status");
+  expect(container.querySelector<HTMLInputElement>('[aria-label="Tìm trong thư viện"]')?.maxLength).toBe(200);
+});
+
+it("keeps previous evidence readable without starting a new extraction after eligibility is lost", async () => {
+  mocks.board.mockResolvedValue({ ...board, items: [{ ...board.items[0],
+    evidenceSummary: { eligible: false, status: "IN_PROGRESS", extractionCount: 1, verifiedCount: 0 },
+  }] });
+  await render(<><CollaborativeLibrary projectId="p" readOnly={false} onOpenAnalysis={vi.fn()} /><CurrentSearch /></>);
+  expect(container.textContent).not.toContain("Tiếp tục phân tích");
+  expect(container.textContent).not.toContain("projectLiterature.openDeepAnalysis");
+  await click("Xem bằng chứng");
+  const search = new URLSearchParams(container.querySelector("output")?.textContent ?? "");
+  expect(search.get("paper")).toBe("one");
+  expect(search.has("extract")).toBe(false);
+});
 
 it("shows the shared library without turning historical labels into new decisions", async () => {
   const add = vi.fn(); await render(<CollaborativeLibrary projectId="p" readOnly={false} onAdd={add} />);

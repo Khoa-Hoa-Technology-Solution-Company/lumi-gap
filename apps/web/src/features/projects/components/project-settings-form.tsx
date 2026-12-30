@@ -341,8 +341,6 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
   const visibilityChoice = publicDraft ? "PUBLIC" : "PRIVATE";
   const publishing = publicDraft && !isPublic(baseline.visibility);
   const vi = language === "vi";
-  const generalDescription = researchContextText(project.description)?.trim() ?? "";
-  const usingGeneralDescription = Boolean(generalDescription) && draft.summary.trim() === generalDescription;
 
   async function save() {
     if (!writable || lock.current || !state.dirty) return;
@@ -438,25 +436,7 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
         {publicDraft ? (
           <div className="space-y-4 pt-1">
             <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Label htmlFor="project-public-summary">{t("Public description")}</Label>
-                {generalDescription && !archived ? (
-                  usingGeneralDescription ? (
-                    <span className="text-xs text-muted-foreground">{t("Using short description")}</span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="text-xs font-medium text-primary hover:underline"
-                      onClick={() => {
-                        setError("");
-                        setDraft(current => ({ ...current, summary: generalDescription }));
-                      }}
-                    >
-                      {t("Use short description")}
-                    </button>
-                  )
-                ) : null}
-              </div>
+              <Label htmlFor="project-public-summary">{t("Public description")}</Label>
               <textarea
                 id="project-public-summary"
                 disabled={archived}

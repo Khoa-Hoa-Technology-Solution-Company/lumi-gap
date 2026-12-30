@@ -132,7 +132,7 @@ describe.skipIf(!enabled).sequential("academic portfolio through real HTTP and P
     const privateOwner = await request("/academic-profiles/me", owner);
     expect(privateOwner.data.portfolio.projects[0]).toMatchObject({ visibility: "PRIVATE", description: "Private workspace description",
       teamCounts: { members: 3, mentors: 1 }, workspaceResults: { publications: 0, outputs: 3 } });
-    expect(privateOwner.data.portfolio.projects[0].mentors).toEqual([{ name: "Project mentor" }]);
+    expect(privateOwner.data.portfolio.projects[0].mentors).toEqual([{ name: "Project mentor", href: `/academics/${mentor.id}` }]);
     const memberWorkspaceCard = (await request("/academic-profiles/me", member)).data.portfolio.projects[0];
     expect(memberWorkspaceCard.workspaceResults.outputs).toBe(2);
     expect(memberWorkspaceCard.projectResultsPreview.outputs).not.toContain("Study dataset");
@@ -144,9 +144,17 @@ describe.skipIf(!enabled).sequential("academic portfolio through real HTTP and P
     expect((await request("/academic-profiles/" + member.id, member)).data.portfolio.counts.projects).toBe(0);
     expect((await request(root + "/public-participation", outsider, "PUT", { allowed: true })).status).toBe(404);
     expect((await request(root, hidden, "PUT", { visibility: "PUBLIC", publicSummary: "Forbidden change" })).status).toBe(403);
+    const restricted = await createOutput("Metadata-only result", "RESTRICTED_METADATA_ONLY");
+    expect((await request(root, owner, "PUT", { visibility: "PUBLIC", publicSummary: "Safe summary",
+      publicSettings: { ...settings, outputs: [{ id: restricted.id, versionId: restricted.currentVersion.versionId, exposure: "LINK", description: "" }] },
+    })).status).toBe(400);
+    expect((await request(root)).status).toBe(404);
     expect((await request(root, owner, "PUT", { visibility: "PUBLIC", publicSummary: "Safe summary",
       publicSettings: { ...settings, outputs: [{ id: privateOutput.id, versionId: privateOutput.currentVersion.versionId, exposure: "METADATA", description: "" }] },
-    })).status).toBe(400);
+    })).status).toBe(200);
+    const metadataOnly = (await request(root)).data.publicResearch.outputs;
+    expect(metadataOnly).toEqual([expect.objectContaining({ id: privateOutput.id, exposure: "METADATA" })]);
+    expect(metadataOnly[0]).not.toHaveProperty("href");
     const selection = { ...settings, outputs: [
       { id: output.id, versionId: output.currentVersion.versionId!, exposure: "METADATA", description: "Approved dataset summary" },
       { id: externalInput.id, versionId: externalInput.currentVersion.versionId!, exposure: "LINK", description: "", publishFrom: "2099-01-01" },
@@ -158,6 +166,9 @@ describe.skipIf(!enabled).sequential("academic portfolio through real HTTP and P
 
     expect((await request(root, owner, "PUT", { visibility: "PUBLIC" })).status).toBe(200);
     expect((await request(root + "/public-participation", member, "PUT", { allowed: true, userId: hidden.id })).status).toBe(400);
+    // Public profiles appear on the project roster by default. Only the person can opt out.
+    expect((await request(root)).data.publicResearch.team).toContainEqual(expect.objectContaining({ name: "Hidden person" }));
+    expect((await request(root + "/public-participation", hidden, "PUT", { allowed: false })).status).toBe(204);
     for (const user of [owner, member, mentor]) expect((await request(root + "/public-participation", user, "PUT", { allowed: true })).status).toBe(204);
     const published = await request(root);
     expect(published.headers.get("cache-control")).toContain("no-store");

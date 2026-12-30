@@ -20,15 +20,13 @@ import { toast } from "sonner";
 import type {
   FullTextStatus,
   PaperReadingSource,
-  ProjectPaperAnalysis,
   ScreeningPaperRow,
   ScreeningRoundView,
 } from "@trend/shared-types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useQuery } from "@tanstack/react-query";
-import { useAuthStore } from "@/stores/auth-store";
+import { usePaperReadingDetail, getPaperReadingScope } from "../hooks/use-paper-reading-detail";
 import { researchApi } from "../api/project-research.api";
 import { useScreeningCommand } from "./screening-common";
 import { safeDoiUrl, safeHttpUrl } from "../utils/safe-url";
@@ -232,23 +230,8 @@ export function PaperReadingPanel({
   const [pendingPdfPin, setPendingPdfPin] = useState<{ id?: string; page: number; xPct: number; yPct: number } | null>(null);
   const loadedFileKeyRef = useRef<string | null>(null);
 
-  const actorId = useAuthStore(state => state.user?.id);
-  const hasPaperAnalysisApi = typeof researchApi?.paperAnalysis === "function";
-  const shouldLoadDetail =
-    activeTab !== "abstract" ||
-    round?.phase === "FULL_TEXT";
-  const detailQuery = useQuery<ProjectPaperAnalysis | null>({
-    queryKey: ["project-research", actorId, projectId, "paper-reading-detail", paper.paperId],
-    queryFn: () =>
-      hasPaperAnalysisApi
-        ? researchApi.paperAnalysis(projectId, paper.paperId)
-        : Promise.resolve(null),
-    enabled: Boolean(actorId && projectId && paper.paperId && hasPaperAnalysisApi && shouldLoadDetail),
-    staleTime: 60_000,
-    retry: false,
-    refetchInterval: query =>
-      ["queued", "processing"].includes(query.state.data?.knowledge?.status ?? "") ? 2500 : false,
-  });
+  const shouldLoadDetail = activeTab !== "abstract" || round?.phase === "FULL_TEXT";
+  const detailQuery = usePaperReadingDetail(projectId, paper.paperId, shouldLoadDetail);
   const command = useScreeningCommand(projectId);
 
   // Reset per-paper reading state cleanly when paper or round stage changes
@@ -431,19 +414,10 @@ export function PaperReadingPanel({
 
   const analysis = detail?.analysis ?? null;
   const knowledge = detail?.knowledge ?? null;
-  const provenance = detail?.analysisProvenance;
-  const knowledgeStatus = provenance?.knowledgeStatus ?? knowledge?.status ?? (analysis ? "ready" : "not_indexed");
+  const { knowledgeStatus, analysisScope, pdfIndexed } = getPaperReadingScope(detail);
+  const passageScope: SourceCapturePayload["sourceScope"] = analysisScope === "abstract"
+    ? "ABSTRACT" : pdfIndexed ? "FULL_TEXT" : "UNSPECIFIED";
   const isAnalysisBusy = command.isPending || ["queued", "processing"].includes(knowledgeStatus);
-  const rawSourceKind = provenance?.indexedSourceKind ?? knowledge?.sourceKind ?? (analysis as { sourceKind?: string } | null)?.sourceKind ?? null;
-  const normalizedSourceKind = typeof rawSourceKind === "string" ? rawSourceKind.trim().toLowerCase() : "";
-  const analysisScope: "abstract" | "full_text" | "unknown" = provenance?.analysisSourceScope ?? (
-    ["uploaded_pdf", "open_access_pdf", "pdf"].includes(normalizedSourceKind)
-      ? "full_text"
-      : ["abstract", "title_abstract"].includes(normalizedSourceKind)
-        ? "abstract"
-        : "unknown"
-  );
-  const pdfIndexed = provenance?.pdfIndexed ?? (knowledgeStatus === "ready" && analysisScope === "full_text");
 
   const tabs: Array<{ id: ReadingTabId; label: string; icon: typeof FileText; count?: string }> = [
     { id: "abstract", label: "Tóm tắt", icon: FileText },
@@ -1467,13 +1441,12 @@ export function PaperReadingPanel({
             </summary>
             <ul className="mt-2.5 space-y-2.5 max-h-[26rem] overflow-y-auto pr-1">
               {detail.knowledge.passages.map(passage => {
-                const scope = detail.knowledge.sourceKind === "abstract" ? "ABSTRACT" as const : "FULL_TEXT" as const;
-                const locator = passage.pageNumber ? `PDF p. ${passage.pageNumber}` : scope === "ABSTRACT" ? "Abstract" : "";
+                const locator = passage.pageNumber ? `PDF p. ${passage.pageNumber}` : passageScope === "ABSTRACT" ? "Abstract" : "";
                 return (
                   <li key={passage.id} className="rounded-md border border-border/70 bg-muted/20 p-2.5 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
                       <span className="font-medium text-foreground">
-                        {passage.pageNumber ? `Trang ${passage.pageNumber}` : scope === "ABSTRACT" ? "Từ tóm tắt" : "Đoạn nguồn đã lập chỉ mục"}
+                        {passage.pageNumber ? `Trang ${passage.pageNumber}` : passageScope === "ABSTRACT" ? "Từ tóm tắt" : "Đoạn nguồn đã lập chỉ mục"}
                       </span>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Button
@@ -1486,7 +1459,7 @@ export function PaperReadingPanel({
                               action: "ask_ai",
                               quotation: passage.text,
                               locator,
-                              sourceScope: scope,
+                              sourceScope: passageScope,
                               sourceChunkId: passage.id,
                             })
                           }
@@ -1503,7 +1476,7 @@ export function PaperReadingPanel({
                               action: "note",
                               quotation: passage.text,
                               locator,
-                              sourceScope: scope,
+                              sourceScope: passageScope,
                               sourceChunkId: passage.id,
                             })
                           }
@@ -1520,7 +1493,7 @@ export function PaperReadingPanel({
                               action: "evidence",
                               quotation: passage.text,
                               locator,
-                              sourceScope: scope,
+                              sourceScope: passageScope,
                               sourceChunkId: passage.id,
                             })
                           }

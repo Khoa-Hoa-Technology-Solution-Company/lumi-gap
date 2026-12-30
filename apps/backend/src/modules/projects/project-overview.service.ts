@@ -228,7 +228,7 @@ export const projectOverviewService = {
   async get(projectId: string, actorId: string): Promise<WorkspaceOverview> {
     return withWorkspace(projectId, actorId, {}, async context => {
       const { tx, project } = context, now = new Date(new Date().toISOString().slice(0, 10));
-      const [plan, members, mentorRows, paperCounts, evidence, gaps, overdueTasks, blockedTasks, mentorQuestions, reviewResponses, myTasks, reports, manuscripts, nextMilestone, events, feedback, memberCount, pendingAttributions] = await Promise.all([
+      const [plan, members, mentorRows, paperCounts, evidence, gaps, overdueTasks, blockedTasks, mentorQuestions, reviewResponses, myTasks, reports, manuscripts, nextMilestone, events, feedback, memberCount, pendingAttributions, contributionFeedbackRows] = await Promise.all([
         tx.researchPlan.findUniqueOrThrow({ where: { projectId: project.id } }),
         tx.projectMember.findMany({ where: { projectId: project.id, status: "ACTIVE" }, orderBy: { joinedAt: "asc" }, take: 100 }),
         tx.mentorRelationship.findMany({ where: { projectId: project.id, status: "ACTIVE" } }),
@@ -277,6 +277,29 @@ export const projectOverviewService = {
           ) SELECT count(DISTINCT key) AS n FROM awaiting`,
         tx.projectMember.count({ where: { projectId: project.id, status: "ACTIVE" } }),
         loadPendingAttributions(tx, project, context.actorId),
+        tx.$queryRaw<Array<{ id: string }>>`
+          SELECT DISTINCT c.id, c.updated_at
+          FROM project_contribution_proposals c
+          LEFT JOIN contribution_participants p ON p.proposal_id = c.id
+          WHERE c.project_id = ${project.id}::uuid
+            AND c.source <> 'LEGACY'
+            AND (c.proposed_by_id = ${context.actorId}::uuid OR p.user_id = ${context.actorId}::uuid)
+            AND (
+              c.status IN ('NEEDS_CHANGES', 'DISPUTED')
+              OR (
+                c.status = 'SUBMITTED'
+                AND EXISTS (
+                  SELECT 1 FROM contribution_reviews r
+                  WHERE r.proposal_id = c.id
+                    AND r.version = c.version
+                    AND r.decision = 'INSUFFICIENT_INFORMATION'
+                    AND r.user_id <> ${context.actorId}::uuid
+                )
+              )
+            )
+          ORDER BY c.updated_at DESC
+          LIMIT 25
+        `,
 
       ]);
       const mentorIds = mentorRows.map(row => row.mentorUserId);
@@ -299,14 +322,22 @@ export const projectOverviewService = {
       const mentors = mentorIds.length
         ? mentorRows.filter(row => mentorMailboxes.get(row.mentorUserId)?.primaryTrusted && isVerifiedLecturer(mentorUsers.find(user => user.id === row.mentorUserId) ?? null, mentorProfiles.find(profile => profile.userId === row.mentorUserId) ?? null))
         : [];
-      const mutable = project.status !== "ARCHIVED";
+      const mutable = project.status !== "ARCHIVED" && project.status !== "COMPLETED";
       return {
         project: { id: project.id, title: project.title, status: project.status as WorkspaceOverview["project"]["status"], researchStage: project.researchStage as ResearchStage | null, version: project.version },
         capabilities: { editResearch: mutable, manageProject: context.role === "OWNER" && mutable, collaborate: mutable },
         members: members.map(row => workspacePerson(people, row.userId)), memberCount, mentors: mentors.map(row => ({ ...workspacePerson(people, row.mentorUserId), relationshipId: row.id })),
         plan: planContent(plan, project),
         progress: { papers: paperCounts.reduce((sum, row) => sum + row._count, 0), pendingScreening: paperCounts.filter(row => row.screeningStatus === "UNDECIDED" || row.screeningStatus === "MAYBE").reduce((sum, row) => sum + row._count, 0), included: paperCounts.find(row => row.screeningStatus === "INCLUDED")?._count ?? 0, evidence: Number(evidence[0]?.n ?? 0), gaps, questions: Array.isArray(plan.questions) ? plan.questions.length : 0 },
-        attention: { overdueTasks, blockedTasks, mentorQuestions, mentorFeedback: Number(feedback[0]?.n ?? 0), reviewResponses },
+        attention: {
+          overdueTasks,
+          blockedTasks,
+          mentorQuestions,
+          mentorFeedback: Number(feedback[0]?.n ?? 0),
+          reviewResponses,
+          contributionFeedback: contributionFeedbackRows.length,
+          contributionFeedbackItemId: contributionFeedbackRows.length === 1 ? contributionFeedbackRows[0]!.id : null,
+        },
         pendingAttributions,
         myTasks: await taskDtos(context, myTasks),
         recentArtifacts: [...reports.map(row => ({ id: row.id, title: row.topic ?? "Research report", kind: "REPORT" as const, updatedAt: row.updatedAt.toISOString() })), ...manuscripts.map(row => ({ id: row.id, title: row.name, kind: "MANUSCRIPT" as const, updatedAt: row.updatedAt.toISOString() }))].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 3),

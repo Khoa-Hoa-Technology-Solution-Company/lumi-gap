@@ -4,7 +4,7 @@ import { projectChatEventHub } from "./project-chat.events.js";
 import { manuscriptEvents, type MemberRevokedEvent } from "../workspaces/manuscript-events.js";
 import { projectChatService } from "./project-chat.service.js";
 import { assertLiveRequestSession } from "../../common/middleware/auth.js";
-import type { ListProjectChatQuery } from "./dto/project-chat.schema.js";
+import type { ClearProjectPaperChatQuery, ListProjectChatQuery } from "./dto/project-chat.schema.js";
 
 export class ProjectChatController {
   async sendMessage(req: Request, res: Response) {
@@ -31,9 +31,17 @@ export class ProjectChatController {
   async listHistory(req: Request, res: Response) {
     const projectId = req.params.id as string;
     const userId = req.user!.sub;
-    const { limit, scope, beforeId } = req.query as unknown as ListProjectChatQuery;
-    const messages = await projectChatService.listHistory(projectId, userId, limit, scope, beforeId);
+    const { limit, scope, beforeId, paperId } = req.query as unknown as ListProjectChatQuery;
+    const messages = await projectChatService.listHistory(projectId, userId, limit, scope, beforeId, paperId);
     res.json({ success: true, data: { messages }, meta: { count: messages.length } });
+  }
+
+  async clearPaperHistory(req: Request, res: Response) {
+    const projectId = req.params.id as string;
+    const userId = req.user!.sub;
+    const { paperId } = req.query as unknown as ClearProjectPaperChatQuery;
+    const result = await projectChatService.clearPaperHistory(projectId, userId, paperId);
+    res.json({ success: true, data: result, meta: null });
   }
 
   async setPinned(req: Request, res: Response) {

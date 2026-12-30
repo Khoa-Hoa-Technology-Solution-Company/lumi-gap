@@ -60,7 +60,7 @@ describe.skipIf(!enabled).sequential("research contributions from real PostgreSQ
     const p = await createProjectFixture({ data: { ownerId: owner, title: "Two-person research", status: "ACTIVE" } });
     await db.projectMember.create({ data: { projectId: p.id, userId: member } });
     const input = createWorkContributionSchema.parse({ title: "Research protocol", description: "Prepared the methodology and reviewed the written protocol.", source: "MANUAL", workDate: new Date().toISOString(), participants: [{ userId: owner, roles: ["METHODOLOGY"] }, { userId: member, roles: ["WRITING_REVIEW_EDITING"] }], evidence: "", evidenceRefs: [], clientKey: randomUUID() });
-    const draft = await work.save(p.id, owner, input);
+    const draft = await work.save(p.id, owner, { ...input, evidence: "Shared protocol notes detailing who drafted and reviewed the methods." });
     expect((await work.submit(p.id, owner, draft.id, draft.version)).status).toBe("SUBMITTED");
     await expect(work.review(p.id, member, draft.id, { expectedVersion: 1, decision: "ACCEPT", note: "" })).rejects.toMatchObject({ statusCode: 403 });
     const acknowledged = await work.review(p.id, member, draft.id, { expectedVersion: 1, decision: "ACKNOWLEDGE", note: "" });
@@ -239,10 +239,9 @@ describe.skipIf(!enabled).sequential("research contributions from real PostgreSQ
   it("preserves unverified declarations and validates milestone and external evidence scope", async () => {
     const f = await fixture(), other = await fixture();
     const saved = await work.save(f.projectId, f.member, { ...claim(f), evidence: "", externalEvidence: [] });
-    expect(saved.status).toBe("DRAFT"); await work.submit(f.projectId, f.member, saved.id, 1);
-    await work.review(f.projectId, f.member, saved.id, { expectedVersion: 1, decision: "ACKNOWLEDGE", note: "My own reported work" });
-    await expect(work.review(f.projectId, f.peer, saved.id, { expectedVersion: 1, decision: "ACCEPT", note: "Missing evidence" })).rejects.toMatchObject({ statusCode: 409 });
-    expect((await work.detail(f.projectId, f.member, saved.id)).confirmation).toBeNull();
+    expect(saved.status).toBe("DRAFT");
+    await expect(work.submit(f.projectId, f.member, saved.id, 1)).rejects.toMatchObject({ statusCode: 400 });
+    expect(await work.detail(f.projectId, f.member, saved.id)).toMatchObject({ status: "DRAFT", confirmation: null });
     const milestone = await db.projectMilestone.create({ data: { projectId: other.projectId, title: "Other project's phase", createdById: other.owner } });
     await expect(work.save(f.projectId, f.member, { ...claim(f), milestoneId: milestone.id })).rejects.toMatchObject({ statusCode: 400 });
     expect(createWorkContributionSchema.safeParse({ ...claim(f), externalEvidence: [{ kind: "LINK", label: "Unsafe link", url: "javascript:alert(1)" }] }).success).toBe(false);

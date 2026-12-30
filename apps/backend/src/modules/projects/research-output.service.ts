@@ -579,9 +579,13 @@ export const researchOutputService = {
   },
   async updateMetadata(projectId: string, actorId: string, outputId: string, raw: unknown) {
     const { expectedUpdatedAt, ...input } = updateResearchOutputSchema.parse(raw);
-    return withWorkspace(projectId, actorId, { write: true, owner: true }, async ({ tx, project, actorId }) => {
+    return withWorkspace(projectId, actorId, { write: true, allowCompleted: true }, async ({ tx, project, actorId, role }) => {
       const current = (await readOutputs(tx, project.id, outputId))[0];
       if (!current) throw AppError.notFound("Research output not found");
+      if (role !== "OWNER" && current.addedBy.id !== actorId) {
+        throw AppError.forbidden("Only the project owner or the member who added this output can edit or delete it.");
+      }
+      if (input.archived === true && current.archived) return current;
       if (expectedUpdatedAt && expectedUpdatedAt !== current.updatedAt) throw AppError.conflict("This output has changed. Reload and try again.");
       const linkedRefs = await validateOutputLinks(tx, project.id, input.linkedRefs ?? {}, input.contributorIds, outputId);
       if (input.accessLevel === "EXTERNAL_PUBLIC" && current.versions.some(version => version.file || version.internalRef)) {

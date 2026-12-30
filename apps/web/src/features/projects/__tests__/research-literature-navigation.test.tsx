@@ -9,6 +9,7 @@ import { buildLiteratureViewParams, resolvePrimaryLiteratureTab } from "../utils
 
 const navMocks = vi.hoisted(() => ({
   confirm: vi.fn(),
+  board: vi.fn(),
   matrix: vi.fn(),
   limitations: vi.fn(),
   evidenceWorkspace: vi.fn(),
@@ -17,14 +18,15 @@ const navMocks = vi.hoisted(() => ({
   questions: vi.fn(),
 }));
 
-vi.mock("@/i18n", async () => {
-  const { vietnameseWorkspaceI18n } = await import("./workspace-ui-locale");
-  return { useI18n: vietnameseWorkspaceI18n };
-});
+vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "vi", t: (key: string) => key }) }));
 vi.mock("@/services/confirmation", () => ({ confirmUnsavedChanges: navMocks.confirm }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (s: { user: { id: string } }) => unknown) => select({ user: { id: "actor" } }) }));
 
-vi.mock("../components/my-work-view", () => ({ MyWorkView: () => <div>MY_WORK_VIEW</div> }));
+vi.mock("../components/my-work-view", () => ({
+  MyWorkView: ({ onOpenAnalysis }: { onOpenAnalysis: (id: string) => void }) => (
+    <div>MY_WORK_VIEW<button onClick={() => onOpenAnalysis("chosen")}>Open selected paper</button></div>
+  ),
+}));
 vi.mock("../components/screening-queue-view", () => ({ ScreeningQueueView: () => <div>SCREENING_QUEUE_VIEW</div> }));
 vi.mock("../components/my-proposals-view", () => ({ MyProposalsView: () => <div>MY_PROPOSALS_VIEW</div> }));
 vi.mock("../components/collaborative-library", () => ({ CollaborativeLibrary: () => <div>COLLABORATIVE_LIBRARY_VIEW</div> }));
@@ -33,6 +35,8 @@ vi.mock("../components/research-evidence", () => ({ ResearchEvidence: () => <div
 vi.mock("../components/reading-paper-modal", () => ({
   ReadingPaperModal: ({ paperId }: { paperId: string }) => <div>READING_MODAL:{paperId}</div>,
 }));
+
+vi.mock("../api/screening.api", () => ({ screeningApi: { board: navMocks.board } }));
 
 vi.mock("../api/project-research.api", () => ({
   researchApi: {
@@ -62,7 +66,7 @@ async function renderPath(path: string, children: ReactNode = <div>ORGANIZE_FALL
   await act(async () => {
     root.render(
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <MemoryRouter key={path} initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
           <ResearchLiterature projectId="proj-1" readOnly={readOnly}>
             {children}
           </ResearchLiterature>
@@ -98,6 +102,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   sessionStorage.clear();
   navMocks.confirm.mockResolvedValue(true);
+  navMocks.board.mockResolvedValue({ items: [], total: 0, hasNext: false });
   navMocks.matrix.mockResolvedValue({ canEdit: true, criteria: [], rows: [], total: 0, truncated: false, questions: [], themes: [] });
   navMocks.limitations.mockResolvedValue({ canEdit: true, ungrouped: [], items: [] });
   navMocks.evidenceWorkspace.mockResolvedValue({ items: [], questions: [], total: 0 });
@@ -156,6 +161,7 @@ it("renders exactly 4 primary tabs and preserves existing views", async () => {
   expect(selectedTabLabels(".papers-primary-tabs")).toEqual(["Việc của tôi"]);
   expect(container.textContent).toContain("MY_WORK_VIEW");
   expect(container.querySelector('a[href*="guidanceCompose=1"]')).toBeNull();
+  expect(container.textContent).not.toContain("mentorGuidance.shareHint");
 
   await clickTab(".papers-primary-tabs button", "Hàng đợi đánh giá");
   expect(selectedTabLabels(".papers-primary-tabs")).toEqual(["Hàng đợi đánh giá"]);
@@ -168,16 +174,7 @@ it("renders exactly 4 primary tabs and preserves existing views", async () => {
   expect(selectedTabLabels(".papers-subnav-bar")).toEqual(["Tôi đã đề xuất"]);
   expect(container.textContent).toContain("MY_PROPOSALS_VIEW");
   expect(container.querySelector('[data-testid="loc"]')?.textContent).toContain("view=my-proposals");
-
-  const workflow = container.querySelector<HTMLButtonElement>(".papers-queue-workflow-btn");
-  expect(workflow?.getAttribute("aria-pressed")).toBe("false");
-  expect(container.querySelectorAll(".papers-subnav-tabs [role=tab]")).toHaveLength(2);
-  await clickTab(".papers-queue-workflow-btn", "Quy trình sàng lọc");
-  expect(selectedTabLabels(".papers-primary-tabs")).toEqual(["Hàng đợi đánh giá"]);
-  expect(workflow?.getAttribute("aria-pressed")).toBe("true");
-  expect(container.querySelector('[role="region"][aria-labelledby="literature-queue-workflow"]')?.textContent)
-    .toContain("SCREENING_WORKSPACE_VIEW");
-  expect(container.querySelector("#literature-queue-tab-queue")?.getAttribute("tabindex")).toBe("0");
+  expect(container.querySelector(".papers-queue-workflow-btn")).toBeNull();
 
   await clickTab(".papers-primary-tabs button", "Thư viện");
   expect(selectedTabLabels(".papers-primary-tabs")).toEqual(["Thư viện"]);
@@ -185,26 +182,23 @@ it("renders exactly 4 primary tabs and preserves existing views", async () => {
 
   await clickTab(".papers-primary-tabs button", "Phân tích tài liệu");
   expect(selectedTabLabels(".papers-primary-tabs")).toEqual(["Phân tích tài liệu"]);
+  expect(container.querySelector('a[href*="guidanceCompose=1"]')).toBeNull();
   expect(container.querySelector('[data-testid="loc"]')?.textContent).toContain("view=clusters");
   expect(container.querySelector(".papers-subnav-bar")).toBeNull();
-  expect(container.textContent).toContain("Chủ đề và so sánh");
+  expect(container.querySelector("#literature-clusters-heading")).not.toBeNull();
   expect(container.textContent).not.toContain("Tổng hợp bằng chứng");
 });
 
-it("keeps screening accessible without the mentor composer in read-only mode", async () => {
-  await renderPath("/projects/proj-1?tab=papers&view=queue", null, true);
-  expect(container.querySelector('a[href*="guidanceCompose=1"]')).toBeNull();
-  expect(container.querySelector(".papers-queue-workflow-btn")).not.toBeNull();
-});
-
-it("opens the standalone screening workflow from an existing deep link", async () => {
-  await renderPath("/projects/proj-1?tab=papers&view=screening");
-  expect(container.querySelector(".papers-queue-workflow-btn")?.getAttribute("aria-pressed")).toBe("true");
+it("keeps the screening route available to read-only users without the mentor composer", async () => {
+  await renderPath("/projects/proj-1?tab=papers&view=screening", null, true);
   expect(container.textContent).toContain("SCREENING_WORKSPACE_VIEW");
+  expect(container.querySelector('a[href*="guidanceCompose=1"]')).toBeNull();
 });
 
 it.each([
   ["?tab=papers&view=my-proposals", "Hàng đợi đánh giá", "Tôi đã đề xuất", "MY_PROPOSALS_VIEW"],
+  ["?tab=papers&view=screening", "Hàng đợi đánh giá", null, "SCREENING_WORKSPACE_VIEW"],
+  ["?tab=papers&view=evidence", "Việc của tôi", null, "RESEARCH_EVIDENCE_VIEW"],
 ])("resolves direct deep link %s accurately on initial load", async (search, expectedPrimary, expectedSecondary, expectedContent) => {
   await renderPath(`/projects/proj-1${search}`);
   if (expectedPrimary) {
@@ -215,12 +209,6 @@ it.each([
     expect(secondary).toEqual([expectedSecondary]);
   }
   expect(container.textContent).toContain(expectedContent);
-});
-
-it("routes old Literature evidence links to Research Gaps → Evidence and keeps the focus", async () => {
-  await renderPath("/projects/proj-1?tab=papers&view=evidence&paper=paper-7&from=library");
-  expect(container.querySelector('[data-testid="loc"]')?.textContent).toBe("?tab=gaps&paper=paper-7&from=library&research=evidence");
-  expect(container.textContent).not.toContain("RESEARCH_EVIDENCE_VIEW");
 });
 
 it.each(["matrix", "limitations"])("routes old %s links to the research workspace without fetching a duplicate view", async (view) => {
@@ -364,4 +352,27 @@ it("renders each multi-topic paper once in its primary cluster so comparing does
     (btn) => btn.textContent?.trim() === "Đang so sánh"
   );
   expect(activeCompareButtons).toHaveLength(1);
+});
+
+it("redirects the former analysis list to accepted papers and opens the focused reader directly", async () => {
+  await renderPath("/projects/proj-1?tab=papers&view=paper-analysis");
+  const location = container.querySelector('[data-testid="loc"]');
+  expect(location?.textContent).toBe("?tab=papers&view=my-work&workTab=ACCEPTED");
+  expect(container.textContent).toContain("MY_WORK_VIEW");
+  expect(navMocks.evidenceWorkspace).not.toHaveBeenCalled();
+
+  await clickTab("button", "Open selected paper");
+  const params = new URLSearchParams(location?.textContent ?? "");
+  expect(Object.fromEntries(params)).toEqual({
+    tab: "papers", view: "paper-analysis", extract: "chosen", paper: "chosen", from: "paper-analysis",
+  });
+  expect(container.textContent).toContain("RESEARCH_EVIDENCE_VIEW");
+});
+
+it("redirects an older paper analysis URL to the canonical evidence reader", async () => {
+  await renderPath("/projects/proj-1?tab=papers&view=paper-analysis&paper=chosen&compare=stale", null, true);
+  const params = new URLSearchParams(container.querySelector('[data-testid="loc"]')?.textContent ?? "");
+  expect(Object.fromEntries(params)).toEqual({
+    tab: "papers", view: "paper-analysis", extract: "chosen", paper: "chosen", from: "paper-analysis",
+  });
 });

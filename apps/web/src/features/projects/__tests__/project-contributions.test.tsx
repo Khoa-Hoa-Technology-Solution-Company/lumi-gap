@@ -17,6 +17,7 @@ import { contributionDate } from "../utils/contribution-date";
 import type { AllocationRevisionView, WorkContribution } from "@trend/shared-types";
 
 const mocks = vi.hoisted(() => ({
+  people: vi.fn(),
   activity: vi.fn(),
   research: vi.fn(),
   decide: vi.fn(),
@@ -133,6 +134,23 @@ describe("contribution UI governance", () => {
     expect(container.textContent).not.toContain("Export agreed allocation");
   });
 
+  it.each([false, true])("checks whether a draft without evidence can be self-recorded (%s)", async canSelfRecord => {
+    mocks.people.mockResolvedValue({ items: [], canSelfRecord });
+    const item: WorkContribution = {
+      id: "draft", projectId: "p", category: "CONCEPTUALIZATION_METHODOLOGY", version: 1,
+      title: "Protocol", description: "Designed the research protocol", source: "MANUAL", status: "DRAFT",
+      createdBy: { id: "me", name: "Creator" }, participants: [{ userId: "me", name: "Creator", roles: ["METHODOLOGY"] }],
+      evidence: "", evidenceRefs: [], evidenceRefDetails: [], reviews: [], history: [],
+      workDate: "2026-10-14T00:00:00Z", createdAt: "2026-10-14T00:00:00Z", updatedAt: "2026-10-14T00:00:00Z",
+      viewerId: "me", readOnly: false, canManage: true, reviewActions: [],
+    };
+    await render(<WorkDetail projectId="p" item={item} currentUserId="me" readOnly={false} />);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    const button = [...container.querySelectorAll("button")].find(b => b.textContent === "Submit for acknowledgement");
+    expect(button?.disabled).toBe(!canSelfRecord);
+    expect(container.textContent?.includes("Edit the draft to add evidence")).toBe(!canSelfRecord);
+  });
+
   it("offers a historical collaborator the authorized challenge action without independent acceptance and handles unavailable source artifacts", async () => {
     const item: WorkContribution = {
       id: "c",
@@ -164,8 +182,8 @@ describe("contribution UI governance", () => {
     expect(container.textContent).not.toContain("contributionFlow.ackIndependent");
     expect(container.textContent).not.toContain("contributionFlow.ackMine");
     const otherMenuBtn = [...container.querySelectorAll("button")].find(b => b.textContent?.includes("contributionFlow.otherFeedback"))!;
-    await act(async () => otherMenuBtn.click());
-    const challengeOption = [...container.querySelectorAll('[role="menuitem"]')].find(b => b.textContent === "contributionFlow.disagree") as HTMLButtonElement;
+    await act(async () => otherMenuBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    const challengeOption = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(b => b.textContent === "contributionFlow.disagree")!;
     await act(async () => challengeOption.click());
     const feedback = container.querySelector("textarea")!;
     await act(async () => {
@@ -446,8 +464,8 @@ describe("contribution UI governance", () => {
     expect(acceptBtn.disabled).toBe(true);
     expect(container.textContent).toContain("contributionFlow.evidenceRequiredBeforeAccept");
     const otherBtn = [...container.querySelectorAll("button")].find(b => b.textContent?.includes("contributionFlow.otherFeedback")) as HTMLButtonElement;
-    await act(async () => otherBtn.click());
-    const requestChanges = [...container.querySelectorAll('[role="menuitem"]')].find(b => b.textContent === "Request changes") as HTMLButtonElement;
+    await act(async () => otherBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    const requestChanges = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(b => b.textContent === "Request changes")!;
     await act(async () => requestChanges.click());
     expect(container.textContent).toContain("contributionFlow.noteRequiredHint");
 

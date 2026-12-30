@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
@@ -29,6 +29,7 @@ import { useI18n } from "@/i18n";
 import { projectChatApi } from "../api/project-chat.api";
 import { isNonRetryableSseError, nextSseReconnectDelay } from "../utils/sse-stream";
 import { useChatScroll } from "../hooks/use-chat-scroll";
+import { indexChatCitations, renderInlineCitations } from "./project-chat-citations";
 import { ChatScrollToBottomButton, ProjectChatComposer } from "./project-chat-primitives";
 import {
   ProjectChatCitationPreviewDialog,
@@ -58,65 +59,6 @@ function safeHref(href?: string): string | undefined {
     return undefined;
   }
   return undefined;
-}
-
-/** Replaces inline `[1]` or `[1, 3]` tokens in prose text with interactive buttons mapped to real citations. */
-function renderInlineCitations(
-  children: ReactNode,
-  citationByNumber: Map<number, ProjectChatCitation>,
-  onSelectCitation: (citation: ProjectChatCitation) => void,
-): ReactNode {
-  if (citationByNumber.size === 0) return children;
-
-  const transformNode = (node: ReactNode, keyPrefix: string): ReactNode => {
-    if (typeof node === "string") {
-      if (!/\[\d+/.test(node)) return node;
-      const parts: ReactNode[] = [];
-      let lastIndex = 0;
-      const regex = /\[(\d+(?:\s*,\s*\d+)*)\]/g;
-      let match: RegExpExecArray | null;
-      while ((match = regex.exec(node)) !== null) {
-        if (match.index > lastIndex) {
-          parts.push(node.slice(lastIndex, match.index));
-        }
-        const nums = match[1]!.split(",").map((n) => Number(n.trim())).filter(Number.isInteger);
-        const mapped = nums.filter((n) => citationByNumber.has(n));
-        if (mapped.length === 0) {
-          parts.push(match[0]);
-        } else {
-          parts.push(
-            <Fragment key={`${keyPrefix}-${match.index}`}>
-              {nums.map((num, idx) => {
-                const target = citationByNumber.get(num);
-                if (!target) return <span key={idx}>[{num}]</span>;
-                return (
-                  <button
-                    key={`${num}-${idx}`}
-                    type="button"
-                    className="project-ai-cite-btn"
-                    title={target.title}
-                    aria-label={`[${num}] ${target.title}`}
-                    onClick={() => onSelectCitation(target)}
-                  >
-                    [{num}]
-                  </button>
-                );
-              })}
-            </Fragment>,
-          );
-        }
-        lastIndex = match.index + match[0].length;
-      }
-      if (lastIndex < node.length) parts.push(node.slice(lastIndex));
-      return parts.length === 1 ? parts[0] : parts;
-    }
-    if (Array.isArray(node)) {
-      return node.map((child, idx) => <Fragment key={`${keyPrefix}-${idx}`}>{transformNode(child, `${keyPrefix}-${idx}`)}</Fragment>);
-    }
-    return node;
-  };
-
-  return transformNode(children, "cite");
 }
 
 function retrievalSummaryText(
@@ -180,12 +122,7 @@ const AiMessageItem = memo(function AiMessageItem({
   }
 
   const citations = item.citations ?? [];
-  const citationByNumber = new Map<number, ProjectChatCitation>();
-  for (const cite of citations) {
-    if (typeof cite.citationNumber === "number") {
-      citationByNumber.set(cite.citationNumber, cite);
-    }
-  }
+  const citationByNumber = indexChatCitations(citations);
   const hasLegacyUnmappedCitations = citations.length > 0 && citationByNumber.size === 0;
   const fallbackLegacyIds = citations.length === 0 ? item.citedPaperIds : [];
   const summaryLine = retrievalSummaryText(item, t);

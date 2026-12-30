@@ -205,6 +205,7 @@ projectRouter.use("/:id/mentorship-applications", mentorshipApplicationsRouter);
 projectRouter.post("/", projectWriteLimiter, validate(createProjectSchema, "body"), projectController.createProject);
 projectRouter.get("/", validate(projectDirectoryQuerySchema, "query"), projectController.getProjectsByUser);
 projectRouter.get("/invitations/mine", validate(projectDirectoryQuerySchema, "query"), projectController.listMyInvitations);
+projectRouter.get("/invitations/mine/:projectId/status", validate(z.object({ projectId: databaseIdSchema }).strict(), "params"), projectController.getMyInvitationStatus);
 projectRouter.post("/invitation-tokens/:token/accept", validate(invitationTokenParamsSchema, "params"), projectController.acceptInvitationByToken);
 projectRouter.post("/invitation-tokens/:token/decline", validate(invitationTokenParamsSchema, "params"), projectController.declineInvitationByToken);
 projectRouter.put("/:id", validate(paramIdSchema, "params"), validate(updateProjectSchema, "body"), projectController.updateProject);
@@ -347,6 +348,12 @@ projectRouter.patch("/:id/publication-attempts/:attemptId", projectWriteLimiter,
   res.json({
     success: true,
     data: await researchPublicationOutcomeService.updateAttempt(String(req.params.id), req.user!.sub, String(req.params.attemptId), req.body),
+  });
+});
+projectRouter.delete("/:id/publication-attempts/:attemptId", projectWriteLimiter, validate(attemptParams, "params"), async (req, res) => {
+  res.json({
+    success: true,
+    data: await researchPublicationOutcomeService.deleteAttempt(String(req.params.id), req.user!.sub, String(req.params.attemptId)),
   });
 });
 projectRouter.post("/:id/publication-outcomes/lookup-doi", projectWriteLimiter, validate(paramIdSchema, "params"), validate(lookupDoiSchema), async (req, res) => {

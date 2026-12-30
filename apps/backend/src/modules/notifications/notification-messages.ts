@@ -374,6 +374,30 @@ const CATALOG = {
     title: { en: "Contribution records update", vi: "Cập nhật ghi nhận đóng góp" },
     message: { en: "Something in Contribution records needs your review or confirmation.", vi: "Có nội dung cần xem hoặc xác nhận trong mục Ghi nhận đóng góp." },
   },
+  "projects.contribution_allocation_update": {
+    title: { en: "Contribution allocation update", vi: "Cập nhật phân bổ đóng góp" },
+    message: { en: "Something in Contribution records needs your review or confirmation.", vi: "Có nội dung cần xem hoặc xác nhận trong mục Ghi nhận đóng góp." },
+  },
+  "projects.contribution_insufficient_info": {
+    title: { en: "Contribution needs more information", vi: "Đóng góp cần bổ sung thông tin" },
+    message: { en: "{actor} marked \"{subject}\" as insufficient information. Add supporting evidence or clarification.", vi: "{actor} báo \"Không đủ thông tin\" cho {subject}. Hãy bổ sung minh chứng hoặc giải thích." },
+  },
+  "projects.contribution_needs_changes": {
+    title: { en: "Changes requested on contribution record", vi: "Yêu cầu chỉnh sửa bản khai đóng góp" },
+    message: { en: "{actor} requested changes to {subject}.", vi: "{actor} yêu cầu chỉnh sửa {subject}." },
+  },
+  "projects.contribution_disputed": {
+    title: { en: "Contribution record disputed", vi: "Có ý kiến không đồng ý về đóng góp" },
+    message: { en: "{actor} submitted a disagreement on {subject}.", vi: "{actor} đã gửi phản đối cho {subject}." },
+  },
+  "projects.contribution_accepted": {
+    title: { en: "Contribution confirmed", vi: "Đã xác nhận đóng góp" },
+    message: { en: "{actor} confirmed {subject}.", vi: "{actor} đã xác nhận {subject}." },
+  },
+  "projects.contribution_submitted": {
+    title: { en: "Contribution awaiting confirmation", vi: "Có bản khai đóng góp chờ xác nhận" },
+    message: { en: "{actor} submitted {subject} for your review and confirmation.", vi: "{actor} đã gửi {subject} chờ bạn xem và xác nhận." },
+  },
   "mentor.guidance_updated": {
     title: { en: "Research guidance update", vi: "Cập nhật hướng dẫn nghiên cứu" },
     message: { en: "A conversation or its resolution has been updated. Open the topic to view it.", vi: "Có trao đổi hoặc kết quả xử lý mới. Mở chủ đề để xem." },
@@ -646,6 +670,20 @@ const CATALOG = {
   "screening.discussion_extended": { title: { en: "The discussion deadline was extended by {hours} hours", vi: "Thời hạn thảo luận được gia hạn thêm {hours} giờ" }, message: SCREENING_OPEN },
   "screening.round_closed": { title: { en: "The review was closed without consensus", vi: "Quy trình đánh giá đã đóng do không đạt đồng thuận" }, message: SCREENING_OPEN },
   "screening.round_reopened": { title: { en: "A new review round for the paper is waiting", vi: "Có vòng đánh giá lại bài báo cần thực hiện" }, message: SCREENING_OPEN },
+  "screening.auto_upgraded_team": {
+    title: { en: "Screening upgraded to two independent reviewers", vi: "Quy trình sàng lọc tự động nâng lên 2 người đánh giá độc lập" },
+    message: {
+      en: "Your team now has {count} eligible reviewers. Screening automatically upgraded to two independent reviewers for new rounds.",
+      vi: "Nhóm hiện có {count} thành viên đủ điều kiện sàng lọc. Hệ thống đã tự chuyển quy trình sàng lọc sang chế độ 2 người đánh giá độc lập cho các vòng mới.",
+    },
+  },
+  "screening.auto_upgraded_team_with_rounds": {
+    title: { en: "Screening upgraded to two independent reviewers", vi: "Quy trình sàng lọc tự động nâng lên 2 người đánh giá độc lập" },
+    message: {
+      en: "Your team now has {count} eligible reviewers. Screening upgraded to two independent reviewers and updated {updated} unclaimed papers.",
+      vi: "Nhóm hiện có {count} thành viên đủ điều kiện sàng lọc. Hệ thống đã tự chuyển sang chế độ 2 người đánh giá độc lập và cập nhật {updated} bài chưa có người nhận.",
+    },
+  },
 
   // Reviews
   "reviews.request_closed": {

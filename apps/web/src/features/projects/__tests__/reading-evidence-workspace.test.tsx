@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ProjectEvidence, ProjectPaperNote, ResearchSynthesisPaper } from "@trend/shared-types";
+import type { ProjectEvidence, ResearchSynthesisPaper } from "@trend/shared-types";
 import { ResearchEvidence } from "../components/research-evidence";
 
 const mocks = vi.hoisted(() => ({
@@ -17,12 +17,24 @@ const mocks = vi.hoisted(() => ({
   suggestions: vi.fn(),
   paperAnalysis: vi.fn(),
   matrixCriteria: vi.fn(),
+  updatePaper: vi.fn(),
   paperNotes: vi.fn(),
-  updatePaperNote: vi.fn(),
+  createPaperNote: vi.fn(),
+  chatListHistory: vi.fn(),
+  chatSendMessage: vi.fn(),
+  chatClearPaperHistory: vi.fn(),
   confirm: vi.fn(),
 }));
 
 vi.mock("../api/project-research.api", () => ({ researchApi: mocks }));
+vi.mock("../api/project-chat.api", () => ({
+  projectChatApi: {
+    listHistory: (...args: unknown[]) => mocks.chatListHistory(...args),
+    sendMessage: (...args: unknown[]) => mocks.chatSendMessage(...args),
+    clearPaperHistory: (...args: unknown[]) => mocks.chatClearPaperHistory(...args),
+  },
+}));
+vi.mock("../api/projects.api", () => ({ projectsApi: { updatePaper: mocks.updatePaper } }));
 vi.mock("@/services/confirmation", () => ({ confirmUnsavedChanges: mocks.confirm }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (value: { user: { id: string } }) => unknown) => select({ user: { id: "actor" } }) }));
 vi.mock("@/i18n", async () => {
@@ -127,7 +139,10 @@ beforeEach(() => {
   mocks.suggestions.mockResolvedValue([]);
   mocks.createEvidence.mockResolvedValue({});
   mocks.editEvidence.mockResolvedValue({});
-  mocks.paperNotes.mockResolvedValue({ items: [], legacyNote: null });
+  mocks.updatePaper.mockResolvedValue({});
+  mocks.paperNotes.mockResolvedValue({ items: [], legacyNote: paper.notes });
+  mocks.chatListHistory.mockResolvedValue([]);
+  mocks.chatClearPaperHistory.mockResolvedValue({ deletedCount: 0 });
   mocks.confirm.mockResolvedValue(true);
 
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
@@ -222,48 +237,41 @@ describe("Reading-first Evidence & Notes Workspace", () => {
     );
   });
 
-  it("updates a team reading note without modifying legacy notes or creating evidence", async () => {
-    const note: ProjectPaperNote = {
-      id: "note-1", projectId: "proj-1", paperId: "paper-1", authorId: "actor", authorName: "Nguyen Van A",
-      content: "Check the current dataset.", quote: "", locator: "",
-      createdAt: "2026-12-06T00:00:00Z", updatedAt: "2026-12-06T00:00:00Z", canEdit: true, canDelete: true,
-    };
-    const updatedContent = "Có thể áp dụng cách chia 5-fold cho thực nghiệm của nhóm.";
-    mocks.paperNotes.mockResolvedValue({ items: [note], legacyNote: paper.notes });
-    mocks.updatePaperNote.mockImplementation(async () => {
-      const updated = { ...note, content: updatedContent, updatedAt: "2026-12-07T00:00:00Z" };
-      mocks.paperNotes.mockResolvedValue({ items: [updated], legacyNote: paper.notes });
-      return updated;
-    });
+  it("preserves earlier reading notes and posts a new team note without writing evidence", async () => {
     await renderAt("/projects/proj-1?tab=papers&view=evidence&extract=paper-1&from=my-work");
+
     const notesTab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(b => b.textContent?.includes("Ghi chú nhóm"))!;
     await act(async () => notesTab.click());
     await settle();
 
-    const feed = container.querySelector('[data-testid="saved-team-notes"]')!;
-    expect(feed.textContent).toContain("Initial team thought about dataset split.");
-    expect(feed.textContent).toContain(note.content);
-    expect(container.textContent).toContain("Ghi chú tự do của nhóm — không phải minh chứng đã kiểm chứng.");
-    expect(feed.querySelector("textarea")).toBeNull();
-
-    const card = feed.querySelector(".evidence-note-card:not(.is-legacy)")!;
-    const editNoteBtn = [...card.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.trim() === "Sửa")!;
-    await act(async () => editNoteBtn.click());
-    const editor = card.querySelector<HTMLTextAreaElement>("textarea")!;
-    expect(editor.value).toBe(note.content);
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(editor, updatedContent);
-      editor.dispatchEvent(new Event("input", { bubbles: true }));
+    // Old project notes stay visible alongside the per-person notes feed.
+    expect(container.querySelector('[data-testid="saved-team-notes"]')).not.toBeNull();
+    expect(container.textContent).toContain("Initial team thought about dataset split.");
+    expect(container.textContent).toContain("không phải minh chứng đã kiểm chứng");
+    const content = "Có thể áp dụng cách chia 5-fold cho thực nghiệm của nhóm.";
+    const composer = container.querySelector<HTMLTextAreaElement>(".evidence-notes-panel textarea")!;
+    mocks.createPaperNote.mockImplementation(async () => {
+      mocks.paperNotes.mockResolvedValue({ legacyNote: paper.notes, items: [{
+        id: "note-1", authorName: "Nguyen Van A", content,
+        createdAt: paper.paperUpdatedAt, updatedAt: paper.paperUpdatedAt, canEdit: true, canDelete: true,
+      }] });
     });
-    const saveNoteBtn = [...card.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.trim() === "Lưu")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(composer, content);
+      composer.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const saveNoteBtn = container.querySelector<HTMLButtonElement>(".evidence-note-composer button[type=submit]")!;
     await act(async () => saveNoteBtn.click());
     await settle();
 
-    expect(mocks.updatePaperNote).toHaveBeenCalledWith("proj-1", "paper-1", note.id, { content: updatedContent });
+    expect(mocks.createPaperNote).toHaveBeenCalledWith("proj-1", "paper-1", { content });
+    expect(mocks.updatePaper).not.toHaveBeenCalled();
     expect(mocks.createEvidence).not.toHaveBeenCalled();
-    expect(feed.querySelector("textarea")).toBeNull();
-    expect(feed.textContent).toContain(updatedContent);
-    expect(feed.textContent).toContain("Initial team thought about dataset split.");
+
+    expect(composer.value).toBe("");
+    expect(container.querySelector('[data-testid="saved-team-notes"]')?.textContent).toContain(
+      "Có thể áp dụng cách chia 5-fold cho thực nghiệm của nhóm.",
+    );
   });
 
   it("preserves legacy multi-field extractions when editing and enforces read-only view cleanly", async () => {
@@ -274,9 +282,7 @@ describe("Reading-first Evidence & Notes Workspace", () => {
 
     // 2. Writable mode: clicking Edit on legacy multi-field item opens Structured mode with all fields retained
     await renderAt("/projects/proj-1?tab=papers&view=evidence&extract=paper-1&from=my-work", false);
-    const editBtn = [...container.querySelectorAll<HTMLButtonElement>(".evidence-saved-card-actions button")].find(b => b.textContent?.trim() === "Sửa")!;
-    const workPane = container.querySelector<HTMLElement>(".evidence-work-stack")!;
-    workPane.scrollTo = vi.fn();
+    const editBtn = [...container.querySelectorAll<HTMLButtonElement>(".evidence-saved-card button")].find(b => b.textContent?.trim() === "Sửa")!;
     await act(async () => editBtn.click());
     await settle();
 
@@ -297,5 +303,73 @@ describe("Reading-first Evidence & Notes Workspace", () => {
         criteriaValues: { "crit-1": "BERT-base" },
       }),
     );
+  });
+
+  it("loads persisted per-paper private AI history, saves new turns across re-entry, and allows clearing the conversation", async () => {
+    const savedHistory = [
+      {
+        id: "msg-u-1",
+        projectId: "proj-1",
+        userId: "actor",
+        paperId: "paper-1",
+        scope: "private" as const,
+        role: "user" as const,
+        content: "Giải thích phương pháp nghiên cứu của bài báo này.",
+        selectedPassage: { quote: "dual-encoder retrieval method", locator: "Abstract", sourceScope: "ABSTRACT" as const },
+        citedPaperIds: [],
+        createdAt: "2026-12-29T10:00:00Z",
+      },
+      {
+        id: "msg-a-1",
+        projectId: "proj-1",
+        userId: "actor",
+        paperId: "paper-1",
+        scope: "private" as const,
+        role: "assistant" as const,
+        content: "Bài báo kết hợp dual-encoder với BM25 reranking trên 500 câu hỏi lâm sàng.",
+        citedPaperIds: ["paper-1"],
+        citations: [{
+          citationNumber: 1,
+          paperId: "paper-1",
+          title: paper.title,
+          authors: paper.authors,
+          publicationYear: 2025,
+          journalName: "JAMIA",
+          doi: paper.doi,
+          sourceKind: "ABSTRACT" as const,
+          excerpt: paper.abstractText,
+          pageNumber: null,
+          chunkId: null,
+          screeningStatus: "INCLUDED" as const,
+          available: true,
+        }],
+        createdAt: "2026-12-29T10:00:01Z",
+      },
+    ];
+    mocks.chatListHistory.mockResolvedValue(savedHistory);
+    mocks.chatClearPaperHistory.mockResolvedValue({ deletedCount: 2 });
+
+    await renderAt("/projects/proj-1?tab=papers&view=evidence&extract=paper-1&from=my-work");
+    expect(mocks.chatListHistory).not.toHaveBeenCalled();
+
+    const aiTab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(b => b.textContent?.includes("Trợ lý AI"))!;
+    await act(async () => aiTab.click());
+    await settle();
+
+    expect(mocks.chatListHistory).toHaveBeenCalledWith("proj-1", 100, "private", undefined, "paper-1");
+    expect(container.textContent).toContain("Bài báo kết hợp dual-encoder với BM25 reranking");
+    expect(container.textContent).toContain("Đoạn đính kèm (Abstract)");
+    expect(container.textContent).toContain("Lịch sử riêng của bạn cho bài báo này");
+
+    const clearTrigger = [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("Xóa hội thoại"))!;
+    await act(async () => clearTrigger.click());
+    await settle();
+
+    const confirmClear = [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.trim() === "Xóa")!;
+    await act(async () => confirmClear.click());
+    await settle();
+
+    expect(mocks.chatClearPaperHistory).toHaveBeenCalledWith("proj-1", "paper-1");
+    expect(container.textContent).toContain("Bạn muốn tìm hiểu điều gì?");
   });
 });
