@@ -171,3 +171,33 @@ it("keeps the current paper when the researcher declines to discard a pending as
   expect(mocks.confirm).toHaveBeenCalledOnce();
   expect(container.querySelector('[aria-label="Chuyển bài báo"]')?.textContent).toContain("1 / 2 bài");
 });
+
+it("displays RQ tags on library cards and filters the server board by RQ or unlinked papers", async () => {
+  const rq1 = { id: "11111111-1111-4111-8111-111111111111", text: "Do LLM hints improve transfer?" };
+  const rq2 = { id: "22222222-2222-4222-8222-222222222222", text: "How do hints affect speed?" };
+  mocks.board.mockResolvedValue({
+    ...board,
+    settings: { ...settings, questionOptions: [rq1, rq2] },
+    items: [
+      { ...board.items[0]!, linkedResearchQuestions: [rq1] },
+      { ...board.items[1]!, linkedResearchQuestions: [] },
+    ],
+  });
+  await render(<CollaborativeLibrary projectId="p" readOnly={false} />);
+  const rqChip = container.querySelector<HTMLButtonElement>(".library-rq-chip");
+  expect(rqChip?.textContent).toBe("RQ1");
+  expect(rqChip?.getAttribute("title")).toBe(`RQ1: ${rq1.text}`);
+  await act(async () => { rqChip!.click(); });
+  await settle();
+  await vi.waitFor(async () => {
+    await settle();
+    expect(mocks.board.mock.calls.some(call => call[1].questionId === rq1.id)).toBe(true);
+  });
+  const rqSelect = container.querySelector<HTMLSelectElement>('[aria-label="Lọc theo câu hỏi nghiên cứu"]')!;
+  await act(async () => { rqSelect.value = "NONE"; rqSelect.dispatchEvent(new Event("change", { bubbles: true })); });
+  await settle();
+  await vi.waitFor(async () => {
+    await settle();
+    expect(mocks.board.mock.calls.some(call => call[1].questionId === "NONE")).toBe(true);
+  });
+});

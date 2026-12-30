@@ -166,7 +166,7 @@ export function ResearchLiterature({
 
   return (
     <div className="research-workflow" data-no-i18n>
-      {/* Keep navigation out of the focused evidence reader. */}
+      {/* Unified 4-Tab Primary Navigation (hidden in focused single-paper reading/extraction shell) */}
       {!isFocusedEvidenceReader && (
       <div className="papers-workspace-nav-bar">
         <nav

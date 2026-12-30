@@ -7,6 +7,7 @@ import { evidenceCaptureKind, evidenceScope, evidenceStatus, extractionQuestions
 import { evaluatePaperFullTextStatus } from "./screening-fulltext.js";
 import { summarizeEvidenceProgress } from "./evidence-progress.js";
 import { AUTO_EXTRACT_EVENT, autoExtractionStatus, scheduleProjectAutoExtraction } from "./project-auto-extraction.service.js";
+import { collectPaperLinkedResearchQuestions } from "./screening-review-context.js";
 
 function cleanAiList(value: unknown, maxItems: number): string[] {
   const rawList = Array.isArray(value)
@@ -64,13 +65,20 @@ export const projectEvidenceWorkspaceService = {
         tx.researchPlan.findUnique({ where: { projectId: project.id }, select: { questions: true } }),
       ]);
       const questions = (Array.isArray(plan?.questions) ? plan.questions : []) as unknown as PlanQuestion[];
-      const [papers, revisions, documents, authors, projectFiles, extractedMarkers] = await Promise.all([
+      const [papers, revisions, documents, authors, projectFiles, extractedMarkers, screeningRqsByPaper] = await Promise.all([
         tx.paper.findMany({ where: { id: { in: links.map(link => link.paperId) } }, select: { id: true, title: true, doi: true, publicationYear: true, journalName: true, paperLink: true, abstractText: true, pdfPath: true, paperStatus: true, openAccessUrl: true, uploadedAt: true, dataStatus: true, aiAnalysis: true } }),
         tx.projectWorkspaceRevision.findMany({ where: { projectId: project.id, entityKind: "EXTRACTION", entityId: { in: rows.map(row => row.id) } }, select: { id: true, entityId: true } }),
         tx.paperDocument.findMany({ where: { paperId: { in: links.map(link => link.paperId) } }, select: { paperId: true, status: true, contentHash: true, sourceHash: true, indexVersion: true, updatedAt: true } }),
         tx.paperAuthor.findMany({ where: { paperId: { in: links.map(link => link.paperId) } }, orderBy: { position: "asc" }, select: { paperId: true, displayName: true } }),
         tx.projectPaperFile.findMany({ where: { projectId: project.id, paperId: { in: links.map(link => link.paperId) } }, select: { paperId: true } }),
         tx.projectActivity.findMany({ where: { projectId: project.id, type: AUTO_EXTRACT_EVENT }, select: { idempotencyKey: true } }),
+        collectPaperLinkedResearchQuestions(
+          tx,
+          project.id,
+          links.map(link => link.paperId),
+          questions.map(({ id, text }) => ({ id, text })),
+          { includeEvidence: false, onlyCurrentPlanQuestions: true },
+        ),
       ]);
       const extracted = new Set(extractedMarkers.map(marker => marker.idempotencyKey));
       const authorsByPaper = new Map<string, string[]>();
@@ -93,8 +101,10 @@ export const projectEvidenceWorkspaceService = {
         const paper = paperById.get(link.paperId), access = eligibility.get(link.paperId);
         if (!paper || !access || query.paperId && paper.id !== query.paperId || query.eligibility === "ELIGIBLE" && !access.eligible) return [];
         const entries = byPaper.get(link.paperId) ?? [];
+        const screeningQuestions = screeningRqsByPaper.get(link.paperId) ?? [];
         const matching = entries.filter(row => (!query.questionId || row.relatedQuestions.some(question => question.id === query.questionId)) && (!query.status || row.verificationStatus === query.status) && (!query.theme || link.tags.includes(query.theme) || row.themes.includes(query.theme)));
-        if ((query.questionId || query.status) && !matching.length) return [];
+        const screeningMatchesQuestion = Boolean(query.questionId && !query.status && screeningQuestions.some(question => question.id === query.questionId) && (!query.theme || link.tags.includes(query.theme)));
+        if ((query.questionId || query.status) && !matching.length && !screeningMatchesQuestion) return [];
         if (query.theme && !link.tags.includes(query.theme) && !matching.length) return [];
         if (needle && ![paper.title, paper.doi ?? "", ...link.tags, ...matching.flatMap(row => [row.claim, row.methodology, row.results, row.limitations, row.context, row.population, row.quotation, ...row.themes])].some(value => value.toLocaleLowerCase().includes(needle))) return [];
         const selected = [...matching].sort((a, b) => Number(b.verificationStatus === "VERIFIED") - Number(a.verificationStatus === "VERIFIED"));
@@ -135,7 +145,13 @@ export const projectEvidenceWorkspaceService = {
           ...(highlights ? { highlights } : {}),
           extractionCount: entries.length, verifiedCount: entries.filter(row => row.verificationStatus === "VERIFIED").length,
           themes: [...new Set([...link.tags, ...entries.flatMap(row => row.themes)])],
-          questions: questions.filter(question => entries.some(row => row.relatedQuestions.some(related => related.id === question.id))).map(({ id, text }) => ({ id, text })),
+          questions: questions
+            .filter(question =>
+              entries.some(row => row.relatedQuestions.some(related => related.id === question.id)) ||
+              screeningQuestions.some(sq => sq.id === question.id),
+            )
+            .map(({ id, text }) => ({ id, text })),
+          ...(screeningQuestions.length ? { screeningQuestions } : {}),
           entries: selected.filter((row, index) => index === 0 || row.relatedQuestions.some(question => selected.findIndex(entry => entry.relatedQuestions.some(related => related.id === question.id)) === index)).map(row => ({ id: row.id, version: row.version, origin: row.origin as "HUMAN" | "AI_SUGGESTED", reviewState: row.reviewState as EvidenceOverviewEntry["reviewState"], claim: compact(row.claim), methodology: compact(row.methodology), results: compact(row.results), limitations: compact(row.limitations), themes: row.themes, relatedQuestions: row.relatedQuestions, verificationStatus: row.verificationStatus, sourceScope: evidenceScope(row.sourceSnapshot as Record<string, unknown>), evidenceKind: evidenceCaptureKind(row.sourceSnapshot as Record<string, unknown>) })),
         }];
       }).sort((a, b) => a.title.localeCompare(b.title) || a.paperId.localeCompare(b.paperId));

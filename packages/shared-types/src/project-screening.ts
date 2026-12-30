@@ -461,6 +461,8 @@ export interface ScreeningPaperRow {
     verifiedCount: number;
     eligible: boolean;
   };
+  /** Canonical ResearchPlan questions linked to this paper via screening reviews (blind-safe) and/or evidence extractions. */
+  linkedResearchQuestions?: Array<{ id: string; text: string }>;
   manuscriptCitationCount?: number;
   bibliographyManuscriptCount?: number;
   citedInManuscripts?: Array<{

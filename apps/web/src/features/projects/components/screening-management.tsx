@@ -293,6 +293,22 @@ export function ScreeningSettingsForm({
             />
           </label>
         </div>
+        {settings.questionOptions?.length ? (
+          <div className="rounded-lg border border-border bg-muted/35 p-2.5 space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
+              <span className="font-medium text-foreground">Câu hỏi nghiên cứu từ Kế hoạch nghiên cứu ({settings.questionOptions.length})</span>
+              <span className="text-[11px] text-muted-foreground">Nguồn chuẩn cho tag RQ khi sàng lọc &amp; lọc Thư viện</span>
+            </div>
+            <ul className="space-y-1 text-xs text-muted-foreground">
+              {settings.questionOptions.map((qItem, idx) => (
+                <li key={qItem.id} className="flex items-baseline gap-1.5 leading-snug">
+                  <strong className="shrink-0 font-mono text-[11px] text-primary">RQ{idx + 1}</strong>
+                  <span className="min-w-0 break-words">{qItem.text}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         <label>Ghi chú câu hỏi cho quy trình (tùy chọn)
           <textarea
             name="researchQuestions"
@@ -300,10 +316,9 @@ export function ScreeningSettingsForm({
             onChange={e => setQuestions(e.target.value)}
             rows={2}
             maxLength={30000}
-            placeholder="VD: Phương pháp nào hiệu quả nhất trên tập dữ liệu mục tiêu?"
+            placeholder="VD: Ghi chú thêm cách đối chiếu câu hỏi khi sàng lọc (không tạo thêm tag RQ)"
           />
         </label>
-        {settings.questionOptions?.length ? <p className="text-xs text-muted-foreground">{t("Reviewers can also link their reviews to questions from the research plan.")}</p> : null}
       </div>
     </fieldset>
     {settings.version !== baseVersion && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 text-xs"><p role="status" className="flex-1">Cấu hình đã thay đổi. Bản nháp của bạn vẫn được giữ; tải cấu hình hiện tại trước khi lưu.</p><Button type="button" size="sm" variant="outline" disabled={command.isPending} onClick={async () => { if (!(await canLeaveWorkspace())) return; setPreferred(settings.preferredAdjudicatorId ?? ""); setCoordinators(settings.adjudicationCoordinatorIds ?? []); setHours(settings.consensusWindowHours ?? 48); setReminderHours(settings.adjudicationReminderHours ?? 72); setReassignHours(settings.adjudicationReassignHours ?? 168); setAuthorized(settings.authorizedAdjudicatorIds ?? []); setConservative(settings.allowConservativeFullText ?? false); setScreeningMode(settings.screeningMode ?? "SINGLE_STAGE"); setStages(settings.stages ?? ["TITLE_ABSTRACT"]); setReviewMode(settings.reviewMode); setBlindReview(settings.blindReview); setResolutionPolicy(settings.resolutionPolicy); setRequired(settings.requiredReviewers); setPolicy(settings.consensusPolicy); setQuestions(settings.researchQuestions.join("\n")); setInclude(settings.inclusionCriteria.join("\n")); setExclude(settings.exclusionCriteria.join("\n")); setBaseVersion(settings.version); }}>Tải cấu hình hiện tại</Button></div>}

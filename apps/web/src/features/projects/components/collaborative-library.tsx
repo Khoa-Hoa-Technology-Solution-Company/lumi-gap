@@ -42,11 +42,21 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd, onOpenAnalysi
     "UNDECIDED", "CONSENSUS_REQUIRED", "CONSENSUS_IN_PROGRESS", "CONFLICT", "NEEDS_CLARIFICATION",
     "NEEDS_MORE_INFORMATION", "EXCLUSION_REASON_MISMATCH", "RESOLVED", "CLOSED_UNRESOLVED",
   ].includes(requestedStatus) ? requestedStatus : "";
+  const requestedQuestionId = params.get("rq") ?? "";
+  const questionId = requestedQuestionId === "NONE" || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedQuestionId)
+    ? requestedQuestionId
+    : "";
   const [search, setSearch] = useState(""), [proposer, setProposer] = useState(""), [tag, setTag] = useState(""), [sort, setSort] = useState("newest"), [page, setPage] = useState(1);
   const setStatus = (value: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set("status", value);
     else next.delete("status");
+    setParams(next, { replace: true });
+  };
+  const setQuestionId = (value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set("rq", value);
+    else next.delete("rq");
     setParams(next, { replace: true });
   };
   const [viewMode, setViewMode] = useState<"list" | "grid">(() => {
@@ -70,8 +80,8 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd, onOpenAnalysi
   const [claimingRoundId, setClaimingRoundId] = useState<string | null>(null);
   useUnsavedWorkspace(claimCommand.isPending);
   const [notesPaper, setNotesPaper] = useState<ScreeningPaperRow | null>(null);
-  const query = { q, pageSize: 12, sort, filter: "ALL" as const, ...(status ? { status } : {}), ...(proposer ? { proposerId: proposer } : {}), ...(reviewer ? { reviewerId: reviewer } : {}), ...(tag ? { tag } : {}) };
-  const data = useResearchResource(projectId, ["library", q, status, proposer, reviewer, tag, sort, page], () => screeningApi.board(projectId, { ...query, page }), true, () => !readOnly, 15000);
+  const query = { q, pageSize: 12, sort, filter: "ALL" as const, ...(status ? { status } : {}), ...(proposer ? { proposerId: proposer } : {}), ...(reviewer ? { reviewerId: reviewer } : {}), ...(tag ? { tag } : {}), ...(questionId ? { questionId } : {}) };
+  const data = useResearchResource(projectId, ["library", q, status, proposer, reviewer, tag, sort, page, ...(questionId ? [questionId] : [])], () => screeningApi.board(projectId, { ...query, page }), true, () => !readOnly, 15000);
   const latestBoardRef = useRef<ScreeningBoard | null>(null);
   if (data.data) {
     latestBoardRef.current = data.data;
@@ -137,21 +147,26 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd, onOpenAnalysi
 
   const [showFilters, setShowFilters] = useState(false);
   const advancedFilterCount = (proposer ? 1 : 0) + (reviewer ? 1 : 0) + (tag ? 1 : 0);
-  const isPillAll = !status && !proposer && !reviewer && !tag;
+  const isPillAll = !status && !proposer && !reviewer && !tag && !questionId;
   const isPillIncluded = status === "INCLUDED";
   const isPillUndecided = status === "UNDECIDED" || status === "IN_REVIEW" || status === "NOT_REVIEWED";
   const isPillBackground = status === "BACKGROUND";
   const isPillExcluded = status === "EXCLUDED";
   const isPillDisagreement = status === "NEEDS_RESOLUTION";
   const isPillClosedUnresolved = status === "CLOSED_UNRESOLVED";
-  const activeFilterCount = (status ? 1 : 0) + advancedFilterCount;
+  const activeFilterCount = (status ? 1 : 0) + (questionId ? 1 : 0) + advancedFilterCount;
   const resetFilters = () => {
-    setStatus("");
+    const next = new URLSearchParams(params);
+    next.delete("status");
+    next.delete("rq");
+    setParams(next, { replace: true });
     setProposer("");
     setReviewer("");
     setTag("");
     setPage(1);
   };
+  const planQuestions = board?.settings.questionOptions ?? [];
+  const questionIndexById = new Map(planQuestions.map((qItem, idx) => [qItem.id, idx + 1]));
   const [selected, setSelected] = useState<Map<string, string>>(new Map()), [makingSet, setMakingSet] = useState(false);
   const move = async (next: URLSearchParams) => { if (await canLeaveWorkspace()) setParams(next); };
   const open = (id: string | null) => { const next = new URLSearchParams(params); if (id) next.set("source", id); else next.delete("source"); next.delete("automaticTask"); next.delete("taskReturn"); void move(next); };
@@ -231,6 +246,26 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd, onOpenAnalysi
         </label>
 
         <div className="library-tools-right">
+          {planQuestions.length > 0 && (
+            <div className={"library-sort-wrap library-rq-filter-wrap" + (questionId ? " is-filtered" : "")} title="Lọc theo câu hỏi nghiên cứu (RQ)">
+              <Filter size={13} className="library-sort-icon" aria-hidden="true" />
+              <select
+                aria-label="Lọc theo câu hỏi nghiên cứu"
+                className={questionId ? "is-filtered" : ""}
+                value={questionId}
+                onChange={e => { const value = e.target.value; change(() => setQuestionId(value)); }}
+              >
+                <option value="">Mọi câu hỏi (RQ)</option>
+                {planQuestions.map((qItem, idx) => (
+                  <option key={qItem.id} value={qItem.id}>
+                    {`RQ${idx + 1} — ${qItem.text.length > 52 ? `${qItem.text.slice(0, 52)}…` : qItem.text}`}
+                  </option>
+                ))}
+                <option value="NONE">Chưa gắn RQ</option>
+              </select>
+            </div>
+          )}
+
           <div className="library-sort-wrap" title="Sắp xếp danh sách">
             <ArrowUpDown size={13} className="library-sort-icon" aria-hidden="true" />
             <select
@@ -517,13 +552,36 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd, onOpenAnalysi
                   </p>
                 )}
 
-                {(showEvidenceProgress || (p.manuscriptCitationCount ?? 0) > 0 || (p.bibliographyManuscriptCount ?? 0) > 0) && (() => {
+                {(showEvidenceProgress || Boolean(p.linkedResearchQuestions?.length) || (p.manuscriptCitationCount ?? 0) > 0 || (p.bibliographyManuscriptCount ?? 0) > 0) && (() => {
                   const citedBody = (p.citedInManuscripts ?? []).filter(m => m.citedInTex !== false);
                   const bibOnly = (p.citedInManuscripts ?? []).filter(m => m.citedInTex === false && m.inBib);
                   const citedCount = p.manuscriptCitationCount ?? citedBody.length;
                   const bibOnlyCount = p.bibliographyManuscriptCount ?? bibOnly.length;
+                  const linkedRqs = p.linkedResearchQuestions ?? [];
                   return (
-                  <div className="library-paper-workflow-row" aria-label="Tiến độ bằng chứng và trích dẫn">
+                  <div className="library-paper-workflow-row" aria-label="Tiến độ bằng chứng, câu hỏi nghiên cứu và trích dẫn">
+                    {linkedRqs.map(rq => {
+                      const rqIndex = questionIndexById.get(rq.id);
+                      const rqCode = rqIndex ? `RQ${rqIndex}` : "RQ";
+                      const isActiveRq = questionId === rq.id;
+                      const isFilterable = Boolean(rqIndex);
+                      return isFilterable ? (
+                        <button
+                          key={rq.id}
+                          type="button"
+                          className={`library-rq-chip ${isActiveRq ? "is-active" : ""}`}
+                          title={`${rqCode}: ${rq.text}`}
+                          aria-pressed={isActiveRq}
+                          onClick={() => change(() => setQuestionId(isActiveRq ? "" : rq.id))}
+                        >
+                          <span className="library-rq-chip-code">{rqCode}</span>
+                        </button>
+                      ) : (
+                        <span key={rq.id} className="library-rq-chip is-archived" title={`Câu hỏi đã lưu: ${rq.text}`}>
+                          <span className="library-rq-chip-code">{rqCode}</span>
+                        </span>
+                      );
+                    })}
                     {showEvidenceProgress && (
                       <span
                         className={`library-evidence-chip is-${evStatus.toLowerCase()}`}

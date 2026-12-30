@@ -17,6 +17,7 @@ import type { CreatePaperInput } from "./dto/create-paper.schema.js";
 import type { SearchSortKey } from "./dto/paper-filters.schema.js";
 import type { PaperFilterInput } from "./paper-filter.match.js";
 import { calculatePaperQuality } from "./paper-quality.js";
+import { APPROVED_STATUSES, applyUploadCreditReward, clawbackUploadReward, syncUserPoints } from "../auth/points.service.js";
 import { isAiAnalyzableAbstract, isAllowedAdminPaperStatusChange, isCancellablePaperRequest, type PaperRequestStatus } from "./paper-workflow.js";
 import { presentPaperDetail, type PaperDetailDto } from "./paper.presenter.js";
 
@@ -228,9 +229,9 @@ export const paperService = {
     const user = await resolveUser(userId); const duplicate = await getPrisma().paper.findFirst({ where: { OR: [{ doi: input.doi.toLowerCase() }, { title: { equals: input.title, mode: "insensitive" } }] } }); if (duplicate) throw AppError.conflict("A paper with the same DOI or title already exists");
     // The charge is keyed by the new paper's id so a refunded request never makes the next one free.
     const paperId = randomUUID(); const charge = isAdmin ? null : await creditService.chargeCreditsChecked({ userId, action: "paper_request", amount: getAiActionCost("paper_request"), idempotencyKey: paperRequestChargeKey(paperId), metadata: { doi: input.doi.toLowerCase() } });
-    const quality = calculatePaperQuality(input as never);
+    const quality = calculatePaperQuality({ ...input, ...(pdfPath ? { pdfPath } : {}) } as never);
     let row: Awaited<ReturnType<ReturnType<typeof getPrisma>["paper"]["create"]>>;
-    try { row = await getPrisma().$transaction(async (tx) => { const created = await tx.paper.create({ data: { id: paperId, doi: input.doi.toLowerCase(), title: input.title, abstractText: input.abstractText, publicationYear: input.publicationYear, paperKind: input.paperKind, paperLink: input.paperLink, openAccessUrl: input.openAccessUrl || null, openAccessStatus: input.openAccessUrl ? "green" : "unknown", primaryProvider: "user", requestedById: user.id, uploadedById: pdfPath ? user.id : null, uploadedAt: pdfPath ? new Date() : null, pdfPath, paperStatus: pdfPath ? "pending" : "not-downloaded", dataStatus: "draft", dataQualityScore: quality.qualityScore / 100, isAiAnalyzable: isAiAnalyzableAbstract(input.abstractText), metadataScore: quality.metadataScore, sourceScore: quality.sourceScore, duplicateScore: quality.duplicateScore, relevanceScore: quality.relevanceScore, prestigeScore: quality.prestigeScore, utilityScore: quality.utilityScore, qualityScore: quality.qualityScore, qualityTier: quality.qualityTier, qualityTierName: quality.qualityTierName } });
+    try { row = await getPrisma().$transaction(async (tx) => { const created = await tx.paper.create({ data: { id: paperId, doi: input.doi.toLowerCase(), title: input.title, abstractText: input.abstractText, publicationYear: input.publicationYear, paperKind: input.paperKind, paperLink: input.paperLink, openAccessUrl: input.openAccessUrl || null, openAccessStatus: input.openAccessUrl ? "green" : "unknown", primaryProvider: "user", requestedById: user.id, uploadedById: pdfPath ? user.id : null, uploadedAt: pdfPath ? new Date() : null, pdfPath, paperStatus: pdfPath ? "pending" : "not-downloaded", dataStatus: "draft", dataQualityScore: quality.qualityScore / 100, isAiAnalyzable: isAiAnalyzableAbstract(input.abstractText), metadataScore: quality.metadataScore, sourceScore: quality.sourceScore, duplicateScore: quality.duplicateScore, relevanceScore: quality.relevanceScore, prestigeScore: quality.prestigeScore, utilityScore: quality.utilityScore, qualityScore: quality.qualityScore, qualityTier: quality.qualityTier, qualityTierName: quality.qualityTierName, downloadCost: quality.downloadCost, uploadCreditReward: quality.uploadCreditReward } });
       await tx.paperAuthor.createMany({ data: input.authors.map((author, index) => ({ paperId: created.id, displayName: author.displayName, position: index, isCorresponding: author.isCorresponding })) });
       await tx.paperKeyword.createMany({ data: input.keywords.map((keyword, index) => ({ paperId: created.id, keywordName: keyword.keywordName, detectedBy: "user", position: index })) });
       if (input.topics.length) await tx.paperTopic.createMany({ data: input.topics.map((topic, index) => ({ paperId: created.id, topicName: topic.topicName, detectedBy: "user", position: index })) }); return created; });
@@ -242,8 +243,27 @@ export const paperService = {
 
   async assertCanUploadPdf(paperId: string, uploaderId: string, uploaderRole: string) { const [paper, user] = await Promise.all([resolvePaper(paperId), resolveUser(uploaderId)]); if (!paper) throw AppError.notFound("Paper not found"); if (uploaderRole !== "admin" && paper.requestedById !== user.id && paper.uploadedById !== user.id) throw AppError.forbidden(); return paper; },
   async uploadPdf(paperId: string, uploaderId: string, uploaderRole: string, pdfPath: string) { const paper = await this.assertCanUploadPdf(paperId, uploaderId, uploaderRole); const user = await resolveUser(uploaderId); if (paper.pdfPath) await pdfStorageService.deletePdf(paper.pdfPath); const updated = await getPrisma().paper.update({ where: { id: paper.id }, data: { pdfPath, uploadedById: user.id, uploadedAt: new Date(), paperStatus: paper.requestedById === user.id ? "pending" : "pending-requester-acceptance" } }); return (await hydratePapers([updated], true))[0]!; },
-  async acceptPdf(paperId: string, requesterId: string) { const [paper, user] = await Promise.all([resolvePaper(paperId), resolveUser(requesterId)]); if (!paper) throw AppError.notFound("Paper not found"); if (paper.requestedById !== user.id) throw AppError.forbidden(); if (!paper.pdfPath) throw AppError.badRequest("No PDF is available"); const updated = await getPrisma().paper.update({ where: { id: paper.id }, data: { paperStatus: "downloaded", dataStatus: "active" } }); return (await hydratePapers([updated], true))[0]!; },
-  async rejectPdf(paperId: string, requesterId: string) { const [paper, user] = await Promise.all([resolvePaper(paperId), resolveUser(requesterId)]); if (!paper) throw AppError.notFound("Paper not found"); if (paper.requestedById !== user.id) throw AppError.forbidden(); if (paper.pdfPath) await pdfStorageService.deletePdf(paper.pdfPath); const updated = await getPrisma().paper.update({ where: { id: paper.id }, data: { pdfPath: null, uploadedById: null, uploadedAt: null, paperStatus: "not-downloaded" } }); return (await hydratePapers([updated], true))[0]!; },
+  async acceptPdf(paperId: string, requesterId: string) {
+    const [paper, user] = await Promise.all([resolvePaper(paperId), resolveUser(requesterId)]);
+    if (!paper) throw AppError.notFound("Paper not found");
+    if (paper.requestedById !== user.id) throw AppError.forbidden();
+    if (!paper.pdfPath) throw AppError.badRequest("No PDF is available");
+    const updated = await getPrisma().paper.update({ where: { id: paper.id }, data: { paperStatus: "downloaded", dataStatus: "active" } });
+    await applyUploadCreditReward(updated);
+    const refreshed = await getPrisma().paper.findUnique({ where: { id: paper.id } });
+    return (await hydratePapers([refreshed ?? updated], true))[0]!;
+  },
+  async rejectPdf(paperId: string, requesterId: string) {
+    const [paper, user] = await Promise.all([resolvePaper(paperId), resolveUser(requesterId)]);
+    if (!paper) throw AppError.notFound("Paper not found");
+    if (paper.requestedById !== user.id) throw AppError.forbidden();
+    const previousUploaderId = paper.uploadedById;
+    if (paper.uploadRewardedAt) await clawbackUploadReward(paper);
+    if (paper.pdfPath) await pdfStorageService.deletePdf(paper.pdfPath);
+    const updated = await getPrisma().paper.update({ where: { id: paper.id }, data: { pdfPath: null, uploadedById: null, uploadedAt: null, paperStatus: "not-downloaded" } });
+    if (previousUploaderId) await syncUserPoints(previousUploaderId);
+    return (await hydratePapers([updated], true))[0]!;
+  },
   async cancelRequest(paperId: string, userId: string) {
     const [paper, user] = await Promise.all([resolvePaper(paperId), resolveUser(userId)]); if (!paper) throw AppError.notFound("Paper not found"); if (paper.requestedById !== user.id) throw AppError.forbidden();
     if (!isCancellablePaperRequest(paper)) throw AppError.conflict("This paper is already in the corpus and can no longer be cancelled");
@@ -252,14 +272,43 @@ export const paperService = {
     if (paper.pdfPath) await pdfStorageService.deletePdf(paper.pdfPath); await getPrisma().paper.delete({ where: { id: paper.id } });
     if (charge) await creditService.refundCreditsOnce({ transactionId: charge.id, reason: "Paper request cancelled" });
   },
-  async updateStatus(paperId: string, status: PaperRequestStatus, rejectionReason?: string) { const paper = await resolvePaper(paperId); if (!paper) throw AppError.notFound("Paper not found"); if (!isAllowedAdminPaperStatusChange(paper.paperStatus, status)) throw AppError.conflict(`A paper cannot move from "${paper.paperStatus}" to "${status}"`); const updated = await getPrisma().paper.update({ where: { id: paper.id }, data: { paperStatus: status, rejectionReason: status === "rejected" ? rejectionReason : null, dataStatus: ["downloaded", "not-downloaded", "pending-requester-acceptance"].includes(status) ? "active" : status === "rejected" ? "low-quality" : "draft" } }); return (await hydratePapers([updated], true))[0]!; },
+  async updateStatus(paperId: string, status: PaperRequestStatus, rejectionReason?: string) {
+    const paper = await resolvePaper(paperId);
+    if (!paper) throw AppError.notFound("Paper not found");
+    if (!isAllowedAdminPaperStatusChange(paper.paperStatus, status)) throw AppError.conflict(`A paper cannot move from "${paper.paperStatus}" to "${status}"`);
+    const updated = await getPrisma().paper.update({ where: { id: paper.id }, data: { paperStatus: status, rejectionReason: status === "rejected" ? rejectionReason : null, dataStatus: ["downloaded", "not-downloaded", "pending-requester-acceptance"].includes(status) ? "active" : status === "rejected" ? "low-quality" : "draft" } });
+    if (APPROVED_STATUSES.includes(status) && updated.pdfPath && updated.uploadedById) {
+      await applyUploadCreditReward(updated);
+    } else if (status === "rejected") {
+      if (paper.uploadRewardedAt) await clawbackUploadReward(paper);
+      else if (paper.uploadedById) await syncUserPoints(paper.uploadedById);
+    }
+    const refreshed = await getPrisma().paper.findUnique({ where: { id: paper.id } });
+    return (await hydratePapers([refreshed ?? updated], true))[0]!;
+  },
   async getPdfDownloadUrl(paperId: string, userId: string, userRole: string, baseUrl: string) { const paper = await resolvePaper(paperId); if (!paper?.pdfPath) throw AppError.notFound("PDF is not available for this paper"); await resolveUser(userId); if (paper.dataStatus !== "active" && userRole !== "admin") throw AppError.forbidden(); const id = publicDatabaseId(paper); const token = tokenService.signPurposeToken({ paperId: id, sub: userId }, "paper-download", "5m"); return { url: `${baseUrl}/api/v1/papers/${id}/download?token=${encodeURIComponent(token)}`, expiresInSeconds: 300 }; },
   async update(paperId: string, input: Record<string, unknown>) { const paper = await resolvePaper(paperId); if (!paper) throw AppError.notFound("Paper not found"); const uploader = input.uploadedBy ? await resolveUser(String(input.uploadedBy)) : undefined; const updated = await getPrisma().paper.update({ where: { id: paper.id }, data: { ...cleanUpdate(input), ...(uploader ? { uploadedById: uploader.id } : {}) } }); return (await hydratePapers([updated], true))[0]!; },
   async deletePaper(paperId: string, userId: string, userRole: string) {
     // Requesters get exactly the cancel rules (owner only, never once in the corpus, refund); only admins hard-delete a live paper.
     if (userRole !== "admin") return this.cancelRequest(paperId, userId);
-    const paper = await resolvePaper(paperId); if (!paper) throw AppError.notFound("Paper not found"); if (paper.pdfPath) await pdfStorageService.deletePdf(paper.pdfPath); await getPrisma().paper.delete({ where: { id: paper.id } }); },
-  async deletePaperPdf(paperId: string) { const paper = await resolvePaper(paperId); if (!paper) throw AppError.notFound("Paper not found"); if (paper.pdfPath) await pdfStorageService.deletePdf(paper.pdfPath); const updated = await getPrisma().paper.update({ where: { id: paper.id }, data: { pdfPath: null, uploadedById: null, uploadedAt: null, paperStatus: "not-downloaded" } }); return (await hydratePapers([updated], true))[0]!; },
+    const paper = await resolvePaper(paperId);
+    if (!paper) throw AppError.notFound("Paper not found");
+    const previousUploaderId = paper.uploadedById;
+    if (paper.uploadRewardedAt) await clawbackUploadReward(paper);
+    if (paper.pdfPath) await pdfStorageService.deletePdf(paper.pdfPath);
+    await getPrisma().paper.delete({ where: { id: paper.id } });
+    if (previousUploaderId) await syncUserPoints(previousUploaderId);
+  },
+  async deletePaperPdf(paperId: string) {
+    const paper = await resolvePaper(paperId);
+    if (!paper) throw AppError.notFound("Paper not found");
+    const previousUploaderId = paper.uploadedById;
+    if (paper.uploadRewardedAt) await clawbackUploadReward(paper);
+    if (paper.pdfPath) await pdfStorageService.deletePdf(paper.pdfPath);
+    const updated = await getPrisma().paper.update({ where: { id: paper.id }, data: { pdfPath: null, uploadedById: null, uploadedAt: null, paperStatus: "not-downloaded" } });
+    if (previousUploaderId) await syncUserPoints(previousUploaderId);
+    return (await hydratePapers([updated], true))[0]!;
+  },
   async resubmit(paperId: string, userId: string, input: Record<string, unknown>, pdfPath?: string) { const [paper, user] = await Promise.all([resolvePaper(paperId), resolveUser(userId)]); if (!paper) throw AppError.notFound("Paper not found"); if (paper.requestedById !== user.id) throw AppError.forbidden(); if (paper.paperStatus !== "rejected") throw AppError.conflict("Only rejected papers can be resubmitted"); if (pdfPath && paper.pdfPath) await pdfStorageService.deletePdf(paper.pdfPath); const updated = await getPrisma().paper.update({ where: { id: paper.id }, data: { ...cleanUpdate(input), ...(pdfPath ? { pdfPath, uploadedById: user.id, uploadedAt: new Date() } : {}), paperStatus: "pending", dataStatus: "draft", rejectionReason: null } }); return (await hydratePapers([updated], true))[0]!; },
 };
 

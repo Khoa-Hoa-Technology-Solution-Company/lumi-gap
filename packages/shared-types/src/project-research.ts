@@ -179,7 +179,10 @@ export interface ResearchSynthesisPaper {
   /** Set on an eligible paper with no extraction yet: its AI extractions are being saved automatically, failed, or cannot be made. */
   autoExtraction?: AutoExtractionStatus;
   entries: EvidenceOverviewEntry[]; extractionCount: number; verifiedCount: number;
-  questions: Array<{ id: string; text: string }>; themes: string[];
+  questions: Array<{ id: string; text: string }>;
+  /** ResearchPlan questions linked to this paper during screening, used to pre-select RQs when creating new extractions. */
+  screeningQuestions?: Array<{ id: string; text: string }>;
+  themes: string[];
   clusterDetails?: {
     tags: string[];
     collectionName: string | null;

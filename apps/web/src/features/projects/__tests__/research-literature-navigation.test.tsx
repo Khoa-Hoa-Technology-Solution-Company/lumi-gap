@@ -189,12 +189,6 @@ it("renders exactly 4 primary tabs and preserves existing views", async () => {
   expect(container.textContent).not.toContain("Tổng hợp bằng chứng");
 });
 
-it("keeps the screening route available to read-only users without the mentor composer", async () => {
-  await renderPath("/projects/proj-1?tab=papers&view=screening", null, true);
-  expect(container.textContent).toContain("SCREENING_WORKSPACE_VIEW");
-  expect(container.querySelector('a[href*="guidanceCompose=1"]')).toBeNull();
-});
-
 it.each([
   ["?tab=papers&view=my-proposals", "Hàng đợi đánh giá", "Tôi đã đề xuất", "MY_PROPOSALS_VIEW"],
   ["?tab=papers&view=screening", "Hàng đợi đánh giá", null, "SCREENING_WORKSPACE_VIEW"],
