@@ -13,6 +13,9 @@ export const REQUEST_PAPER_COST = 100;
 export const REDOWNLOAD_COST = 5;
 export const INVALID_PDF_PENALTY = 0;
 export const RATING_POINTS = 5;
+export const FORUM_ACCEPTED_ANSWER_POINTS = 15;
+export const FORUM_LIKE_POINTS = 2;
+export const FORUM_LIKE_POINTS_PER_ITEM_CAP = 20;
 
 export const APPROVED_STATUSES = ["not-downloaded", "downloaded"];
 export const REQUESTED_STATUSES = [...APPROVED_STATUSES, "pending", "rejected"];
@@ -80,11 +83,17 @@ function paperIdentifier(paper: PaperLike): IdLike | null {
 export function computeRankingPoints(input: {
   uploadCreditReward: number;
   ratingsGiven: number;
+  forumAcceptedAnswers?: number;
+  forumLikePoints?: number;
   penaltyPoints: number;
 }): number {
   return Math.max(
     0,
-    input.uploadCreditReward + input.ratingsGiven * RATING_POINTS - input.penaltyPoints,
+    input.uploadCreditReward
+      + input.ratingsGiven * RATING_POINTS
+      + (input.forumAcceptedAnswers ?? 0) * FORUM_ACCEPTED_ANSWER_POINTS
+      + (input.forumLikePoints ?? 0)
+      - input.penaltyPoints,
   );
 }
 
@@ -196,7 +205,7 @@ async function rankingInputs(userId: IdLike) {
   const owner = await resolveUser(userId);
   if (!owner) return null;
   const prisma = getPrisma();
-  const [[uploads], requestedPapers, ratings] = await Promise.all([
+  const [[uploads], requestedPapers, ratings, [forumAccepted], [forumLikes]] = await Promise.all([
     prisma.$queryRaw<Array<{ points: number; count: number }>>(Prisma.sql`
       SELECT COALESCE(SUM(${APPROVED_PDF_POINTS_SQL}), 0)::int AS points, COUNT(*)::int AS count
       FROM papers
@@ -209,6 +218,34 @@ async function rankingInputs(userId: IdLike) {
       by: ["paperId"],
       where: { userId: owner.id, paperId: { not: null } },
     }),
+    prisma.$queryRaw<Array<{ count: number }>>(Prisma.sql`
+      SELECT COUNT(*)::int AS count
+      FROM forum_posts fp
+      INNER JOIN forum_comments fc ON fc.id = fp.accepted_comment_id
+      WHERE fp.accepted_comment_id IS NOT NULL
+        AND fp.status = 'active' AND fp.visibility_status = 'ACTIVE'
+        AND fc.status = 'active' AND fc.visibility_status = 'ACTIVE'
+        AND fc.author_id = ${owner.id}::uuid
+        AND fc.author_id <> fp.author_id
+    `),
+    prisma.$queryRaw<Array<{ likes: number; points: number }>>(Prisma.sql`
+      SELECT COALESCE(SUM(likes), 0)::int AS likes, COALESCE(SUM(points), 0)::int AS points
+      FROM (
+        SELECT GREATEST(vote_score, 0)::int AS likes,
+               LEAST(GREATEST(vote_score, 0) * ${FORUM_LIKE_POINTS}::int, ${FORUM_LIKE_POINTS_PER_ITEM_CAP}::int)::int AS points
+        FROM forum_posts
+        WHERE author_id = ${owner.id}::uuid
+          AND status = 'active' AND visibility_status = 'ACTIVE'
+          AND vote_score > 0
+        UNION ALL
+        SELECT GREATEST(vote_score, 0)::int AS likes,
+               LEAST(GREATEST(vote_score, 0) * ${FORUM_LIKE_POINTS}::int, ${FORUM_LIKE_POINTS_PER_ITEM_CAP}::int)::int AS points
+        FROM forum_comments
+        WHERE author_id = ${owner.id}::uuid
+          AND status = 'active' AND visibility_status = 'ACTIVE'
+          AND vote_score > 0
+      ) item_likes
+    `),
   ]);
   return {
     owner,
@@ -216,6 +253,9 @@ async function rankingInputs(userId: IdLike) {
     uploadedPdfs: uploads?.count ?? 0,
     requestedPapers,
     ratingsGiven: ratings.length,
+    forumAcceptedAnswers: forumAccepted?.count ?? 0,
+    forumLikesReceived: forumLikes?.likes ?? 0,
+    forumLikePoints: forumLikes?.points ?? 0,
   };
 }
 
@@ -225,6 +265,8 @@ export async function syncUserPoints(userId: IdLike): Promise<number> {
   const points = computeRankingPoints({
     uploadCreditReward: inputs.uploadCreditReward,
     ratingsGiven: inputs.ratingsGiven,
+    forumAcceptedAnswers: inputs.forumAcceptedAnswers,
+    forumLikePoints: inputs.forumLikePoints,
     penaltyPoints: inputs.owner.penaltyPoints,
   });
   const levelBefore = getLevel(inputs.owner.points);
@@ -251,6 +293,9 @@ export async function calculateUserRankingStats(userId: IdLike): Promise<{
   uploadedPdfs: number;
   requestedPapers: number;
   ratingsGiven: number;
+  forumAcceptedAnswers: number;
+  forumLikesReceived: number;
+  forumPoints: number;
   penaltyPoints: number;
 }> {
   const inputs = await rankingInputs(userId);
@@ -261,13 +306,19 @@ export async function calculateUserRankingStats(userId: IdLike): Promise<{
       uploadedPdfs: 0,
       requestedPapers: 0,
       ratingsGiven: 0,
+      forumAcceptedAnswers: 0,
+      forumLikesReceived: 0,
+      forumPoints: 0,
       penaltyPoints: 0,
     };
   }
   const penaltyPoints = inputs.owner.penaltyPoints;
+  const forumPoints = inputs.forumAcceptedAnswers * FORUM_ACCEPTED_ANSWER_POINTS + inputs.forumLikePoints;
   const points = computeRankingPoints({
     uploadCreditReward: inputs.uploadCreditReward,
     ratingsGiven: inputs.ratingsGiven,
+    forumAcceptedAnswers: inputs.forumAcceptedAnswers,
+    forumLikePoints: inputs.forumLikePoints,
     penaltyPoints,
   });
   return {
@@ -276,6 +327,9 @@ export async function calculateUserRankingStats(userId: IdLike): Promise<{
     uploadedPdfs: inputs.uploadedPdfs,
     requestedPapers: inputs.requestedPapers,
     ratingsGiven: inputs.ratingsGiven,
+    forumAcceptedAnswers: inputs.forumAcceptedAnswers,
+    forumLikesReceived: inputs.forumLikesReceived,
+    forumPoints,
     penaltyPoints,
   };
 }
@@ -315,28 +369,39 @@ export async function applyUploadCreditReward(paper: PaperLike): Promise<void> {
   const rawPaperId = paperIdentifier(paper);
   if (!rawPaperId) return;
   const storedPaper = await resolvePaper(rawPaperId);
+  const hasPdf = Boolean(storedPaper?.pdfPath && storedPaper.pdfPath.trim().length > 0);
   if (
     !storedPaper?.uploadedById
-    || storedPaper.paperStatus !== "downloaded"
+    || !hasPdf
+    || !APPROVED_STATUSES.includes(storedPaper.paperStatus)
     || storedPaper.uploadRewardedAt
   ) return;
+
+  const tierReward = QUALITY_TIERS.find((t) => t.tier === storedPaper.qualityTier)?.uploadCreditReward ?? 0;
+  const effectiveReward = storedPaper.uploadCreditReward > 0 ? storedPaper.uploadCreditReward : tierReward;
 
   const claimed = await getPrisma().paper.updateMany({
     where: {
       id: storedPaper.id,
-      paperStatus: "downloaded",
+      paperStatus: { in: APPROVED_STATUSES },
+      pdfPath: { not: null },
       uploadedById: { not: null },
       uploadRewardedAt: null,
     },
-    data: { uploadRewardedAt: new Date() },
+    data: {
+      uploadRewardedAt: new Date(),
+      ...(storedPaper.uploadCreditReward <= 0 && effectiveReward > 0
+        ? { uploadCreditReward: effectiveReward }
+        : {}),
+    },
   });
   if (!claimed.count) return;
 
   try {
-    if (storedPaper.uploadCreditReward > 0) {
+    if (effectiveReward > 0) {
       await rewardPaperUploadCredit(
         storedPaper.uploadedById,
-        storedPaper.uploadCreditReward,
+        effectiveReward,
         publicDatabaseId(storedPaper),
       );
     } else {

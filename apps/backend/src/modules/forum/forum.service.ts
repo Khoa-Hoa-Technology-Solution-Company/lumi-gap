@@ -21,6 +21,7 @@ export { forumPostVisibilityWhere };
 import { resolveForumCategory } from "./forum-category.service.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { notificationText } from "../notifications/notification-messages.js";
+import { syncUserPoints } from "../auth/points.service.js";
 import { closeSiblingReportsInTx } from "./forum-report-closure.js";
 import {
   canExposeForumGap,
@@ -1716,12 +1717,19 @@ export const forumService = {
       if (normalizeForumPostType(root.type) !== "QUESTION") throw AppError.badRequest("Only question threads can accept a response");
       const target = comment ? await tx.forumComment.findUnique({ where: { id: comment.id } }) : undefined;
       if (comment && (!target || target.postId !== root.id || target.status !== "active")) throw AppError.badRequest("The response does not belong to this question or is unavailable");
+      const previousAccepted = root.acceptedCommentId && root.acceptedCommentId !== target?.id
+        ? await tx.forumComment.findUnique({ where: { id: root.acceptedCommentId }, select: { authorId: true } })
+        : null;
       const updated = await tx.forumPost.update({ where: { id: root.id }, data: { acceptedCommentId: target?.id ?? null } });
       const preference = target ? await tx.forumThreadFollow.findUnique({ where: { postId_userId: { postId: root.id, userId: target.authorId } } }) : null;
       const notification = target && preference?.notificationLevel !== "MUTED" && target.authorId !== root.authorId && root.acceptedCommentId !== target.id ? await notificationService.create({ userId: target.authorId, ...notificationText("forum.response_accepted", { title: root.title }), type: "FORUM_RESPONSE_ACCEPTED", targetKind: "forum_post", targetId: root.id }, tx) : undefined;
-      return { updated, notification };
+      const affectedAuthorIds = [...new Set([previousAccepted?.authorId, target?.authorId].filter((id): id is string => Boolean(id && id !== root.authorId)))];
+      return { updated, notification, affectedAuthorIds };
     });
     if (result.notification) void notificationService.dispatch(result.notification).catch((err: unknown) => logger.warn({ err }, "Accepted-response push failed; in-app notification remains available"));
+    for (const affectedUserId of result.affectedAuthorIds) {
+      void syncUserPoints(affectedUserId).catch((err: unknown) => logger.warn({ err, userId: affectedUserId }, "Failed to sync ranking points after accepted answer update"));
+    }
     return (await presentPosts([result.updated], userId))[0];
   },
 
@@ -1757,6 +1765,9 @@ export const forumService = {
       else await tx.forumComment.update({ where: { id: subject.id }, data: { voteScore: likes, score: likes } });
       return (await forumReactionMetrics(subjectKind, [subject.id], resolvedUserId, tx)).get(subject.id) ?? { counts: EMPTY_REACTION_COUNTS(), viewerReactions: [], reactors: {} };
     });
+    if (resolvedUserId !== subject.authorId) {
+      void syncUserPoints(subject.authorId).catch((err: unknown) => logger.warn({ err, userId: subject.authorId }, "Failed to sync ranking points after forum reaction"));
+    }
     return { subjectKind, subjectId: publicDatabaseId(subject), reaction, active, ...metric };
   },
 

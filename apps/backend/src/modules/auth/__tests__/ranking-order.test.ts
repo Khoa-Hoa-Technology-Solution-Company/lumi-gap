@@ -82,6 +82,48 @@ describe("PostgreSQL rankings", () => {
       await tx.paper.update({ where: { id: approved }, data: { uploadRewardedAt: new Date() } });
       expect(await getMyRanking(author, tx)).toBeNull();
 
+      // Forum contributions: +15 per accepted answer (excluding self-accept),
+      // +2 per helpful like capped at 20 per post/comment, active/ACTIVE only.
+      const [qPost, hiddenPost, viralPost] = [randomUUID(), randomUUID(), randomUUID()];
+      const [helperAnswer, selfAnswer, hiddenAnswer] = [randomUUID(), randomUUID(), randomUUID()];
+      await tx.forumPost.createMany({
+        data: [
+          { id: qPost, authorId: rater, type: "QUESTION", title: "Method Q", body: "How?", voteScore: 3 },
+          { id: hiddenPost, authorId: rater, type: "QUESTION", title: "Hidden", body: "x", status: "hidden", visibilityStatus: "HIDDEN", voteScore: 10 },
+          { id: viralPost, authorId: author, type: "DISCUSSION", title: "Viral", body: "Great synthesis", voteScore: 50 },
+        ],
+      });
+      await tx.forumComment.createMany({
+        data: [
+          { id: helperAnswer, postId: qPost, postNumber: 2, authorId: author, body: "Use stratified CV", voteScore: 2 },
+          { id: selfAnswer, postId: qPost, postNumber: 3, authorId: rater, body: "Self reply", voteScore: 0 },
+          { id: hiddenAnswer, postId: hiddenPost, postNumber: 2, authorId: author, body: "Hidden reply", status: "hidden", visibilityStatus: "HIDDEN", voteScore: 10 },
+        ],
+      });
+      await tx.forumPost.update({ where: { id: qPost }, data: { acceptedCommentId: helperAnswer } });
+      await tx.forumPost.update({ where: { id: hiddenPost }, data: { acceptedCommentId: hiddenAnswer } });
+
+      // author: 1 accepted answer (+15) + viralPost like cap (20) + helperAnswer likes (2*2=4) = 39
+      const authorForum = await getMyRanking(author, tx);
+      expect(authorForum?.stats).toMatchObject({
+        points: 39,
+        forumAcceptedAnswers: 1,
+        forumLikesReceived: 52,
+        forumPoints: 39,
+      });
+
+      // Self-accepted answer earns 0 accepted-answer points
+      await tx.forumPost.update({ where: { id: qPost }, data: { acceptedCommentId: selfAnswer } });
+      const raterSelfAccept = await getMyRanking(rater, tx);
+      // rater: 1 paper rating (+5) + qPost 3 likes (+6) + 0 self-accept = 11
+      expect(raterSelfAccept?.stats).toMatchObject({
+        points: 11,
+        ratingsGiven: 1,
+        forumAcceptedAnswers: 0,
+        forumLikesReceived: 3,
+        forumPoints: 6,
+      });
+
       throw rollback;
     })).rejects.toBe(rollback);
   });

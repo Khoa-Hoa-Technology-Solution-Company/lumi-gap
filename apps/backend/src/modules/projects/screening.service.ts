@@ -32,7 +32,7 @@ import { effectiveMentorAccess, publishMentorShare } from "./mentor-access.servi
 import { notificationService } from "../notifications/notification.service.js";
 import { notificationText } from "../notifications/notification-messages.js";
 import * as s from "./dto/screening.schema.js";
-import { assessmentContext, meaningfulLegacyScreening } from "./screening-review-context.js";
+import { assessmentContext, collectPaperLinkedResearchQuestions, meaningfulLegacyScreening, projectQuestionOptions } from "./screening-review-context.js";
 import { reviewedProposalPapers } from "./screening-proposal.js";
 import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
 
@@ -962,7 +962,19 @@ export const screeningService = {
         if (query.status === "NEEDS_RESOLUTION") return ["CONSENSUS_REQUIRED", "CONSENSUS_IN_PROGRESS", "NEEDS_RESOLUTION", "ADJUDICATING"].includes(current);
         return current === query.status;
       };
-      const ids = allLinks.filter(l => (!filteredIds || filteredIds.has(l.paperId) || Boolean(query.source && query.filter !== "QUEUE")) && (!query.source || source?.id === l.paperId) && (!matchIds || matchIds.has(l.paperId) || l.tags.some(t => t.toLocaleLowerCase().includes(query.q.toLocaleLowerCase())) || l.notes?.toLocaleLowerCase().includes(query.q.toLocaleLowerCase())) && (!query.tag || l.tags.includes(query.tag)) && (!query.proposerId || l.addedById === query.proposerId) && matchesStatus(l) && (!query.reviewerId || reviewerRounds.has(roundByPaper.get(l.paperId)?.id ?? ""))).map(l => l.paperId);
+      const filterLinkedRqs = query.questionId
+        ? await collectPaperLinkedResearchQuestions(c.tx, c.project.id, linkedIds, await projectQuestionOptions(c), {
+            actorId: c.actorId,
+            rounds,
+            published,
+          })
+        : null;
+      const matchesQuestion = (paperId: string) => {
+        if (!query.questionId) return true;
+        const list = filterLinkedRqs?.get(paperId) ?? [];
+        return query.questionId === "NONE" ? list.length === 0 : list.some(q => q.id === query.questionId);
+      };
+      const ids = allLinks.filter(l => (!filteredIds || filteredIds.has(l.paperId) || Boolean(query.source && query.filter !== "QUEUE")) && (!query.source || source?.id === l.paperId) && (!matchIds || matchIds.has(l.paperId) || l.tags.some(t => t.toLocaleLowerCase().includes(query.q.toLocaleLowerCase())) || l.notes?.toLocaleLowerCase().includes(query.q.toLocaleLowerCase())) && (!query.tag || l.tags.includes(query.tag)) && (!query.proposerId || l.addedById === query.proposerId) && matchesStatus(l) && matchesQuestion(l.paperId) && (!query.reviewerId || reviewerRounds.has(roundByPaper.get(l.paperId)?.id ?? ""))).map(l => l.paperId);
       const reviewed = new Set(allAssignments.filter(a => a.submittedAt).map(a => a.roundId));
       const publishedRounds = [...published.values()];
       const finalizedRounds = publishedRounds.filter(r => !r.legacyNeedsAudit && ["INCLUDED", "EXCLUDED", "BACKGROUND", "CLOSED_UNRESOLVED"].includes(r.status));
@@ -996,7 +1008,7 @@ export const screeningService = {
       if (sortedPage) links.sort((a, b) => sortedPage.indexOf(a.paperId) - sortedPage.indexOf(b.paperId));
       const reviewedProposals = await reviewedProposalPapers(c, links.map(l => l.paperId));
       const pagePaperIds = links.map(l => l.paperId);
-      const [pageEligibility, pageEvidenceRows, manuscriptUsage] = await Promise.all([
+      const [pageEligibility, pageEvidenceRows, manuscriptUsage, pageLinkedRqs] = await Promise.all([
         pagePaperIds.length && typeof c.tx.projectEvidenceItem?.findMany === "function" ? evidenceEligibility(c.tx, c.project.id, pagePaperIds) : Promise.resolve(new Map()),
         pagePaperIds.length && typeof c.tx.projectEvidenceItem?.findMany === "function"
           ? c.tx.projectEvidenceItem.findMany({ where: { projectId: c.project.id, paperId: { in: pagePaperIds } }, select: { id: true, paperId: true, reviewState: true, origin: true } })
@@ -1005,6 +1017,13 @@ export const screeningService = {
           c,
           papers.map(p => ({ id: p.id, publicationYear: p.publicationYear, authors: authors.filter(a => a.paperId === p.id).map(a => a.displayName) })),
         ),
+        filterLinkedRqs
+          ? Promise.resolve(filterLinkedRqs)
+          : collectPaperLinkedResearchQuestions(c.tx, c.project.id, pagePaperIds, settings.questionOptions ?? [], {
+              actorId: c.actorId,
+              rounds: pageRounds,
+              published,
+            }),
       ]);
       const items = await Promise.all(links.map(async l => {
         const paper = papers.find(p => p.id === l.paperId)!, round = pageRounds.find(r => r.paperId === l.paperId);
@@ -1049,6 +1068,7 @@ export const screeningService = {
             verifiedCount,
             eligible: isEligible,
           },
+          linkedResearchQuestions: pageLinkedRqs.get(l.paperId) ?? [],
           manuscriptCitationCount: usage?.manuscriptCitationCount ?? 0,
           bibliographyManuscriptCount: usage?.bibliographyManuscriptCount ?? 0,
           citedInManuscripts: citedList,

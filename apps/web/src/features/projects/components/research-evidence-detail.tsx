@@ -258,6 +258,7 @@ export function EvidenceEditor({
   const [sourcePage, setSourcePage] = useState(1);
   const [themes, setThemes] = useState(item?.themes.join(", ") ?? "");
   const [questionIds, setQuestions] = useState<string[]>(() => item?.relatedQuestions?.map(question => question.id) ?? []);
+  const questionsTouchedRef = useRef(Boolean(item));
   const [scope, setScope] = useState<EvidenceSourceScope>(() => snapshotScope(item));
   const [evidenceKind, setEvidenceKind] = useState<EvidenceCaptureKind | undefined>(() => item?.evidenceKind);
   const [structuredMode, setStructuredMode] = useState(() => hasStructuredFields(item));
@@ -385,9 +386,25 @@ export function EvidenceEditor({
   const totalNotesCount = noteItems.length + (legacyNote ? 1 : 0);
   const notesDirty = Boolean(newNoteText.trim()) || Boolean(editingNoteId);
 
+  const availableQuestions = useMemo(
+    () => selectedSource.data?.questions ?? sources.data?.questions ?? [],
+    [selectedSource.data?.questions, sources.data?.questions],
+  );
+  const defaultScreeningQuestionIds = useMemo(() => {
+    if (editingItem) return [];
+    const validIds = new Set(availableQuestions.map(q => q.id));
+    return (selectedPaperMeta?.screeningQuestions ?? [])
+      .map(q => q.id)
+      .filter(id => validIds.has(id));
+  }, [editingItem, selectedPaperMeta?.screeningQuestions, availableQuestions]);
+
   useEffect(() => {
     if (!paperId || lastPaperIdRef.current === paperId) return;
     lastPaperIdRef.current = paperId;
+    if (!editingItem) {
+      questionsTouchedRef.current = false;
+      setQuestions([]);
+    }
     setNewNoteText("");
     setNoteAttachment(null);
     setEditingNoteId(null);
@@ -398,12 +415,22 @@ export function EvidenceEditor({
     setAiError(null);
     setSelectedAiPassage(null);
     setAiClearConfirm(false);
-  }, [paperId]);
+  }, [paperId, editingItem]);
+
+  useEffect(() => {
+    if (editingItem || questionsTouchedRef.current) return;
+    if (defaultScreeningQuestionIds.length === 0) return;
+    setQuestions(defaultScreeningQuestionIds);
+  }, [editingItem, defaultScreeningQuestionIds]);
+
+  const baselineQuestionIds = editingItem
+    ? (editingItem.relatedQuestions?.map(question => question.id) ?? [])
+    : defaultScreeningQuestionIds;
 
   const evidenceDirty =
     JSON.stringify(content) !== JSON.stringify(base) ||
     themes !== (editingItem?.themes.join(", ") ?? "") ||
-    JSON.stringify(questionIds) !== JSON.stringify(editingItem?.relatedQuestions?.map(question => question.id) ?? []) ||
+    JSON.stringify(questionIds) !== JSON.stringify(baselineQuestionIds) ||
     scope !== snapshotScope(editingItem) ||
     evidenceKind !== editingItem?.evidenceKind ||
     Boolean(suggestion);
@@ -420,7 +447,9 @@ export function EvidenceEditor({
     setBase({ ...blank, criteriaValues: {} });
     setContent({ ...blank, criteriaValues: {} });
     setThemes("");
-    setQuestions([]);
+    questionsTouchedRef.current = false;
+    const validIds = new Set(availableQuestions.map(q => q.id));
+    setQuestions((selectedPaperMeta?.screeningQuestions ?? []).map(q => q.id).filter(id => validIds.has(id)));
     setScope("UNSPECIFIED");
     setEvidenceKind(undefined);
     setSuggestion(null);
@@ -438,6 +467,7 @@ export function EvidenceEditor({
     setBase(nextContent);
     setContent(nextContent);
     setThemes(target.themes.join(", "));
+    questionsTouchedRef.current = true;
     setQuestions(target.relatedQuestions?.map(q => q.id) ?? []);
     setScope(snapshotScope(target));
     setEvidenceKind(target.evidenceKind);
@@ -823,7 +853,6 @@ export function EvidenceEditor({
   const contributorCount =
     selectedPaperMeta?.contributorCount ??
     new Set(savedList.map(entry => entry.extractedById)).size;
-  const availableQuestions = selectedSource.data?.questions ?? sources.data?.questions ?? [];
 
   // Derive visual PDF margin pins for saved evidence items that reference a PDF page, plus session pins placed directly on the PDF
   const pdfPins: PdfPinMarker[] = useMemo(() => {
@@ -1547,11 +1576,12 @@ export function EvidenceEditor({
                                     <input
                                       type="checkbox"
                                       checked={questionIds.includes(question.id)}
-                                      onChange={event =>
+                                      onChange={event => {
+                                        questionsTouchedRef.current = true;
                                         setQuestions(value =>
                                           event.target.checked ? [...value, question.id] : value.filter(id => id !== question.id),
-                                        )
-                                      }
+                                        );
+                                      }}
                                     />
                                     <span>
                                       RQ{index + 1}: {question.text}
@@ -1559,6 +1589,11 @@ export function EvidenceEditor({
                                   </label>
                                 ))}
                               </div>
+                              {!editingItem && defaultScreeningQuestionIds.length > 0 && (
+                                <p className="mt-1 text-[11px] text-muted-foreground">
+                                  Đã chọn sẵn theo câu hỏi nghiên cứu gắn ở bước sàng lọc — bạn có thể điều chỉnh lại.
+                                </p>
+                              )}
                             </div>
                           )}
 
