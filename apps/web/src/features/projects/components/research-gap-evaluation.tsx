@@ -9,7 +9,7 @@ import { useI18n } from "@/i18n";
 import { researchApi } from "../api/project-research.api";
 import { workspaceApi } from "../api/workspace.api";
 import { isVersionConflict, useResearchCommand, useResearchResource } from "../hooks/use-project-research";
-import { WorkspaceError, WorkspaceLoading, useUnsavedWorkspace } from "./workspace-common";
+import { projectSectionHref, WorkspaceError, WorkspaceLoading, useUnsavedWorkspace } from "./workspace-common";
 import "../project-research.css";
 import { useGapAnalysisStatus } from "@/features/gaps/hooks/use-gaps";
 import { DiscoveryResults } from "./project-gap-discovery";
@@ -49,6 +49,7 @@ export function ResearchGapEvaluation({ projectId, gapId, mentor = false, layout
   const feasibilityId = useId();
   const tabsId = useId();
   const [activeTab, setActiveTab] = useState<GapDrawerTab>("overview");
+  const [settledQuestionId, setSettledQuestionId] = useState<string | null>(null);
   const [pendingSection, setPendingSection] = useState<GapSectionKey | null>(null);
   const linkRef = useRef<HTMLDetailsElement>(null), assessRef = useRef<HTMLDetailsElement>(null), questionRef = useRef<HTMLDetailsElement>(null), reviseRef = useRef<HTMLDetailsElement>(null);
   const sectionRefs: Record<GapSectionKey, RefObject<HTMLDetailsElement>> = { link: linkRef, feasibility: feasibilityDetails, assess: assessRef, question: questionRef, revise: reviseRef };
@@ -139,13 +140,14 @@ export function ResearchGapEvaluation({ projectId, gapId, mentor = false, layout
     setQuestionVersion(expectedVersion);
     setDraftPlanVersion(expectedPlanVersion);
     try {
-      await command.mutateAsync(() => researchApi.deriveQuestion(projectId, gapId, {
+      const settled = await command.mutateAsync(() => researchApi.deriveQuestion(projectId, gapId, {
         text: question, expectedVersion, expectedPlanVersion, clientKey,
-      }));
+      })) as { questionId: string };
       setQuestion("");
       setQuestionVersion(null);
       setDraftPlanVersion(null);
       setClientKey(crypto.randomUUID());
+      setSettledQuestionId(settled.questionId);
     } catch (error) {
       if (isVersionConflict(error)) {
         void Promise.all([view.refetch(), plan.refetch()]);
@@ -250,15 +252,22 @@ export function ResearchGapEvaluation({ projectId, gapId, mentor = false, layout
     <details><summary>{t("Candidate revision history")}</summary>{view.data.history.map(row => <div key={row.id} className="research-history"><strong>v{row.version} · {String(row.snapshot.title ?? "")}</strong><p>{String(row.snapshot.assessmentRationale || row.snapshot.description || "")}</p><small>{row.createdAt}</small></div>)}</details>
     {history}
   </>;
+  const settledNote = settledQuestionId && <div className="gap-question-settled" role="status">
+    <strong>{t("Research question added to the plan.")}</strong>
+    <p>{t("The project still has the title, introduction and scope it started with. Check that they match the question.")}</p>
+    <div className="research-actions"><Link className="research-source-link" to={projectSectionHref(projectId, "plan", { question: settledQuestionId })}>{t("Review introduction and scope")}</Link><Link className="research-source-link" to={`/projects/${projectId}?tab=members&team=settings`}>{t("Review title and description")}</Link></div>
+  </div>;
   if (layout === "stack") return <section className="research-gap-evaluation" data-no-i18n>
+    {settledNote}
     {mentor && <><h3>{gap.title}</h3><p>{gap.description}</p><p className="research-help">{gap.rationale}</p></>}<h3>{t("Team evaluation")}</h3><p className="research-help">{t("A team-supported candidate is a research direction, not scientific proof. Search for contradictory studies before drawing conclusions.")}</p><span className="research-state">{t(assessmentLabels[gap.assessmentStatus])} · v{gap.version}</span>{gap.assessmentRationale && <p>{gap.assessmentRationale}</p>}
     {overview}{actions}{historySection}
     {command.isError && commandArea === null && <WorkspaceError error={command.error} />}
   </section>;
   return <section className="research-gap-evaluation research-gap-tabbed" data-no-i18n>
+    {settledNote}
     {canEdit && !closed && gap.assessmentStatus !== "REJECTED" && (supportingLinked || sourceCandidates.length > 0) && !questions.length && feasibility?.verdict !== "NOT_FEASIBLE"
       ? <QuickAdopt projectId={projectId} gapId={gapId} suggestedQuestion={gap.suggestedResearchQuestion ?? ""} needsFeasibility={!feasibilityDone} supported={teamSupportsGap}
-          evidence={evidence.filter(item => item.evidenceKind === "SUPPORTING")} pending={awaitingReview} sourceCandidates={sourceCandidates} command={command} active={commandArea === "adopt"} onStart={() => setCommandArea("adopt")} onDetails={() => setActiveTab("actions")} />
+          evidence={evidence.filter(item => item.evidenceKind === "SUPPORTING")} pending={awaitingReview} sourceCandidates={sourceCandidates} command={command} active={commandArea === "adopt"} onStart={() => setCommandArea("adopt")} onSettled={setSettledQuestionId} onDetails={() => setActiveTab("actions")} />
       : <GapProgress steps={progressSteps} next={nextStep} canEdit={canEdit} onGo={goTo} assessment={t(assessmentLabels[gap.assessmentStatus])} version={gap.version} />}
     <div className="research-views gap-drawer-tabs" role="tablist" aria-label={t("Candidate sections")}>
       {DRAWER_TABS.map(([key, label]) => <button key={key} type="button" role="tab" id={`${tabsId}-${key}`} aria-controls={`${tabsId}-panel`} aria-selected={activeTab === key} aria-current={activeTab === key ? "page" : undefined} onClick={() => setActiveTab(key)}>{t(label)}</button>)}
@@ -298,10 +307,10 @@ export function pickSourceEvidence(items: ProjectEvidence[], paperIds: string[])
   return usable.filter(item => !seen.has(item.paperId) && seen.add(item.paperId)).slice(0, 3);
 }
 
-function QuickAdopt({ projectId, gapId, suggestedQuestion, needsFeasibility, supported, evidence, pending, sourceCandidates = [], command, active, onStart, onDetails }: {
+function QuickAdopt({ projectId, gapId, suggestedQuestion, needsFeasibility, supported, evidence, pending, sourceCandidates = [], command, active, onStart, onSettled, onDetails }: {
   projectId: string; gapId: string; suggestedQuestion: string; needsFeasibility: boolean; supported: boolean;
   evidence: GapEvidenceRow[]; pending: GapEvidenceRow[]; sourceCandidates?: ProjectEvidence[];
-  command: ReturnType<typeof useResearchCommand>; active: boolean; onStart: () => void; onDetails: () => void;
+  command: ReturnType<typeof useResearchCommand>; active: boolean; onStart: () => void; onSettled: (questionId: string) => void; onDetails: () => void;
 }) {
   const { t } = useI18n();
   const [question, setQuestion] = useState(suggestedQuestion);
@@ -311,7 +320,7 @@ function QuickAdopt({ projectId, gapId, suggestedQuestion, needsFeasibility, sup
   const adopt = async () => {
     onStart();
     try {
-      await command.mutateAsync(async () => {
+      const settled = await command.mutateAsync(async () => {
         // An imported opportunity has no linked evidence yet: confirm the source extractions shown and link them.
         for (const item of sourceCandidates) {
           const reviewed = item.reviewState === "ACCEPTED" ? item
@@ -330,8 +339,9 @@ function QuickAdopt({ projectId, gapId, suggestedQuestion, needsFeasibility, sup
           await researchApi.assessGap(projectId, gapId, { status: "TEAM_SUPPORTED", rationale: "The team checked the linked source evidence and supports this research direction.", expectedVersion: current.gap.version, ...(reviewedEvidence.length ? { reviewedEvidence } : {}) });
         }
         const [current, plan] = await Promise.all([researchApi.gap(projectId, gapId), workspaceApi.plan(projectId)]);
-        await researchApi.deriveQuestion(projectId, gapId, { text: question.trim(), expectedVersion: current.gap.version, expectedPlanVersion: plan.version, clientKey });
-      });
+        return researchApi.deriveQuestion(projectId, gapId, { text: question.trim(), expectedVersion: current.gap.version, expectedPlanVersion: plan.version, clientKey });
+      }) as { questionId: string };
+      onSettled(settled.questionId);
     } catch { /* The error is shown below; finished steps stay saved, so a retry continues from the next one. */ }
   };
   return <div className="gap-quick-adopt">

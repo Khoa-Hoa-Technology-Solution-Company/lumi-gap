@@ -95,6 +95,11 @@ export interface StoredSeedSource extends ResearchBriefSeedSource {
   addedPaperIds: string[];
 }
 
+/** True for a paper chosen because it already does a kind of study. */
+export function isLensRole(role: ResearchBriefSeedRole | null | undefined): role is TrendForecastResearchKind {
+  return Boolean(role) && role !== "topic" && role !== "recent" && role !== "overview";
+}
+
 export function storedSeedSource(value: unknown): StoredSeedSource | null {
   if (!value || typeof value !== "object" || !("origin" in value)) return null;
   const source = value as StoredSeedSource;
@@ -157,10 +162,16 @@ export function withStoredGrounding(
   };
 }
 
-/** Research plan fields a converted project starts with. */
-export function planFromBrief(selected: ResearchBriefSelectedQuestion, snapshot: Partial<ResearchBriefSourceSnapshot>, topicName: string, questionId: string) {
+/**
+ * Research plan fields a converted project starts with. The brief's direction rests on a few abstracts, so it becomes the
+ * problem to explore. The plan starts without research questions: those are settled in the project, from a supported gap
+ * or by the team.
+ */
+export function planFromBrief(selected: ResearchBriefSelectedQuestion, snapshot: Partial<ResearchBriefSourceSnapshot>, topicName: string, description = "") {
+  const intro = description.trim();
   return {
-    questions: [{ id: questionId, text: selected.question.slice(0, 1000) }],
+    // The project form offers the direction as its description; keep what the user wrote there, and the direction with it.
+    problem: (intro.includes(selected.question) ? intro : [selected.question, intro].filter(Boolean).join("\n\n")).slice(0, 5000),
     scope: selected.scope,
     searchStrategy: snapshot.direction?.searchQuery ?? topicName,
   };
@@ -168,12 +179,14 @@ export function planFromBrief(selected: ResearchBriefSelectedQuestion, snapshot:
 
 export function starterTaskTitles(language: TrendForecastLanguage): string[] {
   return language === "en"
-    ? ["Read the starting papers", "Confirm the gap with evidence", "Write the research plan"]
-    : ["Đọc các bài khởi đầu", "Xác nhận khoảng trống với bằng chứng", "Viết kế hoạch nghiên cứu"];
+    ? ["Read the starting papers", "Find and screen more papers", "Look for research gaps and check the evidence", "Settle the research question"]
+    : ["Đọc các bài khởi đầu", "Tìm thêm và duyệt bài báo", "Tìm khoảng trống nghiên cứu và kiểm tra bằng chứng", "Chốt câu hỏi nghiên cứu"];
 }
 
-export function seedPaperReason(language: TrendForecastLanguage, addedByUser = false): string {
-  if (addedByUser) return language === "en" ? "Added from the papers closest to a research question" : "Thêm từ các bài gần nhất với câu hỏi nghiên cứu";
+export function seedPaperReason(language: TrendForecastLanguage, addedByUser = false, chosenAs: ResearchBriefSeedRole | null = null): string {
+  if (addedByUser) return language === "en" ? "Added from the papers closest to a starting direction" : "Thêm từ các bài gần nhất với hướng tìm hiểu ban đầu";
+  if (chosenAs === "overview") return language === "en" ? "Overview of the topic, to read first" : "Bài tổng quan của chủ đề, nên đọc trước";
+  if (chosenAs === "recent") return language === "en" ? "Recent paper of the topic from the trend forecast" : "Bài mới của chủ đề, lấy từ dự đoán xu hướng";
   return language === "en" ? "Representative paper from the trend forecast" : "Bài tiêu biểu từ dự đoán xu hướng";
 }
 

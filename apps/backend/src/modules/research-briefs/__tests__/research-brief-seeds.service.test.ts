@@ -83,7 +83,9 @@ describe("research brief paper selection", () => {
     });
     mocks.fetchPage.mockImplementation(async ({ filterExpression }: { filterExpression: string }) => {
       if (filterExpression.startsWith("openalex_id:")) return page(filterExpression.slice(12).split("|").map((id) => work(Number(id.slice(1)))));
+      if (filterExpression.includes("title.search.exact")) return page([{ ...work(301, "A survey of tutoring"), cited_by_count: 50 }]);
       if (filterExpression.includes("search.exact")) return page([work(101, "A replication study of tutoring"), work(102, "Reproducibility of essay scoring")]);
+      if (filterExpression.includes("from_publication_date")) return page([work(201)]);
       return page(Array.from({ length: 12 }, (_, index) => work(index + 1)), 12_345);
     });
     mocks.ingest.mockImplementation(async (works: OpenAlexWork[]) => ({
@@ -95,19 +97,19 @@ describe("research brief paper selection", () => {
   it("imports the chosen papers and records where they come from", async () => {
     await process();
     const { where, data } = stored()!;
-    expect(data.seedPaperIds).toEqual([101, 102, 1, 2, 3].map(uuid));
-    expect(data.seedSource).toMatchObject({ origin: "openalex", eligiblePapers: 12_345, yearFrom: 2024, yearTo: 2026, fallbackReason: null, chosenAs: { [uuid(101)]: "reproducibility", [uuid(102)]: "reproducibility", [uuid(1)]: "topic" } });
+    expect(data.seedPaperIds).toEqual([301, 1, 2, 201, 101, 102].map(uuid));
+    expect(data.seedSource).toMatchObject({ origin: "openalex", eligiblePapers: 12_345, yearFrom: 2024, yearTo: 2026, fallbackReason: null, chosenAs: { [uuid(101)]: "reproducibility", [uuid(102)]: "reproducibility", [uuid(1)]: "topic", [uuid(201)]: "recent", [uuid(301)]: "overview" } });
     expect(where).toEqual({ id: BRIEF, seedsRequestedAt: requestedAt, status: "DRAFT", seedsStatus: "running" });
-    expect(mocks.fetchPage).toHaveBeenCalledTimes(2);
+    expect(mocks.fetchPage).toHaveBeenCalledTimes(4);
     expect(mocks.ingest).toHaveBeenCalledTimes(1);
     expect(mocks.ingest.mock.calls[0]![2]).toEqual({ origin: { source: "brief-seed", detail: "AI in Education" } });
     expect(mocks.embeddingAdd).toHaveBeenCalledTimes(1);
   });
 
   it("reuses papers of the corpus without importing them again", async () => {
-    corpus = [101, 102, 1, 2, 3].map((n) => ({ id: uuid(n + 500), openalexId: `W${n}`, doi: null, dataStatus: "active", isAiAnalyzable: true }));
+    corpus = [301, 1, 2, 201, 101, 102].map((n) => ({ id: uuid(n + 500), openalexId: `W${n}`, doi: null, dataStatus: "active", isAiAnalyzable: true }));
     await process();
-    expect(stored()!.data.seedPaperIds).toEqual([601, 602, 501, 502, 503].map(uuid));
+    expect(stored()!.data.seedPaperIds).toEqual([801, 501, 502, 701, 601, 602].map(uuid));
     expect(mocks.ingest).not.toHaveBeenCalled();
     expect(mocks.embeddingAdd).not.toHaveBeenCalled();
   });
@@ -115,22 +117,39 @@ describe("research brief paper selection", () => {
   it("skips a withdrawn paper without importing it, and takes the next one", async () => {
     corpus = [{ id: uuid(501), openalexId: "W1", doi: null, dataStatus: "archived", isAiAnalyzable: true }];
     await process();
-    expect(stored()!.data.seedPaperIds).toEqual([101, 102, 2, 3, 4].map(uuid));
+    expect(stored()!.data.seedPaperIds).toEqual([301, 2, 201, 101, 102, 3].map(uuid));
     expect(mocks.ingest.mock.calls.flatMap(([works]) => works.map((item: OpenAlexWork) => item.id))).not.toContain("https://openalex.org/W1");
+  });
+
+  it("starts from five studies when the topic has no overview", async () => {
+    const pages = mocks.fetchPage.getMockImplementation()!;
+    mocks.fetchPage.mockImplementation(async (params: { filterExpression: string }) => (params.filterExpression.includes("title.search.exact") ? page([]) : pages(params)));
+    await process();
+    expect(stored()!.data.seedPaperIds).toEqual([1, 2, 201, 101, 102].map(uuid));
   });
 
   it("replaces papers that could not be imported", async () => {
     const insertAll = mocks.ingest.getMockImplementation()!;
     mocks.ingest.mockImplementationOnce(async (works: OpenAlexWork[]) => {
       const result = await insertAll(works);
-      return { ...result, records: result.records.slice(0, 3), insertedCount: 3, rejectedCount: 2, rejectedWorks: works.slice(3).map((item) => ({ work: item, errorMessage: "bad" })) };
+      return { ...result, records: result.records.slice(0, 3), insertedCount: 3, rejectedCount: 3, rejectedWorks: works.slice(3).map((item) => ({ work: item, errorMessage: "bad" })) };
     });
     await process();
-    expect(stored()!.data.seedPaperIds).toEqual([101, 102, 1, 4, 5].map(uuid));
+    expect(stored()!.data.seedPaperIds).toEqual([301, 1, 2, 3, 4, 5].map(uuid));
+  });
+
+  it("puts no study in the place of an overview that could not be imported", async () => {
+    const insertAll = mocks.ingest.getMockImplementation()!;
+    mocks.ingest.mockImplementationOnce(async (works: OpenAlexWork[]) => {
+      const result = await insertAll(works);
+      return { ...result, records: result.records.slice(1), insertedCount: 5, rejectedCount: 1, rejectedWorks: [{ work: works[0]!, errorMessage: "bad" }] };
+    });
+    await process();
+    expect(stored()!.data.seedPaperIds).toEqual([1, 2, 201, 101, 102].map(uuid));
   });
 
   it("reads a cached selection and fetches only the works it must import", async () => {
-    const ranked = [1, 2, 3, 4, 5].map((n) => ({ openalexId: `W${n}`, title: `Study number ${n}`, doi: null, publicationYear: 2025, citationCount: 1, lens: null }));
+    const ranked = [1, 2, 3, 4, 5].map((n) => ({ openalexId: `W${n}`, title: `Study number ${n}`, doi: null, publicationYear: 2025, citationCount: 1, topicFit: 1, role: "topic" }));
     mocks.cacheGet.mockResolvedValue({ ranked, eligiblePapers: 50 });
     corpus = [{ id: uuid(501), openalexId: "W1", doi: null, dataStatus: "active", isAiAnalyzable: true }];
     await process();
@@ -186,7 +205,7 @@ describe("research brief paper selection", () => {
     }));
     await process();
     const { data } = stored()!;
-    expect(data.seedPaperIds).toEqual([101, 102, 1, 2, 3, 802, 803, 801, 805, 806].map(uuid));
+    expect(data.seedPaperIds).toEqual([301, 1, 2, 201, 101, 102, 802, 803, 801, 805].map(uuid));
     expect(data.seedSource).toMatchObject({ addedPaperIds: [uuid(803)], chosenAs: { [uuid(801)]: "reproducibility" } });
     expect(data.seedSource.chosenAs).not.toHaveProperty(uuid(804));
   });

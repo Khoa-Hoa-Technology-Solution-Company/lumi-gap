@@ -278,7 +278,9 @@ describe("researchBriefService", () => {
       const result = await researchBriefService.createProject(OWNER, BRIEF, body);
       expect(tx.researchBrief.updateMany).toHaveBeenCalledWith({ where: { id: BRIEF, ownerId: OWNER, status: "DRAFT" }, data: { status: "CONVERTED", projectId: PROJECT } });
       expect(tx.researchPlan.update).toHaveBeenCalledWith(expect.objectContaining({ where: { projectId: PROJECT }, data: expect.objectContaining({ scope: "scope", searchStrategy: "Graph learning" }) }));
-      expect(result).toEqual({ projectId: PROJECT, skippedPaperIds: ["55555555-5555-4555-8555-555555555555"], includedPaperIds: [], notIncludedPaperIds: [], tasksCreated: 3, followed: false, trendSnapshotSaved: true });
+      expect(tx.researchPlan.update.mock.calls[0]![0].data.problem).toContain(selected.question);
+      expect(tx.researchPlan.update.mock.calls[0]![0].data).not.toHaveProperty("questions");
+      expect(result).toEqual({ projectId: PROJECT, skippedPaperIds: ["55555555-5555-4555-8555-555555555555"], includedPaperIds: [], notIncludedPaperIds: [], tasksCreated: 4, followed: false, trendSnapshotSaved: true });
       expect(mocks.follow).not.toHaveBeenCalled();
     });
 
@@ -469,6 +471,18 @@ describe("researchBriefService", () => {
         expect(questions.map((item) => item.origin)).toEqual(["ai", "ai", "template"]);
         expect(questions[0]!.paperIds).toEqual([SEED]);
         expect(mocks.refund).not.toHaveBeenCalled();
+      });
+
+      it("leaves the overview out of what the model reads, unless there is nothing else", async () => {
+        const chosenAs = { [SEED]: "overview", [SEED2]: "recent" };
+        mocks.prisma.researchBrief.findUnique.mockResolvedValue(queuedRow({ seedSource: { origin: "openalex", chosenAs } }));
+        await researchBriefQuestionsJob.process(BRIEF);
+        const both = (mocks.generateJson.mock.calls[0]![0] as { prompt: string }).prompt;
+        expect(both).toContain("role: representative\n<<<ABSTRACT_P1>>>");
+        expect(both).not.toContain("<<<ABSTRACT_P2>>>");
+        mocks.prisma.researchBrief.findUnique.mockResolvedValue(queuedRow({ seedPaperIds: [SEED], seedSource: { origin: "openalex", chosenAs } }));
+        await researchBriefQuestionsJob.process(BRIEF);
+        expect((mocks.generateJson.mock.calls.at(-1)![0] as { prompt: string }).prompt).toContain("<<<ABSTRACT_P1>>>");
       });
 
       it("tells the model which papers already did this kind of study and asks for the difference", async () => {

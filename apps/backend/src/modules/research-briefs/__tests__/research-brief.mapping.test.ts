@@ -44,12 +44,22 @@ describe("brief mapping", () => {
 
   it("derives plan fields, falling back to the topic name for the search strategy", () => {
     const selected = { question: "Why?", scope: "Scope", evidenceToSeek: "", whyNow: "", paperIds: [], kind: null, edited: false };
-    expect(planFromBrief(selected, {}, "Graph learning", "id-1")).toEqual({ questions: [{ id: "id-1", text: "Why?" }], scope: "Scope", searchStrategy: "Graph learning" });
-    expect(planFromBrief(selected, { direction: { kind: "transfer", researchQuestion: "", scope: "", evidenceToSeek: "", searchQuery: "sq" } }, "T", "i").searchStrategy).toBe("sq");
+    expect(planFromBrief(selected, {}, "Graph learning")).toEqual({ problem: "Why?", scope: "Scope", searchStrategy: "Graph learning" });
+    expect(planFromBrief(selected, { direction: { kind: "transfer", researchQuestion: "", scope: "", evidenceToSeek: "", searchQuery: "sq" } }, "T").searchStrategy).toBe("sq");
   });
 
-  it("has three starter tasks per language and detects unique violations", () => {
-    expect(starterTaskTitles("vi")).toHaveLength(3);
+  it("starts the plan from the direction and the user's own description, without a research question", () => {
+    const selected = { question: "Why?", scope: "Scope", evidenceToSeek: "", whyNow: "", paperIds: [], kind: null, edited: false };
+    expect(planFromBrief(selected, {}, "T", "Why?\n\nScope\n\nMy note").problem).toBe("Why?\n\nScope\n\nMy note");
+    expect(planFromBrief(selected, {}, "T", "Only my note").problem).toBe("Why?\n\nOnly my note");
+    expect(planFromBrief(selected, {}, "T", "x".repeat(5000)).problem).toHaveLength(5000);
+    expect(planFromBrief(selected, {}, "T")).not.toHaveProperty("questions");
+  });
+
+  it("has four starter tasks per language, ending with the research question, and detects unique violations", () => {
+    expect(starterTaskTitles("vi")).toHaveLength(4);
+    expect(starterTaskTitles("vi").at(-1)).toBe("Chốt câu hỏi nghiên cứu");
+    expect(starterTaskTitles("en").at(-1)).toBe("Settle the research question");
     expect(starterTaskTitles("en")[0]).toBe("Read the starting papers");
     expect(isUniqueViolation({ code: "P2002" })).toBe(true);
     expect(isUniqueViolation({ meta: { code: "23505" } })).toBe(true);

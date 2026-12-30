@@ -85,3 +85,10 @@
   .project-readme-editor { padding: 14px; }
   .project-readme-status { max-width: 130px; }
 }
+.about-project-question-guide { padding: 18px 20px; margin: 8px 20px 20px; border: 1px solid hsl(var(--border)); border-radius: 12px; background: hsl(var(--muted) / .3); font-size: 14px; line-height: 1.7; }
+.about-project-question-guide > h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.about-project-question-guide > p { margin: 6px 0 0; color: hsl(var(--muted-foreground)); }
+.about-project-question-guide > ol { display: grid; gap: 8px; margin: 12px 0; padding-left: 20px; list-style: decimal; }
+.about-project-question-guide li > span { display: block; color: hsl(var(--muted-foreground)); }
+.about-project-question-guide a, .about-project-question-guide button { color: hsl(var(--primary)); font-weight: 500; }
+.about-project-question-guide a:hover, .about-project-question-guide button:hover { text-decoration: underline; }

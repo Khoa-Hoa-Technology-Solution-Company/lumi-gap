@@ -24,21 +24,18 @@ import { fetchOpenAlexPage, OpenAlexRequestError } from "../api-sync/providers/o
 import type { OpenAlexWork } from "../api-sync/providers/openalex.types.js";
 import { isOpenAlexBudgetAvailable } from "../trends/trend.openalex-client.js";
 import { importBriefWorks, isRecordOf, localRecords, openAlexProviderId, queueBriefPaperEmbeddings } from "./research-brief-import.js";
-import { storedSeedSource, type StoredSeedSource } from "./research-brief.mapping.js";
+import { isLensRole, storedSeedSource, type StoredSeedSource } from "./research-brief.mapping.js";
 import { papersByPublicIds, primaryTopicSeedPaperIds } from "./research-brief-papers.js";
 import {
   MAX_BRIEF_PAPERS,
   MAX_SEED_PAPERS,
   rankSeeds,
-  SEED_CANDIDATES_PER_QUERY,
   SEED_RULES_VERSION,
-  seedLensFilter,
   seedLenses,
-  seedTopicFilter,
   seedWindow,
-  toSeedCandidates,
   type RankedSeed,
 } from "./research-brief-seeds.rules.js";
+import { searchSeedPools } from "./research-brief-seeds.search.js";
 
 export const RESEARCH_BRIEF_SEEDS_JOB = "research-brief-seeds";
 
@@ -74,23 +71,17 @@ async function failSeeds(job: ResearchBriefSeedsJob): Promise<void> {
 
 interface Selection { ranked: RankedSeed[]; eligiblePapers: number }
 
-/** The ranked papers for a topic and lens: from the cache, or two (one lens) or four (all lenses) OpenAlex requests. */
+/** The ranked papers for a topic and lens: from the cache, or four (one lens) or six (all lenses) OpenAlex requests. */
 async function selectOnOpenAlex(topicId: string, directionKind: TrendForecastResearchKind | null, decisionYear: number): Promise<Selection & { works: OpenAlexWork[] }> {
   const key = `brief:seeds:${SEED_RULES_VERSION}:${topicId}:${directionKind ?? "all"}:${decisionYear}`;
   const cached = await cache.get<Selection>(key);
   if (cached) return { ...cached, works: [] };
 
-  const window = seedWindow(decisionYear);
-  const search = (filterExpression: string, sort?: string) => fetchOpenAlexPage({ filterExpression, sort, cursor: "*", perPage: SEED_CANDIDATES_PER_QUERY });
-  const kinds = seedLenses(directionKind);
-  const [representative, ...lenses] = await Promise.all([
-    search(seedTopicFilter(topicId, window), "cited_by_count:desc"),
-    ...kinds.map((kind) => search(seedLensFilter(topicId, window, kind))),
-  ]);
-  const ranked = rankSeeds(directionKind, toSeedCandidates(representative!.results), lenses.map((page, index) => ({ kind: kinds[index]!, candidates: toSeedCandidates(page.results) })));
-  const selection: Selection = { ranked, eligiblePapers: representative!.total };
+  const found = await searchSeedPools(topicId, seedLenses(directionKind), decisionYear);
+  const selection: Selection = { ranked: rankSeeds(directionKind, found.pools), eligiblePapers: found.eligiblePapers };
+  const { ranked } = selection;
   if (ranked.length) await cache.set(key, selection, CACHE_TTL_SECONDS);
-  return { ...selection, works: [representative!, ...lenses].flatMap((page) => page.results) };
+  return { ...selection, works: found.works };
 }
 
 const bareId = (work: OpenAlexWork) => (work.id ?? "").replace("https://openalex.org/", "");
@@ -98,7 +89,7 @@ const bareId = (work: OpenAlexWork) => (work.id ?? "").replace("https://openalex
 interface ChosenSeed { paperId: string; chosenAs: ResearchBriefSeedRole | null }
 
 /**
- * Turns ranked OpenAlex papers into up to five local ones, moving on to the next in rank when one cannot be used.
+ * Turns ranked OpenAlex papers into local ones, up to five studies and an overview, moving on to the next in rank when one cannot be used.
  * A paper the corpus holds is reused as it is. One that was rejected or is still a draft is skipped, never imported
  * again: an import recomputes data_status and would bring it back.
  */
@@ -114,8 +105,10 @@ async function localSeeds(selection: Selection & { works: OpenAlexWork[] }, topi
   const chosen: ChosenSeed[] = [];
   let providerId: string | null | undefined;
   let inserted = 0;
-  for (let next = 0; next < usable.length && chosen.length < MAX_SEED_PAPERS;) {
-    const batch = usable.slice(next, next + MAX_SEED_PAPERS - chosen.length);
+  const missingStudies = () => MAX_SEED_PAPERS - chosen.filter((seed) => seed.chosenAs !== "overview").length;
+  for (let next = 0; next < usable.length && missingStudies() > 0;) {
+    // The overview, when there is one, comes first and on top of the studies; no study takes its place.
+    const batch = usable.slice(next, next + missingStudies() + (usable[next]!.role === "overview" ? 1 : 0));
     next += batch.length;
     const toImport = batch.filter((paper) => !reusable(paper));
     const imported = new Map<string, string>();
@@ -132,7 +125,7 @@ async function localSeeds(selection: Selection & { works: OpenAlexWork[] }, topi
     }
     for (const paper of batch) {
       const paperId = reusable(paper) ?? imported.get(paper.openalexId);
-      if (paperId && !chosen.some((seed) => seed.paperId === paperId)) chosen.push({ paperId, chosenAs: paper.lens ?? "topic" });
+      if (paperId && !chosen.some((seed) => seed.paperId === paperId)) chosen.push({ paperId, chosenAs: paper.role });
     }
   }
   if (inserted) await queueBriefPaperEmbeddings();
@@ -214,7 +207,7 @@ export const researchBriefSeedsJob = {
       data: { seedPaperIds, seedSource: source as unknown as Prisma.InputJsonValue, seedsStatus: "ready" },
     });
     if (done.count === 0) return failSeeds(job);
-    logger.info({ briefId: job.briefId, topicId: row.topicId, origin: source.origin, papers: fresh.length, lensPapers: found.seeds.filter((seed) => seed.chosenAs && seed.chosenAs !== "topic").length }, "research brief papers ready");
+    logger.info({ briefId: job.briefId, topicId: row.topicId, origin: source.origin, papers: fresh.length, lensPapers: found.seeds.filter((seed) => isLensRole(seed.chosenAs)).length }, "research brief papers ready");
   },
 
   fail: failSeeds,

@@ -13,7 +13,6 @@ import { writeFileSync } from "node:fs";
 import type { ResearchBriefQuestion, TrendForecastLanguage, TrendForecastSignals } from "@trend/shared-types";
 import { connectPostgres, disconnectPostgres } from "../src/infrastructure/database/prisma.js";
 import { disconnectRedis } from "../src/infrastructure/redis.js";
-import { fetchOpenAlexPage } from "../src/modules/api-sync/providers/openalex.client.js";
 import { normalizeOpenAlexWork } from "../src/modules/api-sync/providers/openalex.normalizer.js";
 import { generateJSON, LlmContentError } from "../src/modules/llm/gemini.client.js";
 import {
@@ -27,7 +26,8 @@ import {
   type BriefQuestionsInput,
 } from "../src/modules/research-briefs/research-brief.prompt.js";
 import { nearestForQuestions } from "../src/modules/research-briefs/research-brief-nearest.service.js";
-import { MAX_SEED_PAPERS, rankSeeds, SEED_CANDIDATES_PER_QUERY, SEED_LENS_KINDS, seedLensFilter, seedTopicFilter, seedWindow, toSeedCandidates } from "../src/modules/research-briefs/research-brief-seeds.rules.js";
+import { MAX_SEED_PAPERS, rankSeeds, SEED_LENS_KINDS } from "../src/modules/research-briefs/research-brief-seeds.rules.js";
+import { searchSeedPools } from "../src/modules/research-briefs/research-brief-seeds.search.js";
 import { forecastResearchTemplates } from "../src/modules/trends/trend-forecast-research.js";
 import { aiModel } from "../src/modules/user-ai/user-ai.runtime.js";
 import { loadEvalTopics, readEvalArgs } from "./brief-eval-topics.js";
@@ -67,7 +67,6 @@ async function main(): Promise<void> {
   const { rest: topicIds, out } = readEvalArgs(process.argv.slice(2));
   await connectPostgres();
   const { run, topics } = await loadEvalTopics(topicIds, DEFAULT_BRIEFS);
-  const window = seedWindow(run.decisionYear);
   const sheet = ["# Research brief questions to grade", "", "faithful = the method, data and setting in the question match the cited papers; not answered = the cited papers do not already answer it.", ""];
   const key: Record<string, string> = {};
   const stats = { v3: [] as Outcome[], v4: [] as Outcome[] };
@@ -75,14 +74,12 @@ async function main(): Promise<void> {
   for (let start = 0; start < topics.length; start += BRIEFS_AT_ONCE) {
     const batch = await Promise.all(topics.slice(start, start + BRIEFS_AT_ONCE).map(async (topic, offset) => {
       const kind = SEED_LENS_KINDS[(start + offset) % SEED_LENS_KINDS.length]!;
-      const [representative, lens] = await Promise.all([
-        fetchOpenAlexPage({ filterExpression: seedTopicFilter(topic.topicId, window), sort: "cited_by_count:desc", cursor: "*", perPage: SEED_CANDIDATES_PER_QUERY }),
-        fetchOpenAlexPage({ filterExpression: seedLensFilter(topic.topicId, window, kind), cursor: "*", perPage: SEED_CANDIDATES_PER_QUERY }),
-      ]);
-      const abstracts = new Map([...representative.results, ...lens.results].map((work) => { const paper = normalizeOpenAlexWork(work); return [paper.externalIds.openalexId, paper.abstractText]; }));
-      const papers: BriefQuestionSeedPaper[] = rankSeeds(kind, toSeedCandidates(representative.results), [{ kind, candidates: toSeedCandidates(lens.results) }])
+      const found = await searchSeedPools(topic.topicId, [kind], run.decisionYear);
+      const abstracts = new Map(found.works.map((work) => { const paper = normalizeOpenAlexWork(work); return [paper.externalIds.openalexId, paper.abstractText]; }));
+      const papers: BriefQuestionSeedPaper[] = rankSeeds(kind, found.pools)
+        .filter((seed) => seed.role !== "overview")
         .slice(0, MAX_SEED_PAPERS)
-        .map((seed) => ({ id: seed.openalexId, title: seed.title, publicationYear: seed.publicationYear, abstractText: abstracts.get(seed.openalexId), role: seed.lens ?? "topic" }));
+        .map((seed) => ({ id: seed.openalexId, title: seed.title, publicationYear: seed.publicationYear, abstractText: abstracts.get(seed.openalexId), role: seed.role }));
       const templates = forecastResearchTemplates(topic.topicName, LANGUAGE).filter((item) => item.kind === kind).map((item) => ({ kind: item.kind, question: item.researchQuestion, scope: item.scope, evidenceToSeek: item.evidenceToSeek }));
       const snapshot = { decisionYear: run.decisionYear, horizon: run.horizon, probability: topic.probability, outlook: topic.outlook, signals: topic.signals as unknown as TrendForecastSignals } as BriefQuestionsInput["snapshot"];
       const input: BriefQuestionsInput = { topicName: topic.topicName, subfieldName: topic.subfieldName, directionKind: kind, templates, snapshot, language: LANGUAGE, papers };

@@ -9,7 +9,8 @@ import { EvidenceProgress } from "./evidence-progress";
 import { ResearchSynthesis } from "./research-synthesis";
 import { LiteratureMatrixView } from "./literature-matrix";
 import { ResearchLimitations } from "./research-limitations";
-import { canLeaveWorkspace, WorkspaceError, WorkspaceLoading } from "./workspace-common";
+import { NEW_QUESTION } from "./question-guide";
+import { canLeaveWorkspace, projectSectionHref, WorkspaceError, WorkspaceLoading } from "./workspace-common";
 import "../project-research.css";
 import "../research-synthesis.css";
 
@@ -89,7 +90,7 @@ function ResearchQuestions({ projectId }: { projectId: string }) {
   if (view.isLoading) return <WorkspaceLoading />;
   if (view.isError || !view.data) return <WorkspaceError error={view.error} retry={() => void view.refetch()} />;
   return <section><header className="research-heading"><div><h2>{t("Research questions")}</h2><p>{t("Research directions keep the gap and evidence revisions behind them.")}</p></div></header>
-    {!view.data.length && <div className="research-empty"><h3>{t("No research question yet")}</h3><p>{t("Open a candidate gap and choose \"Support and add to research plan\".")}</p><Button variant="outline" asChild><Link to={`/projects/${projectId}?tab=gaps`}>{t("Review candidates")}</Link></Button></div>}
+    {!view.data.length && <div className="research-empty"><h3>{t("No research question yet")}</h3><p>{t("Screen papers, look for gaps in at least 2 included papers, then open a gap and choose \"Support and add to research plan\".")}</p><Button variant="outline" asChild><Link to={`/projects/${projectId}?tab=gaps`}>{t("Review candidates")}</Link></Button> <Link className="research-source-link" to={projectSectionHref(projectId, "plan", { question: NEW_QUESTION })}>{t("Write the question yourself in the plan")}</Link></div>}
     <ol className="research-question-list">{view.data.map(item => <li key={item.id}><h3>{item.text}</h3>{item.sourceGapId && <Link className="research-source-link" to={`/projects/${projectId}?tab=gaps&gap=${encodeURIComponent(item.sourceGapId)}`}>{item.sourceGapTitle ?? t("Originating gap")} · v{item.sourceGapVersion}</Link>}<p className="research-help">{t("{{count}} pinned evidence revisions", { count: item.evidenceCount })}</p>{item.needsReview && <p role="status" className="research-notice">{t("The originating gap or evidence changed. Review this research direction again.")}</p>}</li>)}</ol>
   </section>;
 }

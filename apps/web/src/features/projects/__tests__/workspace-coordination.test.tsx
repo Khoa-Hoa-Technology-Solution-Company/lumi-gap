@@ -56,6 +56,27 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 
+it("points a project without a research question to papers and gaps, and still lets the team write one", async () => {
+  mocks.plan!.mockResolvedValue({ ...plan, content: { ...plan.content, questions: [] } });
+  await render(<WorkspacePlanPanel projectId="p" />);
+  const guide = container.querySelector(".about-project-question-guide");
+  expect([...guide!.querySelectorAll("a")].map(link => link.getAttribute("href"))).toEqual(["/projects/p?tab=papers", "/projects/p?tab=gaps", "/projects/p?tab=gaps&research=questions", "/projects/p?tab=plan&question=new"]);
+  await act(async () => [...guide!.querySelectorAll("a")].at(-1)!.click());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  expect(container.querySelector(".about-project-question-guide")).toBeNull();
+  expect(container.querySelector("#plan-questions")?.closest("details")?.open).toBe(true);
+  await click("Add research question");
+  expect(container.querySelector('textarea[aria-label="Question 1"]')).not.toBeNull();
+});
+it("hides the question guide once there is a question, or when the plan cannot be edited", async () => {
+  mocks.plan!.mockResolvedValue({ ...plan, content: { ...plan.content, questions: [{ id: "q1", text: "Does it transfer?" }] } });
+  await render(<WorkspacePlanPanel projectId="p" />);
+  expect(container.querySelector(".about-project-question-guide")).toBeNull();
+  client.clear();
+  mocks.plan!.mockResolvedValue({ ...plan, canEdit: false, content: { ...plan.content, questions: [] } });
+  await render(<WorkspacePlanPanel projectId="p" />, "/projects/p?tab=plan&reload=1");
+  expect(container.querySelector(".about-project-question-guide")).toBeNull();
+});
 it("opens the about document for reading and saves only the introduction when editing finishes", async () => {
   await render(<WorkspacePlanPanel projectId="p" />);
   expect(container.querySelector(".project-readme-filename")?.textContent).toBe("README.md");

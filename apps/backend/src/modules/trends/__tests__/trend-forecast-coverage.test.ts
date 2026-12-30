@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LensCoverage } from "@trend/shared-types";
-import { MIN_MEDIAN_FIGURES, buildLensCoverage, coverageWindow, lensMedians, lensSearchClause, opportunityLabel, storedCoverage } from "../trend-forecast-coverage.js";
+import { MIN_MEDIAN_FIGURES, buildLensCoverage, coverageWindow, fetchTopicLensCoverage, lensMedians, lensSearchClause, opportunityLabel, storedCoverage } from "../trend-forecast-coverage.js";
+
+const yearCounts = vi.hoisted(() => vi.fn());
+vi.mock("../trend.openalex-client.js", () => ({ openAlexYearCounts: yearCounts }));
 
 const at = new Date("2026-12-07T00:00:00Z");
 const cov = (kind: LensCoverage["kind"], coverage: number | null): LensCoverage => ({ kind, yearFrom: 2023, yearTo: 2025, topicPapers: 100, lensPapers: Math.round((coverage ?? 0) * 100), coverage, searchTerms: [], computedAt: at.toISOString() });
@@ -34,7 +37,29 @@ describe("buildLensCoverage", () => {
   });
 });
 
+describe("fetchTopicLensCoverage", () => {
+  beforeEach(() => yearCounts.mockReset());
+
+  it("counts the papers whose title names the kind of study through the decision year", async () => {
+    yearCounts.mockResolvedValueOnce(new Map([[2025, 100]])).mockResolvedValueOnce(new Map([[2025, 4]])).mockResolvedValueOnce(new Map([[2025, 1], [2026, 2]]));
+    const [figure] = await fetchTopicLensCoverage("T1", ["transfer"], 2025, at);
+    expect(figure).toMatchObject({ lensPapers: 4, coverage: 0.04, sameKind: { papers: 3, yearFrom: 2023, yearTo: 2026 } });
+    expect(figure!.sameKind!.searchTerms).toContain("domain shift");
+    const filter = yearCounts.mock.calls[2]![0] as string;
+    expect(filter).toContain("publication_year:2023-2026");
+    expect(filter).toContain('title.search.exact:"cross-dataset" OR "domain shift"');
+  });
+});
+
 describe("opportunityLabel", () => {
+  it("does not send readers first to a kind of study nobody has done in the topic", () => {
+    const withStudies = (papers: number, coverage: number) => ({ ...cov("transfer", coverage), sameKind: { papers, yearFrom: 2023, yearTo: 2026, searchTerms: [] } });
+    expect(opportunityLabel("likely", withStudies(0, 0.02), 0.05)).toBe("no_study_of_kind");
+    expect(opportunityLabel("likely", withStudies(1, 0.02), 0.05)).toBe("rising_low_coverage");
+    expect(opportunityLabel("likely", withStudies(0, 0.06), 0.05)).toBe("rising_covered");
+    expect(opportunityLabel("unlikely", withStudies(0, 0.02), 0.05)).toBe("unclear_momentum");
+  });
+
   it("labels only rising topics by coverage against the lens median", () => {
     expect(opportunityLabel("likely", cov("transfer", 0.02), 0.05)).toBe("rising_low_coverage");
     expect(opportunityLabel("possible", cov("transfer", 0.05), 0.05)).toBe("rising_covered");

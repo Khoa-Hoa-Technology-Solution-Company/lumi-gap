@@ -49,7 +49,7 @@ export function ResearchBriefList() {
                 <Link to={`/research-briefs/${brief.id}`} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
                   <div className="min-w-0">
                     <p className="break-words text-sm font-semibold text-foreground">{brief.topicName}</p>
-                    <p className="mt-0.5 break-words text-sm text-foreground-2">{brief.selectedQuestion ?? t("No question selected yet")}</p>
+                    <p className="mt-0.5 break-words text-sm text-foreground-2">{brief.selectedQuestion ?? t("No direction selected yet")}</p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {t("Updated {{date}}", { date: new Date(brief.updatedAt).toLocaleDateString(language) })} · {formatForecastProbability(brief.probability)}
                     </p>

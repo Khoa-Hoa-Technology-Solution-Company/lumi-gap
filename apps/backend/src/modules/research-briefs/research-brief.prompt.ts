@@ -22,6 +22,7 @@ import type {
 } from "@trend/shared-types";
 import { MIN_QUOTE_CHARS, normalizeForQuote, quoteAppearsIn } from "../gap-closure/closure.rules.js";
 import { LlmContentError } from "../llm/gemini.client.js";
+import { isLensRole } from "./research-brief.mapping.js";
 import { collectAllowedNumbers, findUnsupportedNumbers, sanitizeForPrompt, UNTRUSTED_DATA_PREAMBLE } from "../llm/grounding.js";
 
 export const RESEARCH_BRIEF_QUESTIONS_PROMPT_VERSION = "research-brief-questions-v4";
@@ -128,7 +129,7 @@ export function buildBriefQuestionsPrompt(input: BriefQuestionsInput): string {
   const papers = input.papers.slice(0, 5).map((paper, index) => {
     const alias = paperAlias(index);
     const { title, abstract } = promptPaperText(paper);
-    const role = paper.role ? [`role: ${paper.role === "topic" ? "representative" : `already-studies-${paper.role}`}`] : [];
+    const role = paper.role ? [`role: ${isLensRole(paper.role) ? `already-studies-${paper.role}` : "representative"}`] : [];
     return [...role, `<<<ABSTRACT_${alias}>>>`, `[${alias}] ${title} (${paper.publicationYear ?? "n.d."})`, abstract || "(no abstract)", `<<<END_ABSTRACT_${alias}>>>`].join("\n");
   });
   const templates = input.templates.map((template) => ({
@@ -174,7 +175,7 @@ export function buildBriefQuestionsPrompt(input: BriefQuestionsInput): string {
             paperIds: ["P1"],
             kind: input.directionKind ?? "field-validation",
             quotes: [{ paper: "P1", about: QUOTE_ASPECTS.join(" | "), text: "passage copied word for word from P1" }],
-            difference: input.papers.some((paper) => paper.role && paper.role !== "topic")
+            difference: input.papers.some((paper) => isLensRole(paper.role))
               ? { comparedTo: "P1", dimension: DIFFERENCE_DIMENSIONS.join(" | "), text: "how the question differs from that paper, or null instead of this object when the question cites no paper marked with its kind" }
               : null,
             searchQuery: "three to eight English keywords",

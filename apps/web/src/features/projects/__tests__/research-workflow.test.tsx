@@ -237,6 +237,17 @@ it("offers a supported candidate without a question the one-click path, prefille
   await click("Support and add to research plan");
   expect(mocks.saveFeasibility).not.toHaveBeenCalled(); expect(mocks.assessGap).not.toHaveBeenCalled();
   expect(mocks.deriveQuestion).toHaveBeenCalledWith("p", "g", expect.objectContaining({ text: "Does it replicate?", expectedVersion: 3, expectedPlanVersion: 1 }));
+  const note = container.querySelector(".gap-question-settled");
+  expect(note?.textContent).toContain("Check that they match the question.");
+  expect([...note!.querySelectorAll("a")].map(link => link.getAttribute("href"))).toEqual(["/projects/p?tab=plan&question=q", "/projects/p?tab=members&team=settings"]);
+});
+it("does not ask to review the project when the question could not be saved", async () => {
+  mocks.gap!.mockResolvedValue({ ...gap, gap: { ...gap.gap, assessmentStatus: "TEAM_SUPPORTED", suggestedResearchQuestion: "Does it replicate?" }, feasibility: feasible, evidence: [{ id: "l", evidenceKind: "SUPPORTING", sourceTitle: "Study", explanation: "Supports", paperId: "p1", reviewed: true }] });
+  mocks.deriveQuestion!.mockRejectedValue(new Error("offline"));
+  await render(<ResearchGapEvaluation projectId="p" gapId="g" layout="tabs" />);
+  await click("Support and add to research plan");
+  expect(mocks.deriveQuestion).toHaveBeenCalled();
+  expect(container.querySelector(".gap-question-settled")).toBeNull();
 });
 it("records feasibility, team support with the AI evidence confirmed, and the question in one click", async () => {
   const pending = { id: "l", evidenceKind: "SUPPORTING", sourceTitle: "Study", explanation: "AI link", excerpt: "A quoted finding", paperId: "p1", reviewed: false, discovery: true, reviewState: "PENDING", evidenceItemId: "e1", evidenceVersion: 2, sourceChanged: false };

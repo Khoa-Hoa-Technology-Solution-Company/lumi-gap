@@ -1,6 +1,8 @@
 # Bài khởi đầu từ OpenAlex và câu hỏi nghiên cứu bám vào bài: thiết kế
 
 > Trạng thái: **đang triển khai trên nhánh `feat/brief-seed-papers-openalex`** (2026-12-22). Xong quy tắc chọn bài (§3), phần backend chọn, lưu bài (§4.1–4.5, §5), giao diện bài khởi đầu (§6) và prompt v4 kèm phần "Căn cứ" (§4.6), bài gần nhất và **Thêm vào hồ sơ** (§4.7, §4.8). Phần code đã xong; còn hai phiếu chấm và §11 chờ nhóm duyệt.
+> **Cập nhật 2026-12-30 (`seeds-v3`):** chọn 5 bài nghiên cứu và thêm 1 bài tổng quan, xem §3.3–3.4. "Câu hỏi" ở Bước 1 nay gọi là
+> **hướng tìm hiểu ban đầu**; câu hỏi nghiên cứu được chốt trong dự án (spec nền §4.5). Các mục khác còn chữ "câu hỏi" thì hiểu theo nghĩa này.
 > Spec nền: [2026-12-07-trend-to-project-journey-design.md](2026-12-07-trend-to-project-journey-design.md). Bản này thay
 > mục 3 của "Tạo brief" ở §3.2 (cách chọn bài khởi đầu) và bổ sung §4.1 (prompt sinh câu hỏi) của spec đó.
 
@@ -89,47 +91,68 @@ type:article|preprint|conference-paper
 
 `review` và `book-chapter` bị loại vì prompt cần phương pháp, dữ liệu, bối cảnh cụ thể để thu hẹp câu hỏi.
 
-### 3.3 Hai loại truy vấn
+### 3.3 Bốn loại truy vấn (`seeds-v3`)
 
-| Truy vấn | Thêm điều kiện | Xếp theo | Số bài | Giá đo được |
-|---|---|---|---|---|
-| **Lăng kính** (1 lần cho brief có lăng kính, 3 lần cho brief theo chủ đề) | `title_and_abstract.search.exact:<từ khóa>`, `cited_by_count:>4` | Độ liên quan (mặc định) | 25 | 0,001 USD |
-| **Đại diện** (1 lần) | không | `cited_by_count:desc` | 25 | 0,0001 USD |
+| Truy vấn | Khác gì bộ lọc chung | Xếp theo | Giá |
+|---|---|---|---|
+| **Tổng quan** (1 lần) | 5 năm gần nhất, thêm loại `review`, `title.search.exact:survey OR review OR overview OR tutorial` | `cited_by_count:desc` | 0,001 USD |
+| **Đại diện** (1 lần) | không | `cited_by_count:desc` | 0,0001 USD |
+| **Mới** (1 lần) | thay năm bằng ngày công bố từ 01/07 của `decisionYear-1` đến hết `decisionYear` | `cited_by_count:desc` | 0,0001 USD |
+| **Lăng kính** (1 lần cho brief có lăng kính, 3 lần cho brief theo chủ đề) | `title_and_abstract.search.exact:<từ khóa>`, `cited_by_count:>4` | Độ liên quan (mặc định) | 0,001 USD |
+
+Mỗi truy vấn lấy 50 bài. Code gọi nằm ở `research-brief-seeds.search.ts`, dùng chung cho worker và hai script eval.
 
 Truy vấn đại diện trả thêm `total`. Số này đã qua bộ lọc §3.2 nên nhỏ hơn tổng số bài của chủ đề; giao diện gọi là
 "bài phù hợp" (§6), không gọi là "bài của chủ đề".
 
-Từ khóa đặt trong hằng số mới `SEED_LENS_TERMS` (`research-brief-seeds.rules.ts`), **không** dùng chung
+Từ khóa đặt trong hằng số `LENS_STUDY_TERMS` (`trends/lens-study-terms.ts`, dùng chung với nhãn "Chưa thấy bài cùng kiểu" của dự đoán), **không** dùng chung
 `LENS_SEARCH_TERMS` của phần độ phủ, vì đổi bộ đó làm thay đổi số độ phủ đã lưu:
 
-| Lăng kính | Từ khóa (`seeds-v1`) |
+| Lăng kính | Từ khóa (`seeds-v3`) |
 |---|---|
-| `reproducibility` | reproducibility, replicability, "replication study", "reproducible evaluation", "re-evaluation" |
-| `transfer` | "cross-dataset", "domain shift", "out-of-distribution", "cross-domain generalization", "domain adaptation" |
-| `field-validation` | "real-world deployment", "real-world evaluation", "in the wild", "field study", "clinical validation" |
+| `reproducibility` | reproducibility, replicability, "replication study", "conceptual replication", "reproducible evaluation", "re-evaluation" |
+| `transfer` | "cross-dataset", "domain shift", "distribution shift", "out-of-distribution", "cross-domain generalization", "domain generalization", "domain adaptation", "cross-lingual transfer" |
+| `field-validation` | "real-world deployment", "real-world evaluation", "in the wild", "field study", "field trial", "field experiment", "randomized controlled trial", "clinical validation" |
+
+Đã thử và bỏ: "reproducible" (phần lớn là lời khen một công cụ), "reproducing" (tái hiện lỗi phần mềm), "revisiting", "case study", "cross-domain", "cross-cultural", "cross-country"
+(đối tượng nghiên cứu, không phải kiểu nghiên cứu).
 
 So với bộ độ phủ, bản này bỏ "replication", "reproduce", "deployment", "generalization" đứng một mình vì quá rộng.
 Kết quả thử bộ này ở cuối §3.1.
 
 Gọi qua `fetchOpenAlexPage` với `cursor: "*"` và không truyền `sort`: đã kiểm tra, thứ tự vẫn theo độ liên quan.
 
-### 3.4 Quy tắc chọn 5 bài (hàm thuần, có test)
+### 3.4 Quy tắc chọn 6 bài (hàm thuần, có test)
 
-1. Bỏ bài có tiêu đề chứa survey, review, overview, roadmap, tutorial, perspective (OpenAlex không gắn đúng `review` cho mọi bài),
+1. Trừ bài tổng quan, bỏ bài có tiêu đề chứa survey, review, overview, roadmap, tutorial, perspective (OpenAlex không gắn đúng `review` cho mọi bài),
    technical report, system card, model card (tài liệu công bố mô hình, không phải một nghiên cứu cụ thể).
 2. Bỏ bài có tóm tắt dưới `AI_ANALYZABLE_MIN_ABSTRACT_CHARS` (250 ký tự), vì khi nhập sẽ thành `low-quality`.
 3. Gộp bản trùng (preprint và bản đã xuất bản) bằng `distinctWorks` có sẵn.
-4. Lấy theo suất:
+4. Lấy theo suất, giống nhau cho mọi brief:
 
-| Loại brief | Theo lăng kính | Đại diện chủ đề |
+| Vai trò (`chosenAs`) | Số bài | Ai đọc |
 |---|---|---|
-| Có `directionKind` | tối đa 3 | 2 |
-| Theo chủ đề (cả 3 lăng kính) | tối đa 1 mỗi lăng kính | 2 |
+| `overview` | 1 | Chỉ người dùng |
+| `topic` | 2 | Người dùng và AI |
+| `recent` | 1 | Người dùng và AI |
+| Lăng kính | 2 (brief theo chủ đề: 2 lăng kính khác nhau, bài nhiều trích dẫn hơn trước) | Người dùng và AI |
 
-5. Bài theo lăng kính phải có từ khóa của lăng kính trong tiêu đề (`titleNamesLens`). Suất lăng kính thiếu bài thì bù bằng bài đại diện. Tổng luôn tối đa 5 (`MAX_SEED_PAPERS`).
-6. Thứ tự lưu: bài theo lăng kính trước. Giữ danh sách dự phòng tối đa 15 bài để thay bài không nhập được (§4.2).
+5. Bài theo lăng kính phải có từ khóa của lăng kính trong tiêu đề (`titleNamesLens`). Suất nào không có bài thì bù bằng bài đại diện. Tổng luôn tối đa 5 bài nghiên cứu (`MAX_SEED_PAPERS`), không tính bài tổng quan.
+6. **Sát chủ đề:** bài đại diện và bài mới ưu tiên `primary_topic.score` ≥ 0,8; chỉ dùng bài thấp hơn khi không còn bài nào đạt. Lý do: xếp theo trích dẫn hay kéo vào bài
+   lệch đề, ví dụ UI-TARS (bài về AI điều khiển giao diện).
+7. **Bài tổng quan** (`rankOverviews`): tiêu đề phải có dạng của bài tổng quan ("A survey of…", "…: a review"); chỉ có chữ "survey" thì chưa đủ. Dưới 3 trích dẫn thì bỏ. Trong các bài có điểm ≥ 0,5 và được trích dẫn
+   ít nhất bằng 20% bài cao nhất (tối đa 10 bài), chọn bài có tiêu đề dùng nhiều từ phổ biến nhất của chủ đề. Lý do: bài tổng quan nhiều trích dẫn nhất thường chỉ nói về một vấn đề hẹp.
+   AI không nhận bài này, vì hướng tìm hiểu cần dựa vào phương pháp và dữ liệu của một nghiên cứu cụ thể.
+8. Thứ tự lưu: tổng quan, đại diện, mới, lăng kính. Giữ tối đa 15 bài nghiên cứu (gồm bài dự phòng) để thay bài không nhập được (§4.2). Bài tổng quan không nhập được thì bỏ trống, không thay.
 
-Kết quả xác định: cùng dữ liệu vào thì cùng 5 bài.
+Kết quả xác định: cùng dữ liệu vào thì cùng 6 bài.
+
+**Đo trên OpenAlex thật (2026-12-30), 18 chủ đề × 2 loại brief:** cả 36 brief đều đủ 6 bài, có bài tổng quan và bài mới. Brief theo chủ đề có bài lăng kính ở 7/18 chủ đề,
+brief `transfer` ở 5/18; còn lại bù bằng bài đại diện. Người viết code tự đọc tiêu đề, chưa có người chấm độc lập: bài tổng quan đúng ở phần lớn chủ đề lớn,
+nhưng ở chủ đề ít bài thì có bài lệch (ví dụ T13681 ra "Event Management System for Webinars and Survey"). Số đo này là của `seeds-v2`.
+
+**`seeds-v3`, tính lại trên dữ liệu đã tải của 30 chủ đề:** quy tắc tiêu đề mới chỉ đổi bài tổng quan ở 2 chủ đề (T13681, T14347), cả hai đều hợp hơn. Từ khóa mới không giúp thêm chủ đề nào
+có bài lăng kính (vẫn 7/18), chỉ thêm bài để chọn ở chủ đề đã có. Kết luận: thiếu bài lăng kính chủ yếu do chủ đề không có kiểu nghiên cứu đó.
 
 ## 4. Luồng chạy
 
@@ -137,7 +160,7 @@ Kết quả xác định: cùng dữ liệu vào thì cùng 5 bài.
 POST /research-briefs ─► tạo brief (seeds_status = queued) ─► trả về ngay
                                └─► ai-jobs: "research-brief-seeds"
                                        1. cache Redis của chủ đề + lăng kính?  ── có ─► bước 3
-                                       2. gọi OpenAlex (2 hoặc 4 request), chọn bài, ghi cache
+                                       2. gọi OpenAlex (4 hoặc 6 request), chọn bài, ghi cache
                                        3. bài nào đã có trong DB thì dùng lại, thiếu thì nhập
                                        4. ghi seed_paper_ids + seed_source, seeds_status = ready
 web: GET /research-briefs/:id mỗi 3 giây khi queued/running ─► hiện bài ─► mở nút "Gợi ý câu hỏi"
@@ -171,8 +194,8 @@ không cần migration cho phần này.
 
 ### 4.3 Cache
 
-Khóa `brief:seeds:<version>:<topicId>:<directionKind|all>:<decisionYear>`, giữ 7 ngày. Lưu mã OpenAlex của tối đa 15 bài đã
-xếp, lăng kính của từng bài, `total` và thời điểm chọn. Người sau mở cùng hướng thì thường không tốn request nào. Bài chưa có
+Khóa `brief:seeds:<version>:<topicId>:<directionKind|all>:<decisionYear>`, giữ 7 ngày. Lưu mã OpenAlex của tối đa 16 bài đã
+xếp, vai trò của từng bài, `total` và thời điểm chọn. Người sau mở cùng hướng thì thường không tốn request nào. Bài chưa có
 trong DB được lấy lại bằng một request lọc theo mã (`openalex_id`). Đổi quy tắc hoặc từ khóa thì tăng `version`.
 
 ### 4.4 Khi OpenAlex lỗi, hết ngân sách hoặc không có bài phù hợp
@@ -389,13 +412,13 @@ Prompt vẫn chỉ đọc 5 bài đầu.
 | Trạng thái | Hiển thị |
 |---|---|
 | `queued`, `running` | "Đang chọn bài khởi đầu từ OpenAlex…". Nút **Gợi ý câu hỏi** bị khóa. Câu hỏi mẫu vẫn chọn được |
-| `ready`, `openalex` | "**5 bài, chọn từ 12.345 bài phù hợp trên OpenAlex (2024–2026).** Đây là điểm bắt đầu để đọc, chưa đại diện cho toàn bộ chủ đề." Mỗi bài có nhãn lăng kính hoặc "Tiêu biểu của chủ đề" |
+| `ready`, `openalex` | "**5 bài, chọn từ 12.345 bài phù hợp trên OpenAlex (2024–2026).** Đây là điểm bắt đầu để đọc, chưa đại diện cho toàn bộ chủ đề." Có bài tổng quan thì thêm: "Kèm 1 bài tổng quan để bạn nắm toàn cảnh trước; AI không dùng bài này khi gợi ý hướng." Mỗi bài có nhãn: "Tổng quan", "Tiêu biểu của chủ đề", "Mới" hoặc tên lăng kính |
 | `ready`, `corpus` | "Các bài này lấy từ kho của hệ thống nên có thể thiếu bài quan trọng." Kèm lý do: OpenAlex không truy cập được, hoặc OpenAlex không có bài phù hợp. Có **Thử lại** nếu là lỗi truy cập |
 | `ready`, `user` | "Các bài do bạn chọn." |
 | `failed` | "Chưa lấy được bài khởi đầu." + **Thử lại** + link Tìm bài báo (có sẵn). Nếu hồ sơ đã có bài: "Chưa lấy được bài mới. Các bài đang có vẫn được giữ nguyên." |
 | `idle` (brief cũ) | Bài hiện có (nếu có) + **Lấy bài từ OpenAlex** |
 
-- Brief có hướng mà không bài nào mang nhãn lăng kính: nói rõ các bài là bài tiêu biểu, và điều đó chưa có nghĩa là chưa ai làm.
+- Brief có hướng mà không bài nào mang nhãn lăng kính: nói rõ các bài được chọn theo chủ đề, và điều đó chưa có nghĩa là chưa ai làm.
 - Không có bài và lý do là `no_match` hoặc `disabled`: không hiện nút, vì hỏi lại cũng cho kết quả cũ.
 - Nút lấy bài chỉ có ở brief `DRAFT`, và bị khóa khi đang sinh câu hỏi.
 - Form tạo dự án nhắc rằng dự án tạo lúc này sẽ chưa có bài, nếu bài đang được chọn.
@@ -423,12 +446,12 @@ bản `vi` và `en` trong `i18n/locales/research-briefs.ts`.
 
 | Trường hợp | Request | USD |
 |---|---|---|
-| Chọn bài, brief có lăng kính | 2 | 0,0011 |
-| Chọn bài, brief theo chủ đề | 4 | 0,0031 |
+| Chọn bài, brief có lăng kính | 4 | 0,0022 |
+| Chọn bài, brief theo chủ đề | 6 | 0,0042 |
 | Chọn bài, cache trúng và bài đã có trong DB | 0 | 0 |
 | Bài gần nhất, mỗi lần sinh câu hỏi | 2–3 | 0,002–0,003 |
 
-Khóa miễn phí có 1 USD/ngày, dùng chung với đồng bộ và dự đoán. Nếu dành riêng, mức này đủ khoảng 160 brief theo chủ đề mỗi
+Khóa miễn phí có 1 USD/ngày, dùng chung với đồng bộ và dự đoán. Nếu dành riêng, mức này đủ khoảng 140 brief theo chủ đề mỗi
 ngày, tính cả một lần sinh câu hỏi cho mỗi brief và không trúng cache.
 
 ## 8. File thay đổi
@@ -501,7 +524,8 @@ Tỷ lệ thất bại quá cao thì nới số trích dẫn bắt buộc (một
 - **Bài gần nhất phụ thuộc từ khóa AI viết.** Đọc lướt 29 cụm thấy phần lớn sát đề tài, nhưng cụm mơ hồ vẫn ra bài lạc ("language generation in
   the limit" ra bài về pin). Chỉ số "≥ 70%" ở §9 chưa có người chấm.
 - **AI chỉ đọc tóm tắt**, không đọc toàn văn, nên có thể hỏi điều đã được trả lời trong thân bài.
-- **Ưu tiên bài tiếng Anh và bài đã được trích dẫn**, nên có thể bỏ sót bài mới trong vài tháng gần nhất.
+- **Ưu tiên bài tiếng Anh và bài đã được trích dẫn**, nên có thể bỏ sót bài mới trong vài tháng gần nhất. Suất "Mới" chỉ giảm bớt điểm yếu này.
+- **Chủ đề ít bài tổng quan** có thể nhận một bài tổng quan hẹp hoặc lệch đề (§3.4).
 - **Từ khóa chỉ là gần đúng** cho lăng kính, giống phần độ phủ. Đòi từ khóa trong tiêu đề làm sót bài đúng nhưng đặt tên khác.
 - **Tên chủ đề của OpenAlex có khi lệch nội dung:** "Topic Modeling" (T10028) thực ra chứa phần lớn bài về mô hình ngôn ngữ lớn, nên bài đại diện là
   Llama 3 và DeepSeek-R1. Bài vẫn đúng chủ đề theo cách OpenAlex phân loại, nhưng người dùng có thể thấy lạ.
@@ -515,7 +539,7 @@ Tỷ lệ thất bại quá cao thì nới số trích dẫn bắt buộc (một
 | # | Câu hỏi | Đề xuất |
 |---|---|---|
 | 1 | Chỉ lấy bài tiếng Anh? | Có. Bài tiếng khác làm nhiễu rõ khi thử |
-| 2 | Tỷ lệ 3 bài theo lăng kính + 2 bài đại diện? | Có. Lăng kính không hợp với mọi chủ đề |
+| 2 | Tỷ lệ các loại bài? | **Đã chốt 2026-12-30:** 1 tổng quan + 2 đại diện + 1 mới + 2 lăng kính |
 | 3 | Tự lấy bài ngay khi tạo brief hay chờ người dùng bấm? | Tự lấy. Không tốn credit, tối đa 5 bài mỗi brief |
 | 4 | Làm prompt v4 cùng đợt với phần chọn bài? | Có. Chỉ đổi nguồn bài mà không đánh dấu thì AI dễ hỏi lại điều bài đã trả lời |
 | 5 | Bài gần nhất tự lưu vào DB hay chờ người dùng bấm? | Chờ bấm. AI không dùng chúng để viết câu hỏi |

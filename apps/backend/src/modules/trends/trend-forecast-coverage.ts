@@ -3,12 +3,13 @@
  *
  * For a topic and a lens (field-validation, reproducibility, transfer): how many works whose primary topic it is, over
  * the last COVERAGE_YEARS complete years, mention the lens keywords in title or abstract. OpenAlex counts on its side
- * (two group_by requests, 1 credit each, cached 7 days); no work record is downloaded.
+ * (group_by requests, 1 credit each, cached 7 days: one for the topic and two per lens); no work record is downloaded.
  *
  * It is a keyword estimate: it misses papers that use other words and counts papers that only mention a term. It says
  * where to look first, never that a gap exists. Gaps are confirmed by the evidence-grounded Gap Analysis only.
  */
 import type { LensCoverage, OpportunityLabel, TrendForecastOutlook, TrendForecastResearchKind } from "@trend/shared-types";
+import { LENS_STUDY_TERMS, lensStudySearch } from "./lens-study-terms.js";
 import { openAlexYearCounts } from "./trend.openalex-client.js";
 import { DEFAULT_WORK_TYPES_CLAUSE } from "./trend.openalex-scope.js";
 
@@ -80,7 +81,13 @@ export async function fetchTopicLensCoverage(topicId: string, kinds: readonly Tr
   const out: LensCoverage[] = [];
   for (const kind of kinds) {
     const lensCounts = await openAlexYearCounts(`${base},${lensSearchClause(kind)}`);
-    out.push(buildLensCoverage(kind, window, topicCounts, lensCounts, now));
+    // Through the decision year, as the starting papers of a brief are: none here means a brief finds none either.
+    const studyWindow = { yearFrom: window.yearFrom, yearTo: lastCompleteYear + 1 };
+    const studyCounts = await openAlexYearCounts(`${topicFilter(topicId, studyWindow)},title.search.exact:${lensStudySearch(kind)}`);
+    out.push({
+      ...buildLensCoverage(kind, window, topicCounts, lensCounts, now),
+      sameKind: { papers: sumYears(studyCounts, studyWindow.yearFrom, studyWindow.yearTo), ...studyWindow, searchTerms: [...LENS_STUDY_TERMS[kind]] },
+    });
   }
   return out;
 }
@@ -112,13 +119,15 @@ export function isRisingOutlook(outlook: TrendForecastOutlook | undefined): bool
 
 /**
  * The two-axis label of a direction. Coverage is "low" when strictly below the lens median, so with fewer than
- * MIN_MEDIAN_FIGURES figures in the lens there is no median and the label is coverage_not_comparable. Pure.
+ * MIN_MEDIAN_FIGURES figures in the lens there is no median and the label is coverage_not_comparable. Low coverage is
+ * worth a look only when somebody has done this kind of study in the topic at all; otherwise the kind may not suit it. Pure.
  */
 export function opportunityLabel(outlook: TrendForecastOutlook | undefined, coverage: LensCoverage | null | undefined, lensMedian: number | null | undefined): OpportunityLabel {
   if (!isRisingOutlook(outlook)) return "unclear_momentum";
   if (coverage?.coverage == null) return "coverage_unknown";
   if (lensMedian == null) return "coverage_not_comparable";
-  return coverage.coverage < lensMedian ? "rising_low_coverage" : "rising_covered";
+  if (coverage.coverage >= lensMedian) return "rising_covered";
+  return coverage.sameKind?.papers === 0 ? "no_study_of_kind" : "rising_low_coverage";
 }
 
 /** Reads the stored `{ "<lens>": LensCoverage }` map of a forecast topic row. */

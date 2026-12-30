@@ -857,6 +857,11 @@ export interface LensCoverage {
   coverage: number | null;
   /** The OpenAlex title_and_abstract search the lens papers were counted with. */
   searchTerms: string[];
+  /**
+   * How many of the topic's papers name this kind of study in the title, up to the forecast's decision year. Zero means
+   * the kind may not suit the topic. Missing on figures counted before this was added.
+   */
+  sameKind?: { papers: number; yearFrom: number; yearTo: number; searchTerms: string[] };
   computedAt: ISODateString;
 }
 
@@ -866,6 +871,8 @@ export interface LensCoverage {
  */
 export type OpportunityLabel =
   | "rising_low_coverage"
+  /** Rising with little coverage, and no paper names this kind of study in its title: the kind may not suit the topic. */
+  | "no_study_of_kind"
   | "rising_covered"
   /** Rising and has a figure, but fewer than 5 directions of this lens have one, so there is nothing to compare with. */
   | "coverage_not_comparable"

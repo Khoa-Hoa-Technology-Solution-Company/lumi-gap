@@ -11,16 +11,18 @@ export const englishCoverageTranslate: CoverageTranslate = (key, values) =>
 
 export const OPPORTUNITY_KEYS: Record<OpportunityLabel, string> = {
   rising_low_coverage: "Coverage opportunity rising low",
+  no_study_of_kind: "Coverage opportunity no study of kind",
   rising_covered: "Coverage opportunity rising covered",
   coverage_not_comparable: "Coverage opportunity not comparable",
   unclear_momentum: "Coverage opportunity unclear momentum",
   coverage_unknown: "Coverage opportunity unknown",
 };
 
-export const OPPORTUNITY_ORDER: OpportunityLabel[] = ["rising_low_coverage", "rising_covered", "coverage_not_comparable", "unclear_momentum", "coverage_unknown"];
+export const OPPORTUNITY_ORDER: OpportunityLabel[] = ["rising_low_coverage", "no_study_of_kind", "rising_covered", "coverage_not_comparable", "unclear_momentum", "coverage_unknown"];
 
 export const OPPORTUNITY_STYLE: Record<OpportunityLabel, string> = {
   rising_low_coverage: "bg-verdict-rising/15 text-verdict-rising",
+  no_study_of_kind: "bg-surface-3 text-foreground-2",
   rising_covered: "bg-primary-soft text-primary",
   coverage_not_comparable: "bg-surface-3 text-foreground-2",
   unclear_momentum: "bg-verdict-saturated/15 text-verdict-saturated",
@@ -142,10 +144,10 @@ export function explainOpportunity(
     : null;
   const hasMedian = lensMedianCoverage !== null && lensMedianCoverage !== undefined;
   if (label === "coverage_unknown" || !figures) {
-    if (label === "coverage_unknown" || label === "rising_low_coverage" || label === "rising_covered" || label === "coverage_not_comparable") {
+    if (label === "coverage_unknown" || label === "rising_low_coverage" || label === "no_study_of_kind" || label === "rising_covered" || label === "coverage_not_comparable") {
       lines.push(t("Opportunity why coverage unknown"));
     }
-  } else if (label === "rising_low_coverage" && hasMedian) {
+  } else if ((label === "rising_low_coverage" || label === "no_study_of_kind") && hasMedian) {
     lines.push(t("Opportunity why coverage low", { ...figures, median: formatCoveragePercent(lensMedianCoverage, language) }));
   } else if (label === "rising_covered" && hasMedian) {
     lines.push(t("Opportunity why coverage covered", { ...figures, median: formatCoveragePercent(lensMedianCoverage, language) }));
@@ -155,6 +157,9 @@ export function explainOpportunity(
 
   if (coverage && coverage.searchTerms.length > 0) {
     lines.push(t("Opportunity why terms", { terms: coverage.searchTerms.join(", ") }));
+  }
+  if (label === "no_study_of_kind" && coverage?.sameKind) {
+    lines.push(t("Opportunity why no study of kind", { from: coverage.sameKind.yearFrom, to: coverage.sameKind.yearTo, terms: coverage.sameKind.searchTerms.join(", ") }));
   }
   lines.push(t("Opportunity why caveat"));
   return lines;

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isAxiosError } from "axios";
 import { Link, useSearchParams } from "react-router-dom";
 import type { ResearchPlanView } from "@trend/shared-types";
@@ -11,6 +11,7 @@ import { useWorkspaceResource } from "../hooks/use-workspace";
 import { usePlanDraft } from "../hooks/use-plan-draft";
 import { canLeaveWorkspace, projectSectionHref, useUnsavedWorkspace, WorkspaceComments, WorkspaceError, WorkspaceLoading } from "./workspace-common";
 import { PlanDocument } from "./plan-document";
+import { NEW_QUESTION } from "./question-guide";
 import { PlanConflict, ProjectReadme } from "./project-readme";
 import { PlanHistory, PlanSharing } from "./plan-history-panel";
 import "../research-plan.css";
@@ -33,7 +34,15 @@ export function WorkspacePlanPanel({ projectId, mentor = false }: { projectId: s
 function LivingPlan({ projectId, mentor, view, revision, onRevision }: { projectId: string; mentor: boolean; view: ResearchPlanView; revision: string | null; onRevision: (id: string | null, saved?: boolean) => void }) {
   const { t } = useI18n();
   const state = usePlanDraft(projectId, view);
-  const [editing, setEditing] = useState(state.recovered), [finishing, setFinishing] = useState(false);
+  const [params] = useSearchParams();
+  const writingQuestion = params.get("question") === NEW_QUESTION && view.canEdit;
+  const [editing, setEditing] = useState(state.recovered || writingQuestion), [finishing, setFinishing] = useState(false);
+  useEffect(() => {
+    const questions = writingQuestion ? document.getElementById("plan-questions") : null;
+    questions?.scrollIntoView?.({ block: "center" });
+    // The editor puts the cursor in the problem field; move it to "Add research question".
+    questions?.querySelector<HTMLElement>(":scope > button")?.focus({ preventScroll: true });
+  }, [writingQuestion]);
   const [historyOpen, setHistoryOpen] = useState(false), [snapshotOpen, setSnapshotOpen] = useState(false), [note, setNote] = useState("");
   const [snapshotError, setSnapshotError] = useState<unknown>(null), [snapshotBusy, setSnapshotBusy] = useState(false);
   const snapshotAttempt = useRef<{ expectedVersion: number; clientKey: string; changeSummary: string } | null>(null);
