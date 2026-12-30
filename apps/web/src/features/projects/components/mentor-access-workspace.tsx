@@ -534,7 +534,7 @@ export function MentorAccessWorkspace({
 type Entry = WorkspaceData["policies"][number];
 function MentorChatParticipants({ entry, basics, compact = false }: { entry: Entry; basics: WorkspaceData["basics"]; compact?: boolean }) {
   const people = [...new Map([
-    { id: entry.mentorId, name: entry.mentorName, role: "Cố vấn", avatarUrl: entry.mentorAvatarUrl ?? null, publicHandle: null as string | null, profileAccessible: true },
+    { id: entry.mentorId, name: entry.mentorName, role: "Cố vấn", avatarUrl: entry.mentorAvatarUrl ?? null, publicHandle: entry.mentorPublicHandle, profileAccessible: entry.mentorProfileAccessible },
     ...(basics?.team.filter(person => person.id !== entry.mentorId).map(person => ({ ...person, role: person.role === "OWNER" ? "Chủ dự án" : "Thành viên" })) ?? []),
   ].map(person => [person.id, person])).values()];
   const fullLabel = basics ? `${people.length} người tham gia` : "Cố vấn và nhóm dự án";
@@ -646,9 +646,16 @@ function AccessEntry({ projectId, data, entry, actorId, showCollaboration, docum
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
-                <Link to={"/academics/" + entry.mentorId} target="_blank" rel="noopener noreferrer" className="truncate text-sm font-semibold text-foreground hover:underline">
-                  {entry.mentorName}
-                </Link>
+                {entry.mentorProfileAccessible === false ? (
+                  <span className="truncate text-sm font-semibold text-foreground">{entry.mentorName}</span>
+                ) : (
+                  <Link
+                    to={entry.mentorPublicHandle ? `/u/${encodeURIComponent(entry.mentorPublicHandle)}` : `/academics/${encodeURIComponent(entry.mentorId)}`}
+                    target="_blank" rel="noopener noreferrer" className="truncate text-sm font-semibold text-foreground hover:underline"
+                  >
+                    {entry.mentorName}
+                  </Link>
+                )}
                 <Badge
                   variant="outline"
                   className={`h-5 px-2 text-[11px] font-medium ${entry.policy.effective && !entry.policy.revokedAt

@@ -218,24 +218,30 @@ export const mentorWorkspaceService = {
       const order = query.sort === "deadline" ? Prisma.sql`"dueAt" ASC NULLS LAST, ${rank}, ${priority}` : Prisma.sql`${rank}, ${priority}, "dueAt" ASC NULLS LAST`;
       const rows = await tx.$queryRaw<WorkRow[]>`${base} SELECT * FROM work WHERE ${where}
         ORDER BY ${order}, "updatedAt" DESC,id LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}`;
-      const totals = await tx.$queryRaw<{ count: bigint }[]>`${base} SELECT COUNT(*) AS count FROM work WHERE ${where}`;
-      const facets = await tx.$queryRaw<Record<NonNullable<MentorWorkspaceQuery["status"]>, bigint>[]>`${base}
-        SELECT COUNT(*) AS "ALL", COUNT(*) FILTER (WHERE "needsAction") AS "ACTIONABLE",
-          COUNT(*) FILTER (WHERE "needsAction" AND "dueAt"<NOW()) AS "OVERDUE",
-          COUNT(*) FILTER (WHERE status='TODO') AS "TODO",
-          COUNT(*) FILTER (WHERE status='IN_PROGRESS') AS "IN_PROGRESS",
-          COUNT(*) FILTER (WHERE status='BLOCKED') AS "BLOCKED",
-          COUNT(*) FILTER (WHERE status='WAITING') AS "WAITING",
-          COUNT(*) FILTER (WHERE status='DONE') AS "DONE"
-        FROM work WHERE ${facetWhere}`;
-      const metrics = await tx.$queryRaw<{ needsResponse: bigint; overdue: bigint; blocked: bigint; manuscripts: bigint; completed: bigint; waiting: bigint }[]>`${base}
-        SELECT COUNT(*) FILTER (WHERE "needsAction") AS "needsResponse",
+      // Read the work projection once for all counters. Status/item narrow the
+      // page only, search/kind narrow the facets, and metrics cover the project.
+      const metrics = await tx.$queryRaw<{
+        count: bigint; facets: NonNullable<MentorWorkspaceData["facets"]>;
+        needsResponse: bigint; overdue: bigint; blocked: bigint; manuscripts: bigint; completed: bigint; waiting: bigint;
+      }[]>`${base}
+        SELECT COUNT(*) FILTER (WHERE ${where}) AS count,
+          json_build_object(
+            'ALL', COUNT(*) FILTER (WHERE matches),
+            'ACTIONABLE', COUNT(*) FILTER (WHERE matches AND "needsAction"),
+            'OVERDUE', COUNT(*) FILTER (WHERE matches AND "needsAction" AND "dueAt"<NOW()),
+            'TODO', COUNT(*) FILTER (WHERE matches AND status='TODO'),
+            'IN_PROGRESS', COUNT(*) FILTER (WHERE matches AND status='IN_PROGRESS'),
+            'BLOCKED', COUNT(*) FILTER (WHERE matches AND status='BLOCKED'),
+            'WAITING', COUNT(*) FILTER (WHERE matches AND status='WAITING'),
+            'DONE', COUNT(*) FILTER (WHERE matches AND status='DONE')
+          ) AS facets,
+          COUNT(*) FILTER (WHERE "needsAction") AS "needsResponse",
           COUNT(*) FILTER (WHERE "needsAction" AND "dueAt"<NOW()) AS overdue,
           COUNT(*) FILTER (WHERE "needsAction" AND blocked) AS blocked,
           COUNT(*) FILTER (WHERE "needsAction" AND kind IN ('MANUSCRIPT_REVIEW','PROPOSAL_REVIEW')) AS manuscripts,
           COUNT(*) FILTER (WHERE status='DONE') AS completed,
           COUNT(*) FILTER (WHERE status='WAITING') AS waiting
-        FROM work WHERE true ${projectFilter}`;
+        FROM (SELECT work.*, (${facetWhere}) AS matches FROM work WHERE true ${projectFilter}) scoped_work`;
       const recentRows = await tx.$queryRaw<WorkRow[]>`${base}
         SELECT * FROM work WHERE status IN ('DONE','WAITING') ${projectFilter}
         ORDER BY "updatedAt" DESC, id LIMIT 4`;
@@ -303,18 +309,25 @@ export const mentorWorkspaceService = {
         : query.projectSort === "name"
           ? Prisma.sql`lower(title) ASC, id ASC`
           : Prisma.sql`CASE WHEN "pendingCount" > 0 THEN 0 ELSE 1 END ASC, CASE WHEN "overdueCount" > 0 THEN 0 ELSE 1 END ASC, "updatedAt" DESC, id ASC`;
-      const projectDirectory = Prisma.sql`${base}, project_directory AS (
+      const projectDirectory = Prisma.sql`${base}, project_counts AS (
+        SELECT "projectId",
+          COUNT(*) FILTER (WHERE "needsAction") AS pending,
+          COUNT(*) FILTER (WHERE "needsAction" AND "dueAt"<NOW()) AS overdue,
+          COUNT(*) FILTER (WHERE status='WAITING') AS waiting,
+          COUNT(*) FILTER (WHERE status='DONE') AS completed
+        FROM work GROUP BY "projectId"
+      ), project_directory AS (
         SELECT s.id::text AS id,s.title,s.research_field AS "researchField",s.research_stage AS "researchStage",s.status,owner.full_name AS "teamLead",s.updated_at AS "updatedAt",
           s.mentor_role AS "mentorRole", s.started_at AS "startedAt", ('MENTOR_CHAT'=ANY(s.permissions)) AS "canChat",
-          (SELECT COUNT(*) FROM users member WHERE member.is_active AND member.account_status='ACTIVE' AND
-            (member.id=s.owner_id OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id=s.id AND pm.user_id=member.id AND pm.status='ACTIVE'))) AS "teamSize",
-          (SELECT COUNT(*) FROM work w WHERE w."projectId"=s.id::text AND w."needsAction") AS "pendingCount",
-          (SELECT COUNT(*) FROM work w WHERE w."projectId"=s.id::text AND w."needsAction" AND w."dueAt"<NOW()) AS "overdueCount",
-          (SELECT COUNT(*) FROM work w WHERE w."projectId"=s.id::text AND w.status='WAITING') AS "waitingCount",
-          (SELECT COUNT(*) FROM work w WHERE w."projectId"=s.id::text AND w.status='DONE') AS "completedCount",
+          (SELECT COUNT(*) FROM (
+            SELECT s.owner_id AS id UNION SELECT pm.user_id FROM project_members pm WHERE pm.project_id=s.id AND pm.status='ACTIVE'
+          ) team JOIN users member ON member.id=team.id AND member.is_active AND member.account_status='ACTIVE') AS "teamSize",
+          COALESCE(counts.pending,0) AS "pendingCount", COALESCE(counts.overdue,0) AS "overdueCount",
+          COALESCE(counts.waiting,0) AS "waitingCount", COALESCE(counts.completed,0) AS "completedCount",
           ((SELECT COUNT(*) FROM mentor_resource_shares sh WHERE sh.access_id=s.access_id AND sh.project_id=s.id AND sh.revoked_at IS NULL) +
            (SELECT COUNT(*) FROM plan_shares ps WHERE ps.project_id=s.id AND ps.relationship_id=s.relationship_id AND ps.revoked_at IS NULL)) AS "sharedCount"
         FROM scope s JOIN users owner ON owner.id=s.owner_id
+        LEFT JOIN project_counts counts ON counts."projectId"=s.id::text
       )`;
       const projects = await tx.$queryRaw<(Omit<MentorProjectSummary, "updatedAt" | "startedAt" | "pendingCount" | "overdueCount" | "waitingCount" | "teamSize" | "sharedCount" | "completedCount"> & {
         updatedAt: Date; startedAt: Date; pendingCount: bigint; overdueCount: bigint; waitingCount: bigint; teamSize: bigint; sharedCount: bigint; completedCount: bigint; canChat: boolean;
@@ -333,15 +346,18 @@ export const mentorWorkspaceService = {
         NO_PENDING: Number(projectFacetRows[0]?.NO_PENDING ?? 0),
       };
       const projectTotal = projectFacets[query.projectFilter];
-      const activeProjects = await tx.$queryRaw<{ count: bigint }[]>`${base} SELECT COUNT(*) AS count FROM scope WHERE status NOT IN ('ARCHIVED','COMPLETED')`;
+      const activeProjects = projectOptions.filter(project => !["ARCHIVED", "COMPLETED"].includes(project.status)).length;
       const overviewExtras = await tx.$queryRaw<{ sharedResources: bigint; totalStudents: bigint }[]>`${base}
         SELECT
           ((SELECT COUNT(*) FROM mentor_resource_shares sh JOIN scope s ON sh.access_id=s.access_id AND sh.project_id=s.id WHERE sh.revoked_at IS NULL) +
            (SELECT COUNT(*) FROM plan_shares ps JOIN scope s ON ps.project_id=s.id AND ps.relationship_id=s.relationship_id WHERE ps.revoked_at IS NULL)) AS "sharedResources",
-          (SELECT COUNT(DISTINCT member.id) FROM scope s JOIN users member ON member.is_active AND member.account_status='ACTIVE'
-            AND (member.id=s.owner_id OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id=s.id AND pm.user_id=member.id AND pm.status='ACTIVE'))
-            WHERE s.status NOT IN ('ARCHIVED','COMPLETED')) AS "totalStudents"`;
-      const total = Number(totals[0]?.count ?? 0);
+          (SELECT COUNT(*) FROM (
+            SELECT owner_id AS id FROM scope WHERE status NOT IN ('ARCHIVED','COMPLETED')
+            UNION
+            SELECT pm.user_id FROM scope s JOIN project_members pm ON pm.project_id=s.id AND pm.status='ACTIVE'
+            WHERE s.status NOT IN ('ARCHIVED','COMPLETED')
+          ) people JOIN users member ON member.id=people.id AND member.is_active AND member.account_status='ACTIVE') AS "totalStudents"`;
+      const total = Number(metrics[0]?.count ?? 0);
       const now = new Date();
       const mapRow = (row: WorkRow): MentorWorkItem => {
         const resolvedReview =
@@ -401,7 +417,7 @@ export const mentorWorkspaceService = {
       return {
         pendingAttributions,
         items: rows.map(mapRow),
-        facets: Object.fromEntries(Object.entries(facets[0] ?? {}).map(([key, count]) => [key, Number(count)])) as NonNullable<MentorWorkspaceData["facets"]>,
+        facets: metrics[0]!.facets,
         recentActivity: recentRows.map(mapRow),
         meta: { page: query.page, pageSize: query.pageSize, total, totalPages: Math.ceil(total / query.pageSize) },
         projects: projects.map(p => ({
@@ -418,7 +434,7 @@ export const mentorWorkspaceService = {
         projectFacets,
         projectMeta: { page: query.projectPage, pageSize: 20, total: projectTotal, totalPages: Math.ceil(projectTotal / 20) },
         projectOptions: projectOptions.map(p => ({ id: p.id, title: p.title })),
-        summary: { projects: Number(activeProjects[0]?.count ?? 0), needsResponse: Number(metrics[0]?.needsResponse ?? 0),
+        summary: { projects: activeProjects, needsResponse: Number(metrics[0]?.needsResponse ?? 0),
           overdue: Number(metrics[0]?.overdue ?? 0), blocked: Number(metrics[0]?.blocked ?? 0), manuscripts: Number(metrics[0]?.manuscripts ?? 0), invitations: Number(invitationCounts[0]?.count ?? 0),
           completed: Number(metrics[0]?.completed ?? 0), waiting: Number(metrics[0]?.waiting ?? 0),
           sharedResources: Number(overviewExtras[0]?.sharedResources ?? 0), totalStudents: Number(overviewExtras[0]?.totalStudents ?? 0) },

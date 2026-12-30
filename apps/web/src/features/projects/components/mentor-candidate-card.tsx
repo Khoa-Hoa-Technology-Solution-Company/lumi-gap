@@ -1,4 +1,5 @@
 import { ProfileReportMenu } from "@/features/academic-profile/components/profile-report-menu";
+import { localizedAcademicTitle } from "@/features/academic-profile/utils/academic-identity-presentation";
 import { Link } from "react-router-dom";
 import type { AvailableMentor, MentorNeedCoverageItem } from "@trend/shared-types";
 import {
@@ -297,7 +298,7 @@ export function MentorCandidateCard({
   ].filter((part): part is string => Boolean(part));
 
   const affiliationParts = [
-    mentor.positionTitle,
+    localizedAcademicTitle(mentor.positionTitle, t),
     mentor.institutionName,
     mentor.sameInstitution ? (isVi ? "Cùng đơn vị" : "Same institution") : undefined,
   ].filter(Boolean);
@@ -361,7 +362,7 @@ export function MentorCandidateCard({
         {academicRelevance && (
           <div
             className={`mentor-card-fit-summary ${academicRelevance.relevanceClass === "INSUFFICIENT_EVIDENCE" ? "is-neutral" : "is-aligned"}`}
-            aria-label={isVi ? "Căn cứ taxonomy" : "Taxonomy evidence"}
+            aria-label={t("Taxonomy evidence")}
           >
             <span className="mentor-card-fit-lead">{academicMatchLabel}</span>
             {academicMatchDetail && <span className="mentor-card-fit-matched">{academicMatchDetail}</span>}

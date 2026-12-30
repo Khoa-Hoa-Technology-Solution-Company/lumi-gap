@@ -4,6 +4,7 @@ import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/i18n";
 import { prefersReducedMotion } from "@/utils/motion";
 import { isViewTransitionActive, supportsViewTransitions } from "@/utils/view-transition";
 
@@ -14,10 +15,11 @@ type StartViewTransition = (update: () => void) => { ready: Promise<void>; finis
  * spreads out from the button as a growing circle; otherwise it switches at once.
  */
 export function ThemeToggle() {
+  const { t } = useI18n();
   const { resolvedTheme, setTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
   const next = isDark ? "light" : "dark";
-  const label = `Switch to ${next} mode`;
+  const label = t(isDark ? "Switch to light mode" : "Switch to dark mode");
 
   const switchTheme = (event: MouseEvent<HTMLButtonElement>) => {
     const apply = () => {

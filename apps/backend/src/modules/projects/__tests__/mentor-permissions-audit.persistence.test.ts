@@ -15,13 +15,13 @@ import { projectTeamChatService as teamChat } from "../project-team-chat.service
 
 vi.mock("../../../infrastructure/queue.js", () => {
   const queue = () => ({ add: vi.fn().mockResolvedValue({}), getJob: vi.fn().mockResolvedValue(null) });
-  return { QUEUE_NAMES: {}, notificationQueue: queue(), aiJobsQueue: queue(), apiSyncQueue: queue(), openAlexIngestQueue: queue(), corpusValidationQueue: queue(), embeddingQueue: queue(), paperAnalysisQueue: queue(), reportQueue: queue(), gapsQueue: queue(), taggingQueue: queue(), topicBackfillQueue: queue(), manuscriptCompileQueue: queue(), communitySummaryQueue: queue(), hasLiveJob: vi.fn().mockResolvedValue(false) };
+  return { QUEUE_NAMES: {}, EMBEDDING_BACKLOG_JOB: {}, PAPER_ANALYSIS_BACKLOG_JOB: {}, TREND_FORECAST_JOB: "run", TREND_FORECAST_SCHEDULER_ID: "trend-forecast-weekly", notificationQueue: queue(), aiJobsQueue: queue(), apiSyncQueue: queue(), openAlexIngestQueue: queue(), corpusValidationQueue: queue(), embeddingQueue: queue(), paperAnalysisQueue: queue(), reportQueue: queue(), gapsQueue: queue(), taggingQueue: queue(), topicBackfillQueue: queue(), manuscriptCompileQueue: queue(), communitySummaryQueue: queue(), communityPostsQueue: queue(), trendForecastQueue: queue(), hasLiveJob: vi.fn().mockResolvedValue(false) };
 });
 const enabled = process.env.MENTOR_WORKSPACE_INTEGRATION === "1";
 if (enabled && !/^\/codex_mentor_workspace_[a-f0-9]{12}_test$/.test(new URL(process.env.DATABASE_URL!).pathname)) throw Error("Use the isolated mentor workspace runner");
 
 describe.skipIf(!enabled).sequential("mentor permissions audit through the complete application", () => {
-  const db = getPrisma(), output = resolve(process.cwd(), "../../docs/audits/2026-11-20-mentor-permissions-verification");
+  const db = getPrisma(), output = resolve(process.cwd(), "coverage/mentor-permissions");
   const rows: { role: string; method: string; endpoint: string; expected: number[]; actual: number; pass: boolean }[] = [];
   const secrets = ["AUDIT_PRIVATE_DESCRIPTION", "AUDIT_PRIVATE_EVIDENCE", "AUDIT_PRIVATE_TEAM_MESSAGE", "AUDIT_UNSHARED_PAPER"];
   const tokens = new Map<string,string>();
@@ -66,7 +66,7 @@ describe.skipIf(!enabled).sequential("mentor permissions audit through the compl
     access=(await db.mentorAccess.findUniqueOrThrow({where:{requestId:invitation}})).id;
     const {createApp}=await import("../../../app.js");server=createApp().listen(0,"127.0.0.1");await once(server,"listening");base="http://127.0.0.1:"+(server.address() as {port:number}).port;
   },60000);
-  afterAll(async()=>{await mkdir(output,{recursive:true});await writeFile(resolve(output,"api-security-matrix.json"),JSON.stringify({source:"complete createApp + signed sessions + isolated PostgreSQL",rows},null,2)+"\n");if(server){server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));}await disconnectPostgres();});
+  afterAll(async()=>{if(rows.length){await mkdir(output,{recursive:true});await writeFile(resolve(output,"api-security-matrix.json"),JSON.stringify({source:"complete createApp + signed sessions + isolated PostgreSQL",rows},null,2)+"\n");}if(server){server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));}await disconnectPostgres();});
 
   it("denies unauthenticated, pending and outside accounts through production routers, while owner/member retain access",async()=>{
     await check("ANONYMOUS",null,root()+"/mentor-access",[401],{private:true});
@@ -88,6 +88,44 @@ describe.skipIf(!enabled).sequential("mentor permissions audit through the compl
     await check("ACCEPTED_UNSHARED",mentor,root()+"/mentor-access/"+access+"/feedback",[201],{method:"POST",body:message});
     const received=await check("OWNER",owner,root()+"/mentor-access/"+access+"/feedback",[200]);expect(received.text).toContain(message.body);
     await check("ACCEPTED_UNSHARED",mentor,root()+"/mentor-access/"+access,[403],{method:"PUT",body:{preset:"REVIEWER",permissions:["MENTOR_CHAT"],expiresAt:null,expectedVersion:await version(),reason:"Unauthorized self grant"}});
+  });
+  it.skipIf(process.env.STORAGE_PROVIDER !== "local")("keeps uploaded mentor photos in sync with the public profile and project access list", async () => {
+    const sharp = (await import("sharp")).default;
+    const auth = { authorization: "Bearer " + tokens.get(mentor) };
+    const endpoint = base + "/api/v1/academic-profiles/me/avatar";
+    const handle = "audit." + randomUUID().slice(0, 8);
+    const previous = await db.academicProfile.findUniqueOrThrow({ where: { userId: mentor }, select: { profileVisibility: true, publicHandle: true } });
+    await db.academicProfile.update({ where: { userId: mentor }, data: { publicHandle: handle, profileVisibility: "PUBLIC" } });
+    const projectMentor = async () => (await check("OWNER", owner, root() + "/mentor-access", [200])).data().policies[0];
+    const publicPhoto = async () => (await check("PUBLIC", null, "/academic-profiles/by-handle/" + handle, [200])).data().avatarUrl;
+    try {
+      let previousUrl: string | undefined;
+      for (const background of ["#346284", "#405042"]) {
+        const bytes = await sharp({ create: { width: 180, height: 180, channels: 3, background } }).png().toBuffer();
+        const form = new FormData();
+        form.append("avatar", new Blob([new Uint8Array(bytes)], { type: "image/png" }), "mentor.png");
+        const uploaded = await fetch(endpoint, { method: "POST", headers: auth, body: form });
+        expect(uploaded.status).toBe(200);
+        const url = (await uploaded.json()).data.avatarUrl;
+        expect(url).toContain("/avatar?v=");
+        expect(url).not.toBe(previousUrl);
+        previousUrl = url;
+        expect(await publicPhoto()).toBe(url);
+        expect(await projectMentor()).toMatchObject({ mentorAvatarUrl: url, mentorPublicHandle: handle, mentorProfileAccessible: true });
+        const image = await fetch(base + "/api/v1" + url);
+        expect(image.status).toBe(200);
+        expect(image.headers.get("content-type")).toMatch(/^image\//);
+        expect((await image.arrayBuffer()).byteLength).toBeGreaterThan(0);
+      }
+      await db.academicProfile.update({ where: { userId: mentor }, data: { profileVisibility: "PRIVATE" } });
+      expect(await projectMentor()).toMatchObject({ mentorAvatarUrl: null, mentorPublicHandle: null, mentorProfileAccessible: false });
+      expect((await fetch(base + "/api/v1" + previousUrl)).status).toBe(404);
+    } finally {
+      const removed = await fetch(endpoint, { method: "DELETE", headers: auth });
+      await db.academicProfile.update({ where: { userId: mentor }, data: previous });
+      expect(removed.status).toBe(200);
+    }
+    expect((await projectMentor()).mentorAvatarUrl).toBeFalsy();
   });
   it("enforces view-only across resource, private PDF, comments and other project APIs",async()=>{
     share=(await sharing.share(project,member,access,{kind:"PAPER",resourceId:paper,accessMode:"VIEW",expectedVersion:await version()})).id;

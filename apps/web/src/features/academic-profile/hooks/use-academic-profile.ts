@@ -339,6 +339,9 @@ function refreshAvatarProfile(queryClient: ReturnType<typeof useQueryClient>, pr
   queryClient.invalidateQueries({ queryKey: ["project"] });
   queryClient.invalidateQueries({ queryKey: ["project-team-chat"] });
   queryClient.invalidateQueries({ queryKey: ["project-chat"] });
+  queryClient.invalidateQueries({ queryKey: ["project-workspace"] });
+  queryClient.invalidateQueries({ queryKey: ["project-invitations"] });
+  queryClient.invalidateQueries({ queryKey: ["mentor-chat-inbox"] });
   queryClient.invalidateQueries({ queryKey: ["academic-support"] });
   queryClient.invalidateQueries({ queryKey: ["mentor-workspace"] });
   queryClient.invalidateQueries({ queryKey: ["mentor-access"] });
@@ -417,23 +420,26 @@ function fetchAcademicMediaUrl(cacheKey: string, mediaUrl: string): Promise<stri
 function useAcademicMedia(mediaUrl?: string) {
   const viewerScope = useAuthStore((state) => state.user?.id ?? "anon");
   const cacheKey = mediaUrl ? `${viewerScope}:${mediaUrl}` : null;
-  const [objectUrl, setObjectUrl] = useState<string | null>(() => (cacheKey ? getCachedAcademicMedia(cacheKey) : null));
+  const [media, setMedia] = useState(() => ({
+    key: cacheKey,
+    url: cacheKey ? getCachedAcademicMedia(cacheKey) : null,
+  }));
 
   useEffect(() => {
     let active = true;
     if (!mediaUrl || !cacheKey) {
-      setObjectUrl(null);
+      setMedia({ key: null, url: null });
       return undefined;
     }
     const cached = getCachedAcademicMedia(cacheKey);
     if (cached) {
-      setObjectUrl(cached);
+      setMedia({ key: cacheKey, url: cached });
       return undefined;
     }
-    setObjectUrl(null);
+    setMedia({ key: cacheKey, url: null });
 
     void fetchAcademicMediaUrl(cacheKey, mediaUrl).then((resolved) => {
-      if (active) setObjectUrl(resolved);
+      if (active) setMedia({ key: cacheKey, url: resolved });
     });
 
     return () => {
@@ -441,7 +447,8 @@ function useAcademicMedia(mediaUrl?: string) {
     };
   }, [cacheKey, mediaUrl]);
 
-  return objectUrl;
+  // Never render a previous account's photo while the new blob is loading.
+  return media.key === cacheKey ? media.url : null;
 }
 
 export function useAcademicCover(coverUrl?: string) { return useAcademicMedia(coverUrl); }

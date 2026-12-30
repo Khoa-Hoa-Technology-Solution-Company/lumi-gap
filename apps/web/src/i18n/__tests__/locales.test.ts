@@ -31,6 +31,27 @@ const SKIP_SOURCE_PATTERNS = [/__tests__/, /\.(test|spec)\.[jt]sx?$/, /component
 beforeAll(async () => { await loadDictionary("en"); });
 
 describe("UI i18n dictionaries", () => {
+  it("keeps navigation and mentor labels localized after all dictionary merges", async () => {
+    const vi = await loadDictionary("vi");
+    const expected = {
+      "AI Review": "Phản biện bằng AI",
+      "Format Check": "Kiểm tra định dạng",
+      "Search papers, topics, authors…": "Tìm bài báo, chủ đề, tác giả…",
+      "Academic profile": "Hồ sơ học thuật",
+      "Recent projects": "Dự án gần đây",
+      "Search available mentors": "Tìm cố vấn đang nhận nhóm",
+      "Change language": "Đổi ngôn ngữ",
+      "Switch to dark mode": "Chuyển sang chế độ tối",
+      "Switch to light mode": "Chuyển sang chế độ sáng",
+      "Analyze needs": "Phân tích nhu cầu",
+      "Acknowledgments (optional)": "Lời cảm ơn (tùy chọn)",
+    };
+    for (const [key, label] of Object.entries(expected)) {
+      expect(vi[key], key).toBe(label);
+      expect(englishDictionary[key], key).toBe(key);
+    }
+  });
+
   it("translates project sections and activity into Vietnamese", async () => {
     const vi = await loadDictionary("vi");
     expect(vi["Candidate Research Gaps"]).toBe("Khoảng trống nghiên cứu tiềm năng");

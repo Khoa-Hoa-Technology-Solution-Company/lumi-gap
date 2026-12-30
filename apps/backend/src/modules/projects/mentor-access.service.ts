@@ -463,7 +463,7 @@ export const mentorAccessService = {
           ? c.tx.user.findMany({ where: { id: { in: mentorUserIds } }, select: { id: true, legacyMongoId: true, fullName: true, institution: true, avatarUrl: true } })
           : Promise.resolve([]),
         mentorUserIds.length
-          ? c.tx.academicProfile.findMany({ where: { userId: { in: mentorUserIds } }, select: { userId: true, avatarStorageKey: true, avatarUpdatedAt: true, profileVisibility: true } })
+          ? c.tx.academicProfile.findMany({ where: { userId: { in: mentorUserIds } }, select: { userId: true, publicHandle: true, avatarStorageKey: true, avatarUpdatedAt: true, profileVisibility: true } })
           : Promise.resolve([]),
         requestIds.length
           ? c.tx.mentorshipRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, status: true, termsSnapshot: true, acceptedScope: true } })
@@ -572,6 +572,8 @@ export const mentorAccessService = {
         const request = requestMap.get(row.requestId);
         if (!person || !request) continue;
         const mentorProfile = mentorProfileMap.get(row.mentorUserId) ?? null;
+        const mentorProfileAccessible = row.mentorUserId === c.actorId ||
+          Boolean(mentorProfile && mentorProfile.profileVisibility !== "PRIVATE");
         const rawShares = sharesByAccessId.get(row.id) ?? [];
         const shares = c.role ? rawShares : rawShares.filter(s => canReadMentorShare(row, s));
         const mentorAvatarUrl = resolveCanonicalAvatarUrl(person, mentorProfile, { viewerId: c.actorId, authenticatedViewer: true }) ?? null;
@@ -602,7 +604,7 @@ export const mentorAccessService = {
             }
           : null;
         const unreadCount = canReadChat && effective ? (chatSummary?.unreadCount ?? 0) : 0;
-        policies.push({ ...(confirmedSupportNeeds.length ? { confirmedSupportNeeds } : {}), ...(mentoringScope ? { mentoringScope } : {}), mentorRole: role?.mentorRole, startedAt: role?.startedAt.toISOString(), mentorInstitution: person.institution, mentorAvatarUrl, unreadCount, latestMessage, reviewResources, policy: await policyDto(c.tx, row, effective), mentorId: row.mentorUserId, mentorName: person.fullName, invitationState, shares: shares.map(({ sharedById, accessId: _accessId, ...s }) => ({ ...s, canUnshare: c.role === "OWNER" || Boolean(c.role) && sharedById === c.actorId, kind: s.kind as MentorResourceKind, accessMode: s.accessMode as "VIEW" | "COMMENT" | null, canComment: !["ARCHIVED", "COMPLETED"].includes(c.project.status) && canCommentMentorShare(row, s), createdAt: s.createdAt.toISOString(), revokedAt: s.revokedAt?.toISOString() ?? null })) });
+        policies.push({ ...(confirmedSupportNeeds.length ? { confirmedSupportNeeds } : {}), ...(mentoringScope ? { mentoringScope } : {}), mentorRole: role?.mentorRole, startedAt: role?.startedAt.toISOString(), mentorInstitution: mentorProfileAccessible ? person.institution : null, mentorAvatarUrl, mentorProfileAccessible, mentorPublicHandle: mentorProfileAccessible ? mentorProfile?.publicHandle ?? null : null, unreadCount, latestMessage, reviewResources, policy: await policyDto(c.tx, row, effective), mentorId: row.mentorUserId, mentorName: person.fullName, invitationState, shares: shares.map(({ sharedById, accessId: _accessId, ...s }) => ({ ...s, canUnshare: c.role === "OWNER" || Boolean(c.role) && sharedById === c.actorId, kind: s.kind as MentorResourceKind, accessMode: s.accessMode as "VIEW" | "COMMENT" | null, canComment: !["ARCHIVED", "COMPLETED"].includes(c.project.status) && canCommentMentorShare(row, s), createdAt: s.createdAt.toISOString(), revokedAt: s.revokedAt?.toISOString() ?? null })) });
       }
       // Basic collaboration context for accepted mentors; never expose the private plan, description, or private profile fields.
       const members = await c.tx.projectMember.findMany({ where: { projectId: c.project.id, status: "ACTIVE" }, select: { userId: true } });

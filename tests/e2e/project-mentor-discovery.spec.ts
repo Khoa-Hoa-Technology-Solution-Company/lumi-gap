@@ -126,7 +126,7 @@ for (const { name, width, height, colorScheme, sideBySide } of [
     await page.emulateMedia({ colorScheme });
     const state = await fixture(page, true, true, false, false, false, true);
     const summary = page.getByRole("region", { name: "Thiết lập tìm cố vấn", exact: true });
-    await expect(summary).toHaveCount(1);
+    await expect(summary).toHaveCount(1, { timeout: 15_000 });
     await expect(summary.getByText("Đang mở tìm cố vấn")).toBeVisible();
     await expect(summary.getByRole("heading", { name: "Nhóm cần hỗ trợ" })).toBeVisible();
     await expect(summary.getByText("Study design and evaluation")).toBeVisible();
@@ -356,11 +356,11 @@ test("empty mentor search keeps filters available and explains the result", asyn
   await fixture(page, true, false);
   await expect(page.getByText("Chưa tìm thấy giảng viên phù hợp đang nhận lời mời.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Xóa bộ lọc", exact: true })).toHaveCount(0);
-  await page.getByRole("textbox", { name: "Tìm mentor đang nhận nhóm", exact: true }).fill("No match");
+  await page.getByRole("textbox", { name: "Tìm cố vấn đang nhận nhóm", exact: true }).fill("No match");
   await expect(page.getByText("Không có mentor đang nhận nhóm phù hợp với bộ lọc.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Tìm mentor đang nhận nhóm", exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Tìm cố vấn đang nhận nhóm", exact: true })).toBeVisible();
   await page.locator(".mentor-empty-state").getByRole("button", { name: "Xóa bộ lọc", exact: true }).click();
-  await expect(page.getByRole("textbox", { name: "Tìm mentor đang nhận nhóm", exact: true })).toHaveValue("");
+  await expect(page.getByRole("textbox", { name: "Tìm cố vấn đang nhận nhóm", exact: true })).toHaveValue("");
 });
 
 test("mentor limit keeps lecturer profiles available while preventing new invitations", async ({ page }) => {

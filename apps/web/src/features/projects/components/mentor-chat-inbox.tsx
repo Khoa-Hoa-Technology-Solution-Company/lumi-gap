@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, ExternalLink, Lock, MessagesSquare, Search, Users } from "lucide-react";
 import { isAxiosError } from "axios";
 import { Button } from "@/components/ui/button";
-import { AvatarImage } from "@/components/ui/user-avatar";
+import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -246,7 +246,7 @@ function MentorInboxMembersButton({ actorId, projectId, accessId }: { actorId: s
                 : `/academics/${encodeURIComponent(person.id)}`;
               const avatar = (
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-sm font-semibold" aria-hidden="true">
-                  <AvatarImage src={person.avatarUrl} fallback={initials(person.name)} />
+                  <AvatarImage src={person.avatarUrl} fallback={getUserInitials(person.name)} />
                 </span>
               );
               const details = (

@@ -50,7 +50,8 @@ async function close() {
   container?.remove();
 }
 async function selectLanguage(label: string) {
-  await act(async () => container.querySelector('[aria-label="Change language"]')!.dispatchEvent(
+  const currentLabel = document.documentElement.lang === "vi" ? "Đổi ngôn ngữ" : "Change language";
+  await act(async () => container.querySelector(`button[aria-label="${currentLabel}"]`)!.dispatchEvent(
     new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
   ));
   await act(async () => Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((item) => item.textContent === label)!.click());

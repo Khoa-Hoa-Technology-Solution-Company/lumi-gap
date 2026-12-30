@@ -415,15 +415,13 @@ export class ProjectService {
       db.project.count({ where }),
     ]);
     const ids = rows.map(p => p.id);
-    const [members, papers, owners, plans, projectPapers] = await Promise.all([
+    const [members, owners, plans, projectPapers] = await Promise.all([
       db.projectMember.groupBy({ by: ["projectId"], where: { projectId: { in: ids }, status: ACTIVE }, _count: true }),
-      db.projectPaper.groupBy({ by: ["projectId"], where: { projectId: { in: ids } }, _count: true }),
       db.user.findMany({ where: { id: { in: [...new Set(rows.map(p => p.ownerId))] } }, select: { id: true, legacyMongoId: true, fullName: true, avatarUrl: true } }),
-      db.researchPlan.findMany({ where: { projectId: { in: ids } } }),
+      db.researchPlan.findMany({ where: { projectId: { in: ids } }, select: { projectId: true, approach: true } }),
       db.projectPaper.findMany({ where: { projectId: { in: ids } }, select: { projectId: true, paperId: true } }),
     ]);
     const memberCounts = new Map(members.map(m => [m.projectId, m._count]));
-    const paperCounts = new Map(papers.map(m => [m.projectId, m._count]));
     const ownerAvatars = await resolveCanonicalAvatarMap(owners, { viewerId: actor.id, db });
     const ownerMap = new Map(owners.map(u => [u.id, { ...u, avatarUrl: ownerAvatars.get(u.id) ?? null }]));
     const approaches = new Map(plans.map(plan => [plan.projectId, plan.approach]));
@@ -440,7 +438,7 @@ export class ProjectService {
       status: row.status, ownerId: ownerMap.has(row.ownerId) ? publicDatabaseId(ownerMap.get(row.ownerId)!) : row.ownerId,
       owner: ownerMap.has(row.ownerId) ? userSummary(ownerMap.get(row.ownerId)!) : undefined,
       accessRole: row.ownerId === actor.id ? "OWNER" : "MEMBER", members: [], papers: (projectPapersMap.get(row.id) ?? []) as unknown as import("@trend/shared-types").IProjectPaper[],
-      memberCount: memberCounts.get(row.id) ?? 0, paperCount: paperCounts.get(row.id) ?? 0,
+      memberCount: memberCounts.get(row.id) ?? 0, paperCount: projectPapersMap.get(row.id)?.length ?? 0,
       createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), archivedAt: row.archivedAt?.toISOString(),
     }));
     return { items, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize), hasNext: page * pageSize < total } };

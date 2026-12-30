@@ -655,7 +655,12 @@ export const submissionService = {
         }
         const revision = await tx.submissionRevision.create({ data: { submissionId: submission.id, revisionNumber: 1, uploadedById: actor.id, storageUri: stored?.uri ?? null, checksumSha256, sizeBytes: anonymousPdfSize ?? (file ? file.size : snapshotContent ? Buffer.byteLength(snapshotContent) : 0), originalFileName: anonymousPdfSize !== undefined ? "manuscript.pdf" : file ? file.originalname : resolvedSnapshotId ? `snapshot-${resolvedSnapshotId.slice(0, 8)}.tex` : null, ...(snapshotContent ? { contentSnapshot: snapshotContent } : {}), ...( !file ? { contentType: snapshotContentType } : {}), ...(resolvedSnapshotId ? { manuscriptSnapshotId: resolvedSnapshotId } : {}), ...(verifiedAttributionCheckId ? { attributionCheckId: verifiedAttributionCheckId } : {}), ...(verifiedIntegrityReportId ? { integrityReportId: verifiedIntegrityReportId } : {}), ...(input.message ? { responseToReview: input.message } : {}) } });
         let updated = await tx.submission.update({ where: { id: submission.id }, data: { currentRevisionId: revision.id } });
-        const review = mentor ? await createAssignedMentorReview(tx, { submissionId: submission.id, reviewerId: mentor.id, senderId: actor.id, revisionId: revision.id, message: input.message }) : null;
+        // The original submission form has no template picker. Keep its default
+        // rubric separate from the optional, feedback-only manuscript workflow.
+        const review = mentor ? await createAssignedMentorReview(tx, {
+          submissionId: submission.id, reviewerId: mentor.id, senderId: actor.id,
+          revisionId: revision.id, message: input.message, legacyDefaultTemplate: true,
+        }) : null;
         if (review) updated = await tx.submission.findUniqueOrThrow({ where: { id: submission.id } });
         return { submission: updated, revision, review };
       });
