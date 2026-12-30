@@ -1387,7 +1387,7 @@ export const academicSupportVi = {
   "The mentor position has been filled.": "Project đã nhận đủ mentor.",
   "Mentor access will end immediately. Previous guidance remains in project history.": "Quyền mentor sẽ được thu hồi ngay. Góp ý trước đây vẫn được giữ trong lịch sử project.",
   "Optional note": "Ghi chú tùy chọn",
-  "Search available mentors": "Tìm mentor đang nhận nhóm",
+  "Search available mentors": "Tìm cố vấn đang nhận nhóm",
   "Name, institution, research area or interest": "Tên, đơn vị, lĩnh vực hoặc chủ đề nghiên cứu",
   "More filters": "Thêm bộ lọc",
   "Research Area": "Lĩnh vực nghiên cứu",

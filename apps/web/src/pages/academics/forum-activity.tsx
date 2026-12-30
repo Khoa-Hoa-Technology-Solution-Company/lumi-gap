@@ -5,6 +5,7 @@ import type { ForumActivityFilter, PublicForumActivityItem } from "@trend/shared
 import { Button } from "@/components/ui/button";
 import { AvatarImage, getUserInitials } from "@/components/ui/user-avatar";
 import { academicProfileApi } from "@/features/academic-profile/api/academic-profile.api";
+import { localizedAcademicTitle } from "@/features/academic-profile/utils/academic-identity-presentation";
 import { useAcademicCover, usePublicAcademicProfile, usePublicAcademicProfileByHandle } from "@/features/academic-profile/hooks/use-academic-profile";
 import { stripMarkdown } from "@/features/forum/utils/forum-helpers";
 import { FORUM_REACTIONS } from "@/features/forum/utils/forum-reactions";
@@ -85,7 +86,7 @@ export function ForumActivityPage({ summary = false }: { summary?: boolean }) {
           <div className="min-w-0 flex-1">
             <h1>{profile.displayName}{profile.verificationStatus === "VERIFIED" ? <BadgeCheck className="h-5 w-5 text-emerald-600" aria-label={t("Academic identity verified")} /> : null}</h1>
             {profile.publicHandle ? <p className="profile-forum-handle">@{profile.publicHandle}</p> : null}
-            {profile.affiliation.institutionName ? <p className="mt-1 text-sm text-muted-foreground">{[profile.affiliation.positionTitle ?? profile.positionTitle, profile.affiliation.institutionName].filter(Boolean).join(" · ")}</p> : null}
+            {profile.affiliation.institutionName ? <p className="mt-1 text-sm text-muted-foreground">{[localizedAcademicTitle(profile.affiliation.positionTitle ?? profile.positionTitle, t), profile.affiliation.institutionName].filter(Boolean).join(" · ")}</p> : null}
             {profile.headline || profile.biography ? <p className="profile-forum-bio">{profile.headline || profile.biography}</p> : null}
           </div>
           {viewerId === profile.userId ? <Button asChild variant="outline" className="rounded-full"><Link to="/settings/profile"><Settings2 className="h-4 w-4" />{t("Edit profile")}</Link></Button> : <Button asChild variant="outline" className="rounded-full"><Link to={base}><UserRound className="h-4 w-4" />{t("Academic profile")}</Link></Button>}

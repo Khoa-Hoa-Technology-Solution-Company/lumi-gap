@@ -210,7 +210,7 @@ export function LanguageMenuItems() {
 }
 
 export function LanguageSwitcher() {
-  const { language, languages, setLanguage } = useI18n();
+  const { language, languages, setLanguage, t } = useI18n();
   const selectedLanguage = languages.find((item) => item.code === language) ?? languages[0];
   const [open, setOpen] = useState(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -257,7 +257,7 @@ export function LanguageSwitcher() {
             type="button"
             data-no-i18n
             className="inline-flex h-9 items-center gap-2 rounded-full bg-foreground/[0.06] px-3 text-xs font-extrabold uppercase tracking-wide text-foreground/80 transition duration-base ease-spring hover:bg-foreground/[0.1] hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 motion-safe:active:scale-95 dark:bg-white/[0.08] dark:hover:bg-white/[0.12] [&[data-state=open]>svg:last-child]:rotate-180"
-            aria-label="Change language"
+            aria-label={t("Change language")}
           >
             <FlagIcon code={selectedLanguage.code} />
             <span>{selectedLanguage.code}</span>

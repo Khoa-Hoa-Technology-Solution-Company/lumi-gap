@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
+import { useI18n } from "@/i18n";
 import { cn } from "@/utils/cn";
 
 export interface BreadcrumbItem {
@@ -15,8 +16,9 @@ export function WorkspaceBreadcrumb({
   items: BreadcrumbItem[];
   className?: string;
 }) {
+  const { t } = useI18n();
   return (
-    <nav aria-label="Breadcrumb" className={cn("workspace-breadcrumb flex items-center gap-1.5 text-xs text-muted-foreground mb-4", className)}>
+    <nav aria-label={t("Breadcrumb")} className={cn("workspace-breadcrumb flex items-center gap-1.5 text-xs text-muted-foreground mb-4", className)}>
       <ol className="flex items-center gap-1.5 flex-wrap m-0 p-0 list-none">
         {items.map((item, index) => {
           const isLast = index === items.length - 1;

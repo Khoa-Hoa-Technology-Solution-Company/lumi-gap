@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { AcademicIdentityLink, VerificationStatus } from "@trend/shared-types";
 import { identityFixture } from "../../../../../../tests/fixtures/academic-profile";
-import { resolveAcademicIdentity, resolveOrcidIdentity, resolveResearchAvailability, reviewAvailabilityIsOpen } from "../utils/academic-identity-presentation";
+import { localizedAcademicTitle, resolveAcademicIdentity, resolveOrcidIdentity, resolveResearchAvailability, reviewAvailabilityIsOpen } from "../utils/academic-identity-presentation";
+
+it("localizes standard titles without treating custom position names as UI labels", () => {
+  expect(localizedAcademicTitle("Giảng viên", key => key)).toBe("Lecturer");
+  expect(localizedAcademicTitle("Lecturer", key => key === "Lecturer" ? "Giảng viên" : key)).toBe("Giảng viên");
+  expect(localizedAcademicTitle("Principal Investigator", () => "unexpected translation")).toBe("Principal Investigator");
+});
 
 describe("academic identity presentation uses scoped canonical verification", () => {
   it.each(["STUDENT", "LECTURER", "RESEARCHER"] as const)("does not verify an ordinary %s role or account email", role => {

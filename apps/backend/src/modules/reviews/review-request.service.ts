@@ -417,6 +417,7 @@ export const reviewRequestService = {
       throw AppError.badRequest("Select a single snapshot for independent review");
     }
     if (source) await projectAccess(source.projectId, actor.id);
+    if (!input.templateVersionId) throw AppError.badRequest("Select a published review template version");
     const [reviewer, version] = await Promise.all([
       resolveUser(input.reviewerId),
       getPrisma().reviewTemplateVersion.findFirst({ where: { ...whereId(input.templateVersionId), status: "PUBLISHED" } }),

@@ -18,6 +18,16 @@ export function isDemoAcademicProfile(displayName: string, publicHandle?: string
   return /\(demo\)/i.test(displayName) || /^demo[._-]/i.test(publicHandle ?? "");
 }
 
+/** Only localize standard roles. Other titles are entered by the profile owner. */
+export function localizedAcademicTitle(title: string | null | undefined, t: (key: string) => string) {
+  switch (title?.trim().toLowerCase()) {
+    case "lecturer": case "giảng viên": return t("Lecturer");
+    case "researcher": case "nhà nghiên cứu": return t("Researcher");
+    case "student": case "sinh viên": return t("Student");
+    default: return title;
+  }
+}
+
 function visible(setting: string, audience: IdentityAudience) {
   return audience.owner === true || setting === "PUBLIC" || setting === "REGISTERED_USERS" && audience.authenticated === true;
 }

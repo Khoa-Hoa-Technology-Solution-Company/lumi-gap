@@ -1744,13 +1744,11 @@ function MentorSearch({
                     }
                   >
                     <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>{isVi ? "Theo chủ đề taxonomy" : "By taxonomy topics"}</span>
+                    <span>{t("By taxonomy topics")}</span>
                   </button>
                 </TooltipTrigger>
                 <TooltipContent side="left" className="max-w-xs leading-relaxed">
-                  {isVi
-                    ? "Gợi ý dựa trên chủ đề, chuyên ngành và lĩnh vực khớp rõ ràng trong taxonomy. Trạng thái tiếp nhận chỉ xác định khả năng gửi lời mời."
-                    : "Suggestions use clear taxonomy matches across topics, subfields, and fields. Availability only determines whether an invitation can be sent."}
+                  {t("Suggestions use clear taxonomy matches across topics, subfields, and fields. Availability only determines whether an invitation can be sent.")}
                 </TooltipContent>
               </Tooltip>
             )}
@@ -1759,9 +1757,7 @@ function MentorSearch({
 
         {search.data && !filtered && search.data.items.length > 0 && !search.data.items.some(m => m.academicRelevance && m.academicRelevance.relevanceClass !== "INSUFFICIENT_EVIDENCE") && (
           <div role="status" className="mentor-soft-notice">
-            {isVi
-              ? "Chưa có kết quả khớp taxonomy để gợi ý. Hãy tìm giảng viên theo tên hoặc bổ sung chủ đề cho dự án."
-              : "No taxonomy matches are available to suggest. Search lecturers by name or add project topics."}
+            {t("No taxonomy matches are available to suggest. Search lecturers by name or add project topics.")}
           </div>
         )}
 
