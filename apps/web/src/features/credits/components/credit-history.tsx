@@ -54,7 +54,7 @@ const ACTION_LABELS: Record<CreditAction, string> = {
   paper_review_system_key: "AI Paper Review (System Key)",
   paper_review_personal_key: "AI Paper Review (Personal Key)",
   paper_format_check: "Paper Format Check",
-  generate_brief_questions: "Research question suggestions",
+  generate_brief_questions: "Starting direction suggestions",
 };
 
 const FILTERS: Array<{ label: string; value: CreditTransactionType | "all" }> = [

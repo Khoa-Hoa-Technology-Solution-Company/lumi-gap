@@ -6,6 +6,7 @@ import type { ResearchPlanContent, ResearchPlanView } from "@trend/shared-types"
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import { planFields, usePlanDraft } from "../hooks/use-plan-draft";
+import { QuestionGuide } from "./question-guide";
 import { WorkspaceError } from "./workspace-common";
 
 export function ProjectReadme({ projectId, view }: { projectId: string; view: ResearchPlanView }) {
@@ -52,6 +53,7 @@ export function ProjectReadme({ projectId, view }: { projectId: string; view: Re
         table: ({ children }) => <div className="project-readme-table"><table>{children}</table></div>,
       }}>{content}</Markdown> : <div className="project-readme-empty"><h2>{view.projectTitle}</h2><p>{t("No project introduction yet.")}</p></div>}
     </article>}
+    {view.canEdit && !editing && !view.content.questions.length && Boolean(content.trim()) && <QuestionGuide projectId={projectId} />}
   </section>;
 }
 

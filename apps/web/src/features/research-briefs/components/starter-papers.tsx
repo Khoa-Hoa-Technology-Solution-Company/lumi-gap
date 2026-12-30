@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Loader2, RefreshCw } from "lucide-react";
-import type { ResearchBrief, ResearchBriefSeedFallbackReason } from "@trend/shared-types";
+import type { ResearchBrief, ResearchBriefSeedFallbackReason, ResearchBriefSeedRole } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { LENS_KEYS } from "@/features/trends/coverage-format";
 import { useI18n } from "@/i18n";
@@ -15,6 +15,14 @@ const FALLBACK_KEYS: Partial<Record<ResearchBriefSeedFallbackReason, string>> = 
   no_match: "Starter papers reason no match",
 };
 
+const ROLE_KEYS: Record<ResearchBriefSeedRole, string> = {
+  ...LENS_KEYS,
+  overview: "Starter paper overview",
+  topic: "Starter paper represents topic",
+  recent: "Starter paper recent",
+};
+const doesStudyKind = (role: ResearchBriefSeedRole | null) => role !== null && role in LENS_KEYS;
+
 /** Where the listed papers come from, in one or two sentences; empty for briefs older than the selection. */
 function useSourceNote(brief: ResearchBrief): string {
   const { t, language } = useI18n();
@@ -27,15 +35,20 @@ function useSourceNote(brief: ResearchBrief): string {
   }
   if (empty) return "";
   if (source.origin === "user") return t("Starter papers from user");
-  const chosen = brief.seedPapers.filter((paper) => paper.chosenAs !== null);
+  const chosen = brief.seedPapers.filter((paper) => paper.chosenAs !== null && paper.chosenAs !== "overview");
+  const hasOverview = brief.seedPapers.some((paper) => paper.chosenAs === "overview");
   const counted = t("Starter papers from openalex", {
     count: chosen.length,
     total: (source.eligiblePapers ?? chosen.length).toLocaleString(language),
     from: source.yearFrom ?? "",
     to: source.yearTo ?? "",
   });
-  const lensMissing = brief.directionKind !== null && chosen.every((paper) => paper.chosenAs === "topic");
-  return lensMissing ? `${counted} ${t("Starter papers no lens match", { lens: t(LENS_KEYS[brief.directionKind!]) })}` : counted;
+  const lensMissing = brief.directionKind !== null && !chosen.some((paper) => doesStudyKind(paper.chosenAs));
+  return [
+    counted,
+    hasOverview ? t("Starter papers overview note") : "",
+    lensMissing ? t("Starter papers no lens match", { lens: t(LENS_KEYS[brief.directionKind!]) }) : "",
+  ].filter(Boolean).join(" ");
 }
 
 /** The brief's starting papers, chosen on OpenAlex by a worker after the brief is created. */
@@ -79,8 +92,8 @@ export function StarterPapers({ brief }: { brief: ResearchBrief }) {
               <Link to={`/papers/${paper.id}`} className="block break-words font-medium text-primary hover:underline">{paper.title}</Link>
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                 {paper.chosenAs && (
-                  <span className={cn("rounded-pill px-2 py-0.5 font-medium", paper.chosenAs === "topic" ? "bg-surface-3 text-foreground-2" : "bg-primary-soft text-primary")}>
-                    {paper.chosenAs === "topic" ? t("Starter paper represents topic") : t(LENS_KEYS[paper.chosenAs])}
+                  <span className={cn("rounded-pill px-2 py-0.5 font-medium", doesStudyKind(paper.chosenAs) ? "bg-primary-soft text-primary" : "bg-surface-3 text-foreground-2")}>
+                    {t(ROLE_KEYS[paper.chosenAs])}
                   </span>
                 )}
                 {paper.addedByUser && <span className="rounded-pill bg-surface-3 px-2 py-0.5 font-medium text-foreground-2">{t("Starter paper added by user")}</span>}

@@ -270,7 +270,8 @@ export const trendForecastService = {
       const row = ranked.find((topic) => topic.topicId === topicId);
       if (!row) continue;
       const existing = storedCoverage(row.coverage);
-      const missing = [...kinds].filter((kind) => options.force || !existing[kind]);
+      // Figures counted before sameKind existed are counted again, so a run without it can be completed.
+      const missing = [...kinds].filter((kind) => options.force || !existing[kind]?.sameKind);
       skipped += kinds.size - missing.length;
       if (!missing.length) continue;
       try {

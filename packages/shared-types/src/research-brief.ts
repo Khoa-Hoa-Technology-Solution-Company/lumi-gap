@@ -100,8 +100,11 @@ export interface ResearchBriefSeedPaper {
   addedByUser: boolean;
 }
 
-/** The kind of study a paper was picked for, or "topic" for one of the topic's most cited recent papers. */
-export type ResearchBriefSeedRole = TrendForecastResearchKind | "topic";
+/**
+ * Why a paper was picked: the kind of study it does, "topic" for one of the topic's most cited papers, "recent" for a much
+ * cited one of the last year and a half, "overview" for the overview to read first (never given to the AI).
+ */
+export type ResearchBriefSeedRole = TrendForecastResearchKind | "topic" | "recent" | "overview";
 
 /** Selection of a brief's starting papers: idle for briefs older than the feature; poll the brief while queued or running. */
 export type ResearchBriefSeedsStatus = "idle" | "queued" | "running" | "ready" | "failed";

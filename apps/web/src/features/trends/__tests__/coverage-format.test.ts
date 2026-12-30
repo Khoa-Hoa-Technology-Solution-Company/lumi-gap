@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { OpportunityLabel, TrendForecastResearchDirection } from "@trend/shared-types";
 import { researchBriefViStrings } from "@/i18n/locales/research-briefs";
-import { englishCoverageTranslate, explainOpportunity } from "../coverage-format";
+import { englishCoverageTranslate, explainOpportunity, sortDirections } from "../coverage-format";
 
 const vi = (key: string, values?: Record<string, string | number>) =>
   ((researchBriefViStrings as Record<string, string>)[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values?.[name] ?? ""));
@@ -23,6 +23,17 @@ describe("explainOpportunity", () => {
     expect(lines[2]).toBe("Từ khóa đã tìm: transfer learning, domain adaptation");
     expect(lines[3]).toContain("khoảng trống chỉ được xác nhận ở bước Phân tích khoảng trống");
     expect(lines).toHaveLength(4);
+  });
+
+  it("says that no study of the kind was found, and lists such directions after those worth a first look", () => {
+    const base = direction("no_study_of_kind");
+    const none = { ...base, coverage: { ...base.coverage!, coverage: 0.001, sameKind: { papers: 0, yearFrom: 2022, yearTo: 2025, searchTerms: ["domain shift"] } } };
+    const lines = explainOpportunity(none, ctx, "vi", vi);
+    expect(lines[1]).toContain("Ít bài phủ");
+    expect(lines[3]).toContain("trong 2022–2025 không bài nào của chủ đề nêu kiểu nghiên cứu này trong tiêu đề (đã tìm: domain shift)");
+    expect(lines).toHaveLength(5);
+    const low = direction("rising_low_coverage");
+    expect(sortDirections([none, low], "look-first")).toEqual([low, none]);
   });
 
   it("explains rising_covered as at or above the median", () => {

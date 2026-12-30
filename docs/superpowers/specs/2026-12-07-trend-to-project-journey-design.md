@@ -1,6 +1,7 @@
 # Từ xu hướng đến dự án nghiên cứu (Trend → Project journey) — thiết kế
 
 > Trạng thái: **bản thiết kế, chưa triển khai** (2026-12-07). Mục "Checklist" ở cuối ghi phần nào xong.
+> **Cập nhật 2026-12-30:** xu hướng chỉ khoanh vùng và gợi ý **hướng tìm hiểu ban đầu**; câu hỏi nghiên cứu được chốt trong dự án, xem §4.5. Chỗ nào §4.1 và §4.4 khác §4.5 thì theo §4.5.
 > Spec nền: [2026-12-07-trend-forecast-design.md](2026-12-07-trend-forecast-design.md) (dự đoán, hướng nghiên cứu theo
 > tín hiệu §3.9). Nếu phiên AI dừng giữa chừng, đọc file này rồi làm tiếp từ mục đầu tiên chưa đánh dấu ✅.
 
@@ -186,6 +187,10 @@ là **chỗ nên xem trước**, chưa phải khoảng trống.
 
 Nhãn: "Đang lên, ít bài phủ" (nên xem trước) / "Đang lên, đã nhiều bài" / "Chưa rõ đà tăng". Không dùng chữ "khoảng trống".
 
+**Cập nhật 2026-12-30:** hướng đang lên, ít bài phủ mà **không bài nào** nêu kiểu nghiên cứu đó trong tiêu đề thì nhận nhãn `no_study_of_kind`: "Chưa thấy bài cùng kiểu — kiểm tra xem có hợp chủ đề không".
+Số đếm nằm ở `LensCoverage.sameKind` (3 năm trọn cộng năm dự đoán, từ khóa `LENS_STUDY_TERMS`), tốn thêm 1 request cho mỗi hướng. Bản dự đoán cũ chưa có số này nên giữ nhãn cũ cho đến khi chạy
+`pnpm --filter backend forecast:coverage` hoặc có bản dự đoán mới.
+
 **Khi nào tính:**
 - Trong worker forecast, sau khi xếp hạng: cho **mọi hướng** của `buildForecastResearchDirections` (tối đa 2 mỗi lăng
   kính mỗi subfield, khoảng vài chục hướng, tức vài chục request). Lưu vào `trend_forecast_topics.coverage jsonb`
@@ -247,6 +252,22 @@ Response trả `projectId` và danh sách mục đã bỏ qua. Web chuyển sang
 
 Một brief chỉ chuyển một lần. Gọi lại khi đã `CONVERTED` thì trả về dự án cũ (409 kèm `projectId`).
 
+### 4.5 Hướng ban đầu và câu hỏi nghiên cứu (2026-12-30)
+
+**Lý do.** AI ở Bước 1 chỉ đọc tiêu đề và tóm tắt của 5 bài, chưa đủ để kết luận một câu hỏi nghiên cứu. Trước đây câu người dùng chọn được ghi thẳng thành câu hỏi của dự án,
+nên dễ mâu thuẫn với kết quả phân tích khoảng trống về sau.
+
+| Chỗ | Trước | Nay |
+|---|---|---|
+| Bước 1 của brief | "Câu hỏi nghiên cứu" | "Hướng tìm hiểu ban đầu"; vẫn 3 lăng kính, vẫn cách AI viết và kiểm tra cũ |
+| Tạo dự án | `questions = [câu đã chọn]` | `problem` = hướng đã chọn (kèm mô tả), `questions = []` |
+| Task tạo sẵn | 3 | 4: đọc bài khởi đầu; tìm thêm và duyệt bài báo; tìm khoảng trống và kiểm tra bằng chứng; chốt câu hỏi nghiên cứu |
+| Dự án chưa có câu hỏi | Không nói gì | Trang Giới thiệu dự án hiện các bước để chốt câu hỏi, và cho tự viết câu hỏi nếu đã có sẵn |
+| AI hỗ trợ sàng lọc | Cần câu hỏi | Chưa có câu hỏi thì dựa vào hướng ban đầu (`project-screening-assistance-v2`) |
+| Sau khi chốt câu hỏi từ một khoảng trống | Không nhắc | Nhắc xem lại tên, giới thiệu và phạm vi dự án |
+
+Thêm câu hỏi **không đổi** các bài đã sàng lọc: vòng đánh giá giữ bản cài đặt lúc nó được tạo. Đã kiểm tra trên PostgreSQL với 2 bài đã duyệt. Dự án tạo trước ngày này giữ nguyên.
+
 ## 5. Web
 
 | Nơi | Thay đổi |
@@ -254,7 +275,7 @@ Một brief chỉ chuyển một lần. Gọi lại khi đã `CONVERTED` thì tr
 | Tab Dự đoán (`forecast-tab.tsx`) | Bộ chọn góc nhìn: **Khám phá** (mặc định) / **Theo vùng tôi chọn** (subfield, từ khóa). Không dùng hồ sơ |
 | Hướng nghiên cứu (`forecast-research-directions.tsx`) | Hiện hai trục đà tăng và độ phủ cùng nhãn §4.2; sắp xếp, lọc theo nhãn. Nút chính mới **"Phát triển hướng này"** → `POST /research-briefs` → mở trang brief. Giữ các nút cũ làm phụ |
 | Dòng chủ đề trong bảng xếp hạng | Thêm nút "Phát triển" (brief `FORECAST_TOPIC`, không có lăng kính: bước 3 dùng cả 3 lăng kính làm gợi ý) |
-| Trang mới `/research-briefs/:id` | Stepper 3 bước: **Câu hỏi → Khoảng trống → Bắt đầu dự án**. Đầu trang luôn hiện nguồn (chủ đề, xác suất, ngày dữ liệu, "đây là dự đoán"). Mỗi bước có trạng thái rõ: chưa làm / đang chạy / xong / lỗi |
+| Trang mới `/research-briefs/:id` | Hai bước: **Hướng tìm hiểu ban đầu → Bắt đầu dự án**. Đầu trang luôn hiện nguồn (chủ đề, xác suất, ngày dữ liệu, "đây là dự đoán"). Mỗi bước có trạng thái rõ: chưa làm / đang chạy / xong / lỗi |
 | Trang mới `/research-briefs` | "Hướng nghiên cứu đã lưu": danh sách brief, trạng thái, mở lại, lưu trữ |
 | `/research-gaps` | Đọc `?brief=`, điền sẵn như §4.3; khi xong có nút quay lại brief |
 | Điều hướng | Mục "Hướng nghiên cứu đã lưu" trong menu nghiên cứu |

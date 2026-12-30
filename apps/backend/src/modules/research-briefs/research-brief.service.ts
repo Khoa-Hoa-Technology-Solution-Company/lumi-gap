@@ -144,8 +144,8 @@ function briefCoverage(value: unknown): LensCoverage[] {
 }
 
 const QUESTIONS_FAILED_MESSAGE = {
-  vi: "AI chưa tạo được câu hỏi phù hợp. Credit đã được hoàn lại; bạn có thể thử lại hoặc dùng câu hỏi mẫu.",
-  en: "The AI could not produce suitable questions. Your credits were refunded; you can retry or use the template question.",
+  vi: "AI chưa gợi ý được hướng phù hợp. Credit đã được hoàn lại; bạn có thể thử lại hoặc dùng hướng mẫu.",
+  en: "The AI could not suggest suitable directions. Your credits were refunded; you can retry or use the template direction.",
 } as const;
 
 /** Template questions of the brief as the prompt's input: the direction's, or one per lens for a topic brief. */
@@ -181,7 +181,9 @@ async function runQuestionsJob(briefId: string): Promise<void> {
       : [];
     const byId = new Map(paperRows.map((paper) => [paper.id, paper]));
     const chosenAs = storedSeedSource(row.seedSource)?.chosenAs ?? {};
-    const papers = row.seedPaperIds.flatMap((id) => {
+    // The overview is for the reader: a question must build on what a study did, not on what an overview says about it.
+    const studies = row.seedPaperIds.filter((id) => chosenAs[id] !== "overview");
+    const papers = (studies.length ? studies : row.seedPaperIds).flatMap((id) => {
       const paper = byId.get(id);
       return paper ? [{ id: publicDatabaseId(paper), title: paper.title, publicationYear: paper.publicationYear ?? null, abstractText: paper.abstractText, role: chosenAs[id] ?? null }] : [];
     }).slice(0, MAX_SEED_PAPERS);
@@ -312,7 +314,7 @@ export const researchBriefService = {
       where: { id: brief.id, ownerId, status: "DRAFT", seedsStatus: { notIn: ["queued", "running"] }, questionsStatus: { notIn: ["queued", "running"] } },
       data: { seedsStatus: "queued", seedsRequestedAt },
     });
-    if (claimed.count === 0) throw AppError.conflict("Starting papers or questions are already being prepared for this brief");
+    if (claimed.count === 0) throw AppError.conflict("Starting papers or directions are already being prepared for this brief");
     await enqueueSeedSelection(brief.id, seedsRequestedAt);
     return present(await ownedBrief(ownerId, id));
   },
@@ -334,7 +336,7 @@ export const researchBriefService = {
     };
     let brief = await editable();
     const paper = listedNearestPaper(brief, openalexId);
-    if (!paper) throw AppError.badRequest("This paper is not listed for any question of the brief");
+    if (!paper) throw AppError.badRequest("This paper is not listed for any direction of the brief");
     const listed = await loadSeedPapers(brief.seedPaperIds, null);
     if (listed.some((item) => item.openalexId === openalexId)) return present(brief);
     requireRoom(brief);
@@ -422,7 +424,7 @@ export const researchBriefService = {
 
   /**
    * Fills the literature coverage of the brief's lenses: copied from the forecast topic when the forecast already has
-   * it, otherwise counted on OpenAlex (one topic request plus one per missing lens, cached). When OpenAlex cannot
+   * it, otherwise counted on OpenAlex (one topic request plus two per missing lens, cached). When OpenAlex cannot
    * answer, the missing lenses stay without a figure; there is no fallback to the local corpus, which is too small to
    * count coverage on.
    */
@@ -469,7 +471,7 @@ export const researchBriefService = {
     const ownerId = await requireOwner(userSub);
     const brief = await ownedBrief(ownerId, id);
     if (brief.status === "CONVERTED") throw AppError.conflict("This brief already became a project and can no longer be edited");
-    if (brief.questionsStatus === "queued" || brief.questionsStatus === "running") throw AppError.conflict("Questions are already being generated for this brief");
+    if (brief.questionsStatus === "queued" || brief.questionsStatus === "running") throw AppError.conflict("Directions are already being suggested for this brief");
     if (brief.seedsStatus === "queued" || brief.seedsStatus === "running") return { brief: await present(brief), queued: false, reason: "seeds_pending", creditCost: 0 };
     if (!brief.seedPaperIds.length) return { brief: await present(brief), queued: false, reason: "no_seed_papers", creditCost: 0 };
 
@@ -490,13 +492,13 @@ export const researchBriefService = {
     }
     if (claimed.count === 0) {
       await refund("Brief questions already queued");
-      throw AppError.conflict("Questions are already being generated for this brief");
+      throw AppError.conflict("Directions are already being suggested for this brief");
     }
     try {
       await aiJobsQueue.add(RESEARCH_BRIEF_QUESTIONS_JOB, { briefId: brief.id }, { jobId: `brief-questions-${brief.id}-${Date.now()}` });
     } catch (error) {
       await refund("Could not enqueue brief questions");
-      await getPrisma().researchBrief.updateMany({ where: { id: brief.id, questionsStatus: "queued" }, data: { questionsStatus: "failed", questionsError: "Could not start question generation. Credits were refunded.", questionsCreditTxId: null } });
+      await getPrisma().researchBrief.updateMany({ where: { id: brief.id, questionsStatus: "queued" }, data: { questionsStatus: "failed", questionsError: "Could not start suggesting directions. Credits were refunded.", questionsCreditTxId: null } });
       throw error;
     }
     return { brief: await present(await ownedBrief(ownerId, id)), queued: true, reason: null, creditCost: cost };
@@ -511,7 +513,7 @@ export const researchBriefService = {
     }
     if (brief.status !== "DRAFT") throw AppError.conflict("An archived brief cannot start a project; restore it first");
     const selected = brief.selectedQuestion as ResearchBriefSelectedQuestion | null;
-    if (!selected) throw AppError.conflict("Choose a research question before starting a project");
+    if (!selected) throw AppError.conflict("Choose a starting direction before starting a project");
     const snapshot = (brief.sourceSnapshot ?? {}) as Partial<ResearchBriefSourceSnapshot>;
     const language = brief.language as TrendForecastLanguage;
 
@@ -522,8 +524,7 @@ export const researchBriefService = {
       if (claim.count === 0) throw AppError.conflict("This brief was already used to start a project");
       claimed = true;
       projectUuid = created.id;
-      const plan = planFromBrief(selected, snapshot, brief.topicName, randomUUID());
-      await tx.researchPlan.update({ where: { projectId: created.id }, data: { questions: plan.questions as unknown as Prisma.InputJsonValue, scope: plan.scope, searchStrategy: plan.searchStrategy } });
+      await tx.researchPlan.update({ where: { projectId: created.id }, data: planFromBrief(selected, snapshot, brief.topicName, body.project.description) });
       await tx.projectActivity.create({ data: { projectId: created.id, actorId: projectOwnerId, type: "PROJECT_CREATED_FROM_BRIEF", entityKind: "RESEARCH_BRIEF", entityId: brief.id, metadata: { topicId: brief.topicId } } });
     });
     if (!claimed) throw AppError.conflict("A project was already created with this request key");
@@ -538,7 +539,8 @@ export const researchBriefService = {
     const gapSet = new Set(gapPaperIds);
     const seedIds = body.attachSeedPapers ? brief.seedPaperIds.filter((paperId) => !gapSet.has(paperId)) : [];
     const wanted = [...gapPaperIds, ...seedIds];
-    const addedByUser = new Set(storedSeedSource(brief.seedSource)?.addedPaperIds ?? []);
+    const seedSource = storedSeedSource(brief.seedSource);
+    const addedByUser = new Set(seedSource?.addedPaperIds ?? []);
     const rows = wanted.length ? await getPrisma().paper.findMany({ where: { id: { in: wanted } }, select: { id: true, legacyMongoId: true } }) : [];
     const byId = new Map(rows.map((row) => [row.id, row]));
     const papers = wanted.flatMap((paperUuid) => { const row = byId.get(paperUuid); return row ? [{ uuid: paperUuid, id: publicDatabaseId(row) }] : []; });
@@ -546,7 +548,7 @@ export const researchBriefService = {
       const paperUuid = paper.uuid;
       const isEvidence = gapSet.has(paperUuid);
       try {
-        await projectService.addPaperToProject(projectId, paper.id, userSub, isEvidence ? gapEvidencePaperReason(language) : seedPaperReason(language, addedByUser.has(paperUuid)));
+        await projectService.addPaperToProject(projectId, paper.id, userSub, isEvidence ? gapEvidencePaperReason(language) : seedPaperReason(language, addedByUser.has(paperUuid), seedSource?.chosenAs[paperUuid] ?? null));
       } catch (err) {
         logger.warn({ err, briefId: brief.id, paperId: paper.id }, "research brief: could not add paper to project");
         skippedPaperIds.push(paper.id);

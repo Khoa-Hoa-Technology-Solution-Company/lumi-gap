@@ -269,3 +269,5 @@ label.research-check > input[type="checkbox"] { width:16px; height:16px; margin:
 .gap-quick-adopt .gap-quick-choice label { display:inline-flex; align-items:center; gap:.4rem; margin:0; }
 .gap-quick-adopt .gap-quick-question { margin:0; display:grid; gap:.35rem; font-size:.875rem; font-weight:500; }
 .gap-quick-question textarea { width:100%; border:1px solid hsl(var(--border)); border-radius:.5rem; padding:.5rem .65rem; background:hsl(var(--background)); font-size:.875rem; }
+.gap-question-settled { margin-bottom:1rem; padding:.85rem 1rem; border:1px solid hsl(var(--primary) / .35); border-radius:.85rem; background:hsl(var(--primary) / .05); font-size:.875rem; }
+.gap-question-settled p { margin:.25rem 0 .5rem; color:hsl(var(--muted-foreground)); }

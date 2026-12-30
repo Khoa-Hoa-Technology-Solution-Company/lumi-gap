@@ -6,7 +6,7 @@ export function ResearchBriefsPage() {
   const { t } = useI18n();
   return (
     <main className="min-w-0">
-      <PageHeader title="Saved research directions" lede={t("Turn a forecast into a research question and a project.")} />
+      <PageHeader title="Saved research directions" lede={t("Turn a forecast into a starting direction and a project.")} />
       <ResearchBriefList />
     </main>
   );

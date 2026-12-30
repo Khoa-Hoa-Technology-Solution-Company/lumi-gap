@@ -73,7 +73,7 @@ describe("ResearchBriefDetail", () => {
   it("saves the picked candidate without its origin", async () => {
     hooks.update.mockClear();
     const { container, done } = await mount(makeBrief());
-    act(() => button(container, "Select this question")!.click());
+    act(() => button(container, "Select this direction")!.click());
     const body = hooks.update.mock.calls[0]![0] as { selectedQuestion: Record<string, unknown> };
     expect(body.selectedQuestion).toMatchObject({ question: "Does it transfer?", edited: false });
     expect(body.selectedQuestion).not.toHaveProperty("origin");
@@ -121,9 +121,9 @@ describe("ResearchBriefDetail", () => {
 
   it("goes from the question straight to the project and points to gap finding there", async () => {
     const { container, done } = await mount(makeBrief());
-    expect(Array.from(container.querySelectorAll('h2[id^="brief-step-"]')).map((heading) => heading.textContent)).toEqual(["Step 1Research question", "Step 2Start a project"]);
+    expect(Array.from(container.querySelectorAll('h2[id^="brief-step-"]')).map((heading) => heading.textContent)).toEqual(["Step 1Starting direction", "Step 2Start a project"]);
     expect(container.querySelector('a[href^="/research-gaps"]')).toBeNull();
-    expect(container.textContent).toContain("Next, in the project: screen the papers, then find research gaps from at least 2 included papers.");
+    expect(container.textContent).toContain("Next, in the project: add and screen papers, find research gaps from at least 2 included papers, then settle your research question.");
     done();
   });
 
@@ -164,7 +164,7 @@ describe("ResearchBriefDetail", () => {
     hooks.generate.mockClear();
     const first = await mount(makeBrief());
     expect(first.container.textContent).toContain("does not decide whether a gap exists");
-    act(() => button(first.container, "Suggest topic-specific questions (5 credits)")!.click());
+    act(() => button(first.container, "Suggest topic-specific directions (5 credits)")!.click());
     expect(hooks.generate).toHaveBeenCalledTimes(1);
     first.done();
 
@@ -176,13 +176,13 @@ describe("ResearchBriefDetail", () => {
   it("disables the button and shows progress while questions are queued or running", async () => {
     for (const status of ["queued", "running"] as const) {
       const { container, done } = await mount(makeBrief({ questionsStatus: status }));
-      expect((button(container, "Suggest topic-specific questions (5 credits)") as HTMLButtonElement).disabled).toBe(true);
-      expect(container.querySelector('[role="status"]')?.textContent).toContain("Drafting questions from the seed papers…");
+      expect((button(container, "Suggest topic-specific directions (5 credits)") as HTMLButtonElement).disabled).toBe(true);
+      expect(container.querySelector('[role="status"]')?.textContent).toContain("Drafting directions from the starter papers…");
       done();
     }
     hooks.generatePending = true;
     const pending = await mount(makeBrief());
-    expect((button(pending.container, "Suggest topic-specific questions (5 credits)") as HTMLButtonElement).disabled).toBe(true);
+    expect((button(pending.container, "Suggest topic-specific directions (5 credits)") as HTMLButtonElement).disabled).toBe(true);
     hooks.generatePending = false;
     pending.done();
   });
@@ -191,7 +191,7 @@ describe("ResearchBriefDetail", () => {
     const { container, done } = await mount(makeBrief({ questionsStatus: "failed", questionsError: "Model timed out" }));
     const alert = container.querySelector('[role="alert"]')!;
     expect(alert.textContent).toContain("Model timed out");
-    expect(alert.textContent).toContain("Could not draft questions; your credits were refunded.");
+    expect(alert.textContent).toContain("Could not draft directions; your credits were refunded.");
     done();
   });
 
@@ -206,11 +206,11 @@ describe("ResearchBriefDetail", () => {
         expect(section(container).querySelector('[role="status"]')?.textContent).toContain("Choosing starter papers on OpenAlex…");
         expect(section(container).querySelector("button")).toBeNull();
         expect(section(container).textContent).not.toContain("No starter papers yet.");
-        expect((button(container, "Suggest topic-specific questions (5 credits)") as HTMLButtonElement).disabled).toBe(true);
-        expect(container.textContent).toContain("You can ask for questions once the starter papers are chosen.");
+        expect((button(container, "Suggest topic-specific directions (5 credits)") as HTMLButtonElement).disabled).toBe(true);
+        expect(container.textContent).toContain("You can ask for directions once the starter papers are chosen.");
         expect(container.textContent).toContain("A project created now will start without them.");
         // The template questions do not need the papers.
-        expect((button(container, "Select this question") as HTMLButtonElement).disabled).toBe(false);
+        expect((button(container, "Select this direction") as HTMLButtonElement).disabled).toBe(false);
         done();
       }
     });
@@ -226,6 +226,20 @@ describe("ResearchBriefDetail", () => {
       expect(section(container).querySelectorAll("li[data-chosen-as]")).toHaveLength(2);
       expect(section(container).querySelector("button")).toBeNull();
       done();
+    });
+
+    it("labels the overview and the recent paper, and says the AI does not read the overview", async () => {
+      const { container, done } = await mount(makeBrief({ seedSource: source(), seedPapers: [paper("o", "overview"), paper("a", "topic"), paper("n", "recent"), paper("t", "transfer")] }));
+      expect(section(container).querySelector('[data-chosen-as="overview"]')?.textContent).toContain("Overview");
+      expect(section(container).querySelector('[data-chosen-as="recent"]')?.textContent).toContain("Recent");
+      expect(section(container).textContent).toContain("3 papers chosen from 12,345 matching papers");
+      expect(section(container).textContent).toContain("the AI does not use it to suggest directions");
+      expect(section(container).textContent).not.toContain("in its title");
+      done();
+      const without = await mount(makeBrief({ seedSource: source(), seedPapers: [paper("a", "topic"), paper("n", "recent")] }));
+      expect(section(without.container).textContent).not.toContain("1 overview");
+      expect(section(without.container).textContent).toContain("No paper names “Transfer to a new dataset” in its title");
+      without.done();
     });
 
     it("says when no paper of the brief's direction was found, without calling it a gap", async () => {
@@ -295,8 +309,8 @@ describe("ResearchBriefDetail", () => {
   it("explains when there are no seed papers", async () => {
     hooks.generate.mockImplementation((_: unknown, options: { onSuccess: (r: unknown) => void }) => options.onSuccess({ brief: makeBrief(), queued: false, reason: "no_seed_papers", creditCost: 5 }));
     const { container, done } = await mount(makeBrief({ seedPapers: [] }));
-    act(() => button(container, "Suggest topic-specific questions (5 credits)")!.click());
-    expect(container.textContent).toContain("There are no starter papers yet, so specific questions cannot be suggested.");
+    act(() => button(container, "Suggest topic-specific directions (5 credits)")!.click());
+    expect(container.textContent).toContain("There are no starter papers yet, so specific directions cannot be suggested.");
     hooks.generate.mockReset();
     done();
   });
@@ -304,7 +318,7 @@ describe("ResearchBriefDetail", () => {
   it("shows the API error message when the request is rejected", async () => {
     hooks.generate.mockImplementation((_: unknown, options: { onError: (e: unknown) => void }) => options.onError({ response: { status: 402, data: { error: { message: "Not enough credits" } } } }));
     const { container, done } = await mount(makeBrief());
-    act(() => button(container, "Suggest topic-specific questions (5 credits)")!.click());
+    act(() => button(container, "Suggest topic-specific directions (5 credits)")!.click());
     expect(container.querySelector('[role="alert"]')?.textContent).toBe("Not enough credits");
     hooks.generate.mockReset();
     done();
@@ -351,14 +365,14 @@ describe("ResearchBriefDetail", () => {
     it("sends only the question's own fields when it is picked or edited", async () => {
       hooks.update.mockClear();
       const { container, done } = await mount(makeBrief({ questions: [{ ...ai, ...grounding, origin: "ai" }], selectedQuestion: { ...ai, ...grounding, question: "Does it help younger pupils?", edited: true } }));
-      act(() => button(container, "Select this question")!.click());
+      act(() => button(container, "Select this direction")!.click());
       expect(hooks.update.mock.calls[0]![0]).toEqual({ selectedQuestion: { ...ai, edited: false } });
       const area = container.querySelector<HTMLTextAreaElement>("#brief-question-edit")!;
       act(() => {
         Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, "Does it help older pupils?");
         area.dispatchEvent(new Event("input", { bubbles: true }));
       });
-      act(() => button(container, "Save question")!.click());
+      act(() => button(container, "Save direction")!.click());
       expect(hooks.update.mock.calls[1]![0]).toEqual({ selectedQuestion: { ...ai, question: "Does it help older pupils?", edited: true } });
       done();
     });
@@ -424,7 +438,7 @@ describe("ResearchBriefDetail", () => {
 
   it("hides question suggestions once converted", async () => {
     const { container, done } = await mount(makeBrief({ status: "CONVERTED", projectId: "pr1" }));
-    expect(button(container, "Suggest topic-specific questions (5 credits)")).toBeUndefined();
+    expect(button(container, "Suggest topic-specific directions (5 credits)")).toBeUndefined();
     done();
   });
 

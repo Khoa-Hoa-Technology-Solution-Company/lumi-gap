@@ -54,7 +54,8 @@ function StepSection({ number, title, state, children }: { number: number; title
   );
 }
 
-function QuestionStep({ brief, locked }: { brief: ResearchBrief; locked: boolean }) {
+/** Step 1. A brief stores its candidate directions as questions; the research question itself is settled in the project. */
+function DirectionStep({ brief, locked }: { brief: ResearchBrief; locked: boolean }) {
   const { t } = useI18n();
   const converted = brief.status === "CONVERTED";
   const update = useUpdateResearchBrief(brief.id);
@@ -68,7 +69,7 @@ function QuestionStep({ brief, locked }: { brief: ResearchBrief; locked: boolean
   const save = (body: QuestionToSave, successMessage?: string) =>
     update.mutate({ selectedQuestion: body }, {
       onSuccess: () => { if (successMessage) toast.success(successMessage); },
-      onError: () => toast.error(t("Could not save the question.")),
+      onError: () => toast.error(t("Could not save the direction.")),
     });
   const select = (candidate: ResearchBriefQuestion) => save({ ...questionFields(candidate), edited: false });
   const trimmed = draft.trim();
@@ -88,8 +89,11 @@ function QuestionStep({ brief, locked }: { brief: ResearchBrief; locked: boolean
   };
   const seedTitle = new Map(brief.seedPapers.map((paper) => [paper.id, paper.title]));
   return (
-    <StepSection number={1} title={t("Research question")} state={selected ? "done" : "todo"}>
-      <p className="text-sm text-foreground-2">{t("Pick one question to work on. You can edit it.")}</p>
+    <StepSection number={1} title={t("Starting direction")} state={selected ? "done" : "todo"}>
+      <div className="space-y-1">
+        <p className="text-sm text-foreground-2">{t("Pick one direction to explore first. You can edit it.")}</p>
+        <p className="text-xs text-muted-foreground">{t("This is not your research question yet. You settle that in the project, once the papers you read support it.")}</p>
+      </div>
       {!converted && (
         <div className="space-y-2">
           <Button type="button" size="sm" variant="outline" onClick={runGenerate} disabled={generate.isPending || inFlight || seedsPending}>
@@ -144,7 +148,7 @@ function QuestionStep({ brief, locked }: { brief: ResearchBrief; locked: boolean
                 disabled={locked || update.isPending}
                 onClick={() => select(candidate)}
               >
-                <span data-no-i18n>{isSelected ? t("Question selected") : t("Select this question")}</span>
+                <span data-no-i18n>{isSelected ? t("Question selected") : t("Select this direction")}</span>
               </Button>
             </li>
           );
@@ -152,15 +156,15 @@ function QuestionStep({ brief, locked }: { brief: ResearchBrief; locked: boolean
       </ul>
       {selected && (
         <div className="space-y-2">
-          <label htmlFor="brief-question-edit" className="text-sm font-medium text-foreground">{t("Your question")}</label>
+          <label htmlFor="brief-question-edit" className="text-sm font-medium text-foreground">{t("Your direction")}</label>
           <textarea id="brief-question-edit" rows={3} maxLength={500} className={TEXTAREA_CLASS} value={draft} disabled={locked} onChange={(event) => setDraft(event.target.value)} />
           <Button
             type="button"
             size="sm"
             disabled={locked || update.isPending || trimmed.length < 3 || trimmed === selected.question}
-            onClick={() => save({ ...questionFields(selected), question: trimmed, edited: true }, t("Question saved."))}
+            onClick={() => save({ ...questionFields(selected), question: trimmed, edited: true }, t("Direction saved."))}
           >
-            {t("Save question")}
+            {t("Save direction")}
           </Button>
           {/* A listed question shows its basis in the list; an edited one, or one replaced by newer suggestions, only here. */}
           {!brief.questions.some((candidate) => candidate.question === selected.question) && (
@@ -287,7 +291,7 @@ function ProjectForm({ brief }: { brief: ResearchBrief }) {
   if (conflictProjectId) return <ConvertedNotice projectId={conflictProjectId} />;
   return (
     <form onSubmit={submit} className="space-y-4" noValidate>
-      {!question && <p className="text-sm text-foreground-2">{t("Select a research question to start a project.")}</p>}
+      {!question && <p className="text-sm text-foreground-2">{t("Select a starting direction to start a project.")}</p>}
       <div className="space-y-1.5">
         <label htmlFor="brief-project-title" className="text-sm font-medium text-foreground">{t("Project title")}</label>
         <Input id="brief-project-title" value={title} maxLength={100} aria-invalid={touched && titleMissing} onChange={(event) => setTitle(event.target.value)} />
@@ -327,7 +331,7 @@ function ProjectForm({ brief }: { brief: ResearchBrief }) {
       </label>
       <p role="note" className="flex items-start gap-2 rounded-lg bg-surface-3 px-3 py-2 text-xs text-foreground-2">
         <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-        {t("Next, in the project: screen the papers, then find research gaps from at least 2 included papers.")}
+        {t("Next, in the project: add and screen papers, find research gaps from at least 2 included papers, then settle your research question.")}
       </p>
       <Button type="submit" disabled={!question || create.isPending}>
         {create.isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
@@ -423,7 +427,7 @@ export function ResearchBriefDetail({ id }: { id: string }) {
         )}
       </div>
       <SourceHeader brief={brief} t={t} language={language} />
-      <QuestionStep brief={brief} locked={converted} />
+      <DirectionStep brief={brief} locked={converted} />
       <CoverageSection brief={brief} />
       <PreviousGapAnalysis brief={brief} />
       <ProjectStep brief={brief} />
