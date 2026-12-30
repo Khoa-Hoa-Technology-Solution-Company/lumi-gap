@@ -1,4 +1,5 @@
 import { publicationWorkflowEn, researchWorkspaceUpdatesEn, supplementalResearchWorkspaceEn } from "./research-workspace-updates";
+import { paperToolsEn } from "./paper-tools";
 import { mentorWorkspaceUpdatesEn } from "./mentor-workspace-updates";
 import { portfolioCoverageEn } from "./portfolio-coverage";
 import { authIdentityEn } from "./auth-identity";
@@ -1931,5 +1932,6 @@ export const en = {
   ...conferencesEn,
   ...portfolioCoverageEn,
   ...researchWorkspaceUpdatesEn,
+  ...paperToolsEn,
 };
 import { creditAttributionEn } from "./credit-attribution";

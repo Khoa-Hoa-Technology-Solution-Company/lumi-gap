@@ -1,6 +1,16 @@
 import type { Request, Response, NextFunction } from "express";
+import type { PaperReviewPaperType } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
+import { assertPdfMagic } from "../../common/middleware/upload.js";
 import { paperReviewService } from "./paper-review.service.js";
+
+const VALID_PAPER_TYPES = new Set<PaperReviewPaperType>([
+  "auto",
+  "empirical",
+  "literature_review",
+  "systematic_review",
+  "methodology",
+]);
 
 export const paperReviewController = {
   /**
@@ -16,6 +26,18 @@ export const paperReviewController = {
   },
 
   /**
+   * GET /api/v1/papers/project-manuscripts
+   */
+  async listProjectManuscripts(req: Request, res: Response, next: NextFunction) {
+    try {
+      const sources = await paperReviewService.listProjectManuscriptSources(req.user!.sub);
+      res.json({ success: true, data: sources });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  /**
    * POST /api/v1/papers/format-check
    */
   async checkFormat(req: Request, res: Response, next: NextFunction) {
@@ -24,6 +46,7 @@ export const paperReviewController = {
       if (!file) {
         throw AppError.badRequest("Vui lòng tải lên file PDF");
       }
+      assertPdfMagic(file.buffer);
 
       const presetName = (req.body.presetName as string) || "IEEE Conference · A4";
       const result = await paperReviewService.checkFormat({
@@ -48,8 +71,16 @@ export const paperReviewController = {
       if (!file) {
         throw AppError.badRequest("Vui lòng tải lên file PDF bài báo");
       }
+      assertPdfMagic(file.buffer);
 
-      const strictness = (req.body.strictness as "lenient" | "balanced" | "strict") || "balanced";
+      const strictness: unknown = req.body.strictness ?? "balanced";
+      if (strictness !== "lenient" && strictness !== "balanced" && strictness !== "strict") {
+        throw AppError.badRequest("Mức độ phản biện không hợp lệ");
+      }
+      const rawPaperType = String(req.body.paperType || "auto") as PaperReviewPaperType;
+      if (!VALID_PAPER_TYPES.has(rawPaperType)) {
+        throw AppError.badRequest("Loại bài báo không hợp lệ");
+      }
       const usePersonalKey = req.body.usePersonalKey === "true" || req.body.usePersonalKey === true;
 
       const result = await paperReviewService.reviewPaper({
@@ -57,6 +88,7 @@ export const paperReviewController = {
         fileBuffer: file.buffer,
         fileName: file.originalname,
         strictness,
+        paperType: rawPaperType,
         usePersonalKey,
       });
 

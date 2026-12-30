@@ -28,6 +28,39 @@ SCORE_KEYS = (
     "implementation_viability",
 )
 
+ALLOWED_PAPER_TYPES = (
+    "auto",
+    "empirical",
+    "literature_review",
+    "systematic_review",
+    "methodology",
+)
+
+PAPER_TYPE_GUIDANCE: dict[str, str] = {
+    "empirical": (
+        "Author-selected paper type: Empirical research paper. "
+        "Prioritize evaluation of research design, dataset selection and validity, experimental protocol, "
+        "baseline fairness, statistical rigor, potential data leakage, error/ablation analysis, and reproducibility."
+    ),
+    "literature_review": (
+        "Author-selected paper type: Literature review / Survey paper. "
+        "Prioritize evaluation of scope definition, taxonomy and structure, depth of synthesis, critical comparison "
+        "of prior studies, clear articulation of limitations/research gaps, and reference coverage. "
+        "Do NOT penalize the manuscript for lacking new empirical experiments unless it claims new experimental results."
+    ),
+    "systematic_review": (
+        "Author-selected paper type: Systematic literature review (e.g., PRISMA-style). "
+        "Prioritize evaluation of search strategy, databases and date bounds, inclusion/exclusion criteria, "
+        "screening rigor, quality/bias assessment, data extraction protocol, synthesis validity, and review reproducibility. "
+        "Do NOT penalize the manuscript for lacking new empirical model experiments unless claimed."
+    ),
+    "methodology": (
+        "Author-selected paper type: Methodology / Proposed method paper. "
+        "Prioritize evaluation of conceptual/technical novelty, theoretical grounding, clarity of assumptions "
+        "and formulation, evaluation design, ablation support, and practical implementation viability."
+    ),
+}
+
 CRITERION_LABELS = {
     "scientific_quality": ("Scientific quality", "Chất lượng khoa học"),
     "originality": ("Originality", "Tính nguyên bản / tính mới"),
@@ -210,7 +243,12 @@ QUOTE_INSTRUCTIONS = (
 )
 
 
-def build_review_request(pdf_path: Path, strictness: str, review_type: dict | None = None) -> tuple[str, str, dict[int, str]]:
+def build_review_request(
+    pdf_path: Path,
+    strictness: str,
+    review_type: dict | None = None,
+    paper_type: str = "auto",
+) -> tuple[str, str, dict[int, str]]:
     profile, manuscript = extract_pdf(pdf_path, require_text_layer=True)
     if review_type and review_type.get('review_instructions'):
         specification = review_type['review_instructions']
@@ -218,6 +256,8 @@ def build_review_request(pdf_path: Path, strictness: str, review_type: dict | No
         specification = ('PROJECT AGENT:\n' + PROJECT_AGENT_PATH.read_text(encoding='utf-8')
                          + '\n\nCANONICAL SPECIFICATION:\n' + REVIEW_SPEC_PATH.read_text(encoding='utf-8'))
     conference = not review_type or review_type.get('output_format') != 'markdown'
+    paper_type_guidance = PAPER_TYPE_GUIDANCE.get(paper_type, "")
+    paper_type_block = f"\n\nPAPER TYPE FOCUS:\n{paper_type_guidance}" if paper_type_guidance else ""
     instructions = (
         "You are the project's scientific paper review agent. Review the complete manuscript, "
         "not merely its abstract. Follow Claim -> Evidence -> Assessment. Never invent facts. "
@@ -227,7 +267,9 @@ def build_review_request(pdf_path: Path, strictness: str, review_type: dict | No
            "Write report_markdown following the language, sections, criteria and output requested in the selected review instructions. "
            "Do not impose conference scores or a conference recommendation unless the selected instructions request them. ")
         + (QUOTE_INSTRUCTIONS if conference else "")
-        + f"Review strictness is {strictness}.\n\nSELECTED REVIEW INSTRUCTIONS:\n{specification}"
+        + f"Review strictness is {strictness}."
+        + paper_type_block
+        + f"\n\nSELECTED REVIEW INSTRUCTIONS:\n{specification}"
     )
     input_text = (
         f"Review this manuscript. Detected filename: {profile['filename']}. "
@@ -239,7 +281,7 @@ def build_review_request(pdf_path: Path, strictness: str, review_type: dict | No
 class ReviewProvider(Protocol):
     model: str
 
-    def review(self, pdf_path: Path, strictness: str) -> dict[str, Any]: ...
+    def review(self, pdf_path: Path, strictness: str, paper_type: str = "auto") -> dict[str, Any]: ...
 
 
 class GeminiReviewProvider:
@@ -249,13 +291,13 @@ class GeminiReviewProvider:
         self.base_url = base_url
         self.model = model or os.getenv("GEMINI_MODEL", "gemini-3.7-flash")
 
-    def review(self, pdf_path: Path, strictness: str) -> dict[str, Any]:
+    def review(self, pdf_path: Path, strictness: str, paper_type: str = "auto") -> dict[str, Any]:
         api_key = self.api_key if self.api_key is not None else os.getenv("GEMINI_API_KEY")
         if not api_key:
             raise RuntimeError(
                 "GEMINI_API_KEY chưa được cấu hình. Hãy thêm khóa Gemini vào file .env trước khi chạy AI review."
             )
-        instructions, input_text, pages = build_review_request(pdf_path, strictness, self.review_type)
+        instructions, input_text, pages = build_review_request(pdf_path, strictness, self.review_type, paper_type=paper_type)
         custom = self.review_type is not None and self.review_type.get('output_format') == 'markdown'
         client = genai.Client(api_key=api_key, http_options={"base_url": self.base_url})
 
@@ -293,10 +335,10 @@ class OpenAIReviewProvider:
     def __init__(self, model: str | None = None) -> None:
         self.model = model or os.getenv("OPENAI_MODEL", "gpt-5.5")
 
-    def review(self, pdf_path: Path, strictness: str) -> dict[str, Any]:
+    def review(self, pdf_path: Path, strictness: str, paper_type: str = "auto") -> dict[str, Any]:
         if not os.getenv("OPENAI_API_KEY"):
             raise RuntimeError("OPENAI_API_KEY chưa được cấu hình. Hãy thêm khóa vào biến môi trường hoặc file .env trước khi chạy AI review.")
-        instructions, input_text, pages = build_review_request(pdf_path, strictness)
+        instructions, input_text, pages = build_review_request(pdf_path, strictness, paper_type=paper_type)
         client = OpenAI()
 
         def _generate(text: str) -> dict[str, Any]:
