@@ -2,9 +2,12 @@ import { randomUUID } from "node:crypto";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
+import { retryOnSerializationConflict } from "../../infrastructure/database/serialization-retry.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import type { CreditAction } from "./credit-policy.js";
 import { deferredAnalysisCredit } from "./deferred-analysis-credit.js";
+
+const BALANCE_BUSY_MESSAGE = "Your credit balance is being updated by another request. No credits were changed. Please try again.";
 
 export type CreditTransactionDoc = Record<string, any> & { _id: any; id?: string; amount?: number; status?: string };
 export interface ChargeParams { userId: string; action: CreditAction; amount: number; targetKind?: string; targetId?: string; idempotencyKey: string; metadata?: Record<string, unknown> }
@@ -47,11 +50,73 @@ export async function refundCreditsInTransaction(tx: Prisma.TransactionClient, {
 
 export const creditService = {
   ...deferredAnalysisCredit,
-  async rewardCreditsOnce({ userId, amount, targetId, idempotencyKey, action = "paper_upload_reward", targetKind = "paper", metadata }: RewardParams): Promise<CreditTransactionDoc | null> { if (amount <= 0) return null; const prisma = getPrisma(); const owner = await user(userId); if (!owner) throw AppError.notFound("User not found"); const existing = await prisma.creditTransaction.findUnique({ where: { idempotencyKey } }); if (existing?.status === "applied") return dto(existing); const resolved = await target(targetKind, targetId); try { const transaction = await prisma.$transaction(async (tx) => { const updated = await tx.user.update({ where: { id: owner.id }, data: { credits: { increment: amount } } }); return tx.creditTransaction.create({ data: { id: randomUUID(), userId: owner.id, type: "reward", action, amount, balanceAfter: updated.credits, targetKind, targetLegacyMongoId: resolved?.legacyMongoId, targetUuid: resolved?.id, idempotencyKey, status: "applied", metadata: action === "paper_upload_reward" ? { ...metadata, uploaderName: updated.fullName } as never : metadata as never } }); }, { isolationLevel: "Serializable" }); return dto(transaction); } catch (error) { if ((error as { code?: string }).code === "P2002") { const concurrent = await prisma.creditTransaction.findUnique({ where: { idempotencyKey } }); if (concurrent) return dto(concurrent); } throw error; } },
-  async chargeCreditsCheckedOwned({ userId, action, amount, targetKind, targetId, idempotencyKey, metadata }: ChargeParams): Promise<OwnedChargeResult> { if (amount <= 0) return { transaction: null, created: false }; const prisma = getPrisma(); const owner = await user(userId); if (!owner) throw AppError.notFound("User not found"); const existing = await prisma.creditTransaction.findUnique({ where: { idempotencyKey } }); if (existing?.status === "applied") return { transaction: dto(existing), created: false }; const resolved = targetId ? await target(targetKind, targetId) : null; try { const transaction = await prisma.$transaction(async (tx) => { const charged = await tx.user.updateMany({ where: { id: owner.id, credits: { gte: amount } }, data: { credits: { decrement: amount } } }); if (!charged.count) { const current = await tx.user.findUnique({ where: { id: owner.id }, select: { credits: true } }); throw AppError.badRequest(`Insufficient credits. Required: ${amount}, available: ${current?.credits ?? 0}`, { required: amount, available: current?.credits ?? 0, action }); } const current = await tx.user.findUniqueOrThrow({ where: { id: owner.id }, select: { credits: true } }); return tx.creditTransaction.create({ data: { id: randomUUID(), userId: owner.id, type: "charge", action, amount, balanceAfter: current.credits, targetKind, targetLegacyMongoId: resolved?.legacyMongoId, targetUuid: resolved?.id, idempotencyKey, status: "applied", metadata: metadata as never } }); }, { isolationLevel: "Serializable" }); return { transaction: dto(transaction), created: true }; } catch (error) { if ((error as { code?: string }).code === "P2002") { const concurrent = await prisma.creditTransaction.findUnique({ where: { idempotencyKey } }); if (concurrent) return { transaction: dto(concurrent), created: false }; } throw error; } },
+  async rewardCreditsOnce({ userId, amount, targetId, idempotencyKey, action = "paper_upload_reward", targetKind = "paper", metadata }: RewardParams): Promise<CreditTransactionDoc | null> {
+    if (amount <= 0) return null;
+    const prisma = getPrisma();
+    const owner = await user(userId);
+    if (!owner) throw AppError.notFound("User not found");
+    try {
+      return await retryOnSerializationConflict(async () => {
+        const existing = await prisma.creditTransaction.findUnique({ where: { idempotencyKey } });
+        if (existing?.status === "applied") return dto(existing);
+        const resolved = await target(targetKind, targetId);
+        const transaction = await prisma.$transaction(async (tx) => {
+          const updated = await tx.user.update({ where: { id: owner.id }, data: { credits: { increment: amount } } });
+          return tx.creditTransaction.create({ data: {
+            id: randomUUID(), userId: owner.id, type: "reward", action, amount, balanceAfter: updated.credits,
+            targetKind, targetLegacyMongoId: resolved?.legacyMongoId, targetUuid: resolved?.id, idempotencyKey, status: "applied",
+            metadata: action === "paper_upload_reward" ? { ...metadata, uploaderName: updated.fullName } as never : metadata as never,
+          } });
+        }, { isolationLevel: "Serializable" });
+        return dto(transaction);
+      }, { operation: "credit.reward", busyMessage: BALANCE_BUSY_MESSAGE });
+    } catch (error) {
+      if ((error as { code?: string }).code === "P2002") {
+        const concurrent = await prisma.creditTransaction.findUnique({ where: { idempotencyKey } });
+        if (concurrent) return dto(concurrent);
+      }
+      throw error;
+    }
+  },
+  async chargeCreditsCheckedOwned({ userId, action, amount, targetKind, targetId, idempotencyKey, metadata }: ChargeParams): Promise<OwnedChargeResult> {
+    if (amount <= 0) return { transaction: null, created: false };
+    const prisma = getPrisma();
+    const owner = await user(userId);
+    if (!owner) throw AppError.notFound("User not found");
+    try {
+      return await retryOnSerializationConflict(async () => {
+        // Looked up on every attempt: the request that won the conflict may have used this same key.
+        const existing = await prisma.creditTransaction.findUnique({ where: { idempotencyKey } });
+        if (existing?.status === "applied") return { transaction: dto(existing), created: false };
+        const resolved = targetId ? await target(targetKind, targetId) : null;
+        const transaction = await prisma.$transaction(async (tx) => {
+          const charged = await tx.user.updateMany({ where: { id: owner.id, credits: { gte: amount } }, data: { credits: { decrement: amount } } });
+          if (!charged.count) {
+            const current = await tx.user.findUnique({ where: { id: owner.id }, select: { credits: true } });
+            throw AppError.badRequest(`Insufficient credits. Required: ${amount}, available: ${current?.credits ?? 0}`, { required: amount, available: current?.credits ?? 0, action });
+          }
+          const current = await tx.user.findUniqueOrThrow({ where: { id: owner.id }, select: { credits: true } });
+          return tx.creditTransaction.create({ data: {
+            id: randomUUID(), userId: owner.id, type: "charge", action, amount, balanceAfter: current.credits,
+            targetKind, targetLegacyMongoId: resolved?.legacyMongoId, targetUuid: resolved?.id, idempotencyKey, status: "applied", metadata: metadata as never,
+          } });
+        }, { isolationLevel: "Serializable" });
+        return { transaction: dto(transaction), created: true };
+      }, { operation: "credit.charge", busyMessage: BALANCE_BUSY_MESSAGE });
+    } catch (error) {
+      if ((error as { code?: string }).code === "P2002") {
+        const concurrent = await prisma.creditTransaction.findUnique({ where: { idempotencyKey } });
+        if (concurrent) return { transaction: dto(concurrent), created: false };
+      }
+      throw error;
+    }
+  },
   async chargeCreditsChecked(params: ChargeParams) { return (await this.chargeCreditsCheckedOwned(params)).transaction; },
   async refundCreditsOnce(params: RefundParams) {
-    await getPrisma().$transaction(tx => refundCreditsInTransaction(tx, params), { isolationLevel: "Serializable" });
+    await retryOnSerializationConflict(
+      () => getPrisma().$transaction(tx => refundCreditsInTransaction(tx, params), { isolationLevel: "Serializable" }),
+      { operation: "credit.refund", busyMessage: BALANCE_BUSY_MESSAGE },
+    );
   },
   async getBalance(userId: string) { const owner = await user(userId); if (!owner) throw AppError.notFound("User not found"); return owner.credits; },
   async getSummary(userId: string) {
