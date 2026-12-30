@@ -245,6 +245,21 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
           raw: false,
         }]
       : []),
+    ...((data.attention.contributionFeedback ?? 0) > 0
+      ? [{
+          key: "contrib:feedback",
+          count: data.attention.contributionFeedback ?? 0,
+          label: isVi ? "Đóng góp cần bổ sung thông tin / chỉnh sửa" : "Contributions needing more info or edits",
+          href: projectSectionHref(
+            id,
+            "contributions",
+            data.attention.contributionFeedbackItemId
+              ? { contributionTab: "declarations", contributionId: data.attention.contributionFeedbackItemId }
+              : { contributionTab: "declarations" },
+          ),
+          raw: true,
+        }]
+      : []),
   ];
 
   const hasAnyAttention = teamAttention.length > 0 || personalAttention.length > 0 || data.attention.mentorQuestions > 0;

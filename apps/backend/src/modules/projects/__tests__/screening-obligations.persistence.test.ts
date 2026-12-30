@@ -6,7 +6,6 @@ import { screeningService as screening } from "../screening.service.js";
 import { screeningCaseService as cases } from "../screening-case.service.js";
 import { screeningObligationsService as tasks } from "../screening-obligations.js";
 import { projectTasksService as manual } from "../project-tasks.service.js";
-import { maintainScreeningCases } from "../screening-case-maintenance.js";
 import type { ScreeningChoice } from "@trend/shared-types";
 
 vi.mock("../../../infrastructure/queue.js", () => ({ notificationQueue: { add: vi.fn().mockResolvedValue({}) } }));
@@ -41,31 +40,20 @@ describe.skipIf(!enabled).sequential("automatic Screening obligation ledger", ()
     return screening.submit(f.id, actor, f.roundId, { assignmentId: r.myAssignmentId!, expectedRevision: r.assignments.find(v => v.id === r.myAssignmentId)!.revision, decision, exclusionReason: decision === "EXCLUDE" ? "Wrong population" : "", comment: "Source checked against the population criterion", confirmed: true, clientKey: key() });
   }
   const active = async (f: Fixture, actor: string) => (await tasks.list(f.id, actor)).filter(t => !t.endedAt);
-  async function open(f: Fixture) {
-    const r = await screening.detail(f.id, a, f.roundId);
-    return cases.request(f.id, a, f.roundId, { expectedVersion: r.version, confirmed: true, clientKey: key() });
-  }
-  async function statement(f: Fixture, actor: string) {
-    const c = (await cases.view(f.id, actor, f.roundId)).case!;
-    return cases.act(f.id, actor, f.roundId, { action: "STATEMENT", caseId: c.id, expectedPacketVersion: c.packetVersion, expectedStatementRevision: c.statements.find(s => s.reviewerId === actor)!.revision, useExisting: false, text: "My own independent source based position", clientKey: key() });
-  }
   async function conflict() { const f = await fixture(); await vote(f, a, "INCLUDE"); await vote(f, b, "EXCLUDE"); return f; }
 
-  it("closes an expired discussion on the first summary read with valid audit attribution and no duplicate closure", async () => {
+  it("keeps overdue discussion actionable without creating a duplicate obligation or a decision", async () => {
     const f = await conflict();
     const ballots = await db.screeningReview.count({ where: { projectId: f.id } });
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + 80 * 3600000);
     try {
       const summary = await screening.workspaceSummary(f.id, a);
-      expect(summary.pendingDiscussions).toEqual([]);
-      expect(summary.myEvaluations).toEqual([expect.objectContaining({ roundId: f.roundId, groupStatus: "CLOSED_UNRESOLVED" })]);
-      expect(await db.screeningRound.findUniqueOrThrow({ where: { id: f.roundId } })).toMatchObject({ status: "CLOSED_UNRESOLVED" });
-      const closure = await db.screeningAudit.findFirstOrThrow({ where: { roundId: f.roundId, type: "ROUND_CLOSED_UNRESOLVED" } });
-      expect(closure).toMatchObject({ actorId: a, details: expect.objectContaining({ actorType: "SYSTEM", reason: "DEADLINE_EXPIRED" }) });
-      expect((await active(f, a)).some(t => t.actionType === "DISCUSSION" && ["TODO", "IN_PROGRESS", "BLOCKED"].includes(t.status))).toBe(false);
+      expect(summary.pendingDiscussions).toMatchObject([{ roundId: f.roundId, status: "CONSENSUS_REQUIRED" }]);
+      expect(summary.myEvaluations).toMatchObject([{ roundId: f.roundId, finalDecision: null }]);
       await screening.workspaceSummary(f.id, b);
-      expect(await db.screeningAudit.count({ where: { roundId: f.roundId, type: "ROUND_CLOSED_UNRESOLVED" } })).toBe(1);
+      for (const reviewer of [a, b]) expect(await active(f, reviewer)).toMatchObject([{ actionType: "DISCUSSION" }]);
+      expect(await db.screeningAudit.count({ where: { roundId: f.roundId, type: "ROUND_CLOSED_UNRESOLVED" } })).toBe(0);
       expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(ballots);
     } finally { vi.useRealTimers(); }
   });
@@ -101,70 +89,56 @@ describe.skipIf(!enabled).sequential("automatic Screening obligation ledger", ()
     await screening.release(f.id, a, f.roundId, { clientKey: key() });
     expect((await tasks.list(f.id, a))[0]?.status).toBe("CANCELLED");
     await screening.claim(f.id, a, f.roundId, { clientKey: key() });
-    await db.screeningAssignment.updateMany({ where: { roundId: f.roundId, reviewerId: a }, data: { dueAt: new Date(Date.now() - 1000) } });
-    // The backend deadline is authoritative even before the lease cleanup job runs.
-    await db.screeningObligation.updateMany({ where: { projectId: f.id, endedAt: null }, data: { dueAt: new Date(Date.now() - 1000) } });
+    const where = { roundId: f.roundId, reviewerId: a };
+    await db.screeningAssignment.updateMany({ where, data: { dueAt: new Date(Date.now() - 3600000) } });
+    expect(await active(f, a)).toHaveLength(1);
+    // Simulate opening Tasks before the queue or the maintenance worker.
+    await db.screeningAssignment.updateMany({ where, data: { dueAt: new Date(Date.now() - 13 * 3600000) } });
     expect(await active(f, a)).toHaveLength(0);
     const rows = await tasks.list(f.id, a);
     expect(rows.map(t => t.status).sort()).toEqual(["CANCELLED", "EXPIRED"]);
     expect(rows.every(t => t.endedAt)).toBe(true);
+    expect(await db.screeningAudit.count({ where: { roundId: f.roundId, type: "CLAIM_EXPIRED" } })).toBe(1);
     await screening.claim(f.id, a, f.roundId, { clientKey: key() });
     expect(await active(f, a)).toHaveLength(1);
     expect(await db.screeningObligation.count({ where: { projectId: f.id } })).toBe(3);
   });
-  it("creates separate conflict tasks, then replaces them with separate statement obligations without duplicate cases", async () => {
+  it("rejects simultaneous adjudication requests without replacing either reviewer's task", async () => {
     const f = await conflict();
     expect((await active(f, a))[0]?.actionType).toBe("DISCUSSION");
     expect((await active(f, b))[0]?.actionType).toBe("DISCUSSION");
     const r = await screening.detail(f.id, a, f.roundId);
-    const requests = await Promise.all([a, b].map(actor => cases.request(f.id, actor, f.roundId, { expectedVersion: r.version, confirmed: true, clientKey: key() })));
-    expect(requests[0].caseId).toBe(requests[1].caseId);
-    for (const actor of [a, b]) {
-      const rows = await tasks.list(f.id, actor);
-      expect(rows.find(t => t.actionType === "DISCUSSION")).toMatchObject({ status: "REPLACED", reason: "Chuyển sang phân xử" });
-      expect(rows.filter(t => !t.endedAt).map(t => t.actionType)).toEqual(["STATEMENT"]);
-    }
-    await statement(f, a);
-    expect(await active(f, a)).toHaveLength(0); expect(await active(f, b)).toHaveLength(1);
-    expect((await tasks.list(f.id, a)).find(t => t.actionType === "STATEMENT")?.status).toBe("DONE");
-    const sealed = (await cases.view(f.id, b, f.roundId)).case!;
-    expect(sealed.statements.find(s => s.reviewerId === a)).not.toHaveProperty("text");
-  });
-  it("expires a missing statement, seals the packet, directly assigns the judge and completes only on a valid decision", async () => {
-    const f = await conflict(); const requested = await open(f); await statement(f, a);
-    await db.screeningAdjudicationCase.update({ where: { id: requested.caseId }, data: { deadline: new Date(Date.now() - 1000) } });
-    await maintainScreeningCases(requested.caseId);
-    expect((await tasks.list(f.id, b)).find(t => t.actionType === "STATEMENT")?.status).toBe("EXPIRED");
-    expect(await db.screeningAdjudicationStatement.count({ where: { caseId: requested.caseId, reviewerId: b } })).toBe(0);
-    const before = (await active(f, judge))[0]!;
-    expect(before).toMatchObject({ actionType: "ADJUDICATION", status: "TODO" });
-    const packet = await cases.view(f.id, judge, f.roundId);
-    expect(packet.case?.invitation?.status).toBe("ASSIGNED");
-    const input = { expectedVersion: packet.version, expectedCaseVersion: packet.case!.version, decision: "EXCLUDED" as const, exclusionReason: "Wrong population", reason: "The actual source does not meet the population criterion", sourceMaterial: "Abstract paragraph 1 identifies a different population", confirmed: true as const, clientKey: key() };
-    await expect(screening.resolve(f.id, judge, f.roundId, { ...input, reason: "" })).rejects.toBeDefined();
-    expect((await active(f, judge))[0]?.status).toBe("TODO");
-    await screening.resolve(f.id, judge, f.roundId, input);
-    expect((await tasks.list(f.id, judge)).find(t => t.id === before.id)?.status).toBe("DONE");
+    const original = await Promise.all([active(f, a), active(f, b)]);
+    await Promise.all([a, b].map(actor => expect(cases.request(f.id, actor, f.roundId, { expectedVersion: r.version, confirmed: true, clientKey: key() })).rejects.toMatchObject({ statusCode: 409 })));
+    await expect(cases.act(f.id, judge, f.roundId, {
+      action: "ACCEPT", caseId: key(), invitationId: key(), expectedCaseVersion: 1, clientKey: key(),
+    })).rejects.toMatchObject({ statusCode: 409 });
+    await expect(cases.view(f.id, a, f.roundId)).rejects.toMatchObject({ statusCode: 404, message: expect.stringContaining("không có hồ sơ phân xử") });
+    expect(await Promise.all([active(f, a), active(f, b)])).toEqual(original);
     expect(await active(f, judge)).toHaveLength(0);
-    const evaluation = (await screening.workspaceSummary(f.id, a)).myEvaluations![0]!;
-    expect(evaluation).toMatchObject({ myDecision: "INCLUDE", groupStatus: "EXCLUDED", isAdjudicated: true });
-    await expect(statement(f, b)).rejects.toBeDefined();
-    expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(2);
-    expect(await db.notification.count({ where: { userId: { in: [a, b] }, eventKey: { contains: `${requested.caseId}:COMPLETED` } } })).toBe(2);
+    expect(await db.screeningAdjudicationCase.count({ where: { projectId: f.id } })).toBe(0);
+  });
+  it("keeps a late reviewer responsible during the grace period and accepts a real vote", async () => {
+    const f = await fixture(false);
+    await screening.claim(f.id, a, f.roundId, { clientKey: key() });
+    await db.screeningAssignment.updateMany({ where: { roundId: f.roundId, reviewerId: a }, data: { dueAt: new Date(Date.now() - 3600000) } });
+    const [late] = await active(f, a);
+    expect(late).toBeDefined();
+    await vote(f, a, "INCLUDE");
+    expect((await tasks.list(f.id, a)).find(task => task.id === late!.id)?.status).toBe("DONE");
+    expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(1);
   });
   it("agreement after discussion completes the conflict obligations without creating adjudication", async () => {
     const f = await conflict(), r = await screening.detail(f.id, b, f.roundId);
-    await screening.reassess(f.id, b, f.roundId, { expectedRevision: r.version, decision: "INCLUDE", reason: "The population is eligible after source comparison", comment: "Confirmed the registered criteria", confirmed: true, clientKey: key() });
+    await screening.reassess(f.id, b, f.roundId, { expectedRevision: r.myReview!.revision, decision: "INCLUDE", reason: "The population is eligible after source comparison", comment: "Confirmed the registered criteria", confirmed: true, clientKey: key() });
     expect(await active(f, a)).toHaveLength(0); expect(await active(f, b)).toHaveLength(0);
     expect((await tasks.list(f.id, b)).find(t => t.actionType === "DISCUSSION")?.status).toBe("DONE");
     expect(await db.screeningAdjudicationCase.count({ where: { projectId: f.id } })).toBe(0);
   });
-  it("revocation cancels old authority and reassignment creates a different task", async () => {
-    const f = await conflict(); await open(f); await statement(f, a); await statement(f, b);
-    const previous = (await active(f, judge))[0]!;
+  it("revokes a former candidate's access while keeping the two reviewers' obligations", async () => {
+    const f = await conflict();
     await db.projectMember.updateMany({ where: { projectId: f.id, userId: judge }, data: { status: "LEFT" } });
-    await tasks.list(f.id, owner);
-    expect((await db.screeningObligation.findUniqueOrThrow({ where: { id: previous.id } })).status).toBe("REPLACED");
+    expect(await active(f, owner)).toHaveLength(0);
     expect(await db.screeningObligation.count({ where: { projectId: f.id, actionType: "ADJUDICATION", endedAt: null } })).toBe(0);
     await expect(tasks.list(f.id, judge)).rejects.toMatchObject({ statusCode: 404 });
     await expect(cases.view(f.id, judge, f.roundId)).rejects.toMatchObject({ statusCode: 404 });
@@ -178,42 +152,21 @@ describe.skipIf(!enabled).sequential("automatic Screening obligation ledger", ()
     expect((await manual.detail(f.id, a, created.id, { page: 1, pageSize: 20 })).task.status).toBe("DONE");
     expect((await active(f, a))[0]?.status).toBe("TODO");
   });
-  it("samples a tied pool automatically and gives the assignee one task without a coordinator selection step", async () => {
-    const f = await conflict(); await open(f);
-    await db.projectPaper.update({ where: { projectId_paperId: { projectId: f.id, paperId: f.paperId } }, data: { addedById: b } });
-    const candidates: string[] = [];
-    for (const fullName of ["Independent candidate 1", "Independent candidate 2"]) {
-      const user = await db.user.create({ data: { fullName, email: `${key()}@example.org`, emailVerifiedAt: new Date() } });
-      await db.projectMember.create({ data: { projectId: f.id, userId: user.id } });
-      candidates.push(user.id);
-    }
-    await db.projectMember.updateMany({ where: { projectId: f.id, userId: judge }, data: { status: "LEFT" } });
-    await statement(f, a); await statement(f, b);
-    expect((await active(f, owner)).some(task => task.actionType === "COORDINATION")).toBe(false);
-    const cv = (await cases.view(f.id, owner, f.roundId)).case!;
-    expect(cv.status).toBe("ASSIGNED"); expect(cv.candidates).toEqual([]);
-    expect(candidates).toContain(cv.invitation?.userId);
-    const input = { action: "SELECT" as const, caseId: cv.id, expectedCaseVersion: cv.version, candidateId: candidates[0]!, reason: "Cannot override the automatically selected independent person", clientKey: key() };
-    await expect(cases.act(f.id, a, f.roundId, input)).rejects.toMatchObject({ statusCode: 403 });
-    await expect(cases.act(f.id, owner, f.roundId, input)).rejects.toMatchObject({ statusCode: 403 });
-    expect((await active(f, cv.invitation!.userId))[0]?.actionType).toBe("ADJUDICATION");
+  it.each(["owner", "other member"] as const)("does not create deciding tasks for the %s on a conflict", async role => {
+    const f = await conflict();
+    const actor = role === "owner" ? owner : judge;
+    const row = await screening.detail(f.id, actor, f.roundId);
+    expect(row.consensus?.canUpdate).toBe(false);
+    await expect(screening.reassess(f.id, actor, f.roundId, { expectedRevision: 1, decision: "INCLUDE", reason: "Trying to replace a reviewer's decision", confirmed: true, clientKey: key() })).rejects.toMatchObject({ statusCode: 403 });
+    expect(await active(f, actor)).toEqual([]);
+    expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(2);
   });
-
-  it("tracks early direct assignment as blocked until statements are sealed, using the same task", async () => {
-    const f = await conflict(); await open(f);
-    const pending = (await active(f, judge))[0]!;
-    expect(pending).toMatchObject({ actionType: "ADJUDICATION", status: "BLOCKED", reason: "Chờ hai reviewer hoàn tất ý kiến hoặc hết hạn chung" });
-    expect((await screening.workspaceSummary(f.id, judge)).pendingAdjudications).toEqual([]);
-    await statement(f, a); await statement(f, b);
-    expect((await active(f, judge))[0]).toMatchObject({ id: pending.id, status: "TODO" });
-    expect((await screening.workspaceSummary(f.id, judge)).pendingAdjudications).toHaveLength(1);
-  });
-  it("stores a real blocking reason for a conflict of interest and does not permit a decision", async () => {
-    const f = await conflict(); await open(f); await statement(f, a); await statement(f, b);
-    const cv = (await cases.view(f.id, a, f.roundId)).case!;
-    await cases.act(f.id, a, f.roundId, { action: "REPORT_CONFLICT", caseId: cv.id, expectedCaseVersion: cv.version, invitationId: cv.invitation!.id, reason: "The assignee is an author on this source paper", clientKey: key() });
-    expect((await active(f, judge))[0]).toMatchObject({ actionType: "ADJUDICATION", status: "BLOCKED", reason: "Chờ điều phối xem xét xung đột lợi ích" });
-    const packet = await cases.view(f.id, judge, f.roundId);
-    await expect(screening.resolve(f.id, judge, f.roundId, { expectedVersion: packet.version, expectedCaseVersion: packet.case!.version, decision: "INCLUDED", reason: "Attempted decision despite the unresolved conflict report", sourceMaterial: "Abstract paragraph 1, actual study scope", confirmed: true, clientKey: key() })).rejects.toBeDefined();
+  it("retains the same two tasks after a rationale update without agreement", async () => {
+    const f = await conflict();
+    const original = (await Promise.all([active(f, a), active(f, b)])).flat().map(t => t.id);
+    await screening.reassess(f.id, a, f.roundId, { expectedRevision: 1, decision: "INCLUDE", reason: "Confirmed eligibility in the methods section", confirmed: true, clientKey: key() });
+    expect((await Promise.all([active(f, a), active(f, b)])).flat().map(t => t.id)).toEqual(original);
+    expect(await active(f, judge)).toEqual([]);
+    expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(3);
   });
 });

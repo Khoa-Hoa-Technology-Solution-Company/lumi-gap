@@ -42,7 +42,7 @@ export async function readMentorChatInbox(actorInput: string, query: MentorChatI
     const [result] = await tx.$queryRaw<{ items: ConversationRow[]; totalUnread: number }[]>`
       WITH scope AS (
         SELECT a.id AS access_id, p.id AS project_id, p.title AS project_title,
-          p.status NOT IN ('ARCHIVED', 'COMPLETED') AS can_write
+          p.status <> 'ARCHIVED' AS can_write
         FROM mentor_access a
         JOIN mentor_relationships r ON r.id = a.relationship_id AND r.project_id = a.project_id
           AND r.mentor_user_id = a.mentor_user_id AND r.source_request_id = a.request_id AND r.status = 'ACTIVE'

@@ -463,7 +463,6 @@
   height: 1.75rem;
   min-height: 1.75rem;
   padding-inline: 0.5rem;
-  margin-right: -0.5rem;
   font-size: 0.75rem;
   color: hsl(var(--muted-foreground));
 }
@@ -741,6 +740,25 @@
 }
 
 @media (max-width: 479px) {
+  .screening-discussion .project-chat-feed:has(.project-chat-empty) {
+    padding-block: 0.5rem;
+    scrollbar-gutter: auto;
+  }
+
+  .screening-discussion .project-chat-stream > .project-chat-empty {
+    padding: 0;
+    gap: 0.25rem;
+    justify-content: safe center;
+  }
+
+  .screening-discussion .screening-chat-empty-badge {
+    display: none;
+  }
+
+  .screening-discussion .screening-chat-starters {
+    margin-top: 0.25rem;
+  }
+
   .screening-resolution-round-heading {
     align-items: flex-start;
   }

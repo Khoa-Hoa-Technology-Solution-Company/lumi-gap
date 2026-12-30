@@ -12,7 +12,7 @@ import { LegacyScreeningRepair } from "./screening-legacy-repair";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckCircle2, AlertTriangle, Clock, Edit3, Eye, Info, ListChecks, RotateCcw, History, UserPlus, ShieldCheck, Lock, Settings2, Plus, StickyNote, Users } from "lucide-react";
 import { toast } from "sonner";
-import { hasMeaningfulResearchText, type ScreeningChoice, type ScreeningPaperRow, type ScreeningPhase, type ScreeningRescreenReasonCategory, type ScreeningRescreenRestrictionReason, type ScreeningRoundView, type ScreeningSettings, type WorkspacePerson } from "@trend/shared-types";
+import type { ScreeningChoice, ScreeningPaperRow, ScreeningPhase, ScreeningRescreenReasonCategory, ScreeningRescreenRestrictionReason, ScreeningRoundView, ScreeningSettings, WorkspacePerson } from "@trend/shared-types";
 import { AssessmentContextFields, initialAssessmentContext, ReviewContextSummary } from "./assessment-context";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/ui/user-avatar";
@@ -42,7 +42,7 @@ function filterMeaningfulItems(items?: string[] | null): string[] {
   if (!Array.isArray(items)) return [];
   return items
     .map(item => (typeof item === "string" ? item.trim() : ""))
-    .filter(item => Boolean(item) && !SCREENING_PLACEHOLDER_RE.test(item) && hasMeaningfulResearchText(item));
+    .filter(item => Boolean(item) && !SCREENING_PLACEHOLDER_RE.test(item));
 }
 
 export function ScreeningPaperDetail({

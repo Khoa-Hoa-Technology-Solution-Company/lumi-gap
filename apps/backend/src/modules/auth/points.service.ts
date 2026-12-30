@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { Prisma } from "../../generated/prisma/client.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
@@ -6,14 +7,32 @@ import { logger } from "../../infrastructure/logger.js";
 import { creditService } from "../credits/credit.service.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { notificationText } from "../notifications/notification-messages.js";
+import { QUALITY_TIERS } from "../papers/paper-quality.js";
 
 export const REQUEST_PAPER_COST = 100;
 export const REDOWNLOAD_COST = 5;
 export const INVALID_PDF_PENALTY = 0;
 export const RATING_POINTS = 5;
 
-const APPROVED_STATUSES = ["not-downloaded", "downloaded"];
-const REQUESTED_STATUSES = [...APPROVED_STATUSES, "pending", "rejected"];
+export const APPROVED_STATUSES = ["not-downloaded", "downloaded"];
+export const REQUESTED_STATUSES = [...APPROVED_STATUSES, "pending", "rejected"];
+
+// Some approved papers have a quality tier but no saved upload reward.
+// Use their tier for points without changing the credit wallet or past rewards.
+export const APPROVED_PDF_POINTS_SQL = Prisma.sql`
+  CASE
+    WHEN upload_credit_reward > 0 OR upload_rewarded_at IS NOT NULL THEN upload_credit_reward
+    ELSE CASE quality_tier
+      ${Prisma.join(QUALITY_TIERS.map(({ tier, uploadCreditReward }) =>
+        Prisma.sql`WHEN ${tier}::int THEN ${uploadCreditReward}::int`), " ")}
+      ELSE 0
+    END
+  END
+`;
+
+export const APPROVED_PDF_WHERE_SQL = Prisma.sql`
+  paper_status IN (${Prisma.join(APPROVED_STATUSES)}) AND pdf_path <> ''
+`;
 const LEVEL_THRESHOLDS = [0, 25, 75, 150, 300, 600, 1000, 1500, 2000, 3000, Infinity];
 
 type IdLike = string | { toString(): string };
@@ -177,17 +196,12 @@ async function rankingInputs(userId: IdLike) {
   const owner = await resolveUser(userId);
   if (!owner) return null;
   const prisma = getPrisma();
-  const approvedPapersWhere = {
-    uploadedById: owner.id,
-    paperStatus: { in: APPROVED_STATUSES },
-    AND: [{ pdfPath: { not: null } }, { pdfPath: { not: "" } }],
-  };
-  const [uploadAggregate, uploadedPdfs, requestedPapers, ratings] = await Promise.all([
-    prisma.paper.aggregate({
-      where: approvedPapersWhere,
-      _sum: { uploadCreditReward: true },
-    }),
-    prisma.paper.count({ where: approvedPapersWhere }),
+  const [[uploads], requestedPapers, ratings] = await Promise.all([
+    prisma.$queryRaw<Array<{ points: number; count: number }>>(Prisma.sql`
+      SELECT COALESCE(SUM(${APPROVED_PDF_POINTS_SQL}), 0)::int AS points, COUNT(*)::int AS count
+      FROM papers
+      WHERE uploaded_by_id = ${owner.id}::uuid AND ${APPROVED_PDF_WHERE_SQL}
+    `),
     prisma.paper.count({
       where: { requestedById: owner.id, paperStatus: { in: REQUESTED_STATUSES } },
     }),
@@ -198,8 +212,8 @@ async function rankingInputs(userId: IdLike) {
   ]);
   return {
     owner,
-    uploadCreditReward: uploadAggregate._sum.uploadCreditReward ?? 0,
-    uploadedPdfs,
+    uploadCreditReward: uploads?.points ?? 0,
+    uploadedPdfs: uploads?.count ?? 0,
     requestedPapers,
     ratingsGiven: ratings.length,
   };

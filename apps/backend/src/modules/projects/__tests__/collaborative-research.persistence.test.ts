@@ -1,4 +1,5 @@
 import { screeningService as currentScreening } from "../screening.service.js";
+import { PDFDocument } from "pdf-lib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import express from "express";
 import { once } from "node:events";
@@ -95,7 +96,9 @@ describe.skipIf(!isolated).sequential("collaborative research workflow, disposab
     expect((await screening.library(id, owner, page)).items.every(item => item.authors.includes("Research Author"))).toBe(true);
   });
   it("scopes private PDF bytes, deduplicates uploads and blocks invalid files and referenced removal", async () => {
-    const id = await project(), paperId = await source(id), pdf = Buffer.from("%PDF-1.4\nprivate research file\n%%EOF");
+    const doc = await PDFDocument.create();
+    doc.addPage().drawText("Private research file");
+    const id = await project(), paperId = await source(id), pdf = Buffer.from(await doc.save());
     const uploaded = await sources.upload(id, member, paperId, pdf); expect((await sources.upload(id, owner, paperId, pdf)).id).toBe(uploaded.id);
     expect(Buffer.from((await sources.file(id, owner, uploaded.id)).content)).toEqual(pdf);
     await expect(sources.file(id, outsider, uploaded.id)).rejects.toMatchObject({ statusCode: 404 });
@@ -228,7 +231,9 @@ describe.skipIf(!isolated).sequential("collaborative research workflow, disposab
     expect((await gaps.detail(id, owner, gap.id)).gap.validationStatus).toBe("CANDIDATE");
   });
   it("enforces signed HTTP sessions, project boundaries and private PDF responses", async () => {
-    const id = await project(), paperId = await source(id), file = await sources.upload(id, owner, paperId, Buffer.from("%PDF-1.4\nprivate\n%%EOF"));
+    const doc = await PDFDocument.create();
+    doc.addPage().drawText("Private file");
+    const id = await project(), paperId = await source(id), file = await sources.upload(id, owner, paperId, Buffer.from(await doc.save()));
     const app = express(); app.use(express.json()); app.use("/api/v1/projects", projectRouter); app.use(errorHandler); const server = createServer(app); server.listen(0, "127.0.0.1"); await once(server, "listening");
     const address = server.address(); if (!address || typeof address === "string") throw new Error("No server");
     const familyId = crypto.randomUUID(); await db.refreshToken.create({ data: { userId: member, familyId, tokenHash: hashOpaqueToken(crypto.randomUUID()), expiresAt: new Date(Date.now() + 60000) } });

@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
+import { dirname, resolve } from "node:path";
 
 const projectId = "10000000-0000-4000-8000-000000000001";
 const submissionId = "30000000-0000-4000-8000-000000000001";
 const createdAt = "2026-10-01T10:00:00Z";
 
-test("scrolls project submission feedback separately from the PDF reader", async ({ page }) => {
+test("scrolls project submission feedback separately from the PDF reader", async ({ page }, testInfo) => {
   const user = {
     id: "20000000-0000-4000-8000-000000000001",
     fullName: "Researcher",
@@ -42,7 +43,7 @@ test("scrolls project submission feedback separately from the PDF reader", async
       submissionType: "RESEARCH_PAPER", currentRevisionNumber: 18, createdAt, updatedAt: createdAt,
     };
     else if (path.startsWith(`/api/v1/submissions/${submissionId}/revisions/`) && path.endsWith("/download")) {
-      return route.fulfill({ contentType: "application/pdf", path: "docs/assets/pdf-structured/multipage-compiled.pdf" });
+      return route.fulfill({ contentType: "application/pdf", path: resolve(dirname(testInfo.file), "../../docs/assets/pdf-structured/multipage-compiled.pdf") });
     }
     return route.fulfill({ json: { success: true, data } });
   });
@@ -53,7 +54,7 @@ test("scrolls project submission feedback separately from the PDF reader", async
   const feedback = page.getByRole("complementary", { name: "Lecturer feedback" });
   const projectPanel = page.locator(".project-browser-panel");
   const versionHistory = feedback.getByText(/Version history \(/);
-  await expect(pdf.locator("canvas").first()).toBeVisible();
+  await expect(pdf.locator("canvas, [role=img], img").first()).toBeVisible();
   await versionHistory.click();
 
   for (const viewport of [

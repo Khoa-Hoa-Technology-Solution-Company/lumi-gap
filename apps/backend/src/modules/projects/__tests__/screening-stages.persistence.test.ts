@@ -1,3 +1,4 @@
+import { PDFDocument } from "pdf-lib";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { getPrisma, disconnectPostgres } from "../../../infrastructure/database/prisma.js";
@@ -50,24 +51,30 @@ describe.skipIf(!enabled).sequential("versioned stage protocols on PostgreSQL", 
     return { ...f, parentId: f.roundId, roundId: next.id };
   }
   const choices: ScreeningChoice[] = ["INCLUDE", "EXCLUDE", "UNSURE"];
-  const expected = {
-    single: ["INCLUDED", "NEEDS_RESOLUTION", "NEEDS_MORE_INFO", "NEEDS_RESOLUTION", "EXCLUDED", "NEEDS_RESOLUTION", "NEEDS_MORE_INFO", "NEEDS_RESOLUTION", "NEEDS_MORE_INFO"],
-    title: ["INCLUDED", "NEEDS_RESOLUTION", "INCLUDED", "NEEDS_RESOLUTION", "EXCLUDED", "NEEDS_RESOLUTION", "INCLUDED", "NEEDS_RESOLUTION", "INCLUDED"],
-    full: ["INCLUDED", "NEEDS_RESOLUTION", "NEEDS_MORE_INFO", "NEEDS_RESOLUTION", "EXCLUDED", "NEEDS_MORE_INFO", "NEEDS_MORE_INFO", "NEEDS_MORE_INFO", "NEEDS_MORE_INFO"],
-  };
   for (const context of ["single", "title", "full"] as const) {
-    for (const [i, first] of choices.entries()) for (const [j, second] of choices.entries()) {
+    for (const first of choices) for (const second of choices) {
       it(`${context}: ${first}+${second} persists the stage outcome and acceptance correctly`, async () => {
         const f = context === "full" ? await fulltextFixture() : await fixture(context === "title" ? "TWO_STAGE" : "SINGLE_STAGE", true);
+        if (first === "UNSURE" || second === "UNSURE") {
+          for (const [actor, decision] of [[a, first], [b, second]] as const) {
+            if (decision === "UNSURE") await expect(vote(f, actor, decision)).rejects.toMatchObject({ statusCode: 400 });
+            else await vote(f, actor, decision);
+          }
+          const count = first === second ? 0 : 1;
+          expect(await service.detail(f.id, a, f.roundId)).toMatchObject({ completed: count, finalDecision: null });
+          expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe((context === "full" ? 2 : 0) + count);
+          return;
+        }
         await vote(f, a, first);
         const partial = await service.detail(f.id, b, f.roundId);
         expect(partial.completed).toBe(1); expect(partial.hiddenReviews).toBe(true); expect(partial.reviews).toHaveLength(0); expect(partial.finalDecision).toBeNull();
         await vote(f, b, second);
         const round = await service.detail(f.id, a, f.roundId);
-        expect(round.status).toBe(expected[context][i * 3 + j]); expect(round.completed).toBe(2);
+        expect(round.status).toBe(first !== second ? "CONSENSUS_REQUIRED" : first === "INCLUDE" ? "INCLUDED" : "EXCLUDED");
+        expect(round.completed).toBe(2);
         const summary = await service.workspaceSummary(f.id, a);
         const currentTasks = summary.automaticTasks!.filter(t => !t.endedAt);
-        const needsClarification = ["NEEDS_RESOLUTION", "NEEDS_MORE_INFO"].includes(round.status);
+        const needsClarification = first !== second;
         expect(currentTasks.map(t => t.actionType)).toEqual(needsClarification ? ["DISCUSSION"] : []);
         expect(summary.acceptedPapers?.length).toBe(round.status === "INCLUDED" && context !== "title" ? 1 : 0);
         expect(summary.myEvaluations?.find(x => x.roundId === f.roundId)?.myDecision).toBe(first);
@@ -76,7 +83,7 @@ describe.skipIf(!enabled).sequential("versioned stage protocols on PostgreSQL", 
     }
   }
   it("waits for a real fulltext source, then resumes once with empty independent round 2 ballots", async () => {
-    const f = await fixture("TWO_STAGE"); await vote(f, a, "UNSURE"); await vote(f, b, "INCLUDE");
+    const f = await fixture("TWO_STAGE"); await vote(f, a, "INCLUDE"); await vote(f, b, "INCLUDE");
     let row = await service.detail(f.id, owner, f.roundId);
     expect(row.status).toBe("WAITING_FULLTEXT"); expect(row.extractionReady).toBe(false);
     expect(await db.screeningRound.count({ where: { projectId: f.id } })).toBe(1);
@@ -84,7 +91,8 @@ describe.skipIf(!enabled).sequential("versioned stage protocols on PostgreSQL", 
     const command = () => ({ expectedVersion: row.version, reason: "Fulltext source attached and checked", confirmed: true as const, clientKey: key() });
     await expect(service.resumeFullText(f.id, a, f.roundId, command())).rejects.toMatchObject({ statusCode: 403 });
     await expect(service.resumeFullText(f.id, owner, f.roundId, command())).rejects.toMatchObject({ statusCode: 409 });
-    await sources.upload(f.id, owner, f.paperId, Buffer.from("%PDF-1.4\nactual fulltext\n%%EOF"));
+    const pdf = await PDFDocument.create(); pdf.addPage();
+    await sources.upload(f.id, owner, f.paperId, Buffer.from(await pdf.save()));
     row = await service.detail(f.id, owner, f.roundId);
     const input = command();
     const [one, two] = await Promise.all([service.resumeFullText(f.id, owner, f.roundId, input), service.resumeFullText(f.id, owner, f.roundId, input)]);
@@ -92,67 +100,55 @@ describe.skipIf(!enabled).sequential("versioned stage protocols on PostgreSQL", 
     const next = await service.detail(f.id, owner, one.roundId!);
     expect(next.phase).toBe("FULL_TEXT"); expect(next.completed).toBe(0); expect(next.assignments).toHaveLength(0); expect(next.settings.screeningMode).toBe("TWO_STAGE");
   });
-  it("cannot auto exclude without saved criteria or actual source evidence", async () => {
+  it("retains both explicit exclusion reasons with a free-text criterion or no indexed abstract", async () => {
     for (const missing of ["criteria", "source"]) {
       const f = await fixture("SINGLE_STAGE", false, missing === "criteria" ? [] : ["Wrong population"]);
       if (missing === "source") await db.paper.update({ where: { id: f.paperId }, data: { abstractText: null } });
       await vote(f, a, "EXCLUDE"); await vote(f, b, "EXCLUDE");
       const row = await service.detail(f.id, a, f.roundId);
-      expect(row.status).toBe("NEEDS_MORE_INFO"); expect(row.classification).toBe("NEEDS_CLARIFICATION"); expect(row.finalDecision).toBeNull(); expect(row.canRequestAdjudication).toBe(true);
+      expect(row.status).toBe("EXCLUDED"); expect(row.finalDecision?.decision).toBe("EXCLUDED");
+      expect(row.reviews.map(review => review.exclusionReason)).toEqual(["Wrong population", "Wrong population"]);
     }
   });
-  it("revisions recompute current ballots, retain history, and cancel an unlocked case on agreement", async () => {
-    const f = await fixture(); await vote(f, a, "INCLUDE"); await vote(f, b, "UNSURE");
+  it("resolves a conflict through a ballot revision and retains the prior votes", async () => {
+    const f = await fixture(); await vote(f, a, "INCLUDE"); await vote(f, b, "EXCLUDE");
     let row = await service.detail(f.id, a, f.roundId);
-    const opened = await cases.request(f.id, a, f.roundId, { expectedVersion: row.version, confirmed: true, clientKey: key() });
+    expect(row.status).toBe("CONSENSUS_REQUIRED");
     row = await service.detail(f.id, b, f.roundId);
-    await service.reassess(f.id, b, f.roundId, { expectedRevision: row.version, decision: "INCLUDE", reason: "Confirmed the population from source", exclusionReason: "", comment: "", confirmed: true, clientKey: key() });
+    await service.reassess(f.id, b, f.roundId, { expectedRevision: row.myReview!.revision, decision: "INCLUDE", reason: "Confirmed the population from source", exclusionReason: "", comment: "", confirmed: true, clientKey: key() });
     row = await service.detail(f.id, a, f.roundId);
     expect(row.status).toBe("INCLUDED"); expect(row.resolutionType).toBe("CONSENSUS_AFTER_DISCUSSION");
-    expect((await db.screeningAdjudicationCase.findUniqueOrThrow({ where: { id: opened.caseId } })).status).toBe("CANCELLED_AS_RESOLVED");
+    expect(await db.screeningAdjudicationCase.count({ where: { projectId: f.id } })).toBe(0);
     expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(3);
     await expect(service.reassess(f.id, a, f.roundId, { decision: "EXCLUDE", reason: "Changed after final conclusion", exclusionReason: "Wrong population", confirmed: true, clientKey: key() })).rejects.toMatchObject({ statusCode: 409 });
   });
-  it("reopening a parent revokes dependent stage authority without deleting its ballots or decisions", async () => {
+  it("rejects direct parent reopening without invalidating the accepted full-text decision", async () => {
     const f = await fulltextFixture(); await vote(f, a, "INCLUDE"); await vote(f, b, "INCLUDE");
     const parent = await service.detail(f.id, owner, f.parentId);
-    await service.reopen(f.id, owner, f.parentId, { expectedVersion: parent.version, assignmentId: parent.assignments[0]!.id, reason: "Recheck initial source population evidence", confirmed: true, clientKey: key() });
-    expect((await db.screeningRound.findUniqueOrThrow({ where: { id: f.roundId } })).active).toBe(false);
-    expect((await service.workspaceSummary(f.id, a)).acceptedPapers).toHaveLength(0);
+    await expect(service.reopen(f.id, owner, f.parentId, { expectedVersion: parent.version, assignmentId: parent.assignments[0]!.id, reason: "Recheck initial source population evidence", confirmed: true, clientKey: key() })).rejects.toMatchObject({ statusCode: 409 });
+    expect((await db.screeningRound.findUniqueOrThrow({ where: { id: f.roundId } })).active).toBe(true);
+    expect((await service.workspaceSummary(f.id, a)).acceptedPapers).toHaveLength(1);
     expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(4);
     expect(await db.screeningFinalDecision.count({ where: { projectId: f.id } })).toBe(2);
-    expect(await db.screeningAudit.count({ where: { projectId: f.id, type: "DEPENDENCY_INVALIDATED" } })).toBe(1);
+    expect(await db.screeningAudit.count({ where: { projectId: f.id, type: "DEPENDENCY_INVALIDATED" } })).toBe(0);
   });
-  it("one common 48h case locks equal statements and requires evidence for the independent decision", async () => {
+  it("does not create a third-party case or give the former adjudicator a vote", async () => {
     const f = await fixture(); await vote(f, a, "INCLUDE"); await vote(f, b, "EXCLUDE");
-    const row = await service.detail(f.id, a, f.roundId), started = Date.now();
-    const requests = await Promise.all([a, b].map(actor => cases.request(f.id, actor, f.roundId, { expectedVersion: row.version, confirmed: true, clientKey: key() })));
-    expect(requests[0]!.caseId).toBe(requests[1]!.caseId);
-    let packet = await cases.view(f.id, a, f.roundId);
-    expect(new Date(packet.case!.deadline).getTime() - started).toBeGreaterThan(47.99 * 3600000);
-    await cases.act(f.id, a, f.roundId, { action: "STATEMENT", caseId: packet.case!.id, expectedPacketVersion: packet.case!.packetVersion, expectedStatementRevision: 0, useExisting: true, text: "", clientKey: key() });
-    packet = await cases.view(f.id, b, f.roundId);
-    expect(packet.case!.statements.find(s => s.reviewerId === a)?.hidden).toBe(true);
-    await cases.act(f.id, b, f.roundId, { action: "STATEMENT", caseId: packet.case!.id, expectedPacketVersion: packet.case!.packetVersion, expectedStatementRevision: 0, useExisting: false, text: "Detailed independent opinion from reviewer B", clientKey: key() });
-    const assigned = await cases.view(f.id, judge, f.roundId);
-    expect(assigned.canResolve).toBe(true); expect(assigned.case!.invitation?.userId).toBe(judge);
-    await expect(service.reassess(f.id, a, f.roundId, { decision: "UNSURE", reason: "Cannot edit a locked packet", exclusionReason: "", confirmed: true, clientKey: key() })).rejects.toMatchObject({ statusCode: 409 });
-    const command = { expectedVersion: assigned.version, expectedCaseVersion: assigned.case!.version, decision: "EXCLUDED" as const, exclusionReason: "Wrong population", reason: "Population does not meet inclusion criteria", confirmed: true as const, clientKey: key() };
-    await expect(service.resolve(f.id, judge, f.roundId, command)).rejects.toMatchObject({ statusCode: 400 });
-    await service.resolve(f.id, judge, f.roundId, { ...command, sourceMaterial: "Abstract, paragraph 1, population description", clientKey: key() });
-    const summary = await service.workspaceSummary(f.id, a);
-    expect(summary.myEvaluations?.[0]).toMatchObject({ myDecision: "INCLUDE", groupStatus: "EXCLUDED", isAdjudicated: true });
+    const row = await service.detail(f.id, a, f.roundId);
+    expect(row.canRequestAdjudication).toBe(false);
+    await expect(cases.request(f.id, a, f.roundId, { expectedVersion: row.version, confirmed: true, clientKey: key() })).rejects.toMatchObject({ statusCode: 409 });
+    expect(await db.screeningAdjudicationCase.count({ where: { projectId: f.id } })).toBe(0);
+    expect((await service.detail(f.id, judge, f.roundId)).consensus?.canUpdate).toBe(false);
     expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(2);
   });
 
-  it("reconciles a fulltext exclusion criterion by revising only the author's ballot", async () => {
+  it("preserves both full-text exclusion reasons in the consensus decision", async () => {
     const f = await fulltextFixture(["Wrong population", "Wrong method"]);
     await vote(f, a, "EXCLUDE", "Wrong population"); await vote(f, b, "EXCLUDE", "Wrong method");
     const row = await service.detail(f.id, b, f.roundId);
-    expect(row.status).toBe("NEEDS_RESOLUTION"); expect(row.classification).toBe("EXCLUSION_REASON_MISMATCH");
-    await service.reassess(f.id, b, f.roundId, { expectedRevision: row.version, decision: "EXCLUDE", exclusionReason: "Wrong population", reason: "Population is the primary reason after source comparison", comment: "", fullTextReference: "Fulltext PDF p. 3, study participants", confirmed: true, clientKey: key() });
-    const final = await service.detail(f.id, a, f.roundId);
-    expect(final.status).toBe("EXCLUDED"); expect(final.reviewHistory).toHaveLength(3);
+    expect(row.status).toBe("EXCLUDED");
+    for (const reason of ["Wrong population", "Wrong method"]) expect(row.finalDecision?.exclusionReason).toContain(reason);
+    expect(row.reviewHistory).toHaveLength(2);
   });
 
   it("keeps an in-flight single-stage protocol immutable when future rounds change to two stages", async () => {
@@ -165,25 +161,17 @@ describe.skipIf(!enabled).sequential("versioned stage protocols on PostgreSQL", 
     expect(await db.screeningRound.count({ where: { projectId: f.id } })).toBe(1);
   });
 
-  it("deadline expiration records a missing response without consent and requires a binary adjudication", async () => {
-    const f = await fixture(); await vote(f, a, "UNSURE"); await vote(f, b, "INCLUDE");
+  it("does not treat a missed discussion deadline as consent or grant a deciding vote", async () => {
+    const f = await fixture(); await vote(f, a, "EXCLUDE"); await vote(f, b, "INCLUDE");
+    await db.screeningRound.update({ where: { id: f.roundId }, data: { consensusStartedAt: new Date(Date.now() - 49 * 3600000), consensusDeadline: new Date(Date.now() - 3600000) } });
     const row = await service.detail(f.id, a, f.roundId);
-    const request = await cases.request(f.id, a, f.roundId, { expectedVersion: row.version, confirmed: true, clientKey: key() });
-    await db.screeningAdjudicationCase.update({ where: { id: request.caseId }, data: { deadline: new Date(Date.now() - 1000) } });
-    await cases.view(f.id, a, f.roundId); // An existing participant reconciles the elapsed deadline before the new assignee gains access.
-    const packet = await cases.view(f.id, judge, f.roundId);
-    expect(packet.case!.lockedAt).not.toBeNull();
-    expect(packet.case!.statements.every(s => !s.completed)).toBe(true);
-    await expect(service.resolve(f.id, judge, f.roundId, { expectedVersion: packet.version, expectedCaseVersion: packet.case!.version, decision: "NEEDS_MORE_INFO", reason: "Retrieve participant inclusion details before deciding", sourceMaterial: "Abstract lacks a participant description", confirmed: true, clientKey: key() })).rejects.toMatchObject({ statusCode: 400 });
-    expect((await service.workspaceSummary(f.id, owner)).pendingInformation ?? []).toHaveLength(0);
-    expect(await cases.tasks(f.id, judge)).toHaveLength(1);
-    await service.resolve(f.id, judge, f.roundId, { expectedVersion: packet.version, expectedCaseVersion: packet.case!.version, decision: "INCLUDED", reason: "Source population matches the registered inclusion criteria", sourceMaterial: "Abstract paragraph 1 describes adult learners", confirmed: true, clientKey: key() });
-    expect((await service.detail(f.id, a, f.roundId)).finalDecision?.decision).toBe("INCLUDED");
-    expect((await service.workspaceSummary(f.id, a)).pendingDiscussions).toHaveLength(0);
-    expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(2);
+    expect(row.finalDecision).toBeNull();
+    expect(row.canRequestAdjudication).toBe(false);
+    expect(await db.screeningAdjudicationCase.count({ where: { projectId: f.id } })).toBe(0);
+    expect((await service.workspaceSummary(f.id, a)).acceptedPapers).toHaveLength(0);
   });
 
-  it("assigns a Lecturer directly in their scoped workspace with stage-specific authority", async () => {
+  it("does not grant a lecturer a deciding vote via legacy preferences", async () => {
     const f = await fixture("TWO_STAGE");
     const lecturer = await db.user.create({ data: { fullName: "Independent lecturer", email: `${key()}@example.org`, emailVerifiedAt: new Date(), onboardingCompletedAt: new Date() } });
     await db.academicProfile.create({ data: { userId: lecturer.id, academicRole: "LECTURER", primaryPosition: "LECTURER", roleVerificationStatus: "VERIFIED", positionStatus: "VERIFIED", supportAvailability: { enabled: true } } });
@@ -199,22 +187,9 @@ describe.skipIf(!enabled).sequential("versioned stage protocols on PostgreSQL", 
     await service.assign(f.id, owner, { roundIds: [current.roundId], mode: "MANUAL", reviewerIds: [a, b], dueAt: null, clientKey: key() });
     await vote(current, a, "INCLUDE"); await vote(current, b, "EXCLUDE");
     const row = await service.detail(f.id, a, current.roundId);
-    await cases.request(f.id, a, current.roundId, { expectedVersion: row.version, confirmed: true, clientKey: key() });
-    for (const actor of [a, b]) {
-      const cv = (await cases.view(f.id, actor, current.roundId)).case!;
-      await cases.act(f.id, actor, current.roundId, { action: "STATEMENT", caseId: cv.id, expectedPacketVersion: cv.packetVersion, expectedStatementRevision: 0, useExisting: true, text: "", clientKey: key() });
-    }
-    expect(await cases.tasks(f.id, lecturer.id)).toEqual([expect.objectContaining({ roundId: current.roundId, caseStatus: "ASSIGNED" })]);
-    const assignedTask = (await obligations.list(f.id, lecturer.id)).find(t => !t.endedAt)!;
-    expect(assignedTask).toMatchObject({ actionType: "ADJUDICATION", status: "TODO", roundId: current.roundId });
-    const packet = await cases.view(f.id, lecturer.id, current.roundId);
-    expect(packet.packet.protocol?.screeningMode).toBe("TWO_STAGE"); expect(packet.canResolve).toBe(true);
-    await service.resolve(f.id, lecturer.id, current.roundId, { expectedVersion: packet.version, expectedCaseVersion: packet.case!.version, decision: "INCLUDED", reason: "Eligible for fulltext evaluation based on the actual study scope", sourceMaterial: "Abstract paragraph 1 identifies the population", confirmed: true, clientKey: key() });
-    const result = await service.detail(f.id, a, current.roundId);
-    expect(result.status).toBe("WAITING_FULLTEXT"); expect(result.extractionReady).toBe(false);
-    expect(await cases.tasks(f.id, lecturer.id)).toEqual([]);
-    expect((await obligations.list(f.id, lecturer.id)).find(t => t.id === assignedTask.id)?.status).toBe("DONE");
+    await expect(cases.request(f.id, a, current.roundId, { expectedVersion: row.version, confirmed: true, clientKey: key() })).rejects.toMatchObject({ statusCode: 409 });
+    expect((await obligations.list(f.id, lecturer.id)).filter(task => !task.endedAt)).toEqual([]);
+    expect((await service.detail(f.id, a, current.roundId)).finalDecision).toBeNull();
     expect((await service.workspaceSummary(f.id, a)).acceptedPapers).toHaveLength(0);
-    expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(2);
   });
 });

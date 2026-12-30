@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   references: vi.fn(),
   createOutput: vi.fn(),
   updateOutput: vi.fn(),
+  deleteOutput: vi.fn(),
   addOutputVersion: vi.fn(),
 }));
 
@@ -25,6 +26,7 @@ vi.mock("../api/research-outcomes.api", () => ({
     references: (...args: unknown[]) => mocks.references(...args),
     createOutput: (...args: unknown[]) => mocks.createOutput(...args),
     updateOutput: (...args: unknown[]) => mocks.updateOutput(...args),
+    deleteOutput: (...args: unknown[]) => mocks.deleteOutput(...args),
     addOutputVersion: (...args: unknown[]) => mocks.addOutputVersion(...args),
     download: vi.fn(),
   },
@@ -80,7 +82,8 @@ describe("ResearchOutputsPanel", () => {
   let root: Root;
   let client: QueryClient;
 
-  async function renderPanel(initialEntry = "/projects/proj-1?tab=outcomes") {
+  async function renderPanel(initialEntry = "/projects/proj-1?tab=outcomes", props: { canEdit?: boolean; isOwner?: boolean } = {}) {
+    const { canEdit = true, isOwner = true } = props;
     await act(async () => {
       root.render(
         <QueryClientProvider client={client}>
@@ -88,7 +91,7 @@ describe("ResearchOutputsPanel", () => {
             initialEntries={[initialEntry]}
             future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
           >
-            <ResearchOutputsPanel projectId="proj-1" canEdit isOwner />
+            <ResearchOutputsPanel projectId="proj-1" canEdit={canEdit} isOwner={isOwner} />
           </MemoryRouter>
         </QueryClientProvider>,
       );
@@ -124,6 +127,7 @@ describe("ResearchOutputsPanel", () => {
       outputVersions: [{ id: "ver-1", outputId: "out-1", title: "Bộ dữ liệu LumiGap", versionLabel: "v1" }],
     });
     mocks.updateOutput.mockResolvedValue(sampleOutput());
+    mocks.deleteOutput.mockResolvedValue(sampleOutput({ archived: true }));
     mocks.createOutput.mockResolvedValue(sampleOutput({ id: "out-2" }));
   });
 
@@ -176,7 +180,7 @@ describe("ResearchOutputsPanel", () => {
     expect(document.querySelectorAll("select[multiple]")).toHaveLength(0);
   });
 
-  it("preserves existing contributor IDs and saves contributor chips and research links from Edit", async () => {
+  it("preserves existing contributor IDs and linkedRefs while saving contributor avatar chips from Edit", async () => {
     mocks.listOutputs.mockResolvedValue([sampleOutput({ contributors: undefined })]);
     await renderPanel();
     const editBtn = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(btn =>
@@ -188,32 +192,63 @@ describe("ResearchOutputsPanel", () => {
       await new Promise(resolve => setTimeout(resolve, 0));
     });
 
-    // Zero native <select multiple> boxes
+    // Zero native <select multiple> boxes and no noisy research-links checklists
     expect(document.querySelectorAll("select[multiple]")).toHaveLength(0);
+    expect(document.body.textContent).not.toContain("Liên kết tới tài nguyên nghiên cứu");
 
     const chips = Array.from(document.querySelectorAll<HTMLButtonElement>('[aria-label="Người đóng góp khai báo"] button'));
-    expect(chips.find(btn => btn.textContent?.trim() === "Nguyễn Đình Thanh")?.getAttribute("aria-pressed")).toBe("true");
-    const memberChip = chips.find(btn => btn.textContent?.trim() === "Lê Minh Khôi");
+    expect(chips.find(btn => btn.textContent?.includes("Nguyễn Đình Thanh"))?.getAttribute("aria-pressed")).toBe("true");
+    const memberChip = chips.find(btn => btn.textContent?.includes("Lê Minh Khôi"));
     expect(memberChip).toBeDefined();
     await act(async () => memberChip!.click());
     expect(memberChip!.getAttribute("aria-pressed")).toBe("true");
 
-    // Expand "Minh chứng nghiên cứu" collapsible checklist and check item
-    const evidenceGroup = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
-      btn => btn.textContent?.includes("Minh chứng nghiên cứu"),
-    );
-    expect(evidenceGroup).toBeDefined();
-    await act(async () => evidenceGroup!.click());
-
-    const checkbox = document.querySelector<HTMLInputElement>('input[type="checkbox"]');
-    expect(checkbox).not.toBeNull();
-    await act(async () => checkbox!.click());
-    expect(document.body.textContent).toContain("Đã chọn 1");
     const save = document.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')!;
     await act(async () => save.click());
     expect(mocks.updateOutput).toHaveBeenCalledWith("proj-1", "out-1", expect.objectContaining({
       contributorIds: ["u-1", "u-2"],
-      linkedRefs: expect.objectContaining({ evidenceIds: ["ev-1"] }),
+      linkedRefs: {},
     }));
+  });
+
+  it("confirms and soft-deletes an output via dialog", async () => {
+    await renderPanel();
+
+    const deleteBtn = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(btn =>
+      btn.textContent?.trim() === "Xóa",
+    );
+    expect(deleteBtn).toBeDefined();
+    await act(async () => deleteBtn!.click());
+
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("Xóa sản phẩm nghiên cứu");
+    const confirmBtn = Array.from(dialog.querySelectorAll<HTMLButtonElement>("button")).find(btn =>
+      btn.textContent?.trim() === "Xóa sản phẩm",
+    )!;
+    await act(async () => confirmBtn.click());
+
+    expect(mocks.deleteOutput).toHaveBeenCalledWith("proj-1", "out-1", "2026-12-08T15:52:00.000Z");
+  });
+
+  it("allows a non-owner member to edit/delete only outputs they added", async () => {
+    mocks.listOutputs.mockResolvedValue([
+      sampleOutput({ id: "own-out", title: "Sản phẩm của mình", canAddVersion: true }),
+      sampleOutput({ id: "other-out", title: "Sản phẩm người khác", addedBy: { id: "u-2", name: "Lê Minh Khôi" }, canAddVersion: false }),
+    ]);
+
+    await renderPanel("/projects/proj-1?tab=outcomes", { canEdit: true, isOwner: false });
+
+    const rows = Array.from(host.querySelectorAll("li"));
+    expect(rows).toHaveLength(2);
+    const ownRow = rows.find(li => li.textContent?.includes("Sản phẩm của mình"))!;
+    const otherRow = rows.find(li => li.textContent?.includes("Sản phẩm người khác"))!;
+
+    expect(ownRow.textContent).toContain("Sửa");
+    expect(ownRow.textContent).toContain("Thêm phiên bản");
+    expect(ownRow.textContent).toContain("Xóa");
+
+    expect(otherRow.textContent).not.toContain("Sửa");
+    expect(otherRow.textContent).not.toContain("Thêm phiên bản");
+    expect(otherRow.textContent).not.toContain("Xóa");
   });
 });

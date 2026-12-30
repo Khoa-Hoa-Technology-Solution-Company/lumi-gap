@@ -46,7 +46,9 @@ import { CompareTable } from "@/features/compare/components/compare-table";
 import { useRemovePaperFromProject, useUpdateProjectPaper } from "@/features/projects/hooks/use-projects";
 import { useI18n } from "@/i18n";
 import { ProjectLiteratureEmpty } from "./project-literature-empty";
-import { ProjectPaperAnalysis } from "./project-paper-analysis";
+import { researchApi } from "../api/project-research.api";
+import { useResearchResource } from "../hooks/use-project-research";
+import { buildPaperAnalysisParams } from "../utils/literature-navigation";
 import type { PaperPickerSource } from "./project-paper-picker-dialog";
 import { useQuickChatStore } from "../stores/quick-chat-store";
 import { safeDoiUrl } from "../utils/safe-url";
@@ -704,7 +706,15 @@ function PaperDetailPanel({
   hasNextPaper?: boolean;
   onNextPaper?: () => void;
 }) {
-  const [readerTab, setReaderTab] = useState<"overview" | "analysis">("overview");
+  const [params] = useSearchParams();
+  const paperId = typeof link.targetId === "string" ? link.targetId : link.targetId._id;
+  const analysisSource = useResearchResource(
+    projectId,
+    ["evidence-source-eligibility", paperId],
+    () => researchApi.evidenceWorkspace(projectId, { paperId, eligibility: "ALL", page: 1, pageSize: 1 }),
+    typeof researchApi.evidenceWorkspace === "function",
+  );
+  const canAnalyzePaper = analysisSource.data?.items.some(item => item.paperId === paperId && item.eligible);
   const [copiedAbstract, setCopiedAbstract] = useState(false);
 
   useEffect(() => {
@@ -840,31 +850,16 @@ function PaperDetailPanel({
             </div>
           </div>
 
-          <div className="project-reader-tabs" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={readerTab === "overview"}
-              className={`project-reader-tab ${readerTab === "overview" ? "active" : ""}`}
-              onClick={() => setReaderTab("overview")}
-            >
-              <FileText className="h-4 w-4" />
-              <span>{t("Abstract & Overview")}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={readerTab === "analysis"}
-              className={`project-reader-tab ${readerTab === "analysis" ? "active" : ""}`}
-              onClick={() => setReaderTab("analysis")}
-            >
-              <FileText className="h-4 w-4 text-amber-500" />
-              <span>{t("AI Insights & Analysis")}</span>
-            </button>
-          </div>
+          {canAnalyzePaper && (
+            <Button type="button" size="sm" variant="outline" className="mt-3" asChild>
+              <Link to={{ search: `?${buildPaperAnalysisParams(params, paperId)}` }}>
+                {t("projectLiterature.openDeepAnalysis")}
+              </Link>
+            </Button>
+          )}
         </header>
 
-        <div className={`project-reader-content-pane ${readerTab === "overview" ? "" : "hidden"}`}>
+        <div className="project-reader-content-pane">
           <section aria-labelledby="paper-abstract-title" className="project-reader-abstract-card">
             <div className="project-reader-abstract-header">
               <div className="flex items-center gap-2">
@@ -977,13 +972,6 @@ function PaperDetailPanel({
           )}
         </div>
 
-        {readerTab === "analysis" && <div className="project-reader-content-pane">
-          <ProjectPaperAnalysis
-            projectId={projectId}
-            paperId={typeof link.targetId === "string" ? link.targetId : link.targetId._id}
-            readOnly={isReadOnly}
-          />
-        </div>}
         </>}
       </div>
 

@@ -36,7 +36,7 @@ describe.skipIf(!enabled).sequential("two-slot screening integrity on PostgreSQL
     return service.submit(f.id, actor, f.roundId, { assignmentId: assignment.id, expectedRevision: assignment.revision, decision, exclusionReason: decision === "EXCLUDE" ? "Wrong population" : "", comment: `private-rationale-${actor}`, confirmed: true, ...key(), ...extra });
   }
   async function expire(f: F, actor: string) {
-    await db.screeningAssignment.update({ where: { roundId_reviewerId: { roundId: f.roundId, reviewerId: actor } }, data: { dueAt: new Date(Date.now() - 1000) } });
+    await db.screeningAssignment.update({ where: { roundId_reviewerId: { roundId: f.roundId, reviewerId: actor } }, data: { dueAt: new Date(Date.now() - 13 * 3600_000) } });
   }
 
   it("recommends SIMPLE (1 reviewer) for an unconfigured solo normal project and INDEPENDENT (2 reviewers) for >=2 members, without writes on GET", async () => {
@@ -178,12 +178,20 @@ describe.skipIf(!enabled).sequential("two-slot screening integrity on PostgreSQL
     expect((await service.detail(f.id, owner, f.roundId)).reviews).toHaveLength(2);
     for (const actor of [a, b]) {
       const card = (await service.workspaceSummary(f.id, actor)).workPapers?.find(p => p.roundId === f.roundId);
-      expect(card).toMatchObject({ completed: 2, required: 2, hiddenReviews: false, status: "NEEDS_RESOLUTION" });
+      expect(card).toMatchObject({ completed: 2, required: 2, hiddenReviews: false, status: "CONSENSUS_REQUIRED" });
       expect(card?.reviews.map(r => r.decision).sort()).toEqual(["EXCLUDE", "INCLUDE"]);
     }
   });
-  it.each([["INCLUDE", "INCLUDE", "INCLUDED"], ["EXCLUDE", "EXCLUDE", "EXCLUDED"], ["INCLUDE", "EXCLUDE", "NEEDS_RESOLUTION"], ["UNSURE", "INCLUDE", "NEEDS_MORE_INFO"], ["UNSURE", "EXCLUDE", "NEEDS_MORE_INFO"], ["UNSURE", "UNSURE", "NEEDS_MORE_INFO"]] as const)("%s + %s produces %s without Owner approval", async (x, y, status) => {
-    const f = await fixture(); await claim(f, a); await claim(f, b); await review(f, a, x); await review(f, b, y);
+  it.each([["INCLUDE", "INCLUDE", "INCLUDED"], ["EXCLUDE", "EXCLUDE", "EXCLUDED"], ["INCLUDE", "EXCLUDE", "CONSENSUS_REQUIRED"], ["UNSURE", "INCLUDE", "REJECTED_BALLOT"], ["UNSURE", "EXCLUDE", "REJECTED_BALLOT"], ["UNSURE", "UNSURE", "REJECTED_BALLOT"]] as const)("%s + %s produces %s without Owner approval", async (x, y, status) => {
+    const f = await fixture(); await claim(f, a); await claim(f, b);
+    if (x === "UNSURE") {
+      await expect(review(f, a, x)).rejects.toMatchObject({ statusCode: 400 });
+      if (y === "UNSURE") await expect(review(f, b, y)).rejects.toMatchObject({ statusCode: 400 });
+      else await review(f, b, y);
+      expect(await service.detail(f.id, owner, f.roundId)).toMatchObject({ assigned: 2, completed: y === "UNSURE" ? 0 : 1, finalDecision: null });
+      return;
+    }
+    await review(f, a, x); await review(f, b, y);
     expect(await service.detail(f.id, owner, f.roundId)).toMatchObject({ status, reviewerIntakeClosed: true });
     await expect(claim(f, c)).rejects.toMatchObject({ statusCode: 409 });
   });
@@ -203,34 +211,29 @@ describe.skipIf(!enabled).sequential("two-slot screening integrity on PostgreSQL
     }
     const item = await evidence.create(f.id, a, { paperId: f.paperId, claim: "Source-grounded research finding", quotation: "Actual abstract", locator: "Abstract", context: "", methodology: "", population: "", results: "", limitations: "", themes: [], origin: "HUMAN", ...key() });
     expect(item).toBeTruthy();
-    const again = await service.start(f.id, owner, { paperIds: [f.paperId], phase: "TITLE_ABSTRACT", confirmRescreen: true, ...key() });
-    expect(again.roundIds).toHaveLength(1);
-    expect((await service.workspaceSummary(f.id, c)).acceptedPapers).toHaveLength(0);
+    await expect(service.start(f.id, owner, { paperIds: [f.paperId], phase: "TITLE_ABSTRACT", confirmRescreen: true, ...key() })).rejects.toMatchObject({ statusCode: 409 });
+    expect((await service.workspaceSummary(f.id, c)).acceptedPapers).toHaveLength(1);
     expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(2);
   });
-  it("requires reconciliation of different full-text exclusion reasons", async () => {
+  it("keeps different full-text exclusion reasons attached to the same decision", async () => {
     const f = await fixture(["FULL_TEXT"]); await claim(f, a); await claim(f, b);
     await review(f, a, "EXCLUDE", { scope: "FULL_TEXT", fullTextReference: "Read the full methods section", exclusionReason: "Wrong population" });
     await review(f, b, "EXCLUDE", { scope: "FULL_TEXT", fullTextReference: "Read the full methods section", exclusionReason: "Wrong methodology" });
-    expect(await service.detail(f.id, owner, f.roundId)).toMatchObject({ status: "NEEDS_RESOLUTION", classification: "EXCLUSION_REASON_MISMATCH", finalDecision: null });
+    const result = await service.detail(f.id, owner, f.roundId);
+    expect(result.status).toBe("EXCLUDED");
+    expect(result.finalDecision?.exclusionReason).toContain("Wrong population");
+    expect(result.finalDecision?.exclusionReason).toContain("Wrong methodology");
   });
-  it("resolves differing full-text exclusion reasons through adjudication while blocking same-conclusion edits", async () => {
+  it("blocks adjudication and changes after both reviewers explicitly excluded the paper", async () => {
     const f = await fixture(["FULL_TEXT"]); await claim(f, a); await claim(f, b);
     await review(f, a, "EXCLUDE", { scope: "FULL_TEXT", fullTextReference: "Read full text methods", exclusionReason: "Wrong population" });
     await review(f, b, "EXCLUDE", { scope: "FULL_TEXT", fullTextReference: "Read full text methods", exclusionReason: "Wrong methodology" });
     const before = await db.screeningReview.findMany({ where: { projectId: f.id }, orderBy: { id: "asc" } });
-    for (const actor of [a, b]) await service.comment(f.id, actor, f.roundId, { comment: "We discussed which exclusion criterion the study fails", ...key() });
     const view = await service.detail(f.id, a, f.roundId);
-    expect(view.discussionReady).toBe(true);
+    expect(view.canRequestAdjudication).toBe(false);
     await expect(service.reassess(f.id, b, f.roundId, { expectedRevision: view.version, decision: "EXCLUDE", scope: "FULL_TEXT", fullTextReference: "Read full text methods", exclusionReason: "Wrong population", reason: "After discussion, population is the primary exclusion criterion", confirmed: true, ...key() })).rejects.toMatchObject({ statusCode: 409 });
-    await service.requestAdjudication(f.id, a, f.roundId, { expectedVersion: view.version, ...key() });
-    for (const actor of [a, b]) {
-      const cv = (await cases.view(f.id, actor, f.roundId)).case!;
-      await cases.act(f.id, actor, f.roundId, { action: "STATEMENT", caseId: cv.id, expectedPacketVersion: cv.packetVersion, expectedStatementRevision: 0, useExisting: true, ...key() });
-    }
-    const packet = await cases.view(f.id, c, f.roundId);
-    await service.resolve(f.id, c, f.roundId, { expectedVersion: packet.version, expectedCaseVersion: packet.case!.version, decision: "EXCLUDED", sourceMaterial: "Full text methods and eligibility protocol", exclusionReason: "Wrong population", reason: "Wrong population is the primary exclusion reason after examining full text", confirmed: true, ...key() });
-    expect(await service.detail(f.id, owner, f.roundId)).toMatchObject({ status: "EXCLUDED", completed: 2 });
+    await expect(cases.request(f.id, a, f.roundId, { expectedVersion: view.version, confirmed: true, ...key() })).rejects.toMatchObject({ statusCode: 409 });
+    expect(await db.screeningAdjudicationCase.count({ where: { projectId: f.id } })).toBe(0);
     const after = await db.screeningReview.findMany({ where: { projectId: f.id }, orderBy: { id: "asc" } });
     expect(after.filter(r => before.some(old => old.id === r.id))).toEqual(before);
     expect(after).toHaveLength(2);
@@ -250,12 +253,11 @@ describe.skipIf(!enabled).sequential("two-slot screening integrity on PostgreSQL
       await db.user.updateMany({ where: { id: { in: [a, b] } }, data: { accountStatus: "ACTIVE" } });
     }
   });
-  it("no ordinary third vote after reopening; versions preserve the original ballot", async () => {
+  it("no ordinary third vote during discussion; versions preserve the original ballot", async () => {
     const f = await fixture(); await claim(f, a); await claim(f, b); await review(f, a); await review(f, b, "EXCLUDE");
     const v = await service.detail(f.id, a, f.roundId);
-    await service.reopen(f.id, a, f.roundId, { assignmentId: v.myAssignmentId!, expectedVersion: v.version, confirmed: true, reason: "New information requires correction of my own assessment", ...key() });
     await expect(claim(f, c)).rejects.toMatchObject({ statusCode: 409 });
-    await review(f, a, "EXCLUDE");
+    await service.reassess(f.id, a, f.roundId, { expectedRevision: v.myReview!.revision, decision: "EXCLUDE", exclusionReason: "Wrong population", reason: "Evidence in the methods section rules out the target population", confirmed: true, ...key() });
     expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(3);
     expect((await service.detail(f.id, owner, f.roundId)).completed).toBe(2);
   });
@@ -281,10 +283,10 @@ describe.skipIf(!enabled).sequential("two-slot screening integrity on PostgreSQL
     expect((await service.workspaceSummary(f.id, b)).myEvaluations).toEqual([]);
     await review(f, b, "EXCLUDE");
     const conflict = await service.workspaceSummary(f.id, a);
-    expect(conflict.myEvaluations).toEqual([expect.objectContaining({ myDecision: "INCLUDE", groupStatus: "CONFLICT" })]);
+    expect(conflict.myEvaluations).toEqual([expect.objectContaining({ myDecision: "INCLUDE", groupStatus: "CONSENSUS_REQUIRED" })]);
     expect(conflict.pendingDiscussions).toHaveLength(1);
     const own = await service.detail(f.id, a, f.roundId);
-    await service.reopen(f.id, a, f.roundId, { assignmentId: own.myAssignmentId!, expectedVersion: own.version, confirmed: true, reason: "Recheck my own ballot against additional source information", ...key() });
+    await expect(service.reopen(f.id, a, f.roundId, { assignmentId: own.myAssignmentId!, expectedVersion: own.version, confirmed: true, reason: "Recheck my own ballot against additional source information", ...key() })).rejects.toMatchObject({ statusCode: 409 });
     expect((await service.workspaceSummary(f.id, a)).myEvaluations).toEqual([expect.objectContaining({ myDecision: "INCLUDE" })]);
     await db.screeningAssignment.updateMany({ where: { roundId: f.roundId, reviewerId: a }, data: { active: false } });
     expect((await service.workspaceSummary(f.id, a)).myEvaluations).toEqual([expect.objectContaining({ myDecision: "INCLUDE" })]);
@@ -298,16 +300,15 @@ describe.skipIf(!enabled).sequential("two-slot screening integrity on PostgreSQL
     const discussions = [a, b].map(actorId => ({ projectId: f.id, roundId: f.roundId, actorId, type: "DISCUSSION", details: { comment: "Discussed the population and inclusion criteria", reviewIds } }));
     await db.screeningAudit.createMany({ data: discussions.map(d => ({ ...d, createdAt: new Date(Date.now() - 60000) })) });
     const view = await service.detail(f.id, a, f.roundId);
-    expect(view.discussionReady).toBe(true);
-    await service.reopen(f.id, a, f.roundId, { assignmentId: view.myAssignmentId!, expectedVersion: view.version, confirmed: true, reason: "Reconsider eligibility using newly available details", ...key() });
-    await review(f, a);
+    expect(view.consensus?.canUpdate).toBe(true);
+    await service.reassess(f.id, a, f.roundId, { expectedRevision: view.myReview!.revision, decision: "INCLUDE", reason: "Additional source information supports the original inclusion", confirmed: true, ...key() });
     // A previous discussion cannot approve a new revision, even if its timestamp is later.
     await db.screeningAudit.createMany({ data: discussions.map(d => ({ ...d, createdAt: new Date(Date.now() + 60000) })) });
     expect((await service.detail(f.id, a, f.roundId)).discussionReady).toBe(false);
     await service.comment(f.id, a, f.roundId, { comment: "Discussed the revised ballot with the other reviewer", ...key() });
     expect((await service.detail(f.id, a, f.roundId)).discussionReady).toBe(false);
     await service.comment(f.id, b, f.roundId, { comment: "Responded to the revised ballot and its reasoning", ...key() });
-    expect((await service.detail(f.id, a, f.roundId)).discussionReady).toBe(true);
+    expect((await service.detail(f.id, a, f.roundId)).canRequestAdjudication).toBe(false);
     const fresh = await db.screeningAudit.findFirstOrThrow({ where: { roundId: f.roundId, type: "DISCUSSION", actorId: b, clientKey: { not: null } } });
     expect((fresh.details as { reviewIds: string[] }).reviewIds).toHaveLength(2);
     expect((fresh.details as { reviewIds: string[] }).reviewIds).not.toEqual(reviewIds);
@@ -352,7 +353,7 @@ describe.skipIf(!enabled).sequential("two-slot screening integrity on PostgreSQL
     await expect(service.start(f.id, owner, { paperIds: [f.paperId], phase: "TITLE_ABSTRACT", confirmRescreen: false, ...key() })).rejects.toMatchObject({ statusCode: 409 });
     const next = await service.start(f.id, owner, { paperIds: [f.paperId], phase: "TITLE_ABSTRACT", confirmRescreen: true, ...key() });
     expect(next.roundIds).toHaveLength(1);
-    expect(await service.detail(f.id, c, next.roundIds[0]!)).toMatchObject({ number: 2, active: true, legacyNeedsAudit: false, settings: { requiredReviewers: 2, workflowVersion: 10 }, assigned: 0, completed: 0, canClaim: true });
+    expect(await service.detail(f.id, c, next.roundIds[0]!)).toMatchObject({ number: 2, active: true, legacyNeedsAudit: false, settings: { requiredReviewers: 2, workflowVersion: 13 }, assigned: 0, completed: 0, canClaim: true });
     expect(await db.screeningRound.findUniqueOrThrow({ where: { id: f.roundId } })).toMatchObject({ active: false, legacyNeedsAudit: true, status: "IN_REVIEW", settings: { workflowVersion: 5 } });
     expect(await db.screeningAssignment.count({ where: { roundId: f.roundId } })).toBe(3);
     expect(await db.screeningReview.findMany({ where: { projectId: f.id }, orderBy: { id: "asc" } })).toEqual(originalReviews);

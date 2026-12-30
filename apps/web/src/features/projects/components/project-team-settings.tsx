@@ -109,7 +109,7 @@ export function ProjectTeamSettings({ project }: { project: IProject }) {
   const tabLabel = (id: TeamTab) => {
     if (id === "people") return t("People");
     if (id === "settings") return t("Project settings");
-    return t("Quy trình sàng lọc");
+    return "Quy trình sàng lọc";
   };
 
   return (
@@ -276,7 +276,7 @@ export function ProjectTeamSettings({ project }: { project: IProject }) {
                 ownerId={project.ownerId}
                 currentUserId={userId}
                 readOnly={project.status === "ARCHIVED"}
-                showInviteAction={true}
+                showInviteAction={project.status !== "COMPLETED"}
               />
               <Pagination label={t("Member pages")} page={page} totalPages={team.data.memberMeta.totalPages} onChange={setPage} />
               <Pagination label={t("Invitation pages")} page={invitationPage} totalPages={team.data.invitationMeta.totalPages} onChange={setInvitationPage} />

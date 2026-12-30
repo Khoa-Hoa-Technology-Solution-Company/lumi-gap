@@ -1,4 +1,3 @@
-import { RevisionResponseText } from "@/features/reviews/components/revision-response-text";
 import { MentorReviewFollowUp } from "@/features/reviews/components/mentor-review-follow-up";
 import { useReviewPageNavigation } from "@/features/reviews/hooks/use-review-page-navigation";
 import { isMentorReviewReady } from "@/features/reviews/mentor-follow-up-helpers";
@@ -41,6 +40,7 @@ import { formatSubmissionTypeLabel } from "@/features/submissions/submission-rev
 import { useI18n } from "@/i18n";
 import { useAuthStore } from "@/stores/auth-store";
 import { feedbackRequiresAction, type FeedbackItemPriority } from "@trend/shared-types";
+import { RevisionResponseText } from "@/features/reviews/components/revision-response-text";
 
 const SEVERITY_SORT: Record<FeedbackItemPriority, number> = {
   MAJOR: 0,
@@ -194,7 +194,7 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
   const Container = embedded ? "section" : "main";
   const requestId = param("requestId") ?? "";
   const { t, language } = useI18n();
-  const isVi = language === "vi";
+  const isVi = language !== "en";
   const dateLocale = isVi ? "vi-VN" : "en-US";
   const currentUser = useAuthStore((state) => state.user);
   const query = useReviewRequest(requestId);
@@ -274,23 +274,53 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
   }
 
   if (!detail || query.error) {
-    const error = query.error as { response?: { status?: number }; status?: number } | null;
+    const error = query.error as {
+      response?: { status?: number; data?: { error?: { message?: string }; message?: string } };
+      status?: number;
+      message?: string;
+    } | null;
     const status = error?.response?.status ?? error?.status;
+    const serverMessage = (
+      error?.response?.data?.error?.message ??
+      error?.response?.data?.message ??
+      error?.message ??
+      ""
+    ).toLowerCase();
     const unavailable = status === 403 || status === 404;
+    const projectDeleted = status === 404 && serverMessage.includes("project not found");
+    const requestMissing = status === 404 && !projectDeleted;
+    const errorHeadline = projectDeleted
+      ? (isVi
+        ? "Dự án chứa yêu cầu phản biện này đã bị chuyển vào Thùng rác hoặc đã bị xóa."
+        : "The project for this review request has been moved to Trash or deleted.")
+      : requestMissing
+        ? (isVi
+          ? "Yêu cầu phản biện này không còn tồn tại (có thể dự án hoặc bản thảo liên quan đã bị xóa)."
+          : "This review request no longer exists (the related project or manuscript may have been deleted).")
+        : status === 403
+          ? (isVi
+            ? "Bạn không có quyền truy cập yêu cầu phản biện này."
+            : "You do not have access to this review request.")
+          : unavailable
+            ? t("Không tìm thấy yêu cầu đánh giá này hoặc bạn không có quyền truy cập.")
+            : t("mentorLifecycle.loadFailed");
     return (
       <Container className="mx-auto max-w-3xl px-4 py-12">
         <div className="flex items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-sm text-destructive" role="alert">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <div className="space-y-2.5">
-            <p className="font-medium">
-              {unavailable
-                ? t("Không tìm thấy yêu cầu đánh giá này hoặc bạn không có quyền truy cập.")
-                : t("mentorLifecycle.loadFailed")}
-            </p>
+            <p className="font-medium">{errorHeadline}</p>
             <div className="flex flex-wrap gap-2">
               {!unavailable ? (
                 <Button size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
                   {t("Try again")}
+                </Button>
+              ) : null}
+              {projectDeleted ? (
+                <Button variant="outline" size="sm" asChild>
+                  <Link to="/projects?view=trash">
+                    {isVi ? "Mở Thùng rác dự án" : "Open project Trash"}
+                  </Link>
                 </Button>
               ) : null}
               <Button variant="outline" size="sm" asChild>
@@ -390,9 +420,13 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
   async function resubmit() {
     if (!detail) return;
     if (!selectedVersion) return toast.error(isVi ? "Vui lòng chọn phiên bản bản thảo đã chỉnh sửa" : "Please select the revised manuscript version");
-    const requiredOpen = openItems.filter(feedbackRequiresAction);
-    if (requiredOpen.some((item) => !responses[item.id]?.trim())) {
-      return toast.error(isVi ? "Vui lòng phản hồi đầy đủ các mục cần xử lý" : "Please address all required revision items");
+    for (const item of openItems) {
+      const text = responses[item.id]?.trim() ?? "";
+      if (!text && !feedbackRequiresAction(item)) continue;
+      if (text.length < 3) {
+        document.getElementById(`request-revision-response-${item.id}`)?.focus();
+        return toast.error(isVi ? "Hãy nhập ít nhất 3 ký tự cho phản hồi này." : "Enter at least 3 characters for this response.");
+      }
     }
     try {
       await actions.resubmit.mutateAsync({
@@ -400,7 +434,7 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
         input: {
           revisionId: selectedVersion,
           responses: openItems
-            .filter((item) => feedbackRequiresAction(item) || Boolean(responses[item.id]?.trim()))
+            .filter((item) => Boolean(responses[item.id]?.trim()))
             .map((item) => ({ revisionItemId: item.id, responseText: (responses[item.id] ?? "").trim() })),
         },
       });
@@ -706,6 +740,8 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
                           </label>
                           <textarea
                             id={fieldId}
+                            minLength={3}
+                            maxLength={10000}
                             required={!isOptional}
                             aria-required={!isOptional}
                             aria-label={item.description}

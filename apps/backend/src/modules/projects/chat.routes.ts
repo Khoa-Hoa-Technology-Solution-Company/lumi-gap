@@ -3,6 +3,7 @@ import { createRateLimiter } from "../../common/middleware/rate-limit.js";
 import { env } from "../../config/env.js";
 import { validate } from "../../common/middleware/validate.js";
 import {
+  ClearProjectPaperChatQuerySchema,
   ListProjectChatQuerySchema,
   PinProjectChatMessageSchema,
   ProjectChatMessageParamsSchema,
@@ -56,6 +57,13 @@ projectChatRouter.get(
   validate(ProjectChatParamsSchema, "params"),
   validate(ListProjectChatQuerySchema, "query"),
   projectChatController.listHistory,
+);
+
+projectChatRouter.delete(
+  "/",
+  validate(ProjectChatParamsSchema, "params"),
+  validate(ClearProjectPaperChatQuerySchema, "query"),
+  projectChatController.clearPaperHistory,
 );
 
 projectChatRouter.patch(

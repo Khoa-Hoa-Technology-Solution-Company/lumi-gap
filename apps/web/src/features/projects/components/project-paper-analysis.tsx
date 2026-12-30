@@ -97,15 +97,15 @@ export function ProjectPaperAnalysis({
   );
   const command = useResearchCommand(projectId);
 
-  if (view.isLoading && !paper) return <WorkspaceLoading />;
-  if ((view.isError || !view.data) && !paper) {
+  if (view.isLoading) return <WorkspaceLoading />;
+  if (view.isError || (!view.data && !paper)) {
     return <WorkspaceError error={view.error} retry={() => void view.refetch()} />;
   }
 
   const analysis = view.data?.analysis ?? null;
   const knowledge = view.data?.knowledge ?? {
     status: "idle" as const,
-    sourceKind: (paper?.fullTextAvailable ? "full_text" : "abstract") as "abstract" | "full_text",
+    sourceKind: undefined,
     passages: [],
     warnings: [],
     errorMessage: null,
@@ -115,7 +115,15 @@ export function ProjectPaperAnalysis({
   const title = view.data?.title ?? paper?.title ?? "";
   const busy = command.isPending || ["queued", "processing"].includes(knowledge.status);
   const current = knowledge.status === "ready";
-  const isAbstractOnly = knowledge.sourceKind === "abstract";
+  const provenance = view.data?.analysisProvenance;
+  const isFullTextIndexed = current && (provenance?.pdfIndexed ??
+    ["uploaded_pdf", "open_access_pdf", "pdf"].includes(knowledge.sourceKind?.toLowerCase() ?? ""));
+  const isAbstractOnly = provenance?.analysisSourceScope === "abstract" ||
+    ["abstract", "title_abstract"].includes(view.data?.knowledge.sourceKind ?? "");
+  const sourceLabel = isFullTextIndexed ? "Coverage: indexed full text"
+    : isAbstractOnly ? "Coverage: abstract only" : "projectLiterature.sourceUnconfirmed";
+  const sourceDetail = isFullTextIndexed ? "projectLiterature.fullTextScopeDetail"
+    : isAbstractOnly ? "projectLiterature.abstractScopeDetail" : "projectLiterature.unconfirmedScopeDetail";
 
   // Topic, keywords & category merged from AI keyTerms and paper metadata
   const mergedKeywords = Array.from(
@@ -222,21 +230,13 @@ export function ProjectPaperAnalysis({
           <Badge
             variant="outline"
             className={`text-xs font-semibold px-2.5 py-1 gap-1.5 ${
-              isAbstractOnly
+              !isFullTextIndexed
                 ? "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25"
                 : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
             }`}
           >
-            {isAbstractOnly ? (
-              <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-            ) : (
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-            )}
-            {t(
-              isAbstractOnly
-                ? "Coverage: abstract only"
-                : "Coverage: indexed full text"
-            )}
+            {isFullTextIndexed ? (<ShieldCheck className="h-3.5 w-3.5 shrink-0" />) : (<ShieldAlert className="h-3.5 w-3.5 shrink-0" />)}
+            {t(sourceLabel)}
           </Badge>
           {knowledge.passages.length > 0 && (
             <span className="text-[11px] font-medium text-muted-foreground">
@@ -271,23 +271,15 @@ export function ProjectPaperAnalysis({
       {/* Explicit Provenance Guardrail Banner: Abstract-Only vs Full-Text Evidence */}
       <div
         className={`rounded-xl border p-3 text-xs leading-relaxed flex items-start gap-2.5 ${
-          isAbstractOnly
+          !isFullTextIndexed
             ? "border-amber-500/30 bg-amber-500/8 text-amber-900 dark:text-amber-200"
             : "border-emerald-500/30 bg-emerald-500/8 text-emerald-900 dark:text-emerald-200"
         }`}
       >
         <Info className="h-4 w-4 shrink-0 mt-0.5" />
         <div className="space-y-1">
-          <p className="font-semibold">
-            {isAbstractOnly
-              ? "Abstract-Only Analysis — Full Text Not Indexed"
-              : "Full-Text Indexed Evidence Available"}
-          </p>
-          <p className="opacity-90">
-            {isAbstractOnly
-              ? "Insights below are extracted strictly from the paper's title, OpenAlex metadata, and abstract. Unmentioned details are never invented. Verify full text before citing specific experimental metrics."
-              : "Insights are grounded in indexed full-text passages and metadata. Always verify source passages and page locators before accepting claims into your synthesis."}
-          </p>
+          <p className="font-semibold">{t(sourceLabel)}</p>
+          <p className="opacity-90">{t(sourceDetail)}</p>
           <p className="text-[11px] opacity-80">
             {t("AI interpretations need human review. Private project attachments are not sent by this action.")}
           </p>

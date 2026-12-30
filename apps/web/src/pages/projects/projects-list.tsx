@@ -5,12 +5,12 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { CreateProjectForm } from "@/features/projects/components/create-project-form";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useProjects, useMyProjectInvitations, useRespondToProjectInvitation, useTrashedProjects } from "@/features/projects/hooks/use-projects";
+import { useProjects, useMyProjectInvitations, useMyProjectInvitationStatus, useRespondToProjectInvitation, useTrashedProjects } from "@/features/projects/hooks/use-projects";
 import { ProjectTrashView } from "@/features/projects/components/project-trash-view";
 import { Link } from "react-router-dom";
-import { ArrowDownWideNarrow, CalendarClock, FolderOpen, FolderPlus, MailOpen, Plus, Search, SlidersHorizontal, Trash2, UserPlus, X } from "lucide-react";
+import { ArrowDownWideNarrow, CalendarClock, CheckCircle2, FolderOpen, FolderPlus, Info, MailOpen, Plus, Search, SlidersHorizontal, Trash2, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
-import type { IncomingProjectInvitation } from "@trend/shared-types";
+import type { IncomingProjectInvitation, ProjectInvitationContext } from "@trend/shared-types";
 import { useI18n } from "@/i18n";
 import { useAuthStore } from "@/stores/auth-store";
 import { ProjectDirectory } from "@/features/projects/components/project-directory";
@@ -118,9 +118,16 @@ export function ProjectsListPage({ compact = false, invitationsOnly = false, tra
   const { id: selectedId } = useParams();
 
   const [searchParams, setSearchParams] = useSearchParams();
+  const focusProjectId = invitationsOnly ? searchParams.get("projectId") : null;
+  const { data: focusInvitationStatus, isLoading: focusInvitationLoading } = useMyProjectInvitationStatus(focusProjectId);
   const [isDialogOpen, setDialogOpen] = useState(searchParams.get("create") === "1");
   const requestCreate = searchParams.get("create") === "1";
   useEffect(() => { if (requestCreate) setDialogOpen(true); }, [requestCreate]);
+  useEffect(() => {
+    if (invitationsOnly && focusInvitationStatus?.status === "ACCEPTED" && focusInvitationStatus.isActiveMember) {
+      navigate(`/projects/${encodeURIComponent(focusInvitationStatus.projectId)}`, { replace: true });
+    }
+  }, [invitationsOnly, focusInvitationStatus, navigate]);
   const setIsDialogOpen = (open: boolean) => {
     setDialogOpen(open);
     if (!open && searchParams.has("create")) {
@@ -198,15 +205,115 @@ export function ProjectsListPage({ compact = false, invitationsOnly = false, tra
     </InvitationContainer>
   ) : null;
 
+  const renderFocusInvitationNotice = (status: ProjectInvitationContext) => {
+    const isVi = language === "vi";
+    const projectLabel = status.projectTitle ? `“${status.projectTitle}”` : isVi ? "dự án này" : "this project";
+    const formatDate = (iso?: string) => {
+      if (!iso) return null;
+      const d = new Date(iso);
+      return Number.isFinite(d.getTime())
+        ? new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }).format(d)
+        : null;
+    };
+    const timestamp = formatDate(status.respondedAt ?? status.expiresAt);
+    const metaByStatus: Record<Exclude<ProjectInvitationContext["status"], "PENDING">, { title: string; body: string; actionHref?: string; actionLabel?: string }> = {
+      ACCEPTED: {
+        title: isVi ? "Bạn đã tham gia dự án này" : "You already joined this project",
+        body: isVi
+          ? `Lời mời tham gia ${projectLabel} đã được chấp nhận. Đang chuyển bạn vào không gian làm việc...`
+          : `Your invitation to ${projectLabel} was already accepted. Opening the workspace...`,
+        actionHref: `/projects/${encodeURIComponent(status.projectId)}`,
+        actionLabel: isVi ? "Mở dự án" : "Open project",
+      },
+      DECLINED: {
+        title: isVi ? "Lời mời này đã bị bạn từ chối" : "You declined this invitation",
+        body: isVi
+          ? `Bạn đã từ chối lời mời tham gia ${projectLabel}${timestamp ? ` vào ${timestamp}` : ""}. Nếu muốn tham gia lại, hãy nhờ chủ dự án gửi lời mời mới.`
+          : `You declined the invitation to ${projectLabel}${timestamp ? ` on ${timestamp}` : ""}. Ask the project owner for a new invitation if you would like to join.`,
+      },
+      EXPIRED: {
+        title: isVi ? "Lời mời này đã hết hạn" : "This invitation has expired",
+        body: isVi
+          ? `Lời mời tham gia ${projectLabel}${timestamp ? ` đã hết hạn vào ${timestamp}` : " đã hết hạn"}. Hãy liên hệ chủ dự án để gửi lại lời mời mới.`
+          : `The invitation to ${projectLabel}${timestamp ? ` expired on ${timestamp}` : " has expired"}. Contact the project owner to resend an invitation.`,
+      },
+      CANCELLED: {
+        title: isVi ? "Lời mời này đã bị thu hồi" : "This invitation was cancelled",
+        body: isVi
+          ? `Chủ dự án đã thu hồi lời mời tham gia ${projectLabel}${timestamp ? ` vào ${timestamp}` : ""}.`
+          : `The project owner cancelled the invitation to ${projectLabel}${timestamp ? ` on ${timestamp}` : ""}.`,
+      },
+      MEMBER_REMOVED: {
+        title: isVi ? "Bạn không còn là thành viên của dự án này" : "You are no longer an active member of this project",
+        body: isVi
+          ? `Bạn từng chấp nhận lời mời vào ${projectLabel} nhưng hiện đã rời khỏi hoặc bị gỡ khỏi dự án. Toàn bộ lịch sử đóng góp của bạn vẫn được bảo lưu.`
+          : `You previously joined ${projectLabel}, but you are no longer an active member. Your contribution history remains preserved.`,
+        actionHref: "/academics/contributions",
+        actionLabel: isVi ? "Xem lịch sử đóng góp" : "View contribution history",
+      },
+      PROJECT_DELETED: {
+        title: isVi ? "Dự án này không còn khả dụng" : "This project is no longer available",
+        body: isVi
+          ? `Dự án ${projectLabel} đã bị chuyển vào Thùng rác hoặc đã bị xóa.`
+          : `${projectLabel} has been moved to Trash or deleted.`,
+      },
+      NOT_FOUND: {
+        title: isVi ? "Không tìm thấy lời mời này" : "This invitation could not be found",
+        body: isVi
+          ? "Lời mời có thể đã bị xóa, hết hạn lâu hoặc thuộc một tài khoản email khác."
+          : "This invitation may no longer exist or belongs to a different account.",
+      },
+    };
+    if (status.status === "PENDING") return null;
+    const info = metaByStatus[status.status];
+    const Icon = status.status === "ACCEPTED" ? CheckCircle2 : Info;
+    return (
+      <div role="status" className="rounded-lg border border-border bg-card p-4 sm:p-5 space-y-3">
+        <div className="flex items-start gap-3">
+          <Icon className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="text-sm font-semibold text-foreground">{info.title}</p>
+            <p className="text-sm text-muted-foreground leading-relaxed">{info.body}</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 pl-7">
+          {info.actionHref && info.actionLabel ? (
+            <Button size="sm" asChild>
+              <Link to={info.actionHref}>{info.actionLabel}</Link>
+            </Button>
+          ) : null}
+          <Button size="sm" variant="outline" asChild>
+            <Link to="/projects">{isVi ? "Về danh sách dự án" : "Go to your projects"}</Link>
+          </Button>
+        </div>
+      </div>
+    );
+  };
+
   if (trashOnly) return <ProjectTrashView />;
-  if (invitationsOnly) return <div className="projects-page project-page-width project-directory-page" data-no-i18n>
-    <header className="project-directory-heading"><h1 className="text-2xl font-semibold">{t("Project invitations")}</h1>
-      <p className="mt-2 text-sm text-muted-foreground">{t("Opening a notification does not accept an invitation. Review the recipient email and accept to join.")}</p>
-    </header>
-    {invitationsLoading ? <p role="status">{t("Loading...")}</p> : invitationsError ? <div role="alert" className="space-y-3">
-      <p>{t("Could not load project invitations.")}</p><Button variant="outline" disabled={invitationsFetching} onClick={() => void refetchInvitations()}>{t("Try again")}</Button>
-    </div> : invitationSection ?? <p className="rounded-xl border p-5 text-muted-foreground">{t("No pending project invitations for this account.")}</p>}
-  </div>;
+  if (invitationsOnly) {
+    const focusNotice = focusInvitationStatus ? renderFocusInvitationNotice(focusInvitationStatus) : null;
+    const redirectingToAccepted = focusInvitationStatus?.status === "ACCEPTED" && focusInvitationStatus.isActiveMember;
+    return <div className="projects-page project-page-width project-directory-page space-y-4" data-no-i18n>
+      <header className="project-directory-heading"><h1 className="text-2xl font-semibold">{t("Project invitations")}</h1>
+        <p className="mt-2 text-sm text-muted-foreground">{t("Opening a notification does not accept an invitation. Review the recipient email and accept to join.")}</p>
+      </header>
+      {focusInvitationLoading || redirectingToAccepted ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {redirectingToAccepted
+            ? (language === "vi" ? "Đã chấp nhận lời mời — đang mở dự án..." : "Invitation already accepted — opening project...")
+            : t("Loading...")}
+        </p>
+      ) : (
+        <>
+          {focusNotice}
+          {invitationsLoading ? <p role="status">{t("Loading...")}</p> : invitationsError ? <div role="alert" className="space-y-3">
+            <p>{t("Could not load project invitations.")}</p><Button variant="outline" disabled={invitationsFetching} onClick={() => void refetchInvitations()}>{t("Try again")}</Button>
+          </div> : invitationSection ?? (!focusNotice ? <p className="rounded-xl border p-5 text-muted-foreground">{t("No pending project invitations for this account.")}</p> : null)}
+        </>
+      )}
+    </div>;
+  }
 
   const trashLink = (
     <Button variant={compact ? "ghost" : "outline"} asChild className={compact ? "w-full justify-start px-2.5 text-[13px]" : "gap-2"}>

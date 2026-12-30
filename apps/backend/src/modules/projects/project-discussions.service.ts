@@ -42,7 +42,7 @@ async function manuscriptDiscussionReadOnly(context: WorkspaceContext, row: { ta
     archived = Boolean(draft.archivedAt);
     if (write && archived) throw AppError.conflict("Archived manuscripts are read-only");
   }
-  return context.project.status === "ARCHIVED" || archived;
+  return context.project.status === "ARCHIVED" || context.project.status === "COMPLETED" || archived;
 }
 async function requireDiscussion(context: WorkspaceContext, id: string, write = false) {
   const scopes = context.role ? undefined : await mentorThreadScope(context);

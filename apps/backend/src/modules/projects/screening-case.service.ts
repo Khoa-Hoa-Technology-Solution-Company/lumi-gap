@@ -30,7 +30,7 @@ export const screeningCaseService = {
       let row = caseId ? await c.tx.screeningAdjudicationCase.findFirst({ where: { id: caseId, roundId, projectId: c.project.id } }) : await latestCase(c, roundId);
       if (caseId && !row) throw AppError.notFound("Không tìm thấy hồ sơ trong vòng này");
       if (!row) {
-        if (((round.settings as { workflowVersion?: number }).workflowVersion ?? 0) >= 8) throw AppError.notFound("Chưa có hồ sơ phân xử. Reviewer cần mở hồ sơ sau thảo luận");
+        if (((round.settings as { workflowVersion?: number }).workflowVersion ?? 0) >= 8) throw AppError.notFound("Vòng này không có hồ sơ phân xử. Khi có bất đồng, hai người đánh giá thảo luận và xác nhận kết luận của mình.");
         const scopedPacket = c.role ? await adjudicationPacket(c, round) : await sharedAdjudicationPacket(c, round);
         const packet = scopedPacket.sourceUrl === undefined ? { ...scopedPacket, sourceUrl: await adjudicationSourceUrl(c, round) } : scopedPacket;
         return { case: null, packet, version: round.version, status: round.status, canResolve: false, thread: [], finalDecision: null, resolution: null };

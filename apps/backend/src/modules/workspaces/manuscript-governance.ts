@@ -39,7 +39,7 @@ export function buildManuscriptGovernance(
   signals: ManuscriptSignals,
   people: Map<string, { id: string; name: string }>,
 ): EvaluatedGovernance {
-  const projectActive = projectStatus !== "ARCHIVED";
+  const projectActive = projectStatus !== "ARCHIVED" && projectStatus !== "COMPLETED";
   const isDeleted = Boolean(row.deletedAt);
   const isArchived = Boolean(row.archivedAt);
   const orderedIds = [row.createdById, ...[...signals.contributorIds].filter(id => id !== row.createdById)];

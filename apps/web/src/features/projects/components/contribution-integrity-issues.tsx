@@ -1,14 +1,12 @@
 import { Link } from "react-router-dom";
-import { AlertTriangle, CheckCircle2, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, CheckCircle2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import { contributionsApi } from "../api/contributions.api";
-import { projectsApi } from "../api/projects.api";
 import { useWorkspaceResource } from "../hooks/use-workspace";
 import { projectSectionHref, WorkspaceError, WorkspaceLoading } from "./workspace-common";
 
-/** Uses the existing work and case permissions for summaries and destinations. */
+/** Highlights disputed or clarification-needed contribution declarations in a compact flat list. */
 export function ContributionIntegrityIssues({ projectId, hideWhenClear = false }: { projectId: string; hideWhenClear?: boolean }) {
   const { t, language } = useI18n();
   const isVi = language === "vi";
@@ -22,131 +20,105 @@ export function ContributionIntegrityIssues({ projectId, hideWhenClear = false }
       + (typeof clarification.total === "number" ? clarification.total : clarification.items.length);
     return { items, total };
   });
-  const cases = useWorkspaceResource(projectId, "contribution-integrity-cases", () => projectsApi.integrityCases(projectId));
+
   const work = issues.data?.items ?? [];
   const workTotal = issues.data?.total ?? work.length;
-  const openCases = (cases.data ?? []).filter(item =>
-    item.kind !== "DATA_LEAK_INCIDENT" && !["CLOSED", "RESOLVED"].includes(item.status),
-  );
+
   if (hideWhenClear) {
-    if (issues.isLoading || cases.isLoading || issues.isError || cases.isError) return null;
+    if (issues.isLoading || issues.isError || workTotal === 0) return null;
   } else {
-    if (issues.isLoading || cases.isLoading) return <WorkspaceLoading />;
-    if (issues.isError || cases.isError) return <WorkspaceError error={issues.error ?? cases.error} retry={() => { void issues.refetch(); void cases.refetch(); }} />;
+    if (issues.isLoading) return <WorkspaceLoading />;
+    if (issues.isError) return <WorkspaceError error={issues.error} retry={() => { void issues.refetch(); }} />;
   }
 
-  const totalOpen = workTotal + openCases.length;
-  if (hideWhenClear && totalOpen === 0) return null;
+  if (workTotal === 0) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-500/25 bg-emerald-500/[0.04] px-3.5 py-2.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+          <p className="text-[13px] text-foreground/90">{t("contributionFlow.noIssues")}</p>
+        </div>
+        <Link
+          className="text-xs font-medium text-primary hover:underline underline-offset-4 shrink-0"
+          to={projectSectionHref(projectId, "contributions", { contributionTab: "work" })}
+        >
+          {isVi ? "Xem đóng góp →" : "View contributions →"}
+        </Link>
+      </div>
+    );
+  }
 
   return (
-    <section className="rounded-xl border border-border/80 bg-card overflow-hidden">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-muted/20 px-4 py-3 sm:px-5">
-        <div className="flex min-w-0 items-center gap-2.5">
-          {totalOpen > 0 ? (
-            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-          ) : (
-            <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-          )}
-          <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-foreground">{t("Contribution issues to review")}</h3>
-            <p className="text-xs text-muted-foreground">
-              {isVi
-                ? "Các bản khai đang tranh chấp, cần làm rõ hoặc hồ sơ liêm chính đang mở."
-                : "Disputed declarations, clarification requests, and open formal integrity cases."}
-            </p>
-          </div>
+    <section
+      aria-label={isVi ? "Bản khai đóng góp cần xem xét" : "Contributions needing review"}
+      className="rounded-lg border border-amber-500/25 bg-card overflow-hidden"
+    >
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-amber-500/[0.05] px-3.5 py-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+          <h3 className="text-[13px] font-semibold text-foreground">
+            {isVi ? "Cần xem xét" : "Needs review"}
+          </h3>
+          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-amber-500/15 px-1.5 text-[11px] font-semibold tabular-nums text-amber-800 dark:text-amber-300">
+            {workTotal}
+          </span>
+          <span className="hidden truncate text-xs text-muted-foreground sm:inline">
+            · {isVi ? "Bản khai đang tranh chấp hoặc cần làm rõ" : "Disputed or awaiting clarification"}
+          </span>
         </div>
-        <Badge
-          variant="outline"
-          className={
-            totalOpen > 0
-              ? "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300 text-[11px] font-medium"
-              : "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[11px] font-medium"
-          }
-        >
-          {totalOpen > 0
-            ? (isVi ? `${totalOpen} cần xem xét` : `${totalOpen} to review`)
-            : (isVi ? "Không có vấn đề mở" : "All clear")}
-        </Badge>
+        {workTotal > work.length && (
+          <Link
+            className="text-xs font-medium text-primary hover:underline underline-offset-4 shrink-0"
+            to={projectSectionHref(projectId, "contributions", { contributionTab: "declarations" })}
+          >
+            {isVi ? `Xem tất cả (${workTotal}) →` : `View all (${workTotal}) →`}
+          </Link>
+        )}
       </header>
 
-      <div className="p-4 sm:p-5 space-y-4">
-        {totalOpen === 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-500/25 bg-emerald-500/[0.05] px-4 py-3">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-              <p className="text-xs sm:text-sm text-foreground/90">{t("contributionFlow.noIssues")}</p>
-            </div>
-            <Link
-              className="text-xs font-medium text-primary hover:underline underline-offset-2 shrink-0"
-              to={projectSectionHref(projectId, "contributions", { contributionTab: "work" })}
-            >
-              {isVi ? "Xem danh sách Đóng góp →" : "View Contributions →"}
-            </Link>
-          </div>
-        )}
-
-        {work.length > 0 && (
-          <ul className="divide-y divide-border/70 rounded-lg border border-border/70 bg-background">
-            {work.map(item => (
-              <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3">
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <strong className="break-words text-sm font-medium text-foreground">{item.title}</strong>
-                    <Badge
-                      variant="outline"
-                      className={
-                        item.status === "DISPUTED"
-                          ? "border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-[11px]"
-                          : "border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300 text-[11px]"
-                      }
-                    >
-                      {t(item.status === "DISPUTED" ? "recognition.state.DISPUTED" : "recognition.state.NEEDS_CLARIFICATION")}
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-muted-foreground">{item.participants.map(person => person.name).join(", ")}</p>
+      <ul className="divide-y divide-border/60">
+        {work.map(item => {
+          const isDisputed = item.status === "DISPUTED";
+          const participants = item.participants.map(person => person.name).join(", ");
+          const href = projectSectionHref(projectId, "contributions", {
+            contributionTab: hideWhenClear ? "work" : "integrity",
+            contributionId: item.id,
+          });
+          return (
+            <li key={item.id}>
+              <Link
+                to={href}
+                className="group flex items-center justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-muted/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              >
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <p className="truncate text-[13.5px] font-medium text-foreground group-hover:text-primary transition-colors">
+                    {item.title}
+                  </p>
+                  {participants ? (
+                    <p className="truncate text-xs text-muted-foreground">{participants}</p>
+                  ) : null}
                 </div>
-                <Button asChild size="sm" variant="outline" className="h-8 text-xs shrink-0">
-                  <Link to={projectSectionHref(projectId, "contributions", { contributionTab: hideWhenClear ? "work" : "integrity", contributionId: item.id })}>
-                    {t("View contribution evidence")}
-                  </Link>
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {workTotal > work.length && (
-          <div className="flex justify-end">
-            <Link
-              className="text-xs font-medium text-primary hover:underline underline-offset-2"
-              to={projectSectionHref(projectId, "contributions", { contributionTab: "declarations" })}
-            >
-              {isVi ? `Xem toàn bộ ${workTotal} bản khai cần rà soát →` : `View all ${workTotal} declarations to review →`}
-            </Link>
-          </div>
-        )}
-
-        {openCases.length > 0 && (
-          <section className="space-y-2">
-            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("contributionFlow.formalCases")}</h4>
-            <ul className="divide-y divide-border/70 rounded-lg border border-border/70 bg-background">
-              {openCases.map(item => (
-                <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3">
-                  <div className="min-w-0 space-y-0.5">
-                    <strong className="break-words text-sm font-medium text-foreground">{item.title}</strong>
-                    <p className="text-xs text-muted-foreground">{t(item.status)}{item.respondent ? " · " + item.respondent.name : ""}</p>
-                  </div>
-                  <Button asChild size="sm" variant="outline" className="h-8 text-xs shrink-0">
-                    <Link to={projectSectionHref(projectId, "members", { team: "settings", section: "audit" }) + "#integrity-case-" + encodeURIComponent(item.id)}>
-                      {t("contributionFlow.openCase")}
-                    </Link>
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-      </div>
+                <div className="flex shrink-0 items-center gap-2.5">
+                  <Badge
+                    variant="outline"
+                    className={
+                      isDisputed
+                        ? "border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-[11px] font-medium"
+                        : "border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300 text-[11px] font-medium"
+                    }
+                  >
+                    {t(isDisputed ? "recognition.state.DISPUTED" : "recognition.state.NEEDS_CLARIFICATION")}
+                  </Badge>
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground group-hover:text-foreground transition-colors">
+                    <span className="hidden sm:inline">{isVi ? "Xem xét" : "Review"}</span>
+                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                </div>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

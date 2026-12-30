@@ -101,7 +101,8 @@ describe("getNotificationDestination", () => {
   });
 
   it("sends project invitees to the explicit inbox instead of opening a recent project", () => {
-    expect(getNotificationDestination({ type: "project_invitation", targetKind: "project", targetId: "project-1" }, false)).toBe("/projects?view=invitations");
+    expect(getNotificationDestination({ type: "project_invitation", targetKind: "project", targetId: "project-1" }, false)).toBe("/projects?view=invitations&projectId=project-1");
+    expect(getNotificationDestination({ type: "project_invitation", targetKind: null, targetId: null }, false)).toBe("/projects?view=invitations");
     expect(getNotificationDestination({ type: "project_invitation_email_verification", targetKind: null, targetId: null }, false)).toBe("/verify-email?returnTo=%2Fprojects%3Fview%3Dinvitations");
   });
 

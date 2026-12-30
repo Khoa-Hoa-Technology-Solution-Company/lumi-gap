@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { isAxiosError } from "axios";
+import { RevisionResponseText } from "./revision-response-text";
 import {
   AlertCircle,
   BookOpen,
@@ -615,7 +616,7 @@ export function PreviousFeedbackPanel({
                                     : t("reviewWorkspace.compare.previousFeedback.authorResponse")}
                                 </p>
                                 <p className="whitespace-pre-wrap break-words text-xs leading-5 text-foreground/90">
-                                  {resp.responseText}
+                                  <RevisionResponseText text={resp.responseText} />
                                 </p>
                               </div>
                             ))}

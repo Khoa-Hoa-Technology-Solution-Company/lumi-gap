@@ -17,7 +17,7 @@ import type { ScreeningChoice } from "@trend/shared-types";
 
 vi.mock("../../../infrastructure/queue.js", () => {
   const queue = () => ({ add: vi.fn().mockResolvedValue({}), getJob: vi.fn().mockResolvedValue(null) });
-  return { QUEUE_NAMES: {}, notificationQueue: queue(), aiJobsQueue: queue(), apiSyncQueue: queue(), openAlexIngestQueue: queue(), corpusValidationQueue: queue(), embeddingQueue: queue(), paperAnalysisQueue: queue(), reportQueue: queue(), gapsQueue: queue(), taggingQueue: queue(), topicBackfillQueue: queue(), manuscriptCompileQueue: queue(), communitySummaryQueue: queue(), hasLiveJob: vi.fn().mockResolvedValue(false) };
+  return { QUEUE_NAMES: {}, EMBEDDING_BACKLOG_JOB: {}, PAPER_ANALYSIS_BACKLOG_JOB: {}, TREND_FORECAST_JOB: "run", TREND_FORECAST_SCHEDULER_ID: "trend-forecast-weekly", notificationQueue: queue(), aiJobsQueue: queue(), apiSyncQueue: queue(), openAlexIngestQueue: queue(), corpusValidationQueue: queue(), embeddingQueue: queue(), paperAnalysisQueue: queue(), reportQueue: queue(), gapsQueue: queue(), taggingQueue: queue(), topicBackfillQueue: queue(), manuscriptCompileQueue: queue(), communitySummaryQueue: queue(), communityPostsQueue: queue(), trendForecastQueue: queue(), hasLiveJob: vi.fn().mockResolvedValue(false) };
 });
 const enabled = process.env.SCREENING_INTEGRATION === "1";
 if (enabled && !new URL(process.env.DATABASE_URL!).pathname.endsWith("_test")) throw new Error("Isolated test DB required");

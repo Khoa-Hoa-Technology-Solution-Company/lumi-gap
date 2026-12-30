@@ -87,8 +87,7 @@ test("contribution calendar labels, filters and artifact links remain usable", a
   await expect(page.locator(".contribution-timeline li")).toHaveCount(1);
   expect(state.queries.at(-1)?.get("category")).toBe("TASK");
   await page.getByRole("button", { name: "Ghi nhận công lao", exact: true }).click();
-  await page.getByRole("link", { name: "Lịch sử phân bổ trước đây" }).click();
-  await expect(page).toHaveURL(/contributionTab=allocation/);
+  await expect(page.getByRole("link",{name:/Xác nhận tác giả bản thảo/})).toHaveAttribute("href",/tab=manuscripts/);
   await expect(page.getByRole("button", { name: "Tạo kỳ phân bổ" })).toHaveCount(0);
   expect(state.errors).toEqual([]);
 });

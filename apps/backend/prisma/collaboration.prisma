@@ -276,9 +276,11 @@ model ProjectChatMessage {
   legacyMongoId       String?   @unique @map("legacy_mongo_id") @db.VarChar(24)
   projectId           String    @map("project_id") @db.Uuid
   userId              String    @map("user_id") @db.Uuid
+  paperId             String?   @map("paper_id") @db.Uuid
   scope               String    @default("private") @db.VarChar(16)
   role                String    @db.VarChar(16)
   content             String
+  selectedPassage     Json?     @map("selected_passage")
   clientKey           String?   @map("client_key") @db.Uuid
   retrievalMeta       Json?     @map("retrieval_meta")
   creditTransactionId String?   @map("credit_transaction_id") @db.Uuid
@@ -290,6 +292,7 @@ model ProjectChatMessage {
 
   @@unique([projectId, userId, scope, role, clientKey])
   @@index([projectId, userId, createdAt])
+  @@index([projectId, userId, paperId, createdAt])
   @@index([projectId, scope, createdAt])
   @@map("project_chat_messages")
 }

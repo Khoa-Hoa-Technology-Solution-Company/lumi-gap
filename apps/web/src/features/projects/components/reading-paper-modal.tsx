@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/i18n";
 import { useSearchParams } from "react-router-dom";
 import { useResearchResource } from "../hooks/use-project-research";
 import { screeningApi } from "../api/screening.api";
@@ -22,7 +23,7 @@ import { ScreeningError } from "./screening-common";
 import { canLeaveWorkspace, WorkspaceLoading } from "./workspace-common";
 import { PaperNotesDialog } from "./paper-notes-dialog";
 import { ProjectPdfUploadButton } from "./project-pdf-upload-button";
-import { buildEvidenceParams, buildPaperEvidenceIntent } from "../utils/literature-navigation";
+import { buildEvidenceParams, buildPaperEvidenceIntent, isSelectedForPaperAnalysis, paperEvidenceAccess } from "../utils/literature-navigation";
 import { safeDoiUrl, safeHttpUrl } from "../utils/safe-url";
 import { cn } from "@/utils/cn";
 
@@ -35,6 +36,7 @@ export function ReadingPaperModal({
   fromView,
   paperIds,
   onSelectPaper,
+  onOpenAnalysis,
 }: {
   projectId: string;
   paperId: string | null;
@@ -44,7 +46,9 @@ export function ReadingPaperModal({
   fromView?: string;
   paperIds?: string[];
   onSelectPaper?: (paperId: string) => void;
+  onOpenAnalysis?: (paperId: string) => void;
 }) {
+  const { t } = useI18n();
   const [params, setParams] = useSearchParams();
   const [showNotes, setShowNotes] = useState(false);
   const [mobilePane, setMobilePane] = useState<"reading" | "assessment">("reading");
@@ -161,12 +165,10 @@ export function ReadingPaperModal({
   const settings = data?.settings;
   const people = data?.people ?? [];
 
-  const canOpenEvidence =
-    (focused?.evidenceSummary?.eligible ?? (focused?.round?.finalDecision?.decision === "INCLUDED" && focused?.round?.extractionReady !== false))
-    || (focused?.evidenceSummary?.extractionCount ?? 0) > 0;
+  const evidenceAccess = focused && paperEvidenceAccess(focused, readOnly);
   const evStatus = focused?.evidenceSummary?.status;
   const evidenceButtonLabel =
-    readOnly || evStatus === "COMPLETED"
+    !evidenceAccess?.canExtract || evStatus === "COMPLETED"
       ? "Xem minh chứng"
       : evStatus === "IN_PROGRESS" || evStatus === "AI_SUGGESTED"
         ? "Tiếp tục phân tích"
@@ -464,7 +466,12 @@ export function ReadingPaperModal({
                       <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />
                     )}
                   </Button>
-                  {canOpenEvidence && (
+                  {onOpenAnalysis && isSelectedForPaperAnalysis(focused) && (
+                    <Button type="button" size="sm" variant="outline" onClick={() => onOpenAnalysis(focused.paperId)}>
+                      {t("projectLiterature.openDeepAnalysis")}
+                    </Button>
+                  )}
+                  {evidenceAccess?.canView && (
                     <Button
                       type="button"
                       size="sm"
@@ -473,7 +480,7 @@ export function ReadingPaperModal({
                       onClick={() => {
                         const next = buildEvidenceParams(
                           params,
-                          buildPaperEvidenceIntent(focused.paperId, evStatus, readOnly, fromView ?? params.get("view") ?? "my-work"),
+                          buildPaperEvidenceIntent(focused.paperId, evStatus, !evidenceAccess.canExtract, fromView ?? params.get("view") ?? "my-work"),
                         );
                         void canLeaveWorkspace().then(ok => { if (ok) setParams(next); });
                       }}

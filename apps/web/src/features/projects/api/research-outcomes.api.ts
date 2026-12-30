@@ -85,9 +85,14 @@ export const researchOutcomesApi = {
       params: { version }, responseType: "blob",
     })).data;
   },
-  async updateOutput(id: string, outputId: string, payload: Pick<ResearchOutputItem, "title" | "description" | "accessLevel" | "provenance" | "license">
-    & Partial<Pick<ResearchOutputItem, "contributorIds" | "linkedRefs">> & { expectedUpdatedAt: string }) {
+  async updateOutput(id: string, outputId: string, payload: Partial<Pick<ResearchOutputItem, "title" | "description" | "accessLevel" | "provenance" | "license" | "contributorIds" | "linkedRefs" | "archived">> & { expectedUpdatedAt: string }) {
     return (await api.patch<{ data: ResearchOutputItem }>(`${root(id)}/research-outputs/${encodeURIComponent(outputId)}`, payload)).data.data;
+  },
+  async deleteOutput(id: string, outputId: string, expectedUpdatedAt: string) {
+    return (await api.patch<{ data: ResearchOutputItem }>(`${root(id)}/research-outputs/${encodeURIComponent(outputId)}`, {
+      archived: true,
+      expectedUpdatedAt,
+    })).data.data;
   },
   getPublicationTarget: (id: string) => get<Conference | null>(`${root(id)}/publication-target`),
   async setPublicationTarget(id: string, conferenceId: string | null) {
@@ -98,14 +103,17 @@ export const researchOutcomesApi = {
   async updateAttempt(id: string, attemptId: string, payload: AttemptUpdate) {
     return (await api.patch<{ data: PublicationAttemptItem }>(`${root(id)}/publication-attempts/${encodeURIComponent(attemptId)}`, payload)).data.data;
   },
+  async deleteAttempt(id: string, attemptId: string) {
+    return (await api.delete<{ data: { id: string; deleted: boolean } }>(`${root(id)}/publication-attempts/${encodeURIComponent(attemptId)}`)).data.data;
+  },
   lookupDoi: (id: string, doi: string) => post<{
     doi: string; title: string | null; venue: string | null; url: string; publishedAt: string | null; authors: string[];
     metadataSource: "CROSSREF"; verificationState: "EXTERNAL_METADATA";
   }>(`${root(id)}/publication-outcomes/lookup-doi`, { doi }),
   getCompletionReadiness: (id: string) => get<ResearchCompletionReadiness>(`${root(id)}/completion-readiness`),
   completeProject: (id: string, payload: {
-    outcome: ResearchCompletionOutcome; summary: string; limitations?: string; expectedVersion?: number; clientKey: string;
+    outcome?: ResearchCompletionOutcome; summary?: string; limitations?: string; expectedVersion?: number; clientKey: string;
   }) => post<ResearchCompletionRecordView>(`${root(id)}/complete`, payload),
-  reopenProject: (id: string, reason: string) =>
+  reopenProject: (id: string, reason = "") =>
     post<{ projectId: string; status: "ACTIVE"; reopenedAt: string; reason: string }>(`${root(id)}/reopen`, { reason }),
 };

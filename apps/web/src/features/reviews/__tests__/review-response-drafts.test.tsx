@@ -60,6 +60,13 @@ it("requires an author response according to the explicit obligation even when t
   const send = [...host.querySelectorAll("button")].find(button => button.textContent === "Gửi bản chỉnh sửa")!;
   await act(async () => send.click());
   expect(mocks.resubmit).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(required);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(required, " OK ");
+    required.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => send.click());
+  expect(mocks.resubmit).not.toHaveBeenCalled();
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(required, "The legend now describes the comparison groups.");
     required.dispatchEvent(new Event("input", { bubbles: true }));

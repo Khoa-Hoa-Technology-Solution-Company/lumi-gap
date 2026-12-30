@@ -31,6 +31,9 @@ import { Badge } from "@/components/ui/badge";
 import { papersApi } from "@/features/papers/api/papers.api";
 import {
   ManuscriptPdfInput,
+  paperToolLayout,
+  paperToolSidebar,
+  usePaperReportRef,
   PdfPagePreviewDialog,
   type PdfPreviewTarget,
 } from "./paper-tool-shared";
@@ -277,6 +280,7 @@ export function FormatCheckerPage() {
   const [expandedRowKey, setExpandedRowKey] = useState<string | null>(null);
   const [showMarkdown, setShowMarkdown] = useState(false);
   const [pdfPreviewTarget, setPdfPreviewTarget] = useState<PdfPreviewTarget | null>(null);
+  const reportRef = usePaperReportRef(currentResult?.id);
 
   const { data: presetsData } = useQuery({
     queryKey: ["format-presets"],
@@ -348,9 +352,9 @@ export function FormatCheckerPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className={paperToolLayout}>
         {/* Left Column: Input, Preset Scope & History */}
-        <div className="lg:col-span-4 space-y-5">
+        <div className={paperToolSidebar}>
           <Card className="border-border shadow-none">
             <CardHeader className="pb-3">
               <CardTitle className="text-[15px] font-semibold">1. Chọn bản thảo PDF</CardTitle>
@@ -361,6 +365,7 @@ export function FormatCheckerPage() {
             <CardContent className="space-y-4">
               <ManuscriptPdfInput
                 inputId="pdf-format-upload"
+                uploadHint="Tối đa 50 MB · Từ 1 đến 200 trang"
                 file={file}
                 sourceLabel={fileSourceLabel}
                 disabled={busy}
@@ -499,7 +504,7 @@ export function FormatCheckerPage() {
               {loadingHistory ? (
                 <p className="text-xs text-muted-foreground">Đang tải lịch sử…</p>
               ) : history && history.length > 0 ? (
-                <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+                <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1 lg:max-h-none lg:overflow-visible lg:pr-0">
                   {history.map((item) => {
                     const isSelected = currentResult?.id === item.id;
                     const badgeLabel =
@@ -552,7 +557,7 @@ export function FormatCheckerPage() {
         </div>
 
         {/* Right Column: Structured 3-state Format Check Report */}
-        <div className="lg:col-span-8">
+        <div ref={reportRef} className="min-w-0 [overflow-wrap:anywhere]">
           {currentResult ? (
             (() => {
               const meta = getOutcomeMeta(currentResult.outcome);

@@ -3,12 +3,14 @@ import { mailboxPolicyForUser } from "../identity/email-ownership.service.js";
 import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
 import { readResearchClassification, resolveResearchClassification } from "../taxonomy/research-classification.service.js";
 import { initializePaperScreening } from "./screening-bootstrap.js";
+import { autoUpgradeSoloScreeningOnMemberJoin } from "./screening-context.js";
 import { projectPaperWithDoi } from "./project-paper-identity.js";
 import { revokeProjectScreeningAssignments } from "./project-screening.service.js";
 import type {
   AddProjectMemberRequest,
   CreateProjectRequest,
   InviteProjectMemberRequest,
+  ProjectInvitationContext,
   ProjectInvitationPreview,
   ProjectRole,
   ProjectSoftDeleteResponse,
@@ -544,7 +546,7 @@ export class ProjectService {
         (data.aiDataPolicy !== undefined && next.aiDataPolicy !== project.aiDataPolicy) ||
         (data.externalLookupPolicy !== undefined && next.externalLookupPolicy !== project.externalLookupPolicy)
       ) {
-        await researchLedgerService.record({ tx, projectId: next.id, actorId: actor.id, eventType: "PROJECT_SECURITY_POLICY_CHANGED", resourceKind: "PROJECT", resourceId: next.id, artifactVersion: next.version, visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { exportPolicy: next.exportPolicy, manuscriptCreationPolicy: next.manuscriptCreationPolicy, previousManuscriptCreationPolicy: project.manuscriptCreationPolicy, aiDataPolicy: next.aiDataPolicy, externalLookupPolicy: next.externalLookupPolicy, previousExportPolicy: project.exportPolicy, previousAiDataPolicy: project.aiDataPolicy, previousExternalLookupPolicy: project.externalLookupPolicy } });
+        await researchLedgerService.record({ tx, projectId: next.id, actorId: actor.id, eventType: "PROJECT_SECURITY_POLICY_CHANGED", resourceKind: "PROJECT", resourceId: next.id, artifactVersion: next.version, visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { exportPolicy: next.exportPolicy, manuscriptCreationPolicy: next.manuscriptCreationPolicy, aiDataPolicy: next.aiDataPolicy, externalLookupPolicy: next.externalLookupPolicy, previousExportPolicy: project.exportPolicy, previousManuscriptCreationPolicy: project.manuscriptCreationPolicy, previousAiDataPolicy: project.aiDataPolicy, previousExternalLookupPolicy: project.externalLookupPolicy } });
       }
       return next;
     });
@@ -924,6 +926,7 @@ export class ProjectService {
     const result = await db.$transaction(async tx => {
       await lockProjectAccounts(tx, [actor.id, ...(invited ? [invited.id] : [])], row.id);
       const { project } = await authorizeProjectTransaction(tx, row.id, actor.id, "MANAGE_MEMBERS");
+      if (project.status === "COMPLETED") throw AppError.conflict("Completed projects cannot invite new members. Reopen the project first.");
       const recipient = invited ? await tx.user.findUnique({ where: { id: invited.id } }) : null;
       if (invited && (!recipient?.isActive || recipient.accountStatus !== "ACTIVE")) throw AppError.conflict("The selected account is unavailable");
       // Deliver to the current mailbox, but bind the invitation/in-app notification only
@@ -963,7 +966,8 @@ export class ProjectService {
       : await db.user.findFirst({ where: { email: { equals: original.email, mode: "insensitive" } } });
     const result = await db.$transaction(async tx => {
       await lockProjectAccounts(tx, [actor.id, ...(candidate ? [candidate.id] : [])], row.id);
-      await authorizeProjectTransaction(tx, row.id, actor.id, "MANAGE_MEMBERS");
+      const { project } = await authorizeProjectTransaction(tx, row.id, actor.id, "MANAGE_MEMBERS");
+      if (project.status === "COMPLETED") throw AppError.conflict("Completed projects cannot invite new members. Reopen the project first.");
       const invite = await tx.projectInvitation.findUnique({ where: { id: invitationId } });
       if (!invite || invite.projectId !== row.id) throw AppError.notFound("Invitation not found");
       if (invite.email !== original.email || invite.invitedUserId !== original.invitedUserId) throw AppError.conflict("This invitation changed. Reload before resending");
@@ -1027,12 +1031,147 @@ export class ProjectService {
     const hasNext = invitations.length > pageSize;
     if (hasNext) invitations.pop();
     const [projects, inviters] = await Promise.all([
-      getPrisma().project.findMany({ where: { id: { in: invitations.map(i => i.projectId) }, status: { not: "ARCHIVED" }, deletedAt: null }, select: { id: true, legacyMongoId: true, title: true } }),
+      getPrisma().project.findMany({ where: { id: { in: invitations.map(i => i.projectId) }, status: { notIn: ["ARCHIVED", "COMPLETED"] }, deletedAt: null }, select: { id: true, legacyMongoId: true, title: true } }),
       getPrisma().user.findMany({ where: { id: { in: invitations.map(i => i.invitedById) } }, select: { id: true, fullName: true } }),
     ]);
     const byId = new Map(projects.map(p => [p.id, p])), inviterMap = new Map(inviters.map(u => [u.id, u]));
     const items = invitations.flatMap(i => { const p = byId.get(i.projectId); return p ? [{ id: i.id, projectId: publicDatabaseId(p), projectTitle: p.title, invitedEmail: i.email, inviterName: inviterMap.get(i.invitedById)?.fullName || undefined, role: "MEMBER" as const, status: "PENDING" as const, message: i.message ?? undefined, expiresAt: i.expiresAt.toISOString(), createdAt: i.createdAt.toISOString() }] : []; });
     return { items, meta: { page, pageSize, hasNext } };
+  }
+
+  async getMyInvitationStatusForProject(projectIdInput: string, userIdInput: string): Promise<ProjectInvitationContext> {
+    const actor = await resolveUser(userIdInput);
+    await assertResearchWorkflowAccess(actor.id);
+    const parsed = parseDatabaseId(projectIdInput);
+    if (!parsed) {
+      return { projectId: projectIdInput, status: "NOT_FOUND", isActiveMember: false };
+    }
+    const db = getPrisma();
+    const project = await db.project.findFirst({
+      where: parsed.kind === "uuid" ? { id: parsed.value } : { legacyMongoId: parsed.value },
+      select: { id: true, legacyMongoId: true, title: true, ownerId: true, deletedAt: true, status: true },
+    });
+    if (!project) {
+      return { projectId: projectIdInput, status: "NOT_FOUND", isActiveMember: false };
+    }
+    const publicId = publicDatabaseId(project);
+    const verifiedEmails = await verifiedEmailsForUser(actor.id);
+    const [member, candidateInvites] = await Promise.all([
+      db.projectMember.findUnique({ where: { projectId_userId: { projectId: project.id, userId: actor.id } } }),
+      db.projectInvitation.findMany({
+        where: {
+          projectId: project.id,
+          OR: [
+            { invitedUserId: actor.id },
+            ...(verifiedEmails.length ? [{ email: { in: verifiedEmails } }] : []),
+          ],
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: 10,
+      }),
+    ]);
+    const latestInvite = candidateInvites.find(invite =>
+      invitationBelongsToUser(invite, { id: actor.id, verifiedEmails }),
+    );
+    const isOwner = project.ownerId === actor.id;
+    // Never disclose project title or existence to users who were never invited and are not members.
+    if (!isOwner && !member && !latestInvite) {
+      return { projectId: publicId, status: "NOT_FOUND", isActiveMember: false };
+    }
+    const inviter = latestInvite
+      ? await db.user.findUnique({ where: { id: latestInvite.invitedById }, select: { fullName: true } })
+      : null;
+    const inviterName = inviter?.fullName || undefined;
+    if (project.deletedAt) {
+      return {
+        projectId: publicId,
+        projectTitle: project.title,
+        status: "PROJECT_DELETED",
+        isActiveMember: false,
+        inviterName,
+      };
+    }
+    const isActiveMember = isOwner || member?.status === ACTIVE;
+    if (isActiveMember) {
+      return {
+        projectId: publicId,
+        projectTitle: project.title,
+        status: "ACCEPTED",
+        isActiveMember: true,
+        respondedAt: latestInvite?.respondedAt?.toISOString() ?? member?.joinedAt?.toISOString(),
+        inviterName,
+      };
+    }
+    const now = new Date();
+    if (latestInvite) {
+      if (latestInvite.status === "PENDING") {
+        if (latestInvite.expiresAt <= now) {
+          return {
+            projectId: publicId,
+            projectTitle: project.title,
+            status: "EXPIRED",
+            isActiveMember: false,
+            expiresAt: latestInvite.expiresAt.toISOString(),
+            inviterName,
+          };
+        }
+        return {
+          projectId: publicId,
+          projectTitle: project.title,
+          status: "PENDING",
+          isActiveMember: false,
+          expiresAt: latestInvite.expiresAt.toISOString(),
+          inviterName,
+        };
+      }
+      if (latestInvite.status === "ACCEPTED") {
+        return {
+          projectId: publicId,
+          projectTitle: project.title,
+          status: "MEMBER_REMOVED",
+          isActiveMember: false,
+          respondedAt: latestInvite.respondedAt?.toISOString(),
+          inviterName,
+        };
+      }
+      if (latestInvite.status === "DECLINED") {
+        return {
+          projectId: publicId,
+          projectTitle: project.title,
+          status: "DECLINED",
+          isActiveMember: false,
+          respondedAt: latestInvite.respondedAt?.toISOString(),
+          inviterName,
+        };
+      }
+      if (latestInvite.status === "CANCELLED") {
+        return {
+          projectId: publicId,
+          projectTitle: project.title,
+          status: "CANCELLED",
+          isActiveMember: false,
+          respondedAt: latestInvite.respondedAt?.toISOString(),
+          inviterName,
+        };
+      }
+      return {
+        projectId: publicId,
+        projectTitle: project.title,
+        status: "EXPIRED",
+        isActiveMember: false,
+        expiresAt: latestInvite.expiresAt.toISOString(),
+        inviterName,
+      };
+    }
+    if (member) {
+      return {
+        projectId: publicId,
+        projectTitle: project.title,
+        status: "MEMBER_REMOVED",
+        isActiveMember: false,
+      };
+    }
+    return { projectId: publicId, status: "NOT_FOUND", isActiveMember: false };
   }
 
   async getInvitationByToken(token: string, viewerId?: string) {
@@ -1063,7 +1202,9 @@ export class ProjectService {
         await tx.projectInvitation.update({ where: { id: invite.id }, data: { status: "EXPIRED", respondedAt: now } });
         return { expired: true as const };
       }
-      if (project.status === "ARCHIVED" && decision === "ACCEPTED") throw AppError.conflict("Archived projects cannot accept new members");
+      if (["ARCHIVED", "COMPLETED"].includes(project.status) && decision === "ACCEPTED") {
+        throw AppError.conflict(project.status === "COMPLETED" ? "Completed projects cannot accept new members" : "Archived projects cannot accept new members");
+      }
       if (decision === "ACCEPTED" && !alreadyMember) {
         const activeMentor = await tx.mentorRelationship.findFirst({ where: { projectId: row.id, mentorUserId: actor.id, status: "ACTIVE" } });
         if (activeMentor) throw AppError.conflict("Active mentors cannot simultaneously join as project members");
@@ -1077,6 +1218,7 @@ export class ProjectService {
       await tx.projectActivity.create({ data: { projectId: row.id, actorId: actor.id, type: decision === "ACCEPTED" ? "MEMBER_JOINED" : "INVITATION_DECLINED", entityKind: "INVITATION", entityId: invite.id, metadata: {} } });
       if (decision === "ACCEPTED" && !alreadyMember) {
         await researchLedgerService.record({ tx, projectId: row.id, actorId: actor.id, eventType: "MEMBER_JOINED", resourceKind: "PROJECT_MEMBER", resourceId: actor.id, visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { invitationId: invite.id } });
+        await autoUpgradeSoloScreeningOnMemberJoin(tx, row.id, actor.id);
       }
       return { status: decision, alreadyMember, projectId: publicDatabaseId(project) };
     });
@@ -1238,7 +1380,7 @@ export class ProjectService {
     const [row, actor, target] = await Promise.all([resolveProject(projectId), resolveUser(userId), resolveUser(targetUserId)]);
     const updated = await getPrisma().$transaction(async tx => {
       await lockProjectAccounts(tx, [actor.id, target.id], row.id);
-      await authorizeProjectTransaction(tx, row.id, actor.id, "MANAGE_MEMBERS");
+      const { project } = await authorizeProjectTransaction(tx, row.id, actor.id, "MANAGE_MEMBERS");
       await assertActiveProjectAccount(tx, target.id);
       if (actor.id === target.id) throw AppError.conflict("This account already owns the project");
       const targetMember = await tx.projectMember.findUnique({ where: { projectId_userId: { projectId: row.id, userId: target.id } } });

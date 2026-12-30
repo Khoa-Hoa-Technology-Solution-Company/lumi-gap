@@ -279,7 +279,7 @@ export async function writePublicProjectSettings(tx: Db, projectId: string, acto
     const item = resources.outputs.get(selection.id);
     if (!item || item.archived ||
       item.currentVersion.versionId !== selection.versionId ||
-      (selection.exposure === "LINK" && !versionPublicLink(item.currentVersion))) {
+      (selection.exposure === "LINK" && (item.accessLevel === "RESTRICTED_METADATA_ONLY" || !versionPublicLink(item.currentVersion)))) {
       throw AppError.badRequest("Choose an eligible current output version from this project");
     }
   }
@@ -496,7 +496,7 @@ export async function batchPublicProjectResearch(
         const version = item?.currentVersion;
         if (!item || !version || item.archived || version.versionId !== selection.versionId ||
           outputMetadata[item.id]?.title !== item.title) return [];
-        const href = selection.exposure === "LINK" ? versionPublicLink(version) : undefined;
+        const href = selection.exposure === "LINK" && item.accessLevel !== "RESTRICTED_METADATA_ONLY" ? versionPublicLink(version) : undefined;
         return [{
           id: item.id, versionId: version.versionId, kind: item.kind, title: item.title, provenance: item.provenance,
           description: selection.description || undefined, versionLabel: version.versionLabel, exposure: href ? "LINK" : "METADATA",

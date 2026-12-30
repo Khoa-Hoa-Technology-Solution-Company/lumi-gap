@@ -70,6 +70,32 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+it("marks only the selected compilation for identical manuscript names and versions", async () => {
+  const sources = ["A", "B"].map((id) => ({
+    projectId: id, projectTitle: `Project ${id}`, manuscriptName: "Study",
+    compilationId: id, sourceVersion: 1, pdfSizeBytes: 15, compiledAt: "2026-12-29T10:00:00Z",
+  }));
+  mocks.listProjectManuscripts.mockResolvedValue(sources);
+  const bytes = new TextEncoder().encode("%PDF-1.4").buffer;
+  mocks.downloadProjectManuscriptPdf.mockResolvedValue({
+    name: "Study.pdf", type: "application/pdf", size: bytes.byteLength,
+    slice: () => ({ arrayBuffer: async () => bytes.slice(0, 5) }), arrayBuffer: async () => bytes,
+  });
+  await act(async () => {
+    root.render(<QueryClientProvider client={client}><FormatCheckerPage /></QueryClientProvider>);
+  });
+  expect(container.textContent).toContain("Từ 1 đến 200 trang");
+  const projectTab = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Bản thảo Dự án"));
+  await act(async () => projectTab!.click());
+  await settle();
+  const options = container.querySelectorAll<HTMLButtonElement>("button[aria-pressed]");
+  expect(options).toHaveLength(2);
+  await act(async () => options.item(1).click());
+  await settle();
+  expect(options.item(0).getAttribute("aria-pressed")).toBe("false");
+  expect(options.item(1).getAttribute("aria-pressed")).toBe("true");
+});
+
 describe("FormatCheckerPage 3-state display and scope disclosure", () => {
   it("shows honest preset scope and renders needs_manual_review cleanly without red false-failure banner", async () => {
     mocks.listFormatChecks.mockResolvedValue([

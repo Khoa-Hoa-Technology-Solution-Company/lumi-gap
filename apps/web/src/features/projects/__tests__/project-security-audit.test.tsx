@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { IProject, ProjectAuditEventsPage, ProjectSecurityOverview, ResearchIntegrityCaseView } from "@trend/shared-types";
+import type { IProject, ProjectAuditEventsPage, ProjectSecurityOverview } from "@trend/shared-types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectSecurityPanel } from "../components/project-security-panel";
 
@@ -12,8 +12,6 @@ const mocks = vi.hoisted(() => ({
   securityOverview: vi.fn(),
   auditEvents: vi.fn(),
   integrityCases: vi.fn(),
-  escalateIntegrityCase: vi.fn(),
-  resolveIntegrityCase: vi.fn(),
 }));
 
 vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "en", t: (key: string, params?: Record<string, unknown>) => {
@@ -28,10 +26,6 @@ vi.mock("../api/projects.api", () => ({
     securityOverview: mocks.securityOverview,
     auditEvents: mocks.auditEvents,
     integrityCases: mocks.integrityCases,
-    createIntegrityCase: vi.fn(),
-    containLeakIncident: vi.fn(),
-    escalateIntegrityCase: mocks.escalateIntegrityCase,
-    resolveIntegrityCase: mocks.resolveIntegrityCase,
   },
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -161,6 +155,8 @@ describe("ProjectSecurityPanel & ProjectAuditHistoryDialog", () => {
     expect(container.textContent).toContain("139 recorded events");
     expect(container.textContent).not.toContain("MANUSCRIPT_PDF_DOWNLOADED");
     expect(container.textContent).not.toContain("b".repeat(64));
+    expect(container.textContent).not.toContain("Report an incident");
+    expect(container.textContent).not.toContain("No active integrity incidents.");
   });
 
   it("saves scoped advanced policy changes for owner and disables controls for members and archived projects", async () => {
@@ -217,63 +213,13 @@ describe("ProjectSecurityPanel & ProjectAuditHistoryDialog", () => {
     expect(dialog.textContent).toContain("b".repeat(64));
   });
 
-  it("supports escalating and resolving an integrity case through dialogs instead of dead buttons or window.prompt", async () => {
-    const sampleCase: ResearchIntegrityCaseView = {
-      id: "case-1",
-      projectId: "proj-1",
-      kind: "DATA_LEAK_INCIDENT",
-      status: "REPORTED",
-      reporter: { id: "member-1", name: "Member" },
-      respondent: null,
-      targetKind: "PROJECT",
-      targetId: null,
-      title: "Suspicious export",
-      description: "Observed unauthorized copy",
-      evidenceRefs: [],
-      preservedSnapshot: null,
-      containmentActions: [],
-      escalatedAt: null,
-      resolvedAt: null,
-      resolvedBy: null,
-      resolutionSummary: null,
-      events: [],
-      viewerCanRespond: true,
-      viewerCanContain: true,
-      viewerCanEscalate: true,
-      viewerCanResolve: true,
-      ownerAdjudicationBlocked: false,
-      createdAt: "2026-11-22T10:00:00Z",
-      updatedAt: "2026-11-22T10:00:00Z",
-    };
-    mocks.integrityCases.mockResolvedValue([sampleCase]);
-    mocks.escalateIntegrityCase.mockResolvedValue({ ...sampleCase, status: "ESCALATED" });
-    mocks.resolveIntegrityCase.mockResolvedValue({ ...sampleCase, status: "RESOLVED" });
-
+  it("omits active integrity cases and incident reporting from the Audit section", async () => {
     await renderPanel();
 
-    const escalateBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("Escalate to institutional review"))!;
-    await act(async () => escalateBtn.click());
-    const escalateInput = document.querySelector<HTMLTextAreaElement>("#escalate-reason-input")!;
-    expect(escalateInput).not.toBeNull();
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(escalateInput, "Requires faculty office review");
-      escalateInput.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    const confirmEscalate = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Confirm escalation")!;
-    await act(async () => confirmEscalate.click());
-    expect(mocks.escalateIntegrityCase).toHaveBeenCalledWith("proj-1", "case-1", "Requires faculty office review");
-
-    const resolveBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("Resolve case"))!;
-    await act(async () => resolveBtn.click());
-    const resolveInput = document.querySelector<HTMLTextAreaElement>("#resolve-summary-input")!;
-    expect(resolveInput).not.toBeNull();
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(resolveInput, "Confirmed false positive after audit review");
-      resolveInput.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    const confirmResolve = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Confirm resolution")!;
-    await act(async () => confirmResolve.click());
-    expect(mocks.resolveIntegrityCase).toHaveBeenCalledWith("proj-1", "case-1", "Confirmed false positive after audit review", "RESOLVED");
+    expect(mocks.integrityCases).not.toHaveBeenCalled();
+    expect(container.textContent).not.toContain("Active integrity cases");
+    expect(container.textContent).not.toContain("Report an incident");
+    expect(container.textContent).not.toContain("Escalate to institutional review");
   });
 
   it("renders open Security & AI section without lifecycle status and distinct audit error/zero states in section mode", async () => {

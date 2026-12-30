@@ -220,7 +220,9 @@ linkedPublicationTopicIds: string[]): LecturerAcademicEvidence {
   const declaredByTerms = exactTaxonomyNodeIds([...row.areas, ...row.specializations], nodes, ["field", "subfield"]);
   const declaredKeywordTopics = exactTaxonomyNodeIds([...row.interests, ...row.keywords], nodes, ["topic"]);
   const explicitAndDeclared = [...explicitNodes.map(node => node.id), ...declaredByTerms];
-  const declaredNodeIds = [...new Set(explicitAndDeclared)];
+  // A visible, unambiguous keyword is also evidence for its parent field.
+  // Never infer a specific subfield from a shared broad field.
+  const declaredNodeIds = [...new Set([...explicitAndDeclared, ...declaredKeywordTopics])];
   return {
     declaredTopicIds: [...new Set([
       ...explicitNodes.filter(node => node.level === "topic").map(node => node.id),
@@ -447,6 +449,21 @@ export const mentorshipDiscoveryService = {
 
     const pendingByMentor = new Map(pending.map(item => [item.mentorUserId, item]));
     const activeMentorIds = new Set(active.map(item => item.mentorUserId));
+    const wantedSupportTypeSet = new Set(
+      (project?.mentorshipSupportTypes ?? []).map(type => type.trim().toUpperCase()).filter(Boolean),
+    );
+    const wantedMethodSet = new Set(
+      wantedMethods.map(normalizeResearchTerm).filter(Boolean),
+    );
+    const wantedSkillSet = new Set(
+      [
+        ...(classification?.skillIds ?? []),
+        ...(sharedClassification?.skillIds ?? []),
+        ...(project?.mentorshipExpertise ?? []),
+      ]
+        .map(normalizeTechnicalSkill)
+        .filter(Boolean),
+    );
     const enrichRow = (r: Row) => {
       const supportMeta = readSupportMeta(r.support);
       const pendingMatch = pendingByMentor.get(r.id);
@@ -483,9 +500,35 @@ export const mentorshipDiscoveryService = {
           ])]
         : [...new Set(overlap([...r.areas, ...r.interests, ...r.specializations, ...r.skills, ...r.methods, ...r.keywords], wanted))];
 
+      const matchedSupportTypeCount = wantedSupportTypeSet.size
+        ? new Set(
+            supportMeta.types
+              .map(type => type.trim().toUpperCase())
+              .filter(type => wantedSupportTypeSet.has(type)),
+          ).size
+        : 0;
+      const candidateMethodSet = new Set(r.methods.map(normalizeResearchTerm).filter(Boolean));
+      const candidateSkillSet = new Set(
+        [
+          ...r.skills,
+          ...(candidateClassification?.skillIds ?? []),
+        ]
+          .map(normalizeTechnicalSkill)
+          .filter(Boolean),
+      );
+      const matchedMethodSkillCount =
+        (wantedMethodSet.size
+          ? [...candidateMethodSet].filter(method => wantedMethodSet.has(method)).length
+          : 0) +
+        (wantedSkillSet.size
+          ? [...candidateSkillSet].filter(skill => wantedSkillSet.has(skill)).length
+          : 0);
+
       return {
         lecturerId: r.id,
         academicRelevance,
+        matchedSupportTypeCount,
+        matchedMethodSkillCount,
         remainingSlots,
         capacityVisible: maxActiveProjects !== null,
         dto: {

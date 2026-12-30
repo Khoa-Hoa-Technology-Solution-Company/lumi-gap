@@ -56,14 +56,14 @@ describe.skipIf(!isolated).sequential("workspace collaboration (disposable Postg
     await db.project.deleteMany({ where: { id: { in: projects } } });
     await db.user.deleteMany({ where: { id: { in: users } } });
   });
-  it("opens a factual overview and empty working plan with independent stage", async () => {
+  it("starts with the project description and activates a planning project when the owner advances to writing", async () => {
     const id = await project(), data = await overview.get(id, member);
     expect(data.project.researchStage).toBe("DISCOVERY"); expect(data.progress).toEqual({ papers: 0, pendingScreening: 0, included: 0, evidence: 0, gaps: 0, questions: 0 });
-    expect(data.attention).toEqual({ overdueTasks: 0, blockedTasks: 0, mentorQuestions: 0, mentorFeedback: 0, reviewResponses: 0 }); expect(data.myTasks).toEqual([]); expect(data.plan.problem).toBe("");
+    expect(data.attention).toEqual({ overdueTasks: 0, blockedTasks: 0, mentorQuestions: 0, mentorFeedback: 0, reviewResponses: 0, contributionFeedback: 0, contributionFeedbackItemId: null }); expect(data.myTasks).toEqual([]); expect(data.plan.problem).toBe("Private research problem");
     expect((await plans.revisions(id, owner, page)).items).toHaveLength(0);
     await expect(overview.stage(id, member, { stage: "WRITING", expectedVersion: data.project.version })).rejects.toMatchObject({ statusCode: 403 });
     await overview.stage(id, owner, { stage: "WRITING", expectedVersion: data.project.version });
-    expect((await db.project.findUniqueOrThrow({ where: { id } })).status).toBe("PLANNING");
+    expect(await db.project.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: "ACTIVE", researchStage: "WRITING" });
   });
   it("denies outsiders all private coordination resources", async () => {
     const id = await project();
@@ -212,7 +212,10 @@ describe.skipIf(!isolated).sequential("workspace collaboration (disposable Postg
     const id = await project(), task = await tasks.save(id, owner, taskInput());
     await expect(tasks.remove(id, member, task.id, 1)).rejects.toMatchObject({ statusCode: 403 }); await tasks.remove(id, owner, task.id, 1);
     expect((await tasks.list(id, owner, page)).total).toBe(0); expect(await db.projectWorkspaceRevision.count({ where: { entityKind: "TASK", entityId: task.id } })).toBe(2);
-    expect((await tasks.detail(id, member, task.id, page)).task.deletedAt).toBeTruthy(); await expect(projectService.deleteProject(id, owner)).rejects.toMatchObject({ statusCode: 409 });
+    expect((await tasks.detail(id, member, task.id, page)).task.deletedAt).toBeTruthy();
+    await expect(projectService.deleteProject(id, owner)).resolves.toMatchObject({ softDeleted: true });
+    expect(await db.projectWorkspaceRevision.count({ where: { entityKind: "TASK", entityId: task.id } })).toBe(2);
+    await expect(tasks.detail(id, member, task.id, page)).rejects.toMatchObject({ statusCode: 404 });
   });
   it("stores discussion replies in existing messages and preserves general chat IDs and reads", async () => {
     const id = await project(), general = await db.projectTeamMessage.create({ data: { projectId: id, senderId: owner, content: "Existing general chat" } });
@@ -305,7 +308,7 @@ describe.skipIf(!isolated).sequential("workspace collaboration (disposable Postg
   });
   it("rechecks chat write authorization after generation and refunds a rejected turn", async () => {
     const id = await project();
-    const paper = await db.paper.create({ data: { title: `Chat race ${marker}`, abstractText: "A source excerpt", primaryProvider: "user", publicationYear: 2025 } });
+    const paper = await db.paper.create({ data: { title: `Chat race ${marker}`, abstractText: "A source excerpt", primaryProvider: "user", publicationYear: 2025, dataStatus: "active" } });
     await db.projectPaper.create({ data: { projectId: id, paperId: paper.id, addedById: owner } });
     const chargeId = crypto.randomUUID();
     const charge = vi.spyOn(creditService, "chargeCreditsChecked").mockResolvedValue({ id: chargeId } as Awaited<ReturnType<typeof creditService.chargeCreditsChecked>>);

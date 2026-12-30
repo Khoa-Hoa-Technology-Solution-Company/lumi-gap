@@ -1,31 +1,30 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { IProject } from "@trend/shared-types";
 import { CheckCircle2, ChevronDown, History, RotateCcw } from "lucide-react";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n";
 import { researchOutcomesApi } from "../api/research-outcomes.api";
 import { useWorkspaceResource } from "../hooks/use-workspace";
-import { useUnsavedWorkspace, WorkspaceError, WorkspaceLoading } from "./workspace-common";
+import { WorkspaceError, WorkspaceLoading } from "./workspace-common";
 
 export function ProjectResearchCompletion({ project }: { project: IProject }) {
   const { language } = useI18n();
   const vi = language === "vi";
-  const tr = (v: string, en: string) => vi ? v : en;
+  const tr = (v: string, en: string) => (vi ? v : en);
   const dateLocale = vi ? "vi-VN" : "en-US";
   const client = useQueryClient();
   const projectId = project._id;
   const readiness = useWorkspaceResource(projectId, "completion-readiness", () => researchOutcomesApi.getCompletionReadiness(projectId));
   const [action, setAction] = useState<"complete" | "reopen" | null>(null);
-  const [outcome, setOutcome] = useState<"COMPLETED" | "ENDED_INCOMPLETE">("COMPLETED");
-  const [summary, setSummary] = useState("");
-  const [limitations, setLimitations] = useState("");
   const [baseline, setBaseline] = useState(project.version);
   const [clientKey, setClientKey] = useState(() => crypto.randomUUID());
-  useUnsavedWorkspace(Boolean(action && (summary.trim() || limitations.trim())));
 
-  function begin(next: typeof action) {
+  function begin(next: "complete" | "reopen") {
+    mutation.reset();
     setBaseline(project.version);
     setClientKey(crypto.randomUUID());
     setAction(next);
@@ -33,15 +32,24 @@ export function ProjectResearchCompletion({ project }: { project: IProject }) {
 
   const mutation = useMutation({
     mutationFn: async () => {
-      if (action === "reopen") await researchOutcomesApi.reopenProject(projectId, summary.trim());
-      else await researchOutcomesApi.completeProject(projectId, {
-        outcome, summary: summary.trim(), limitations: limitations.trim(), expectedVersion: baseline, clientKey,
-      });
+      if (action === "reopen") {
+        await researchOutcomesApi.reopenProject(projectId);
+      } else {
+        await researchOutcomesApi.completeProject(projectId, {
+          outcome: "COMPLETED",
+          expectedVersion: baseline,
+          clientKey,
+        });
+      }
     },
     onSuccess: async () => {
+      const completedAction = action;
       setAction(null);
-      setSummary("");
-      setLimitations("");
+      toast.success(
+        completedAction === "reopen"
+          ? tr("Đã mở lại dự án", "Project reopened")
+          : tr("Đã đánh dấu dự án hoàn thành", "Project marked as completed"),
+      );
       await Promise.all([
         client.invalidateQueries({ predicate: query => query.queryKey[0] === "project" && query.queryKey.includes(projectId) }),
         client.invalidateQueries({ queryKey: ["projects"] }),
@@ -65,10 +73,10 @@ export function ProjectResearchCompletion({ project }: { project: IProject }) {
       ? {
           badge: tr("Đã hoàn tất", "Completed"),
           badgeClass: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-          heading: tr("Dự án đã ghi nhận hoàn tất", "Project marked as completed"),
+          heading: tr("Dự án đã hoàn thành", "Project marked as completed"),
           description: tr(
-            "Bạn vẫn có thể cập nhật kết quả công bố, chốt đóng góp CRediT hoặc mở lại dự án bất kỳ lúc nào.",
-            "You can still update publication status, finalize CRediT contributions, or reopen the project at any time.",
+            "Phần triển khai nghiên cứu (bản thảo, tài liệu, sàng lọc, công việc) đang ở chế độ chỉ xem. Bạn vẫn có thể trao đổi nhóm, cập nhật Công bố/DOI, chốt CRediT, chỉnh Trang công khai hoặc mở lại dự án bất kỳ lúc nào.",
+            "Active research work (manuscripts, literature, screening, tasks) is read-only. You can still use Team Chat, update Publications/DOI, finalize CRediT records, manage Public settings, or reopen the project at any time.",
           ),
         }
       : project.status === "ON_HOLD"
@@ -77,8 +85,8 @@ export function ProjectResearchCompletion({ project }: { project: IProject }) {
             badgeClass: "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
             heading: tr("Dự án đang tạm dừng", "Project is currently paused"),
             description: tr(
-              "Mở lại để tiếp tục triển khai, hoặc ghi nhận hoàn tất kèm bản tổng kết nếu đề tài đã kết thúc.",
-              "Reopen to continue working, or record completion with a summary if the research has concluded.",
+              "Mở lại để tiếp tục triển khai, hoặc đánh dấu hoàn thành nếu đề tài đã kết thúc.",
+              "Reopen to continue working, or mark as completed if the research has concluded.",
             ),
           }
         : project.status === "ARCHIVED"
@@ -87,24 +95,19 @@ export function ProjectResearchCompletion({ project }: { project: IProject }) {
               badgeClass: "border-border bg-muted/60 text-muted-foreground",
               heading: tr("Dự án đang ở chế độ lưu trữ chỉ đọc", "Project is archived (read-only)"),
               description: tr(
-                "Khôi phục từ lưu trữ ở mục bên dưới nếu bạn cần tiếp tục hoặc ghi nhận hoàn tất nghiên cứu.",
-                "Restore the project from archive below if you need to continue or record research completion.",
+                "Khôi phục từ lưu trữ ở mục bên dưới nếu bạn cần tiếp tục hoặc đánh dấu hoàn thành.",
+                "Restore the project from archive below if you need to continue or mark it as completed.",
               ),
             }
           : {
               badge: tr("Đang hoạt động", "Active"),
               badgeClass: "border-border bg-muted/50 text-muted-foreground",
-              heading: tr("Ghi nhận hoàn tất nghiên cứu", "Record research completion"),
+              heading: tr("Đánh dấu hoàn thành nghiên cứu", "Mark research as completed"),
               description: tr(
-                "Đánh dấu đề tài đã hoàn thành (hoặc kết thúc sớm) kèm bản tổng kết. Không khóa dự án — bạn vẫn có thể cập nhật công bố, CRediT hoặc mở lại sau.",
-                "Mark the study as completed (or ended early) with a brief summary. Does not lock the workspace — you can still update publications, CRediT records, or reopen later.",
+                "Chuyển phần triển khai nghiên cứu (bản thảo, tài liệu, sàng lọc, công việc) sang chế độ chỉ xem. Bạn vẫn có thể trao đổi nhóm, cập nhật Công bố/DOI, chốt CRediT, chỉnh Trang công khai hoặc mở lại sau.",
+                "Sets active research work (manuscripts, literature, screening, tasks) to read-only. You can still use Team Chat, update Publications/DOI, finalize CRediT records, manage Public settings, or reopen later.",
               ),
             };
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (summary.trim().length >= 5 && !mutation.isPending) mutation.mutate();
-  }
 
   return (
     <section className="space-y-2" aria-labelledby="project-research-completion-heading">
@@ -124,18 +127,18 @@ export function ProjectResearchCompletion({ project }: { project: IProject }) {
             <p className="text-xs leading-5 text-muted-foreground">{statusMeta.description}</p>
           </div>
 
-          {readiness.data && !readiness.isError && !action ? (
+          {readiness.data && !readiness.isError ? (
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               {needsReopen && (
-                <Button type="button" variant="outline" className="shrink-0 gap-2" onClick={() => begin("reopen")}>
+                <Button type="button" variant="outline" className="shrink-0 gap-2" disabled={mutation.isPending} onClick={() => begin("reopen")}>
                   <RotateCcw className="h-4 w-4" aria-hidden="true" />
                   {tr("Mở lại dự án", "Reopen project")}
                 </Button>
               )}
               {canComplete && (
-                <Button type="button" variant="outline" className="shrink-0 gap-2" onClick={() => begin("complete")}>
+                <Button type="button" variant="outline" className="shrink-0 gap-2" disabled={mutation.isPending} onClick={() => begin("complete")}>
                   <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                  {tr("Ghi nhận hoàn tất", "Record completion")}
+                  {tr("Đánh dấu hoàn thành", "Mark as completed")}
                 </Button>
               )}
             </div>
@@ -154,102 +157,12 @@ export function ProjectResearchCompletion({ project }: { project: IProject }) {
           </div>
         )}
 
-        {action && (
-          <form className="space-y-3.5 bg-muted/15 p-4" onSubmit={submit}>
-            {action === "complete" && (
-              <>
-                <label className="block space-y-1.5 text-sm">
-                  <span className="text-xs font-medium text-foreground">{tr("Kết quả nghiên cứu", "Completion outcome")}</span>
-                  <select
-                    className="project-form-select w-full"
-                    value={outcome}
-                    onChange={event => setOutcome(event.target.value as typeof outcome)}
-                  >
-                    <option value="COMPLETED">{tr("Hoàn thành mục tiêu nghiên cứu", "Research objectives completed")}</option>
-                    <option value="ENDED_INCOMPLETE">{tr("Kết thúc sớm, chưa đạt đủ mục tiêu", "Ended before all objectives were met")}</option>
-                  </select>
-                </label>
-
-                {warnings.length > 0 && (
-                  <div className="rounded-md border border-border/80 bg-background px-3.5 py-2.5 text-xs text-muted-foreground space-y-1" role="note">
-                    <p className="font-medium text-foreground">
-                      {tr("Lưu ý trước khi ghi nhận (không chặn thao tác):", "Notes before recording (non-blocking):")}
-                    </p>
-                    <ul className="list-disc pl-4 space-y-0.5">
-                      {warnings.map(item => (
-                        <li key={item.text}>
-                          <span className="font-medium tabular-nums text-foreground">{item.count}</span> {item.text}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </>
-            )}
-
-            <label className="block space-y-1.5 text-sm">
-              <span className="text-xs font-medium text-foreground">
-                {action === "reopen" ? tr("Lý do mở lại dự án *", "Reason for reopening *") : tr("Tổng kết nghiên cứu *", "Research summary *")}
-              </span>
-              <textarea
-                className="project-form-textarea min-h-[84px]"
-                required
-                minLength={5}
-                maxLength={action === "reopen" ? 2000 : 4000}
-                placeholder={
-                  action === "reopen"
-                    ? tr("VD: Tiếp tục bổ sung thực nghiệm theo góp ý phản biện...", "e.g. Adding follow-up experiments based on reviewer feedback...")
-                    : tr("Tóm tắt kết quả chính hoặc lý do kết thúc đề tài (tối thiểu 5 ký tự)...", "Summarize the main outcomes or reason for concluding (min 5 characters)...")
-                }
-                value={summary}
-                onChange={event => setSummary(event.target.value)}
-              />
-            </label>
-
-            {action === "complete" && (
-              <label className="block space-y-1.5 text-sm">
-                <span className="text-xs font-medium text-foreground">
-                  {tr("Hạn chế và công việc còn lại (tùy chọn)", "Limitations and outstanding work (optional)")}
-                </span>
-                <textarea
-                  className="project-form-textarea min-h-[72px]"
-                  maxLength={4000}
-                  placeholder={tr("VD: Cỡ mẫu còn nhỏ, dự kiến mở rộng trong giai đoạn sau...", "e.g. Limited sample size, planned for follow-up study...")}
-                  value={limitations}
-                  onChange={event => setLimitations(event.target.value)}
-                />
-              </label>
-            )}
-
-            {mutation.isError && <WorkspaceError error={mutation.error} />}
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={mutation.isPending}
-                onClick={() => {
-                  setAction(null);
-                  setSummary("");
-                  setLimitations("");
-                }}
-              >
-                {tr("Hủy", "Cancel")}
-              </Button>
-              <Button type="submit" size="sm" disabled={summary.trim().length < 5 || mutation.isPending}>
-                {action === "reopen" ? tr("Xác nhận mở lại", "Confirm reopening") : tr("Xác nhận hoàn tất", "Confirm completion")}
-              </Button>
-            </div>
-          </form>
-        )}
-
         {!readiness.isError && history.length > 0 && (
           <details className="group bg-muted/10">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-2.5 text-xs font-medium text-muted-foreground hover:bg-muted/25 hover:text-foreground transition-colors">
               <span className="inline-flex items-center gap-2 min-w-0">
                 <History className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{tr(`Lịch sử ghi nhận hoàn tất (${history.length})`, `Completion history (${history.length})`)}</span>
+                <span>{tr(`Lịch sử hoàn tất (${history.length})`, `Completion history (${history.length})`)}</span>
                 {latestRecord ? (
                   <span className="hidden truncate font-normal text-muted-foreground sm:inline">
                     · {tr("Gần nhất:", "Latest:")} {new Date(latestRecord.recordedAt).toLocaleDateString(dateLocale)}
@@ -292,6 +205,73 @@ export function ProjectResearchCompletion({ project }: { project: IProject }) {
           </details>
         )}
       </div>
+
+      <Dialog
+        open={Boolean(action)}
+        onOpenChange={(open) => {
+          if (!open && !mutation.isPending) setAction(null);
+        }}
+      >
+        <DialogContent closeLabel={tr("Đóng", "Close")} data-no-i18n>
+          <DialogHeader>
+            <DialogTitle>
+              {action === "reopen"
+                ? tr("Mở lại dự án", "Reopen project")
+                : tr("Đánh dấu dự án đã hoàn thành", "Mark project as completed")}
+            </DialogTitle>
+            <DialogDescription>
+              {action === "reopen"
+                ? tr(
+                    "Dự án sẽ quay lại trạng thái Đang hoạt động. Lịch sử hoàn tất trước đó vẫn được lưu giữ.",
+                    "The project will return to Active status. Previous completion history remains preserved.",
+                  )
+                : tr(
+                    "Dự án sẽ chuyển sang Đã hoàn tất và gửi thông báo tới thành viên. Phần triển khai nghiên cứu (bản thảo, tài liệu, sàng lọc, công việc) sẽ chuyển sang chỉ xem; bạn vẫn có thể trao đổi nhóm, cập nhật Công bố/DOI, chốt CRediT, chỉnh Trang công khai hoặc mở lại bất kỳ lúc nào.",
+                    "This sets the project to Completed and notifies active members. Active research work (manuscripts, literature, screening, tasks) becomes read-only; you can still use Team Chat, update Publications/DOI, finalize CRediT records, manage Public settings, or reopen at any time.",
+                  )}
+            </DialogDescription>
+          </DialogHeader>
+
+          {action === "complete" && warnings.length > 0 && (
+            <div className="rounded-md border border-border/80 bg-muted/30 px-3.5 py-2.5 text-xs text-muted-foreground space-y-1" role="note">
+              <p className="font-medium text-foreground">
+                {tr("Lưu ý (không chặn thao tác):", "Note (non-blocking):")}
+              </p>
+              <ul className="list-disc pl-4 space-y-0.5">
+                {warnings.map(item => (
+                  <li key={item.text}>
+                    <span className="font-medium tabular-nums text-foreground">{item.count}</span> {item.text}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {mutation.isError && <WorkspaceError error={mutation.error} />}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={mutation.isPending}
+              onClick={() => setAction(null)}
+            >
+              {tr("Hủy", "Cancel")}
+            </Button>
+            <Button
+              type="button"
+              disabled={mutation.isPending}
+              onClick={() => mutation.mutate()}
+            >
+              {mutation.isPending
+                ? tr("Đang cập nhật…", "Updating…")
+                : action === "reopen"
+                  ? tr("Xác nhận mở lại", "Confirm reopening")
+                  : tr("Xác nhận hoàn thành", "Confirm completion")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

@@ -669,10 +669,9 @@ export const mentorAccessService = {
         }),
       };
       const readOnly = ["ARCHIVED", "COMPLETED"].includes(c.project.status);
-      const canViewPublicationStatus = Boolean(c.role) || policies.some(({ policy }) =>
-        policy.effective && policy.permissions.includes("SUBMISSIONS_VIEW"));
+      const hasEffectiveAccess = Boolean(c.role) || policies.some(entry => entry.policy.effective);
       let publications: MentorPublicationStatusItem[] | undefined;
-      if (canViewPublicationStatus) {
+      if (hasEffectiveAccess) {
         const pubEvents = await c.tx.researchEvidenceEvent.findMany({
           where: { projectId: c.project.id, resourceKind: "PUBLICATION_ATTEMPT" },
           orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -726,10 +725,12 @@ export const mentorAccessService = {
   async revoke(project: string, actor: string, id: string, input: z.infer<typeof schemas.mentorAccessActionSchema>) {
     // Pre-read mentorUserId so we can acquire deterministic user locks `[actor, mentorUserId, owner]` inside the tx.
     const existingAccess = await getPrisma().mentorAccess.findUnique({ where: { id }, select: { mentorUserId: true } });
+    // The owner can revoke access even when ordinary project edits are frozen.
+    // Keep the transaction and account locks for both active and pending access.
     const result = await withWorkspace(
       project,
       actor,
-      { transactional: true, allowArchived: true, accounts: existingAccess ? [existingAccess.mentorUserId] : [] },
+      { write: true, owner: true, allowArchived: true, accounts: existingAccess ? [existingAccess.mentorUserId] : [] },
       async c => {
         manager(c);
         const row = await scopedAccess(c, id);
@@ -1152,8 +1153,10 @@ export const mentorAccessService = {
     });
   },
   async comment(project: string, actor: string, id: string, input: z.infer<typeof schemas.mentorFeedbackSchema>) {
-    const result = await scoped(project, actor, true, async c => {
-      const row = await scopedAccess(c, id, true);
+    const allowCompletedChat = !input.shareId && input.kind === "MESSAGE" && !input.guidance;
+    const result = await withWorkspace(project, actor, { write: true, allowCompleted: allowCompletedChat, mentor: true, mentorScope: "SHARED_RESOURCES" }, async c => {
+      const row = await scopedAccess(c, id, false);
+      if (c.project.status === "ARCHIVED") throw AppError.conflict("Dự án hiện chỉ được xem");
       const { guidance, reference, ...messageInput } = input;
       if (guidance?.type === "CHECK_IN" && !c.role) throw AppError.forbidden("Only project members can submit progress reports.");
       if (guidance?.recommendedPaperId) {
@@ -1173,6 +1176,7 @@ export const mentorAccessService = {
       const guidanceRootId = parentDetails?.guidance ? parent!.id : parentDetails?.guidanceRootId;
       const guidanceRoot = guidanceRootId ? await c.tx.mentorFeedback.findFirst({ where: { id: guidanceRootId, accessId: id, projectId: c.project.id, shareId: input.shareId, replyToId: null } }) : null;
       const guidanceContext = Boolean(guidance || guidanceRoot);
+      if (!allowCompletedChat || guidanceContext) writable(c);
       if (guidanceContext && !row.permissions.includes("MENTOR_CHAT")) throw AppError.forbidden("Research guidance is not enabled for this mentor.");
       if (guidanceRoot && ["RESOLVED", "REJECTED", "WITHDRAWN"].includes(guidanceRoot.status)) throw AppError.conflict("This guidance thread is closed. Start a new question.");
       if (!await effectiveMentorAccess(c.tx, row)) throw AppError.conflict("Quan hệ cố vấn chưa hoạt động hoặc đã hết quyền truy cập");

@@ -537,7 +537,7 @@ button.contribution-feed-row {
 .contribution-feedback-menu {
   position: absolute;
   left: 0;
-  top: calc(100% + 0.375rem);
+  bottom: calc(100% + 0.375rem);
   z-index: 40;
   min-width: 14rem;
   max-width: calc(100vw - 3rem);

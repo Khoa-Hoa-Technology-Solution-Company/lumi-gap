@@ -1,5 +1,6 @@
 import { screeningAgreement } from "./screening-agreement-context.js";
 import { maintainProjectConsensus, consensusPending } from "./screening-consensus.js";
+import { expireScreeningClaims } from "./screening-slots.js";
 import type { Prisma, ScreeningObligation, ScreeningRound } from "../../generated/prisma/client.js";
 import type { ScreeningAutomaticTask, ScreeningTaskAction, ScreeningTaskStatus, ScreeningTaskFeedback } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
@@ -22,6 +23,9 @@ export async function reconcileScreeningObligations(c: WorkspaceContext) {
     await withProjectMaintenanceLock(c, reconcileScreeningObligations);
     return;
   }
+  // A task list can be opened before the queue or the maintenance worker.
+  // Use the same grace period and release audit as the queue before deriving tasks.
+  await expireScreeningClaims(c);
   await maintainProjectConsensus(c);
   const now = new Date();
   let rounds = await c.tx.screeningRound.findMany({ where: { projectId: c.project.id } });

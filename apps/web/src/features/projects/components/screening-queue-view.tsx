@@ -31,7 +31,12 @@ export function ScreeningQueueView({ projectId, readOnly, onOpenPaper, onSequenc
   const [slotFilter, setSlotFilter] = useState<"ALL" | "UNCLAIMED" | "LAST_SLOT">("ALL");
   const [assigning, setAssigning] = useState<ScreeningPaperRow | null>(null);
   const [claimingId, setClaimingId] = useState<string | null>(null), [notice, setNotice] = useState<string | null>(null);
-  useEffect(() => { const timer = window.setTimeout(() => { setQ(search.trim()); setPage(1); }, 250); return () => window.clearTimeout(timer); }, [search]);
+  useEffect(() => {
+    const term = search.trim();
+    if (term === q) return;
+    const timer = window.setTimeout(() => { setQ(term); setPage(1); }, 250);
+    return () => window.clearTimeout(timer);
+  }, [search, q]);
   const boardQuery = useResearchResource(projectId, ["screening-queue", page, q, slotFilter],
     () => screeningApi.board(projectId, { filter: "QUEUE", includeAssignable: "1", page, pageSize: 12, q, slots: slotFilter }), true, () => !readOnly, 10000);
   const board = boardQuery.data;
@@ -73,7 +78,7 @@ export function ScreeningQueueView({ projectId, readOnly, onOpenPaper, onSequenc
         catch (error) { failure = error; throw error; }
       });
       if (ok && result?.paperId && result.roundId) {
-        toast.success(t("Review claimed. Aim to finish within 24 hours; overdue reviews stay open."));
+        toast.success(t("Review claimed. You have 24 hours plus a 12-hour grace period before the paper returns to the queue."));
         onOpenPaper(result.paperId, { roundId: result.roundId, section: "review" });
       } else {
         await cache.invalidateQueries({ queryKey: ["project-research", actorId, projectId] });
@@ -106,7 +111,7 @@ export function ScreeningQueueView({ projectId, readOnly, onOpenPaper, onSequenc
   return <section className="screening-queue-container" aria-label={t("Review queue")}>
     <header className="screening-queue-header">
       <div><div className="queue-heading"><h2>{t("Review queue")}</h2>{board && <span className="queue-count-badge">{t("{{count}} papers available", { count: available })}</span>}</div>
-        <p className="queue-description">{t(isSoloSimple ? "Each paper uses one assessment in the current workflow." : "Papers awaiting a second review come first. Aim to finish within 24 hours; overdue reviews stay open.")}</p></div>
+        <p className="queue-description">{t(isSoloSimple ? "Each paper uses one assessment in the current workflow." : "Papers awaiting a second review come first. Claim up to 5 papers at once. Each is due in 24 hours with a 12-hour grace period.")}</p></div>
       {!readOnly && (board?.queueSummary?.claimable ?? available) > 0 && <Button type="button" onClick={() => void claim()} disabled={command.isPending || claimingId !== null || Boolean(claimBlockedReason)} title={claimBlockedReason ?? t("Claim the next priority paper from the entire queue")}>{t(claimingId === "next" ? "Claiming…" : "Claim next paper")}</Button>}
     </header>
     {claimBlockedReason && <div role="status" className="queue-help border-amber-500/35 bg-amber-500/10 text-amber-900 dark:text-amber-200"><p>{claimBlockedReason}</p></div>}
@@ -149,9 +154,9 @@ export function ScreeningQueueView({ projectId, readOnly, onOpenPaper, onSequenc
               }
               void claim(p.round!.id);
             }} />)}</div>
-          {board && (page > 1 || board.hasNext) && <ScreeningPager page={page} total={board.total} hasNext={board.hasNext} onPage={setPage} />}
         </div> : <div className="queue-empty-state"><BookOpen size={28} aria-hidden="true" /><h3 className="queue-empty-title">{t(filtered ? "No papers match these filters" : "No review slots available")}</h3><p className="queue-empty-desc">{t(filtered ? "Try another keyword or clear the filters." : "Your claimed papers and submitted reviews are in My Work.")}</p>
           {filtered ? <Button type="button" variant="outline" onClick={clearFilters}>{t("Clear filters")}</Button> : onAddPaper && !readOnly && <Button type="button" size="sm" variant="outline" onClick={onAddPaper}>{t("Propose a paper")}</Button>}</div>}
+    {board && !boardQuery.isError && (page > 1 || board.hasNext) && <ScreeningPager page={page} total={board.total} hasNext={board.hasNext} onPage={setPage} />}
     {assigning && board?.canManage && !readOnly && <QueueAssignmentDialog
       projectId={projectId} title={assigning.title} roundId={assigning.round!.id}
       remaining={currentPaper?.round ? currentPaper.round.settings.requiredReviewers - currentPaper.round.assigned : 0}

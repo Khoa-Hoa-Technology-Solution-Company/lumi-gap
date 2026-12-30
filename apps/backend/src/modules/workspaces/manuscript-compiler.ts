@@ -183,7 +183,7 @@ export async function processCompilation(compilationId: string) {
   if (!compilation || !["QUEUED", "COMPILING"].includes(compilation.status)) return;
   const snapshot = await db.manuscriptSnapshot.findUniqueOrThrow({ where: { id: compilation.snapshotId } });
   const engine = engineFromToolchain(compilation.toolchain);
-  const payload = await withWorkspace(snapshot.projectId, compilation.requestedById, { write: true }, async context => {
+  const payload = await withWorkspace(snapshot.projectId, compilation.requestedById, { write: true, allowCompleted: true }, async context => {
     const draft = await context.tx.draftWorkspace.findFirst({ where: { id: snapshot.workspaceId, projectId: context.project.id, writingMode: "LATEX", archivedAt: null, deletedAt: null } });
     if (!draft) throw AppError.notFound("Manuscript not found");
     const manifest = snapshot.manifest as unknown as ManuscriptManifest;
@@ -201,7 +201,7 @@ export async function processCompilation(compilationId: string) {
   });
   const { result, pdf, sync } = await compileSourceFiles(payload, compilation.texLiveVersion as ManuscriptTexLive);
   // Recheck the requester's permission before retaining private output.
-  await withWorkspace(snapshot.projectId, compilation.requestedById, { write: true }, async context => {
+  await withWorkspace(snapshot.projectId, compilation.requestedById, { write: true, allowCompleted: true }, async context => {
     await context.tx.manuscriptCompilation.update({ where: { id: compilationId }, data: { status: pdf ? "SUCCESS" : result.errorCode === "TIMED_OUT" ? "TIMED_OUT" : "FAILED", pdfData: pdf, syncTexData: sync, checksum: pdf ? hashBytes(pdf) : null, diagnostics: result.diagnostics.slice(-64000), toolchain: `${engine} | ${result.toolchain}`, completedAt: new Date() } });
   });
 }

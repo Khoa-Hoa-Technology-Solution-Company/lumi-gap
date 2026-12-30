@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { AlertCircle, Calendar, ChevronDown, ChevronRight, FileCheck2, Globe, History, Layers, Pencil } from "lucide-react";
 import {
@@ -9,6 +9,7 @@ import {
 } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useI18n } from "@/i18n";
 import { contributionsApi } from "../api/contributions.api";
@@ -74,7 +75,6 @@ export function WorkDetail({ projectId, item, currentUserId, readOnly, edit }: {
   const [feedbackMenuOpen, setFeedbackMenuOpen] = useState(false);
   const [selectedFeedback, setSelectedFeedback] = useState<"INSUFFICIENT_INFORMATION" | "NEEDS_CHANGES" | "DISPUTE" | null>(null);
   const [expandedRoleUsers, setExpandedRoleUsers] = useState<Record<string, boolean>>({});
-  const feedbackMenuRef = useRef<HTMLDivElement | null>(null);
   const submit = useWorkspaceCommand(projectId, () => contributionsApi.submit(projectId, item.id, item.version));
   const review = useWorkspaceCommand(projectId, (decision: string) => contributionsApi.review(projectId, item.id, { expectedVersion: item.version, decision, note }));
   useUnsavedWorkspace(Boolean(note.trim()) || review.isPending);
@@ -84,28 +84,12 @@ export function WorkDetail({ projectId, item, currentUserId, readOnly, edit }: {
     return Number.isNaN(parsed.getTime()) ? value.slice(0, 10) : dateFormatter.format(parsed);
   };
 
-  useEffect(() => {
-    if (!feedbackMenuOpen) return;
-    const onPointerDown = (event: MouseEvent) => {
-      if (feedbackMenuRef.current && !feedbackMenuRef.current.contains(event.target as Node)) {
-        setFeedbackMenuOpen(false);
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setFeedbackMenuOpen(false);
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [feedbackMenuOpen]);
-
   const viewer = item.viewerId || currentUserId;
   const creator = item.createdBy.id === viewer;
   const myPositiveReview = item.reviews.find(r => r.version === item.version && r.userId === viewer && ["ACKNOWLEDGE", "ACCEPT"].includes(r.decision));
   const responded = Boolean(myPositiveReview);
+  const confirmedByOther = !responded && item.status === "ACCEPTED" && Boolean(item.confirmation);
+  const showCompactStatusBar = responded || confirmedByOther;
   const acknowledge = item.reviewActions.includes("ACKNOWLEDGE"), accept = item.reviewActions.includes("ACCEPT");
   const secondaryActions = (["INSUFFICIENT_INFORMATION", "NEEDS_CHANGES", "DISPUTE"] as const).filter(action => item.reviewActions.includes(action));
   const secondaryActionLabel = (action: "INSUFFICIENT_INFORMATION" | "NEEDS_CHANGES" | "DISPUTE") =>
@@ -113,6 +97,11 @@ export function WorkDetail({ projectId, item, currentUserId, readOnly, edit }: {
       : action === "NEEDS_CHANGES" ? t("Request changes")
         : t("contributionFlow.disagree");
   const hasEvidence = Boolean(item.evidence.trim() || item.evidenceRefs.length > 0 || (item.externalEvidence?.length ?? 0) > 0 || item.writingEvidence);
+  const editableDraft = !readOnly && creator && item.canManage && item.status === "DRAFT";
+  const checkSolo = editableDraft && !hasEvidence;
+  const people = useWorkspaceResource(projectId, "contribution-people", () => contributionsApi.people(projectId), null, checkSolo);
+  const missingEvidence = checkSolo && people.data?.canSelfRecord !== true;
+  const missingRoles = editableDraft && item.writingEvidence && !item.participants.some(person => person.roles.length);
   const needsEvidenceForAccept = !acknowledge && accept && !hasEvidence;
   const showCreatorMissingEvidenceBanner = !readOnly && creator && item.status === "SUBMITTED" && !hasEvidence;
   const trimmedNoteLen = note.trim().length;
@@ -389,6 +378,13 @@ export function WorkDetail({ projectId, item, currentUserId, readOnly, edit }: {
         {t("contributionFlow.creatorWaiting")}
       </p>
     )}
+    {checkSolo && people.isError && <WorkspaceError error={people.error} retry={() => void people.refetch()} />}
+    {missingEvidence && people.isSuccess && (
+      <p role="status" className="text-sm text-muted-foreground">
+        {isVi ? "Hãy sửa bản nháp để thêm minh chứng, liên kết hoặc ghi chú trước khi gửi xác nhận." : "Edit the draft to add evidence, a link or an explanation before submitting."}
+      </p>
+    )}
+    {missingRoles && <p role="status" className="text-sm text-muted-foreground">{t("Choose the CRediT roles that describe the work before submitting this writing declaration.")}</p>}
     {!readOnly && creator && item.canManage && (
       <div className="contribution-actions">
         {edit && (
@@ -409,57 +405,56 @@ export function WorkDetail({ projectId, item, currentUserId, readOnly, edit }: {
           </Button>
         )}
         {item.status === "DRAFT" && (
-          <Button size="sm" disabled={submit.isPending} onClick={() => submit.mutate()}>
+          <Button size="sm" disabled={submit.isPending || missingEvidence || Boolean(missingRoles)} onClick={() => submit.mutate()}>
             {t("Submit for acknowledgement")}
           </Button>
         )}
       </div>
     )}
     {!readOnly && item.reviewActions.length > 0 && <div className="contribution-response space-y-2.5">
-      {responded && (
+      {showCompactStatusBar && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-          <span>{t("contributionFlow.alreadyAcknowledged", { version: item.version })}</span>
+          <span>
+            {responded
+              ? t("contributionFlow.alreadyAcknowledged", { version: item.version })
+              : t("contributionFlow.confirmedBy", { name: item.confirmation!.name, version: item.confirmation!.version })}
+          </span>
           {secondaryActions.length > 0 && (
-            <div className="relative" ref={feedbackMenuRef}>
-              <button
-                type="button"
-                disabled={review.isPending}
-                aria-expanded={feedbackMenuOpen}
-                aria-haspopup="menu"
-                onClick={() => setFeedbackMenuOpen(open => !open)}
-                className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
-              >
-                <span>{language === "vi" ? "Báo sai sót / Phản hồi lại" : "Report an issue"}</span>
-                <ChevronDown className="h-3 w-3" aria-hidden="true" />
-              </button>
-              {feedbackMenuOpen && (
-                <div className="contribution-feedback-menu right-0 left-auto" role="menu">
-                  {secondaryActions.map(action => (
-                    <button
-                      key={action}
-                      type="button"
-                      role="menuitem"
-                      className={action === "DISPUTE" ? "contribution-feedback-item contribution-feedback-item--danger" : "contribution-feedback-item"}
-                      onClick={() => {
-                        setSelectedFeedback(action);
-                        setFeedbackMenuOpen(false);
-                      }}
-                    >
-                      {secondaryActionLabel(action)}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            <DropdownMenu open={feedbackMenuOpen} onOpenChange={setFeedbackMenuOpen}>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  disabled={review.isPending}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
+                >
+                  <span>{language === "vi" ? "Báo sai sót / Phản hồi lại" : "Report an issue"}</span>
+                  <ChevronDown
+                    className={`h-3 w-3 transition-transform ${feedbackMenuOpen ? "rotate-180" : ""}`}
+                    aria-hidden="true"
+                  />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="bottom" align="end" sideOffset={6} className="min-w-[14rem]">
+                {secondaryActions.map(action => (
+                  <DropdownMenuItem
+                    key={action}
+                    className={action === "DISPUTE" ? "text-destructive focus:bg-destructive/10 focus:text-destructive cursor-pointer" : "cursor-pointer"}
+                    onSelect={() => setSelectedFeedback(action)}
+                  >
+                    {secondaryActionLabel(action)}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
         </div>
       )}
-      {needsEvidenceForAccept && !responded && (
+      {needsEvidenceForAccept && !showCompactStatusBar && (
         <p role="status" className="rounded-md border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-200">
           {t("contributionFlow.evidenceRequiredBeforeAccept")}
         </p>
       )}
-      {!responded && (
+      {!showCompactStatusBar && (
         <div className="contribution-actions">
           {(acknowledge || accept) && (
             <Button disabled={review.isPending || item.evidenceChanged || needsEvidenceForAccept} onClick={() => review.mutate(acknowledge ? "ACKNOWLEDGE" : "ACCEPT", { onSuccess: () => { setNote(""); setSelectedFeedback(null); } })}>
@@ -467,37 +462,32 @@ export function WorkDetail({ projectId, item, currentUserId, readOnly, edit }: {
             </Button>
           )}
           {secondaryActions.length > 0 && (
-            <div className="relative" ref={feedbackMenuRef}>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={review.isPending}
-                aria-expanded={feedbackMenuOpen}
-                aria-haspopup="menu"
-                onClick={() => setFeedbackMenuOpen(open => !open)}
-              >
-                <span>{t("contributionFlow.otherFeedback")}</span>
-                <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-              </Button>
-              {feedbackMenuOpen && (
-                <div className="contribution-feedback-menu" role="menu">
-                  {secondaryActions.map(action => (
-                    <button
-                      key={action}
-                      type="button"
-                      role="menuitem"
-                      className={action === "DISPUTE" ? "contribution-feedback-item contribution-feedback-item--danger" : "contribution-feedback-item"}
-                      onClick={() => {
-                        setSelectedFeedback(action);
-                        setFeedbackMenuOpen(false);
-                      }}
-                    >
-                      {secondaryActionLabel(action)}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            <DropdownMenu open={feedbackMenuOpen} onOpenChange={setFeedbackMenuOpen}>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={review.isPending}
+                >
+                  <span>{t("contributionFlow.otherFeedback")}</span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 text-muted-foreground transition-transform ${feedbackMenuOpen ? "rotate-180" : ""}`}
+                    aria-hidden="true"
+                  />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="bottom" align="start" sideOffset={6} className="min-w-[14rem]">
+                {secondaryActions.map(action => (
+                  <DropdownMenuItem
+                    key={action}
+                    className={action === "DISPUTE" ? "text-destructive focus:bg-destructive/10 focus:text-destructive cursor-pointer" : "cursor-pointer"}
+                    onSelect={() => setSelectedFeedback(action)}
+                  >
+                    {secondaryActionLabel(action)}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
         </div>
       )}

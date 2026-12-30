@@ -131,20 +131,13 @@ it("keeps source reviews and external declarations inside the mentor sidebar",as
   expect(host.querySelector('a[href="/mentor-workspace?view=review&assignmentId=assignment"]')).not.toBeNull();
   expect(host.querySelector('a[href*="contributionTab=declarations"][href*="view=project"]')).not.toBeNull();
 });
-it("links open attribution cases and clarification requests to their existing resolution surfaces", async () => {
+it("links clarification and disputed declarations cleanly and omits removed formal integrity cases", async () => {
   mocks.work.mockImplementation(async (_id: string, query: { status: string }) => ({
     items: query.status === "NEEDS_CHANGES" ? [{ id: "work", title: "Clarify methodology", status: "NEEDS_CHANGES", participants: [] }] : [],
   }));
-  mocks.cases.mockResolvedValue([
-    { id: "open", title: "Open authorship case", kind: "ATTRIBUTION_DISPUTE", status: "UNDER_REVIEW" },
-    { id: "closed", title: "Closed authorship case", kind: "ATTRIBUTION_DISPUTE", status: "CLOSED" },
-    { id: "private", title: "Unrelated security case", kind: "DATA_LEAK_INCIDENT", status: "REPORTED" },
-  ]);
   await mount(<ContributionIntegrityIssues projectId="p" />);
-  expect(host.textContent).toContain("Open authorship case");
-  expect(host.textContent).not.toContain("Closed authorship case");
-  expect(host.textContent).not.toContain("Unrelated security case");
-  expect(host.querySelector('a[href*="section=audit"]')?.getAttribute("href")).toContain("#integrity-case-open");
+  expect(host.textContent).toContain("Clarify methodology");
+  expect(host.querySelector('a[href*="section=audit"]')).toBeNull();
   expect(host.querySelector('a[href*="contributionId=work"]')).not.toBeNull();
 });
 it("counts exact backend totals when disputed or clarification items exceed pageSize", async () => {
@@ -154,10 +147,9 @@ it("counts exact backend totals when disputed or clarification items exceed page
       : [{ id: "c1", title: "Clarify item", status: "NEEDS_CHANGES", participants: [] }],
     total: query.status === "DISPUTED" ? 7 : 6,
   }));
-  mocks.cases.mockResolvedValue([]);
   await mount(<ContributionIntegrityIssues projectId="p" />);
-  expect(host.textContent).toContain("13 to review");
-  expect(host.textContent).toContain("View all 13 declarations to review");
+  expect(host.textContent).toContain("13");
+  expect(host.textContent).toContain("View all (13)");
 });
 it("displays specific system activity actions instead of generic category labels", async () => {
   data = {

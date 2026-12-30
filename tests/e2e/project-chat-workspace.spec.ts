@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("keeps chat primary and opens threads and decisions as workspace tools", async ({ page }) => {
+test("keeps team chat primary and restores the selected private assistant on reload", async ({ page }) => {
   const projectId = "10000000-0000-4000-8000-000000000001";
   const user = { id: "20000000-0000-4000-8000-000000000001", fullName: "Researcher", email: "preview@example.org", systemRole: "USER", role: "user", emailVerifiedAt: "2026-10-01", onboarding: { completed: true }, capabilities: ["BASIC_RESEARCH"] };
   const project = { _id: projectId, title: "Collaborative research", description: "Review research evidence", visibility: "PRIVATE", status: "PLANNING", ownerId: user.id, accessRole: "OWNER", version: 1, memberCount: 1, paperCount: 0, members: [], papers: [], updatedAt: "2026-10-15T08:00:00Z", createdAt: "2026-10-14T08:00:00Z" };
@@ -22,29 +22,28 @@ test("keeps chat primary and opens threads and decisions as workspace tools", as
     else if (path === "/api/v1/projects") data = [project];
     else if (path === `/api/v1/projects/${projectId}`) data = project;
     else if (path.endsWith("/workspace")) data = { project: { ...project, id: projectId, researchStage: null }, capabilities: { manageProject: true }, mentors: [] };
-    else if (path.endsWith("/team-chat")) data = { messages: [] };
+    else if (path.endsWith("/team-chat") || path.endsWith("/chat")) data = { messages: [] };
+    else if (path.endsWith("/chat/sources")) data = { totalLibraryCount: 0, eligibleCount: 0, excludedCount: 0, coverage: { fullTextIndexed: 0, abstractAvailable: 0, metadataOnly: 0 } };
     else if (path.endsWith("/discussions") || path.endsWith("/decisions")) data = empty;
     return route.fulfill({ json: { success: true, data } });
   });
   await page.goto(`/projects/${projectId}?tab=chat`);
-  const workspace = page.locator(".coord-discussions");
-  await expect(workspace.getByRole("heading", { name: "Team chat & AI", exact: true })).toBeVisible().catch(error => { console.log(errors); throw error; });
-  await expect(page.getByRole("tab", { name: "Team chat & AI", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(workspace.getByRole("tab", { name: /Team Chat/ })).toHaveAttribute("aria-selected", "true");
-  await expect(workspace.locator(".coord-subnav")).toHaveCount(0);
-  await page.screenshot({ path: "artifacts/chat-workspace/desktop.png", fullPage: true });
-  await workspace.getByRole("button", { name: "Threads", exact: true }).click();
-  await expect(workspace.getByRole("button", { name: "New discussion", exact: true })).toBeVisible();
-  await workspace.getByRole("button", { name: "Decision log", exact: true }).click();
-  await expect(workspace.getByRole("button", { name: "Record decision", exact: true })).toBeVisible();
-  await page.reload();
-  await expect(workspace.getByRole("button", { name: "Decision log", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await workspace.getByRole("button", { name: "Back to chat", exact: true }).click();
-  await expect(workspace.getByRole("tab", { name: /Team Chat/ })).toHaveAttribute("aria-selected", "true");
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(workspace.getByRole("button", { name: "Threads", exact: true })).toBeVisible();
-  await expect(workspace.getByRole("button", { name: "Decision log", exact: true })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.screenshot({ path: "artifacts/chat-workspace/mobile.png", fullPage: true });
+  const workspace = page.locator(".project-conversation");
+  const team = workspace.getByRole("tab", { name: /Research Team Chat/ });
+  const assistant = workspace.getByRole("tab", { name: "Research AI Assistant" });
+  await expect(team).toHaveAttribute("aria-selected", "true");
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await assistant.click();
+    await expect(assistant).toHaveAttribute("aria-selected", "true");
+    await expect(page).toHaveURL(/channel=private-ai/);
+    await page.reload();
+    await expect(assistant).toHaveAttribute("aria-selected", "true");
+    await team.click();
+    await expect(team).toHaveAttribute("aria-selected", "true");
+    await expect(page).toHaveURL(/channel=team-chat/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: `artifacts/chat-workspace/${width}.png`, fullPage: true });
+  }
   expect(errors).toEqual([]);
 });

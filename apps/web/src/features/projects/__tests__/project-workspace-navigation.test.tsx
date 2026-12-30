@@ -14,7 +14,7 @@ import {
 
 vi.mock("../hooks/use-mentored-projects", () => ({ useMentoredProjects: () => ({ data: [], isLoading: false, isError: false }) }));
 
-const mocks = vi.hoisted(() => ({ projects: vi.fn(), project: vi.fn(), mentorEntry: vi.fn(), invitations: vi.fn(), respond: vi.fn(), user: { id: "me", systemRole: "USER", emailVerifiedAt: "2026-01-01" } as { id: string; systemRole: string; emailVerifiedAt: string; academicRole?: string } | null }));
+const mocks = vi.hoisted(() => ({ projects: vi.fn(), project: vi.fn(), mentorEntry: vi.fn(), invitations: vi.fn(), invitationStatus: vi.fn(), respond: vi.fn(), user: { id: "me", systemRole: "USER", emailVerifiedAt: "2026-01-01" } as { id: string; systemRole: string; emailVerifiedAt: string; academicRole?: string } | null }));
 vi.mock("../hooks/use-mentor-project-entry", () => ({ useProjectMentorFallback: mocks.mentorEntry }));
 vi.mock("../hooks/use-project-team-chat-unread", () => ({ useProjectChatUnread: () => ({ teamUnreadCount: 0, mentorUnreadCount: 0, totalUnreadCount: 0, hasTeamUnread: false, hasMentorUnread: false, hasUnread: false, isLoading: false }) }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "en", t: (key: string, values?: Record<string, string | number>) => key.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values?.[name] ?? "")) }) }));
@@ -27,6 +27,7 @@ vi.mock("../hooks/use-projects", () => ({
   useProject: mocks.project,
   useCreateProject: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useMyProjectInvitations: mocks.invitations,
+  useMyProjectInvitationStatus: mocks.invitationStatus,
   useRespondToProjectInvitation: () => ({ mutateAsync: mocks.respond }),
 }));
 
@@ -60,6 +61,7 @@ beforeEach(() => {
   mocks.project.mockReturnValue({ data: undefined, isLoading: false });
   mocks.mentorEntry.mockReturnValue({ data: undefined, isLoading: false });
   mocks.invitations.mockReturnValue({ data: [], isLoading: false, refetch: vi.fn() });
+  mocks.invitationStatus.mockReturnValue({ data: undefined, isLoading: false });
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); window.localStorage.clear(); vi.unstubAllGlobals(); });
@@ -264,6 +266,26 @@ it("keeps the invitation inbox open when no pending invitations remain", async (
   await render("/projects?view=invitations");
   expect(container.querySelector(".project-browser-panel")?.textContent).toContain("No pending project invitations for this account.");
   expect(container.querySelector("output")?.textContent).toBe("/projects?view=invitations");
+});
+
+it("redirects straight into the project when an invitation notification was already accepted by an active member", async () => {
+  mocks.invitationStatus.mockReturnValue({
+    data: { projectId: "shared", projectTitle: "Team study", status: "ACCEPTED", isActiveMember: true },
+    isLoading: false,
+  });
+  await render("/projects?view=invitations&projectId=shared");
+  expect(container.querySelector("output")?.textContent).toBe("/projects/shared");
+});
+
+it("shows the exact status when an invitation notification was declined instead of an empty inbox message", async () => {
+  mocks.invitationStatus.mockReturnValue({
+    data: { projectId: "declined-project", projectTitle: "Declined study", status: "DECLINED", isActiveMember: false },
+    isLoading: false,
+  });
+  await render("/projects?view=invitations&projectId=declined-project");
+  expect(container.querySelector("output")?.textContent).toBe("/projects?view=invitations&projectId=declined-project");
+  expect(container.querySelector(".project-browser-panel")?.textContent).toContain("You declined this invitation");
+  expect(container.querySelector(".project-browser-panel")?.textContent).not.toContain("No pending project invitations for this account.");
 });
 
 it("shows invitation loading and failure independently of cached projects", async () => {

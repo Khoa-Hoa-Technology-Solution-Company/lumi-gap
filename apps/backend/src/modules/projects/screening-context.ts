@@ -15,7 +15,8 @@ import { screeningAgreement } from "./screening-agreement-context.js";
 import { projectQuestionOptions } from "./screening-review-context.js";
 import { latestCase, ensureAssignment, closeCase } from "./screening-case-context.js";
 import { screeningClassification, notifyScreeningParticipants } from "./screening-resolution-context.js";
-import { checkProposerEligibility, claimGraceEndsAt, countActiveTimedQueueClaims, countClaimExtensionsByRound, invalidScreeningMetadata, MAX_ACTIVE_QUEUE_CLAIMS, MAX_CLAIM_EXTENSIONS } from "./screening-slots.js";
+import { checkProposerEligibility, claimGraceEndsAt, countActiveTimedQueueClaims, countClaimExtensionsByRound, invalidScreeningMetadata, MAX_ACTIVE_QUEUE_CLAIMS, MAX_CLAIM_EXTENSIONS, occupiedScreeningSlot } from "./screening-slots.js";
+import { notificationService } from "../notifications/notification.service.js";
 import { evaluateRescreenGovernance, loadPendingRescreenProposal } from "./screening-rescreen-policy.js";
 import { screeningPeople, effectiveAssignments } from "./screening-assignments.js";
 import { reconcileScreeningObligations, screeningTaskFeedback } from "./screening-obligations.js";
@@ -506,9 +507,11 @@ export async function recomputeScreening(c: WorkspaceContext, row: ScreeningRoun
       c,
       updated,
       "FINAL",
-      notificationText(isSimpleSingle
-        ? (result === "INCLUDED" ? "screening.single_included" : "screening.single_excluded")
-        : (result === "INCLUDED" ? "screening.included" : "screening.excluded")),
+      notificationText(
+        isSimpleSingle
+          ? (result === "INCLUDED" ? "screening.single_included" : "screening.single_excluded")
+          : (result === "INCLUDED" ? "screening.included" : "screening.excluded"),
+      ),
       updated.version,
       [c.project.ownerId],
     );
@@ -635,14 +638,9 @@ export async function revokeAdvancedScreeningAssignments(tx: WorkspaceDb, projec
   const affectedRoundIds = new Set([...unfinished.map(a => a.roundId), ...finalizerRounds.map(r => r.id)]);
   if (affectedRoundIds.size > 0 || settings) {
     const project = await tx.project.findUniqueOrThrow({ where: { id: projectId } });
-    // Member departure already holds the project row lock in this transaction.
-    const context: WorkspaceContext = {
-      tx,
-      project,
-      actorId,
-      role: project.ownerId === actorId ? "OWNER" : "MEMBER",
-      inTransaction: true,
-    };
+    // Member departure already holds the project row lock. Re-entering maintenance
+    // on another connection would wait for this very transaction to commit.
+    const context: WorkspaceContext = { tx, project, actorId, role: project.ownerId === actorId ? "OWNER" : "MEMBER", inTransaction: true };
     for (const roundId of affectedRoundIds) {
       const round = await tx.screeningRound.findUniqueOrThrow({ where: { id: roundId } });
       if (round.active && !["INCLUDED", "EXCLUDED", "BACKGROUND"].includes(round.status)) await recomputeScreening(context, round);
@@ -650,4 +648,219 @@ export async function revokeAdvancedScreeningAssignments(tx: WorkspaceDb, projec
     await reconcileScreeningObligations(context);
   }
   return unfinished.length + finalizerRounds.length;
+}
+
+/** Reopening a ballot clears submittedAt on its assignment, but the original review still freezes the protocol. */
+export async function roundsWithBallots(c: WorkspaceContext, roundIds: string[]) {
+  const reviewed = new Set<string>();
+  if (!roundIds.length) return reviewed;
+  const assignments = await c.tx.screeningAssignment.findMany({
+    where: { projectId: c.project.id, roundId: { in: roundIds } },
+    select: { id: true, roundId: true, submittedAt: true },
+  });
+  const pending = new Map<string, string>();
+  for (const assignment of assignments) {
+    if (assignment.submittedAt) reviewed.add(assignment.roundId);
+    else pending.set(assignment.id, assignment.roundId);
+  }
+  if (pending.size) {
+    const history = await c.tx.screeningReview.findMany({
+      where: { projectId: c.project.id, assignmentId: { in: [...pending.keys()] } },
+      select: { assignmentId: true },
+    });
+    for (const review of history) reviewed.add(pending.get(review.assignmentId)!);
+  }
+  return reviewed;
+}
+
+/**
+ * Smart auto-upgrade when a project grows from 1 to >= 2 eligible reviewers:
+ * - Upgrades persisted solo-default SIMPLE settings (and solo-era criteria saves) to INDEPENDENT (2 reviewers)
+ *   and transitions unclaimed, unsubmitted rounds to the 2-reviewer protocol.
+ * - Preserves any round that already has an active reviewer claim or submitted ballot.
+ * - Never overrides an explicit Owner choice of SIMPLE made while the team already had >= 2 eligible reviewers.
+ */
+export async function autoUpgradeSoloScreeningOnMemberJoin(
+  tx: WorkspaceDb,
+  projectId: string,
+  joinedUserId: string
+): Promise<{ upgraded: boolean; replacedUnsubmittedCount: number }> {
+  const project = await tx.project.findUnique({ where: { id: projectId } });
+  if (!project || project.deletedAt || ["ARCHIVED", "COMPLETED"].includes(project.status)) {
+    return { upgraded: false, replacedUnsubmittedCount: 0 };
+  }
+  const existing = await tx.screeningSettings.findUnique({ where: { projectId } });
+  if (!existing || existing.reviewMode !== "SIMPLE") {
+    return { upgraded: false, replacedUnsubmittedCount: 0 };
+  }
+
+  const context: WorkspaceContext = {
+    tx,
+    project,
+    actorId: joinedUserId,
+    role: project.ownerId === joinedUserId ? "OWNER" : "MEMBER",
+  };
+  const livePeople = await screeningPeople(context);
+  if (livePeople.length < 2) {
+    return { upgraded: false, replacedUnsubmittedCount: 0 };
+  }
+
+  const latestConfigured = await tx.screeningAudit.findFirst({
+    where: { projectId, type: "CONFIGURED" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { details: true },
+  });
+  if (latestConfigured) {
+    const details = (latestConfigured.details ?? null) as Record<string, unknown> | null;
+    const savedMode = details?.reviewMode;
+    const savedEligibleCount = typeof details?.eligibleReviewerCount === "number" ? details.eligibleReviewerCount : null;
+    if (savedMode === "SIMPLE" && (savedEligibleCount === null || savedEligibleCount >= 2)) {
+      return { upgraded: false, replacedUnsubmittedCount: 0 };
+    }
+  }
+
+  const previousSettings = await screeningSettings(context);
+  const updatedRow = await tx.screeningSettings.update({
+    where: { projectId },
+    data: {
+      reviewMode: "INDEPENDENT",
+      screeningMode: "SINGLE_STAGE",
+      requiredReviewers: 2,
+      blindReview: true,
+      resolutionPolicy: "CONSENSUS",
+      stages: ["TITLE_ABSTRACT"],
+      version: { increment: 1 },
+    },
+  });
+  await tx.project.update({
+    where: { id: projectId },
+    data: {
+      screeningMode: "INDEPENDENT",
+      screeningBlinded: true,
+      version: { increment: 1 },
+    },
+  });
+
+  const nextSettings = await screeningSettings(context);
+  const activeRounds = await tx.screeningRound.findMany({
+    where: {
+      projectId,
+      active: true,
+      legacyNeedsAudit: false,
+      status: { in: ["NOT_REVIEWED", "IN_REVIEW"] },
+    },
+    orderBy: { createdAt: "asc" },
+  });
+
+  const reviewed = await roundsWithBallots(context, activeRounds.map(round => round.id));
+  let replacedUnsubmittedCount = 0;
+  for (const previous of activeRounds) {
+    if (reviewed.has(previous.id)) continue;
+    const prevSettings = roundSettings(previous.settings);
+    if (prevSettings.reviewMode !== "SIMPLE" && prevSettings.requiredReviewers >= 2) continue;
+    const activeUnfinished = await tx.screeningAssignment.findMany({
+      where: { projectId, roundId: previous.id, active: true, submittedAt: null },
+      select: { active: true, submittedAt: true, dueAt: true },
+    });
+    if (activeUnfinished.some(a => occupiedScreeningSlot(a))) continue;
+
+    await tx.screeningAssignment.updateMany({
+      where: { projectId, roundId: previous.id, active: true, submittedAt: null },
+      data: { active: false, dueAt: null },
+    });
+    await tx.screeningRound.update({
+      where: { id: previous.id },
+      data: { active: false, version: { increment: 1 } },
+    });
+    const [lastPaperRound, priorRescreening] = await Promise.all([
+      tx.screeningRound.findFirst({
+        where: { projectId, paperId: previous.paperId },
+        orderBy: { number: "desc" },
+        select: { number: true },
+      }),
+      tx.screeningAudit.findFirst({
+        where: { projectId, roundId: previous.id, type: "RESCREENING_STARTED" },
+        orderBy: { createdAt: "desc" },
+        select: { details: true },
+      }),
+    ]);
+    const created = await tx.screeningRound.create({
+      data: {
+        projectId,
+        paperId: previous.paperId,
+        phase: "TITLE_ABSTRACT",
+        number: (lastPaperRound?.number ?? previous.number) + 1,
+        settings: jsonSnapshot(nextSettings),
+        createdById: joinedUserId,
+      },
+    });
+    await tx.screeningAudit.create({
+      data: {
+        projectId,
+        roundId: created.id,
+        actorId: joinedUserId,
+        type: "ROUND_REPLACED_MISCONFIGURED",
+        details: jsonSnapshot({
+          previousRoundId: previous.id,
+          previousRoundNumber: previous.number,
+          previousSettings: prevSettings,
+          newSettings: nextSettings,
+          eligibleReviewerCount: livePeople.length,
+          submittedReviewsPreserved: 0,
+          triggeredBy: "TEAM_MEMBER_JOINED",
+        }),
+      },
+    });
+    if (priorRescreening) {
+      await tx.screeningAudit.create({
+        data: {
+          projectId,
+          roundId: created.id,
+          actorId: joinedUserId,
+          type: "RESCREENING_STARTED",
+          details: jsonSnapshot(priorRescreening.details ?? {}),
+        },
+      });
+    } else {
+      await projectScreeningStatus(context, created, "NOT_REVIEWED");
+    }
+    replacedUnsubmittedCount += 1;
+  }
+
+  await tx.screeningAudit.create({
+    data: {
+      projectId,
+      actorId: joinedUserId,
+      type: "AUTO_UPGRADED_TEAM_SCREENING",
+      details: jsonSnapshot({
+        previousVersion: previousSettings.version,
+        newVersion: updatedRow.version,
+        previousReviewMode: previousSettings.reviewMode,
+        newReviewMode: "INDEPENDENT",
+        requiredReviewers: 2,
+        eligibleReviewerCount: livePeople.length,
+        joinedUserId,
+        replacedUnsubmittedCount,
+      }),
+    },
+  });
+
+  if (typeof notificationService?.create === "function") {
+    await notificationService.create(
+      {
+        userId: project.ownerId,
+        type: "SCREENING_ACTION_REQUIRED",
+        ...(replacedUnsubmittedCount > 0
+          ? notificationText("screening.auto_upgraded_team_with_rounds", { count: livePeople.length, updated: replacedUnsubmittedCount })
+          : notificationText("screening.auto_upgraded_team", { count: livePeople.length })),
+        targetKind: "project",
+        targetId: projectId,
+        eventKey: `SCREENING:AUTO_UPGRADE:${projectId}:v${updatedRow.version}`,
+        emailStatus: "SKIPPED",
+      },
+      tx
+    ).catch(() => undefined);
+  }
+
+  return { upgraded: true, replacedUnsubmittedCount };
 }

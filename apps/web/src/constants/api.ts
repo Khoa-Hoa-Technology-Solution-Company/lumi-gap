@@ -408,6 +408,7 @@ export const API_ROUTES = {
     },
     invitations: {
       mine: "/projects/invitations/mine",
+      status: (projectId: string) => `/projects/invitations/mine/${encodeURIComponent(projectId)}/status`,
       preview: (token: string) => `/projects/invitation-tokens/${encodeURIComponent(token)}`,
       acceptToken: (token: string) => `/projects/invitation-tokens/${encodeURIComponent(token)}/accept`,
       declineToken: (token: string) => `/projects/invitation-tokens/${encodeURIComponent(token)}/decline`,

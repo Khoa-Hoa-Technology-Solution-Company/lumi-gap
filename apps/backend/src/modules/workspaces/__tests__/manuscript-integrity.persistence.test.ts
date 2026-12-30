@@ -42,7 +42,8 @@ describe.skipIf(!enabled).sequential("snapshot research integrity on PostgreSQL"
   const command = (f: Fixture, body: unknown, actor = owner) => integrity.command(f.project, actor, f.manuscript, f.snapshot, body);
   async function verified(f: Fixture) {
     const check = await attribution.saveAttributionCheck(f.project, owner, f.manuscript, f.snapshot, { proposedAuthors: [{ userId: owner, order: 1, displayName: "Research author 1", email: "author-1@example.invalid", affiliation: "Test institution", corresponding: true, creditRoles: ["CONCEPTUALIZATION"] }, { userId: member, order: 2, displayName: "Research author 2", email: "author-2@example.invalid", affiliation: "Test institution", corresponding: false, creditRoles: ["WRITING_REVIEW_EDITING"] }], acknowledgements: [], omittedContributors: [] });
-    await attribution.decideAttributionCheck(f.project, owner, f.manuscript, check.checkId!, { decision: "CONFIRM", note: "Explicit approval of this exact version" });
+    expect(check.decisions).toContainEqual(expect.objectContaining({ userId: owner, decision: "CONFIRM" }));
+    expect(check.pendingAuthorIds).toEqual([member]);
     await attribution.decideAttributionCheck(f.project, member, f.manuscript, check.checkId!, { decision: "CONFIRM", note: "I reviewed the author list and order" });
   }
   const ai = { disclosure: "AI was used for language review only. Authors checked every claim and citation.", venuePolicy: "Research venue policy", externalUsage: [{ tool: "External writing tool", category: "LANGUAGE", purpose: "Grammar and spelling review", affectedSections: "Introduction" }] };
@@ -262,6 +263,9 @@ describe.skipIf(!enabled).sequential("snapshot research integrity on PostgreSQL"
     const f = await fixture(); await verified(f); const report = await command(f, { kind: "READINESS_REPORT", clientKey: randomUUID() });
     const initial = await integrity.exportReport(f.project, member, f.manuscript, f.snapshot, report.id); expect(initial.stale).toBe(false);
     expect(integrityDigest({ projectId: f.project, manuscriptId: f.manuscript, snapshotId: f.snapshot, kind: initial.recordKind, version: initial.reportVersion, content: initial.report, evidenceDigest: (initial.report as { evidenceDigest: string }).evidenceDigest, createdById: initial.createdById })).toBe(initial.reportChecksum);
+    const check = await attribution.getAttributionCheck(f.project, owner, f.manuscript, f.snapshot);
+    await expect(edit(f, "\\begin{document}Blocked edit.\\end{document}")).rejects.toMatchObject({ statusCode: 409 });
+    await attribution.reopenAttribution(f.project, owner, f.manuscript, check.checkId!);
     await edit(f, "\\begin{document}New scientific source.\\end{document}");
     const exported = await integrity.exportReport(f.project, owner, f.manuscript, f.snapshot, report.id);
     expect(exported.stale).toBe(true); expect(JSON.stringify(exported)).not.toContain("New scientific source.");

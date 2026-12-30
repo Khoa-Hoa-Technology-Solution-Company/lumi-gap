@@ -10,6 +10,7 @@ import type {
   ProposeProjectContributionRequest,
   ResolveProjectContributionRequest,
   IncomingProjectInvitation,
+  ProjectInvitationContext,
   ProjectInvitationPreview,
   InviteProjectMemberRequest,
   ProjectActivity,
@@ -146,6 +147,10 @@ export const projectsApi = {
   },
   async listMyInvitations(): Promise<IncomingProjectInvitation[]> {
     return projectPages<IncomingProjectInvitation>(API_ROUTES.projects.invitations.mine);
+  },
+  async getMyInvitationStatus(projectId: string): Promise<ProjectInvitationContext> {
+    const res = await api.get(API_ROUTES.projects.invitations.status(projectId));
+    return res.data.data;
   },
   async respondToInvitation(projectId: string, invitationId: string, decision: "accept" | "decline"): Promise<void> {
     await api.post(decision === "accept" ? API_ROUTES.projects.invitations.accept(projectId, invitationId) : API_ROUTES.projects.invitations.decline(projectId, invitationId));

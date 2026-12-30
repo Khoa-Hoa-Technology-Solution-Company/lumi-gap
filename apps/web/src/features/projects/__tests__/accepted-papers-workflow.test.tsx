@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/i18n", async () => {
   const { vietnameseWorkspaceI18n } = await import("./workspace-ui-locale");
-  return { useI18n: vietnameseWorkspaceI18n };
+  return { useI18n: () => vietnameseWorkspaceI18n({ "projectLiterature.openDeepAnalysis": "Mở phân tích sâu" }) };
 });
 
 vi.mock("../api/screening.api", () => ({ screeningApi: { workspaceSummary: mocks.workspaceSummary } }));
@@ -108,7 +108,7 @@ describe("Accepted Papers workflow (P0)", () => {
     mocks.workspaceSummary.mockResolvedValue(summary);
 
     const onOpenPaper = vi.fn();
-    const onOpenEvidence = vi.fn();
+    const onOpenAnalysis = vi.fn();
     const onSwitchView = vi.fn();
     const host = document.createElement("div");
     document.body.append(host);
@@ -124,7 +124,7 @@ describe("Accepted Papers workflow (P0)", () => {
               projectId="proj-1"
               readOnly={false}
               onOpenPaper={onOpenPaper}
-              onOpenEvidence={onOpenEvidence}
+              onOpenAnalysis={onOpenAnalysis}
               onSwitchView={onSwitchView}
             />
           </QueryClientProvider>
@@ -148,12 +148,12 @@ describe("Accepted Papers workflow (P0)", () => {
     const articles = [...host.querySelectorAll("article")];
     expect(articles).toHaveLength(2);
 
-    // Card 1: NOT_STARTED -> Phân tích bằng chứng + .bib-only distinction
+    // Card 1: open the reader and distinguish bibliography-only citations
     expect(articles[0]!.textContent).toContain("Trong danh mục tài liệu của “Draft Alpha” · Chưa trích dẫn trong nội dung");
     expect(articles[0]!.textContent).not.toContain("Đã trích dẫn trong");
-    const analyzeBtn = [...articles[0]!.querySelectorAll("button")].find(b => b.textContent?.includes("Phân tích bằng chứng"))!;
+    const analyzeBtn = [...articles[0]!.querySelectorAll("button")].find(b => b.textContent?.includes("Mở phân tích sâu"))!;
     await act(async () => { analyzeBtn.click(); });
-    expect(onOpenEvidence).toHaveBeenCalledWith("p-not-started", "NOT_STARTED");
+    expect(onOpenAnalysis).toHaveBeenCalledWith("p-not-started");
 
     // Xem bài báo opens section: "reading" and does not render a duplicate Lịch sử đánh giá button
     const viewPaperBtn = [...articles[0]!.querySelectorAll("button")].find(b => b.textContent?.includes("Xem bài báo"))!;
@@ -161,13 +161,13 @@ describe("Accepted Papers workflow (P0)", () => {
     expect(onOpenPaper).toHaveBeenCalledWith("p-not-started", { roundId: "r-1", section: "reading" });
     expect([...articles[0]!.querySelectorAll("button")].some(b => b.textContent?.includes("Lịch sử đánh giá"))).toBe(false);
 
-    // Card 2: COMPLETED -> Xem minh chứng + verified count + body citation + usage
+    // Card 2: open the same reader and preserve verified counts and citations
     expect(articles[1]!.textContent).toContain("Minh chứng đã kiểm chứng: 2/3");
     expect(articles[1]!.textContent).toContain("1 Research Gap · Tổng hợp: 1 · Bộ phân tích: 2");
     expect(articles[1]!.textContent).toContain("Đã trích dẫn trong “Main Paper”");
-    const viewEvBtn = [...articles[1]!.querySelectorAll("button")].find(b => b.textContent?.includes("Xem minh chứng"))!;
+    const viewEvBtn = [...articles[1]!.querySelectorAll("button")].find(b => b.textContent?.includes("Mở phân tích sâu"))!;
     await act(async () => { viewEvBtn.click(); });
-    expect(onOpenEvidence).toHaveBeenCalledWith("p-completed", "COMPLETED");
+    expect(onOpenAnalysis).toHaveBeenCalledWith("p-completed");
   });
 
   it("canonical evidence navigation distinguishes view-paper from create-extraction and respects readOnly", async () => {

@@ -48,7 +48,7 @@ export class ProjectTeamChatService {
   async sendMessage(projectIdInput: string, userIdInput: string, content: string, clientKey?: string, extra: { replyToId?: string; reference?: ProjectChatReference } = {}) {
     const trimmed = content.trim();
     if ((!trimmed && !extra.reference) || trimmed.length > 2000) throw AppError.badRequest("Write a message or choose a research reference (maximum 2000 characters)");
-    const created = await withWorkspace(projectIdInput, userIdInput, { write: true }, async c => {
+    const created = await withWorkspace(projectIdInput, userIdInput, { write: true, allowCompleted: true }, async c => {
       const reply = extra.replyToId ? await c.tx.projectTeamMessage.findFirst({ where: { ...whereId(extra.replyToId), projectId: c.project.id, threadId: null } }) : null;
       if (extra.replyToId && !reply) throw AppError.notFound("Reply message is unavailable");
       const input = { content: trimmed, replyToId: reply?.id ?? null, reference: extra.reference ?? null };

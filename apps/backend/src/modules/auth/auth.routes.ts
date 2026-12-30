@@ -26,9 +26,9 @@ import {
   GoogleLinkSchema,
 } from "./dto/auth.schema.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
-import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
-import { RANKED_USERS_WHERE, RANKING_ORDER_BY, rankedAheadWhere } from "./ranking-order.js";
-import { resolveCanonicalAvatarMap, resolveCanonicalAvatarUrl } from "../academic-profiles/canonical-avatar.js";
+import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
+import { listRankings, getMyRanking } from "./ranking-order.js";
+import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
 
 export const authRouter: Router = Router();
 
@@ -115,182 +115,24 @@ authRouter.get("/search", requireVerifiedAuth, async (req: Request, res: Respons
 
 const rankingPreviewSize = 20;
 
-/**
- * GET /auth/rankings/top?page=1&limit=20 — Guests may read the first page only.
- * Returns the standard { success, data, meta } envelope (§6).
- */
-authRouter.get("/rankings/top", optionalAuth, validate(RankingsQuerySchema, "query"), async (req: Request, res: Response) => {
+authRouter.get("/rankings/top", optionalAuth, validate(RankingsQuerySchema, "query"), async (req, res) => {
   const { page, limit: requestedLimit } = req.query as unknown as RankingsQueryInput;
   if (!req.user && page > 1) throw AppError.unauthorized("Sign in to see the full rankings");
   const limit = req.user ? requestedLimit : Math.min(requestedLimit, rankingPreviewSize);
-
-  const prisma = getPrisma();
-  const total = await prisma.user.count({ where: RANKED_USERS_WHERE });
-  const totalPages = Math.max(1, Math.ceil(total / limit));
-  const currentPage = Math.min(page, totalPages);
-  const skip = (currentPage - 1) * limit;
-
-  const users = await prisma.user.findMany({
-    where: RANKED_USERS_WHERE,
-    select: {
-      id: true, legacyMongoId: true, fullName: true, institution: true, points: true,
-      credits: true, role: true, academicProfileType: true, avatarUrl: true,
-    },
-    orderBy: RANKING_ORDER_BY,
-    skip,
-    take: limit,
-  });
-  const avatarById = await resolveCanonicalAvatarMap(users, { viewerId: req.user?.sub });
-
-  const rankings = users.map((u, i) => ({
-    rank: skip + i + 1,
-    id: publicDatabaseId(u),
-    name: u.fullName,
-    university: u.institution ?? "",
-    role: u.academicProfileType ?? (u.role === "student" || u.role === "researcher" || u.role === "lecturer" ? u.role : undefined),
-    points: u.points ?? 0,
-    credits: u.credits ?? 0,
-    avatarUrl: avatarById.get(u.id) ?? null,
-  }));
-
-  res.json({
-    success: true,
-    data: rankings,
-    meta: { page: currentPage, limit, total, totalPages },
-  });
+  const result = await listRankings(page, limit, req.user?.sub);
+  res.json({ success: true, ...result });
 });
 
-/**
- * GET /auth/rankings/me — Get current user's rank and detailed stats.
- * Returns { success, data: { rank, user, stats } } for the "Your Position" sidebar.
- */
-authRouter.get("/rankings/me", requireVerifiedAuth, async (req: Request, res: Response) => {
-  const userId = (req as any).user?.sub?.toString();
-  if (!userId) {
-    res.status(401).json({ success: false, message: "Unauthorized" });
-    return;
-  }
-
-  const prisma = getPrisma();
-  const parsedId = parseDatabaseId(userId);
-  // The user's row and the count of users ahead come from one snapshot, so
-  // a points change between the two reads cannot skew the rank.
-  const found = parsedId
-    ? await prisma.$transaction(async (tx) => {
-        const doc = await tx.user.findUnique({
-          where: parsedId.kind === "uuid" ? { id: parsedId.value } : { legacyMongoId: parsedId.value },
-          select: {
-            id: true, legacyMongoId: true, points: true, credits: true, fullName: true,
-            institution: true, role: true, academicProfileType: true, avatarUrl: true,
-            penaltyPoints: true, isActive: true,
-          },
-        });
-        // Admins and deactivated accounts are not on the leaderboard.
-        if (!doc || doc.role === "admin" || !doc.isActive) return { doc, usersAhead: null };
-        // Same order as /rankings/top, so the rank here is the list's place.
-        const usersAhead = await tx.user.count({ where: rankedAheadWhere(doc) });
-        return { doc, usersAhead };
-      }, { isolationLevel: "RepeatableRead" })
-    : null;
-  if (!found?.doc) {
-    res.status(404).json({ success: false, message: "User not found" });
-    return;
-  }
-  const userDoc = found.doc;
-
-  if (found.usersAhead === null) {
-    res.json({ success: true, data: null });
-    return;
-  }
-
-  const rank = found.usersAhead + 1;
-  const [uploadAggregate, uploadedPdfs, requestedPapers, ratedPapers] = await Promise.all([
-    prisma.paper.aggregate({
-      where: {
-        uploadedById: userDoc.id,
-        paperStatus: { in: ["not-downloaded", "downloaded"] },
-        pdfPath: { not: null },
-      },
-      _sum: { uploadCreditReward: true },
-    }),
-    prisma.paper.count({
-      where: {
-        uploadedById: userDoc.id,
-        paperStatus: { in: ["not-downloaded", "downloaded"] },
-        pdfPath: { not: null },
-      },
-    }),
-    prisma.paper.count({
-      where: {
-        requestedById: userDoc.id,
-        paperStatus: { in: ["not-downloaded", "downloaded", "pending", "rejected"] },
-      },
-    }),
-    prisma.userRating.findMany({
-      where: { userId: userDoc.id, paperId: { not: null } },
-      distinct: ["paperId"],
-      select: { paperId: true },
-    }),
-  ]);
-  const uploadCreditReward = uploadAggregate._sum.uploadCreditReward ?? 0;
-  const stats = {
-    points: Math.max(0, uploadCreditReward + ratedPapers.length * 5 - userDoc.penaltyPoints),
-    uploadCreditReward,
-    uploadedPdfs,
-    requestedPapers,
-    ratingsGiven: ratedPapers.length,
-    penaltyPoints: userDoc.penaltyPoints,
-  };
-
-  const myProfile = await prisma.academicProfile.findUnique({
-    where: { userId: userDoc.id },
-    select: { avatarStorageKey: true, avatarUpdatedAt: true, profileVisibility: true },
-  });
-
-  res.json({
-    success: true,
-    data: {
-      rank,
-      user: {
-        id: publicDatabaseId(userDoc),
-        name: userDoc.fullName,
-        university: userDoc.institution ?? "",
-        role: userDoc.academicProfileType ?? (userDoc.role === "student" || userDoc.role === "researcher" || userDoc.role === "lecturer" ? userDoc.role : undefined),
-        avatarUrl: resolveCanonicalAvatarUrl(userDoc, myProfile, { isSelf: true }) ?? null,
-      },
-      stats,
-    },
-  });
+authRouter.get("/rankings/me", requireVerifiedAuth, async (req, res) => {
+  const data = await getMyRanking(req.user!.sub);
+  res.json({ success: true, data });
 });
 
-/**
- * GET /auth/rankings?limit=20 — Legacy simple endpoint (kept for backwards compat).
- * @deprecated Use /auth/rankings/top instead.
- */
-authRouter.get("/rankings", optionalAuth, async (req: Request, res: Response) => {
-  if (!req.user && Number(req.query.page) > 1) throw AppError.unauthorized("Sign in to see the full rankings");
-  const limit = Math.min(req.user ? 50 : rankingPreviewSize, Math.max(1, Number(req.query.limit) || 20));
-  const users = await getPrisma().user.findMany({
-    where: RANKED_USERS_WHERE,
-    select: {
-      id: true, legacyMongoId: true, fullName: true, institution: true, points: true,
-      credits: true, role: true, academicProfileType: true, avatarUrl: true,
-    },
-    orderBy: RANKING_ORDER_BY,
-    take: limit,
-  });
-  const avatarById = await resolveCanonicalAvatarMap(users, { viewerId: req.user?.sub });
-
-  const data = users.map((u, i) => ({
-    rank: i + 1,
-    id: publicDatabaseId(u),
-    name: u.fullName,
-    university: u.institution ?? "",
-    role: u.academicProfileType ?? (u.role === "student" || u.role === "researcher" || u.role === "lecturer" ? u.role : undefined),
-    points: u.points ?? 0,
-    credits: u.credits ?? 0,
-    avatarUrl: avatarById.get(u.id) ?? null,
-  }));
-
+/** @deprecated Use /auth/rankings/top for pagination metadata. */
+authRouter.get("/rankings", optionalAuth, validate(RankingsQuerySchema, "query"), async (req, res) => {
+  const { page, limit: requestedLimit } = req.query as unknown as RankingsQueryInput;
+  if (!req.user && page > 1) throw AppError.unauthorized("Sign in to see the full rankings");
+  const limit = Math.min(req.user ? 50 : rankingPreviewSize, requestedLimit);
+  const { data } = await listRankings(1, limit, req.user?.sub);
   res.json({ success: true, data });
 });

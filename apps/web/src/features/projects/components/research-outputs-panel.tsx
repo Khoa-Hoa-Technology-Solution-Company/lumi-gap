@@ -5,7 +5,6 @@ import type {
   ResearchOutputInternalRef,
   ResearchOutputItem,
   ResearchOutputKind,
-  ResearchOutputLinkedRefs,
   ResearchOutputProvenance,
   ResearchOutputVersionItem,
 } from "@trend/shared-types";
@@ -20,11 +19,14 @@ import {
   Link2,
   Pencil,
   Plus,
+  Trash2,
   Users,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { UserAvatar, getAvatarToneClass } from "@/components/ui/user-avatar";
 import { useI18n } from "@/i18n";
 import { cn } from "@/utils/cn";
 import { downloadBlob } from "@/features/gap-closure/api/gap-closure.api";
@@ -78,7 +80,7 @@ function ContributorChipPicker({
   vi,
 }: {
   label: string;
-  options: { id: string; title: string }[];
+  options: { id: string; title: string; avatarUrl?: string | null; email?: string | null }[];
   values: string[];
   onChange: (ids: string[]) => void;
   vi: boolean;
@@ -103,134 +105,45 @@ function ContributorChipPicker({
           </button>
         )}
       </div>
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label={label}>
+      <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
         {options.map(option => {
           const active = selected.has(option.id);
+          const duplicateName =
+            options.filter(o => o.title.trim().toLowerCase() === option.title.trim().toLowerCase()).length > 1;
           return (
             <button
               key={option.id}
               type="button"
               aria-pressed={active}
               onClick={() => toggle(option.id)}
-              className={
-                "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors " +
-                (active
-                  ? "border-primary bg-primary/10 text-primary"
-                  : "border-border bg-background text-foreground hover:bg-muted/60")
-              }
+              className={cn(
+                "inline-flex max-w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left transition-colors",
+                active
+                  ? "border-primary bg-primary/10 text-foreground"
+                  : "border-border bg-background text-foreground hover:bg-muted/60",
+              )}
             >
-              {active && <Check className="h-3 w-3 shrink-0" aria-hidden="true" />}
-              <span className="max-w-[16rem] truncate">{option.title}</span>
+              <UserAvatar
+                src={option.avatarUrl}
+                name={option.title}
+                className={cn(
+                  "h-6 w-6 shrink-0 text-[10px]",
+                  !option.avatarUrl && getAvatarToneClass(option.id),
+                )}
+              />
+              <span className="min-w-0">
+                <span className="block max-w-[14rem] truncate text-xs font-medium leading-tight">{option.title}</span>
+                {option.email && (duplicateName || active) && (
+                  <span className="block max-w-[14rem] truncate text-[11px] leading-tight text-muted-foreground">
+                    {option.email}
+                  </span>
+                )}
+              </span>
+              {active && <Check className="ml-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />}
             </button>
           );
         })}
       </div>
-    </div>
-  );
-}
-
-function ReferenceChecklistGroup({
-  label,
-  options,
-  values,
-  onChange,
-  vi,
-}: {
-  label: string;
-  options: { id: string; title: string }[];
-  values: string[];
-  onChange: (ids: string[]) => void;
-  vi: boolean;
-}) {
-  const [open, setOpen] = useState(values.length > 0);
-  const [filter, setFilter] = useState("");
-  if (!options.length) return null;
-  const selected = new Set(values);
-  const query = filter.trim().toLocaleLowerCase();
-  const visible = query
-    ? options.filter(item => item.title.toLocaleLowerCase().includes(query))
-    : options;
-
-  function toggle(id: string) {
-    if (selected.has(id)) onChange(values.filter(item => item !== id));
-    else onChange([...values, id]);
-  }
-
-  return (
-    <div className="rounded-lg border border-border bg-background">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(current => !current)}
-        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-muted/40"
-      >
-        <span className="flex min-w-0 items-center gap-1.5">
-          {open ? (
-            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-          ) : (
-            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-          )}
-          <span className="truncate">{label}</span>
-          <span className="text-muted-foreground font-normal tabular-nums">({options.length})</span>
-        </span>
-        {values.length > 0 && (
-          <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary tabular-nums">
-            {vi ? `Đã chọn ${values.length}` : `${values.length} selected`}
-          </span>
-        )}
-      </button>
-      {open && (
-        <div className="border-t border-border p-2 space-y-2">
-          {options.length > 5 && (
-            <Input
-              type="search"
-              value={filter}
-              onChange={event => setFilter(event.target.value)}
-              placeholder={vi ? "Lọc nhanh…" : "Quick filter…"}
-              className="h-8 text-xs"
-            />
-          )}
-          <div className="max-h-36 space-y-1 overflow-y-auto pr-0.5">
-            {visible.length === 0 ? (
-              <p className="px-2 py-2 text-xs text-muted-foreground">
-                {vi ? "Không có mục phù hợp." : "No matching items."}
-              </p>
-            ) : (
-              visible.map(option => {
-                const active = selected.has(option.id);
-                return (
-                  <label
-                    key={option.id}
-                    className={
-                      "flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-xs transition-colors " +
-                      (active ? "bg-primary/5 text-foreground" : "text-foreground/90 hover:bg-muted/50")
-                    }
-                  >
-                    <input
-                      type="checkbox"
-                      checked={active}
-                      onChange={() => toggle(option.id)}
-                      className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-border accent-primary"
-                    />
-                    <span className="line-clamp-2 leading-snug">{option.title}</span>
-                  </label>
-                );
-              })
-            )}
-          </div>
-          {values.length > 0 && (
-            <div className="flex justify-end border-t border-border/60 pt-1.5">
-              <button
-                type="button"
-                className="text-[11px] text-muted-foreground hover:text-foreground"
-                onClick={() => onChange([])}
-              >
-                {vi ? "Bỏ chọn mục này" : "Clear selection"}
-              </button>
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 }
@@ -700,14 +613,6 @@ function OutputSettingsDialog({
   const [contributorIds, setContributors] = useState<string[]>(
     () => [...item.contributorIds],
   );
-  const [refs, setRefs] = useState<ResearchOutputLinkedRefs>(() => ({
-    taskIds: item.linkedRefs?.taskIds ?? [],
-    milestoneIds: item.linkedRefs?.milestoneIds ?? [],
-    researchQuestionIds: item.linkedRefs?.researchQuestionIds ?? [],
-    evidenceIds: item.linkedRefs?.evidenceIds ?? [],
-    snapshotIds: item.linkedRefs?.snapshotIds ?? [],
-    contributionIds: item.linkedRefs?.contributionIds ?? [],
-  }));
   const [dirty, setDirty] = useState(false);
   useUnsavedWorkspace(dirty);
 
@@ -719,28 +624,6 @@ function OutputSettingsDialog({
     true,
   );
   const refData = references.isError ? undefined : references.data;
-  const referenceGroups: {
-    key: keyof Pick<
-      ResearchOutputLinkedRefs,
-      | "taskIds"
-      | "milestoneIds"
-      | "researchQuestionIds"
-      | "evidenceIds"
-      | "snapshotIds"
-      | "contributionIds"
-    >;
-    label: string;
-    options: { id: string; title: string }[];
-  }[] = refData
-    ? [
-        { key: "researchQuestionIds", label: tr("Câu hỏi nghiên cứu", "Research questions"), options: refData.questions },
-        { key: "taskIds", label: tr("Công việc", "Tasks"), options: refData.tasks },
-        { key: "milestoneIds", label: tr("Cột mốc", "Milestones"), options: refData.milestones },
-        { key: "evidenceIds", label: tr("Minh chứng nghiên cứu", "Research evidence"), options: refData.evidence.map(e => ({ id: e.id, title: e.claim })) },
-        { key: "snapshotIds", label: tr("Phiên bản bản thảo", "Manuscript snapshots"), options: refData.snapshots.map(s => ({ id: s.id, title: s.label })) },
-        { key: "contributionIds", label: tr("Hồ sơ đóng góp", "Contribution records"), options: refData.contributions },
-      ]
-    : [];
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -751,7 +634,7 @@ function OutputSettingsDialog({
         accessLevel: item.accessLevel,
         provenance,
         contributorIds,
-        linkedRefs: refs,
+        linkedRefs: item.linkedRefs,
         expectedUpdatedAt: item.updatedAt,
       }),
     onSuccess: saved,
@@ -823,7 +706,7 @@ function OutputSettingsDialog({
         {refData && (
           <ContributorChipPicker
             label={tr("Người đóng góp khai báo", "Declared contributors")}
-            options={refData.members.map(m => ({ id: m.id, title: m.name }))}
+            options={refData.members.map(m => ({ id: m.id, title: m.name, avatarUrl: m.avatarUrl, email: m.email }))}
             values={contributorIds}
             onChange={ids => {
               setContributors(ids);
@@ -831,28 +714,6 @@ function OutputSettingsDialog({
             }}
             vi={vi}
           />
-        )}
-        {referenceGroups.some(g => g.options.length > 0) && (
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-muted-foreground">
-              {tr("Liên kết tới tài nguyên nghiên cứu", "Link to research records")}
-            </p>
-            <div className="space-y-1.5">
-              {referenceGroups.map(group => (
-                <ReferenceChecklistGroup
-                  key={group.key}
-                  label={group.label}
-                  options={group.options}
-                  values={refs[group.key] ?? []}
-                  onChange={ids => {
-                    setRefs(current => ({ ...current, [group.key]: ids }));
-                    setDirty(true);
-                  }}
-                  vi={vi}
-                />
-              ))}
-            </div>
-          </div>
         )}
         {mutation.isError && <WorkspaceError error={mutation.error} />}
       </div>
@@ -1119,11 +980,23 @@ export function ResearchOutputsPanel({
   const [editor, setEditor] = useState<EditorTarget | null>(null);
   const [detailOutputId, setDetailOutputId] = useState<string | null>(() => params.get("output"));
   const [editingDetailsId, setEditingDetailsId] = useState<string | null>(null);
+  const [deletingItem, setDeletingItem] = useState<ResearchOutputItem | null>(null);
 
   const query = useWorkspaceResource(projectId, "research-output-list", () =>
     researchOutcomesApi.listOutputs(projectId),
   );
   const rows = query.isError ? [] : query.data ?? [];
+
+  const deleteMutation = useMutation({
+    mutationFn: (target: ResearchOutputItem) =>
+      researchOutcomesApi.deleteOutput(projectId, target.id, target.updatedAt),
+    onSuccess: () => {
+      setDeletingItem(null);
+      if (detailOutputId === deletingItem?.id) closeDetailDialog();
+      toast.success(tr("Đã xóa sản phẩm nghiên cứu", "Research output deleted"));
+      refresh();
+    },
+  });
 
   const linkedOutputParam = params.get("output");
   useEffect(() => {
@@ -1273,7 +1146,7 @@ export function ResearchOutputsPanel({
               vi={vi}
               date={date}
               highlightVersionId={params.get("outputVersion")}
-              canEditDetails={canEdit && isOwner}
+              canEditDetails={canEdit && (isOwner || Boolean(detailItem.canAddVersion))}
               canAddVersion={canEdit && (isOwner || Boolean(detailItem.canAddVersion))}
               onEditDetails={() => {
                 setDetailOutputId(null);
@@ -1409,7 +1282,7 @@ export function ResearchOutputsPanel({
                     {tr("Chi tiết", "Details")} ({item.versions.length})
                   </span>
                 </Button>
-                {canEdit && isOwner && (
+                {canEdit && (isOwner || item.canAddVersion) && (
                   <Button
                     type="button"
                     size="sm"
@@ -1434,11 +1307,67 @@ export function ResearchOutputsPanel({
                     <span>{tr("Thêm phiên bản", "Add version")}</span>
                   </Button>
                 )}
+                {canEdit && (isOwner || item.canAddVersion) && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 gap-1.5 px-2.5 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    disabled={deleteMutation.isPending}
+                    onClick={() => {
+                      deleteMutation.reset();
+                      setDeletingItem(item);
+                    }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{tr("Xóa", "Delete")}</span>
+                  </Button>
+                )}
               </div>
             </li>
           ))}
         </ul>
       )}
+
+      <Dialog
+        open={Boolean(deletingItem)}
+        onOpenChange={open => {
+          if (!open && !deleteMutation.isPending) setDeletingItem(null);
+        }}
+      >
+        <DialogContent closeLabel={tr("Đóng", "Close")} data-no-i18n>
+          <DialogHeader>
+            <DialogTitle>{tr("Xóa sản phẩm nghiên cứu", "Delete research output")}</DialogTitle>
+            <DialogDescription>
+              {deletingItem
+                ? tr(
+                    `Sản phẩm "${deletingItem.title}" sẽ bị xóa khỏi danh sách sản phẩm và trang công khai của dự án. Các minh chứng lịch sử đã gắn trước đó (nếu có) vẫn được bảo toàn.`,
+                    `Output "${deletingItem.title}" will be removed from the project outputs list and public page. Previously linked historical evidence remains preserved.`,
+                  )
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          {deleteMutation.isError && <WorkspaceError error={deleteMutation.error} />}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={deleteMutation.isPending}
+              onClick={() => setDeletingItem(null)}
+            >
+              {tr("Hủy", "Cancel")}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={!deletingItem || deleteMutation.isPending}
+              onClick={() => deletingItem && deleteMutation.mutate(deletingItem)}
+            >
+              {deleteMutation.isPending ? tr("Đang xóa…", "Deleting…") : tr("Xóa sản phẩm", "Delete output")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

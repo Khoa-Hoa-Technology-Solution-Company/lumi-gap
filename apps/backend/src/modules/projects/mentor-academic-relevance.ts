@@ -33,6 +33,10 @@ export interface MentorAcademicCandidate {
   lecturerId: string;
   publicLecturerId: string;
   relevance: MentorAcademicRelevance;
+  /** Distinct count of project-declared supportTypes matched by the lecturer. */
+  matchedSupportTypeCount?: number;
+  /** Distinct count of project-wanted research methods and technical skills matched by the lecturer. */
+  matchedMethodSkillCount?: number;
   remainingSlots: number | null;
   capacityVisible: boolean;
 }
@@ -171,6 +175,8 @@ function baseRankKey(candidate: MentorAcademicCandidate): string {
     linkedPublicationRank,
     new Set(relevance.matchedTopics.map(topic => topic.id)).size,
     new Set(relevance.matchedSubfields.map(subfield => subfield.id)).size,
+    Math.max(0, candidate.matchedSupportTypeCount ?? 0),
+    Math.max(0, candidate.matchedMethodSkillCount ?? 0),
   ].join(":");
 }
 
@@ -195,7 +201,15 @@ function compareBaseRank(a: MentorAcademicCandidate, b: MentorAcademicCandidate)
 
   const aSubfieldCount = new Set(a.relevance.matchedSubfields.map(subfield => subfield.id)).size;
   const bSubfieldCount = new Set(b.relevance.matchedSubfields.map(subfield => subfield.id)).size;
-  return bSubfieldCount - aSubfieldCount;
+  if (aSubfieldCount !== bSubfieldCount) return bSubfieldCount - aSubfieldCount;
+
+  const aSupportCount = Math.max(0, a.matchedSupportTypeCount ?? 0);
+  const bSupportCount = Math.max(0, b.matchedSupportTypeCount ?? 0);
+  if (aSupportCount !== bSupportCount) return bSupportCount - aSupportCount;
+
+  const aMethodSkillCount = Math.max(0, a.matchedMethodSkillCount ?? 0);
+  const bMethodSkillCount = Math.max(0, b.matchedMethodSkillCount ?? 0);
+  return bMethodSkillCount - aMethodSkillCount;
 }
 
 function stableHash(projectId: string, lecturerId: string): string {

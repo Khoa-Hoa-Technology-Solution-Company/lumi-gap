@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import Markdown from "react-markdown";
 import {
   ArrowLeft,
   BookOpen,
@@ -12,6 +14,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Quote,
+  RotateCcw,
   Send,
   SlidersHorizontal,
   Sparkles,
@@ -27,6 +30,7 @@ import type {
   EvidenceVerificationStatus,
   ExtractionSuggestion,
   ProjectChatCitation,
+  ProjectChatMessage,
   ProjectEvidence,
   ProjectPaperNote,
   ScreeningPaperRow,
@@ -34,7 +38,12 @@ import type {
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useI18n } from "@/i18n";
+import { useAuthStore } from "@/stores/auth-store";
+import { usePaperReadingDetail, getPaperReadingScope } from "../hooks/use-paper-reading-detail";
 import { projectChatApi } from "../api/project-chat.api";
+import { indexChatCitations, renderInlineCitations } from "./project-chat-citations";
+import { ProjectChatCitationPreviewDialog } from "./project-chat-sources-dialog";
 import { researchApi } from "../api/project-research.api";
 import { useResearchCommand, useResearchResource } from "../hooks/use-project-research";
 import { PaperReadingPanel, type SourceCapturePayload } from "./paper-reading-panel";
@@ -127,6 +136,51 @@ interface PaperAiTurn {
   attachedLocator?: string;
 }
 
+function PaperAiAnswer({
+  turn,
+  onSelectCitation,
+}: {
+  turn: PaperAiTurn;
+  onSelectCitation: (citation: ProjectChatCitation) => void;
+}) {
+  const citations = indexChatCitations(turn.citations);
+  const withCitations = (children: ReactNode) => renderInlineCitations(children, citations, onSelectCitation);
+
+  return (
+    <div className="evidence-ai-turn-text evidence-ai-turn-markdown">
+      <Markdown
+        skipHtml
+        disallowedElements={["img"]}
+        components={{
+          p: ({ children }) => <p>{withCitations(children)}</p>,
+          li: ({ children }) => <li>{withCitations(children)}</li>,
+          strong: ({ children }) => <strong>{withCitations(children)}</strong>,
+          em: ({ children }) => <em>{withCitations(children)}</em>,
+        }}
+      >
+        {turn.content}
+      </Markdown>
+    </div>
+  );
+}
+
+function mapChatMessageToPaperAiTurn(msg: ProjectChatMessage): PaperAiTurn {
+  const passage = msg.selectedPassage;
+  return {
+    id: msg.id,
+    role: msg.role,
+    content: msg.content,
+    citations: msg.citations,
+    sourceLabel: passage?.locator
+      ? `Đoạn đính kèm (${passage.locator})`
+      : passage?.quote
+        ? "Đoạn nguồn đính kèm"
+        : undefined,
+    attachedQuote: passage?.quote,
+    attachedLocator: passage?.locator,
+  };
+}
+
 export function VerificationBadge({ status = "NEEDS_VERIFICATION" }: { status?: EvidenceVerificationStatus }) {
   return <span className={`evidence-verification evidence-verification-${status.toLowerCase()}`}>{verificationLabels[status]}</span>;
 }
@@ -180,6 +234,8 @@ export function EvidenceEditor({
   initialPaperId,
   readOnly = false,
   backLabel = "Quay lại Bảng tổng hợp",
+  literatureReader = false,
+  initialPanel = "evidence",
   onClose,
 }: {
   projectId: string;
@@ -187,8 +243,11 @@ export function EvidenceEditor({
   initialPaperId?: string;
   readOnly?: boolean;
   backLabel?: string;
+  literatureReader?: boolean;
+  initialPanel?: "ai" | "evidence";
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const [editingItem, setEditingItem] = useState<ProjectEvidence | undefined>(item);
   const [base, setBase] = useState<EvidenceContent>(() => contentOf(item));
   const [content, setContent] = useState<EvidenceContent>(() => contentOf(item));
@@ -208,7 +267,8 @@ export function EvidenceEditor({
   const [sourceChunkId, setSourceChunk] = useState<string | undefined>();
 
   // Right pane 3-tab switcher (AI Assistant | Evidence | Shared Team Notes) & layout toggles
-  const [rightTab, setRightTab] = useState<"ai" | "evidence" | "notes">("evidence");
+  const [rightTab, setRightTab] = useState<"ai" | "evidence" | "notes">(initialPanel);
+  const [selectedCitation, setSelectedCitation] = useState<ProjectChatCitation | null>(null);
   const [panelCollapsed, setPanelCollapsed] = useState(false);
   const [mobilePane, setMobilePane] = useState<"source" | "work">("source");
   const [sessionPins, setSessionPins] = useState<PdfPinMarker[]>([]);
@@ -220,16 +280,21 @@ export function EvidenceEditor({
   const [savedSearch, setSavedSearch] = useState("");
   const [savedFilterPinnedOnly, setSavedFilterPinnedOnly] = useState(false);
 
-  // Single-paper grounded AI assistant state (reuses POST /projects/:id/chat, zero auto-AI on open!)
+  // Single-paper grounded AI assistant state (persisted per member + paper, zero auto-AI on open!)
+  const actorId = useAuthStore(state => state.user?.id);
+  const queryClient = useQueryClient();
   const [aiQuestion, setAiQuestion] = useState("");
-  const [aiTurns, setAiTurns] = useState<PaperAiTurn[]>([]);
+  const [pendingAiTurn, setPendingAiTurn] = useState<PaperAiTurn | null>(null);
   const [aiSending, setAiSending] = useState(false);
+  const [aiClearing, setAiClearing] = useState(false);
+  const [aiClearConfirm, setAiClearConfirm] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [selectedAiPassage, setSelectedAiPassage] = useState<{
     quote: string;
     locator?: string;
     sourceScope?: EvidenceSourceScope;
   } | null>(null);
+  const aiTurnsEndRef = useRef<HTMLDivElement>(null);
 
   // Team reading notes feed state (per-author timestamped notes, zero overwriting)
   const [newNoteText, setNewNoteText] = useState("");
@@ -254,6 +319,7 @@ export function EvidenceEditor({
     projectId,
     ["evidence-sources", sourceQ, sourcePage],
     () => researchApi.evidenceWorkspace(projectId, { eligibility: "ELIGIBLE", page: sourcePage, pageSize: 20, q: sourceQ }),
+    !literatureReader || showPaperPicker || !paperId,
   );
   const selectedSource = useResearchResource(
     projectId,
@@ -261,6 +327,9 @@ export function EvidenceEditor({
     () => researchApi.evidenceWorkspace(projectId, { paperId, eligibility: "ALL", page: 1, pageSize: 1 }),
     Boolean(paperId),
   );
+  const selectedPaper = selectedSource.data?.items.find(paper => paper.paperId === paperId);
+  const isSelectedForAnalysis = selectedSource.isSuccess && selectedPaper?.eligible === true;
+  const canAskPaperAi = !readOnly && Boolean(paperId) && (!literatureReader || isSelectedForAnalysis);
   const savedExtractions = useResearchResource(
     projectId,
     ["paper-extractions", paperId, 1],
@@ -276,15 +345,39 @@ export function EvidenceEditor({
         : Promise.resolve({ items: [], legacyNote: null }),
     Boolean(paperId),
   );
+  const paperAiHistoryQueryKey = useMemo(
+    () => ["project-research", actorId, projectId, "paper-ai-history", paperId] as const,
+    [actorId, projectId, paperId],
+  );
+  const paperAiHistoryQuery = useResearchResource(
+    projectId,
+    ["paper-ai-history", paperId],
+    () => projectChatApi.listHistory(projectId, 100, "private", undefined, paperId),
+    Boolean(paperId) && rightTab === "ai",
+  );
+  const persistedAiTurns = useMemo(
+    () => (paperAiHistoryQuery.data ?? []).map(mapChatMessageToPaperAiTurn),
+    [paperAiHistoryQuery.data],
+  );
+  const aiTurns = useMemo(
+    () => (pendingAiTurn ? [...persistedAiTurns, pendingAiTurn] : persistedAiTurns),
+    [persistedAiTurns, pendingAiTurn],
+  );
+  const readingDetail = usePaperReadingDetail(projectId, paperId, literatureReader && isSelectedForAnalysis && rightTab === "ai");
+  const { analysisScope, pdfIndexed } = getPaperReadingScope(readingDetail.data);
+  const aiScopeLabel = readingDetail.isLoading ? "projectLiterature.aiScopeChecking"
+    : pdfIndexed ? "projectLiterature.aiScopeIndexedPdf"
+      : analysisScope === "abstract" ? "projectLiterature.aiScopeAbstract"
+        : "projectLiterature.aiScopeUnverified";
   const suggestions = useResearchResource(
     projectId,
     ["suggestions", paperId],
     () => researchApi.suggestions(projectId, paperId),
-    showSuggestions && Boolean(paperId) && !editingItem && !readOnly,
+    showSuggestions && canAskPaperAi && !editingItem,
   );
 
   const selectedPaperMeta =
-    selectedSource.data?.items.find(paper => paper.paperId === paperId) ??
+    selectedPaper ??
     sources.data?.items.find(paper => paper.paperId === paperId);
 
   const noteItems: ProjectPaperNote[] = paperNotesQuery.data?.items ?? [];
@@ -300,6 +393,11 @@ export function EvidenceEditor({
     setEditingNoteId(null);
     setEditingNoteText("");
     setSessionPins([]);
+    setPendingAiTurn(null);
+    setAiQuestion("");
+    setAiError(null);
+    setSelectedAiPassage(null);
+    setAiClearConfirm(false);
   }, [paperId]);
 
   const evidenceDirty =
@@ -351,7 +449,7 @@ export function EvidenceEditor({
     setMobilePane("work");
     setComposerOpen(true);
     window.requestAnimationFrame(() => {
-      workStackRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+      workStackRef.current?.scrollTo?.({ top: 0, behavior: "smooth" });
       const textarea = claimInputRef.current;
       if (textarea) {
         textarea.focus();
@@ -382,6 +480,7 @@ export function EvidenceEditor({
   };
 
   const handleCapturePassage = (payload: SourceCapturePayload) => {
+    if (payload.action === "ask_ai" && !canAskPaperAi) return;
     if (readOnly) return;
     if (payload.pin) {
       const targetKind: PdfPinMarker["kind"] = payload.action === "note" ? "note" : "evidence";
@@ -488,11 +587,12 @@ export function EvidenceEditor({
 
   const handleAskPaperAi = async (promptOverride?: string) => {
     const clean = (promptOverride ?? aiQuestion).trim();
-    if (!clean || !paperId || aiSending || readOnly) return;
+    if (!clean || aiSending || aiClearing || !canAskPaperAi) return;
     setAiError(null);
+    setAiClearConfirm(false);
     setAiSending(true);
     const passageToSend = selectedAiPassage ?? undefined;
-    const userTurn: PaperAiTurn = {
+    const optimisticUserTurn: PaperAiTurn = {
       id: crypto.randomUUID(),
       role: "user",
       content: clean,
@@ -500,8 +600,9 @@ export function EvidenceEditor({
       attachedQuote: passageToSend?.quote,
       attachedLocator: passageToSend?.locator,
     };
-    setAiTurns(prev => [...prev, userTurn]);
+    setPendingAiTurn(optimisticUserTurn);
     setAiQuestion("");
+    window.requestAnimationFrame(() => aiTurnsEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }));
     try {
       const result = await projectChatApi.sendMessage(
         projectId,
@@ -510,22 +611,69 @@ export function EvidenceEditor({
         crypto.randomUUID(),
         { paperId, ...(passageToSend ? { selectedPassage: passageToSend } : {}) },
       );
+      const nowIso = new Date().toISOString();
+      const savedUserMessage: ProjectChatMessage = result.userMessage ?? {
+        id: optimisticUserTurn.id,
+        projectId,
+        userId: actorId ?? "",
+        paperId,
+        scope: "private",
+        role: "user",
+        content: clean,
+        ...(passageToSend ? { selectedPassage: passageToSend } : {}),
+        citedPaperIds: [],
+        createdAt: nowIso,
+      };
+      const savedAssistantMessage: ProjectChatMessage = result.assistantMessage ?? {
+        id: crypto.randomUUID(),
+        projectId,
+        userId: actorId ?? "",
+        paperId,
+        scope: "private",
+        role: "assistant",
+        content: result.answer,
+        citedPaperIds: result.citedPaperIds ?? [],
+        citations: result.citations,
+        createdAt: nowIso,
+      };
+      queryClient.setQueryData<ProjectChatMessage[]>(paperAiHistoryQueryKey, (prev = []) => {
+        const seen = new Set(prev.map(item => item.id));
+        const next = [...prev];
+        if (!seen.has(savedUserMessage.id)) next.push(savedUserMessage);
+        if (!seen.has(savedAssistantMessage.id)) next.push(savedAssistantMessage);
+        return next;
+      });
+      setPendingAiTurn(null);
       setSelectedAiPassage(null);
-      setAiTurns(prev => [
-        ...prev,
-        {
-          id: result.assistantMessage?.id ?? crypto.randomUUID(),
-          role: "assistant",
-          content: result.answer,
-          citations: result.citations,
-        },
-      ]);
+      void queryClient.invalidateQueries({ queryKey: ["credits"] });
+      window.requestAnimationFrame(() => aiTurnsEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }));
     } catch (error) {
+      setPendingAiTurn(null);
+      if (!promptOverride) setAiQuestion(clean);
       const data = (error as { response?: { data?: { error?: { message?: string }; message?: string } } })?.response?.data;
       const msg = data?.error?.message ?? data?.message;
       setAiError(typeof msg === "string" && msg.trim() ? msg.trim() : "Không thể gửi câu hỏi AI lúc này. Vui lòng thử lại.");
     } finally {
       setAiSending(false);
+    }
+  };
+
+  const handleClearPaperAiHistory = async () => {
+    if (!paperId || aiClearing || aiSending || readOnly) return;
+    setAiClearing(true);
+    setAiError(null);
+    try {
+      await projectChatApi.clearPaperHistory(projectId, paperId);
+      queryClient.setQueryData<ProjectChatMessage[]>(paperAiHistoryQueryKey, []);
+      setPendingAiTurn(null);
+      setAiClearConfirm(false);
+      toast.success("Đã xóa lịch sử trò chuyện AI của bài báo này.");
+    } catch (error) {
+      const data = (error as { response?: { data?: { error?: { message?: string }; message?: string } } })?.response?.data;
+      const msg = data?.error?.message ?? data?.message;
+      setAiError(typeof msg === "string" && msg.trim() ? msg.trim() : "Không thể xóa hội thoại AI lúc này. Vui lòng thử lại.");
+    } finally {
+      setAiClearing(false);
     }
   };
 
@@ -648,6 +796,7 @@ export function EvidenceEditor({
       abstractText: selectedPaperMeta?.abstractText ?? null,
       paperLink: selectedPaperMeta?.paperLink ?? null,
       fullTextAvailable: Boolean(selectedPaperMeta?.fullTextAvailable),
+      fullTextStatus: literatureReader ? selectedPaperMeta?.fullTextStatus : undefined,
       tags: selectedPaperMeta?.themes ?? [],
       notes: selectedPaperMeta?.notes ?? null,
       proposer: null,
@@ -659,7 +808,7 @@ export function EvidenceEditor({
       legacyProvenance: false,
       round: null,
     };
-  }, [paperId, selectedPaperMeta, editingItem]);
+  }, [paperId, selectedPaperMeta, editingItem, literatureReader]);
 
   const optionalFilledCount =
     (content.quotation.trim() ? 1 : 0) +
@@ -734,6 +883,23 @@ export function EvidenceEditor({
       />
     </label>
   );
+
+  if (literatureReader && paperId && !editingItem && !isSelectedForAnalysis) {
+    return (
+      <section className="space-y-3">
+        <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+          <ArrowLeft size={15} aria-hidden="true" />
+          {backLabel}
+        </Button>
+        {selectedSource.isPending ? <WorkspaceLoading /> :
+          selectedSource.isError ? <WorkspaceError error={selectedSource.error} retry={() => void selectedSource.refetch()} /> :
+          <div className="rounded-lg border border-border bg-card p-4 text-sm" role="status">
+            <p className="font-medium">{t("projectLiterature.paperNotSelected")}</p>
+            <p className="mt-1 text-muted-foreground">{selectedPaper?.eligibilityReason ?? t("projectLiterature.analysisEligibility")}</p>
+          </div>}
+      </section>
+    );
+  }
 
   return (
     <section className="evidence-reading-shell" aria-label="Không gian đọc và trích xuất minh chứng">
@@ -974,19 +1140,69 @@ export function EvidenceEditor({
               <div className="evidence-ai-grounding-bar" role="status">
                 <Sparkles className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
                 <span>
-                  {selectedPaperMeta?.fullTextAvailable
+                  {literatureReader ? t(aiScopeLabel) : selectedPaperMeta?.fullTextAvailable
                     ? "Phạm vi nguồn: Có toàn văn (AI chỉ dựa trên nội dung đã lập chỉ mục và đoạn bạn chọn)."
                     : "Hiện chỉ có Abstract — AI sẽ không suy diễn chi tiết toàn văn chưa có."}
                 </span>
               </div>
 
-              {aiTurns.length === 0 ? (
+              {persistedAiTurns.length > 0 && (
+                <div className="evidence-ai-history-bar">
+                  <span>Lịch sử riêng của bạn cho bài báo này</span>
+                  {!readOnly && (
+                    <div className="evidence-ai-history-actions">
+                      {aiClearConfirm ? (
+                        <>
+                          <span className="text-foreground">Xóa lịch sử này?</span>
+                          <button
+                            type="button"
+                            className="evidence-ai-history-btn is-danger"
+                            disabled={aiClearing || aiSending}
+                            onClick={() => void handleClearPaperAiHistory()}
+                          >
+                            {aiClearing ? "Đang xóa…" : "Xóa"}
+                          </button>
+                          <button
+                            type="button"
+                            className="evidence-ai-history-btn"
+                            disabled={aiClearing}
+                            onClick={() => setAiClearConfirm(false)}
+                          >
+                            Hủy
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="evidence-ai-history-btn"
+                          disabled={aiClearing || aiSending}
+                          onClick={() => setAiClearConfirm(true)}
+                        >
+                          <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                          <span>Xóa hội thoại</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {paperAiHistoryQuery.isLoading && aiTurns.length === 0 ? (
+                <div className="evidence-ai-empty" role="status">
+                  <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" aria-hidden="true" />
+                    <span>Đang tải lịch sử AI của bài báo…</span>
+                  </p>
+                </div>
+              ) : paperAiHistoryQuery.isError && aiTurns.length === 0 ? (
+                <WorkspaceError error={paperAiHistoryQuery.error} retry={() => void paperAiHistoryQuery.refetch()} />
+              ) : aiTurns.length === 0 ? (
                 <div className="evidence-ai-empty">
                   <h4>Bạn muốn tìm hiểu điều gì?</h4>
                   <p className="research-help">
                     Đặt câu hỏi trực tiếp hoặc bôi đen một đoạn trong tài liệu bên trái rồi chọn <strong>Hỏi AI</strong>. Hệ thống không tự chạy AI hay tiêu credit khi bạn chỉ mở bài báo.
                   </p>
-                  {!readOnly && paperId && (
+                  {canAskPaperAi && (
                     <div className="evidence-ai-quick-prompts">
                       {PAPER_AI_QUICK_PROMPTS.map(prompt => (
                         <button
@@ -1031,7 +1247,11 @@ export function EvidenceEditor({
                       ) : (
                         turn.sourceLabel && <span className="evidence-meta">{turn.sourceLabel}</span>
                       )}
-                      <p className="evidence-ai-turn-text">{turn.content}</p>
+                      {turn.role === "assistant" ? (
+                        <PaperAiAnswer turn={turn} onSelectCitation={setSelectedCitation} />
+                      ) : (
+                        <p className="evidence-ai-turn-text">{turn.content}</p>
+                      )}
                       {turn.role === "assistant" && (
                         <div className="evidence-ai-turn-footer">
                           {Boolean(turn.citations?.length) && (
@@ -1061,6 +1281,7 @@ export function EvidenceEditor({
                       <span>Đang phân tích theo nguồn hiện có…</span>
                     </p>
                   )}
+                  <div ref={aiTurnsEndRef} />
                 </div>
               )}
 
@@ -1091,7 +1312,7 @@ export function EvidenceEditor({
                 </p>
               )}
 
-              {!readOnly && (
+              {!readOnly && (!literatureReader || canAskPaperAi) && (
                 <form
                   className="evidence-ai-composer"
                   onSubmit={event => {
@@ -1137,7 +1358,7 @@ export function EvidenceEditor({
                   <div className="evidence-composer-header">
                     <h3>{editingItem ? `Chỉnh sửa minh chứng (v${editingItem.version})` : "Tạo minh chứng mới"}</h3>
                     <div className="evidence-composer-header-actions">
-                      {!editingItem && paperId && (
+                      {!editingItem && canAskPaperAi && (
                         <button
                           type="button"
                           className={`evidence-header-ai-btn ${showSuggestions ? "is-active" : ""}`}
@@ -1394,7 +1615,7 @@ export function EvidenceEditor({
                       )}
 
               {/* Inline On-Demand AI Suggestions Drawer — Zero footprint until clicked, zero auto-fetch */}
-              {showSuggestions && !editingItem && paperId && (
+              {showSuggestions && !editingItem && canAskPaperAi && (
                 <div className="evidence-ai-inline-drawer" role="region" aria-label="Gợi ý AI cho bài báo">
                   <div className="evidence-ai-inline-head">
                     <span className="evidence-meta">
@@ -1714,10 +1935,12 @@ export function EvidenceEditor({
         ) : (
           /* TAB 3: SHARED TEAM READING NOTES FEED (Per-Author Timestamped Notes, Zero Overwrite) */
           <div className="evidence-notes-panel" role="region" aria-label="Ghi chú đọc bài dùng chung của nhóm">
-            <div className="evidence-notes-scope-bar" role="status">
-              <StickyNote className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-              <span>Ghi chú tự do của nhóm — không phải minh chứng đã kiểm chứng.</span>
-            </div>
+            {(!literatureReader || totalNotesCount > 0) && (
+              <div className="evidence-notes-scope-bar" role="status">
+                <StickyNote className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                <span>Ghi chú tự do của nhóm — không phải minh chứng đã kiểm chứng.</span>
+              </div>
+            )}
 
             <div className="evidence-notes-feed" data-testid="saved-team-notes">
               {paperNotesQuery.isLoading ? (
@@ -1885,7 +2108,7 @@ export function EvidenceEditor({
                   {!legacyNote && noteItems.length === 0 && (
                     <div className="evidence-notes-empty">
                       <StickyNote className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
-                      <p>Chưa có ghi chú nào. Viết câu hỏi, ý tưởng hoặc dán liên kết cho nhóm bên dưới.</p>
+                      <p>{literatureReader ? t("projectLiterature.noTeamNotes") : "Chưa có ghi chú nào. Viết câu hỏi, ý tưởng hoặc dán liên kết cho nhóm bên dưới."}</p>
                     </div>
                   )}
                 </>
@@ -1949,7 +2172,12 @@ export function EvidenceEditor({
         )}
       </div>
     </div>
-    </section >
+      <ProjectChatCitationPreviewDialog
+        citation={selectedCitation}
+        projectId={projectId}
+        onClose={() => setSelectedCitation(null)}
+      />
+    </section>
   );
 }
 

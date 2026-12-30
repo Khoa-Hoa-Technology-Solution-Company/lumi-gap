@@ -28,10 +28,16 @@ describe.skipIf(!enabled).sequential("canonical matching and the consent journey
   }
   it("prioritizes exact topic, then subfield, then broad field with stable pagination", async () => {
     const { owner, p } = await project(), broad = await person("A broad", [field]), specialized = await person("B subfield", [subfield]), exact = await person("Z exact topic", [topic]);
-    const result = await service.mentors(p.id, owner, { q: prefix, pageSize: 30 }); const ids = result.items.map(item => item._id);
+    const result = await service.mentors(p.id, owner, { pageSize: 30 }); const ids = result.items.map(item => item._id);
+    expect(ids).toEqual(expect.arrayContaining([exact, specialized, broad]));
     expect(ids.indexOf(exact)).toBeLessThan(ids.indexOf(specialized)); expect(ids.indexOf(specialized)).toBeLessThan(ids.indexOf(broad));
-    expect(result.items.find(item => item._id === exact)?.matchExplanation).toMatchObject({ relevance: "HIGHLY_RELEVANT", topics: ["Explainable chest imaging"], skills: ["PyTorch"], support: ["DATA_ANALYSIS"] });
-    const first = await service.mentors(p.id, owner, { q: prefix, pageSize: 1 }); expect((await service.mentors(p.id, owner, { q: prefix, pageSize: 1 })).items[0]._id).toBe(first.items[0]._id);
+    expect(result.items.find(item => item._id === exact)?.academicRelevance).toMatchObject({ relevanceClass: "DIRECTLY_RELATED", matchedTopics: [{id: topic, sources: ["PROFILE_DECLARATION"]}] });
+    expect(result.items.find(item => item._id === specialized)?.academicRelevance?.relevanceClass).toBe("CLOSELY_RELATED");
+    expect(result.items.find(item => item._id === broad)?.academicRelevance?.relevanceClass).toBe("SAME_FIELD");
+    for (const page of [1, 2]) {
+      const single = await service.mentors(p.id, owner, { page, pageSize: 1 });
+      expect(single.items.map(item => item._id)).toEqual([ids[page - 1]]);
+    }
     expect(JSON.stringify(result)).not.toMatch(/matchPercent|similarityScore|suitabilityScore/);
   });
   it("matches cross-disciplinary canonical topics and curated technology aliases", async () => {
@@ -46,7 +52,8 @@ describe.skipIf(!enabled).sequential("canonical matching and the consent journey
     await db.academicProfile.update({ where: { userId: lecturer }, data: { privacySettings: { expertise: "PRIVATE", researchInterests: "PRIVATE" } } });
     expect((await service.mentors(p.id, owner, { interest: topic })).items.some(item => item._id === lecturer)).toBe(false);
     const candidate = (await service.mentors(p.id, owner, { q: `${prefix} hidden` })).items.find(item => item._id === lecturer);
-    expect(candidate?.matchExplanation).toMatchObject({ topics: [], fields: [], skills: [] });
+    expect(candidate?.academicRelevance).toMatchObject({ relevanceClass: "INSUFFICIENT_EVIDENCE", matchedTopics: [], matchedSubfields: [], matchedFields: [] });
+    expect((await service.mentors(p.id, owner, {})).items.some(item => item._id === lecturer)).toBe(false);
     expect(JSON.stringify(candidate)).not.toContain("Explainable chest imaging");
   });
   it("excludes unavailable, private, unverified and member candidates", async () => {
@@ -99,8 +106,10 @@ describe.skipIf(!enabled).sequential("canonical matching and the consent journey
     const { owner, p } = await project(), broad = await person("supervision A broad", [field]), willing = await person("supervision Z willing", [field]);
     await db.academicProfile.update({ where: { userId: willing }, data: { supportAvailability: { enabled: true, types: ["DATA_ANALYSIS"], preferredTopicIds: [topic] } } });
     const result = await service.mentors(p.id, owner, { q: `${prefix} supervision`, pageSize: 30 });
-    expect(result.items.findIndex(item => item._id === willing)).toBeLessThan(result.items.findIndex(item => item._id === broad));
-    expect(result.items.find(item => item._id === willing)?.matchExplanation).toMatchObject({ topics: [], supervisionTopics: ["Explainable chest imaging"], relevance: "RELEVANT" });
+    expect(result.items.map(item => item._id)).toEqual([broad, willing]);
+    for (const candidate of result.items) {
+      expect(candidate.academicRelevance).toMatchObject({ relevanceClass: "SAME_FIELD", matchedTopics: [], matchedSubfields: [], matchedFields: [{ id: field }] });
+    }
   });
   it("adds exact keyword provenance without overwriting existing provider identities or aliases", async () => {
     const suffix = randomUUID(), label = `local keyword ${suffix}`, externalId = `local-keyword-${suffix}`;

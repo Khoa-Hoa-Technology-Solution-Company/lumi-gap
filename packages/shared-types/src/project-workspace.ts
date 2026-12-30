@@ -138,7 +138,7 @@ export interface WorkspaceOverview {
   mentors: Array<WorkspacePerson & { relationshipId: string }>;
   plan: ResearchPlanContent;
   progress: { papers: number; pendingScreening: number; included: number; evidence: number; gaps: number; questions: number };
-  attention: { overdueTasks: number; blockedTasks: number; mentorQuestions: number; mentorFeedback: number; reviewResponses: number };
+  attention: { overdueTasks: number; blockedTasks: number; mentorQuestions: number; mentorFeedback: number; reviewResponses: number; contributionFeedback?: number; contributionFeedbackItemId?: string | null };
   pendingAttributions?: WorkspacePendingAttribution[];
   myTasks: WorkspaceTask[];
   recentArtifacts: Array<{ id: string; title: string; kind: "REPORT" | "MANUSCRIPT"; updatedAt: string }>;

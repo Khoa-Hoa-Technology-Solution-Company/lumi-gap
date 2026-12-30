@@ -136,7 +136,7 @@ async function state(c: WorkspaceContext, period: AllocationPeriod) {
 export const contributionEvaluationService = {
   async rules(projectId: string, actorId: string) { return withWorkspace(projectId, actorId, {}, async c => (await c.tx.contributionEvaluationRule.findMany({ where: { projectId: c.project.id }, orderBy: { version: "desc" } })).map(viewRule)); },
   async createRule(projectId: string, actorId: string, input: z.infer<typeof evaluationRuleSchema>) {
-    return withWorkspace(projectId, actorId, { write: true, owner: true }, async c => {
+    return withWorkspace(projectId, actorId, { write: true, owner: true, allowCompleted: true }, async c => {
       const previous = await c.tx.contributionEvaluationRule.findUnique({ where: { projectId_clientKey: { projectId: c.project.id, clientKey: input.clientKey } } });
       if (previous) { if (!isDeepStrictEqual({ title: previous.title, rationale: previous.rationale, defaultWeight: previous.defaultWeight, maxWeight: previous.maxWeight }, { title: input.title, rationale: input.rationale, defaultWeight: input.defaultWeight, maxWeight: input.maxWeight })) throw AppError.conflict("Request key was used with different content"); return viewRule(previous); }
       const last = await currentRule(c);
@@ -152,7 +152,7 @@ export const contributionEvaluationService = {
     });
   },
   async propose(projectId: string, actorId: string, input: EvaluationProposalInput) {
-    return withWorkspace(projectId, actorId, { write: true }, async c => {
+    return withWorkspace(projectId, actorId, { write: true, allowCompleted: true }, async c => {
       const oldRetry = await c.tx.contributionOutcomeEvaluation.findUnique({ where: { projectId_clientKey: { projectId: c.project.id, clientKey: input.clientKey } } });
       if (oldRetry) {
         const receipt = await c.tx.projectActivity.findUnique({ where: { projectId_idempotencyKey: { projectId: c.project.id, idempotencyKey: `evaluation:${input.clientKey}` } } });
@@ -222,7 +222,7 @@ export const contributionEvaluationService = {
     });
   },
   async requestRun(projectId: string, actorId: string, input: z.infer<typeof evaluationRunSchema>) {
-    const row = await withWorkspace(projectId, actorId, { write: true }, async c => {
+    const row = await withWorkspace(projectId, actorId, { write: true, allowCompleted: true }, async c => {
       await periodFor(c, input.periodId);
       const old = await c.tx.contributionEvaluationRun.findUnique({ where: { projectId_clientKey: { projectId: c.project.id, clientKey: input.clientKey } } });
       if (old) { if (old.actorId !== c.actorId || old.periodId !== input.periodId || old.ruleId !== input.ruleId) throw AppError.conflict("Request key was used with different content"); return old; }
@@ -243,7 +243,7 @@ export const contributionEvaluationService = {
   async process(runId: string) {
     const db = getPrisma(); const run = await db.contributionEvaluationRun.findUnique({ where: { id: runId } });
     if (!run || run.status !== "QUEUED") return;
-    await withWorkspace(run.projectId, run.actorId, { write: true, timeoutMs: 120000 }, async c => {
+    await withWorkspace(run.projectId, run.actorId, { write: true, allowCompleted: true, timeoutMs: 120000 }, async c => {
       if (await c.tx.contributionEvaluationSnapshot.findUnique({ where: { runId } })) return;
       const period = await periodFor(c, run.periodId); const data = await state(c, period);
       if (data.rule?.id !== run.ruleId) throw AppError.conflict("Rule changed before calculation");

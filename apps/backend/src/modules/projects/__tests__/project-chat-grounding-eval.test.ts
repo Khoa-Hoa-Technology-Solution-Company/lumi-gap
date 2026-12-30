@@ -12,6 +12,9 @@ const db = vi.hoisted(() => ({
   user: { findFirst: vi.fn(), findMany: vi.fn() },
   projectMember: { findFirst: vi.fn() },
   projectPaper: { findMany: vi.fn() },
+  screeningSettings: { count: vi.fn() },
+  screeningRound: { findMany: vi.fn() },
+  screeningAudit: { findMany: vi.fn() },
   paper: { findMany: vi.fn() },
   paperAuthor: { findMany: vi.fn() },
   paperDocument: { findMany: vi.fn() },
@@ -194,6 +197,24 @@ describe("ProjectChatService policy, capability routing, idempotency, and citati
     mocks.lockProjectAccounts.mockResolvedValue(undefined);
     mocks.authorizeProjectTransaction.mockResolvedValue({ role: "OWNER" });
     db.$transaction.mockImplementation(async (fn: (tx: typeof db) => Promise<unknown>) => fn(db));
+  });
+
+  it("rejects single-paper deep analysis before retrieval or credits when full-text screening is pending", async () => {
+    db.projectPaper.findMany.mockResolvedValue([{ paperId: PAPER_A, screeningStatus: "INCLUDED" }]);
+    db.screeningSettings.count.mockResolvedValue(1);
+    db.screeningRound.findMany.mockResolvedValue([{
+      id: "round-a", paperId: PAPER_A, active: true, status: "INCLUDED", phase: "TITLE_ABSTRACT",
+      settings: { reviewMode: "INDEPENDENT", screeningMode: "TWO_STAGE" },
+    }]);
+    db.screeningAudit.findMany.mockResolvedValue([]);
+    db.projectChatMessage.findMany.mockResolvedValue([]);
+
+    await expect(projectChatService.sendMessage(PROJECT_ID, USER_ID, "Phương pháp?", "private", undefined, { paperId: PAPER_A }))
+      .rejects.toMatchObject({ statusCode: 409, message: "Chưa hoàn tất sàng lọc toàn văn" });
+
+    expect(mocks.attachKnowledgeEvidence).not.toHaveBeenCalled();
+    expect(mocks.chargeCreditsChecked).not.toHaveBeenCalled();
+    expect(mocks.generate).not.toHaveBeenCalled();
   });
 
   it("enforces project AI policy DISABLED before retrieval or credit charging", async () => {

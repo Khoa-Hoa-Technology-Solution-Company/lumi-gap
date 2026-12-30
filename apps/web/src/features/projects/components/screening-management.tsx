@@ -69,7 +69,6 @@ export function ScreeningSettingsForm({
   const [screeningMode, setScreeningMode] = useState<"SINGLE_STAGE" | "TWO_STAGE">(settings.screeningMode ?? "SINGLE_STAGE");
   const [questions, setQuestions] = useState(settings.researchQuestions.join("\n")), [include, setInclude] = useState(settings.inclusionCriteria.join("\n")), [exclude, setExclude] = useState(settings.exclusionCriteria.join("\n"));
   const command = useScreeningCommand(projectId), [saved, setSaved] = useState(false), [replacedCount, setReplacedCount] = useState(0), [updatedCriteriaCount, setUpdatedCriteriaCount] = useState(0), [baseVersion, setBaseVersion] = useState(settings.version);
-  const [applyToUnsubmitted, setApplyToUnsubmitted] = useState(true);
   const lines = (text: string) => text.split("\n").map(s => s.trim()).filter(Boolean);
   const [reminderHours, setReminderHours] = useState(settings.adjudicationReminderHours ?? 72), [reassignHours, setReassignHours] = useState(settings.adjudicationReassignHours ?? 168);
   const effectiveScreeningMode: "SINGLE_STAGE" | "TWO_STAGE" = reviewMode === "SIMPLE" ? "SINGLE_STAGE" : screeningMode;
@@ -106,7 +105,7 @@ export function ScreeningSettingsForm({
     inclusionCriteria: lines(include),
     exclusionCriteria: lines(exclude),
     stages: effectiveStages,
-    ...(canSyncUnsubmitted ? { applyToUnsubmittedRounds: applyToUnsubmitted } : {}),
+    ...(canSyncUnsubmitted ? { applyToUnsubmittedRounds: true } : {}),
   };
   const dirty = effectiveScreeningMode !== (settings.screeningMode ?? "SINGLE_STAGE") || reminderHours !== (settings.adjudicationReminderHours ?? 72) || reassignHours !== (settings.adjudicationReassignHours ?? 168) || preferred !== (settings.preferredAdjudicatorId ?? "") || hours !== (settings.consensusWindowHours ?? 48) || JSON.stringify(coordinators) !== JSON.stringify(settings.adjudicationCoordinatorIds ?? []) || JSON.stringify(authorized) !== JSON.stringify(settings.authorizedAdjudicatorIds ?? []) || conservative !== (settings.allowConservativeFullText ?? false) || JSON.stringify(effectiveStages) !== JSON.stringify(settings.stages ?? ["TITLE_ABSTRACT"]) || reviewMode !== settings.reviewMode || blindReview !== settings.blindReview || resolutionPolicy !== settings.resolutionPolicy || required !== settings.requiredReviewers || policy !== settings.consensusPolicy || questions !== settings.researchQuestions.join("\n") || include !== settings.inclusionCriteria.join("\n") || exclude !== settings.exclusionCriteria.join("\n");
   useUnsavedWorkspace(dirty || command.isPending);
@@ -249,12 +248,13 @@ export function ScreeningSettingsForm({
 
       {reviewMode === "INDEPENDENT" && (() => {
         const clampedHours = Math.min(336, Math.max(1, Number.isFinite(hours) ? hours : 48));
+        const remindBefore = Math.min(6, Math.max(1, Math.round(clampedHours / 4)));
         return (
           <label className="screening-inline-field rounded-lg border border-border bg-muted/20 px-3.5 py-2.5">
             <span className="min-w-0 flex-1 space-y-1">
               <span className="block text-[13px] font-medium text-foreground">Thời hạn thảo luận tham khảo</span>
               <span className="block text-[11.5px] leading-snug text-muted-foreground">
-                Khi hai người bất đồng, hệ thống dùng mốc {clampedHours} giờ để theo dõi tiến độ. Quá hạn vẫn có thể tiếp tục thảo luận.
+                Khi 2 người bất đồng · nhắc trước hạn ~{remindBefore}g · quá {clampedHours}g chỉ báo trễ, không tự khóa hay loại bài.
               </span>
               <span className="block text-[11.5px] leading-snug text-muted-foreground">
                 Hạn nhận bài từ hàng đợi cố định: <strong className="font-medium text-foreground/85">24g + 12g trễ hạn</strong> (gia hạn tối đa <strong className="font-medium text-foreground/85">1 lần +24g</strong>).
@@ -305,15 +305,6 @@ export function ScreeningSettingsForm({
         </label>
         {settings.questionOptions?.length ? <p className="text-xs text-muted-foreground">{t("Reviewers can also link their reviews to questions from the research plan.")}</p> : null}
       </div>
-      {canSyncUnsubmitted && (
-        <label className="screening-check screening-check-row">
-          <input type="checkbox" checked={applyToUnsubmitted} onChange={event => setApplyToUnsubmitted(event.target.checked)} />
-          <span>
-            {t("Also update active rounds with no submitted reviews")}
-            <small>Cập nhật tiêu chí hoặc thay thế vòng đủ điều kiện. Phiếu đã gửi vẫn giữ quy tắc của vòng cũ.</small>
-          </span>
-        </label>
-      )}
     </fieldset>
     {settings.version !== baseVersion && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 text-xs"><p role="status" className="flex-1">Cấu hình đã thay đổi. Bản nháp của bạn vẫn được giữ; tải cấu hình hiện tại trước khi lưu.</p><Button type="button" size="sm" variant="outline" disabled={command.isPending} onClick={async () => { if (!(await canLeaveWorkspace())) return; setPreferred(settings.preferredAdjudicatorId ?? ""); setCoordinators(settings.adjudicationCoordinatorIds ?? []); setHours(settings.consensusWindowHours ?? 48); setReminderHours(settings.adjudicationReminderHours ?? 72); setReassignHours(settings.adjudicationReassignHours ?? 168); setAuthorized(settings.authorizedAdjudicatorIds ?? []); setConservative(settings.allowConservativeFullText ?? false); setScreeningMode(settings.screeningMode ?? "SINGLE_STAGE"); setStages(settings.stages ?? ["TITLE_ABSTRACT"]); setReviewMode(settings.reviewMode); setBlindReview(settings.blindReview); setResolutionPolicy(settings.resolutionPolicy); setRequired(settings.requiredReviewers); setPolicy(settings.consensusPolicy); setQuestions(settings.researchQuestions.join("\n")); setInclude(settings.inclusionCriteria.join("\n")); setExclude(settings.exclusionCriteria.join("\n")); setBaseVersion(settings.version); }}>Tải cấu hình hiện tại</Button></div>}
     <ScreeningError error={command.error} />

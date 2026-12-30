@@ -206,7 +206,7 @@ async function resolveAllocationSharesAndMatrix(
 export const allocationService = {
   async periods(projectId: string, actorId: string) { return withWorkspace(projectId, actorId, {}, async context => Promise.all((await context.tx.allocationPeriod.findMany({ where: { projectId: context.project.id }, orderBy: { createdAt: "desc" }, take: 100 })).map(row => periodView(context, row)))); },
   async createPeriod(projectId: string, actorId: string, input: AllocationPeriodInput) {
-    return withWorkspace(projectId, actorId, { write: true, owner: true }, async context => {
+    return withWorkspace(projectId, actorId, { write: true, owner: true, allowCompleted: true }, async context => {
       const previous = await context.tx.allocationPeriod.findUnique({ where: { projectId_clientKey: { projectId: context.project.id, clientKey: input.clientKey } } });
       if (previous) {
         if (previous.createdById !== context.actorId || previous.title !== input.title || previous.description !== input.description || previous.scope !== input.scope || previous.periodStart.toISOString() !== new Date(input.periodStart).toISOString() || previous.periodEnd.toISOString() !== new Date(input.periodEnd).toISOString()) throw AppError.conflict("Request key was used with different content");
@@ -226,7 +226,7 @@ export const allocationService = {
     });
   },
   async draft(projectId: string, actorId: string, periodId: string, input: AllocationDraftInput) {
-    return withWorkspace(projectId, actorId, { write: true, owner: true }, async context => {
+    return withWorkspace(projectId, actorId, { write: true, owner: true, allowCompleted: true }, async context => {
       const period = await requirePeriod(context, periodId);
       const previous = await context.tx.allocationRevision.findUnique({ where: { periodId_clientKey: { periodId, clientKey: input.clientKey } } });
       if (previous) {
@@ -246,7 +246,7 @@ export const allocationService = {
     });
   },
   async edit(projectId: string, actorId: string, id: string, input: { shares?: AllocationShareInput[]; matrix?: { categories: ContributionMatrixCategoryInput[] } | null; rationale: string; expectedVersion: number; evaluationSnapshotId?: string | null }) {
-    return withWorkspace(projectId, actorId, { write: true, owner: true }, async context => {
+    return withWorkspace(projectId, actorId, { write: true, owner: true, allowCompleted: true }, async context => {
       const row = await requireRevision(context, id); expectWorkspaceVersion(row.draftVersion, input.expectedVersion);
       if (row.status !== "DRAFT") throw AppError.conflict("Submitted revisions are immutable; create a new revision");
       const roster = await eligibleAllocationRoster(context, await requirePeriod(context, row.periodId));
@@ -263,7 +263,7 @@ export const allocationService = {
     });
   },
   async submit(projectId: string, actorId: string, id: string, expectedVersion: number) {
-    return withWorkspace(projectId, actorId, { write: true, owner: true }, async context => {
+    return withWorkspace(projectId, actorId, { write: true, owner: true, allowCompleted: true }, async context => {
       const row = await requireRevision(context, id); expectWorkspaceVersion(row.draftVersion, expectedVersion);
       if (row.submittedAt) return revisionView(context, row);
       if (row.status !== "DRAFT") throw AppError.conflict("Only drafts can be submitted");

@@ -17,7 +17,7 @@ export function workspaceId(value: string) {
   if (!id) throw AppError.badRequest("Invalid identifier");
   return id.kind === "uuid" ? { id: id.value } : { legacyMongoId: id.value };
 }
-export async function withWorkspace<T>(projectId: string, actorId: string, options: { write?: boolean; owner?: boolean; transactional?: boolean; allowArchived?: boolean; mentor?: boolean; mentorScope?: "SHARED_RESOURCES"; accounts?: string[]; timeoutMs?: number }, run: (context: WorkspaceContext) => Promise<T>) {
+export async function withWorkspace<T>(projectId: string, actorId: string, options: { write?: boolean; owner?: boolean; transactional?: boolean; allowArchived?: boolean; allowCompleted?: boolean; mentor?: boolean; mentorScope?: "SHARED_RESOURCES"; accounts?: string[]; timeoutMs?: number }, run: (context: WorkspaceContext) => Promise<T>) {
   const db = getPrisma();
   const [project, actor] = await Promise.all([db.project.findUnique({ where: workspaceId(projectId) }), db.user.findUnique({ where: workspaceId(actorId) })]);
   if (!project || project.deletedAt || !actor) throw AppError.notFound("Project not found");
@@ -59,6 +59,9 @@ export async function withWorkspace<T>(projectId: string, actorId: string, optio
       throw AppError.notFound("Mở không gian cố vấn để xem nội dung được chia sẻ");
     }
     if (options.write && !options.allowArchived && live.status === "ARCHIVED") throw AppError.conflict("Archived projects are read-only");
+    if (options.write && !options.allowArchived && !options.allowCompleted && live.status === "COMPLETED") {
+      throw AppError.conflict("Completed projects are read-only for active research work. Reopen the project to make changes.");
+    }
     return run({ tx, project: live, actorId: actor.id, role, inTransaction: true });
   }, { maxWait: 10000, timeout: options.timeoutMs ?? 20000 });
 }
