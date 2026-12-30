@@ -3,7 +3,7 @@
  * (spec 2026-12-22-brief-seed-papers-from-openalex-design §9). Writes a sheet to grade by hand in which the questions
  * of both prompts are mixed, and a separate key that says which prompt wrote which question. Prints how often each
  * prompt's answer passed the checks.
- * Nothing is imported or stored. Per brief: about five OpenAlex requests and two to four LLM calls on the platform key.
+ * Nothing is imported or stored. Per brief: up to about 30 OpenAlex requests and two to four LLM calls on the platform key.
  *
  * Run: pnpm --filter backend eval:brief-questions --out questions.md              # 10 briefs, lenses in turn
  *      pnpm --filter backend eval:brief-questions T14414 T10028 --out questions.md

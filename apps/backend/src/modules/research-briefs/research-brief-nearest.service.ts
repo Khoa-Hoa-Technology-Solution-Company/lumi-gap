@@ -4,26 +4,58 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import { cache, hashKey } from "../../infrastructure/cache.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
-import { fetchOpenAlexWorkById, fetchOpenAlexWorksOnce } from "../api-sync/providers/openalex.client.js";
+import { fetchOpenAlexPageOnce, fetchOpenAlexWorkById } from "../api-sync/providers/openalex.client.js";
 import { normalizeOpenAlexWork } from "../api-sync/providers/openalex.normalizer.js";
 import { isAiAnalyzableAbstract } from "../papers/paper-workflow.js";
 import { isOpenAlexBudgetAvailable } from "../trends/trend.openalex-client.js";
 import { importBriefWorks, isRecordOf, localRecords, openAlexProviderId, queueBriefPaperEmbeddings } from "./research-brief-import.js";
-import { NEAREST_RULES_VERSION, nearestFilter, nearestSearchWords, pickNearest, rankNearest } from "./research-brief-nearest.rules.js";
+import { isGenericWord, NEAREST_RULES_VERSION, nearestFilter, nearestSearches, nearestSearchWords, pickNearest, rankNearest, wordWeights } from "./research-brief-nearest.rules.js";
 
 const CACHE_TTL_SECONDS = 7 * 24 * 60 * 60;
 /** For all questions together: the user is waiting for them. */
-const SEARCH_TIMEOUT_MS = 10_000;
+const SEARCH_TIMEOUT_MS = 20_000;
+const RETRY_DELAY_MS = 1_000;
+/** How common a word is hardly changes. */
+const COUNT_CACHE_TTL_SECONDS = 30 * 24 * 60 * 60;
 const CANDIDATES = 25;
 /** Enough to fill the list after the brief's own papers are left out. */
 const MAX_CACHED = 15;
+
+/** Asks once more after a short wait: a question needs several requests, and OpenAlex limits them per second. */
+async function request(params: Parameters<typeof fetchOpenAlexPageOnce>[0], signal: AbortSignal) {
+  try {
+    return await fetchOpenAlexPageOnce(params, signal);
+  } catch (err) {
+    if (signal.aborted) throw err;
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    return fetchOpenAlexPageOnce(params, signal);
+  }
+}
+
+/** How many papers have each word that is not generic. One at a time, to stay under OpenAlex's rate limit. */
+async function countPapers(words: readonly string[], decisionYear: number, signal: AbortSignal): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  for (const word of words) {
+    if (isGenericWord(word)) continue;
+    const key = `brief:nearest:count:${NEAREST_RULES_VERSION}:${decisionYear}:${word}`;
+    let count = await cache.get<number>(key);
+    if (count === null) {
+      count = (await request({ filterExpression: nearestFilter(word, decisionYear), cursor: "*", perPage: 1, select: "id" }, signal)).total;
+      await cache.set(key, count, COUNT_CACHE_TTL_SECONDS);
+    }
+    counts.set(word, count);
+  }
+  return counts;
+}
 
 async function search(words: string[], decisionYear: number, signal: AbortSignal): Promise<ResearchBriefNearestPaper[]> {
   const key = `brief:nearest:${NEAREST_RULES_VERSION}:${decisionYear}:${hashKey(words)}`;
   const cached = await cache.get<ResearchBriefNearestPaper[]>(key);
   if (cached) return cached;
-  const works = await fetchOpenAlexWorksOnce({ filterExpression: nearestFilter(words, decisionYear), cursor: "*", perPage: CANDIDATES, select: "id,doi,title,display_name,publication_year,cited_by_count,abstract_inverted_index" }, signal);
-  const ranked = rankNearest(words, works).slice(0, MAX_CACHED);
+  const counts = await countPapers(words, decisionYear, signal);
+  const pages = await Promise.all(nearestSearches(words, counts).map((expression) =>
+    request({ filterExpression: nearestFilter(expression, decisionYear), cursor: "*", perPage: CANDIDATES, select: "id,doi,title,display_name,publication_year,cited_by_count,abstract_inverted_index" }, signal)));
+  const ranked = rankNearest(wordWeights(words, counts), pages.flatMap((page) => page.results)).slice(0, MAX_CACHED);
   await cache.set(key, ranked, CACHE_TTL_SECONDS);
   return ranked;
 }
