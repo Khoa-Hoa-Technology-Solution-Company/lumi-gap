@@ -258,7 +258,7 @@ nội dung trong `questions`. Khi người dùng sửa chữ thì giữ bản đ
 
 Sau khi tạo dự án người dùng mới chạy được phân tích khoảng trống. Trước đó họ cần thấy câu hỏi đã có ai làm gần giống chưa.
 
-AI viết kèm `searchQuery`: 3–8 từ tiếng Anh. Trong cùng job, trước khi chuyển `ready`, worker tìm mỗi câu một lần trên OpenAlex và lưu
+AI viết kèm `searchQuery`: 3–8 từ tiếng Anh. Trong cùng job, trước khi chuyển `ready`, worker tìm bài cho từng câu trên OpenAlex và lưu
 tối đa 3 bài vào `nearestPapers`.
 
 ```
@@ -273,9 +273,18 @@ type:article|review|preprint|conference-paper|book-chapter
 
 1. Bỏ từ nối; đưa từ chung chung (`field`, `validation`, `reproducibility`…) xuống cuối; giữ 6 từ đầu. OpenAlex trả 429 với một số
    truy vấn có từ 6 phép `OR` trở lên.
-2. Đọc 25 bài đầu, chỉ giữ bài có ít nhất một nửa số từ (tối thiểu 2) trong tiêu đề hoặc tóm tắt, bài khớp nhiều từ đứng trước.
+2. Đếm số bài có từng từ (từ chung chung thì dùng số ước lượng, không hỏi OpenAlex). Từ càng hiếm càng nặng: `ln(10^8 / số bài)`, và mọi từ
+   dưới 1.000 bài nặng như nhau. Từ không có bài nào thì bỏ.
+3. Tìm hai lượt, mỗi lượt 25 bài: từ hiếm nhất kèm một từ bất kỳ khác, và bất kỳ từ nào.
+4. Chỉ giữ bài có ít nhất 2 từ và một nửa tổng trọng số trong tiêu đề hoặc tóm tắt, bài nặng hơn đứng trước. Thà ít hơn 3 bài còn hơn hiện bài lạc đề.
+5. Tên có chữ số phải khớp nguyên văn ("CodeT5" không phải "code"); từ thường được khác phần đuôi ("forecast", "forecasting").
 
-Cả 29 cụm đều ra đủ 3 bài. Tìm theo nghĩa (`search.semantic`) cho kết quả tốt nhưng khóa miễn phí chỉ được 1 lượt mỗi giây và hay bị 503
+**Sửa ngày 2026-12-30.** Bản đầu tính mọi từ như nhau và chỉ tìm một lượt. Câu có cụm "MDPFuzz independent replication failures Gaussian
+mixture" ra 3 bài thống kê, vì "independent", "gaussian", "mixture" đủ một nửa số từ; bài gốc của MDPFuzz (8 năm gần nhất chỉ có 3 bài nhắc tên này)
+không hiện. Câu về CodeT5 ra 3 bài thị giác máy tính vì "CodeT5" khớp nhầm với "code". Chạy lại 6 câu của hai hồ sơ đó và 5 cụm viết
+tay bên dưới: không còn hai lỗi này, câu MDPFuzz ra đúng 1 bài.
+
+Bản đầu ra đủ 3 bài cho cả 29 cụm; chưa đo lại 29 cụm này với cách mới. Tìm theo nghĩa (`search.semantic`) cho kết quả tốt nhưng khóa miễn phí chỉ được 1 lượt mỗi giây và hay bị 503
 "heavy load", nên không dùng.
 
 **Không lọc theo chủ đề**, khác với bài khởi đầu. Thử 5 cụm tìm kiếm viết tay (2026-12-22), xem 3 bài đầu:
@@ -292,10 +301,10 @@ Quy tắc:
 - Chỉ giữ chữ, số, khoảng trắng và gạch nối trong `searchQuery`, vì dấu phẩy, dấu hai chấm và `|` có nghĩa riêng trong bộ lọc
   OpenAlex. Cụm không hợp lệ thì bỏ qua bước tìm, không loại câu hỏi.
 - Bỏ bài khởi đầu của brief và bản trùng (`distinctWorks`).
-- Cả bước giới hạn 10 giây. Lỗi hoặc quá hạn thì `nearestPapers = null`, câu hỏi vẫn `ready`, không hoàn credit.
+- Mỗi câu cần tối đa 8 lượt gọi OpenAlex, lỗi thì thử lại một lần. Cả bước giới hạn 20 giây (đo 2026-12-30: 2–5 giây cho 3 câu). Lỗi hoặc quá hạn thì `nearestPapers = null`, câu hỏi vẫn `ready`, không hoàn credit.
 - Một câu lỗi thì chỉ câu đó là `null`, câu khác vẫn có bài. Hết ngân sách OpenAlex thì mọi câu là `null`.
 - Kết quả rỗng là `[]`. Giao diện **không** được diễn giải thành "chưa ai làm": tìm theo từ khóa có thể sót.
-- Cache 7 ngày theo các từ đã chọn và năm quyết định.
+- Cache 7 ngày theo các từ đã chọn và năm quyết định; số bài của mỗi từ cache 30 ngày.
 
 Mỗi mục lưu `openalexId`, tiêu đề, năm, số trích dẫn, DOI. Không lưu tóm tắt.
 

@@ -175,9 +175,15 @@ export async function fetchOpenAlexWorkByDoi(doi: string): Promise<OpenAlexWork 
 
 /** One page of works in a single attempt, for a caller somebody is waiting on; `signal` bounds the wait. */
 export async function fetchOpenAlexWorksOnce(params: FetchPageParams, signal: AbortSignal): Promise<OpenAlexWork[]> {
+  return (await fetchOpenAlexPageOnce(params, signal)).results;
+}
+
+/** fetchOpenAlexWorksOnce with the number of works that match. */
+export async function fetchOpenAlexPageOnce(params: FetchPageParams, signal: AbortSignal): Promise<{ results: OpenAlexWork[]; total: number }> {
   const response = await openAlexFetch(buildOpenAlexPageUrl(params), { redirect: "error", signal, headers: { Accept: "application/json" } });
   if (!response.ok) throw new Error(`OpenAlex search failed (${response.status})`);
-  return ((await response.json()) as OpenAlexPage).results ?? [];
+  const page = (await response.json()) as OpenAlexPage;
+  return { results: page.results ?? [], total: page.meta?.count ?? 0 };
 }
 
 /** Interactive search uses the shared provider credentials, with a short request budget. */
