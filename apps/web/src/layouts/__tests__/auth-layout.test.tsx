@@ -2,8 +2,29 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { expect, it, vi } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
+import { I18nProvider, readStoredLanguage } from "@/i18n";
+import { loadDictionary } from "@/i18n/locales";
 import { AuthLayout } from "../AuthLayout";
+
+beforeAll(async () => {
+  // Measure the layout's first render independently of the app's locale download.
+  await loadDictionary(readStoredLanguage());
+});
+
+function LoginRoute() {
+  return (
+    <MemoryRouter initialEntries={["/login"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <I18nProvider>
+        <Routes>
+          <Route element={<AuthLayout />}>
+            <Route path="/login" element={<form aria-label="Sign in" />} />
+          </Route>
+        </Routes>
+      </I18nProvider>
+    </MemoryRouter>
+  );
+}
 
 it("keeps the login route visible immediately and gracefully falls back when WebGL2 is unavailable", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -13,15 +34,7 @@ it("keeps the login route visible immediately and gracefully falls back when Web
 
   try {
     act(() => {
-      root.render(
-        <MemoryRouter initialEntries={["/login"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-          <Routes>
-            <Route element={<AuthLayout />}>
-              <Route path="/login" element={<form aria-label="Sign in" />} />
-            </Route>
-          </Routes>
-        </MemoryRouter>,
-      );
+      root.render(<LoginRoute />);
     });
 
     // Auth form renders immediately while the decorative prism background loads lazily.
@@ -53,15 +66,7 @@ it("toggles form visibility with the icon-only hide/show button and restores on 
 
   try {
     act(() => {
-      root.render(
-        <MemoryRouter initialEntries={["/login"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-          <Routes>
-            <Route element={<AuthLayout />}>
-              <Route path="/login" element={<form aria-label="Sign in" />} />
-            </Route>
-          </Routes>
-        </MemoryRouter>,
-      );
+      root.render(<LoginRoute />);
     });
 
     const toggleButton = container.querySelector<HTMLButtonElement>('button[aria-label="Hide form"]');
